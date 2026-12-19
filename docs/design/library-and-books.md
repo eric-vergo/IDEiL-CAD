@@ -151,7 +151,7 @@ fields say (proved: `actions_get_only`).
 
 **The folder** (`Library.dir`): `IDEIL_LIBRARY=<dir>|off` (`off`: downloads off, the page still lists the
 catalogue and opens links), else the rule of IDEiL's caches (`CacheDir.dirFor`: `IDEIL_HOME/library`,
-beside `IDEIL_CONFIG`, else `~/Library/Caches/ideil/library`). Each downloaded item is a folder named by
+beside `IDEIL_CONFIG`, else `~/Library/Caches/ideil-cad/library`). Each downloaded item is a folder named by
 its id; its record, inside the folder's `.git`, says what was fetched. The test harnesses set
 `IDEIL_LIBRARY=off` unless a test names its own folder, and the test executables set `disabled`.
 
@@ -245,7 +245,7 @@ Scratchpad** shows it and gives it the focus; chosen again while it has the keys
   with its newlines; the input and command rows draw a newline as `⏎` (one character for one, so the cursor
   stays right), and Enter sends the text as it is (the engine elaborates a multi-command text).
 - **History.** `[History]` opens a quick pick of past commands, newest first; a row
-  (`Command.scratchFill t`, hidden) fills the input. The file is `~/.config/ideil/scratch`
+  (`Command.scratchFill t`, hidden) fills the input. The file is `~/.config/ideil-cad/scratch`
   (`IDEIL_SCRATCH_HISTORY=<path>|off`): one command per line, oldest first, duplicates dropped (the newer
   wins), the last 200 kept (`histMax`); a newline inside a command is written as U+2028 LINE SEPARATOR and
   read back as a newline, so the one-line-per-command format holds. It is read once, when the tab first

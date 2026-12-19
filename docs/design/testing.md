@@ -89,14 +89,15 @@ cannot.
 
 The product side of the same rule: every per-user file derives from one settings directory
 (`Ideil.Project.ConfigDir`): `IDEIL_HOME=<dir>` (or `off`: no per-user file at all), else the
-directory of `IDEIL_CONFIG`, else `~/.config/ideil`; each file's own variable still overrides its path
+directory of `IDEIL_CONFIG`, else `~/.config/ideil-cad`; each file's own variable still overrides its path
 or switches it off (`project-settings.md`). The test mains' shared set-up switches every settings
 module off (`disableHomeFiles` in `LeanTests/Support/Check.lean`).
 
 **The home guard.** Preferences written through `NSUserDefaults` go through the preferences daemon to
 the real `~/Library/Preferences` whatever the environment says, so the environment does not redirect them;
 the guard watches them instead. `scripts/home_guard.py snapshot` records, before `accept.sh` runs anything,
-the real `~/.config/ideil` recursively and every entry whose name contains `ideil` in eight folders of
+the real settings folders of this app and of IDEiL (`~/.config/ideil-cad`, `~/.config/ideil`) recursively
+and every entry whose name contains `ideil` (so both apps' caches and identifiers) in eight folders of
 `~/Library` (Caches, Application Support, Preferences, WebKit, HTTPStorages, Cookies, Containers,
 Saved Application State): path, kind, size, modification time and SHA-256. `compare` at the end fails
 and names every added, removed or changed path. It only reads and prints paths, never contents. Its

@@ -198,6 +198,7 @@ def selftest():
     ok = True
 
     def expect(what, cond):
+        """Note the case `what` as failed unless `cond` holds."""
         nonlocal ok
         if not cond:
             print("  selftest: " + what)

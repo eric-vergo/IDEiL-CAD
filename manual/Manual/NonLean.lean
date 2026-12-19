@@ -906,16 +906,18 @@ file := "Build-bundle-and-gate-scripts"
 
 : `scripts/bundle-app.sh` (code)
 
-  The script builds `dist/IDEiL.app` (macOS, Apple Silicon): the editor's window as a
-  double-clickable app. The assembly is `scripts/release-build.sh` --bundle, which the script runs
-  exactly once, before it sources a file: the untrusted steps in the sandbox, the sealed build, and
-  the assembly by trusted scripts with the final check. The product's programs come only from the
-  sealed build. With --flavour test or --test, the programs come from the checkout's .lake, in
-  `dist/test`/; the claim does not cover the test build.
+  The script builds `dist/IDEiL-CAD.app` (macOS, Apple Silicon; the name from
+  `scripts/release-data.py` bundle-name): the editor's window as a double-clickable app. The
+  assembly is `scripts/release-build.sh` --bundle, which the script runs exactly once, before it
+  sources a file: the untrusted steps in the sandbox, the sealed build, and the assembly by trusted
+  scripts with the final check. The product's programs come only from the sealed build. With
+  --flavour test or --test, the programs come from the checkout's .lake, in `dist/test`/; the claim
+  does not cover the test build.
 
   The script also runs the checks of the test bundle (--test, --test-only) and the provenance check
-  (--provenance-only); in this checkout it refuses the copy to `/Applications` (--install). Only
-  these test paths start again under `scripts/crashpad-off.sh`, with the whole command line.
+  (--provenance-only); in this checkout it refuses the copy to `/Applications` (--install) and the
+  disk image (--dmg), which would install the app as IDEiL.app. Only these test paths start again
+  under `scripts/crashpad-off.sh`, with the whole command line.
 
   Why not Lean: Shell, not Lean: it controls lake, codesign, hdiutil, open and cp to assemble a
   bundle. It must work before any IDEiL binary exists.
@@ -1223,11 +1225,27 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `ideil_home_done`, `ideil_home_reexec`.
 
+: `scripts/app_identity.py` (code)
+
+  The app's identity on the side of the scripts: the name, bundle, bundle id, executable, folder
+  name and About line, read from `Ideil/Core/AppIdentity.lean` by exact patterns and printed (get).
+  check-source fails when `mac/Info.plist` or the release's fixed key set disagrees with the module
+  or takes the installed IDEiL's names; check-bundle checks a built bundle; a self-test plants
+  faults in fake checkouts and bundles.
+
+  Why not Lean: Python, not Lean: the bundle scripts and the gate call it before anything is built,
+  and it reads property lists (plistlib).
+
+  License: Apache-2.0. The file defines `Bad`, `read_module`, `load_plist`, `release_plist`,
+  `plist_problems`, `strings`, `source_problems`, `bundle_problems`, `report`, `fake_root`,
+  `fake_bundle`, `selftest`, `main`.
+
 : `scripts/home_guard.py` (code)
 
-  Home guard. Before an acceptance run, it records the real \~`/.config/ideil` and
-  \~`/Library/*/*ideil*` (names, sizes, mtimes, hashes). After the run, it fails on any change and
-  names the path. A self-test plants a write in a fake home.
+  Home guard. Before an acceptance run, it records the real settings folders of this app and of
+  IDEiL (\~`/.config/ideil-cad`, \~`/.config/ideil`) and \~`/Library/*/*ideil*` (names, sizes,
+  mtimes, hashes). After the run, it fails on any change and names the path. A self-test plants a
+  write in each app's settings folder and a cache folder of this app in a fake home.
 
   Why not Lean: Python, not Lean: it runs around the test suites before anything is built, and must
   work when the Lean build is broken.
@@ -1344,8 +1362,9 @@ file := "Build-bundle-and-gate-scripts"
 
 : `scripts/mac-menu-check.sh` (code)
 
-  Menu-bar check of `dist/IDEiL.app` on a copy of ok.lean. It examines the menus of the menu bar
-  through System Events, View \> Toggle Sidebar, and File \> Save to the disk. Then it uses Quit.
+  Menu-bar check of the test bundle (`dist/test/IDEiL-CAD.app`) on a copy of ok.lean. It examines
+  the menus of the menu bar through System Events, View \> Toggle Sidebar, and File \> Save to the
+  disk. Then it uses Quit.
 
   Why not Lean: Shell, not Lean: it starts the bundled app with open, and controls its real menu
   bar from outside (System Events through mac-drive.sh).
@@ -2781,10 +2800,11 @@ file := "macOS-app-shell"
 
 : `mac/Info.plist` (code)
 
-  The bundle description of IDEiL.app: the name, the bundle id, the version, the executable, the
-  icon and the `.lean` document type. The release does not copy it: `scripts/release-data.py`
+  The bundle description of IDEiL-CAD.app: the name, the bundle id, the version, the executable,
+  the icon and the `.lean` document type. The release does not copy it: `scripts/release-data.py`
   writes the bundle's Info.plist from a fixed key set and refuses a committed file that holds other
-  keys or values.
+  keys or values. The name, the bundle id and the executable are the app's identity
+  (`Ideil/Core/AppIdentity.lean`; `scripts/app_identity.py` check-source).
 
   Why not Lean: An XML property list, because macOS reads only this format from
   `Contents/Info.plist`. It holds no logic.
@@ -4484,6 +4504,20 @@ file := "Test-suites-and-harness"
   `pty/pexpect/pyte/unittest` stack of Python.
 
   License: Apache-2.0. The file defines `files_under`, `NoSettingsFolderTest`.
+
+: `tests/pty/test_app_identity.py` (code)
+
+  Terminal test of the app's own identity in the home folder: a session in a fresh home (trust at
+  the prompt, an edit saved, a setting changed, the tab closed, a quit) leaves files under
+  \~`/.config/ideil-cad` only, never under the installed IDEiL's names (\~`/.config/ideil`,
+  \~`/Library/Caches/ideil`, ideil-recover, its bundle id); the path rules on planted paths.
+
+  Why not Lean: Python because the test controls the real `ideil` binary through a pseudo-terminal
+  from outside the process under test. In this repository, Lean has no replacement for the
+  `pty/pexpect/pyte/unittest` stack of Python.
+
+  License: Apache-2.0. The file defines `files_under`, `misplaced`, `others`,
+  `AppIdentityHomeTest`, `PathRulesTest`.
 
 : `tests/pty/test_settings_files.py` (code)
 

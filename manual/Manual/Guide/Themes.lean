@@ -110,8 +110,8 @@ follow it, and the command says so there.
 
 :::callout "note"
 A choice of a theme changes the colors for this session. To keep a theme, save it with
-{cmd}[Preferences: Save Theme]. IDEiL writes it to `~/.config/ideil/theme.conf` and starts with it
-from then on.
+{cmd}[Preferences: Save Theme]. IDEiL writes it to `~/.config/ideil-cad/theme.conf` and starts with
+it from then on.
 :::
 
 # VS Code Themes
@@ -416,7 +416,7 @@ on the right.
   {kbd}[z] and {kbd}[Shift-Z] (or {menu}[Undo] and {menu}[Redo]) undo and redo, one edit at a time.
   A pin, and a link that changes no color, are steps of their own. {menu}[Cancel] returns to the
   theme that you opened the designer with. {menu}[Save] (or {kbd}[Cmd-S] in the tab, or
-  {cmd}[Preferences: Save Theme]) writes the theme to `~/.config/ideil/theme.conf`. IDEiL writes
+  {cmd}[Preferences: Save Theme]) writes the theme to `~/.config/ideil-cad/theme.conf`. IDEiL writes
   nothing before that.
 
   Save writes every color and the design that they were made from: the seeds, the contrast level,
@@ -518,8 +518,8 @@ on the right.
 tag := "theme-file"
 %%%
 
-`~/.config/ideil/theme.conf` is plain text, with one `key = value` for each line and `#` comments.
-You can edit it by hand and load it with {cmd}[Preferences: Custom Theme (theme.conf)]:
+`~/.config/ideil-cad/theme.conf` is plain text, with one `key = value` for each line and `#`
+comments. You can edit it by hand and load it with {cmd}[Preferences: Custom Theme (theme.conf)]:
 
 ```
 name = My Theme

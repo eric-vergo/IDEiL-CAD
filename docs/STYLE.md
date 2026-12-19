@@ -117,7 +117,7 @@ documentation guide, is:
 /-!
 # Session file text
 
-A project's session (`~/.config/ideil/sessions/<hash of the root>`): the open tabs with their
+A project's session (`~/.config/ideil-cad/sessions/<hash of the root>`): the open tabs with their
 cursors and scroll, the active tab, and the layout. Read and written by
 `Ideil/Project/Session.lean`.
 

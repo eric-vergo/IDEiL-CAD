@@ -248,7 +248,7 @@ colors of Seti instead in these cases:
 * when the icons file is missing
 * when you ask for them.
 
-The setting is `fileIcons` in `~/.config/ideil/config`:
+The setting is `fileIcons` in `~/.config/ideil-cad/config`:
 
 ```
 fileIcons = glyph
@@ -788,7 +788,7 @@ temporary file, flushes it with the drive's own cache, then renames it into plac
 cut never leaves a half-written copy.
 
 *Where the copies are kept.* IDEiL keeps the copies in your settings folder, in
-`~/.config/ideil/recover/`. Only you can read them. IDEiL never keeps them in the folder of the
+`~/.config/ideil-cad/recover/`. Only you can read them. IDEiL never keeps them in the folder of the
 file, so they cannot end up in a repository or a synced folder. They stay until the tab is saved,
 reverted or closed.
 
@@ -804,8 +804,8 @@ copy has the same text as the newer one, IDEiL opens it only once.
 computers. The name of each folder in `recover/` contains an id of the computer. IDEiL makes this
 id from a hash of the hardware id of the Mac. The name does not contain the name of the computer.
 If IDEiL cannot read the hardware id, it makes a random id one time. It keeps this id in
-`~/Library/Caches/ideil/host/id`, outside the settings folder, because the settings folder can be
-synchronized. The log then says "this computer's hardware id cannot be read" one time. If IDEiL
+`~/Library/Caches/ideil-cad/host/id`, outside the settings folder, because the settings folder can
+be synchronized. The log then says "this computer's hardware id cannot be read" one time. If IDEiL
 starts more than one time at the same moment, all the starts use the id that is in this file. IDEiL
 does not replace or remove a correct id in this file. If IDEiL cannot read this file, it does not
 change it. If IDEiL cannot keep an id, that IDEiL uses a random id of its own, and the log says
@@ -830,10 +830,10 @@ writes its name one time in the log. If it holds copies, a start restores them a
 IDEiL.
 
 If IDEiL runs without a settings folder (`IDEIL_HOME=off`, or with no home directory), the copies
-go to your own temporary folder instead. This is `ideil-recover/` in `$TMPDIR`, or in the per-user
-temporary folder that macOS gives you. It is never the shared `/tmp`. The copies survive a crash of
-IDEiL. But macOS empties that folder at a restart, so they do not survive a restart or a power
-cut.
+go to your own temporary folder instead. This is `ideil-cad-recover/` in `$TMPDIR`, or in the
+per-user temporary folder that macOS gives you. It is never the shared `/tmp`. The copies survive a
+crash of IDEiL. But macOS empties that folder at a restart, so they do not survive a restart or a
+power cut.
 
 *Open a copy by hand.* IDEiL restores a copy that was written while another folder was open when
 that folder is opened. If that folder no longer exists, IDEiL restores the copies of its files with

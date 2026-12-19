@@ -184,7 +184,7 @@ tag := "trouble-app"
 
 : I want to start from a clean slate.
 
-  Quit IDEiL. Delete the files under `~/.config/ideil/` that you want to reset (see
+  Quit IDEiL. Delete the files under `~/.config/ideil-cad/` that you want to reset (see
   {ref "config-dir"}[Files IDEiL Keeps]). For each file that IDEiL does not find, it starts with
   its defaults.
 

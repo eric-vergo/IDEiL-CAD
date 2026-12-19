@@ -1,7 +1,7 @@
 # The macOS app bundle and its disk image
 
-`IDEiL.app` is the GUI as a double-clickable macOS application, and `IDEiL-<version>-arm64.dmg` the disk
-image it ships in. This note covers how the bundle is laid out, how the GUI binary starts inside it and
+`IDEiL-CAD.app` is the GUI as a double-clickable macOS application, and `IDEiL-<version>-arm64.dmg` the disk
+image IDEiL ships in (refused in this repository, below). This note covers how the bundle is laid out, how the GUI binary starts inside it and
 receives documents, how the GUI is linked, and how the designed disk image is written without Finder.
 
 Where it lives: `scripts/bundle-app.sh` (the bundle), `mac/Info.plist`, `mac/Credits.html`,
@@ -31,8 +31,8 @@ are in `product-build.md`; the bundle's input and output manifests (`BUILD-INPUT
 ### The bundle's layout
 
 `bash scripts/bundle-app.sh [--flavour product|test] [--test] [--dmg] [--install] [--no-docs]
-[--no-books] [--no-generator]` builds `dist/IDEiL.app` (the product) or `dist/test/IDEiL.app` (the test
-build). Nothing is downloaded: the manual, the bundled book and the blueprint generator are built from what
+[--no-books] [--no-generator]` builds `dist/IDEiL-CAD.app` (the product) or `dist/test/IDEiL-CAD.app` (the
+test build); the bundle's name comes from the app's identity (below). Nothing is downloaded: the manual, the bundled book and the blueprint generator are built from what
 is on the machine, and a missing piece stops the build with its name. In outline:
 
 | Path | What |
@@ -45,7 +45,7 @@ is on the machine, and a missing piece stops the build with its name. In outline
 | `Contents/Resources/` | the icon set, logo and file icons drawn by `ideil-art` at build time; the Codicons font; KaTeX's fonts; `licenses/`; `Credits.html`; `docs/html-multi` (the manual); `books/reference`; `library/catalogue.txt`; `fonts/newcomputermodern/` (the generator's math fonts); `src/` (the shipped source with its `MANIFEST`, opened read-only by the manual's source links); `BUILD-INPUTS.json`, `BUILD-OUTPUTS.json` |
 | `Contents/Info.plist` | `mac/Info.plist` with the version and build identity filled in |
 
-`Info.plist` declares the bundle id, `LSMinimumSystemVersion` 26.0, `LSArchitecturePriority` `arm64`,
+`Info.plist` declares the name and the bundle id (the app's identity, below), `LSMinimumSystemVersion` 26.0, `LSArchitecturePriority` `arm64`,
 `NSHighResolutionCapable`, the `.lean` document type (`org.leanprover.lean-source`, exported) and folders as
 documents with `LSHandlerRank` `Alternate` (so the app appears under Open With without taking over `.lean`
 files), and `NSAllowsLocalNetworking` for the loopback site server. The bundle is signed ad hoc
@@ -53,6 +53,32 @@ files), and `NSAllowsLocalNetworking` for the loopback site server. The bundle i
 app needs elan with Lean 4.36.0, as the terminal `ideil` does, and runs project toolchains by full path in
 elan's toolchain folder, never through `PATH`. `bundle-app.sh` refuses a binary that holds a `/Users/` path
 other than the Lean toolchain's own.
+
+### The app's identity
+
+This app is installed beside IDEiL, so the names under which it meets macOS and the home folder are its
+own, kept in one Lean module, `Ideil/Core/AppIdentity.lean`: the name `IDEiL-CAD` (`CFBundleName`,
+`CFBundleDisplayName`), the bundle `IDEiL-CAD.app`, the identifier `io.github.eric-vergo.ideil-cad`, the
+executable `IDEiL`, the folder name `ideil-cad` and the About line. Every place that names a folder of the
+app or a bundle reads it from there: the settings folder (`Ideil.Project.ConfigDir.configHome`), the cache
+folders (`Ideil.Project.CacheDir.platformDir`, which the blueprint, auto-blueprint, Library and host-id
+caches use), the recovery folder in the temporary folder (`Ideil.Project.Recovery.tempDirIn`), the app
+bundles in which the manual, the Library's catalogue, the viewer and Verify This Build look
+(`Ideil.Project.Docs`, `Library`, `Viewer`, `BuildVerify`), and the About message. macOS keys the
+preferences domain, the saved window state, WebKit's website data and the privacy permissions by the
+identifier, so a separate identifier keeps those apart with no code of ours.
+
+The scripts cannot import a Lean module before anything is built, so `scripts/app_identity.py` reads its
+literals by exact patterns and prints them (`get name|bundle|id|executable|folder|about`); `bundle-app.sh`,
+`release-build.sh` (through `release-data.py bundle-name`), `accept.sh`, `mac-smoke.sh`, `mac-menu-check.sh`,
+`tree-stamp.sh` and the test fixtures take the bundle's name from there. `mac/Info.plist` and
+`release-data.py`'s `INFO_PLIST` repeat the name, identifier and executable, because the release compares
+the bundle's `Info.plist` with that fixed key set; `app_identity.py check-source` fails when the three
+disagree or when one of them is IDEiL's (`IDEiL.app`, `io.github.eric-vergo.ideil`, `ideil`), and
+`check-bundle` checks a built bundle (its folder name, the four keys, the executable, the About line in
+`Credits.html`, no value equal to IDEiL's identifier). Shared on purpose: elan's toolchains, the projects'
+build folders, the per-process files in the temporary folder and the `IDEIL_*` variables, which are not the
+app's own. The names of the code (programs, menu items, the window title) stay IDEiL's.
 
 ### Starting inside the bundle
 
@@ -64,7 +90,7 @@ outside a `.app` (so test runs of `.lake/build/bin/ideil-gui` are unaffected). I
 
 1. **The elan check.** If `$ELAN_HOME/bin/lean` (else `~/.elan/bin/lean`) is not executable, the install
    hint goes to standard error and, for a Finder launch, into an alert; the process exits 1.
-2. **The document.** With arguments (`open IDEiL.app --args f.lean`, or the executable run from a shell)
+2. **The document.** With arguments (`open IDEiL-CAD.app --args f.lean`, or the executable run from a shell)
    Cocoa is not started here. Without, `NSApplication` runs until launching finishes: an open-documents
    event arrives through `application:openFiles:` before `applicationDidFinishLaunching:`, and either ends
    the run loop (`[NSApp stop:]` plus a posted event, so the stop is seen at once). All documents of the
@@ -177,7 +203,9 @@ bundle is Apple silicon only.
 
 ### The designed disk image
 
-`--dmg` (the product only) runs `scripts/dmg-build.sh build APP IMG` after the bundle is complete and signed,
+In this repository `bundle-app.sh --dmg` is refused: the image stages the app as `IDEiL.app`, the installed
+IDEiL's name, and dragging it onto `Applications` would replace that app. For IDEiL, `--dmg` (the product
+only) runs `scripts/dmg-build.sh build APP IMG` after the bundle is complete and signed,
 and `dmg-build.sh check IMG` on the result. The image step is a script of its own so that its test
 (`tests/build/dmg_build_test.py`) runs exactly the code path of `--dmg` on a small stand-in app, and so that
 its `EXIT` trap (detach everything attached, remove the scratch) covers the image step alone.
@@ -313,6 +341,12 @@ Tested:
   `sdk-link` stage; the sealed build's rules for the linked SDK and for the link's inputs (the place, `..`
   and `.` components, the environment without the builder's variables, the SDK's version and digest) in
   `scripts/sealed-build.sh rules-selftest`;
+- the app's identity: `python3 -I scripts/app_identity.py check-source` and `selftest` (planted faults in
+  fake checkouts and bundles), `check-bundle` in `bundle-app.sh --test`; `LeanTests/AppIdentity.lean` (the
+  values, and every folder and bundle path derived from them under the app's names);
+  `tests/pty/test_app_identity.py` (a terminal session in a fresh home: trust, save, a setting, close, quit,
+  and every file it made is under `~/.config/ideil-cad`, none under IDEiL's names); the home guard watches
+  both apps' folders (`scripts/home_guard.py`);
 - the bundle: `scripts/bundle-app.sh --test` (the test build opened twice on a copy of
   `tests/fixtures/ok.lean`, as a document and with arguments, under the GUI lock, each run checked to draw a
   canvas), `scripts/mac-smoke.sh`, `scripts/product-check.sh` (the product's static checks);

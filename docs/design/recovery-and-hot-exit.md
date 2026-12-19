@@ -35,7 +35,7 @@ system's quit request),
 ### Where copies live and how they are named
 
 Copies live in the settings folder: `<settings folder>/recover/` (the settings folder is
-`IDEIL_HOME`, else `IDEIL_CONFIG`'s folder, else `~/.config/ideil`), created with mode 0700, each
+`IDEIL_HOME`, else `IDEIL_CONFIG`'s folder, else `~/.config/ideil-cad`), created with mode 0700, each
 copy written with mode 0600 and never through a symbolic link. So a copy cannot be committed, synced
 or read by another user with the project, and `.gitignore` plays no part.
 
@@ -98,7 +98,7 @@ it`. Another computer's older copy of a text that a copy restored here already h
 again (it stays), so the copy this computer writes of a restored tab does not make the next start
 open the same text twice. When the system cannot tell the hardware UUID (it refuses, or a build for
 another system), the id is 16 random hex digits made once and kept, for this user, in the file
-`host/id` of the platform's cache folder (`~/Library/Caches/ideil/host/id` on macOS,
+`host/id` of the platform's cache folder (`~/Library/Caches/ideil-cad/host/id` on macOS,
 `$XDG_CACHE_HOME/ideil/host/id` or `~/.cache/ideil/host/id` elsewhere; `Recovery.idFile`), whatever
 `IDEIL_HOME` and `IDEIL_CONFIG` say: nothing inside a synchronized settings folder can be specific to
 one computer, so the file is outside it. Every start returns the id that the file holds when its
@@ -157,7 +157,7 @@ name in every instance's folder, which is how a restored copy and the restoring 
 of it are matched.
 
 **Without a settings folder** (`IDEIL_HOME=off`, or `HOME` not set, empty or relative) the copies go to
-`<per-user temporary folder>/ideil-recover/` (`Recovery.tempDir`). The folder is `$TMPDIR` when its
+`<per-user temporary folder>/ideil-cad-recover/` (`Recovery.tempDir`). The folder is `$TMPDIR` when its
 real path is a directory of this user that neither its group nor others may write, else the
 per-user folder `confstr(_CS_DARWIN_USER_TEMP_DIR)` names (`userTempDir`, in `c/ideil_errlog.c`);
 never a folder others may write. The directory itself must be private (`privateDir`: opened with

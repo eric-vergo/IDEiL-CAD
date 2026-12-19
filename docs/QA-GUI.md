@@ -220,7 +220,7 @@ hand-over on made-up rows, without running a check.
 The design is in `docs/design/testing.md`.
 
 1. **The product** keeps every per-user file in one settings directory: `IDEIL_HOME=<dir>`, else
-   `IDEIL_CONFIG`'s folder, else `~/.config/ideil`; each file's own variable still overrides it.
+   `IDEIL_CONFIG`'s folder, else `~/.config/ideil-cad`; each file's own variable still overrides it.
    With `IDEIL_THEME=off` the editor's Save writes nothing.
 2. **The harness**: every script that launches IDEiL or a test executable sources
    `scripts/home-isolate.sh` after `crashpad-off.sh` (Python suites: `scripts/home_isolate.py`):
@@ -240,7 +240,8 @@ The design is in `docs/design/testing.md`.
    too; a one-off launch by hand: `source scripts/home-isolate.sh` in that shell first, with the
    isolation variables on the command line of that launch. Never run a bare `lean`, `lake` or `elan`
    under a scratch HOME (so nothing is downloaded): use the toolchain's own `lake` by its full path.
-3. **The guard**: `accept.sh` snapshots the real `~/.config/ideil` and `~/Library/*/*ideil*` (names,
+3. **The guard**: `accept.sh` snapshots the real `~/.config/ideil-cad`, `~/.config/ideil` and
+   `~/Library/*/*ideil*` (names,
    sizes, mtimes, hashes; it only reads) and its `home-guard` row fails on any change, naming the path.
    NSUserDefaults (`~/Library/Preferences`) cannot be redirected by any variable; the guard is what
    catches a write there. Never "restore" or delete a file the guard names: report it.
@@ -306,10 +307,10 @@ Every hook a suite uses (`IDEIL_GUI_SCRIPT`, `IDEIL_GUI_DEMO`, `IDEIL_GUI_SHOT*`
 **test build** only (`docs/design/product-build.md`):
 
 - The suites run the test build: `lake build ideil ideil-gui` (`.lake/build/bin/ideil`, `ideil-gui`)
-  and the test bundle `dist/test/IDEiL.app` (`bash scripts/bundle-app.sh --flavour test`; `--test`
+  and the test bundle `dist/test/IDEiL-CAD.app` (`bash scripts/bundle-app.sh --flavour test`; `--test`
   builds it and runs its checks). Its window and terminal titles end with ` — test mode` while a hook
   is set. **A new suite needs nothing.**
-- The **product** (`lake build ideil-product ideil-gui-product`, the default bundle `dist/IDEiL.app`)
+- The **product** (`lake build ideil-product ideil-gui-product`, the default bundle `dist/IDEiL-CAD.app`)
   ignores all of them and does not even contain their names. Never point a scripted suite at it: the
   script is ignored and the run waits for its timeout. It is checked by `bash scripts/product-check.sh
   static <app>` (no hook name, no test object) and `launch <app>` (one launch under the GUI lock with
@@ -352,9 +353,9 @@ keep those reports out:
 ## Real input: `scripts/mac-drive.sh`
 
 ```
-bash scripts/bundle-app.sh --flavour test        # the test bundle, dist/test/IDEiL.app
+bash scripts/bundle-app.sh --flavour test        # the test bundle, dist/test/IDEiL-CAD.app
 source scripts/home-isolate.sh
-open -n "${IDEIL_OPEN_ISOLATE[@]}" --env IDEIL_RECOVERY=off -a dist/test/IDEiL.app /tmp/ideil-qa/Foo.lean
+open -n "${IDEIL_OPEN_ISOLATE[@]}" --env IDEIL_RECOVERY=off -a dist/test/IDEiL-CAD.app /tmp/ideil-qa/Foo.lean
 bash scripts/mac-drive.sh activate            # IDEiL to the front (by pid)
 bash scripts/mac-drive.sh window              # "id x y w h": window id, frame in screen points
 bash scripts/mac-drive.sh cell 5 2            # "x y": screen point of cell (col 5, row 2)

@@ -25,7 +25,8 @@ first rule that applies gives the directory:
    takes each other file with it (`IDEIL_CONFIG=/tmp/x/config` → `/tmp/x/theme.conf`,
    `/tmp/x/sessions/`, …).
 3. Else the directory is `~/.config/ideil-cad` (`$HOME`). With no `HOME`, or an empty or relative
-   one, there is none, so nothing is written under the working directory. `noDirWhy` gives the reason.
+   one, there is none, so nothing is written under the working directory. `noDirWhy` gives the
+   reason.
 
 The variable of each file still overrides its path (a path) or switches it off (`off`):
 

@@ -84,7 +84,7 @@ files open read-only with no engine.
 ### The store
 
 The records are the `trust` file of the settings folder (`IDEIL_HOME`, else `IDEIL_CONFIG`'s folder,
-else `~/.config/ideil`; `Ideil.Project.ConfigDir`). One canonical real path per line
+else `~/.config/ideil-cad`; `Ideil.Project.ConfigDir`). One canonical real path per line
 (`Ideil.UI.TrustStore`); a record covers its path and everything below it (`TrustStore.coversOne`:
 `p == e` or `p` starts with `e ++ "/"`), so a folder record covers its files and its subfolders, as
 trusting a parent folder does in VS Code, and a file record covers that file alone. Paths are made

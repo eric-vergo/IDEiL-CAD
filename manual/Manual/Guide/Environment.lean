@@ -202,7 +202,7 @@ write it.
 * * Variable
   * Effect
 * * {env}`IDEIL_HOME`
-  * This is the folder of every settings file (default `~/.config/ideil`). The files are config,
+  * This is the folder of every settings file (default `~/.config/ideil-cad`). The files are config,
     theme, recent files and folders, sessions, and command and scratchpad history. The folder also
     holds the workspace trust records (the file `trust`) and the blueprint cache. `off` keeps none.
     If you move the folder, the trust records move with it. IDEiL trusts what the `trust` file of
@@ -211,26 +211,26 @@ write it.
     priority. A `HOME` that is unset, empty or not an absolute path also means no settings folder
     ({ref "no-settings-folder"}[Without a Settings Folder]).
 * * {env}`IDEIL_CONFIG`
-  * The settings file (default `~/.config/ideil/config`). A path also moves the other settings
+  * The settings file (default `~/.config/ideil-cad/config`). A path also moves the other settings
     files and the blueprint cache next to it, unless {env}`IDEIL_HOME` is set. With a path or
     `off`, the web views of the app keep no website data.
 * * {env}`IDEIL_SESSION`
-  * The folder of the per-project sessions (default `~/.config/ideil/sessions`).
+  * The folder of the per-project sessions (default `~/.config/ideil-cad/sessions`).
 * * {env}`IDEIL_RECENT`
-  * The recent-files list (default `~/.config/ideil/recent`). The recent folders are the file
+  * The recent-files list (default `~/.config/ideil-cad/recent`). The recent folders are the file
     `projects` beside it.
 * * {env}`IDEIL_SCRATCH_HISTORY`
-  * The history of the scratchpad (default `~/.config/ideil/scratch`).
+  * The history of the scratchpad (default `~/.config/ideil-cad/scratch`).
 * * {env}`IDEIL_RECOVERY`
   * `off` means no recovery copies of unsaved changes, and none restored at the start. A quit with
     unsaved files then asks. By default, IDEiL keeps the copies in `recover/` of the settings
-    folder. With no settings folder, it keeps them in `ideil-recover/` of the temporary folder.
+    folder. With no settings folder, it keeps them in `ideil-cad-recover/` of the temporary folder.
 * * {env}`IDEIL_BLUEPRINT_CACHE`
-  * The blueprint freshness records (default `~/Library/Caches/ideil/blueprint` on macOS). `off`
+  * The blueprint freshness records (default `~/Library/Caches/ideil-cad/blueprint` on macOS). `off`
     keeps them in memory.
 * * {env}`IDEIL_AUTOBP`
   * The declarations that Blueprint: Extract from Code reads (default
-    `~/Library/Caches/ideil/autobp` on macOS). `off` keeps them in memory.
+    `~/Library/Caches/ideil-cad/autobp` on macOS). `off` keeps them in memory.
 * * {env}`IDEIL_AUTOBP_TIMEOUT_MS`
   * How long one extraction can take before IDEiL ends its process (default 600000, which is ten
     minutes).
@@ -252,7 +252,7 @@ write it.
   * How long one generation of the site can take before IDEiL ends it (default 900000, which is
     fifteen minutes).
 * * {env}`IDEIL_LIBRARY`
-  * The folder of the downloads of the Library (default `~/Library/Caches/ideil/library` on
+  * The folder of the downloads of the Library (default `~/Library/Caches/ideil-cad/library` on
     macOS). `off` stops the downloads, but the links still open.
 * * {env}`IDEIL_TRASH`
   * Where the Delete of the Explorer, and the Remove and Update of the Library, put things. By

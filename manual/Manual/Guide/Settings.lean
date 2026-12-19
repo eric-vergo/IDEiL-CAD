@@ -19,7 +19,7 @@ the sizes of the panes, which panes are shown, the math preview and the rebuild 
 save. What you choose explicitly is a command.
 
 IDEiL keeps everything that it remembers in small
-text files under `~/.config/ideil/`. You can read, edit, copy to another machine or delete these
+text files under `~/.config/ideil-cad/`. You can read, edit, copy to another machine or delete these
 files. For a single run, {ref "environment"}[environment variables] override them.
 
 IDEiL writes every file whole. It writes the new text beside the file and renames it over the old
@@ -35,10 +35,10 @@ before it ends.
 tag := "config-file"
 %%%
 
-`~/.config/ideil/config` holds the layout of the window and a few switches, one `key = value` for
-each line. IDEiL writes the file two seconds after the last change, when it quits and when a signal
-tells it to end (see above). It reads the file at start. IDEiL skips unknown keys and bad values.
-Thus IDEiL always starts, also with an old or hand-edited file. This is a typical file:
+`~/.config/ideil-cad/config` holds the layout of the window and a few switches, one `key = value`
+for each line. IDEiL writes the file two seconds after the last change, when it quits and when a
+signal tells it to end (see above). It reads the file at start. IDEiL skips unknown keys and bad
+values. Thus IDEiL always starts, also with an old or hand-edited file. This is a typical file:
 
 ```
 version = 1
@@ -106,20 +106,20 @@ tag := "config-dir"
 :::table +header
 * * File
   * What it holds
-* * `~/.config/ideil/config`
+* * `~/.config/ideil-cad/config`
   * the settings above
-* * `~/.config/ideil/theme.conf`
+* * `~/.config/ideil-cad/theme.conf`
   * your saved theme ({ref "theme-file"}[The Theme File])
-* * `~/.config/ideil/recent`, `~/.config/ideil/projects`
+* * `~/.config/ideil-cad/recent`, `~/.config/ideil-cad/projects`
   * the recent files and the recent folders of the Welcome tab and {menu}[Open Recent…]
-* * `~/.config/ideil/sessions/`
+* * `~/.config/ideil-cad/sessions/`
   * one file for each folder that you opened, with its open tabs, cursors and layout
     ({ref "sessions"}[Sessions])
-* * `~/.config/ideil/commands`
+* * `~/.config/ideil-cad/commands`
   * the recently used commands of the command palette (at most ten)
-* * `~/.config/ideil/scratch`
+* * `~/.config/ideil-cad/scratch`
   * the history of the scratchpad, the last 200 commands
-* * `~/.config/ideil/recover/`
+* * `~/.config/ideil-cad/recover/`
   * the recovery copies of tabs with unsaved changes, one for each tab, that only you can read
     ({ref "recovery"}[Recovery of Unsaved Changes])
 :::
@@ -166,7 +166,7 @@ tag := "no-settings-folder"
 IDEiL has no settings folder in these cases:
 
 * `IDEIL_HOME=off`.
-* `HOME` is unset, empty or not an absolute path. IDEiL never makes a `.config/ideil/` under the
+* `HOME` is unset, empty or not an absolute path. IDEiL never makes a `.config/ideil-cad/` under the
   folder where it started.
 
 IDEiL then writes nothing outside the files that you edit. Each feature that normally keeps
@@ -188,7 +188,7 @@ folder ({ref "recovery"}[Recovery of Unsaved Changes]).
 tag := "caches"
 %%%
 
-IDEiL keeps the freshness records of the blueprint in `~/Library/Caches/ideil/blueprint/` on
+IDEiL keeps the freshness records of the blueprint in `~/Library/Caches/ideil-cad/blueprint/` on
 macOS (on other systems under `$XDG_CACHE_HOME` or `~/.cache`). The records are the fingerprints
 that the built sites came from. They are only a cache. If you delete them, the next
 {cmd}[Blueprint: Open] checks the site against its sources again. {env}`IDEIL_BLUEPRINT_CACHE`
@@ -196,11 +196,11 @@ moves them, and `off` keeps them in memory. If {env}`IDEIL_HOME` or {env}`IDEIL_
 IDEiL keeps them in `blueprint-cache/` of that folder.
 
 IDEiL keeps the declarations that {cmd}[Blueprint: Extract from Code] reads in
-`~/Library/Caches/ideil/autobp/`, with one folder for each project. {env}`IDEIL_AUTOBP` moves
+`~/Library/Caches/ideil-cad/autobp/`, with one folder for each project. {env}`IDEIL_AUTOBP` moves
 them, and `off` keeps them in memory. If {env}`IDEIL_HOME` or {env}`IDEIL_CONFIG` is set, IDEiL
 keeps them in `autobp/` of that folder.
 
-IDEiL keeps what {cmd}[Help: Library] downloads in `~/Library/Caches/ideil/library/`, with one
+IDEiL keeps what {cmd}[Help: Library] downloads in `~/Library/Caches/ideil-cad/library/`, with one
 folder for each item ({ref "library"}[The Library]). {env}`IDEIL_LIBRARY` moves the cache, and
 `off` stops the downloads. If {env}`IDEIL_HOME` or {env}`IDEIL_CONFIG` is set, the cache is
 `library/` in that folder. Unlike the other caches, this cache holds your copies of the books, with

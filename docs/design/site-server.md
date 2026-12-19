@@ -343,7 +343,7 @@ recorded (a site built outside IDEiL); otherwise `stale` with the chapters whose
 
 Records are JSON, one file per project keyed on its real path, in `IDEIL_BLUEPRINT_CACHE=<dir>`
 (`off`: memory only); unset, under `IDEIL_HOME`'s `blueprint-cache/` (`off`: memory only), else
-beside `IDEIL_CONFIG`'s file, else the platform's cache folder (`~/Library/Caches/ideil/blueprint/` on
+beside `IDEIL_CONFIG`'s file, else the platform's cache folder (`~/Library/Caches/ideil-cad/blueprint/` on
 macOS). Records live in memory as well, so a process with the cache off still knows its own builds.
 
 **Behaviour.** Blueprint: Open serves and shows an up-to-date site at once and runs no `vbp` and no
