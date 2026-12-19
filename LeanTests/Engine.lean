@@ -1282,8 +1282,8 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
     "the app's embedded engine refuses a runaway #eval at once (within 500 ms)" dt (.ofMs 500)
     (strict := true)
   check r "scratch: the embedded engine refuses #eval and #cad with its message"
-    (embeddedEvalRefusedMsg == "#eval and #cad are not available with the embedded engine (use the \
-      default supervised engine); #check/#print/#reduce work") ""
+    (embeddedEvalRefusedMsg == "#eval and #cad do not run in the embedded engine (use the default \
+      supervised engine); #check/#print/#reduce work") ""
   let ds3 ← eng.evalScratch "set_option cad.timeout 60000 in #cad part"
   check r "the app's embedded engine refuses #cad, which runs leancad in its process"
     (idle && ds3.size == 1 && ds3[0]!.message == embeddedEvalRefusedMsg &&

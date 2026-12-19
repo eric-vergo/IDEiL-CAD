@@ -138,6 +138,8 @@ tag := "api-Ideil.Engine.Types-defs"
 
 {apiDecl Ideil.Engine.embeddedEvalRefusedMsg}
 
+{apiDecl Ideil.Engine.codeWords}
+
 {apiDecl Ideil.Engine.scratchRunsCode}
 
 {apiDecl Ideil.Engine.scratchError}

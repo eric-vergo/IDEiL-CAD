@@ -861,8 +861,8 @@ def isScratchRssRestart (d : Diagnostic) : Bool :=
 
 /-- The in-process (embedded) engine's answer to a scratch command that runs code. -/
 def embeddedEvalRefusedMsg : String :=
-  "#eval and #cad are not available with the embedded engine (use the default supervised \
-   engine); #check/#print/#reduce work"
+  "#eval and #cad do not run in the embedded engine (use the default supervised engine); \
+   #check/#print/#reduce work"
 
 /-- The words of `text` outside its `--` comments, split at whitespace and at `()[]{},;`. A word
 inside a string literal or a block comment is a word too, so a test of the words for a command
