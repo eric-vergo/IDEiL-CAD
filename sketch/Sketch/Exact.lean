@@ -12,7 +12,8 @@ line meets a line, a line meets a circle, two circles meet, the two lines at a d
 line, the lines that touch two circles, and a direction turned by an angle. Each step gives every
 position it finds, or says why it finds none, so that the solver can pick one by the sketch's
 choices. A square root is taken with `Surd.root?`, which first tries to write it with the roots
-already in the number (`Surd.sqrt?`) and only then keeps a new nested root.
+already in the number (`Surd.sqrt?`) and only then keeps a new nested root; for a number of more
+than `denestTerms` terms, whose search would take too long, the new root is kept at once.
 
 A line is a point on it and a direction along it; a circle is its centre and the square of its
 radius, so that no root is needed to write it.
@@ -59,8 +60,24 @@ def same (p q : P2) : Bool := p.1 == q.1 && p.2 == q.2
 /-- Whether a vector is zero. -/
 def isZero (p : P2) : Bool := p.1.isZero && p.2.isZero
 
-/-- The square root of a number that is not below zero, or `none` when it is below zero. -/
-def sqrt? (x : Surd) : Option Surd := x.root?
+/-- The most terms of a number whose square root is first sought among the numbers written with
+the roots already in it (`LeanKernel.Surd.root?`). That search takes time that grows steeply with
+the terms (compiled, about 0.1 s for 8 terms and 30 s for 15 terms that do not denest); the root of
+a number with more terms is kept as a new root at once. -/
+def denestTerms : Nat := 8
+
+/-- The square root of a number that is not below zero, or `none` when it is below zero. A number
+of at most `denestTerms` terms has its root written with the roots already in it where leancad
+finds such a form; any other root is kept as a new root, `√c · √(x / c)` with `c` the rational
+that divides the number's terms, as `LeanKernel.Surd.root?` keeps it. -/
+def sqrt? (x : Surd) : Option Surd :=
+  if x.parts.length ≤ denestTerms then x.root? else
+  match x.sign with
+  | 0 => some 0
+  | 1 => do
+    let c := x.content
+    return .ext 0 (← Surd.sqrtRat? c) (x * Surd.ofRat c⁻¹)
+  | _ => none
 
 /-- What a construction step finds: no point, one point, two points, or a whole curve of points
 (the two lines, or the two circles, are one). -/

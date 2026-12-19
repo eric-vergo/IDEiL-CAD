@@ -18,11 +18,15 @@ touching line give the two lines at that distance, and so on (`Sketch.Plan.loci`
 constraint is used by one step at most; a radius is found from one constraint. The directions of
 lines are followed from constraint to constraint (horizontal, vertical, parallel, perpendicular,
 at an angle), so that a segment whose direction is known gives a line from its placed end. Two
-points that touch two circles with one segment are placed together (`Sketch.Step.touch`).
+points that touch two circles with one segment are placed together (`Sketch.Step.touch`). A
+meeting keeps the point's next pairs of loci, which the solver tries when the first pair comes out
+as one curve.
 
 When every unknown is reached, the constraints that no step used are extra: each one repeats what
 the others fix, or conflicts with it, which the solver decides exactly. When the steps stop
-earlier, the planner counts: with more unknowns than equations left, the sketch is
+earlier, the planner first finds the direction constraints that the others decide by their angles
+alone (`Sketch.Plan.dirDecided`): one that conflicts makes the sketch over-determined, and one
+that repeats is not counted. Then it counts: with more unknowns than equations left, the sketch is
 under-determined, and the free unknowns are named; otherwise no sequence of these steps reaches
 it, and the planner names the unknowns and constraints it could not reach.
 
@@ -94,8 +98,10 @@ inductive Step where
   | fix (p : Nat) (x y : Surd) (uses : List Nat)
   /-- The point `p` is at the placed point `q`. -/
   | same (p q : Nat) (uses : List Nat)
-  /-- The point `p` is where the loci `a` and `b` meet. -/
-  | meet (p : Nat) (a b : Locus) (uses deciders : List Nat)
+  /-- The point `p` is where the loci `a` and `b` meet. When the two loci come out as one
+  curve, the pairs `alts` (two other loci of `p` and the constraints they use) are tried in turn.
+  -/
+  | meet (p : Nat) (a b : Locus) (uses deciders : List Nat) (alts : List (Locus × Locus × List Nat))
   /-- The radius of the round entity `o` is the length `r`. -/
   | size (o : Nat) (r : Len) (uses : List Nat)
   /-- The points `p` and `q` are where one line touches the circle about `c` with radius `r`
@@ -105,7 +111,7 @@ deriving Repr, Inhabited
 
 /-- The constraints a step uses. -/
 def Step.uses : Step → List Nat
-  | fix _ _ _ u | same _ _ u | meet _ _ _ u _ | size _ _ u | touch _ _ _ _ _ _ u _ => u
+  | fix _ _ _ u | same _ _ u | meet _ _ _ u _ _ | size _ _ u | touch _ _ _ _ _ _ u _ => u
 
 /-- The unknowns a step finds. -/
 def Step.finds : Step → List Unknown
@@ -480,20 +486,28 @@ def deciders (cx : Ctx) (st : PlanState) (ps : List Nat) : List Nat :=
     if pts.any ps.contains && pts.all fun q => ps.contains q || flag st.placed q then some j
     else none
 
-/-- The best meeting of two loci of `p`: two loci that use different constraints and are not
-two parallel lines, with the least cost. -/
-def bestPair (cands : List Cand) : Option (Nat × Cand × Cand) :=
-  let pairs := cands.zipIdx.flatMap fun (a, i) =>
+/-- The most pairs of loci a meeting keeps to try when its first pair comes out as one curve. -/
+def maxAlts : Nat := 6
+
+/-- The meetings of two loci of `p`: two loci that use different constraints and are not two
+parallel lines, by increasing cost (a pair's cost is the sum of its loci's, at most 4), and in the
+order of the loci within one cost. -/
+def pairs (cands : List Cand) : List (Nat × Cand × Cand) :=
+  let all := cands.zipIdx.flatMap fun (a, i) =>
     (cands.drop (i + 1)).filterMap fun b =>
       let parallel := match a.key, b.key with
         | some x, some y => x.parallel y
         | _, _ => false
       if parallel || a.uses.any b.uses.contains then none
       else some (a.cost + b.cost, a, b)
-  pairs.foldl (init := none) fun best x =>
-    match best with
-    | some y => if x.1 < y.1 then some x else best
-    | none => some x
+  (List.range 5).flatMap fun c => all.filter (·.1 == c)
+
+/-- The best meeting of two loci of `p`, with the cost and the next pairs to try. -/
+def bestPair (cands : List Cand) : Option (Nat × Cand × Cand × List (Locus × Locus × List Nat)) :=
+  match pairs cands with
+  | (cost, a, b) :: rest =>
+    some (cost, a, b, (rest.take maxAlts).map fun (_, x, y) => (x.locus, y.locus, x.uses ++ y.uses))
+  | [] => none
 
 /-- Two unplaced points placed together: the ends `p` and `q` of a straight entity that touches
 the round entity `o` at `p` and `o'` at `q`, with both centres placed and both radii found. -/
@@ -535,13 +549,16 @@ def next (cx : Ctx) (st : PlanState) : Option Step :=
   let points := (List.range n).filter fun p => cx.point p && !flag st.placed p
   (rounds.findSome? (sizeOf cx st dirs)).orElse fun _ =>
   (points.findSome? (direct cx st)).orElse fun _ =>
-  let best := points.foldl (init := (none : Option (Nat × Nat × Cand × Cand))) fun best p =>
+  let none' : Option (Nat × Nat × Cand × Cand × List _) := none
+  let best := points.foldl (init := none') fun best p =>
     match bestPair (loci cx st dirs p), best with
-    | some (cost, a, b), some (c, _, _, _) => if cost < c then some (cost, p, a, b) else best
-    | some (cost, a, b), none => some (cost, p, a, b)
+    | some (cost, a, b, alts), some (c, _) =>
+      if cost < c then some (cost, p, a, b, alts) else best
+    | some (cost, a, b, alts), none => some (cost, p, a, b, alts)
     | none, _ => best
   match best with
-  | some (_, p, a, b) => some (.meet p a.locus b.locus (a.uses ++ b.uses) (deciders cx st [p]))
+  | some (_, p, a, b, alts) =>
+    some (.meet p a.locus b.locus (a.uses ++ b.uses) (deciders cx st [p]) alts)
   | none => touchStep cx st
 
 /-- The state after a step. -/
@@ -559,28 +576,70 @@ def run (cx : Ctx) : Nat → PlanState → PlanState
     | some step => run cx fuel (after st step)
     | none => st
 
-/-- Why the steps stopped before every unknown was reached: under-determined when more unknowns
-than equations are left, otherwise not constructible by these steps. -/
+/-- A direction constraint as an edge from one node to another, the nodes being the straight
+entities and the `x` axis (the node `axis`): the direction of the second node is that of the
+first turned counter-clockwise by the angle in degrees, up to a half turn. -/
+def dirEdge (axis : Nat) : Constraint → Option (Nat × Nat × Rat)
+  | .horizontal l => some (axis, l, 0)
+  | .vertical l => some (axis, l, 90)
+  | .parallel l m => some (l, m, 0)
+  | .perpendicular l m => some (l, m, 90)
+  | .angle l m a => some (l, m, a)
+  | _ => none
+
+/-- The direction constraints among `order` (places in `Sketch.all`, taken in that order) that
+the ones before them decide by their angles alone: `(k, true)` when the constraint `k` repeats
+what they fix, `(k, false)` when it conflicts with it. Each node keeps the node its direction is
+known from and the angle from that node; an edge between two nodes known from one node is decided,
+and any other edge joins their two groups. -/
+def dirDecided (cx : Ctx) (order : List Nat) : List (Nat × Bool) :=
+  let axis := cx.ents.size
+  let init : Array (Nat × Rat) := (Array.range (axis + 1)).map fun i => (i, 0)
+  (order.foldl (init := (init, ([] : List (Nat × Bool)))) fun (lab, out) k =>
+    match dirEdge axis (cx.cons.getD k default) with
+    | none => (lab, out)
+    | some (l, m, d) =>
+      let (rl, ol) := lab.getD l (l, 0)
+      let (rm, om) := lab.getD m (m, 0)
+      if rl == rm then (lab, out ++ [(k, ((om - ol - d) / 180).den == 1)])
+      else (lab.map fun (r, o) => if r == rm then (rl, ol + d - om + o) else (r, o), out)).2
+
+/-- Why the steps stopped before every unknown was reached. A direction constraint that the others
+decide by their angles alone (`dirDecided`) is over-determined when it conflicts with them, and is
+not counted as an equation when it repeats them. Then the sketch is under-determined when more
+unknowns than equations are left, and otherwise not constructible by these steps. -/
 def stuck (cx : Ctx) (st : PlanState) : Refusal :=
   let s := cx.sketch
   let known := fun | Unknown.point p => flag st.placed p | .radius o => flag st.sized o
   let free := s.unknowns.filter (!known ·)
   let left := (List.range cx.cons.size).filter fun k =>
     !flag st.used k && ((cx.cons.getD k default).unknowns s).any (!known ·)
+  let byUse := (List.range cx.cons.size).filter (flag st.used ·) ++
+    (List.range cx.cons.size).filter (!flag st.used ·)
+  let decided := (dirDecided cx byUse).filter fun (k, _) => left.contains k
+  let conflicts := decided.filterMap fun (k, ok) => if ok then none else some k
+  let repeats := decided.filterMap fun (k, ok) => if ok then some k else none
+  let counted := left.filter (!repeats.contains ·)
   let freedom : Int := ((free.map Unknown.freedom).sum : Nat) -
-    ((left.map fun k => (cx.cons.getD k default).equations).sum : Nat)
+    ((counted.map fun k => (cx.cons.getD k default).equations).sum : Nat)
   let names := ", ".intercalate (free.map (·.describe s))
   let anchored := s.all.any fun | .fixed .. => true | _ => false
-  if freedom > 0 then
-    { kind := .underDetermined, unknowns := free, constraints := left, freedom,
-      message := s!"under-determined: {freedom} degrees of freedom left by count (unknowns less \
-        equations); free: {names}" ++
+  let repeated := String.join
+    (repeats.map fun k => s!"; {s.describe k} repeats what the others fix")
+  if !conflicts.isEmpty then
+    { kind := .overDetermined, unknowns := free, constraints := conflicts,
+      message := s!"over-determined: {"; ".intercalate (conflicts.map fun k =>
+        s!"{s.describe k} conflicts with the others")}, by the directions they fix" }
+  else if freedom > 0 then
+    { kind := .underDetermined, unknowns := free, constraints := counted, freedom,
+      message := s!"under-determined: {freedom} degree{if freedom == 1 then "" else "s"} of \
+        freedom left by count (unknowns less equations); free: {names}" ++ repeated ++
         (if anchored then "" else "; no point is fixed, so the whole sketch can still move") }
   else
-    { kind := .notConstructible, unknowns := free, constraints := left, freedom,
+    { kind := .notConstructible, unknowns := free, constraints := counted, freedom,
       message := s!"not constructible by these steps: the constraints fix {names} by their \
         count, but no step reaches them; the constraints among them: \
-        {"; ".intercalate (left.map s.describe)}" }
+        {"; ".intercalate (counted.map s.describe)}" ++ repeated }
 
 end Plan
 

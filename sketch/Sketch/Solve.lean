@@ -13,12 +13,20 @@ its loci allow (`Sketch.Exact`), and where there are two or more, the sketch's c
 point pick one. Then every constraint of the sketch, and every choice, is checked on the values
 found, exactly: by the signs of exact numbers (`LeanKernel.Surd.sign`), not by a tolerance. A
 constraint that no step used is reported as repeating what the others fix when it holds, and as
-conflicting with them when it does not; either way the sketch is over-determined and refused.
+conflicting with them when it does not; either way the sketch is over-determined and refused. A
+step may rest on a constraint that no step used (a direction given through a chain of direction
+constraints), so a used constraint that breaks is reported with the extra one that conflicts; only
+with no conflicting extra constraint is it a fault of the solver. When the two loci of a meeting
+come out as one curve, the meeting tries the point's other pairs of loci, so that a constraint that
+repeats another is reported as such.
 
 Exact numbers grow along a chain of constructions: each circle that meets another circle can add a
-square root nested in the ones before. A `Budget` caps the depth of nesting and the number of roots
-written in one coordinate; past it the solver refuses, instead of running without bound. The
-growth of each point is kept in the solution (`Sketch.Growth`).
+square root nested in the ones before. A `Budget` caps the dimensions of the sketch, the depth of
+nesting and the terms of every number found, and, before a step computes anything, the number of
+independent roots in the numbers it starts from. Past it the solver refuses. The budget bounds
+sizes, and time only as far as sizes bound it: with the default budget, the slowest step measured
+takes under a second (`docs/design/sketcher.md`, "Growth of exact numbers"). The growth of each
+point is kept in the solution (`Sketch.Growth`).
 
 The values the solver gives are exact, and they are not proved: the checks are computations, and
 no theorem about them is stated here.
@@ -144,17 +152,85 @@ def Choice.sign (v : Values) : Choice → Option Int
   | .north p a => return ((← v.point? p).2 - (← v.point? a).2).sign
   | .south p a => return -((← v.point? p).2 - (← v.point? a).2).sign
 
-/-- A cap on the size of the numbers the solver finds, in each coordinate: the depth to which square
-roots nest (`LeanKernel.Surd.depth`), and the number of terms, each a rational times a product of
-square roots (`LeanKernel.Surd.parts`). Along a chain of constructions that each bring a new
-root, the number of terms doubles at each step, and the time to work with them grows faster
-(`docs/design/sketcher.md`, "Growth of exact numbers"). -/
+/-- A cap on the size of the numbers the solver works with: the depth to which square roots nest
+(`LeanKernel.Surd.depth`) and the number of terms (each a rational times a product of square
+roots, `LeanKernel.Surd.parts`) in a dimension of the sketch and in each coordinate and radius
+found; and the number of independent square roots that the numbers a construction step starts
+from are written with (`Sketch.rootCount`), checked before the step computes anything. Along a
+chain of constructions that each bring a new root, the number of terms doubles at each step, and
+the time to work with them grows faster (`docs/design/sketcher.md`, "Growth of exact numbers").
+The budget caps sizes; it bounds time only as far as sizes bound it. -/
 structure Budget where
   /-- The deepest nesting of square roots allowed. -/
   depth : Nat := 4
-  /-- The most terms allowed in one coordinate. -/
+  /-- The most terms allowed in one number. -/
   terms : Nat := 32
+  /-- The most independent square roots allowed in the numbers one step starts from. -/
+  roots : Nat := 6
 deriving Repr, Inhabited
+
+/-- Whether a number is within the budget's depth and terms. -/
+def Budget.admits (b : Budget) (x : Surd) : Bool := x.depth ≤ b.depth && x.parts.length ≤ b.terms
+
+/-- The radicands of the flat sums a number is written with, nested ones included, other than
+`1`; and the numbers `r` of its parts `a + b√r`. -/
+def radicands : Surd → List Nat × List Surd
+  | .flat x => (x.terms.filterMap fun (n, _) => if n ≤ 1 then none else some n, [])
+  | .ext a b r =>
+    let (na, ra) := radicands a
+    let (nb, rb) := radicands b
+    let (nr, rr) := radicands r
+    (na ++ nb ++ nr, r :: (ra ++ rb ++ rr))
+
+/-- The distinct numbers of a list, as they are written (not compared as numbers: that would need
+their exact comparison, which is what the budget is to bound). -/
+def distinct (xs : List Surd) : List Surd :=
+  xs.foldl (fun acc x => if acc.any fun y => decide (y = x) then acc else x :: acc) []
+
+/-- The list `ns` of numbers above 1 refined into pairwise coprime ones, of which each of `ns` is
+a product: while two share a factor `g > 1`, they are replaced by `g` and their quotients by `g`.
+Each replacement divides the product of the list by `g` at least, so `fuel`, the bits of that
+product, bounds the rounds. -/
+def coprimeIn : Nat → List Nat → List Nat
+  | 0, ns => ns
+  | fuel + 1, ns =>
+    let ns := ns.eraseDups.filter (· > 1)
+    let shared := ns.zipIdx.findSome? fun (a, i) =>
+      (ns.drop (i + 1)).findSome? fun b =>
+        let g := Nat.gcd a b
+        if g > 1 then some (a, b, g) else none
+    match shared with
+    | none => ns
+    | some (a, b, g) =>
+      coprimeIn fuel (g :: a / g :: b / g :: ns.filter fun x => x != a && x != b)
+
+/-- How many times `b` divides `n`, at most `fuel`. -/
+def times (b : Nat) : Nat → Nat → Nat
+  | 0, _ => 0
+  | fuel + 1, n => if b > 1 && n % b == 0 then times b fuel (n / b) + 1 else 0
+
+/-- The vector `v` (bits over the rationals' field of two elements) added to the basis `basis`,
+kept in decreasing order with distinct leading bits: `v` is reduced by each basis vector whose
+leading bit it has, and kept in its place when something is left. -/
+def addTo (basis : List Nat) (v : Nat) : List Nat :=
+  let v := basis.foldl (fun v b => if v ^^^ b < v then v ^^^ b else v) v
+  if v == 0 then basis else
+  let (above, below) := basis.partition (· > v)
+  above ++ v :: below
+
+/-- How many independent square roots the numbers `xs` are written with: the rank, over the field
+of two elements, of the parities of their flat radicands' factors among pairwise coprime numbers
+that the radicands are products of (`coprimeIn`), and their distinct nested roots. Numbers written
+with `k` of them lie in a field of dimension at most `2^k` over the rationals, which bounds the
+terms of what a step computes from them. -/
+def rootCount (xs : List Surd) : Nat :=
+  let (ns, rs) := xs.foldl (fun (ns, rs) x => let (n, r) := radicands x; (ns ++ n, rs ++ r))
+    (([] : List Nat), ([] : List Surd))
+  let ns := ns.eraseDups
+  let base := coprimeIn ((ns.map Nat.log2).sum + 1) ns
+  let parity := fun (n : Nat) => base.zipIdx.foldl (init := 0) fun acc (b, i) =>
+    if times b (n.log2 + 1) n % 2 == 1 then acc ||| (1 <<< i) else acc
+  (ns.foldl (fun basis n => addTo basis (parity n)) []).length + (distinct rs).length
 
 /-- The size of a point's coordinates as the solver found them. -/
 structure Growth where
@@ -330,29 +406,112 @@ def grow (v : Values) (p : Nat) : Growth :=
                      chars := (toString x).length + (toString y).length }
   | none => { point := p, depth := 0, terms := 0, chars := 0 }
 
-/-- What one step adds: the values, the growth of the points it placed, and its deciders when it
-found one position. -/
-def step (s : Sketch) (bud : Budget) (v : Values) : Step → Except Refusal (Values × List Growth ×
-    List Nat)
-  | .fix p x y _ => return (v.place p (x, y), [grow (v.place p (x, y)) p], [])
-  | .same p q _ => do
+end Solve
+
+/-- The coordinates of the placed points among `ps`. -/
+def Values.coords (v : Values) (ps : List Nat) : List Surd :=
+  ps.flatMap fun p => match v.point? p with
+    | some (x, y) => [x, y]
+    | none => []
+
+/-- The numbers a direction starts from: the coordinates of its points, and the cosine and sine of
+each angle it turns by. -/
+def Dir.numbers (v : Values) : Dir → List Surd
+  | .axis => []
+  | .of a b => v.coords [a, b]
+  | .turn d deg => d.numbers v ++ ((cosSin deg).map fun (c, s) => [c, s]).getD []
+
+/-- The numbers a length starts from: the dimensions, radii and coordinates it reads. -/
+def Len.numbers (v : Values) : Len → List Surd
+  | .given d => [d]
+  | .radius o => (v.radius? o).toList
+  | .between a b => v.coords [a, b]
+  | .fromLine p l => v.coords [p, l.through] ++ l.dir.numbers v
+  | .add a b | .sub a b => a.numbers v ++ b.numbers v
+
+/-- The numbers a locus starts from: the dimensions, radii and coordinates it reads. -/
+def Locus.numbers (v : Values) : Locus → List Surd
+  | .line l => v.coords [l.through] ++ l.dir.numbers v
+  | .offset l d => v.coords [l.through] ++ l.dir.numbers v ++ d.numbers v
+  | .circle c r => v.coords [c] ++ r.numbers v
+  | .thales a b => v.coords [a, b]
+
+namespace Solve
+
+/-- Nothing, or a refusal when the numbers `xs` that a step placing `what` starts from are written
+with more independent square roots than the budget allows. It is checked before the step computes,
+since the time a step takes grows with the roots it combines. -/
+def roomFor (s : Sketch) (b : Budget) (what : String) (xs : List Surd) (uses : List Nat) :
+    Except Refusal Unit := do
+  let n := rootCount xs
+  if n > b.roots then
+    throw (refuse s .tooLarge s!"placing {what} would start from numbers written with {n} \
+      independent square roots, past the budget of {b.roots}: the constructions before it \
+      combine too many roots for exact numbers" uses)
+
+/-- What one step adds: the values after it, the growth of the points it placed, the choices that
+it made moot (when it found one position), and the constraints it used. -/
+structure Done where
+  /-- The values after the step. -/
+  values : Values
+  /-- The growth of the points it placed. -/
+  growth : List Growth
+  /-- The choices it made moot. -/
+  moot : List Nat
+  /-- The constraints it used: its own, or those of the pair of loci that placed its point. -/
+  uses : List Nat
+
+/-- The positions where the loci `x` and `y` of the point `p` meet (`none` when they are one
+curve), and the placed points they read, within the budget. -/
+def meetPair (s : Sketch) (bud : Budget) (v : Values) (p : Nat) (x y : Locus) (uses : List Nat) :
+    Except Refusal (Option (List P2) × List Nat) := do
+  roomFor s bud (s.nameOf p) (x.numbers v ++ y.numbers v) uses
+  return (meet (← shape s v uses x) (← shape s v uses y), refsOf x ++ refsOf y)
+
+/-- The first of the pairs of loci `alts` of the point `p` that meet in points: the positions,
+the placed points the loci read, and the constraints they use. -/
+def meetAlts (s : Sketch) (bud : Budget) (v : Values) (p : Nat) :
+    List (Locus × Locus × List Nat) → Except Refusal (Option (List P2 × List Nat × List Nat))
+  | [] => return none
+  | (x, y, uses) :: rest => do
+    match ← meetPair s bud v p x y uses with
+    | (some cands, refs) => return some (cands, refs, uses)
+    | (none, _) => meetAlts s bud v p rest
+
+/-- What one step adds (`Done`), or why it cannot be taken. A meeting whose two loci come out as
+one curve tries its other pairs of loci in turn; the constraints of the pair that places the point
+are the ones the step used. -/
+def step (s : Sketch) (bud : Budget) (v : Values) : Step → Except Refusal Done
+  | .fix p x y uses => let v := v.place p (x, y); return ⟨v, [grow v p], [], uses⟩
+  | .same p q uses => do
     let v := v.place p (← point s v q)
-    return (v, [grow v p], [])
+    return ⟨v, [grow v p], [], uses⟩
   | .size o r uses => do
     let r ← len s v uses r
     if r.sign ≤ 0 then
       throw (refuse s .inconsistent s!"the radius of {s.nameOf o} comes out as {r}, not above \
         zero" uses)
-    return (v.size o r, [], [])
-  | .meet p a b uses ds => do
-    let some cands := meet (← shape s v uses a) (← shape s v uses b)
-      | throw (refuse s .underDetermined s!"the two loci of {s.nameOf p} are one curve, so they \
-          do not fix it" uses)
+    unless bud.admits r do
+      throw (refuse s .tooLarge s!"the radius of {s.nameOf o} needs {r.parts.length} terms, with \
+        square roots nested {r.depth} deep, past the budget of {bud.terms} terms and {bud.depth} \
+        deep" uses)
+    return ⟨v.size o r, [], [], uses⟩
+  | .meet p a b uses ds alts => do
+    let found ← match ← meetPair s bud v p a b uses with
+      | (some cands, refs) => pure (some (cands, refs, uses))
+      | (none, _) => meetAlts s bud v p alts
+    let some (cands, refs, uses) := found
+      | throw { kind := .underDetermined, unknowns := [.point p], constraints := uses, freedom := 1,
+                message := s!"under-determined: the loci of {s.nameOf p} are one curve, so they \
+                  do not fix it; {s.nameOf p} can still move along it (from: \
+                  {"; ".intercalate (uses.map s.describe)})" }
     let (v', one) ← pick s (s.nameOf p) uses ds (v.place p) cands
-      (suggest s v p (refsOf a ++ refsOf b).eraseDups)
+      (suggest s v p refs.eraseDups)
     check bud v' [p] uses (if one then ds else [])
   | .touch p q c r d e uses ds => do
-    let cands := touching (← point s v c) (← len s v uses r) (← point s v d) (← len s v uses e)
+    let (c, r, d, e) := (← point s v c, ← len s v uses r, ← point s v d, ← len s v uses e)
+    roomFor s bud s!"{s.nameOf p} and {s.nameOf q}" [c.1, c.2, r, d.1, d.2, e] uses
+    let cands := touching c r d e
     let cands := cands.foldl (fun acc x =>
       if acc.any fun y => same x.1 y.1 && same x.2 y.2 then acc else acc ++ [x]) []
     let (v', one) ← pick s s!"{s.nameOf p} and {s.nameOf q}" uses ds
@@ -360,23 +519,24 @@ def step (s : Sketch) (bud : Budget) (v : Values) : Step → Except Refusal (Val
     check bud v' [p, q] uses (if one then ds else [])
 where
   /-- The values after placing `ps`, refused when a coordinate is past the budget. -/
-  check (b : Budget) (v : Values) (ps : List Nat) (uses moot : List Nat) :
-      Except Refusal (Values × List Growth × List Nat) := do
+  check (b : Budget) (v : Values) (ps : List Nat) (uses moot : List Nat) : Except Refusal Done := do
     let gs := ps.map (grow v)
     for g in gs do
       if g.depth > b.depth || g.terms > b.terms then
         throw (refuse s .tooLarge s!"{s.nameOf g.point} needs {g.terms} terms in a coordinate, \
           with square roots nested {g.depth} deep, past the budget of {b.terms} terms and \
           {b.depth} deep: the chain of constructions is too long for exact numbers" uses)
-    return (v, gs, moot)
+    return ⟨v, gs, moot, uses⟩
 
-/-- The values after the steps, with the growth and the moot choices, or the first refusal. -/
+/-- The values after the steps, with the growth, the moot choices and the constraints used, or the
+first refusal. -/
 def steps (s : Sketch) (b : Budget) :
-    List Step → Values × List Growth × List Nat → Except Refusal (Values × List Growth × List Nat)
+    List Step → Values × List Growth × List Nat × List Nat →
+      Except Refusal (Values × List Growth × List Nat × List Nat)
   | [], acc => return acc
-  | st :: rest, (v, gs, moot) => do
-    let (v, g, m) ← step s b v st
-    steps s b rest (v, gs ++ g, moot ++ m)
+  | st :: rest, (v, gs, moot, used) => do
+    let d ← step s b v st
+    steps s b rest (d.values, gs ++ d.growth, moot ++ d.moot, used ++ d.uses)
 
 /-- Why the solved values are degenerate, when they are: a segment or line whose ends are at one
 place, an arc whose start and stop are at one place. -/
@@ -395,32 +555,58 @@ def degenerate (s : Sketch) (v : Values) : Option Refusal :=
 end Solve
 
 open Solve in
-/-- The exact solution of a sketch, or why there is none. The plan's steps run in exact numbers,
-the choices pick among the positions a step finds, and then every constraint and every choice is
-checked exactly on the values found. An extra constraint makes the sketch over-determined: the
-refusal says of each whether it repeats what the others fix or conflicts with it. -/
+/-- The exact solution of a sketch, or why there is none. Every dimension is first checked against
+the budget. The plan's steps run in exact numbers, the choices pick among the positions a step
+finds, and then every constraint and every choice is checked exactly on the values found. A
+constraint that no step used is extra and makes the sketch over-determined: the refusal says of each
+whether it repeats what the others fix or conflicts with it. A constraint a step used that breaks
+on the values found means that an extra one conflicts (a step may rest on a direction that an extra
+constraint gives), and is refused as over-determined; with no conflicting extra constraint it is a
+fault of the solver. -/
 def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
   let p ← plan s
-  let (v, growth, moot) ← steps s budget p.steps (Values.empty s.entities.length, [], [])
   let cons := s.all
-  let used := p.steps.flatMap Step.uses
-  -- every constraint a step used holds, or the solver is at fault
-  for k in used do
+  -- every dimension within the budget
+  for (c, k) in cons.zipIdx do
+    let dims := match c with
+      | .fixed _ x y => [x, y]
+      | .distance _ _ d | .radius _ d => [d]
+      | _ => []
+    unless dims.all budget.admits do
+      throw (refuse s .tooLarge s!"a dimension is past the budget of {budget.terms} terms and \
+        square roots nested {budget.depth} deep" [k])
+    -- an angle of `a / 2^h` degrees has a cosine with roots nested `h` deep, or more
+    if let .angle _ _ deg := c then
+      if deg.den.log2 > budget.depth then
+        throw (refuse s .tooLarge s!"the angle {deg}° needs square roots nested more than \
+          {budget.depth} deep, past the budget" [k])
+  let (v, growth, moot, used) ←
+    steps s budget p.steps (Values.empty s.entities.length, [], [], [])
+  let extra := (List.range cons.length).filter (!used.contains ·)
+  let verdicts := extra.map fun k => (k, cons[k]? >>= (·.holds s v))
+  let conflicting := verdicts.any fun (_, h) => h == some false
+  let says := verdicts.map fun (k, h) =>
+    match h with
+    | some true => s!"{s.describe k} repeats what the others fix"
+    | some false => s!"{s.describe k} conflicts with the others"
+    | none => s!"{s.describe k} cannot be checked exactly"
+  -- every constraint a step used holds; when one breaks, an extra one conflicts, or it is a fault
+  let broken := used.eraseDups.filterMap fun k =>
     match cons[k]? >>= (·.holds s v) with
-    | some true => pure ()
-    | some false => throw (refuse s .fault s!"the values found break a constraint a step used: \
-        a fault of the solver" [k])
-    | none => throw (refuse s .notExact "a constraint cannot be checked exactly" [k])
+    | some true => none
+    | h => some (k, h)
+  if let some (k, h) := broken.head? then
+    if h.isNone then throw (refuse s .notExact "a constraint cannot be checked exactly" [k])
+    if conflicting then
+      throw { kind := .overDetermined, constraints := extra ++ broken.map (·.1),
+              message := s!"over-determined: {"; ".intercalate says}; so the values found from \
+                the others break {"; ".intercalate (broken.map (s.describe ·.1))}" }
+    throw (refuse s .fault s!"the values found break a constraint a step used: a fault of the \
+      solver" [k])
   if let some r := degenerate s v then throw r
   -- the extra constraints repeat or conflict
-  unless p.extra.isEmpty do
-    let verdicts := p.extra.map fun k => (k, cons[k]? >>= (·.holds s v))
-    let says := verdicts.map fun (k, h) =>
-      match h with
-      | some true => s!"{s.describe k} repeats what the others fix"
-      | some false => s!"{s.describe k} conflicts with the others"
-      | none => s!"{s.describe k} cannot be checked exactly"
-    throw { kind := .overDetermined, constraints := p.extra,
+  unless extra.isEmpty do
+    throw { kind := .overDetermined, constraints := extra,
             message := s!"over-determined: {"; ".intercalate says}" }
   -- every choice holds, strictly unless a step found one position
   for (c, j) in s.choices.zipIdx do

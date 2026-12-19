@@ -7,6 +7,7 @@ import SketchSamples.Triangle
 import SketchSamples.FilletedPlate
 import SketchSamples.Slot
 import SketchSamples.TangentChain
+import SketchSamples.InKernel
 import LeanTests.Support.Check
 
 /-!
@@ -17,8 +18,10 @@ sample sketches written as Lean source (`sketch/SketchSamples/`) are planned and
 point and radius is compared with the exact value worked out by hand: a triangle from its three
 sides (rational, with `√3`, with `√23`, and with the nested root `√(15 + 16√2)`), a plate with a
 rounded corner, a slot whose straight sides touch both ends, and a chain of tangent arcs. The
-choices of each sketch pick the branch: a wrong branch gives other coordinates. Along a chain of
-constructions the terms of the numbers double; the budget stops the solver past 32 terms.
+choices of each sketch pick the branch: a wrong branch gives other coordinates. A choice about a
+point that a step finds in one position only may lie on its boundary. Along a chain of
+constructions the terms of the numbers double; the budget stops the solver past 32 terms. Importing
+`SketchSamples.InKernel` has every build of this module evaluate the solver in Lean's kernel.
 -/
 
 namespace LeanTests.SketchSolve
@@ -129,6 +132,25 @@ def run (check : Check) : IO Unit := do
     [("A", pt 0 0), ("F", pt 60 0), ("E", pt 60 30), ("D", pt 40 30), ("N", pt 40 20),
       ("C", pt 30 20), ("M", pt 20 20), ("B", pt 20 10), ("G", pt 0 10)]
     [("upper arc", 10), ("lower arc", 10)]
+  -- a choice whose sign is zero, about a point that its step finds in one position
+  solves check "two lines crossing at P, with P east of a point above it"
+    (sketch do
+      let a ← point "A"
+      let b ← point "B"
+      let c ← point "C"
+      let d ← point "D"
+      let e ← point "E"
+      let p ← point "P"
+      let l1 ← line "first line" b c
+      let l2 ← line "second line" d e
+      fix a 0 5
+      fix b 0 0
+      fix c 1 0
+      fix d 0 0
+      fix e 0 1
+      onLine p l1
+      onLine p l2
+      east p a) [("P", pt 0 0)]
   -- the budget on the size of numbers
   match (strip 6).solve with
   | .ok sol =>

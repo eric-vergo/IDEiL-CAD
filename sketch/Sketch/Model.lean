@@ -25,6 +25,8 @@ stop lie on its circle, which the sketch implies (`Sketch.implied`).
 * `Sketch`: a sketch.
 * `Sketch.all`: the constraints written in the sketch, then the ones it implies.
 * `Sketch.Refusal`: why the sketcher gives no result, with the entities and constraints concerned.
+* `Sketch.fits`: whether a number is in the form for which leancad's exact sign and equality
+  are proved.
 * `Sketch.malformed`: why a sketch is not well formed, when it is not.
 -/
 
@@ -220,12 +222,13 @@ def Unknown.describe (s : Sketch) : Unknown → String
 /-- The kinds of refusal. -/
 inductive Refusal.Kind where
   /-- The sketch is not well formed: a reference out of range or to the wrong kind of entity, a
-  negative dimension, or more entities than the caps allow. -/
+  negative dimension, a number not in the checked form of leancad's exact numbers (`fits`), or
+  more entities than the caps allow; or its profile is not a simple closed loop. -/
   | malformed
   /-- Some unknowns are still free. -/
   | underDetermined
   /-- Some constraints are not needed to fix the sketch: each repeats what the others fix, or
-  conflicts with it. -/
+  conflicts with it, by the values found or by the directions the others fix. -/
   | overDetermined
   /-- The constraints fix the sketch by their count, but no sequence of the construction steps
   reaches every unknown. -/
@@ -235,13 +238,14 @@ inductive Refusal.Kind where
   | inconsistent
   /-- A construction step finds two or more positions, and the choices do not pick one. -/
   | ambiguous
-  /-- A number needs more nested square roots than the budget allows. -/
+  /-- A dimension, an angle, a number found, or the numbers a step would start from, are past the
+  budget on the size of exact numbers (`Sketch.Budget`). -/
   | tooLarge
   /-- A value has no closed form in square roots (an angle that is not a whole multiple of 3°
   or a half of one). -/
   | notExact
-  /-- The solver's own result breaks a constraint that a step used: a fault of the sketcher, never
-  given as a result. -/
+  /-- The solver's own result breaks a constraint that a step used, and no extra constraint
+  conflicts: a fault of the sketcher, never given as a result. -/
   | fault
 deriving Repr, Inhabited, DecidableEq
 
@@ -293,11 +297,31 @@ def entityFault (s : Sketch) (i : Nat) : Entity → Option String
     else if a == b then some s!"{s.nameOf i}: its start is its stop"
     else none
 
+/-- The square roots written in a number, nested ones included: the `r` of each part
+`a + b√r`. -/
+def roots : Surd → List Surd
+  | .flat _ => []
+  | .ext a b r => r :: (roots a ++ roots b ++ roots r)
+
+/-- Whether a number is in the form for which leancad proves that its exact sign and equality
+agree with the real numbers (`Surd.Fit` in leancad's proofs): no zero under a root of a flat sum,
+and in each part `a + b√r` the number `r` is in this form and above zero, and every root written
+in `a` and `b` comes before `√r` in leancad's order (`LeanKernel.Surd.before`). A number such as
+`√-1` is not. -/
+def fits : Surd → Bool
+  | .flat x => x.terms.all (·.1 != 0)
+  | .ext a b r =>
+    fits a && fits b && fits r && r.sign > 0 && (roots a ++ roots b).all (Surd.before · r)
+
 /-- Why a constraint is not well formed, when it is not. -/
 def constraintFault (s : Sketch) (c : Constraint) : Option String :=
   let bad := fun (why : String) => some s!"{c.describe s}: {why}"
+  let notReal := "a number not in the checked form of leancad's exact numbers (a root of a \
+    number that is not above zero, or roots out of order)"
   match c with
-  | .fixed p _ _ => if s.isPoint p then none else bad "not a point"
+  | .fixed p x y =>
+    if !s.isPoint p then bad "not a point"
+    else if !(fits x && fits y) then bad notReal else none
   | .coincident p q =>
     if !(s.isPoint p && s.isPoint q) then bad "not two points"
     else if p == q then bad "one point twice" else none
@@ -305,9 +329,11 @@ def constraintFault (s : Sketch) (c : Constraint) : Option String :=
     if !s.isPoint p then bad "the first is not a point"
     else if !(s.isPoint q || s.isStraight q) then bad "the second is not a point or straight"
     else if p == q then bad "one point twice"
+    else if !fits d then bad notReal
     else if d.sign < 0 then bad "a negative distance" else none
   | .radius o r =>
     if !s.isRound o then bad "not a circle or an arc"
+    else if !fits r then bad notReal
     else if r.sign ≤ 0 then bad "a radius that is not above zero" else none
   | .angle l m _ | .parallel l m | .perpendicular l m =>
     if !(s.isStraight l && s.isStraight m) then bad "not two lines or segments"

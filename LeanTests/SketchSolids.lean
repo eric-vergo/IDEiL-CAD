@@ -21,12 +21,17 @@ compared with the closed form worked out by hand:
   `ρ = 41/15`, `2π · 6 · 41/15 = 164/5·π`;
 * the 40 by 20 plate with a corner rounded to radius 5 (area `775 + 25π/4`): `7750 + 125/2·π`;
 * the slot (area `300 + 25π`): `3000 + 250·π`;
-* the chain of tangent arcs (area 1200, the quarter circles cancel): `12000`.
+* the chain of tangent arcs (area 1200, the quarter circles cancel): `12000`;
+* a quarter of the unit disc revolved about the `z` axis, a half ball: `2/3·π`.
+
+A profile that is not one simple loop is refused (an edge back along another, a crossing of two
+segments, a segment across an arc), and so is a revolved profile that reaches `x < 0` at a corner
+or along an arc, and an extrusion that does not go upwards.
 -/
 
 namespace LeanTests.SketchSolids
 
-open LeanKernel Sketch
+open LeanKernel Sketch Sketch.Build
 open LeanTests.Support (Check)
 
 /-- The volume of a solid as leancad's report prints it, or the reason it refuses. -/
@@ -50,6 +55,41 @@ def exactVolume (check : Check) (what : String) (s : Sketch)
     | .ok v => check name (v == want) s!"volume {v}"
     | .error why => check name false why
 
+/-- A quarter of the unit disc about `O = (0, 0)` from `B = (1, 0)` to `C = (0, 1)`: the
+counter-clockwise arc when `ccw`, else the other three quarters. -/
+def pie (ccw : Bool) : Sketch := sketch do
+  let o ← point "O"
+  let b ← point "B"
+  let c ← point "C"
+  let ob ← segment "OB" o b
+  let _ ← arc "arc" o b c ccw
+  let co ← segment "CO" c o
+  fix o 0 0
+  horizontal ob
+  distance o b 1
+  vertical co
+  east b o
+  north c o
+
+/-- A closed loop of segments through the fixed corners `pts`, in order. -/
+def loop (pts : List (Surd × Surd)) : Sketch := sketch do
+  let ps ← pts.mapM fun _ => point ""
+  for (p, (x, y)) in ps.zip pts do fix p x y
+  for (p, q) in ps.zip (ps.drop 1 ++ ps.take 1) do
+    let _ ← segment "" p q
+
+/-- One check that the profile of the solved sketch `s` is refused by `make` with a message that
+contains `why`. -/
+def refusedProfile (check : Check) (what : String) (s : Sketch)
+    (make : Solution → Except Refusal Solid) (why : String) : IO Unit :=
+  let name := s!"sketch to solid: {what} is refused"
+  match s.solve with
+  | .error r => check name false s!"sketch refused: {r.message}"
+  | .ok sol =>
+    match make sol with
+    | .error r => check name ((r.message.splitOn why).length > 1) r.message
+    | .ok _ => check name false "built"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   let up := fun (sol : Solution) => sol.extrude 0 10
@@ -61,5 +101,38 @@ def run (check : Check) : IO Unit := do
   exactVolume check "the slot extruded by 10" SketchSamples.slot up "3000 + 250·π"
   exactVolume check "the chain of tangent arcs extruded by 10" SketchSamples.tangentChain up
     "12000"
+  exactVolume check "a quarter disc revolved about the z axis" (pie true) Solution.revolve "2/3·π"
+  -- revolved profiles that reach x < 0
+  refusedProfile check "three quarters of a disc revolved, its arc across the axis" (pie false)
+    Solution.revolve "the arc about (0, 0) passes where x is below zero"
+  refusedProfile check "a triangle beyond the axis revolved"
+    (loop [(-3, 0), (-1, 0), (-1, 1)]) Solution.revolve "a corner at (-3, 0) has x below zero"
+  refusedProfile check "an L across the axis revolved"
+    (loop [(-1, -1), (1, -1), (1, 0), (0, 0), (0, 1), (-1, 1)]) Solution.revolve
+    "x below zero"
+  exactVolume check "a unit square with an edge on the axis revolved"
+    (loop [(0, 0), (1, 0), (1, 1), (0, 1)]) Solution.revolve "π"
+  -- loops that are not simple
+  refusedProfile check "two segments between the same two points" (loop [(0, 0), (3, 0)]) up
+    "run along each other"
+  refusedProfile check "a bow tie" (loop [(0, 0), (2, 2), (2, 0), (0, 2)]) up
+    "meet at (1, 1)"
+  refusedProfile check "a loop whose segment crosses its arc"
+    (sketch do
+      let o ← point "O"
+      let p ← point "P"
+      let q ← point "Q"
+      let t ← point "S"
+      let axis ← line "axis" o p
+      let _ ← arc "arc" o p q
+      let _ ← segment "QS" q t
+      let _ ← segment "SP" t p
+      fix o 0 0
+      fix p 1 0
+      onLine q axis
+      west q o
+      fix t 0 2) up "meet at (-3/5, 4/5)"
+  refusedProfile check "an extrusion from z = 1 down to z = 0" SketchSamples.triangle
+    (·.extrude 1 0) "not upwards"
 
 end LeanTests.SketchSolids
