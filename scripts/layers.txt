@@ -19,7 +19,8 @@
 source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
 # The cadview package builds alone with leancad as its one dependency: its modules import one
 # another, Lean's own library and leancad's kernel; the scene format's modules (layer Scene below)
-# import Lean's core library only.
+# are a pure layer, as the UI core is: Lean's core library and Std, nothing of Lean's elaborator
+# and nothing of leancad.
 package cadview CadView.lean CadView/
 isolated cadview : CadView Lean Std LeanKernel
 

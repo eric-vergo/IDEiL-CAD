@@ -107,7 +107,7 @@ def valley : Solid := block (vec 0 0 0) (vec 10 10 20) ∩
 /-- The vertical edge of the valley's block at the origin. -/
 def corner (p : P3) : Bool := p.x == 0 && p.y == 0
 
--- leancad reports a closed form for this round as exact, although it computes the round from the
+-- leancad reports a closed form for this fillet as exact, although it computes the fillet from the
 -- boundary in floating point
 #cad do let b ← Brep.make valley; valley.filletedOnce b corner 1
 

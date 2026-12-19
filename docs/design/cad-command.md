@@ -50,17 +50,22 @@ error at the term that names its type.
   outside leancad and Lean's library is looked at one level down: the definition's body is unfolded
   once and searched in the same way by its terms, and the message names the refused part of it and
   the definition's line: "leancad refused a part of badPart (line 27), ball (vec 0 0 0) 0: a ball
-  with no radius". Each part's own refusal (`LeanKernel.Solid.no`, or the error of an operation) is
-  cheap: it does not build a boundary.
+  with no radius". A part's own refusal (`LeanKernel.Solid.no`) builds no boundary, but a part that
+  is the result of an operation (a round, a chamfer) runs that operation, which can build one (see
+  "Cost").
 - **A failure of the boundary.** When leancad accepts the recipe but cannot build or measure its
   boundary, the failure belongs to no single part: an error at the whole term with leancad's reason,
   which names the surfaces in words ("leancad did not build or measure the boundary of this solid: a
   crossing with no round cylinder in it is not measured").
 - **Why the values are approximate.** A warning for each reason, at the smallest part of the term
   whose surfaces include the surfaces that the reason is about (`LeanKernel.Surf.same`), else at the
-  whole term; and a warning at the smallest part that uses a function of the weakening list, naming
-  it and, when it is reached through a definition, that definition ("turnedPart uses
-  LeanKernel.degrees, which rounds an angle …"). The words say plainly why the label is weaker.
+  whole term; and a warning at the smallest part that uses a function of the weakening list or
+  something that works in floating point, naming it and, when it is reached through a definition,
+  that definition ("turnedPart uses LeanKernel.degrees, which rounds an angle …"). The words say
+  plainly why the label is weaker. One warning gives at most four reasons in full and then their
+  number ("and 9 more reasons of these kinds"). A use reached through a name bound in a `do` block
+  (`do let t ← turnedPart; …`) has no part of its own in the elaborated term, so its warning is at
+  the whole term.
 - **Linked theorems.** When theorems are linked to the term (below), the information message names
   them and adds what their axioms rule out: "it uses sorry, so it is not proved", "it rests on
   compiled code, so it is never shown as proved", "it rests on the axiom X, so it is never shown as
@@ -80,29 +85,50 @@ value"); this section says how the command decides them.
 1. leancad's word on the boundary is exact (`kernelWord`). leancad's report does not say whether
    floating point was used, so `Exactness.lean` reads the boundary for every sign of it that it can
    see: an edge on a traced curve, an edge whose ends are known only approximately, a pair of
-   surfaces of the recipe that meet in no curve that leancad writes exactly (leancad's tracer
-   decides what is kept there even when no traced edge remains), and a vertex on fewer than three
-   surfaces of the recipe (leancad places such a vertex at a nearby rational point). This is the one
-   place that turns the checks into a word; when leancad marks its reports itself, its mark replaces
-   the test there.
-2. The term uses no function of the weakening list (`weakerList`), as far as the scan sees, and
-   the scan is complete. The scan follows the term and, transitively, the values of the definitions
-   it uses (the bodies of `partial` definitions and the functions that `implemented_by` names too),
-   down into leancad's own, and stops at a budget of 200,000 constants. The list, with each reason:
+   surfaces of the recipe whose crossing is no curve that leancad writes exactly (leancad's tracer
+   decides there, in floating point, whether and where they meet, even when no traced edge remains
+   and even when they do not meet), and an end of an edge on fewer than three surfaces of the recipe
+   (leancad places a vertex that it cannot write exactly at a nearby rational point on the curve;
+   an exact point where leancad splits a closed curve, as where a ball meets a cylinder, cannot be
+   told apart from it and counts too, so such solids are approximate). This is the one place that
+   turns the checks into a word; when leancad marks its reports itself, its mark replaces the test
+   there. At the pinned leancad, a solid with an edge on a traced curve is not measured (its edges
+   lie on a ring), so that check shows on the boundary only; the other three each decide a sample
+   of the tests on their own.
+2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
+   floating point, as far as the scan sees, and the scan is complete. The scan follows the term
+   and, transitively, the values of the definitions and opaque constants it uses (the bodies of
+   `partial` definitions and the functions that `implemented_by` names too), down into leancad's
+   own. It does not look inside a function of the list, whose entry already says why, nor into
+   Lean's own library. Any constant it meets whose type mentions `Float` or `Float32` (an
+   operation of Lean's library, a value of the user's code, a function of leancad) weakens the label
+   as working in floating point; across leancad's functions that return a solid, exactly the entries
+   of the list below and none of the others reach such a constant. The scan stops at a budget of
+   constants, 200,000 by default (`set_option cad.scanBudget`). The list, with each reason:
    - functions that round their input: `degrees` (an angle whose cosine and sine are not square
-     roots becomes a nearby rational rotation) and `acosDeg` (an angle to about thirty places). A
-     `degrees` with a closed argument whose rotation is exact could be told apart once leancad
-     offers a check of it; until then every use weakens the label;
+     roots becomes a nearby rational rotation), `acosDeg` (an angle to about thirty places),
+     `sinCos` (a sine and a cosine from a series cut at forty places) and `floatRat` (a
+     floating-point number made a rational). A `degrees` with a closed argument whose rotation is
+     exact could be told apart once leancad offers a check of it; until then every use weakens the
+     label;
    - operations that read the boundary of the solid they are given and take it as exact even when
      leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
      (`drafted`), the edits of single faces (`edited`), shells (`shell`, `hollowed`, `wrapped`),
      the offsets (`sharply`, `grown`, `grownRod`, `shrunk`, `Sheet.thickened`), and `boxed` and
-     `unite`, which decide from a boundary.
+     `unite`, which decide from a boundary;
+   - functions that are given a boundary or a part of one and compute the solid they make from it
+     in floating point: `filletedOnce`, `near`, `slab` (with `slab.turned` and `slab.limit`),
+     `flatLoop`, and `Corner.apply`, `Corner.run` and `Corner.between`; and `Brep.make`, which
+     builds such a boundary. A term that builds a boundary and rounds it,
+     `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, is reported exact by leancad
+     with a closed form that differs from the same round made from solids.
 
-   `uncoveredReaders` lists the functions of leancad that return a solid, reach the construction of
-   a boundary and are covered by no entry; the tests require that list to be empty, so a new reader
-   in a later leancad cannot go unnoticed.
+   `uncoveredReaders` lists the functions of leancad that return a solid, are covered by no entry,
+   and either work in floating point at any depth or take a boundary, a face, an edge, a coedge or
+   a corner as a parameter; the tests require that list to be empty, so a new such function in a
+   later leancad cannot go unnoticed. A function that rounds in exact arithmetic, as `sinCos`
+   does, is found by reading leancad, not by this check.
 
 **approximate** is everything else: every decimal, every value of a solid that fails either test,
 and every picture or mesh (the scene format has no other label for a whole scene).
@@ -126,8 +152,9 @@ out.
 ## The record for other tools
 
 Each `#cad` adds a definition that holds its term and a record of it (`CadView.Cad.records env`, in
-the order of the file): the definition's name, the term's range as UTF-8 byte offsets of the file's
-text, and whether the term is a `Res`. A tool that has the environment after the file, such as
+the order of the file): the definition's name, the term's range as UTF-8 byte offsets of the text that
+Lean reads (the file's text with its line endings made LF, so with CRLF line endings they are not
+offsets of the file's bytes), and whether the term is a `Res`. A tool that has the environment after the file, such as
 IDEiL's CAD worker, lists the solids of a file from the records and evaluates one with
 `evalConst` on its definition. The interface is described in the module docstring of
 `CadView.Cad.Command`.
@@ -140,9 +167,10 @@ longer gets a warning at the term, "leancad has not finished this solid after N 
 shown", which says that the computation goes on, that the command shows the result when it is
 elaborated again after the computation ended, and how to wait longer (`set_option cad.timeout`).
 
-The results are kept in a memo of the process, keyed by the elaborated term and by every definition
-outside leancad and Lean's library that the term reaches, with its value. So an edit of such a
-definition makes a new key, and an unchanged command elaborated again (after an edit above it, say)
+The results are kept in a memo of the process, keyed by the elaborated term and by every constant
+outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
+opaque constant, its value. So an edit of such a constant makes a new key (a test elaborates one
+`#cad` after four texts of a definition and an opaque constant in one process), and an unchanged command elaborated again (after an edit above it, say)
 costs no computation of leancad. The memo keeps the newest 64 results. A term whose scan stopped at
 its budget is computed afresh each time, since its key would not hold every definition. The memo
 does not outlive the process: a new worker computes again.
@@ -163,11 +191,21 @@ it):
 | two linked rings (traced) | 0.1 s | 3.3 s |
 | a pyramid with every edge filleted | 1.5 s | 3.2 s |
 
-The filleted pyramid stays under the default wait on this machine in both runs. A slower part (a
-third step of the sponge, say) gets the warning, and its value appears at the next elaboration after
-it is done. The parts that the search for a refused part or for the place of a warning evaluates are
-cheap (a refusal does not build a boundary; the surfaces of a part are read from its recipe) and are
-not kept in the memo.
+These are single runs on an idle machine. The filleted pyramid took 4.6 to 5.3 s in other runs of
+plain `lean`, and under heavy load it passed the default wait once; a slower part (a third step of
+the sponge, say) gets the warning, and its value appears at the next elaboration after it is done.
+The parts that the search for a refused part or for the place of a warning evaluates are not kept in
+the memo. Most are cheap (a refusal of a recipe builds no boundary, and the surfaces of a part are
+read from its recipe), but a part that is the result of a round or a chamfer runs that operation,
+which builds a boundary. Each such evaluation waits at most `cad.timeout`, so one `#cad` waits at
+most (1 + the number of parts it evaluates) × `cad.timeout`; the computations that the waits leave
+behind go on, as above.
+
+In the embedded engine these computations run in the editor's own process. The editor's engine
+guard (`Ideil.UI.EngineBridge.guardEngine`, `docs/design/engine-worker.md`) treats a file with
+`#cad` as one with `#eval`: with `IDEIL_EVAL_GUARD=external` the file goes to the external engine,
+and by default the editor says once that a slow `#cad` cannot be stopped there. The default
+supervised engine runs them in its worker, which Restart Engine replaces.
 
 The command-line run of the embedded engine (`ideil-engine --engine embedded --diags`) waits, as it
 exits, for the computations still running, so a file that leaves one running ends that run only when
@@ -176,11 +214,13 @@ the computation ends; the tests run such a file in the worker and in plain `lean
 ## What is not detected
 
 1. Floating point inside leancad that leaves no sign in the boundary and is not reached through a
-   function of the list. The exactness test reads what the boundary shows; it replaces nothing that
-   leancad would have to say itself.
-2. Rounding in the user's own code (a coordinate made from a `Float`, say): leancad then computes
-   exactly for the solid as given, which is not the solid that was meant, and the label is about the
-   solid as given.
+   function of the list or a constant whose type mentions `Float`. The exactness test reads what the
+   boundary shows; it replaces nothing that leancad would have to say itself.
+2. Rounding in exact arithmetic in the user's own code (a series cut short, a rational chosen near
+   an irrational number), in a function of Lean's own library whose type mentions no `Float`, or in
+   code that `extern` names: leancad then computes exactly for the solid as given, which is not the
+   solid that was meant, and the label is about the solid as given. Floating point in the user's
+   code is detected (above).
 3. The link check is about the text of the statement: a statement that mentions the solid inside a
    larger term (a theorem about `plate ∪ ball`) is linked to `plate` too. The link only points at
    the theorem; its mark is what says whether it is proved.
@@ -194,23 +234,35 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     not ASCII (line and column checked); a refusal inside a definition, one level down; a failure of
     the boundary at the whole term; an operation's result; a term that is not a solid; linked
     theorems with their notes (`sorry`, `native_decide`); the link check refusing a theorem about
-    a number, a theorem about another solid and a definition; the records;
+    a number, a theorem about another solid and a definition; the records; then each check of the
+    boundary on its own (ends known approximately, with one warning on a part of the term and one on
+    the whole; an end on two surfaces only; a traced pair on the part that holds it; traced edges,
+    read from the boundary with `kernelWord`), and a scan stopped by `cad.scanBudget`;
   - `Weaker.lean`: one `#cad` for each entry of the weakening list, each giving the approximate
     label and a warning that names the function (an entry taken off the list changes the expected
-    output, so the test fails), a rounding function reached through a definition, and
-    `uncoveredReaders` empty;
-  - `Memo.lean`: a result shown again at once from the memo with no time to wait, and a solid not
-    computed in time;
+    output, so the test fails), a rounding function reached through a definition, the solids that
+    leancad reports exact although they are not (the valley rounded from a boundary that the term
+    builds, a size from `floatRat`, a size from `sinCos`, a size computed in floating point by the
+    file's own code), and `uncoveredReaders` empty;
+  - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
+    computed in time, and one `#cad` elaborated in one process after a definition and an opaque
+    constant were given new texts (the new value each time);
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
   - the samples in `cadview/samples/`: the plate with holes and its linked theorem, the README's
-    sponge, a refused part, two rings whose meeting leancad traces.
+    sponge, a refused part, two rings whose crossing leancad traces, and a ring cut by a plane, whose
+    traced edges leancad does not measure.
 
   Planted faults, each made by hand in the code and run against the lane: every result labelled
   exact (the rings, the filleted and rounded parts, the traced sample fail), the link check
-  accepting every theorem (`Labels.lean` fails), `degrees` or `filleted` taken off the list
-  (`Weaker.lean` fails).
+  accepting every theorem (`Labels.lean` fails), `degrees`, `filleted`, `filletedOnce`, `sinCos`
+  or `floatRat` taken off the list, or no weakening for floating point (`Weaker.lean` fails), the
+  vertex check or the check of approximate ends taken out, an incomplete scan taken as complete,
+  every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
+  without the values of opaque constants (`Memo.lean` fails).
+- `tests/pty/test_crash.py`: `test_cad_guard_uses_external` and `test_cad_guard_default_warns`, the
+  engine guard for a file with `#cad` (a guard that ignores `#cad` fails both).
 
 ## Alternatives not taken
 

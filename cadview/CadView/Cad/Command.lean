@@ -41,9 +41,9 @@ leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` m
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
 being computed, with no value, and its computation goes on. Its result is kept in a memo of the
 process, keyed by the term and by the constants it reaches outside leancad and Lean's own
-library, with their types and values, so that the next elaboration of the same command shows it, and an
-unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
-a term whose scan is not complete is computed afresh each time.
+library, with their types and values, so that the next elaboration of the same command shows it,
+and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64
+results; a term whose scan is not complete is computed afresh each time.
 
 ## The record
 

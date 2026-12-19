@@ -53,7 +53,8 @@ inductive Inexact where
   leancad decides with its tracer, in floating point, whether and where they meet. -/
   | tracer (a b : Surf)
   /-- An edge on the surfaces `on` ends at a point that lies on no third surface of the recipe,
-  where leancad may have placed a vertex that it cannot write exactly at a rational point near it. -/
+  where leancad may have placed a vertex that it cannot write exactly at a rational point near
+  it. -/
   | vertex (on : List Surf)
   deriving Inhabited
 
