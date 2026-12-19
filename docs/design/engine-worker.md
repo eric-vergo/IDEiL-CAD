@@ -118,10 +118,11 @@ when it has them. In order:
    be returned, so the cap stops growth and does not undo it.
 3. Embedded and supervised: a file of more than `IDEIL_EMBEDDED_MAX_LINES` lines (default 10,000, `0`
    no limit) opens with the external engine. A line count is known before anything is allocated.
-4. A line starting (after indentation) with `#eval` follows `IDEIL_EVAL_GUARD`: `warn` (the default)
-   keeps the embedded engine and says once that a runaway `#eval` cannot be stopped by Restart Engine;
-   `external` sends the file to the external engine; `off` says nothing. The supervised engine needs no
-   warning (Restart replaces its worker) and gets none.
+4. A line starting (after indentation) with `#eval` or `#cad` follows `IDEIL_EVAL_GUARD`: `warn` (the
+   default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
+   slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be
+   stopped by Restart Engine; `external` sends the file to the external engine; `off` says nothing.
+   The supervised engine needs no warning (Restart replaces its worker) and gets none.
 
 Two refusals complete the guards. The embedded engine refuses a file whose imports bring precompiled
 libraries it cannot load (`embeddedRefusal?`), because their code would otherwise run interpreted in

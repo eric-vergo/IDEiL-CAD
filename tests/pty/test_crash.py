@@ -211,6 +211,27 @@ class CrashTest(unittest.TestCase):
         a.wait_for(r"#eval runs inside the editor; a runaway #eval cannot be stopped by")
         a.wait_for(r"\| embedded ")
 
+    def test_cad_guard_uses_external(self):
+        """With IDEIL_EVAL_GUARD=external, a file containing `#cad` (leancad's work, which cannot be
+        stopped in the editor's process) switches the embedded engine to the external one and says so.
+        """
+        path = os.path.join(self.tmp, "part.lean")
+        with open(path, "w") as f:
+            f.write("import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 1 1 1)\n")
+        a = self.open(path, {"IDEIL_ENGINE": "embedded", "IDEIL_EVAL_GUARD": "external"})
+        a.wait_for(r"File has #cad: using the external engine")
+        a.wait_for(r"\| external ")
+
+    def test_cad_guard_default_warns(self):
+        """The default guard (`warn`) keeps the embedded engine for a file with `#cad` and says
+        once that a slow `#cad` cannot be stopped there."""
+        path = os.path.join(self.tmp, "part.lean")
+        with open(path, "w") as f:
+            f.write("import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 1 1 1)\n")
+        a = self.open(path, {"IDEIL_ENGINE": "embedded", "IDEIL_EVAL_GUARD": None})
+        a.wait_for(r"#cad runs leancad inside the editor; a slow #cad goes on")
+        a.wait_for(r"\| embedded ")
+
     def test_runaway_eval_stopped_by_restart(self):
         """With the guard, a runaway #eval runs in a lean worker process, and Ctrl-R
         ends it (no spinning thread left behind)."""

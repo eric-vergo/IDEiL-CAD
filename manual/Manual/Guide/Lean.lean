@@ -709,7 +709,7 @@ time ({ref "toolchains"}[Toolchains and Engines]).
 Two more rules select the external engine for a file:
 
 * a file longer than 10,000 lines
-* a file with `#eval`, if you ask for this with `IDEIL_EVAL_GUARD=external`.
+* a file with `#eval` or `#cad`, if you ask for this with `IDEIL_EVAL_GUARD=external`.
 
 Some {file}`lean-toolchain` files do not name a toolchain. Such a file has more than one line,
 unusual characters, or a name that starts with `.`, such as `..`. IDEiL reports such a file. Until

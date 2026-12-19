@@ -85,11 +85,22 @@ def lineHasEval (l : String) : Bool := (l.trimAsciiStart.copy).startsWith "#eval
 def hasEval (text : String) : Bool :=
   (text.splitOn "\n").any lineHasEval
 
+/-- True if the line `l` starts (after indentation) with `#cad`: the command of the library
+`CadView` that runs leancad while the file is checked, in a task that cannot be stopped. -/
+def lineHasCad (l : String) : Bool := (l.trimAsciiStart.copy).startsWith "#cad"
+
 /-- The `IDEIL_EVAL_GUARD=warn` message (the default). It names the key of Restart Engine in the
 terminal (`gui` false) or in the GUI (`KeyMap.keyName`). -/
 def evalWarnMessage (gui : Bool := false) : String :=
   s!"#eval runs inside the editor; a runaway #eval cannot be stopped by \
     {KeyMap.keyName gui .restartEngine} (IDEIL_EVAL_GUARD=external checks such a file with the \
+    external engine)"
+
+/-- The `IDEIL_EVAL_GUARD=warn` message for a file with `#cad` and no `#eval`. It names the key
+of Restart Engine in the terminal (`gui` false) or in the GUI (`KeyMap.keyName`). -/
+def cadWarnMessage (gui : Bool := false) : String :=
+  s!"#cad runs leancad inside the editor; a slow #cad goes on after its wait and cannot be stopped \
+    by {KeyMap.keyName gui .restartEngine} (IDEIL_EVAL_GUARD=external checks such a file with the \
     external engine)"
 
 /-- The embedded engine can import at most this many headers in one process
@@ -119,9 +130,10 @@ Returns the engine name to use and a message for the message line. The guards ar
 * The embedded engine past `maxImports` gets the external engine.
 * A file with more than `IDEIL_EMBEDDED_MAX_LINES` lines (default 10000, 0 = no limit) opens with
   the external engine.
-* A file with `#eval` follows `IDEIL_EVAL_GUARD`. With `warn` (default), it stays embedded and says
-  so one time. With `external`, it uses the external engine (a deep recursion there stops only a
-  `lean` child, and Ctrl-R stops a runaway loop). With `off`, it says nothing.
+* A file with `#eval` or `#cad` (which runs leancad in a task that cannot be stopped) follows
+  `IDEIL_EVAL_GUARD`. With `warn` (default), it stays embedded and says so one time. With
+  `external`, it uses the external engine (a deep recursion there stops only a `lean` child, and
+  Ctrl-R stops a runaway loop). With `off`, it says nothing.
 * The supervised engine gets no warning.
 
 `lines?` is the text of the file as the tab holds it, one entry for each line (the `Buffer.lines` of
@@ -152,16 +164,22 @@ def guardEngine (name : String) (path : System.FilePath) (gui : Bool := false)
     return ("external",
       s!"{lines} lines > IDEIL_EMBEDDED_MAX_LINES={maxLines}: using the external engine")
   let guard := (← IO.getEnv "IDEIL_EVAL_GUARD").getD "warn"
-  let eval := match lines? with
-    | some ls => ls.any lineHasEval
-    | none => hasEval text
-  if guard == "off" || !eval then return (name, "")
+  let anyLine (f : String → Bool) : Bool := match lines? with
+    | some ls => ls.any f
+    | none => (text.splitOn "\n").any f
+  -- one pass over the lines for the usual file, which has neither
+  let runsCode := anyLine fun l =>
+    let t := l.trimAsciiStart.copy
+    t.startsWith "#eval" || t.startsWith "#cad"
+  if guard == "off" || !runsCode then return (name, "")
+  let eval := anyLine lineHasEval
+  let what := if eval then "#eval" else "#cad"
   if guard == "external" then
     return ("external",
-      s!"File has #eval: using the external engine (IDEIL_EVAL_GUARD=off keeps {name})")
-  -- a runaway `#eval` in the worker dies with it on Ctrl-R: nothing to warn about
+      s!"File has {what}: using the external engine (IDEIL_EVAL_GUARD=off keeps {name})")
+  -- a runaway `#eval` or `#cad` in the worker dies with it on Ctrl-R: nothing to warn about
   if name == "supervised" then return (name, "")
-  return (name, evalWarnMessage gui)
+  return (name, if eval then evalWarnMessage gui else cadWarnMessage gui)
 
 /-- The bridge's configuration, fixed for the run (from the command line and the environment). -/
 structure Config where

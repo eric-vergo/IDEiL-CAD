@@ -719,7 +719,7 @@ and the command row says whether the behaviour is tested.
 | `IDEIL_EMBEDDED_MAX_LINES` | env | none | none | `test_crash.py::test_line_guard_uses_external` | none | none |
 | `IDEIL_ENGINE` | env | none | none | `46_supervised_default`; `47_supervised_worker_crash`; `test_engine_ui.py::test_goals_pane` | none | none |
 | `IDEIL_ERROR_LENS` | env | none | none | `65_progress_lens` | none | none |
-| `IDEIL_EVAL_GUARD` | env | none | none | `test_crash.py::test_eval_guard_uses_external`; `test_crash.py::test_eval_guard_default_warns` | none | none |
+| `IDEIL_EVAL_GUARD` | env | none | none | `test_crash.py::test_eval_guard_uses_external`; `test_crash.py::test_eval_guard_default_warns`; `test_crash.py::test_cad_guard_uses_external`; `test_crash.py::test_cad_guard_default_warns` | none | none |
 | `IDEIL_FAULT` | env | `Engine: a worker without hello is reported (label)` | none | none | none | test hook |
 | `IDEIL_FAULT_HANG_MS` | env | `Engine: a worker without hello is reported (label)` | none | none | none | test hook |
 | `IDEIL_GOALS_DELAY_MS` | env | none | none | none | none | test hook, the test build only (holds the infoview's goals answer back by that many milliseconds, for timing runs) |
