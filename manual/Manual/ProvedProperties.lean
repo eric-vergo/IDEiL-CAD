@@ -2128,9 +2128,8 @@ return. The directory is one of these, and no other:
 
 * the override of the test mains;
 * if there is no override, `recover/` in the settings folder;
-* if there is no settings folder, `ideil-cad-recover/` in the per-user temporary folder. This
-  applies only when nothing is at that name, or when the item there passed the private-directory
-  check.
+* if there is no settings folder, `ideil-recover/` in the per-user temporary folder. This applies
+  only when nothing is at that name, or when the item there passed the private-directory check.
 
 The C side has these parts (`userTempDir`, `privateDir`, `Rt.IO.writePrivate`), and they are not
 proved here:
