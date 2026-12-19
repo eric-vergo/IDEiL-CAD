@@ -29,7 +29,7 @@
 # package's name is a plain folder name, its revision 40 hexadecimal digits, its URL an https URL
 # of printable ASCII characters only (0x21 to 0x7e: no blank, no control character, no DEL, nothing
 # outside ASCII), else the script stops and prints no text of the manifest but an escaped form. A
-# manifest with no git package passes with a line that says so (IDEiL's own manifest pins two).
+# manifest with no git package passes with a line that says so (IDEiL's own manifest pins three).
 # The script is in the trusted base (scripts/trusted-base.txt): a reader runs it before the proofs
 # check, so it is reviewed as part of the check, and its digest is in the trusted-base digest that a
 # reader compares first (docs/MAC-APP.md, "Check the proved chapter yourself"). It is the one

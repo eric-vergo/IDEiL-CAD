@@ -1,17 +1,20 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-# The configuration files of the packages that IDEiL requires (LeAnTeX, PILean), as the app and
-# the proofs check read them from the root's `.lake/packages`, pinned by SHA-256. Lake runs a
-# package's lakefile when it loads the workspace, before anything is checked, so
-# `scripts/proofs-check.sh` compares these digests before its first `lake` run, and fails on any
-# lakefile or manifest under `.lake/packages/<name>/` that is not listed here. Part of the trusted
-# base (`scripts/trusted-base.txt`). On a deliberate move of a dependency's pin:
+# The configuration files of the packages that IDEiL requires (LeAnTeX, PILean, leancad), as the
+# app and the proofs check read them from the root's `.lake/packages`, pinned by SHA-256. Lake runs
+# a package's `lakefile.lean` (and reads a `lakefile.toml`) when it loads the workspace, before
+# anything is checked, so `scripts/proofs-check.sh` compares these digests before its first `lake`
+# run, and fails on any lakefile or manifest under `.lake/packages/<name>/` that is not listed
+# here. Part of the trusted base (`scripts/trusted-base.txt`). On a deliberate move of a
+# dependency's pin:
 # `bash scripts/proofs-check.sh --dependency-pins` prints these lines for the folders as they are;
 # review the lakefiles' diff, then replace the lines. One `<SHA-256>  <path>` a line.
 # The line `audit-identity` is the identity that PILean's audit program of the manual's figures prints
 # (`.lake/packages/pilean/.lake/build/bin/pilean-audit --identity`, built with `lake build
 # pilean/pilean-audit`): a digest of PILean's and LeAnTeX's sources and compiled files and of the version
 # of Lean. The sealed build refuses a program that prints another.
+c813508cf0e4347bb10851fb994092f9940e97dc1ec562dfd4d7661604c5f8a6  .lake/packages/leancad/lake-manifest.json
+67598ecc00645a3ae91294722f1564a4f007303576249f5e3bd888b3d7432ccd  .lake/packages/leancad/lakefile.toml
 2b76a0d1c268e399347fd07e35e88f2f0e0849ba8d99caf2975978f0c54b4ead  .lake/packages/leantex/lake-manifest.json
 4a9a9256594f194baa7026d957a5492a9da41339ae866da469d7ad0722dc4bcb  .lake/packages/leantex/lakefile.lean
 9c5b5816b178e1b597e51219508e23760340c47c73b360d9a884412d9313c874  .lake/packages/pilean/lake-manifest.json
