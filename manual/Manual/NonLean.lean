@@ -3202,10 +3202,10 @@ file := "Test-suites-and-harness"
 : `tests/build/sketch_standalone.sh` (code)
 
   The sketch package on its own: it builds with plain Lake in sketch/, with warnings as errors and
-  git limited to local transports; its manifest pins leancad alone, at the revision of the root's
-  manifest; and a scratch file outside the checkout that imports `Sketch` and a sample sketch
-  elaborates with the toolchain's `lean` on the search path of the two packages' build folders, its
-  `#guard` on the exact answer passing, and failing when the answer is changed.
+  git limited to local transports; its manifest and its lakefile pin leancad alone, at the revision
+  of the root's manifest; and a scratch file outside the checkout that imports `Sketch` and a
+  sample sketch elaborates with the toolchain's `lean` on the search path of the two packages'
+  build folders, its `#guard` on the exact answer passing, and failing when the answer is changed.
 
   Why not Lean: Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package
   would.

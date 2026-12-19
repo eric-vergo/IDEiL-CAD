@@ -5,8 +5,8 @@
 # with leancad as its only dependency, and a file that imports it elaborates with plain `lean`.
 #   1. `lake build --wfail Sketch SketchSamples` in sketch/, with git limited to local transports
 #      (the leancad checkout is the root's, shared through `packagesDir`; nothing is cloned);
-#   2. the sketch package's manifest pins the leancad of the root's manifest, and requires nothing
-#      else (no IDEiL module can be imported from it);
+#   2. the sketch package's manifest and lakefile pin the leancad of the root's manifest, and
+#      require nothing else (no IDEiL module can be imported from it);
 #   3. a scratch file outside the checkout that imports `Sketch` and a sample sketch, solves it and
 #      checks the exact answer with `#guard`, elaborates with the toolchain's `lean` on the
 #      search path of the two packages' build folders, and a wrong answer in it fails.
@@ -31,17 +31,21 @@ build() {
 ok "lake build --wfail Sketch SketchSamples in sketch/" build
 
 echo "== its one dependency is the root's leancad"
-# pins: sketch/lake-manifest.json names leancad alone, at the revision of the root's manifest
+# pins: sketch/lake-manifest.json names leancad alone, at the revision of the root's manifest and
+# of sketch/lakefile.toml's `rev`
 pins() {
-  python3 -I - sketch/lake-manifest.json lake-manifest.json <<'PY'
-import json, sys
+  python3 -I - sketch/lake-manifest.json lake-manifest.json sketch/lakefile.toml <<'PY'
+import json, re, sys
 own = json.load(open(sys.argv[1]))["packages"]
+revs = re.findall(r'^rev = "([0-9a-f]+)"$', open(sys.argv[3]).read(), re.M)
 root = {p["name"]: p.get("rev") for p in json.load(open(sys.argv[2]))["packages"]}
 names = [p["name"] for p in own]
 if names != ["leancad"]:
     sys.exit(f"the sketch package requires {names}, not leancad alone")
 if own[0].get("rev") != root.get("leancad"):
     sys.exit(f"leancad at {own[0].get('rev')}, the root pins {root.get('leancad')}")
+if revs != [root.get("leancad")]:
+    sys.exit(f"sketch/lakefile.toml requires leancad at {revs}, the root pins {root.get('leancad')}")
 PY
 }
 ok "sketch/lake-manifest.json pins leancad alone, at the root's revision" pins
