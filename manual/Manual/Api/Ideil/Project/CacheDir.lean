@@ -29,4 +29,6 @@ shortTitle := "Project.CacheDir"
 tag := "api-Ideil.Project.CacheDir-defs"
 %%%
 
+{apiDecl Ideil.Project.CacheDir.platformDir}
+
 {apiDecl Ideil.Project.CacheDir.dirFor}

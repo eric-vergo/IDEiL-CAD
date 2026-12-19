@@ -8,7 +8,8 @@
 # NSHomeDirectory, the Caches and Application Support folders, WebKit's data store) at a fresh
 # per-run scratch directory /tmp/ideil-home.<random> (IDEIL_HOME_ROOT, made absolute, in place of /tmp when set:
 # a test of this file names a private folder), so that even a product bug cannot write the
-# real ~/.config/ideil, ~/Library/Caches/ideil or the like (docs/design/testing.md).
+# real settings and cache folders of this app or of the installed IDEiL (~/.config/ideil-cad,
+# ~/.config/ideil, ~/Library/Caches/ideil-cad, ~/Library/Caches/ideil) or the like (docs/design/testing.md).
 # What still needs the real home is passed explicitly: ELAN_HOME (and on PATH the bin of the
 # toolchain the checkout names, then elan's: scripts/env.sh, sourced below), PYTHONUSERBASE (pyte lives in the user site), PLAYWRIGHT_BROWSERS_PATH.
 # IDEIL_REAL_HOME keeps the real home for the tools that only read it (crashdump-check.sh,

@@ -538,8 +538,9 @@ def treeHash (files : Array (String × String)) : String :=
   let ls := (files.qsort (·.1 < ·.1)).map fun (p, h) => s!"{h}  {p}\n"
   Ideil.Rt.sha256Bytes (String.join ls.toList).toUTF8
 
-/-- The app around a program at `exe`: `X.app` for `X.app/Contents/MacOS/<exe>`, else an
-`IDEiL.app` beside `exe` (the terminal editor beside the app it was built with). -/
+/-- The app around a program at `exe`: `X.app` for `X.app/Contents/MacOS/<exe>`, else the app
+bundle `Ideil.AppIdentity.bundle` beside `exe` (the terminal editor beside the app it was built
+with). -/
 def appOf (exe : System.FilePath) : IO (Option System.FilePath) := do
   let dir := exe.parent.getD "."
   if dir.fileName == some "MacOS" then
@@ -547,7 +548,7 @@ def appOf (exe : System.FilePath) : IO (Option System.FilePath) := do
       if c.fileName == some "Contents" then
         if let some a := c.parent then
           if a.extension == some "app" then return some a
-  let beside := dir / "IDEiL.app"
+  let beside := dir / Ideil.AppIdentity.bundle
   if ← isRealDir beside then return some beside
   return none
 

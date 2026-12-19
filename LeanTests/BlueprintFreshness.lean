@@ -136,15 +136,15 @@ private def pure1 (check : Check) : IO Unit := do
     dirFor (some "off") none (some "/h") none true == none) ""
   check
     "dirFor: IDEIL_CONFIG=off → off; IDEIL_CONFIG=<file> → its directory's blueprint-cache \
-    (never ~/.config/ideil in a test)"
+    (never the settings folder in a test)"
     (dirFor none (some "off") (some "/h") none true == none &&
      dirFor none (some "/tmp/ideil-bp/config") (some "/h") none true ==
        some "/tmp/ideil-bp/blueprint-cache") ""
-  check "dirFor: default ~/Library/Caches/ideil/blueprint (macOS), XDG / ~/.cache elsewhere"
-    (dirFor none none (some "/h") none true == some "/h/Library/Caches/ideil/blueprint" &&
-     dirFor none none (some "/h") (some "/x") false == some "/x/ideil/blueprint" &&
-     dirFor none none (some "/h") none false == some "/h/.cache/ideil/blueprint" && dirFor none none
-       none none true == none) ""
+  check "dirFor: default ~/Library/Caches/ideil-cad/blueprint (macOS), XDG / ~/.cache elsewhere"
+    (dirFor none none (some "/h") none true == some "/h/Library/Caches/ideil-cad/blueprint" &&
+     dirFor none none (some "/h") (some "/x") false == some "/x/ideil-cad/blueprint" &&
+     dirFor none none (some "/h") none false == some "/h/.cache/ideil-cad/blueprint" &&
+     dirFor none none none none true == none) ""
   -- verdicts
   let fp : Fingerprint :=
     { total := "t", global := "g", top := "p", chapters := #[("Ch1", "1"), ("Ch2", "2")],

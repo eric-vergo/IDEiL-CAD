@@ -456,12 +456,14 @@ Before any Lean code, the start-up code of the app ({file}`c/ideil_gui_cocoa.m`)
   the bundled kernel checkers and the tools find their Lean. It runs nothing to find it. In
   particular, it never runs elan in the opened folder.
 
-The native side puts documents sent later to the running app in a queue (`open -a IDEiL x`, a drop
-on the Dock icon, *Open With*). They arrive as {name Ideil.UI.AppMsg.openPaths}`AppMsg.openPaths`.
-With `IDEIL_GUI_TRACE=1`, the launch logs its phases, from `main` to the first frame.
+The native side puts documents sent later to the running app in a queue (`open -a IDEiL-CAD x`, a
+drop on the Dock icon, *Open With*). They arrive as
+{name Ideil.UI.AppMsg.openPaths}`AppMsg.openPaths`. With `IDEIL_GUI_TRACE=1`, the launch logs its
+phases, from `main` to the first frame.
 
-{file}`scripts/bundle-app.sh` makes `IDEiL.app`. It makes the product by default, and with
-`--flavour test` the test build, into `dist/test/`. The bundle holds these items:
+{file}`scripts/bundle-app.sh` makes `IDEiL-CAD.app` ({name}`Ideil.AppIdentity.bundle`). It makes
+the product by default, and with `--flavour test` the test build, into `dist/test/`. The bundle
+holds these items:
 
 * the executable
 * the icon and the logo of the Welcome page
@@ -508,8 +510,8 @@ design note is {file}`docs/design/mac-bundle.md`.
 against these manifests in Lean, by the same rules as `scripts/build-manifest.py check`
 ({api}`Ideil.Project.BuildVerify`):
 
-* It finds the app from the running program: `X.app` around `Contents/MacOS`, or an `IDEiL.app`
-  next to the terminal editor.
+* It finds the app from the running program: `X.app` around `Contents/MacOS`, or an
+  `IDEiL-CAD.app` next to the terminal editor.
 * It reads the manifests with bounds: size, nesting, whole numbers, entry count. Each path in them
   must stay in the app.
 * It walks the app without following a link, and opens only walked files, each looked up in the

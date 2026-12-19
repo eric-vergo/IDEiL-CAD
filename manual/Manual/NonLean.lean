@@ -906,16 +906,18 @@ file := "Build-bundle-and-gate-scripts"
 
 : `scripts/bundle-app.sh` (code)
 
-  The script builds `dist/IDEiL.app` (macOS, Apple Silicon): the editor's window as a
-  double-clickable app. The assembly is `scripts/release-build.sh` --bundle, which the script runs
-  exactly once, before it sources a file: the untrusted steps in the sandbox, the sealed build, and
-  the assembly by trusted scripts with the final check. The product's programs come only from the
-  sealed build. With --flavour test or --test, the programs come from the checkout's .lake, in
-  `dist/test`/; the claim does not cover the test build.
+  The script builds `dist/IDEiL-CAD.app` (macOS, Apple Silicon; the name from
+  `scripts/release-data.py` bundle-name): the editor's window as a double-clickable app. The
+  assembly is `scripts/release-build.sh` --bundle, which the script runs exactly once, before it
+  sources a file: the untrusted steps in the sandbox, the sealed build, and the assembly by trusted
+  scripts with the final check. The product's programs come only from the sealed build. With
+  --flavour test or --test, the programs come from the checkout's .lake, in `dist/test`/; the claim
+  does not cover the test build.
 
   The script also runs the checks of the test bundle (--test, --test-only) and the provenance check
-  (--provenance-only); in this checkout it refuses the copy to `/Applications` (--install). Only
-  these test paths start again under `scripts/crashpad-off.sh`, with the whole command line.
+  (--provenance-only); in this checkout it refuses the copy to `/Applications` (--install) and the
+  disk image (--dmg), which would install the app as IDEiL.app. Only these test paths start again
+  under `scripts/crashpad-off.sh`, with the whole command line.
 
   Why not Lean: Shell, not Lean: it controls lake, codesign, hdiutil, open and cp to assemble a
   bundle. It must work before any IDEiL binary exists.
@@ -1223,17 +1225,38 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `ideil_home_done`, `ideil_home_reexec`.
 
+: `scripts/app_identity.py` (code)
+
+  The app's identity on the side of the scripts: the name, bundle, bundle id, executable, folder
+  name and About line, read from `Ideil/Core/AppIdentity.lean` by exact patterns and printed (get).
+  check-source fails when `mac/Info.plist` or the release's fixed key set disagrees with the module
+  or takes the installed IDEiL's names, when `mac/Credits.html` lacks the About line, and when the
+  code names the installed IDEiL's settings folder, cache folder or identifier, or the app's Lean
+  code holds a string with its bundle or folder (a short list of files names them on purpose, each
+  with its reason); check-bundle checks a built bundle, and `scripts/bundle-app.sh` runs it on
+  every bundle it assembles; a self-test plants faults in fake checkouts and bundles.
+
+  Why not Lean: Python, not Lean: the bundle scripts and the gate call it before anything is built,
+  and it reads property lists (plistlib).
+
+  License: Apache-2.0. The file defines `Bad`, `read_module`, `load_plist`, `release_plist`,
+  `plist_problems`, `strings`, `source_problems`, `scanned_files`, `old_name_problems`,
+  `bundle_problems`, `report`, `fake_root`, `plant`, `fake_bundle`, `selftest`, `main`.
+
 : `scripts/home_guard.py` (code)
 
-  Home guard. Before an acceptance run, it records the real \~`/.config/ideil` and
-  \~`/Library/*/*ideil*` (names, sizes, mtimes, hashes). After the run, it fails on any change and
-  names the path. A self-test plants a write in a fake home.
+  Home guard. Before an acceptance run, it records the real settings folders of this app and of
+  IDEiL (\~`/.config/ideil-cad`, \~`/.config/ideil`; the names read from
+  `Ideil/Core/AppIdentity.lean` through `scripts/app_identity.py`) and \~`/Library/*/*ideil*`
+  (names, sizes, mtimes, hashes). After the run, it fails on any change and names the path. A
+  self-test plants a write in each app's settings folder and a cache folder of this app in a fake
+  home.
 
   Why not Lean: Python, not Lean: it runs around the test suites before anything is built, and must
   work when the Lean build is broken.
 
-  License: Apache-2.0. The file defines `guard_home`, `roots`, `digest`, `entry`, `scan`, `diff`,
-  `snapshot`, `compare`, `selftest`, `main`.
+  License: Apache-2.0. The file defines `config_dirs`, `guard_home`, `roots`, `digest`, `entry`,
+  `scan`, `diff`, `snapshot`, `compare`, `selftest`, `main`.
 
 : `scripts/home_isolate.py` (code)
 
@@ -1307,14 +1330,16 @@ file := "Build-bundle-and-gate-scripts"
 
   Layer gate: the import graph of the production Lean modules against the layer table. It finds
   upward imports, cycles between layers, modules without a layer and forbidden imports of the UI
-  core. It compares the result with `lean --deps-json`.
+  core. It finds imports from outside its allowed prefixes in a Lake package of its own (sketch/).
+  It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
 
   License: Apache-2.0. The file defines `strip_comments`, `tokens`, `parse_header`, `Table`,
   `parse_table`, `reach`, `module_files`, `read_graph`, `lean_graph`, `match_score`, `assign`,
-  `layer_cycles`, `forbidden`, `check`, `load`, `cross_check`, `selftest`, `main`.
+  `layer_cycles`, `forbidden`, `check`, `isolated_graph`, `check_isolated`, `load`, `cross_check`,
+  `selftest`, `main`.
 
 : `scripts/mac-drive.js` (code)
 
@@ -1345,8 +1370,9 @@ file := "Build-bundle-and-gate-scripts"
 
 : `scripts/mac-menu-check.sh` (code)
 
-  Menu-bar check of `dist/IDEiL.app` on a copy of ok.lean. It examines the menus of the menu bar
-  through System Events, View \> Toggle Sidebar, and File \> Save to the disk. Then it uses Quit.
+  Menu-bar check of the test bundle (`dist/test/IDEiL-CAD.app`) on a copy of ok.lean. It examines
+  the menus of the menu bar through System Events, View \> Toggle Sidebar, and File \> Save to the
+  disk. Then it uses Quit.
 
   Why not Lean: Shell, not Lean: it starts the bundled app with open, and controls its real menu
   bar from outside (System Events through mac-drive.sh).
@@ -1987,15 +2013,17 @@ file := "Build-bundle-and-gate-scripts"
   `elan default` in any script, and runs the toolchain step of the bootstrap under a scratch
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
-  (proofs/, manual/) pin the toolchain of the checkout and shared git revisions.
+  (proofs/, manual/, and sketch/, which the checkout requires by path) pin the toolchain of the
+  checkout and shared git revisions, in their manifests and in the `rev` of each requirement of a
+  `lakefile.toml`.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
   run without a build.
 
   License: Apache-2.0. The file defines `strip_comment`, `code_lines`, `bare_calls`,
   `scratch_findings`, `scripts`, `script_findings`, `fixture_findings`, `nested_findings`,
-  `default_findings`, `write`, `setup_findings`, `fail_closed_findings`, `gate_findings`, `check`,
-  `selftest`, `main`.
+  `toml_requires`, `default_findings`, `write`, `setup_findings`, `fail_closed_findings`,
+  `gate_findings`, `check`, `selftest`, `main`.
 
 : `scripts/elan-default-check.sh` (code)
 
@@ -2108,7 +2136,8 @@ file := "Build-bundle-and-gate-scripts"
 
   The layer table. It lists the layers with the bottom layer first, the layers that each layer can
   import, and the modules of each layer. It also lists the accepted exceptions with their reasons,
-  and what the UI core must not import.
+  what the UI core must not import, and the Lake packages of their own whose imports are limited to
+  given prefixes.
 
   Why not Lean: A table that `scripts/layer_check.py` reads.
 
@@ -2784,10 +2813,11 @@ file := "macOS-app-shell"
 
 : `mac/Info.plist` (code)
 
-  The bundle description of IDEiL.app: the name, the bundle id, the version, the executable, the
-  icon and the `.lean` document type. The release does not copy it: `scripts/release-data.py`
+  The bundle description of IDEiL-CAD.app: the name, the bundle id, the version, the executable,
+  the icon and the `.lean` document type. The release does not copy it: `scripts/release-data.py`
   writes the bundle's Info.plist from a fixed key set and refuses a committed file that holds other
-  keys or values.
+  keys or values. The name, the bundle id and the executable are the app's identity
+  (`Ideil/Core/AppIdentity.lean`; `scripts/app_identity.py` check-source).
 
   Why not Lean: An XML property list, because macOS reads only this format from
   `Contents/Info.plist`. It holds no logic.
@@ -3210,6 +3240,19 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it compares digests of files of a git repository.
 
   License: Apache-2.0. The file defines `written`, `compare`, `from_packages`, `from_tree`.
+
+: `tests/build/sketch_standalone.sh` (code)
+
+  The sketch package on its own: it builds with plain Lake in sketch/, with warnings as errors and
+  git limited to local transports; its manifest and its lakefile pin leancad alone, at the revision
+  of the root's manifest; and a scratch file outside the checkout that imports `Sketch` and a
+  sample sketch elaborates with the toolchain's `lean` on the search path of the two packages'
+  build folders, its `#guard` on the exact answer passing, and failing when the answer is changed.
+
+  Why not Lean: Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package
+  would.
+
+  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`.
 
 : `tests/build/par_groups.sh` (code)
 
@@ -4488,6 +4531,20 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `files_under`, `NoSettingsFolderTest`.
 
+: `tests/pty/test_app_identity.py` (code)
+
+  Terminal test of the app's own identity in the home folder: a session in a fresh home (trust at
+  the prompt, an edit saved, a setting changed, the tab closed, a quit) leaves files under
+  \~`/.config/ideil-cad` only, never under the installed IDEiL's names (\~`/.config/ideil`,
+  \~`/Library/Caches/ideil`, ideil-recover, its bundle id); the path rules on planted paths.
+
+  Why not Lean: Python because the test controls the real `ideil` binary through a pseudo-terminal
+  from outside the process under test. In this repository, Lean has no replacement for the
+  `pty/pexpect/pyte/unittest` stack of Python.
+
+  License: Apache-2.0. The file defines `files_under`, `misplaced`, `others`,
+  `AppIdentityHomeTest`, `PathRulesTest`.
+
 : `tests/pty/test_settings_files.py` (code)
 
   Terminal tests of the bounded reader of the settings folder on the theme file. The inputs are a
@@ -5081,7 +5138,8 @@ file := "Configuration"
 
 : `lake-manifest.json` (config)
 
-  The pinned Lake dependencies of IDEiL (LeAnTeX and PILean by git).
+  The pinned Lake dependencies of IDEiL (LeAnTeX, PILean and leancad by git, the sketch package by
+  path).
 
   Why not Lean: The format of the Lake lock file.
 
@@ -5116,6 +5174,35 @@ file := "Configuration"
 
   The Lean version of the generator package, the same as the version of IDEiL. This is the runtime
   to which the supplied generator binds.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `sketch/lakefile.toml` (config)
+
+  The Lake configuration of the sketch package: its two libraries (the sketcher `Sketch` and the
+  sample sketches `SketchSamples`), its one dependency (leancad, at the revision that the root's
+  manifest pins), and the shared folder of packages `../.lake/packages`. The root package requires
+  it by path.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `sketch/lake-manifest.json` (config)
+
+  The pinned dependency of the sketch package (leancad by git, the same revision as the root's
+  manifest).
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `sketch/lean-toolchain` (config)
+
+  The Lean version of the sketch package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

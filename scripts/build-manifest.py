@@ -3,7 +3,7 @@
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """The build manifests of an IDEiL bundle: what went into the build, and what came out of it.
 
-`scripts/bundle-app.sh` writes both into `IDEiL.app/Contents/Resources/` (decision file
+`scripts/bundle-app.sh` writes both into `IDEiL-CAD.app/Contents/Resources/` (decision file
 docs/design/build-manifests.md):
 
   * BUILD-INPUTS.json: the flavour (product or test), the selected components, the source (commit, tree, dirty flag, the

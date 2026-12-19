@@ -5,7 +5,7 @@ Apache License 2.0 (`LICENSE`). Code and data taken from other projects, and the
 binaries and the app bundle contain, are listed here with their source and licence. The app's About >
 Credits panel (`mac/Credits.html`) names each of them.
 
-What ships, checked against a built `dist/IDEiL.app` (`otool -L`, `nm`, `find Contents`):
+What ships, checked against a built `dist/IDEiL-CAD.app` (`otool -L`, `nm`, `find Contents`):
 
 - `Contents/Info.plist`, `Contents/PkgInfo` (IDEiL's);
 - `Contents/MacOS/IDEiL` and `Contents/MacOS/ideil-engine`: system frameworks and `libc++` /

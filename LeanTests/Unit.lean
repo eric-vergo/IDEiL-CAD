@@ -5005,7 +5005,7 @@ def main : IO UInt32 := LeanTests.Support.withScratch <| units% do
   -- run as `LeanTests.SpawnHygiene`'s probe: that check's part, nothing else
   if let some code ← LeanTests.SpawnHygiene.probe? then return code
   let r ← IO.mkRef ({} : Result)
-  disableHomeFiles  -- never the user's ~/.config/ideil/ files (Support.Check)
+  disableHomeFiles  -- never the user's ~/.config/ideil-cad/ files (Support.Check)
   coreChecks r
   pasteTiming r  -- a timing unit
   lexTests r

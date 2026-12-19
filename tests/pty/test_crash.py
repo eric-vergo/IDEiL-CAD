@@ -7,7 +7,7 @@ recovery copy of a dirty buffer into the settings folder's `recover/` (mode 0600
 file); a clean buffer writes none. The terminal's stderr log is kept in the per-user temporary
 folder, never in the shared /tmp, and a link planted at its name is not followed; the same for the
 GUI's log (`IDEIL_GUI_STDERR=log`). With no settings folder (`IDEIL_HOME=off`, or no `HOME`) the
-recovery copies go to the per-user temporary folder (`<TMPDIR>/ideil-recover/`, never the shared
+recovery copies go to the per-user temporary folder (`<TMPDIR>/ideil-cad-recover/`, never the shared
 /tmp): written, found again and restored after a kill, removed on save and on a clean quit, and a
 link planted at the folder's name is refused. A stack overflow in the embedded engine
 aborts the process but leaves the tty restored and the edit kept, and in the supervised engine ends
@@ -33,11 +33,15 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness_py import (App, ROOT, SCRATCH_HOME, copy_text, pid_exists, private_tmpdir,  # noqa: E402
-                        recovery_path, wait_recovery_copy)
+from harness_py import (App, IDENTITY, ROOT, SCRATCH_HOME, copy_text, pid_exists,  # noqa: E402
+                        private_tmpdir, recovery_path, wait_recovery_copy)
 
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 LEAVE_ALT = b"\x1b[?1049l"
+# The recovery folder's name in a temporary folder: this app's (ideil-cad-recover), and the
+# installed IDEiL's, which no run of this app may make either.
+RECOVER = IDENTITY["folder"] + "-recover"
+RECOVERS = (RECOVER, "ideil-recover")
 
 
 class RawLog(App):
@@ -500,10 +504,10 @@ class StderrLogTest(unittest.TestCase):
 
 def made_in(root, before, name, pids):
     """What the apps of `pids` made in the shared folder `root`. A recovery folder
-    (`ideil-recover`) that is new since `before` counts whole, empty or not: no test run makes one
-    there, and its lock or temporary files carry no name of an app. Inside the entries new since
-    `before` and inside a recovery folder that was there before, each read two levels deep, an
-    entry counts when only these apps can give its name: it holds the copy's name `name` (a hash of
+    (`RECOVERS`: this app's or IDEiL's) that is new since `before` counts whole, empty or not: no
+    test run makes one there, and its lock or temporary files carry no name of an app. Inside the
+    entries new since `before` and inside a recovery folder that was there before, each read two
+    levels deep, an entry counts when only these apps can give its name: it holds the copy's name `name` (a hash of
     the file's real path; also a temporary file of the copy), or one of the pids as a part
     (`inst-…-<pid>-…`, `ideil-stderr-<pid>.log`). Another run's scratch folders and logs in `root`
     do not count."""
@@ -512,11 +516,11 @@ def made_in(root, before, name, pids):
         return name in n or any(re.search(r"(?:^|-)%d(?:[-.]|$)" % p, n) for p in pids)
     hits = []
     new = set(os.listdir(root)) - before
-    for n in sorted(new | {"ideil-recover"}):
+    for n in sorted(new | set(RECOVERS)):
         p = os.path.join(root, n)
         if not os.path.lexists(p):
             continue
-        if ours(n) or (n == "ideil-recover" and n in new):
+        if ours(n) or (n in RECOVERS and n in new):
             hits.append(p)
         if os.path.isdir(p) and not os.path.islink(p):
             for d, ds, fs in os.walk(p, onerror=lambda e: None):
@@ -542,17 +546,17 @@ class MadeInTest(unittest.TestCase):
     def test_another_run_does_not_count(self):
         """Entries of another run made at the same time (its scratch folder, its log, an instance
         folder of another pid in a recovery folder that was there before) are not this app's."""
-        os.makedirs(os.path.join(self.root, "ideil-recover"))
+        os.makedirs(os.path.join(self.root, RECOVER))
         self.before = set(os.listdir(self.root))
         os.makedirs(os.path.join(self.root, "ideil-recover-nohome-x", "proj"))
         open(os.path.join(self.root, "ideil-stderr-999.log"), "w").close()
-        os.makedirs(os.path.join(self.root, "ideil-recover", "inst-999-1-0123abcd"))
+        os.makedirs(os.path.join(self.root, RECOVER, "inst-999-1-0123abcd"))
         self.assertEqual(made_in(self.root, self.before, "0123456789abcdef-n.lean", [4242]), [])
 
     def test_product_in_shared_folder_counts(self):
         """The copy and instance folder of this app in the recovery folder, and its log, count,
         also when the recovery folder was there before."""
-        rdir = os.path.join(self.root, "ideil-recover")
+        rdir = os.path.join(self.root, RECOVER)
         os.makedirs(rdir)
         self.before = set(os.listdir(self.root))
         inst = os.path.join(rdir, "inst-4242-17-deadbeef")
@@ -561,31 +565,31 @@ class MadeInTest(unittest.TestCase):
         open(os.path.join(self.root, "ideil-stderr-4242.log"), "w").close()
         made = made_in(self.root, self.before, "0123456789abcdef-n.lean", [4242])
         self.assertEqual([p[len(self.root):] for p in made],
-                         ["/ideil-recover/inst-4242-17-deadbeef",
-                          "/ideil-recover/inst-4242-17-deadbeef/0123456789abcdef-n.lean",
+                         ["/" + RECOVER + "/inst-4242-17-deadbeef",
+                          "/" + RECOVER + "/inst-4242-17-deadbeef/0123456789abcdef-n.lean",
                           "/ideil-stderr-4242.log"])
 
     def test_new_recovery_folder_counts_empty(self):
         """A recovery folder new in the shared folder counts, also empty or with only the id
         file's lock in it."""
-        rdir = os.path.join(self.root, "ideil-recover")
+        rdir = os.path.join(self.root, RECOVER)
         os.makedirs(rdir)
         made = made_in(self.root, self.before, "0123456789abcdef-n.lean", [4242])
-        self.assertEqual([p[len(self.root):] for p in made], ["/ideil-recover"])
+        self.assertEqual([p[len(self.root):] for p in made], ["/" + RECOVER])
         os.makedirs(os.path.join(rdir, "host"))
         open(os.path.join(rdir, "host", ".id.lock"), "w").close()
         made = made_in(self.root, self.before, "0123456789abcdef-n.lean", [4242])
-        self.assertEqual([p[len(self.root):] for p in made], ["/ideil-recover"])
+        self.assertEqual([p[len(self.root):] for p in made], ["/" + RECOVER])
 
     def test_temporary_copy_counts(self):
         """A temporary file of the copy in a recovery folder that was there before counts."""
-        inst = os.path.join(self.root, "ideil-recover", "inst-77-1-0123abcd")
+        inst = os.path.join(self.root, RECOVER, "inst-77-1-0123abcd")
         os.makedirs(inst)
         self.before = set(os.listdir(self.root))
         open(os.path.join(inst, ".0123456789abcdef-n.lean.tmp"), "w").close()
         made = made_in(self.root, self.before, "0123456789abcdef-n.lean", [4242])
         self.assertEqual([p[len(self.root):] for p in made],
-                         ["/ideil-recover/inst-77-1-0123abcd/.0123456789abcdef-n.lean.tmp"])
+                         ["/" + RECOVER + "/inst-77-1-0123abcd/.0123456789abcdef-n.lean.tmp"])
 
 
 class NoSettingsRecoveryTest(unittest.TestCase):
@@ -641,12 +645,12 @@ class NoSettingsRecoveryTest(unittest.TestCase):
         self.assertEqual(made, [], "nothing in /tmp")
 
     def check_case(self, env):
-        """Edit, wait for the copy, SIGKILL; the copy is in `<TMPDIR>/ideil-recover/` (0700 /
+        """Edit, wait for the copy, SIGKILL; the copy is in `<TMPDIR>/ideil-cad-recover/` (0700 /
         0600) and nowhere else; the next start brings the text back, saying the copy was in the
         temporary folder; a save removes the copy."""
         a, copy = self.edit_until_copied(env)
         self.assertEqual(os.path.dirname(os.path.dirname(copy)),
-                         os.path.join(os.path.realpath(self.tdir), "ideil-recover"))
+                         os.path.join(os.path.realpath(self.tdir), RECOVER))
         self.assertTrue(os.path.basename(os.path.dirname(copy)).startswith("inst-"), copy)
         a.signal(signal.SIGKILL)
         a.wait_until(lambda x: not x.proc.isalive(), "the app ended", 10)
@@ -694,11 +698,11 @@ class NoSettingsRecoveryTest(unittest.TestCase):
                               text=True).stdout.strip()
         self.assertTrue(user, "the system names a per-user temporary folder")
         self.assertEqual(os.path.dirname(recovery_path(self.path, env)),
-                         os.path.join(os.path.realpath(user), "ideil-recover"))
+                         os.path.join(os.path.realpath(user), RECOVER))
         a, copy = self.edit_until_copied(env)
         self.extra.append(os.path.dirname(copy))
         self.assertEqual(os.path.dirname(os.path.dirname(copy)),
-                         os.path.join(os.path.realpath(user), "ideil-recover"))
+                         os.path.join(os.path.realpath(user), RECOVER))
         # the stderr log too: in the per-user folder, not /tmp (removed here: the kill leaves it)
         self.extra.append(os.path.join(os.path.realpath(user), "ideil-stderr-%d.log" % a.pid))
         a.signal(signal.SIGKILL)
@@ -706,8 +710,9 @@ class NoSettingsRecoveryTest(unittest.TestCase):
         self.assertEqual(os.stat(copy).st_mode & 0o777, 0o600)
         self.assertFalse(os.path.lexists("/tmp/ideil-stderr-%d.log" % a.pid))
         self.assertTrue(os.path.lexists(self.extra[-1]), "the log is in the per-user folder")
-        self.assertFalse(os.path.lexists("/tmp/ideil-recover"))
-        self.assertFalse(os.path.lexists("/private/tmp/ideil-recover"))
+        for r in RECOVERS:
+            self.assertFalse(os.path.lexists(os.path.join("/tmp", r)))
+            self.assertFalse(os.path.lexists(os.path.join("/private/tmp", r)))
         self.assert_nowhere_else(copy)
 
     def test_harness_gives_own_tmpdir(self):
@@ -727,12 +732,12 @@ class NoSettingsRecoveryTest(unittest.TestCase):
         shutil.rmtree(os.path.dirname(copy))
 
     def test_planted_link_refused(self):
-        """A link planted at `<TMPDIR>/ideil-recover`: no copy is written through it and no copy is
-        offered from its target."""
+        """A link planted at `<TMPDIR>/ideil-cad-recover`: no copy is written through it and no copy
+        is offered from its target."""
         env = {"IDEIL_HOME": "off", "TMPDIR": self.tdir}
         target = os.path.join(self.tmp, "elsewhere")
         os.makedirs(target, mode=0o700)
-        os.symlink(target, os.path.join(self.tdir, "ideil-recover"))
+        os.symlink(target, os.path.join(self.tdir, RECOVER))
         copy = os.path.join(target, os.path.basename(recovery_path(self.path, env)))
         a = self.open(env)
         a.send_keys("-- unsaved")
@@ -741,7 +746,7 @@ class NoSettingsRecoveryTest(unittest.TestCase):
         self.assertEqual(os.listdir(target), [], "nothing written through the link")
         a.signal(signal.SIGKILL)
         a.wait_until(lambda x: not x.proc.isalive(), "the app ended", 10)
-        self.assertTrue(os.path.islink(os.path.join(self.tdir, "ideil-recover")))
+        self.assertTrue(os.path.islink(os.path.join(self.tdir, RECOVER)))
         self.assertEqual(sorted(os.listdir(self.proj)), ["n.lean"])
         with open(copy, "w") as f:  # a copy in the link's target is not offered either
             f.write("planted\n")

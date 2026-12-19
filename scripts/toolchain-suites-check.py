@@ -44,11 +44,13 @@ elan. This check fails, naming the file and line, when a suite could still reach
      such a script runs the pinned toolchain's own by its full path
      (`"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake"`); a command given to a stage runner (`stage <name>
      <seconds> lake …`, `step <name> lake …`) or to `bash -c '…'` counts as a call;
-  H. the checkout's nested Lake packages (a folder with a lakefile whose manifest requires the
-     checkout by the path `..`: proofs/, manual/) pin what the checkout pins: their lean-toolchain
-     equals the checkout's, and every git package their manifest shares with the checkout's
-     manifest (LeAnTeX) is at the checkout's revision. Lake copies these pins when a package is
-     added; nothing updates them afterwards, so a toolchain or LeAnTeX bump must touch each copy.
+  H. the checkout's nested Lake packages (a folder with a manifest that requires the checkout by
+     the path `..`: proofs/, manual/; or a folder that the checkout's manifest requires by path:
+     sketch/) pin what the checkout pins: their lean-toolchain equals the checkout's, and every git
+     package their manifest shares with the checkout's manifest (LeAnTeX, leancad) is at the
+     checkout's revision, and so is every `rev` their `lakefile.toml` requires such a package
+     at. Lake copies these pins when a package is added; nothing updates them afterwards, so a
+     toolchain, LeAnTeX or leancad bump must touch each copy.
 
 The Lean test mains run the product's own resolution (IDEiL's toolchain by its folder, another one
 by its path) under the PATH their runner pinned; they are not scanned here.
@@ -283,10 +285,13 @@ def nested_findings(root):
         own = fh.read().strip()
     try:
         with open(os.path.join(root, "lake-manifest.json"), encoding="utf-8") as fh:
-            revs = {p["name"]: p.get("rev") for p in json.load(fh).get("packages", [])
-                    if p.get("type") == "git"}
+            own_pkgs = json.load(fh).get("packages", [])
     except (OSError, ValueError):
-        revs = {}
+        own_pkgs = []
+    revs = {p["name"]: p.get("rev") for p in own_pkgs if p.get("type") == "git"}
+    # the folders the checkout requires by path (`./sketch`), by their first component
+    required = {os.path.normpath(str(p.get("dir"))).split(os.sep)[0] for p in own_pkgs
+                if p.get("type") == "path" and p.get("dir")}
     bad, n = [], 0
     for name in sorted(os.listdir(root)):
         dp = os.path.join(root, name)
@@ -299,7 +304,8 @@ def nested_findings(root):
         except (OSError, ValueError):
             bad.append(f"{name}/lake-manifest.json: not readable JSON")
             continue
-        if not any(p.get("type") == "path" and p.get("dir") == ".." for p in pkgs):
+        if name not in required and \
+                not any(p.get("type") == "path" and p.get("dir") == ".." for p in pkgs):
             continue
         n += 1
         try:
@@ -313,7 +319,25 @@ def nested_findings(root):
             if p.get("type") == "git" and p.get("name") in revs and p.get("rev") != revs[p["name"]]:
                 bad.append(f"{name}/lake-manifest.json: {p['name']} at {str(p.get('rev'))[:12]}, "
                            f"the checkout's manifest pins {str(revs[p['name']])[:12]}")
+        for req, rev in toml_requires(os.path.join(dp, "lakefile.toml")):
+            if req in revs and rev is not None and rev != revs[req]:
+                bad.append(f"{name}/lakefile.toml: requires {req} at {str(rev)[:12]}, "
+                           f"the checkout's manifest pins {str(revs[req])[:12]}")
     return bad, n
+
+
+def toml_requires(path):
+    """The `(name, rev)` of each `[[require]]` table of the Lake configuration `path` (`rev` is
+    None where the table gives none); nothing when the file is absent. TOML is read as data."""
+    import tomllib
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except OSError:
+        return []
+    except tomllib.TOMLDecodeError as e:
+        return [(f"<unreadable: {e}>", None)]
+    return [(r.get("name"), r.get("rev")) for r in data.get("require", []) if isinstance(r, dict)]
 
 
 def default_findings(root):
@@ -575,7 +599,13 @@ def selftest():
                                        '"$lake" build\n',
             "scripts/qa.sh": 'source "$HERE/scripts/env.sh"\nlake build\n',
             # H: a nested package's pins drifted from the checkout's
-            "lake-manifest.json": '{"packages": [{"name": "leantex", "type": "git", "rev": "aaa"}]}\n',
+            "lake-manifest.json": ('{"packages": [{"name": "leantex", "type": "git", "rev": "aaa"},'
+                                   ' {"name": "sketch", "type": "path", "dir": "./sketch"}]}\n'),
+            # H: a package the checkout requires by path, its pin drifted
+            "sketch/lakefile.toml": ('name = "sketch"\n[[require]]\nname = "leantex"\n'
+                                     'git = "https://example.com/leantex.git"\nrev = "eee"\n'),
+            "sketch/lean-toolchain": "leanprover/lean4:v4.36.0\n",
+            "sketch/lake-manifest.json": '{"packages": [{"name": "leantex", "type": "git", "rev": "ddd"}]}\n',
             "proofs/lakefile.lean": "import Lake\n",
             "proofs/lean-toolchain": "leanprover/lean4:v4.34.1\n",
             "proofs/lake-manifest.json": ('{"packages": [{"name": "ideil", "type": "path", "dir": ".."},'
@@ -598,7 +628,8 @@ def selftest():
                        "scripts/bootstrap.sh", "tests/fixtures/bad",
                        "tests/fixtures/garbage/lean-toolchain", "scripts/env.sh",
                        "scripts/home-isolate.sh", "scripts/proofs-check.sh", "scripts/qa.sh",
-                       "proofs/lean-toolchain", "manual/lake-manifest.json"])
+                       "proofs/lean-toolchain", "manual/lake-manifest.json",
+                       "sketch/lake-manifest.json", "sketch/lakefile.toml"])
         if sys.platform != "darwin":
             want = [w for w in want if not w.startswith("scripts/") or w == "scripts/bootstrap.sh"]
         if got != want:

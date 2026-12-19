@@ -4,7 +4,7 @@
 # Verify This Build (Ideil.Project.BuildVerify; docs/design/build-manifests.md) on small
 # test apps, through `ideil --verify-build`, the command's printed form:
 #   bash tests/build/verify-build.sh fixture DIR [TERMINAL]
-#       make DIR/IDEiL.app, a small app as scripts/bundle-app.sh lays one out (a program, the engine
+#       make DIR/IDEiL-CAD.app, a small app as scripts/bundle-app.sh lays one out (a program, the engine
 #       library stamped with an identity, the source with its MANIFEST, a manual, other files,
 #       Info.plist naming the identity, BUILD-INPUTS.json), DIR/ideil (a copy of TERMINAL, default
 #       the engine library, a small program with an identity slot) beside it, BUILD-OUTPUTS.json
@@ -14,8 +14,8 @@
 #   bash tests/build/verify-build.sh
 #       the checks: a fresh test app matches (and the reference's check agrees); a flipped byte in a
 #       resource, in a program, in the shipped source and in the manual, a missing file, an extra
-#       file, a symbolic link, a changed terminal editor (also with the app named `IDEiL.app/`,
-#       `IDEiL.app/.`, `IDEiL.app//`, `.` from inside it, or through a symbolic link), a terminal
+#       file, a symbolic link, a changed terminal editor (also with the app named `IDEiL-CAD.app/`,
+#       `IDEiL-CAD.app/.`, `IDEiL-CAD.app//`, `.` from inside it, or through a symbolic link), a terminal
 #       editor whose identity was overwritten and signed again, with bytes after its signature, with
 #       one byte of its identity or of its signature flipped (each with the rule it breaks), a folder that
 #       cannot be read, a damaged manifest and a manifest naming a path outside the app are each
@@ -28,12 +28,15 @@ set -u
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/crashpad-off.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/home-isolate.sh"  # HOME is a scratch directory
 root="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$root" || exit 1
+# the app's bundle name, IDEiL-CAD.app (Ideil/Core/AppIdentity.lean): the test app is named as the
+# bundle step names it, so the terminal editor finds it beside itself
+APP="$(python3 -I scripts/app_identity.py get bundle)" || exit 1
 
 # fixture DIR [TERMINAL [RECORD]]: make and sign the test app with the chosen input record.
 # A stale component flag or a missing field is the only fault. All hashes cover that record.
 fixture() {
   local t="$1" term="${2:-$root/.lake/build/lib/libideil_engine.dylib}"
-  local a="$t/IDEiL.app" r="$t/IDEiL.app/Contents/Resources"
+  local a="$t/$APP" r="$t/$APP/Contents/Resources"
   rm -rf "$t"; mkdir -p "$a/Contents/MacOS" "$a/Contents/Frameworks" "$r/src/Ideil" "$r/docs/html-multi/x" || return 1
   cp "$root/.lake/build/bin/ideil-engine-rt" "$a/Contents/MacOS/IDEiL" || return 1
   cp "$root/.lake/build/lib/libideil_engine.dylib" "$a/Contents/Frameworks/libideil_engine.dylib" || return 1
@@ -115,14 +118,14 @@ tmp="$(mktemp -d /tmp/ideil-verify-build.XXXXXX)"; trap 'rm -rf "$tmp"; ideil_ho
 fail=0
 # ok NAME COND...: run COND; print the result line; remember a failure
 ok() { local n="$1"; shift; if "$@"; then echo "  ok   $n"; else echo "  FAIL $n"; fail=1; fi; }
-# run DIR: `ideil --verify-build` of DIR/IDEiL.app into DIR.out, its exit status into DIR.code
-run() { IDEIL_CONFIG=off "$bin" --verify-build "$1/IDEiL.app" >"$1.out" 2>&1; echo $? >"$1.code"; }
+# run DIR: `ideil --verify-build` of DIR/IDEiL-CAD.app into DIR.out, its exit status into DIR.code
+run() { IDEIL_CONFIG=off "$bin" --verify-build "$1/$APP" >"$1.out" 2>&1; echo $? >"$1.code"; }
 # runAs DIR ARG OUT: `ideil --verify-build ARG` (DIR's app named another way) into OUT.out and OUT.code
 runAs() { IDEIL_CONFIG=off "$bin" --verify-build "$2" >"$3.out" 2>&1; echo $? >"$3.code"; }
 # runIn CWD ARG OUT: `ideil --verify-build ARG` run in folder CWD into OUT.out and OUT.code
 runIn() { (cd "$1" && IDEIL_CONFIG=off "$bin" --verify-build "$2") >"$3.out" 2>&1; echo $? >"$3.code"; }
-# ref DIR: the reference's check of DIR/IDEiL.app (0 when it passes)
-ref() { python3 -I scripts/build-manifest.py check "$1/IDEiL.app" --extra "ideil=$1/ideil" >/dev/null 2>&1; }
+# ref DIR: the reference's check of DIR/IDEiL-CAD.app (0 when it passes)
+ref() { python3 -I scripts/build-manifest.py check "$1/$APP" --extra "ideil=$1/ideil" >/dev/null 2>&1; }
 # variant NAME: a copy of the fresh test app (APFS clone)
 variant() {
   if [ -e "$tmp/$1" ] || [ -L "$tmp/$1" ]; then
@@ -154,7 +157,7 @@ for record in legacy missing stale; do
   if [ "$record" = legacy ]; then
     ok "the editor reads a signed legacy record" test "$(cat "$d.code")" = 0
     ok "the reference accepts the legacy record" ref "$d"
-    if python3 -I scripts/build-manifest.py check "$d/IDEiL.app" --current >/dev/null 2>&1; then
+    if python3 -I scripts/build-manifest.py check "$d/$APP" --current >/dev/null 2>&1; then
       echo "  FAIL the assembly check accepted a legacy record"; fail=1
     fi
   else
@@ -164,17 +167,17 @@ for record in legacy missing stale; do
 done
 
 echo "== changed copies"
-R=IDEiL.app/Contents/Resources
+R=$APP/Contents/Resources
 variant flip-res; flip "$tmp/flip-res/$R/other.css" 2; run "$tmp/flip-res"
 ok "a flipped byte in a resource names the file" says "$tmp/flip-res" "Contents/Resources/other.css: changed"
 ok "  under Other files" grep -qE "^Other files +differs " "$tmp/flip-res.out"
 ok "  and the signature no longer holds" grep -qE "^Signature +differs " "$tmp/flip-res.out"
-ok "  the reference fails too" bash -c "! python3 -I scripts/build-manifest.py check '$tmp/flip-res/IDEiL.app' --extra 'ideil=$tmp/flip-res/ideil' >/dev/null 2>&1"
-variant flip-prog; flip "$tmp/flip-prog/IDEiL.app/Contents/Frameworks/libideil_engine.dylib" 20000; run "$tmp/flip-prog"
+ok "  the reference fails too" bash -c "! python3 -I scripts/build-manifest.py check '$tmp/flip-res/$APP' --extra 'ideil=$tmp/flip-res/ideil' >/dev/null 2>&1"
+variant flip-prog; flip "$tmp/flip-prog/$APP/Contents/Frameworks/libideil_engine.dylib" 20000; run "$tmp/flip-prog"
 ok "a flipped byte in a program names it" says "$tmp/flip-prog" "Contents/Frameworks/libideil_engine.dylib: changed"
 ok "  under Programs" grep -qE "^Programs +differs " "$tmp/flip-prog.out"
 variant restamp
-bash scripts/identity.sh stamp "$tmp/restamp/IDEiL.app/Contents/Frameworks/libideil_engine.dylib" "another identity" >/dev/null
+bash scripts/identity.sh stamp "$tmp/restamp/$APP/Contents/Frameworks/libideil_engine.dylib" "another identity" >/dev/null
 run "$tmp/restamp"
 ok "a restamped identity is not a difference of the program" grep -qE "^Programs +matches " "$tmp/restamp.out"
 ok "  but the signature names it" says "$tmp/restamp" "the signature: "
@@ -192,19 +195,19 @@ ok "a symbolic link is reported, not followed" says "$tmp/link" "Contents/Resour
 variant term; flip "$tmp/term/ideil" 20000; run "$tmp/term"
 ok "a changed terminal editor beside the app is reported" says "$tmp/term" "ideil (beside the app): changed"
 # the app named as shell completion writes a folder, or through its own folder: the same app
-for form in "IDEiL.app/" "IDEiL.app/." "IDEiL.app//"; do
+for form in "$APP/" "$APP/." "$APP//"; do
   runAs "$tmp/term" "$tmp/term/$form" "$tmp/term-form"
   ok "  also when the app is named $form" says "$tmp/term-form" "ideil (beside the app): changed"
 done
-runIn "$tmp/term/IDEiL.app" . "$tmp/term-dot"
+runIn "$tmp/term/$APP" . "$tmp/term-dot"
 ok "  also as . from inside the app" says "$tmp/term-dot" "ideil (beside the app): changed"
-runIn "$tmp/term" IDEiL.app/ "$tmp/term-rel"
-ok "  also as IDEiL.app/ from its folder" says "$tmp/term-rel" "ideil (beside the app): changed"
-ln -s "$tmp/term/IDEiL.app" "$tmp/term-link.app"
+runIn "$tmp/term" "$APP/" "$tmp/term-rel"
+ok "  also as $APP/ from its folder" says "$tmp/term-rel" "ideil (beside the app): changed"
+ln -s "$tmp/term/$APP" "$tmp/term-link.app"
 runAs "$tmp/term" "$tmp/term-link.app" "$tmp/term-link"
 ok "  also through a symbolic link to the app (its real path is checked and named)" \
-  bash -c "grep -qF 'ideil (beside the app): changed' '$tmp/term-link.out' && grep -qF 'App: $(cd "$tmp/term" && pwd -P)/IDEiL.app' '$tmp/term-link.out'"
-runAs "$tmp/fresh" "$tmp/fresh/IDEiL.app/" "$tmp/fresh-slash"
+  bash -c "grep -qF 'ideil (beside the app): changed' '$tmp/term-link.out' && grep -qF 'App: $(cd "$tmp/term" && pwd -P)/$APP' '$tmp/term-link.out'"
+runAs "$tmp/fresh" "$tmp/fresh/$APP/" "$tmp/fresh-slash"
 ok "a fresh test app named with a trailing slash: the terminal editor matches" \
   bash -c "[ \"\$(cat '$tmp/fresh-slash.code')\" = 0 ] && grep -qE '^Terminal editor +matches ' '$tmp/fresh-slash.out'"
 # the terminal editor lies outside the app's seal: the parts its normalised hash leaves out
@@ -224,7 +227,7 @@ codesign --force --sign - "$tmp/forged/ideil" 2>/dev/null; run "$tmp/forged"
 ok "a terminal editor whose identity was overwritten and signed again is reported" \
   says "$tmp/forged" "ideil (beside the app): its identity is not this build's"
 ok "  under Terminal editor" grep -qE "^Terminal editor +differs " "$tmp/forged.out"
-ok "  the reference fails too" bash -c "! python3 -I scripts/build-manifest.py check '$tmp/forged/IDEiL.app' --extra 'ideil=$tmp/forged/ideil' >/dev/null 2>&1"
+ok "  the reference fails too" bash -c "! python3 -I scripts/build-manifest.py check '$tmp/forged/$APP' --extra 'ideil=$tmp/forged/ideil' >/dev/null 2>&1"
 variant appended; printf '\0\0\0\0\0\0\0\0' >>"$tmp/appended/ideil"; run "$tmp/appended"
 ok "bytes appended after the terminal editor's signature are reported" \
   says "$tmp/appended" "ideil (beside the app): 8 bytes follow its code signature"

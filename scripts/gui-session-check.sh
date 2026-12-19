@@ -9,7 +9,7 @@
 #     ×, View > Reopen Session Tabs, quit.
 # PASS: both exit 0, every shot written, and the session file says what run 1 did (two tabs,
 # infoview on, sidebar width 252 points) before and after run 2 (B reopened). IDEIL_SESSION points into
-# the work dir (gui-drive's default is off); nothing under ~/.config/ideil is touched.
+# the work dir (gui-drive's default is off); nothing under ~/.config/ideil-cad is touched.
 # Usage: bash scripts/gui-session-check.sh [out-dir]   (default /tmp/ideil-gui-smoke.<checkout name>)
 # Environment: GUI_SMOKE_TIMEOUT (seconds per run, default 60).
 # Exit status: 0 on PASS or SKIP (not macOS), 1 on a failed run, shot or session file, 2 when the

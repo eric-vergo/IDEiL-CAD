@@ -10,6 +10,7 @@ import Ideil.Project.Session
 import Ideil.UI.BlueprintFresh
 import Ideil.Core.Hex
 import Ideil.Project.ConfigDir
+import Ideil.Project.CacheDir
 import Ideil.Project.Tree
 import Ideil.Project.JsonCap
 import Ideil.Lang.Toml
@@ -83,8 +84,9 @@ project (`Session.canonical`). The directory comes from the first rule that appl
 * `IDEIL_BLUEPRINT_CACHE=<dir>`, or `off` (memory only);
 * if that is unset, `IDEIL_HOME=<dir>` → `<dir>/blueprint-cache/` (`off` → off);
 * else `IDEIL_CONFIG=off` → off, and `IDEIL_CONFIG=<file>` → `<its directory>/blueprint-cache/`;
-* else `~/Library/Caches/ideil/blueprint/` (macOS), `$XDG_CACHE_HOME/ideil/blueprint/` or
-  `~/.cache/ideil/blueprint/`.
+* else the platform's cache folder of the app (`Ideil.Project.CacheDir`, `blueprint`):
+  `~/Library/Caches/ideil-cad/blueprint/` (macOS), `$XDG_CACHE_HOME/ideil-cad/blueprint/` or
+  `~/.cache/ideil-cad/blueprint/`.
 
 The test executables set `disabled` (memory only). Records are also kept in memory, so a process
 with the cache off still knows its own builds.
@@ -560,14 +562,7 @@ where
       else some (((c : System.FilePath).parent.getD ".") / "blueprint-cache")
     | none => platform
   platform : Option System.FilePath :=
-    if mac then
-      home.map fun h => (h : System.FilePath) / "Library" / "Caches" / "ideil" / "blueprint"
-    else match xdg with
-      | some x =>
-        if x.isEmpty then
-          home.map fun h => (h : System.FilePath) / ".cache" / "ideil" / "blueprint"
-        else some ((x : System.FilePath) / "ideil" / "blueprint")
-      | none => home.map fun h => (h : System.FilePath) / ".cache" / "ideil" / "blueprint"
+    CacheDir.platformDir "blueprint" home xdg mac
 
 /-- The cache directory of this process, from the environment (`none`: memory only, also when
 `disabled` is set). -/

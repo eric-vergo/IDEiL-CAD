@@ -11,7 +11,7 @@
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
 #        row in scripts/accept.sh); codesite (not in the default: it clones real built projects; its row in
 #        scripts/accept.sh); bundle-books (not in the default: it runs a built bundle, IDEIL_BUNDLE_APP, default
-#        dist/test/IDEiL.app; scripts/bundle-app.sh --test runs it); bundle-proved (likewise, Help ▸ Proved
+#        dist/test/IDEiL-CAD.app, the app's bundle name; scripts/bundle-app.sh --test runs it); bundle-proved (likewise, Help ▸ Proved
 #        Properties in the bundle's own app); policy and launch-elan run a built bundle's app
 #        instead of the test build when IDEIL_BUNDLE_APP is set; bundle-codesite (likewise: the generated
 #        blueprint site from the bundle's own generator, which calls no `dot` on the PATH)
@@ -1271,10 +1271,11 @@ PY
         else echo "app-flows: FAIL (library: left in the Library '$(echo $left)', browser '$(echo $opened)', trust '$(cat "$w/trust")')"; fail=1; fi
       fi ;;
     recover-off|recover-nohome)  # no settings folder (IDEIL_HOME=off; HOME unset): the same crash, the copy in the
-      # per-user temporary folder (a private TMPDIR here) under ideil-recover/ (0700 / 0600), never in the project
+      # per-user temporary folder (a private TMPDIR here) under ideil-cad-recover/ (0700 / 0600), never in the project
       # folder, the home directory or /tmp itself; restored by the next start (saying where it was), and a save removed it
       w="$(mktemp -d /tmp/ideil-app-recover.XXXXXX)"; mkdir -p "$w/proj" "$w/T"; chmod 700 "$w/T"
-      rdir="$(cd "$w/T" && pwd -P)/ideil-recover"; renv="IDEIL_ENGINE=off IDEIL_RECOVERY=on TMPDIR=$w/T"; unset_=""
+      rname="$(python3 -I scripts/app_identity.py get folder)-recover"  # ideil-cad-recover
+      rdir="$(cd "$w/T" && pwd -P)/$rname"; renv="IDEIL_ENGINE=off IDEIL_RECOVERY=on TMPDIR=$w/T"; unset_=""
       if [ "$f" = recover-off ]; then renv="$renv IDEIL_HOME=off"; else unset_=HOME; fi
       GUI_DRIVE_PIDFILE="$w/app.pid" GUI_DRIVE_UNSET="$unset_" GUI_DRIVE_OUT="$out" GUI_DRIVE_WORK="$w/proj" GUI_DRIVE_TIMEOUT=150 \
         GUI_DRIVE_ENV="IDEIL_CHROME=on $renv" bash scripts/gui-drive.sh tests/gui/recover_edit.txt tests/fixtures/ok.lean \
@@ -1286,7 +1287,7 @@ PY
       sleep 0.5; pid="$(cat "$w/app.pid" 2>/dev/null)"
       [ -n "$pid" ] && kill -9 "$pid"; wait "$drive" 2>/dev/null
       inproj="$(ls -A "$w/proj" | grep -vx -e ok.lean)"
-      inhome="$(find "$HOME" -name '*-ok.lean' 2>/dev/null)"; intmp="$(ls -d /tmp/ideil-recover* 2>/dev/null)"
+      inhome="$(find "$HOME" -name '*-ok.lean' 2>/dev/null)"; intmp="$(ls -d "/tmp/$rname"* /tmp/ideil-recover* 2>/dev/null)"
       modes="$(stat -f %Lp "$rdir" 2>/dev/null)/$([ -n "$copy" ] && stat -f %Lp "$(dirname "$copy")")/$([ -n "$copy" ] && stat -f %Lp "$copy")"
       if [ -z "$copy" ] || [ -z "$pid" ] || [ -n "$inproj$inhome$intmp" ] || [ "$modes" != 700/700/600 ] \
           || grep -q unsaved "$w/proj/ok.lean"; then
@@ -1766,7 +1767,7 @@ DYLD_INSERT_LIBRARIES=$w/selfquit.dylib SELFQUIT_WHEN=$w/$c/fire SELFQUIT_LOG=$w
     bundle-books)  # the bundled Reference offline in a bundle's own app: the listing, a link inside, the page
       # path, no request leaving the local server, Open in Scratchpad, the tutorials link to the browser, the
       # Library's rows; the browser log holds exactly the tutorials' address
-      app="${IDEIL_BUNDLE_APP:-$root/dist/test/IDEiL.app}"
+      app="${IDEIL_BUNDLE_APP:-$root/dist/test/$(python3 -I "$root/scripts/app_identity.py" get bundle)}"
       if [ ! -d "$app/Contents/Resources/books/reference" ]; then
         echo "app-flows: FAIL (bundle-books: no bundled Reference in $app)"; fail=1
       else
@@ -1781,10 +1782,10 @@ DYLD_INSERT_LIBRARIES=$w/selfquit.dylib SELFQUIT_WHEN=$w/$c/fire SELFQUIT_LOG=$w
         unset GUI_DRIVE_BIN
       fi ;;
     bundle-proved)  # Help ▸ Proved Properties in a bundle's own app (not in the default: it runs a built bundle,
-      # IDEIL_BUNDLE_APP, default dist/test/IDEiL.app), with no IDEIL_DOCS: the chapter that the bundle script wrote
+      # IDEIL_BUNDLE_APP, default dist/test/IDEiL-CAD.app), with no IDEIL_DOCS: the chapter that the bundle script wrote
       # into the bundle's manual, opened as an ordinary page that says a bundle is not a release, Back and Forward
       # to the manual's first page, no words of the toolbar's own about it (tests/gui/proved_chapter_bundle.txt)
-      app="${IDEIL_BUNDLE_APP:-$root/dist/test/IDEiL.app}"
+      app="${IDEIL_BUNDLE_APP:-$root/dist/test/$(python3 -I "$root/scripts/app_identity.py" get bundle)}"
       if [ ! -f "$app/Contents/Resources/docs/html-multi/Proved-Properties/index.html" ]; then
         echo "app-flows: FAIL (bundle-proved: no Proved Properties chapter in $app)"; fail=1
       else
@@ -1904,7 +1905,7 @@ DYLD_INSERT_LIBRARIES=$w/selfquit.dylib SELFQUIT_WHEN=$w/$c/fire SELFQUIT_LOG=$w
       # logs each call and must not be called, and the build message says nothing about the graph's layout. The run checks the site, its
       # graph's first drawing and the copy's theorem with formulas in its docstring: they were typeset when the site
       # was built (the bundle's math fonts), and the page has no KaTeX.
-      app="${IDEIL_BUNDLE_APP:-$root/dist/test/IDEiL.app}"
+      app="${IDEIL_BUNDLE_APP:-$root/dist/test/$(python3 -I "$root/scripts/app_identity.py" get bundle)}"
       if [ ! -f "$app/Contents/Frameworks/libideil_vbp.dylib" ]; then
         echo "app-flows: FAIL (bundle-codesite: no generator in $app)"; fail=1
       else

@@ -61,6 +61,7 @@ selftest() {
   for p in "$t/linked-binary" "$t/Linked.app" "$t/Linked.app/Contents/MacOS/IDEiL" "$t/linked-script" \
       "" "$root/dist/IDEiL.app/Contents/MacOS/IDEiL" "$root/dist" "${main:-$root}/dist/IDEiL.app/Contents/MacOS/IDEiL" \
       "$t/Applications/IDEiL.app/Contents/MacOS/IDEiL" "/Applications/IDEiL.app/Contents/MacOS/IDEiL" \
+      "/Applications/IDEiL-CAD.app/Contents/MacOS/IDEiL" \
       "$root/scripts/env.sh" "$root/tests/gui/flicker_check.sh"; do
     o="$(bash scripts/mac-drive.sh buildpath "$p" 2>&1)"; st=$?
     if [ $st != 0 ] && printf '%s' "$o" | grep -q REFUSED; then echo "  refused as wanted: '${p}'"

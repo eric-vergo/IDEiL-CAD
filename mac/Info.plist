@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Released under Apache 2.0 license as described in the file LICENSE.
      Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-     IDEiL.app's bundle description: name, bundle id, version (@VERSION@ is filled in by
+     The app bundle's description: name, bundle id, version (@VERSION@ is filled in by
      scripts/bundle-app.sh), the executable, the icon and the .lean document type. An XML property
      list because macOS reads only this format from Contents/Info.plist; it holds no logic. -->
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key>                 <string>IDEiL</string>
-  <key>CFBundleDisplayName</key>          <string>IDEiL</string>
-  <key>CFBundleIdentifier</key>           <string>io.github.eric-vergo.ideil</string>
+  <key>CFBundleName</key>                 <string>IDEiL-CAD</string>
+  <key>CFBundleDisplayName</key>          <string>IDEiL-CAD</string>
+  <key>CFBundleIdentifier</key>           <string>io.github.eric-vergo.ideil-cad</string>
   <key>CFBundleVersion</key>              <string>@VERSION@</string>
   <key>CFBundleShortVersionString</key>   <string>@VERSION@</string>
   <key>CFBundlePackageType</key>          <string>APPL</string>

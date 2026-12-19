@@ -239,6 +239,9 @@ if [ $FAILED -eq 0 ]; then
   # the product is IDEiL in every tracked text file (historical documents on scripts/brand-allow.txt)
   tstage brand-selftest 60 bash scripts/brand-check.sh --selftest
   tstage brand 60 bash scripts/brand-check.sh
+  # the app's own identity: the self-test on planted faults, then the checkout (the module, mac/Info.plist,
+  # the release's key set and the About line agree; the code names none of the installed IDEiL's folders)
+  tstage app-identity 60 bash -c 'python3 -I scripts/app_identity.py selftest && python3 -I scripts/app_identity.py check-source'
   tstage crashdump-selftest 60 bash scripts/crashdump-check.sh selftest
   # a planted write fails; the sweep removes only homes whose holder is gone, and a run's own home goes with it
   tstage home-guard-selftest 60 bash -c 'python3 -I scripts/home_guard.py selftest && python3 -I scripts/home_isolate.py selftest'
@@ -380,7 +383,7 @@ fi
 stage crashdump 300 bash scripts/crashdump-check.sh compare "$LOG_DIR/crashdump.before"
 
 # the results in the serial run's order (the build stages ran before the parallel test stages)
-ORD=(build unit-build unit unit-timing gui-test-build $(for k in $(seq 1 "$GUI_SHARDS"); do echo "gui-$k"; done) gui-timing purity brand-selftest brand crashdump-selftest home-guard-selftest qa-retry-selftest par-selftest docs-selftest accept-selftest
+ORD=(build unit-build unit unit-timing gui-test-build $(for k in $(seq 1 "$GUI_SHARDS"); do echo "gui-$k"; done) gui-timing purity brand-selftest brand app-identity crashdump-selftest home-guard-selftest qa-retry-selftest par-selftest docs-selftest accept-selftest
   engine-unit-build engine-unit style doc-check abbrev-sync casefold-sync codicon-sync theme-sync art-sync dmg-layout dmg-build menu-check-guard feature-coverage pty docs crashdump)
 SORTED=()
 for o in "${ORD[@]}"; do for r in "${RESULTS[@]}"; do [ "${r%%=*}" = "$o" ] && SORTED+=("$r"); done; done

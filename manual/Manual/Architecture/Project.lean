@@ -721,7 +721,7 @@ Definition into the sources of Lean asks no question, and Back returns immediate
 tag := "arch-project-config"
 %%%
 
-IDEiL keeps some files under `~/.config/ideil/`:
+IDEiL keeps some files under `~/.config/ideil-cad/`:
 
 * `config`: the window layout and the settings of the editor
 * `commands`: the ten most recently used commands of the command palette
@@ -762,7 +762,7 @@ open Ideil.Project in
 ```
 
 ```leanOutput projectConfigEx (whitespace := Lean.Elab.Tactic.GuardMsgs.WhitespaceMode.lax)
-[some "/Users/a/.config/ideil/config", none, none,
+[some "/Users/a/.config/ideil-cad/config", none, none,
  some "/tmp/t.conf"]
 ```
 
@@ -846,8 +846,8 @@ untrusted input:
 
 The crash handler of the terminal editor writes `<copy>.crash.tmp` and renames it over the copy.
 Thus a crash during the write leaves the last good copy. Without a settings folder
-(`IDEIL_HOME=off`, no `HOME`), the folder is `ideil-recover/` in the temporary folder of the user
-({name}`Ideil.Project.Recovery.tempDir`). When IDEiL starts without a folder,
+(`IDEIL_HOME=off`, no `HOME`), the folder is `ideil-cad-recover/` in the temporary folder of the
+user ({name}`Ideil.Project.Recovery.tempDir`). When IDEiL starts without a folder,
 {name}`Ideil.Project.Recovery.loadFor` with an empty root restores the copies whose folder no
 longer exists ({name}`Ideil.Project.Recovery.orphan?`). The empty window of VS Code does the same.
 Thus IDEiL does not keep these copies for ever.

@@ -2133,7 +2133,7 @@
      "statement":
      "IdeilProofs.Project.Recovery.fileName_one_component (canon : String) :\n  Ideil.Project.Recovery.fileName canon ≠ \"\" ∧\n    Ideil.Project.Recovery.fileName canon ≠ \".\" ∧\n      Ideil.Project.Recovery.fileName canon ≠ \"..\" ∧\n        ¬'/' ∈ String.toList (Ideil.Project.Recovery.fileName canon)",
      "name": "IdeilProofs.Project.Recovery.fileName_one_component",
-     "line": 65,
+     "line": 66,
      "kind": "theorem",
      "doc":
      "For each canonical path, the name of the recovery copy is one path component. It is not empty,\nnot `.` and not `..`, and it has no `/`. Thus `pathIn d canon` (`d / fileName canon`) is directly\nin `d`.",
@@ -2143,7 +2143,7 @@
      "statement":
      "IdeilProofs.Project.Recovery.dirFrom_eq_some_iff (home temp : Option System.FilePath)\n  (d : System.FilePath) :\n  Ideil.Project.Recovery.dirFrom home temp = Option.some d ↔\n    (∃ h, home = Option.some h ∧ d = h / { toString := \"recover\" }) ∨\n      home = Option.none ∧ temp = Option.some d",
      "name": "IdeilProofs.Project.Recovery.dirFrom_eq_some_iff",
-     "line": 91,
+     "line": 92,
      "kind": "theorem",
      "doc":
      "This is the choice of `root` when the override is not set. If there is a settings folder, the\nchoice is `recover/` in that folder. If not, it is the answer from the side of the temporary\nfolder (`temp`). There is no other choice.",
@@ -2154,21 +2154,22 @@
       "Ideil.Project.Recovery.dirOverride",
       "Ideil.Project.Recovery.privateDir",
       "Ideil.Project.Recovery.root",
+      "Ideil.Project.Recovery.tempDirIn",
       "Ideil.Project.Recovery.userTempDir",
       "Ideil.Rt.IO.fileExists"],
      "statement":
-     "IdeilProofs.Project.Recovery.root_some (w w' : Void IO.RealWorld) (d : System.FilePath)\n  (h : Ideil.Project.Recovery.root w = EST.Out.ok (Option.some d) w') :\n  (∃ w₁, ST.Ref.get Ideil.Project.Recovery.dirOverride w = EST.Out.ok (Option.some d) w₁) ∨\n    ∃ w₁,\n      ST.Ref.get Ideil.Project.Recovery.dirOverride w = EST.Out.ok Option.none w₁ ∧\n        ((∃ home w₂,\n            Ideil.Project.ConfigDir.dir w₁ = EST.Out.ok (Option.some home) w₂ ∧\n              d = home / { toString := \"recover\" }) ∨\n          ∃ w₂ base w₃ e w₄ pv w₅,\n            Ideil.Project.ConfigDir.dir w₁ = EST.Out.ok Option.none w₂ ∧\n              Ideil.Project.Recovery.userTempDir w₂ = EST.Out.ok (Option.some base) w₃ ∧\n                d = base / { toString := \"ideil-recover\" } ∧\n                  Ideil.Rt.IO.fileExists d w₃ = EST.Out.ok e w₄ ∧\n                    Ideil.Project.Recovery.privateDir d Bool.false w₄ = EST.Out.ok pv w₅ ∧\n                      (e = Bool.false ∨ pv = Bool.true))",
+     "IdeilProofs.Project.Recovery.root_some (w w' : Void IO.RealWorld) (d : System.FilePath)\n  (h : Ideil.Project.Recovery.root w = EST.Out.ok (Option.some d) w') :\n  (∃ w₁, ST.Ref.get Ideil.Project.Recovery.dirOverride w = EST.Out.ok (Option.some d) w₁) ∨\n    ∃ w₁,\n      ST.Ref.get Ideil.Project.Recovery.dirOverride w = EST.Out.ok Option.none w₁ ∧\n        ((∃ home w₂,\n            Ideil.Project.ConfigDir.dir w₁ = EST.Out.ok (Option.some home) w₂ ∧\n              d = home / { toString := \"recover\" }) ∨\n          ∃ w₂ base w₃ e w₄ pv w₅,\n            Ideil.Project.ConfigDir.dir w₁ = EST.Out.ok Option.none w₂ ∧\n              Ideil.Project.Recovery.userTempDir w₂ = EST.Out.ok (Option.some base) w₃ ∧\n                d = Ideil.Project.Recovery.tempDirIn base ∧\n                  Ideil.Rt.IO.fileExists d w₃ = EST.Out.ok e w₄ ∧\n                    Ideil.Project.Recovery.privateDir d Bool.false w₄ = EST.Out.ok pv w₅ ∧\n                      (e = Bool.false ∨ pv = Bool.true))",
      "name": "IdeilProofs.Project.Recovery.root_some",
-     "line": 107,
+     "line": 108,
      "kind": "theorem",
      "doc":
-     "The app's recovery folder is `Recovery.root` (each instance keeps its copies in a folder of its\nown inside it, `Recovery.dir`). For all values that its calls return, it is one of the three\ndirectories below. Each call reads the world that the call before it left.\nThe three directories are:\n\n* the override that the test mains set (`dirOverride`);\n* if there is no override, `recover/` in the settings folder (`ConfigDir.dir`);\n* if there is no settings folder, `ideil-recover/` in the folder that `userTempDir` gave. This\n  applies only when `fileExists` found nothing at that name, or `privateDir` accepted the item\n  there.",
+     "The app's recovery folder is `Recovery.root` (each instance keeps its copies in a folder of its\nown inside it, `Recovery.dir`). For all values that its calls return, it is one of the three\ndirectories below. Each call reads the world that the call before it left.\nThe three directories are:\n\n* the override that the test mains set (`dirOverride`);\n* if there is no override, `recover/` in the settings folder (`ConfigDir.dir`);\n* if there is no settings folder, `tempDirIn base` for the folder `base` that `userTempDir` gave.\n  This applies only when `fileExists` found nothing at that name, or `privateDir` accepted the item\n  there.",
      "axioms": ["propext", "Classical.choice", "Quot.sound"],
      "about": ["Ideil.Project.ConfigDir", "Ideil.Project.Recovery", "Ideil.Rt.IO"]}],
    "source": "proofs/IdeilProofs/Project/Recovery.lean",
    "module": "IdeilProofs.Project.Recovery",
    "body":
-   "These are properties of `Ideil.Project.Recovery`: where IDEiL keeps recovery copies, and how it\nnames a copy. The name of a copy is one path component. Thus, for each path of the file,\n`pathIn d canon` is directly in the recovery directory `d`. The app uses the recovery directory\n`Recovery.dir`. This is an `IO` definition, and the statement is for all values that its calls\nreturn. The directory is one of these, and no other:\n\n* the override of the test mains;\n* if there is no override, `recover/` in the settings folder;\n* if there is no settings folder, `ideil-recover/` in the per-user temporary folder. This applies\n  only when nothing is at that name, or when the item there passed the private-directory check.\n\nThe C side has these parts (`userTempDir`, `privateDir`, `Rt.IO.writePrivate`), and they are not\nproved here:\n\n* the per-user temporary folder is never the shared `/tmp`;\n* `privateDir` checks what its name says;\n* the folder is created for the owner only;\n* a copy is never written through a link.\n\n## Main statements\n\n* `IdeilProofs.Project.Recovery.fileName_one_component`: the name of a copy is not empty, `.` or\n  `..`, and it holds no `/`.\n* `IdeilProofs.Project.Recovery.dirFrom_eq_some_iff`: the directory in the settings folder has\n  priority.\n* `IdeilProofs.Project.Recovery.root_some`: the possible locations of the recovery directory of the\n  app."},
+   "These are properties of `Ideil.Project.Recovery`: where IDEiL keeps recovery copies, and how it\nnames a copy. The name of a copy is one path component. Thus, for each path of the file,\n`pathIn d canon` is directly in the recovery directory `d`. The app uses the recovery directory\n`Recovery.dir`. This is an `IO` definition, and the statement is for all values that its calls\nreturn. The directory is one of these, and no other:\n\n* the override of the test mains;\n* if there is no override, `recover/` in the settings folder;\n* if there is no settings folder, `tempDirIn base` for the per-user temporary folder `base` (the\n  folder `<app folder>-recover` in it, `Ideil.AppIdentity.folder`). This applies only when nothing\n  is at that name, or when the item there passed the private-directory check.\n\nThe C side has these parts (`userTempDir`, `privateDir`, `Rt.IO.writePrivate`), and they are not\nproved here:\n\n* the per-user temporary folder is never the shared `/tmp`;\n* `privateDir` checks what its name says;\n* the folder is created for the owner only;\n* a copy is never written through a link.\n\n## Main statements\n\n* `IdeilProofs.Project.Recovery.fileName_one_component`: the name of a copy is not empty, `.` or\n  `..`, and it holds no `/`.\n* `IdeilProofs.Project.Recovery.dirFrom_eq_some_iff`: the directory in the settings folder has\n  priority.\n* `IdeilProofs.Project.Recovery.root_some`: the possible locations of the recovery directory of the\n  app."},
   {"title": "The static site server",
    "theorems":
    [{"subjects": ["Ideil.Project.Serve.resolvePath"],

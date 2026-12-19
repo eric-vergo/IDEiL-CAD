@@ -42,9 +42,10 @@ name. Thus the open message and File ▸ Restore from Recovery Copy find the cop
 removes it.
 
 With no settings directory (`IDEIL_HOME=off`, or no `HOME`), the copies go to the per-user
-temporary folder instead (`tempDir`): `<folder>/ideil-recover/`. The folder is `$TMPDIR` when that
-is a directory of this user that no other person can write. Else it is the per-user folder that the
-system names (`confstr`), never the shared `/tmp` (`userTempDir`, in `c/ideil_errlog.c`). There,
+temporary folder instead (`tempDir`): `<folder>/ideil-cad-recover/` (the folder name of the app,
+`Ideil.AppIdentity.folder`, then `-recover`). The folder is `$TMPDIR` when that is a directory of
+this user that no other person can write. Else it is the per-user folder that the system names
+(`confstr`), never the shared `/tmp` (`userTempDir`, in `c/ideil_errlog.c`). There,
 IDEiL also checks that the directory belongs to this user and is not a symbolic link (`privateDir`),
 before it uses it. A directory that fails the check means no copies. Such copies survive a crash,
 but not a restart of the machine. The test mains set `dirOverride` to a scratch folder. The
@@ -64,9 +65,10 @@ so no recovery copies). -/
 def dirIn (home : Option System.FilePath) : Option System.FilePath :=
   home.map (· / "recover")
 
-/-- The recovery directory inside the per-user temporary folder `base`. -/
+/-- The recovery directory inside the per-user temporary folder `base`: `<folder>-recover`, after
+the folder name of the app (`Ideil.AppIdentity.folder`). -/
 def tempDirIn (base : System.FilePath) : System.FilePath :=
-  base / "ideil-recover"
+  base / (Ideil.AppIdentity.folder ++ "-recover")
 
 /-- The recovery directory for the settings directory `home`, else `temp`. When there is a settings
 directory, it is the one of that directory (`dirIn`). Else it is the recovery directory in the
@@ -199,9 +201,10 @@ folder. -/
 initialize idFileOverride : IO.Ref (Option System.FilePath) ← IO.mkRef none
 
 /-- The file that keeps this computer's id when its hardware UUID cannot be read: `host/id` in the
-platform's cache folder (`~/Library/Caches/ideil/host/id` on macOS, `$XDG_CACHE_HOME/ideil/host/id`
-or `~/.cache/ideil/host/id` elsewhere), whatever `IDEIL_HOME` and `IDEIL_CONFIG` say, because the
-settings folder can be synchronized between computers and this file must not be. `none` without a
+platform's cache folder of the app (`CacheDir.platformDir`: `~/Library/Caches/ideil-cad/host/id` on
+macOS, `$XDG_CACHE_HOME/ideil-cad/host/id` or `~/.cache/ideil-cad/host/id` elsewhere), whatever
+`IDEIL_HOME` and `IDEIL_CONFIG` say, because the settings folder can be synchronized between
+computers and this file must not be. `none` without a
 home folder. `idFileOverride` when set. -/
 def idFile : IO (Option System.FilePath) := do
   if let some f ← idFileOverride.get then return some f

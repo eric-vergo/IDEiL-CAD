@@ -1,5 +1,5 @@
 # The bundled Lean Language Reference, offline, in a bundle (tests/gui/app-flows.sh flow bundle-books, which runs it on
-# the app IDEIL_BUNDLE_APP, default dist/test/IDEiL.app; scripts/bundle-app.sh --test runs it on the test bundle).
+# the app IDEIL_BUNDLE_APP, default the test bundle in dist/test; scripts/bundle-app.sh --test runs it on that bundle).
 # The supervised engine on a copy of tests/fixtures/ok.lean; the browser is a stand-in (IDEIL_OPEN_URL) that logs
 # each address to $BOOKS_OPENED. Help ▸ Documentation shows the manual, whose top links the Reference and the listing
 # (the manual and the Reference, nothing of Theorem Proving in Lean); the Reference opens from the bundle, a link inside it is followed, every resource the

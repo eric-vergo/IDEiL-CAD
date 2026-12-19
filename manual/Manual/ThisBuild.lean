@@ -21,7 +21,7 @@ This manual belongs to this build of IDEiL:
 One line names the build. The same line is in each place that belongs to the build. Thus you can
 always match the app, its manual and its source to each other:
 
-* `IDEiL --version` (the executable of the app, `IDEiL.app/Contents/MacOS/IDEiL`),
+* `IDEiL --version` (the executable of the app, `IDEiL-CAD.app/Contents/MacOS/IDEiL`),
   `ideil-engine --version` next to it, and `ideil --version` of the terminal editor built with the
   app
 * the About panel ({menu}[IDEiL ▸ About IDEiL]) and the key `IDEiLBuildIdentity` of the
@@ -122,9 +122,9 @@ the rest matches". The report says a plain "matches" only when it checked each g
 In the app, the dialog keeps the table of the groups in columns and scrolls when the report is
 longer than the window. `ideil --verify-build` prints the same report and exits with 0 when the app
 matches, 1 otherwise. The terminal editor checks the app next to it, or the app that you name:
-`ideil --verify-build /Applications/IDEiL.app`. The path can be `IDEiL.app/`, `IDEiL.app/.`, `.`
-in the app, or a symbolic link to the app. The app checked is its real path, named on the `App:`
-line of the report. The terminal editor is looked for next to it.
+`ideil --verify-build /Applications/IDEiL-CAD.app`. The path can be `IDEiL-CAD.app/`,
+`IDEiL-CAD.app/.`, `.` in the app, or a symbolic link to the app. The app checked is its real
+path, named on the `App:` line of the report. The terminal editor is looked for next to it.
 
 The terminal editor prints each character of the report as it shows it (control characters as their
 pictures). Thus a file name in the app cannot move the cursor or change the title of the terminal. A
@@ -136,9 +136,10 @@ The check reads the records as untrusted input:
 * It refuses a path in a record that goes out of the app.
 * It follows no symbolic link in the app.
 
-From a checkout, `python3 -I scripts/build-manifest.py check IDEiL.app` (the script that writes the
-records) checks an app in the same way, with the three checks of the terminal editor.
-`bash scripts/identity.sh verify IDEiL.app/Contents/Resources/src` checks only the included source.
+From a checkout, `python3 -I scripts/build-manifest.py check IDEiL-CAD.app` (the script that writes
+the records) checks an app in the same way, with the three checks of the terminal editor.
+`bash scripts/identity.sh verify IDEiL-CAD.app/Contents/Resources/src` checks only the included
+source.
 `bash tests/build/rebuild-compare.sh` builds each included program from the same commit in a second
 folder, under a scratch home. This includes the library of the generator, `libideil_vbp.dylib`
 (`--no-generator` leaves it out). The script compares them with the build of the checkout itself,

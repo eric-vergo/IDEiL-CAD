@@ -185,7 +185,7 @@ def run (check : Check) : IO Unit := do
   -- 8. the files: save / load round trip, fileFor stable, prune
   check "dirFor: off, default, a path"
     (Ideil.Project.Session.dirFor (some "off") (some "/h") == none &&
-     Ideil.Project.Session.dirFor none (some "/h") == some "/h/.config/ideil/sessions" &&
+     Ideil.Project.Session.dirFor none (some "/h") == some "/h/.config/ideil-cad/sessions" &&
      Ideil.Project.Session.dirFor (some "/x/s") (some "/h") == some "/x/s") ""
   withTempDir fun tmp => do
     let sdir := tmp / "sessions"

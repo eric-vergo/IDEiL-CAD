@@ -281,7 +281,7 @@ def run (check : Check) : IO Unit := do
   let th := rows (frame { gh with isGui := false })
   check "TUI Key Reference keeps its frame"
     (th.any fun r => (r.splitOn "+---").length > 1) ""
-  -- the test executables never touch the user's ~/.config/ideil (main sets the flags)
+  -- the test executables never touch the user's settings folder (main sets the flags)
   let rf ← Ideil.Project.Tree.recentFile
   let tf ← Ideil.Project.ThemeFile.path
   let (saved, _) ← Ideil.Project.ThemeFile.saveHome Ideil.UI.ThemeSpec.darkPlus

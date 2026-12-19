@@ -6,7 +6,7 @@ from the palette, shows the report in a dialog, and gives the same result as `id
     python3 -m unittest discover -s tests/pty -p test_verify_build.py -v
 
 The test app is made by `tests/build/verify-build.sh fixture` with this build's `ideil` beside it
-(as `scripts/bundle-app.sh` puts the terminal editor beside IDEiL.app), so the app is found the way
+(as `scripts/bundle-app.sh` puts the terminal editor beside IDEiL-CAD.app), so the app is found the way
 a user's is. Python because the tests drive the real binary through a pseudo-terminal from outside
 the process under test, and Python's pty/pexpect/pyte/unittest stack has no Lean equivalent in
 this repository.
@@ -22,7 +22,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness_py import App, BIN, ROOT  # noqa: E402
+from harness_py import IDENTITY, App, BIN, ROOT  # noqa: E402
 
 GROUPS = ("Source", "Build record", "Programs", "Other files", "Manual", "Terminal editor",
           "Signature")
@@ -101,7 +101,7 @@ class VerifyBuildTest(unittest.TestCase):
     def test_flipped_byte_named_in_the_terminal_as_printed(self):
         """A flipped byte in a resource of the app: the dialog names the file under Other files, as
         `ideil --verify-build` does."""
-        p = os.path.join(self.dir, "IDEiL.app/Contents/Resources/other.css")
+        p = os.path.join(self.dir, IDENTITY["bundle"], "Contents/Resources/other.css")
         with open(p, "rb") as f:
             b = bytearray(f.read())
         b[2] ^= 1
@@ -130,7 +130,7 @@ class VerifyBuildTest(unittest.TestCase):
         screen, change the colour): `ideil --verify-build` run in a pseudo-terminal sends no escape
         or bell byte, and the name still reads, its controls as pictures, under Other files."""
         name = "x\x1b]0;PWNED\x07\x1b[2J\x1b[31mred"
-        with open(os.path.join(self.dir, "IDEiL.app/Contents/Resources", name), "w"):
+        with open(os.path.join(self.dir, IDENTITY["bundle"], "Contents/Resources", name), "w"):
             pass
         pid, fd = pty.fork()
         if pid == 0:

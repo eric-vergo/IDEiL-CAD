@@ -288,7 +288,7 @@ hold them:
 
 : The settings, {name}`Ideil.UI.UIConfig`
 
-  `~/.config/ideil/config`: the pane widths and the panel height, which panes are shown, the
+  `~/.config/ideil-cad/config`: the pane widths and the panel height, which panes are shown, the
   geometry of the split and the web window, and a few switches. There is one `key = value` on each
   line. IDEiL skips unknown keys and bad values, and clamps the values
   ({name}`Ideil.UI.UIConfig.clamp`). Thus an old or hand-edited file never stops the start of the

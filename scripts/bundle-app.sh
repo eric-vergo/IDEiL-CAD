@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
-# Build dist/IDEiL.app (macOS, Apple Silicon): the editor's window as a double-clickable app.
+# Build dist/IDEiL-CAD.app (macOS, Apple Silicon): the editor's window as a double-clickable app. The
+# bundle's folder name is the app's name (scripts/release-data.py bundle-name, the CFBundleName of the
+# bundle's description; Ideil/Core/AppIdentity.lean is its home, scripts/app_identity.py check-source
+# checks that they agree, and check-bundle checks every bundle this script assembles).
 #
 #   bash scripts/bundle-app.sh [--flavour product|test] [--test] [--test-only] [--dmg] [--install]
 #                              [--no-docs] [--no-books] [--no-generator] [--out DIR]
@@ -118,7 +121,9 @@
 # Lean is separate. Without Lean 4.36.0, editing and recovery work and the app explains
 # which checks are unavailable.
 # --flavour product|test   which build to bundle (default product; test: --out defaults to dist/test)
-# --test   the test build (--flavour test), then checks that the binaries, Info.plist, Credits.html (with
+# --test   the test build (--flavour test), then checks the app's identity (scripts/app_identity.py
+#          check-bundle: the bundle's name, identifier, executable and About line) and that the
+#          binaries, Info.plist, Credits.html (with
 #          the Codicons, KaTeX and the SIL Open Font License of KaTeX's fonts), the manual and
 #          src/MANIFEST carry one
 #          identity and that the manifest matches the shipped files; then
@@ -132,12 +137,14 @@
 #          (scripts/gui-lock.sh, re-entrant when the caller holds it)
 # --test-only  the --test checks on the existing test bundle in --out (no assembly; scripts/accept.sh
 #          assembles in its lock-free phase and tests in its locked tail)
-# --dmg    also writes dist/IDEiL-<version>-arm64.dmg and its .sha256 (the product only): the designed
+# --dmg    is refused in this checkout (exit 2): scripts/dmg-build.sh puts the app into the image as
+#          IDEiL.app, the installed IDEiL's name. Elsewhere it also writes
+#          dist/IDEiL-<version>-arm64.dmg and its .sha256 (the product only): the designed
 #          window (the Blueprint drafting sheet, two 128-point icons, the app icon on the volume) built
 #          from the finished, signed bundle by scripts/dmg-build.sh and checked as shipped; the image
 #          is not covered by BUILD-OUTPUTS.json, which describes the bundle inside it
-# --install is refused in this checkout (exit 2): the app it builds has the installed IDEiL's name
-#          and would replace it
+# --install is refused in this checkout (exit 2): nothing is installed into /Applications by a
+#          script here; a checked bundle is copied there by hand
 # --no-docs leaves the manual out (Help ▸ Documentation then says it is not built), and the books
 #          with it (they are served with the manual)
 # --no-books leaves the Reference out (the Library then says it is not in this build)
@@ -376,7 +383,9 @@ out=""; test=0; dmg=0; install=0; docs=1; books=1; only=0; flavour=product; prov
 gen=1  # the blueprint site generator
 while [ $# -gt 0 ]; do
   case "$1" in
-    --test) test=1; flavour=test ;; --dmg) dmg=1 ;; --install) echo "bundle-app: --install is refused in this checkout: it would replace the installed IDEiL" >&2; exit 2 ;; --no-docs) docs=0 ;;
+    --test) test=1; flavour=test ;;
+    --dmg) echo "bundle-app: --dmg is refused in this checkout: the disk image holds the app as IDEiL.app, the installed IDEiL's name" >&2; exit 2 ;;
+    --install) echo "bundle-app: --install is refused in this checkout: it would replace the installed IDEiL" >&2; exit 2 ;; --no-docs) docs=0 ;;
     --no-books) books=0 ;;
     --no-generator) gen=0 ;;
     --test-only) test=1; only=1; flavour=test ;;
@@ -406,7 +415,6 @@ fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 out="$(mkdir -p "$out" && cd "$out" && pwd)"
-app="$out/IDEiL.app"; macos="$app/Contents/MacOS"; fw="$app/Contents/Frameworks"
 # the assembly: scripts/release-build.sh --bundle, before this script sources anything (phase A in
 # the sandbox, the sealed build, phase C by trusted scripts with the final verification)
 if [ "$only" = 0 ]; then
@@ -414,6 +422,17 @@ if [ "$only" = 0 ]; then
   [ "$dmg" = 1 ] && rb+=(--dmg); [ "$docs" = 0 ] && rb+=(--no-docs); [ "$books" = 0 ] && rb+=(--no-books)
   [ "$gen" = 0 ] && rb+=(--no-generator)
   bash scripts/release-build.sh "${rb[@]}" || { echo "bundle-app: the assembly failed (scripts/release-build.sh --bundle)" >&2; exit 1; }
+fi
+# the bundle: its folder name from the release's key set, as the assembly names it
+app="$out/$(/usr/bin/python3 -I -S scripts/release-data.py bundle-name)"; macos="$app/Contents/MacOS"
+fw="$app/Contents/Frameworks"
+# every bundle this script assembles, in both flavours, has the app's identity and never the
+# installed IDEiL's: its name, the four keys of its Info.plist, its executable and its About line
+# (scripts/app_identity.py check-bundle; static, it starts nothing)
+if [ "$only" = 0 ]; then
+  echo "== the app's identity ($app)"
+  /usr/bin/python3 -I -S scripts/app_identity.py check-bundle "$app" | sed 's/^/   /'
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "bundle-app: $app does not have the app's identity" >&2; exit 1; }
 fi
 source "$(dirname "${BASH_SOURCE[0]}")/home-isolate.sh"  # HOME is a scratch directory
 # shellcheck disable=SC1091
@@ -484,6 +503,11 @@ if [ "$test" = 1 ]; then
   icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")"
   [ "$icon" = IDEiL.icns ] || { echo "   FAIL: CFBundleIconFile is '$icon', not IDEiL.icns"; exit 1; }
   echo "   resources: PASS (codicon.ttf, Credits.html with the Codicons attribution, IDEiL.icns = CFBundleIconFile, logo.png, file-icons.bin)"
+  # the app's own identity: the bundle's name, its identifier, executable and About line, never the
+  # installed IDEiL's (scripts/app_identity.py check-bundle)
+  echo "== test: the app's identity"
+  python3 -I scripts/app_identity.py check-bundle "$app" | sed 's/^/   /'
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "   FAIL: the bundle does not have the app's identity"; exit 1; }
   # KaTeX's fonts (LeAnTeX draws the formulas in them), its licence and its attribution; no
   # web-view renderer (LeAnTeX is the only math engine)
   for f in katex/LICENSE katex/fonts/KaTeX_Main-Regular.woff2; do
@@ -588,7 +612,7 @@ fi
 
 if [ "$install" = 1 ]; then
   dest=/Applications; [ -w "$dest" ] || { dest="$HOME/Applications"; mkdir -p "$dest"; }
-  rm -rf "$dest/IDEiL.app"; cp -R "$app" "$dest/IDEiL.app"
-  echo "== installed $dest/IDEiL.app"
+  rm -rf "${dest:?}/${app##*/}"; cp -R "$app" "$dest/${app##*/}"
+  echo "== installed $dest/${app##*/}"
 fi
 echo "bundle-app: OK $app"

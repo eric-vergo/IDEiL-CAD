@@ -90,7 +90,7 @@ FRAME_UNITS="PixelHitPath.run,ThCompose.runAll,ThProv.runAll"
 PINNED_UNITS="ThFixes.run"
 # the stages of `qa.sh --quick` this gate runs every time (step 3), by their qa.sh names
 STATIC_STAGES="purity local-headers sdk-link sealed-rules layer trust-suites toolchain-suites reach product-names merge-markers release-check gui-flows registry
-gate-selftest brand-selftest brand crashdump-selftest home-guard-selftest qa-retry-selftest
+gate-selftest brand-selftest brand app-identity crashdump-selftest home-guard-selftest qa-retry-selftest
 par-selftest docs-selftest accept-selftest style doc-check abbrev-sync casefold-sync codicon-sync theme-sync art-sync
 dmg-layout menu-check-guard feature-coverage api generator start-cost"
 # the stages it runs when asked or when the branch needs them (the builds by --targets, proofs, docs)
@@ -498,6 +498,7 @@ done
 step leftovers left_after "$GUI_DRIVE_MADE" "${test_tmps[@]+"${test_tmps[@]}"}"
 step style bash -c 'bash scripts/style-check.sh --selftest && bash scripts/style-check.sh'
 step brand bash -c 'bash scripts/brand-check.sh --selftest && bash scripts/brand-check.sh'
+step app-identity bash -c 'python3 -I scripts/app_identity.py selftest && python3 -I scripts/app_identity.py check-source'
 step purity bash scripts/purity-check.sh
 step layers bash scripts/layer-check.sh
 step headers bash -c 'bash tests/build/local_headers.sh && bash tests/build/manifest_dep.sh && bash tests/build/sdk_choice.sh'

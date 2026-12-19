@@ -713,7 +713,7 @@ def title : Command → String
   | importVsCodeTheme => "Preferences: Import VS Code Color Theme…"
   | exportVsCodeTheme => "Preferences: Export Color Theme for VS Code…"
 
-/-- The stable name of the command for `~/.config/ideil/commands`. It is its constructor name
+/-- The stable name of the command for `~/.config/ideil-cad/commands`. It is its constructor name
 (`save`, `openThemeEditor`), from `Repr` (`Ideil.UI.Command.save`). A command with arguments
 (`setLanguage "Lean 4"`) keeps only its name. The name is unique over `all` (a unit test fixes
 this). -/

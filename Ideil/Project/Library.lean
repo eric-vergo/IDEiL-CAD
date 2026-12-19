@@ -24,7 +24,8 @@ format of the catalog).
 * `IDEIL_LIBRARY=<dir>`, or `off`. With `off`, downloads are off, but the page still lists the
   catalog and opens its links.
 * If that is unset, the rule of the caches of IDEiL applies (`Ideil.Project.CacheDir.dirFor`):
-  `IDEIL_HOME/library`, next to `IDEIL_CONFIG`, else `~/Library/Caches/ideil/library` on macOS.
+  `IDEIL_HOME/library`, next to `IDEIL_CONFIG`, else `~/Library/Caches/ideil-cad/library` on
+  macOS.
 
 The test harnesses set `IDEIL_LIBRARY=off` unless a test names its own folder. The test
 executables set `disabled`. Thus no suite gets to a folder of the user. Each downloaded item is a
@@ -35,7 +36,7 @@ downloaded.
 
 * the `IDEIL_LIBRARY_CATALOGUE` of the test build (`Ideil.Rt.TestHooks.Hook.libraryCatalogue`);
 * next to the executable that runs, in an app bundle (`Contents/Resources/library/catalogue.txt`);
-* in an `IDEiL.app` next to it;
+* in the app bundle next to it (`Ideil.AppIdentity.bundle`);
 * in the source tree (`mac/library/catalogue.txt`), for a binary run from `.lake/build/bin`.
 
 **Get and Update** (`fetch`) run `git` as a call of IDEiL in the folder of IDEiL. These are the
@@ -104,10 +105,11 @@ def inApp (app : FilePath) : FilePath :=
   app / "Contents" / "Resources" / "library" / "catalogue.txt"
 
 /-- The places where IDEiL looks for the catalog, for an executable at `exe`. These are the
-resources of the bundle, an `IDEiL.app` next to the executable, and the source tree. -/
+resources of the bundle, the app bundle next to the executable (`Ideil.AppIdentity.bundle`), and
+the source tree. -/
 def candidates (exe : FilePath) : List FilePath :=
   let d := exe.parent.getD "."
-  [d / ".." / "Resources" / "library" / "catalogue.txt", inApp (d / "IDEiL.app"),
+  [d / ".." / "Resources" / "library" / "catalogue.txt", inApp (d / Ideil.AppIdentity.bundle),
    d / ".." / ".." / ".." / "mac" / "library" / "catalogue.txt"]
 
 /-- The catalog file in use (`none`: none was found). -/

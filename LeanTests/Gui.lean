@@ -751,7 +751,7 @@ def main : IO UInt32 := LeanTests.Support.withScratch do
   -- started as a start that only makes the computer's id (`LeanTests/SharedSettingsFolder.lean`)
   if let some code ← LeanTests.SharedSettingsFolder.idChild then return code
   let r ← IO.mkRef ({} : Result)
-  disableHomeFiles  -- never the user's ~/.config/ideil/ files (Support.Check)
+  disableHomeFiles  -- never the user's ~/.config/ideil-cad/ files (Support.Check)
   -- the test build's frame loop, as the scripted flows run it: presented frames are kept for the
   -- probes (`IdeilGui.Probe.wanted`), and no hook is read (the caller's `IDEIL_*` variables are
   -- not honoured; a check that needs a hook installs its own table and restores this one)

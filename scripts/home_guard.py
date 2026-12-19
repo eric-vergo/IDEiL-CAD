@@ -1,14 +1,17 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-"""Home guard: fail when a test run changed IDEiL's files in the real home directory.
+"""Home guard: fail when a test run changed the files of this app or of IDEiL in the real home
+directory.
 
   python3 -I scripts/home_guard.py snapshot <file>   record the watched locations
   python3 -I scripts/home_guard.py compare <file>    exit 1 and name every path that changed
   python3 -I scripts/home_guard.py selftest          a planted write in a fake home must fail
 
 The watched locations (docs/design/testing.md) are, under the real
-home (IDEIL_GUARD_HOME, else IDEIL_REAL_HOME, which scripts/home-isolate.sh sets, else HOME):
-~/.config/ideil, and every entry whose name contains "ideil" (any case) in ~/Library/Caches,
+home (IDEIL_GUARD_HOME, else IDEIL_REAL_HOME, which scripts/home-isolate.sh sets, else HOME): the
+settings folders of both apps, ~/.config/ideil-cad (this app's, Ideil/Core/AppIdentity.lean) and
+~/.config/ideil (the installed IDEiL's), and every entry whose name contains "ideil" (any case; so
+both apps' cache folders and bundle identifiers) in ~/Library/Caches,
 Application Support, Preferences, WebKit, HTTPStorages, Cookies, Containers and
 Saved Application State. For each file: its path, size, modification time and SHA-256; for each
 directory and symlink its path and kind. The guard only reads: it never creates, changes or
@@ -20,14 +23,29 @@ Lean build is broken.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import sys
 import tempfile
 
+# The settings folders watched under ~/.config: this app's and the installed IDEiL's (`config_dirs`,
+# set by `main`).
+CONFIG_DIRS = []
 # Library folders whose IDEiL-named entries are watched (searched one level deep).
 LIBRARY_DIRS = ["Caches", "Application Support", "Preferences", "WebKit", "HTTPStorages",
                 "Cookies", "Containers", "Saved Application State"]
+
+
+def config_dirs():
+    """The settings folders to watch under ~/.config: this app's, the `folder` of
+    Ideil/Core/AppIdentity.lean, and the installed IDEiL's, both as scripts/app_identity.py reads
+    them. Raises when the module cannot be read."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_identity.py")
+    spec = importlib.util.spec_from_file_location("app_identity", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return [mod.read_module(mod.ROOT)["folder"], mod.OTHER["folder"]]
 
 
 def guard_home():
@@ -39,9 +57,10 @@ def guard_home():
 def roots(home):
     """The watched top-level paths under `home` that exist now."""
     out = []
-    cfg = os.path.join(home, ".config", "ideil")
-    if os.path.lexists(cfg):
-        out.append(cfg)
+    for name in CONFIG_DIRS:
+        cfg = os.path.join(home, ".config", name)
+        if os.path.lexists(cfg):
+            out.append(cfg)
     for sub in LIBRARY_DIRS:
         d = os.path.join(home, "Library", sub)
         try:
@@ -131,17 +150,21 @@ def compare(path):
         print("home-guard: FAIL (%d change%s under %s: %s)" % (
             len(lines), "" if len(lines) == 1 else "s", home, lines[0].split(None, 1)[1]))
         return 1
-    print("home-guard: PASS (no change to %d paths: ~/.config/ideil and ~/Library/*/*ideil* "
-          "under %s)" % (len(data["entries"]), home))
+    print("home-guard: PASS (no change to %d paths: %s and ~/Library/*/*ideil* under %s)" % (
+        len(data["entries"]), ", ".join("~/.config/" + d for d in CONFIG_DIRS), home))
     return 0
 
 
 def selftest():
-    """A fake home: no change passes; a planted write, a removal and an edit each fail by name."""
+    """A fake home: no change passes; a planted write (in either app's settings folder, and as a
+    new cache folder of this app), a removal and an edit each fail by name."""
     with tempfile.TemporaryDirectory(prefix="ideil-guard-selftest.") as fake:
-        os.makedirs(os.path.join(fake, ".config", "ideil"))
+        own, other = CONFIG_DIRS
+        os.makedirs(os.path.join(fake, ".config", other))
+        os.makedirs(os.path.join(fake, ".config", own))
+        os.makedirs(os.path.join(fake, "Library", "Caches"))
         os.makedirs(os.path.join(fake, "Library", "Preferences"))
-        with open(os.path.join(fake, ".config", "ideil", "config"), "w") as f:
+        with open(os.path.join(fake, ".config", other, "config"), "w") as f:
             f.write("a\n")
         with open(os.path.join(fake, "Library", "Preferences", "x.ideil.plist"), "w") as f:
             f.write("p")
@@ -150,11 +173,23 @@ def selftest():
         ok = True
         snapshot(snap)
         ok &= compare(snap) == 0
-        planted = os.path.join(fake, ".config", "ideil", "theme.conf")
+        planted = os.path.join(fake, ".config", other, "theme.conf")
         with open(planted, "w") as f:
             f.write("planted")
         ok &= compare(snap) == 1
         os.remove(planted)
+        ok &= compare(snap) == 0
+        planted = os.path.join(fake, ".config", own, "trust")
+        with open(planted, "w") as f:
+            f.write("planted")
+        ok &= compare(snap) == 1
+        os.remove(planted)
+        ok &= compare(snap) == 0
+        planted = os.path.join(fake, "Library", "Caches", own)
+        os.makedirs(os.path.join(planted, "host"))
+        ok &= compare(snap) == 1
+        os.rmdir(os.path.join(planted, "host"))
+        os.rmdir(planted)
         ok &= compare(snap) == 0
         with open(os.path.join(fake, "Library", "Preferences", "x.ideil.plist"), "w") as f:
             f.write("q")
@@ -164,7 +199,14 @@ def selftest():
 
 
 def main(argv):
-    """Dispatch on the subcommand."""
+    """Dispatch on the subcommand, once the watched settings folders are known."""
+    global CONFIG_DIRS
+    try:
+        CONFIG_DIRS = config_dirs()
+    except Exception as e:  # noqa: BLE001 (a guard that cannot tell what to watch refuses to run)
+        print("home-guard: the app's identity cannot be read (scripts/app_identity.py): %s" % e,
+              file=sys.stderr)
+        return 2
     if len(argv) == 3 and argv[1] == "snapshot":
         return snapshot(argv[2])
     if len(argv) == 3 and argv[1] == "compare":

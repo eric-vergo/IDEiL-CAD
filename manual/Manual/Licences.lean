@@ -17,7 +17,8 @@ htmlSplit := .never
 
 IDEiL is released under the Apache License 2.0. The app contains third-party software and data
 under their own licenses. The license texts are in the app, in
-`IDEiL.app/Contents/Resources/licenses`, and on this page, with the same files in both locations.
+`IDEiL-CAD.app/Contents/Resources/licenses`, and on this page, with the same files in both
+locations.
 The About panel ({menu}[IDEiL ▸ About IDEiL]) names each component. {file}`docs/THIRD-PARTY.md` in
 the source repository of IDEiL tells where each component comes from and what IDEiL uses it for.
 

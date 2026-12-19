@@ -10,7 +10,7 @@ import Ideil.Project.ConfigDir
 /-!
 # Theme file
 
-`~/.config/ideil/theme.conf` holds a `ThemeSpec` in the text format of `ThemeSpec.toLines`.
+`~/.config/ideil-cad/theme.conf` holds a `ThemeSpec` in the text format of `ThemeSpec.toLines`.
 `IDEIL_THEME` picks the start theme:
 
 * unset: the file if it exists, else the built-in default theme;
@@ -92,7 +92,7 @@ directory `dir` (`ConfigDir.dir`). The result is `none` with `IDEIL_THEME=off` o
 def pathIn (env : Option String) (dir : Option System.FilePath) : Option System.FilePath :=
   ConfigDir.resolveIn env dir "theme.conf" (defaultWords := ["light", "dark"])
 
-/-- `pathIn` in the default directory of `$HOME` (`~/.config/ideil/theme.conf`). -/
+/-- `pathIn` in the default directory of `$HOME` (`~/.config/ideil-cad/theme.conf`). -/
 def pathFor (env home : Option String) : Option System.FilePath :=
   ConfigDir.resolve env home "theme.conf" (defaultWords := ["light", "dark"])
 

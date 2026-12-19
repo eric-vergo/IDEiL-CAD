@@ -29,6 +29,8 @@ shortTitle := "Project.Viewer"
 tag := "api-Ideil.Project.Viewer-defs"
 %%%
 
+{apiDecl Ideil.Project.Viewer.candidates}
+
 {apiDecl Ideil.Project.Viewer.binary?}
 
 {apiDecl Ideil.Project.Viewer.available}

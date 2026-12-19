@@ -77,17 +77,19 @@ private def serve (check : Check) : IO Unit := do
 
 open Ideil.Project.Docs in
 private def docsDir (check : Check) : IO Unit := do
-  let c := candidates "/A/IDEiL.app/Contents/MacOS/IDEiL"
+  let c := candidates "/A/IDEiL-CAD.app/Contents/MacOS/IDEiL"
   check "docs: the bundle's resources first, then the source tree, then the installed app"
-    (c.map (·.toString) == ["/A/IDEiL.app/Contents/MacOS/../Resources/docs/html-multi",
-      "/A/IDEiL.app/Contents/MacOS/IDEiL.app/Contents/Resources/docs/html-multi",
-      "/A/IDEiL.app/Contents/MacOS/../../../manual/_out/html-multi",
-      "/Applications/IDEiL.app/Contents/Resources/docs/html-multi"]) s!"{c}"
+    (c.map (·.toString) == ["/A/IDEiL-CAD.app/Contents/MacOS/../Resources/docs/html-multi",
+      "/A/IDEiL-CAD.app/Contents/MacOS/IDEiL-CAD.app/Contents/Resources/docs/html-multi",
+      "/A/IDEiL-CAD.app/Contents/MacOS/../../../manual/_out/html-multi",
+      "/Applications/IDEiL-CAD.app/Contents/Resources/docs/html-multi"]) s!"{c}"
   let t := candidates "/B/dist/ideil" (some "/Users/u")
-  check "docs: the terminal ideil beside IDEiL.app reads the app's manual; ~/Applications last"
-    (t[1]?.map (·.toString) == some "/B/dist/IDEiL.app/Contents/Resources/docs/html-multi" &&
+  check "docs: the terminal ideil beside the bundle reads the app's manual; ~/Applications last"
+    (t[1]?.map (·.toString) == some "/B/dist/IDEiL-CAD.app/Contents/Resources/docs/html-multi" &&
       t.getLast?.map (·.toString) ==
-        some "/Users/u/Applications/IDEiL.app/Contents/Resources/docs/html-multi") s!"{t}"
+        some "/Users/u/Applications/IDEiL-CAD.app/Contents/Resources/docs/html-multi") s!"{t}"
+  check "docs: never the manual of the installed IDEiL (another app's bundle name)"
+    ((c ++ t).all fun p => (p.toString.splitOn "/IDEiL.app/").length == 1) s!"{c ++ t}"
   check "docs: a site directory has an index.html"
     ((← isSite WebTabs.fixture) && !(← isSite (WebTabs.fixture ++ "/Viewer"))) ""
   check "docs: the messages name the switch; not found says to install the app, not a script"

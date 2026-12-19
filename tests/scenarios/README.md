@@ -75,7 +75,7 @@ Boundaries and the command bar: `64_boundaries` (120x40, `env IDEIL_CHROME=on`,
 `env IDEIL_COMMAND_BAR=on`: row 0 is the bar ` ◀ ▶ … Main.lean — proj … ▯ ▭ ▯` and every pane is one
 row lower; a raw SGR press / drag / release on the sidebar border moves its `│`, a double click
 resets it to column 27, Ctrl-P puts `> ` on row 0). The harness sets `IDEIL_CONFIG=off`, so no
-scenario reads or writes `~/.config/ideil/config`. The bar is the terminal's default at
+scenario reads or writes `~/.config/ideil-cad/config`. The bar is the terminal's default at
 100+ columns (`docs/design/keys-and-menus.md`); the harness sets
 `IDEIL_COMMAND_BAR` = `on` iff `IDEIL_CHROME=on`, else `off`, so the scenarios above keep their rows;
 `unenv IDEIL_COMMAND_BAR` sees the real default. Menus by mouse: `94_tui_menus` (120x40 at

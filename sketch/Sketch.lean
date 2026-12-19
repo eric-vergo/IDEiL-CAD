@@ -1,0 +1,25 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Sketch.Model
+import Sketch.Build
+import Sketch.Exact
+import Sketch.Plan
+import Sketch.Solve
+import Sketch.Profile
+
+/-!
+# The sketcher
+
+2D sketches written as Lean source, planned as ruler-and-compass construction steps and solved
+in leancad's exact numbers, then turned into solids by leancad. The design is in
+`docs/design/sketcher.md`.
+
+* `Sketch.Model`: entities, constraints, choices, refusals.
+* `Sketch.Build`: writing a sketch with named references.
+* `Sketch.Exact`: the construction steps in exact numbers.
+* `Sketch.Plan`: the planner.
+* `Sketch.Solve`: the exact solver and its checks.
+* `Sketch.Profile`: the closed profile and the solids.
+-/
