@@ -74,17 +74,17 @@ def triangle (ab bc ac : Surd) : Sketch := sketch do
 /-- A strip of `n` triangles: each new corner is 1 from the corner two back and `1 + 1/(i + 2)`
 from the last one, so each step brings a new square root and the terms double. -/
 def strip (n : Nat) : Sketch := sketch do
-  let p0 ← point "P0"
-  let p1 ← point "P1"
-  let base ← segment "base" p0 p1
-  fix p0 0 0
+  let p ← point "corner 0"
+  let q ← point "corner 1"
+  let base ← segment "base" p q
+  fix p 0 0
   horizontal base
-  distance p0 p1 1
-  east p1 p0
-  let mut a := p0
-  let mut b := p1
+  distance p q 1
+  east q p
+  let mut a := p
+  let mut b := q
   for i in [0:n] do
-    let c ← point s!"P{i + 2}"
+    let c ← point s!"corner {i + 2}"
     distance a c 1
     distance b c (1 + Surd.ofRat (1 / (i + 2 : Nat)))
     left c a b
@@ -118,16 +118,16 @@ def run (check : Check) : IO Unit := do
     check "sketch: a triangle with sides 1, 3/2 and √2 + 1 solves exactly, with a nested root" ok
       (shown sol.sketch sol.values)
   solves check "the plate with a rounded corner" SketchSamples.filletedPlate
-    [("A", pt 0 0), ("B", pt 40 0), ("T1", pt 40 15), ("O", pt 35 15), ("T2", pt 35 20),
+    [("A", pt 0 0), ("B", pt 40 0), ("P", pt 40 15), ("O", pt 35 15), ("Q", pt 35 20),
       ("D", pt 0 20)] [("fillet", 5)]
   solves check "the slot" SketchSamples.slot
-    [("C1", pt 0 0), ("C2", pt 30 0), ("P1", pt 30 (-5)), ("P2", pt 30 5), ("P3", pt 0 5),
-      ("P4", pt 0 (-5))] [("right end", 5), ("left end", 5)]
+    [("M", pt 0 0), ("N", pt 30 0), ("A", pt 30 (-5)), ("B", pt 30 5), ("C", pt 0 5),
+      ("D", pt 0 (-5))] [("right end", 5), ("left end", 5)]
   check "sketch: the slot's sides are each placed as the line touching both ends"
     (hasTouch SketchSamples.slot) ""
   solves check "the chain of tangent arcs" SketchSamples.tangentChain
-    [("A", pt 0 0), ("F", pt 60 0), ("E", pt 60 30), ("D", pt 40 30), ("O2", pt 40 20),
-      ("C", pt 30 20), ("O1", pt 20 20), ("B", pt 20 10), ("G", pt 0 10)]
+    [("A", pt 0 0), ("F", pt 60 0), ("E", pt 60 30), ("D", pt 40 30), ("N", pt 40 20),
+      ("C", pt 30 20), ("M", pt 20 20), ("B", pt 20 10), ("G", pt 0 10)]
     [("upper arc", 10), ("lower arc", 10)]
   -- the budget on the size of numbers
   match (strip 6).solve with

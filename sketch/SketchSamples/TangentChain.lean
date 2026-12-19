@@ -10,8 +10,8 @@ import Sketch
 A profile whose upper edge runs from a straight edge into two arcs of radius 10 that turn in
 opposite directions, each touching the edge or arc before it: an S-curve. The corners are
 `A = (0, 0)`, `F = (60, 0)`, `E = (60, 30)` and `D = (40, 30)`; the first arc turns
-counter-clockwise about `O2 = (40, 20)` from `D` to `C = (30, 20)`, the second clockwise about
-`O1 = (20, 20)` from `C` to `B = (20, 10)`, and the profile closes through `G = (0, 10)`. The
+counter-clockwise about `N = (40, 20)` from `D` to `C = (30, 20)`, the second clockwise about
+`M = (20, 20)` from `C` to `B = (20, 10)`, and the profile closes through `G = (0, 10)`. The
 quarter circles cut and add the same area, so the area is exactly 1200.
 -/
 
@@ -25,19 +25,19 @@ def tangentChain : Sketch := sketch do
   let f ← point "F"
   let e ← point "E"
   let d ← point "D"
-  let o2 ← point "O2"
+  let n ← point "N"
   let c ← point "C"
-  let o1 ← point "O1"
+  let m ← point "M"
   let b ← point "B"
   let g ← point "G"
   let base ← segment "AF" a f
   let side ← segment "FE" f e
   let top ← segment "ED" e d
-  let upper ← arc "upper arc" o2 d c
-  let lower ← arc "lower arc" o1 c b (ccw := false)
+  let upper ← arc "upper arc" n d c
+  let lower ← arc "lower arc" m c b (ccw := false)
   let step ← segment "BG" b g
   let back ← segment "GA" g a
-  let level ← line "level" o2 c
+  let level ← line "level" n c
   fix a 0 0
   horizontal base
   distance a f 60
@@ -56,9 +56,9 @@ def tangentChain : Sketch := sketch do
   east f a
   north e f
   west d e
-  south o2 d
-  west c o2
-  west o1 c
-  south b o1
+  south n d
+  west c n
+  west m c
+  south b m
 
 end SketchSamples
