@@ -211,6 +211,9 @@ structure State where
   (`Ideil.Rt.Permit.ask .engine`). It throws when trust does not permit it. No worker starts without
   the permit that it gives. -/
   gate : IO (Ideil.Rt.Permit .engine)
+  /-- How long (ms) the write of one message to a worker can take before the worker is ended
+  (`Client.Link.watchWrites`, `stoppedReadingNote`); `none`: no bound. -/
+  writeDeadlineMs? : Option Nat := none
 
 /-- Appended to the status label when the worker did not say `hello`. -/
 def noAnswerTag : String := " [no answer]"
@@ -329,6 +332,11 @@ def kill (st : State) (why : String := "worker restarted") : IO Unit := do
     try c.child.kill catch _ => pure ()
     st.client.writeLock.atomically (m := IO) (c.stdin.close)
 
+/-- Why a worker that stopped reading its input was ended (`State.writeDeadlineMs?`): a message
+waited `ms` milliseconds for it. -/
+def stoppedReadingNote (ms : Nat) : String :=
+  s!"worker stopped reading its input (a message waited {ms} ms), so it was ended"
+
 /-- The stderr of the worker goes into the tail until it ends, and the result tells if the worker
 reported a stack overflow. -/
 def stderrLoop (st : State) (c : Conn) (rd : LineReader) (fd : Fd) : IO Unit :=
@@ -411,6 +419,14 @@ partial def spawn (st : State) : IO Unit := do
   st.rssMb.set none
   st.updateSentMs.set none
   c.watchExit child.wait
+  -- a worker that stops reading its input is ended once a message has waited for it too long: the
+  -- blocked write then fails at once and frees the locks that its writer holds
+  if let some ms := st.writeDeadlineMs? then
+    c.watchWrites (deadlineMs := ms) do
+      -- the exit report ends with the stderr tail: the reason is its last line
+      st.client.pushTail s!"IDEiL: {stoppedReadingNote ms}"
+      st.lastError.set (some (stoppedReadingNote ms))
+      try c.child.kill catch _ => pure ()
   -- (what the worker reads before any request: the build products its command line announces)
   for line in st.preamble do writeLine st c line
   Client.background do
@@ -791,10 +807,15 @@ structure Handle where
   answer is then dropped). -/
   call : Req → Nat → IO (Except String Resp)
   /-- Ends the current worker at once with `SIGKILL`, with the reason for the requests that it had;
-  the next `Engine.openDoc` starts a new one. -/
+  the next `Engine.openDoc` starts a new one. The signal does not wait for a write to the worker
+  that the worker does not read. -/
   kill : String → IO Unit
   /-- The process id of the current worker (`Conn.pid`), `none` when there is none. -/
   pid? : IO (Option Nat)
+  /-- Why the current worker ended by itself (`State.lastError`: its exit, a failed write, or a
+  write that waited past `State.writeDeadlineMs?`), once that is known; `none` while it runs,
+  and when there is no worker and no reason. -/
+  ended? : IO (Option String)
 
 /-- What `Handle.call` gives when the time ran out before the answer. -/
 def noAnswerError : String := "no answer in time"
@@ -808,12 +829,15 @@ now, and throws when the worker cannot start.
 * `note?`: a message that the first status of the engine carries (`EngineStatus.note?`).
 * `gate`: asked before each worker start (`State.gate`).
 * `preamble`: lines written to each worker's standard input before any request (`State.preamble`).
+* `writeDeadlineMs?`: how long a message may wait for the worker to read it before the worker is
+  ended (`State.writeDeadlineMs?`).
 -/
 def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Nat := 5000)
     (env : Array (String × Option String) := #[]) (helloMs? : Option Nat := none)
     (scratchRssCapMb? : Option (Option Nat) := none) (fallback? : Option Fallback := none)
     (note? : Option String := none) (gate : IO (Ideil.Rt.Permit .engine))
-    (preamble : Array String := #[]) : IO (Engine × Handle) := do
+    (preamble : Array String := #[]) (writeDeadlineMs? : Option Nat := none) :
+    IO (Engine × Handle) := do
   let helloMs ← match helloMs? with
     | some n => pure n
     | none => envNat "IDEIL_WORKER_HELLO_MS" 10000
@@ -823,7 +847,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     | none => scratchRssCapFromEnv
   let scratchPollMs ← envNat "IDEIL_SCRATCH_RSS_POLL_MS" 500
   let st : State := {
-    helloMs, env, gate, preamble, helloWarned := ← IO.mkRef false
+    helloMs, env, gate, preamble, writeDeadlineMs?, helloWarned := ← IO.mkRef false
     scratchRssCapMb, scratchPollMs := max 50 scratchPollMs
     cmd := ← IO.mkRef (exe.toString, args), fallback := ← IO.mkRef fallback?, goalTimeoutMs
     switching := ← IO.mkRef false, relaunch := ← IO.mkRef none
@@ -1058,11 +1082,20 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       | some (.ok r) => return .ok r
       | some (.error e) => return .error e
       | none => return .error noAnswerError
-    kill := fun why => st.mutLock.atomically (m := IO) (kill st why)
+    kill := fun why => do
+      -- the signal first, outside `mutLock`: a write to a worker that does not read holds that
+      -- lock, and fails at once when the worker has ended
+      if let some c ← st.conn.get then
+        if (← c.exitCode.get).isNone then try c.child.kill catch _ => pure ()
+      st.mutLock.atomically (m := IO) (kill st why)
     pid? := do
       match ← st.conn.get with
       | some c => return some (← c.pid.get)
       | none => return none
+    ended? := do
+      if let some c ← st.conn.get then
+        if ← c.alive.get then return none
+      st.lastError.get
   }
   return (eng, handle)
 

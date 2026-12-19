@@ -34,8 +34,14 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
 * **Stale and late answers.** leancad's computations cannot be stopped, so the supervisor ends the
   whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
   while a scene or a picture of an older version is being computed (`Session.update`), and when an
-  answer does not come within the bound `Config.lateMs`. The next request starts a fresh worker.
-  Neither depends on the worker's cooperation.
+  answer does not come within the bound `Config.lateMs`, or when the worker ends by itself while it
+  elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker. Neither end
+  depends on the worker's cooperation: the kill signals the worker before it takes any lock, and a
+  worker that does not read a text handed to it within `Config.writeMs` is ended, which frees the
+  writer.
+* **Threads.** `Session.solids` and `Session.fetch` wait for the worker (up to their bounds), and
+  `Session.update` writes the text to it (up to `Config.writeMs`): callers run them off the UI
+  thread.
 * **Newest request only.** A request waits for the one in flight; when a newer one came meanwhile,
   it gives up (`supersededText`).
 * **Files.** The worker writes each scene and picture into this instance's folder (`folder`), a
@@ -167,9 +173,10 @@ inductive Found where
   /-- A file that is not taken, with why. -/
   | refused (why : String)
 
-/-- The test faults of the reading, which only the test build reads (`Ideil.Rt.TestHooks`, `fault`):
+/-- The test faults of the session, which only the test build reads (`Ideil.Rt.TestHooks`, `fault`):
 `cad-file-vanish` removes each file before it is read, `cad-file-alter` changes one byte of what
-was read. -/
+was read, and `cad-start-pause` waits `faultHangMs` (default 60 000 ms) after the worker's process
+started and before the session records it (`Session.ensure`). -/
 def fault? : IO (Option String) := Ideil.Rt.TestHooks.get .fault
 
 /-- The file `<sha>.<ext>` of `f`, read relative to its descriptor without following a link (a
@@ -207,6 +214,36 @@ def unuse (name : String) : IO Unit := do
     if let some f ← folderRef.get then
       if ← f.current then try atUnlink f.fd name catch _ => pure ()
 
+/-- Removes the file `name` of an answer that was refused, unless a session uses it. `name` is a
+hash and an extension (the caller checked the hash with `isHash`). -/
+def dropFile (name : String) : IO Unit := do
+  if (← uses.get).contains name then return
+  if let some f ← folderRef.get then
+    if ← f.current then try atUnlink f.fd name catch _ => pure ()
+
+/-- True if `fr` is the frame of a picture as `Protocol.CadFile.frame` gives it: thirteen finite
+numbers, of which the last two (the half width of the picture and the width of a pixel) are
+positive. -/
+def frameOk (fr : Array Float) : Bool :=
+  fr.size == 13 && fr.all (fun x => !x.isNaN && !x.isInf) && fr[11]! > 0 && fr[12]! > 0
+
+/-- True if `p` is a place of the text whose lines are `lines`: one of its lines, and a column at
+most the length of that line in characters. -/
+def posIn (lines : Array String) (p : Pos) : Bool :=
+  match lines[p.line]? with
+  | some l => p.col ≤ l.length
+  | none => false
+
+/-- `c` with its range kept only when the range is a range of `text` (`posIn`, its start not after
+its stop): the worker runs the folder's code, so the range is not taken on its word. -/
+def checkRange (text : String) (c : CadSolid) : CadSolid :=
+  let lines := (text.splitOn "\n").toArray
+  match c.range? with
+  | some r =>
+    if posIn lines r.start && posIn lines r.stop && compare r.start r.stop != .gt then c
+    else { c with range? := none }
+  | none => c
+
 /-! ## Sessions -/
 
 /-- The bounds of a session. -/
@@ -222,6 +259,9 @@ structure Config where
   elabMs : Nat := 300000
   /-- How many times a file that is not there is asked for again. -/
   reasks : Nat := 3
+  /-- How long a text handed to the worker may wait for the worker to read it, in milliseconds,
+  before the supervisor ends the worker (`Supervised.State.writeDeadlineMs?`). -/
+  writeMs : Nat := Client.writeDeadlineMs
   /-- The engine's goal timeout, in milliseconds. -/
   goalTimeoutMs : Nat := 5000
   /-- The largest scene file read, in bytes (`CadView.Scene.maxFileBytes`, 64 MiB). -/
@@ -336,7 +376,7 @@ def closedText : String := "the CAD view of this document is closed"
 def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     (gate : IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) : IO Session := do
   let start := fun permit => do
-    let (eng, h, _) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate
+    let (eng, h, _) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
     return (eng, h)
   let s : Session := {
     id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)
@@ -383,7 +423,12 @@ def Session.handOver (s : Session) (r : Running) : IO Unit :=
 
 /-- The document is now at `version` with `text`. When a scene or a picture of an older version is
 being computed, the worker is ended at once (its answer would be stale); else a running worker gets
-the text (after the gate). -/
+the text (after the gate).
+
+The caller gives each new text a version greater than any it gave before: an answer is current for
+the version it names (`Session.isCurrent`), and a text under a version that the worker already has is
+not handed over. The call writes the text to the worker and can take up to `Config.writeMs`, so it
+runs off the UI thread. -/
 def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
   s.doc.set (version, text)
   if let some v ← s.inFlight.get then
@@ -407,30 +452,44 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
   let (v, text) ← s.doc.get
   eng.openDoc s.file text
   if v > 0 then eng.update v text
+  if (← fault?) == some "cad-start-pause" then
+    IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
   let r : Running := { eng, handle, given := ← IO.mkRef v, startMs := t0 }
   s.running.set (some r)
   s.starts.modify (· + 1)
+  -- a `close` (also Stop Trusting's) that came while the worker started found no worker to end:
+  -- this end, or the close's, takes it from `running` and ends it
+  if ← s.closed.get then
+    s.endWorker "the CAD view closed while its worker started"
+    return .error closedText
   return .ok r
 
 /-- Waits until the worker states the newest version as finished, and gives that version; the
 version follows the document while it waits. The worker is ended when it takes longer than
-`Config.elabMs`. -/
+`Config.elabMs`, when it ended by itself (`Supervised.Handle.ended?`), and when the session was
+closed. -/
 def Session.waitFinished (s : Session) (r : Running) : IO (Except String Nat) := do
   let t0 ← IO.monoMsNow
   let first := (← s.readyMs.get).size < (← s.starts.get)
   repeat
-    if ← s.closed.get then return .error closedText
+    if ← s.closed.get then
+      s.endWorker "the CAD view closed"
+      return .error closedText
     unless (← s.running.get).any (·.startMs == r.startMs) do
       return .error "the CAD worker was ended"
     s.handOver r
+    -- (the hand-over can wait for a text that the worker does not read, and a close meanwhile)
+    if ← s.closed.get then
+      s.endWorker "the CAD view closed"
+      return .error closedText
     let v := (← s.doc.get).1
     let st ← r.eng.status
     if st.finished == some v && (← r.given.get) == v then
       if first then s.readyMs.modify (·.push ((← IO.monoMsNow) - r.startMs))
       return .ok v
-    if st.stopped then
+    if let some why ← r.handle.ended? then
       s.endWorker "the CAD worker stopped"
-      return .error s!"the CAD worker stopped: {st.lastError.getD "no reason given"}"
+      return .error s!"the CAD worker stopped: {why}"
     if (← IO.monoMsNow) - t0 > s.cfg.elabMs then
       s.endWorker "late elaboration"
       return .error (lateText "elaboration of the document" s.cfg.elabMs)
@@ -477,7 +536,9 @@ def Session.solids (s : Session) : IO (Except String (Nat × Array CadSolid)) :=
   | .ok (.cadSolids v' ss) =>
     if v' != v then return .error staleText
     if let some why ← s.refusal then return .error why
-    return .ok (v, ss)
+    let (dv, text) ← s.doc.get
+    if dv != v then return .error staleText
+    return .ok (v, ss.map (checkRange text))
   | .ok _ => return .error "the CAD worker gave another answer"
   | .error e => return .error e
 
@@ -501,12 +562,23 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
     | .error e => return .error e
     | .ok (.cadFile cf) =>
       if cf.version != v then return .error staleText
+      let name := s!"{cf.sha256}.{ext}"
       match ← readFile f cf.sha256 ext max with
-      | .refused why => return .error why
+      | .refused why =>
+        if isHash cf.sha256 then dropFile name
+        return .error why
       | .missing => if asked > s.cfg.reasks then return .error (missingText asked)
       | .ok bytes =>
-        if let some why ← s.refusal then return .error why
-        if (← s.doc.get).1 != v then return .error staleText
+        if let .picture .. := k then
+          unless frameOk cf.frame do
+            dropFile name
+            return .error "the CAD worker's picture has no valid frame, so it is not shown"
+        if let some why ← s.refusal then
+          dropFile name
+          return .error why
+        if (← s.doc.get).1 != v then
+          dropFile name
+          return .error staleText
         let a : Answer := { kind := k, version := v, sha256 := cf.sha256, bytes, frame := cf.frame }
         use a.fileName
         s.held.modify (·.push a.fileName)

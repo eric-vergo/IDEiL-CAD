@@ -132,10 +132,13 @@ def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
   return (png, ← frameOf s way size)
 
 /-- The record of the definition `decl` among the records of the file that `env` elaborates, or
-the refusal: only the definition of a `#cad` command of that file is evaluated. -/
+the refusal: only the definition of a `#cad` command of that file is evaluated, and only when it is
+declared with the type that its record names (`solidType`), the type at which it is evaluated. -/
 def recordOf (env : Environment) (decl : Name) : Except String Record :=
   match (records env).find? (·.decl == decl) with
-  | some r => .ok r
+  | some r =>
+    if (env.find? decl).map (·.type) == some (solidType r.result) then .ok r
+    else .error s!"{decl} is not declared as the solid that its #cad record names"
   | none => .error s!"{decl} is not a solid of a #cad command of this file"
 
 /-- The records of the `#cad` commands of the file that `env` elaborates, in order: for each, the

@@ -40,7 +40,12 @@ def cadRangeText : Option Ideil.Engine.Range → String
   | some r => s!"{r.start.line + 1}:{r.start.col + 1}-{r.stop.line + 1}:{r.stop.col + 1}"
   | none => "-"
 
-/-- The line that describes the answer `a`, with whether it is current. -/
+/-- `approximate:A,exact:E`: how many of `ls` are labeled approximate and how many exact. -/
+def cadLabelCounts (ls : Array CadView.Scene.Label) : String :=
+  s!"approximate:{(ls.filter (· == .approximate)).size},exact:{(ls.filter (· == .exact)).size}"
+
+/-- The line that describes the answer `a`, with whether it is current. For a scene, the labels
+are counted as the decoded scene gives them, for its edges and for its faces. -/
 def cadAnswerLine (s : Session) (a : Answer) : IO String := do
   let cur ← s.isCurrent a
   match a.kind with
@@ -49,7 +54,9 @@ def cadAnswerLine (s : Session) (a : Answer) : IO String := do
     | .ok sc =>
       let b := sc.box
       return s!"scene v={a.version} edges={sc.edges.size} faces={sc.faces.size} \
-        box={b.lo.x},{b.lo.y},{b.lo.z}..{b.hi.x},{b.hi.y},{b.hi.z} label=approximate \
+        box={b.lo.x},{b.lo.y},{b.lo.z}..{b.hi.x},{b.hi.y},{b.hi.z} \
+        edgeLabels={cadLabelCounts (sc.edges.map (·.label))} \
+        faceLabels={cadLabelCounts (sc.faces.map (·.label))} \
         bytes={a.bytes.size} current={cur}"
     | .error e => return s!"scene error: {e}"
   | .picture .. =>
@@ -113,13 +120,39 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     if let some a := r.last then printSafe s!"current={← s.isCurrent a}"
     else printSafe "current=none"
     return r
-  if step == "close" then s.close; printSafe "closed"; return r
+  if step == "close" then
+    let t0 ← IO.monoMsNow
+    s.close
+    printSafe s!"closed ms={(← IO.monoMsNow) - t0}"
+    return r
   match step.splitOn ":" with
   | ["sleep", ms] => IO.sleep (ms.toNat?.getD 0).toUInt32; return r
   | ["edit", path] =>
     let (v, _) ← s.doc.get
+    let t0 ← IO.monoMsNow
     s.update (v + 1) (← IO.FS.readFile path)
-    printSafe s!"edit v={v + 1}"
+    printSafe s!"edit v={v + 1} ms={(← IO.monoMsNow) - t0}"
+    return r
+  | ["async-edit", path] =>
+    let (v, _) ← s.doc.get
+    let text ← IO.FS.readFile path
+    discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text)
+    printSafe s!"edit v={v + 1} started"
+    return r
+  | ["wait-file", path, ms] =>
+    let t0 ← IO.monoMsNow
+    while !(← System.FilePath.pathExists path) && (← IO.monoMsNow) - t0 < ms.toNat?.getD 0 do
+      IO.sleep 20
+    printSafe s!"file {← System.FilePath.pathExists path}"
+    return r
+  | ["read", name] =>
+    match ← folder with
+    | .error e => printSafe s!"read error: {e}"
+    | .ok f =>
+      match ← readFile f name "scene" 1024 with
+      | .ok _ => printSafe s!"read {name}: taken"
+      | .missing => printSafe s!"read {name}: missing"
+      | .refused why => printSafe s!"read {name}: refused: {why}"
     return r
   | ["gone", ms] =>
     let t0 ← IO.monoMsNow
@@ -151,18 +184,21 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     printSafe s!"took ms={(← IO.monoMsNow) - t0}"
     return r
 
-/-- `--cad-session [--late-ms N] [--reasks N] FILE STEP...`: opens a CAD session for `FILE` behind
-the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI does, runs the
-steps in order and prints one line for each result, then closes every session (`closeAll`). The
-steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I` (`cadDeclOf`), and the
-same with `async-` in front, whose result `await` prints; `edit:PATH` (the next version, with the
-text of `PATH`); `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be
-gone); `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`);
-`starts`; `current`; `close`. -/
+/-- `--cad-session [--late-ms N] [--reasks N] [--write-ms N] FILE STEP...`: opens a CAD session for
+`FILE` behind the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI
+does, runs the steps in order and prints one line for each result, then closes every session
+(`closeAll`). The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I`
+(`cadDeclOf`), and the same with `async-` in front, whose result `await` prints; `edit:PATH` (the
+next version, with the text of `PATH`), and `async-edit:PATH`, which hands it over in a task of its
+own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be gone);
+`revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
+`current`; `close`; `read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
+`wait-file:PATH:MS` (waits at most `MS` for `PATH` to exist). -/
 def cadSession (args : List String) : IO UInt32 := do
   let rec opts (cfg : Config) : List String → Config × List String
     | "--late-ms" :: n :: rest => opts { cfg with lateMs := n.toNat?.getD cfg.lateMs } rest
     | "--reasks" :: n :: rest => opts { cfg with reasks := n.toNat?.getD cfg.reasks } rest
+    | "--write-ms" :: n :: rest => opts { cfg with writeMs := n.toNat?.getD cfg.writeMs } rest
     | rest => (cfg, rest)
   let (cfg, rest) := opts {} args
   let file :: steps := rest | eprintSafe "usage: --cad-session [options] FILE STEP..."; return 1

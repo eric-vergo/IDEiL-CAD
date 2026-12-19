@@ -1300,7 +1300,14 @@ if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadW
 #   trust           a folder that trust refuses gets no worker (the record of starts) and no geometry; Stop Trusting
 #                   ends a running worker;
 #   files           a file whose bytes do not match the answer's hash is refused; a file that never appears is asked
-#                   for a bounded number of times, then the request fails with a plain message.
+#                   for a bounded number of times, then the request fails with a plain message; a name that is not a
+#                   hash (a path, upper case, the wrong length) is refused before anything is opened;
+#   start window    a close, or Stop Trusting, while the worker's process starts (a test fault pauses the session
+#                   there) ends that worker;
+#   ended worker    a document whose code stops its own process (SIGSTOP) holds a text handed over to it: the worker is
+#                   ended after the write bound and the request says why, and a close meanwhile ends it at once; a
+#                   document whose code ends the worker while it elaborates fails the request at once, not at the
+#                   elaboration bound.
 cw="$(cd "$(mktemp -d /tmp/ideil-cadworker.XXXXXX)" && pwd -P)"
 mkdir -p "$cw/docs" "$cw/trusted"
 cp "$root/cadview/samples/PlateWithHoles.lean" "$root/cadview/samples/Sponge.lean" "$cw/docs/"
@@ -1313,8 +1320,8 @@ plate="$cw/docs/PlateWithHoles.lean"
 cadrun plate "$plate" list scene:0 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
 expect_line "cadworker: the list names the plate's solid at its range in the document" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-plate.out"
-expect_line "cadworker: the plate's scene decodes with its 16 edges, no faces, its box, labeled approximate" \
-  "^scene v=0 edges=16 faces=0 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 label=approximate " "$out/cadw-plate.out"
+expect_line "cadworker: the plate's scene decodes with its 16 edges, no faces, its box, every edge labeled approximate" \
+  "^scene v=0 edges=16 faces=0 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 edgeLabels=approximate:16,exact:0 faceLabels=approximate:0,exact:0 " "$out/cadw-plate.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
@@ -1364,6 +1371,47 @@ if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadwor
 IDEIL_FAULT=cad-file-vanish cadrun vanish --reasks 3 "$plate" list scene:0
 expect_line "cadworker: a file that never appears is asked for 3 more times, then the request fails plainly" \
   "^error: the CAD worker's file did not appear after 4 requests, so no geometry is shown$" "$out/cadw-vanish.out"
+h64=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+cadrun names "$plate" read:../x read:/etc/passwd read:"$(printf %s "$h64" | tr a-f A-F)" read:"${h64%?}" read:"${h64}0" read:"$h64"
+n=$(grep -c "refused: the CAD worker named its file with something other than a hash$" "$out/cadw-names.out")
+if [ "$n" = 5 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a file name that is not 64 lower-case hex digits is refused ($n of 5)"; sed 's/^/    /' "$out/cadw-names.out"; fi
+expect_line "cadworker: a hash with no file is missing" "^read $h64: missing$" "$out/cadw-names.out"
+# the start window: the session pauses for 1.5 s after the worker's process started
+IDEIL_FAULT=cad-start-pause IDEIL_FAULT_HANG_MS=1500 IDEIL_SPAWN_LOG="$cw/startclose.starts" cadrun startclose "$plate" \
+  async-scene:@x sleep:700 close await gone:3000 pid
+expect_line "cadworker: a close while the worker starts fails the request" "^error: the CAD view of this document is closed$" "$out/cadw-startclose.out"
+expect_line "cadworker: a close while the worker starts ends that worker" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed while its worker started$" "$out/cadw-startclose.out"
+expect_line "cadworker: after a close while the worker starts no worker runs" "^worker none$" "$out/cadw-startclose.out"
+(cd "$cw/trusted" && pwd -P) >"$cw/folder2.trust"
+IDEIL_FAULT=cad-start-pause IDEIL_FAULT_HANG_MS=1500 IDEIL_TRUST="$cw/folder2.trust" cadrun startrevoke "$cw/trusted/PlateWithHoles.lean" \
+  async-scene:@x sleep:700 revoke:"$cw/trusted" await gone:3000 pid
+expect_line "cadworker: Stop Trusting while the worker starts closes the session" "^revoked=true closed=1$" "$out/cadw-startrevoke.out"
+expect_line "cadworker: Stop Trusting while the worker starts ends that worker" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed while its worker started$" "$out/cadw-startrevoke.out"
+# ended workers: a document whose code marks that it is about to stop its own process, and one whose code ends it
+stopdoc() { cat "$plate"; printf '\n#eval show IO Unit from do\n  IO.FS.writeFile "%s" ""\n  discard <| IO.Process.output { cmd := "/bin/kill", args := #["-STOP", toString (← IO.Process.getPID)] }\n' "$cw/stopped.mark"; }
+stopdoc >"$cw/docs/Stop.lean"
+{ stopdoc; for _ in $(seq 3000); do printf -- '-- a line of a long comment, so that the text is larger than the buffer of a pipe\n'; done; } >"$cw/Big.lean"
+rm -f "$cw/stopped.mark"
+cadrun stopwrite --write-ms 2000 "$cw/docs/Stop.lean" async-scene:@x wait-file:"$cw/stopped.mark":30000 sleep:300 \
+  edit:"$cw/Big.lean" await gone:3000
+expect_line "cadworker: a text that a stopped worker does not read returns after the write bound" "^edit v=1 ms=(1[0-9]{3}|2[0-9]{3}|3[0-9]{3})$" "$out/cadw-stopwrite.out"
+expect_line "cadworker: the request says that the worker stopped reading its input" \
+  "^error: the CAD worker stopped: .*stopped reading its input|^IDEiL: worker stopped reading its input" "$out/cadw-stopwrite.out"
+expect_line "cadworker: the worker that stopped reading is gone" "^ended pid=[1-9][0-9]* gone=true why=the CAD worker stopped$" "$out/cadw-stopwrite.out"
+rm -f "$cw/stopped.mark"
+cadrun stopclose --write-ms 60000 "$cw/docs/Stop.lean" async-scene:@x wait-file:"$cw/stopped.mark":30000 sleep:300 \
+  async-edit:"$cw/Big.lean" sleep:500 close gone:3000 await
+expect_line "cadworker: a close while a text waits for a stopped worker ends it at once" "^closed ms=[0-9]{1,3}$" "$out/cadw-stopclose.out"
+expect_line "cadworker: the stopped worker is gone after the close" "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-stopclose.out"
+expect_line "cadworker: the request waiting behind the text fails as closed" "^error: the CAD view of this document is closed$" "$out/cadw-stopclose.out"
+{ cat "$plate"; printf '\n#eval show IO Unit from IO.Process.exit 3\n'; } >"$cw/docs/Exit.lean"
+cadrun exit "$cw/docs/Exit.lean" scene:@x gone:3000
+expect_line "cadworker: a worker that ends while it elaborates fails the request with why" \
+  "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-exit.out"
+expect_line "cadworker: a worker that ends while it elaborates is noticed at once, not at the elaboration bound" \
+  "^took ms=[0-9]{1,4}$" "$out/cadw-exit.out"
 rm -rf "$cw"
 fi  # cadworker
 
