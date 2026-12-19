@@ -131,6 +131,14 @@ links it. The package folder `.lake/packages/leancad` is a git clone at that com
 programs and its `proofs/` package are not built. -/
 require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
 
+/-- The CAD view library (`cadview/`, `docs/design/cad-scene-format.md`): the neutral scene format
+that carries the geometry of a solid from the CAD worker to the viewport, with its encoder and its
+bounded decoder. It is a package of this repository whose modules import Lean's core library only,
+and it builds alone (`lake build` in `cadview/`). Only the test modules import it
+(`LeanTests/CadScene.lean`, `LeanTests/Fuzz/CadScene.lean`); no program that
+`scripts/bundle-app.sh` ships links it. -/
+require cadview from "cadview"
+
 /-! ## The macOS SDK of the GUI link
 
 The GUI links frameworks of a macOS SDK with the `ld64.lld` of the Lean toolchain. That linker reads
