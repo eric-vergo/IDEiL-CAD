@@ -1,0 +1,181 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView
+import LeanTests.CadScene
+import LeanTests.Fuzz.Harness
+
+/-!
+# Fuzz targets: the CAD scene file
+
+A scene file is written by the CAD worker, which runs the code of the opened folder, so the GUI
+reads it as untrusted input (`CadView.Scene.decode`, `docs/design/cad-scene-format.md`).
+
+* `cad-scene-decode`: the decoder is total on any bytes: the encodings of generated scenes, the
+  same with random mutations (bytes replaced, deleted, inserted, repeated, the end cut, a count
+  of the header or any 4 bytes set to a large number), and random bytes behind a valid start of a
+  header. What it accepts is well formed by an independent statement of the rules (`wellFormed`),
+  and canonical: encoding the decoded scene gives back exactly the input, so no byte is ignored.
+* `cad-scene-roundtrip`: a generated valid scene is written by `encodeChecked`, and `decode` gives
+  back the same scene field by field (numbers by their bits) and the same bytes.
+
+The generated scenes take their numbers from a pool of edge cases (both zeros, the smallest
+subnormal, the largest finite double and its negative) or from raw bits that are finite, their
+texts from an alphabet with characters outside ASCII, a line feed and a tab, and their box is the
+tight box of their points.
+-/
+
+namespace LeanTests.Fuzz.CadScene
+
+open CadView CadView.Scene
+open LeanTests.Fuzz
+open LeanTests.CadScene (sameScene negZero tiny huge)
+
+/-- The numbers a generated scene is made of, edge cases first. -/
+private def pool : Array Float := #[0, negZero, 1, -1, 0.5, -2.75, tiny, -tiny, huge, -huge, 1e300]
+
+/-- A finite number from the input: one of `pool`, or eight raw bytes when they are finite. -/
+private def number : StateM Reader Float := do
+  let k ← Reader.below (pool.size + 1)
+  if h : k < pool.size then return pool[k]
+  let mut bits : UInt64 := 0
+  for _ in [0:8] do
+    bits := (bits <<< 8) ||| (← Reader.byte).toUInt64
+  let x := Float.ofBits bits
+  return if x.isFinite then x else 0
+
+/-- A short text from an alphabet with characters outside ASCII; with `lines`, also a line feed
+and a tab (which only the message may hold). -/
+private def textOf (lines : Bool) : StateM Reader String := do
+  let alpha := if lines then "ab ∀→é\n\t".toList.toArray else "ab-_.∂→é".toList.toArray
+  let n ← Reader.below 8
+  let mut s := ""
+  for _ in [0:n] do
+    s := s.push (alpha[(← Reader.below alpha.size)]!)
+  return s
+
+/-- An optional source range from the input. -/
+private def sourceOf : StateM Reader (Option SourceRange) := do
+  if (← Reader.below 2) == 0 then return none
+  let a := (← Reader.byte) * 1000 + (← Reader.byte)
+  return some ⟨a.toUInt32, (a + (← Reader.byte)).toUInt32⟩
+
+/-- A valid scene from the input's bytes: at most 7 vertices, 3 faces of at most 3 triangles,
+3 edges of 2 to 5 points, unique identifiers, and the tight box of its points. -/
+def sceneOf : StateM Reader Scene := do
+  let nv ← Reader.below 8
+  let mut vertices : Array Float := #[]
+  for _ in [0:6 * nv] do
+    vertices := vertices.push (← number)
+  let mut faces : Array Face := #[]
+  for i in [0:(← Reader.below 4)] do
+    let n ← if nv == 0 then pure 0 else Reader.below 4
+    let mut triangles : Array UInt32 := #[]
+    for _ in [0:3 * n] do
+      triangles := triangles.push (← Reader.below nv).toUInt32
+    let label := if (← Reader.below 2) == 0 then Label.approximate else .exact
+    let id := (i * 256 + (← Reader.byte)).toUInt32
+    faces := faces.push { id, tag := ← textOf false, label, source := ← sourceOf, triangles }
+  let mut edges : Array Edge := #[]
+  for i in [0:(← Reader.below 4)] do
+    let n := 2 + (← Reader.below 4)
+    let mut points : Array Float := #[]
+    for _ in [0:3 * n] do
+      points := points.push (← number)
+    let label := if (← Reader.below 2) == 0 then Label.approximate else .exact
+    let id := (i * 256 + (← Reader.byte)).toUInt32
+    edges := edges.push { id, tag := ← textOf false, label, source := ← sourceOf, points := ⟨points⟩ }
+  let s : Scene := { vertices := ⟨vertices⟩, faces, edges, message := ← textOf true }
+  return { s with box := s.tightBox }
+
+/-- `b` with the four bytes at `i` set to `v`, least significant first (as far as `b` goes). -/
+private def setU32 (b : ByteArray) (i v : Nat) : ByteArray := Id.run do
+  let mut b := b
+  for k in [0:4] do
+    if i + k < b.size then b := b.set! (i + k) (v / 256 ^ k % 256).toUInt8
+  return b
+
+/-- Inputs of the decoder: an encoded scene as it is, mutated, or with a count set to a large
+number; or random bytes behind the magic, version 1 and the label 0. -/
+private def decodeInput : Gen ByteArray := do
+  let params ← Gen.bytesOver allBytes 300
+  let b := (Reader.run params sceneOf).encode
+  match ← Gen.below 6 with
+  | 0 => return b
+  | 1 | 2 => Gen.mutate b
+  | 3 =>
+    let big := #[2 ^ 32 - 1, 2 ^ 31, maxVertices, maxVertices + 1, 1000000, 65537]
+    return setU32 b (64 + 4 * (← Gen.below 4)) (← Gen.pick big)
+  | 4 => return setU32 b (← Gen.below (b.size + 1)) (← Gen.below (2 ^ 32))
+  | _ => return magic ++ ⟨#[1, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
+
+/-- Whether the points `xs` (three numbers each) are finite and lie in `box`. -/
+private def pointsIn (box : Box) (xs : Array Float) : Bool :=
+  (List.range (xs.size / 3)).all fun i =>
+    let (x, y, z) := (xs[3 * i]!, xs[3 * i + 1]!, xs[3 * i + 2]!)
+    x.isFinite && y.isFinite && z.isFinite && box.contains x y z
+
+/-- Whether `ids` has no identifier twice, by a quadratic comparison (the scenes here are small). -/
+private def distinct (ids : Array UInt32) : Bool :=
+  (List.range ids.size).all fun i => (List.range i).all fun j => ids[i]! != ids[j]!
+
+/-- Whether a text passes the rule of tags (`lines` false) or of the message, within `cap` bytes. -/
+private def textOk (lines : Bool) (cap : Nat) (s : String) : Bool :=
+  s.utf8ByteSize ≤ cap && s.toList.all (textCharOk lines)
+
+/-- An independent statement of what a decoded scene must satisfy, written from the design note
+rather than from the decoder: finite numbers, every vertex and point in the box, every index below
+the vertex count, distinct identifiers among the faces and among the edges, source ranges in
+order and below the largest source file, edges of at least two points, texts within their rules,
+and every count within its cap. -/
+def wellFormed (s : Scene) : Bool :=
+  let nv := s.vertexCount
+  let lo := s.box.lo
+  let hi := s.box.hi
+  let source (r : Option SourceRange) : Bool :=
+    r.all fun r => r.start ≤ r.stop && r.stop.toNat ≤ maxSourceBytes
+  [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].all (·.isFinite) && lo.x ≤ hi.x && lo.y ≤ hi.y &&
+    lo.z ≤ hi.z && s.vertices.size % 6 == 0 && nv ≤ maxVertices &&
+    (List.range nv).all (fun i =>
+      pointsIn s.box #[s.vertices[6 * i]!, s.vertices[6 * i + 1]!, s.vertices[6 * i + 2]!] &&
+        [s.vertices[6 * i + 3]!, s.vertices[6 * i + 4]!, s.vertices[6 * i + 5]!].all (·.isFinite)) &&
+    s.faces.size ≤ maxFaces && distinct (s.faces.map (·.id)) &&
+    s.faces.all (fun f => f.triangles.size % 3 == 0 && f.triangles.all (·.toNat < nv) &&
+      source f.source && textOk false maxTagBytes f.tag) &&
+    s.faces.foldl (fun n f => n + f.triangleCount) 0 ≤ maxTriangles &&
+    s.edges.size ≤ maxEdges && distinct (s.edges.map (·.id)) &&
+    s.edges.all (fun e => e.points.size % 3 == 0 && e.pointCount ≥ 2 &&
+      pointsIn s.box e.points.data && source e.source && textOk false maxTagBytes e.tag) &&
+    s.edges.foldl (fun n e => n + e.pointCount) 0 ≤ maxPoints &&
+    textOk true maxMessageBytes s.message
+
+/-- The decoder on any bytes (see the module docstring). -/
+private def decodeTarget : Target :=
+  { name := "cad-scene-decode"
+    doc := "CadView.Scene.decode is total; what it accepts is canonical (encode gives the input)"
+    gen := decodeInput
+    check := fun b => return match decode b with
+      | .error _ => none
+      | .ok s => firstFail [
+          fun _ => expect (wellFormed s) fun _ => "accepted a scene that is not well formed",
+          fun _ => expect (encode s == b && (encodeChecked s).toBool) fun _ =>
+            s!"accepted {b.size} bytes that encode to {(encode s).size} bytes"]
+    reaches := some fun b => (decode b).toBool
+    minReachPct := 5 }
+
+/-- The round trip of a generated valid scene (see the module docstring). -/
+private def roundTripTarget : Target :=
+  .pure "cad-scene-roundtrip" "a generated scene is written and read back field by field"
+    (Gen.bytesOver allBytes 300) fun params =>
+      let s := Reader.run params sceneOf
+      match encodeChecked s with
+      | .error e => some s!"a valid scene was refused: {(repr e).pretty}"
+      | .ok b => match decode b with
+        | .error e => some s!"its bytes were refused: {(repr e).pretty}"
+        | .ok t => expect (sameScene s t && encode t == b) fun _ => "a field or a byte differs"
+
+/-- The targets of this module. -/
+def targets : List Target := [decodeTarget, roundTripTarget]
+
+end LeanTests.Fuzz.CadScene
