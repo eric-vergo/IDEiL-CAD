@@ -39,3 +39,23 @@ set_option cad.timeout 0 in
 
 set_option cad.timeout 0 in
 #cad sponge 2
+
+/-!
+One `#cad` elaborated four times in this process, each time after another text of a definition or
+an opaque constant that it uses, as an edit of the file gives: each time the new value.
+-/
+
+open Lean Elab Command in
+/-- Elaborate `#cad block (vec 0 0 0) (vec side 1 1)` after the command `decl`, which defines
+`side`, and forget both, as an edit of the file does. -/
+def cadAfter (decl : CommandElabM (TSyntax `command)) : CommandElabM Unit := do
+  withoutModifyingEnv do
+    elabCommand (← decl)
+    elabCommand (← `(#cad block (vec 0 0 0) (vec $(mkIdent `side) 1 1)))
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  cadAfter `(def $(mkIdent `side) : Surd := 1)
+  cadAfter `(def $(mkIdent `side) : Surd := 2)
+  cadAfter `(opaque $(mkIdent `side) : Surd := 3)
+  cadAfter `(opaque $(mkIdent `side) : Surd := 4)

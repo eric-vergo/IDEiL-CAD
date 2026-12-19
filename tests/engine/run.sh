@@ -1197,10 +1197,18 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 that is not a solid, theorems linked to the solid (one with sorry, one that rests on
 #                 compiled code), the link check refusing a theorem about something else and a
 #                 definition, and the record of each #cad;
+#   Labels.lean   (cont.) each sign of floating point in a boundary on its own (ends known approximately,
+#                 with a warning on a part of the term; an end on two surfaces; a pair that leancad
+#                 traces, on the part that holds it; traced edges, checked on the boundary), and a scan
+#                 that stopped at its budget;
 #   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
-#                 approximate with a warning that names it; no function of leancad that reads a boundary
-#                 is missing from the list;
-#   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such.
+#                 approximate with a warning that names it; solids that leancad reports exact although
+#                 they are not (a round made from a boundary the term builds, sizes from a float and from
+#                 a series cut short, a size computed in floating point by the file's own code); no
+#                 function of leancad that returns a solid, is given a boundary or works in floating
+#                 point is left out of the list;
+#   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
+#                 a definition and an opaque constant given new values in one process give new values.
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
 # (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
 # search path: the same messages at the same places. Memo leaves a computation running when the file
@@ -1251,9 +1259,9 @@ cad_fixture() {
   check "$2, the same in plain lean" "$out/cad-$n-supervised.starts" "$out/cad-$n-plain.diags"
 }
 cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
-cad_fixture Weaker "cad: each function of the weakening list makes the label approximate, and none is missing"
+cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 engine_cad supervised Memo
-check "cad: the memo shows a result again at once; a solid not computed in time says so" \
+check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
 plain_cad Memo
 check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
@@ -1270,7 +1278,11 @@ expect_line "cad: the refused part has the error at the refused cylinder" \
 expect_line "cad: the traced curve is approximate" \
   "^22:6-22:11 info: leancad measured this solid:⏎volume about 19\\.739209: approximate" "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the traced curve has its reason as a warning" \
-  "^22:6-22:11 warning: Not exact here, .* by tracing in floating point\\.\$" "$out/cad-TracedCurve-supervised.diags"
+  "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
+  "$out/cad-TracedCurve-supervised.diags"
+expect_line "cad: the ring with traced edges has leancad's reason as an error" \
+  "^29:6-29:13 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\$" \
+  "$out/cad-TracedCurve-supervised.diags"
 rm -rf "$cd_"
 fi
 fi  # cad

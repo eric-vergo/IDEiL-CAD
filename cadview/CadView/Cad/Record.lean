@@ -31,7 +31,8 @@ open Lean
 structure Record where
   /-- The definition that holds the command's term. -/
   decl : Lean.Name
-  /-- The offset of the term's first byte in the file's UTF-8 text. -/
+  /-- The offset of the term's first byte in the UTF-8 text that Lean reads: the file's text with
+  its line endings made LF, which differs from the file's bytes when it has CRLF line endings. -/
   start : Nat
   /-- The offset one past the term's last byte. -/
   stop : Nat

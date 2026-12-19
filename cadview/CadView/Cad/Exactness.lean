@@ -15,12 +15,15 @@ and anything it cannot tell counts against exactness.
 
 * An edge on a curve that leancad traced (`LeanKernel.Curve.traced`).
 * An edge whose ends are known only approximately (`LeanKernel.Edge.tips`).
-* A pair of surfaces of the recipe that meet in no curve that leancad represents exactly. Where such
-  a pair meets, leancad runs its tracer, and what it keeps was decided in floating point even when
-  no traced edge remains. The pair counts whether or not the tracer ran for it.
+* A pair of surfaces of the recipe whose crossing is no curve that leancad represents exactly.
+  Where such a pair meets, leancad runs its tracer, and what it keeps was decided in floating point
+  even when no traced edge remains. The pair counts whether or not the two surfaces meet, and
+  whether or not the tracer ran for it.
 * A vertex that lies on fewer than three surfaces of the recipe. Where leancad cannot write the
   point at which a third surface cuts a curve, it places the vertex at a rational point near it,
-  which lies on the curve and off the third surface.
+  which lies on the curve and off the third surface. A vertex that is exact but lies on two
+  surfaces only (where leancad splits a closed curve) cannot be told apart from such a point, and
+  counts too.
 
 `CadView.Cad.kernelWord` is the one place that turns these checks into leancad's word on a report.
 When leancad marks its reports itself, its mark replaces this test there.
@@ -46,11 +49,11 @@ inductive Inexact where
   | traced (a b : Surf)
   /-- An edge on the surfaces `on` has ends that are known only approximately. -/
   | tips (on : List Surf)
-  /-- The surfaces `a` and `b` meet in no curve that leancad represents exactly, so leancad
-  finds where they meet with its tracer, in floating point. -/
+  /-- The crossing of the surfaces `a` and `b` is no curve that leancad represents exactly, so
+  leancad decides with its tracer, in floating point, whether and where they meet. -/
   | tracer (a b : Surf)
-  /-- An edge on the surfaces `on` ends at a point that lies on no third surface of the recipe:
-  leancad placed it at a rational point near the true vertex. -/
+  /-- An edge on the surfaces `on` ends at a point that lies on no third surface of the recipe,
+  where leancad may have placed a vertex that it cannot write exactly at a rational point near it. -/
   | vertex (on : List Surf)
   deriving Inhabited
 
@@ -70,11 +73,11 @@ def words : Inexact → String
   | traced a b => s!"leancad traced the curve where {surfsWords [a, b]} meet in floating point"
   | tips on => s!"an edge on {surfsWords on} has ends that leancad knows only approximately"
   | tracer a b =>
-    s!"{surfsWords [a, b]} meet in no curve that leancad writes exactly, so leancad finds \
-      where they meet by tracing in floating point"
+    s!"leancad writes no exact curve for the crossing of {surfsWords [a, b]}, so its tracer \
+      decides in floating point whether and where they meet"
   | vertex on =>
-    s!"an edge on {surfsWords on} ends at a vertex that leancad placed at a nearby rational \
-      point, because it cannot write that vertex exactly"
+    s!"an edge on {surfsWords on} ends at a point on fewer than three surfaces of the solid, \
+      where leancad may have put a vertex that it cannot write exactly at a nearby rational point"
 
 end Inexact
 

@@ -40,16 +40,17 @@ an error, and `#cad` never calls a value proved.
 leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` milliseconds
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
 being computed, with no value, and its computation goes on. Its result is kept in a memo of the
-process, keyed by the term and by the definitions it reaches outside leancad and Lean's own
-library, with their values, so that the next elaboration of the same command shows it, and an
+process, keyed by the term and by the constants it reaches outside leancad and Lean's own
+library, with their types and values, so that the next elaboration of the same command shows it, and an
 unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
 a term whose scan is not complete is computed afresh each time.
 
 ## The record
 
 Each `#cad` adds a definition that holds its term and a record of it
-(`CadView.Cad.Record`, `CadView.Cad.records`): its source range as byte offsets of the file's UTF-8
-text, the name of that definition, and whether the term is a `Res`. A tool such as IDEiL's CAD
+(`CadView.Cad.Record`, `CadView.Cad.records`): its source range as byte offsets of the UTF-8 text
+that Lean reads (the file's text with its line endings made LF), the name of that definition, and
+whether the term is a `Res`. A tool such as IDEiL's CAD
 worker lists the solids of a file from the records and evaluates one with `evalConst`.
 
 ## Main definitions
@@ -62,6 +63,14 @@ worker lists the solids of a file from the records and evaluates one with `evalC
 
 CAD, command, diagnostics, label
 -/
+
+/-- How many constants `#cad` looks through for a function whose use makes its label weaker. -/
+register_option cad.scanBudget : Nat := {
+  defValue := CadView.Cad.scanBudget
+  descr := "how many constants #cad looks through, in the term and the definitions it uses, for a \
+    function of leancad that makes its label weaker; a term that reaches more gets the label \
+    approximate"
+}
 
 /-- How long `#cad` waits for leancad, in milliseconds. -/
 register_option cad.timeout : Nat := {
@@ -129,13 +138,13 @@ def evalPart {α : Type} (e ty : Expr) (result : Bool) (ms : Nat) (f : Res Solid
 
 /-! ### The memo -/
 
-/-- What the result of a `#cad` command depends on: its term, and the definitions outside leancad
-and Lean's own library that the term reaches, with their values. -/
+/-- What the result of a `#cad` command depends on: its term, and the constants outside leancad
+and Lean's own library that the term reaches, with their types and values. -/
 structure MemoKey where
   /-- The elaborated term. -/
   term : Expr
-  /-- The definitions that the term reaches, with their values (`Scan.deps`). -/
-  deps : Array (Name × Expr)
+  /-- The constants that the term reaches, with their types and values (`Scan.deps`). -/
+  deps : Array Dep
   deriving BEq
 
 /-- The results of leancad that the process keeps, newest last, each a task that may still run. -/
@@ -301,7 +310,7 @@ def smallest (all : Array Piece) (ok : Nat → Bool) : Nat := Id.run do
 
 /-- The warnings for a report whose label is approximate: each reason at the smallest part of the
 term that holds its surfaces or that uses the function, grouped by part, as (part, sentences). -/
-def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (ms : Nat) :
+def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (budget ms : Nat) :
     TermElabM (Array (Nat × Array String)) := do
   let mut out : Array (Nat × Array String) := #[]
   let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
@@ -320,9 +329,19 @@ def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (ms : Nat) :
     out := add out i what
   unless s.complete do
     out := add out 0 s!"the term reaches more definitions than #cad looks through \
-      ({scanBudget} constants), so it cannot rule out a function of leancad whose results are \
+      ({budget} constants), so it cannot rule out a function of leancad whose results are \
       reported exact when they are not"
   return out
+
+/-- The most reasons that one warning gives in full. -/
+def reasonsShown : Nat := 4
+
+/-- The reasons `ws` of one warning as one text: the first `reasonsShown` of them, and how many
+more there are. -/
+def reasonsText (ws : Array String) : String :=
+  let shown := "; ".intercalate (ws.extract 0 reasonsShown).toList
+  if ws.size ≤ reasonsShown then shown
+  else s!"{shown}; and {ws.size - reasonsShown} more reasons of these kinds"
 
 /-- The text of the theorems `thms` linked to a solid, with what their axioms rule out. -/
 def linksText (thms : Array Name) : CoreM String := do
@@ -346,6 +365,7 @@ syntax (name := cad) "#cad " term : command
 def elabCad : CommandElab := fun stx => liftTermElabM do
   let t := stx[1]
   let ms := cad.timeout.get (← getOptions)
+  let budget := cad.scanBudget.get (← getOptions)
   let n0 := (← getInfoState).trees.size
   let e ← withEnableInfoTree true do
     let e ← elabTerm t none
@@ -366,7 +386,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result }
   modifyEnv (recordExt.addEntry · record)
   let env ← getEnv
-  let s := scan env e
+  let s := scan env e budget
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do
     return spawnWith env (← getOptions) decl result measureRes
@@ -394,8 +414,8 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     logInfoAt t text
     if l == .approximate then
       let all ← piecesOf whole trees
-      for (i, ws) in ← warningsFor all word s ms do
+      for (i, ws) in ← warningsFor all word s budget ms do
         logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
-          approximate: {"; ".intercalate ws.toList}."
+          approximate: {reasonsText ws}."
 
 end CadView.Cad
