@@ -1230,28 +1230,33 @@ file := "Build-bundle-and-gate-scripts"
   The app's identity on the side of the scripts: the name, bundle, bundle id, executable, folder
   name and About line, read from `Ideil/Core/AppIdentity.lean` by exact patterns and printed (get).
   check-source fails when `mac/Info.plist` or the release's fixed key set disagrees with the module
-  or takes the installed IDEiL's names; check-bundle checks a built bundle; a self-test plants
-  faults in fake checkouts and bundles.
+  or takes the installed IDEiL's names, when `mac/Credits.html` lacks the About line, and when the
+  code names the installed IDEiL's settings folder, cache folder or identifier, or the app's Lean
+  code holds a string with its bundle or folder (a short list of files names them on purpose, each
+  with its reason); check-bundle checks a built bundle, and `scripts/bundle-app.sh` runs it on
+  every bundle it assembles; a self-test plants faults in fake checkouts and bundles.
 
   Why not Lean: Python, not Lean: the bundle scripts and the gate call it before anything is built,
   and it reads property lists (plistlib).
 
   License: Apache-2.0. The file defines `Bad`, `read_module`, `load_plist`, `release_plist`,
-  `plist_problems`, `strings`, `source_problems`, `bundle_problems`, `report`, `fake_root`,
-  `fake_bundle`, `selftest`, `main`.
+  `plist_problems`, `strings`, `source_problems`, `scanned_files`, `old_name_problems`,
+  `bundle_problems`, `report`, `fake_root`, `plant`, `fake_bundle`, `selftest`, `main`.
 
 : `scripts/home_guard.py` (code)
 
   Home guard. Before an acceptance run, it records the real settings folders of this app and of
-  IDEiL (\~`/.config/ideil-cad`, \~`/.config/ideil`) and \~`/Library/*/*ideil*` (names, sizes,
-  mtimes, hashes). After the run, it fails on any change and names the path. A self-test plants a
-  write in each app's settings folder and a cache folder of this app in a fake home.
+  IDEiL (\~`/.config/ideil-cad`, \~`/.config/ideil`; the names read from
+  `Ideil/Core/AppIdentity.lean` through `scripts/app_identity.py`) and \~`/Library/*/*ideil*`
+  (names, sizes, mtimes, hashes). After the run, it fails on any change and names the path. A
+  self-test plants a write in each app's settings folder and a cache folder of this app in a fake
+  home.
 
   Why not Lean: Python, not Lean: it runs around the test suites before anything is built, and must
   work when the Lean build is broken.
 
-  License: Apache-2.0. The file defines `guard_home`, `roots`, `digest`, `entry`, `scan`, `diff`,
-  `snapshot`, `compare`, `selftest`, `main`.
+  License: Apache-2.0. The file defines `config_dirs`, `guard_home`, `roots`, `digest`, `entry`,
+  `scan`, `diff`, `snapshot`, `compare`, `selftest`, `main`.
 
 : `scripts/home_isolate.py` (code)
 

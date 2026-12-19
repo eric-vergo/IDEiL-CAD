@@ -9,7 +9,9 @@ the home folder, read from their one home, the Lean module Ideil/Core/AppIdentit
                                                 the bundle's description (mac/Info.plist) and the
                                                 release's fixed key set (scripts/release-data.py,
                                                 INFO_PLIST) hold the module's name, identifier and
-                                                executable
+                                                executable, mac/Credits.html holds its About line,
+                                                and the code names none of the other app's folders,
+                                                bundle or identifier (OLD_NAMES, below)
   python3 -I scripts/app_identity.py check-bundle APP
                                                 a built bundle has the app's identity: its folder
                                                 name, the four keys of its Info.plist, its
@@ -19,7 +21,11 @@ the home folder, read from their one home, the Lean module Ideil/Core/AppIdentit
   python3 -I scripts/app_identity.py selftest   planted faults in fake checkouts and bundles fail
 
 IDEiL, the app this one is built from, is the other app: its identifier, its bundle and its folder
-name (`OTHER`) are those this app must never take. The module is read by exact patterns
+name (`OTHER`) are those this app must never take. `check-source` also scans the tracked code
+folders (`SCAN_DIRS`) for the other app's settings folder, cache folder and identifier, and the
+Lean code of the app (`LEAN_DIRS`) for a string literal that names its bundle or its folder, so
+that a change merged from IDEiL cannot bring them back unseen; the files that name them on purpose
+are listed with their reasons (`OLD_NAMES_ALLOWED`). The module is read by exact patterns
 (`def <name> : String := "<text>"`); a module that does not have that form is refused.
 Exit status: 0 (the value printed, or the check passed), 1 (a check failed: each problem is
 printed), 2 (bad usage, or the module cannot be read).
@@ -39,6 +45,32 @@ MODULE = os.path.join("Ideil", "Core", "AppIdentity.lean")
 KEYS = ("name", "bundleId", "executable", "folder", "about")
 # The other app: the installed IDEiL, whose names this app must never take.
 OTHER = {"bundleId": "io.github.eric-vergo.ideil", "bundle": "IDEiL.app", "folder": "ideil"}
+# The folders check-source scans for the other app's names, the suffixes of the files it reads,
+# and the largest file it reads.
+SCAN_DIRS = ("Ideil", "IdeilGui", "c", "LeanTests", "scripts", "tests")
+SCAN_SUFFIXES = (".lean", ".c", ".m", ".h", ".py", ".sh", ".mjs", ".js", ".txt", ".md", ".json")
+SCAN_MAX = 1 << 20
+# The other app's settings folder, cache folder and identifier, in any file of SCAN_DIRS.
+OLD_NAMES = [re.compile(r"\.config/ideil(?![-\w])"), re.compile(r"(?:Caches|\.cache)/ideil(?![-\w])"),
+             re.compile(r"io\.github\.eric-vergo\.ideil(?![-\w])")]
+# The Lean code of the app, and the string literals there that name the other app's bundle or a
+# folder of its own (a path component "ideil" or "ideil-recover").
+LEAN_DIRS = ("Ideil", "IdeilGui")
+OLD_LEAN = [re.compile(r'"[^"\n]*IDEiL\.app[^"\n]*"'), re.compile(r'/ "ideil(?:-recover)?"')]
+# The files that name the other app's folders on purpose, each with its reason.
+OLD_NAMES_ALLOWED = {
+    "scripts/app_identity.py": "the other app's names, which these checks refuse",
+    "scripts/home_guard.py": "the home guard watches the other app's folders too",
+    "scripts/home_isolate.py": "the isolation keeps tests out of both apps' folders",
+    "scripts/home-isolate.sh": "the isolation keeps tests out of both apps' folders",
+    "scripts/home-leak-check.sh": "an example of a leak into a settings folder",
+    "scripts/accept.sh": "the acceptance checks that both apps' folders are unchanged",
+    "scripts/docs-shots.sh": "a Library folder inside the run's scratch home",
+    "tests/gui/docs_library.txt": "a Library folder inside the run's scratch home",
+    "tests/pty/test_app_identity.py": "the test that no file lands under the other app's names",
+    "LeanTests/AppIdentity.lean": "the unit that no folder of the app is the other app's",
+    "LeanTests/DialogLayout.lean": "sample paths whose length the layout checks measure",
+}
 
 
 class Bad(Exception):
@@ -111,12 +143,58 @@ def strings(v):
 
 
 def source_problems(root):
-    """`check-source`: the module against itself (never the other app's names), mac/Info.plist and
-    the release's INFO_PLIST."""
+    """`check-source`: the module against itself (never the other app's names), mac/Info.plist,
+    the release's INFO_PLIST, the About line of mac/Credits.html, and the other app's names in the
+    code (`old_name_problems`)."""
     ident = read_module(root)
     out = ["%s: %s is the other app's %r" % (MODULE, k, ident[k]) for k in OTHER if ident[k] == OTHER[k]]
     out += plist_problems(load_plist(os.path.join(root, "mac", "Info.plist")), ident, "mac/Info.plist")
     out += plist_problems(release_plist(root), ident, "scripts/release-data.py INFO_PLIST")
+    try:
+        with open(os.path.join(root, "mac", "Credits.html"), encoding="utf-8") as f:
+            credits = f.read(1 << 20)
+    except OSError as e:
+        raise Bad("mac/Credits.html: %s" % e) from None
+    if ident["about"] not in credits:
+        out.append("mac/Credits.html (the About panel) does not say %r" % ident["about"])
+    return out + old_name_problems(root)
+
+
+def scanned_files(root, dirs):
+    """The files under the folders `dirs` of `root` that the scan reads, as paths relative to
+    `root` with `/`: no hidden folder, no folder behind a symbolic link, no symbolic link, only
+    `SCAN_SUFFIXES`."""
+    out = []
+    for top in dirs:
+        for d, ds, fs in os.walk(os.path.join(root, top)):
+            ds[:] = sorted(n for n in ds if not n.startswith(".") and n != "node_modules")
+            for n in sorted(fs):
+                p = os.path.join(d, n)
+                if n.endswith(SCAN_SUFFIXES) and not os.path.islink(p):
+                    out.append(os.path.relpath(p, root).replace(os.sep, "/"))
+    return out
+
+
+def old_name_problems(root):
+    """Each line of the scanned code that names the other app's settings folder, cache folder or
+    identifier (`OLD_NAMES`), or, in the app's Lean code, holds a string literal with its bundle or
+    folder (`OLD_LEAN`); the files of `OLD_NAMES_ALLOWED` are skipped."""
+    out = []
+    lean = set(scanned_files(root, LEAN_DIRS))
+    for rel in scanned_files(root, SCAN_DIRS):
+        if rel in OLD_NAMES_ALLOWED:
+            continue
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+                text = f.read(SCAN_MAX)
+        except OSError as e:
+            out.append("%s: cannot be read: %s" % (rel, e))
+            continue
+        pats = OLD_NAMES + (OLD_LEAN if rel in lean and rel.endswith(".lean") else [])
+        for i, line in enumerate(text.split("\n"), 1):
+            if any(p.search(line) for p in pats):
+                out.append("%s:%d: names the other app's folder, bundle or identifier: %s"
+                           % (rel, i, line.strip()[:120]))
     return out
 
 
@@ -152,8 +230,9 @@ def report(problems, what):
     return 1 if problems else 0
 
 
-def fake_root(t, ident, plist=None, release=None):
-    """A fake checkout under `t`: the module, mac/Info.plist and a release-data.py with INFO_PLIST."""
+def fake_root(t, ident, plist=None, release=None, about=True):
+    """A fake checkout under `t`: the module, mac/Info.plist, mac/Credits.html (with the About line
+    unless `about` is false) and a release-data.py with INFO_PLIST."""
     os.makedirs(os.path.join(t, "Ideil", "Core"))
     os.makedirs(os.path.join(t, "mac"))
     os.makedirs(os.path.join(t, "scripts"))
@@ -168,7 +247,18 @@ def fake_root(t, ident, plist=None, release=None):
         plistlib.dump(plist or good, f)
     with open(os.path.join(t, "scripts", "release-data.py"), "w", encoding="utf-8") as f:
         f.write("INFO_PLIST = %r\n" % (release or good))
+    with open(os.path.join(t, "mac", "Credits.html"), "w", encoding="utf-8") as f:
+        f.write("<p>%s.</p>\n" % (ident["about"] if about else "IDEiL"))
     return t
+
+
+def plant(root, rel, text):
+    """Write `text` to the file `rel` of the fake checkout `root`; `root`."""
+    p = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return root
 
 
 def fake_bundle(t, ident, name=None, plist=None, exe=True, about=True):
@@ -218,6 +308,25 @@ def selftest():
             os.path.join(t, "r"), ident, release={"CFBundleName": "IDEiL", "CFBundleDisplayName": "App-X",
                                                    "CFBundleIdentifier": "org.example.app-x",
                                                    "CFBundleExecutable": "AppX"})) != [])
+        expect("mac/Credits.html without the About line is refused",
+               source_problems(fake_root(os.path.join(t, "c"), ident, about=False)) != [])
+        honest = fake_root(os.path.join(t, "n"), ident)
+        plant(honest, "Ideil/Project/Config.lean", 'def dir (h : FilePath) := h / ".config" / "ideil-cad"\n'
+              '-- the other app keeps IDEiL.app and ~/.config/ideil-cad apart\n')
+        plant(honest, "scripts/home_guard.py", 'WATCHED = "~/.config/ideil"\n')
+        plant(honest, "LeanTests/Bin.lean", 'def bin (t : FilePath) := t / "ideil"\n')
+        expect("the app's own folders, an allowed file and the other app in a comment pass",
+               source_problems(honest) == [])
+        for i, (rel, line) in enumerate([
+                ("Ideil/Project/Config.lean", 'def dir := "~/.config/ideil/config"\n'),
+                ("c/ideil_dirs.c", 'static const char *d = "Library/Caches/ideil/host";\n'),
+                ("scripts/x.sh", 'defaults read io.github.eric-vergo.ideil\n'),
+                ("tests/pty/test_x.py", 'P = "~/.cache/ideil/host/id"\n'),
+                ("IdeilGui/Find.lean", 'def app := "/Applications/IDEiL.app"\n'),
+                ("Ideil/Project/Rec.lean", 'def rec (b : FilePath) := b / "ideil-recover"\n')]):
+            got = old_name_problems(plant(fake_root(os.path.join(t, "l%d" % i), ident), rel, line))
+            expect("the other app's name in %s is refused" % rel,
+                   len(got) == 1 and got[0].startswith(rel + ":1:"))
         bad = fake_root(os.path.join(t, "m"), ident)
         with open(os.path.join(bad, MODULE), "a", encoding="utf-8") as f:
             f.write('def folder : String := "ideil"\n')
@@ -253,8 +362,9 @@ def main(argv):
             print(ident[key])
             return 0
         if len(argv) == 2 and argv[1] == "check-source":
-            return report(source_problems(ROOT), "Ideil/Core/AppIdentity.lean, mac/Info.plist and "
-                          "the release's key set agree")
+            return report(source_problems(ROOT), "Ideil/Core/AppIdentity.lean, mac/Info.plist, the "
+                          "release's key set and mac/Credits.html agree; the code names none of the "
+                          "other app's folders")
         if len(argv) == 3 and argv[1] == "check-bundle":
             return report(bundle_problems(argv[2], read_module(ROOT)), argv[2])
         if len(argv) == 2 and argv[1] == "selftest":

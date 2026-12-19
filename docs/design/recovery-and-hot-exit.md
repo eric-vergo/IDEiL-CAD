@@ -99,7 +99,7 @@ again (it stays), so the copy this computer writes of a restored tab does not ma
 open the same text twice. When the system cannot tell the hardware UUID (it refuses, or a build for
 another system), the id is 16 random hex digits made once and kept, for this user, in the file
 `host/id` of the platform's cache folder (`~/Library/Caches/ideil-cad/host/id` on macOS,
-`$XDG_CACHE_HOME/ideil/host/id` or `~/.cache/ideil/host/id` elsewhere; `Recovery.idFile`), whatever
+`$XDG_CACHE_HOME/ideil-cad/host/id` or `~/.cache/ideil-cad/host/id` elsewhere; `Recovery.idFile`), whatever
 `IDEIL_HOME` and `IDEIL_CONFIG` say: nothing inside a synchronized settings folder can be specific to
 one computer, so the file is outside it. Every start returns the id that the file holds when its
 decision ends, and once the file holds an id, no start replaces or removes it (`Recovery.storedHostId`).

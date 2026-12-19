@@ -18,10 +18,10 @@
   default the account's own temporary folder; the path is kept in `dist/.sealed`), then the assembly by
   trusted scripts, which ends by comparing every program of the bundle with the seal.
 - the **test build** (`--flavour test`, `dist/test/IDEiL-CAD.app`): the same app with the hooks, for
-  the suites and the bundle's own checks. `--test` builds it, checks the app's identity
-  (`scripts/app_identity.py check-bundle`, below) and opens it twice on a copy of
-  `tests/fixtures/ok.lean` (as a document and with arguments) under the GUI lock and checks that each
-  run drew a canvas; `scripts/mac-smoke.sh` runs that as one of its steps.
+  the suites and the bundle's own checks. Every assembly, in either flavour, ends with the check of
+  the app's identity (`scripts/app_identity.py check-bundle`, below). `--test` builds it and opens
+  it twice on a copy of `tests/fixtures/ok.lean` (as a document and with arguments) under the GUI
+  lock and checks that each run drew a canvas; `scripts/mac-smoke.sh` runs that as one of its steps.
 
 Nothing is downloaded: the manual, the bundled book and the blueprint generator are built from what is
 on the machine (`scripts/docs-build.sh`, `scripts/books-build.sh`, `scripts/generator-build.sh` with the
@@ -46,11 +46,14 @@ meets macOS and the home folder under names of its own, kept in one place, the L
 The bundle's description `mac/Info.plist` and the release's fixed key set (`scripts/release-data.py`,
 `INFO_PLIST`) hold the same name, identifier and executable, and the scripts read the bundle's name
 from the module (`python3 -I scripts/app_identity.py get bundle`). `python3 -I scripts/app_identity.py
-check-source` checks that the three agree and that none of them is IDEiL's (`IDEiL.app`,
-`io.github.eric-vergo.ideil`, `~/.config/ideil`); `check-bundle <app>` checks a built bundle the same
-way, and `bundle-app.sh --test` runs it on the test build. The names of the code stay IDEiL's: the
-programs (`ideil`, `ideil-gui`), the menu items (About IDEiL, Quit IDEiL), the window's title, the
-`IDEIL_*` variables.
+check-source` checks that the three agree, that none of them is IDEiL's (`IDEiL.app`,
+`io.github.eric-vergo.ideil`, `~/.config/ideil`), that `mac/Credits.html` starts the About panel with
+the About line, and that the code names none of IDEiL's folders or its identifier (a short list of
+files that name them on purpose, such as the home guard, is in the script with a reason for each); the
+gates and `qa.sh` run it with its self-test (stage `app-identity`). `check-bundle <app>` checks a built
+bundle the same way, and `bundle-app.sh` runs it on every bundle it assembles. The names of the code
+stay IDEiL's: the programs (`ideil`, `ideil-gui`), the menu items (About IDEiL, Quit IDEiL), the
+window's title, the `IDEIL_*` variables.
 
 What the two apps share on purpose, because it is not the app's own: the Lean toolchains that elan
 keeps (`~/.elan`), the build folders of the projects they open (`.lake/`), the per-process files in

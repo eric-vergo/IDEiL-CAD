@@ -76,7 +76,9 @@ literals by exact patterns and prints them (`get name|bundle|id|executable|folde
 the bundle's `Info.plist` with that fixed key set; `app_identity.py check-source` fails when the three
 disagree or when one of them is IDEiL's (`IDEiL.app`, `io.github.eric-vergo.ideil`, `ideil`), and
 `check-bundle` checks a built bundle (its folder name, the four keys, the executable, the About line in
-`Credits.html`, no value equal to IDEiL's identifier). Shared on purpose: elan's toolchains, the projects'
+`Credits.html`, no value equal to IDEiL's identifier) after every assembly. `check-source` also scans the
+code for IDEiL's settings and cache folders and its identifier, so that a change merged from IDEiL cannot
+bring them back unseen. Shared on purpose: elan's toolchains, the projects'
 build folders, the per-process files in the temporary folder and the `IDEIL_*` variables, which are not the
 app's own. The names of the code (programs, menu items, the window title) stay IDEiL's.
 
@@ -342,8 +344,9 @@ Tested:
   and `.` components, the environment without the builder's variables, the SDK's version and digest) in
   `scripts/sealed-build.sh rules-selftest`;
 - the app's identity: `python3 -I scripts/app_identity.py check-source` and `selftest` (planted faults in
-  fake checkouts and bundles), `check-bundle` in `bundle-app.sh --test`; `LeanTests/AppIdentity.lean` (the
-  values, and every folder and bundle path derived from them under the app's names);
+  fake checkouts and bundles; the gates' `app-identity` step), `check-bundle` after every assembly of
+  `bundle-app.sh`; `LeanTests/AppIdentity.lean` (the values, and every folder and bundle path derived from
+  them under the app's names, the viewer's installed app included);
   `tests/pty/test_app_identity.py` (a terminal session in a fresh home: trust, save, a setting, close, quit,
   and every file it made is under `~/.config/ideil-cad`, none under IDEiL's names); the home guard watches
   both apps' folders (`scripts/home_guard.py`);

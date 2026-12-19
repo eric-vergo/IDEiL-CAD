@@ -4,7 +4,7 @@
 # Build dist/IDEiL-CAD.app (macOS, Apple Silicon): the editor's window as a double-clickable app. The
 # bundle's folder name is the app's name (scripts/release-data.py bundle-name, the CFBundleName of the
 # bundle's description; Ideil/Core/AppIdentity.lean is its home, scripts/app_identity.py check-source
-# checks that they agree).
+# checks that they agree, and check-bundle checks every bundle this script assembles).
 #
 #   bash scripts/bundle-app.sh [--flavour product|test] [--test] [--test-only] [--dmg] [--install]
 #                              [--no-docs] [--no-books] [--no-generator] [--out DIR]
@@ -426,6 +426,14 @@ fi
 # the bundle: its folder name from the release's key set, as the assembly names it
 app="$out/$(/usr/bin/python3 -I -S scripts/release-data.py bundle-name)"; macos="$app/Contents/MacOS"
 fw="$app/Contents/Frameworks"
+# every bundle this script assembles, in both flavours, has the app's identity and never the
+# installed IDEiL's: its name, the four keys of its Info.plist, its executable and its About line
+# (scripts/app_identity.py check-bundle; static, it starts nothing)
+if [ "$only" = 0 ]; then
+  echo "== the app's identity ($app)"
+  /usr/bin/python3 -I -S scripts/app_identity.py check-bundle "$app" | sed 's/^/   /'
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "bundle-app: $app does not have the app's identity" >&2; exit 1; }
+fi
 source "$(dirname "${BASH_SOURCE[0]}")/home-isolate.sh"  # HOME is a scratch directory
 # shellcheck disable=SC1091
 source scripts/env.sh
