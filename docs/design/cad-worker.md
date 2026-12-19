@@ -1,0 +1,173 @@
+# The CAD worker
+
+A document whose solids a viewport shows gets a second engine process, its **CAD worker**. It runs
+the same program as the document's main worker, on the shared runtime, so the kernel that comes
+with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
+and it elaborates the same text. It answers three requests: the list of the document's solids, the
+scene of one solid, and leancad's picture of one solid. leancad's computations cannot be stopped,
+so the worker never bounds them itself; its supervisor, on the side of the GUI, ends the whole
+process when an answer would be stale or late, and starts a new one for the next request. The main
+worker is never touched.
+
+The code:
+
+- `Ideil/Engine/CadAnswer.lean`: the worker's answers;
+- `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
+  `Req.cadScene`, `Req.cadPicture`, `CadSolid`, `CadFile`), `Ideil/Engine/Supervised.lean`
+  (`Handle`: the requests that are not `Engine` fields, and an immediate end of the worker);
+- `Ideil/Project/Engines.lean` `createCadWorker`: the worker of a file, its project resolved as for
+  the main worker;
+- `Ideil/Project/CadWorker.lean`: the supervisor (`Session`), the folder of the files and their
+  reading; `Ideil/Project/CadScene.lean`: a scene answer decoded;
+- `cadview/CadView/Cad/View.lean`: what the worker evaluates in the user's environment (the
+  conversion of a boundary to a scene, the picture and its frame);
+- `EngineTestMain.lean` `--cad-session`: the engine program's test build drives a session as the
+  GUI does, for the engine suite.
+
+## The worker
+
+The worker is `ideil-engine --serve --cad` behind the shared-runtime launcher, with the project's
+search path, plugins and options as the main worker gets them. Two things differ:
+
+- **`#cad` only records.** The worker elaborates with the option `cad.evaluate` false (set as
+  `weak.cad.evaluate`, so a file that does not import `CadView` is not refused for an unknown
+  option). `#cad` then adds its definition and its record (`docs/design/cad-command.md`, "The record
+  for other tools") and evaluates nothing, so the solid is computed once, on request, in a process
+  that can be ended. The main worker's `#cad` messages are unchanged.
+- **The CAD requests.** The worker keeps the version and text it was last given. It answers a
+  request for version `v` only when its engine states `v` as finished (`EngineStatus.finished`)
+  before and after it reads the environment and the text, and the text is `v`'s (`CadAnswer.envAt`);
+  otherwise it answers an error, and the supervisor never takes an answer for another version.
+
+What the worker evaluates comes from the `cadview` package, in the user's environment: the three
+entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`). IDEiL links neither leancad nor
+`cadview`; the file's own import of `CadView` brings them, so their arguments and results are of
+types of Lean's core library. The worker evaluates an entry point only when it is declared in the
+module `CadView.Cad.View` with exactly the type that `CadAnswer` states (`entryRefusal`); a file
+that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
+picture is made only of the definition of a `#cad` record of the document (`View.recordOf`).
+
+- **Solids.** One per `#cad`, in the order of the commands: the definition that holds the term,
+  whether it is a `Res`, and the term's range. The record's offsets count the bytes of the text that
+  Lean reads, the document with its line endings made LF; the worker turns them into lines and
+  columns of that text (`CadAnswer.positions`, one pass), which are the document's lines and
+  columns also when it has CRLF line endings, and gives no range for an offset that does not fall on
+  a character.
+- **Scene.** `View.sceneOf` draws each edge of leancad's boundary (`Brep.make`) as a polyline
+  through the points leancad gives for drawing it (`Coedge.trail`, floating point: 33 points for a
+  segment, 97 for a circle or ellipse), labeled approximate, with no source range. The scene has no
+  faces yet: the triangles of the faces come with a tessellation, and `Scene.faces` keeps their
+  place. The scene's message says that it shows edges only, drawn approximately, and how many edges
+  and edgeless faces (a sphere's) it leaves out. The box is the smallest around the points. The
+  bytes are `CadView.Scene.encodeChecked`'s, so a scene past the format's caps is an error, never a
+  file. The plate with two holes of the samples gives 16 edges and its box `(0, 0, 0)`–`(4, 2,
+  1/2)`.
+- **Picture.** `LeanKernel.Solid.picture` along a direction of three integers, 1 to 1024 pixels each
+  way, a PNG that the image path reads (`Ideil.UI.Image.probe?`). leancad frames a picture by the box
+  of the recipe, which can be larger than the solid, so the answer names the frame: thirteen
+  numbers computed as `Solid.picture` computes them (`View.frameOf`), the directions `right`, `up`
+  and `view`, the centre `x`, `y` along `right` and `up`, half the picture's width `half` and the
+  pixel width `step`. The pixel in column `i`, row `j` (from the top left, from 0) shows the line of
+  sight along `view` through `right * (x - half + (i + 1/2) * step) + up * (y + half - (j + 1/2) *
+  step)`.
+
+The worker writes a scene or a picture into the folder that the request names, as
+`<sha256>.scene` or `<sha256>.png` (`Ideil.Rt.IO.writeDurable`: a temporary name created
+exclusively with mode 0600, renamed into place), and answers with the hash, the size and the
+version.
+
+## The supervisor
+
+`Ideil.Project.CadWorker.Session` supervises one document's worker:
+
+- **On demand.** Opening a session starts nothing. The first request starts the worker with the
+  newest text (`Session.ensure`); `Session.close` ends it when no viewport needs it.
+- **Newest request only.** A request waits for the one in flight and gives up when a newer one came
+  meanwhile. While it waits for the elaboration, it follows the document to its newest version.
+- **Stale.** When the document moves on while a scene or a picture of an older version is computed,
+  `Session.update` ends the worker at once (`SIGKILL` through `Supervised.Handle.kill`). The request
+  fails as stale, and the next one starts a new worker. An answer is also refused when the document
+  moved on between the answer and its reading.
+- **Late.** A scene or a picture gets at most `Config.lateMs` (30 s), the list of solids 20 s, the
+  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker; the end
+  does not depend on the worker. The 30 s are twice the slowest sample, rounded up: leancad's picture
+  of 512 pixels of the sponge of level 2 in a ball took 11.6 s on an idle machine and 13.1 s under
+  load; its scene took 0.7 s.
+- **Versions.** Each answer names the version it describes (`Answer.version`). `Session.isCurrent`
+  tells a viewport whether the answer still describes the document, the session is open and the
+  folder still trusted.
+
+A new worker reached its first finished elaboration of the samples 0.7 to 0.9 s after its start,
+the import of `CadView` with the kernel's plugin included; that is the cost of each restart.
+
+## Trust
+
+The engine gate of the document's folder (`EngineBridge.engineGate`) is asked before each start of
+the worker (by the session, and again by the supervised engine, `Supervised.State.gate`), before
+each text that is handed to it (`Session.handOver`; a refusal ends the worker), and again before an
+answer is given. A folder that trust refuses gets no worker and no geometry: the request fails with
+the gate's refusal before any process starts. **Stop Trusting** ends the CAD workers too:
+`EngineBridge.stopRefused` calls `CadWorker.stopRefused`, which closes each session whose folder
+trust now refuses, and so ends its worker. A quit closes every session and removes the folder of the
+files (`CadWorker.closeAll`).
+
+## The files
+
+The folder and the names follow `docs/design/cad-scene-format.md` ("Where the files live"): the
+folder `cad-scenes` of IDEiL's cache folder, a folder `<pid>-<random>` of this instance in it with
+mode 0700, held open by its descriptor, and the folders of instances whose process is gone removed
+when it is made. Pictures are kept there in the same way as `<sha256>.png`.
+
+The session treats the answer and the file as untrusted. It takes only the hash, refuses one that is
+not 64 lowercase hex digits, builds the name itself, reads the file relative to the held descriptor
+(a regular file, no link, without blocking, at most 64 MiB for a scene and 16 MiB for a picture),
+compares the SHA-256 of the bytes with the hash, and hands on bytes, never a path. A folder moved or
+replaced while IDEiL runs gives no more geometry. A file that is not there is asked for again at
+most `Config.reasks` (3) times; then the request fails with the message that the file did not
+appear. Each file is counted per session that uses it and removed when none does
+(`Session.release`, `Session.close`). The bytes of a scene are then decoded by the bounded decoder
+(`Ideil.Project.CadScene`, `CadView.Scene.decode`); a picture is read as an image is.
+
+`Ideil.Project.CadScene` imports the scene format, and only the engine program's test build imports
+it so far: `scripts/product-check.sh` refuses a shipped program that links a module of `CadView`.
+The viewport that draws scenes needs that rule to admit the scene format's modules (they import
+Lean's core library only), or the format in a package of its own.
+
+## Cost
+
+Measured with the samples of `cadview/samples`: the worker's resident memory is about 1.35 GB after
+the elaboration of the plate or the sponge (the import of `CadView` brings Lean's elaborator), and
+grows by 10 to 30 MB with a scene and a picture of 512 pixels. Of that, about 1.15 GB are clean
+mapped `.olean` files that the system shares with the main worker of the same file; the worker's own
+memory (`footprint`) is about 240 MB. What keeps the cost down: no process until a viewport asks,
+the end of the process when no viewport needs it (`Session.close`) or when its answer would be
+stale or late, `#cad` evaluating nothing in it, and files removed when no view uses them.
+
+## Tests
+
+The engine suite's lane `cadworker` (`tests/engine/run.sh`) runs `ideil-engine-hooks --cad-session`
+on the samples, with the shared-runtime worker as the app runs it: the list with the plate's range,
+the same range and scene for the plate with CRLF line endings, the scene decoded (16 edges, no
+faces, the box, approximate), the picture read as a PNG of the asked size with its frame, an answer
+current until an edit, a constant that no `#cad` recorded refused; an edit while the sponge's
+picture is computed (the worker gone at once, the request stale, the next one answered by a new
+worker), a bound of 2 s (the worker ended, the next request answered); an empty trust store (no
+list, no scene, and the record of starts without a worker), Stop Trusting of a trusted folder (the
+worker gone, the session closed, one start in all); a file whose bytes do not match its hash
+refused, for a scene and a picture; a file that never appears asked for three more times, then a
+plain message. The two faults of the files are the test faults `cad-file-alter` and
+`cad-file-vanish` of `Ideil.Rt.TestHooks` (`fault`), which only the test build reads. The checks of
+the stale end, the late end and the hash each fail with their mechanism taken out.
+
+## Alternatives not taken
+
+- **Geometry from the main worker.** One process less, but ending a computation that would be
+  stale or late would end the document's checking with it.
+- **The worker's `#cad` evaluating as in the main worker.** The solid would be computed twice, and
+  in the elaboration, which an edit restarts.
+- **The worker bounding its own work.** leancad cannot be stopped, and a worker that runs the
+  folder's code cannot be relied on to stop.
+- **Scenes over the protocol's pipe.** A line of the protocol is at most 16 MiB and JSON; a scene is
+  up to 64 MiB of binary numbers. The file named by its hash also lets two views share it.
+- **Passing a path in the answer.** The GUI would read where the folder's code says; it builds the
+  path from the hash and its own descriptor instead.

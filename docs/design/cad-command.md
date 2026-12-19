@@ -167,7 +167,12 @@ Lean reads (the file's text with its line endings made LF, so with CRLF line end
 offsets of the file's bytes), and whether the term is a `Res`. A tool that has the environment after the file, such as
 IDEiL's CAD worker, lists the solids of a file from the records and evaluates one with
 `evalConst` on its definition. The interface is described in the module docstring of
-`CadView.Cad.Command`.
+`CadView.Cad.Command`; the entry points that IDEiL's CAD worker evaluates are in
+`CadView.Cad.View` (`docs/design/cad-worker.md`).
+
+With the option `cad.evaluate` false, `#cad` adds the definition and the record and evaluates
+nothing (no message). IDEiL's CAD worker elaborates with it, so that a solid is computed only when a
+viewport asks for it, in a process that its supervisor can end.
 
 ## Cost
 
