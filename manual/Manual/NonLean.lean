@@ -1307,14 +1307,16 @@ file := "Build-bundle-and-gate-scripts"
   Layer gate: the import graph of the production Lean modules (IDEiL's own and those of the Lake
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
-  compares the result with `lean --deps-json`.
+  finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
+  isolated (cadview/). It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
 
   License: Apache-2.0. The file defines `strip_comments`, `tokens`, `parse_header`, `Table`,
   `parse_table`, `reach`, `module_files`, `read_graph`, `lean_graph`, `match_score`, `assign`,
-  `layer_cycles`, `forbidden`, `check`, `load`, `cross_check`, `selftest`, `main`.
+  `layer_cycles`, `forbidden`, `check`, `isolated_graph`, `check_isolated`, `load`, `cross_check`,
+  `selftest`, `main`.
 
 : `scripts/mac-drive.js` (code)
 
@@ -2106,8 +2108,9 @@ file := "Build-bundle-and-gate-scripts"
 
   The layer table. It lists the layers with the bottom layer first, the layers that each layer can
   import, and the modules of each layer. It also lists the accepted exceptions with their reasons,
-  what the UI core must not import, and the production sources of the cadview package, whose scene
-  format is a layer on Lean's core library only.
+  what the UI core must not import, the production sources of the cadview package, whose scene
+  format is a layer on Lean's core library only, and the Lake packages of their own whose imports
+  are limited to given prefixes.
 
   Why not Lean: A table that `scripts/layer_check.py` reads.
 

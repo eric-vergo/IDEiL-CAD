@@ -28,7 +28,12 @@ Where the parts live:
   `cad-scene-roundtrip` in `LeanTests/Fuzz/CadScene.lean` (program `ideil-fuzz`).
 - The layer table `scripts/layers.txt` puts the format's modules in the layer `Scene`, which may
   import nothing of IDEiL and nothing of the `Lean` library or the CAD kernel (`pure-layer`,
-  `forbid LeanKernel`); the UI core and the services may import it.
+  `forbid LeanKernel`); the UI core and the services may import it. Its row
+  `isolated cadview : CadView` limits every module of the package to imports of the package itself
+  and of `Init`, so no other package of the workspace can creep in.
+- `cadview/lean-toolchain` names the root's toolchain. The sealed build refuses another one; the
+  quick toolchain check (`scripts/toolchain-suites-check.py`, rule H) reads only the nested packages
+  that require the root, so it does not see this file.
 
 ## Labels
 
@@ -217,10 +222,9 @@ proved. A proof is possible: in Lean's logic a `Float` is a structure over its 6
 are defined through it, so the kernel reduces them. But a proof needs lemmas about the byte-level
 reader and writer (the little-endian assembly, the reader's state, the loops over the records) and
 a round trip of `Float.ofBits` over the bits, which core Lean does not provide, and that costs more
-than the format does today. The tests are the round
-trips of the unit (an empty scene, a square, a scene of edge-case numbers, a grid of 900 vertices,
-and a second writer written separately from the encoder) and the fuzz target
-`cad-scene-roundtrip` over generated scenes.
+than the format does today. The tests are the round trips of the unit (an empty scene, a square, a
+scene of edge-case numbers, a grid of 900 vertices, and a second writer written separately from the
+encoder) and the fuzz target `cad-scene-roundtrip` over generated scenes.
 
 The encoding is canonical: every accepted file is the encoding of the scene it decodes to (there
 is one encoding of each scene, and no byte is ignored). The fuzz target `cad-scene-decode` checks
@@ -254,10 +258,10 @@ The worker writes scene files; the GUI reads them. Both sides follow these rules
   its document closes, or when trust in its folder is withdrawn. Two views (two documents, or two
   solids of one document) that show the same bytes use the same file, so the GUI counts the views
   that use each file of its instance folder and removes a file when its count reaches zero. A newer
-  scene equal to the old one has the same name, so its view keeps using the file. The instance folder is removed when
-  the instance quits (`Ideil.Rt.IO.removeAll`). At start, the folders of instances whose process is
-  gone are removed, as stale recovery folders are. Nothing in the cache is needed after the instance
-  that made it ends.
+  scene equal to the old one has the same name, so its view keeps using the file. The instance
+  folder is removed when the instance quits (`Ideil.Rt.IO.removeAll`). At start, the folders of
+  instances whose process is gone are removed, as stale recovery folders are. Nothing in the cache
+  is needed after the instance that made it ends.
 
 The hash does not make the content trusted: the worker runs the folder's code and can write any
 bytes it likes, so the decoder's checks apply to every file. The hash ties the bytes the GUI reads
@@ -291,21 +295,26 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
   byte for byte both ways; one refusal for each check of the decoder, each with a file built to trip
   exactly that check and the exact refusal (offset and values) expected, including counts and
   lengths of `2^32 - 1`, sizes that pass one cap and fail the next, a valid header with a cut body,
-  NaN, infinities and the largest finite numbers, duplicate identifiers, and every refused
-  character class.
-- `LeanTests/Fuzz/CadScene.lean`: `cad-scene-decode` (any bytes: encodings of generated scenes,
-  mutated, with a count set large, or random bytes after a valid start; an accepted file must be
-  well formed and canonical) and `cad-scene-roundtrip`.
-- `scripts/layer-check.sh`: the format imports nothing of IDEiL, of the `Lean` library or of the
-  CAD kernel; its self-test plants each.
+  NaN, infinities and the largest finite numbers, an inverted box on each axis, duplicate
+  identifiers, and every refused character class in a tag and in the message; and the text rule
+  against the characters that the editor flags, over every code point.
+- `LeanTests/Fuzz/CadScene.lean`: `cad-scene-decode` (any bytes: encodings of generated scenes
+  whose texts now and then hold a refused character, as they are or mutated, with a count set
+  large, or random bytes after a valid start; an accepted file must be well formed by a statement
+  of the rules that uses none of the decoder's checks, and canonical) and `cad-scene-roundtrip`.
+- `LeanTests/Fuzz/Extreme.lean`: the largest scene that each of the caps of faces, edges, vertices
+  and triangles allows, encoded and decoded under a time limit, so a decoder that turned quadratic
+  in a count fails.
+- `scripts/layer-check.sh`: the format imports nothing of IDEiL, of the `Lean` library, of the CAD
+  kernel or of any other package; its self-test plants each.
 
 ## Known limits
 
 - The format describes one solid. A scene of several solids is several files.
-- Every number is finite, but a difference or a sum of two can overflow: a box may run from the most
-  negative to the most positive finite double, and then its width is infinite. A reader that frames
-  the camera or normalizes a vector from a scene scales by the largest magnitude first, or handles an
-  infinite width.
+- Every number is finite, but a difference or a sum of two can overflow: a box may run from the
+  most negative to the most positive finite double, and then its width is infinite. A reader that
+  frames the camera or normalizes a vector from a scene scales by the largest magnitude first, or
+  handles an infinite width.
 - Normals are not checked for length, and triangles are not checked for degeneracy or winding: a
   bad normal or a degenerate triangle draws badly, and does no other harm.
 - A tag is text without meaning to the format; what a lasting name looks like is the business of
