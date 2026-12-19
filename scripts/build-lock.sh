@@ -58,7 +58,8 @@
 # and recording it, run leaves a record without CMD's group. A process of CMD that leaves the
 # group (a session or a group of its own) is not followed. A group id is the pid of the group's
 # first process, so a group that the system makes later with the same id keeps a left-behind run
-# lock held while it lives.
+# lock held while it lives. A shell cannot catch a signal that was ignored when it started: a run
+# started in the background of a script without job control ignores INT (send TERM instead).
 # BUILD_LOCK_PATH overrides the lock's path. BUILD_LOCK_PAUSE (seconds), for the self-test only,
 # pauses between making the lock folder and writing its record.
 # Exit status: as above; 2 on a usage error (also a DIR that is not a checkout's top folder or a PID
