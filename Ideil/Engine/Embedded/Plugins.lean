@@ -27,10 +27,12 @@ packages interpreted. `linksSharedLean` reads the Mach-O load commands of an exe
 worker program that the supervisor must run (`IDEIL_WORKER_EXE`).
 
 Lean never unloads a plugin and refuses to load one two times. Thus, each plugin goes to the first
-import of the process only (`takePlugins`). Two plugins with one file name are two copies of one
-package (a project's copy of a library beside the copy that comes with the app). Their native code
-cannot be loaded side by side, so an import that would load a second copy fails with the reason
-(`pluginClash?`).
+import of the process only (`takePlugins`). An import that would load two plugins with one file
+name (two builds of one library from two folders) fails with the reason (`pluginClash?`).
+
+A plugin of a library that comes with the app is a `RootedPlugin`: an import loads it only when
+the header imports a module under one of its roots (`pluginsFor`). A file that does not import the
+library does not load its native code.
 
 A native library that a check runs is one of its inputs. The process keeps the stamp of each library
 that it loads, taken before the load (`loadedLibs`). `Embedded.inputs` compares it with the file on
@@ -41,9 +43,11 @@ disk: a library rebuilt after the load is code that the process does not run.
 * `machOLinksSharedLean`: a Mach-O header names `libleanshared.dylib` in its libraries.
 * `linksSharedLean`: the same for an executable file.
 * `hostsPlugins`: this process runs on the shared runtime.
+* `RootedPlugin`, `pluginsFor`: the plugins of an import, from the header's imports.
 * `takePlugins`: the plugins that an import of this process gets.
-* `pluginClash?`: a plugin that would be a second copy of one in the process.
-* `loadedLibs`, `noteLoaded`: the native libraries that this process loaded, with their stamps.
+* `pluginClash?`: two plugins with one file name from two folders.
+* `loadedLibs`, `noteLoaded`: the native libraries that this process loaded or gave to an import
+  to load, with their stamps.
 
 ## References
 
@@ -113,9 +117,11 @@ def fileStamp (p : System.FilePath) : IO (Option (Nat × Nat)) := do
     return some (m.modified.sec.toNat * 1000000000 + m.modified.nsec.toNat, m.byteSize.toNat)
   catch _ => return none
 
-/-- The native libraries that this process loaded (the `dynlibs` and the plugins of Lake), each with
-its stamp (`fileStamp`) as it was before the load. A process loads a library one time and never
-again, so a different stamp on disk is code that the process does not run. -/
+/-- The native libraries that this process loaded (the `dynlibs`), or gave to an import to load
+(the plugins, `takePlugins`), each with its stamp (`fileStamp`) as it was before the load. A
+process loads a library one time and never again, so a different stamp on disk is code that the
+process does not run. A plugin whose load failed stays in the record: the import's header has the
+error of the load. -/
 builtin_initialize loadedLibs : IO.Ref (Array (System.FilePath × Option (Nat × Nat))) ←
   IO.mkRef #[]
 
@@ -132,9 +138,10 @@ builtin_initialize pluginsLeftOut : IO.Ref Nat ← IO.mkRef 0
 
 /-- The reason that this process must not load the plugins `ps`: one of them has the file name of a
 plugin that the process loaded from another path (`loadedPlugins`), or two of them have one file
-name. Such a library is a second copy of the same package (the copy of a project beside the copy
-that comes with the app, say), and its native code would meet the code that the first copy
-registered in the process. The result is `none` when no name repeats. -/
+name. Two such plugins are two builds of one library, whose native code has the same symbols. The
+result is `none` when no name repeats. This check sees plugins only: a copy of a library that runs
+interpreted is not seen here (`Ideil.Project.Bundled.provides` keeps the app's copy of a library
+away from a project that has its own). -/
 def pluginClash? (ps : Array System.FilePath) : IO (Option String) := do
   let done ← loadedPlugins.get
   let mut seen : Array System.FilePath := done
@@ -145,6 +152,27 @@ def pluginClash? (ps : Array System.FilePath) : IO (Option String) := do
         a second copy from {p} is not loaded (restart the engine to change copies)"
     seen := seen.push p
   return none
+
+/-- A plugin that an import loads only for a header that imports a module under one of `roots`
+(`pluginsFor`): the plugin of a library that comes with the app. -/
+structure RootedPlugin where
+  /-- The plugin file. -/
+  path : System.FilePath
+  /-- The first components of the modules whose import needs the plugin: those of its library and
+  of each library that needs it. -/
+  roots : Array String
+  deriving Repr, BEq, Inhabited
+
+/-- The plugins for an import of `imports`: every plugin of `plugins` (the project's), then each
+plugin of `rooted` that is not among them and whose roots hold the first component of a module
+of `imports`, in the order of `rooted`. -/
+def pluginsFor (plugins : Array System.FilePath) (rooted : Array RootedPlugin)
+    (imports : Array Lean.Name) : Array System.FilePath :=
+  rooted.foldl (init := plugins) fun acc p =>
+    if !acc.contains p.path &&
+        imports.any (fun m => p.roots.contains (m.getRoot.toString (escape := false))) then
+      acc.push p.path
+    else acc
 
 /-- The plugins of `ps` that an import of this process gets. The result is none when the process
 cannot host them (they are counted in `pluginsLeftOut`). If not, it is the plugins that no earlier

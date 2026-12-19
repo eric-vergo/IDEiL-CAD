@@ -360,8 +360,8 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
   match ← engineWorkspace? file with
   | none =>
     let bundled ← Bundled.offerFor none
-    let eng ← Engine.Embedded.create permit goalTimeoutMs (searchPath := bundled.searchPath)
-      (plugins := bundled.plugins)
+    let eng ← Engine.Embedded.create permit goalTimeoutMs
+      (searchPath := bundled.searchPathAfter #[]) (rooted := bundled.plugins)
     return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
     let hostsPlugins ← Engine.Embedded.hostsPlugins
@@ -376,8 +376,9 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let srcRoots ← Engine.SrcPath.projectRoots ws.root r.srcPath
     let bundled ← bundledFor ws r
     let eng ← Engine.Embedded.create permit goalTimeoutMs
-      (searchPath := appendNew r.searchPath bundled.searchPath)
-      (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins ++ bundled.plugins)
+      (searchPath := bundled.searchPathAfter r.searchPath)
+      (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins)
+      (rooted := bundled.plugins)
       (options := ((Lean.Json.parse r.options >>= Lean.fromJson?).toOption).getD {})
       (importArts := Engine.Embedded.importArtsOf r.importArts)
     let info : ProjectInfo :=
@@ -424,7 +425,7 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
   match ← engineWorkspace? file with
   | none =>
     let bundled ← Bundled.offerFor none
-    let args := { base with searchPath := bundled.searchPath, plugins := bundled.plugins }
+    let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins }
     let eng ← startWorker cmd args.toList goalTimeoutMs gate
     return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
@@ -441,8 +442,8 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let arts := Engine.Worker.importArtsLines r.importArts
     let bundled ← bundledFor ws r
     let args : Engine.Worker.Args :=
-      { base with searchPath := appendNew r.searchPath bundled.searchPath, dynlibs := r.dynlibs,
-                  srcRoots, plugins := r.plugins ++ bundled.plugins, options := r.options,
+      { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
+                  srcRoots, plugins := r.plugins, rooted := bundled.plugins, options := r.options,
                   importArts := arts.size }
     let eng ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
     let info : ProjectInfo :=

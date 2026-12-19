@@ -655,9 +655,9 @@ def bundledLine (pkgName pluginFile : String) (roots deps : Array String) : Stri
 
 /-- The libraries of `bundledLibs` built for the app (see the heading above). The compiled modules
 are copied, so that the folder holds the modules of the listed libraries only (a module that an
-earlier build copied and this one does not is removed); the plugin of each is
-linked from the same objects as Lake's own `shared` facet, with `bundledLinkArgs`. The result is
-the path of `libraries.txt`. -/
+earlier build copied and this one does not is removed, and a copy that is missing or has another
+size than its module is made again); the plugin of each is linked from the same objects as
+Lake's own `shared` facet, with `bundledLinkArgs`. The result is the path of `libraries.txt`. -/
 target «lean-libs» pkg : System.FilePath := do
   let ws ← getWorkspace
   let stage := pkg.buildDir / "lean-libs"
@@ -688,6 +688,11 @@ target «lean-libs» pkg : System.FilePath := do
   let text := "\n".intercalate lines.toList ++ "\n"
   let list := stage / "libraries.txt"
   ((Job.collectArray oleans).mix (Job.collectArray plugins)).mapM fun _ => do
+    -- a copy that is missing, or whose size is not that of its module, is made again with the rest
+    let stale ← copies.anyM fun (src, dst) => do
+      if !(← dst.pathExists) then return true
+      return (← dst.metadata).byteSize != (← src.metadata).byteSize
+    if stale && (← list.pathExists) then IO.FS.removeFile list
     addPureTrace text "libraries"
     buildFileUnlessUpToDate' list (text := true) do
       -- the modules of an earlier build that this one does not make (a library taken off the list)

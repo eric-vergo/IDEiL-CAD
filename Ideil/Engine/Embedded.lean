@@ -104,11 +104,13 @@ builtin_initialize importCount : IO.Ref Nat ← IO.mkRef 0
 
 /-- The header callback. It imports directly from the header, without `lake setup-file`. It counts
 the import in `importCount` and runs `onImport` (the engine records when the import started:
-`inputs`). `plugins` are the plugin libraries of the project (the `plugins` of Lake). The import
-loads them as the language server does when this process can host them, each one time
+`inputs`). `plugins` are the plugin libraries of the project (the `plugins` of Lake), and
+`rooted` the plugins that a header gets only when it imports one of their roots (`pluginsFor`).
+The import loads them as the language server does when this process can host them, each one time
 (`Ideil.Engine.Embedded.Plugins`). -/
 def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
-    (importArts : NameMap ImportArtifacts) (onImport : IO Unit) (stx : Elab.HeaderSyntax) :
+    (rooted : Array RootedPlugin) (importArts : NameMap ImportArtifacts) (onImport : IO Unit)
+    (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
   -- `importModules` (via `withImporting`) resets the initializer flag when it
@@ -117,6 +119,7 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   unsafe Lean.enableInitializersExecution
   importCount.modify (· + 1)
   onImport
+  let plugins := pluginsFor plugins rooted (stx.imports.map (·.module))
   if let some why ← pluginClash? plugins then
     return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
                     metaSnap := default }
@@ -135,9 +138,10 @@ products in Lake's artifact cache of the project (`create`). `onImport` runs whe
 (`setupImports`). -/
 def mkProcessor (mod : Name) (project : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
-    (onImport : IO Unit := pure ()) : IO Proc := do
+    (onImport : IO Unit := pure ()) (rooted : Array RootedPlugin := #[]) : IO Proc := do
   let opts ← elabOpts project
-  return { process := Language.Lean.process (setupImports mod opts plugins importArts onImport)
+  let setup := setupImports mod opts plugins rooted importArts onImport
+  return { process := Language.Lean.process setup
            old := ← IO.mkRef none }
 
 /-- One run of processor `p` on `ictx` from the snapshot of its last run, as
@@ -965,6 +969,8 @@ def initProcess : IO Unit := do
   are added around them.
 * `options`: the options of the project from Lake (`elabOpts`).
 * `plugins`: its plugin libraries (`setupImports`).
+* `rooted`: the plugins that an import gets only when its header imports one of their roots (the
+  libraries that come with the app, `pluginsFor`).
 * `importArts`: the build products that Lake names for modules outside the search path (its
   artifact cache, `importArtsOf`). The import reads these files for those modules.
 * `permit`: the proof that workspace trust permits an engine for the folder whose files this engine
@@ -974,7 +980,8 @@ def initProcess : IO Unit := do
 def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (searchPath : Array System.FilePath := #[]) (dynlibs : Array System.FilePath := #[])
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
-    (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {}) :
+    (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
+    (rooted : Array RootedPlugin := #[]) :
     IO Engine := do
   initProcess
   unless searchPath.isEmpty do
@@ -987,7 +994,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   -- set by `shutdown`: a stopped engine never states a finished check
   let down ← IO.mkRef false
   let st : State := {
-    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts)
+    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts (rooted := rooted))
     importAt
     inputsBase := ← IO.mkRef none
     doc := ← IO.mkRef none
@@ -1002,7 +1009,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     srcRoots := ← Ideil.Engine.SrcPath.roots srcRoots
     statusCache := ← IO.mkRef {}
     headerDiags := ← IO.mkRef ("", #[], #[])
-    libs := dynlibs ++ plugins
+    libs := dynlibs ++ plugins ++ rooted.map (·.path)
     importArts
   }
   let current : IO.Ref (Option (System.FilePath × Nat × String)) ← IO.mkRef none
@@ -1042,7 +1049,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       -- a fresh processor does not know the old snapshots: cancel them
       if let some d ← st.doc.get then cancelDoc d
       let mod ← moduleFromDocumentUri (← pathToUri path)
-      st.processor.set (← mkProcessor mod options plugins importArts noteImport)
+      st.processor.set (← mkProcessor mod options plugins importArts noteImport rooted)
     | .refresh =>
       -- every command afresh: the old commands' elaboration is not needed
       if let some d ← st.doc.get then cancelDoc d

@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Project.Bundled
 import Ideil.Engine.Embedded.Plugins
+import Ideil.Engine.Worker
 import LeanTests.Support.Check
 import LeanTests.Support.TempDir
 
@@ -58,6 +59,39 @@ def rules (check : Check) : IO Unit := do
   let other := decide #[kernel, viewer] (fun _ => false) (some (.toolchain "v4.36.0-rc2"))
   check "bundled: another toolchain gets none of them"
     (other.all (·.2 == some (.toolchain "v4.36.0-rc2"))) ""
+  check "bundled: a plugin is loaded for the roots of its library and of each library that needs it"
+    (triggerRoots #[kernel, viewer] kernel == #["LeanKernel", "CadView"] &&
+     triggerRoots #[kernel] kernel == #["LeanKernel"] &&
+     triggerRoots #[{ package := "c", roots := #["C"], needs := #["cadview"] }, viewer, kernel]
+       kernel == #["LeanKernel", "CadView", "C"]) ""
+
+/-- The checks of the order of the project's entries and the offer's. -/
+def order (check : Check) : IO Unit := do
+  let o : Offer := { searchPath := #["/app/lean-libs/leancad", "/p/b"] }
+  check "bundled: the offer goes after the project's search path, and an entry in both stays once"
+    (o.searchPathAfter #["/p/a", "/p/b"] ==
+      #[("/p/a" : System.FilePath), "/p/b", "/app/lean-libs/leancad"]) ""
+  check "bundled: a loose file's search path is the offer"
+    (o.searchPathAfter #[] == o.searchPath) ""
+  let k : Ideil.Engine.Embedded.RootedPlugin :=
+    { path := "/app/Frameworks/libk.dylib", roots := #["LeanKernel", "CadView"] }
+  let own : Ideil.Engine.Embedded.RootedPlugin := { path := "/p/libx.dylib", roots := #["X"] }
+  let pluginsFor := Ideil.Engine.Embedded.pluginsFor
+  check "bundled: a header that imports the library gets its plugin after the project's"
+    (pluginsFor #["/p/libx.dylib"] #[k, own] #[`Init, `LeanKernel.Solid] ==
+      #[("/p/libx.dylib" : System.FilePath), "/app/Frameworks/libk.dylib"]) ""
+  check "bundled: a header that imports a library that needs it gets the plugin too"
+    (pluginsFor #[] #[k] #[`CadView] == #[("/app/Frameworks/libk.dylib" : System.FilePath)]) ""
+  check "bundled: a header that does not import the library does not get its plugin"
+    (pluginsFor #["/p/libx.dylib"] #[k] #[`Init, `Mathlib.Data, `LeanKernelX] ==
+      #[("/p/libx.dylib" : System.FilePath)] && (pluginsFor #[] #[k] #[]).isEmpty) ""
+  let wa : Ideil.Engine.Worker.Args := { plugins := #["/p/libx.dylib"], rooted := #[k] }
+  let back := Ideil.Engine.Worker.parseArgs {} (wa.toList.toList.drop 1)
+  check "bundled: the worker's rooted plugins round-trip apart from Lake's plugins"
+    ((back.toOption.map fun b => (b.plugins, b.rooted)) == some (wa.plugins, wa.rooted))
+    s!"{wa.toList}"
+  check "bundled: a rooted plugin without roots is refused"
+    ((Ideil.Engine.Worker.parseArgs {} ["--rooted-plugin", ",", "/x"]) matches .error _) ""
 
 /-- The checks of the note on a failed import. -/
 def notes (check : Check) : IO Unit := do
@@ -75,6 +109,10 @@ def notes (check : Check) : IO Unit := do
       (d.message.splitOn "this project uses leanprover/lean4:v4.36.0-rc2").length > 1 &&
       (d.message.splitOn "add leancad to the project's lakefile").length > 1))
     s!"{repr ns}"
+  let blank := (Refusal.toolchain "").note kernel
+  check "bundled: a toolchain that IDEiL cannot read is said so, not named as empty"
+    ((blank.splitOn "IDEiL cannot read the toolchain of this project").length > 1 &&
+     (blank.splitOn "uses :").length == 1) blank
   check "bundled: no note when the import of the library did not fail"
     (notesFor #[(kernel, .ownCopy)] #[err "unknown module prefix 'Other'"]).isEmpty ""
   let eng : Ideil.Engine.Engine :=
@@ -154,6 +192,51 @@ def folders (check : Check) : IO Unit := withTempDir fun tmp => do
   IO.FS.createDirAll (tmp / "olean" / "LeanKernel")
   check "bundled: a folder of the project's search path with a root provides it"
     (← provides (some dep) #[tmp / "olean"] kernel) ""
+  let man ← proj "man"
+  IO.FS.writeFile man.manifest
+    "{\"version\": \"1.1.0\", \"packagesDir\": \".lake/packages\", \"packages\": \
+      [{\"type\": \"git\", \"name\": \"leancad\", \"rev\": \"0\"}], \"name\": \"man\"}"
+  check "bundled: a project whose manifest names the library's package provides it"
+    (← provides (some man) #[] kernel) ""
+  let broken ← proj "broken"
+  IO.FS.writeFile broken.manifest "{\"packages\": [{\"name\": "
+  check "bundled: a malformed manifest provides nothing and throws nothing"
+    (!(← provides (some broken) #[] kernel)) ""
+  let reqToml ← proj "reqtoml"
+  IO.FS.writeFile reqToml.lakefile
+    "name = \"reqtoml\"\n\n[[require]]\nname = \"leancad\"\ngit = \"https://example.com/x\"\n"
+  let reqLean ← proj "reqlean"
+  let reqLeanFile := reqLean.root / "lakefile.lean"
+  IO.FS.writeFile reqLeanFile
+    "import Lake\nopen Lake DSL\npackage reqlean\n\
+      require \"netrondev\" / \"leancad\" @ git \"main\"\n"
+  check "bundled: a project whose lakefile requires the package provides it, before Lake's manifest"
+    ((← provides (some reqToml) #[] kernel) &&
+     (← provides (some { reqLean with lakefile := reqLeanFile }) #[] kernel)) ""
+  let srcd ← proj "srcd"
+  IO.FS.writeFile srcd.lakefile "name = \"srcd\"\n\n[[lean_lib]]\nname = \"K\"\nsrcDir = \"src\"\n"
+  IO.FS.createDirAll (srcd.root / "src")
+  IO.FS.writeFile (srcd.root / "src" / "LeanKernel.lean") "def x := 1\n"
+  check "bundled: a project with the source of a root in a source folder it names provides it"
+    (← provides (some srcd) #[] kernel) ""
+
+/-- The checks of what a lakefile requires and the source folders it names. -/
+def lakefiles (check : Check) : IO Unit := do
+  let lean := "import Lake\nopen Lake DSL\npackage p where\n  srcDir := \"src\"\n\
+    require leancad from git \"https://example.com/l\" @ \"main\"\n\
+    require «other» from \"../o\"\nrequire \"scope\" / \"third\" @ git \"v1\"\n\
+    lean_lib A where\n  srcDir := \"../out\"\n"
+  let (names, dirs) := lakefileDecls "lakefile.lean" lean
+  check "bundled: the requires and source folders of a lakefile.lean"
+    (names == #["leancad", "other", "third"] && dirs == #[("src" : System.FilePath)])
+    s!"{names} {dirs}"
+  let toml := "name = \"p\"\nsrcDir = \"./lib/src\"\n\n[[require]]\nname = \"leancad\"\n\n\
+    [[lean_lib]]\nname = \"A\"\nsrcDir = \"/abs\"\n"
+  let (tn, td) := lakefileDecls "lakefile.toml" toml
+  check "bundled: the requires and source folders of a lakefile.toml, none outside the package"
+    (tn == #["leancad"] && td == #[("lib/src" : System.FilePath)]) s!"{tn} {td}"
+  check "bundled: a lakefile.toml that the reader refuses names nothing"
+    (lakefileDecls "lakefile.toml" "[[require]\nname = " == (#[], #[])) ""
 
 /-- The check of a second copy of a plugin. -/
 def clash (check : Check) : IO Unit := do
@@ -172,7 +255,9 @@ def clash (check : Check) : IO Unit := do
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   rules check
+  order check
   notes check
+  lakefiles check
   folders check
   clash check
 

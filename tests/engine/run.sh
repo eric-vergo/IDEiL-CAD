@@ -1129,6 +1129,8 @@ if lane bundled; then  # the libraries that come with the app (tests/fixtures/bu
 #   Volume.lean   a loose file that imports LeanKernel and evaluates a volume: the exact closed form, in
 #                 every engine; the shared-runtime worker loads the plugin (its record of loaded
 #                 libraries names it), the built-in engine and the embedded one interpret the library.
+#   Plain.lean    a loose file that imports nothing of the app: the shared-runtime worker does not load
+#                 the kernel's plugin for it.
 #   ownkernel     a project with its own module LeanKernel: its file imports the project's copy, never
 #                 the app's; before the project is built, the failed import has a note that says why.
 #   othertc       a project on a release candidate of IDEiL's version: no library of the app, and the
@@ -1146,6 +1148,14 @@ env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 180000 --loaded
 expect_proj "bundled: a loose file gets the app's kernel [shared-runtime worker]" "$vol" "$out/bundled-sup.diags"
 expect_line "bundled: the shared-runtime worker loaded the kernel's plugin" \
   "^loaded: .*/lib/libleancad_LeanKernel\\.dylib\$" "$out/bundled-sup.diags"
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 120000 --loaded-libs --diags "$bd/Plain.lean" \
+  >"$out/bundled-plain.diags" 2>"$out/bundled-plain.err"
+expect_proj "bundled: a loose file that does not import the kernel runs [shared-runtime worker]" \
+  "2:1-2:6 info: 2" "$out/bundled-plain.diags"
+if grep -q "libleancad_LeanKernel" "$out/bundled-plain.diags"; then
+  fail=$((fail+1)); echo "FAIL bundled: a file that does not import the kernel does not load its plugin"
+  sed 's/^/    /' "$out/bundled-plain.diags"
+else pass=$((pass+1)); fi
 IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 180000 --loaded-libs --diags "$bd/Volume.lean" \
   >"$out/bundled-builtin.diags" 2>"$out/bundled-builtin.err"
 check "bundled: a loose file gets the app's kernel [built-in worker, interpreted, no plugin]" \

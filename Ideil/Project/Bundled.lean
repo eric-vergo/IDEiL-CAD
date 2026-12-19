@@ -3,6 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Engine.Types
+import Ideil.Engine.Embedded.Plugins
+import Ideil.Lang.Toml
 import Ideil.Project.Setup
 import Ideil.Project.Workspace
 import Ideil.Project.JsonCap
@@ -46,18 +48,20 @@ A library is offered to a file (`offer`) when all of these hold:
   Compiled modules belong to one toolchain, so a project on another toolchain (a release, a
   release candidate or a nightly other than IDEiL's) gets none (`Refusal.toolchain`), and the
   external engine gets none (`Refusal.external`);
-* the project does not provide the library itself (`provides`): no package of the workspace has
-  its name, and no folder of the project's search path, of its packages' build folders or of
-  their sources holds one of its roots. The project's copy is then the one that the file imports
-  (`Refusal.ownCopy`);
+* the project does not provide the library itself (`provides`): no package of the workspace or
+  of its lakefile's `require`s has its name, and no folder of the project's search path, of its
+  packages' build folders or of their sources holds one of its roots. The project's copy is then
+  the one that the file imports (`Refusal.ownCopy`);
 * every library of the list that it needs is offered. A library compiled against the app's
   copy of another one cannot be imported beside the project's copy of that one
   (`Refusal.needs`).
 
-An offered library's folder goes on the search path after the project's own folders, so a project
-never has one of its own modules replaced. Its plugin goes with the project's plugins, after the
-plugins of the libraries that it needs. A process that cannot host plugins leaves it out
-(`Ideil.Engine.Embedded.takePlugins`), and the library runs interpreted.
+An offered library's folder goes on the search path after the project's own folders
+(`Offer.searchPathAfter`), so a project never has one of its own modules replaced. Its plugin is a
+`Ideil.Engine.Embedded.RootedPlugin`: an import loads it, after the project's plugins and after
+the plugins of the libraries that it needs, only when the header imports a module of the library
+or of a library that needs it (`Ideil.Engine.Embedded.pluginsFor`). A process that cannot host
+plugins leaves it out (`Ideil.Engine.Embedded.takePlugins`), and the library runs interpreted.
 
 When the import of a refused library fails, `withNotes` adds a note to the import's error that
 gives the reason and what to do (`Refusal.note`).
@@ -67,8 +71,9 @@ gives the reason and what to do (`Refusal.note`).
 * `Library`, `parseList`: a line of the list.
 * `Home`, `locateIn`, `locate`: where the app has its libraries.
 * `Refusal`, `decide`: which libraries a file is offered, and why not.
+* `lakefileDecls`: the packages that a lakefile requires and the source folders it names.
 * `provides`: a project has its own copy of a library.
-* `Offer`, `offerFor`: the search path and plugins that an engine adds.
+* `Offer`, `offerFor`, `Offer.searchPathAfter`: the search path and plugins that an engine adds.
 * `withNotes`: the reason of a refusal on the failed import.
 
 ## References
@@ -236,22 +241,82 @@ or a folder `d/root`. A module of the project that is not built yet still counts
 def holdsSource (d : FilePath) (root : String) : IO Bool := do
   return (← Ideil.Rt.IO.fileExists (d / s!"{root}.lean")) || (← Ideil.Rt.IO.isDir (d / root))
 
+/-- The relative folder of a `srcDir` value `s`, when `s` is a relative path and each of its
+components is one path component (`isComponent`, `.` parts left out): a folder inside the
+package. -/
+def srcDirOf? (s : String) : Option FilePath :=
+  let parts := (s.splitOn "/").filter fun p => !p.isEmpty && p != "."
+  if !s.startsWith "/" && !parts.isEmpty && parts.all isComponent then
+    some (FilePath.mk ("/".intercalate parts))
+  else none
+
+/-- The packages that the lakefile `lakefile` with the text `text` requires, and the source folders
+(`srcDir`) that it names, relative to its folder (`srcDirOf?`). A `lakefile.toml` is read with
+`Ideil.Lang.Toml.read?`: the `name` of each `[[require]]`, and the `srcDir` of the root and of
+each `[[lean_lib]]`. A `lakefile.lean` is read line by line: the name after `require`
+(`require x`, `require «x»`, `require "scope" / "x"`), and the string after each `srcDir :=`. The
+reading is a best effort: a text that the TOML reader refuses gives nothing. -/
+def lakefileDecls (lakefile : FilePath) (text : String) : Array String × Array FilePath := Id.run do
+  if lakefile.extension == some "toml" then
+    let some root := Ideil.Lang.Toml.read? text | return (#[], #[])
+    let tables (k : String) : Array (Array (String × Ideil.Lang.Toml.Value)) :=
+      match Ideil.Lang.Toml.find? root k with
+      | some (.arr vs) => vs.filterMap fun | .table kvs => some kvs | _ => none
+      | _ => #[]
+    let strOf (t : Array (String × Ideil.Lang.Toml.Value)) (k : String) : Option String :=
+      (Ideil.Lang.Toml.find? t k).bind (·.str?)
+    let names := (tables "require").filterMap (strOf · "name")
+    let dirs := (#[root] ++ tables "lean_lib").filterMap fun t => (strOf t "srcDir").bind srcDirOf?
+    return (names, dirs)
+  let unq (s : String) : String :=
+    ((s.trimAscii.toString.dropWhile (fun c => c == '"' || c == '«')).toString.takeWhile
+      (fun c => c != '"' && c != '»' && c != ' ' && c != '@')).toString
+  let quoted (s : String) : Option String :=
+    match s.splitOn "\"" with
+    | _ :: v :: _ :: _ => some v
+    | _ => none
+  let mut names := #[]
+  let mut dirs := #[]
+  for l in text.splitOn "\n" do
+    let l := l.trimAscii.toString
+    if l.startsWith "require " then
+      let rest := (l.drop 8).trimAscii.toString
+      let name := if rest.startsWith "\"" then
+          match rest.splitOn "/" with
+          | _ :: n :: _ => unq n
+          | _ => unq rest
+        else unq rest
+      unless name.isEmpty do names := names.push name
+    match l.splitOn "srcDir" with
+    | _ :: r :: _ =>
+      let r := r.trimAscii.toString
+      if r.startsWith ":=" then
+        if let some d := (quoted r).bind srcDirOf? then dirs := dirs.push d
+    | _ => pure ()
+  return (names, dirs)
+
 /-- True if the project of workspace `ws` has its own copy of `lib`. `searchPath` is the search path
 that the project gives its file (Lake's answer, or empty). It holds when one of these holds:
 
-* the workspace's package, or a package of its manifest, has the name of `lib`'s package;
+* the workspace's package, a package of its manifest, or a package that its lakefile requires
+  (`lakefileDecls`; a manifest that Lake did not write yet) has the name of `lib`'s package;
 * a folder of `searchPath`, or the build folder of the workspace or of one of its packages
   (`projectLibDirs`), leads to a root of `lib` (`leadsTo`);
-* the folder of the workspace or of one of its packages holds the source of a root of `lib`
-  (`holdsSource`).
+* the folder of the workspace, a source folder that its lakefile names (`srcDir`), or the folder
+  of one of its packages holds the source of a root of `lib` (`holdsSource`).
 
-A loose file (no workspace) provides nothing. -/
+A manifest or lakefile that cannot be read counts as one that names nothing. A loose file (no
+workspace) provides nothing. -/
 def provides (ws? : Option Workspace) (searchPath : Array FilePath) (lib : Library) : IO Bool := do
   let some ws := ws? | return false
   let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
-  if ws.name == lib.package || (manifestNames manifest).contains lib.package then return true
+  let lakefile ← Ideil.Rt.IO.readControlText ws.lakefile lakefileProbeBytes (truncate := true)
+  let (requires, srcDirs) := lakefileDecls ws.lakefile lakefile
+  if ws.name == lib.package || (manifestNames manifest).contains lib.package ||
+      requires.contains lib.package then
+    return true
   let built := appendNew searchPath (← projectLibDirs ws)
-  let sources := #[ws.root] ++ manifestPackageDirs ws.root manifest
+  let sources := #[ws.root] ++ srcDirs.map (ws.root / ·) ++ manifestPackageDirs ws.root manifest
   for root in lib.roots do
     for d in built do
       if ← leadsTo d root then return true
@@ -263,17 +328,37 @@ def provides (ws? : Option Workspace) (searchPath : Array FilePath) (lib : Libra
 structure Offer where
   /-- The folders of the offered libraries, for the search path after the project's own. -/
   searchPath : Array FilePath := #[]
-  /-- The plugins of the offered libraries, each after those of the libraries that it needs. -/
-  plugins : Array FilePath := #[]
+  /-- The plugins of the offered libraries, each after those of the libraries that it needs, each
+  with the roots whose import loads it (`Ideil.Engine.Embedded.pluginsFor`). -/
+  plugins : Array Ideil.Engine.Embedded.RootedPlugin := #[]
   /-- The packages of the offered libraries. -/
   offered : Array String := #[]
   /-- The libraries that are not offered, each with the reason. -/
   refused : Array (Library × Refusal) := #[]
   deriving Repr, Inhabited
 
+/-- The search path of a file whose project gives it `own`: the folders of `own`, then those of the
+offer `o` that are not among them. A module of the project is thus never replaced by one of the
+app. -/
+def Offer.searchPathAfter (o : Offer) (own : Array FilePath) : Array FilePath :=
+  appendNew own o.searchPath
+
+/-- The roots whose import needs the plugin of `lib`, among the libraries `ok`: those of `lib` and
+of each library of `ok` that needs it, through any number of steps. -/
+def triggerRoots (ok : Array Library) (lib : Library) : Array String := Id.run do
+  let mut users : Array Library := #[lib]
+  -- each round adds at least one more library, or nothing changes
+  for _ in [0:ok.size] do
+    for l in ok do
+      if !users.any (·.package == l.package) &&
+          l.needs.any (fun n => users.any (·.package == n)) then
+        users := users.push l
+  return users.foldl (init := #[]) fun rs l =>
+    l.roots.foldl (init := rs) fun rs r => if rs.contains r then rs else rs.push r
+
 /-- The offer of `decide`'s answer `ds` from the libraries of `h`: the folder of each offered
 library in the order of the list, and its plugin (when the file is there) after the plugins of the
-libraries that it needs. -/
+libraries that it needs, with the roots whose import loads it (`triggerRoots`). -/
 def Home.offerOf (h : Home) (ds : Array (Library × Option Refusal)) : IO Offer := do
   let ok := ds.filterMap fun (l, r) => if r.isNone then some l else none
   -- the plugins in an order in which each comes after those it needs
@@ -286,7 +371,8 @@ def Home.offerOf (h : Home) (ds : Array (Library × Option Refusal)) : IO Offer 
   let mut plugins := #[]
   for l in order do
     if let some p := h.pluginOf? l then
-      if ← Ideil.Rt.IO.fileExists p then plugins := plugins.push p
+      if ← Ideil.Rt.IO.fileExists p then
+        plugins := plugins.push { path := p, roots := triggerRoots ok l }
   return { searchPath := ok.map h.oleans, plugins, offered := ok.map (·.package),
            refused := ds.filterMap fun (l, r) => r.map (l, ·) }
 
@@ -315,8 +401,10 @@ def Refusal.note (r : Refusal) (lib : Library) (toolchain : String := ideilToolc
     s!"{what}, but it needs IDEiL's own {pkg}, which this file does not get (this project has \
       its own {pkg}): add {lib.package} to the project's lakefile"
   | .toolchain name =>
-    s!"{what} for {toolchain} only (compiled modules belong to one toolchain), and this \
-      project uses {name}: add {lib.package} to the project's lakefile"
+    let uses := if name.isEmpty then "IDEiL cannot read the toolchain of this project"
+      else s!"this project uses {name}"
+    s!"{what} for {toolchain} only (compiled modules belong to one toolchain), and {uses}: \
+      add {lib.package} to the project's lakefile"
   | .external =>
     s!"{what}, for IDEiL's own engines only; this file has the external engine (lean \
       --server): open it with the supervised engine (IDEIL_ENGINE=supervised, the default)"

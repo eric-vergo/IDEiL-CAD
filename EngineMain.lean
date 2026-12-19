@@ -260,7 +260,8 @@ structure Args where
   (`Engine.inputs`, `inputsLine`). -/
   inputs : Bool := false
   /-- `--loaded-libs`: after the diagnostics (`--diags`) or the inputs (`--inputs`), print each
-  native library that the engine's process loaded (`Engine.loadedLibs`) as `loaded: PATH`. -/
+  native library that the engine's process loaded or gave to an import to load
+  (`Engine.loadedLibs`) as `loaded: PATH`. -/
   loadedLibs : Bool := false
   /-- `--goals L:C`: print the plain goals there. -/
   goals? : Option Pos := none
