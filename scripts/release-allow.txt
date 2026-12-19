@@ -17,6 +17,7 @@ diary .gitignore ^docs/(AGENT-RULES|HANDOFF)\.md$
 dangling .gitignore ^docs/(AGENT-RULES|HANDOFF)\.md$
 # .gitignore names the local research records and the ideas list of the CAD work, kept out of the repository.
 dangling .gitignore ^docs/cad/(research/|IDEAS\.md)$
+diary .gitignore ^docs/cad/IDEAS\.md$
 # "Owner" as a technical term: the slot that owns a painted element (theme designer), the process
 # that owns a lock or a terminal, a file's owner.
 role Ideil/UI/* [Oo]wner
