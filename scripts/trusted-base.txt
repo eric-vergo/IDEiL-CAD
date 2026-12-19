@@ -45,6 +45,9 @@ proofs/ProofsCheck/
 proofs/lakefile.lean
 proofs/lake-manifest.json
 proofs/lean-toolchain
+cadview/lakefile.toml
+cadview/lake-manifest.json
+cadview/lean-toolchain
 scripts/proofs-check.sh
 scripts/sealed-build.sh
 scripts/release-lib.sh

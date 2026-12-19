@@ -108,7 +108,8 @@ def Refusal.text : Refusal → String
   | .badLabel off v => s!"the label at offset {off} of the scene file is {v}, which is no label"
   | .badFlag off v => s!"the flag at offset {off} of the scene file is {v}, not 0 or 1"
   | .badRange off a z =>
-    s!"the source range at offset {off} of the scene file runs from {a} to {z}, which is not a range"
+    s!"the source range at offset {off} of the scene file runs from {a} to {z}, \
+      which is not a range"
   | .badUtf8 off => s!"the text at offset {off} of the scene file is not UTF-8"
   | .controlChar off c =>
     let h := (Nat.toDigits 16 c).map Char.toUpper
@@ -117,7 +118,8 @@ def Refusal.text : Refusal → String
   | .badIndex off i n =>
     s!"the index {i} at offset {off} of the scene file is past the {n} vertices"
   | .shortEdge off n => s!"the edge at offset {off} of the scene file has {n} points, fewer than 2"
-  | .trailing off size => s!"the scene file has bytes after the scene ends at offset {off} of {size}"
+  | .trailing off size =>
+    s!"the scene file has bytes after the scene ends at offset {off} of {size}"
   | .uneven what n => s!"the scene has {n} entries of {what.text}, not a whole number of records"
 
 /-- A reader of the file: the offset it has reached, or the refusal. -/
@@ -304,9 +306,9 @@ def decode (b : ByteArray) (caps : Caps := {}) : Except Refusal Scene := do
   if pos != b.size then throw (.trailing pos b.size)
   return s
 
-/-- The bytes of `s` (`encode`), only when `decode` reads them back under `caps`: a scene with a flat
-array that is not a whole number of records is refused with `Refusal.uneven`, and any other scene
-the decoder would refuse with the decoder's refusal. -/
+/-- The bytes of `s` (`encode`), only when `decode` reads them back under `caps`: a scene with a
+flat array that is not a whole number of records is refused with `Refusal.uneven`, and any other
+scene the decoder would refuse with the decoder's refusal. -/
 def encodeChecked (s : Scene) (caps : Caps := {}) : Except Refusal ByteArray := do
   if s.vertices.size % 6 != 0 then throw (.uneven .vertices s.vertices.size)
   for f in s.faces do

@@ -174,7 +174,8 @@ where
     else match acc with
       | none => some ⟨⟨x, y, z⟩, ⟨x, y, z⟩⟩
       | some b =>
-        some ⟨⟨min b.lo.x x, min b.lo.y y, min b.lo.z z⟩, ⟨max b.hi.x x, max b.hi.y y, max b.hi.z z⟩⟩
+        some ⟨⟨min b.lo.x x, min b.lo.y y, min b.lo.z z⟩,
+          ⟨max b.hi.x x, max b.hi.y y, max b.hi.z z⟩⟩
 
 end Scene
 

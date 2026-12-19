@@ -38,7 +38,8 @@ def putU64 (out : ByteArray) (v : UInt64) : ByteArray := Id.run do
     out := out.push (v >>> (8 * i).toUInt64).toUInt8
   return out
 
-/-- `out` with the IEEE 754 double `x` at its end, its bits unchanged (a negative zero stays one). -/
+/-- `out` with the IEEE 754 double `x` at its end, its bits unchanged (a negative zero stays
+one). -/
 def putF64 (out : ByteArray) (x : Float) : ByteArray := putU64 out x.toBits
 
 /-- `out` with the length of the UTF-8 bytes of `s` (4 bytes) and those bytes at its end. -/
@@ -63,12 +64,12 @@ def encodedSize (s : Scene) : Nat :=
     + s.edges.foldl (fun n e => n + parts e.tag e.source + 8 * e.points.size) 0
     + s.message.utf8ByteSize
 
-/-- The bytes of `s` in the format of `version`: the header (the magic, the version, the label of the
-scene, the box, the counts of vertices, faces and edges, the length of the message), the vertex
-table, the faces, the edges, then the message. The counts are those of the flat arrays: a vertex
-table whose size is not a multiple of six, or a list of indices or coordinates not a multiple of
-three, gives a file that the decoder reads differently or refuses; `encodeChecked` refuses such a
-scene before it writes. -/
+/-- The bytes of `s` in the format of `version`: the header (the magic, the version, the label of
+the scene, the box, the counts of vertices, faces and edges, the length of the message), the
+vertex table, the faces, the edges, then the message. The counts are those of the flat arrays: a
+vertex table whose size is not a multiple of six, or a list of indices or coordinates not a
+multiple of three, gives a file that the decoder reads differently or refuses; `encodeChecked`
+refuses such a scene before it writes. -/
 def encode (s : Scene) : ByteArray := Id.run do
   let mut out := ByteArray.emptyWithCapacity (encodedSize s)
   out := out ++ magic

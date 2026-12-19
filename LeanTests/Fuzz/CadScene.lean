@@ -85,7 +85,8 @@ def sceneOf : StateM Reader Scene := do
       points := points.push (← number)
     let label := if (← Reader.below 2) == 0 then Label.approximate else .exact
     let id := (i * 256 + (← Reader.byte)).toUInt32
-    edges := edges.push { id, tag := ← textOf false, label, source := ← sourceOf, points := ⟨points⟩ }
+    let tag ← textOf false
+    edges := edges.push { id, tag, label, source := ← sourceOf, points := ⟨points⟩ }
   let s : Scene := { vertices := ⟨vertices⟩, faces, edges, message := ← textOf true }
   return { s with box := s.tightBox }
 
@@ -139,7 +140,8 @@ def wellFormed (s : Scene) : Bool :=
     lo.z ≤ hi.z && s.vertices.size % 6 == 0 && nv ≤ maxVertices &&
     (List.range nv).all (fun i =>
       pointsIn s.box #[s.vertices[6 * i]!, s.vertices[6 * i + 1]!, s.vertices[6 * i + 2]!] &&
-        [s.vertices[6 * i + 3]!, s.vertices[6 * i + 4]!, s.vertices[6 * i + 5]!].all (·.isFinite)) &&
+        [s.vertices[6 * i + 3]!, s.vertices[6 * i + 4]!, s.vertices[6 * i + 5]!].all
+          (·.isFinite)) &&
     s.faces.size ≤ maxFaces && distinct (s.faces.map (·.id)) &&
     s.faces.all (fun f => f.triangles.size % 3 == 0 && f.triangles.all (·.toNat < nv) &&
       source f.source && textOk false maxTagBytes f.tag) &&

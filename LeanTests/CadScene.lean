@@ -384,7 +384,8 @@ def recordRefusals : List Case :=
     one "an edge of one point"
       { base with faces := [padded], edges := [{ baseEdge with coords := [0, 0, 0] }] }
       (.shortEdge 296 1),
-    one "an edge of no point" { base with faces := [padded], edges := [{ baseEdge with coords := [] }] }
+    one "an edge of no point"
+      { base with faces := [padded], edges := [{ baseEdge with coords := [] }] }
       (.shortEdge 296 0) ]
 
 /-- The scenes `encodeChecked` refuses because a flat array is not a whole number of records. -/
@@ -454,7 +455,8 @@ def run (check : Check) : IO Unit := do
   for (what, bytes, caps, want) in headerRefusals ++ recordRefusals do
     let got := decode bytes caps
     check s!"cad scene: {what} is refused"
-      (match got with | .error e => e == want | .ok _ => false) s!"{shown got}, expected {repr want}"
+      (match got with | .error e => e == want | .ok _ => false)
+      s!"{shown got}, expected {repr want}"
   for (what, s, want) in uneven do
     let got := encodeChecked s
     check s!"cad scene: {what} is not written"

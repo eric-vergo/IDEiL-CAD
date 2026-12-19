@@ -22,7 +22,9 @@
 # (no SEAL, its maker gone) is removed first, by the bounded removal of scripts/release-lib.sh.
 #   src/  the tracked files of the walked libraries and of the check (the root's lakefile, manifest,
 #         toolchain and LICENSE, the root modules, Ideil/, IdeilGui/, c/, generator/lake-manifest.json,
-#         proofs/, scripts/c-symbols.txt, scripts/dependency-pins.txt, scripts/toolchain-pins.txt),
+#         proofs/, the cadview package's lakefile, manifest and toolchain (the root requires it by
+#         path, so Lake reads its configuration), scripts/c-symbols.txt,
+#         scripts/dependency-pins.txt, scripts/toolchain-pins.txt),
 #         written by scripts/tree-export.py: with --commit, each file from its blob (no attribute,
 #         filter or conversion applies); without it, the files the index lists as they are on disk,
 #         labelled committed, staged-modified or worktree-modified by their blob ids; an attribute
@@ -266,8 +268,8 @@ check() {
 
 # The exported paths (see the header).
 export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' Ideil/ IdeilGui/ c/
-  generator/lake-manifest.json proofs/ scripts/c-symbols.txt scripts/dependency-pins.txt
-  scripts/toolchain-pins.txt)
+  generator/lake-manifest.json proofs/ cadview/lakefile.toml cadview/lake-manifest.json
+  cadview/lean-toolchain scripts/c-symbols.txt scripts/dependency-pins.txt scripts/toolchain-pins.txt)
 # The product executables, as Lake names them, and the files they are, under src/.
 product_targets=(ideil-gui-product ideil-product ideil-engine ideil-engine-lib ideil-engine-rt)
 product_files=(.lake/build/bin/ideil-gui-product .lake/build/bin/ideil-product .lake/build/bin/ideil-engine
@@ -749,6 +751,8 @@ build() {
   tc="$(toolchain_dir "$S/src/lean-toolchain")" || die "the toolchain $(/bin/cat "$S/src/lean-toolchain") is not installed"
   [ "$(/usr/bin/tr -d '[:space:]' <"$S/src/proofs/lean-toolchain")" = "$(/usr/bin/tr -d '[:space:]' <"$S/src/lean-toolchain")" ] \
     || die "proofs/lean-toolchain differs from lean-toolchain"
+  [ "$(/usr/bin/tr -d '[:space:]' <"$S/src/cadview/lean-toolchain")" = "$(/usr/bin/tr -d '[:space:]' <"$S/src/lean-toolchain")" ] \
+    || die "cadview/lean-toolchain differs from lean-toolchain"
   lake="$tc/bin/lake"
   say "toolchain $tc"
   # 0. the toolchain's files against their pins, before any of them runs
