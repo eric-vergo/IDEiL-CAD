@@ -806,15 +806,21 @@ structure Handle where
   answer, or why there is none (the worker ended, or `noAnswerError` when the time ran out; a late
   answer is then dropped). -/
   call : Req → Nat → IO (Except String Resp)
-  /-- Ends the current worker at once with `SIGKILL`, with the reason for the requests that it had;
-  the next `Engine.openDoc` starts a new one. The signal does not wait for a write to the worker
-  that the worker does not read. -/
+  /-- Sends `SIGKILL` to the current worker, when it has not exited. It takes no lock, so it does not
+  wait for a write to the worker that the worker does not read. -/
+  signal : IO Unit
+  /-- Ends the current worker at once with `SIGKILL` (`signal`), then, under the lock of the
+  mutations, fails the requests that it had with the reason; the next `Engine.openDoc` starts a new
+  one. The lock waits for a write to the worker that is under way. That write fails when the worker
+  has ended and no other process holds the input of the worker. -/
   kill : String → IO Unit
   /-- The process id of the current worker (`Conn.pid`), `none` when there is none. -/
   pid? : IO (Option Nat)
-  /-- Why the current worker ended by itself (`State.lastError`: its exit, a failed write, or a
-  write that waited past `State.writeDeadlineMs?`), once that is known; `none` while it runs,
-  and when there is no worker and no reason. -/
+  /-- Why the current worker ended by itself, once that is known: its exit code as soon as the
+  waiter of the process has it (also while another process still holds the output of the worker),
+  else `State.lastError` (its exit, a failed write, or a write that waited past
+  `State.writeDeadlineMs?`). It is `none` while the worker runs, while its start can still go to
+  the fallback (`Fallback`), and when there is no worker and no reason. -/
   ended? : IO (Option String)
 
 /-- What `Handle.call` gives when the time ran out before the answer. -/
@@ -1075,6 +1081,9 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
         restart "no answer to a scratch evaluation"
         return #[scratchError "scratch: no answer from the worker; the worker was restarted"]
   }
+  let signal : IO Unit := do
+    if let some c ← st.conn.get then
+      if (← c.exitCode.get).isNone then try c.child.kill catch _ => pure ()
   let handle : Handle := {
     call := fun req t => do
       let (id, p) ← request st req
@@ -1082,19 +1091,27 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       | some (.ok r) => return .ok r
       | some (.error e) => return .error e
       | none => return .error noAnswerError
+    signal
     kill := fun why => do
       -- the signal first, outside `mutLock`: a write to a worker that does not read holds that
-      -- lock, and fails at once when the worker has ended
-      if let some c ← st.conn.get then
-        if (← c.exitCode.get).isNone then try c.child.kill catch _ => pure ()
+      -- lock, and fails once the worker has ended (unless another process holds its input)
+      signal
       st.mutLock.atomically (m := IO) (kill st why)
     pid? := do
       match ← st.conn.get with
       | some c => return some (← c.pid.get)
       | none => return none
     ended? := do
+      -- an end in the launch can still be the switch to the fallback, which starts the next worker
+      if (← st.switching.get) || (← st.relaunch.get).isSome then return none
       if let some c ← st.conn.get then
-        if ← c.alive.get then return none
+        if (← st.fallback.get).isSome && !(← c.hello.get) then return none
+        -- the exit code can come first: the report of the exit waits for the end of the output and
+        -- of stderr, which a process that the worker started can hold open
+        let byCode := (← c.exitCode.get).map fun code => Client.exitReport "worker" (some code) ""
+        if ← c.alive.get then return byCode
+        if let some e ← st.lastError.get then return some e
+        return byCode
       st.lastError.get
   }
   return (eng, handle)

@@ -5,14 +5,17 @@
  * blocked, optionally a process group, its quality-of-service clamp (the class a build runs at) and, under a
  * terminal's crash reporter, crash exception ports reset so that a child that aborts leaves the host's small
  * report instead of the reporter's memory dump. Policy (which class, which group) is Lean's; errno -> IO.Error
- * as in c/ideil_sys.c.
+ * as in c/ideil_sys.c. Also the other side of a child: a worker's protocol pipes moved off descriptors 0
+ * and 1, so that no process the worker starts (with IO.Process, which passes 0-2 on) holds them.
  * C: POSIX_SPAWN_CLOEXEC_DEFAULT, posix_spawnattr_set_qos_class_np, posix_spawnattr_setexceptionports_np and
  * task_get_exception_ports are Darwin C APIs the toolchain's IO.Process does not reach. */
 #include <lean/lean.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdlib.h>
+#include <unistd.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <pthread/spawn.h>
@@ -75,4 +78,18 @@ LEAN_EXPORT lean_obj_res ideil_sys_spawn(b_lean_obj_arg argv, b_lean_obj_arg env
   posix_spawnattr_destroy(&at); posix_spawn_file_actions_destroy(&fa); free(av); free(ev);
   if (e) { errno = e; return lean_io_result_mk_error(lean_decode_io_error(errno, n ? lean_array_get_core(argv, 0) : NULL)); }
   return lean_io_result_mk_ok(lean_box_uint64((uint64_t)pid));
+}
+/* The protocol's pipes on descriptors 0 and 1 moved to new close-on-exec descriptors (at least 3), so that
+ * no child inherits them; then 0 reads /dev/null and 1 writes to 2 (stderr; /dev/null when 2 is not open).
+ * The two new descriptors as (in << 32) | out. Nothing is changed when a descriptor cannot be made. */
+LEAN_EXPORT lean_obj_res ideil_sys_protocol_fds(void) {
+  int in = fcntl(0, F_DUPFD_CLOEXEC, 3), out = fcntl(1, F_DUPFD_CLOEXEC, 3);
+  int nul = open("/dev/null", O_RDWR | O_CLOEXEC);
+  if (in < 0 || out < 0 || nul < 0 || dup2(nul, 0) < 0) {
+    int e = errno; if (in >= 0) close(in); if (out >= 0) close(out); if (nul >= 0) close(nul); errno = e;
+    return lean_io_result_mk_error(lean_decode_io_error(errno, NULL));
+  }
+  if (dup2(2, 1) < 0) dup2(nul, 1);
+  close(nul);
+  return lean_io_result_mk_ok(lean_box_uint64(((uint64_t)in << 32) | (uint32_t)out));
 }

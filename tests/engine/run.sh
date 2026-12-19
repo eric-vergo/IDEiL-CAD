@@ -1307,7 +1307,11 @@ if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadW
 #   ended worker    a document whose code stops its own process (SIGSTOP) holds a text handed over to it: the worker is
 #                   ended after the write bound and the request says why, and a close meanwhile ends it at once; a
 #                   document whose code ends the worker while it elaborates fails the request at once, not at the
-#                   elaboration bound.
+#                   elaboration bound; the same two with a process that the document's code starts with the default
+#                   streams and that outlives the worker: the worker keeps the pipes of its protocol from it, and with
+#                   them kept on fd 0 and 1 (a test fault, the hooks' worker) the exit is still noticed at once and the
+#                   close still returns at once; a worker that the document's code ends while it is idle is replaced by
+#                   the next request.
 cw="$(cd "$(mktemp -d /tmp/ideil-cadworker.XXXXXX)" && pwd -P)"
 mkdir -p "$cw/docs" "$cw/trusted"
 cp "$root/cadview/samples/PlateWithHoles.lean" "$root/cadview/samples/Sponge.lean" "$cw/docs/"
@@ -1412,6 +1416,45 @@ expect_line "cadworker: a worker that ends while it elaborates fails the request
   "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-exit.out"
 expect_line "cadworker: a worker that ends while it elaborates is noticed at once, not at the elaboration bound" \
   "^took ms=[0-9]{1,4}$" "$out/cadw-exit.out"
+# a process that the document's code starts with the default streams, and that lives on for 8 s after the worker
+gcdoc() { cat "$plate"; printf '\n#eval show IO Unit from do\n  discard <| IO.Process.spawn { cmd := "/bin/sleep", args := #["8"] }\n%s\n' "$1"; }
+gcdoc '  IO.Process.exit 3' >"$cw/docs/GcExit.lean"
+gcdoc "$(printf '  IO.FS.writeFile "%s" ""\n  discard <| IO.Process.output { cmd := "/bin/kill", args := #["-STOP", toString (← IO.Process.getPID)] }' "$cw/gcstopped.mark")" \
+  >"$cw/docs/GcStop.lean"
+{ cat "$cw/docs/GcStop.lean"; for _ in $(seq 3000); do printf -- '-- a line of a long comment, so that the text is larger than the buffer of a pipe\n'; done; } >"$cw/GcBig.lean"
+# moved: the worker of the app; kept: the hooks' worker with the protocol kept on fd 0 and 1
+moved() { "$@"; }
+kept() { IDEIL_FAULT=cad-keep-stdio IDEIL_WORKER_EXE="$hbin" "$@"; }
+for mode in moved kept; do
+  $mode cadrun gcexit-$mode "$cw/docs/GcExit.lean" scene:@x gone:3000
+  expect_line "cadworker: with a process of the document's code holding its streams ($mode), an exit fails the request with why" \
+    "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-gcexit-$mode.out"
+  expect_line "cadworker: with a process of the document's code holding its streams ($mode), the exit is noticed at once" \
+    "^took ms=([0-9]{1,3}|[1-3][0-9]{3})$" "$out/cadw-gcexit-$mode.out"
+  rm -f "$cw/gcstopped.mark"
+  $mode cadrun gcstop-$mode --write-ms 60000 "$cw/docs/GcStop.lean" async-scene:@x \
+    wait-file:"$cw/gcstopped.mark":30000 sleep:300 async-edit:"$cw/GcBig.lean" sleep:500 close gone:3000 await
+  expect_line "cadworker: with a process of the document's code holding its streams ($mode), a close while a text waits returns at once" \
+    "^closed ms=[0-9]{1,3}$" "$out/cadw-gcstop-$mode.out"
+  expect_line "cadworker: with a process of the document's code holding its streams ($mode), the stopped worker is gone after the close" \
+    "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-gcstop-$mode.out"
+done
+expect_line "cadworker: the process of the document's code does not hold the worker's input, so the text's write fails at the end" \
+  "^awaited ms=([0-9]{1,3}|[1-2][0-9]{3})$" "$out/cadw-gcstop-moved.out"
+cat >"$cw/docs/IdleKill.lean" <<EOF
+$(cat "$plate")
+
+#eval show IO Unit from do
+  unless ← System.FilePath.pathExists "$cw/idlekill.mark" do
+    IO.FS.writeFile "$cw/idlekill.mark" ""
+    let pid ← IO.Process.getPID
+    discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["-c", s!"sleep 2; kill -9 {pid}"],
+      stdin := .null, stdout := .null, stderr := .null }
+EOF
+cadrun idle "$cw/docs/IdleKill.lean" list sleep:4500 list starts
+n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
+expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"
 rm -rf "$cw"
 fi  # cadworker
 

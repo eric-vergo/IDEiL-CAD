@@ -35,10 +35,14 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
   whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
   while a scene or a picture of an older version is being computed (`Session.update`), and when an
   answer does not come within the bound `Config.lateMs`, or when the worker ends by itself while it
-  elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker. Neither end
-  depends on the worker's cooperation: the kill signals the worker before it takes any lock, and a
-  worker that does not read a text handed to it within `Config.writeMs` is ended, which frees the
-  writer.
+  elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker, also after a
+  worker ended by itself while it was idle. Neither end depends on the worker's cooperation: the
+  signal comes first and takes no lock, and the rest of the end runs in a task of its own
+  (`Session.endWorker`), so a close, Stop Trusting and the quit do not wait for the worker. A worker
+  that does not read a text handed to it within `Config.writeMs` is ended. The worker keeps the
+  pipes of its protocol from the processes that its elaboration starts
+  (`Ideil.Engine.Worker.protocolFds`), so its end ends its output, and a write to it then fails and
+  frees the writer.
 * **Threads.** `Session.solids` and `Session.fetch` wait for the worker (up to their bounds), and
   `Session.update` writes the text to it (up to `Config.writeMs`): callers run them off the UI
   thread.
@@ -400,14 +404,19 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
 def Session.refusal (s : Session) : IO (Option String) := do
   try discard s.gate; return none catch e => return some (toString e)
 
-/-- Ends the worker, if one runs, at once (`Supervised.Handle.kill`, `SIGKILL`), and records its
-process id and `why`. -/
+/-- Ends the worker, if one runs: `SIGKILL` at once (`Supervised.Handle.signal`), and a record of its
+process id and `why`. The rest of the end (`Supervised.Handle.kill`, which fails the requests of
+the worker with `why`, then the shutdown of the engine) runs in a task of its own. That part waits
+for a write to the worker that is under way, and such a write can wait while another process holds
+the input of the worker. Thus, a close, Stop Trusting and the quit do not wait for it. -/
 def Session.endWorker (s : Session) (why : String) : IO Unit := do
   let some r ← s.running.modifyGet (fun r => (r, none)) | return
   let pid ← r.handle.pid?
-  r.handle.kill why
-  r.eng.shutdown
+  r.handle.signal
   s.ended.modify (·.push (pid.getD 0, why))
+  discard <| IO.asTask (prio := .dedicated) do
+    r.handle.kill why
+    r.eng.shutdown
 
 /-- Hands the newest text to the worker `r` when it has an older one, after the gate; a refusal
 ends the worker. -/
@@ -437,11 +446,14 @@ def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
       return
   if let some r ← s.running.get then s.handOver r
 
-/-- The worker, started now when none runs: the gate first (a refusal starts nothing), then the
-worker with the newest text. -/
+/-- The worker, started now when none runs, or when the one that runs has ended by itself
+(`Supervised.Handle.ended?`, for example while it was idle): the gate first (a refusal starts
+nothing), then the worker with the newest text. -/
 def Session.ensure (s : Session) : IO (Except String Running) := do
   if ← s.closed.get then return .error closedText
-  if let some r ← s.running.get then return .ok r
+  if let some r ← s.running.get then
+    let some _ ← r.handle.ended? | return .ok r
+    s.endWorker "the CAD worker stopped"
   let permit ← match ← s.gate.toBaseIO with
     | .ok p => pure p
     | .error e => return .error (toString e)
@@ -542,6 +554,15 @@ def Session.solids (s : Session) : IO (Except String (Nat × Array CadSolid)) :=
   | .ok _ => return .error "the CAD worker gave another answer"
   | .error e => return .error e
 
+/-- Lets go of `a`'s file for this session (a newer answer replaces it); the file is removed when
+no session uses it. -/
+def Session.release (s : Session) (a : Answer) : IO Unit := do
+  let had ← s.held.modifyGet fun hs =>
+    match hs.idxOf? a.fileName with
+    | some i => (true, hs.eraseIdx! i)
+    | none => (false, hs)
+  if had then unuse a.fileName
+
 /-- The scene or the picture of `k` at the document's newest version: the worker writes its file,
 and the session reads it (`readFile`), asking again at most `Config.reasks` times for a file that
 is not there. The answer is given only while the document is still at its version and its folder
@@ -582,6 +603,10 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
         let a : Answer := { kind := k, version := v, sha256 := cf.sha256, bytes, frame := cf.frame }
         use a.fileName
         s.held.modify (·.push a.fileName)
+        -- a close since the check above released the files that it found, but not this one
+        if ← s.closed.get then
+          s.release a
+          return .error closedText
         return .ok a
     | .ok _ => return .error "the CAD worker gave another answer"
   return .error (missingText asked)
@@ -592,15 +617,6 @@ def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
   if ← s.closed.get then return false
   if (← s.doc.get).1 != a.version then return false
   return (← s.refusal).isNone
-
-/-- Lets go of `a`'s file for this session (a newer answer replaces it); the file is removed when
-no session uses it. -/
-def Session.release (s : Session) (a : Answer) : IO Unit := do
-  let had ← s.held.modifyGet fun hs =>
-    match hs.idxOf? a.fileName with
-    | some i => (true, hs.eraseIdx! i)
-    | none => (false, hs)
-  if had then unuse a.fileName
 
 /-- Closes the session: its worker ends, its files are released, and it leaves the open sessions. -/
 def Session.close (s : Session) (why : String := "the CAD view closed") : IO Unit := do

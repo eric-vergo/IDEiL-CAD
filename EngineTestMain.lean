@@ -105,7 +105,10 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     | .error e => printSafe s!"error: {e}"; return r
   if step == "await" then
     let some t := r.pending | printSafe "error: nothing pending"; return r
-    match ← IO.wait t with
+    let t0 ← IO.monoMsNow
+    let res ← IO.wait t
+    printSafe s!"awaited ms={(← IO.monoMsNow) - t0}"
+    match res with
     | .ok res => return ← cadPrintFetch { r with pending := none } res
     | .error e => printSafe s!"error: {e}"; return { r with pending := none }
   if step == "pid" then
@@ -188,7 +191,8 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
 `FILE` behind the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI
 does, runs the steps in order and prints one line for each result, then closes every session
 (`closeAll`). The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I`
-(`cadDeclOf`), and the same with `async-` in front, whose result `await` prints; `edit:PATH` (the
+(`cadDeclOf`), and the same with `async-` in front, whose result `await` prints (after the time it
+waited); `edit:PATH` (the
 next version, with the text of `PATH`), and `async-edit:PATH`, which hands it over in a task of its
 own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be gone);
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
