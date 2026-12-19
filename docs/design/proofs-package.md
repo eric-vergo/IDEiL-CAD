@@ -591,12 +591,16 @@ build's rights). The export refuses such inputs by construction (`tree-export.py
 - accepted, and nothing else: a Lean source (`*.lean`; `lakefile.lean` only at the root and in
   `proofs/`), a source directly in `c/` (`c/<name>.c`, `.h`, `.m`), and the listed files
   `lake-manifest.json`, `proofs/lake-manifest.json`, `generator/lake-manifest.json`,
-  `lean-toolchain`, `proofs/lean-toolchain`, `LICENSE`, `scripts/c-symbols.txt`,
-  `scripts/dependency-pins.txt` and `scripts/toolchain-pins.txt`.
+  `lean-toolchain`, `proofs/lean-toolchain`, `sketch/lakefile.toml`,
+  `sketch/lake-manifest.json`, `sketch/lean-toolchain`, `LICENSE`, `scripts/c-symbols.txt`,
+  `scripts/dependency-pins.txt` and `scripts/toolchain-pins.txt`. The root requires the sketch
+  package by path, so Lake reads its configuration in every run; that configuration is TOML, which
+  Lake reads as data and does not elaborate, and its manifest pins the same leancad as the root's.
 
 The honest export holds exactly these kinds: 529 Lean files (with the plants), 40 `.c`, 5 `.h` and 33
-`.m` files in `c/`, the three manifests, the two toolchain files, `LICENSE` and the three lists. So no
-`lakefile.toml`, second manifest, toolchain override, module map, header map, precompiled header,
+`.m` files in `c/`, the four manifests, the three toolchain files, the sketch package's
+`lakefile.toml`, `LICENSE` and the three lists. So no other `lakefile.toml`, manifest or
+toolchain override, no module map, header map, precompiled header,
 header named like a system header outside `c/`, linker stub, response file or Makefile can enter.
 Files at the top of the checkout other than the selected ones (a `lakefile.toml`, a `Makefile`, a
 `.gitmodules`) are not exported at all. The pinned packages, taken from their git objects, pass

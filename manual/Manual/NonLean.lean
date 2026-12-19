@@ -1974,7 +1974,8 @@ file := "Build-bundle-and-gate-scripts"
   `elan default` in any script, and runs the toolchain step of the bootstrap under a scratch
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
-  (proofs/, manual/) pin the toolchain of the checkout and shared git revisions.
+  (proofs/, manual/, and sketch/, which the checkout requires by path) pin the toolchain of the
+  checkout and shared git revisions.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
   run without a build.
@@ -5068,7 +5069,8 @@ file := "Configuration"
 
 : `lake-manifest.json` (config)
 
-  The pinned Lake dependencies of IDEiL (LeAnTeX and PILean by git).
+  The pinned Lake dependencies of IDEiL (LeAnTeX, PILean and leancad by git, the sketch package by
+  path).
 
   Why not Lean: The format of the Lake lock file.
 
@@ -5103,6 +5105,35 @@ file := "Configuration"
 
   The Lean version of the generator package, the same as the version of IDEiL. This is the runtime
   to which the supplied generator binds.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `sketch/lakefile.toml` (config)
+
+  The Lake configuration of the sketch package: its two libraries (the sketcher `Sketch` and the
+  sample sketches `SketchSamples`), its one dependency (leancad, at the revision that the root's
+  manifest pins), and the shared folder of packages `../.lake/packages`. The root package requires
+  it by path.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `sketch/lake-manifest.json` (config)
+
+  The pinned dependency of the sketch package (leancad by git, the same revision as the root's
+  manifest).
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `sketch/lean-toolchain` (config)
+
+  The Lean version of the sketch package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 
