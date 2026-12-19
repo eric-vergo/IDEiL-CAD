@@ -27,7 +27,10 @@ packages interpreted. `linksSharedLean` reads the Mach-O load commands of an exe
 worker program that the supervisor must run (`IDEIL_WORKER_EXE`).
 
 Lean never unloads a plugin and refuses to load one two times. Thus, each plugin goes to the first
-import of the process only (`takePlugins`).
+import of the process only (`takePlugins`). Two plugins with one file name are two copies of one
+package (a project's copy of a library beside the copy that comes with the app). Their native code
+cannot be loaded side by side, so an import that would load a second copy fails with the reason
+(`pluginClash?`).
 
 A native library that a check runs is one of its inputs. The process keeps the stamp of each library
 that it loads, taken before the load (`loadedLibs`). `Embedded.inputs` compares it with the file on
@@ -39,6 +42,7 @@ disk: a library rebuilt after the load is code that the process does not run.
 * `linksSharedLean`: the same for an executable file.
 * `hostsPlugins`: this process runs on the shared runtime.
 * `takePlugins`: the plugins that an import of this process gets.
+* `pluginClash?`: a plugin that would be a second copy of one in the process.
 * `loadedLibs`, `noteLoaded`: the native libraries that this process loaded, with their stamps.
 
 ## References
@@ -125,6 +129,22 @@ builtin_initialize loadedPlugins : IO.Ref (Array System.FilePath) ← IO.mkRef #
 
 /-- How many plugins this process left out because it cannot host them (`hostsPlugins`). -/
 builtin_initialize pluginsLeftOut : IO.Ref Nat ← IO.mkRef 0
+
+/-- The reason that this process must not load the plugins `ps`: one of them has the file name of a
+plugin that the process loaded from another path (`loadedPlugins`), or two of them have one file
+name. Such a library is a second copy of the same package (the copy of a project beside the copy
+that comes with the app, say), and its native code would meet the code that the first copy
+registered in the process. The result is `none` when no name repeats. -/
+def pluginClash? (ps : Array System.FilePath) : IO (Option String) := do
+  let done ← loadedPlugins.get
+  let mut seen : Array System.FilePath := done
+  for p in ps do
+    if seen.contains p then continue
+    if let some q := seen.find? (·.fileName == p.fileName) then
+      return some s!"{p.fileName.getD p.toString} is already loaded in this engine from {q}: \
+        a second copy from {p} is not loaded (restart the engine to change copies)"
+    seen := seen.push p
+  return none
 
 /-- The plugins of `ps` that an import of this process gets. The result is none when the process
 cannot host them (they are counted in `pluginsLeftOut`). If not, it is the plugins that no earlier

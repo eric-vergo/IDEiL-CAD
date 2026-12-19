@@ -117,6 +117,9 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   unsafe Lean.enableInitializersExecution
   importCount.modify (· + 1)
   onImport
+  if let some why ← pluginClash? plugins then
+    return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
+                    metaSnap := default }
   let plugins ← takePlugins plugins
   return .ok {
     mainModuleName := mod
@@ -1092,6 +1095,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
                finished }
     inputs := inputs st
+    loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
     -- finished one
     diagnostics := do

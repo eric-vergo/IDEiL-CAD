@@ -20,7 +20,7 @@ The `ideil-engine` executable. With `--serve`, it is the worker of the supervise
 Else it runs one query against a file through an `Ideil.Engine.Engine`, without a UI. It prints the
 answer in a stable text form, which `tests/engine/run.sh` compares against expected output.
 
-    ideil-engine [--engine E] [--timeout MS] [--verbose] --diags FILE
+    ideil-engine [--engine E] [--timeout MS] [--verbose] [--loaded-libs] --diags FILE
     ideil-engine [--engine E] [--timeout MS] --inputs FILE
     ideil-engine [--engine E] [--timeout MS] --goals L:C FILE
     ideil-engine [--engine E] [--timeout MS] --hover L:C FILE
@@ -259,6 +259,9 @@ structure Args where
   /-- `--inputs`: print the engine's answer about the build products its check imported
   (`Engine.inputs`, `inputsLine`). -/
   inputs : Bool := false
+  /-- `--loaded-libs`: after the answer, print each native library that the engine's process
+  loaded (`Engine.loadedLibs`) as `loaded: PATH`. -/
+  loadedLibs : Bool := false
   /-- `--goals L:C`: print the plain goals there. -/
   goals? : Option Pos := none
   /-- The file the query is about. -/
@@ -315,7 +318,7 @@ structure Args where
 /-- The usage text printed on a usage error: every mode of the module docstring's list. -/
 def usage : String :=
   "usage: ideil-engine [--engine embedded|supervised|external] [--timeout MS] [--verbose] \
-   (--diags FILE | --inputs FILE | --goals L:C FILE | --hover L:C FILE | \
+   [--loaded-libs] (--diags FILE | --inputs FILE | --goals L:C FILE | --hover L:C FILE | \
    --goals-structured L:C FILE [--width W] [--spans] | --def L:C FILE | --refs L:C FILE | \
    --rename L:C NEW FILE | --symbols FILE | --tokens FILE | --complete L:C FILE [--top N] | \
    --decl-status FILE | --audit FILE | --hover-goal L:C G t|h<i>|v<i> LINE:COL FILE | \
@@ -376,6 +379,7 @@ partial def parseArgs (a : Args) : List String → Except String Args
     | none => .error s!"unknown checker '{c}'"
   | "--diags" :: f :: rest => parseArgs { a with diags := true, file? := some f } rest
   | "--inputs" :: f :: rest => parseArgs { a with inputs := true, file? := some f } rest
+  | "--loaded-libs" :: rest => parseArgs { a with loadedLibs := true } rest
   | "--goals" :: p :: f :: rest =>
     match parsePos p with
     | some pos => parseArgs { a with goals? := some pos, file? := some f } rest
@@ -795,6 +799,9 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
       for d in ← eng.diagnostics do
         printSafe (fmtDiag d)
     if a.inputs then printSafe (inputsLine (← eng.inputs .all))
+    if a.loadedLibs then
+      for p in ← eng.loadedLibs do
+        printSafe s!"loaded: {p}"
     if let some pos := a.goals? then
       match ← eng.goalsAt pos with
       | none => printSafe "none"

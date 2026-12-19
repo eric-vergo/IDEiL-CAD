@@ -808,6 +808,11 @@ structure Engine where
   is `untracked` for the external engine and without a finished header. It throws when a supervised
   worker gives no answer (it ended, is stopped, or hangs). -/
   inputs : InputsScope → IO InputsState := fun _ => pure .untracked
+  /-- Embedded and supervised. The native libraries (Lake's `dynlibs` and plugins) that the process
+  of this engine loaded, in the order of the loads: the record that `inputs` checks
+  (`Embedded.loadedLibs`). The result is empty for the external engine. It throws when a supervised
+  worker gives no answer. -/
+  loadedLibs : IO (Array System.FilePath) := pure #[]
   /-- The number of processes that this engine started for its document up to now. This is the
   number of its present run (`EngineStatus.run` is this number as of that status). The supervised
   engine counts its workers. Each of these starts a new run, whose process imports the modules of
