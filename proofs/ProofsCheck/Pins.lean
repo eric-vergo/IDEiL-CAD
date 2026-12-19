@@ -24,14 +24,14 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Project/AutoBlueprintCore.lean",
     "9b82fe4261a4d44d9cca5ce9358d2bbc49e8e69ad5cd8faf510d85e2b705df7b"),
   ("Ideil/Engine/Embedded.lean",
-    "bd004586b4ed20a79dc2abb8ecd8afc23803595969673e43aaae2cf4a5ea8842"),
+    "9a486e64fc3225cf1906c8de38370bbef78f36f835549475fab2e9b80f2697bc"),
   ("Ideil/Kernel/CheckerPins.lean",
     "3995c62e9524795bef56080698e8d1809965575679c3fded9fb4def0c70d204a"),
   ("Ideil/Kernel/BuildHash.lean",
     "67fd6aa0ad5ae9c5ab1cd4e21c9e86a1f83f589319c21eb8165539e6e19512c1"),
   ("Ideil/Engine/RuntimePins.lean",
     "7c5b435f08426c2838832a7ed1bb069f7a7a238ed0856ad116b33cb4ce187907"),
-  ("EngineMain.lean", "2e5b613d244bc81101596956f6dd58fcffe147dc3ae4548056ec302adc8af329")]
+  ("EngineMain.lean", "7e4f189ee9d1586ca9fe8f201bddda92b580082ac757d01306802a399d530520")]
 
 /-- How often each word of `ProofsCheck.countedWords` occurs in the code of each walked source
 file that is not pinned whole, as (path, word, count); a word not listed for a file must not
@@ -72,6 +72,7 @@ def metaSites : Array (String × String × Nat) := #[
   ("Ideil/Project/Session.lean", "initialize", 3),
   ("Ideil/Project/CodeSite.lean", "initialize", 1),
   ("Ideil/Project/Build.lean", "initialize", 3),
+  ("Ideil/Project/Bundled.lean", "builtin_initialize", 1),
   ("Ideil/Project/BlueprintAnchors.lean", "initialize", 1),
   ("Ideil/Project/Config.lean", "initialize", 1),
   ("Ideil/Project/Git.lean", "initialize", 1),
