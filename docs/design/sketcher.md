@@ -134,38 +134,69 @@ The size of a result is not the whole cost. Two strips with independent roots, e
 the step's arithmetic on numbers that combine the roots of both strips, and above all to leancad's
 search for a square root written with the roots already in the number (`Surd.root?`), which grows
 steeply with the terms: about 0.1 s for 8 terms, 2 s for 12 and 30 to 40 s for 15 or 16 terms
-that do not denest (compiled). So the budget (`Budget`) caps three things, by default:
+that do not denest (compiled). So the budget (`Budget`) caps four things, by default:
 
 - every dimension of the sketch, and every coordinate and radius found, at 32 terms and roots
-  nested 4 deep; an angle of `a / 2^h` degrees whose cosine would nest roots more than 4 deep is
-  refused before it is computed;
-- the numbers a step starts from, before it computes anything, at 6 independent square roots
+  nested 4 deep. Terms are counted in the number and in each number under one of its roots
+  (`Sketch.widest`): a root `√R` is one term of the number, and `R` is counted on its own. An
+  angle of `a / 2^h` degrees whose cosine would nest roots more than 4 deep is refused before it is
+  computed;
+- the numbers each step reads, before it computes anything, at 6 independent square roots
   (`Sketch.rootCount`: the rank of their flat radicands' square classes, and their distinct nested
-  roots); numbers with `k` of them lie in a field of dimension at most `2^k`, which bounds every
-  number the step computes;
+  roots): the loci of a meeting, the lengths of a touching or of a radius found, and the points of
+  the choices that pick the step's position. Numbers with `k` of them lie in a field of dimension
+  at most `2^k`, which bounds every number the step computes;
+- the numbers each exact check after the steps reads, before it is computed, at one root more (7):
+  each constraint, each choice, and the two ends of each segment, line and arc (whose check is that
+  they are at two places). A step adds about one root to what it places, so a constraint that a
+  step used reads about one root more than the step started from. A constraint left over, a choice
+  or an edge can combine the points of independent chains; past the budget it is refused as too
+  large to check, instead of being judged;
 - the search for a denested root, which runs only for numbers of at most 8 terms
   (`Sketch.Exact.denestTerms`); a larger number's root is kept as a new root.
 
-Past the budget the solver refuses ("too large"), naming the point or the dimension. The budget is
-a parameter of `Sketch.solve`; the samples need at most a few terms. It bounds sizes, not time:
-there is no proof that a step within it is fast. The slowest steps measured within the default
-budget (compiled) take under a second: 0.86 s for a triangle whose sides are 32-term numbers over 5
-roots, 0.2 s for the step of the strip that reaches 64 terms and is then refused, and for two strips
-of 3 corners whose last point needs 40 terms; two strips of 4 and of 5 corners are refused before
-their last step, in a few milliseconds.
+Past the budget the solver refuses ("too large"), naming the point, the dimension or the check. The
+budget is a parameter of `Sketch.solve`; the samples need at most a few terms. It bounds sizes,
+not time: there is no proof that a computation within it is fast, and the search for slow cases was
+not exhaustive. Measured compiled with the default budget:
+
+| sketch | result | time |
+|---|---|---:|
+| a triangle whose sides are 32-term numbers over 5 roots | solved | 0.84 to 0.95 s |
+| a strip of 6 triangles (last corner 32 terms) | solved | 0.08 s |
+| a strip of 7 triangles | refused at its last corner, 64 terms | 0.2 s |
+| two strips of 3 corners and a point placed from both | refused at that point, 40 terms | 0.2 s |
+| two strips of 4 corners and a point placed from both | refused before that step, 8 roots | 2 ms |
+| a circle about the last corner of one strip of 6 through the last corner of another | refused before its radius is found, 12 roots | 0.1 s |
+| an extra distance between those two corners | refused before it is checked, 12 roots | 0.1 s |
+
+Most of the time in the last two goes to solving the strips themselves. The root count is a
+cautious measure, so the budget also refuses some sketches that would solve quickly: the circle of
+the table about strips of 3 corners is refused, since checking that the other corner is on it reads
+8 roots.
 
 ## Out to solids
 
 A solved sketch's segments and arcs, chained end to end by exact equality of their end points, form
 its profile: one closed loop, or a refusal (an open end, three or more edges at one point, a second
-loop). Every two edges of the loop are then met in exact numbers (a line or a circle against a line
-or a circle, and whether the meeting point lies on both edges by signs): a loop where two edges
-meet other than at the corner they share, or run along each other, is refused. A loop that passes
-is a simple closed curve and bounds a region of positive area; a loop of zero area (two segments
-between the same two points) or a bow tie is refused. The work grows with the square of the number
-of edges. A profile of segments only goes to `Solid.extrude` / `Solid.revolve` as a polygon; one
-with arcs goes to `Solid.extrudePath` / `Solid.revolvePath` as lines and arcs. Lines and circles
-are construction entities and never edges. Holes are not handled: a profile is one outer loop.
+loop). Before the edges are followed, the coordinates of their ends and centres are counted against
+the budget the sketch was solved within (kept in the solution): a profile written with more
+independent roots than an exact check may read (7 by default) is refused as too large. Each edge
+alone is within that, since the solver checked its two ends; the whole loop can combine more. Every
+two edges of the loop are then met in exact numbers (a line or a circle against a line or a circle,
+and whether the meeting point lies on both edges by signs): a loop where two edges meet other than
+at the corner they share, or run along each other, is refused. A loop that passes is a simple
+closed curve and bounds a region of positive area; a loop of zero area (two segments between the
+same two points) or a bow tie is refused. The work grows with the square of the number of edges. A
+profile of segments only goes to `Solid.extrude` / `Solid.revolve` as a polygon; one with arcs goes
+to `Solid.extrudePath` / `Solid.revolvePath` as lines and arcs. Lines and circles are construction
+entities and never edges. Holes are not handled: a profile is one outer loop.
+
+The budget bounds the solver and the profile check, not leancad's operations and measures after
+them. A triangle on the base of a strip and the strip's last corner, extruded, shows the difference
+(compiled): with a last corner of 8 terms, solving and the profile take 0.01 s, and leancad's solid
+and its measure 0.6 s; with a last corner of 16 terms, solving and the profile take 0.05 s,
+leancad's solid 0.3 s and its measure (`Brep.measure`, which the report runs) 183 s.
 
 leancad reads a revolved profile as points `(ρ, z)` with `ρ ≥ 0` and does not check it; a profile
 that reaches `x < 0` gives a wrong volume there (three quarters of a disc revolved gave the volume of
