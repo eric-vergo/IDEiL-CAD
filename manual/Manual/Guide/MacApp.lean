@@ -72,8 +72,8 @@ To pass options or environment variables, start the executable of the app direct
 flags of `open`:
 
 ```
-open -a IDEiL --env IDEIL_ENGINE=external ~/src/my-project
-/Applications/IDEiL.app/Contents/MacOS/IDEiL --engine external ~/src/my-project Main.lean
+open -a IDEiL-CAD --env IDEIL_ENGINE=external ~/src/my-project
+/Applications/IDEiL-CAD.app/Contents/MacOS/IDEiL --engine external ~/src/my-project Main.lean
 ```
 
 If you start the app from the Finder, it has no folder until you open one. If you start it from a

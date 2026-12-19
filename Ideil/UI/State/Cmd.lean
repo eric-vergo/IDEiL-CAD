@@ -49,7 +49,8 @@ inductive AppJob where
   /-- Writes the theme file, `theme.conf` in the settings directory, with the recipe that the theme
   designer saves for `spec` (`ThemeFile.saveRecipeFor`, answer: `AppMsg.themeSaved`). -/
   | saveTheme (spec : ThemeSpec)
-  /-- Writes the UI config, `~/.config/ideil/config` (synchronous, answer: `AppMsg.configSaved`). -/
+  /-- Writes the UI config, `~/.config/ideil-cad/config` (synchronous, answer:
+  `AppMsg.configSaved`). -/
   | saveConfig (cfg : UIConfig)
   /-- Starts the shell `id` of the terminal panel in `cwd` on a `cols × rows` pty, and closes the
   shell that runs. The answer is `AppMsg.ptySpawned`, then `ptyOutput` / `ptyExited` from
@@ -117,7 +118,7 @@ inductive AppJob where
   | saveRecent (files : Array System.FilePath)
   /-- Writes the recent-projects list as given (an entry was forgotten, no answer). -/
   | saveProjects (dirs : Array System.FilePath)
-  /-- Writes the recently used command keys to `~/.config/ideil/commands` (synchronous, answer:
+  /-- Writes the recently used command keys to `~/.config/ideil-cad/commands` (synchronous, answer:
   `AppMsg.commandMruSaved`). -/
   | saveCommandMru (keys : Array String)
   /-- Reads the session of `root` and drops its missing files (synchronous). The answer is
@@ -129,7 +130,7 @@ inductive AppJob where
   /-- Writes the session file of `sess.root` (synchronous, so that the save before a quit lands,
   answer: `AppMsg.sessionSaved`). -/
   | saveSession (sess : Session)
-  /-- Writes the scratchpad history (`~/.config/ideil/scratch`, synchronous, answer:
+  /-- Writes the scratchpad history (`~/.config/ideil-cad/scratch`, synchronous, answer:
   `AppMsg.scratchHistorySaved`). -/
   | saveScratchHistory (lines : Array String)
   /-- Reads the scratchpad history (synchronous, answer: `AppMsg.scratchHistoryLoaded`). -/

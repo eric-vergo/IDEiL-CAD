@@ -33,7 +33,7 @@ All go through `Ideil.Rt.IO` (no `IO.FS`). The shell runs `listEntries` and `wal
   walk that each recursive walk of the product goes through.
 * `rootFor`, `rootOfDir`: the tree root of a file or folder.
 * `readRecent`, `addRecent`, `readProjects`, `addProject`: the recent lists, saved under
-  `~/.config/ideil/` (`recent`, `projects`).
+  `~/.config/ideil-cad/` (`recent`, `projects`).
 * `trash`, `trashWith`: the delete to the Trash of the Explorer, which never deletes permanently.
   `moveToTrashWith`: to the Trash when there is one, else permanently.
 -/
@@ -286,7 +286,7 @@ def rootFor (file? : Option System.FilePath) : IO System.FilePath := do
     | some w => return Ideil.Core.Path.normPath w.root
     | none => return abs.parent.getD cwd
 
-/-! ## Recent files (`~/.config/ideil/recent`, newest first, 20 paths) -/
+/-! ## Recent files (`~/.config/ideil-cad/recent`, newest first, 20 paths) -/
 
 /-- The most entries a recent list keeps (files and projects). -/
 def recentMax : Nat := 20
@@ -355,7 +355,7 @@ def addRecent (xs : Array System.FilePath) (p : System.FilePath) :
   writeRecent xs
   return xs
 
-/-! ## Recent projects (`~/.config/ideil/projects`, newest first, 20 folders) -/
+/-! ## Recent projects (`~/.config/ideil-cad/projects`, newest first, 20 folders) -/
 
 /-- The recent-projects file. `IDEIL_RECENT` also controls it. `off` turns it off, and a path puts
 it next to that file (its sibling `projects`). `recentDisabled` (the test executables) also turns it

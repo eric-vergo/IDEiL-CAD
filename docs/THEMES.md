@@ -23,7 +23,7 @@ recipes") and solved for contrast: every declared pair meets its target in both 
   View menu), `Preferences: Save Theme`, `Preferences: Follow macOS Appearance`, `Preferences: Color
   Theme Editor`, `Preferences: Import VS Code Color Theme…`, `Preferences: Export Color Theme for VS
   Code…`. A change applies at once to every tab and pane, in both front ends.
-- `IDEIL_THEME` at launch: unset, `~/.config/ideil/theme.conf` if it exists, else the built-in default
+- `IDEIL_THEME` at launch: unset, `~/.config/ideil-cad/theme.conf` if it exists, else the built-in default
   (Dark 2026 in the app and on a 24-bit terminal, Dark+ on 256 colours, Dark (16 colours) on 16);
   `off`, the built-in default with no file read or written (the test harness's default); `dark` /
   `light`, the built-in default / Light+; a path, that file instead of the theme file (read at launch,

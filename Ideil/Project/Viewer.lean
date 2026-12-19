@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.AppIdentity
 import Ideil.Rt.IO
 import Ideil.Rt.TestHooks
 
@@ -23,7 +24,8 @@ module starts the viewer with a pipe on its stdout. It gives the lines to the te
 * there is no `SSH_CONNECTION`;
 * `launchctl managername` is `Aqua` (a GUI login session);
 * an `ideil-gui` binary exists. It is the `guiBin` hook of the test build (`IDEIL_GUI_BIN`), else
-  the binary next to the executable that runs, else `/Applications/IDEiL.app`.
+  the binary next to the executable that runs, else this app installed in `/Applications`
+  (`Ideil.AppIdentity.bundle`; never an app of another name).
 
 Else the caller uses the browser instead.
 -/
@@ -32,18 +34,23 @@ namespace Ideil.Project.Viewer
 
 open Ideil.Rt.IO
 
+/-- The places where `binary?` looks for the viewer when the test build's hook is not set, in
+order: `ideil-gui` next to the executable `here` (when it is known), then the executable of this
+app installed in `/Applications` (`Ideil.AppIdentity.bundle`, never an app of another name). -/
+def candidates (here : Option System.FilePath) : List System.FilePath :=
+  (here.bind (·.parent) |>.map (· / "ideil-gui") |>.toList) ++
+    [("/Applications" : System.FilePath) / Ideil.AppIdentity.bundle / "Contents" / "MacOS" /
+      Ideil.AppIdentity.executable]
+
 /-- The viewer binary. It is the `guiBin` hook of the test build (`IDEIL_GUI_BIN`,
-`Ideil.Rt.TestHooks`), `ideil-gui` next to this executable, or the installed app. The product does
-not read the hook. -/
+`Ideil.Rt.TestHooks`), else the first of `candidates` for this executable that exists. The product
+does not read the hook. -/
 def binary? : IO (Option System.FilePath) := do
   if let some p ← Ideil.Rt.TestHooks.get .guiBin then
     if p.isEmpty then return none
     return if ← fileExists p then some p else none
   let here ← try some <$> IO.appPath catch _ => pure none
-  let cands : List System.FilePath :=
-    (here.bind (·.parent) |>.map (· / "ideil-gui") |>.toList) ++
-      [⟨"/Applications/IDEiL.app/Contents/MacOS/IDEiL"⟩]
-  for c in cands do
+  for c in candidates here do
     if ← fileExists c then return some c
   return none
 

@@ -62,13 +62,14 @@ To build the app yourself from a clone of the repository, run these commands:
 ```
 source scripts/env.sh
 lake build
-bash scripts/bundle-app.sh --dmg
+bash scripts/bundle-app.sh
 ```
 
-`bundle-app.sh` writes `dist/IDEiL.app`, with this manual in it. With `--dmg`, it also writes the
-disk image next to the app. `--install` copies the app to `/Applications`. The build downloads
-nothing. {file}`scripts/generator-build.sh` builds the blueprint generator that the app includes
-from checkouts that are already on the machine. It looks for them in this order:
+`bundle-app.sh` writes `dist/IDEiL-CAD.app`, with this manual in it. To install the app, copy it
+to `/Applications`. The script refuses `--dmg` and `--install`, because they would put the app
+there under the name `IDEiL.app` of another app. The build downloads nothing.
+{file}`scripts/generator-build.sh` builds the blueprint generator that the app includes from
+checkouts that are already on the machine. It looks for them in this order:
 
 1. the folders named in `IDEIL_GENERATOR_SOURCES` (colon-separated)
 2. the package folders of the checkout itself
@@ -208,7 +209,7 @@ variables, {ref "scripted-runs"}[Testing and Scripted Runs]). `bundle-app.sh` al
 terminal editor next to the app, `dist/ideil`, from `lake build ideil-product`. That copy is the
 product build, which obeys none of the test hooks.
 
-Next to the product copy, `bundle-app.sh` writes links to the engine worker in `IDEiL.app`. Thus
+Next to the product copy, `bundle-app.sh` writes links to the engine worker in `IDEiL-CAD.app`. Thus
 `dist/ideil` runs the supervised engine with the worker of the app. A copy of the `dist` folder
 keeps the links. When you move `dist/ideil` away from the app, it finds no worker. It then checks
 files with the embedded engine, in its own process. When it starts, it tells you this on the

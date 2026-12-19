@@ -37,7 +37,7 @@ open Ideil.UI
 def usage : String :=
   s!"IDEiL {Ideil.version}\nusage: ideil [--engine embedded|supervised|external|off] \
      [--checker con-leche|off] [folder] [file.lean...]\n\
-     or: ideil --verify-build [IDEiL.app]  (Help: Verify This Build, printed)\n\
+     or: ideil --verify-build [IDEiL-CAD.app]  (Help: Verify This Build, printed)\n\
      env: IDEIL_ENGINE (default supervised), \
      IDEIL_CHECKER (default con-leche), IDEIL_DEBOUNCE_MS (default 200),\n\
      IDEIL_EVAL_GUARD (warn|external|off, default warn), \

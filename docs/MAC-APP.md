@@ -1,10 +1,10 @@
-# IDEiL.app: the GUI as a macOS application
+# IDEiL-CAD.app: the GUI as a macOS application
 
 `bash scripts/bundle-app.sh [--flavour product|test] [--test] [--dmg] [--install] [--no-docs]
 [--no-books] [--no-generator]` builds the app. There are two flavours of one tree
 (`docs/design/product-build.md`):
 
-- the **product** (the default, `dist/IDEiL.app`): what a user gets. It honours no test hook
+- the **product** (the default, `dist/IDEiL-CAD.app`): what a user gets. It honours no test hook
   (`Ideil.Rt.TestHooks`) and links none of the C test objects, which `scripts/product-check.sh static`
   checks before the bundle is signed. Only the product goes into a disk image or `/Applications`, and
   `--install` copies it there only when the user asks. Its programs and libraries come only from a
@@ -17,19 +17,55 @@
   nor read, so its build folders are not updated by a bundle), then the sealed build (in `IDEIL_SEALED_ROOT`,
   default the account's own temporary folder; the path is kept in `dist/.sealed`), then the assembly by
   trusted scripts, which ends by comparing every program of the bundle with the seal.
-- the **test build** (`--flavour test`, `dist/test/IDEiL.app`): the same app with the hooks, for the
-  suites and the bundle's own checks. `--test` builds it and opens it twice on a copy of
-  `tests/fixtures/ok.lean` (as a document and with arguments) under the GUI lock and checks that each
-  run drew a canvas; `scripts/mac-smoke.sh` runs that as one of its steps.
+- the **test build** (`--flavour test`, `dist/test/IDEiL-CAD.app`): the same app with the hooks, for
+  the suites and the bundle's own checks. Every assembly, in either flavour, ends with the check of
+  the app's identity (`scripts/app_identity.py check-bundle`, below). `--test` builds it and opens
+  it twice on a copy of `tests/fixtures/ok.lean` (as a document and with arguments) under the GUI
+  lock and checks that each run drew a canvas; `scripts/mac-smoke.sh` runs that as one of its steps.
 
 Nothing is downloaded: the manual, the bundled book and the blueprint generator are built from what is
 on the machine (`scripts/docs-build.sh`, `scripts/books-build.sh`, `scripts/generator-build.sh` with the
 checkouts named in `IDEIL_GENERATOR_SOURCES`), and a missing piece stops the build with its name;
 `--no-docs`, `--no-books` and `--no-generator` leave a piece out.
 
+## The app's identity
+
+This app is IDEiL with a CAD workspace. It is installed and run beside IDEiL on the same Mac, so it
+meets macOS and the home folder under names of its own, kept in one place, the Lean module
+`Ideil/Core/AppIdentity.lean` (`Ideil.AppIdentity`):
+
+| What | Value | Where it is used |
+|---|---|---|
+| name | `IDEiL-CAD` | `CFBundleName` and `CFBundleDisplayName`: the Dock, the application menu's title, Finder |
+| bundle | `IDEiL-CAD.app` | the bundle's folder in `dist/`, `dist/test/` and `/Applications`; where the terminal editor, the manual and the Library look for the app |
+| identifier | `io.github.eric-vergo.ideil-cad` | `CFBundleIdentifier`: macOS keeps the preferences domain, the saved window state, WebKit's data and the privacy permissions under it |
+| executable | `IDEiL` | `CFBundleExecutable`, `Contents/MacOS/IDEiL` |
+| folder | `ideil-cad` | the settings folder `~/.config/ideil-cad`, the cache folder `~/Library/Caches/ideil-cad`, the recovery folder `ideil-cad-recover` in the per-user temporary folder |
+| About | `IDEiL with a CAD workspace` | Help: About IDEiL and the About panel's credits |
+
+The bundle's description `mac/Info.plist` and the release's fixed key set (`scripts/release-data.py`,
+`INFO_PLIST`) hold the same name, identifier and executable, and the scripts read the bundle's name
+from the module (`python3 -I scripts/app_identity.py get bundle`). `python3 -I scripts/app_identity.py
+check-source` checks that the three agree, that none of them is IDEiL's (`IDEiL.app`,
+`io.github.eric-vergo.ideil`, `~/.config/ideil`), that `mac/Credits.html` starts the About panel with
+the About line, and that the code names none of IDEiL's folders or its identifier (a short list of
+files that name them on purpose, such as the home guard, is in the script with a reason for each); the
+gates and `qa.sh` run it with its self-test (stage `app-identity`). `check-bundle <app>` checks a built
+bundle the same way, and `bundle-app.sh` runs it on every bundle it assembles. The names of the code
+stay IDEiL's: the programs (`ideil`, `ideil-gui`), the menu items (About IDEiL, Quit IDEiL), the
+window's title, the `IDEIL_*` variables.
+
+What the two apps share on purpose, because it is not the app's own: the Lean toolchains that elan
+keeps (`~/.elan`), the build folders of the projects they open (`.lake/`), the per-process files in
+the temporary folder (`ideil-stderr-<pid>.log` and the like, named after the process, not the app),
+and the `IDEIL_*` variables. Both apps say they can open `.lean` files (`LSHandlerRank` Alternate);
+Finder's Open With chooses.
+
 ## The disk image
 
-`--dmg` (the product only) adds `dist/IDEiL-<version>-arm64.dmg`: a compressed (UDZO) image of an
+In this repository `--dmg` is refused: the image holds the app as `IDEiL.app`, the name of the
+installed IDEiL, so dragging it onto `Applications` would replace that app. For IDEiL itself, `--dmg`
+(the product only) adds `dist/IDEiL-<version>-arm64.dmg`: a compressed (UDZO) image of an
 HFS+ volume `IDEiL` holding `IDEiL.app` and an `Applications` link to drag it onto, in a designed
 window: the Blueprint drafting sheet as the background (`.background/background.tiff`), both icons 128
 points at (170, 168) and (470, 168) in a 640 x 400 window with every bar off, labels 14 points on plates
@@ -133,7 +169,7 @@ The script pushes nothing, adds no remote, installs nothing and never opens the 
 `--log release.log` as its first option, as above: its whole output then also goes into
 `release.log` (a new file; an existing one is refused), and its exit status stays the release's own.
 Then read the bundled manual in the two browser engines: `<python> scripts/site-browser-check.py
-<folder>/dist/IDEiL.app/Contents/Resources/docs/html-multi`, with a Python that has the package `playwright`
+<folder>/dist/IDEiL-CAD.app/Contents/Resources/docs/html-multi`, with a Python that has the package `playwright`
 with its WebKit and Chromium (the script's header gives the commands that make one). It checks that no page
 is wider than a phone's window and that the search box works in both. It needs `site-browser-check: PASS`
 as its last line; the exit status 2 means that it did not run, which is not a pass.
@@ -220,7 +256,7 @@ What you need:
 - free disk space: about 8 GB (measured: about 0.5 GB for the clone with its packages, up to about
   5 GB for the sealed build while it runs, which it removes at the end, and about 2.5 GB for the
   toolchain when elan does not have it yet);
-- the app of the release (below, `<app>` is its path, for example `/Applications/IDEiL.app`; keep the
+- the app of the release (below, `<app>` is its path, for example `/Applications/IDEiL-CAD.app`; keep the
   quotes in the commands, the path can hold a blank), and from the release notes the commit, the
   source tree that the chapter's first page also names, and the digest of the trusted base, which
   the app also holds (`trusted_base_sha256` in `<app>/Contents/Resources/BUILD-INPUTS.json`).
@@ -358,7 +394,7 @@ seen; it does not check the pages.
 | `Contents/Resources/codicon.ttf` | `vendor/codicons/codicon.ttf` (CC BY 4.0), the pixel chrome's icons |
 | `Contents/Resources/katex/` | KaTeX 0.19.1's fonts (OFL 1.1) and KaTeX's MIT licence, which also covers the KaTeX-derived layout LeAnTeX compiles into the app; the formulas are laid out in Lean by LeAnTeX, so no KaTeX page, script or style sheet is shipped |
 | `Contents/Resources/licenses/` | `vendor/licenses/`: the licence texts of IDEiL and of every third-party component in the bundle, with its index |
-| `Contents/Resources/Credits.html` | `mac/Credits.html`, the credits About IDEiL shows |
+| `Contents/Resources/Credits.html` | `mac/Credits.html`, the credits About IDEiL shows, starting with the app's About line (`Ideil.AppIdentity.about`) |
 | `Contents/Resources/docs/html-multi` | this manual, built by `scripts/docs-build.sh`; Help ▸ Documentation serves it |
 | `Contents/Resources/books/reference` | the Lean Language Reference for 4.36.0, the one bundled book, built offline by `scripts/books-build.sh`; served with the manual |
 | `Contents/Resources/library/catalogue.txt` | `mac/library/catalogue.txt`: the Library's rows |
@@ -384,7 +420,7 @@ the recorded `con-leche` program.
 
 The terminal editor. `bundle-app.sh` writes it beside the app (`dist/ideil`, the product build of the
 terminal editor, stamped with the same identity), not into it. Beside it are three relative symbolic
-links into the bundle: `dist/ideil-engine` to `IDEiL.app/Contents/MacOS/ideil-engine`,
+links into the bundle: `dist/ideil-engine` to `IDEiL-CAD.app/Contents/MacOS/ideil-engine`,
 `dist/ideil-engine-rt` to the launcher and `dist/libideil_engine.dylib` to the engine library
 (`scripts/build-manifest.py beside`). So `dist/ideil` finds the app's worker beside its own executable and
 runs the supervised engine with the same worker as the app: one binary, one signature, no second copy.
@@ -410,8 +446,8 @@ the Lean `main` and the window never see. The GUI binary handles it itself, on t
 Lean thread starts (`c/ideil_gui_cocoa.m`, called from the entry point `ideil_gui_entry`; only when the
 binary runs from inside a `.app`):
 
-1. With arguments (`open IDEiL.app --args f.lean`, or `IDEiL.app/Contents/MacOS/IDEiL --engine
-   external f.lean` from a shell) Cocoa is not started here.
+1. With arguments (`open IDEiL-CAD.app --args f.lean`, or `IDEiL-CAD.app/Contents/MacOS/IDEiL
+   --engine external f.lean` from a shell) Cocoa is not started here.
 2. Otherwise it runs `NSApplication`. An open-document event (`open -a IDEiL f.lean`, Open With, a
    file or a folder dropped on the Dock tile) arrives through `application:openFiles:` before launching
    finishes. When `applicationDidFinishLaunching:` comes without one, `[NSApp stop:]` ends that run loop.
@@ -433,7 +469,8 @@ binary runs from inside a `.app`):
 ## Menu bar and activation
 
 After the window opens, the app sets the regular activation policy and activates itself, and builds the
-menu bar from `IdeilGui/Menu.lean` (`c/ideil_gui_menu.m`): the native **IDEiL** menu (About IDEiL, Hide
+menu bar from `IdeilGui/Menu.lean` (`c/ideil_gui_menu.m`): the native application menu, which macOS
+titles **IDEiL-CAD** after the bundle's name (About IDEiL, Hide
 IDEiL Cmd-H, Hide Others, Show All, Quit IDEiL Cmd-Q), then the shared command menus of
 `Ideil/UI/MenuTree.lean` — **File**, **Edit**, **View**, **Go**, **Lean**, **Git**, **Blueprint**,
 **Terminal** — the native **Window** menu (Minimize Cmd-M, Zoom, Bring All to Front), and **Help**
@@ -543,13 +580,13 @@ The files are described in the manual's Settings and Files chapter; every file c
 off with its `IDEIL_*` variable, and `IDEIL_HOME` moves them all. Each is read only when it is a regular
 file within its size, and written to a temporary file of its own, flushed and renamed into place.
 
-- `~/.config/ideil/config`, `theme.conf`, `recent`, `projects`, `commands`, `scratch`, `trust`,
+- `~/.config/ideil-cad/config`, `theme.conf`, `recent`, `projects`, `commands`, `scratch`, `trust`,
   `sessions/`, `recover/` (the recovery copies, mode 0600).
-- `~/Library/Caches/ideil/`: the blueprint freshness records (`blueprint/`), the auto-blueprint data and
+- `~/Library/Caches/ideil-cad/`: the blueprint freshness records (`blueprint/`), the auto-blueprint data and
   generated sites (`autobp/`), the Library's downloads (`library/`).
 - The web tabs' website data (localStorage — a blueprint site's light or dark choice —, cookies, the HTTP
   cache): WebKit's default persistent store under `~/Library/WebKit/<bundle id>/` and
-  `~/Library/Caches/<bundle id>/`. A run with `IDEIL_CONFIG` or `IDEIL_HOME` set (tests, scripted runs)
+  `~/Library/Caches/<bundle id>/` (`io.github.eric-vergo.ideil-cad`). A run with `IDEIL_CONFIG` or `IDEIL_HOME` set (tests, scripted runs)
   uses a non-persistent store instead, so nothing of an isolated run lands there
   (`c/ideil_gui_webview4.m`); WebKit offers no public API for a store in a chosen folder on macOS.
 - The test executables and the harnesses switch all of these off or point them at scratch folders, so

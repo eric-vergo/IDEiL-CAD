@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import VersoManual
 import Manual.Meta
+import Manual.Api.Ideil.Core.AppIdentity
 import Manual.Api.Ideil.Core.Buffer
 import Manual.Api.Ideil.Core.CaseFold
 import Manual.Api.Ideil.Core.CharClass
@@ -44,6 +45,7 @@ shortTitle := "Core"
 The Core layer: text, buffers, undo, regex, small pure helpers. Its modules, with the title of each
 module's docstring:
 
+* {ref "api-Ideil.Core.AppIdentity"}[`Ideil.Core.AppIdentity`] — The identity of the app
 * {ref "api-Ideil.Core.Buffer"}[`Ideil.Core.Buffer`] — Text buffer
 * {ref "api-Ideil.Core.CaseFold"}[`Ideil.Core.CaseFold`] — Unicode simple case folding
   (generated; do not edit)
@@ -71,6 +73,8 @@ module's docstring:
 * {ref "api-Ideil.Core.Undo"}[`Ideil.Core.Undo`] — Undo and redo
 * {ref "api-Ideil.Core.Url"}[`Ideil.Core.Url`] — URL text
 * {ref "api-Ideil.Core.Version"}[`Ideil.Core.Version`] — Version
+
+{include 1 Manual.Api.Ideil.Core.AppIdentity}
 
 {include 1 Manual.Api.Ideil.Core.Buffer}
 

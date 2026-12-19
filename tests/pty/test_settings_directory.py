@@ -102,7 +102,7 @@ class SettingsDirTest(unittest.TestCase):
 
     def test_theme_off_editor_save_writes_nothing(self):
         """With IDEIL_THEME=off the editor's Save writes no file (not
-        ~/.config/ideil/theme.conf) and the status line says so."""
+        ~/.config/ideil-cad/theme.conf) and the status line says so."""
         a = self.open(IDEIL_THEME="off", IDEIL_SESSION="off")
         a.send_keys("<F1>Color Theme Editor<Enter>")
         a.wait_for(r"\[Save\]")

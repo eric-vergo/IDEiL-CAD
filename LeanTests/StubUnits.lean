@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.Support.Units
 import LeanTests.AccessibleText
+import LeanTests.AppIdentity
 import LeanTests.AttrMath
 import LeanTests.AutoBlueprintUi
 import LeanTests.BannerSlots
@@ -388,6 +389,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   GuiFlowHarness.run ck  -- the flows' harness: target offsets, a quit step with a dialog open
   SharedHelpers.run ck  -- the shared production helpers
   ConfigDirectory.run ck  -- one settings directory for every per-user file
+  LeanTests.AppIdentity.run ck  -- the app's own names and the folders and bundles named after them
   ToolchainCommitRegressions.run ck  -- toolchain files and commits
   WindowResizeDrag.run ck  -- window resizing
   WindowResizeDrag.fillTiming ck  -- a timing unit

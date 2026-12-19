@@ -3,7 +3,7 @@
 """Terminal tests of the settings folder's bounded reader, on the theme file.
 
 Each case starts the real `ideil` with `IDEIL_THEME` naming a theme file under a scratch folder in
-`/tmp` (never the user's own `~/.config/ideil/theme.conf`) that the reader must refuse: a FIFO, a
+`/tmp` (never the user's own `~/.config/ideil-cad/theme.conf`) that the reader must refuse: a FIFO, a
 symbolic link to `/dev/zero`, a 60 MB file, 200 kB of binary bytes, a file holding one 0xFF byte.
 Each must reach the first screen in about the time a launch without a theme file takes, with
 bounded memory, and the message line must say once why the file was not read; the default theme is

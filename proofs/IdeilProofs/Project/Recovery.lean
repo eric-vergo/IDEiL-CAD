@@ -16,8 +16,9 @@ return. The directory is one of these, and no other:
 
 * the override of the test mains;
 * if there is no override, `recover/` in the settings folder;
-* if there is no settings folder, `ideil-recover/` in the per-user temporary folder. This applies
-  only when nothing is at that name, or when the item there passed the private-directory check.
+* if there is no settings folder, `tempDirIn base` for the per-user temporary folder `base` (the
+  folder `<app folder>-recover` in it, `Ideil.AppIdentity.folder`). This applies only when nothing
+  is at that name, or when the item there passed the private-directory check.
 
 The C side has these parts (`userTempDir`, `privateDir`, `Rt.IO.writePrivate`), and they are not
 proved here:
@@ -100,8 +101,8 @@ The three directories are:
 
 * the override that the test mains set (`dirOverride`);
 * if there is no override, `recover/` in the settings folder (`ConfigDir.dir`);
-* if there is no settings folder, `ideil-recover/` in the folder that `userTempDir` gave. This
-  applies only when `fileExists` found nothing at that name, or `privateDir` accepted the item
+* if there is no settings folder, `tempDirIn base` for the folder `base` that `userTempDir` gave.
+  This applies only when `fileExists` found nothing at that name, or `privateDir` accepted the item
   there.
 -/
 theorem root_some (w w' : Void IO.RealWorld) (d : System.FilePath)
@@ -111,7 +112,7 @@ theorem root_some (w w' : Void IO.RealWorld) (d : System.FilePath)
         ((∃ home w₂, Ideil.Project.ConfigDir.dir w₁ = .ok (some home) w₂ ∧
             d = home / "recover") ∨
           ∃ w₂ base w₃ e w₄ pv w₅, Ideil.Project.ConfigDir.dir w₁ = .ok none w₂ ∧
-            userTempDir w₂ = .ok (some base) w₃ ∧ d = base / "ideil-recover" ∧
+            userTempDir w₂ = .ok (some base) w₃ ∧ d = tempDirIn base ∧
             Ideil.Rt.IO.fileExists d w₃ = .ok e w₄ ∧ privateDir d false w₄ = .ok pv w₅ ∧
             (e = false ∨ pv = true)) := by
   change runIO Ideil.Project.Recovery.root w = _ at h

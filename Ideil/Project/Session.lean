@@ -9,7 +9,7 @@ import Ideil.Project.ConfigDir
 /-!
 # Session files
 
-There is one file for each workspace root under `~/.config/ideil/sessions/`, named by the hex of
+There is one file for each workspace root under `~/.config/ideil-cad/sessions/`, named by the hex of
 the hash of the root string. It holds a `Session` (`Ideil/UI/SessionText.lean`).
 `IDEIL_SESSION=<dir>` overrides the directory. With `IDEIL_SESSION=off`, IDEiL reads and writes
 nothing. This is the default of the pty harness, the GUI drive script and the test bundle. The

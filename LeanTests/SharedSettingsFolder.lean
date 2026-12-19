@@ -248,7 +248,7 @@ def unreadIdChecks (check : Check) : IO Unit := withTempDir fun tmp => do
     let mut pseen := ""
     for k in [0:12] do
       let home := tmp / s!"home-{k}"
-      let h := home / "Library" / "Caches" / "ideil" / "host" / "id"
+      let h := home / "Library" / "Caches" / "ideil-cad" / "host" / "id"
       IO.FS.createDirAll (h.parent.getD tmp)
       if k % 2 == 0 then IO.FS.writeFile h "DAMAGED\n"
       let outs ← idChildren home 8
@@ -264,7 +264,7 @@ def unreadIdChecks (check : Check) : IO Unit := withTempDir fun tmp => do
     for step in ["data", "rename", "dir"] do
       for damaged in [true, false] do
         let home := tmp / s!"kill-{step}-{damaged}"
-        let h := home / "Library" / "Caches" / "ideil" / "host" / "id"
+        let h := home / "Library" / "Caches" / "ideil-cad" / "host" / "id"
         IO.FS.createDirAll (h.parent.getD tmp)
         if damaged then IO.FS.writeFile h "DAMAGED\n"
         let killed ← idChildren home 1 s!"kill:{step}"

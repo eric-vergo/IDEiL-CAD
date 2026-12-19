@@ -14,6 +14,7 @@ the repository, the bundle's description and the signature policy (docs/design/p
     release-data.py version FILE | toolchain FILE | identity TEXT
     release-data.py sealed-version VERSION-FILE VERSION
     release-data.py plist COMMITTED OUT --version V --identity ID
+    release-data.py bundle-name                the bundle's folder name: INFO_PLIST's CFBundleName.app
     release-data.py entitlements PROGRAM OUT
     release-data.py tools TRUSTED-BASE SCRIPT...
     release-data.py remove ROOT NAME           ROOT/NAME removed through folder descriptors
@@ -178,11 +179,11 @@ SIGNING = {"Contents/MacOS/IDEiL": (RUNTIME, {}),
            "Contents/Frameworks/libideil_engine.dylib": (0, {}),
            GENERATOR: (0, {}),
            "ideil": (RUNTIME, NO_LV)}
-# The bundle's Info.plist: every key IDEiL.app has, and nothing from the commit but the version
+# The bundle's Info.plist: every key the app bundle has, and nothing from the commit but the version
 # (checked by VERSION) and the build identity (checked by IDENTITY).
 INFO_PLIST = {
-    "CFBundleName": "IDEiL", "CFBundleDisplayName": "IDEiL",
-    "CFBundleIdentifier": "io.github.eric-vergo.ideil",
+    "CFBundleName": "IDEiL-CAD", "CFBundleDisplayName": "IDEiL-CAD",
+    "CFBundleIdentifier": "io.github.eric-vergo.ideil-cad",
     "CFBundleVersion": "@VERSION@", "CFBundleShortVersionString": "@VERSION@",
     "CFBundlePackageType": "APPL", "CFBundleSignature": "????", "CFBundleExecutable": "IDEiL",
     "CFBundleIconFile": "IDEiL.icns", "CFBundleInfoDictionaryVersion": "6.0",
@@ -5726,6 +5727,9 @@ def run(argv):
         return 0
     if cmd == "plist" and len(rest) == 6 and rest[2] == "--version" and rest[4] == "--identity":
         make_plist(rest[0], rest[1], rest[3], rest[5])
+        return 0
+    if cmd == "bundle-name" and not rest:
+        print(INFO_PLIST["CFBundleName"] + ".app")
         return 0
     if cmd == "entitlements" and len(rest) == 2 and rest[0] in SIGNING:
         make_entitlements(rest[0], rest[1])

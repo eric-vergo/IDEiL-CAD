@@ -390,8 +390,8 @@ this order ({name}`Ideil.Project.Docs.candidates`):
 
 1. {env}`IDEIL_DOCS` (`off`, or a site directory)
 2. the copy in the app bundle
-3. the copy in an `IDEiL.app` next to the executable (the terminal `ideil` that the bundle script
-   writes next to the app)
+3. the copy in an `IDEiL-CAD.app` ({name}`Ideil.AppIdentity.bundle`) next to the executable (the
+   terminal `ideil` that the bundle script writes next to the app)
 4. the build output of the source tree, `manual/_out/html-multi`
 5. an installed app in `/Applications` or `~/Applications`.
 

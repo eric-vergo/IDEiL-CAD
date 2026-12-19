@@ -8,7 +8,7 @@
 # Steps, each timed: environment check (elan, Lean 4.36.0, node, python deps, the Metal framework),
 # `lake build --wfail`, the TUI for 3 s under the harness (prints its status bar),
 # scripts/gui-smoke.sh (the GUI window), scripts/bundle-app.sh --test
-# (the test bundle dist/test/IDEiL.app opened on a file twice; it must also ship the supervised engine's worker
+# (the test bundle dist/test/IDEiL-CAD.app opened on a file twice; it must also ship the supervised engine's worker
 # `ideil-engine`), and scripts/mathlib-check.sh --reuse-preflight when /tmp/ideil-preflight-mathlib exists.
 # Ends with a PASS/FAIL/SKIP table. Exit code = number of FAILs.
 #
@@ -159,7 +159,7 @@ reuse() {
 last_passed() { [ "${#RESULTS[@]}" -gt 0 ] && [ "${RESULTS[${#RESULTS[@]}-1]}" = PASS ]; }
 # reuse_bundle: the bundle test's row from a given or reused result; status 0 when it passed, 1 when it
 # was given but did not pass (it may have stopped before its worker step), 2 when it must run here.
-reuse_bundle() { reuse bundle-test "bundle-app --test (IDEiL.app)" || return 2; last_passed; }
+reuse_bundle() { reuse bundle-test "bundle-app --test (the test bundle)" || return 2; last_passed; }
 # mac_selftest: a bundle test given as PASS, given as FAIL, and neither given nor reused; the bundle is
 # taken as tested (the worker row's condition) only for the PASS. Exit 0 iff every case holds.
 mac_selftest() {
@@ -184,7 +184,7 @@ reuse gui-smoke "gui-smoke (the GUI window)" ||
 # a given or reused bundle test counts as tested only when it passed
 reuse_bundle; rb=$?
 if [ "$rb" != 2 ]; then bundled=0; [ "$rb" = 0 ] && bundled=1; else
-  TAIL=4 KEY='^bundle-app' step "bundle-app --test (IDEiL.app)" "$LOG/bundle.log" bash scripts/bundle-app.sh --test
+  TAIL=4 KEY='^bundle-app' step "bundle-app --test (the test bundle)" "$LOG/bundle.log" bash scripts/bundle-app.sh --test
   bundled=0; grep -q 'worker: PASS' "$LOG/bundle.log" && bundled=1
 fi
 # the traffic lights (in-process presses + AXPress on the pinned pid) and short
@@ -197,10 +197,11 @@ TAIL=8 KEY='^pacing: (OK|FAIL)' step "live-resize (8 zones, pacing)" "$LOG/live-
 TAIL=1 SKIP_RC=3 KEY='^uncover: (PASS|FAIL|SKIP)' step "uncover (Metal layer, covered window)" "$LOG/uncover.log" "${lock[@]}" bash tests/gui/uncover_check.sh
 # the supervised engine (the default) needs its worker inside the bundle
 section "bundle ships ideil-engine"
-if [ -x dist/test/IDEiL.app/Contents/MacOS/ideil-engine ] && [ "$bundled" = 1 ]; then
+tb="dist/test/$(python3 -I scripts/app_identity.py get bundle)"  # the test bundle
+if [ -x "$tb/Contents/MacOS/ideil-engine" ] && [ "$bundled" = 1 ]; then
   record "bundle ships ideil-engine" PASS 0 "Contents/MacOS/ideil-engine"
 else
-  record "bundle ships ideil-engine" FAIL 0 "no worker in dist/test/IDEiL.app/Contents/MacOS (or its test failed)"
+  record "bundle ships ideil-engine" FAIL 0 "no worker in $tb/Contents/MacOS (or its test failed)"
 fi
 
 fi  # locked

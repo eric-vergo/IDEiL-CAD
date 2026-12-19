@@ -25,7 +25,8 @@ What every test module and test main shares for checking.
 * `IDEIL_TEST_NAMES` (any value): every passing check also prints `PASS: <name>` on stdout, so two
   trees can be compared check by check (`… | grep '^PASS: ' | sort | diff`). Unset (the default),
   only the counts and failures are printed.
-* `disableHomeFiles`: the test mains never read or write the user's files under `~/.config/ideil/`.
+* `disableHomeFiles`: the test mains never read or write the user's files under
+  `~/.config/ideil-cad/`.
 * `trustFixtureRoots`: the test mains' workspace trust, a scratch trust file naming the fixture
   roots (`/tmp`, `$TMPDIR`, the working directory), as `scripts/home-isolate.sh` names them for
   the suites it starts; a test of trust itself sets its own mode (`Ideil.Project.Trust.override`).
@@ -104,7 +105,7 @@ def withScratch {α : Type} (act : IO α) : IO α := do
 /-- Workspace trust for a test main: `Ideil.Project.Trust.override` set to a trust file in the
 main's scratch folder (`scratchRoot`) that names the fixture roots (`/tmp`, `$TMPDIR` and the
 working directory, the checkout, each by its real path), so a test that opens a fixture runs its
-engine and git as before and no check reads or writes the user's `~/.config/ideil/trust`. -/
+engine and git as before and no check reads or writes the user's `~/.config/ideil-cad/trust`. -/
 def trustFixtureRoots : IO Unit := do
   let tmp? := (← IO.getEnv "TMPDIR").filter (!·.isEmpty)
   let roots := #["/tmp"] ++ tmp?.toArray ++ #[(← IO.currentDir).toString]
@@ -122,7 +123,7 @@ def trustFixtureRoots : IO Unit := do
 scratch history, blueprint fingerprints, trust records (`trustFixtureRoots`); crash-recovery
 copies go to the main's scratch folder (`scratchRoot`). -/
 def disableHomeFiles : IO Unit := do
-  Ideil.Project.Config.disabled.set true  -- never the user's ~/.config/ideil/config
+  Ideil.Project.Config.disabled.set true  -- never the user's ~/.config/ideil-cad/config
   Ideil.Project.Tree.recentDisabled.set true  -- nor its recent list
   Ideil.Project.ThemeFile.disabled.set true  -- nor its theme.conf
   Ideil.Project.Session.disabled.set true  -- nor its sessions/

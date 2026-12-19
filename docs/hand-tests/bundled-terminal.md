@@ -1,7 +1,7 @@
 # Checks by hand on a real bundle's terminal editor
 
 What a person checks by hand on `dist/ideil`, the terminal editor that `scripts/bundle-app.sh` writes
-beside `dist/IDEiL.app` (`docs/MAC-APP.md`, "The terminal editor"). The scripted tests use a stand-in
+beside `dist/IDEiL-CAD.app` (`docs/MAC-APP.md`, "The terminal editor"). The scripted tests use a stand-in
 bundle made from the test build (`tests/pty/test_terminal_beside_bundle.py`); these checks use the
 real product build, its signature and its links.
 
@@ -25,7 +25,7 @@ to 7 source `scripts/home-isolate.sh` first, as the line says.
 3. **The links.** Run `ls -l dist/`. Pass: `ideil-engine`, `ideil-engine-rt` and `libideil_engine.dylib`
    are three symbolic links, each with a relative target that starts `IDEiL.app/Contents/` (no `/`
    or `..` at the start of a target).
-4. **The signatures.** Run `codesign --verify --strict dist/IDEiL.app/Contents/MacOS/ideil-engine`, then
+4. **The signatures.** Run `codesign --verify --strict dist/IDEiL-CAD.app/Contents/MacOS/ideil-engine`, then
    `echo $?`, then `codesign -dv dist/ideil`. Pass: the first command prints nothing and the status is
    `0`; the second prints the signature (an `Identifier=` line and a `Signature=` or `Authority=` line,
    not "code object is not signed at all").

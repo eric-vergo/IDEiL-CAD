@@ -6,7 +6,7 @@
 Each case starts the real `ideil` in an empty working directory with none of the harness's per-file
 overrides (so every per-user file takes its default path), edits and saves a file, changes a setting
 (Ctrl-B, the side bar) and quits. Nothing may be created outside the edited file's folder and the
-run's own temporary folder (an empty or relative `HOME` must not put `.config/ideil/` under the working
+run's own temporary folder (an empty or relative `HOME` must not put `.config/ideil-cad/` under the working
 directory), and the settings change says once, naming why, that settings last only for the run.
 
     python3 -m unittest discover -s tests/pty -p test_nohome.py -v

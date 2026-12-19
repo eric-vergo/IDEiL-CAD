@@ -10,7 +10,7 @@ import Ideil.Project.ConfigDir
 /-!
 # UI config file
 
-`~/.config/ideil/config` holds a `UIConfig` (`Ideil/UI/Config.lean`): pane widths, the panel
+`~/.config/ideil-cad/config` holds a `UIConfig` (`Ideil/UI/Config.lean`): pane widths, the panel
 height and which panes are shown. `IDEIL_CONFIG` overrides the path. With `IDEIL_CONFIG=off`, IDEiL
 reads and writes nothing (the default of the pty harness). IDEiL reads the file synchronously at
 start (`initialState`). The job `Cmd.io (.saveConfig cfg)` of the shell writes it, and the
@@ -60,7 +60,7 @@ def save (c : UIConfig) : IO (Bool × String) := do
 
 /-! ## The palette's recently used commands
 
-`~/.config/ideil/commands` is the sibling of the config file (`IDEIL_CONFIG=<dir>/config` →
+`~/.config/ideil-cad/commands` is the sibling of the config file (`IDEIL_CONFIG=<dir>/config` →
 `<dir>/commands`). It holds one `Command.key` on each line, newest first, at most 10. `IDEIL_CONFIG`
 (`off`: neither file) and `disabled` (the test mains) control it. It has no environment variable
 of its own. -/

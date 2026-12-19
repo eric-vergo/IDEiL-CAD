@@ -355,7 +355,7 @@ structure State where
   scanTruncated : Bool := false
   /-- True if a workspace scan job is in flight. -/
   scanPending : Bool := false
-  /-- Recently opened files, newest first (absolute, `~/.config/ideil/recent`). -/
+  /-- Recently opened files, newest first (absolute, `~/.config/ideil-cad/recent`). -/
   recent : Array System.FilePath := #[]
   -- Engine-backed navigation (`Ideil/UI/RunNav.lean`)
   /-- The latest navigation request (the bridge starts each id one time). -/
@@ -460,7 +460,7 @@ structure State where
   panelRowsPrev : Option (Option Nat) := none
   /-- True if the "project config changed" notice was shown (one time in each session). -/
   projectConfigNoticed : Bool := false
-  /-- Recently opened workspace folders, newest first (`~/.config/ideil/projects`). -/
+  /-- Recently opened workspace folders, newest first (`~/.config/ideil-cad/projects`). -/
   recentProjects : Array System.FilePath := #[]
   /-- What the open path prompt picks (`acceptPathPick` reads it). -/
   pathPickKind : PickKind := .folder
@@ -479,7 +479,7 @@ structure State where
   -- The palette's recently used commands (`Ideil/UI/RunMru.lean`)
   /-- The recently used command keys (`Command.key`), newest first, at most 10. -/
   commandMru : Array String := #[]
-  /-- True if the MRU is persisted (`~/.config/ideil/commands` in use, off in the tests). -/
+  /-- True if the MRU is persisted (`~/.config/ideil-cad/commands` in use, off in the tests). -/
   mruOn : Bool := false
   -- Split editor (`Ideil/UI/RunSplit.lean`)
   /-- The editor group that is not focused (`focusGroup` swaps it with `docs`/`active`). -/
@@ -519,7 +519,7 @@ structure State where
   quit that discards). -/
   restoredCopies : Array String := #[]
   -- Session restore per project (`Ideil/UI/Session.lean`)
-  /-- True if sessions are persisted (`~/.config/ideil/sessions` in use, off in the tests). -/
+  /-- True if sessions are persisted (`~/.config/ideil-cad/sessions` in use, off in the tests). -/
   sessionOn : Bool := false
   /-- The session last saved or restored for the current root. -/
   sessionSaved : Option Session := none

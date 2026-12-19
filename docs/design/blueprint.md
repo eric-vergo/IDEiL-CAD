@@ -249,7 +249,7 @@ imports only `Lean` and no IDEiL module, the two routes cannot drift, and the ap
 for it.
 
 **The cache** (`AutoBlueprintCache.dir`): `IDEIL_AUTOBP=<dir>|off`, else `IDEIL_HOME/autobp`, else
-beside `IDEIL_CONFIG`, else `~/Library/Caches/ideil/autobp/`; one folder per project named by 16 hex
+beside `IDEIL_CONFIG`, else `~/Library/Caches/ideil-cad/autobp/`; one folder per project named by 16 hex
 digits of the hash of the root's real path (`projectDir`). A module's cache key is the `.hash` files
 Lake writes beside its `.olean`, `.olean.server`, `.olean.private` and `.ilean` (with the module system
 a proof body is in `.olean.private`, so the `.olean` alone would miss a `sorry` replaced by a proof),

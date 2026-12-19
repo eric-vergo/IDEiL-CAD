@@ -514,7 +514,7 @@ The Library page.
 {kbd}[Up] and {kbd}[Down] select an item, and {kbd}[Left] and {kbd}[Right] select one of its
 buttons. {kbd}[Enter] presses the button. {kbd}[Esc] closes the tab. In the app, the pointer is a
 hand over the buttons, as on the Welcome page. The Library folder is
-`~/Library/Caches/ideil/library/` ({ref "caches"}[Caches]). {env}`IDEIL_LIBRARY` moves it, and
+`~/Library/Caches/ideil-cad/library/` ({ref "caches"}[Caches]). {env}`IDEIL_LIBRARY` moves it, and
 `off` sets downloads to off (the links still open).
 
 # The Sorry Tracker

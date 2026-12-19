@@ -30,11 +30,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # 1-2 GiB per aborting test child, e.g. the deep-recursion fixture), also when this suite is run
 # directly with `python3 -m unittest` rather than through scripts/qa.sh.
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import app_identity  # noqa: E402
 import crashpad_off  # noqa: E402
 import home_isolate  # noqa: E402
 
 sys.path.pop(0)
 crashpad_off.detach()
+# The app's identity (Ideil/Core/AppIdentity.lean): its settings and cache folder name, its
+# bundle's name; the folders a test expects are this app's, never the installed IDEiL's.
+IDENTITY = app_identity.read_module(ROOT)
 # The crash handler for apps that crash on purpose (`App(quiet_crash=True)`): their crash leaves no
 # report from the system's reporter; made on first use, kept for the run.
 _QUIET = []
@@ -80,7 +84,7 @@ def quiet_crashes():
 # built-in engine (its fallback).
 ENGINE_WORKERS = ("ideil-engine-rt", "ideil-engine")
 # HOME (and CFFIXED_USER_HOME) is a per-run scratch directory for every app this suite
-# starts, so not even a product bug can write the real ~/.config/ideil (scripts/home_isolate.py).
+# starts, so not even a product bug can write the real ~/.config/ideil-cad (scripts/home_isolate.py).
 SCRATCH_HOME = home_isolate.isolate()
 # macOS puts tempfile under /var/folders/<two long segments>/T. At 80 columns that path
 # overflows the status bar and hides the "Ln, Col" and dirty markers the tests
@@ -251,21 +255,21 @@ class App:
         # The infoview shows itself the first time a document has goals; most tests
         # assume the 80-column layout without it. Scenario 35 turns it back on.
         e.setdefault("IDEIL_INFOVIEW_AUTO", "off")
-        # Nor entries in the user's ~/.config/ideil/recent; scenarios may set a path.
+        # Nor entries in the user's ~/.config/ideil-cad/recent; scenarios may set a path.
         e.setdefault("IDEIL_RECENT", "off")
-        # Nor the user's ~/.config/ideil/theme.conf: the built-in Dark+.
+        # Nor the user's ~/.config/ideil-cad/theme.conf: the built-in Dark+.
         e.setdefault("IDEIL_THEME", "off")
         # Nor the error lens: diagnostic text after the line would change most rows
         # with a diagnostic; scenario 65 turns it on.
         e.setdefault("IDEIL_ERROR_LENS", "off")
-        # Nor the user's ~/.config/ideil/config: default widths, nothing saved.
+        # Nor the user's ~/.config/ideil-cad/config: default widths, nothing saved.
         e.setdefault("IDEIL_CONFIG", "off")
         e.setdefault("IDEIL_SESSION", "off")
         e.setdefault("IDEIL_TRASH", "off")  # Explorer deletes never reach the user's Trash
-        e.setdefault("IDEIL_SCRATCH_HISTORY", "off")  # Nor ~/.config/ideil/scratch
-        e.setdefault("IDEIL_AUTOBP", "off")  # nor ~/Library/Caches/ideil/autobp
-        e.setdefault("IDEIL_LIBRARY", "off")  # nor ~/Library/Caches/ideil/library
-        e.setdefault("IDEIL_BLUEPRINT_CACHE", "off")  # Nor ~/Library/Caches/ideil/blueprint
+        e.setdefault("IDEIL_SCRATCH_HISTORY", "off")  # Nor ~/.config/ideil-cad/scratch
+        e.setdefault("IDEIL_AUTOBP", "off")  # nor ~/Library/Caches/ideil-cad/autobp
+        e.setdefault("IDEIL_LIBRARY", "off")  # nor ~/Library/Caches/ideil-cad/library
+        e.setdefault("IDEIL_BLUEPRINT_CACHE", "off")  # Nor ~/Library/Caches/ideil-cad/blueprint
         # Nor a real viewer window (Blueprint: Open in the terminal starts `ideil-gui
         # --viewer` when a window server is there); test_blueprint_viewer turns it on with a fake viewer.
         e.setdefault("IDEIL_VIEWER", "off")
@@ -621,8 +625,8 @@ def unescape(s):
 
 def settings_folder(e):
     """The settings folder of an app started with the environment `e` (Ideil.Project.ConfigDir):
-    IDEIL_HOME's (None for `off`), else IDEIL_CONFIG's folder, else `$HOME/.config/ideil` (None with
-    no HOME)."""
+    IDEIL_HOME's (None for `off`), else IDEIL_CONFIG's folder, else `$HOME/.config/ideil-cad`
+    (`IDENTITY`; None with no HOME)."""
     home, cfg = e.get("IDEIL_HOME"), e.get("IDEIL_CONFIG")
     if home:
         return None if home == "off" else home
@@ -630,7 +634,7 @@ def settings_folder(e):
         return os.path.dirname(cfg) or "."
     if e.get("HOME") is None:
         return None
-    return os.path.join(e["HOME"], ".config", "ideil")
+    return os.path.join(e["HOME"], ".config", IDENTITY["folder"])
 
 
 def no_settings_folder(e):
@@ -695,7 +699,7 @@ def user_temp_dir(e):
 def recovery_folder(env=None):
     """The recovery folder of an app started with `env` over this process's environment (a value
     of None counts as unset): `<settings folder>/recover` (`settings_folder`), else `<per-user
-    temporary folder>/ideil-recover` (`user_temp_dir`, with the TMPDIR `App` gives a launch);
+    temporary folder>/ideil-cad-recover` (`user_temp_dir`, with the TMPDIR `App` gives a launch);
     None when there is none. Each instance keeps its copies in a folder of its own inside it
     (`instance_folders`); copies of no instance lie in it directly."""
     e = dict(os.environ)
@@ -708,7 +712,7 @@ def recovery_folder(env=None):
     if "TMPDIR" not in (env or {}):
         e["TMPDIR"] = private_tmpdir()
     t = user_temp_dir(e)
-    return None if t is None else os.path.join(t, "ideil-recover")
+    return None if t is None else os.path.join(t, IDENTITY["folder"] + "-recover")
 
 
 def instance_folders(rdir):

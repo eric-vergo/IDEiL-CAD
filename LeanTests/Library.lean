@@ -187,7 +187,7 @@ def folder (check : Check) : IO Unit := do
         some "/ih/library" &&
       d none (some "/c/config") (some "/h") none true == some "/c/library" &&
       d none (some "off") (some "/h") none true == none &&
-      d none none (some "/h") none true == some "/h/Library/Caches/ideil/library") ""
+      d none none (some "/h") none true == some "/h/Library/Caches/ideil-cad/library") ""
   check "dir: the test executables have no Library folder"
     ((← Ideil.Project.Library.dir).isNone) ""
 

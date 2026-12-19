@@ -7,7 +7,7 @@ import Ideil.Core.Num
 /-!
 # UI config
 
-What the editor keeps between runs in `~/.config/ideil/config` (`Ideil/Project/Config.lean`
+What the editor keeps between runs in `~/.config/ideil-cad/config` (`Ideil/Project/Config.lean`
 reads and writes the file). It keeps these values:
 
 * the pane widths and the panel height, and which panes are shown;
