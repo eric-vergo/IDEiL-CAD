@@ -346,6 +346,16 @@ def headerRefusals : List Case :=
       (.refusedChar 312 0x200B),
     one "a message with a byte order mark" { base with message := aWith 0xFEFF }
       (.refusedChar 312 0xFEFF),
+    one "a message with a reserved default-ignorable code point"
+      { base with message := aWith 0xFFF0 } (.refusedChar 312 0xFFF0),
+    one "a message with a musical symbol format control" { base with message := aWith 0x1D173 }
+      (.refusedChar 312 0x1D173),
+    one "a message with a reserved code point of the tag block"
+      { base with message := aWith 0xE0080 } (.refusedChar 312 0xE0080),
+    one "a message with the Braille pattern blank" { base with message := aWith 0x2800 }
+      (.refusedChar 312 0x2800),
+    one "a message with an object replacement character" { base with message := aWith 0xFFFC }
+      (.refusedChar 312 0xFFFC),
     one "a message with an overlong UTF-8 form" { base with message := ⟨#[0x61, 0xC0, 0xAF]⟩ }
       (.badUtf8 312),
     one "a message with an encoded surrogate" { base with message := ⟨#[0xED, 0xA0, 0x80]⟩ }
@@ -454,6 +464,15 @@ def recordRefusals : List Case :=
     tagCase "a variation selector" 0xFE0F,
     tagCase "a Hangul filler" 0x3164,
     tagCase "a tag character" 0xE0041,
+    tagCase "the reserved default-ignorable U+2065" 0x2065,
+    tagCase "a reserved default-ignorable specials code point" 0xFFF0,
+    tagCase "a shorthand format control" 0x1BCA0,
+    tagCase "a musical symbol format control" 0x1D173,
+    tagCase "a reserved code point of the tag block" 0xE0080,
+    tagCase "a reserved default-ignorable code point past the variation selectors" 0xE01F0,
+    tagCase "the Braille pattern blank" 0x2800,
+    tagCase "an interlinear annotation anchor" 0xFFF9,
+    tagCase "an object replacement character" 0xFFFC,
     one "an index past the vertex table"
       { base with faces := [{ baseFace with indices := [0, 1, 3] }] } (.badIndex 246 3 3),
     one "an edge of one point"
@@ -515,10 +534,12 @@ def golden (check : Check) (name : String) (s : Scene) : IO Unit := do
 invisible, written here from the design note: U+200C, U+200D and U+FE00 to U+FE0F. -/
 def messageMayHold (n : Nat) : Bool := n == 0x200C || n == 0x200D || (0xFE00 ≤ n && n ≤ 0xFE0F)
 
-/-- The text rule of the scene format against the characters that the editor flags
-(`Ideil.Core.Invisible.kind?`), over every code point: a tag refuses exactly the controls and the
-flagged characters, and the message the same less a line feed, a tab and `messageMayHold`. The
-package cannot import IDEiL, so it restates the classes; this check keeps the two lists equal. -/
+/-- The text rule of the scene format against IDEiL's own classes of characters that show as
+nothing, over every code point: those the editor flags (`Ideil.Core.Invisible.kind?`), the
+default-ignorable ones (`Ideil.Core.Invisible.defaultIgnorable`) and those the fonts draw as an
+empty glyph (`Ideil.Core.Invisible.blankGlyph`). A tag refuses exactly the controls and these
+characters, and the message the same less a line feed, a tab and `messageMayHold`. The package
+cannot import IDEiL, so it restates the classes; this check keeps the lists equal. -/
 def textRuleAgrees (check : Check) : IO Unit := do
   let mut tagBad : Option Nat := none
   let mut messageBad : Option Nat := none
@@ -526,12 +547,13 @@ def textRuleAgrees (check : Check) : IO Unit := do
     if 0xD800 ≤ n && n ≤ 0xDFFF then continue
     let c := Char.ofNat n
     let control := n < 0x20 || (0x7F ≤ n && n ≤ 0x9F)
-    let flagged := (Ideil.Core.Invisible.kind? c).isSome
+    let flagged := (Ideil.Core.Invisible.kind? c).isSome ||
+      Ideil.Core.Invisible.defaultIgnorable c || Ideil.Core.Invisible.blankGlyph c
     let tagOk := !control && !flagged
     let messageOk := n == 0x0A || n == 0x09 || (!control && (!flagged || messageMayHold n))
     if tagBad.isNone && textCharOk false c != tagOk then tagBad := some n
     if messageBad.isNone && textCharOk true c != messageOk then messageBad := some n
-  check "cad scene: a tag refuses exactly the controls and the characters the editor flags"
+  check "cad scene: a tag refuses exactly the controls and the characters that show as nothing"
     tagBad.isNone s!"first code point that differs: {tagBad}"
   check "cad scene: the message refuses the same, less a line feed, a tab, joiners and selectors"
     messageBad.isNone s!"first code point that differs: {messageBad}"

@@ -21,7 +21,7 @@ The byte layout is in `docs/design/cad-scene-format.md`.
 * `CadView.Scene.Caps`: the caps of a decode, with their default values.
 * `CadView.Scene.Quantity`: the things a cap or a length counts.
 * `CadView.Scene.textCharOk`: the characters a tag or the message may hold, with the classes it
-  refuses (`bidiControl`, `invisibleChar`).
+  refuses (`bidiControl`, `hiddenChar`).
 
 ## Tags
 
@@ -161,12 +161,12 @@ def bidiControl (n : Nat) : Bool :=
   n == 0x61C || n == 0x200E || n == 0x200F || (0x202A ≤ n && n ≤ 0x202E) ||
     (0x2066 ≤ n && n ≤ 0x2069)
 
-/-- Whether the code point `n` shows as nothing or as a blank, or breaks a line, so that two texts
-that differ in it can look the same: the soft hyphen U+00AD, U+034F, the Hangul fillers U+115F,
-U+1160, U+3164 and U+FFA0, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, the line and
-paragraph separators U+2028 and U+2029, U+2060 to U+2064, U+206A to U+206F, the variation
-selectors U+FE00 to U+FE0F and U+E0100 to U+E01EF, U+FEFF, and the tag characters U+E0000 to
-U+E007F. -/
+/-- Whether the code point `n` is one that IDEiL's editor flags as invisible: it shows as nothing
+or as an empty glyph, or breaks a line, so that two texts that differ in it can look the same. These
+are the soft hyphen U+00AD, U+034F, the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, U+17B4,
+U+17B5, U+180B to U+180F, U+200B to U+200D, the line and paragraph separators U+2028 and U+2029,
+U+2060 to U+2064, U+206A to U+206F, the variation selectors U+FE00 to U+FE0F and U+E0100 to
+U+E01EF, U+FEFF, and the tag characters U+E0000 to U+E007F. -/
 def invisibleChar (n : Nat) : Bool :=
   n == 0xAD || n == 0x34F || n == 0x115F || n == 0x1160 || n == 0x17B4 || n == 0x17B5 ||
     (0x180B ≤ n && n ≤ 0x180F) || (0x200B ≤ n && n ≤ 0x200D) || n == 0x2028 || n == 0x2029 ||
@@ -174,28 +174,55 @@ def invisibleChar (n : Nat) : Bool :=
     (0xFE00 ≤ n && n ≤ 0xFE0F) || n == 0xFEFF || n == 0xFFA0 || (0xE0000 ≤ n && n ≤ 0xE007F) ||
     (0xE0100 ≤ n && n ≤ 0xE01EF)
 
-/-- Whether the message may hold the code point `n` although `invisibleChar` holds it: the
+/-- Whether the message may hold the code point `n` although `hiddenChar` holds it: the
 joiners U+200C and U+200D and the variation selectors U+FE00 to U+FE0F, which the writing of
 some scripts and the sequences of emoji need. -/
 def messageJoiner (n : Nat) : Bool :=
   n == 0x200C || n == 0x200D || (0xFE00 ≤ n && n ≤ 0xFE0F)
+
+/-- Whether the code point `n` is default-ignorable in Unicode 15.0 (the
+`Default_Ignorable_Code_Point` property): U+00AD, U+034F, U+061C, U+115F, U+1160, U+17B4, U+17B5,
+U+180B to U+180F, U+200B to U+200F, U+202A to U+202E, U+2060 to U+206F, U+3164, U+FE00 to U+FE0F,
+U+FEFF, U+FFA0, U+FFF0 to U+FFF8, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF.
+A text renderer shows such a character as nothing. -/
+def defaultIgnorable (n : Nat) : Bool :=
+  n == 0xAD || n == 0x34F || n == 0x61C || n == 0x115F || n == 0x1160 || n == 0x17B4 ||
+    n == 0x17B5 || (0x180B ≤ n && n ≤ 0x180F) || (0x200B ≤ n && n ≤ 0x200F) ||
+    (0x202A ≤ n && n ≤ 0x202E) || (0x2060 ≤ n && n ≤ 0x206F) || n == 0x3164 ||
+    (0xFE00 ≤ n && n ≤ 0xFE0F) || n == 0xFEFF || n == 0xFFA0 || (0xFFF0 ≤ n && n ≤ 0xFFF8) ||
+    (0x1BCA0 ≤ n && n ≤ 0x1BCA3) || (0x1D173 ≤ n && n ≤ 0x1D17A) || (0xE0000 ≤ n && n ≤ 0xE0FFF)
+
+/-- Whether the code point `n` is an assigned character that the fonts of macOS draw as an empty
+glyph although it is not default-ignorable: U+2800 BRAILLE PATTERN BLANK, the interlinear
+annotation characters U+FFF9 to U+FFFB and U+FFFC OBJECT REPLACEMENT CHARACTER. -/
+def blankGlyph (n : Nat) : Bool :=
+  n == 0x2800 || (0xFFF9 ≤ n && n ≤ 0xFFFC)
+
+/-- Whether the code point `n` shows as nothing or as an empty glyph, or breaks a line:
+`invisibleChar`, `defaultIgnorable` or `blankGlyph`. -/
+def hiddenChar (n : Nat) : Bool :=
+  invisibleChar n || defaultIgnorable n || blankGlyph n
 
 /-- Whether a tag (`lines` false) or the message (`lines` true) may hold the character `c`.
 
 * Refused in both: the control characters (U+0000 to U+001F, U+007F to U+009F), except a line
   feed and a tab in the message; the characters that change the order of the text around them
   (`bidiControl`); and the line and paragraph separators U+2028 and U+2029.
-* Refused in a tag also: every character of `invisibleChar`.
-* Refused in the message also: every character of `invisibleChar` except `messageJoiner`.
+* Refused in a tag also: every character of `hiddenChar`.
+* Refused in the message also: every character of `hiddenChar` except `messageJoiner`.
 
 So a scene cannot send a terminal sequence, break a line of a tag, or reorder the text it is shown
-in, and two different tags do not look the same by a character that shows as nothing. -/
+in, and two different tags do not look the same by a character that shows as nothing. Other
+characters can still look alike and are allowed: the spaces other than U+0020 (U+00A0, U+2000 to
+U+200A and others) show as a blank, a combining mark shows on the character before it, and letters
+of different scripts can share a shape. A display that must tell two tags apart writes such
+characters as their code. -/
 def textCharOk (lines : Bool) (c : Char) : Bool :=
   let n := c.toNat
   if n < 0x20 then lines && (n == 0x0A || n == 0x09)
   else if n < 0x7F then true
   else if n ≤ 0x9F then false
   else if bidiControl n then false
-  else !invisibleChar n || (lines && messageJoiner n)
+  else !hiddenChar n || (lines && messageJoiner n)
 
 end CadView.Scene

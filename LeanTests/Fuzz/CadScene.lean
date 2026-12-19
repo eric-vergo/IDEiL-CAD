@@ -47,11 +47,12 @@ private def number : StateM Reader Float := do
   return if x.isFinite then x else 0
 
 /-- Characters that the text rule refuses in a tag, the message or both: an escape, a C1
-control, direction controls, separators of lines and paragraphs, characters that show as nothing,
-a joiner and a variation selector (which only the message may hold). -/
+control, direction controls, separators of lines and paragraphs, characters that show as nothing
+(default-ignorable ones and ones drawn as an empty glyph among them), a joiner and a variation
+selector (which only the message may hold). -/
 private def refusedPool : Array Char :=
   #[0x1B, 0x85, 0x202E, 0x2067, 0x200F, 0x61C, 0x2028, 0x2029, 0x200B, 0xFEFF, 0xAD, 0x200D,
-    0xFE0F, 0xE0041].map Char.ofNat
+    0xFE0F, 0xE0041, 0x2065, 0xFFF0, 0x1D173, 0xE0080, 0x2800, 0xFFFC].map Char.ofNat
 
 /-- A short text from an alphabet with characters outside ASCII; with `lines`, also a line feed
 and a tab (which only the message may hold). With `wild`, about one character in 32 is taken from
@@ -142,12 +143,13 @@ private def refusedRanges : List (Nat × Nat) :=
   [(0x7F, 0x9F), (0x61C, 0x61C), (0x200E, 0x200F), (0x202A, 0x202E), (0x2066, 0x2069),
     (0x2028, 0x2029)]
 
-/-- The code points that show as nothing, from the design note: refused in a tag, and in the
-message except `messageRanges`. -/
+/-- The code points that show as nothing or as an empty glyph, from the design note: refused in a
+tag, and in the message except `messageRanges`. -/
 private def invisibleRanges : List (Nat × Nat) :=
   [(0xAD, 0xAD), (0x34F, 0x34F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
-    (0x200B, 0x200D), (0x2060, 0x2064), (0x206A, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F),
-    (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xE0000, 0xE007F), (0xE0100, 0xE01EF)]
+    (0x200B, 0x200D), (0x2060, 0x206F), (0x2800, 0x2800), (0x3164, 0x3164), (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFC), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF)]
 
 /-- The joiners and variation selectors the message may hold. -/
 private def messageRanges : List (Nat × Nat) := [(0x200C, 0x200D), (0xFE00, 0xFE0F)]

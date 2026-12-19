@@ -193,17 +193,24 @@ private def tomlCases : List Case :=
    { name := "lakefile.toml: arrays nested 100,000 deep", limitMs := strictMs,
      run := fun _ => toml ("a = " ++ rep "[" 100000 ++ rep "]" 100000 ++ "\n") }]
 
-/-- The size of the scene that `CadView.Scene.decode` reads back from the encoding of `s`; a refusal
-panics, which fails the case. -/
-private def sceneBack (s : CadView.Scene) : Nat :=
-  match CadView.Scene.decode s.encode with
+/-- The size of the scene that `CadView.Scene.decode` reads back, under `caps`, from the encoding of
+`s`; a refusal panics, which fails the case. -/
+private def sceneBack (s : CadView.Scene) (caps : CadView.Scene.Caps := {}) : Nat :=
+  match CadView.Scene.decode s.encode caps with
   | .ok t => t.vertices.size + t.faces.size + t.edges.size
   | .error e => panic! s!"the scene was refused: {e.text}"
 
-/-- The CAD scene decoder at its caps: each case builds the largest scene that one cap allows,
-encodes it and decodes it, so a decoder that turned quadratic in a count (the check of the
-identifiers, say) fails its limit. Measured on an idle machine, building and encoding included:
-190 to 390 ms a case. -/
+/-- The count of faces, and of edges, in the cases of the identifier checks: 2^18, four times the
+caps of the format, which the cases raise to it. -/
+private def manyParts : Nat := 262144
+
+/-- The CAD scene decoder at its caps: each of the first four cases builds the largest scene that
+one cap allows, encodes it and decodes it, and fails when the decoder turns quadratic in the
+bytes. The last two hold `manyParts` faces or edges without tags under raised caps, so the check of
+their identifiers dominates. Measured on an idle machine, building and encoding included: 180 to
+390 ms for each of the first four cases, 130 and 230 ms for the last two. A quadratic check of the
+identifiers (each compared with those before it) took 58 s on each of the last two, and 3.9 s on
+the cases of 65,536 faces or edges, which is under their limit: only the last two catch it. -/
 private def sceneCases : List Case := [
   { name := "scene decoder: 65,536 faces with tags of 256 bytes", run := fun _ =>
       let tag := "".pushn 't' CadView.Scene.maxTagBytes
@@ -218,7 +225,15 @@ private def sceneCases : List Case := [
   { name := "scene decoder: one face of 2^21 triangles", run := fun _ =>
       let triangles := Array.replicate (3 * CadView.Scene.maxTriangles) (0 : UInt32)
       let face : CadView.Scene.Face := { id := 0, triangles }
-      sceneBack { vertices := ⟨Array.replicate 6 0⟩, faces := #[face] } }]
+      sceneBack { vertices := ⟨Array.replicate 6 0⟩, faces := #[face] } },
+  { name := "scene decoder: 262,144 faces without tags, the cap of faces raised to that",
+    run := fun _ =>
+      sceneBack { faces := (Array.range manyParts).map fun i => { id := i.toUInt32 } }
+        { faces := manyParts } },
+  { name := "scene decoder: 262,144 edges without tags, the cap of edges raised to that",
+    run := fun _ =>
+      sceneBack { edges := (Array.range manyParts).map fun i =>
+        { id := i.toUInt32, points := ⟨Array.replicate 6 0⟩ } } { edges := manyParts } }]
 
 /-- The cases. -/
 private def cases : List Case := longCases ++ tomlCases ++ sceneCases ++ [

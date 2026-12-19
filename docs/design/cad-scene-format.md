@@ -31,9 +31,10 @@ Where the parts live:
   `forbid LeanKernel`); the UI core and the services may import it. Its row
   `isolated cadview : CadView` limits every module of the package to imports of the package itself
   and of `Init`, so no other package of the workspace can creep in.
-- `cadview/lean-toolchain` names the root's toolchain. The sealed build refuses another one; the
-  quick toolchain check (`scripts/toolchain-suites-check.py`, rule H) reads only the nested packages
-  that require the root, so it does not see this file.
+- `cadview/lean-toolchain` names the root's toolchain. The sealed build refuses another one. The
+  quick toolchain check (`scripts/toolchain-suites-check.py`, rule H) compares the toolchain files
+  of the nested packages it reads: those that require the root, and the packages that the root
+  requires by path where the check reads those too.
 
 ## Labels
 
@@ -143,18 +144,25 @@ holds none of these characters:
 - the characters that change the order of the text around them, Unicode's `Bidi_Control` set:
   U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069;
 - the line and paragraph separators U+2028 and U+2029;
-- in a tag, the characters that show as nothing or as a blank: U+00AD, U+034F, U+115F, U+1160,
-  U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, U+2060 to U+2064, U+206A to U+206F,
-  U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+E0000 to U+E007F and U+E0100 to U+E01EF;
+- in a tag, the characters that show as nothing or as an empty glyph: U+00AD, U+034F, U+115F,
+  U+1160, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, U+2060 to U+206F, U+2800, U+3164,
+  U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFC, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and
+  U+E0000 to U+E0FFF;
 - in the message, the same characters except the joiners U+200C and U+200D and the variation
   selectors U+FE00 to U+FE0F, which the writing of some scripts and the sequences of emoji need.
 
-These are the characters that IDEiL's editor flags as bidirectional or invisible
-(`Ideil.Core.Invisible.kind?`); the package restates them (`bidiControl`, `invisibleChar`,
-`messageJoiner` in `Format.lean`), because it imports nothing of IDEiL, and a unit test compares the
-two over every code point. So a scene cannot send a terminal sequence, break a line of a tag, or
-reorder the text it is shown in, and two tags do not differ only by a character that shows as
-nothing. Letters of different scripts that look alike (`a` and `а`) are not refused. Until
+These are three classes of IDEiL's own (`Ideil.Core.Invisible`): the characters that its editor
+flags as bidirectional or invisible (`kind?`), the default-ignorable code points of Unicode 15.0
+(`defaultIgnorable`), and the characters that the fonts of macOS draw as an empty glyph
+(`blankGlyph`: U+2800 and U+FFF9 to U+FFFC). The package restates them (`bidiControl`,
+`invisibleChar`, `defaultIgnorable`, `blankGlyph`, `hiddenChar` and `messageJoiner` in
+`Format.lean`), because it imports nothing of IDEiL, and a unit test compares the rule with the
+three classes over every code point. So a scene cannot send a terminal sequence, break a line of a
+tag, or reorder the text it is shown in, and two tags do not differ only by a character that shows
+as nothing. Other characters that can look alike are allowed: the spaces other than U+0020
+(U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000) show as a blank, a combining mark shows on the
+character before it, and letters of different scripts can share a shape (`a` and `а`). A display
+that must tell two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. Until
 lasting names exist, a writer leaves tags empty (T = 0).
 
 ## The decoder
@@ -261,7 +269,11 @@ The worker writes scene files; the GUI reads them. Both sides follow these rules
   scene equal to the old one has the same name, so its view keeps using the file. The instance
   folder is removed when the instance quits (`Ideil.Rt.IO.removeAll`). At start, the folders of
   instances whose process is gone are removed, as stale recovery folders are. Nothing in the cache
-  is needed after the instance that made it ends.
+  is needed after the instance that made it ends. The GUI counts a view for a file only once it has
+  read the worker's answer that names it, so a file can be removed between the worker's rename and
+  that read (another view let go of the same bytes). A read that finds no file of the answer's name
+  is a stale answer: the view shows nothing new and asks the worker for its scene again, which
+  writes the file again.
 
 The hash does not make the content trusted: the worker runs the folder's code and can write any
 bytes it likes, so the decoder's checks apply to every file. The hash ties the bytes the GUI reads
@@ -297,16 +309,21 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
   lengths of `2^32 - 1`, sizes that pass one cap and fail the next, a valid header with a cut body,
   NaN, infinities and the largest finite numbers, an inverted box on each axis, duplicate
   identifiers, and every refused character class in a tag and in the message; and the text rule
-  against the characters that the editor flags, over every code point.
+  against IDEiL's three classes of characters that show as nothing, over every code point.
 - `LeanTests/Fuzz/CadScene.lean`: `cad-scene-decode` (any bytes: encodings of generated scenes
   whose texts now and then hold a refused character, as they are or mutated, with a count set
   large, or random bytes after a valid start; an accepted file must be well formed by a statement
   of the rules that uses none of the decoder's checks, and canonical) and `cad-scene-roundtrip`.
 - `LeanTests/Fuzz/Extreme.lean`: the largest scene that each of the caps of faces, edges, vertices
   and triangles allows, encoded and decoded under a time limit, so a decoder that turned quadratic
-  in a count fails.
+  in its bytes fails; and 262,144 faces, and as many edges, without tags under caps raised to that
+  count, so that a quadratic check of the identifiers fails too (it took 58 s on each against a
+  limit of 5 s, where the linear check takes 130 and 230 ms).
 - `scripts/layer-check.sh`: the format imports nothing of IDEiL, of the `Lean` library, of the CAD
-  kernel or of any other package; its self-test plants each.
+  kernel or of any other package. Its self-test plants an import of IDEiL and one of the kernel into
+  a module of the format, and an import of IDEiL into a module of the package under its `isolated`
+  row; the same rows refuse an import of another package or of the `Lean` library, which the
+  self-test does not plant.
 
 ## Known limits
 
