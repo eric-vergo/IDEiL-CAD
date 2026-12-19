@@ -122,12 +122,15 @@ dependency, set to one revision of its repository.
 Lake clones it into `.lake/packages/pilean` one time, and after that it builds with no network. -/
 require pilean from git "https://github.com/eric-vergo/PILean.git" @ "85e1f0da95885574e6c6c178327ac5b917e2ecb6"
 
-/-- The CAD view library (`cadview/`, `docs/design/cad-scene-format.md`): the neutral scene format
-that carries the geometry of a solid from the CAD worker to the viewport, with its encoder and its
-bounded decoder. It is a package of this repository whose modules import Lean's core library only,
-and it builds alone (`lake build` in `cadview/`). Only the test modules import it
-(`LeanTests/CadScene.lean` and modules of the fuzz program); no program that
-`scripts/bundle-app.sh` ships links it. -/
+/-- The CAD view library (`cadview/`): the command `#cad`, which reports leancad's values for a
+solid with their labels (`docs/design/cad-command.md`), and the neutral scene format that carries
+the geometry of a solid from the CAD worker to the viewport, with its encoder and its bounded
+decoder (`docs/design/cad-scene-format.md`). It is a package of this repository that depends on
+leancad only, and it builds alone (`lake build` in `cadview/`); the modules of the scene format
+import Lean's core library only. Only the test modules import it (`LeanTests/CadScene.lean`,
+`LeanTests/CadCommand.lean` and modules of the fuzz program); no program that
+`scripts/bundle-app.sh` ships links it. The app carries its `CadView` library for the imports of
+the user's files (`bundledLibs`). -/
 require cadview from "cadview"
 
 /-- leancad, the CAD kernel in Lean by Rouan van der Ende (MIT or Apache 2.0, at the user's
@@ -653,7 +656,8 @@ links a library of the list. -/
 /-- The libraries that come with the app, by the name of their `lean_lib`. IDEiL's own engines
 offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path. -/
 def bundledLibs : Array Lean.Name := #[
-  `LeanKernel
+  `LeanKernel,
+  `CadView
 ]
 
 /-- The link arguments of the plugin `file` of a library that comes with the app: on macOS, its

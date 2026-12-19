@@ -24,7 +24,7 @@ import LeanTests.Fuzz.Harness
 import LeanTests.Support.Timing
 import Ideil.UI.Panel
 import Ideil.UI.Search
-import CadView
+import CadView.Scene
 
 /-!
 # Extreme inputs
