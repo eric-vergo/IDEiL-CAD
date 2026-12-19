@@ -66,6 +66,8 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.ProjectInfo.lateVerdict?}
 
+{apiDecl Ideil.Project.bundledFor}
+
 {apiDecl Ideil.Project.createEmbedded}
 
 {apiDecl Ideil.Project.startWorker}

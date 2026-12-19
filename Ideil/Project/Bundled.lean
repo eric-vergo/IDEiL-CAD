@@ -7,6 +7,7 @@ import Ideil.Project.Setup
 import Ideil.Project.Workspace
 import Ideil.Project.JsonCap
 import Ideil.Rt.IO
+import Ideil.Rt.CheckedWrite
 
 /-!
 # Libraries that come with the app
@@ -165,7 +166,8 @@ no folder holds one. -/
 def locateIn (dir : FilePath) : IO (Option Home) := do
   for c in candidates dir do
     unless ← Ideil.Rt.IO.isDir c do continue
-    let real ← try IO.FS.realPath c catch _ => continue
+    let .ok real ← (Ideil.Rt.IO.sysRealPath c.toString).toBaseIO | continue
+    let real : FilePath := real
     match ← Ideil.Rt.IO.readControl (real / listName) listCap with
     | .ok bytes =>
       let text := String.fromUTF8? bytes |>.getD ""

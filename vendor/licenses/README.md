@@ -49,8 +49,8 @@ excerpt comes from when the text is a notice taken out of a source file.
 | `MD4Lean-MIT.txt` | MD4Lean (in the generator) | `libideil_vbp.dylib` | MD4Lean's `LICENSE` at the generator's pin |
 | `md4c-MIT.txt` | md4c (in MD4Lean) | `libideil_vbp.dylib` | MD4Lean's `md4c/LICENSE.md` |
 | `PILean-Apache-2.0.txt` | PILean (in the app: the PNG codec and image operations that write the shots; in the generator: the layout and the drawing of the dependency graph) | `IDEiL`, `libideil_vbp.dylib` | PILean's `LICENSE` at the pins of `lake-manifest.json` and the generator |
-| `leancad-Apache-2.0.txt` | leancad (the CAD kernel), used under its Apache 2.0 option | — (only the test program `ideil-gui-test` links it) | leancad's `LICENSE-APACHE` at the pin of `lake-manifest.json` |
-| `leancad-MIT.txt` | leancad, its MIT option, with its copyright line | — (only the test program `ideil-gui-test` links it) | leancad's `LICENSE-MIT` at that pin |
+| `leancad-Apache-2.0.txt` | leancad (the CAD kernel), used under its Apache 2.0 option | `Contents/Resources/lean-libs/leancad/`, `Contents/Frameworks/libleancad_LeanKernel.dylib` | leancad's `LICENSE-APACHE` at the pin of `lake-manifest.json` |
+| `leancad-MIT.txt` | leancad, its MIT option, with its copyright line | the same | leancad's `LICENSE-MIT` at that pin |
 | `reveal.js-MIT.txt` | reveal.js 5.1.0 (in verso-slides) | `libideil_vbp.dylib` | verso-slides `vendor/reveal.js/LICENSE` |
 | `highlight.js-BSD-3-Clause.txt` | highlight.js theme styles (in verso-slides) | `libideil_vbp.dylib` | verso-slides `vendor/highlight.js/LICENSE` |
 | `Source-Sans-Pro-OFL-1.1.txt` | Source Sans Pro (Adobe; a reveal.js theme font in verso-slides): SIL Open Font License 1.1 | `libideil_vbp.dylib` | verso-slides `vendor/reveal.js/dist/theme/fonts/source-sans-pro/LICENSE` |

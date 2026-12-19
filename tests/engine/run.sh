@@ -1151,11 +1151,11 @@ IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 180000 --loade
 check "bundled: a loose file gets the app's kernel [built-in worker, interpreted, no plugin]" \
   <(printf '%s\n' "$vol") "$out/bundled-builtin.diags"
 # the project's own copy: not built yet, then built
-"$bin" --engine supervised --timeout 120000 --diags "$bd/ownkernel/Use.lean" >"$out/bundled-own0.diags" 2>"$out/bundled-own0.err"
+"$bin" --engine supervised --timeout 120000 --diags "$bd/ownkernel/Use.lean" >"$out/bundled-own-unbuilt.diags" 2>"$out/bundled-own-unbuilt.err"
 expect_line "bundled: a project's own copy, not built, is not replaced by the app's" \
-  "^1:1-1:1 error: unknown module prefix 'LeanKernel'" "$out/bundled-own0.diags"
+  "^1:1-1:1 error: unknown module prefix 'LeanKernel'" "$out/bundled-own-unbuilt.diags"
 expect_line "bundled: the failed import says the project has its own copy" \
-  "^1:1-1:1 info: LeanKernel \\(package leancad\\) comes with IDEiL, but this project has its own LeanKernel" "$out/bundled-own0.diags"
+  "^1:1-1:1 info: LeanKernel \\(package leancad\\) comes with IDEiL, but this project has its own LeanKernel" "$out/bundled-own-unbuilt.diags"
 (cd "$bd/ownkernel" && "$lake" build) >"$out/bundled-own-build.log" 2>&1
 for e in embedded supervised; do
   env -u IDEIL_WORKER_RUNTIME "$bin" --engine $e --timeout 120000 --loaded-libs --diags "$bd/ownkernel/Use.lean" \

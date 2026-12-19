@@ -81,7 +81,9 @@ clones a package only when its folder under `.lake/packages` is missing or the f
 not the URL of the manifest. Thus the folders are made from local clones at the pinned commit, with
 `origin` set to that URL, and a build needs no network. `scripts/dependency-pins.txt` pins the
 configuration files of each package by SHA-256. Only the test modules import leancad
-(`LeanTests/CadKernel.lean`), so the product programs do not contain it.
+(`LeanTests/CadKernel.lean`), so the product programs do not contain it: the app carries its
+`LeanKernel` library as compiled modules and a plugin for the user's files (`bundledLibs` below),
+and `scripts/product-check.sh static` refuses a product program that links it.
 
 ## References
 
@@ -126,9 +128,10 @@ computes solids from CSG recipes, with exact volumes and areas where a closed fo
 git dependency, set to one commit of the `ideil-cad` branch of the fork
 `eric-vergo/leancad`, which tracks the upstream repository `netrondev/leancad`. Only the test
 modules import it (`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships
-links it. The package folder `.lake/packages/leancad` is a git clone at that commit whose
-`origin` is the URL below, and Lake then builds it with no network. Its `BrepBench` library, its
-programs and its `proofs/` package are not built. -/
+links it. The app carries `LeanKernel` for the imports of the user's files (`bundledLibs`). The
+package folder `.lake/packages/leancad` is a git clone at that commit whose `origin` is the URL
+below, and Lake then builds it with no network. Its `BrepBench` library, its programs and its
+`proofs/` package are not built. -/
 require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
 
 /-! ## The macOS SDK of the GUI link
@@ -651,7 +654,8 @@ def bundledLine (pkgName pluginFile : String) (roots deps : Array String) : Stri
   s!"{pkgName} {pluginFile} {field roots} {field deps}"
 
 /-- The libraries of `bundledLibs` built for the app (see the heading above). The compiled modules
-are copied, so that the folder holds the modules of the listed libraries only; the plugin of each is
+are copied, so that the folder holds the modules of the listed libraries only (a module that an
+earlier build copied and this one does not is removed); the plugin of each is
 linked from the same objects as Lake's own `shared` facet, with `bundledLinkArgs`. The result is
 the path of `libraries.txt`. -/
 target «lean-libs» pkg : System.FilePath := do
@@ -686,7 +690,11 @@ target «lean-libs» pkg : System.FilePath := do
   ((Job.collectArray oleans).mix (Job.collectArray plugins)).mapM fun _ => do
     addPureTrace text "libraries"
     buildFileUnlessUpToDate' list (text := true) do
-      if ← stage.isDir then IO.FS.removeDirAll stage
+      -- the modules of an earlier build that this one does not make (a library taken off the list)
+      let keep := copies.map (·.2)
+      if ← stage.isDir then
+        for f in ← stage.walkDir do
+          if f.extension == some "olean" && !keep.contains f then IO.FS.removeFile f
       IO.FS.createDirAll stage
       for (src, dst) in copies do
         if let some d := dst.parent then IO.FS.createDirAll d

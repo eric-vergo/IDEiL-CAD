@@ -416,10 +416,14 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 
 - What: a boundary-representation (B-rep) CAD kernel in Lean 4 by Rouan van der Ende. Its
   `LeanKernel` library computes solids from CSG recipes, with exact volumes and areas where a closed
-  form exists. The root package requires it (`lakefile.lean`). Only the stub suite's test program
-  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`): no program of the app and no
-  file of the bundle contains its code. Its `BrepBench` library, its programs and its `proofs/`
-  package, which carry material from other projects, are not built or shipped.
+  form exists. The root package requires it (`lakefile.lean`). The app carries its `LeanKernel`
+  library for the imports of the user's files (`docs/design/bundled-libraries.md`): the compiled
+  modules in `Contents/Resources/lean-libs/leancad/` and the library compiled as a plugin,
+  `Contents/Frameworks/libleancad_LeanKernel.dylib`, which the supervised engine's worker loads. No
+  program of the app links it (`scripts/product-check.sh static`); the stub suite's test program
+  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library, its
+  programs and its `proofs/` package, which carry material from other projects, are not built or
+  shipped.
 - Source: <https://github.com/netrondev/leancad>, through the fork
   <https://github.com/eric-vergo/leancad> (branch `ideil-cad`). The `leancad` entries in the Lake
   manifests give the revision.

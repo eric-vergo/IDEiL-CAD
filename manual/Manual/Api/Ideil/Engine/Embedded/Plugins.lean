@@ -48,4 +48,6 @@ tag := "api-Ideil.Engine.Embedded.Plugins-defs"
 
 {apiDecl Ideil.Engine.Embedded.pluginsLeftOut}
 
+{apiDecl Ideil.Engine.Embedded.pluginClash?}
+
 {apiDecl Ideil.Engine.Embedded.takePlugins}

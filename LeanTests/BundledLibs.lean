@@ -23,7 +23,8 @@ open LeanTests.Support (Check withTempDir)
 open Ideil.Project.Bundled
 
 /-- The kernel of the list, and a library that needs it. -/
-def kernel : Library := { package := "leancad", plugin? := some "libk.dylib", roots := #["LeanKernel"] }
+def kernel : Library :=
+  { package := "leancad", plugin? := some "libk.dylib", roots := #["LeanKernel"] }
 
 /-- A library that needs `kernel`. -/
 def viewer : Library :=
@@ -121,13 +122,15 @@ def folders (check : Check) : IO Unit := withTempDir fun tmp => do
     (← locateIn tmp).isNone ""
   check "bundled: the folder above a program is read only for a program in MacOS or bin"
     (candidates "/p/q/tool" == #[("/p/q/tool/lean-libs" : System.FilePath)] &&
-     candidates "/A.app/Contents/MacOS" == #[("/A.app/Contents/Resources/lean-libs" : System.FilePath),
-       "/A.app/Contents/MacOS/lean-libs"]) ""
+     candidates "/A.app/Contents/MacOS" ==
+       #[("/A.app/Contents/Resources/lean-libs" : System.FilePath),
+         "/A.app/Contents/MacOS/lean-libs"]) ""
   -- the terminal editor beside the bundle: a link to the bundle's folder, the plugins in the bundle
   let out := tmp / "dist"
   IO.FS.createDirAll out
   discard <| IO.Process.output
-    { cmd := "ln", args := #["-s", "../A.app/Contents/Resources/lean-libs", (out / "lean-libs").toString] }
+    { cmd := "ln",
+      args := #["-s", "../A.app/Contents/Resources/lean-libs", (out / "lean-libs").toString] }
   let he ← locateIn out
   check "bundled: the terminal editor beside the bundle finds the bundle's libraries and plugins"
     (he.any fun h => h.dir == app / "Resources" / "lean-libs" && h.natives == app / "Frameworks")
