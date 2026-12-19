@@ -420,20 +420,27 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`): no program of the app and no
   file of the bundle contains its code. Its `BrepBench` library, its programs and its `proofs/`
   package, which carry material from other projects, are not built or shipped.
-- Source: <https://github.com/netrondev/leancad>, through the fork
-  <https://github.com/eric-vergo/leancad> (branch `ideil-cad`). The `leancad` entries in the Lake
-  manifests give the revision.
+- Source: <https://github.com/netrondev/leancad>, with the changes below. The `leancad` entries in
+  the Lake manifests give the revision and the URL `https://github.com/eric-vergo/leancad.git`,
+  where a fork that holds this revision is to be published (branch `ideil-cad`); until then that
+  URL does not resolve, and the package folder is made from a local clone of the revision with that
+  URL as its `origin`, so that Lake builds it without the network.
 - Copyright: (c) 2026 Rouan van der Ende, as its `LICENSE-MIT` states. Its `LICENSE-APACHE` names
   no holder. leancad has no `NOTICE` file.
 - Licence: MIT or Apache License 2.0, at the user's option (the last section of its `README.md`).
   IDEiL uses it under the Apache License 2.0: `vendor/licenses/leancad-Apache-2.0.txt` is leancad's
   `LICENSE-APACHE`, and `vendor/licenses/leancad-MIT.txt` is its `LICENSE-MIT` with the copyright
   line, both byte for byte at the pinned revision (`scripts/docs-build.sh` compares them).
-- Modifications: the pinned revision is upstream's `b919883` with one change of the fork, which
-  removes five compiler warnings of the kernel (two unused bindings named with a leading underscore,
-  an unused binding and an unused pattern variable removed, and one reducibility warning turned off
-  for a definition that instance search never uses), with no change of behaviour. Changes of the
-  fork are offered under leancad's own terms (MIT or Apache 2.0).
+- Modifications: the pinned revision, `cacf9a1`, is upstream's `b919883` with two changes. The
+  first removes five compiler warnings of the kernel (two unused bindings named with a leading
+  underscore, an unused binding and an unused pattern variable removed, and one reducibility warning
+  turned off for a definition that instance search never uses), with no change of behaviour. The
+  second moves the root module of the `kernel` program, unchanged, from `Main.lean` to
+  `LeanKernel/Main.lean` and names it in `lakefile.toml`, so that leancad has no top-level module
+  `Main` and a package that requires it can have one of its own. The revision also holds a test
+  script for running leancad's checks locally, `gate.sh`, and its list of expected test failures,
+  `known-failures.txt`; IDEiL neither builds nor ships them. The changes are under leancad's own
+  terms (MIT or Apache 2.0).
 
 ## Lean 4 runtime and libraries (statically linked)
 
