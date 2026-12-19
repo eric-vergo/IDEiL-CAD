@@ -318,6 +318,32 @@ def headerRefusals : List Case :=
       (.controlChar 312 0x1B),
     one "a message that reverses the text after it" { base with message := "a\u202Eb".toUTF8 }
       (.controlChar 312 0x202E),
+    one "a message with a NUL" { base with message := ⟨#[0x61, 0]⟩ } (.controlChar 312 0),
+    one "a message with a delete" { base with message := ⟨#[0x61, 0x7F]⟩ } (.controlChar 312 0x7F),
+    one "a message with a C1 control" { base with message := "a\u0085".toUTF8 }
+      (.controlChar 312 0x85),
+    one "a message with a directional isolate" { base with message := "a\u2066b".toUTF8 }
+      (.controlChar 312 0x2066),
+    one "a message with an overlong UTF-8 form" { base with message := ⟨#[0x61, 0xC0, 0xAF]⟩ }
+      (.badUtf8 312),
+    one "a message with an encoded surrogate" { base with message := ⟨#[0xED, 0xA0, 0x80]⟩ }
+      (.badUtf8 312),
+    one "a message past U+10FFFF" { base with message := ⟨#[0xF4, 0x90, 0x80, 0x80]⟩ }
+      (.badUtf8 312),
+    one "a message cut inside a character" { base with message := ⟨#[0x61, 0xE2, 0x88]⟩ }
+      (.badUtf8 312),
+    one "a vertex count of 2^32 - 1" { base with vertexCount := some (2 ^ 32 - 1) }
+      (.overCap .vertices (2 ^ 32 - 1) maxVertices),
+    one "a face count of 2^32 - 1" { base with faceCount := some (2 ^ 32 - 1) }
+      (.overCap .faces (2 ^ 32 - 1) maxFaces),
+    one "an edge count of 2^32 - 1" { base with edgeCount := some (2 ^ 32 - 1) }
+      (.overCap .edges (2 ^ 32 - 1) maxEdges),
+    one "a message length of 2^32 - 1" { base with messageLen := some (2 ^ 32 - 1) }
+      (.overCap .messageBytes (2 ^ 32 - 1) maxMessageBytes),
+    one "all four counts at their caps, in a small file"
+      { base with vertexCount := some maxVertices, faceCount := some maxFaces,
+                  edgeCount := some maxEdges, messageLen := some maxMessageBytes }
+      (.pastEnd 80 .body (48 * maxVertices + 14 * maxFaces + 62 * maxEdges + maxMessageBytes) 234),
     one "a byte after the message" { base with extra := ⟨#[0]⟩ } (.trailing 314 315) ]
 
 /-- The refusals of the vertices, faces and edges, each with the file that trips exactly its check
@@ -377,6 +403,19 @@ def recordRefusals : List Case :=
       (.badRange 230 0 (maxSourceBytes + 1)),
     one "a tag that is not UTF-8"
       { base with faces := [{ baseFace with tag := ⟨#[0xFF]⟩ }] } (.badUtf8 234),
+    one "a triangle count of 2^32 - 1"
+      { base with faces := [{ baseFace with count := some (2 ^ 32 - 1) }] }
+      (.overCap .triangles (2 ^ 32 - 1) maxTriangles),
+    one "a point count of 2^32 - 1"
+      { base with edges := [{ baseEdge with count := some (2 ^ 32 - 1) }] }
+      (.overCap .points (2 ^ 32 - 1) maxPoints),
+    one "a tag length of 2^32 - 1"
+      { base with faces := [{ baseFace with tagLen := some (2 ^ 32 - 1) }] }
+      (.overCap .tagBytes (2 ^ 32 - 1) maxTagBytes),
+    one "a tag with a tab" { base with faces := [{ baseFace with tag := "a\tb".toUTF8 }] }
+      (.controlChar 234 0x09),
+    one "an edge tag with a C1 control"
+      { base with edges := [{ baseEdge with tag := "a\u009B".toUTF8 }] } (.controlChar 260 0x9B),
     one "a tag with a line feed" { base with faces := [{ baseFace with tag := "a\nb".toUTF8 }] }
       (.controlChar 234 0x0A),
     one "an index past the vertex table"
