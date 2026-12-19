@@ -768,6 +768,8 @@ for name, source, copy in [
         ("leantex", "fonts/LPPL-1.3c.txt", "LPPL-1.3c.txt"),
         ("pilean", "LICENSE", "PILean-Apache-2.0.txt"),
         ("pilean-verso-manual", "LICENSE", "PILean-Apache-2.0.txt"),
+        ("leancad", "LICENSE-APACHE", "leancad-Apache-2.0.txt"),
+        ("leancad", "LICENSE-MIT", "leancad-MIT.txt"),
         ("verso", "LICENSE", "Verso-Apache-2.0.txt"),
         ("subverso", "LICENSE", "SubVerso-Apache-2.0.txt")]:
     rev = revs.get(name, "")
