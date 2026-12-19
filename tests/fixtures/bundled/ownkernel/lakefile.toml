@@ -1,0 +1,8 @@
+name = "ownkernel"
+defaultTargets = ["LeanKernel"]
+
+# A project with its own module `LeanKernel`, a stand-in for a project's own copy of the CAD kernel:
+# the file `Use.lean` imports the project's copy, not the one that comes with the app.
+
+[[lean_lib]]
+name = "LeanKernel"

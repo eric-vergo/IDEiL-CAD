@@ -687,6 +687,7 @@ target «lean-libs» pkg : System.FilePath := do
     addPureTrace text "libraries"
     buildFileUnlessUpToDate' list (text := true) do
       if ← stage.isDir then IO.FS.removeDirAll stage
+      IO.FS.createDirAll stage
       for (src, dst) in copies do
         if let some d := dst.parent then IO.FS.createDirAll d
         IO.FS.writeBinFile dst (← IO.FS.readBinFile src)

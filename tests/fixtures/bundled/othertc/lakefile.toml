@@ -1,0 +1,7 @@
+name = "othertc"
+
+# A project on a toolchain other than IDEiL's (a release candidate of the same version): the libraries
+# that come with the app are compiled for IDEiL's toolchain only, so `Use.lean` does not get them.
+
+[[lean_lib]]
+name = "Use"
