@@ -13,6 +13,7 @@ import LeanTests.Books
 import LeanTests.BoundsCommandBar
 import LeanTests.BufferSplit
 import LeanTests.BuildVerify
+import LeanTests.CadKernel
 import LeanTests.CellLayout
 import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
@@ -535,5 +536,6 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.PrintedNames.internalError ck  -- an internal error's file name as pictures
   LeanTests.VerdictOracle.run ck  -- a positive mark against ground truth, through the real loop
   LeanTests.HostileFolder.run ck  -- links in a hostile folder never lead its readers out
+  LeanTests.CadKernel.run ck  -- the pinned CAD kernel: exact volumes, areas and refusals
 
 end LeanTests.StubUnits

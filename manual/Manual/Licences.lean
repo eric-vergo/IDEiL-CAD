@@ -86,6 +86,10 @@ the source repository of IDEiL tells where each component comes from and what ID
   and image operations write the pictures of a scripted run. In the generator, it lays out and
   draws the dependency graph while a site is generated. PILean also supplies the figure script and
   figure files of this manual. Each Lake workspace specifies its revisions in its manifest.
+* [`leancad-Apache-2.0.txt`](licenses/leancad-Apache-2.0.txt),
+  [`leancad-MIT.txt`](licenses/leancad-MIT.txt): leancad, the CAD kernel by Rouan van der Ende.
+  Its license is MIT or Apache 2.0, at the choice of the user. IDEiL uses it under the Apache
+  License 2.0. The MIT text has the copyright line. No program of the app contains leancad.
 * [`reveal.js-MIT.txt`](licenses/reveal.js-MIT.txt),
   [`highlight.js-BSD-3-Clause.txt`](licenses/highlight.js-BSD-3-Clause.txt): reveal.js and
   highlight.js styles, which verso-slides compiles into the generator.

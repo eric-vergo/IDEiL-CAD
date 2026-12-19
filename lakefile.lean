@@ -72,6 +72,17 @@ SDK comes from `macSdk`: the newest installed SDK that the linker of the toolcha
 the Command Line Tools or from Xcode in the Applications folder. The developer directory that is
 selected and `SDKROOT` do not change it.
 
+## Git dependencies
+
+LeAnTeX, PILean and leancad are git dependencies, each set to one full commit in its `require`
+line and in `lake-manifest.json`. The manifests of `manual/` and `proofs/` list the same commits
+as inherited entries, and `scripts/toolchain-suites-check.py` compares them with the root's. Lake
+clones a package only when its folder under `.lake/packages` is missing or the folder's `origin` is
+not the URL of the manifest. Thus the folders are made from local clones at the pinned commit, with
+`origin` set to that URL, and a build needs no network. `scripts/dependency-pins.txt` pins the
+configuration files of each package by SHA-256. Only the test modules import leancad
+(`LeanTests/CadKernel.lean`), so the product programs do not contain it.
+
 ## References
 
 * `docs/PURITY.md`: each C and Objective-C file and the function that each one exports.
@@ -108,6 +119,17 @@ icons. The GUI writes its shots as PNG files with its PNG codec (`IdeilGui.Shot`
 dependency, set to one revision of its repository.
 Lake clones it into `.lake/packages/pilean` one time, and after that it builds with no network. -/
 require pilean from git "https://github.com/eric-vergo/PILean.git" @ "85e1f0da95885574e6c6c178327ac5b917e2ecb6"
+
+/-- leancad, the CAD kernel in Lean by Rouan van der Ende (MIT or Apache 2.0, at the user's
+option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `LeanKernel` library
+computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
+git dependency, set to one commit of the `ideil-cad` branch of the fork
+`eric-vergo/leancad`, which tracks the upstream repository `netrondev/leancad`. Only the test
+modules import it (`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships
+links it. The package folder `.lake/packages/leancad` is a git clone at that commit whose
+`origin` is the URL below, and Lake then builds it with no network. Its `BrepBench` library, its
+programs and its `proofs/` package are not built. -/
+require leancad from git "https://github.com/eric-vergo/leancad.git" @ "af56819644fcdd9dfae23b3c2e004eb99f2ef5d7"
 
 /-! ## The macOS SDK of the GUI link
 

@@ -412,6 +412,29 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - Authors named in `PILean.lean` include Eric Vergo (Two-Circle Solutions) and Claude (Anthropic).
   The licence is Apache 2.0.
 
+## leancad (the CAD kernel)
+
+- What: a boundary-representation (B-rep) CAD kernel in Lean 4 by Rouan van der Ende. Its
+  `LeanKernel` library computes solids from CSG recipes, with exact volumes and areas where a closed
+  form exists. The root package requires it (`lakefile.lean`). Only the stub suite's test program
+  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`): no program of the app and no
+  file of the bundle contains its code. Its `BrepBench` library, its programs and its `proofs/`
+  package, which carry material from other projects, are not built or shipped.
+- Source: <https://github.com/netrondev/leancad>, through the fork
+  <https://github.com/eric-vergo/leancad> (branch `ideil-cad`). The `leancad` entries in the Lake
+  manifests give the revision.
+- Copyright: (c) 2026 Rouan van der Ende, as its `LICENSE-MIT` states. Its `LICENSE-APACHE` names
+  no holder. leancad has no `NOTICE` file.
+- Licence: MIT or Apache License 2.0, at the user's option (the last section of its `README.md`).
+  IDEiL uses it under the Apache License 2.0: `vendor/licenses/leancad-Apache-2.0.txt` is leancad's
+  `LICENSE-APACHE`, and `vendor/licenses/leancad-MIT.txt` is its `LICENSE-MIT` with the copyright
+  line, both byte for byte at the pinned revision (`scripts/docs-build.sh` compares them).
+- Modifications: the pinned revision is upstream's `b919883` with one change of the fork, which
+  removes five compiler warnings of the kernel (two unused bindings named with a leading underscore,
+  an unused binding and an unused pattern variable removed, and one reducibility warning turned off
+  for a definition that instance search never uses), with no change of behaviour. Changes of the
+  fork are offered under leancad's own terms (MIT or Apache 2.0).
+
 ## Lean 4 runtime and libraries (statically linked)
 
 - What: every Lean executable links the toolchain's runtime and the libraries it uses; `IDEiL` and
