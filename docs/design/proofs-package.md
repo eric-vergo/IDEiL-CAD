@@ -597,9 +597,12 @@ build's rights). The export refuses such inputs by construction (`tree-export.py
   `scripts/dependency-pins.txt` and `scripts/toolchain-pins.txt`. The root requires the sketch
   and cadview packages by path, so Lake reads their configuration in every run; that
   configuration is TOML, which Lake reads as data and does not elaborate. The sketch package's
-  manifest pins the same leancad as the root's; the cadview package's pins no package.
+  manifest pins the same leancad as the root's, and so does the cadview package's. The sealed build
+  also exports the sources of the cadview package's library (`cadview/CadView.lean`,
+  `cadview/CadView/`), Lean sources like the others: the app carries that library among the
+  libraries that come with the app.
 
-The honest export holds exactly these kinds: 529 Lean files (with the plants), 40 `.c`, 5 `.h` and 33
+The honest export holds exactly these kinds: 572 Lean files (with the plants), 40 `.c`, 5 `.h` and 33
 `.m` files in `c/`, the five manifests, the four toolchain files, the sketch and cadview packages'
 `lakefile.toml` files, `LICENSE` and the three lists. So no other `lakefile.toml`, manifest or
 toolchain override, no module map, header map, precompiled header,

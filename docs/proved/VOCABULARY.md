@@ -286,6 +286,43 @@ every input watched"). What is not watched at all is stated in `MARKS.md`, "What
   stamp of a loaded library), `LeanTests/VerdictOracle.lean` (the directed case `uncovered`: an engine that
   cannot list every input, and one that lists nothing), `LeanTests/TabCheckStates.lean`.
 
+## The labels of a CAD value
+
+The `#cad` command of the CAD view's library (`import CadView`; `docs/design/cad-command.md`)
+reports leancad's values for a solid: its volume, its area, the counts of its boundary. These are
+values, not statements, and none of the checks above applies to them. Each carries one of the labels
+below, and no display gives a value the label of a stronger one. The labels do not change the meaning
+of any word above.
+
+- **proved.** Only a Lean theorem has it, under the rules above: the theorem's mark (a tick) after
+  IDEiL's re-check accepted its current text. A theorem is linked to a solid by the attribute
+  `@[cad_proves s]`, whose check refuses a statement that does not mention `s`
+  (`cadview/CadView/Cad/Link.lean` `mentions`). The link names the theorem beside the values; it is
+  not a verdict, and `#cad` never says "proved" of anything. Where it appears: the theorem's tab and
+  gutter marks (`MARKS.md`); never in a message of `#cad`, a scene file or the CAD view.
+- **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
+  checks. The command gives it only when leancad's word on the boundary is exact
+  (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: no traced curve, no end known only
+  approximately, no pair of surfaces met by the tracer, no vertex off its third surface) and the term
+  uses no function of the weakening list (`cadview/CadView/Cad/Weaker.lean` `weakerList`: functions
+  that round their input, operations that read the boundary of the solid they are given), as a
+  complete scan of the term shows. Where it appears: the information message of `#cad` (in the
+  editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
+  format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
+  which the CAD view shows as "exact, not proved".
+- **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
+  values of a solid that fails either test, and every picture or mesh, a whole scene included. The
+  warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages
+  of `#cad`, the label byte `approximate` of the scene format and the CAD view.
+
+No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
+being computed have no values and no label.
+
+- **Tests.** `tests/engine/run.sh` lane `cad` (each label, each entry of the weakening list, the link
+  check, the same messages in plain `lean`); faults planted by hand (every result labelled exact, a
+  link check that accepts every theorem, an entry taken off the list) fail it
+  (`docs/design/cad-command.md`, "Tests").
+
 ## Which build
 
 Every report above is about one build: one Lean toolchain and one set of dependency revisions. A site made

@@ -1237,20 +1237,26 @@ plain_cad() {
   sed -E 's/^([0-9]+:[0-9]+)-[0-9]+:[0-9]+ /\1 /; s/⏎*$//' "$out/cad-$n-supervised.diags" | LC_ALL=C sort \
     >"$out/cad-$n-supervised.starts"
 }
-for n in Labels Weaker; do
+# cad_fixture NAME WHAT: NAME.lean in the embedded engine and the worker against NAME.expected, and in
+# plain `lean` against the worker; the checks are named by WHAT.
+cad_fixture() {
+  local n=$1 e
   for e in embedded supervised; do
     engine_cad $e $n
-    check "cad: $n.lean [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
+    check "$2 [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
   done
   expect_line "cad: the shared-runtime worker loaded the plugin of CadView [$n.lean]" \
     "^loaded: .*/lib/libcadview_CadView\\.dylib\$" "$out/cad-$n-supervised.raw"
   plain_cad $n
-  check "cad: $n.lean in plain lean gives the same messages" "$out/cad-$n-supervised.starts" "$out/cad-$n-plain.diags"
-done
+  check "$2, the same in plain lean" "$out/cad-$n-supervised.starts" "$out/cad-$n-plain.diags"
+}
+cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
+cad_fixture Weaker "cad: each function of the weakening list makes the label approximate, and none is missing"
 engine_cad supervised Memo
-check "cad: Memo.lean [supervised]" "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
+check "cad: the memo shows a result again at once; a solid not computed in time says so" \
+  "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
 plain_cad Memo
-check "cad: Memo.lean in plain lean gives the same messages" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
+check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
 for n in PlateWithHoles Sponge RefusedPart TracedCurve; do engine_cad supervised $n; done
 expect_line "cad: the plate with holes is exact, not proved" \

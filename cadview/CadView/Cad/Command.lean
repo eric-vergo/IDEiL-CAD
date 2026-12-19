@@ -41,8 +41,9 @@ leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` m
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
 being computed, with no value, and its computation goes on. Its result is kept in a memo of the
 process, keyed by the term and by the definitions it reaches outside leancad and Lean's own
-library, so that the next elaboration of the same command shows it, and an unchanged command costs
-nothing when it is elaborated again. The memo keeps the newest 64 results.
+library, with their values, so that the next elaboration of the same command shows it, and an
+unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
+a term whose scan is not complete is computed afresh each time.
 
 ## The record
 
@@ -366,8 +367,10 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   modifyEnv (recordExt.addEntry · record)
   let env ← getEnv
   let s := scan env e
-  let task ← memoTask { term := e, deps := s.deps } do
+  -- the memo only when the scan saw every definition that the result depends on
+  let start : CoreM (Task (Except String Outcome)) := do
     return spawnWith env (← getOptions) decl result measureRes
+  let task ← if s.complete then memoTask { term := e, deps := s.deps } start else start
   let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
   let whole : Piece := { stx := t, range, expr := e, result }
   match ← awaitFor task ms with

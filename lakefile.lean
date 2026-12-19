@@ -127,10 +127,9 @@ solid with their labels (`docs/design/cad-command.md`), and the neutral scene fo
 the geometry of a solid from the CAD worker to the viewport, with its encoder and its bounded
 decoder (`docs/design/cad-scene-format.md`). It is a package of this repository that depends on
 leancad only, and it builds alone (`lake build` in `cadview/`); the modules of the scene format
-import Lean's core library only. Only the test modules import it (`LeanTests/CadScene.lean`,
-`LeanTests/CadCommand.lean` and modules of the fuzz program); no program that
-`scripts/bundle-app.sh` ships links it. The app carries its `CadView` library for the imports of
-the user's files (`bundledLibs`). -/
+import Lean's core library only. Only the test modules import it (`LeanTests/CadScene.lean` and
+modules of the fuzz program); no program that `scripts/bundle-app.sh` ships links it. The app
+carries its `CadView` library for the imports of the user's files (`bundledLibs`). -/
 require cadview from "cadview"
 
 /-- leancad, the CAD kernel in Lean by Rouan van der Ende (MIT or Apache 2.0, at the user's
@@ -138,9 +137,10 @@ option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `Lea
 computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
 git dependency, set to one commit: the upstream repository `netrondev/leancad` with the changes
 that `docs/THIRD-PARTY.md` lists. The URL below is where a fork that holds this commit is to be
-published; until then it does not resolve. Only the test modules import it
-(`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships links it. The app
-carries `LeanKernel` for the imports of the user's files (`bundledLibs`). The package folder
+published; until then it does not resolve. Of IDEiL's own modules only the test modules import it
+(`LeanTests/CadKernel.lean`), and the `#cad` command of the cadview package needs it; no program
+that `scripts/bundle-app.sh` ships links it. The app carries `LeanKernel` for the imports of the
+user's files (`bundledLibs`). The package folder
 `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
 the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
 its `proofs/` package are not built. -/
