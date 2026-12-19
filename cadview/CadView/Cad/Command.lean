@@ -72,6 +72,13 @@ register_option cad.scanBudget : Nat := {
     approximate"
 }
 
+/-- Whether `#cad` evaluates its solid. -/
+register_option cad.evaluate : Bool := {
+  defValue := true
+  descr := "whether #cad evaluates its solid and reports leancad's values; when false, #cad only \
+    records the solid, for a tool that evaluates it on request (IDEiL's CAD worker sets it)"
+}
+
 /-- How long `#cad` waits for leancad, in milliseconds. -/
 register_option cad.timeout : Nat := {
   defValue := 15000
@@ -397,6 +404,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let record : Record :=
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result }
   modifyEnv (recordExt.addEntry · record)
+  unless cad.evaluate.get (← getOptions) do return
   let env ← getEnv
   let s := scan env e budget
   -- the memo only when the scan saw every definition that the result depends on
