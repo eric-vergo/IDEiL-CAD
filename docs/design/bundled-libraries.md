@@ -68,12 +68,17 @@ library is offered when all of these hold:
   project's own `lean --server` and is given nothing (`Refusal.external`). A loose file is
   elaborated with IDEiL's Lean, so it gets them.
 - **The project does not provide the library itself** (`Bundled.provides`). A project provides it
-  when its package or a package of its manifest has the library's package name, when a folder of the
-  search path that Lake gives the file (or of the build folders of the project and its packages)
-  leads to one of the library's roots as Lean resolves a root (`<root>/` or `<root>.olean`), or when
-  the project or one of its packages holds the source of a root (`<root>.lean` or `<root>/`), built
-  or not. The project's copy is then the one that the file imports (`Refusal.ownCopy`); if it is not
-  built yet the import fails as it would without IDEiL's copy.
+  when its package, a package of its manifest or a package that its lakefile requires has the
+  library's package name (the lakefile counts for a project whose manifest Lake has not written yet),
+  when a folder of the search path that Lake gives the file (or of the build folders of the project
+  and its packages) leads to one of the library's roots as Lean resolves a root (`<root>/` or
+  `<root>.olean`), or when the project, a source folder that its lakefile names (`srcDir`) or one of
+  its packages holds the source of a root (`<root>.lean` or `<root>/`), built or not. The project's
+  copy is then the one that the file imports (`Refusal.ownCopy`); if it is not built yet the import
+  fails as it would without IDEiL's copy. The lakefile is read as text, as the other project
+  lookups of IDEiL read it (`Bundled.lakefileDecls`): a `lakefile.toml` through IDEiL's TOML reader,
+  a `lakefile.lean` line by line, so a `require` or `srcDir` that a `lakefile.lean` computes is not
+  seen. The source folders of the project's packages are not read.
 - **Every library that it needs is offered** (`Refusal.needs`). A library compiled against IDEiL's
   copy of another library cannot be imported beside the project's copy of that library: the two
   would be two environments' worth of the same declarations, and the dependent's compiled code would
@@ -81,8 +86,8 @@ library is offered when all of these hold:
   withheld too, and the note says to add it to the project's lakefile.
 
 An offered library's folder goes on the search path after the project's own entries (Lake's answer,
-then IDEiL's offer, then the toolchain's library), so a module of the project is never replaced by
-one of the app. The offer is not part of the project's setup record (`ProjectInfo.setup?`, Lake's
+then IDEiL's offer, then the toolchain's library; `Offer.searchPathAfter`, which both engines use),
+so a module of the project is never replaced by one of the app. The offer is not part of the project's setup record (`ProjectInfo.setup?`, Lake's
 answer), so a late answer of Lake does not restart the engine for it, and the embedded engine's
 refusal of precompiled imports does not apply to it: the library runs interpreted there.
 
@@ -93,20 +98,44 @@ supervised engine (external engine).
 
 ## Native code
 
-Each offered library's plugin goes into the plugins of the engine's process, after those of the
-project and after those of the libraries it needs. Only a process that can host plugins loads them
-(`Embedded.takePlugins`: the shared-runtime worker `ideil-engine-rt`); the built-in worker and the
-embedded engine leave them out and run the library interpreted, which gives the same results for a
-library written in Lean. A loaded plugin is in the process's record of loaded libraries with its
-stamp (`Embedded.loadedLibs`): `Engine.inputs` reports a plugin replaced on disk, and
-`Engine.loadedLibs` (`ideil-engine --loaded-libs`) lists the record.
+Each offered library's plugin is given to the engine apart from Lake's plugins, with the roots whose
+import needs it (`Embedded.RootedPlugin`: the library's own roots and those of every offered library
+that needs it). An import gets it only when its header imports a module under one of those roots
+(`Embedded.pluginsFor`), after the project's plugins and after the plugins of the libraries it
+needs. A file that does not import the library does not load its native code, and a plugin that
+cannot be loaded affects only the files that import its library. Only a process that can host plugins
+loads them (`Embedded.takePlugins`: the shared-runtime worker `ideil-engine-rt`); the built-in worker
+and the embedded engine leave them out and run the library interpreted, which gives the same results
+for a library written in Lean (leancad has no `@[extern]` or `implemented_by`). Not loading a plugin
+is always sound: the library then runs interpreted.
 
-Two copies of one package in one process are refused: an import that would load a plugin whose file
-name is that of a plugin the process loaded from another path (or two such plugins at once) fails
-with a header error that says so (`Embedded.pluginClash?`). A project that requires leancad builds
-`libleancad_LeanKernel.dylib` in its own folder; a process that loaded the app's copy does not load
-it too. A process starts with one decided list of plugins, so the case arises only when one process
-is given both.
+A plugin given to an import is in the process's record of loaded libraries with its stamp
+(`Embedded.loadedLibs`): `Engine.inputs` reports a plugin replaced on disk, and
+`Engine.loadedLibs` (`ideil-engine --loaded-libs`) lists the record. The record is made when the
+import is given the plugin, so a plugin whose load failed stays in it; the header then has the error
+of the load.
+
+## Two copies in one process
+
+The compiled code of Lean 4.36 has symbols scoped by package (`_lp_<package>_…`, and the module
+initializers `_initialize_<package>_…`). The app's plugin has only `_lp_leancad_…` symbols and
+`_initialize_leancad_…` initializers. So:
+
+- A copy of the kernel's modules in **another package** (a project's own `LeanKernel` stand-in, say)
+  does not meet the app's copy, even with the app's plugin loaded in the same process: each runs its
+  own code.
+- A copy in the **same package** (another version of leancad itself) would meet it: with the app's
+  plugin loaded, the interpreter would run the app's native code for the project's declarations of
+  the same names, and give wrong results without a message. What prevents this is `Bundled.provides`
+  when the engine is made: a project whose package, manifest or lakefile names leancad, or whose
+  folders hold a root of the library, is not offered the app's copy, so the app's plugin is never
+  given to its files. A worker's search path and plugins are fixed when it starts, and `provides`
+  reads the project again for each new engine, so a leancad that the project adds later is not on
+  the search path of a worker that has the app's copy.
+- `Embedded.pluginClash?` covers one more case only: two plugins with one file name from two folders
+  (two builds of one library) given to one process; the import fails with a header error that says
+  so. leancad's lakefile does not precompile its modules, so a project that requires leancad builds
+  no plugin of its own, and this check does not see that case: `provides` does.
 
 ## Trust
 
@@ -138,19 +167,27 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
 
 - `tests/engine/run.sh`, lane `bundled` (fixtures `tests/fixtures/bundled/`): a loose file's
   `#eval` of a volume gives the exact closed form in the embedded engine, the shared-runtime worker
-  and the built-in worker; the shared-runtime worker's record names the plugin; a project with its
+  and the built-in worker; the shared-runtime worker's record names the plugin; a loose file that
+  imports nothing of the app runs in the shared-runtime worker without the plugin; a project with its
   own `LeanKernel` gets its own copy (built) or a failed import with the note (not built); a project
   on a release candidate gets no library and a note that names both toolchains, in IDEiL's engine
   and in the external engine.
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
-  `decide` and `provides`, the notes, and the refusal of a second copy of a plugin.
+  `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and
+  source folders, search path, sources), the order of the search path and of the plugins, which
+  header gets a plugin, the worker's arguments for the plugins, the notes, and the refusal of two
+  plugins with one file name.
 
 ## Alternatives not taken
 
 - **Linking the kernel into the engine programs.** It would make every engine process carry the
-  kernel, would mix the app's copy with a project's own in one process, and would give the external
-  engine nothing; the plugin is loaded only for a file that is offered the library.
+  kernel, would put the app's native code beside a project's own copy of leancad in one process, and
+  would give the external engine nothing; the plugin is loaded only for a file that is offered the
+  library and imports it.
+- **Loading the plugin for every file that is offered the library.** Simpler (the plugin goes with
+  Lake's plugins), but every loose file would load the kernel's native code and run its initializers,
+  and a plugin that cannot be loaded would break the header of every such file.
 - **Offering the libraries before the project's path.** The app's copy would replace a project's own
   copy, or a project module of the same name, without a word.
 - **Shipping the sources and building on first use.** It needs a writable folder, a build per

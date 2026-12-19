@@ -71,7 +71,15 @@ tag := "api-Ideil.Project.Bundled-defs"
 
 {apiDecl Ideil.Project.Bundled.holdsSource}
 
+{apiDecl Ideil.Project.Bundled.srcDirOf?}
+
+{apiDecl Ideil.Project.Bundled.lakefileDecls}
+
 {apiDecl Ideil.Project.Bundled.provides}
+
+{apiDecl Ideil.Project.Bundled.Offer.searchPathAfter}
+
+{apiDecl Ideil.Project.Bundled.triggerRoots}
 
 {apiDecl Ideil.Project.Bundled.Home.offerOf}
 

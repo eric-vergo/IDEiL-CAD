@@ -198,9 +198,9 @@ process never stops the editor.
 * The embedded and supervised engines get the search path, the dynamic libraries and the source
   roots as arguments. Thus the worker never runs Lake itself.
 * {api}`Ideil.Project.Bundled` adds the libraries that come with the app (the CAD kernel) after
-  the search path of the project, with their plugins. A project that has its own copy, a project on
-  another toolchain and the external engine do not get them. A failed import then gets a note with
-  the reason.
+  the search path of the project. The import of a file loads the plugin of such a library only when
+  the file imports the library. A project that has its own copy, a project on another toolchain and
+  the external engine do not get them. A failed import then gets a note with the reason.
 
 Each JSON text that IDEiL reads from a project or its build products goes through
 {name}`Ideil.Project.JsonCap.parse` or {name}`Ideil.Project.JsonCap.parsePruned`. These texts are

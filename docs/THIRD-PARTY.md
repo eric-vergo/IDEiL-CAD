@@ -419,7 +419,8 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   form exists. The root package requires it (`lakefile.lean`). The app carries its `LeanKernel`
   library for the imports of the user's files (`docs/design/bundled-libraries.md`): the compiled
   modules in `Contents/Resources/lean-libs/leancad/` and the library compiled as a plugin,
-  `Contents/Frameworks/libleancad_LeanKernel.dylib`, which the supervised engine's worker loads. No
+  `Contents/Frameworks/libleancad_LeanKernel.dylib`, which the supervised engine's worker loads for
+  a file that imports the library. No
   program of the app links it (`scripts/product-check.sh static`); the stub suite's test program
   `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library, its
   programs and its `proofs/` package, which carry material from other projects, are not built or
