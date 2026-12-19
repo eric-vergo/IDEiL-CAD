@@ -10,12 +10,17 @@
 #   allow <module> -> <module> : <reason>   an accepted upward import, with its reason
 #   pure-layer <Layer>...            the UI core: these layers' modules and everything they import
 #   forbid <pattern>...              modules the UI core must not import (globs as for `module`)
+#   isolated <dir> : <prefix>...     a Lake package of its own in <dir>: its modules may import only
+#                                    modules whose first name component is a <prefix> (or Init)
 #
 # A module may import its own layer and the layers its layer lists. The decision behind this table
 # is docs/design/view-models.md; the chapter that states it is manual/Manual/Architecture/Overview.lean.
 
 source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
+# The cadview package builds alone and requires nothing: its modules import only one another and
+# Lean's core library (Init).
 package cadview CadView.lean CadView/
+isolated cadview : CadView
 
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.
@@ -73,6 +78,7 @@ module CadView.Scene.*  Scene
 # server or anything else of the `Lean` library, nor the IDEiL modules that wrap them.
 pure-layer UI Scene
 forbid Lean Lean.* Lake Lake.* LeanExport LeanExport.*
-# the CAD kernel: the GUI reads scenes without linking it
+# the CAD kernel: the UI core and the scene format read scenes without it (the rows here cover the
+# UI core only; the GUI's own modules and the services are not checked by this table)
 forbid LeanKernel LeanKernel.*
 forbid Ideil.Rt.* Ideil.Kernel.* Ideil.Engine Ideil.Engine.* Ideil.Project.*
