@@ -1,0 +1,338 @@
+# The CAD scene format
+
+A scene is the geometry of one solid as the CAD worker computes it for the viewport: a table of
+vertices with normals, faces made of triangles over that table, edges drawn as polylines, a label,
+an optional lasting tag and an optional source range for each face and edge, the bounding box of it
+all, and a message. The worker evaluates the code of the opened folder and writes the scene to a
+file; the GUI reads that file and draws it. The file is plain numbers and identifiers, with nothing
+to evaluate, so the GUI never links or runs the CAD kernel, and it reads the file as input it does
+not control.
+
+This note specifies the file byte by byte, the checks a reader must make, the caps it applies, and
+where the files live. A reader written from this note in another language must accept exactly the
+files that `CadView.Scene.decode` accepts and read them as the same scene.
+
+Where the parts live:
+
+- The package `cadview/` (module root `CadView`, its own `lakefile.toml`), which the root package
+  requires by path. It imports nothing of IDEiL; the modules of the format import only Lean's core
+  library, so a program that reads scenes links no CAD kernel.
+- `cadview/CadView/Scene/Basic.lean`: the types (`CadView.Scene`, `Face`, `Edge`, `Label`, `Box`,
+  `SourceRange`), `Scene.label` (always approximate) and `Scene.tightBox`.
+- `cadview/CadView/Scene/Format.lean`: the magic, the version, the record sizes, the caps (`Caps`
+  and the named constants), the text rule `textCharOk`.
+- `cadview/CadView/Scene/Encode.lean`: `Scene.encode`. `cadview/CadView/Scene/Decode.lean`:
+  `decode`, `Refusal`, `encodeChecked`.
+- Tests: `LeanTests/CadScene.lean` (a unit of the stub suite, `LeanTests.CadScene.run`), the golden
+  files `tests/fixtures/cadview/version-1/`, and the fuzz targets `cad-scene-decode` and
+  `cad-scene-roundtrip` in `LeanTests/Fuzz/CadScene.lean` (program `ideil-fuzz`).
+- The layer table `scripts/layers.txt` puts the format's modules in the layer `Scene`, which may
+  import nothing of IDEiL and nothing of the `Lean` library or the CAD kernel (`pure-layer`,
+  `forbid LeanKernel`); the UI core and the services may import it. Its row
+  `isolated cadview : CadView` limits every module of the package to imports of the package itself
+  and of `Init`, so no other package of the workspace can creep in.
+- `cadview/lean-toolchain` names the root's toolchain. The sealed build refuses another one. The
+  quick toolchain check (`scripts/toolchain-suites-check.py`, rule H) compares the toolchain files
+  of the nested packages it reads: those that require the root, and the packages that the root
+  requires by path where the check reads those too.
+
+## Labels
+
+Every face and edge carries one of two labels:
+
+- `approximate` (byte 0): the part's geometry comes from floating-point or traced computation;
+- `exact` (byte 1): the kernel computed the surface or curve the part stands for exactly. Nothing
+  proves it, and the triangles or points that draw the part are still approximations of it.
+
+The format has no way to say that something is proved: no third label byte is accepted, and the
+label of the whole scene is a field that must be 0 (approximate). A scene is a picture of a solid,
+so it is approximate as a whole, whatever its parts say. A label is the claim of the worker that
+wrote the file; a reader shows it as that claim, and never as a checked fact.
+
+## The file
+
+All numbers are little-endian. `u8`, `u32` are unsigned integers of 1 and 4 bytes; `f64` is an
+IEEE 754 binary64 number of 8 bytes, stored by its bits (a negative zero stays one). Every length
+and count comes before the data it describes. There is no padding and no alignment beyond what the
+layout gives (the vertex table starts at offset 80, a multiple of 8). Offsets below are from the
+start of the file.
+
+### Header (80 bytes)
+
+| Offset | Size | Type | Field | Rule |
+| --- | --- | --- | --- | --- |
+| 0 | 8 | bytes | magic | `43 41 44 53 43 45 4E 45` (`CADSCENE` in ASCII) |
+| 8 | 4 | u32 | version | 1 |
+| 12 | 4 | u32 | label of the scene | 0 (approximate) |
+| 16 | 8 | f64 | box low x | finite |
+| 24 | 8 | f64 | box low y | finite |
+| 32 | 8 | f64 | box low z | finite |
+| 40 | 8 | f64 | box high x | finite, at least low x |
+| 48 | 8 | f64 | box high y | finite, at least low y |
+| 56 | 8 | f64 | box high z | finite, at least low z |
+| 64 | 4 | u32 | V, vertices | at most 2^20 |
+| 68 | 4 | u32 | F, faces | at most 65536 |
+| 72 | 4 | u32 | E, edges | at most 65536 |
+| 76 | 4 | u32 | M, bytes of the message | at most 65536 |
+
+The box is closed: a point `(x, y, z)` lies in it when `low ≤ coordinate ≤ high` on each axis,
+compared as IEEE numbers (so `-0` and `0` are equal).
+
+### Vertex table (48 × V bytes, from offset 80)
+
+Vertex `i` (counted from 0) is at offset `80 + 48 i`:
+
+| Offset in the vertex | Size | Type | Field | Rule |
+| --- | --- | --- | --- | --- |
+| 0, 8, 16 | 8 each | f64 | position x, y, z | finite, in the box |
+| 24, 32, 40 | 8 each | f64 | normal x, y, z | finite |
+
+A normal is not required to have length 1 and is not compared with the box.
+
+### Faces (F records, right after the vertex table)
+
+| Size | Type | Field | Rule |
+| --- | --- | --- | --- |
+| 4 | u32 | identifier | unique among the faces |
+| 1 | u8 | label | 0 (approximate) or 1 (exact) |
+| 1 | u8 | flag of the source range | 0 (none) or 1 |
+| 4 + 4 | u32, u32 | start, stop | only when the flag is 1: `start ≤ stop ≤ 2^28` |
+| 4 | u32 | T, bytes of the tag | at most 256 |
+| T | bytes | tag | UTF-8, the text rule without line breaks |
+| 4 | u32 | N, triangles | the triangles of all faces together at most 2^21 |
+| 12 × N | u32 each | indices | three per triangle, each below V |
+
+A face of no triangles is allowed. The three indices of a triangle are its corners in order; the
+format does not prescribe a winding.
+
+### Edges (E records, right after the faces)
+
+| Size | Type | Field | Rule |
+| --- | --- | --- | --- |
+| 4 | u32 | identifier | unique among the edges |
+| 1 | u8 | label | 0 or 1 |
+| 1 | u8 | flag of the source range | 0 or 1 |
+| 4 + 4 | u32, u32 | start, stop | only when the flag is 1: `start ≤ stop ≤ 2^28` |
+| 4 | u32 | T, bytes of the tag | at most 256 |
+| T | bytes | tag | UTF-8, the text rule without line breaks |
+| 4 | u32 | P, points | at least 2; the points of all edges together at most 2^20 |
+| 24 × P | f64 each | points | x, y, z of each point in order: finite, in the box |
+
+The points are the polyline's vertices in order. Faces and edges have separate identifier spaces:
+a face and an edge may share an identifier.
+
+### Message (M bytes, right after the edges)
+
+UTF-8 text under the text rule, where a line feed (U+000A) and a tab (U+0009) are also allowed. The
+file ends right after the message: a byte after it is refused.
+
+### Source ranges
+
+`start` and `stop` are byte offsets in the UTF-8 text of the source file that made the part,
+counted from the start of that file; `stop` is not included. The scene does not hold the source
+file, so whether the range lies inside the file, and on character boundaries, is for the reader of
+the source to check. The bound 2^28 (256 MiB) is the largest file IDEiL opens
+(`Ideil.Rt.IO.userFileMax`).
+
+### The text rule
+
+A tag or the message is valid UTF-8 (no overlong form, no surrogate, nothing above U+10FFFF) and
+holds none of these characters:
+
+- the control characters U+0000 to U+001F and U+007F to U+009F, except U+0009 (tab) and U+000A
+  (line feed) in the message;
+- the characters that change the order of the text around them, Unicode's `Bidi_Control` set:
+  U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069;
+- the line and paragraph separators U+2028 and U+2029;
+- in a tag, the characters that show as nothing or as an empty glyph: U+00AD, U+034F, U+115F,
+  U+1160, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, U+2060 to U+206F, U+2800, U+3164,
+  U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFC, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and
+  U+E0000 to U+E0FFF;
+- in the message, the same characters except the joiners U+200C and U+200D and the variation
+  selectors U+FE00 to U+FE0F, which the writing of some scripts and the sequences of emoji need.
+
+These are three classes of IDEiL's own (`Ideil.Core.Invisible`): the characters that its editor
+flags as bidirectional or invisible (`kind?`), the default-ignorable code points of Unicode 15.0
+(`defaultIgnorable`), and the characters that the fonts of macOS draw as an empty glyph
+(`blankGlyph`: U+2800 and U+FFF9 to U+FFFC). The package restates them (`bidiControl`,
+`invisibleChar`, `defaultIgnorable`, `blankGlyph`, `hiddenChar` and `messageJoiner` in
+`Format.lean`), because it imports nothing of IDEiL, and a unit test compares the rule with the
+three classes over every code point. So a scene cannot send a terminal sequence, break a line of a
+tag, or reorder the text it is shown in, and two tags do not differ only by a character that shows
+as nothing. Other characters that can look alike are allowed: the spaces other than U+0020
+(U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000) show as a blank, a combining mark shows on the
+character before it, and letters of different scripts can share a shape (`a` and `а`). A display
+that must tell two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. Until
+lasting names exist, a writer leaves tags empty (T = 0).
+
+## The decoder
+
+`decode (b : ByteArray) (caps : Caps := {}) : Except Refusal Scene` is a total function: on any
+bytes it returns a scene or a `Refusal`, never reads past the end of `b`, and allocates for a
+count or a length only after that count or length has passed its cap and fits the bytes left. Its
+checks, in the order it makes them (the first that fails is the refusal):
+
+1. The file is at most 64 MiB (`tooLarge`), and at least 8 bytes (`truncated 0 8`).
+2. The magic (`badMagic`), the version (`unknownVersion`), the label of the scene
+   (`sceneLabel`). A field cut by the end of the file is `truncated offset size`.
+3. The six numbers of the box are finite (`notFinite offset`), and the box is not inverted on any
+   axis, x first (`invertedBox axis`).
+4. V, F, E, M within their caps, in that order (`overCap`).
+5. The body fits: `48 V + 14 F + 62 E + M` is at most the bytes after the header
+   (`pastEnd 80 body need left`). 14 and 62 are the fewest bytes of a face and of an edge (an edge
+   has at least two points). So a header whose counts ask for more than the file holds is refused
+   before anything is allocated, whatever the counts are.
+6. The vertices: each number finite (`notFinite`), each position in the box (`outsideBox` at the
+   vertex's offset).
+7. The faces, record by record: the label (`badLabel`), the flag (`badFlag`), the range
+   (`badRange` at the offset of `start`), the tag's length (`overCap tagBytes`, then `pastEnd` when it
+   runs past the end), the tag's text (`badUtf8`, `refusedChar` with the first refused character),
+   the count of triangles (`overCap triangles` with the running total, then `pastEnd` when
+   `12 N` bytes are not left), each index (`badIndex` at its offset). After the last face, the
+   identifiers (`duplicateId faces` with the smallest shared identifier).
+8. The edges, record by record, the same way, with the count of points (`overCap points` with the
+   running total, `pastEnd` when `24 P` bytes are not left, then `shortEdge` when P < 2) and each
+   point (`notFinite`, `outsideBox`). After the last edge, `duplicateId edges`.
+9. The message's text (`pastEnd`, `badUtf8`, `refusedChar`).
+10. Nothing after the message (`trailing offset size`).
+
+Every count is read as an unsigned 32-bit number and compared in arbitrary-precision arithmetic, so
+no product or sum overflows. The memory a decode takes is bounded by the file: a vertex takes 48
+bytes in memory as in the file, an index 8 bytes in memory for 4 in the file, so a decoded scene is
+at most about twice its file (128 MiB).
+
+A reader in another language need not report the same refusal, but it must refuse every file this
+decoder refuses and accept every file it accepts.
+
+## The caps
+
+| Cap | Value | Why |
+| --- | --- | --- |
+| file | 64 MiB | A decoded scene is at most about twice its file; this keeps one scene near the budget of one picture of an image tab. It holds more than a million vertices, far more than a part tessellated for a screen needs. |
+| vertices | 2^20 | A part tessellated finely enough for a screen has some tens of thousands; a million leaves a wide margin and fills 48 MiB of the file. |
+| triangles (all faces) | 2^21 | A closed mesh has about two triangles for each vertex. |
+| faces, edges | 65536 each | The boundary of a solid the kernel computes in seconds has hundreds of faces and edges. |
+| points (all edges) | 2^20 | The same budget as the vertices. |
+| tag | 256 bytes | A lasting name is a short identifier. |
+| message | 64 KiB | A few paragraphs. |
+| source offset | 2^28 | The largest file IDEiL opens. |
+
+`Caps` holds them; a test lowers one to reach it with a small file.
+
+## The encoder and the round trip
+
+`Scene.encode` writes the layout above. `encodeChecked` refuses a scene whose flat arrays are not
+whole records (`uneven`) and returns the bytes only when `decode` accepts them, so a writer never
+produces a file the reader refuses. The law is: for every scene `s` that `encodeChecked` accepts,
+`decode (encode s)` is `s`, field by field and number by number (by their bits). It is tested, not
+proved. A proof is possible: in Lean's logic a `Float` is a structure over its 64 bits
+(`Float.Model`), and `Float.toBits` and `Float.ofBits`, the only float operations the law needs,
+are defined through it, so the kernel reduces them. But a proof needs lemmas about the byte-level
+reader and writer (the little-endian assembly, the reader's state, the loops over the records) and
+a round trip of `Float.ofBits` over the bits, which core Lean does not provide, and that costs more
+than the format does today. The tests are the round trips of the unit (an empty scene, a square, a
+scene of edge-case numbers, a grid of 900 vertices, and a second writer written separately from the
+encoder) and the fuzz target `cad-scene-roundtrip` over generated scenes.
+
+The encoding is canonical: every accepted file is the encoding of the scene it decodes to (there
+is one encoding of each scene, and no byte is ignored). The fuzz target `cad-scene-decode` checks
+this, and checks every accepted scene against a separate statement of the rules
+(`LeanTests.Fuzz.CadScene.wellFormed`).
+
+## Where the files live
+
+The worker writes scene files; the GUI reads them. Both sides follow these rules.
+
+- **Folder.** The cache folder that `Ideil.Project.CacheDir.dirFor` gives, with the subfolder
+  `cad-scenes` and no variable of its own, so that whatever moves the cache folder moves it, and a
+  test run under a scratch home keeps it there. No other code names the path. When the rule
+  gives no folder (`off`), no scene file is written and the viewport shows no geometry. Inside it,
+  each running instance of IDEiL has a folder of its own, named by its process id and a random part,
+  made by the GUI with mode 0700 and held open by its descriptor in the way of the recovery folder
+  (`docs/design/recovery-and-hot-exit.md`, "The folder held open"); the GUI passes the worker that
+  folder, and the worker writes only there.
+- **Names.** A file is named by the lowercase hexadecimal SHA-256 of its bytes, with the extension
+  `.scene` (64 hex digits, then `.scene`). The worker writes the bytes to a temporary name in the
+  same folder (`.<random>.tmp`, created with `O_EXCL`), then renames it to its final name, so a
+  reader never sees a partial file. Two identical scenes share one file (see **Removal**).
+- **Mode.** Files 0600, folders 0700, both owned by the user.
+- **Reading.** The GUI takes from the worker's answer only the hash. It builds the path itself from
+  its own instance folder and the hash, and refuses an answer whose hash is not 64 lowercase hex
+  digits. It opens the file relative to the held descriptor without following a link and without
+  blocking, reads it only when the opened descriptor is a regular file, reads at most 64 MiB + 1
+  bytes (a larger file is refused unread), compares the SHA-256 of the bytes with the name, and
+  only then decodes. A folder no longer trusted shows nothing, whatever is in the cache.
+- **Removal.** A view stops using a scene file when a newer scene of its solid replaces it, when
+  its document closes, or when trust in its folder is withdrawn. Two views (two documents, or two
+  solids of one document) that show the same bytes use the same file, so the GUI counts the views
+  that use each file of its instance folder and removes a file when its count reaches zero. A newer
+  scene equal to the old one has the same name, so its view keeps using the file. The instance
+  folder is removed when the instance quits (`Ideil.Rt.IO.removeAll`). At start, the folders of
+  instances whose process is gone are removed, as stale recovery folders are. Nothing in the cache
+  is needed after the instance that made it ends. The GUI counts a view for a file only once it has
+  read the worker's answer that names it, so a file can be removed between the worker's rename and
+  that read (another view let go of the same bytes). A read that finds no file of the answer's name
+  is a stale answer: the view shows nothing new and asks the worker for its scene again, which
+  writes the file again.
+
+The hash does not make the content trusted: the worker runs the folder's code and can write any
+bytes it likes, so the decoder's checks apply to every file. The hash ties the bytes the GUI reads
+to the answer the worker gave, so another file put in the folder, or a file changed after it was
+written, is not read as that answer.
+
+## Alternatives considered
+
+- **JSON lines** (as the engine protocol): readable, but a mesh of a million vertices in text is
+  several times larger and slower to parse, numbers lose their bits unless written with care, and
+  the parser's own bounds would have to be shown again.
+- **glTF or GLB:** a general format with buffers, accessors, extensions and URIs; a reader would
+  have to refuse most of it, and it has no place for labels or source ranges without extensions.
+- **A table of vertices per face:** simpler records, but shared vertices are repeated, and an index
+  check is still needed for the triangles.
+- **32-bit numbers:** half the size, but a part far from the origin loses visible precision in
+  32 bits; 64 bits keep the worker's numbers as computed, and the cap still bounds the file.
+- **Lean's own serialization** (`.olean`-style compacted regions): not designed for untrusted
+  input.
+
+## Measurements
+
+On the development machine (Apple M2 Ultra), a grid scene of 490000 vertices and 977202 triangles
+in 699 faces (35 MB) encodes in about 100 ms and decodes in about 140 ms, with a peak resident set
+of about 120 MB for the program that holds the scene, its bytes and the decoded copy.
+
+## What is tested
+
+- `LeanTests/CadScene.lean`: the round trips; a second writer that builds files byte by byte from
+  this note's tables; the golden files `square.scene` and `extremes.scene` of version 1, compared
+  byte for byte both ways; one refusal for each check of the decoder, each with a file built to trip
+  exactly that check and the exact refusal (offset and values) expected, including counts and
+  lengths of `2^32 - 1`, sizes that pass one cap and fail the next, a valid header with a cut body,
+  NaN, infinities and the largest finite numbers, an inverted box on each axis, duplicate
+  identifiers, and every refused character class in a tag and in the message; and the text rule
+  against IDEiL's three classes of characters that show as nothing, over every code point.
+- `LeanTests/Fuzz/CadScene.lean`: `cad-scene-decode` (any bytes: encodings of generated scenes
+  whose texts now and then hold a refused character, as they are or mutated, with a count set
+  large, or random bytes after a valid start; an accepted file must be well formed by a statement
+  of the rules that uses none of the decoder's checks, and canonical) and `cad-scene-roundtrip`.
+- `LeanTests/Fuzz/Extreme.lean`: the largest scene that each of the caps of faces, edges, vertices
+  and triangles allows, encoded and decoded under a time limit, so a decoder that turned quadratic
+  in its bytes fails; and 262,144 faces, and as many edges, without tags under caps raised to that
+  count, so that a quadratic check of the identifiers fails too (it took 58 s on each against a
+  limit of 5 s, where the linear check takes 130 and 230 ms).
+- `scripts/layer-check.sh`: the format imports nothing of IDEiL, of the `Lean` library, of the CAD
+  kernel or of any other package. Its self-test plants an import of IDEiL and one of the kernel into
+  a module of the format, and an import of IDEiL into a module of the package under its `isolated`
+  row; the same rows refuse an import of another package or of the `Lean` library, which the
+  self-test does not plant.
+
+## Known limits
+
+- The format describes one solid. A scene of several solids is several files.
+- Every number is finite, but a difference or a sum of two can overflow: a box may run from the
+  most negative to the most positive finite double, and then its width is infinite. A reader that
+  frames the camera or normalizes a vector from a scene scales by the largest magnitude first, or
+  handles an infinite width.
+- Normals are not checked for length, and triangles are not checked for degeneracy or winding: a
+  bad normal or a degenerate triangle draws badly, and does no other harm.
+- A tag is text without meaning to the format; what a lasting name looks like is the business of
+  the writer that supplies it.

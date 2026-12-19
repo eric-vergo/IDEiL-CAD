@@ -78,6 +78,9 @@ lean-toolchain
 tests/fixtures/proofs/
 c/
 scripts/fetch-packages.sh
+cadview/lakefile.toml
+cadview/lake-manifest.json
+cadview/lean-toolchain
 # The programs of phases B and C and of scripts/fetch-packages.sh outside the repository's files
 # above. The system tools, each by its absolute path; the pinned toolchain's programs
 # (`<toolchain>/bin/…`, each file at its pinned digest);

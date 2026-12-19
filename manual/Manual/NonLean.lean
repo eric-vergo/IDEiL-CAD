@@ -1327,10 +1327,11 @@ file := "Build-bundle-and-gate-scripts"
 
 : `scripts/layer_check.py` (code)
 
-  Layer gate: the import graph of the production Lean modules against the layer table. It finds
-  upward imports, cycles between layers, modules without a layer and forbidden imports of the UI
-  core. It finds imports from outside its allowed prefixes in a Lake package of its own (sketch/).
-  It compares the result with `lean --deps-json`.
+  Layer gate: the import graph of the production Lean modules (IDEiL's own and those of the Lake
+  packages of this repository that the table names) against the layer table. It finds upward
+  imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
+  finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
+  isolated (sketch/, cadview/). It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
@@ -2133,8 +2134,9 @@ file := "Build-bundle-and-gate-scripts"
 
   The layer table. It lists the layers with the bottom layer first, the layers that each layer can
   import, and the modules of each layer. It also lists the accepted exceptions with their reasons,
-  what the UI core must not import, and the Lake packages of their own whose imports are limited to
-  given prefixes.
+  what the UI core must not import, the production sources of the cadview package, whose scene
+  format is a layer on Lean's core library only, and the Lake packages of their own whose imports
+  are limited to given prefixes.
 
   Why not Lean: A table that `scripts/layer_check.py` reads.
 
@@ -5135,8 +5137,8 @@ file := "Configuration"
 
 : `lake-manifest.json` (config)
 
-  The pinned Lake dependencies of IDEiL (LeAnTeX, PILean and leancad by git, the sketch package by
-  path).
+  The pinned Lake dependencies of IDEiL (LeAnTeX, PILean and leancad by git, the sketch and cadview
+  packages by path).
 
   Why not Lean: The format of the Lake lock file.
 
@@ -5153,6 +5155,32 @@ file := "Configuration"
 : `proofs/lean-toolchain` (config)
 
   The Lean version of the proofs package, the same as the version of IDEiL.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `cadview/lakefile.toml` (config)
+
+  The Lake configuration of the cadview package: its one library `CadView` (the CAD scene format),
+  no dependency. The root package requires it by path.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `cadview/lake-manifest.json` (config)
+
+  The Lake lock file of the cadview package, which pins no package.
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `cadview/lean-toolchain` (config)
+
+  The Lean version of the cadview package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

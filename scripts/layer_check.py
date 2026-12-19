@@ -3,7 +3,8 @@
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 """Layer gate: the import graph of IDEiL's production Lean modules against the layer table.
 
-Reads the header (`import` lines) of every production module, assigns each module to a layer by the
+Reads the header (`import` lines) of every production module (IDEiL's own, and those of the Lake
+packages of this repository that the table names), assigns each module to a layer by the
 declarative table `scripts/layers.txt`, and reports
 
   * every upward edge: an import of a module whose layer is not the importer's own layer and not one
@@ -118,6 +119,7 @@ class Table:
         self.may = {}             # layer -> set of layers it lists
         self.patterns = []        # (pattern, layer, line number)
         self.allow = {}           # (from module, to module) -> reason
+        self.packages = []        # (folder, paths inside it) of the `package` rows
         self.pure_layers = []     # layer names
         self.forbid = []          # module-name patterns
         self.sources = []         # file or directory paths, relative to the root
@@ -152,6 +154,12 @@ def parse_table(text):
                 t.errors.append(f"line {no}: `allow <module> -> <module> : <reason>` expected")
                 continue
             t.allow[(ends[0].strip(), ends[1].strip())] = reason.strip()
+        elif kw == "package":
+            parts = rest.split()
+            if len(parts) < 2:
+                t.errors.append(f"line {no}: `package <folder> <path>...` expected")
+                continue
+            t.packages.append((parts[0], parts[1:]))
         elif kw == "pure-layer":
             t.pure_layers += rest.split()
         elif kw == "forbid":
@@ -193,20 +201,24 @@ def reach(t):
     return out
 
 
-def module_files(root, sources):
+def module_files(root, sources, packages=()):
     """`(module name, path)` of every `.lean` file the `source` rows name (a file, or a directory
-    walked recursively), sorted by name."""
+    walked recursively), and of every file a `package` row names inside its folder, sorted by name.
+    A path is relative to the root; a module's name is its path relative to the root, or to the
+    folder of its package (`cadview/CadView/Scene.lean` is `CadView.Scene`)."""
     out = {}
-    for s in sources:
-        p = os.path.join(root, s)
-        if os.path.isfile(p):
-            out[s[:-5].replace("/", ".")] = s
-        elif os.path.isdir(p):
-            for d, _, fs in os.walk(p):
-                for f in fs:
-                    if f.endswith(".lean"):
-                        rel = os.path.relpath(os.path.join(d, f), root)
-                        out[rel[:-5].replace(os.sep, ".")] = rel
+    for folder, paths in [("", sources)] + [(f, ps) for f, ps in packages]:
+        base = os.path.join(root, folder)
+        for s in paths:
+            p = os.path.join(base, s)
+            if os.path.isfile(p):
+                out[s[:-5].replace("/", ".")] = os.path.relpath(p, root)
+            elif os.path.isdir(p):
+                for d, _, fs in os.walk(p):
+                    for f in fs:
+                        if f.endswith(".lean"):
+                            name = os.path.relpath(os.path.join(d, f), base)
+                            out[name[:-5].replace(os.sep, ".")] = os.path.relpath(os.path.join(d, f), root)
     return sorted(out.items())
 
 
@@ -394,7 +406,7 @@ def load(root, table_path):
     """The table and the header graph of the production modules under `root`."""
     with open(table_path, encoding="utf-8") as fh:
         t = parse_table(fh.read())
-    files = module_files(root, t.sources)
+    files = module_files(root, t.sources, t.packages)
     return t, files, read_graph(root, files)
 
 
@@ -469,6 +481,24 @@ def selftest(t, g, root_dir):
         expect(f"{planted} imported by the UI core ({root}) is caught", t, g5, "pure", f"{root} (UI core) imports {planted}")
     # a forbidden import below the pure layers, reached only through the UI core's imports
     deep = sorted(m for m in g if layer_of.get(m) == t.layers[0] and any(m in g[p] for p in pure))[0]
+    files = module_files(root_dir, t.sources, t.packages)
+    for folder, _ in t.packages:
+        mods = [(m, rel) for m, rel in files if rel.startswith(folder + "/")]
+        named = bool(mods) and all(rel == os.path.join(folder, *m.split(".")) + ".lean" for m, rel in mods)
+        print(("ok   " if named else "FAIL ") + f"the modules of package {folder}/ are named from its folder")
+        fails += 0 if named else 1
+        if not mods:
+            continue
+        pm = mods[0][0]
+        g7 = copy_graph()
+        g7[pm].append(high)
+        expect(f"{high} imported by the package module {pm} is caught", t, g7, "upward",
+               f"{pm} ({layer_of.get(pm)}) imports {high}")
+        if layer_of.get(pm) in t.pure_layers:
+            g8 = copy_graph()
+            g8[pm].append("LeanKernel.Solid")
+            expect(f"LeanKernel.Solid imported by the package module {pm} is caught", t, g8, "pure",
+                   f"{pm} (UI core) imports LeanKernel.Solid")
     g6 = copy_graph()
     g6[deep].append("Lean.Elab.Frontend")
     expect(f"Lean.Elab.Frontend imported inside the UI core ({deep}) is caught", t, g6, "pure", deep)

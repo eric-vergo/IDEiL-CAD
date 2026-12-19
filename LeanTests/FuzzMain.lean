@@ -16,6 +16,7 @@ import LeanTests.Fuzz.Extreme
 import LeanTests.Fuzz.Theme
 import LeanTests.Fuzz.Manifest
 import LeanTests.Fuzz.LakefileToml
+import LeanTests.Fuzz.CadScene
 
 /-!
 # `ideil-fuzz`: random inputs for IDEiL's parsers
@@ -43,7 +44,8 @@ open LeanTests.Fuzz
 /-- Every target, in the order they run. -/
 def allTargets : List Target := Text.targets ++ Term.targets ++ Net.targets ++
   Project.targets ++ Streams.targets ++ Regex.targets ++ Wheel.targets ++ EditCaches.targets ++
-  Statements.targets ++ Theme.targets ++ Manifest.targets ++ LakefileToml.targets
+  Statements.targets ++ Theme.targets ++ Manifest.targets ++ LakefileToml.targets ++
+  CadScene.targets
 
 /-- The options of a run. -/
 structure Opts where
