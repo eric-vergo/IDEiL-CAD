@@ -1,0 +1,567 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Std.Data.HashMap
+import Std.Sync.Mutex
+import Ideil.Core.Hex
+import Ideil.Engine.Supervised
+import Ideil.Project.CacheDir
+import Ideil.Project.ConfigDir
+import Ideil.Project.Engines
+import Ideil.Rt.IO
+import Ideil.Rt.Permit
+import Ideil.Rt.SharedRuntime
+import Ideil.Rt.TestHooks
+import Ideil.UI.Image
+
+/-!
+# The CAD worker and its supervisor
+
+A document that a viewport shows as geometry gets a second engine process: its CAD worker
+(`Ideil.Engine.Worker.Args.cad`, answers in `Ideil.Engine.CadAnswer`). It runs on the shared
+runtime as the document's main worker does, so the kernel that comes with the app runs natively in
+it, and it elaborates the same text. A `Session` is the supervisor of one document's CAD worker, on
+the side of the GUI. The design is in `docs/design/cad-worker.md`.
+
+* **On demand.** A session starts no process when it opens. The first request starts the worker
+  (`Session.ensure`); `Session.close` ends it when no viewport needs it any more.
+* **Trust.** The workspace-trust gate of the engine is asked before each start of the worker
+  (also by the supervised engine itself, `Supervised.State.gate`), before each text that is handed
+  to it (`Session.update`), and again before an answer is given (`Session.refusal`). A folder that
+  trust refuses gets no worker and no geometry. `stopRefused` (called when trust is withdrawn) ends
+  the worker of each session whose folder trust now refuses, and closes the session.
+* **Stale and late answers.** leancad's computations cannot be stopped, so the supervisor ends the
+  whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
+  while a scene or a picture of an older version is being computed (`Session.update`), and when an
+  answer does not come within the bound `Config.lateMs`. The next request starts a fresh worker.
+  Neither depends on the worker's cooperation.
+* **Newest request only.** A request waits for the one in flight; when a newer one came meanwhile,
+  it gives up (`supersededText`).
+* **Files.** The worker writes each scene and picture into this instance's folder (`folder`), a
+  folder of `cad-scenes` in IDEiL's cache folder (`root`) made with mode 0700 and held open by its
+  descriptor. The session takes only the hash from the answer, checks that it is 64 lowercase hex
+  digits, reads the file relative to the descriptor (a regular file, no link, at most a cap),
+  compares the SHA-256 of the bytes with the name, and gives the bytes, not a path. A file that is
+  not there is asked for again, at most `Config.reasks` times, and then the request fails with a
+  plain message (`missingText`). Files are counted per use and removed when no session uses them
+  (`Session.release`); the folder is removed at quit (`closeAll`), and folders of instances whose
+  process is gone are removed when the folder is made (`sweep`).
+* **Generations.** Each answer names the document version it describes (`Answer.version`);
+  `Session.isCurrent` tells a viewport whether it still describes the document, and whether its
+  folder is still trusted.
+
+## Main definitions
+
+* `Ideil.Project.CadWorker.Session`, `Ideil.Project.CadWorker.Session.openFor`: a document's session.
+* `Ideil.Project.CadWorker.Session.solids`, `Ideil.Project.CadWorker.Session.fetch`: the requests.
+* `Ideil.Project.CadWorker.stopRefused`, `Ideil.Project.CadWorker.closeAll`: for the shell.
+-/
+
+namespace Ideil.Project.CadWorker
+
+open Ideil.Engine Ideil.Engine.Protocol
+
+/-! ## The folder of the files -/
+
+/-- `c/ideil_recdir.c`: holds the folder `name` relative to the held folder `dfd` (`2^64 - 1`: a
+path), made with mode 0700 when `create`, never through a link, owned by this user. -/
+@[extern "ideil_dir_hold"]
+private opaque dirHoldRaw (dfd : UInt64) (name : @& String) (create : Bool) : IO UInt64
+
+/-- `c/ideil_recdir.c`: a regular file `name` of the held folder (at most `max` bytes), read without
+following a link and without blocking. -/
+@[extern "ideil_at_read"]
+private opaque atRead (dfd : UInt64) (name : @& String) (max : UInt64) : IO ByteArray
+
+/-- `c/ideil_recdir.c`: `name` removed from the held folder (never what a link names). -/
+@[extern "ideil_at_unlink"] private opaque atUnlink (dfd : UInt64) (name : @& String) : IO Unit
+
+/-- The folder of the scene files of all instances: `cad-scenes` in IDEiL's cache folder
+(`CacheDir.dirFor`, with no variable of its own), `none` when the rule gives no folder. -/
+def root : IO (Option System.FilePath) := do
+  return CacheDir.dirFor "cad-scenes" none (← IO.getEnv "IDEIL_CONFIG") (← Ideil.Rt.IO.homeDir?)
+    (← IO.getEnv "XDG_CACHE_HOME") System.Platform.isOSX (← IO.getEnv "IDEIL_HOME")
+
+/-- This instance's folder, held open: its path, its descriptor, and its device and inode when it
+was opened. -/
+structure Folder where
+  /-- The folder's path, which the worker writes to. -/
+  path : System.FilePath
+  /-- The descriptor that every read goes through. -/
+  fd : UInt64
+  /-- The device of the folder that was opened. -/
+  dev : Nat
+  /-- Its inode. -/
+  ino : Nat
+  deriving Inhabited
+
+/-- This instance's folder, once it is held. -/
+initialize folderRef : IO.Ref (Option Folder) ← IO.mkRef none
+
+/-- Why there is no folder for the files when the cache rule gives none. -/
+def offText : String :=
+  "IDEiL's cache folder is off (IDEIL_HOME or IDEIL_CONFIG), so no geometry is shown"
+
+/-- The process id of an instance folder named `<pid>-<8 lowercase hex digits>`, else `none`. -/
+def instancePid? (name : String) : Option Nat :=
+  match name.splitOn "-" with
+  | [p, r] =>
+    if r.length == 8 && r.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) then p.toNat?
+    else none
+  | _ => none
+
+/-- Removes the instance folders in `r` whose process is gone. A folder whose process cannot be
+probed stays. -/
+def sweep (r : System.FilePath) : IO Unit := do
+  let me ← ConfigDir.selfPid
+  for n in ← (try Ideil.Rt.IO.listDir r catch _ => pure #[]) do
+    let some pid := instancePid? n | continue
+    if pid == me || pid == 0 then continue
+    let gone ← try pure ((← Ideil.Rt.IO.probeProcess pid) == .gone) catch _ => pure false
+    if gone then try Ideil.Rt.IO.removeAll (r / n) catch _ => pure ()
+
+/-- True if the folder at `f`'s path is still the one that was opened (a real folder, the same
+device and inode). -/
+def Folder.current (f : Folder) : IO Bool := do
+  try
+    let st ← Ideil.Rt.IO.lstat f.path
+    return st.kind == .dir && st.dev == f.dev && st.ino == f.ino
+  catch _ => return false
+
+/-- This instance's folder: the one held before, else `root` made (its parents as needed, itself
+with mode 0700) and opened without following a link, the folders of gone instances removed
+(`sweep`), and a new folder `<pid>-<random>` made in it with mode 0700 and held open. The error says
+why there is none: the cache rule gives no folder, or the folder was moved or replaced. -/
+def folder : IO (Except String Folder) := do
+  if let some f ← folderRef.get then
+    if ← f.current then return .ok f
+    return .error "the folder of the CAD files was moved or replaced while IDEiL ran"
+  let some r ← root | return .error offText
+  try
+    if let some up := r.parent then Ideil.Rt.IO.mkdirAll up
+    let rfd ← dirHoldRaw 0xFFFFFFFFFFFFFFFF r.toString true
+    let name := s!"{← ConfigDir.selfPid}-{Ideil.Core.Hex.hexLower
+      ((← IO.getRandomBytes 4).foldl (fun n b => n * 256 + b.toNat) 0) 8}"
+    let fd ← try
+        sweep r
+        dirHoldRaw rfd name true
+      finally discard <| Ideil.Rt.IO.sysClose rfd
+    let st ← (⟨fd⟩ : Ideil.Rt.IO.Fd).stat
+    let f : Folder := { path := r / name, fd, dev := st.dev, ino := st.ino }
+    folderRef.set (some f)
+    return .ok f
+  catch e => return .error s!"no folder for the CAD files in {r}: {e}"
+
+/-- True if `s` is a SHA-256 as the worker names its files: 64 lowercase hex digits. -/
+def isHash (s : String) : Bool :=
+  s.length == 64 && s.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')
+
+/-- What a read of an answer's file found. -/
+inductive Found where
+  /-- The bytes, whose SHA-256 is the answer's. -/
+  | ok (b : ByteArray)
+  /-- No file of that name. -/
+  | missing
+  /-- A file that is not taken, with why. -/
+  | refused (why : String)
+
+/-- The test faults of the reading, which only the test build reads (`Ideil.Rt.TestHooks`, `fault`):
+`cad-file-vanish` removes each file before it is read, `cad-file-alter` changes one byte of what
+was read. -/
+def fault? : IO (Option String) := Ideil.Rt.TestHooks.get .fault
+
+/-- The file `<sha>.<ext>` of `f`, read relative to its descriptor without following a link (a
+regular file of at most `max` bytes), and taken only when the SHA-256 of its bytes is `sha`. -/
+def readFile (f : Folder) (sha ext : String) (max : Nat) : IO Found := do
+  unless isHash sha do return .refused "the CAD worker named its file with something other than a hash"
+  let name := s!"{sha}.{ext}"
+  let fault ← fault?
+  if fault == some "cad-file-vanish" then try atUnlink f.fd name catch _ => pure ()
+  match ← (atRead f.fd name (max + 1).toUInt64).toBaseIO with
+  | .error (.noFileOrDirectory ..) => return .missing
+  | .error e => return .refused s!"the CAD worker's file was not read: {e}"
+  | .ok b =>
+    if b.size > max then return .refused s!"the CAD worker's file is larger than {max} bytes"
+    let b := if fault == some "cad-file-alter" && b.size > 0 then
+      b.set! (b.size - 1) (b.get! (b.size - 1) ^^^ 1) else b
+    if Ideil.Rt.sha256Bytes b != sha then
+      return .refused "the CAD worker's file does not match its hash, so it is not shown"
+    return .ok b
+
+/-- How many sessions use each file of this instance's folder, by name. -/
+initialize uses : IO.Ref (Std.HashMap String Nat) ← IO.mkRef {}
+
+/-- Counts one more use of the file `name`. -/
+def use (name : String) : IO Unit :=
+  uses.modify fun m => m.insert name (m.getD name 0 + 1)
+
+/-- Counts one use less of the file `name`, and removes the file when none is left. -/
+def unuse (name : String) : IO Unit := do
+  let left ← uses.modifyGet fun m =>
+    let n := m.getD name 0 - 1
+    (n, if n == 0 then m.erase name else m.insert name n)
+  if left == 0 then
+    if let some f ← folderRef.get then
+      if ← f.current then try atUnlink f.fd name catch _ => pure ()
+
+/-! ## Sessions -/
+
+/-- The bounds of a session. -/
+structure Config where
+  /-- How long a scene or a picture may take, in milliseconds, before the supervisor ends the
+  worker. Under load, leancad's picture of 512 pixels of the sample sponge in a ball took 13 s,
+  the slowest of the samples; the bound is twice that, rounded up. -/
+  lateMs : Nat := 30000
+  /-- How long the list of solids may take, in milliseconds. -/
+  listMs : Nat := 20000
+  /-- How long a request waits for the elaboration of the document, in milliseconds, before the
+  supervisor ends the worker. -/
+  elabMs : Nat := 300000
+  /-- How many times a file that is not there is asked for again. -/
+  reasks : Nat := 3
+  /-- The engine's goal timeout, in milliseconds. -/
+  goalTimeoutMs : Nat := 5000
+  /-- The largest scene file read, in bytes (`CadView.Scene.maxFileBytes`, 64 MiB). -/
+  sceneMaxBytes : Nat := 64 * 1024 * 1024
+  /-- The largest picture file read, in bytes. -/
+  pictureMaxBytes : Nat := 16 * 1024 * 1024
+  deriving Inhabited
+
+/-- A running CAD worker. -/
+structure Running where
+  /-- Its engine. -/
+  eng : Engine
+  /-- Its handle. -/
+  handle : Supervised.Handle
+  /-- The version of the document that it was last given. -/
+  given : IO.Ref Nat
+  /-- When it was started (`IO.monoMsNow`). -/
+  startMs : Nat
+
+/-- What a request asks for. -/
+inductive Kind where
+  /-- The scene of the solid `decl`. -/
+  | scene (decl : Lean.Name)
+  /-- The picture of the solid `decl` along `way` (three integers) with `size` pixels each way. -/
+  | picture (decl : Lean.Name) (way : Array Int) (size : Nat)
+  deriving BEq, Repr, Inhabited
+
+/-- An answer: the bytes of a scene or a picture of one version of the document. -/
+structure Answer where
+  /-- What was asked. -/
+  kind : Kind
+  /-- The version of the document that it describes. -/
+  version : Nat
+  /-- The SHA-256 of the bytes, and the name of the file without its extension. -/
+  sha256 : String
+  /-- The bytes, checked against the hash (`readFile`); not yet decoded. -/
+  bytes : ByteArray
+  /-- The frame of a picture (`Protocol.CadFile.frame`); empty for a scene. -/
+  frame : Array Float
+  deriving Inhabited
+
+/-- The name of an answer's file. -/
+def Answer.fileName (a : Answer) : String :=
+  match a.kind with
+  | .scene _ => s!"{a.sha256}.{CadAnswer.sceneExt}"
+  | .picture .. => s!"{a.sha256}.{CadAnswer.pictureExt}"
+
+/-- The session of one document's CAD worker (see the module docstring). -/
+structure Session where
+  /-- The session's number in this process. -/
+  id : Nat
+  /-- The document. -/
+  file : System.FilePath
+  /-- The engine gate of the document's folder (`EngineBridge.engineGate`): the permit that trust
+  gives for it now, or the refusal. -/
+  gate : IO (Ideil.Rt.Permit .engine)
+  /-- Starts a worker with the permit (`Project.createCadWorker` with the gate). -/
+  start : Ideil.Rt.Permit .engine → IO (Engine × Supervised.Handle)
+  /-- The bounds. -/
+  cfg : Config
+  /-- The newest version of the document and its text. -/
+  doc : IO.Ref (Nat × String)
+  /-- The worker, when one runs. -/
+  running : IO.Ref (Option Running)
+  /-- One request at a time. -/
+  lock : Std.Mutex Unit
+  /-- Puts the hand-over of texts to the worker in sequence. -/
+  handLock : Std.Mutex Unit
+  /-- The number of the newest request. -/
+  ticket : IO.Ref Nat
+  /-- The version of the scene or picture being computed, when one is. -/
+  inFlight : IO.Ref (Option Nat)
+  /-- The workers started so far. -/
+  starts : IO.Ref Nat
+  /-- For each worker that the supervisor ended: its process id and why. -/
+  ended : IO.Ref (Array (Nat × String))
+  /-- For each worker started: the milliseconds from its start to its first finished elaboration. -/
+  readyMs : IO.Ref (Array Nat)
+  /-- Set by `close`. -/
+  closed : IO.Ref Bool
+  /-- The files of the answers that this session gave and that are not released. -/
+  held : IO.Ref (Array String)
+
+/-- The open sessions of this process. -/
+initialize sessions : IO.Ref (Array Session) ← IO.mkRef #[]
+
+/-- The numbers of sessions. -/
+initialize sessionCount : IO.Ref Nat ← IO.mkRef 0
+
+/-- The refusal when a newer request came while this one waited. -/
+def supersededText : String := "a newer request for this document came, so this one was dropped"
+
+/-- The refusal when the document moved on while its scene or picture was being computed. -/
+def staleText : String :=
+  "the document changed while this was computed; the CAD worker was ended, and the next request \
+  starts a new one"
+
+/-- The refusal after a file that the worker named was not found `n` times. -/
+def missingText (n : Nat) : String :=
+  s!"the CAD worker's file did not appear after {n} requests, so no geometry is shown"
+
+/-- The refusal when an answer took longer than `ms`. -/
+def lateText (what : String) (ms : Nat) : String :=
+  s!"the CAD worker gave no {what} within {ms} ms; the worker was ended, and the next request \
+  starts a new one"
+
+/-- The refusal of a closed session. -/
+def closedText : String := "the CAD view of this document is closed"
+
+/-- A new session for the document `file` at `version` with `text`, which starts no process.
+`gate` is the engine gate of its folder, asked before each start and each text handed over. -/
+def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
+    (gate : IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) : IO Session := do
+  let start := fun permit => do
+    let (eng, h, _) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate
+    return (eng, h)
+  let s : Session := {
+    id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)
+    file, gate, start, cfg
+    doc := ← IO.mkRef (version, text)
+    running := ← IO.mkRef none
+    lock := ← Std.Mutex.new ()
+    handLock := ← Std.Mutex.new ()
+    ticket := ← IO.mkRef 0
+    inFlight := ← IO.mkRef none
+    starts := ← IO.mkRef 0
+    ended := ← IO.mkRef #[]
+    readyMs := ← IO.mkRef #[]
+    closed := ← IO.mkRef false
+    held := ← IO.mkRef #[]
+  }
+  sessions.modify (·.push s)
+  return s
+
+/-- Why the document's folder gets no worker and no geometry now (the gate's refusal), or `none`. -/
+def Session.refusal (s : Session) : IO (Option String) := do
+  try discard s.gate; return none catch e => return some (toString e)
+
+/-- Ends the worker, if one runs, at once (`Supervised.Handle.kill`, `SIGKILL`), and records its
+process id and `why`. -/
+def Session.endWorker (s : Session) (why : String) : IO Unit := do
+  let some r ← s.running.modifyGet (fun r => (r, none)) | return
+  let pid ← r.handle.pid?
+  r.handle.kill why
+  r.eng.shutdown
+  s.ended.modify (·.push (pid.getD 0, why))
+
+/-- Hands the newest text to the worker `r` when it has an older one, after the gate; a refusal
+ends the worker. -/
+def Session.handOver (s : Session) (r : Running) : IO Unit :=
+  s.handLock.atomically (m := IO) do
+    let (v, text) ← s.doc.get
+    if (← r.given.get) == v then return
+    match ← s.gate.toBaseIO with
+    | .ok _ =>
+      r.given.set v
+      r.eng.update v text
+    | .error e => s.endWorker s!"workspace trust refuses the folder: {e}"
+
+/-- The document is now at `version` with `text`. When a scene or a picture of an older version is
+being computed, the worker is ended at once (its answer would be stale); else a running worker gets
+the text (after the gate). -/
+def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
+  s.doc.set (version, text)
+  if let some v ← s.inFlight.get then
+    if v < version then
+      s.endWorker "the document moved on"
+      return
+  if let some r ← s.running.get then s.handOver r
+
+/-- The worker, started now when none runs: the gate first (a refusal starts nothing), then the
+worker with the newest text. -/
+def Session.ensure (s : Session) : IO (Except String Running) := do
+  if ← s.closed.get then return .error closedText
+  if let some r ← s.running.get then return .ok r
+  let permit ← match ← s.gate.toBaseIO with
+    | .ok p => pure p
+    | .error e => return .error (toString e)
+  let t0 ← IO.monoMsNow
+  let (eng, handle) ← match ← (s.start permit).toBaseIO with
+    | .ok x => pure x
+    | .error e => return .error s!"the CAD worker did not start: {e}"
+  let (v, text) ← s.doc.get
+  eng.openDoc s.file text
+  if v > 0 then eng.update v text
+  let r : Running := { eng, handle, given := ← IO.mkRef v, startMs := t0 }
+  s.running.set (some r)
+  s.starts.modify (· + 1)
+  return .ok r
+
+/-- Waits until the worker states the newest version as finished, and gives that version; the
+version follows the document while it waits. The worker is ended when it takes longer than
+`Config.elabMs`. -/
+def Session.waitFinished (s : Session) (r : Running) : IO (Except String Nat) := do
+  let t0 ← IO.monoMsNow
+  let first := (← s.readyMs.get).size < (← s.starts.get)
+  repeat
+    if ← s.closed.get then return .error closedText
+    unless (← s.running.get).any (·.startMs == r.startMs) do
+      return .error "the CAD worker was ended"
+    s.handOver r
+    let v := (← s.doc.get).1
+    let st ← r.eng.status
+    if st.finished == some v && (← r.given.get) == v then
+      if first then s.readyMs.modify (·.push ((← IO.monoMsNow) - r.startMs))
+      return .ok v
+    if st.stopped then
+      s.endWorker "the CAD worker stopped"
+      return .error s!"the CAD worker stopped: {st.lastError.getD "no reason given"}"
+    if (← IO.monoMsNow) - t0 > s.cfg.elabMs then
+      s.endWorker "late elaboration"
+      return .error (lateText "elaboration of the document" s.cfg.elabMs)
+    IO.sleep 20
+  return .error closedText
+
+/-- Sends `req` about version `v` to the worker and waits at most `ms`. When there is no answer the
+worker is ended: the answer is stale when the document moved on meanwhile (`update` then ended the
+worker), else late. `kernel` marks a request whose computation a newer version makes stale. -/
+def Session.ask (s : Session) (r : Running) (v : Nat) (req : Req) (ms : Nat) (what : String)
+    (kernel : Bool) : IO (Except String Resp) := do
+  if kernel then s.inFlight.set (some v)
+  try
+    -- (after `inFlight` is set: an `update` from here on ends the worker)
+    if (← s.doc.get).1 != v then return .error staleText
+    match ← r.handle.call req ms with
+    | .ok (.error e) => return .error e
+    | .ok resp => return .ok resp
+    | .error e =>
+      if (← s.doc.get).1 != v then
+        s.endWorker "the document moved on"
+        return .error staleText
+      if e == Supervised.noAnswerError then
+        s.endWorker s!"no {what} within {ms} ms"
+        return .error (lateText what ms)
+      s.endWorker s!"the CAD worker ended: {e}"
+      return .error s!"the CAD worker ended without an answer: {e}"
+  finally
+    if kernel then s.inFlight.set none
+
+/-- Runs `k` as the newest request of the session: after the one in flight, and not at all when a
+newer request came meanwhile. -/
+def Session.newest {α : Type} (s : Session) (k : IO (Except String α)) : IO (Except String α) := do
+  let t ← s.ticket.modifyGet fun n => (n + 1, n + 1)
+  s.lock.atomically (m := IO) do
+    if (← s.ticket.get) != t then return .error supersededText
+    k
+
+/-- The solids of the document at its newest version, which the answer names. -/
+def Session.solids (s : Session) : IO (Except String (Nat × Array CadSolid)) := s.newest do
+  let r ← match ← s.ensure with | .ok r => pure r | .error e => return .error e
+  let v ← match ← s.waitFinished r with | .ok v => pure v | .error e => return .error e
+  match ← s.ask r v (.cadSolids v) s.cfg.listMs "list of solids" false with
+  | .ok (.cadSolids v' ss) =>
+    if v' != v then return .error staleText
+    if let some why ← s.refusal then return .error why
+    return .ok (v, ss)
+  | .ok _ => return .error "the CAD worker gave another answer"
+  | .error e => return .error e
+
+/-- The scene or the picture of `k` at the document's newest version: the worker writes its file,
+and the session reads it (`readFile`), asking again at most `Config.reasks` times for a file that
+is not there. The answer is given only while the document is still at its version and its folder
+is trusted; the session then uses its file until `release`. -/
+def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newest do
+  let f ← match ← folder with | .ok f => pure f | .error e => return .error e
+  let r ← match ← s.ensure with | .ok r => pure r | .error e => return .error e
+  let v ← match ← s.waitFinished r with | .ok v => pure v | .error e => return .error e
+  let (req, ext, max, what) := match k with
+    | .scene decl => (Req.cadScene v decl f.path, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
+    | .picture decl way size =>
+      (Req.cadPicture v decl f.path way size, CadAnswer.pictureExt, s.cfg.pictureMaxBytes,
+        "picture")
+  let mut asked := 0
+  repeat
+    asked := asked + 1
+    match ← s.ask r v req s.cfg.lateMs what true with
+    | .error e => return .error e
+    | .ok (.cadFile cf) =>
+      if cf.version != v then return .error staleText
+      match ← readFile f cf.sha256 ext max with
+      | .refused why => return .error why
+      | .missing => if asked > s.cfg.reasks then return .error (missingText asked)
+      | .ok bytes =>
+        if let some why ← s.refusal then return .error why
+        if (← s.doc.get).1 != v then return .error staleText
+        let a : Answer := { kind := k, version := v, sha256 := cf.sha256, bytes, frame := cf.frame }
+        use a.fileName
+        s.held.modify (·.push a.fileName)
+        return .ok a
+    | .ok _ => return .error "the CAD worker gave another answer"
+  return .error (missingText asked)
+
+/-- True while `a` describes the document as it is (its version is the newest), the session is
+open, and trust still permits its folder: what a viewport checks before it shows `a`. -/
+def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
+  if ← s.closed.get then return false
+  if (← s.doc.get).1 != a.version then return false
+  return (← s.refusal).isNone
+
+/-- The session no longer uses `a`'s file (a newer answer replaced it); the file is removed when no
+session uses it. -/
+def Session.release (s : Session) (a : Answer) : IO Unit := do
+  let had ← s.held.modifyGet fun hs =>
+    match hs.idxOf? a.fileName with
+    | some i => (true, hs.eraseIdx! i)
+    | none => (false, hs)
+  if had then unuse a.fileName
+
+/-- Closes the session: its worker ends, its files are released, and it leaves the open sessions. -/
+def Session.close (s : Session) (why : String := "the CAD view closed") : IO Unit := do
+  s.closed.set true
+  s.endWorker why
+  for n in ← s.held.modifyGet fun hs => (hs, #[]) do unuse n
+  sessions.modify (·.filter (·.id != s.id))
+
+/-- The process id of the session's worker, `none` when none runs. -/
+def Session.workerPid? (s : Session) : IO (Option Nat) := do
+  let some r ← s.running.get | return none
+  r.handle.pid?
+
+/-- The size of a picture's answer as the image path reads it (`Ideil.UI.Image.probe?`): its width
+and height when its bytes start as a PNG, else why not. -/
+def Answer.pictureSize (a : Answer) : Except String (Nat × Nat) :=
+  match Ideil.UI.Image.probe? a.bytes with
+  | some (w, h, "PNG") => .ok (w, h)
+  | _ => .error "the CAD worker's picture is not a PNG"
+
+/-- Closes each open session whose folder trust now refuses, which ends its worker: what **Stop
+Trusting** does to CAD workers (`EngineBridge.stopRefused`). The result is the number closed. -/
+def stopRefused : IO Nat := do
+  let mut n := 0
+  for s in ← sessions.get do
+    if let some why ← s.refusal then
+      s.close s!"workspace trust refuses the folder: {why}"
+      n := n + 1
+  return n
+
+/-- Closes every session, which ends their workers, and removes this instance's folder: at quit. -/
+def closeAll : IO Unit := do
+  for s in ← sessions.get do s.close "IDEiL quits"
+  if let some f ← folderRef.modifyGet (fun f => (f, none)) then
+    discard <| Ideil.Rt.IO.sysClose f.fd
+    if ← f.current then try Ideil.Rt.IO.removeAll f.path catch _ => pure ()
+
+end Ideil.Project.CadWorker
