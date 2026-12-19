@@ -10,6 +10,7 @@ import Ideil.Project.ConfigDir
 import Ideil.Project.Docs
 import Ideil.Project.Library
 import Ideil.Project.Recovery
+import Ideil.Project.Viewer
 import Ideil.UI.RunHelp
 import LeanTests.Support.Check
 
@@ -20,11 +21,12 @@ import LeanTests.Support.Check
 folder name of its settings and caches, and its About line; never the names of the installed IDEiL
 (`IDEiL.app`, `io.github.eric-vergo.ideil`, `~/.config/ideil`). Each folder the app derives from
 the identity (the settings folder, the cache folders, the recovery folder in the temporary folder)
-and each app bundle it looks into (the manual, the Library's catalogue) is checked under the app's
-own name, and the bundle's description `mac/Info.plist` is read to hold the same name, identifier
-and executable. The process-level check (a real run in an isolated home that leaves files under the
-app's names only) is `tests/pty/test_app_identity.py`; a built bundle is checked by
-`scripts/app_identity.py check-bundle`. Run from the stub suite (`LeanTests/StubUnits.lean`).
+and each app bundle it looks into (the manual, the Library's catalogue, the viewer's installed app)
+is checked under the app's own name, and the bundle's description `mac/Info.plist` is read to hold
+the same name, identifier and executable. The process-level check (a real run in an isolated home
+that leaves files under the app's names only) is `tests/pty/test_app_identity.py`; a built bundle
+is checked by `scripts/app_identity.py check-bundle`. Run from the stub suite
+(`LeanTests/StubUnits.lean`).
 -/
 
 namespace LeanTests.AppIdentity
@@ -84,6 +86,10 @@ private def bundleTests (check : Check) : IO Unit := do
   check "identity: the manual and the catalogue are read from IDEiL-CAD.app only"
     (!named.isEmpty && named.all (fun p => (p.splitOn "/IDEiL-CAD.app/").length > 1) &&
       !named.any otherApp) s!"{named}"
+  let viewer := (Viewer.candidates (some "/B/dist/ideil")).map (·.toString)
+  check "identity: the viewer is ideil-gui beside the program, else IDEiL-CAD.app in /Applications"
+    (viewer == ["/B/dist/ideil-gui", "/Applications/IDEiL-CAD.app/Contents/MacOS/IDEiL"] &&
+      !viewer.any otherApp) s!"{viewer}"
   check "identity: the About message names the app and what it is"
     (Ideil.UI.RunHelp.aboutMsg.startsWith "IDEiL-CAD, IDEiL with a CAD workspace · ")
     Ideil.UI.RunHelp.aboutMsg

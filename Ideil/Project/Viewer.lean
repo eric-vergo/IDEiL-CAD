@@ -34,19 +34,23 @@ namespace Ideil.Project.Viewer
 
 open Ideil.Rt.IO
 
+/-- The places where `binary?` looks for the viewer when the test build's hook is not set, in
+order: `ideil-gui` next to the executable `here` (when it is known), then the executable of this
+app installed in `/Applications` (`Ideil.AppIdentity.bundle`, never an app of another name). -/
+def candidates (here : Option System.FilePath) : List System.FilePath :=
+  (here.bind (·.parent) |>.map (· / "ideil-gui") |>.toList) ++
+    [("/Applications" : System.FilePath) / Ideil.AppIdentity.bundle / "Contents" / "MacOS" /
+      Ideil.AppIdentity.executable]
+
 /-- The viewer binary. It is the `guiBin` hook of the test build (`IDEIL_GUI_BIN`,
-`Ideil.Rt.TestHooks`), `ideil-gui` next to this executable, or the installed app. The product does
-not read the hook. -/
+`Ideil.Rt.TestHooks`), else the first of `candidates` for this executable that exists. The product
+does not read the hook. -/
 def binary? : IO (Option System.FilePath) := do
   if let some p ← Ideil.Rt.TestHooks.get .guiBin then
     if p.isEmpty then return none
     return if ← fileExists p then some p else none
   let here ← try some <$> IO.appPath catch _ => pure none
-  let cands : List System.FilePath :=
-    (here.bind (·.parent) |>.map (· / "ideil-gui") |>.toList) ++
-      [("/Applications" : System.FilePath) / Ideil.AppIdentity.bundle / "Contents" / "MacOS" /
-        Ideil.AppIdentity.executable]
-  for c in cands do
+  for c in candidates here do
     if ← fileExists c then return some c
   return none
 

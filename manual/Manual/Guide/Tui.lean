@@ -168,13 +168,14 @@ tag := "tui-web"
 
 The terminal has no web tabs. {cmd}[Blueprint: Open] and {menu}[Help ▸ Documentation] open the
 page in a small viewer window. The window is the web view of the app, without the editor. This
-happens when you work at the Mac and IDEiL.app (or `ideil-gui`) is installed. Links from the
-blueprint to Lean declarations still open the declarations in the terminal editor.
+happens when you work at the Mac and `IDEiL-CAD.app` (or `ideil-gui`) is installed. Links from
+the blueprint to Lean declarations still open the declarations in the terminal editor.
 
 Over SSH, or with `IDEIL_VIEWER=off`, the page opens in your web browser instead. The message says
-why. The terminal editor reads the manual from IDEiL.app. This is the copy in `/Applications` (or
-`~/Applications`), or an `IDEiL.app` in the same folder as the `ideil` program. {env}`IDEIL_DOCS`
-names another folder.
+why. The terminal editor reads the manual from `IDEiL-CAD.app`. This is the copy in
+`/Applications` (or `~/Applications`), or an `IDEiL-CAD.app` in the same folder as the `ideil`
+program. It never reads the manual of an app with another name. {env}`IDEIL_DOCS` names another
+folder.
 
 # The Screen
 %%%

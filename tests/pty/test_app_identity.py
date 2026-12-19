@@ -9,9 +9,15 @@ identifier).
 The real `ideil` starts on a Lake project in a fresh home folder with none of the harness's
 per-file overrides, so every per-user file takes its default path. As a user would, the test trusts
 the folder at the prompt, edits and saves the file, changes a setting (Ctrl-B, the side bar), closes
-the tab and quits. Then every file and folder the run made in the home folder lies under the app's
-own folders, the trust record and the settings file are there, and the run's temporary folder holds
-no recovery folder.
+the tab and quits. The test build's hardware-id hook reads the id as unknown, so the run also keeps
+the computer's id in the cache folder. Then every file and folder the run made in the home folder
+lies under the app's own folders, the trust record, the settings file and the kept id are there,
+and the run's temporary folder holds no recovery folder.
+
+It drives the terminal editor, not the app on the stub backend: the settings, trust, session,
+recovery and cache code is the same in both, and what only the app keeps per user (WebKit's data,
+the preferences domain, the saved window state) macOS files under the bundle identifier, which the
+stub-suite unit LeanTests/AppIdentity.lean and `scripts/app_identity.py check-bundle` check.
 
     python3 -m unittest discover -s tests/pty -p test_app_identity.py -v
 
@@ -102,7 +108,10 @@ class AppIdentityHomeTest(unittest.TestCase):
         e = {k: v for k, v in os.environ.items() if k not in OVERRIDES}
         e.update({"TERM": "xterm-256color", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
                   "IDEIL_COLORS": "16", "IDEIL_GIT": "off", "IDEIL_VIEWER": "off",
-                  "IDEIL_TRASH": "off", "HOME": self.home, "TMPDIR": self.tmp})
+                  "IDEIL_TRASH": "off", "HOME": self.home, "TMPDIR": self.tmp,
+                  # the hardware id reads as unknown, so the computer's id is kept in the cache
+                  # folder (Recovery.idFile): the run writes a cache
+                  "IDEIL_TEST_HOST_ID": "unread"})
         screen = pyte.Screen(120, 30)
         stream = pyte.ByteStream(screen)
         proc = pexpect.spawn(BIN, [self.proj, self.file], env=e, dimensions=(30, 120),
@@ -167,6 +176,7 @@ class AppIdentityHomeTest(unittest.TestCase):
         with open(trust) as f:
             self.assertIn(self.proj, f.read().split("\n"), "the trust record")
         self.assertTrue(os.path.isfile(os.path.join(self.home, OWN[0], "config")), made)
+        self.assertTrue(os.path.isfile(os.path.join(self.home, OWN[1], "host", "id")), made)
         self.assertEqual(others(files_under(self.tmp)), [], "a recovery folder of IDEiL's")
         self.assertFalse(any(n.endswith("-recover") for n in os.listdir(self.tmp)),
                          os.listdir(self.tmp))

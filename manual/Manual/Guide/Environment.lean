@@ -300,7 +300,7 @@ write it.
 * * {env}`IDEIL_GUI_BIN`
   * Terminal editor, test build only: the `ideil-gui` program that serves as the viewer window. The
     shipped editor uses the one next to `ideil`. If that one is not there, it uses the one in
-    `/Applications/IDEiL.app`. The test build does the same by default.
+    `/Applications/IDEiL-CAD.app`. The test build does the same by default.
 :::
 
 # The Terminal Editor

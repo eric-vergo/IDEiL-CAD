@@ -367,6 +367,7 @@ behaviour	Math preview movement	math-editing
 behaviour	Manual source links	own-source-links
 behaviour	What a manual source link may open	own-source-links
 behaviour	Build identity	this-build
+behaviour	The app's own identity	mac-app
 behaviour	Search and picker inputs take the text as typed	find-in-files
 behaviour	Go to File: a query and Enter that come before the workspace scan	quick-open
 behaviour	Find in Files streams	find-in-files

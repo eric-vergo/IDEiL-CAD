@@ -314,16 +314,16 @@ def selftest():
         plant(honest, "Ideil/Project/Config.lean", 'def dir (h : FilePath) := h / ".config" / "ideil-cad"\n'
               '-- the other app keeps IDEiL.app and ~/.config/ideil-cad apart\n')
         plant(honest, "scripts/home_guard.py", 'WATCHED = "~/.config/ideil"\n')
-        plant(honest, "LeanTests/Bin.lean", 'def bin (t : FilePath) := t / "ideil"\n')
+        plant(honest, "LeanTests/BuildVerify.lean", 'def bin (t : FilePath) := t / "ideil"\n')
         expect("the app's own folders, an allowed file and the other app in a comment pass",
                source_problems(honest) == [])
         for i, (rel, line) in enumerate([
                 ("Ideil/Project/Config.lean", 'def dir := "~/.config/ideil/config"\n'),
-                ("c/ideil_dirs.c", 'static const char *d = "Library/Caches/ideil/host";\n'),
-                ("scripts/x.sh", 'defaults read io.github.eric-vergo.ideil\n'),
-                ("tests/pty/test_x.py", 'P = "~/.cache/ideil/host/id"\n'),
-                ("IdeilGui/Find.lean", 'def app := "/Applications/IDEiL.app"\n'),
-                ("Ideil/Project/Rec.lean", 'def rec (b : FilePath) := b / "ideil-recover"\n')]):
+                ("c/ideil_recdir.c", 'static const char *d = "Library/Caches/ideil/host";\n'),
+                ("scripts/env.sh", 'defaults read io.github.eric-vergo.ideil\n'),
+                ("tests/pty/harness_py.py", 'P = "~/.cache/ideil/host/id"\n'),
+                ("IdeilGui/Entry.lean", 'def app := "/Applications/IDEiL.app"\n'),
+                ("Ideil/Project/Recovery.lean", 'def rec (b : FilePath) := b / "ideil-recover"\n')]):
             got = old_name_problems(plant(fake_root(os.path.join(t, "l%d" % i), ident), rel, line))
             expect("the other app's name in %s is refused" % rel,
                    len(got) == 1 and got[0].startswith(rel + ":1:"))

@@ -54,8 +54,8 @@ tag := "own-source-where"
 
 The source comes from one of these places:
 
-* In the app, the source comes from `IDEiL.app/Contents/Resources/src`. This folder holds the Lean
-  sources of the editor, the GUI shell and the programs, the build files, and the C and
+* In the app, the source comes from `IDEiL-CAD.app/Contents/Resources/src`. This folder holds the
+  Lean sources of the editor, the GUI shell and the programs, the build files, and the C and
   Objective-C shims. It is a few megabytes in size. Its `MANIFEST` lists every file with its
   SHA-256 hash. The first line of the `MANIFEST` is the {ref "this-build"}[build identity] of the
   app.
