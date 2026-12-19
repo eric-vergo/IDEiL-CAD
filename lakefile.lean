@@ -129,7 +129,7 @@ modules import it (`LeanTests/CadKernel.lean`); no program that `scripts/bundle-
 links it. The package folder `.lake/packages/leancad` is a git clone at that commit whose
 `origin` is the URL below, and Lake then builds it with no network. Its `BrepBench` library, its
 programs and its `proofs/` package are not built. -/
-require leancad from git "https://github.com/eric-vergo/leancad.git" @ "af56819644fcdd9dfae23b3c2e004eb99f2ef5d7"
+require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
 
 /-! ## The macOS SDK of the GUI link
 
