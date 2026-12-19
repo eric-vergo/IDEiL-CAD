@@ -404,8 +404,8 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
 def Session.refusal (s : Session) : IO (Option String) := do
   try discard s.gate; return none catch e => return some (toString e)
 
-/-- Ends the worker, if one runs: `SIGKILL` at once (`Supervised.Handle.signal`), and a record of its
-process id and `why`. The rest of the end (`Supervised.Handle.kill`, which fails the requests of
+/-- Ends the worker, if one runs: `SIGKILL` at once (`Supervised.Handle.signal`), and a record of
+its process id and `why`. The rest of the end (`Supervised.Handle.kill`, which fails the requests of
 the worker with `why`, then the shutdown of the engine) runs in a task of its own. That part waits
 for a write to the worker that is under way, and such a write can wait while another process holds
 the input of the worker. Thus, a close, Stop Trusting and the quit do not wait for it. -/

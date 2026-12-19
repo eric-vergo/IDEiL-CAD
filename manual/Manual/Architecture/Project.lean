@@ -737,7 +737,11 @@ worker ({name}`Ideil.Project.CadWorker.Session.ensure`), and
   when an answer does not come in its time limit: 30 s for a scene or a picture, 20 s for the list
   of solids, 300 s for the elaboration. It does this when the worker does not read a text in 10 s. A
   worker that stops by itself makes the request fail at once, with the reason. The next request
-  starts a new worker. The main worker of the document does not change.
+  starts a new worker, also after a worker stopped while it had no work. The main worker of the
+  document does not change.
+* {name}`Ideil.Project.CadWorker.Session.endWorker` sends the signal first. The remaining steps of
+  the end run in a task of their own. Thus a close, *Stop Trusting* and the quit do not wait for the
+  worker.
 * Only the newest request of a session runs. Each answer names the version of the document that it
   describes. {name}`Ideil.Project.CadWorker.Session.isCurrent` tells a viewport if the answer still
   describes the document.

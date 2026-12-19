@@ -59,14 +59,15 @@ that its record names, the type at which it is evaluated (`View.recordOf`).
   segment, 97 for a circle or ellipse), labeled approximate, with no source range. The scene has no
   faces yet: the triangles of the faces come with a tessellation, and `Scene.faces` keeps their
   place. The worker runs the folder's code and writes the file, so a label inside a scene is the
-  folder's word: a viewport shows every part of a scene as approximate, whatever its label says. The scene's message says that it shows edges only, drawn approximately, and how many edges
-  and edgeless faces (a sphere's) it leaves out. The box is the smallest around the points. The
+  folder's word: a viewport shows every part of a scene as approximate, whatever its label says.
+  The scene's message says that it shows edges only, drawn approximately, and how many edges and
+  edgeless faces (a sphere's) it leaves out. The box is the smallest around the points. The
   bytes are `CadView.Scene.encodeChecked`'s, so a scene past the format's caps is an error, never a
   file. The plate with two holes of the samples gives 16 edges and its box `(0, 0, 0)`–`(4, 2,
   1/2)`.
 - **Picture.** `LeanKernel.Solid.picture` along a direction of three integers, 1 to 1024 pixels each
-  way, a PNG that the image path reads (`Ideil.UI.Image.probe?`). leancad frames a picture by the box
-  of the recipe, which can be larger than the solid, so the answer names the frame: thirteen
+  way, a PNG that the image path reads (`Ideil.UI.Image.probe?`). leancad frames a picture by the
+  box of the recipe, which can be larger than the solid, so the answer names the frame: thirteen
   numbers computed as `Solid.picture` computes them (`View.frameOf`), the directions `right`, `up`
   and `view`, the centre `x`, `y` along `right` and `up`, half the picture's width `half` and the
   pixel width `step`. The pixel in column `i`, row `j` (from the top left, from 0) shows the line of
@@ -91,19 +92,33 @@ version.
   fails as stale, and the next one starts a new worker. An answer is also refused when the document
   moved on between the answer and its reading.
 - **Late.** A scene or a picture gets at most `Config.lateMs` (30 s), the list of solids 20 s, the
-  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The 30 s are twice the slowest sample, rounded up: leancad's picture
-  of 512 pixels of the sponge of level 2 in a ball took 11.6 s on an idle machine and 13.1 s under
-  load; its scene took 0.7 s.
+  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The 30 s
+  are twice the slowest sample, rounded up: leancad's picture of 512 pixels of the sponge of level 2
+  in a ball took 11.6 s on an idle machine and 13.1 s under load; its scene took 0.7 s.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
-  (`Supervised.Handle.ended?`, the exit that the supervised engine reports), not at the elaboration
-  bound.
+  (`Supervised.Handle.ended?`): its exit code as soon as the waiter of the process has it, else the
+  exit that the supervised engine reports, not the elaboration bound. A worker that ended while it
+  was idle is replaced by the next request (`Session.ensure`).
+- **The pipes stay the worker's.** Before it reads a request, the CAD worker moves the two pipes of
+  its protocol off descriptors 0 and 1, to descriptors that no child gets (close-on-exec,
+  `Ideil.Engine.Worker.protocolFds`); 0 then reads `/dev/null` and 1 writes to stderr. Otherwise a
+  process that the folder's code starts with the default streams of `IO.Process.spawn` would hold
+  them: the worker's output would stay open after its end, a write to a killed worker would stay
+  blocked for as long as that process lives, and the process could read or write lines of the
+  protocol. The main worker keeps its protocol on 0 and 1.
 - **The end does not depend on the worker.** Every end is the supervisor's `SIGKILL`
-  (`Supervised.Handle.kill`), and the signal comes before the kill takes any lock, so a write that
-  waits for a worker that does not read (its process stopped, or its reader stuck) fails at once and
-  frees its locks. A text handed to the worker that the worker does not read within
-  `Config.writeMs` (10 s, the bound of the external engine's writes) ends the worker
-  (`Client.Link.watchWrites`); the request then fails with that reason.
+  (`Supervised.Handle.signal`), sent before anything takes a lock. The rest of the end (the
+  requests failed with the reason, the engine's shutdown) runs in a task of its own
+  (`Session.endWorker`), so a close, Stop Trusting (which runs on the UI thread) and the quit return
+  at once, whatever the worker or the processes it started do. Once the worker has ended, a write
+  that waited for it fails, because nothing else holds the worker's input, and frees its locks. A
+  text handed to the worker that the worker does not read within `Config.writeMs` (10 s, the bound
+  of the external engine's writes) ends the worker (`Client.Link.watchWrites`); the request then
+  fails with that reason. Not covered: native code of the folder (a plugin of its project) can give
+  a child the protocol's descriptors on purpose. That child can hold a write to the worker, and the
+  requests of the session behind it, until it ends; the close, Stop Trusting and the quit still
+  return, and the worker itself is ended.
 - **Closed while it starts.** A close, also the one of **Stop Trusting**, can come after the session
   asked for a start and before it holds the worker. The session reads `closed` again once it holds
   the worker, and the close and the start each take the worker from `running` before they end it,
@@ -175,25 +190,32 @@ elaborates the document again after each edit while a viewport is open.
 The engine suite's lane `cadworker` (`tests/engine/run.sh`) runs `ideil-engine-hooks --cad-session`
 on the samples, with the shared-runtime worker as the app runs it: the list with the plate's range,
 the same range and scene for the plate with CRLF line endings, the scene decoded (16 edges, no
-faces, the box, the labels counted as decoded: 16 approximate edges, none exact), the picture read as a PNG of the asked size with its frame, an answer
-current until an edit, a constant that no `#cad` recorded refused; an edit while the sponge's
-picture is computed (the worker gone at once, the request stale, the next one answered by a new
-worker), a bound of 2 s (the worker ended, the next request answered); an empty trust store (no
-list, no scene, and the record of starts without a worker), Stop Trusting of a trusted folder (the
-worker gone, the session closed, one start in all); a file whose bytes do not match its hash
-refused, for a scene and a picture; a file that never appears asked for three more times, then a
-plain message; a file name that is not a hash (a path, upper case, 63 or 65 digits) refused before
-anything is opened; a close and a Stop Trusting while the worker starts (the test fault
-`cad-start-pause` holds the session between the start of the process and the record of the worker),
-each ending that worker; a document whose code stops its own process (`SIGSTOP`) after it has
-written a mark: a text of 247 KB handed to it returns after a write bound of 2 s with the worker ended
-and the request failed with that reason, and a close while such a text waits (with a write bound of
-60 s) ends the worker in well under a second; a document whose code ends the worker while it
-elaborates, its request failed at once with the exit code. The faults of the session are the test
-faults `cad-file-alter`, `cad-file-vanish` and `cad-start-pause` of `Ideil.Rt.TestHooks` (`fault`),
-which only the test build reads. Each of these checks fails with its mechanism taken out: the stale
-end, the late end, the hash, the label, the name check, the second read of `closed`, the signal
-before the lock, the write bound and the check of a worker that ended.
+faces, the box, the labels counted as decoded: 16 approximate edges, none exact), the picture read
+as a PNG of the asked size with its frame, an answer current until an edit, a constant that no
+`#cad` recorded refused; an edit while the sponge's picture is computed (the worker gone at once,
+the request stale, the next one answered by a new worker), a bound of 2 s (the worker ended, the
+next request answered); an empty trust store (no list, no scene, and the record of starts without a
+worker), Stop Trusting of a trusted folder (the worker gone, the session closed, one start in all);
+a file whose bytes do not match its hash refused, for a scene and a picture; a file that never
+appears asked for three more times, then a plain message; a file name that is not a hash (a path,
+upper case, 63 or 65 digits) refused before anything is opened; a close and a Stop Trusting while
+the worker starts (the test fault `cad-start-pause` holds the session between the start of the
+process and the record of the worker), each ending that worker; a document whose code stops its own
+process (`SIGSTOP`) after it has written a mark: a text of 247 KB handed to it returns after a write
+bound of 2 s with the worker ended and the request failed with that reason, and a close while such a
+text waits (with a write bound of 60 s) ends the worker in well under a second; a document whose
+code ends the worker while it elaborates, its request failed at once with the exit code; the same
+two with a process that the document's code starts with the default streams and that lives on for
+8 s, with the worker of the app (the exit noticed at once, the close returning at once, and the
+text's write failing at the worker's end) and with the hooks' worker and its protocol kept on 0 and
+1 by the test fault `cad-keep-stdio` (the exit still noticed at once by its code, the close still
+returning at once); a document whose code kills its idle worker, the next request answered by a new
+worker. The faults of the session are the test faults `cad-file-alter`, `cad-file-vanish` and
+`cad-start-pause` of `Ideil.Rt.TestHooks` (`fault`), which only the test build reads. Each of these
+checks fails with its mechanism taken out: the stale end, the late end, the hash, the label, the
+name check, the second read of `closed`, the signal before the lock, the write bound, the check of a
+worker that ended, the exit code, the end in a task of its own, the move of the pipes and the check
+of an idle worker.
 
 ## Alternatives not taken
 

@@ -37,9 +37,9 @@ Requests come in on fd 0, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). M
 
 A CAD worker (`--cad`) first moves the two pipes of the protocol off fd 0 and fd 1, to descriptors
 that no child gets (`protocolFds`). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. Thus, a
-process that the folder's code starts with the default streams of `IO.Process.spawn` does not hold
-the pipes of the protocol. Such a process cannot keep the output of an ended worker open, cannot
-keep a write to a killed worker blocked, and cannot read or write a line of the protocol.
+process that the folder's code starts with the default streams of the toolchain's spawn does not
+hold the pipes of the protocol. Such a process cannot keep the output of an ended worker open,
+cannot keep a write to a killed worker blocked, and cannot read or write a line of the protocol.
 
 A poller pushes `Notify.status` and `Notify.diagnostics` when they change (every 50 ms, and
 diagnostics at most 10 each second when busy). The same push also runs, forced, directly before each
@@ -245,9 +245,10 @@ def capMessages (ds : Array Diagnostic) : Array Diagnostic := Id.run do
     out := out.push { d with message := m }
   return out
 
-/-- `c/ideil_spawn.c`: moves the two pipes of the protocol off fd 0 and fd 1, to new descriptors that
-no child gets (close-on-exec). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. The result
-has the new input descriptor in its high 32 bits and the new output descriptor in its low 32 bits. -/
+/-- `c/ideil_spawn.c`: moves the two pipes of the protocol off fd 0 and fd 1, to new descriptors
+that no child gets (close-on-exec). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. The
+result has the new input descriptor in its high 32 bits and the new output descriptor in its low 32
+bits. -/
 @[extern "ideil_sys_protocol_fds"] private opaque protocolFdsRaw : IO UInt64
 
 /-- The descriptors of the protocol, input and output. For a CAD worker (`cad`), they are moved off

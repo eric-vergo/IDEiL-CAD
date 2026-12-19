@@ -3077,13 +3077,17 @@ ideil_spawn.o	U	___error
 ideil_spawn.o	U	___stack_chk_fail
 ideil_spawn.o	U	___stack_chk_guard
 ideil_spawn.o	U	_calloc
+ideil_spawn.o	U	_close
+ideil_spawn.o	U	_dup2
 ideil_spawn.o	U	_environ
+ideil_spawn.o	U	_fcntl
 ideil_spawn.o	U	_free
 ideil_spawn.o	U	_lean_alloc_small_object_core
 ideil_spawn.o	U	_lean_decode_io_error
 ideil_spawn.o	U	_lean_notify_assert
 ideil_spawn.o	U	_mach_port_deallocate
 ideil_spawn.o	U	_mach_task_self_
+ideil_spawn.o	U	_open
 ideil_spawn.o	U	_posix_spawn_file_actions_addchdir_np
 ideil_spawn.o	U	_posix_spawn_file_actions_adddup2
 ideil_spawn.o	U	_posix_spawn_file_actions_addinherit_np
@@ -3099,6 +3103,7 @@ ideil_spawn.o	U	_posix_spawnattr_setsigdefault
 ideil_spawn.o	U	_posix_spawnattr_setsigmask
 ideil_spawn.o	U	_posix_spawnp
 ideil_spawn.o	U	_task_get_exception_ports
+ideil_spawn.o	D	_ideil_sys_protocol_fds
 ideil_spawn.o	D	_ideil_sys_spawn
 ideil_sys.o	U	___error
 ideil_sys.o	U	___stack_chk_fail

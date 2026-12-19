@@ -1425,20 +1425,33 @@ gcdoc "$(printf '  IO.FS.writeFile "%s" ""\n  discard <| IO.Process.output { cmd
 # moved: the worker of the app; kept: the hooks' worker with the protocol kept on fd 0 and 1
 moved() { "$@"; }
 kept() { IDEIL_FAULT=cad-keep-stdio IDEIL_WORKER_EXE="$hbin" "$@"; }
-for mode in moved kept; do
-  $mode cadrun gcexit-$mode "$cw/docs/GcExit.lean" scene:@x gone:3000
-  expect_line "cadworker: with a process of the document's code holding its streams ($mode), an exit fails the request with why" \
-    "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-gcexit-$mode.out"
-  expect_line "cadworker: with a process of the document's code holding its streams ($mode), the exit is noticed at once" \
-    "^took ms=([0-9]{1,3}|[1-3][0-9]{3})$" "$out/cadw-gcexit-$mode.out"
+# gcrun MODE: the two documents with the worker of the app (moved) or the hooks' worker with the protocol kept on fd 0
+# and 1 (kept)
+gcrun() {
   rm -f "$cw/gcstopped.mark"
-  $mode cadrun gcstop-$mode --write-ms 60000 "$cw/docs/GcStop.lean" async-scene:@x \
+  $1 cadrun gcexit-$1 "$cw/docs/GcExit.lean" scene:@x gone:3000
+  rm -f "$cw/gcstopped.mark"
+  $1 cadrun gcstop-$1 --write-ms 60000 "$cw/docs/GcStop.lean" async-scene:@x \
     wait-file:"$cw/gcstopped.mark":30000 sleep:300 async-edit:"$cw/GcBig.lean" sleep:500 close gone:3000 await
-  expect_line "cadworker: with a process of the document's code holding its streams ($mode), a close while a text waits returns at once" \
-    "^closed ms=[0-9]{1,3}$" "$out/cadw-gcstop-$mode.out"
-  expect_line "cadworker: with a process of the document's code holding its streams ($mode), the stopped worker is gone after the close" \
-    "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-gcstop-$mode.out"
-done
+}
+gcrun moved
+expect_line "cadworker: with a process of the document's code holding its streams, an exit fails the request with why" \
+  "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-gcexit-moved.out"
+expect_line "cadworker: with a process of the document's code holding its streams, the exit is noticed at once" \
+  "^took ms=([0-9]{1,3}|[1-3][0-9]{3})$" "$out/cadw-gcexit-moved.out"
+expect_line "cadworker: with a process of the document's code holding its streams, a close while a text waits returns at once" \
+  "^closed ms=[0-9]{1,3}$" "$out/cadw-gcstop-moved.out"
+expect_line "cadworker: with a process of the document's code holding its streams, the stopped worker is gone after the close" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-gcstop-moved.out"
+gcrun kept
+expect_line "cadworker: with the protocol kept on fd 0 and 1, an exit fails the request with why" \
+  "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-gcexit-kept.out"
+expect_line "cadworker: with the protocol kept on fd 0 and 1, the exit is noticed at once by its code" \
+  "^took ms=([0-9]{1,3}|[1-3][0-9]{3})$" "$out/cadw-gcexit-kept.out"
+expect_line "cadworker: with the protocol kept on fd 0 and 1, a close while a text waits returns at once" \
+  "^closed ms=[0-9]{1,3}$" "$out/cadw-gcstop-kept.out"
+expect_line "cadworker: with the protocol kept on fd 0 and 1, the stopped worker is gone after the close" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-gcstop-kept.out"
 expect_line "cadworker: the process of the document's code does not hold the worker's input, so the text's write fails at the end" \
   "^awaited ms=([0-9]{1,3}|[1-2][0-9]{3})$" "$out/cadw-gcstop-moved.out"
 cat >"$cw/docs/IdleKill.lean" <<EOF

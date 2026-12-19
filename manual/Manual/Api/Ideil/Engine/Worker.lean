@@ -59,6 +59,8 @@ tag := "api-Ideil.Engine.Worker-defs"
 
 {apiDecl Ideil.Engine.Worker.capMessages}
 
+{apiDecl Ideil.Engine.Worker.protocolFds}
+
 {apiDecl Ideil.Engine.Worker.writeMsg}
 
 {apiDecl Ideil.Engine.Worker.pushState}

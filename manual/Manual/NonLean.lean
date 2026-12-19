@@ -116,13 +116,17 @@ file := "Terminal-and-system-shims-C"
   starts, for example builds, inherit this class. The other attribute applies when this process
   runs under the crash reporter of a terminal (a task-level `EXC_CRASH` handler, as VS Code's
   Crashpad sets). Then the file resets the crash, resource and guard exception ports. Thus a child
-  that aborts gets the small report of the system, not a dump of up to 2 GiB.
+  that aborts gets the small report of the system, not a dump of up to 2 GiB. The file also moves
+  the protocol pipes of a CAD worker off descriptors 0 and 1, to close-on-exec descriptors, so that
+  no process that the elaboration starts gets them.
 
   Why not Lean: C: `posix_spawnattr_set_qos_class_np`, `posix_spawnattr_setexceptionports_np` and
-  `task_get_exception_ports` are Darwin C APIs that IO.Process of the toolchain does not reach.
-  `c/ideil_sys.c` had no room under the 100-line rule.
+  `task_get_exception_ports` are Darwin C APIs that IO.Process of the toolchain does not reach, and
+  Lean has no call that duplicates a descriptor. `c/ideil_sys.c` had no room under the 100-line
+  rule.
 
-  License: Apache-2.0. The file defines `foreign_crash_handler`, `child_attrs`, `ideil_sys_spawn`.
+  License: Apache-2.0. The file defines `foreign_crash_handler`, `child_attrs`, `ideil_sys_spawn`,
+  `ideil_sys_protocol_fds`.
 
 : `c/ideil_qos.c` (code)
 
@@ -2986,7 +2990,7 @@ file := "Test-suites-and-harness"
   License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
   `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
   `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `cadrun`, `stopdoc`.
+  `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`, `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 

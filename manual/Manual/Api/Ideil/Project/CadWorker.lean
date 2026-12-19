@@ -117,11 +117,11 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.Session.solids}
 
+{apiDecl Ideil.Project.CadWorker.Session.release}
+
 {apiDecl Ideil.Project.CadWorker.Session.fetch}
 
 {apiDecl Ideil.Project.CadWorker.Session.isCurrent}
-
-{apiDecl Ideil.Project.CadWorker.Session.release}
 
 {apiDecl Ideil.Project.CadWorker.Session.close}
 

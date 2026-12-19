@@ -509,6 +509,9 @@ def axiomAllow : Array (Name × String) := #[]
 def cSites : Array CEntry := #[
   ⟨"ideil_spawn.o", "_posix_spawnp",
     "the one start of a child: `ideil_sys_spawn`, with the descriptors named"⟩,
+  ⟨"ideil_spawn.o", "_open",
+    "`/dev/null`, a fixed path, as descriptor 0 of a CAD worker once its protocol's pipes are \
+    moved away from its children (`ideil_sys_protocol_fds`)"⟩,
   ⟨"ideil_pty.o", "_fork", "the terminal panel's child on a pseudo-terminal: `ideil_pty_spawn`"⟩,
   ⟨"ideil_pty.o", "_execve", "the terminal panel's child on a pseudo-terminal: `ideil_pty_spawn`"⟩,
   ⟨"ideil_pty.o", "_open", "the pseudo-terminal's other end"⟩,

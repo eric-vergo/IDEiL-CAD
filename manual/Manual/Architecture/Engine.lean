@@ -807,11 +807,18 @@ request names. The name of the file is the SHA-256 of its bytes.
 
 The worker cannot stop a calculation of leancad. Thus it does not limit its own work. Its supervisor
 ends the process ({ref "arch-project-cad-worker"}[The CAD Worker and Its Supervisor]).
-{name}`Ideil.Engine.Supervised.Handle` gives the supervisor the requests and an immediate end of the
-worker. The end sends the signal before it takes a lock. Thus a write that the worker does not read
-cannot stop the end. The supervised engine of a CAD worker also ends the worker when a message waits
-too long for the worker to read it ({name}`Ideil.Engine.Supervised.stoppedReadingNote`). The design
-is in {file}`docs/design/cad-worker.md`.
+{name}`Ideil.Engine.Supervised.Handle` gives the supervisor the requests, the signal that ends the
+worker, and the reason when the worker stopped by itself. The signal takes no lock. Thus a write
+that the worker does not read cannot stop the signal. When the worker exits, the handle gives its
+exit code immediately, also when the output of the worker is not closed yet. The supervised engine
+of a CAD worker also ends the worker when a message waits too long for the worker to read it
+({name}`Ideil.Engine.Supervised.stoppedReadingNote`).
+
+Before it reads a request, a CAD worker moves the two pipes of its protocol from descriptors 0 and 1
+to descriptors that no child process gets ({name}`Ideil.Engine.Worker.protocolFds`). Then descriptor
+0 reads `/dev/null` and descriptor 1 writes to stderr. Thus a process that the code of the folder
+starts does not get the pipes. When the worker ends, its output ends, and a write to the worker
+fails. The design is in {file}`docs/design/cad-worker.md`.
 
 # The External Engine
 %%%

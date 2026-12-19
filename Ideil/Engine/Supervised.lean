@@ -420,7 +420,8 @@ partial def spawn (st : State) : IO Unit := do
   st.updateSentMs.set none
   c.watchExit child.wait
   -- a worker that stops reading its input is ended once a message has waited for it too long: the
-  -- blocked write then fails at once and frees the locks that its writer holds
+  -- blocked write then fails (when no process that the worker started holds its input) and frees
+  -- the locks that its writer holds
   if let some ms := st.writeDeadlineMs? then
     c.watchWrites (deadlineMs := ms) do
       -- the exit report ends with the stderr tail: the reason is its last line
@@ -806,8 +807,8 @@ structure Handle where
   answer, or why there is none (the worker ended, or `noAnswerError` when the time ran out; a late
   answer is then dropped). -/
   call : Req → Nat → IO (Except String Resp)
-  /-- Sends `SIGKILL` to the current worker, when it has not exited. It takes no lock, so it does not
-  wait for a write to the worker that the worker does not read. -/
+  /-- Sends `SIGKILL` to the current worker, when it has not exited. It takes no lock, so it does
+  not wait for a write to the worker that the worker does not read. -/
   signal : IO Unit
   /-- Ends the current worker at once with `SIGKILL` (`signal`), then, under the lock of the
   mutations, fails the requests that it had with the reason; the next `Engine.openDoc` starts a new
