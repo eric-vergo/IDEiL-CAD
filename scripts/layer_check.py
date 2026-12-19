@@ -3,7 +3,8 @@
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 """Layer gate: the import graph of IDEiL's production Lean modules against the layer table.
 
-Reads the header (`import` lines) of every production module, assigns each module to a layer by the
+Reads the header (`import` lines) of every production module (IDEiL's own, and those of the Lake
+packages of this repository that the table names), assigns each module to a layer by the
 declarative table `scripts/layers.txt`, and reports
 
   * every upward edge: an import of a module whose layer is not the importer's own layer and not one
@@ -118,6 +119,7 @@ class Table:
         self.pure_layers = []     # layer names
         self.forbid = []          # module-name patterns
         self.sources = []         # file or directory paths, relative to the root
+        self.packages = []        # (folder, paths inside it) of the `package` rows
         self.errors = []
 
 
@@ -154,6 +156,12 @@ def parse_table(text):
             t.forbid += rest.split()
         elif kw == "source":
             t.sources += rest.split()
+        elif kw == "package":
+            parts = rest.split()
+            if len(parts) < 2:
+                t.errors.append(f"line {no}: `package <folder> <path>...` expected")
+                continue
+            t.packages.append((parts[0], parts[1:]))
         else:
             t.errors.append(f"line {no}: unknown row `{kw}`")
     for name, below in t.may.items():
@@ -183,20 +191,24 @@ def reach(t):
     return out
 
 
-def module_files(root, sources):
+def module_files(root, sources, packages=()):
     """`(module name, path)` of every `.lean` file the `source` rows name (a file, or a directory
-    walked recursively), sorted by name."""
+    walked recursively), and of every file a `package` row names inside its folder, sorted by name.
+    A path is relative to the root; a module's name is its path relative to the root, or to the
+    folder of its package (`cadview/CadView/Scene.lean` is `CadView.Scene`)."""
     out = {}
-    for s in sources:
-        p = os.path.join(root, s)
-        if os.path.isfile(p):
-            out[s[:-5].replace("/", ".")] = s
-        elif os.path.isdir(p):
-            for d, _, fs in os.walk(p):
-                for f in fs:
-                    if f.endswith(".lean"):
-                        rel = os.path.relpath(os.path.join(d, f), root)
-                        out[rel[:-5].replace(os.sep, ".")] = rel
+    for folder, paths in [("", sources)] + [(f, ps) for f, ps in packages]:
+        base = os.path.join(root, folder)
+        for s in paths:
+            p = os.path.join(base, s)
+            if os.path.isfile(p):
+                out[s[:-5].replace("/", ".")] = os.path.relpath(p, root)
+            elif os.path.isdir(p):
+                for d, _, fs in os.walk(p):
+                    for f in fs:
+                        if f.endswith(".lean"):
+                            name = os.path.relpath(os.path.join(d, f), base)
+                            out[name[:-5].replace(os.sep, ".")] = os.path.relpath(os.path.join(d, f), root)
     return sorted(out.items())
 
 
@@ -351,7 +363,7 @@ def load(root, table_path):
     """The table and the header graph of the production modules under `root`."""
     with open(table_path, encoding="utf-8") as fh:
         t = parse_table(fh.read())
-    files = module_files(root, t.sources)
+    files = module_files(root, t.sources, t.packages)
     return t, files, read_graph(root, files)
 
 
@@ -372,10 +384,12 @@ def cross_check(root, files, g):
     return out
 
 
-def selftest(t, g):
+def selftest(t, g, files=()):
     """Plant one violation of each kind into copies of the real table and graph (nothing is
-    written) and require that each is caught and that the unplanted state is unchanged. Also checks
-    the header parser on a tricky header. Returns the number of failures."""
+    written) and require that each is caught and that the unplanted state is unchanged. For a
+    module of a `package` row (`files`: the `(module, path)` pairs of `load`), also an import of
+    IDEiL and of the CAD kernel, and its name from its package's folder. Also checks the header
+    parser on a tricky header. Returns the number of failures."""
     fails = 0
     base, _ = check(t, g)
 
@@ -429,6 +443,23 @@ def selftest(t, g):
     g6 = copy_graph()
     g6[deep].append("Lean.Elab.Frontend")
     expect(f"Lean.Elab.Frontend imported inside the UI core ({deep}) is caught", t, g6, "pure", deep)
+    for folder, _ in t.packages:
+        mods = [(m, rel) for m, rel in files if rel.startswith(folder + "/")]
+        named = bool(mods) and all(rel == os.path.join(folder, *m.split(".")) + ".lean" for m, rel in mods)
+        print(("ok   " if named else "FAIL ") + f"the modules of package {folder}/ are named from its folder")
+        fails += 0 if named else 1
+        if not mods:
+            continue
+        pm = mods[0][0]
+        g7 = copy_graph()
+        g7[pm].append(high)
+        expect(f"{high} imported by the package module {pm} is caught", t, g7, "upward",
+               f"{pm} ({layer_of.get(pm)}) imports {high}")
+        if layer_of.get(pm) in t.pure_layers:
+            g8 = copy_graph()
+            g8[pm].append("LeanKernel.Solid")
+            expect(f"LeanKernel.Solid imported by the package module {pm} is caught", t, g8, "pure",
+                   f"{pm} (UI core) imports LeanKernel.Solid")
     hdr = ("/- copyright -/\nmodule\n-- import Not.This\npublic import A.B -- trailing\n"
            "meta import all «C».D\n/-! doc\nimport Not.That\n-/\nimport E\nnamespace X\nimport Not.Either\n")
     got = parse_header(hdr)
@@ -468,7 +499,7 @@ def main(argv):
                 print(f"{m} ({layer_of.get(m, '?')}) -> {i} ({layer_of.get(i, '-')})")
         return 0
     if mode == "selftest":
-        n = selftest(t, g)
+        n = selftest(t, g, files)
         print("layer-check selftest: " + ("PASS" if n == 0 else f"FAIL ({n})"))
         return 0 if n == 0 else 1
     probs, summary = check(t, g)

@@ -2,6 +2,8 @@
 #
 # Rows (`#` starts a comment):
 #   source <path>...                 the production sources: .lean files, or directories walked recursively
+#   package <folder> <path>...       the production sources of a Lake package of this repository, as paths
+#                                    inside its folder; a module's name is its path inside the folder
 #   layer <Name> : <Lower>...        a layer and the layers it may import (closed transitively); bottom first
 #   module <pattern> <Layer>         assigns modules (an exact name, or a glob: `*` also matches dots);
 #                                    the most specific row wins: an exact name, else the longest glob
@@ -13,15 +15,21 @@
 # is docs/design/view-models.md; the chapter that states it is manual/Manual/Architecture/Overview.lean.
 
 source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
+package cadview CadView.lean CadView/
 
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.
 layer Core    :          # text, buffers, undo, regex, small pure helpers
+# The CAD scene format of the package cadview/: plain data that the CAD worker writes and the GUI
+# reads, on Lean's core library only (no module of IDEiL, no CAD kernel). The UI core and the
+# services may read it. Its row has no comment of its own: the API reference covers IDEiL's own
+# modules, and scripts/api-coverage.sh makes a page for each layer whose row has one.
+layer Scene   :
 layer Lang    : Core     # lexers, scanners, the abbreviation and TeX tables
 layer Term    : Core     # screen model, display width, keys and input decoding, terminal output, VT
 layer Edit    : Lang Term  # editing operations on buffers
-layer UI      : Edit     # the UI core: state, reducer, commands, key maps, views, pixel chrome (pure)
-layer Rt      : Core     # IDEiL's own runtime calls over C shims (the only raw IO), the IR interpreter
+layer UI      : Edit Scene  # the UI core: state, reducer, commands, key maps, views, pixel chrome (pure)
+layer Rt      : Core Scene  # IDEiL's own runtime calls over C shims (the only raw IO), the IR interpreter
 layer Kernel  : Rt       # the verified re-check
 layer Engine  : Kernel   # the engine interface and its implementations
 layer Project : UI Engine  # workspaces, builds, files, search, git, settings and sessions on disk, sites
@@ -56,10 +64,15 @@ module ProductMain      App
 module EngineMain       App
 module EngineProductMain App
 module EngineTestMain   App
+module CadView          Scene
+module CadView.Scene    Scene
+module CadView.Scene.*  Scene
 
 # The UI core: every module of these layers and everything they import, transitively. It may use
 # Lean's core library (`Init`), `Std` and IDEiL's own pure modules; never Lean's elaborator, compiler,
 # server or anything else of the `Lean` library, nor the IDEiL modules that wrap them.
-pure-layer UI
+pure-layer UI Scene
 forbid Lean Lean.* Lake Lake.* LeanExport LeanExport.*
+# the CAD kernel: the GUI reads scenes without linking it
+forbid LeanKernel LeanKernel.*
 forbid Ideil.Rt.* Ideil.Kernel.* Ideil.Engine Ideil.Engine.* Ideil.Project.*
