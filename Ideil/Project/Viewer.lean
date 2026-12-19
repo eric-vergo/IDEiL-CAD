@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.AppIdentity
 import Ideil.Rt.IO
 import Ideil.Rt.TestHooks
 
@@ -23,7 +24,8 @@ module starts the viewer with a pipe on its stdout. It gives the lines to the te
 * there is no `SSH_CONNECTION`;
 * `launchctl managername` is `Aqua` (a GUI login session);
 * an `ideil-gui` binary exists. It is the `guiBin` hook of the test build (`IDEIL_GUI_BIN`), else
-  the binary next to the executable that runs, else `/Applications/IDEiL.app`.
+  the binary next to the executable that runs, else this app installed in `/Applications`
+  (`Ideil.AppIdentity.bundle`; never an app of another name).
 
 Else the caller uses the browser instead.
 -/
@@ -42,7 +44,8 @@ def binary? : IO (Option System.FilePath) := do
   let here ← try some <$> IO.appPath catch _ => pure none
   let cands : List System.FilePath :=
     (here.bind (·.parent) |>.map (· / "ideil-gui") |>.toList) ++
-      [⟨"/Applications/IDEiL.app/Contents/MacOS/IDEiL"⟩]
+      [("/Applications" : System.FilePath) / Ideil.AppIdentity.bundle / "Contents" / "MacOS" /
+        Ideil.AppIdentity.executable]
   for c in cands do
     if ← fileExists c then return some c
   return none

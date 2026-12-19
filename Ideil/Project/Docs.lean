@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.AppIdentity
 import Ideil.Rt.IO
 
 /-!
@@ -15,12 +16,13 @@ The manual (the `manual/` Lake package, a Verso Manual site) is built into
 `locate` finds it, in this order:
 
 1. `IDEIL_DOCS`: `off` turns the manual off (`none`), and any other value is the site directory;
-2. next to the executable that runs, in a bundle (`IDEiL.app/Contents/MacOS/IDEiL` →
+2. next to the executable that runs, in a bundle (`IDEiL-CAD.app/Contents/MacOS/IDEiL` →
    `Contents/Resources/docs/html-multi`);
-3. in an `IDEiL.app` next to the executable (the terminal `ideil` that `scripts/bundle-app.sh`
-   writes next to the app, `dist/ideil`);
+3. in the app bundle next to the executable (`Ideil.AppIdentity.bundle`, `IDEiL-CAD.app`: the
+   terminal `ideil` that `scripts/bundle-app.sh` writes next to the app, `dist/ideil`);
 4. in the source tree, for a binary run from `.lake/build/bin` (`manual/_out/html-multi`);
-5. in an installed app: `/Applications/IDEiL.app`, then `~/Applications/IDEiL.app`.
+5. in this app installed: `/Applications/IDEiL-CAD.app`, then `~/Applications/IDEiL-CAD.app`. An
+   app of another name (an installed IDEiL) is never read.
 
 A directory counts only when it holds an `index.html`.
 
@@ -63,7 +65,8 @@ def Missing.message : Missing → String
   | .off => "The documentation is turned off (IDEIL_DOCS=off)"
   | .badEnv d => s!"No documentation at IDEIL_DOCS={d} (no index.html there)"
   | .notBuilt =>
-    "No IDEiL manual found: it comes with IDEiL.app; install the app in /Applications " ++
+    s!"No IDEiL manual found: it comes with {Ideil.AppIdentity.bundle}; install the app in " ++
+      "/Applications " ++
       "(or next to this program), or set IDEIL_DOCS to its Contents/Resources/docs/html-multi " ++
       "folder"
 
@@ -80,16 +83,17 @@ def inApp (app : System.FilePath) : System.FilePath :=
 order of `locate`:
 
 * the resources of the bundle;
-* an `IDEiL.app` next to the executable;
+* the app bundle (`Ideil.AppIdentity.bundle`) next to the executable;
 * the build output of the source tree;
-* `/Applications/IDEiL.app` and `~/Applications/IDEiL.app` (with a home). -/
+* the app bundle in `/Applications` and in `~/Applications` (with a home). -/
 def candidates (exe : System.FilePath) (home : Option String := none) : List System.FilePath :=
   let dir := exe.parent.getD "."
   [dir / ".." / "Resources" / "docs" / "html-multi",
-   inApp (dir / "IDEiL.app"),
+   inApp (dir / Ideil.AppIdentity.bundle),
    dir / ".." / ".." / ".." / "manual" / "_out" / "html-multi",
-   inApp "/Applications/IDEiL.app"] ++
-  (home.toList.map fun h => inApp (System.FilePath.mk h / "Applications" / "IDEiL.app"))
+   inApp (("/Applications" : System.FilePath) / Ideil.AppIdentity.bundle)] ++
+  (home.toList.map fun h =>
+    inApp (System.FilePath.mk h / "Applications" / Ideil.AppIdentity.bundle))
 
 /-- True if `dir` holds a site (an `index.html`). -/
 def isSite (dir : System.FilePath) : IO Bool := fileExists (dir / "index.html")

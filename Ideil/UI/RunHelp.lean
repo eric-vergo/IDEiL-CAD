@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.RunWebTab
 import Ideil.UI.Welcome
 import Ideil.Core.Version
+import Ideil.Core.AppIdentity
 
 /-!
 # The Help menu: the manual, the key reference, About
@@ -39,7 +40,8 @@ and each book (`reference/`).
 **Help: Key Reference** is the key reference (`Command.help`, alias `helpKeys`, the palette entry of
 F1). `RunCore` runs it.
 
-**Help: About IDEiL** (`helpAbout`) shows the product line and the version. On macOS, the About item
+**Help: About IDEiL** (`helpAbout`) shows the name of the app and what it is
+(`Ideil.AppIdentity`), the product line and the version. On macOS, the About item
 of the Help menu is the native About panel instead (`IdeilGui.Menu.ofTree`).
 -/
 
@@ -79,9 +81,11 @@ def topicPage? : String → Option String
   | "marks" => some marksPage
   | _ => none
 
-/-- The message of Help: About IDEiL. -/
+/-- The message of Help: About IDEiL: the name of the app, what it is, the product line and the
+version. -/
 def aboutMsg : String :=
-  s!"{Welcome.productLine} · version {Ideil.version} · Help: Documentation opens the manual"
+  s!"{Ideil.AppIdentity.name}, {Ideil.AppIdentity.about} · {Welcome.productLine} · \
+    version {Ideil.version} · Help: Documentation opens the manual"
 
 end RunHelp
 

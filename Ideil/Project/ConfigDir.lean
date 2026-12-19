@@ -2,13 +2,15 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.AppIdentity
 import Ideil.Rt.IO
 import Std.Sync.Mutex
 
 /-!
 # Settings-file plumbing
 
-The settings files are in the default settings directory `~/.config/ideil/`: `config`,
+The settings files are in the default settings directory `~/.config/ideil-cad/` (the folder name
+is `Ideil.AppIdentity.folder`): `config`,
 `commands`, `scratch`, `theme.conf`, `sessions/`, `recent` and `projects`. Each takes an
 `IDEIL_*` override and can be switched `off`, and IDEiL reads and writes them all in the same way.
 Each module that owns a file keeps its own API (`Config.load`, `Session.save`, …) and its `disabled`
@@ -22,7 +24,7 @@ first rule that applies gives the directory:
 2. Else `IDEIL_CONFIG=<file>` (a path) gives the directory of that file. Thus an isolated config
    takes each other file with it (`IDEIL_CONFIG=/tmp/x/config` → `/tmp/x/theme.conf`,
    `/tmp/x/sessions/`, …).
-3. Else the directory is `~/.config/ideil` (`$HOME`). With no `HOME`, or an empty or relative one,
+3. Else the directory is `~/.config/ideil-cad` (`$HOME`). With no `HOME`, or an empty or relative one,
    there is none, so nothing is written under the working directory. `noDirWhy` gives the reason.
 
 The variable of each file still overrides its path (a path) or switches it off (`off`):
@@ -44,8 +46,8 @@ settings directory:
 * the blueprint cache: `IDEIL_BLUEPRINT_CACHE`. `off` gives none. For an empty value, see below.
 
 `IDEIL_CONFIG=off` switches off only the config file (and `commands`). The directory is then that
-of `IDEIL_HOME`, or `~/.config/ideil`. The pure `pathFor env home` functions of the owners are the
-rules for the default directory (`$HOME/.config/ideil`). `pathIn env dir` takes the directory.
+of `IDEIL_HOME`, or `~/.config/ideil-cad`. The pure `pathFor env home` functions of the owners are
+the rules for the default directory (`$HOME/.config/ideil-cad`). `pathIn env dir` takes the directory.
 
 The blueprint cache directory (`BlueprintCache.dirFor`) is `<dir>/blueprint-cache` when the
 settings directory was moved (rule 1 or 2). Else it is the cache directory of the platform.
@@ -87,8 +89,9 @@ file for a corrupt file (moved to `.bad`) stays in `Project/Session.lean`.
 
 namespace Ideil.Project.ConfigDir
 
-/-- `~/.config/ideil` for the home directory `home`. -/
-def configHome (home : System.FilePath) : System.FilePath := home / ".config" / "ideil"
+/-- `~/.config/ideil-cad` (`AppIdentity.folder`) for the home directory `home`. -/
+def configHome (home : System.FilePath) : System.FilePath :=
+  home / ".config" / Ideil.AppIdentity.folder
 
 /-- The settings directory for `IDEIL_HOME`, `IDEIL_CONFIG` and `$HOME` (`none`: no per-user files).
 See the module doc. -/
@@ -136,7 +139,7 @@ def resolveIn (env : Option String) (dir : Option System.FilePath) (name : Strin
               else if defaultWords.contains v then dflt else some v
   | none => dflt
 
-/-- `resolveIn` in the default directory `~/.config/ideil` of `$HOME` (`home`). -/
+/-- `resolveIn` in the default directory `~/.config/ideil-cad` of `$HOME` (`home`). -/
 def resolve (env home : Option String) (name : String) (emptyIsOff : Bool := false)
     (defaultWords : List String := []) : Option System.FilePath :=
   resolveIn env (home.map configHome) name emptyIsOff defaultWords

@@ -22,6 +22,7 @@ import Ideil.Core.KeyValue
 import Ideil.Core.Num
 import Ideil.Core.Ident
 import Ideil.Core.Version
+import Ideil.Core.AppIdentity
 import Ideil.Core.Color
 
 open Verso.Genre Manual
@@ -605,6 +606,12 @@ tag := "arch-core-modules"
 {api}`Ideil.Core.Version`
 
   The `key = value` settings format, clamping, identifier characters, the version string.
+
+: {api}`Ideil.Core.AppIdentity`
+
+  The identity of the app: its name, the name of its bundle, the bundle identifier, its executable
+  and the folder name of its settings and caches. The paths of the settings, caches and the
+  bundle use these names.
 
 : {api}`Ideil.Core.Invisible`
 

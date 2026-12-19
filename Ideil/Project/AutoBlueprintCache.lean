@@ -17,8 +17,8 @@ The directory comes from the first rule that applies:
 * `IDEIL_AUTOBP=<dir>`, or `off` (no files: the data stays in memory);
 * if that is unset, `IDEIL_HOME=<dir>` → `<dir>/autobp/` (`off` → off);
 * else `IDEIL_CONFIG=off` → off, and `IDEIL_CONFIG=<file>` → `<its directory>/autobp/`;
-* else `~/Library/Caches/ideil/autobp/` on macOS (`$XDG_CACHE_HOME/ideil/autobp/` on other
-  systems).
+* else `~/Library/Caches/ideil-cad/autobp/` on macOS (`$XDG_CACHE_HOME/ideil-cad/autobp/` on
+  other systems).
 
 In the directory, there is one folder for each project. A hash of the real path of the project
 root gives the name of the folder (`projectDir`).
