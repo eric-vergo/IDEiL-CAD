@@ -8,11 +8,17 @@
 #   allow <module> -> <module> : <reason>   an accepted upward import, with its reason
 #   pure-layer <Layer>...            the UI core: these layers' modules and everything they import
 #   forbid <pattern>...              modules the UI core must not import (globs as for `module`)
+#   isolated <dir> : <prefix>...     a Lake package of its own in <dir>: its modules may import only
+#                                    modules whose first name component is a <prefix> (or Init)
 #
 # A module may import its own layer and the layers its layer lists. The decision behind this table
 # is docs/design/view-models.md; the chapter that states it is manual/Manual/Architecture/Overview.lean.
 
 source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
+
+# The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
+# (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
+isolated sketch : Sketch SketchSamples LeanKernel
 
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.

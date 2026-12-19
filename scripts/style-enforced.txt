@@ -319,3 +319,4 @@ Ideil/Engine/Beam.lean
 Ideil/UI/EngineBridge/Goals.lean
 Ideil/UI/EngineBridge/GoalsPace.lean
 LeanTests/GoalTiming.lean
+sketch/

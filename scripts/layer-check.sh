@@ -8,8 +8,9 @@
 #      Lean.Compiler / Lean imported by the UI core (directly and deep in its imports) are each
 #      caught, and the header parser reads a tricky header right;
 #   2. the check passes: no upward import outside the table's exceptions, no cycle between layers,
-#      every module assigned, every row used, no forbidden import in the UI core, and the header
-#      parser agrees with `lean --deps-json` (when lean is on PATH; scripts/env.sh puts it there).
+#      every module assigned, every row used, no forbidden import in the UI core, no import outside
+#      its allowed prefixes in a package the table's `isolated` rows name, and the header parser
+#      agrees with `lean --deps-json` (when lean is on PATH; scripts/env.sh puts it there).
 # Writes nothing, so several worktrees can run it at once; takes well under a second.
 #   bash scripts/layer-check.sh            self-test, then check
 #   bash scripts/layer-check.sh --report   the problems as a Markdown list (no exit status)

@@ -132,6 +132,13 @@ folder `.lake/packages/leancad` is a git clone at that commit, made from a local
 programs and its `proofs/` package are not built. -/
 require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
 
+/-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
+that turns a sketch into ruler-and-compass construction steps, and the exact solver that runs
+them in leancad's exact numbers. It is a package of this repository that depends on leancad only,
+and it builds alone (`lake build` in `sketch/`). Only the test modules import it
+(`LeanTests/Sketch*.lean`); no program that `scripts/bundle-app.sh` ships links it. -/
+require sketch from "sketch"
+
 /-! ## The macOS SDK of the GUI link
 
 The GUI links frameworks of a macOS SDK with the `ld64.lld` of the Lean toolchain. That linker reads

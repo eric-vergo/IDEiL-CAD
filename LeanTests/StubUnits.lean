@@ -150,6 +150,11 @@ import LeanTests.SettingsFiles
 import LeanTests.SharedHelpers
 import LeanTests.SharedSettingsFolder
 import LeanTests.SiteGenerator
+import LeanTests.SketchChecks
+import LeanTests.SketchRefusals
+import LeanTests.SketchSolids
+import LeanTests.SketchSolve
+import LeanTests.SketchSteps
 import LeanTests.SmartCase
 import LeanTests.SmoothScroll
 import LeanTests.SorryTracker
@@ -537,5 +542,10 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.VerdictOracle.run ck  -- a positive mark against ground truth, through the real loop
   LeanTests.HostileFolder.run ck  -- links in a hostile folder never lead its readers out
   LeanTests.CadKernel.run ck  -- the pinned CAD kernel: exact volumes, areas and refusals
+  LeanTests.SketchSteps.run ck  -- the sketcher's construction steps in exact numbers
+  LeanTests.SketchSolve.run ck  -- sample sketches solved exactly; the budget on number size
+  LeanTests.SketchRefusals.run ck  -- each refusal of the sketch planner and solver, with its reason
+  LeanTests.SketchChecks.run ck  -- the sketch solver's exact check of each constraint and choice
+  LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits
