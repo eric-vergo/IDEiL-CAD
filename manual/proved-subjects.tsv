@@ -185,7 +185,7 @@ IdeilProofs.Project.OwnSource.relOk_join	Ideil.Project.OwnSource.relOk
 IdeilProofs.Project.OwnSource.resolve_within	Ideil.Core.Path.withSlash Ideil.Project.ConfigDir.canonical Ideil.Project.OwnSource.relOk Ideil.Project.OwnSource.resolve Ideil.Rt.IO.fileExists
 IdeilProofs.Project.Recovery.dirFrom_eq_some_iff	Ideil.Project.Recovery.dirFrom
 IdeilProofs.Project.Recovery.fileName_one_component	Ideil.Project.Recovery.fileName
-IdeilProofs.Project.Recovery.root_some	Ideil.Project.ConfigDir.dir Ideil.Project.Recovery.dirOverride Ideil.Project.Recovery.privateDir Ideil.Project.Recovery.root Ideil.Project.Recovery.userTempDir Ideil.Rt.IO.fileExists
+IdeilProofs.Project.Recovery.root_some	Ideil.Project.ConfigDir.dir Ideil.Project.Recovery.dirOverride Ideil.Project.Recovery.privateDir Ideil.Project.Recovery.root Ideil.Project.Recovery.tempDirIn Ideil.Project.Recovery.userTempDir Ideil.Rt.IO.fileExists
 IdeilProofs.Project.Serve.encodeSegment_wellEncoded	Ideil.Project.Serve.encodeSegment IdeilProofs.Project.Serve.wellEncoded
 IdeilProofs.Project.Serve.resolvePath_no_dotdot	Ideil.Project.Serve.resolvePath
 IdeilProofs.Project.Serve.resolvePath_nul	Ideil.Core.Url.percentDecode Ideil.Project.Serve.resolvePath
