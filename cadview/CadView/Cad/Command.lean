@@ -308,8 +308,18 @@ def smallest (all : Array Piece) (ok : Nat → Bool) : Nat := Id.run do
       if a.stop.byteIdx - a.start.byteIdx < b.stop.byteIdx - b.start.byteIdx then best := i
   return best
 
-/-- The warnings for a report whose label is approximate: each reason at the smallest part of the
-term that holds its surfaces or that uses the function, grouped by part, as (part, sentences). -/
+/-- The indices in `all` of the smallest parts that satisfy `ok`: each such part with no other such
+part inside it. The whole term (index `0`) when no part satisfies `ok`. -/
+def smallestEach (all : Array Piece) (ok : Nat → Bool) : Array Nat :=
+  let hits := (List.range all.size).filter ok
+  let least := hits.filter fun i => !hits.any fun j =>
+    Piece.within all[j]!.range all[i]!.range && !Piece.sameRange all[j]!.range all[i]!.range
+  if least.isEmpty then #[0] else least.toArray
+
+/-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
+each reason of the boundary at the smallest part of the term that holds its surfaces, and each
+function of the scan at every smallest part that uses it (a function used in two places has a
+warning at each). -/
 def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (budget ms : Nat) :
     TermElabM (Array (Nat × Array String)) := do
   let mut out : Array (Nat × Array String) := #[]
@@ -323,10 +333,10 @@ def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (budget ms : 
       let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
       out := add out i r.words
   for (w, origin) in s.hits do
-    let i := smallest all fun j => (all[j]!.expr.find? (·.isConstOf origin)).isSome
     let what := if origin == w.name then s!"{w.name} {w.why}"
       else s!"{origin} uses {w.name}, which {w.why}"
-    out := add out i what
+    for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf origin)).isSome do
+      out := add out i what
   unless s.complete do
     out := add out 0 s!"the term reaches more definitions than #cad looks through \
       ({budget} constants), so it cannot rule out a function of leancad whose results are \
@@ -341,7 +351,9 @@ more there are. -/
 def reasonsText (ws : Array String) : String :=
   let shown := "; ".intercalate (ws.extract 0 reasonsShown).toList
   if ws.size ≤ reasonsShown then shown
-  else s!"{shown}; and {ws.size - reasonsShown} more reasons of these kinds"
+  else
+    let more := ws.size - reasonsShown
+    s!"{shown}; and {more} more {if more == 1 then "reason" else "reasons"} of these kinds"
 
 /-- The text of the theorems `thms` linked to a solid, with what their axioms rule out. -/
 def linksText (thms : Array Name) : CoreM String := do

@@ -118,7 +118,8 @@ when it has them. In order:
    be returned, so the cap stops growth and does not undo it.
 3. Embedded and supervised: a file of more than `IDEIL_EMBEDDED_MAX_LINES` lines (default 10,000, `0`
    no limit) opens with the external engine. A line count is known before anything is allocated.
-4. A line starting (after indentation) with `#eval` or `#cad` follows `IDEIL_EVAL_GUARD`: `warn` (the
+4. A line whose code (outside a `--` comment) has a word `#eval…` or `#cad`, at its start or after
+   `… in` (`lineHasEval`, `lineHasCad`), follows `IDEIL_EVAL_GUARD`: `warn` (the
    default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
    slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be
    stopped by Restart Engine; `external` sends the file to the external engine; `off` says nothing.
@@ -127,7 +128,8 @@ when it has them. In order:
 Two refusals complete the guards. The embedded engine refuses a file whose imports bring precompiled
 libraries it cannot load (`embeddedRefusal?`), because their code would otherwise run interpreted in
 IDEiL's process; the message names the supervised engine as the one that checks the file. And
-`Engine.guardEmbeddedScratch` makes the embedded engine's scratchpad refuse commands that run code. If
+`Engine.guardEmbeddedScratch` makes the embedded engine's scratchpad refuse commands that run code
+(`#cad` among them). If
 the supervised engine cannot be created (no worker executable), `openOp` falls back to the embedded
 engine, says so once (`supervisedFallbackMessage`), and later tabs get the embedded engine without
 retrying (`effKind`).

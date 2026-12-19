@@ -21,6 +21,15 @@ Some functions of leancad give a result that its report calls exact, although it
   floating point (`LeanKernel.Solid.filletedOnce`, `LeanKernel.Solid.slab` and others), and
   `LeanKernel.Brep.make`, which builds the boundary that such a function is given.
 
+The rule for the list: it holds the functions whose result stands for an exact quantity that they
+only approximate, without saying so in their result (an angle in degrees, a sine, a number in
+floating point), and the operations whose result leancad calls exact although it rests on such a
+quantity or on a boundary found in floating point. A function whose name and contract say that it
+gives a bound or an approximation as a rational (`LeanKernel.Iv.sqrtLo`, `LeanKernel.Iv.sqrtHi`,
+`LeanKernel.Iv.pi`, `LeanKernel.Iv.piTo` and the other ends of enclosures, `LeanKernel.Alg.rat`,
+`LeanKernel.simplest`, `LeanKernel.amid`) is not on it: the solid made from that rational is the
+solid that the term describes, and its values are exact for it.
+
 `CadView.Cad.weakerList` names each such function with its reason. `CadView.Cad.scan` looks through
 a term and, transitively, through the definitions it uses, down into leancad's own, for any of them,
 and for anything that computes in floating point (a constant whose type mentions `Float`, in the
@@ -29,7 +38,8 @@ scan saw everything that the term reaches and found none. An entry is taken off 
 leancad closes its gap.
 
 The scan follows the values of definitions and opaque constants, the bodies of `partial`
-definitions and the functions that `implemented_by` names. It does not look inside a function of
+definitions, the functions that `implemented_by` names and the functions that a `@[csimp]` lemma
+puts in the place of a function in compiled code. It does not look inside a function of
 the list, whose entry already says why, nor into Lean's own library (`Init`, `Std`, `Lean`,
 `Lake`), which cannot use leancad: a function of that library counts as floating point when its
 type mentions `Float`, and is not looked into otherwise. Theorems are not looked into, as they do
@@ -150,16 +160,19 @@ def isKernel (m : Name) : Bool :=
   m.getRoot == `LeanKernel
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
-constant), the function that its `implemented_by` names, and the body of a `partial` definition
-(`c._unsafe_rec`). Theorems, axioms, inductive types and constructors give none. -/
+constant), the function that its `implemented_by` names, the function that the compiler puts in
+its place through a `@[csimp]` lemma (`Compiler.CSimp.ext`; such a lemma may rest on `sorry` or an
+axiom, so the code that runs need not be equal to the value), and the body of a `partial`
+definition (`c._unsafe_rec`). Theorems, axioms, inductive types and constructors give none. -/
 def runs (env : Environment) (c : Name) : Array Name :=
   let own := match env.find? c with
     | some (.defnInfo d) => d.value.getUsedConstants
     | some (.opaqueInfo d) => d.value.getUsedConstants
     | _ => #[]
   let impl := (Compiler.getImplementedBy? env c).toArray
+  let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
   let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
-  own ++ impl ++ body
+  own ++ impl ++ csimp ++ body
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type and
 its value (for a definition or an opaque constant), which the value of the term depends on. -/

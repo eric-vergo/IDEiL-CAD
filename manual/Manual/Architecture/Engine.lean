@@ -248,7 +248,7 @@ its own code, each part in its own module:
 
 The embedded engine is also where `#eval` results meet the IR interpreter of IDEiL
 ({ref "arch-rt-interp"}[The IR Interpreter]). One limit is on purpose. In the process of the editor,
-IDEiL refuses a scratchpad command that runs code (`#eval`, `run_cmd`, …). The reason is that IDEiL
+IDEiL refuses a scratchpad command that runs code (`#eval`, `run_cmd`, `#cad`, …). The reason is that IDEiL
 cannot stop such an evaluation there, or stop it from making the memory of the editor grow. The
 supervised engine runs such a command in the worker.
 

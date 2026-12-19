@@ -148,8 +148,8 @@ class B6ScratchTest(unittest.TestCase):
         a.wait_for(r"λ> ")
         rss0 = a.proc_rss()
         a.send_keys("#eval (List.range 100000000000).length<Enter>")
-        a.wait_for(r"✗ #eval is not available with the embedded engine \(use the default supervised engine\); "
-                   r"#check/#print/#reduce work", timeout=10)
+        a.wait_for(r"✗ #eval and #cad are not available with the embedded engine \(use the default "
+                   r"supervised engine\); #check/#print/#reduce work", timeout=10)
         time.sleep(2)
         rss1 = a.proc_rss()
         sys.stderr.write("    [embedded #eval refused: RSS %s -> %s kB]\n" % (rss0, rss1))
@@ -162,6 +162,18 @@ class B6ScratchTest(unittest.TestCase):
         self.idle(a, timeout=60)
         a.send_keys("#reduce 2+2<Enter>")
         a.wait_for(r"✓ 4", timeout=30)
+
+    def test_cad_refused_embedded(self):
+        """`#cad` runs leancad in a task that goes on after its wait and that Ctrl-R cannot stop:
+        the embedded engine's scratchpad refuses it at once, also after `set_option … in`."""
+        a = self.open()
+        self.idle(a)
+        self.palette(a, "Lean: Scratchpad")
+        a.wait_for(r"λ> ")
+        a.send_keys("set_option cad.timeout 60000 in #cad block (vec 0 0 0) (vec 1 1 1)<Enter>")
+        a.wait_for(r"✗ #eval and #cad are not available with the embedded engine \(use the default "
+                   r"supervised engine\); #check/#print/#reduce work", timeout=10)
+        self.assertNotIn("evaluating…", a.text())
 
     def test_engine_off_is_refused(self):
         """With the engine off, a scratchpad command is refused with a message and no history file

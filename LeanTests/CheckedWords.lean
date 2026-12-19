@@ -190,12 +190,13 @@ def fallbackChecks (check : Check) : IO Unit := do
     "ideil-engine (the engine worker) not found beside this program\nsecond line"
   let has (t : String) := (m.splitOn t).length == 2
   check "engine note: without a worker beside the program the note says why, that the embedded \
-      engine is used, and what differs (one file at a time, no #eval in the Scratchpad, a crash \
-      ends the editor)"
+      engine is used, and what differs (one file at a time, no #eval or #cad in the Scratchpad, a \
+      crash ends the editor)"
     (m.startsWith "Supervised engine unavailable (ideil-engine (the engine worker) not found \
         beside this program): using the embedded engine. " &&
       has "inside the editor's own process" && has "one file is checked at a time" &&
-      has "a hidden tab is checked again when shown" && has "the Scratchpad runs no #eval" &&
+      has "a hidden tab is checked again when shown" &&
+      has "the Scratchpad runs no #eval or #cad" &&
       has "a crash in a file's code ends the editor" && !has "second line")
     m
 

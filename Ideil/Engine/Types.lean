@@ -861,21 +861,26 @@ def isScratchRssRestart (d : Diagnostic) : Bool :=
 
 /-- The in-process (embedded) engine's answer to a scratch command that runs code. -/
 def embeddedEvalRefusedMsg : String :=
-  "#eval is not available with the embedded engine (use the default supervised engine); \
-   #check/#print/#reduce work"
+  "#eval and #cad are not available with the embedded engine (use the default supervised \
+   engine); #check/#print/#reduce work"
+
+/-- The words of `text` outside its `--` comments, split at whitespace and at `()[]{},;`. A word
+inside a string literal or a block comment is a word too, so a test of the words for a command
+errs on the side of finding it. -/
+def codeWords (text : String) : List String :=
+  let code := "\n".intercalate (text.splitOn "\n" |>.map fun l => (l.splitOn "--").headD "")
+  (code.map fun c => if c.isWhitespace || "()[]{},;".contains c then ' ' else c).splitOn " "
 
 /-- True if `text` holds a command that runs compiled or interpreted code in the process of the
-engine. Such a command is a word that starts with `#eval` (`#eval`, `#eval!`). It can also be
-`run_cmd`, `run_elab`, `run_meta` or `#guard` (the same evaluation with a different name). Words are
-split at whitespace and brackets, and `--` comments are skipped. A string literal that holds such a
-word also counts (it is refused, which does no harm). -/
+engine. Such a command is a word of `codeWords` that starts with `#eval` (`#eval`, `#eval!`). It
+can also be `run_cmd`, `run_elab`, `run_meta` or `#guard` (the same evaluation with a different
+name), or `#cad` (the command of the library `CadView`, which runs leancad in a task that cannot be
+stopped). A word anywhere counts, also after `… in`; a string literal that holds such a word counts
+too (it is refused, which does no harm). -/
 def scratchRunsCode (text : String) : Bool :=
-  let code := "\n".intercalate (text.splitOn "\n" |>.map fun l => (l.splitOn "--").headD "")
-  let words :=
-    (code.map fun c => if c.isWhitespace || "()[]{},;".contains c then ' ' else c).splitOn " "
-  words.any fun w =>
+  (codeWords text).any fun w =>
     w.startsWith "#eval" || w == "run_cmd" || w == "run_elab" || w == "run_meta" ||
-      w == "#guard"
+      w == "#guard" || w == "#cad"
 
 /-- An error diagnostic at the start of the scratch text (`scratchNotReadyMsg` and friends). -/
 def scratchError (msg : String) : Diagnostic :=
@@ -884,7 +889,8 @@ def scratchError (msg : String) : Diagnostic :=
 /-- The scratchpad of the embedded engine in the app. A command that runs code is refused before it
 runs (`embeddedEvalRefusedMsg`), and the other commands go to `eval`. A runaway `#eval` in the app's
 own process cannot be stopped (there is no thread kill, and Ctrl-R does not stop its growth). It
-makes the app grow by about 5 GB/s. -/
+makes the app grow by about 5 GB/s. A slow `#cad` goes on in the app's process after its wait in
+the same way. -/
 def guardEmbeddedScratch (eval : String → IO (Array Diagnostic)) (text : String) :
     IO (Array Diagnostic) :=
   if scratchRunsCode text then return #[scratchError embeddedEvalRefusedMsg] else eval text

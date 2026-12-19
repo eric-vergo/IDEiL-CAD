@@ -1257,6 +1257,9 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
     scratchRunsCode "run_elab pure ()" && scratchRunsCode "run_meta pure ()" && scratchRunsCode
       "#guard 1 = 1" &&
     scratchRunsCode "(#eval 1)" &&
+    scratchRunsCode "#cad block (vec 0 0 0) (vec 1 1 1)" &&
+      scratchRunsCode "set_option cad.timeout 60000 in #cad part" &&
+    !scratchRunsCode "#check cad" && !scratchRunsCode "#check part -- #cad part" &&
     !scratchRunsCode "#check Nat.add_comm" && !scratchRunsCode "#print axioms Nat.add_comm" &&
       !scratchRunsCode "#reduce 2 + 2" &&
     !scratchRunsCode "#check evaluate -- #eval later" && !scratchRunsCode "#guard_msgs in #check 1"
@@ -1278,9 +1281,14 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
   LeanTests.Support.loadBoundTime (fun n ok d => check r n ok d)
     "the app's embedded engine refuses a runaway #eval at once (within 500 ms)" dt (.ofMs 500)
     (strict := true)
-  check r "scratch: the embedded engine refuses #eval with its message" (embeddedEvalRefusedMsg ==
-    "#eval is not available with the embedded engine (use the default supervised engine); \
-      #check/#print/#reduce work") ""
+  check r "scratch: the embedded engine refuses #eval and #cad with its message"
+    (embeddedEvalRefusedMsg == "#eval and #cad are not available with the embedded engine (use the \
+      default supervised engine); #check/#print/#reduce work") ""
+  let ds3 ← eng.evalScratch "set_option cad.timeout 60000 in #cad part"
+  check r "the app's embedded engine refuses #cad, which runs leancad in its process"
+    (idle && ds3.size == 1 && ds3[0]!.message == embeddedEvalRefusedMsg &&
+      ds3[0]!.severity == .error)
+    s!"{repr ds3}"
   let ds2 ← eng.evalScratch "#check two\n#reduce two + two"
   check r "#check and #reduce still answer in the file's context"
     (idle && ds2.any (fun d => d.message.startsWith "two : Nat") &&

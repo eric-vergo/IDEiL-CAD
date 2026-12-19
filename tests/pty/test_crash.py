@@ -213,11 +213,13 @@ class CrashTest(unittest.TestCase):
 
     def test_cad_guard_uses_external(self):
         """With IDEIL_EVAL_GUARD=external, a file containing `#cad` (leancad's work, which cannot be
-        stopped in the editor's process) switches the embedded engine to the external one and says so.
+        stopped in the editor's process) switches the embedded engine to the external one and says so,
+        also when `#cad` follows `set_option … in` on its line, as `#cad`'s timeout warning suggests.
         """
         path = os.path.join(self.tmp, "part.lean")
         with open(path, "w") as f:
-            f.write("import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 1 1 1)\n")
+            f.write("import CadView\nopen LeanKernel Solid\n"
+                    "set_option cad.timeout 60000 in #cad block (vec 0 0 0) (vec 1 1 1)\n")
         a = self.open(path, {"IDEIL_ENGINE": "embedded", "IDEIL_EVAL_GUARD": "external"})
         a.wait_for(r"File has #cad: using the external engine")
         a.wait_for(r"\| external ")

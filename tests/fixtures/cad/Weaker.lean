@@ -12,10 +12,14 @@ that it does not use, so the solid is the same exact block each time, and the la
 "approximate" with a warning that names the function. Then the solids that leancad reports exact
 although they are not: a round made from a boundary that the term builds, sizes from a
 floating-point number and from a sine cut to forty places, and a size computed in floating point by
-the file's own code. The `#eval` at the end prints the functions of leancad that return a solid,
-are given a boundary or work in floating point, and are covered by no entry of the list: none. A
+the file's own code; a function of the list used in two places, with a warning at each; a function
+that the compiler replaces, through a `@[csimp]` lemma that rests on `sorry`, by one that rounds in
+floating point; the text of a warning with one reason more than it gives in full. The `#eval` at
+the end prints the functions of leancad that return a solid, are
+given a boundary or work in floating point, and are covered by no entry of the list: none. A
 function that rounds its input in exact arithmetic, as `LeanKernel.sinCos` does, is not found by
-that check; such functions were found by reading leancad.
+that check; such functions were found by reading leancad, by the rule of the module docstring of
+`CadView.Cad.Weaker`.
 -/
 
 open LeanKernel Solid
@@ -122,6 +126,24 @@ def tenth : Float := 0.1
 def thousandths (x : Float) : Rat := ((x * 1000).round.toUInt64.toNat : Rat) / 1000
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat (thousandths tenth)) 1 1)
+
+-- a function of the list used in two places has a warning at each
+#cad (let _ := @LeanKernel.degrees; part) ∪
+  (let _ := @LeanKernel.degrees; block (vec 5 5 5) (vec 6 6 6))
+
+/-- A third. -/
+def third : Rat := 1 / 3
+
+/-- A third, rounded in floating point. -/
+def thirdF : Rat := floatRat (1.0 / 3.0)
+
+/-- A false lemma that makes the compiler run `thirdF` in the place of `third`. -/
+@[csimp] theorem third_eq : @third = @thirdF := sorry
+
+-- the term's value is a third, but the code that runs gives the rounded number
+#cad block (vec 0 0 0) (vec (Surd.ofRat third) 1 1)
+
+#eval IO.println (CadView.Cad.reasonsText #["a", "b", "c", "d", "e"])
 
 open Lean in
 #eval show CoreM Unit from do

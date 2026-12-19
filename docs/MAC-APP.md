@@ -434,7 +434,7 @@ the three links beside it: the links are checked when the bundle is built. When 
 nowhere), it finds no worker: it checks files with the embedded engine, in its own process, and says so once
 on the message line when it starts ("Supervised engine unavailable (ideil-engine (the engine worker) not
 found beside this program): using the embedded engine. Lean runs inside the editor's own process: one file
-is checked at a time (a hidden tab is checked again when shown), the Scratchpad runs no #eval, and a crash
+is checked at a time (a hidden tab is checked again when shown), the Scratchpad runs no #eval or #cad, and a crash
 in a file's code ends the editor"; `Ideil/UI/EngineBridge/Config.lean` `supervisedFallbackMessage`). The
 terminal editor of a checkout (`.lake/build/bin/ideil`) has the worker beside it too.
 What a person checks by hand on a real bundle is in `docs/hand-tests/bundled-terminal.md`.

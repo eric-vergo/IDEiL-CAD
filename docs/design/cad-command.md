@@ -59,11 +59,12 @@ error at the term that names its type.
   crossing with no round cylinder in it is not measured").
 - **Why the values are approximate.** A warning for each reason, at the smallest part of the term
   whose surfaces include the surfaces that the reason is about (`LeanKernel.Surf.same`), else at the
-  whole term; and a warning at the smallest part that uses a function of the weakening list or
-  something that works in floating point, naming it and, when it is reached through a definition,
-  that definition ("turnedPart uses LeanKernel.degrees, which rounds an angle …"). The words say
-  plainly why the label is weaker. One warning gives at most four reasons in full and then their
-  number ("and 9 more reasons of these kinds"). A use reached through a name bound in a `do` block
+  whole term; and a warning at each smallest part that uses a function of the weakening list or
+  something that works in floating point (a function used in two places has a warning at each),
+  naming it and, when it is reached through a definition, that definition ("turnedPart uses
+  LeanKernel.degrees, which rounds an angle …"). The words say plainly why the label is weaker. One
+  warning gives at most four reasons in full and then their number ("and 9 more reasons of these
+  kinds", "and 1 more reason of these kinds"). A use reached through a name bound in a `do` block
   (`do let t ← turnedPart; …`) has no part of its own in the elaborated term, so its warning is at
   the whole term.
 - **Linked theorems.** When theorems are linked to the term (below), the information message names
@@ -98,13 +99,22 @@ value"); this section says how the command decides them.
 2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
    and, transitively, the values of the definitions and opaque constants it uses (the bodies of
-   `partial` definitions and the functions that `implemented_by` names too), down into leancad's
-   own. It does not look inside a function of the list, whose entry already says why, nor into
+   `partial` definitions, the functions that `implemented_by` names and the functions that a
+   `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own. A
+   `@[csimp]` lemma that rests on `sorry` or an axiom can make the compiled code differ from the
+   value; the scan sees the code that runs, so such a replacement that works in floating point
+   weakens the label, and the memo's key holds that code. It does not look inside a function of the list, whose entry already says why, nor into
    Lean's own library. Any constant it meets whose type mentions `Float` or `Float32` (an
    operation of Lean's library, a value of the user's code, a function of leancad) weakens the label
    as working in floating point; across leancad's functions that return a solid, exactly the entries
-   of the list below and none of the others reach such a constant. The scan stops at a budget of
-   constants, 200,000 by default (`set_option cad.scanBudget`). The list, with each reason:
+   of the list below and two helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach
+   such a constant, and none of the others. The scan stops at a budget of
+   constants, 200,000 by default (`set_option cad.scanBudget`).
+
+   The rule for the list: it holds the functions whose result stands for an exact quantity that they
+   only approximate without saying so in the result (an angle in degrees, a sine, a number in
+   floating point), and the operations whose result leancad calls exact although it rests on such a
+   quantity or on a boundary found in floating point. The list, with each reason:
    - functions that round their input: `degrees` (an angle whose cosine and sine are not square
      roots becomes a nearby rational rotation), `acosDeg` (an angle to about thirty places),
      `sinCos` (a sine and a cosine from a series cut at forty places) and `floatRat` (a
@@ -128,7 +138,7 @@ value"); this section says how the command decides them.
    and either work in floating point at any depth or take a boundary, a face, an edge, a coedge or
    a corner as a parameter; the tests require that list to be empty, so a new such function in a
    later leancad cannot go unnoticed. A function that rounds in exact arithmetic, as `sinCos`
-   does, is found by reading leancad, not by this check.
+   does, is found by reading leancad, by the rule above, not by this check.
 
 **approximate** is everything else: every decimal, every value of a solid that fails either test,
 and every picture or mesh (the scene format has no other label for a whole scene).
@@ -203,8 +213,11 @@ behind go on, as above.
 
 In the embedded engine these computations run in the editor's own process. The editor's engine
 guard (`Ideil.UI.EngineBridge.guardEngine`, `docs/design/engine-worker.md`) treats a file with
-`#cad` as one with `#eval`: with `IDEIL_EVAL_GUARD=external` the file goes to the external engine,
-and by default the editor says once that a slow `#cad` cannot be stopped there. The default
+`#cad` as one with `#eval`, wherever the word stands in a line's code (also after `set_option … in`,
+the form that the timeout warning suggests): with `IDEIL_EVAL_GUARD=external` the file goes to the
+external engine, and by default the editor says once that a slow `#cad` cannot be stopped there.
+The embedded engine's Scratchpad refuses `#cad` as it refuses `#eval`
+(`Ideil.Engine.scratchRunsCode`). The default
 supervised engine runs them in its worker, which Restart Engine replaces.
 
 The command-line run of the embedded engine (`ideil-engine --engine embedded --diags`) waits, as it
@@ -217,9 +230,12 @@ the computation ends; the tests run such a file in the worker and in plain `lean
    function of the list or a constant whose type mentions `Float`. The exactness test reads what the
    boundary shows; it replaces nothing that leancad would have to say itself.
 2. Rounding in exact arithmetic in the user's own code (a series cut short, a rational chosen near
-   an irrational number), in a function of Lean's own library whose type mentions no `Float`, or in
-   code that `extern` names: leancad then computes exactly for the solid as given, which is not the
-   solid that was meant, and the label is about the solid as given. Floating point in the user's
+   an irrational number), in a function of Lean's own library whose type mentions no `Float`, in
+   code that `extern` names, or through leancad's functions whose names and contracts say that they
+   give a bound or an approximation as a rational (`Iv.sqrtLo`, `Iv.sqrtHi`, `Iv.pi`, `Iv.piTo` and
+   the other ends of enclosures, `Alg.rat`, `simplest`, `amid`): leancad then computes exactly for
+   the solid as given, which is not the solid that was meant, and the label is about the solid as
+   given (a block sized by `Iv.pi.lo` is "exact, not proved"). Floating point in the user's
    code is detected (above).
 3. The link check is about the text of the statement: a statement that mentions the solid inside a
    larger term (a theorem about `plate ∪ ball`) is linked to `plate` too. The link only points at
@@ -243,7 +259,9 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     output, so the test fails), a rounding function reached through a definition, the solids that
     leancad reports exact although they are not (the valley rounded from a boundary that the term
     builds, a size from `floatRat`, a size from `sinCos`, a size computed in floating point by the
-    file's own code), and `uncoveredReaders` empty;
+    file's own code, a function of the list used in two places with a warning at each, a size whose
+    definition a `@[csimp]` lemma that rests on `sorry` replaces by `floatRat`), the text of a
+    warning with one reason more than it gives in full, and `uncoveredReaders` empty;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -261,8 +279,10 @@ the computation ends; the tests run such a file in the worker and in plain `lean
   vertex check or the check of approximate ends taken out, an incomplete scan taken as complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
   without the values of opaque constants (`Memo.lean` fails).
-- `tests/pty/test_crash.py`: `test_cad_guard_uses_external` and `test_cad_guard_default_warns`, the
-  engine guard for a file with `#cad` (a guard that ignores `#cad` fails both).
+- `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
+  and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
+  `#cad` fails both); `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded`, the embedded
+  engine's Scratchpad refusing `#cad`.
 
 ## Alternatives not taken
 
