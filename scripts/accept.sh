@@ -4,8 +4,9 @@
 # The whole acceptance of this checkout, in the fastest valid order (parallel tests,
 # docs/design/testing.md); what a developer runs before landing a change:
 # Two builds of one tree (docs/design/product-build.md): every suite runs on the test build
-# (ideil, ideil-gui, the test bundle dist/test/IDEiL.app), which honours the test hooks; the product
-# (ideil-product, ideil-gui-product, dist/IDEiL.app) is checked statically and with one launch.
+# (ideil, ideil-gui, the test bundle dist/test/IDEiL-CAD.app), which honours the test hooks; the product
+# (ideil-product, ideil-gui-product, dist/IDEiL-CAD.app) is checked statically and with one launch. The
+# bundle's name is the app's (scripts/app_identity.py get bundle).
 #   1. build: every target once (lake build --wfail, the three test executables, ideil-gui, ideil-engine,
 #      the product's ideil-product and ideil-gui-product);
 #   2. lock-free, all at once (scripts/par.py): qa.sh (all stages but pty and docs), the pty suite
@@ -67,6 +68,9 @@ cd "$root" || exit 2
 source "$root/scripts/env.sh" || {
   echo "accept: FAIL (the pinned toolchain is missing; scripts/env.sh)"
   echo "ACCEPT FAIL (the pinned toolchain is missing: no check ran)"; exit 1; }
+# the bundle's folder name, IDEiL-CAD.app (Ideil/Core/AppIdentity.lean)
+app_bundle="$(python3 -I scripts/app_identity.py get bundle)" || {
+  echo "ACCEPT FAIL (the app's identity cannot be read: scripts/app_identity.py)"; exit 1; }
 force=0; serial=0; mac=1; engine=1; only=""; selftest=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -374,7 +378,7 @@ elif [ -n "${bundle_bad:-}" ]; then skip "docs-bundle failed: no bundle of this 
 # test build); its launch is in the locked tail (product-launch)
 if [ "$built" = 1 ] && [ -z "${bundle_bad:-}" ] && want product-static && ! reused product-static; then
   ta=$(now)
-  if { bash scripts/product-check.sh static --selftest && bash scripts/product-check.sh static dist/IDEiL.app dist/ideil; } >"$L/product-static.log" 2>&1; then
+  if { bash scripts/product-check.sh static --selftest && bash scripts/product-check.sh static "dist/$app_bundle" dist/ideil; } >"$L/product-static.log" 2>&1; then
     row product-static PASS "$(python3 -c "print(round($(now) - $ta))")" "$(summary product-static "$L/product-static.log")" "$L/product-static.log" "$ta" "$(now)"
     IDEIL_STAMP_KEY="$KEY" bash scripts/tree-stamp.sh write accept-product-static "$L/product-static.log"
   else
@@ -432,10 +436,10 @@ TL="$L/tail"; mkdir -p "$TL"; TJ="$TL/jobs.tsv"; : >"$TJ"; tail=()
 # tjob <check> <cmd>: queue a check of the locked tail.
 tjob() { want "$1" || return 0; reused "$1" && return 0; printf '%s\tcd %q && %s\n' "$1" "$root" "$2" >>"$TJ"; tail+=("$1"); }
 if [ "$built" = 1 ] && [ -z "${bundle_bad:-}" ]; then
-  tjob bundle-test "bash scripts/bundle-app.sh --test-only"  # the test bundle, dist/test/IDEiL.app
+  tjob bundle-test "bash scripts/bundle-app.sh --test-only"  # the test bundle, dist/test/<app_bundle>
   # the product with every test hook set in its environment: none honoured; quit by its pid
-  tjob product-launch "bash scripts/product-check.sh launch dist/IDEiL.app"
-  tjob menu-check "bash scripts/mac-menu-check.sh dist/test/IDEiL.app $(printf %q "$L/menu-shots")"
+  tjob product-launch "bash scripts/product-check.sh launch $(printf %q "dist/$app_bundle")"
+  tjob menu-check "bash scripts/mac-menu-check.sh $(printf %q "dist/test/$app_bundle") $(printf %q "$L/menu-shots")"
   handover
   tjob mac-locked "bl=$(printf %q "$bl"); $bt ${given}MAC_SMOKE_LOG=$(printf %q "$L/mac-locked") bash scripts/mac-smoke.sh --part locked"
   tjob idle-cpu "bash tests/gui/idle_cpu.sh"
@@ -444,7 +448,7 @@ if [ "$built" = 1 ] && [ -z "${bundle_bad:-}" ]; then
   # the Screen Recording permission; without them a SKIPPED row says which)
   if want flicker && ! reused flicker; then
     # on a /tmp clone of the product bundle accept.sh built: the check runs no bundle in dist/
-    if fl="$(bash tests/gui/flicker_check.sh --can-run)"; then tjob flicker "fa=\$(mktemp -d /tmp/ideil-accept-flicker.XXXXXX) && cp -c -R dist/IDEiL.app \"\$fa/IDEiL.app\" && bash tests/gui/flicker_check.sh \"\$fa/IDEiL.app/Contents/MacOS/IDEiL\"; r=\$?; rm -rf \"\$fa\"; exit \$r"
+    if fl="$(bash tests/gui/flicker_check.sh --can-run)"; then tjob flicker "fa=\$(mktemp -d /tmp/ideil-accept-flicker.XXXXXX) && b=$(printf %q "$app_bundle") && cp -c -R dist/\$b \"\$fa/\$b\" && bash tests/gui/flicker_check.sh \"\$fa/\$b/Contents/MacOS/IDEiL\"; r=\$?; rm -rf \"\$fa\"; exit \$r"
     else skip "$(sed -n 's/^flicker: SKIPPED (\(.*\))$/\1/p' <<<"$fl")" flicker; fi
   fi
 fi

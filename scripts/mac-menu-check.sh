@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-# Menu-bar check (built on mac-drive.sh): launch IDEiL.app on a copy of ok.lean, then
-#   1. menus:   the menu bar (System Events) is exactly `Apple, IDEiL, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help`
-#               and IDEiL is the frontmost process;
+# Menu-bar check (built on mac-drive.sh): launch the test bundle on a copy of ok.lean, then
+#   1. menus:   the menu bar (System Events) is exactly `Apple, <app>, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help`
+#               (<app>: the application menu, which macOS titles with the bundle's name, IDEiL-CAD;
+#               scripts/app_identity.py get name) and the app is the frontmost process;
 #   2. sidebar: View > Toggle Sidebar clicked through the real menu bar changes the window
 #               (before/after window shots, printed; read them to see the sidebar go);
 #   3. save:    a typed character, then File > Save from the menu bar, reaches the file on disk;
-#   4. quit:    IDEiL > Quit IDEiL (routed through Command.quit) ends the clean process.
+#   4. quit:    <app> > Quit IDEiL (routed through Command.quit) ends the clean process.
 # Prints PASS/FAIL per step and overall. Leaves every process it did not start alone.
-# Usage: bash scripts/mac-menu-check.sh [--allow-installed] [path/to/IDEiL.app] [shot-dir]
-#   default app: the tree's test bundle dist/test/IDEiL.app only (its timed close is a test hook, which
+# Usage: bash scripts/mac-menu-check.sh [--allow-installed] [path/to/IDEiL-CAD.app] [shot-dir]
+#   default app: the tree's test bundle dist/test/IDEiL-CAD.app only (its timed close is a test hook, which
 #   the product ignores; a test never launches the installed app; a
 #   path under /Applications or ~/Applications is refused unless --allow-installed); shots:
 #   /tmp/ideil-menu-shots
@@ -26,9 +27,12 @@ root="$(cd "$here/.." && pwd)"
 allow=0
 if [ "${1:-}" = --allow-installed ]; then allow=1; shift; fi
 app="${1:-}"
+# the app's name and its bundle's folder name (Ideil/Core/AppIdentity.lean)
+appname="$(python3 -I "$here/app_identity.py" get name)" && bundle="$(python3 -I "$here/app_identity.py" get bundle)" \
+  || { echo "mac-menu-check: FAIL (the app's identity cannot be read: scripts/app_identity.py)"; exit 2; }
 if [ -z "$app" ]; then
-  [ -d "$root/dist/test/IDEiL.app" ] || { echo "mac-menu-check: FAIL (no dist/test/IDEiL.app: run bash scripts/bundle-app.sh --flavour test)"; exit 2; }
-  app="$root/dist/test/IDEiL.app"
+  [ -d "$root/dist/test/$bundle" ] || { echo "mac-menu-check: FAIL (no dist/test/$bundle: run bash scripts/bundle-app.sh --flavour test)"; exit 2; }
+  app="$root/dist/test/$bundle"
 fi
 shots="${2:-/tmp/ideil-menu-shots}"; mkdir -p "$shots"
 [ -d "$app" ] || { echo "mac-menu-check: FAIL (no app at $app)"; exit 1; }
@@ -67,7 +71,7 @@ menus="$(bash "$here/mac-drive.sh" menus)"
 echo "menu bar of pid $pid ($app):"
 if [ -n "$menus" ]; then echo "$menus" | sed 's/^/  /'; else echo "  (none: the process has no menu bar)"; fi
 got="$(echo "$menus" | paste -sd, - | sed 's/,/, /g')"
-want="Apple, IDEiL, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help"  # the menu bar's titles in order
+want="Apple, $appname, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help"  # the menu bar's titles in order
 if [ "$got" = "$want" ]; then step menus PASS "$got"; else step menus FAIL "want: $want"; fi
 if [ "$front" = "$pid" ]; then step frontmost PASS; else step frontmost FAIL "frontmost pid $front"; fi
 
@@ -103,10 +107,10 @@ done
 if head -c 1 "$work/ok.lean" | grep -q Z; then step save PASS "File > Save wrote the typed Z (try $try)"
 else step save FAIL "$(head -1 "$work/ok.lean")"; fi
 
-bash "$here/mac-drive.sh" menu IDEiL "Quit IDEiL"
+bash "$here/mac-drive.sh" menu "$appname" "Quit IDEiL"
 for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
 if kill -0 "$pid" 2>/dev/null; then
-  step quit FAIL "still running after IDEiL > Quit IDEiL"
+  step quit FAIL "still running after $appname > Quit IDEiL"
   for _ in $(seq 1 40); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done  # IDEIL_GUI_QUIT_MS
   kill "$pid" 2>/dev/null
 else step quit PASS; fi

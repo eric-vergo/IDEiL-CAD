@@ -1,14 +1,17 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-"""Home guard: fail when a test run changed IDEiL's files in the real home directory.
+"""Home guard: fail when a test run changed the files of this app or of IDEiL in the real home
+directory.
 
   python3 -I scripts/home_guard.py snapshot <file>   record the watched locations
   python3 -I scripts/home_guard.py compare <file>    exit 1 and name every path that changed
   python3 -I scripts/home_guard.py selftest          a planted write in a fake home must fail
 
 The watched locations (docs/design/testing.md) are, under the real
-home (IDEIL_GUARD_HOME, else IDEIL_REAL_HOME, which scripts/home-isolate.sh sets, else HOME):
-~/.config/ideil, and every entry whose name contains "ideil" (any case) in ~/Library/Caches,
+home (IDEIL_GUARD_HOME, else IDEIL_REAL_HOME, which scripts/home-isolate.sh sets, else HOME): the
+settings folders of both apps, ~/.config/ideil-cad (this app's, Ideil/Core/AppIdentity.lean) and
+~/.config/ideil (the installed IDEiL's), and every entry whose name contains "ideil" (any case; so
+both apps' cache folders and bundle identifiers) in ~/Library/Caches,
 Application Support, Preferences, WebKit, HTTPStorages, Cookies, Containers and
 Saved Application State. For each file: its path, size, modification time and SHA-256; for each
 directory and symlink its path and kind. The guard only reads: it never creates, changes or
@@ -25,6 +28,8 @@ import os
 import sys
 import tempfile
 
+# The settings folders watched under ~/.config: this app's and the installed IDEiL's.
+CONFIG_DIRS = ["ideil-cad", "ideil"]
 # Library folders whose IDEiL-named entries are watched (searched one level deep).
 LIBRARY_DIRS = ["Caches", "Application Support", "Preferences", "WebKit", "HTTPStorages",
                 "Cookies", "Containers", "Saved Application State"]
@@ -39,9 +44,10 @@ def guard_home():
 def roots(home):
     """The watched top-level paths under `home` that exist now."""
     out = []
-    cfg = os.path.join(home, ".config", "ideil")
-    if os.path.lexists(cfg):
-        out.append(cfg)
+    for name in CONFIG_DIRS:
+        cfg = os.path.join(home, ".config", name)
+        if os.path.lexists(cfg):
+            out.append(cfg)
     for sub in LIBRARY_DIRS:
         d = os.path.join(home, "Library", sub)
         try:
@@ -131,15 +137,19 @@ def compare(path):
         print("home-guard: FAIL (%d change%s under %s: %s)" % (
             len(lines), "" if len(lines) == 1 else "s", home, lines[0].split(None, 1)[1]))
         return 1
-    print("home-guard: PASS (no change to %d paths: ~/.config/ideil and ~/Library/*/*ideil* "
+    print("home-guard: PASS (no change to %d paths: ~/.config/ideil-cad, ~/.config/ideil and "
+          "~/Library/*/*ideil* "
           "under %s)" % (len(data["entries"]), home))
     return 0
 
 
 def selftest():
-    """A fake home: no change passes; a planted write, a removal and an edit each fail by name."""
+    """A fake home: no change passes; a planted write (in either app's settings folder, and as a
+    new cache folder of this app), a removal and an edit each fail by name."""
     with tempfile.TemporaryDirectory(prefix="ideil-guard-selftest.") as fake:
         os.makedirs(os.path.join(fake, ".config", "ideil"))
+        os.makedirs(os.path.join(fake, ".config", "ideil-cad"))
+        os.makedirs(os.path.join(fake, "Library", "Caches"))
         os.makedirs(os.path.join(fake, "Library", "Preferences"))
         with open(os.path.join(fake, ".config", "ideil", "config"), "w") as f:
             f.write("a\n")
@@ -155,6 +165,18 @@ def selftest():
             f.write("planted")
         ok &= compare(snap) == 1
         os.remove(planted)
+        ok &= compare(snap) == 0
+        planted = os.path.join(fake, ".config", "ideil-cad", "trust")
+        with open(planted, "w") as f:
+            f.write("planted")
+        ok &= compare(snap) == 1
+        os.remove(planted)
+        ok &= compare(snap) == 0
+        planted = os.path.join(fake, "Library", "Caches", "ideil-cad")
+        os.makedirs(os.path.join(planted, "host"))
+        ok &= compare(snap) == 1
+        os.rmdir(os.path.join(planted, "host"))
+        os.rmdir(planted)
         ok &= compare(snap) == 0
         with open(os.path.join(fake, "Library", "Preferences", "x.ideil.plist"), "w") as f:
             f.write("q")

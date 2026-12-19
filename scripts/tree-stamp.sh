@@ -11,8 +11,8 @@
 # The key hashes: the content of the working tree (tracked files as they are now and every untracked,
 # not ignored file, written as a git tree through a scratch index: a commit of the same content keeps the
 # key), and the built binaries the checks run (.lake/build/bin/ideil,
-# ideil-gui, ideil-engine, the three test executables; for `*bundle-test` also dist/test/IDEiL.app's
-# executable, which the other checks do not run). Stamps live in
+# ideil-gui, ideil-engine, the three test executables; for `*bundle-test` also the executable of the test
+# bundle dist/test/<bundle> (scripts/app_identity.py get bundle), which the other checks do not run). Stamps live in
 # .lake/stamps/<check> (ignored by git; per checkout). `write` records IDEIL_STAMP_KEY when set (the key a
 # runner took before it started, so a tree changed during the run is not stamped). Exit status: as above; 2 on a usage error.
 # Shell, not Lean: it combines git and shasum output for the shell test runners.
@@ -24,7 +24,8 @@ dir="$root/.lake/stamps"
 # key [check]: print the sha256 of the tree, the diff, the untracked files and the binaries (the bundle's
 # executable for bundle-test only).
 key() {
-  local extra="" idx; case "${1:-}" in *bundle-test) extra=dist/test/IDEiL.app/Contents/MacOS/IDEiL ;; esac
+  local extra="" idx; case "${1:-}" in *bundle-test)
+    extra="dist/test/$(python3 -I scripts/app_identity.py get bundle)/Contents/MacOS/$(python3 -I scripts/app_identity.py get executable)" ;; esac
   idx="$(mktemp /tmp/ideil-stamp-index.XXXXXX)"
   {
     # the working tree's content as a tree object (a scratch index: HEAD, then every tracked change and

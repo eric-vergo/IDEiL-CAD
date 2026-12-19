@@ -84,7 +84,6 @@
 set -u
 source "$(dirname "${BASH_SOURCE[0]}")/home-isolate.sh"  # HOME is a scratch directory
 here="$(cd "$(dirname "$0")" && pwd)"
-bundle_id="io.github.eric-vergo.ideil"
 
 # die <message...>: print `mac-drive: <message>` on stderr and exit 1.
 die() { echo "mac-drive: $*" >&2; exit 1; }
@@ -440,7 +439,7 @@ case "$cmd" in
   buildpath) [ $# -eq 1 ] || die "usage: buildpath <path>"; build_path "$1" ;;
   buildpath-selftest) rule_selftest; exit $? ;;
   activate)
-    # by pid only (the bundle id is shared with a user-launched /Applications/IDEiL.app)
+    # by pid only (another copy of the same bundle, or another build of the app, can run beside it)
     need_pid
     if [ "$(jxa frontpid)" != "$pid" ]; then
       osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \

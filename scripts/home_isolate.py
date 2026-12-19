@@ -10,7 +10,7 @@ set: a test of this module names a private folder; unless the caller already
 runs under one: IDEIL_REAL_HOME set and HOME different from it), ELAN_HOME, PYTHONUSERBASE and
 PLAYWRIGHT_BROWSERS_PATH keep naming the real ones, and IDEIL_REAL_HOME keeps the real home for
 tools that read it. Children inherit the environment, so even a product bug cannot write the real
-~/.config/ideil (docs/design/testing.md). `isolate()` also switches the Library's
+~/.config/ideil-cad or ~/.config/ideil (docs/design/testing.md). `isolate()` also switches the Library's
 downloads off unless the caller names a folder (`IDEIL_LIBRARY`), keeps the status bar shown in the
 test build unless the caller says (`IDEIL_STATUS_BAR=on`), names the suites' workspace trust (`trust()`, docs/design/testing.md) and pins the toolchain the
 suite runs under (`pin_toolchain()`, the twin of scripts/env.sh, docs/design/testing.md):

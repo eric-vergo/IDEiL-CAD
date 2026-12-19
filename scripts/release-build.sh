@@ -715,7 +715,8 @@ for p in sys.stdin.buffer.read().decode("utf-8", "replace").split("\0"):
   # re-execute it (scripts/crashpad-off.sh) with the whole command line (a stand-in assembly records
   # each call)
   /bin/mkdir -p "$T/ba/scripts" && /bin/cp "$here/bundle-app.sh" "$here/crashpad-off.sh" "$here/crashpad_off.py" \
-    "$here/home-isolate.sh" "$here/home_isolate.py" "$here/env.sh" "$T/ba/scripts/" && /bin/cp "$root/lean-toolchain" "$T/ba/"
+    "$here/home-isolate.sh" "$here/home_isolate.py" "$here/env.sh" "$here/release-data.py" \
+    "$here/build-manifest.py" "$T/ba/scripts/" && /bin/cp "$root/lean-toolchain" "$T/ba/"
   printf '%s\n' 'echo "$* crashpad=${IDEIL_CRASHPAD_OFF:-}" >>calls' 'o="${5:?}"; /bin/mkdir -p "$o/IDEiL.app/Contents/MacOS"' \
     ': >"$o/IDEiL.app/Contents/MacOS/IDEiL"; /bin/chmod +x "$o/IDEiL.app/Contents/MacOS/IDEiL"' >"$T/ba/scripts/release-build.sh"
   (cd "$T/ba" && /usr/bin/env -u IDEIL_CRASHPAD_OFF -u IDEIL_CRASHPAD_KEEP HOME="$T/ba" IDEIL_REAL_HOME="$T/ba/real" ELAN_HOME="$IDEIL_REAL_HOME/.elan" \
@@ -1281,7 +1282,9 @@ else
   chapter="$ck/manual/proved-chapter.json"; origin=test
 fi
 gui_exe=ideil-gui-product; tui_exe=ideil-product; [ "$flavour" = product ] || { gui_exe=ideil-gui; tui_exe=ideil; }
-app="$out/IDEiL.app"; macos="$app/Contents/MacOS"; fw="$app/Contents/Frameworks"; res_dir="$app/Contents/Resources"
+# the bundle's folder name: the app's name in the fixed key set (scripts/release-data.py INFO_PLIST)
+app="$out/$("${RD[@]}" bundle-name)" || fail "the bundle's name"
+macos="$app/Contents/MacOS"; fw="$app/Contents/Frameworks"; res_dir="$app/Contents/Resources"
 sign="$IDEIL_SIGN"; [ "$mode" = release ] && sign=-
 cd "$ck" || fail "no checkout"
 [ "$mode" = release ] && export SOURCE_DATE_EPOCH="$(TZ=UTC clean_git log -1 --format=%ct)"
@@ -1371,7 +1374,7 @@ if [ "$flavour" = test ]; then
 fi
 
 step "phase C: the product's own check on a copy (ideil --verify-build, sandboxed, scratch home)"
-V="$R/v"; /bin/mkdir -p "$V/home" "$V/tmp" && /bin/cp -c -R "$app" "$V/IDEiL.app" && /bin/cp "$out/ideil" "$V/ideil" || fail "the copy"
+V="$R/v"; /bin/mkdir -p "$V/home" "$V/tmp" && /bin/cp -c -R "$app" "$V/${app##*/}" && /bin/cp "$out/ideil" "$V/ideil" || fail "the copy"
 rl_sandboxed "$here/phase-a.sb" "$V" "$V" "$V" "$sealroot" "$tc" "$C" "$here" -- /usr/bin/env -i HOME="$V/home" \
   CFFIXED_USER_HOME="$V/home" TMPDIR="$V/tmp/" PATH=/usr/bin:/bin IDEIL_CONFIG=off "$V/ideil" --verify-build \
   | /usr/bin/sed 's/^/   /'
