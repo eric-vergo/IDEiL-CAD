@@ -116,9 +116,10 @@ it shows.
   manual as a file count and one tree hash (the SHA-256 of the sorted lines `<sha256>  <relative path>`, each
   ending in `\n`); the terminal editor beside the app (`extra`); and the normalisation in words.
 
-**The terminal editor's worker.** Beside the terminal editor are three relative symbolic links into the
-bundle (`ideil-engine`, `ideil-engine-rt`, `libideil_engine.dylib`; `build-manifest.py beside`), so it runs
-the app's supervised worker. Links, not copies: a copy is a second binary to stamp, sign and keep the same
+**The terminal editor's worker.** Beside the terminal editor are four relative symbolic links into the
+bundle (`ideil-engine`, `ideil-engine-rt`, `libideil_engine.dylib`, and the folder `lean-libs` of the
+libraries that come with the app; `build-manifest.py beside`), so it runs the app's supervised worker and
+offers the app's libraries. Links, not copies: a copy is a second binary to stamp, sign and keep the same
 as the bundle's, while a link leaves one binary with one signature, and the manifests already hash the
 bundle's file. The links are outside the bundle, so its signature does not cover them; a link that
 leads elsewhere, or a copy in its place, is refused by the provenance step (`beside`, run by

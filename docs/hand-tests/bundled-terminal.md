@@ -22,9 +22,9 @@ to 7 source `scripts/home-isolate.sh` first, as the line says.
    `scripts/build-manifest.py beside`) and a line that starts `provenance: PASS`.
 2. **The provenance check alone.** Run `bash scripts/bundle-app.sh --provenance-only`. Pass: the output
    holds a line that starts `provenance: PASS`.
-3. **The links.** Run `ls -l dist/`. Pass: `ideil-engine`, `ideil-engine-rt` and `libideil_engine.dylib`
-   are three symbolic links, each with a relative target that starts `IDEiL.app/Contents/` (no `/`
-   or `..` at the start of a target).
+3. **The links.** Run `ls -l dist/`. Pass: `ideil-engine`, `ideil-engine-rt`, `libideil_engine.dylib`
+   and `lean-libs` are four symbolic links, each with a relative target that starts
+   `IDEiL-CAD.app/Contents/` (no `/` or `..` at the start of a target).
 4. **The signatures.** Run `codesign --verify --strict dist/IDEiL-CAD.app/Contents/MacOS/ideil-engine`, then
    `echo $?`, then `codesign -dv dist/ideil`. Pass: the first command prints nothing and the status is
    `0`; the second prints the signature (an `Identifier=` line and a `Signature=` or `Authority=` line,
