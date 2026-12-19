@@ -202,8 +202,9 @@ initialize idFileOverride : IO.Ref (Option System.FilePath) ← IO.mkRef none
 
 /-- The file that keeps this computer's id when its hardware UUID cannot be read: `host/id` in the
 platform's cache folder of the app (`CacheDir.platformDir`: `~/Library/Caches/ideil-cad/host/id` on
-macOS, `$XDG_CACHE_HOME/ideil-cad/host/id` or `~/.cache/ideil-cad/host/id` elsewhere), whatever `IDEIL_HOME` and `IDEIL_CONFIG` say, because the
-settings folder can be synchronized between computers and this file must not be. `none` without a
+macOS, `$XDG_CACHE_HOME/ideil-cad/host/id` or `~/.cache/ideil-cad/host/id` elsewhere), whatever
+`IDEIL_HOME` and `IDEIL_CONFIG` say, because the settings folder can be synchronized between
+computers and this file must not be. `none` without a
 home folder. `idFileOverride` when set. -/
 def idFile : IO (Option System.FilePath) := do
   if let some f ← idFileOverride.get then return some f

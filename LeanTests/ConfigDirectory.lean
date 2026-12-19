@@ -16,7 +16,7 @@ import Ideil.UI.Panel
 # One settings directory for every per-user file
 
 The rule of `Ideil/Project/ConfigDir.lean`: `IDEIL_HOME`, else `IDEIL_CONFIG`'s directory, else
-`~/.config/ideil`, with each file's own variable as an override. Checked per file through the
+`~/.config/ideil-cad`, with each file's own variable as an override. Checked per file through the
 owners' `pathIn` functions, the blueprint cache through `BlueprintCache.dirFor`, and the theme
 editor's Save, which with `IDEIL_THEME=off` must not write the real home's `theme.conf`. The
 process-level check (a real run with `HOME` and `IDEIL_CONFIG` in two different folders) is
@@ -33,14 +33,14 @@ private def s (p : Option System.FilePath) : String := (p.map (·.toString)).get
 
 private def dirTests (check : Check) : IO Unit := do
   let h := some "/h"
-  check "settings dir: default ~/.config/ideil"
-    (s (ConfigDir.dirFor none none h) == "/h/.config/ideil" &&
+  check "settings dir: default ~/.config/ideil-cad"
+    (s (ConfigDir.dirFor none none h) == "/h/.config/ideil-cad" &&
      s (ConfigDir.dirFor none none none) == "none" &&
-     s (ConfigDir.dirFor (some "") (some "") h) == "/h/.config/ideil") ""
+     s (ConfigDir.dirFor (some "") (some "") h) == "/h/.config/ideil-cad") ""
   check "settings dir: IDEIL_CONFIG=<file> → its directory"
     (s (ConfigDir.dirFor none (some "/x/config") h) == "/x" &&
      s (ConfigDir.dirFor none (some "config") h) == "." &&
-     s (ConfigDir.dirFor none (some "off") h) == "/h/.config/ideil") ""
+     s (ConfigDir.dirFor none (some "off") h) == "/h/.config/ideil-cad") ""
   check "settings dir: IDEIL_HOME wins over IDEIL_CONFIG; off is none"
     (s (ConfigDir.dirFor (some "/i") (some "/x/config") h) == "/i" &&
      s (ConfigDir.dirFor (some "off") (some "/x/config") h) == "none" &&

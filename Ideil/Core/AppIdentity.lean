@@ -26,10 +26,13 @@ installed on the same Mac never read, write or replace each other's files.
 
 ## Implementation notes
 
-The bundle's own description, `mac/Info.plist`, and the release's fixed key set
-(`scripts/release-data.py`, `INFO_PLIST`) hold the same name, identifier and executable; the
-scripts read the bundle's name from there (`scripts/app-identity.sh`). The test
-`LeanTests/AppIdentity.lean` checks that the three agree. The names of the code (namespaces,
+The scripts read these values from this file (`scripts/app_identity.py`, which reads each
+literal by an exact pattern: every definition but `bundle` stays one line
+`def <key> : String := "<text>"`). The bundle's own description, `mac/Info.plist`, and the
+release's fixed key set (`scripts/release-data.py`, `INFO_PLIST`) hold the same name, identifier
+and executable: `python3 -I scripts/app_identity.py check-source` checks that the three agree,
+and `check-bundle` checks a built bundle. `LeanTests/AppIdentity.lean` pins the values and the
+folders and bundle paths that the app derives from them. The names of the code (namespaces,
 programs such as `ideil` and `ideil-gui`, `IDEIL_*` variables) are not part of the identity.
 -/
 

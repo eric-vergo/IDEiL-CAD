@@ -24,8 +24,8 @@ first rule that applies gives the directory:
 2. Else `IDEIL_CONFIG=<file>` (a path) gives the directory of that file. Thus an isolated config
    takes each other file with it (`IDEIL_CONFIG=/tmp/x/config` → `/tmp/x/theme.conf`,
    `/tmp/x/sessions/`, …).
-3. Else the directory is `~/.config/ideil-cad` (`$HOME`). With no `HOME`, or an empty or relative one,
-   there is none, so nothing is written under the working directory. `noDirWhy` gives the reason.
+3. Else the directory is `~/.config/ideil-cad` (`$HOME`). With no `HOME`, or an empty or relative
+   one, there is none, so nothing is written under the working directory. `noDirWhy` gives the reason.
 
 The variable of each file still overrides its path (a path) or switches it off (`off`):
 
@@ -47,7 +47,8 @@ settings directory:
 
 `IDEIL_CONFIG=off` switches off only the config file (and `commands`). The directory is then that
 of `IDEIL_HOME`, or `~/.config/ideil-cad`. The pure `pathFor env home` functions of the owners are
-the rules for the default directory (`$HOME/.config/ideil-cad`). `pathIn env dir` takes the directory.
+the rules for the default directory (`$HOME/.config/ideil-cad`). `pathIn env dir` takes the
+directory.
 
 The blueprint cache directory (`BlueprintCache.dirFor`) is `<dir>/blueprint-cache` when the
 settings directory was moved (rule 1 or 2). Else it is the cache directory of the platform.

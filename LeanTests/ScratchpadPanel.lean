@@ -170,7 +170,7 @@ def run (check : Check) : IO Unit := do
       ((← Ideil.Project.ScratchFile.path).isNone && (← Ideil.Project.ScratchFile.load).isEmpty &&
         !(← Ideil.Project.ScratchFile.save #["x"]) &&
        Ideil.Project.ScratchFile.pathFor (some "off") (some "/h") == none &&
-       Ideil.Project.ScratchFile.pathFor none (some "/h") == some "/h/.config/ideil/scratch" &&
+       Ideil.Project.ScratchFile.pathFor none (some "/h") == some "/h/.config/ideil-cad/scratch" &&
        Ideil.Project.ScratchFile.pathFor (some "/t/s") (some "/h") == some "/t/s") ""
   -- 3. the reducer: open, type, Enter → request, answer → rows, Up, Ctrl-L, Esc, toggle
   let text ← IO.FS.readFile "tests/fixtures/ok.lean"

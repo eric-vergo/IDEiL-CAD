@@ -192,6 +192,7 @@ rule_selftest() {
   yes "$t/copy/IDEiL.app/Contents/MacOS/IDEiL" "$own"
   no "$t/Applications/IDEiL.app/Contents/MacOS/IDEiL" "$own"
   no "/Applications/IDEiL.app/Contents/MacOS/IDEiL" "$own"
+  no "/Applications/IDEiL-CAD.app/Contents/MacOS/IDEiL" "$own"
   no "/Volumes/elsewhere/IDEiL.app/Contents/MacOS/IDEiL" "$own"
   no "/Volumes/elsewhere/checkout/dist/IDEiL.app/Contents/MacOS/IDEiL" "$own"
   rm -rf "$t"

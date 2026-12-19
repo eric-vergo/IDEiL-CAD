@@ -29,7 +29,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness_py import App, ROOT  # noqa: E402
+from harness_py import IDENTITY, App, ROOT  # noqa: E402
 
 BIN = os.path.join(ROOT, ".lake", "build", "bin")
 LIB = os.path.join(ROOT, ".lake", "build", "lib", "libideil_engine.dylib")
@@ -50,7 +50,7 @@ class TerminalBesideBundleTest(unittest.TestCase):
             self.fail("no .lake/build/lib/libideil_engine.dylib (lake build ideil-engine-lib)")
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="ideil-beside-"))
         self.out = os.path.join(self.tmp, "dist")
-        app = os.path.join(self.out, "IDEiL.app", "Contents")
+        app = os.path.join(self.out, IDENTITY["bundle"], "Contents")
         os.makedirs(os.path.join(app, "MacOS"))
         os.makedirs(os.path.join(app, "Frameworks"))
         for f in ("ideil-engine", "ideil-engine-rt"):
@@ -58,7 +58,7 @@ class TerminalBesideBundleTest(unittest.TestCase):
         shutil.copy2(LIB, os.path.join(app, "Frameworks", "libideil_engine.dylib"))
         shutil.copy2(os.path.join(BIN, "ideil"), os.path.join(self.out, "ideil"))
         r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "scripts", "build-manifest.py"),
-                            "beside", self.out, os.path.join(self.out, "IDEiL.app"), "--make"],
+                            "beside", self.out, os.path.join(self.out, IDENTITY["bundle"]), "--make"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.doc = os.path.join(self.tmp, "Probe.lean")
@@ -95,7 +95,7 @@ class TerminalBesideBundleTest(unittest.TestCase):
         self.assertTrue(commands[0].startswith(prog + " "),
                         "the worker is not the one beside the editor: %r" % commands)
         self.assertTrue(os.path.realpath(prog).startswith(os.path.join(os.path.realpath(self.out),
-                                                                       "IDEiL.app") + "/"),
+                                                                       IDENTITY["bundle"]) + "/"),
                         "the worker beside the editor does not lead into the bundle: %r" % prog)
 
     def test_moved_away_from_the_bundle_uses_the_embedded_engine_and_says_so(self):

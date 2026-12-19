@@ -196,14 +196,14 @@ setting	infoWidthPt	config-file
 setting	panelHeightPt	config-file
 setting	splitWidthPt	config-file
 setting	webFrame	config-file
-setting	~/.config/ideil/config	config-file
-setting	~/.config/ideil/recent	config-dir
-setting	~/.config/ideil/projects	config-dir
-setting	~/.config/ideil/sessions/	config-dir
-setting	~/.config/ideil/theme.conf	theme-file
-setting	~/.config/ideil/commands	config-dir
-setting	~/.config/ideil/scratch	config-dir
-setting	~/.config/ideil/recover/	recovery
+setting	~/.config/ideil-cad/config	config-file
+setting	~/.config/ideil-cad/recent	config-dir
+setting	~/.config/ideil-cad/projects	config-dir
+setting	~/.config/ideil-cad/sessions/	config-dir
+setting	~/.config/ideil-cad/theme.conf	theme-file
+setting	~/.config/ideil-cad/commands	config-dir
+setting	~/.config/ideil-cad/scratch	config-dir
+setting	~/.config/ideil-cad/recover/	recovery
 setting	IDEIL_*	environment
 
 # Mouse targets, by area (a `<Area> | <Target>` line overrides its area)
@@ -371,7 +371,7 @@ behaviour	Search and picker inputs take the text as typed	find-in-files
 behaviour	Go to File: a query and Enter that come before the workspace scan	quick-open
 behaviour	Find in Files streams	find-in-files
 behaviour	Find in Files lists at most 20,000 hits	find-in-files
-setting	~/.config/ideil/trust	env-files
+setting	~/.config/ideil-cad/trust	env-files
 behaviour	Workspace trust	env-files
 command	trustManage	workspace-trust
 command	trustGrant	workspace-trust

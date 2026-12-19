@@ -29,8 +29,8 @@ Checks of Verify This Build (`Ideil.Project.BuildVerify`, `Ideil/UI/RunVerify.le
    by the reference, `scripts/build-manifest.py`): a fresh app matches in every group; a flipped
    byte in a copy is reported with the file; a missing and an extra file are reported; a damaged
    manifest and a path outside the app give a clear message; the app is found from a program in
-   it or from the terminal editor beside it; the app named `IDEiL.app/`, `IDEiL.app/.` or
-   `IDEiL.app//` is the same app (the terminal editor beside it is checked, the report names its
+   it or from the terminal editor beside it; the app named `IDEiL-CAD.app/`, `IDEiL-CAD.app/.` or
+   `IDEiL-CAD.app//` is the same app (the terminal editor beside it is checked, the report names its
    real path); a folder that cannot be read and an exception of the job give a report with the
    reason, never an exception.
 
@@ -50,14 +50,14 @@ private def tui : State :=
 
 /-- A report of a check that found the other files changed. -/
 private def differs : Report :=
-  { app := "/A/IDEiL.app", identity := "0.0.1 (commit c, source s, inputs i, Lean 4.36.0, d)",
+  { app := "/A/IDEiL-CAD.app", identity := "0.0.1 (commit c, source s, inputs i, Lean 4.36.0, d)",
     groups := #[{ name := "Programs", verdict := .matches, detail := "5 files" },
       ({ name := "Other files", verdict := .matches, detail := "2,000 files" } : Group).add
         "Contents/Resources/other.css: changed" |>.add "Contents/Resources/b.css: changed"] }
 
 /-- A report of a check that found nothing wrong. -/
 private def okReport : Report :=
-  { app := "/A/IDEiL.app", identity := "0.0.1 (x)",
+  { app := "/A/IDEiL-CAD.app", identity := "0.0.1 (x)",
     groups := #[{ name := "Source", verdict := .matches, detail := "1 file" }] }
 
 /-- The checks of the command and the menu. -/
@@ -275,39 +275,39 @@ private def onApps (check : Check) : IO Unit := do
     let o ← IO.Process.output { cmd := "bash", args := #["tests/build/verify-build.sh", "fixture",
       (t / "fresh").toString] }
     check "test app: made by tests/build/verify-build.sh fixture" (o.exitCode == 0) o.stderr
-    let r ← checkApp (t / "fresh" / "IDEiL.app")
+    let r ← checkApp (t / "fresh" / "IDEiL-CAD.app")
     check "a fresh test app matches in every group"
       (r.ok && r.groups.map (·.name) == #["Source", "Build record", "Programs", "Other files",
         "Manual", "Terminal editor", "Signature"] &&
         r.groups.all (·.verdict == .matches)) r.text
-    let res := "IDEiL.app/Contents/Resources"
+    let res := "IDEiL-CAD.app/Contents/Resources"
     let f ← variant t "flip"
     flip (f / res / "other.css") 3
-    let r ← checkApp (f / "IDEiL.app")
+    let r ← checkApp (f / "IDEiL-CAD.app")
     check "a flipped byte in a copy is reported with the file"
       (!r.ok && ((group r "Other files").bind (·.problems[0]?)) ==
         some "Contents/Resources/other.css: changed") r.text
     let p ← variant t "prog"
-    flip (p / "IDEiL.app/Contents/Frameworks/libideil_engine.dylib") 20000
-    let r ← checkApp (p / "IDEiL.app")
+    flip (p / "IDEiL-CAD.app/Contents/Frameworks/libideil_engine.dylib") 20000
+    let r ← checkApp (p / "IDEiL-CAD.app")
     check "a flipped byte in a program is reported under Programs"
       (((group r "Programs").bind (·.problems[0]?)) ==
         some "Contents/Frameworks/libideil_engine.dylib: changed") r.text
     let m ← variant t "missing"
     IO.FS.removeFile (m / res / "src/b.c")
-    let r ← checkApp (m / "IDEiL.app")
+    let r ← checkApp (m / "IDEiL-CAD.app")
     check "a missing file is reported (under Source, once)"
       (((group r "Source").map (·.problems)) ==
         some #["Contents/Resources/src/b.c: missing from the app"]) r.text
     let e ← variant t "extra"
     IO.FS.writeFile (e / res / "added.txt") "new\n"
-    let r ← checkApp (e / "IDEiL.app")
+    let r ← checkApp (e / "IDEiL-CAD.app")
     check "an extra file is reported"
       (((group r "Other files").bind (·.problems[0]?)) ==
         some "Contents/Resources/added.txt: not in BUILD-OUTPUTS.json") r.text
     let d ← variant t "damaged"
     IO.FS.writeFile (d / res / "BUILD-OUTPUTS.json") "{\"schema\": \"ideil-build-outputs/1\", "
-    let r ← checkApp (d / "IDEiL.app")
+    let r ← checkApp (d / "IDEiL-CAD.app")
     check "a damaged manifest gives a clear message"
       ((r.error?.getD "").startsWith "BUILD-OUTPUTS.json is damaged: " &&
         r.lines[0]!.startsWith "This build could not be verified: BUILD-OUTPUTS.json is damaged")
@@ -316,28 +316,29 @@ private def onApps (check : Check) : IO Unit := do
     let txt ← IO.FS.readFile (x / res / "BUILD-OUTPUTS.json")
     IO.FS.writeFile (x / res / "BUILD-OUTPUTS.json")
       (txt.replace "\"Contents/Resources/other.css\"" "\"../../../etc/hosts\"")
-    let r ← checkApp (x / "IDEiL.app")
+    let r ← checkApp (x / "IDEiL-CAD.app")
     check "a path outside the app in the manifest is refused, naming it"
       ((r.error?.getD "").endsWith "leaves the app or is malformed: \"../../../etc/hosts\"") r.text
-    let exe := t / "fresh/IDEiL.app/Contents/MacOS/IDEiL"
+    let exe := t / "fresh/IDEiL-CAD.app/Contents/MacOS/IDEiL"
     let a1 ← Ideil.Project.BuildVerify.appOf exe
     let a2 ← Ideil.Project.BuildVerify.appOf (t / "fresh/ideil")
     let a3 ← Ideil.Project.BuildVerify.appOf (t / "ideil")
     check "the app is found from a program in it and from the terminal editor beside it"
-      (a1 == some (t / "fresh/IDEiL.app") && a2 == some (t / "fresh/IDEiL.app") && a3.isNone)
+      (a1 == some (t / "fresh/IDEiL-CAD.app") && a2 == some (t / "fresh/IDEiL-CAD.app") &&
+        a3.isNone)
       s!"{a1} {a2} {a3}"
     let r ← checkApp (t / "nothing.app")
     check "no app at the path: a clear message" (r.error?.isSome && !r.ok) r.text
     -- the app named with a trailing slash (shell completion of a folder): the same app, and the
     -- terminal editor is looked for beside it, not inside it
-    let r ← checkApp ((t / "fresh/IDEiL.app").toString ++ "/")
+    let r ← checkApp ((t / "fresh/IDEiL-CAD.app").toString ++ "/")
     check "a fresh test app named with a trailing slash: the terminal editor matches"
       (r.ok && ((group r "Terminal editor").map (·.verdict)) == some .matches) r.text
     let te ← variant t "term"
     flip (te / "ideil") 20000
     for form in ["/", "/.", "//"] do
-      let r ← checkApp ((te / "IDEiL.app").toString ++ form)
-      check s!"a changed terminal editor is reported with the app named IDEiL.app{form}"
+      let r ← checkApp ((te / "IDEiL-CAD.app").toString ++ form)
+      check s!"a changed terminal editor is reported with the app named IDEiL-CAD.app{form}"
         (!r.ok && ((group r "Terminal editor").map (·.verdict)) == some .differs &&
           ((group r "Terminal editor").bind (·.problems[0]?)) ==
             some "ideil (beside the app): changed") r.text
@@ -351,19 +352,19 @@ private def onApps (check : Check) : IO Unit := do
     IO.FS.writeBinFile (fo / "ideil") forgedB
     discard <| IO.Process.output { cmd := "codesign", args := #["--force", "--sign", "-",
       (fo / "ideil").toString] }
-    let r ← checkApp (fo / "IDEiL.app")
+    let r ← checkApp (fo / "IDEiL-CAD.app")
     check "Verify editor: an identity overwritten and signed again: the editor differs"
       (!r.ok && ((group r "Terminal editor").map (·.problems.any
         (·.startsWith "ideil (beside the app): its identity is not this build's"))) == some true)
       r.text
     let ap ← variant t "appended"
     IO.FS.writeBinFile (ap / "ideil") (eb ++ ByteArray.mk (List.replicate 8 0).toArray)
-    let r ← checkApp (ap / "IDEiL.app")
+    let r ← checkApp (ap / "IDEiL-CAD.app")
     check "Verify editor: bytes appended after its signature: the editor differs"
       (!r.ok && ((group r "Terminal editor").map (·.problems.contains
         "ideil (beside the app): 8 bytes follow its code signature")) == some true) r.text
-    let real ← IO.FS.realPath (te / "IDEiL.app")
-    let r ← checkApp ((te / "IDEiL.app").toString ++ "/.")
+    let real ← IO.FS.realPath (te / "IDEiL-CAD.app")
+    let r ← checkApp ((te / "IDEiL-CAD.app").toString ++ "/.")
     check "the report names the app's real path" (r.app == real.toString) r.app
     -- a folder of the manual that cannot be listed: a report with the reason, from the check and
     -- from the job, never an exception
@@ -371,8 +372,8 @@ private def onApps (check : Check) : IO Unit := do
     let locked := lk / res / "docs/html-multi/locked"
     IO.FS.createDir locked
     discard <| IO.Process.output { cmd := "chmod", args := #["000", locked.toString] }
-    let r ← try checkApp (lk / "IDEiL.app") catch e => pure { error? := some s!"THROWN {e}" }
-    let j ← Ideil.Project.BuildVerify.job (pure (some (lk / "IDEiL.app")))
+    let r ← try checkApp (lk / "IDEiL-CAD.app") catch e => pure { error? := some s!"THROWN {e}" }
+    let j ← Ideil.Project.BuildVerify.job (pure (some (lk / "IDEiL-CAD.app")))
     discard <| IO.Process.output { cmd := "chmod", args := #["755", locked.toString] }
     check "a manual folder that cannot be read: the check reports why, it does not throw"
       (!r.ok && r.lines[0]!.startsWith "This build could not be verified: permission denied" &&

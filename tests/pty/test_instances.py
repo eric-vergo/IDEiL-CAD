@@ -25,7 +25,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness_py import App, instance_folders, make_copy, read_copy  # noqa: E402
+from harness_py import IDENTITY, App, instance_folders, make_copy, read_copy  # noqa: E402
 
 
 class InstancesTest(unittest.TestCase):
@@ -497,7 +497,8 @@ class TwoComputersTest(unittest.TestCase):
         self.assertEqual(len(names), 1, names)
         host_a = names[0].split("-")[1]
         self.assertTrue(len(host_a) == 16 and all(c in "0123456789abcdef" for c in host_a), names)
-        with open(os.path.join(self.tmp, "user-a", "Library", "Caches", "ideil", "host", "id")) as f:
+        with open(os.path.join(self.tmp, "user-a", "Library", "Caches", IDENTITY["folder"], "host",
+                               "id")) as f:
             self.assertEqual(f.read().strip(), host_a)
         self.kill(a)
         b = self.start(unread("b"))

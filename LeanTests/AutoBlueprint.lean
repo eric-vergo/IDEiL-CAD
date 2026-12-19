@@ -90,7 +90,7 @@ def pure' (check : Check) : IO Unit := do
         some (("/x" : System.FilePath) / "autobp") &&
       dirFor none (some "off") (some "/h") none true == none &&
       dirFor none none (some "/h") none true ==
-        some (("/h" : System.FilePath) / "Library" / "Caches" / "ideil" / "autobp"))
+        some (("/h" : System.FilePath) / "Library" / "Caches" / "ideil-cad" / "autobp"))
   ck check "autobp axiom classes: the fork's four, sorry first, the standard three last"
     (AutoBlueprintCore.axiomClass ``sorryAx == "sorry" &&
       AutoBlueprintCore.axiomClass ``propext == "standard" &&
