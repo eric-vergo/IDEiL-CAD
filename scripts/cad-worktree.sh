@@ -23,17 +23,19 @@
 # add: makes the new branch BRANCH (default wt-NAME) at REV (ideil: default main; leancad: no
 #   default; a topic branch starts from the head of the branch the build tree has checked out, a
 #   review from the head it reviews) and checks it out in the worktree's folder (git worktree add
-#   -b). When REV is not the commit the build tree is at, it says so: the cloned build folders were
-#   built from the build tree's commit, so whatever differs between the two commits is out of date
-#   in the new worktree and its first build rebuilds it. Then it takes the build tree's build lock
-#   (scripts/build-lock.sh take --tree <build tree> --pid <this script>, waiting at most SECS,
-#   default 7200) and makes an APFS clone (cp -c -R) of each folder of both lists, with the package
-#   folders inside them. The lock is freed when the clones are made, and on every exit. For ideil,
+#   -b). Then it takes the build tree's build lock (scripts/build-lock.sh take --tree <build tree>
+#   --pid <this script>, waiting at most SECS, default 7200). With the lock held, when REV is not
+#   the commit the build tree is at, it says so: the cloned build folders were built from the build
+#   tree's commit, so whatever differs between the two commits is out of date in the new worktree
+#   and its first build rebuilds it. Then it makes an APFS clone (cp -c -R) of each folder of both
+#   lists, with the package folders inside them. The lock is freed when the clones are made, and on
+#   every exit. INT, TERM or HUP while add waits for the lock end the wait within 2 s. For ideil,
 #   tests/harness/node_modules becomes a symbolic link to the build tree's (never add it to git,
 #   never write through it). Last, the check below runs on the new worktree. A build folder that the
 #   build tree does not have is not cloned, and the run fails; an extra folder that it does not have
 #   is named and not cloned. When the lock is not taken (exit 4: its holder is gone; 75: the wait ran
-#   out), the new worktree and its branch are removed again and that status is returned. NAME is
+#   out; 128+N: the signal N came while add waited), the new worktree and its branch are removed
+#   again and that status is returned. NAME is
 #   lower-case letters, digits and hyphens; the folder and the branch must not exist.
 # check: in the worktree, each build folder exists, each extra folder exists when the build tree
 #   has it, and each git package of each lake-manifest.json that belongs to one of those folders
@@ -67,6 +69,8 @@ LEANCAD_EXTRA=""
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 WAIT=7200
 TAKEN=0
+WAITING=0
+NEW_BRANCH=""
 
 # die STATUS TEXT: print TEXT on stderr and exit with STATUS.
 die() { echo "cad-worktree: $2" >&2; exit "$1"; }
@@ -110,7 +114,28 @@ free_lock() {
   TAKEN=0
 }
 
-# warn_base SHA: say so when SHA is not the commit that the build tree is at.
+# drop_new: remove the new worktree WT and its branch NEW_BRANCH again (add did not get the lock).
+drop_new() { git -C "$SRC" worktree remove --force "$WT" && git -C "$SRC" branch -q -D "$NEW_BRANCH"; }
+
+# stop_add STATUS: on INT, TERM or HUP. While add waits for the lock (WAITING), end the take (the
+# one background job, also when the signal came before its pid was read), free the lock if the
+# take got it all the same, and remove the new worktree and its branch; then exit with STATUS (the
+# exit trap frees the lock when the clones had begun).
+stop_add() {
+  local t
+  trap '' INT TERM HUP
+  if [ "$WAITING" = 1 ]; then
+    for t in $(jobs -p); do kill -TERM "$t" 2>/dev/null; wait "$t"; done
+    WAITING=0
+    free_lock
+    drop_new
+    echo "cad-worktree: stopped while waiting for the build lock; $WT and $NEW_BRANCH were removed again" >&2
+  fi
+  exit "$1"
+}
+
+# warn_base SHA: say so when SHA is not the commit that the build tree is at (read while the lock
+# is held, so that it is the commit the clones come from).
 warn_base() {
   local at on n
   at="$(git -C "$SRC" rev-parse --verify --quiet HEAD)" || return 0
@@ -119,6 +144,7 @@ warn_base() {
   n="$(git -C "$SRC" diff --name-only "$at" "$1" | wc -l | tr -d ' ')"
   echo "cad-worktree: warning: $BASE ($(printf '%.12s' "$1")) is not the commit that the build tree $SRC is at ($(printf '%.12s' "$at")${on:+, $on})." >&2
   echo "cad-worktree: the build folders cloned into the worktree were built from that commit, so whatever depends on a file that differs between the two commits (files that differ: $n) is out of date there, and the worktree's first build rebuilds it." >&2
+  [ "$on" != "$BASE" ] || echo "cad-worktree: $BASE moved while add waited for the build lock; a worktree made now starts from its new head." >&2
   [ -z "$on" ] || echo "cad-worktree: a topic branch starts from the head of $on; a review starts from the head it reviews and builds only what that head changes." >&2
 }
 
@@ -203,18 +229,24 @@ cmd_add() {
   sha="$(git -C "$SRC" rev-parse --verify --quiet "$BASE^{commit}")" || die 1 "no commit $BASE in $SRC"
   git -C "$SRC" worktree add -q -b "$branch" "$WT" "$sha" || die 1 "git worktree add failed"
   echo "cad-worktree: $WT on the new branch $branch at $BASE ($sha)"
-  warn_base "$sha"
+  NEW_BRANCH="$branch"
   trap free_lock EXIT
-  trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+  trap 'stop_add 130' INT; trap 'stop_add 143' TERM; trap 'stop_add 129' HUP
   TAKEN=1
-  bash "$here/build-lock.sh" take --tree "$SRC" --pid $$ --wait "$WAIT" --why "clone of the build folders into $WT" >/dev/null
+  # The take runs in the background so that a signal ends the wait at once (a trap runs only
+  # when the command in the foreground has ended).
+  WAITING=1
+  bash "$here/build-lock.sh" take --tree "$SRC" --pid $$ --wait "$WAIT" --why "clone of the build folders into $WT" >/dev/null &
+  wait "$!"
   rc=$?
+  WAITING=0
   if [ "$rc" != 0 ]; then
     TAKEN=0
-    git -C "$SRC" worktree remove --force "$WT" && git -C "$SRC" branch -q -D "$branch"
+    drop_new
     echo "cad-worktree: the build lock was not taken (status $rc); $WT and $branch were removed again" >&2
     exit "$rc"
   fi
+  warn_base "$sha"
   for f in $FOLDERS $EXTRA; do
     if [ ! -d "$SRC/$f" ]; then
       if is_extra "$f"; then echo "cad-worktree: $SRC has no $f; not cloned"; continue; fi
@@ -275,7 +307,7 @@ cmd_remove() {
 # selftest: the cases of add, check and remove on scratch repositories (a build tree of each kind,
 # with copies of this script and of build-lock.sh); print PASS or FAIL.
 selftest() {
-  local T bad=0 rc out rev f b tok x=""
+  local T bad=0 rc out rev f b tok bg t0 x=""
   local -a me lk
   T="$(mktemp -d "${TMPDIR:-/tmp}/cad-worktree-selftest.XXXXXX")" || return 1
   T="$(cd "$T" && pwd -P)"
@@ -380,6 +412,33 @@ selftest() {
   "${me[@]}" remove ideil five --keep-branch >/dev/null 2>&1; check "remove --keep-branch" 0 $?
   [ ! -e "$T/ideil-wt-five" ] || { echo "selftest: remove --keep-branch left the worktree"; bad=1; }
   git -C "$T/ideil" show-ref --verify --quiet refs/heads/wt-five || { echo "selftest: remove --keep-branch deleted the branch"; bad=1; }
+  # The base warning compares with the commit the build tree is at once add holds the lock: a
+  # commit that lands on main while add waits is warned about.
+  tok="$("${lk[@]}" take --tree "$T/ideil" --hold 60 --why selftest 2>/dev/null)"
+  "${me[@]}" add ideil six --wait 30 >"$T/six.out" 2>&1 &
+  bg=$!
+  for _ in $(seq 1 50); do [ -d "$T/ideil-wt-six" ] && break; sleep 0.1; done
+  sleep 0.5
+  g -C "$T/ideil" commit -q --allow-empty -m landed
+  "${lk[@]}" free --tree "$T/ideil" --token "$tok" >/dev/null 2>&1
+  wait "$bg"; check "add while a commit lands" 0 $?
+  has "add while a commit lands" "$(cat "$T/six.out")" "*warning: main *is not the commit that the build tree*main moved while add waited*"
+  "${me[@]}" remove ideil six >/dev/null 2>&1; check "remove after the landing" 0 $?
+  # TERM to add while it waits for the lock ends the wait at once, removes what add made, leaves
+  # the holder's lock alone and leaves no take behind that could take the lock later.
+  tok="$("${lk[@]}" take --tree "$T/ideil" --hold 60 --why selftest 2>/dev/null)"
+  "${me[@]}" add ideil seven --wait 8 >/dev/null 2>&1 &
+  bg=$!
+  for _ in $(seq 1 50); do [ -d "$T/ideil-wt-seven" ] && break; sleep 0.1; done
+  sleep 0.5
+  t0=$SECONDS
+  kill -TERM "$bg"; wait "$bg"; check "add ended by TERM while it waits" 143 $?
+  [ $((SECONDS - t0)) -le 4 ] || { echo "selftest: TERM to a waiting add acted only after $((SECONDS - t0)) s"; bad=1; }
+  gone "add ended by TERM while it waits" "$T/ideil-wt-seven" wt-seven
+  "${lk[@]}" status --tree "$T/ideil" >/dev/null 2>&1; check "the holder's lock after TERM to a waiting add" 1 $?
+  "${lk[@]}" free --tree "$T/ideil" --token "$tok" >/dev/null 2>&1; check "free of the lock" 0 $?
+  sleep 2.5
+  "${lk[@]}" status --tree "$T/ideil" >/dev/null 2>&1; check "the lock after TERM to a waiting add" 0 $?
   # remove refuses untracked files and commits that no other branch holds; --force keeps the branch.
   echo x >"$T/ideil-wt-one/untracked"
   "${me[@]}" remove ideil one >/dev/null 2>&1; check "remove with an untracked file" 1 $?
