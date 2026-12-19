@@ -194,7 +194,7 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     not ASCII (line and column checked); a refusal inside a definition, one level down; a failure of
     the boundary at the whole term; an operation's result; a term that is not a solid; linked
     theorems with their notes (`sorry`, `native_decide`); the link check refusing a theorem about
-    something else and a definition; the records;
+    a number, a theorem about another solid and a definition; the records;
   - `Weaker.lean`: one `#cad` for each entry of the weakening list, each giving the approximate
     label and a warning that names the function (an entry taken off the list changes the expected
     output, so the test fails), a rounding function reached through a definition, and

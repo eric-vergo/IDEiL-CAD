@@ -58,6 +58,9 @@ theorem cubeAndBall_compiled : cubeAndBall.holds (vec 0 0 0) = true := by
 theorem not_about_it : (1 : Nat) + 1 = 2 := rfl
 
 @[cad_proves cubeAndBall]
+theorem about_the_rings : rings = rings := rfl
+
+@[cad_proves cubeAndBall]
 def notATheorem : Nat := 1
 
 #cad cubeAndBall
