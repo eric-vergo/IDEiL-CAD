@@ -62,7 +62,7 @@ set -u
 
 # The folders cloned into a new worktree and checked there (see the header).
 IDEIL_BUILD=".lake manual/.lake proofs/.lake generator/.lake"
-IDEIL_EXTRA="vendor/lean4lean tests/fixtures/lakeproj/.lake cadview/.lake"
+IDEIL_EXTRA="vendor/lean4lean tests/fixtures/lakeproj/.lake sketch/.lake cadview/.lake"
 LEANCAD_BUILD=".lake proofs/.lake"
 LEANCAD_EXTRA=""
 

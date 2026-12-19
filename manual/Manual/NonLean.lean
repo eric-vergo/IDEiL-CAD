@@ -1308,7 +1308,7 @@ file := "Build-bundle-and-gate-scripts"
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
   finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
-  isolated (cadview/). It compares the result with `lean --deps-json`.
+  isolated (sketch/, cadview/). It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
@@ -1987,15 +1987,17 @@ file := "Build-bundle-and-gate-scripts"
   `elan default` in any script, and runs the toolchain step of the bootstrap under a scratch
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
-  (proofs/, manual/) pin the toolchain of the checkout and shared git revisions.
+  (proofs/, manual/, and sketch/, which the checkout requires by path) pin the toolchain of the
+  checkout and shared git revisions, in their manifests and in the `rev` of each requirement of a
+  `lakefile.toml`.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
   run without a build.
 
   License: Apache-2.0. The file defines `strip_comment`, `code_lines`, `bare_calls`,
   `scratch_findings`, `scripts`, `script_findings`, `fixture_findings`, `nested_findings`,
-  `default_findings`, `write`, `setup_findings`, `fail_closed_findings`, `gate_findings`, `check`,
-  `selftest`, `main`.
+  `toml_requires`, `default_findings`, `write`, `setup_findings`, `fail_closed_findings`,
+  `gate_findings`, `check`, `selftest`, `main`.
 
 : `scripts/elan-default-check.sh` (code)
 
@@ -3212,6 +3214,19 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it compares digests of files of a git repository.
 
   License: Apache-2.0. The file defines `written`, `compare`, `from_packages`, `from_tree`.
+
+: `tests/build/sketch_standalone.sh` (code)
+
+  The sketch package on its own: it builds with plain Lake in sketch/, with warnings as errors and
+  git limited to local transports; its manifest and its lakefile pin leancad alone, at the revision
+  of the root's manifest; and a scratch file outside the checkout that imports `Sketch` and a
+  sample sketch elaborates with the toolchain's `lean` on the search path of the two packages'
+  build folders, its `#guard` on the exact answer passing, and failing when the answer is changed.
+
+  Why not Lean: Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package
+  would.
+
+  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`.
 
 : `tests/build/par_groups.sh` (code)
 
@@ -5083,7 +5098,8 @@ file := "Configuration"
 
 : `lake-manifest.json` (config)
 
-  The pinned Lake dependencies of IDEiL (LeAnTeX and PILean by git).
+  The pinned Lake dependencies of IDEiL (LeAnTeX, PILean and leancad by git, the sketch and cadview
+  packages by path).
 
   Why not Lean: The format of the Lake lock file.
 
@@ -5144,6 +5160,35 @@ file := "Configuration"
 
   The Lean version of the generator package, the same as the version of IDEiL. This is the runtime
   to which the supplied generator binds.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `sketch/lakefile.toml` (config)
+
+  The Lake configuration of the sketch package: its two libraries (the sketcher `Sketch` and the
+  sample sketches `SketchSamples`), its one dependency (leancad, at the revision that the root's
+  manifest pins), and the shared folder of packages `../.lake/packages`. The root package requires
+  it by path.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `sketch/lake-manifest.json` (config)
+
+  The pinned dependency of the sketch package (leancad by git, the same revision as the root's
+  manifest).
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `sketch/lean-toolchain` (config)
+
+  The Lean version of the sketch package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

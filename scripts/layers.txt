@@ -22,6 +22,10 @@ source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean Engi
 package cadview CadView.lean CadView/
 isolated cadview : CadView
 
+# The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
+# (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
+isolated sketch : Sketch SketchSamples LeanKernel
+
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.
 layer Core    :          # text, buffers, undo, regex, small pure helpers
