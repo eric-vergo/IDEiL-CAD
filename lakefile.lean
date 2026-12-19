@@ -125,13 +125,14 @@ require pilean from git "https://github.com/eric-vergo/PILean.git" @ "85e1f0da95
 /-- leancad, the CAD kernel in Lean by Rouan van der Ende (MIT or Apache 2.0, at the user's
 option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `LeanKernel` library
 computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
-git dependency, set to one commit of the `ideil-cad` branch of the fork
-`eric-vergo/leancad`, which tracks the upstream repository `netrondev/leancad`. Only the test
-modules import it (`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships
-links it. The app carries `LeanKernel` for the imports of the user's files (`bundledLibs`). The
-package folder `.lake/packages/leancad` is a git clone at that commit whose `origin` is the URL
-below, and Lake then builds it with no network. Its `BrepBench` library, its programs and its
-`proofs/` package are not built. -/
+git dependency, set to one commit: the upstream repository `netrondev/leancad` with the changes
+that `docs/THIRD-PARTY.md` lists. The URL below is where a fork that holds this commit is to be
+published; until then it does not resolve. Only the test modules import it
+(`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships links it. The app
+carries `LeanKernel` for the imports of the user's files (`bundledLibs`). The package folder
+`.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
+the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
+its `proofs/` package are not built. -/
 require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
 
 /-! ## The macOS SDK of the GUI link

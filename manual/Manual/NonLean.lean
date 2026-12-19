@@ -1521,32 +1521,42 @@ file := "Build-bundle-and-gate-scripts"
 
   The build lock of a build tree: a folder in the git folder of the checkout, made with mkdir. One
   holder at a time writes the build folders of the tree (a build or a gate) or clones them for a
-  new worktree. The commands are run (one command under the lock), take and free (the lock for a
-  sequence of commands), status, break (only when the holder is gone) and the self-test. A waiter
-  does not remove the lock of a holder that is gone: it reports it and stops.
+  new worktree. The commands are run (one command in a process group of its own, under the lock
+  until no process of the group is left; a signal ends the whole group, with KILL after a grace or
+  at a second signal), take and free (the lock for a sequence of commands; free needs the token
+  that take printed, or the process that the lock was taken for), status, break (the one way to
+  remove a lock that another holder took, only when that holder is gone) and the self-test. A
+  waiter does not remove the lock of a holder that is gone: it reports it and stops.
 
   Why not Lean: Shell, not Lean: it wraps builds and clones of any checkout and must run without a
   build.
 
-  License: Apache-2.0. The file defines `die`, `started`, `lives`, `field`, `state`, `settled`,
-  `alive_word`, `holder`, `write_record`, `try_take`, `release`, `gone_report`, `acquire`,
-  `set_tree`, `cmd_run`, `cmd_take`, `cmd_free`, `cmd_status`, `cmd_break`, `selftest`.
+  License: Apache-2.0. The file defines `die`, `started`, `lives`, `group_lives`, `field`,
+  `new_token`, `hold_signals`, `state`, `settled`, `alive_word`, `holder`, `write_record`,
+  `try_take`, `release`, `gone_report`, `acquire`, `set_tree`, `leader_runs`, `term_group`,
+  `kill_group`, `kill_due`, `wait_group`, `end_group`, `cmd_run`, `take_abort`, `cmd_take`,
+  `cmd_free`, `cmd_status`, `cmd_break`, `selftest`.
 
 : `scripts/cad-worktree.sh` (code)
 
   Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
   worktree gets APFS clones of the build folders of its build tree and of the ignored folders that
   tests need, when the build tree has them (two lists at the top of the script), made under the
-  build lock (`scripts/build-lock.sh`). Then a check finds each of these folders and makes sure
-  that each package folder is at the revision and the URL of its manifest. The removal refuses a
-  worktree with changes that are not committed or with commits that no other branch has. The
-  self-test runs these cases on scratch repositories.
+  build lock (`scripts/build-lock.sh`); a signal while it waits for the lock ends the wait and
+  removes the new worktree. Then a check finds each of these folders and makes sure that each
+  package folder is at the revision and the URL of its manifest. A worktree made from another
+  commit than the one its build tree is at when the lock is taken gets a warning that its cloned
+  folders are out of date for what differs. The removal refuses a worktree with changes that are
+  not committed or with commits that no other branch has. It deletes a merged branch of this
+  repository (unless told to keep it) and keeps a merged branch of the kernel checkout (unless told
+  to delete it). The self-test runs these cases on scratch repositories.
 
   Why not Lean: Shell, not Lean: it drives git and cp on checkouts before anything in the new
   worktree is built.
 
   License: Apache-2.0. The file defines `die`, `usage`, `main_checkout`, `set_repo`, `free_lock`,
-  `packages`, `manifest_dir`, `is_extra`, `check_tree`, `cmd_add`, `cmd_remove`, `selftest`.
+  `drop_new`, `stop_add`, `warn_base`, `packages`, `manifest_dir`, `is_extra`, `check_tree`,
+  `cmd_add`, `cmd_remove`, `selftest`.
 
 : `scripts/gate.sh` (code)
 
