@@ -136,8 +136,8 @@
 #          window (the Blueprint drafting sheet, two 128-point icons, the app icon on the volume) built
 #          from the finished, signed bundle by scripts/dmg-build.sh and checked as shipped; the image
 #          is not covered by BUILD-OUTPUTS.json, which describes the bundle inside it
-# --install copies the app to /Applications (or ~/Applications when that is not writable; the product
-#          only)
+# --install is refused in this checkout (exit 2): the app it builds has the installed IDEiL's name
+#          and would replace it
 # --no-docs leaves the manual out (Help ▸ Documentation then says it is not built), and the books
 #          with it (they are served with the manual)
 # --no-books leaves the Reference out (the Library then says it is not in this build)
@@ -376,7 +376,7 @@ out=""; test=0; dmg=0; install=0; docs=1; books=1; only=0; flavour=product; prov
 gen=1  # the blueprint site generator
 while [ $# -gt 0 ]; do
   case "$1" in
-    --test) test=1; flavour=test ;; --dmg) dmg=1 ;; --install) install=1 ;; --no-docs) docs=0 ;;
+    --test) test=1; flavour=test ;; --dmg) dmg=1 ;; --install) echo "bundle-app: --install is refused in this checkout: it would replace the installed IDEiL" >&2; exit 2 ;; --no-docs) docs=0 ;;
     --no-books) books=0 ;;
     --no-generator) gen=0 ;;
     --test-only) test=1; only=1; flavour=test ;;

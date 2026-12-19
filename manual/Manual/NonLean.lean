@@ -913,9 +913,9 @@ file := "Build-bundle-and-gate-scripts"
   sealed build. With --flavour test or --test, the programs come from the checkout's .lake, in
   `dist/test`/; the claim does not cover the test build.
 
-  The script also runs the checks of the test bundle (--test, --test-only), the provenance check
-  (--provenance-only) and the copy to `/Applications` (--install). Only these test paths start
-  again under `scripts/crashpad-off.sh`, with the whole command line.
+  The script also runs the checks of the test bundle (--test, --test-only) and the provenance check
+  (--provenance-only); in this checkout it refuses the copy to `/Applications` (--install). Only
+  these test paths start again under `scripts/crashpad-off.sh`, with the whole command line.
 
   Why not Lean: Shell, not Lean: it controls lake, codesign, hdiutil, open and cp to assemble a
   bundle. It must work before any IDEiL binary exists.
@@ -1064,7 +1064,8 @@ file := "Build-bundle-and-gate-scripts"
   `scripts/docs-build.sh`, refuses a site with an address from the server's root, a file: address
   or a path of this machine, and commits the site with .nojekyll in a temporary worktree of
   gh-pages. It stamps that copy with the build identity (`scripts/identity.sh`), so the foot of
-  each page names the commit. Then it pushes the commit as a fast-forward.
+  each page names the commit. Then it pushes the commit as a fast-forward; in this checkout it
+  refuses to run without --no-push, which stops before the push.
 
   Why not Lean: Shell, not Lean: it controls git, `scripts/docs-build.sh` and grep over the
   generated site, and must run without a built IDEiL.
@@ -1514,6 +1515,35 @@ file := "Build-bundle-and-gate-scripts"
   Why not Lean: Python, not Lean: a gate helper that must run without a build, from any checkout.
 
   License: Apache-2.0. The file defines `owner`, `drop_stale`, `main`, `selftest`.
+
+: `scripts/build-seat.sh` (code)
+
+  The build lock of a build tree: a folder in the git folder of the checkout, made with mkdir. One
+  holder at a time writes the build folders of the tree (a build or a gate) or clones them for a
+  new worktree. The commands are run (one command under the lock), take and free (the lock for a
+  sequence of commands), status, break (only when the holder is gone) and the self-test. A waiter
+  does not remove the lock of a holder that is gone: it reports it and stops.
+
+  Why not Lean: Shell, not Lean: it wraps builds and clones of any checkout and must run without a
+  build.
+
+  License: Apache-2.0. The file defines `die`, `started`, `lives`, `field`, `state`, `settled`,
+  `alive_word`, `holder`, `write_owner`, `try_take`, `release`, `gone_report`, `acquire`,
+  `set_tree`, `cmd_run`, `cmd_take`, `cmd_free`, `cmd_status`, `cmd_break`, `selftest`.
+
+: `scripts/cad-worktree.sh` (code)
+
+  Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
+  worktree gets APFS clones of the build folders of its build tree, made under the build lock
+  (`scripts/build-seat.sh`), and a check that each package folder is at the revision and the URL of
+  its manifest. The removal refuses a worktree with changes that are not committed or with commits
+  that no other branch has.
+
+  Why not Lean: Shell, not Lean: it drives git and cp on checkouts before anything in the new
+  worktree is built.
+
+  License: Apache-2.0. The file defines `die`, `usage`, `main_checkout`, `set_repo`, `free_lock`,
+  `packages`, `check_tree`, `cmd_add`, `cmd_remove`.
 
 : `scripts/gate.sh` (code)
 

@@ -5,7 +5,7 @@
 # serves at https://eric-vergo.github.io/IDEIL/. There is no CI: this script is the only way the site
 # is updated.
 #
-#   bash scripts/docs-publish.sh            build, check, commit to gh-pages, push
+#   bash scripts/docs-publish.sh            refused in this checkout (exit 2): it publishes nothing
 #   bash scripts/docs-publish.sh --no-push  build, check and commit in a temporary worktree, then stop
 #                                           (the worktree and its branch are kept, the path printed)
 #
@@ -44,7 +44,7 @@ set -euo pipefail
 
 push=1
 case "${1:-}" in
-  "") ;;
+  "") echo "docs-publish: this checkout publishes nothing; --no-push builds and checks the site" >&2; exit 2 ;;
   --no-push) push=0 ;;
   *) echo "usage: bash scripts/docs-publish.sh [--no-push]" >&2; exit 2 ;;
 esac

@@ -22,6 +22,9 @@ manual/_out/
 codex/
 docs/AGENT-RULES.md
 docs/HANDOFF.md
+# the research records and the ideas list of the CAD work, kept on disk and out of the repository
+docs/cad/research/
+docs/cad/IDEAS.md
 # scratch output and media left in the checkout
 native-test/
 /*.png
