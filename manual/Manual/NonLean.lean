@@ -1516,7 +1516,7 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `owner`, `drop_stale`, `main`, `selftest`.
 
-: `scripts/build-seat.sh` (code)
+: `scripts/build-lock.sh` (code)
 
   The build lock of a build tree: a folder in the git folder of the checkout, made with mkdir. One
   holder at a time writes the build folders of the tree (a build or a gate) or clones them for a
@@ -1528,14 +1528,14 @@ file := "Build-bundle-and-gate-scripts"
   build.
 
   License: Apache-2.0. The file defines `die`, `started`, `lives`, `field`, `state`, `settled`,
-  `alive_word`, `holder`, `write_owner`, `try_take`, `release`, `gone_report`, `acquire`,
+  `alive_word`, `holder`, `write_record`, `try_take`, `release`, `gone_report`, `acquire`,
   `set_tree`, `cmd_run`, `cmd_take`, `cmd_free`, `cmd_status`, `cmd_break`, `selftest`.
 
 : `scripts/cad-worktree.sh` (code)
 
   Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
   worktree gets APFS clones of the build folders of its build tree, made under the build lock
-  (`scripts/build-seat.sh`), and a check that each package folder is at the revision and the URL of
+  (`scripts/build-lock.sh`), and a check that each package folder is at the revision and the URL of
   its manifest. The removal refuses a worktree with changes that are not committed or with commits
   that no other branch has.
 

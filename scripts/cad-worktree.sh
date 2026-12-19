@@ -16,7 +16,7 @@
 # add: makes the new branch BRANCH (default wt-NAME) at REV (ideil: default main; leancad: no
 #   default, for example the integration branch or the pinned upstream commit) and checks it out in
 #   the worktree's folder (git worktree add -b). Then it takes the build tree's build lock
-#   (scripts/build-seat.sh take --tree <build tree> --pid <this script>, waiting at most SECS,
+#   (scripts/build-lock.sh take --tree <build tree> --pid <this script>, waiting at most SECS,
 #   default 7200) and makes an APFS clone (cp -c -R) of each build folder of the build tree, with
 #   the package folders inside them: ideil .lake, manual/.lake, proofs/.lake and generator/.lake;
 #   leancad .lake and proofs/.lake. The lock is freed when the clones are made, and on every exit.
@@ -78,7 +78,7 @@ set_repo() {
 # free_lock: give the build lock back when this script holds it (on every exit).
 free_lock() {
   [ "$TAKEN" = 1 ] || return 0
-  bash "$here/build-seat.sh" free --tree "$SRC" --pid $$ || echo "cad-worktree: could not free the build lock of $SRC" >&2
+  bash "$here/build-lock.sh" free --tree "$SRC" --pid $$ || echo "cad-worktree: could not free the build lock of $SRC" >&2
   TAKEN=0
 }
 
@@ -147,7 +147,7 @@ cmd_add() {
   echo "cad-worktree: $WT on the new branch $branch at $BASE ($sha)"
   trap free_lock EXIT
   trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
-  bash "$here/build-seat.sh" take --tree "$SRC" --pid $$ --wait "$WAIT" --why "clone of the build folders into $WT"
+  bash "$here/build-lock.sh" take --tree "$SRC" --pid $$ --wait "$WAIT" --why "clone of the build folders into $WT"
   rc=$?
   if [ "$rc" != 0 ]; then
     git -C "$SRC" worktree remove --force "$WT" && git -C "$SRC" branch -q -D "$branch"
