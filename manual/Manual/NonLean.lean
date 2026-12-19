@@ -1534,16 +1534,18 @@ file := "Build-bundle-and-gate-scripts"
 : `scripts/cad-worktree.sh` (code)
 
   Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
-  worktree gets APFS clones of the build folders of its build tree, made under the build lock
-  (`scripts/build-lock.sh`), and a check that each package folder is at the revision and the URL of
-  its manifest. The removal refuses a worktree with changes that are not committed or with commits
-  that no other branch has.
+  worktree gets APFS clones of the build folders of its build tree and of the ignored folders that
+  tests need, when the build tree has them (two lists at the top of the script), made under the
+  build lock (`scripts/build-lock.sh`). Then a check finds each of these folders and makes sure
+  that each package folder is at the revision and the URL of its manifest. The removal refuses a
+  worktree with changes that are not committed or with commits that no other branch has. The
+  self-test runs these cases on scratch repositories.
 
   Why not Lean: Shell, not Lean: it drives git and cp on checkouts before anything in the new
   worktree is built.
 
   License: Apache-2.0. The file defines `die`, `usage`, `main_checkout`, `set_repo`, `free_lock`,
-  `packages`, `check_tree`, `cmd_add`, `cmd_remove`.
+  `packages`, `manifest_dir`, `is_extra`, `check_tree`, `cmd_add`, `cmd_remove`, `selftest`.
 
 : `scripts/gate.sh` (code)
 
