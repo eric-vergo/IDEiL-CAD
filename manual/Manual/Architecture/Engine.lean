@@ -29,6 +29,7 @@ import Ideil.Engine.SharedRuntime
 import Ideil.Engine.RuntimePins
 import Ideil.Engine.Pool
 import Ideil.Engine.Worker
+import Ideil.Engine.CadAnswer
 import Ideil.Engine.SrcPath
 import Ideil.Project.Engines
 
@@ -779,6 +780,39 @@ A kept tab always shows the results of its own text. The pool keeps this with th
 * The external member of the innermost project that covers a document holds that document
   ({name}`Ideil.Engine.Pool.coversIn`). This includes nested projects.
 
+## The CAD Worker
+%%%
+tag := "arch-engine-cad-worker"
+%%%
+
+A document whose solids IDEiL shows as geometry gets a second worker, its CAD worker. It is the same
+program with the flag `--cad` ({name}`Ideil.Engine.Worker.Args.cad`). It runs on the shared runtime
+and elaborates the same text as the main worker. Thus the kernel that comes with the app runs
+natively in it. In this worker, `#cad` records each solid and does not calculate it. The worker
+calculates a solid only when its supervisor asks for it.
+
+{api}`Ideil.Engine.CadAnswer` gives the answers to three requests:
+
+* {name}`Ideil.Engine.Protocol.Req.cadSolids`: the list of the solids of the document, each with the
+  range of its term in the document.
+* {name}`Ideil.Engine.Protocol.Req.cadScene`: the scene of one solid. The scene has the edges of the
+  solid as polylines, labeled approximate, and no faces.
+* {name}`Ideil.Engine.Protocol.Req.cadPicture`: the picture of one solid from the ray caster of
+  leancad, a PNG, with the frame of the picture.
+
+The worker gives an answer only for a version that its engine states as finished. It evaluates only
+the entry points of the cadview package that have the types that it expects, and only for a solid
+that a `#cad` of the document recorded. It writes a scene or a picture into the folder that the
+request names. The name of the file is the SHA-256 of its bytes.
+
+The worker cannot stop a calculation of leancad. Thus it does not limit its own work. Its supervisor
+ends the process ({ref "arch-project-cad-worker"}[The CAD Worker and Its Supervisor]).
+{name}`Ideil.Engine.Supervised.Handle` gives the supervisor the requests and an immediate end of the
+worker. The end sends the signal before it takes a lock. Thus a write that the worker does not read
+cannot stop the end. The supervised engine of a CAD worker also ends the worker when a message waits
+too long for the worker to read it ({name}`Ideil.Engine.Supervised.stoppedReadingNote`). The design
+is in {file}`docs/design/cad-worker.md`.
+
 # The External Engine
 %%%
 tag := "arch-engine-external"
@@ -1281,6 +1315,11 @@ tag := "arch-engine-modules"
 : {api}`Ideil.Engine.Supervised`, {api}`Ideil.Engine.Worker`, {api}`Ideil.Engine.Protocol`
 
   The supervised engine and its watchdog. The worker process. The wire format.
+
+: {api}`Ideil.Engine.CadAnswer`
+
+  The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
+  of one solid.
 
 : {api}`Ideil.Engine.SharedRuntime`, {api}`Ideil.Engine.RuntimePins`
 

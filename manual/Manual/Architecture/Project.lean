@@ -26,6 +26,7 @@ import Ideil.Project.Ilean
 import Ideil.Project.IleanRefs
 import Ideil.Project.WorkspaceSymbols
 import Ideil.Project.Trust
+import Ideil.Project.CadWorker
 import Ideil.UI.App
 import Ideil.UI.EngineBridge
 
@@ -709,12 +710,52 @@ prompt:
 * It stops each engine member of the subjects, also those of hidden tabs.
 * It cancels a running build.
 * It stops the served site.
+* It ends the CAD worker of each document of the subjects
+  ({name}`Ideil.Project.CadWorker.stopRefused`).
 * It shows the banner.
 
 A file of a toolchain's own sources is not a subject
 ({name}`Ideil.Project.Trust.subjectsOf` gives none for it). Such a file is in the `src/` folder of
 an installed toolchain, by its real path ({name}`Ideil.Project.Trust.toolchainSource`). Thus Go to
 Definition into the sources of Lean asks no question, and Back returns immediately.
+
+# The CAD Worker and Its Supervisor
+%%%
+tag := "arch-project-cad-worker"
+%%%
+
+{api}`Ideil.Project.CadWorker` supervises the CAD worker of a document
+({ref "arch-engine-cad-worker"}[The CAD Worker]). A {name}`Ideil.Project.CadWorker.Session` is the
+supervisor of one document. When a session opens, no process starts. The first request starts the
+worker ({name}`Ideil.Project.CadWorker.Session.ensure`), and
+{name}`Ideil.Project.CadWorker.Session.close` ends it.
+
+* The session asks the engine gate of the folder before each start, before each text that it gives
+  to the worker, and before each answer. A folder that trust refuses gets no worker and no geometry.
+* The supervisor ends the worker with `SIGKILL`. It does this when the document changes while the
+  worker calculates a scene or a picture of an older version (the answer is stale). It does this
+  when an answer does not come in its time limit: 30 s for a scene or a picture, 20 s for the list
+  of solids, 300 s for the elaboration. It does this when the worker does not read a text in 10 s. A
+  worker that stops by itself makes the request fail at once, with the reason. The next request
+  starts a new worker. The main worker of the document does not change.
+* Only the newest request of a session runs. Each answer names the version of the document that it
+  describes. {name}`Ideil.Project.CadWorker.Session.isCurrent` tells a viewport if the answer still
+  describes the document.
+* A close and *Stop Trusting* also end a worker that is starting. The session reads its closed state
+  again when it holds the worker.
+* The worker writes its files into a folder of this instance in the cache folder (mode 0700), which
+  the session holds open. The session takes only the hash from an answer. It reads the file relative
+  to the held folder: a regular file, no link, with a size limit. It takes the bytes only when their
+  SHA-256 is the hash. It also checks the frame of a picture and the range of a solid. It asks again
+  for a file that does not come, three times at most.
+* {name}`Ideil.Project.CadWorker.Session.solids`, {name}`Ideil.Project.CadWorker.Session.fetch` and
+  {name}`Ideil.Project.CadWorker.Session.update` can wait for the worker. Thus a caller runs them on
+  a thread that is not the UI thread.
+
+{name}`Ideil.Project.CadWorker.stopRefused` closes the session of each folder that trust refuses,
+and {name}`Ideil.Project.CadWorker.closeAll` closes every session when IDEiL quits.
+{api}`Ideil.Project.CadScene` decodes a scene with the bounded decoder of the scene format. The
+design is in {file}`docs/design/cad-worker.md`.
 
 # Settings Files
 %%%
@@ -909,6 +950,11 @@ tag := "arch-project-modules"
 
   The libraries that come with the app: where the app has them, which file gets them, and the note
   on a failed import.
+
+: {api}`Ideil.Project.CadWorker`, {api}`Ideil.Project.CadScene`
+
+  The supervisor of the CAD worker of a document, the folder of its files, and the decoding of a
+  scene.
 
 : {api}`Ideil.Project.Build`
 

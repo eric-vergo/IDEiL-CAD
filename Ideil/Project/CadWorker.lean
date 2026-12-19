@@ -425,10 +425,10 @@ def Session.handOver (s : Session) (r : Running) : IO Unit :=
 being computed, the worker is ended at once (its answer would be stale); else a running worker gets
 the text (after the gate).
 
-The caller gives each new text a version greater than any it gave before: an answer is current for
-the version it names (`Session.isCurrent`), and a text under a version that the worker already has is
-not handed over. The call writes the text to the worker and can take up to `Config.writeMs`, so it
-runs off the UI thread. -/
+The caller gives each new text a version greater than any it gave before: an answer is current
+for the version it names (`Session.isCurrent`), and a text under a version that the worker already
+has is not handed over. The call writes the text to the worker and can take up to
+`Config.writeMs`, so it runs off the UI thread. -/
 def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
   s.doc.set (version, text)
   if let some v ← s.inFlight.get then

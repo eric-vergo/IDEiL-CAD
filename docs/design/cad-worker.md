@@ -45,7 +45,8 @@ entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`). IDEiL links n
 types of Lean's core library. The worker evaluates an entry point only when it is declared in the
 module `CadView.Cad.View` with exactly the type that `CadAnswer` states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
-picture is made only of the definition of a `#cad` record of the document (`View.recordOf`).
+picture is made only of the definition of a `#cad` record of the document, declared with the type
+that its record names, the type at which it is evaluated (`View.recordOf`).
 
 - **Solids.** One per `#cad`, in the order of the commands: the definition that holds the term,
   whether it is a `Res`, and the term's range. The record's offsets count the bytes of the text that
@@ -57,7 +58,8 @@ picture is made only of the definition of a `#cad` record of the document (`View
   through the points leancad gives for drawing it (`Coedge.trail`, floating point: 33 points for a
   segment, 97 for a circle or ellipse), labeled approximate, with no source range. The scene has no
   faces yet: the triangles of the faces come with a tessellation, and `Scene.faces` keeps their
-  place. The scene's message says that it shows edges only, drawn approximately, and how many edges
+  place. The worker runs the folder's code and writes the file, so a label inside a scene is the
+  folder's word: a viewport shows every part of a scene as approximate, whatever its label says. The scene's message says that it shows edges only, drawn approximately, and how many edges
   and edgeless faces (a sphere's) it leaves out. The box is the smallest around the points. The
   bytes are `CadView.Scene.encodeChecked`'s, so a scene past the format's caps is an error, never a
   file. The plate with two holes of the samples gives 16 edges and its box `(0, 0, 0)`–`(4, 2,
@@ -89,13 +91,29 @@ version.
   fails as stale, and the next one starts a new worker. An answer is also refused when the document
   moved on between the answer and its reading.
 - **Late.** A scene or a picture gets at most `Config.lateMs` (30 s), the list of solids 20 s, the
-  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker; the end
-  does not depend on the worker. The 30 s are twice the slowest sample, rounded up: leancad's picture
+  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The 30 s are twice the slowest sample, rounded up: leancad's picture
   of 512 pixels of the sponge of level 2 in a ball took 11.6 s on an idle machine and 13.1 s under
   load; its scene took 0.7 s.
+- **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
+  overflow, the system ends it for its memory) fails the request at once with the reason
+  (`Supervised.Handle.ended?`, the exit that the supervised engine reports), not at the elaboration
+  bound.
+- **The end does not depend on the worker.** Every end is the supervisor's `SIGKILL`
+  (`Supervised.Handle.kill`), and the signal comes before the kill takes any lock, so a write that
+  waits for a worker that does not read (its process stopped, or its reader stuck) fails at once and
+  frees its locks. A text handed to the worker that the worker does not read within
+  `Config.writeMs` (10 s, the bound of the external engine's writes) ends the worker
+  (`Client.Link.watchWrites`); the request then fails with that reason.
+- **Closed while it starts.** A close, also the one of **Stop Trusting**, can come after the session
+  asked for a start and before it holds the worker. The session reads `closed` again once it holds
+  the worker, and the close and the start each take the worker from `running` before they end it,
+  so exactly one of them ends it, in either order.
 - **Versions.** Each answer names the version it describes (`Answer.version`). `Session.isCurrent`
   tells a viewport whether the answer still describes the document, the session is open and the
-  folder still trusted.
+  folder still trusted. The caller gives each new text a version greater than any before
+  (`Session.update`): a text under a version that the worker already has is not handed over.
+- **Threads.** `Session.solids` and `Session.fetch` wait up to their bounds, and `Session.update`
+  can wait up to `Config.writeMs` while it hands a text over: callers run them off the UI thread.
 
 A new worker reached its first finished elaboration of the samples 0.7 to 0.9 s after its start,
 the import of `CadView` with the kernel's plugin included; that is the cost of each restart.
@@ -108,7 +126,8 @@ each text that is handed to it (`Session.handOver`; a refusal ends the worker), 
 answer is given. A folder that trust refuses gets no worker and no geometry: the request fails with
 the gate's refusal before any process starts. **Stop Trusting** ends the CAD workers too:
 `EngineBridge.stopRefused` calls `CadWorker.stopRefused`, which closes each session whose folder
-trust now refuses, and so ends its worker. A quit closes every session and removes the folder of the
+trust now refuses, and so ends its worker, also one that is still starting ("Closed while it starts"
+above). A quit closes every session and removes the folder of the
 files (`CadWorker.closeAll`).
 
 ## The files
@@ -122,7 +141,11 @@ The session treats the answer and the file as untrusted. It takes only the hash,
 not 64 lowercase hex digits, builds the name itself, reads the file relative to the held descriptor
 (a regular file, no link, without blocking, at most 64 MiB for a scene and 16 MiB for a picture),
 compares the SHA-256 of the bytes with the hash, and hands on bytes, never a path. A folder moved or
-replaced while IDEiL runs gives no more geometry. A file that is not there is asked for again at
+replaced while IDEiL runs gives no more geometry. The other values of an answer are checked as
+well: a picture's frame must be thirteen finite numbers with a positive half width and pixel width,
+and a solid's range is kept only when it is a range of the document's text. The file of a refused
+answer (a wrong hash, a frame refused, trust withdrawn or the document moved on after the read) is
+removed at once unless another session uses it. A file that is not there is asked for again at
 most `Config.reasks` (3) times; then the request fails with the message that the file did not
 appear. Each file is counted per session that uses it and removed when none does
 (`Session.release`, `Session.close`). The bytes of a scene are then decoded by the bounded decoder
@@ -143,21 +166,34 @@ memory (`footprint`) is about 240 MB. What keeps the cost down: no process until
 the end of the process when no viewport needs it (`Session.close`) or when its answer would be
 stale or late, `#cad` evaluating nothing in it, and files removed when no view uses them.
 
+These numbers are those of the samples, which import `CadView` only. A document that imports
+Mathlib makes its CAD worker import Mathlib too (2 to 6 GB, as for the main worker), and the worker
+elaborates the document again after each edit while a viewport is open.
+
 ## Tests
 
 The engine suite's lane `cadworker` (`tests/engine/run.sh`) runs `ideil-engine-hooks --cad-session`
 on the samples, with the shared-runtime worker as the app runs it: the list with the plate's range,
 the same range and scene for the plate with CRLF line endings, the scene decoded (16 edges, no
-faces, the box, approximate), the picture read as a PNG of the asked size with its frame, an answer
+faces, the box, the labels counted as decoded: 16 approximate edges, none exact), the picture read as a PNG of the asked size with its frame, an answer
 current until an edit, a constant that no `#cad` recorded refused; an edit while the sponge's
 picture is computed (the worker gone at once, the request stale, the next one answered by a new
 worker), a bound of 2 s (the worker ended, the next request answered); an empty trust store (no
 list, no scene, and the record of starts without a worker), Stop Trusting of a trusted folder (the
 worker gone, the session closed, one start in all); a file whose bytes do not match its hash
 refused, for a scene and a picture; a file that never appears asked for three more times, then a
-plain message. The two faults of the files are the test faults `cad-file-alter` and
-`cad-file-vanish` of `Ideil.Rt.TestHooks` (`fault`), which only the test build reads. The checks of
-the stale end, the late end and the hash each fail with their mechanism taken out.
+plain message; a file name that is not a hash (a path, upper case, 63 or 65 digits) refused before
+anything is opened; a close and a Stop Trusting while the worker starts (the test fault
+`cad-start-pause` holds the session between the start of the process and the record of the worker),
+each ending that worker; a document whose code stops its own process (`SIGSTOP`) after it has
+written a mark: a text of 247 KB handed to it returns after a write bound of 2 s with the worker ended
+and the request failed with that reason, and a close while such a text waits (with a write bound of
+60 s) ends the worker in well under a second; a document whose code ends the worker while it
+elaborates, its request failed at once with the exit code. The faults of the session are the test
+faults `cad-file-alter`, `cad-file-vanish` and `cad-start-pause` of `Ideil.Rt.TestHooks` (`fault`),
+which only the test build reads. Each of these checks fails with its mechanism taken out: the stale
+end, the late end, the hash, the label, the name check, the second read of `closed`, the signal
+before the lock, the write bound and the check of a worker that ended.
 
 ## Alternatives not taken
 
