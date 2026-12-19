@@ -8,9 +8,9 @@ import Ideil.Project.ConfigDir
 /-!
 # Scratchpad history file
 
-`~/.config/ideil/scratch` holds the command history of the scratchpad. It has one command on each
-line, oldest first, at most `histMax` (200). A command can contain a newline (code put there by an
-"Open in Scratchpad" link of a book). IDEiL writes it as U+2028 LINE SEPARATOR, and reads it back
+`~/.config/ideil-cad/scratch` holds the command history of the scratchpad. It has one command on
+each line, oldest first, at most `histMax` (200). A command can contain a newline (code put there by
+an "Open in Scratchpad" link of a book). IDEiL writes it as U+2028 LINE SEPARATOR, and reads it back
 as a newline. `IDEIL_SCRATCH_HISTORY=<path>` uses a different file. With
 `IDEIL_SCRATCH_HISTORY=off`, IDEiL reads and writes nothing. This is the default of the pty harness,
 the GUI drive script and the test bundle. The test executables set `disabled`. The

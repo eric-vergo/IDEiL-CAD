@@ -120,6 +120,11 @@ class AppIdentityHomeTest(unittest.TestCase):
             except pexpect.EOF:
                 return
 
+    def text(self):
+        """The file's text on disk."""
+        with open(self.file) as f:
+            return f.read()
+
     def wait_for(self, proc, screen, stream, text, secs=30):
         """Pump until `text` is on the screen; whether it came."""
         stop = time.time() + secs
@@ -143,7 +148,10 @@ class AppIdentityHomeTest(unittest.TestCase):
             proc.send("-- x")
             self.pump(proc, stream, 0.5)
             proc.send("\x13")  # Ctrl-S
-            self.assertTrue(self.wait_for(proc, screen, stream, "Saved"), "\n".join(screen.display))
+            stop = time.time() + 30
+            while time.time() < stop and self.text() != "-- xdef a := 1\n":
+                self.pump(proc, stream, 0.1)
+            self.assertEqual(self.text(), "-- xdef a := 1\n", "\n".join(screen.display))
             proc.send("\x02")  # Ctrl-B: the side bar, a setting
             self.pump(proc, stream, 1.0)
             proc.send("\x17")  # Ctrl-W: close the tab
@@ -159,8 +167,6 @@ class AppIdentityHomeTest(unittest.TestCase):
         with open(trust) as f:
             self.assertIn(self.proj, f.read().split("\n"), "the trust record")
         self.assertTrue(os.path.isfile(os.path.join(self.home, OWN[0], "config")), made)
-        with open(self.file) as f:
-            self.assertEqual(f.read(), "-- xdef a := 1\n")
         self.assertEqual(others(files_under(self.tmp)), [], "a recovery folder of IDEiL's")
         self.assertFalse(any(n.endswith("-recover") for n in os.listdir(self.tmp)),
                          os.listdir(self.tmp))

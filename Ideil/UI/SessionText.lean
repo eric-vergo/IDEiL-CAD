@@ -9,7 +9,7 @@ import Ideil.Core.KeyValue
 /-!
 # Session file text
 
-The session of a project (`~/.config/ideil/sessions/<hash of the root>`, read and written by
+The session of a project (`~/.config/ideil-cad/sessions/<hash of the root>`, read and written by
 `Ideil/Project/Session.lean`). It holds these values:
 
 * the open tabs, with their cursors and scroll, and the active tab;

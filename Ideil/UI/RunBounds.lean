@@ -17,9 +17,9 @@ import Ideil.UI.Debounce
   resize by keys.
 * **Command bar** (`RunCore.commandBarMouse`): `◀` and `▶` go back and forward. The center box opens
   quick open, and the glyphs toggle the sidebar, the panel and the infoview.
-* **UI config** (`~/.config/ideil/config`, `Ideil/Project/Config.lean`): `State.uiConfig` is what
-  IDEiL will save. `configKick` (after each event, `State.update`) sends `Cmd.io (.saveConfig cfg)`
-  2 s after the last change, or at once when the app quits.
+* **UI config** (`~/.config/ideil-cad/config`, `Ideil/Project/Config.lean`): `State.uiConfig` is
+  what IDEiL will save. `configKick` (after each event, `State.update`) sends
+  `Cmd.io (.saveConfig cfg)` 2 s after the last change, or at once when the app quits.
 -/
 
 namespace Ideil.UI
@@ -192,7 +192,7 @@ def configKick (s : State) (quitting : Bool := false) : State × Array Cmd :=
   | .save => ({ s with configSaved := cfg, configPending? := none }, #[.io (.saveConfig cfg)])
 
 /-- `AppMsg.configSaved`: no message when the save worked. -/
-def configSavedMsg (s : State) (ok : Bool) (path : String := "~/.config/ideil/config") :
+def configSavedMsg (s : State) (ok : Bool) (path : String := "~/.config/ideil-cad/config") :
     State × Array Cmd :=
   if ok then (s, #[]) else
   -- no file: no settings folder (said once), or the config switched off (`IDEIL_CONFIG=off`)

@@ -17,7 +17,7 @@ open.
 
 * `locate`: the source tree, in this order:
   1. `IDEIL_SOURCE`: `off` turns the links off (`none`), and any other value is the directory;
-  2. next to the executable that runs, in a bundle (`IDEiL.app/Contents/MacOS/IDEiL` →
+  2. next to the executable that runs, in a bundle (`IDEiL-CAD.app/Contents/MacOS/IDEiL` →
      `Contents/Resources/src`, which `scripts/bundle-app.sh` fills, with its `MANIFEST`);
   3. the checkout that a binary in `.lake/build/bin` was built from (three levels up).
   A directory counts only when it holds `Ideil.lean` and `lakefile.lean`.

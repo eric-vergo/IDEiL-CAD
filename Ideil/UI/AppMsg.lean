@@ -65,7 +65,7 @@ inductive AppMsg where
   /-- The theme file was written (`Cmd.io (.saveTheme spec)`). -/
   | themeSaved (ok : Bool) (path : String := "theme.conf")
   /-- The UI config file was written (`Cmd.io (.saveConfig cfg)`). -/
-  | configSaved (ok : Bool) (path : String := "~/.config/ideil/config")
+  | configSaved (ok : Bool) (path : String := "~/.config/ideil-cad/config")
   /-- The shell `id` of the terminal panel started (`ok`), or failed with `err`. -/
   | ptySpawned (id : Nat) (ok : Bool) (err : String)
   /-- The output of shell `id` (the read of one tick, at most 4 MB). -/

@@ -415,7 +415,7 @@ initialize noDragRef : IO.Ref (Array Nat) ← IO.mkRef #[]
 /-- The bundled Codicons font. It is the first of these:
 
 * `IDEIL_CODICONS` (`off`: none);
-* next to the app (`IDEiL.app/Contents/Resources/codicon.ttf`);
+* next to the app (`IDEiL-CAD.app/Contents/Resources/codicon.ttf`);
 * in the source tree (`vendor/codicons/codicon.ttf` from `.lake/build/bin`).
 
 The result is `""` when none is found. -/
@@ -432,7 +432,7 @@ def codiconPath : IO String := do
 /-- The logo mark of the Welcome page, found as for `codiconPath`. It is the first of these:
 
 * `IDEIL_LOGO` (`off`: none);
-* next to the app (`IDEiL.app/Contents/Resources/logo.png`);
+* next to the app (`IDEiL-CAD.app/Contents/Resources/logo.png`);
 * in the build folder (`.lake/build/art/logo.png`, drawn by the Lake target `ideil-art-logo`,
   from `.lake/build/bin`). -/
 def logoPath : IO String := do
@@ -446,7 +446,7 @@ def logoPath : IO String := do
 first of these:
 
 * `IDEIL_FILE_ICONS` (`off`: none);
-* next to the app (`IDEiL.app/Contents/Resources/file-icons.bin`);
+* next to the app (`IDEiL-CAD.app/Contents/Resources/file-icons.bin`);
 * in the build folder (`.lake/build/art/file-icons.bin`, the Lake target `ideil-art-icons`). -/
 def fileIconsPath : IO String := do
   if let some p ← IO.getEnv "IDEIL_FILE_ICONS" then return if p == "off" then "" else p
@@ -458,7 +458,7 @@ def fileIconsPath : IO String := do
 /-- The directory of the KaTeX fonts, in which IDEiL draws the formulas of LeAnTeX. It is found as
 for `codiconPath`:
 
-* `katex/fonts` next to the app (`IDEiL.app/Contents/Resources/katex/fonts`);
+* `katex/fonts` next to the app (`IDEiL-CAD.app/Contents/Resources/katex/fonts`);
 * in the source tree (`vendor/katex/fonts` from `.lake/build/bin`).
 
 The result is `""` when there is none. -/

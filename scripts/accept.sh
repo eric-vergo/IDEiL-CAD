@@ -30,7 +30,7 @@
 #      window edge recorded and measured; SKIPPED with the reason without a display or the Screen
 #      Recording permission): the checks that activate an app or need its visible window;
 #   4. the crash-dump check of the whole run, and the home guard (scripts/home_guard.py): the real
-#      ~/.config/ideil and ~/Library/*/*ideil* must be exactly as before the run (names, sizes, mtimes,
+#      ~/.config/ideil-cad, ~/.config/ideil and ~/Library/*/*ideil* must be exactly as before the run (names, sizes, mtimes,
 #      hashes). Every check runs with HOME a scratch directory (scripts/home-isolate.sh).
 # Then one table: check, result, seconds, crash dumps that appeared while it ran, its summary line and log.
 # A check this run wants that cannot run (the build failed; no bundle of this tree because docs-bundle failed)

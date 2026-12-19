@@ -24,7 +24,7 @@ The process starts at the C trampoline of `c/ideil_gui_main.c`. This keeps the m
 Cocoa, and runs the `main` of the root on a second thread (`IdeilGui.Native`, "Threads"). Two
 roots call `IdeilGui.Entry.main`:
 
-* `IdeilGui/ProductMain.lean`: the product, `ideil-gui-product`, included as `IDEiL.app`;
+* `IdeilGui/ProductMain.lean`: the product, `ideil-gui-product`, included as `IDEiL-CAD.app`;
 * `IdeilGui/Main.lean`: the test build `ideil-gui`. It obeys the test hooks of
   `Ideil.Rt.TestHooks` (scripts, shots, a timed close). When a hook is set, the window title
   shows ` — test mode`.

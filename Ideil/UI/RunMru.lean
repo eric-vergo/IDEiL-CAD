@@ -25,8 +25,8 @@ the palette (`ContextMenu.forPalette`) offers `Clear recently used` (`Command.cl
 an MRU row, it also offers `Forget "<title>"` (`MenuAction.forgetMru`). Both open the palette again.
 
 Persistence: with `mruOn`, each change sends `AppJob.saveCommandMru keys`. The shell writes the list
-synchronously to `~/.config/ideil/commands` (`Ideil.Project.Config.saveCommands`). `initialState`
-loads it (`Config.loadCommands`).
+synchronously to `~/.config/ideil-cad/commands` (`Ideil.Project.Config.saveCommands`).
+`initialState` loads it (`Config.loadCommands`).
 -/
 
 namespace Ideil.UI

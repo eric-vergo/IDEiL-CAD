@@ -40,7 +40,7 @@ The engine must hold the active file:
   (`scratchNotReadyMsg`), or for an `#eval` that does not stop (`scratchTimeoutMsg`). In that case,
   the task continues to run, and the stuck rule of the supervised worker or Ctrl-R ends it.
 
-History: `~/.config/ideil/scratch` (`Ideil/Project/ScratchFile.lean`, `IDEIL_SCRATCH_HISTORY=
+History: `~/.config/ideil-cad/scratch` (`Ideil/Project/ScratchFile.lean`, `IDEIL_SCRATCH_HISTORY=
 path|off`), with the last 200 commands. It is read one time when the tab first opens
 (`AppJob.loadScratchHistory`), and written after each run (`AppJob.saveScratchHistory`).
 -/
