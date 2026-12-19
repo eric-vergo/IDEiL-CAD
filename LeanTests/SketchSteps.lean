@@ -13,7 +13,8 @@ ruler-and-compass step of `Sketch.Exact` meets exact inputs whose answers are wo
 the degenerate ones included: lines that are parallel or one line, a line that misses or touches a
 circle, circles that do not meet, that touch from outside and from inside, that are one circle;
 the lines that touch two circles, and those from a point; a line moved sideways; the exact cosine
-and sine of an angle, and the angles that have none.
+and sine of an angle, and the angles that have none; a square root denested, and the root of a
+number too large to denest kept as a new root that squares back to the number.
 -/
 
 namespace LeanTests.SketchSteps
@@ -143,5 +144,16 @@ def run (check : Check) : IO Unit := do
   let c3 := cosSin 3
   check "sketch step: the cosine and sine of 3° are exact and on the unit circle"
     (c3.any fun (c, s) => c * c + s * s == 1) ""
+  -- square roots: denested up to `denestTerms` terms, kept as a new root past it
+  let r := sqrt? (3 + 2 * root 2)
+  check "sketch step: the square root of 3 + 2√2 is 1 + √2" (r.any (· == 1 + root 2))
+    (toString r)
+  let nine : Surd := [2, 3, 5, 7, 11, 13, 17, 19].foldl (fun x p => x + root p) 1
+  let r := sqrt? (2 * nine)
+  check "sketch step: the square root of a number of 9 terms squares back to it, in checked form"
+    (nine.parts.length == 9 && r.any fun r => r * r == 2 * nine && r.sign > 0 && Sketch.fits r)
+    (toString r)
+  check "sketch step: a number of 9 terms below zero has no square root" (sqrt? (-nine)).isNone
+    ""
 
 end LeanTests.SketchSteps

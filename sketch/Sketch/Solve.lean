@@ -22,11 +22,14 @@ repeats another is reported as such.
 
 Exact numbers grow along a chain of constructions: each circle that meets another circle can add a
 square root nested in the ones before. A `Budget` caps the dimensions of the sketch, the depth of
-nesting and the terms of every number found, and, before a step computes anything, the number of
-independent roots in the numbers it starts from. Past it the solver refuses. The budget bounds
-sizes, and time only as far as sizes bound it: with the default budget, the slowest step measured
-takes under a second (`docs/design/sketcher.md`, "Growth of exact numbers"). The growth of each
-point is kept in the solution (`Sketch.Growth`).
+nesting and the terms of every number found (those under its roots included), and the number of
+independent roots in the numbers that each computation reads, counted before it starts: every
+step (meeting, touching, finding a radius), with the points of the choices that pick its position,
+and every exact check after the steps (each constraint, each choice, the two ends of each
+segment, line and arc). Past it the solver refuses. The budget bounds sizes, and time only as far
+as sizes bound it; it is not proved to bound time (`docs/design/sketcher.md`, "Growth of exact
+numbers", has the measurements). The growth of each point is kept in the solution
+(`Sketch.Growth`).
 
 The values the solver gives are exact, and they are not proved: the checks are computations, and
 no theorem about them is stated here.
@@ -155,25 +158,25 @@ def Choice.sign (v : Values) : Choice → Option Int
 /-- A cap on the size of the numbers the solver works with: the depth to which square roots nest
 (`LeanKernel.Surd.depth`) and the number of terms (each a rational times a product of square
 roots, `LeanKernel.Surd.parts`) in a dimension of the sketch and in each coordinate and radius
-found; and the number of independent square roots that the numbers a construction step starts
-from are written with (`Sketch.rootCount`), checked before the step computes anything. Along a
-chain of constructions that each bring a new root, the number of terms doubles at each step, and
-the time to work with them grows faster (`docs/design/sketcher.md`, "Growth of exact numbers").
-The budget caps sizes; it bounds time only as far as sizes bound it. -/
+found, and in each number under one of their roots (`Sketch.widest`); and the number of
+independent square roots (`Sketch.rootCount`) in the numbers that a step reads, counted before
+the step computes anything, and, one more, in the numbers that an exact check after the steps
+reads (`Sketch.Budget.checked`), counted before the check. Along a chain of constructions that
+each bring a new root, the number of terms doubles at each step, and the time to work with them
+grows faster (`docs/design/sketcher.md`, "Growth of exact numbers"). The budget caps sizes; it
+bounds time only as far as sizes bound it. -/
 structure Budget where
   /-- The deepest nesting of square roots allowed. -/
   depth : Nat := 4
-  /-- The most terms allowed in one number. -/
+  /-- The most terms allowed in one number, and in each number under one of its roots. -/
   terms : Nat := 32
-  /-- The most independent square roots allowed in the numbers one step starts from. -/
+  /-- The most independent square roots allowed in the numbers one step starts from; an exact
+  check after the steps may read one more (`Sketch.Budget.checked`). -/
   roots : Nat := 6
 deriving Repr, Inhabited
 
-/-- Whether a number is within the budget's depth and terms. -/
-def Budget.admits (b : Budget) (x : Surd) : Bool := x.depth ≤ b.depth && x.parts.length ≤ b.terms
-
 /-- The radicands of the flat sums a number is written with, nested ones included, other than
-`1`; and the numbers `r` of its parts `a + b√r`. -/
+`1`; and the numbers `r` of its parts `a + b√r`, nested ones included. -/
 def radicands : Surd → List Nat × List Surd
   | .flat x => (x.terms.filterMap fun (n, _) => if n ≤ 1 then none else some n, [])
   | .ext a b r =>
@@ -181,6 +184,19 @@ def radicands : Surd → List Nat × List Surd
     let (nb, rb) := radicands b
     let (nr, rr) := radicands r
     (na ++ nb ++ nr, r :: (ra ++ rb ++ rr))
+
+/-- The most terms (`LeanKernel.Surd.parts`) in the number or in a number under one of its square
+roots, nested ones included: a root `√r` counts as one term of the number, and `r` is a number of
+its own whose terms count too. -/
+def widest (x : Surd) : Nat := ((radicands x).2.map (·.parts.length)).foldl max x.parts.length
+
+/-- The most independent square roots allowed in the numbers that one exact check reads, after the
+steps: one more than a step may start from, for the root that a step adds to what it places. -/
+def Budget.checked (b : Budget) : Nat := b.roots + 1
+
+/-- Whether a number is within the budget's depth and terms: its roots nested at most `depth` deep,
+and at most `terms` terms in it and in each number under one of its roots (`Sketch.widest`). -/
+def Budget.admits (b : Budget) (x : Surd) : Bool := x.depth ≤ b.depth && widest x ≤ b.terms
 
 /-- The distinct numbers of a list, as they are written (not compared as numbers: that would need
 their exact comparison, which is what the budget is to bound). -/
@@ -238,14 +254,16 @@ structure Growth where
   point : Nat
   /-- The deepest nesting of square roots in its coordinates. -/
   depth : Nat
-  /-- The most terms in one of its coordinates. -/
+  /-- The most terms in one of its coordinates, or in a number under one of their roots
+  (`Sketch.widest`). -/
   terms : Nat
   /-- The length of its two coordinates as text. -/
   chars : Nat
 deriving Repr, Inhabited
 
 /-- A solved sketch: the sketch, its plan, the values, the size of each point found in the order of
-the steps, and the choices that a step with one position made moot. -/
+the steps, the choices that a step with one position made moot, and the budget it was solved
+within, which also bounds the work on its profile (`Sketch.Solution.outline`). -/
 structure Solution where
   /-- The sketch. -/
   sketch : Sketch
@@ -257,6 +275,8 @@ structure Solution where
   growth : List Growth
   /-- The choices of steps that found one position, which need not hold strictly. -/
   moot : List Nat
+  /-- The budget the sketch was solved within. -/
+  budget : Budget := {}
 deriving Inhabited
 
 namespace Solve
@@ -402,7 +422,7 @@ def pick {α : Type} (s : Sketch) (what : String) (uses ds : List Nat)
 def grow (v : Values) (p : Nat) : Growth :=
   match v.point? p with
   | some (x, y) => { point := p, depth := max x.depth y.depth,
-                     terms := max x.parts.length y.parts.length,
+                     terms := max (widest x) (widest y),
                      chars := (toString x).length + (toString y).length }
   | none => { point := p, depth := 0, terms := 0, chars := 0 }
 
@@ -436,16 +456,40 @@ def Locus.numbers (v : Values) : Locus → List Surd
   | .circle c r => v.coords [c] ++ r.numbers v
   | .thales a b => v.coords [a, b]
 
+/-- The numbers that place the entity `i`: the coordinates of a point, of the two points of a
+straight entity, or of the centre of a round entity with its radius. -/
+def Values.numbersOf (s : Sketch) (v : Values) (i : Nat) : List Surd :=
+  match s.entity? i with
+  | some (.point _) => v.coords [i]
+  | some (.line _ a b) | some (.segment _ a b) => v.coords [a, b]
+  | some (.circle _ c) | some (.arc _ c _ _ _) => v.coords [c] ++ (v.radius? i).toList
+  | none => []
+
+/-- The numbers that checking a constraint on the values reads: those that place its entities, its
+dimensions, and the cosine and sine of its angle. -/
+def Constraint.numbers (s : Sketch) (v : Values) : Constraint → List Surd
+  | .fixed p x y => v.numbersOf s p ++ [x, y]
+  | .coincident p q | .parallel p q | .perpendicular p q | .equal p q | .onObject p q
+  | .tangent p q _ => v.numbersOf s p ++ v.numbersOf s q
+  | .distance p q d => v.numbersOf s p ++ v.numbersOf s q ++ [d]
+  | .radius o r => v.numbersOf s o ++ [r]
+  | .angle l m deg => v.numbersOf s l ++ v.numbersOf s m ++
+    ((cosSin deg).map fun (c, si) => [c, si]).getD []
+  | .horizontal l | .vertical l => v.numbersOf s l
+
+/-- The numbers that deciding a choice on the values reads: the coordinates of its points. -/
+def Choice.numbers (v : Values) (c : Choice) : List Surd := v.coords c.points
+
 namespace Solve
 
-/-- Nothing, or a refusal when the numbers `xs` that a step placing `what` starts from are written
-with more independent square roots than the budget allows. It is checked before the step computes,
-since the time a step takes grows with the roots it combines. -/
+/-- Nothing, or a refusal when the numbers `xs` that a step starts from (`what` says what it does:
+"placing X") are written with more independent square roots than the budget allows. It is checked
+before the step computes, since the time a step takes grows with the roots it combines. -/
 def roomFor (s : Sketch) (b : Budget) (what : String) (xs : List Surd) (uses : List Nat) :
     Except Refusal Unit := do
   let n := rootCount xs
   if n > b.roots then
-    throw (refuse s .tooLarge s!"placing {what} would start from numbers written with {n} \
+    throw (refuse s .tooLarge s!"{what} would start from numbers written with {n} \
       independent square roots, past the budget of {b.roots}: the constructions before it \
       combine too many roots for exact numbers" uses)
 
@@ -462,44 +506,49 @@ structure Done where
   uses : List Nat
 
 /-- The positions where the loci `x` and `y` of the point `p` meet (`none` when they are one
-curve), and the placed points they read, within the budget. -/
-def meetPair (s : Sketch) (bud : Budget) (v : Values) (p : Nat) (x y : Locus) (uses : List Nat) :
-    Except Refusal (Option (List P2) × List Nat) := do
-  roomFor s bud (s.nameOf p) (x.numbers v ++ y.numbers v) uses
+curve), and the placed points they read, within the budget; `more` are the other numbers the step
+reads (those of the choices that pick a position). -/
+def meetPair (s : Sketch) (bud : Budget) (v : Values) (p : Nat) (x y : Locus) (more : List Surd)
+    (uses : List Nat) : Except Refusal (Option (List P2) × List Nat) := do
+  roomFor s bud s!"placing {s.nameOf p}" (x.numbers v ++ y.numbers v ++ more) uses
   return (meet (← shape s v uses x) (← shape s v uses y), refsOf x ++ refsOf y)
 
 /-- The first of the pairs of loci `alts` of the point `p` that meet in points: the positions,
 the placed points the loci read, and the constraints they use. -/
-def meetAlts (s : Sketch) (bud : Budget) (v : Values) (p : Nat) :
+def meetAlts (s : Sketch) (bud : Budget) (v : Values) (p : Nat) (more : List Surd) :
     List (Locus × Locus × List Nat) → Except Refusal (Option (List P2 × List Nat × List Nat))
   | [] => return none
   | (x, y, uses) :: rest => do
-    match ← meetPair s bud v p x y uses with
+    match ← meetPair s bud v p x y more uses with
     | (some cands, refs) => return some (cands, refs, uses)
-    | (none, _) => meetAlts s bud v p rest
+    | (none, _) => meetAlts s bud v p more rest
 
-/-- What one step adds (`Done`), or why it cannot be taken. A meeting whose two loci come out as
-one curve tries its other pairs of loci in turn; the constraints of the pair that places the point
-are the ones the step used. -/
+/-- What one step adds (`Done`), or why it cannot be taken. Every step first counts the
+independent roots of the numbers it reads (`roomFor`): its loci or lengths, and the points of the
+choices that pick its position. A meeting whose two loci come out as one curve tries its other
+pairs of loci in turn; the constraints of the pair that places the point are the ones the step
+used. -/
 def step (s : Sketch) (bud : Budget) (v : Values) : Step → Except Refusal Done
   | .fix p x y uses => let v := v.place p (x, y); return ⟨v, [grow v p], [], uses⟩
   | .same p q uses => do
     let v := v.place p (← point s v q)
     return ⟨v, [grow v p], [], uses⟩
   | .size o r uses => do
+    roomFor s bud s!"finding the radius of {s.nameOf o}" (r.numbers v) uses
     let r ← len s v uses r
     if r.sign ≤ 0 then
       throw (refuse s .inconsistent s!"the radius of {s.nameOf o} comes out as {r}, not above \
         zero" uses)
     unless bud.admits r do
-      throw (refuse s .tooLarge s!"the radius of {s.nameOf o} needs {r.parts.length} terms, with \
+      throw (refuse s .tooLarge s!"the radius of {s.nameOf o} needs {widest r} terms, with \
         square roots nested {r.depth} deep, past the budget of {bud.terms} terms and {bud.depth} \
         deep" uses)
     return ⟨v.size o r, [], [], uses⟩
   | .meet p a b uses ds alts => do
-    let found ← match ← meetPair s bud v p a b uses with
+    let more := ds.flatMap fun j => (s.choices[j]?.map (·.numbers v)).getD []
+    let found ← match ← meetPair s bud v p a b more uses with
       | (some cands, refs) => pure (some (cands, refs, uses))
-      | (none, _) => meetAlts s bud v p alts
+      | (none, _) => meetAlts s bud v p more alts
     let some (cands, refs, uses) := found
       | throw { kind := .underDetermined, unknowns := [.point p], constraints := uses, freedom := 1,
                 message := s!"under-determined: the loci of {s.nameOf p} are one curve, so they \
@@ -509,8 +558,10 @@ def step (s : Sketch) (bud : Budget) (v : Values) : Step → Except Refusal Done
       (suggest s v p refs.eraseDups)
     check bud v' [p] uses (if one then ds else [])
   | .touch p q c r d e uses ds => do
+    let more := ds.flatMap fun j => (s.choices[j]?.map (·.numbers v)).getD []
+    roomFor s bud s!"placing {s.nameOf p} and {s.nameOf q}"
+      (v.coords [c, d] ++ r.numbers v ++ e.numbers v ++ more) uses
     let (c, r, d, e) := (← point s v c, ← len s v uses r, ← point s v d, ← len s v uses e)
-    roomFor s bud s!"{s.nameOf p} and {s.nameOf q}" [c.1, c.2, r, d.1, d.2, e] uses
     let cands := touching c r d e
     let cands := cands.foldl (fun acc x =>
       if acc.any fun y => same x.1 y.1 && same x.2 y.2 then acc else acc ++ [x]) []
@@ -556,8 +607,9 @@ end Solve
 
 open Solve in
 /-- The exact solution of a sketch, or why there is none. Every dimension is first checked against
-the budget. The plan's steps run in exact numbers, the choices pick among the positions a step
-finds, and then every constraint and every choice is checked exactly on the values found. A
+the budget. The plan's steps run in exact numbers, each within the budget, and the choices pick
+among the positions a step finds. Then the numbers that each check reads are counted against the
+budget, and every constraint and every choice is checked exactly on the values found. A
 constraint that no step used is extra and makes the sketch over-determined: the refusal says of each
 whether it repeats what the others fix or conflicts with it. A constraint a step used that breaks
 on the values found means that an extra one conflicts (a step may rest on a direction that an extra
@@ -582,6 +634,29 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
           {budget.depth} deep, past the budget" [k])
   let (v, growth, moot, used) ←
     steps s budget p.steps (Values.empty s.entities.length, [], [], [])
+  -- every check within the budget, before it is computed: one root more than a step starts from,
+  -- for the root that the step which placed a point added
+  for (c, k) in cons.zipIdx do
+    let n := rootCount (c.numbers s v)
+    if n > budget.checked then
+      throw (refuse s .tooLarge s!"checking {s.describe k} would read numbers written with {n} \
+        independent square roots, past the budget of {budget.checked}: it combines numbers \
+        that are too large to compare exactly" [k])
+  for c in s.choices do
+    let n := rootCount (c.numbers v)
+    if n > budget.checked then
+      throw (refuse s .tooLarge s!"checking the choice \"{c.describe s}\" would read numbers \
+        written with {n} independent square roots, past the budget of {budget.checked}: it \
+        combines numbers that are too large to compare exactly")
+  for (e, i) in s.entities.zipIdx do
+    if let some (a, b) := e.ends?.orElse fun _ => match e with
+        | .arc _ _ a b _ => some (a, b)
+        | _ => none then
+      let n := rootCount (v.coords [a, b])
+      if n > budget.checked then
+        throw (refuse s .tooLarge s!"checking that the ends of {s.nameOf i} are at two places \
+          would read numbers written with {n} independent square roots, past the budget of \
+          {budget.checked}: it combines numbers that are too large to compare exactly")
   let extra := (List.range cons.length).filter (!used.contains ·)
   let verdicts := extra.map fun k => (k, cons[k]? >>= (·.holds s v))
   let conflicting := verdicts.any fun (_, h) => h == some false
@@ -614,6 +689,6 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
     unless sign > 0 || (moot.contains j && sign == 0) do
       throw { kind := .inconsistent,
               message := s!"the choice \"{c.describe s}\" does not hold on the values found" }
-  return { sketch := s, plan := p, values := v, growth, moot }
+  return { sketch := s, plan := p, values := v, growth, moot, budget }
 
 end Sketch

@@ -22,11 +22,14 @@ compared with the closed form worked out by hand:
 * the 40 by 20 plate with a corner rounded to radius 5 (area `775 + 25π/4`): `7750 + 125/2·π`;
 * the slot (area `300 + 25π`): `3000 + 250·π`;
 * the chain of tangent arcs (area 1200, the quarter circles cancel): `12000`;
-* a quarter of the unit disc revolved about the `z` axis, a half ball: `2/3·π`.
+* a quarter of the unit disc revolved about the `z` axis, a half ball: `2/3·π`;
+* the quadrilateral through `(0, 0)`, `(√2, 0)`, `(1, 2)` and `(0, √3)` (area `√2 + √3/2`):
+  `10·√2 + 5·√3`.
 
 A profile that is not one simple loop is refused (an edge back along another, a crossing of two
 segments, a segment across an arc), and so is a revolved profile that reaches `x < 0` at a corner
-or along an arc, and an extrusion that does not go upwards.
+or along an arc, an extrusion that does not go upwards, and a profile written with more roots than
+the budget the sketch was solved within allows.
 -/
 
 namespace LeanTests.SketchSolids
@@ -134,5 +137,18 @@ def run (check : Check) : IO Unit := do
       fix t 0 2) up "meet at (-3/5, 4/5)"
   refusedProfile check "an extrusion from z = 1 down to z = 0" SketchSamples.triangle
     (·.extrude 1 0) "not upwards"
+  -- the budget a sketch was solved within bounds its profile: each edge reads one root, the
+  -- whole loop two
+  let rooted := loop [(0, 0), (root 2, 0), (1, 2), (0, root 3)]
+  let name := "sketch to solid: a profile written with two roots, solved within one, is refused"
+  match rooted.solve { roots := 0 } with
+  | .error r => check name false s!"sketch refused: {r.message}"
+  | .ok sol =>
+    match sol.extrude 0 1 with
+    | .error r => check name (r.kind == .tooLarge &&
+        (r.message.splitOn "2 independent square roots, past the budget of 1").length > 1) r.message
+    | .ok _ => check name false "built"
+  exactVolume check "the same profile within the default budget" rooted up
+    "10·√2 + 5·√3"
 
 end LeanTests.SketchSolids

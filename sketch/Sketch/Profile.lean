@@ -20,7 +20,10 @@ one closed loop is refused: an open end, a point where three or more edges meet,
 (a hole). So is a loop that crosses or touches itself, or runs back along itself
 (`Sketch.Outline.crossing`): its edges are met pairwise in exact numbers, so a loop that passes is a
 simple closed curve, which bounds a region of positive area. A profile revolved about the `z`
-axis must lie where `x ≥ 0` (`Sketch.Outline.leftOfAxis`).
+axis must lie where `x ≥ 0` (`Sketch.Outline.leftOfAxis`). A profile whose coordinates are
+written with more independent square roots than the solver's budget allows an exact check to read
+is refused as too large before any of this is computed; leancad's operations themselves are not
+bounded by the budget.
 
 ## Main definitions
 
@@ -199,9 +202,20 @@ def Outline.leftOfAxis (o : Outline) : Option String :=
       else none
 
 /-- The closed profile of a solved sketch: its segments and arcs followed from the first edge
-around one loop, refused when the loop crosses or touches itself or runs back along itself. -/
+around one loop, refused when the loop crosses or touches itself or runs back along itself. Before
+any of that is computed, the coordinates of the edges' ends and centres are counted against the
+budget the sketch was solved within: written with more independent square roots than an exact
+check may read (`Sketch.Budget.checked`), the profile is refused as too large, since the pairwise
+meeting of its edges, and leancad's solids after it, work with numbers that combine all of them. -/
 def Solution.outline (sol : Solution) : Except Refusal Outline := do
-  match sol.edges with
+  let edges := sol.edges
+  let n := rootCount (edges.flatMap fun e =>
+    [e.start.1, e.start.2, e.stop.1, e.stop.2] ++ (e.arc?.map fun (c, _) => [c.1, c.2]).getD [])
+  if n > sol.budget.checked then
+    throw { kind := .tooLarge, message := s!"profile: its corners and centres are written with \
+      {n} independent square roots, past the budget of {sol.budget.checked}: too large to check \
+      exactly that it is one simple loop, or to build its solid" }
+  match edges with
   | [] => throw (Outline.refuse "no segment or arc")
   | first :: rest =>
     let legs ← Outline.follow sol.sketch first.start (rest.length + 2) first.stop rest

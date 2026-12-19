@@ -12,14 +12,16 @@ import LeanTests.Support.Check
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchRefusals.run`).
 Each kind of refusal of the planner and the solver, on a sketch made for it, with the reason it
 gives: a malformed sketch; an under-determined one, with its free points and the degrees of
-freedom left, also one with no fixed point, and one whose repeated angle is not counted; an
-over-determined one, whose extra constraint repeats what the others fix or conflicts with it, also
-where a step rested on the conflicting constraint, where two loci of a point are one line, and
-where angles conflict before any number is found; one these steps cannot construct; dimensions that
-do not fit; a result with a segment of no length; numbers outside the checked form of leancad's
-exact numbers; dimensions, angles and constructions past the budget, refused before they are
-computed; choices that no position satisfies, or that do not pick one; an angle with no exact
-value; a profile that is not one simple closed loop, or that a revolution cannot take.
+freedom left, also one with no fixed point, one whose repeated angle is not counted, and a point
+whose two loci are one line; an over-determined one, whose extra constraint repeats what the
+others fix or conflicts with it, also where a step rested on the conflicting constraint, where two
+loci of a point are one line, and where angles conflict before any number is found; one these steps
+cannot construct; dimensions that do not fit; a result with a segment of no length; numbers outside
+the checked form of leancad's exact numbers; dimensions, angles, constructions (a meeting, a radius
+found, with the choices that pick a position) and checks (a constraint left over, the ends of a
+segment) past the budget, refused before they are computed, and a check within it still judged;
+choices that no position satisfies, or that do not pick one; an angle with no exact value; a
+profile that is not one simple closed loop, or that a revolution cannot take.
 -/
 
 namespace LeanTests.SketchRefusals
@@ -122,6 +124,52 @@ def twoStrips (n : Nat) : Sketch := sketch do
   distance b' z 3
   left z b b'
 
+/-- Two strips of `n` triangles each from a common base, as in `twoStrips`, with the constraints
+and choices that `more` adds about the last corner of each strip. -/
+def twoStripsThen (n : Nat) (more : Pt → Pt → Build Unit) : Sketch := sketch do
+  let p ← point "p"
+  let q ← point "q"
+  let base ← segment "base" p q
+  fix p 0 0
+  horizontal base
+  distance p q 1
+  east q p
+  let mut (a, b, a', b') := (p, q, q, p)
+  for i in [0:n] do
+    let c ← point s!"strip corner {i}"
+    distance a c 1
+    distance b c (1 + Surd.ofRat (1 / (i + 2 : Nat)))
+    left c a b
+    a := b
+    b := c
+    let c' ← point s!"other strip corner {i}"
+    distance a' c' 1
+    distance b' c' (1 + Surd.ofRat (1 / (i + 7 : Nat)))
+    left c' a' b'
+    a' := b'
+    b' := c'
+  more b b'
+
+/-- A number of 64 terms over six independent roots: `(1 + √2)(1 + √3)(1 + √5)(1 + √7)(1 + √11)
+(1 + √13)`. -/
+def wide : Surd := [2, 3, 5, 7, 11, 13].foldl (fun x p => x * (1 + root p)) 1
+
+/-- The point `X` on two construction lines that are one line, `y = 1`, and nothing else. -/
+def onlyLines : Sketch := sketch do
+  let p ← point "P"
+  let q ← point "Q"
+  let r ← point "R"
+  let t ← point "T"
+  let x ← point "X"
+  let l1 ← line "first line" p q
+  let l2 ← line "second line" r t
+  fix p 0 1
+  fix q 1 1
+  fix r 2 1
+  fix t 3 1
+  onLine x l1
+  onLine x l2
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   -- malformed
@@ -191,6 +239,9 @@ def run (check : Check) : IO Unit := do
       distance a x 2
       east x a) .overDetermined
     (has ·.message "X on second line repeats")
+  refused check "a point on two lines that are one line, and nothing else" onlyLines
+    .underDetermined fun r => r.unknowns == [.point 4] && r.freedom == 1 &&
+      has r.message "the loci of X are one curve"
   refused check "a triangle given by its three angles and no length" (anglesOnly 120)
     .underDetermined fun r => r.freedom == 1 && has r.message "angle CA to BC = 120° repeats"
   refused check "a triangle whose three angles conflict" (anglesOnly 100) .overDetermined
@@ -251,6 +302,25 @@ def run (check : Check) : IO Unit := do
     (has ·.message "nested more than 4 deep")
   refused check "a point whose step would combine the roots of two strips" (twoStrips 4) .tooLarge
     (has ·.message "placing Z would start from numbers written with 8 independent square roots")
+  refused check "a side whose root has a radicand of 64 terms" (triangleWith fun a b c => do
+      distance a c (.ext 0 1 wide); distance b c 4; north c a) .tooLarge
+    (has ·.message "a dimension is past the budget")
+  refused check "a circle about one strip's last corner through the other's"
+    (twoStripsThen 6 fun b b' => do let k ← circle "K" b; onCircle b' k) .tooLarge
+    (has ·.message "finding the radius of K would start from numbers written with 12")
+  refused check "a distance between the last corners of two strips of six"
+    (twoStripsThen 6 fun b b' => distance b b' 5) .tooLarge
+    (has ·.message "checking distance strip corner 5 to other strip corner 5 = 5 would read \
+      numbers written with 12")
+  refused check "the same distance between two strips of three, which the budget can check"
+    (twoStripsThen 3 fun b b' => distance b b' 5) .overDetermined
+    (has ·.message "distance strip corner 2 to other strip corner 2 = 5 conflicts")
+  refused check "a choice between the last corners of two strips of four, counted with the step"
+    (twoStripsThen 4 fun b b' => north b b') .tooLarge
+    (has ·.message "placing other strip corner 3 would start from numbers written with 7")
+  refused check "a segment between the last corners of two strips of four"
+    (twoStripsThen 4 fun b b' => do let _ ← segment "bridge" b b') .tooLarge
+    (has ·.message "checking that the ends of bridge are at two places")
   -- choices
   refused check "a corner both north and south of A" (triangleWith fun a b c => do
       distance a c 4; distance b c 3; north c a; south c a) .inconsistent
