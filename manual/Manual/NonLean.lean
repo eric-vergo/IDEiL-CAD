@@ -3199,6 +3199,19 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `written`, `compare`, `from_packages`, `from_tree`.
 
+: `tests/build/sketch_standalone.sh` (code)
+
+  The sketch package on its own: it builds with plain Lake in sketch/, with warnings as errors and
+  git limited to local transports; its manifest pins leancad alone, at the revision of the root's
+  manifest; and a scratch file outside the checkout that imports `Sketch` and a sample sketch
+  elaborates with the toolchain's `lean` on the search path of the two packages' build folders, its
+  `#guard` on the exact answer passing, and failing when the answer is changed.
+
+  Why not Lean: Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package
+  would.
+
+  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`.
+
 : `tests/build/par_groups.sh` (code)
 
   `scripts/par.py` ends the process group of each job with the job. When the job returns, its
