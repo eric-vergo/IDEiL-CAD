@@ -22,9 +22,7 @@
 # (no SEAL, its maker gone) is removed first, by the bounded removal of scripts/release-lib.sh.
 #   src/  the tracked files of the walked libraries and of the check (the root's lakefile, manifest,
 #         toolchain and LICENSE, the root modules, Ideil/, IdeilGui/, c/, generator/lake-manifest.json,
-#         proofs/, the cadview package's lakefile, manifest and toolchain (the root requires it by
-#         path, so Lake reads its configuration), scripts/c-symbols.txt,
-#         scripts/dependency-pins.txt, scripts/toolchain-pins.txt),
+#         proofs/, scripts/c-symbols.txt, scripts/dependency-pins.txt, scripts/toolchain-pins.txt),
 #         written by scripts/tree-export.py: with --commit, each file from its blob (no attribute,
 #         filter or conversion applies); without it, the files the index lists as they are on disk,
 #         labelled committed, staged-modified or worktree-modified by their blob ids; an attribute
@@ -32,6 +30,9 @@
 #         eol, text, working-tree-encoding, ident) on an exported path is a fault, and so is an
 #         untracked .lean file of this checkout (outside every .lake folder) where a search path
 #         over the checkout finds it;
+#   src/cadview/  the cadview package's lakefile.toml, lake-manifest.json and lean-toolchain, written
+#         the same way: the root requires the package by path, so Lake reads its configuration
+#         (TOML, read as data), and its lean-toolchain must name the root's toolchain;
 #   src/.lake/packages/<p>  each git package of the root's manifest at its manifest revision, from
 #         the git objects of FROM's .lake/packages/<p> (default: this checkout's): the object files
 #         are copied (never the working copy, never an alternates file), checked by `git fsck` (each
@@ -268,12 +269,14 @@ check() {
 
 # The exported paths (see the header).
 export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' Ideil/ IdeilGui/ c/
-  generator/lake-manifest.json proofs/ cadview/lakefile.toml cadview/lake-manifest.json
-  cadview/lean-toolchain scripts/c-symbols.txt scripts/dependency-pins.txt scripts/toolchain-pins.txt)
+  generator/lake-manifest.json proofs/ scripts/c-symbols.txt scripts/dependency-pins.txt
+  scripts/toolchain-pins.txt)
 # The product executables, as Lake names them, and the files they are, under src/.
 product_targets=(ideil-gui-product ideil-product ideil-engine ideil-engine-lib ideil-engine-rt)
 product_files=(.lake/build/bin/ideil-gui-product .lake/build/bin/ideil-product .lake/build/bin/ideil-engine
   .lake/build/lib/libideil_engine.dylib .lake/build/bin/ideil-engine-rt)
+# The cadview package's configuration, exported with the paths above (see the header).
+export_paths+=(cadview/lakefile.toml cadview/lake-manifest.json cadview/lean-toolchain)
 # PILean's audit program of the manual's figures, under src/.
 audit_program=.lake/packages/pilean/.lake/build/bin/pilean-audit
 # The program roots whose imports are walked (with every module of proofs/IdeilProofs).
@@ -748,11 +751,11 @@ build() {
   export_tree "$commit" || die "the export"
   tree_sum="$(tree_digest)"
   say "exported $export_kind $export_label at $commit_sha (tree $tree_sum)"
+  [ "$(/usr/bin/tr -d '[:space:]' <"$S/src/cadview/lean-toolchain")" = "$(/usr/bin/tr -d '[:space:]' <"$S/src/lean-toolchain")" ] \
+    || die "cadview/lean-toolchain differs from lean-toolchain"
   tc="$(toolchain_dir "$S/src/lean-toolchain")" || die "the toolchain $(/bin/cat "$S/src/lean-toolchain") is not installed"
   [ "$(/usr/bin/tr -d '[:space:]' <"$S/src/proofs/lean-toolchain")" = "$(/usr/bin/tr -d '[:space:]' <"$S/src/lean-toolchain")" ] \
     || die "proofs/lean-toolchain differs from lean-toolchain"
-  [ "$(/usr/bin/tr -d '[:space:]' <"$S/src/cadview/lean-toolchain")" = "$(/usr/bin/tr -d '[:space:]' <"$S/src/lean-toolchain")" ] \
-    || die "cadview/lean-toolchain differs from lean-toolchain"
   lake="$tc/bin/lake"
   say "toolchain $tc"
   # 0. the toolchain's files against their pins, before any of them runs

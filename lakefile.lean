@@ -120,6 +120,14 @@ dependency, set to one revision of its repository.
 Lake clones it into `.lake/packages/pilean` one time, and after that it builds with no network. -/
 require pilean from git "https://github.com/eric-vergo/PILean.git" @ "85e1f0da95885574e6c6c178327ac5b917e2ecb6"
 
+/-- The CAD view library (`cadview/`, `docs/design/cad-scene-format.md`): the neutral scene format
+that carries the geometry of a solid from the CAD worker to the viewport, with its encoder and its
+bounded decoder. It is a package of this repository whose modules import Lean's core library only,
+and it builds alone (`lake build` in `cadview/`). Only the test modules import it
+(`LeanTests/CadScene.lean` and modules of the fuzz program); no program that
+`scripts/bundle-app.sh` ships links it. -/
+require cadview from "cadview"
+
 /-- leancad, the CAD kernel in Lean by Rouan van der Ende (MIT or Apache 2.0, at the user's
 option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `LeanKernel` library
 computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
@@ -131,14 +139,6 @@ folder `.lake/packages/leancad` is a git clone at that commit, made from a local
 `origin` is the URL below, and Lake then builds it with no network. Its `BrepBench` library, its
 programs and its `proofs/` package are not built. -/
 require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
-
-/-- The CAD view library (`cadview/`, `docs/design/cad-scene-format.md`): the neutral scene format
-that carries the geometry of a solid from the CAD worker to the viewport, with its encoder and its
-bounded decoder. It is a package of this repository whose modules import Lean's core library only,
-and it builds alone (`lake build` in `cadview/`). Only the test modules import it
-(`LeanTests/CadScene.lean`, `LeanTests/Fuzz/CadScene.lean`); no program that
-`scripts/bundle-app.sh` ships links it. -/
-require cadview from "cadview"
 
 /-! ## The macOS SDK of the GUI link
 

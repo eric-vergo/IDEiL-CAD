@@ -53,10 +53,13 @@ compiled and no file that a build tool reads by itself can enter the sealed buil
   * accepted, and nothing else (`SEALED_FILES` and the two forms after it): a Lean source
     (`*.lean`; a `lakefile.lean` only at the two package roots), a C, header or Objective-C
     source directly in `c/` (`c/<name>.c`, `.h`, `.m`), and the listed files (the manifests,
-    the toolchain files, the cadview package's declarative `cadview/lakefile.toml`, `LICENSE`
-    and the three pin and symbol lists of `scripts/`), so no other `lakefile.toml`, no other
-    manifest or toolchain file, no module map, header, library, response file or Makefile
-    anywhere else.
+    the toolchain files, `LICENSE` and the three pin and symbol lists of `scripts/`), so no
+    `lakefile.toml`, no second manifest or toolchain file, no module map, header, library,
+    response file or Makefile anywhere else.
+
+The listed files include the cadview package's three (`cadview/lakefile.toml`,
+`cadview/lake-manifest.json`, `cadview/lean-toolchain`): the root requires that package by path,
+so Lake reads its configuration, which is TOML that Lake reads as data and does not elaborate.
 
 `inputs-check DIR` applies the rule's refusals (not the allow-list) to every file and folder of
 DIR, a pinned package's checkout (its `.git` folder skipped), and the sealed build runs it on each
@@ -90,9 +93,9 @@ COMPILED = (".olean", ".olean.server", ".olean.private", ".ilean", ".ir", ".ir.s
             ".pyc")
 SEALED_FILES = frozenset(("lake-manifest.json", "proofs/lake-manifest.json",
                           "generator/lake-manifest.json", "lean-toolchain", "proofs/lean-toolchain",
-                          "cadview/lakefile.toml", "cadview/lake-manifest.json", "cadview/lean-toolchain",
                           "LICENSE", "scripts/c-symbols.txt", "scripts/dependency-pins.txt",
-                          "scripts/toolchain-pins.txt"))
+                          "cadview/lakefile.toml", "cadview/lake-manifest.json",
+                          "cadview/lean-toolchain", "scripts/toolchain-pins.txt"))
 LAKEFILES = frozenset(("lakefile.lean", "proofs/lakefile.lean"))
 C_SOURCE = re.compile(r"c/[A-Za-z0-9_]+\.(c|h|m)")
 
@@ -570,9 +573,9 @@ def selftest():
                         ("c/libSystem.tbd", ".tbd"), ("c/x.exp", ".exp"), ("Ideil/x.pyc", ".pyc"),
                         ("Ideil/lakefile.lean", "lakefile outside"), ("lakefile.toml", "not a file"),
                         ("proofs/lakefile.toml", "not a file"), ("Ideil/lake-manifest.json", "not a file"),
+                        ("Ideil/lean-toolchain", "not a file"), ("c/module.modulemap", "not a file"),
                         ("cadview/lakefile.lean", "lakefile outside"), ("CadView/lakefile.toml", "not a file"),
                         ("cadview/CadView/lean-toolchain", "not a file"),
-                        ("Ideil/lean-toolchain", "not a file"), ("c/module.modulemap", "not a file"),
                         ("c/Foundation/Foundation.h", "not a file"), ("Ideil/stdio.h", "not a file"),
                         ("Makefile", "not a file"), ("Ideil/A.c", "not a file"), ("leanpkg.path", "not a file"),
                         ("compile_commands.json", "not a file"), ("scripts/plistlib.py", "not a file")):
@@ -580,9 +583,10 @@ def selftest():
             if word not in why:
                 bad.append(f"the build-input rule took {p!r} ({why or 'accepted'}; expected: {word})")
         for p in ("Ideil/Core/A.lean", "Main.lean", "lakefile.lean", "proofs/lakefile.lean", "c/ideil_gui.h",
+                  "cadview/lakefile.toml", "cadview/lake-manifest.json", "cadview/lean-toolchain",
+                  "cadview/CadView/Scene.lean",
                   "c/ideil_gui_bg.m", "c/ideil_io.c", "lake-manifest.json", "proofs/lean-toolchain", "LICENSE",
-                  "generator/lake-manifest.json", "scripts/toolchain-pins.txt", "cadview/lakefile.toml",
-                  "cadview/lake-manifest.json", "cadview/lean-toolchain", "cadview/CadView/Scene.lean",
+                  "generator/lake-manifest.json", "scripts/toolchain-pins.txt",
                   "tests/fixtures/proofs/ProofsPlanted/Clean.lean"):
             if input_fault(p):
                 bad.append(f"the build-input rule refused the honest {p!r}: {input_fault(p)}")
