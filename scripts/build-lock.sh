@@ -11,21 +11,30 @@
 #   bash scripts/build-lock.sh run [--tree DIR] [--wait SECS] [--grace SECS] --why TEXT -- CMD [ARG...]
 #        take the lock, run CMD in a process group of its own, and free the lock when no process
 #        of that group is left, also when CMD fails. INT, TERM or HUP sent to this script end the
-#        whole group: TERM at once, KILL to what is left after the grace (SECS, default 30). When
-#        CMD ends by itself and leaves processes in its group, they get the grace to end, then
-#        TERM, then KILL after another grace. Exit status: CMD's; 128+N after the signal N (130
-#        INT, 143 TERM, 129 HUP); as for take when the lock was not taken. CMD runs in the
-#        background of the terminal, so it must not read the terminal (use take and free then).
+#        whole group: TERM at once, KILL to what is left of it (CMD's own process included) once
+#        the grace has passed (SECS, default 30; counted in whole seconds, so up to a second
+#        more), or at once on a second INT, TERM or HUP. When CMD ends by itself and leaves
+#        processes in its group, they get the grace to end, then TERM, then KILL after another
+#        grace. A signal that comes while the lock is being taken stops run before CMD starts.
+#        Exit status: CMD's; 128+N after the signal N (130 INT, 143 TERM, 129 HUP); as for take
+#        when the lock was not taken. CMD runs in the background of the terminal, so it must not
+#        read the terminal (use take and free then). KILL sent to this script, or to the process
+#        group of its caller, does not reach CMD: CMD runs on in its own group and the lock stays
+#        held while it runs. To stop a run, send TERM or INT to the run process itself.
 #   bash scripts/build-lock.sh take [--tree DIR] [--wait SECS] [--pid PID | --hold SECS] --why TEXT
 #        take the lock and return. Its token is the one line printed on stdout. The lock lasts
 #        while its holder process lives: PID when given (the caller frees it with free --pid PID
 #        before PID ends), else a keeper process (sleep) that this command starts and that ends
-#        after SECS (default 21600) or at free.
+#        after SECS (default 21600) or at free. A keeper that ends by its time leaves the lock
+#        behind (status exits 4, every waiter stops with 4) until break removes it.
 #   bash scripts/build-lock.sh free [--tree DIR] --token TOKEN | --pid PID
-#        free the lock that take gave: TOKEN is the line take printed, PID the process given to
-#        take with --pid (or the keeper's pid); a live keeper is ended. A free lock is no error.
-#        Refused (exit 5, the lock kept): no --token and no --pid, a lock that another holder
-#        took, and a run's lock (its run frees it).
+#        free the lock that take gave: TOKEN is the line take printed (it frees any lock that
+#        take gave and ends a live keeper), PID the process given to take with --pid (only for
+#        such a lock: the keeper's pid, which status shows to everyone, does not free a keeper's
+#        lock). A free lock is no error. Refused (exit 5, the lock kept): no --token and no
+#        --pid, another token or pid, --pid for a keeper's lock, and a run's lock (its run frees
+#        it). A holder that lost the token of its keeper ends the keeper (a process it started)
+#        by its pid; the lock is then left behind, and break removes it after the check.
 #   bash scripts/build-lock.sh status [--tree DIR]
 #        print the holder (kind, pids, alive or gone, since, folder, reason); exit 0 when free,
 #        1 when held by a live holder (or being taken), 4 when held by a holder that is gone
@@ -51,7 +60,8 @@
 # Signals: INT, TERM and HUP that reach run or take while they make the lock folder, write its
 # record, or start CMD and record its group are held until that step is done and acted on then
 # (the lock is freed again, or CMD's group is ended as above); a waiter stops within 2 s. What
-# cannot be closed, and what break is for: KILL ends this script at once. A run killed so keeps
+# cannot be closed, and what break is for: KILL, or another signal that this script does not catch
+# (QUIT, PIPE), ends it at once. A run killed so keeps
 # its record, and the lock counts as held while a process of CMD's group runs, then as left
 # behind; killed between making the lock folder and writing its record, run or take leaves a
 # folder without a record (being taken for 60 s, then left behind); killed between starting CMD
@@ -82,6 +92,9 @@ PENDING=""
 KEEPER=""
 TAKEN=0
 TERMED=0
+KILLED=0
+KILL_AT=0
+SIGS=0
 
 # die STATUS TEXT: print TEXT on stderr and exit with STATUS.
 die() { echo "build-lock: $2" >&2; exit "$1"; }
@@ -95,12 +108,12 @@ group_lives() { [ -n "$1" ] && kill -0 -- "-$1" 2>/dev/null; }
 field() { sed -n "s/^$1=//p" "$LOCK/record" 2>/dev/null | head -1; }
 # new_token: print a fresh random token (16 hexadecimal digits).
 new_token() { od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; }
-# hold_signals: from here on INT, TERM and HUP only set PENDING (to 128 + the signal's number),
-# which the steps below act on when they are done.
+# hold_signals: from here on INT, TERM and HUP only set PENDING (to 128 + the first signal's
+# number) and count the signals in SIGS; the steps below act on them when they are done.
 hold_signals() {
-  trap 'PENDING=${PENDING:-130}' INT
-  trap 'PENDING=${PENDING:-143}' TERM
-  trap 'PENDING=${PENDING:-129}' HUP
+  trap 'PENDING=${PENDING:-130}; SIGS=$((SIGS + 1))' INT
+  trap 'PENDING=${PENDING:-143}; SIGS=$((SIGS + 1))' TERM
+  trap 'PENDING=${PENDING:-129}; SIGS=$((SIGS + 1))' HUP
 }
 
 # state: print free, alive, taking (a lock folder without a record file, at most 60 s old) or gone.
@@ -221,35 +234,59 @@ set_tree() {
   LOCK="${BUILD_LOCK_PATH:-$gd/build.lock}"
 }
 
-# wait_group G SECS: wait at most SECS for the process group G to end; status 0 when it ended, 1
-# when the time ran out, 2 when a signal arrived before TERM was sent.
+# leader_runs PID: succeed when PID runs and has not ended (a process that ended and that this
+# script has not reaped yet is a zombie, and counts as ended).
+leader_runs() { case "$(/bin/ps -o stat= -p "$1" 2>/dev/null)" in ''|Z*) return 1 ;; esac; }
+
+# term_group G: send TERM to the process group G, once, and set KILL_AT (in SECONDS) to the end of
+# the grace, after which what is left of the group gets KILL.
+term_group() {
+  [ "$TERMED" = 0 ] || return 0
+  echo "build-lock: ending the process group $1 of the command (TERM; KILL after $GRACE s, or at a second signal)" >&2
+  kill -TERM -- "-$1" 2>/dev/null
+  TERMED=1; KILL_AT=$((SECONDS + GRACE + 1))
+}
+
+# kill_group G: send KILL to the process group G, once.
+kill_group() {
+  [ "$KILLED" = 0 ] || return 0
+  echo "build-lock: sending KILL to what is left of the process group $1 of the command" >&2
+  kill -KILL -- "-$1" 2>/dev/null
+  KILLED=1
+}
+
+# kill_due: succeed when what is left of the command's group is due for KILL: the grace after TERM
+# has passed, or a second signal came.
+kill_due() { [ "$TERMED" = 1 ] && { [ "$SECONDS" -ge "$KILL_AT" ] || [ "$SIGS" -ge 2 ]; }; }
+
+# wait_group G END: wait until the process group G has ended, at most until SECONDS is END;
+# status 0 when it ended, 1 when the time ran out or KILL is due before it was sent, 2 when a
+# signal arrived before TERM was sent.
 wait_group() {
-  local n=$(($2 * 5))
   while group_lives "$1"; do
-    [ "$n" -gt 0 ] || return 1
+    [ "$SECONDS" -lt "$2" ] || return 1
     [ -z "$PENDING" ] || [ "$TERMED" = 1 ] || return 2
-    sleep 0.2; n=$((n - 1))
+    [ "$KILLED" = 1 ] || ! kill_due || return 1
+    sleep 0.2
   done
 }
 
 # end_group G: see that no process of the group G is left: the grace for what a command that
-# ended by itself left, then TERM, then KILL after the grace; status 1 when processes are left
-# even after KILL.
+# ended by itself left, then TERM (unless it was sent), then KILL once the grace after TERM has
+# passed or a second signal came; status 1 when processes are left 10 s after KILL.
 end_group() {
   local g="$1"
   group_lives "$g" || return 0
   if [ -z "$PENDING" ]; then
     echo "build-lock: the command ended and left processes in its group $g; waiting at most $GRACE s for them" >&2
-    wait_group "$g" "$GRACE" && return 0
+    wait_group "$g" $((SECONDS + GRACE + 1)) && return 0
   fi
-  if [ "$TERMED" = 0 ]; then
-    echo "build-lock: ending the process group $g of the command (TERM)" >&2
-    kill -TERM -- "-$g" 2>/dev/null; TERMED=1
+  term_group "$g"
+  if [ "$KILLED" = 0 ]; then
+    wait_group "$g" "$KILL_AT" && return 0
+    kill_group "$g"
   fi
-  wait_group "$g" "$GRACE" && return 0
-  echo "build-lock: processes of the group $g are left $GRACE s after TERM; sending KILL" >&2
-  kill -KILL -- "-$g" 2>/dev/null
-  wait_group "$g" 10
+  wait_group "$g" $((SECONDS + 10))
 }
 
 # cmd_run CMD...: the run command.
@@ -259,6 +296,7 @@ cmd_run() {
   hold_signals
   trap release EXIT
   acquire run $$ || exit $?
+  [ -z "$PENDING" ] || exit "$PENDING"
   set -m
   "$@" <&0 &
   child=$!
@@ -270,11 +308,17 @@ cmd_run() {
     kill -TERM "$child" 2>/dev/null; wait "$child"
     die 1 "the command did not get a process group of its own (its group $pg, ours $own); it was ended"
   fi
+  # Wait for CMD's own process. After a signal, the wait is bounded: TERM to the group at once,
+  # then KILL to it once the grace has passed or a second signal came, whether or not CMD's own
+  # process ends on TERM.
   rc=0
   while :; do
-    if [ -n "$PENDING" ] && [ "$TERMED" = 0 ]; then
-      echo "build-lock: a signal came; ending the process group $child of the command (TERM)" >&2
-      kill -TERM -- "-$child" 2>/dev/null; TERMED=1
+    if [ -n "$PENDING" ]; then
+      term_group "$child"
+      while leader_runs "$child" && ! kill_due; do sleep 0.2; done
+      leader_runs "$child" && kill_group "$child"
+      wait "$child"; rc=$?
+      break
     fi
     wait "$child"; w=$?
     kill -0 "$child" 2>/dev/null && continue
@@ -323,13 +367,16 @@ cmd_take() {
 # cmd_free: the free command.
 cmd_free() {
   local pid
-  [ -n "$GIVEN$PID" ] || die 5 "refused: free needs --token TOKEN (the line take printed) or --pid PID (the process given to take); a lock whose holder is gone is removed with break"
+  [ -n "$GIVEN$PID" ] || die 5 "refused: free needs --token TOKEN (the line take printed) or --pid PID (the process given to take --pid); a lock whose holder is gone is removed with break"
   [ "$(state)" = free ] && { echo "build-lock: $LOCK is free" >&2; return 0; }
   [ -f "$LOCK/record" ] || die 5 "refused: $(holder)"
   [ "$(field kind)" != run ] || die 5 "refused: a run's lock is freed by that run when its command's group has ended: $(holder)"
   pid="$(field pid)"
   if [ -n "$GIVEN" ] && [ "$(field token)" != "$GIVEN" ]; then die 5 "refused: that is not this lock's token: $(holder)"; fi
-  if [ -n "$PID" ] && [ "$pid" != "$PID" ]; then die 5 "refused: the lock is not held by $PID: $(holder)"; fi
+  if [ -n "$PID" ]; then
+    [ "$(field kind)" = pid ] || die 5 "refused: --pid frees only a lock that take --pid gave; a keeper's lock is freed with its token: $(holder)"
+    [ "$pid" = "$PID" ] || die 5 "refused: the lock is not held by $PID: $(holder)"
+  fi
   if [ "$(field kind)" = keeper ] && lives "$pid" "$(field pidstart)"; then kill "$pid" 2>/dev/null; fi
   rm -f "$LOCK/record"; rmdir "$LOCK" 2>/dev/null
   echo "build-lock: freed $LOCK" >&2
@@ -356,7 +403,7 @@ cmd_break() {
 
 # selftest: the lock's cases on a scratch repository; print PASS or FAIL.
 selftest() {
-  local T R bad=0 bg rc sp out tok g
+  local T R bad=0 bg rc sp out tok g t0
   local -a me
   T="$(mktemp -d "${TMPDIR:-/tmp}/build-lock-selftest.XXXXXX")" || return 1
   git init -q "$T/repo" || return 1
@@ -409,6 +456,7 @@ selftest() {
   check "the lock after a free without a token" 1 "$(st)"
   "${me[@]}" free --tree "$R" --token 0123456789abcdef >/dev/null 2>&1; check "free with another token" 5 $?
   "${me[@]}" free --tree "$R" --pid 1 >/dev/null 2>&1; check "free by another pid" 5 $?
+  "${me[@]}" free --tree "$R" --pid "$sp" >/dev/null 2>&1; check "free of a keeper's lock by the keeper's pid" 5 $?
   check "the lock after refused frees" 1 "$(st)"
   "${me[@]}" free --tree "$R" --token "$tok" >/dev/null 2>&1; check "free of a keeper with its token" 0 $?
   sleep 0.3
@@ -422,6 +470,16 @@ selftest() {
   kill -TERM "$bg"; wait "$bg"; rc=$?
   check "take ended by TERM while taking" 143 "$rc"
   check "the lock after TERM while taking" 0 "$(st)"
+  [ "$(st)" = 0 ] || "${me[@]}" break --tree "$R" >/dev/null 2>&1 || rm -rf "$R/.git/build.lock"
+  # A signal that reaches run while it takes the lock stops it before the command starts.
+  env -u BUILD_LOCK_PATH BUILD_LOCK_PAUSE=2 bash "$here/build-lock.sh" run --tree "$R" --why pause -- \
+    touch "$T/started" >/dev/null 2>&1 &
+  bg=$!
+  for _ in $(seq 1 50); do [ -d "$R/.git/build.lock" ] && break; sleep 0.1; done
+  kill -TERM "$bg"; wait "$bg"; rc=$?
+  check "run ended by TERM while taking" 143 "$rc"
+  [ ! -e "$T/started" ] || { echo "selftest: run started its command after a signal that came while it took the lock"; bad=1; }
+  check "the lock after TERM to run while taking" 0 "$(st)"
   [ "$(st)" = 0 ] || "${me[@]}" break --tree "$R" >/dev/null 2>&1 || rm -rf "$R/.git/build.lock"
   # A run whose own shell is killed is held while a process of its command's group runs (here a
   # process the command left when it ended at once), and gone after it.
@@ -462,15 +520,41 @@ selftest() {
   wait "$bg"; check "run ended by TERM" 143 $?
   [ -z "$(members "$g")" ] || { echo "selftest: run ended while its group ran: $(members "$g")"; bad=1; }
   check "the lock after the grandchild ended" 0 "$(st)"
-  # What ignores TERM past the grace gets KILL, and then the lock is freed.
+  # TERM to run reaches the whole group at once: a grandchild that does not ignore TERM is gone
+  # within a second, long before the grace ends.
+  "${me[@]}" run --tree "$R" --grace 20 --why group -- bash -c 'sleep 20 >/dev/null 2>&1 & wait' >/dev/null 2>&1 &
+  bg=$!
+  held_soon || { echo "selftest: run did not take the lock"; bad=1; }
+  sleep 0.5
+  g="$(rec group)"
+  kill -TERM "$bg"
+  sleep 1.5
+  [ -z "$(members "$g")" ] || { echo "selftest: TERM to run did not reach the command's group: $(members "$g")"; bad=1; }
+  wait "$bg"; check "run ended by TERM, its group gone" 143 $?
+  check "the lock after the group ended on TERM" 0 "$(st)"
+  # A command whose own process ignores TERM gets KILL once the grace has passed (here 1 s), not
+  # when it ends by itself (30 s), and then the lock is freed.
   "${me[@]}" run --tree "$R" --grace 1 --why stubborn -- bash -c 'trap "" TERM; sleep 30' >/dev/null 2>&1 &
   bg=$!
   held_soon || { echo "selftest: run did not take the lock"; bad=1; }
   sleep 0.5
   g="$(rec group)"
+  t0=$SECONDS
   kill -TERM "$bg"; wait "$bg"; check "run of a command that ignores TERM" 143 $?
+  [ $((SECONDS - t0)) -le 6 ] || { echo "selftest: a command that ignores TERM got no KILL after the grace of 1 s (run took $((SECONDS - t0)) s)"; bad=1; }
   [ -z "$(members "$g")" ] || { echo "selftest: KILL after the grace left $(members "$g")"; bad=1; kill -9 -- "-$g"; }
   check "the lock after KILL" 0 "$(st)"
+  # A second signal sends KILL at once, whatever the grace.
+  "${me[@]}" run --tree "$R" --grace 60 --why second -- bash -c 'trap "" TERM; sleep 30' >/dev/null 2>&1 &
+  bg=$!
+  held_soon || { echo "selftest: run did not take the lock"; bad=1; }
+  sleep 0.5
+  g="$(rec group)"
+  t0=$SECONDS
+  kill -TERM "$bg"; sleep 1; kill -TERM "$bg"; wait "$bg"; check "run after two signals" 143 $?
+  [ $((SECONDS - t0)) -le 6 ] || { echo "selftest: a second signal did not send KILL at once (run took $((SECONDS - t0)) s)"; bad=1; }
+  [ -z "$(members "$g")" ] || { echo "selftest: KILL after the second signal left $(members "$g")"; bad=1; kill -9 -- "-$g"; }
+  check "the lock after the second signal" 0 "$(st)"
   # Usage errors.
   "${me[@]}" take --tree "$T" --why x >/dev/null 2>&1; check "a tree that is not a checkout" 2 $?
   "${me[@]}" take --tree "$R" >/dev/null 2>&1; check "take without --why" 2 $?
@@ -484,7 +568,7 @@ cmd="${1:-}"
 [ "$cmd" = selftest ] && { selftest; exit $?; }
 case "$cmd" in
   run|take|free|status|break) ;;
-  *) sed -n '11,37s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  *) sed -n '11,46s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
 while [ "$#" -gt 0 ]; do
   case "$1" in
