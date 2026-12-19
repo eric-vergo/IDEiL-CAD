@@ -620,6 +620,79 @@ target «ideil-engine-rt» pkg : System.FilePath := do
   buildFileAfterDep file o fun o =>
     compileExe file #[o.toString, "-mmacosx-version-min=26.0"] "cc"
 
+/-! ## Libraries that come with the app
+
+A file can import a library that the app carries, with no project set-up and no network
+(`Ideil.Project.Bundled`, `docs/design/bundled-libraries.md`). `bundledLibs` names each one by its
+`lean_lib`, one line each; the package that holds it is a `require` of this file. The target
+`lean-libs` builds them for the app: the compiled modules of each library in
+`.lake/build/lean-libs/<package>/`, its plugin in `.lake/build/lib/`, and the list that the app
+reads, `.lake/build/lean-libs/libraries.txt`. `scripts/release-build.sh` puts the folder into
+`Contents/Resources/lean-libs` and each plugin into `Contents/Frameworks`. No program of this file
+links a library of the list. -/
+
+/-- The libraries that come with the app, by the name of their `lean_lib`. IDEiL's own engines
+offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path. -/
+def bundledLibs : Array Lean.Name := #[
+  `LeanKernel
+]
+
+/-- The link arguments of the plugin `file` of a library that comes with the app: on macOS, its
+install name `@rpath/<file>` (no path of the builder in it, as for the engine library). -/
+def bundledLinkArgs (file : String) : Array String :=
+  if System.Platform.isOSX then #[s!"-Wl,-install_name,@rpath/{file}"] else #[]
+
+/-- The line of `libraries.txt` for one library: its package, the file name of its plugin, the first
+components of its modules, and the packages of the other listed libraries that it needs, with `-`
+for none. -/
+def bundledLine (pkgName pluginFile : String) (roots deps : Array String) : String :=
+  let field : Array String → String := fun xs =>
+    if xs.isEmpty then "-" else String.intercalate "," xs.toList
+  s!"{pkgName} {pluginFile} {field roots} {field deps}"
+
+/-- The libraries of `bundledLibs` built for the app (see the heading above). The compiled modules
+are copied, so that the folder holds the modules of the listed libraries only; the plugin of each is
+linked from the same objects as Lake's own `shared` facet, with `bundledLinkArgs`. The result is
+the path of `libraries.txt`. -/
+target «lean-libs» pkg : System.FilePath := do
+  let ws ← getWorkspace
+  let stage := pkg.buildDir / "lean-libs"
+  let mut libs : Array LeanLib := #[]
+  for n in bundledLibs do
+    let some lib := ws.findLeanLib? n | error s!"lean-libs: no lean_lib {n} in the workspace"
+    libs := libs.push lib
+  let mut lines : Array String := #[]
+  let mut copies : Array (System.FilePath × System.FilePath) := #[]
+  let mut oleans : Array (Job System.FilePath) := #[]
+  let mut plugins : Array (Job Dynlib) := #[]
+  for lib in libs do
+    let mods ← (← lib.modules.fetch).await
+    let dir := stage / lib.pkg.prettyName
+    for m in mods do
+      oleans := oleans.push (← m.olean.fetch)
+      copies := copies.push (m.oleanFile, Lean.modToFilePath dir m.name "olean")
+    let objs ← mods.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
+    let file := nameToSharedLib lib.libName
+    plugins := plugins.push (← buildLeanSharedLib lib.libName (pkg.sharedLibDir / file) objs #[]
+      (traceArgs := bundledLinkArgs file) (plugin := true))
+    let deps ← (← lib.pkg.transDeps.fetch).await
+    let needed := libs.filter (fun o => deps.any (·.baseName == o.pkg.baseName))
+    let roots := mods.foldl (init := #[]) fun rs m =>
+      let r := m.name.getRoot.toString (escape := false)
+      if rs.contains r then rs else rs.push r
+    lines := lines.push (bundledLine lib.pkg.prettyName file roots (needed.map (·.pkg.prettyName)))
+  let text := "\n".intercalate lines.toList ++ "\n"
+  let list := stage / "libraries.txt"
+  ((Job.collectArray oleans).mix (Job.collectArray plugins)).mapM fun _ => do
+    addPureTrace text "libraries"
+    buildFileUnlessUpToDate' list (text := true) do
+      if ← stage.isDir then IO.FS.removeDirAll stage
+      for (src, dst) in copies do
+        if let some d := dst.parent then IO.FS.createDirAll d
+        IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
+      IO.FS.writeFile list text
+    return list
+
 /-- The unit tests of the pure editor, UI, terminal and project modules. -/
 lean_exe «ideil-test» where
   root := `LeanTests.Unit
