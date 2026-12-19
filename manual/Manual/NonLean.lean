@@ -1306,14 +1306,16 @@ file := "Build-bundle-and-gate-scripts"
 
   Layer gate: the import graph of the production Lean modules against the layer table. It finds
   upward imports, cycles between layers, modules without a layer and forbidden imports of the UI
-  core. It compares the result with `lean --deps-json`.
+  core. It finds imports from outside its allowed prefixes in a Lake package of its own (sketch/).
+  It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
 
   License: Apache-2.0. The file defines `strip_comments`, `tokens`, `parse_header`, `Table`,
   `parse_table`, `reach`, `module_files`, `read_graph`, `lean_graph`, `match_score`, `assign`,
-  `layer_cycles`, `forbidden`, `check`, `load`, `cross_check`, `selftest`, `main`.
+  `layer_cycles`, `forbidden`, `check`, `isolated_graph`, `check_isolated`, `load`, `cross_check`,
+  `selftest`, `main`.
 
 : `scripts/mac-drive.js` (code)
 
@@ -1975,15 +1977,16 @@ file := "Build-bundle-and-gate-scripts"
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
   (proofs/, manual/, and sketch/, which the checkout requires by path) pin the toolchain of the
-  checkout and shared git revisions.
+  checkout and shared git revisions, in their manifests and in the `rev` of each requirement of a
+  `lakefile.toml`.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
   run without a build.
 
   License: Apache-2.0. The file defines `strip_comment`, `code_lines`, `bare_calls`,
   `scratch_findings`, `scripts`, `script_findings`, `fixture_findings`, `nested_findings`,
-  `default_findings`, `write`, `setup_findings`, `fail_closed_findings`, `gate_findings`, `check`,
-  `selftest`, `main`.
+  `toml_requires`, `default_findings`, `write`, `setup_findings`, `fail_closed_findings`,
+  `gate_findings`, `check`, `selftest`, `main`.
 
 : `scripts/elan-default-check.sh` (code)
 
@@ -2096,7 +2099,8 @@ file := "Build-bundle-and-gate-scripts"
 
   The layer table. It lists the layers with the bottom layer first, the layers that each layer can
   import, and the modules of each layer. It also lists the accepted exceptions with their reasons,
-  and what the UI core must not import.
+  what the UI core must not import, and the Lake packages of their own whose imports are limited to
+  given prefixes.
 
   Why not Lean: A table that `scripts/layer_check.py` reads.
 

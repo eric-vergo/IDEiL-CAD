@@ -15,7 +15,10 @@ declarative table `scripts/layers.txt`, and reports
     import, transitively) that imports a forbidden module (`forbid` rows: the `Lean` library and the
     IDEiL layers that wrap it or do IO);
   * every difference between this header parser and Lean's own (`lean --deps-json`), when `lean` is
-    on PATH (`--no-lean` skips it).
+    on PATH (`--no-lean` skips it);
+  * every import, in a Lake package of its own that the table's `isolated` rows name, of a module
+    outside the prefixes the row allows (such a package builds alone, so an import of IDEiL from it
+    would build in IDEiL's workspace and fail alone).
 
 Python, not Lean: it is a gate that must run before (and without) a build, over plain source text;
 it writes nothing, so several worktrees can run it at once.
@@ -118,6 +121,7 @@ class Table:
         self.pure_layers = []     # layer names
         self.forbid = []          # module-name patterns
         self.sources = []         # file or directory paths, relative to the root
+        self.isolated = []        # (directory, allowed module prefixes, line number)
         self.errors = []
 
 
@@ -154,6 +158,12 @@ def parse_table(text):
             t.forbid += rest.split()
         elif kw == "source":
             t.sources += rest.split()
+        elif kw == "isolated":
+            folder, sep, allowed = rest.partition(":")
+            if not sep or not folder.strip() or not allowed.split():
+                t.errors.append(f"line {no}: `isolated <dir> : <prefix>...` expected")
+                continue
+            t.isolated.append((folder.strip(), allowed.split(), no))
         else:
             t.errors.append(f"line {no}: unknown row `{kw}`")
     for name, below in t.may.items():
@@ -347,6 +357,39 @@ def check(t, g):
     return probs, summary
 
 
+def isolated_graph(root, t):
+    """(directory, allowed prefixes, line number) -> its modules' imports, for each `isolated` row:
+    every `.lean` file under the directory, by its path from that directory, with its header's
+    imports."""
+    out = {}
+    for folder, allowed, no in t.isolated:
+        base, g = os.path.join(root, folder), {}
+        for d, dn, fs in os.walk(base):
+            dn[:] = sorted(x for x in dn if not x.startswith("."))  # no build or package folders
+            for f in sorted(fs):
+                if f.endswith(".lean"):
+                    rel = os.path.relpath(os.path.join(d, f), base)
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        g[rel[:-5].replace(os.sep, ".")] = parse_header(fh.read())
+        out[(folder, tuple(allowed), no)] = g
+    return out
+
+
+def check_isolated(graphs):
+    """The problems of the isolated packages: a row whose directory holds no Lean file, and every
+    import whose first name component is not among the row's allowed prefixes (`Init` is always
+    allowed), as `(kind, text)` pairs."""
+    probs = []
+    for (folder, allowed, no), g in graphs.items():
+        if not g:
+            probs.append(("table", f"line {no}: `isolated {folder}` names no folder of Lean files"))
+        for m in sorted(g):
+            for i in g[m]:
+                if i.split(".")[0] not in allowed + ("Init",):
+                    probs.append(("isolated", f"{folder}: {m} imports {i}, outside {' '.join(allowed)}"))
+    return probs
+
+
 def load(root, table_path):
     """The table and the header graph of the production modules under `root`."""
     with open(table_path, encoding="utf-8") as fh:
@@ -372,7 +415,7 @@ def cross_check(root, files, g):
     return out
 
 
-def selftest(t, g):
+def selftest(t, g, root_dir):
     """Plant one violation of each kind into copies of the real table and graph (nothing is
     written) and require that each is caught and that the unplanted state is unchanged. Also checks
     the header parser on a tricky header. Returns the number of failures."""
@@ -429,6 +472,16 @@ def selftest(t, g):
     g6 = copy_graph()
     g6[deep].append("Lean.Elab.Frontend")
     expect(f"Lean.Elab.Frontend imported inside the UI core ({deep}) is caught", t, g6, "pure", deep)
+    graphs = isolated_graph(root_dir, t)
+    for key, gi in graphs.items():
+        if not gi:
+            continue
+        m = sorted(gi)[0]
+        planted = {k: ({**v, m: v[m] + ["Ideil.Core.Color"]} if k == key else v) for k, v in graphs.items()}
+        new = [p for p in check_isolated(planted) if p not in check_isolated(graphs)]
+        ok = any(k == "isolated" and "imports Ideil.Core.Color" in s for k, s in new)
+        print(("ok   " if ok else "FAIL ") + f"an import of IDEiL in the isolated package {key[0]} ({m}) is caught")
+        fails += 0 if ok else 1
     hdr = ("/- copyright -/\nmodule\n-- import Not.This\npublic import A.B -- trailing\n"
            "meta import all «C».D\n/-! doc\nimport Not.That\n-/\nimport E\nnamespace X\nimport Not.Either\n")
     got = parse_header(hdr)
@@ -468,10 +521,13 @@ def main(argv):
                 print(f"{m} ({layer_of.get(m, '?')}) -> {i} ({layer_of.get(i, '-')})")
         return 0
     if mode == "selftest":
-        n = selftest(t, g)
+        n = selftest(t, g, root)
         print("layer-check selftest: " + ("PASS" if n == 0 else f"FAIL ({n})"))
         return 0 if n == 0 else 1
     probs, summary = check(t, g)
+    graphs = isolated_graph(root, t)
+    probs += check_isolated(graphs)
+    summary += f", {len(graphs)} isolated package(s) of {sum(len(v) for v in graphs.values())} modules"
     if use_lean:
         probs += cross_check(root, files, g)
     if mode == "report":

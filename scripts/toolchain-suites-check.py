@@ -48,8 +48,9 @@ elan. This check fails, naming the file and line, when a suite could still reach
      the path `..`: proofs/, manual/; or a folder that the checkout's manifest requires by path:
      sketch/) pin what the checkout pins: their lean-toolchain equals the checkout's, and every git
      package their manifest shares with the checkout's manifest (LeAnTeX, leancad) is at the
-     checkout's revision. Lake copies these pins when a package is added; nothing updates them
-     afterwards, so a toolchain, LeAnTeX or leancad bump must touch each copy.
+     checkout's revision, and so is every `rev` their `lakefile.toml` requires such a package
+     at. Lake copies these pins when a package is added; nothing updates them afterwards, so a
+     toolchain, LeAnTeX or leancad bump must touch each copy.
 
 The Lean test mains run the product's own resolution (IDEiL's toolchain by its folder, another one
 by its path) under the PATH their runner pinned; they are not scanned here.
@@ -318,7 +319,25 @@ def nested_findings(root):
             if p.get("type") == "git" and p.get("name") in revs and p.get("rev") != revs[p["name"]]:
                 bad.append(f"{name}/lake-manifest.json: {p['name']} at {str(p.get('rev'))[:12]}, "
                            f"the checkout's manifest pins {str(revs[p['name']])[:12]}")
+        for req, rev in toml_requires(os.path.join(dp, "lakefile.toml")):
+            if req in revs and rev is not None and rev != revs[req]:
+                bad.append(f"{name}/lakefile.toml: requires {req} at {str(rev)[:12]}, "
+                           f"the checkout's manifest pins {str(revs[req])[:12]}")
     return bad, n
+
+
+def toml_requires(path):
+    """The `(name, rev)` of each `[[require]]` table of the Lake configuration `path` (`rev` is
+    None where the table gives none); nothing when the file is absent. TOML is read as data."""
+    import tomllib
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except OSError:
+        return []
+    except tomllib.TOMLDecodeError as e:
+        return [(f"<unreadable: {e}>", None)]
+    return [(r.get("name"), r.get("rev")) for r in data.get("require", []) if isinstance(r, dict)]
 
 
 def default_findings(root):
@@ -583,7 +602,8 @@ def selftest():
             "lake-manifest.json": ('{"packages": [{"name": "leantex", "type": "git", "rev": "aaa"},'
                                    ' {"name": "sketch", "type": "path", "dir": "./sketch"}]}\n'),
             # H: a package the checkout requires by path, its pin drifted
-            "sketch/lakefile.toml": 'name = "sketch"\n',
+            "sketch/lakefile.toml": ('name = "sketch"\n[[require]]\nname = "leantex"\n'
+                                     'git = "https://example.com/leantex.git"\nrev = "eee"\n'),
             "sketch/lean-toolchain": "leanprover/lean4:v4.36.0\n",
             "sketch/lake-manifest.json": '{"packages": [{"name": "leantex", "type": "git", "rev": "ddd"}]}\n',
             "proofs/lakefile.lean": "import Lake\n",
@@ -609,7 +629,7 @@ def selftest():
                        "tests/fixtures/garbage/lean-toolchain", "scripts/env.sh",
                        "scripts/home-isolate.sh", "scripts/proofs-check.sh", "scripts/qa.sh",
                        "proofs/lean-toolchain", "manual/lake-manifest.json",
-                       "sketch/lake-manifest.json"])
+                       "sketch/lake-manifest.json", "sketch/lakefile.toml"])
         if sys.platform != "darwin":
             want = [w for w in want if not w.startswith("scripts/") or w == "scripts/bootstrap.sh"]
         if got != want:

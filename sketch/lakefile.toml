@@ -5,7 +5,8 @@
 # (docs/design/sketcher.md). It depends on leancad only: no module of IDEiL, no Mathlib. IDEiL's
 # root package requires it by path; `lake build` in this folder builds it alone.
 # The package reads leancad from the root's package folder (`packagesDir`), the one folder the
-# app's build uses, so building it alone clones nothing.
+# app's build uses, so building it alone clones nothing. It builds alone inside this checkout; a copy
+# of this folder elsewhere would put leancad into its parent folder's `.lake`.
 # A TOML configuration runs no code when Lake loads it.
 name = "sketch"
 version = "0.1.0"
