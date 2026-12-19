@@ -210,7 +210,8 @@ IDEiL's name, and dragging it onto `Applications` would replace that app. For ID
 only) runs `scripts/dmg-build.sh build APP IMG` after the bundle is complete and signed,
 and `dmg-build.sh check IMG` on the result. The image step is a script of its own so that its test
 (`tests/build/dmg_build_test.py`) runs exactly the code path of `--dmg` on a small stand-in app, and so that
-its `EXIT` trap (detach everything attached, remove the scratch) covers the image step alone.
+its `EXIT` trap (detach everything attached, remove the scratch) covers the image step alone. The same test
+checks the refusal here: `bundle-app.sh --dmg` exits 2 with its reason in both builds and builds nothing.
 
 **Build**, without Finder and without opening the image:
 
