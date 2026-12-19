@@ -1,0 +1,33 @@
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# The sketcher: 2D sketches as Lean values, a planner that turns a sketch into ruler-and-compass
+# construction steps, and an exact solver that runs them in leancad's exact numbers
+# (docs/design/sketcher.md). It depends on leancad only: no module of IDEiL, no Mathlib. IDEiL's
+# root package requires it by path; `lake build` in this folder builds it alone.
+# The package reads leancad from the root's package folder (`packagesDir`), the one folder the
+# app's build uses, so building it alone clones nothing.
+# A TOML configuration runs no code when Lake loads it.
+name = "sketch"
+version = "0.1.0"
+defaultTargets = ["Sketch", "SketchSamples"]
+packagesDir = "../.lake/packages"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "leancad"
+git = "https://github.com/eric-vergo/leancad.git"
+rev = "cacf9a1f06759d72fee0684cf3fa5386b816590d"
+
+# The sketcher: the model, the construction steps, the planner, the solver and the profiles.
+[[lean_lib]]
+name = "Sketch"
+leanOptions = { linter.missingDocs = true }
+
+# Sample sketches written as Lean source, one file each.
+[[lean_lib]]
+name = "SketchSamples"
+globs = ["SketchSamples.+"]
+leanOptions = { linter.missingDocs = true }
