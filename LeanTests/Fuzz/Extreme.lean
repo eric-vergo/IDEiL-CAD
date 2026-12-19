@@ -202,7 +202,8 @@ private def sceneBack (s : CadView.Scene) : Nat :=
 
 /-- The CAD scene decoder at its caps: each case builds the largest scene that one cap allows,
 encodes it and decodes it, so a decoder that turned quadratic in a count (the check of the
-identifiers, say) fails its limit. Measured: 110 to 271 ms for the decode alone. -/
+identifiers, say) fails its limit. Measured on an idle machine, building and encoding included:
+190 to 390 ms a case. -/
 private def sceneCases : List Case := [
   { name := "scene decoder: 65,536 faces with tags of 256 bytes", run := fun _ =>
       let tag := "".pushn 't' CadView.Scene.maxTagBytes
