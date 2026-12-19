@@ -83,6 +83,7 @@ def weakerList : Array Weaker := #[
   ⟨``LeanKernel.Solid.wrapped, readsWhy "wraps a solid in a skin"⟩,
   ⟨``LeanKernel.Solid.sharply, readsWhy "offsets the faces of a solid"⟩,
   ⟨``LeanKernel.Solid.grown, readsWhy "grows a solid by an offset"⟩,
+  ⟨``LeanKernel.Solid.grownRod, readsWhy "grows a cylinder by an offset"⟩,
   ⟨``LeanKernel.Solid.shrunk, readsWhy "shrinks a solid by an offset"⟩,
   ⟨``LeanKernel.Solid.Sheet.thickened, readsWhy "thickens a sheet"⟩,
   ⟨``LeanKernel.Solid.boxed, readsWhy "bounds a solid by a box"⟩,
