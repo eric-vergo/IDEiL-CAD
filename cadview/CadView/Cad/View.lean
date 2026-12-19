@@ -102,9 +102,9 @@ def sceneOf (b : Brep) : Scene := Id.run do
   let s : Scene := { edges, message := messageFor missing b.whole.length }
   return { s with box := s.tightBox }
 
-/-- The scene of the boundary of the solid of `r` in its binary form (`CadView.Scene.encodeChecked`),
-or why there is none: leancad's refusal, a boundary it does not build, or a scene past the caps of
-the format. -/
+/-- The scene of the boundary of the solid of `r` in its binary form
+(`CadView.Scene.encodeChecked`), or why there is none: leancad's refusal, a boundary it does not
+build, or a scene past the caps of the format. -/
 def sceneBytesOf (r : Res Solid) : Except String ByteArray := do
   let b ← Brep.make (← r)
   match Scene.encodeChecked (sceneOf b) with

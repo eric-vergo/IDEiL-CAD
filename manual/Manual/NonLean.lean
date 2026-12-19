@@ -2985,7 +2985,8 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
   `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`.
+  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
+  `cadrun`.
 
 : `tests/build/provenance.sh` (code)
 

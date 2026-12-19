@@ -783,8 +783,8 @@ def scratchRssCapFromEnv : IO (Option Nat) := do
   | none => return some 8192
 
 /-- The worker of a supervised engine as a request sees it, for the requests that are not `Engine`
-fields: the CAD requests (`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`), which the supervisor of
-the CAD worker (`Ideil.Project.CadWorker`) sends with its own bounds. -/
+fields: the CAD requests (`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`), which the supervisor
+of the CAD worker (`Ideil.Project.CadWorker`) sends with its own bounds. -/
 structure Handle where
   /-- Sends the request and waits at most the given number of milliseconds for its answer: the
   answer, or why there is none (the worker ended, or `noAnswerError` when the time ran out; a late
@@ -799,8 +799,8 @@ structure Handle where
 /-- What `Handle.call` gives when the time ran out before the answer. -/
 def noAnswerError : String := "no answer in time"
 
-/-- The supervised engine that runs worker `exe`, with its `Handle`. The function starts the worker now, and throws
-when the worker cannot start.
+/-- The supervised engine that runs worker `exe`, with its `Handle`. The function starts the worker
+now, and throws when the worker cannot start.
 
 * `args`: the command line of the worker after the executable, after a launcher's own
   arguments. It is `Worker.Args.toList`, which starts with `--serve`.

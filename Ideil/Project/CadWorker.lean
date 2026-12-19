@@ -53,7 +53,8 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
 
 ## Main definitions
 
-* `Ideil.Project.CadWorker.Session`, `Ideil.Project.CadWorker.Session.openFor`: a document's session.
+* `Ideil.Project.CadWorker.Session`, `Ideil.Project.CadWorker.Session.openFor`: a document's
+  session.
 * `Ideil.Project.CadWorker.Session.solids`, `Ideil.Project.CadWorker.Session.fetch`: the requests.
 * `Ideil.Project.CadWorker.stopRefused`, `Ideil.Project.CadWorker.closeAll`: for the shell.
 -/
@@ -174,7 +175,8 @@ def fault? : IO (Option String) := Ideil.Rt.TestHooks.get .fault
 /-- The file `<sha>.<ext>` of `f`, read relative to its descriptor without following a link (a
 regular file of at most `max` bytes), and taken only when the SHA-256 of its bytes is `sha`. -/
 def readFile (f : Folder) (sha ext : String) (max : Nat) : IO Found := do
-  unless isHash sha do return .refused "the CAD worker named its file with something other than a hash"
+  unless isHash sha do
+    return .refused "the CAD worker named its file with something other than a hash"
   let name := s!"{sha}.{ext}"
   let fault ← fault?
   if fault == some "cad-file-vanish" then try atUnlink f.fd name catch _ => pure ()
@@ -519,8 +521,8 @@ def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
   if (← s.doc.get).1 != a.version then return false
   return (← s.refusal).isNone
 
-/-- The session no longer uses `a`'s file (a newer answer replaced it); the file is removed when no
-session uses it. -/
+/-- Lets go of `a`'s file for this session (a newer answer replaces it); the file is removed when
+no session uses it. -/
 def Session.release (s : Session) (a : Answer) : IO Unit := do
   let had ← s.held.modifyGet fun hs =>
     match hs.idxOf? a.fileName with

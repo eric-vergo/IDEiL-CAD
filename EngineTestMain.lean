@@ -151,8 +151,8 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     printSafe s!"took ms={(← IO.monoMsNow) - t0}"
     return r
 
-/-- `--cad-session [--late-ms N] [--reasks N] FILE STEP...`: opens a CAD session for `FILE` behind the
-engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI does, runs the
+/-- `--cad-session [--late-ms N] [--reasks N] FILE STEP...`: opens a CAD session for `FILE` behind
+the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI does, runs the
 steps in order and prints one line for each result, then closes every session (`closeAll`). The
 steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I` (`cadDeclOf`), and the
 same with `async-` in front, whose result `await` prints; `edit:PATH` (the next version, with the

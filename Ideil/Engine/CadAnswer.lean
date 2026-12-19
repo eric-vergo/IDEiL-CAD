@@ -29,8 +29,8 @@ evaluating them (`workerOptions`), and it answers the three CAD requests of the 
   endings made LF. The worker turns them into lines and columns of that text (`positions`), which
   are those of the document, and gives no range for an offset that does not fall on a character.
 * It writes a scene or a picture into the folder that the request names, as a file named by the
-  SHA-256 of its bytes (`writeAnswer`), through a temporary file created exclusively and renamed into
-  place, and answers with the hash. It writes nothing else.
+  SHA-256 of its bytes (`writeAnswer`), through a temporary file created exclusively and renamed
+  into place, and answers with the hash. It writes nothing else.
 
 leancad's computations cannot be stopped. The worker never bounds them itself: its supervisor
 (`Ideil.Project.CadWorker`) ends the whole process when an answer would be stale or late.
@@ -197,7 +197,8 @@ def sceneAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : Syst
     | .ok f =>
       match f env {} decl with
       | .error e => return .error e
-      | .ok b => return .cadFile { version, sha256 := ← writeAnswer dir sceneExt b, bytes := b.size }
+      | .ok b =>
+        return .cadFile { version, sha256 := ← writeAnswer dir sceneExt b, bytes := b.size }
 
 /-- The answer to `Req.cadPicture version decl dir way size`. -/
 def pictureAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath)

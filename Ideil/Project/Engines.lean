@@ -414,8 +414,8 @@ worker gets the result as arguments, so it never runs Lake itself.
 * `gate`: IDEiL asks it before each start of a worker (`Supervised.State.gate`).
 * `cad`: a CAD worker (`Engine.Worker.Args.cad`).
 
-The result has the worker's handle (`Engine.Supervised.Handle`). Throws when the worker executable is
-missing (`Supervised.findWorker`). -/
+The result has the worker's handle (`Engine.Supervised.Handle`). Throws when the worker executable
+is missing (`Supervised.findWorker`). -/
 def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat := 5000) (interp : Bool := true)
     (servePrecompiled? : Option Bool := none)

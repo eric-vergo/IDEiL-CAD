@@ -244,7 +244,8 @@ def classes : Array Class := #[
         built-in engine)"⟩,
       ⟨`Ideil.Engine.CadAnswer, `Ideil.Engine.CadAnswer.evalEntryUnsafe, .engine,
         "an entry point of CadView.Cad.View, checked to be declared there with the type IDEiL \
-        states, in the environment of a CAD worker's document (a worker started behind a permit)"⟩] },
+        states, in the environment of a CAD worker's document (a worker started behind a \
+        permit)"⟩] },
   { name := "read", what := "opens a file", permit := false
     prims := #[``IO.FS.Handle.mk]
     syms := #["lean_io_prim_handle_mk", "ideil_sys_open", "ideil_sys_open_excl",
