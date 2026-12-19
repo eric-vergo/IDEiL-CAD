@@ -285,8 +285,9 @@ if [ $FAILED -eq 0 ]; then
   # tests/art/hashes.txt, label plates >= 4.5:1, glyph coverage; its self-test plants changes
   tstage art-sync 600 bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-art && .lake/build/bin/ideil-art check --selftest && .lake/build/bin/ideil-art check'
   # the disk image's window layout (writer read back by its independent reader; a scratch HFS+ image
-  # under /tmp) and the designed image built around a small stand-in app by the code path of bundle-app.sh --dmg,
-  # with planted faults (both attach under /tmp with -nobrowse -noautoopen; Finder is never involved)
+  # under /tmp) and the designed image built around a small stand-in app by scripts/dmg-build.sh, with planted
+  # faults (both attach under /tmp with -nobrowse -noautoopen; Finder is never involved), and the refusal of
+  # bundle-app.sh --dmg in this checkout
   tstage dmg-layout 120 python3 -I tests/build/dmg_layout_test.py
   tstage dmg-build 300 python3 -I tests/build/dmg_build_test.py
   # mac-menu-check.sh refuses the installed app (with a fake `open`: nothing is launched)

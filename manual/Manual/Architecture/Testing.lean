@@ -537,10 +537,11 @@ tag := "arch-testing-gates"
   faults and hostile input. It also checks the background alias on a scratch HFS+ image.
 
   {file}`tests/build/dmg_build_test.py` builds the designed image through
-  {file}`scripts/dmg-build.sh`, the code path of `bundle-app.sh --dmg`, around a small stand-in app.
-  It checks the shipped image alone. It checks the items, the hidden picture equal to a new render,
-  and the volume icon and its custom-icon bit. It also checks the layout read back and the `.sha256`
-  file.
+  {file}`scripts/dmg-build.sh` around a small stand-in app. It checks the shipped image alone. It
+  checks the items, the hidden picture equal to a new render, and the volume icon and its
+  custom-icon bit. It also checks the layout read back and the `.sha256` file. In this repository
+  `bundle-app.sh --dmg` is refused, and the test checks the refusal in both builds: its reason, exit
+  status 2, and nothing built.
 
   The test expects these faults to be reported: a moved icon, a missing picture and a missing volume
   icon. It also expects a cleared custom-icon bit, an extra file and the read-write form to be

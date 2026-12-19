@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-"""The designed disk image, built by `scripts/dmg-build.sh` (the code path of `bundle-app.sh --dmg`)
-around a small stand-in app, so the test needs no 700 MB bundle.
+"""The designed disk image, built by `scripts/dmg-build.sh` around a small stand-in app, so the test
+needs no 700 MB bundle; and the refusal of `bundle-app.sh --dmg` in this checkout, whose image would
+hold the app as IDEiL.app, the installed IDEiL's name.
 
 The stand-in is a signed folder `IDEiL.app` with an Info.plist, a two-line executable and the app
 icon. The test builds the image through `dmg-build.sh build`, then checks the shipped (compressed,
@@ -13,7 +14,10 @@ read back by `scripts/dmg-layout-read.py` with the design's arguments, and the `
 planted faults, each in its own copy of the image (a moved icon, the picture missing, the volume
 icon missing, the custom-icon bit cleared, an extra visible file, the read-write form), must each be
 reported by `dmg-build.sh check`; a step failing while the image is attached must leave nothing
-attached and no scratch behind; `bundle-app.sh --dmg` must keep refusing the test build.
+attached and no scratch behind. `bundle-app.sh --dmg` must be refused in either build, wherever the
+option stands, before anything is built: the case runs a copy of the script made at run time beside
+a stand-in assembly that only records that it was called, so a lost refusal fails the case and builds
+nothing.
 
 Every attach is under a scratch folder in /tmp with `-nobrowse -noautoopen`; nothing is opened in
 Finder and nothing is scripted. While the build runs, a watcher lists `/Volumes` and `hdiutil info`
@@ -237,12 +241,32 @@ def fresh_tiff():
     return tiff
 
 
+DMG_REFUSAL = ("bundle-app: --dmg is refused in this checkout: the disk image holds the app as "
+               "IDEiL.app, the installed IDEiL's name")
+
+
 @case
-def refuses_test_build():
-    """`bundle-app.sh --dmg` refuses the test build before building anything."""
-    p = run("bash", os.path.join(ROOT, "scripts", "bundle-app.sh"), "--test", "--dmg")
-    check(p.returncode == 2, f"exit {p.returncode}: {p.stdout}{p.stderr}")
-    check("only the product goes into a disk image" in p.stderr, p.stderr)
+def refuses_disk_image():
+    """`bundle-app.sh --dmg` is refused with its reason and exit 2, in the product and the test
+    build and before or after the other options, and nothing is built: no output folder, no call of
+    the assembly. The script runs as a copy of itself in a scratch tree whose
+    `scripts/release-build.sh` (the assembly) is a stand-in that records its call and fails, so a
+    lost refusal cannot start a build."""
+    tree = os.path.join(WORK, "refusal")
+    os.makedirs(os.path.join(tree, "scripts"))
+    shutil.copy2(os.path.join(ROOT, "scripts", "bundle-app.sh"), os.path.join(tree, "scripts"))
+    called = os.path.join(tree, "assembly-called")
+    with open(os.path.join(tree, "scripts", "release-build.sh"), "w", encoding="utf-8") as f:
+        f.write('#!/bin/sh\n: >"$(dirname "$0")/../assembly-called"\nexit 1\n')
+    out = os.path.join(tree, "out")
+    for args in (["--dmg"], ["--flavour", "product", "--dmg"], ["--test", "--dmg"], ["--dmg", "--test"],
+                 ["--no-docs", "--dmg", "--out", out]):
+        p = run("bash", os.path.join(tree, "scripts", "bundle-app.sh"), *args, cwd=tree)
+        check(p.returncode == 2, f"{args}: exit {p.returncode}: {p.stdout}{p.stderr}")
+        check(p.stderr.strip() == DMG_REFUSAL and p.stdout == "", f"{args}: {p.stdout}{p.stderr}")
+        check(not os.path.exists(called), f"{args}: the assembly was started")
+        made = [d for d in ("dist", "out") if os.path.exists(os.path.join(tree, d))]
+        check(not made, f"{args}: an output folder was made: {made}")
 
 
 @case
