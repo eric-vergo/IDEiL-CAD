@@ -1,0 +1,228 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Lean
+import Std.Data.HashMap
+import Ideil.Engine.Protocol
+import Ideil.Rt.IO
+import Ideil.Rt.SharedRuntime
+
+/-!
+# The CAD worker's answers
+
+A CAD worker is an engine worker started with `--cad` (`Ideil.Engine.Worker.Args.cad`). It
+elaborates its document as every worker does, with `#cad` set to record its solids without
+evaluating them (`workerOptions`), and it answers the three CAD requests of the protocol
+(`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`) from the environment of that elaboration:
+
+* It answers only for the version that the request names, and only when its engine states that
+  version as finished (`EngineStatus.finished`) before and after it reads the environment and the
+  text, and the text it holds is that version's (`envAt`). Any other state is an error answer;
+  the supervisor never takes an answer for another version.
+* It evaluates through the entry points of the `cadview` package (`CadView.Cad.View`), found by
+  name in the document's environment, and only when each is declared in that module with the type
+  that this module states (`evalEntry`): IDEiL links neither leancad nor `cadview`, and the file's
+  own import of `CadView` brings them. A scene or a picture is made only of a solid that a `#cad`
+  command of the document recorded.
+* The offsets of a record count the bytes of the text that Lean reads, the document with its line
+  endings made LF. The worker turns them into lines and columns of that text (`positions`), which
+  are those of the document, and gives no range for an offset that does not fall on a character.
+* It writes a scene or a picture into the folder that the request names, as a file named by the
+  SHA-256 of its bytes (`writeAnswer`), through a temporary file created exclusively and renamed into
+  place, and answers with the hash. It writes nothing else.
+
+leancad's computations cannot be stopped. The worker never bounds them itself: its supervisor
+(`Ideil.Project.CadWorker`) ends the whole process when an answer would be stale or late.
+
+## Main definitions
+
+* `Ideil.Engine.CadAnswer.workerOptions`: the options of a CAD worker's elaboration.
+* `Ideil.Engine.CadAnswer.answer`: the handler of the CAD requests.
+-/
+
+namespace Ideil.Engine.CadAnswer
+
+open Lean Protocol
+
+/-- The document as the worker holds it: its version and its text as the editor gave it. -/
+abbrev Doc := IO (Nat × String)
+
+/-- The options of a CAD worker's elaboration: the project's, with `#cad` set to record its solids
+without evaluating them (`cad.evaluate`, set as `weak.` so that a file that does not import
+`CadView` is not refused for an unknown option). -/
+def workerOptions (project : LeanOptions) : LeanOptions :=
+  ⟨project.values.insert `weak.cad.evaluate (.ofBool false)⟩
+
+/-- The module of the `cadview` package that declares the entry points. -/
+def viewModule : Name := `CadView.Cad.View
+
+/-- The types of the entry points' arguments and results. -/
+private def tc (n : Name) : Expr := .const n []
+
+/-- `α × β` of two types of `Type`. -/
+private def prodT (a b : Expr) : Expr := mkApp2 (.const ``Prod [.zero, .zero]) a b
+
+/-- `Array α` of a type of `Type`. -/
+private def arrayT (a : Expr) : Expr := mkApp (.const ``Array [.zero]) a
+
+/-- `Except String α` of a type of `Type`. -/
+private def exceptT (a : Expr) : Expr := mkApp2 (.const ``Except [.zero, .zero]) (tc ``String) a
+
+/-- The arrow `a → b`. -/
+private def arrowT (a b : Expr) : Expr := .forallE `x a b .default
+
+/-- The type of `CadView.Cad.View.solids`:
+`Lean.Environment → Array (Lean.Name × Nat × Nat × Bool)`. -/
+def solidsType : Expr :=
+  arrowT (tc ``Lean.Environment)
+    (arrayT (prodT (tc ``Lean.Name) (prodT (tc ``Nat) (prodT (tc ``Nat) (tc ``Bool)))))
+
+/-- The type of `CadView.Cad.View.scene`:
+`Lean.Environment → Lean.Options → Lean.Name → Except String ByteArray`. -/
+def sceneType : Expr :=
+  arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
+    exceptT (tc ``ByteArray)
+
+/-- The type of `CadView.Cad.View.picture`: `Lean.Environment → Lean.Options → Lean.Name → Int →
+Int → Int → Nat → Except String (ByteArray × Array Float)`. -/
+def pictureType : Expr :=
+  arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
+    arrowT (tc ``Int) <| arrowT (tc ``Int) <| arrowT (tc ``Int) <| arrowT (tc ``Nat) <|
+      exceptT (prodT (tc ``ByteArray) (arrayT (tc ``Float)))
+
+/-- Why the constant `n` of `env` is not an entry point of type `ty`, or `none` when it is one: it
+must be declared in `viewModule`, with exactly the type `ty` (binder names aside). -/
+def entryRefusal (env : Environment) (n : Name) (ty : Expr) : Option String :=
+  match env.find? n with
+  | none => some s!"{n} is not in this file's environment: the file does not import CadView"
+  | some info =>
+    let home := (env.getModuleIdxFor? n).bind fun i => env.allImportedModuleNames[i.toNat]?
+    if home != some viewModule then some s!"{n} is not the one of the module {viewModule}"
+    else if info.type != ty then some s!"{n} does not have the type that IDEiL evaluates"
+    else none
+
+/-- The value of the entry point `n` of `env` as an `α`, after `entryRefusal` found it of type
+`ty`, which must be the type of `α`. -/
+unsafe def evalEntryUnsafe (α : Type) (env : Environment) (n : Name) (ty : Expr) :
+    Except String α := do
+  if let some why := entryRefusal env n ty then throw why
+  env.evalConst α {} n
+
+/-- The value of the entry point `n` of `env` as an `α` (`evalEntryUnsafe`). The caller passes the
+`ty` that states the type of `α`; the check of the declared type against it is what makes the
+evaluation sound. -/
+@[implemented_by evalEntryUnsafe]
+opaque evalEntry (α : Type) (env : Environment) (n : Name) (ty : Expr) :
+    Except String α
+
+/-- The error answer when the worker does not hold `version` fully elaborated. -/
+def notReady (version : Nat) : String :=
+  s!"the CAD worker does not hold version {version} of the document fully elaborated"
+
+/-- The environment of the worker's document at `version` and its text, when the engine states
+that version as finished before and after it reads them, and the text the worker holds is that
+version's; else the error answer (`notReady`). -/
+def envAt (eng : Engine) (doc : Doc) (version : Nat) :
+    IO (Except String (Environment × String)) := do
+  let s0 ← eng.status
+  let some r ← eng.elabResult | return .error (notReady version)
+  let (v, text) ← doc
+  let s1 ← eng.status
+  if s0.finished != some version || s1.finished != some version || v != version then
+    return .error (notReady version)
+  return .ok (r.finalEnv, text)
+
+/-- The positions in `lf` of the byte offsets `offs`: line and column (codepoints), both from 0.
+An offset past the end of `lf`, or inside a character, has none. One pass over the text. -/
+def positions (lf : String) (offs : Array Nat) : Std.HashMap Nat Pos := Id.run do
+  let want := (offs.qsort (· < ·)).toList
+  -- (offsets still wanted, line, column, byte offset of the next character, found)
+  let step := fun (st : List Nat × Nat × Nat × Nat × Std.HashMap Nat Pos) (c : Char) =>
+    let (want, line, col, b, out) := st
+    let want := want.dropWhile (· < b)
+    let (here, want) := want.span (· == b)
+    let out := here.foldl (fun m o => m.insert o ⟨line, col⟩) out
+    let b := b + c.utf8Size
+    if c == '\n' then (want, line + 1, 0, b, out) else (want, line, col + 1, b, out)
+  let (want, line, col, b, out) := lf.foldl step (want, 0, 0, 0, {})
+  return (want.filter (· == b)).foldl (fun m o => m.insert o ⟨line, col⟩) out
+
+/-- The answer to `Req.cadSolids version`. -/
+def solidsAt (eng : Engine) (doc : Doc) (version : Nat) : IO Resp := do
+  match ← envAt eng doc version with
+  | .error e => return .error e
+  | .ok (env, text) =>
+    match evalEntry (Environment → Array (Name × Nat × Nat × Bool)) env
+        `CadView.Cad.View.solids solidsType with
+    | .error e => return .error e
+    | .ok f =>
+      let rs := f env
+      let pos := positions text.crlfToLf (rs.foldl (fun a (_, s, e, _) => (a.push s).push e) #[])
+      return .cadSolids version <| rs.map fun (decl, s, e, result) =>
+        let range? := match pos[s]?, pos[e]? with
+          | some a, some b => if s ≤ e then some ⟨a, b⟩ else none
+          | _, _ => none
+        { decl, range?, result }
+
+/-- The extension of a scene file. -/
+def sceneExt : String := "scene"
+
+/-- The extension of a picture file. -/
+def pictureExt : String := "png"
+
+/-- The most pixels each way of a picture that the worker draws. -/
+def maxPictureSize : Nat := 1024
+
+/-- Writes `b` into the folder `dir` as the file `<sha256>.<ext>` (`Ideil.Rt.IO.writeDurable`: a
+temporary file created exclusively with mode 0600, renamed into place) and gives the hash. Throws
+when `dir` is not an absolute path of a folder, or the system gives no SHA-256. -/
+def writeAnswer (dir : System.FilePath) (ext : String) (b : ByteArray) : IO String := do
+  unless dir.isAbsolute && (← Ideil.Rt.IO.isDir dir) do
+    throw (IO.userError s!"{dir} is not a folder for the CAD worker's files")
+  let sha := Ideil.Rt.sha256Bytes b
+  if sha.length != 64 then throw (IO.userError "no SHA-256 on this system")
+  discard <| Ideil.Rt.IO.writeDurable (dir / s!"{sha}.{ext}") b
+  return sha
+
+/-- The answer to `Req.cadScene version decl dir`. -/
+def sceneAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath) :
+    IO Resp := do
+  match ← envAt eng doc version with
+  | .error e => return .error e
+  | .ok (env, _) =>
+    match evalEntry (Environment → Options → Name → Except String ByteArray) env
+        `CadView.Cad.View.scene sceneType with
+    | .error e => return .error e
+    | .ok f =>
+      match f env {} decl with
+      | .error e => return .error e
+      | .ok b => return .cadFile { version, sha256 := ← writeAnswer dir sceneExt b, bytes := b.size }
+
+/-- The answer to `Req.cadPicture version decl dir way size`. -/
+def pictureAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath)
+    (way : Array Int) (size : Nat) : IO Resp := do
+  let #[x, y, z] := way | return .error "a picture's direction is three integers"
+  if size == 0 || size > maxPictureSize then
+    return .error s!"a picture is 1 to {maxPictureSize} pixels each way"
+  match ← envAt eng doc version with
+  | .error e => return .error e
+  | .ok (env, _) =>
+    match evalEntry (Environment → Options → Name → Int → Int → Int → Nat →
+        Except String (ByteArray × Array Float)) env `CadView.Cad.View.picture pictureType with
+    | .error e => return .error e
+    | .ok f =>
+      match f env {} decl x y z size with
+      | .error e => return .error e
+      | .ok (b, frame) =>
+        return .cadFile
+          { version, sha256 := ← writeAnswer dir pictureExt b, bytes := b.size, frame }
+
+/-- The handler of the CAD requests (`Worker.serve`'s `extra`), `none` for any other request. -/
+def answer (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
+  | .cadSolids v => some (solidsAt eng doc v)
+  | .cadScene v decl dir => some (sceneAt eng doc v decl dir)
+  | .cadPicture v decl dir way size => some (pictureAt eng doc v decl dir way size)
+  | _ => none
+
+end Ideil.Engine.CadAnswer

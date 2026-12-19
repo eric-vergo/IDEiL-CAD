@@ -29,6 +29,8 @@ kind gives the default of the field.
 ## Main definitions
 
 * `create`: starts the worker and returns the `Engine`.
+* `createWith`, `Handle`: the same, with the handle that sends the requests that are not `Engine`
+  fields and ends the worker at once.
 * `Fallback`: the worker to change to when the first one cannot start.
 * `State`, `Conn`: the state of the supervisor, and its connection to the current worker.
 * `WatchCfg`, `WatchSample`, `WatchAct`, `watchDecide`, `StuckRun`, `stuckStep`, `stuckDecide`: the
@@ -780,7 +782,24 @@ def scratchRssCapFromEnv : IO (Option Nat) := do
   | some v => return some (v.toNat?.getD 8192)
   | none => return some 8192
 
-/-- The supervised engine that runs worker `exe`. The function starts the worker now, and throws
+/-- The worker of a supervised engine as a request sees it, for the requests that are not `Engine`
+fields: the CAD requests (`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`), which the supervisor of
+the CAD worker (`Ideil.Project.CadWorker`) sends with its own bounds. -/
+structure Handle where
+  /-- Sends the request and waits at most the given number of milliseconds for its answer: the
+  answer, or why there is none (the worker ended, or `noAnswerError` when the time ran out; a late
+  answer is then dropped). -/
+  call : Req → Nat → IO (Except String Resp)
+  /-- Ends the current worker at once with `SIGKILL`, with the reason for the requests that it had;
+  the next `Engine.openDoc` starts a new one. -/
+  kill : String → IO Unit
+  /-- The process id of the current worker (`Conn.pid`), `none` when there is none. -/
+  pid? : IO (Option Nat)
+
+/-- What `Handle.call` gives when the time ran out before the answer. -/
+def noAnswerError : String := "no answer in time"
+
+/-- The supervised engine that runs worker `exe`, with its `Handle`. The function starts the worker now, and throws
 when the worker cannot start.
 
 * `args`: the command line of the worker after the executable, after a launcher's own
@@ -790,11 +809,11 @@ when the worker cannot start.
 * `gate`: asked before each worker start (`State.gate`).
 * `preamble`: lines written to each worker's standard input before any request (`State.preamble`).
 -/
-def create (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Nat := 5000)
+def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Nat := 5000)
     (env : Array (String × Option String) := #[]) (helloMs? : Option Nat := none)
     (scratchRssCapMb? : Option (Option Nat) := none) (fallback? : Option Fallback := none)
     (note? : Option String := none) (gate : IO (Ideil.Rt.Permit .engine))
-    (preamble : Array String := #[]) : IO Engine := do
+    (preamble : Array String := #[]) : IO (Engine × Handle) := do
   let helloMs ← match helloMs? with
     | some n => pure n
     | none => envNat "IDEIL_WORKER_HELLO_MS" 10000
@@ -841,7 +860,7 @@ def create (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Nat :=
   let q := queryTimeout st
   -- the export and the re-check are not bounded by the goal timeout
   let kernelTimeout ← envNat "IDEIL_WORKER_KERNEL_TIMEOUT_MS" 600000
-  return {
+  let eng : Engine := {
     openDoc := fun path text => st.mutLock.atomically (m := IO) do
       st.current.set (some (path, 0, text))
       st.headerKey.set (importKey text)
@@ -1032,5 +1051,28 @@ def create (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Nat :=
         restart "no answer to a scratch evaluation"
         return #[scratchError "scratch: no answer from the worker; the worker was restarted"]
   }
+  let handle : Handle := {
+    call := fun req t => do
+      let (id, p) ← request st req
+      match ← st.client.await id p t with
+      | some (.ok r) => return .ok r
+      | some (.error e) => return .error e
+      | none => return .error noAnswerError
+    kill := fun why => st.mutLock.atomically (m := IO) (kill st why)
+    pid? := do
+      match ← st.conn.get with
+      | some c => return some (← c.pid.get)
+      | none => return none
+  }
+  return (eng, handle)
+
+/-- The supervised engine that runs worker `exe` (`createWith`, without its `Handle`). -/
+def create (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Nat := 5000)
+    (env : Array (String × Option String) := #[]) (helloMs? : Option Nat := none)
+    (scratchRssCapMb? : Option (Option Nat) := none) (fallback? : Option Fallback := none)
+    (note? : Option String := none) (gate : IO (Ideil.Rt.Permit .engine))
+    (preamble : Array String := #[]) : IO Engine :=
+  (·.1) <$> createWith exe args goalTimeoutMs env helloMs? scratchRssCapMb? fallback? note? gate
+    preamble
 
 end Ideil.Engine.Supervised
