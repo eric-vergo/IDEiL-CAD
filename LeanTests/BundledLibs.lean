@@ -119,6 +119,19 @@ def folders (check : Check) : IO Unit := withTempDir fun tmp => do
     (← locateIn (bad / "bin")).isNone ""
   check "bundled: a program with no libraries beside it gets none"
     (← locateIn tmp).isNone ""
+  check "bundled: the folder above a program is read only for a program in MacOS or bin"
+    (candidates "/p/q/tool" == #[("/p/q/tool/lean-libs" : System.FilePath)] &&
+     candidates "/A.app/Contents/MacOS" == #[("/A.app/Contents/Resources/lean-libs" : System.FilePath),
+       "/A.app/Contents/MacOS/lean-libs"]) ""
+  -- the terminal editor beside the bundle: a link to the bundle's folder, the plugins in the bundle
+  let out := tmp / "dist"
+  IO.FS.createDirAll out
+  discard <| IO.Process.output
+    { cmd := "ln", args := #["-s", "../A.app/Contents/Resources/lean-libs", (out / "lean-libs").toString] }
+  let he ← locateIn out
+  check "bundled: the terminal editor beside the bundle finds the bundle's libraries and plugins"
+    (he.any fun h => h.dir == app / "Resources" / "lean-libs" && h.natives == app / "Frameworks")
+    s!"{repr he}"
   -- a project's own copy: by package name, by a built root, by a source root
   let proj (name : String) : IO Ideil.Project.Workspace := do
     let root := tmp / name

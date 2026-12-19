@@ -264,12 +264,24 @@ check() {
     "$S/bin/ideil-proofs-check" --runtime-symbols "$S/scan/runtime-symbols.txt" "$@")
 }
 
+# lean_lib_files: the plugins of the libraries that come with the app, as files under src/ (the list
+# of the build, read by scripts/release-data.py lean-libs); nothing before the build made the list.
+lean_lib_files() {
+  local p
+  [ -f "$S/src/.lake/build/lean-libs/libraries.txt" ] || return 0
+  for p in $(/usr/bin/python3 -I -S "$here/release-data.py" lean-libs "$S/src/.lake/build/lean-libs/libraries.txt"); do
+    echo ".lake/build/lib/$p"
+  done
+}
+
 # The exported paths (see the header).
 export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' Ideil/ IdeilGui/ c/
   generator/lake-manifest.json proofs/ scripts/c-symbols.txt scripts/dependency-pins.txt
   scripts/toolchain-pins.txt)
-# The product executables, as Lake names them, and the files they are, under src/.
-product_targets=(ideil-gui-product ideil-product ideil-engine ideil-engine-lib ideil-engine-rt)
+# The product executables, as Lake names them, and the files they are, under src/; with the libraries
+# that come with the app (lean-libs: their compiled modules and list under .lake/build/lean-libs, each
+# plugin that the list names a file of .lake/build/lib, given its normalised digest as a program is).
+product_targets=(ideil-gui-product ideil-product ideil-engine ideil-engine-lib ideil-engine-rt lean-libs)
 product_files=(.lake/build/bin/ideil-gui-product .lake/build/bin/ideil-product .lake/build/bin/ideil-engine
   .lake/build/lib/libideil_engine.dylib .lake/build/bin/ideil-engine-rt)
 # PILean's audit program of the manual's figures, under src/.
@@ -698,10 +710,10 @@ write_seal() {
     echo "result $result"
     (cd "$S/src" && /usr/bin/find .lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
         -o -name '*.olean.*' -o -name '*.ilean' -o -name '*.ir' -o -name '*.c' -o -name '*.o' -o -name '*.o.export' \
-        -o -name '*.o.noexport' -o -name '*.a' -o -name '*.dylib' \) -print0 2>/dev/null; \
+        -o -name '*.o.noexport' -o -name '*.a' -o -name '*.dylib' -o -path .lake/build/lean-libs/libraries.txt \) -print0 2>/dev/null; \
       printf '%s\0' "${product_files[@]}" "$audit_program") | /usr/bin/sort -zu | (cd "$S/src" && /usr/bin/xargs -0 /usr/bin/shasum -a 256 2>/dev/null) \
       | /usr/bin/sed 's/^/file /'
-    for f in "${product_files[@]}"; do
+    for f in "${product_files[@]}" $(lean_lib_files); do
       [ -f "$S/src/$f" ] && echo "normal $(/usr/bin/python3 -I -S "$here/build-manifest.py" normal "$S/src/$f")  $f"
     done
   } >"$S/SEAL"

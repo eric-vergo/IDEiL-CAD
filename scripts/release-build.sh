@@ -365,6 +365,25 @@ take() {
   fi
 }
 
+# take_libs RES FW: the libraries that come with the app (lakefile.lean's lean-libs) into the bundle:
+# the list and every compiled module of the build's .lake/build/lean-libs into RES, and each plugin
+# that the list names (scripts/release-data.py lean-libs) from .lake/build/lib into FW, every file by
+# `take`; the plugins' build files are left in lean_lib_files for the final verification.
+take_libs() {
+  local base=.lake/build/lean-libs src="$data/test-build" f plugs p
+  [ "$flavour" = product ] && src="$sealed/src"
+  /bin/mkdir -p "$1" && take "$base/libraries.txt" "$1/libraries.txt" || return 1
+  while IFS= read -r -d '' f; do
+    /bin/mkdir -p "$1/$(/usr/bin/dirname "${f#"$base"/}")" && take "$f" "$1/${f#"$base"/}" || return 1
+  done < <(cd "$src" && /usr/bin/find "$base" -type f -name '*.olean' -print0)
+  plugs="$("${RD[@]}" lean-libs "$1/libraries.txt")" || { printf '%s\n' "$plugs"; return 1; }
+  lean_lib_files=()
+  for p in $plugs; do
+    take ".lake/build/lib/$p" "$2/$p" || return 1
+    lean_lib_files+=(".lake/build/lib/$p")
+  done
+}
+
 # The programs of the bundle and the sealed file each is (Mach-O files compared with SEAL).
 bundle_programs=("Contents/MacOS/IDEiL=.lake/build/bin/ideil-gui-product"
   "Contents/MacOS/ideil-engine=.lake/build/bin/ideil-engine"
@@ -514,8 +533,11 @@ selftest() {
   [ "$(/usr/bin/codesign -dv "$T/prog" 2>&1 | /usr/bin/grep -c 'Identifier=other.name')" = 1 ] && [ "$(normal "$T/prog")" = "$f" ] || { echo "selftest: a re-signature changed the normalised digest"; bad=1; }
   # the final comparison on a bundle: the GUI signed as SIGNING states passes; re-signed with an
   # extra entitlement, without the hardened runtime, or with bytes after its signature, it fails
-  /bin/mkdir -p "$T/app/Contents/MacOS" "$T/app/Contents/Resources" "$T/fc"
+  /bin/mkdir -p "$T/app/Contents/MacOS" "$T/app/Contents/Resources/lean-libs" "$T/fc"
   printf '{"dirs": [], "files": {}, "schema": "ideil-phase-a/2"}\n' >"$T/fc/phase-a.manifest"
+  # the libraries that come with the app: an empty list, as the sealed build lists it
+  : >"$T/app/Contents/Resources/lean-libs/libraries.txt"
+  echo "file $(sha "$T/app/Contents/Resources/lean-libs/libraries.txt")  .lake/build/lean-libs/libraries.txt" >"$T/fc/SEAL"
   for p in "${bundle_programs[@]}"; do
     /bin/mkdir -p "$T/app/$(/usr/bin/dirname "${p%%=*}")" && /bin/cp "$T/prog" "$T/app/${p%%=*}"
     echo "normal $f  ${p#*=}" >>"$T/fc/SEAL"
@@ -1208,10 +1230,14 @@ if [ "$gen" = 1 ]; then
 fi
 if [ "$flavour" = test ]; then
   pa_run test-build 'set -e; source scripts/env.sh >/dev/null
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-gui ideil ideil-engine ideil-engine-rt ideil-engine-lib
+    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-gui ideil ideil-engine ideil-engine-rt ideil-engine-lib lean-libs
     mkdir -p "$OUT/test-build/.lake/build/bin" "$OUT/test-build/.lake/build/lib"
     for b in ideil-gui ideil ideil-engine ideil-engine-rt ideil-gui.rsp; do cp ".lake/build/bin/$b" "$OUT/test-build/.lake/build/bin/"; done
-    cp .lake/build/lib/libideil_engine.dylib "$OUT/test-build/.lake/build/lib/"' || fail "phase A: the test build"
+    cp .lake/build/lib/libideil_engine.dylib "$OUT/test-build/.lake/build/lib/"
+    (cd .lake/build && find lean-libs -name "*.olean" -o -name libraries.txt) | while read -r f; do
+      mkdir -p "$OUT/test-build/.lake/build/$(dirname "$f")"; cp ".lake/build/$f" "$OUT/test-build/.lake/build/$f"; done
+    while read -r pkg p rest; do [ -z "$p" ] || [ "$p" = - ] || cp ".lake/build/lib/$p" "$OUT/test-build/.lake/build/lib/"; done <.lake/build/lean-libs/libraries.txt' \
+    || fail "phase A: the test build"
 fi
 # no process of phase A is left (its token, or its folder or program under phase A's trees)
 left="$(IFS=:; rl_left_processes "$token" "$A" $([ "$mode" = bundle ] && echo "$pa_builds"))"
@@ -1338,6 +1364,8 @@ take .lake/build/bin/ideil-engine "$macos/ideil-engine" || fail "the engine"
 take .lake/build/bin/ideil-engine-rt "$macos/ideil-engine-rt" || fail "the launcher"
 take .lake/build/lib/libideil_engine.dylib "$fw/libideil_engine.dylib" || fail "the engine library"
 /bin/bash scripts/identity.sh stamp "$fw/libideil_engine.dylib" "$id" || fail "the stamp"
+take_libs "$res_dir/lean-libs" "$fw" || fail "the libraries that come with the app"
+echo "   the libraries that come with the app: $(/usr/bin/du -sk "$res_dir/lean-libs" | /usr/bin/cut -f1) KiB of compiled modules, ${#lean_lib_files[@]} plugin(s)"
 if [ "$gen" = 1 ]; then
   /bin/cp "$data/libideil_vbp.dylib" "$fw/libideil_vbp.dylib" || fail "the generator"
   /bin/mkdir -p "$res_dir/fonts" && /bin/cp -R "$data/fonts/newcomputermodern" "$res_dir/fonts/newcomputermodern" || fail "the fonts"
@@ -1380,7 +1408,7 @@ rl_sandboxed "$here/phase-a.sb" "$V" "$V" "$V" "$sealroot" "$tc" "$C" "$here" --
 
 step "phase C: the final verification (the last step that touches the artifacts)"
 /bin/bash "$ck/scripts/sealed-build.sh" verify "$sealed" --commit "$commit" --digest "$seal_digest" ${allow[@]+"${allow[@]}"} \
-  "${bundle_programs[@]#*=}" .lake/build/bin/ideil-product | /usr/bin/sed 's/^/   /'
+  "${bundle_programs[@]#*=}" ${lean_lib_files[@]+"${lean_lib_files[@]}"} .lake/build/bin/ideil-product | /usr/bin/sed 's/^/   /'
 [ "${PIPESTATUS[0]}" = 0 ] || fail "the sealed build changed"
 "${RD[@]}" check "$data" "$C/phase-a.manifest" | /usr/bin/sed 's/^/   /'
 [ "${PIPESTATUS[0]}" = 0 ] || fail "phase A's data changed"

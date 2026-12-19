@@ -28,9 +28,10 @@ modules (`LeanKernel`), and a needed package is that of another library of the l
 `locate` looks beside the program that runs (`IO.appPath`, never a path that a project or
 the environment gives), in this order, and takes the first folder that holds the list:
 
-1. `../Resources/lean-libs` (the app bundle), with the plugins in `Contents/Frameworks`;
-2. `../lean-libs` (the build folder of Lake, `.lake/build/bin`), with the plugins in
-   `.lake/build/lib`;
+1. for a program in a folder `MacOS`: `../Resources/lean-libs` (the app bundle), with the plugins
+   in `Contents/Frameworks`;
+2. for a program in a folder `bin`: `../lean-libs` (the build folder of Lake, `.lake/build/bin`),
+   with the plugins in `.lake/build/lib`;
 3. `lean-libs` beside the program (the terminal editor beside the bundle, through a link into it).
 
 The folder's real path decides where its plugins are: `../../Frameworks` of a folder in
@@ -148,7 +149,8 @@ def Home.pluginOf? (h : Home) (lib : Library) : Option FilePath := (h.natives / 
 docstring). -/
 def candidates (dir : FilePath) : Array FilePath :=
   let up := dir.parent.getD dir
-  #[up / "Resources" / "lean-libs", up / "lean-libs", dir / "lean-libs"]
+  (if dir.fileName == some "MacOS" then #[up / "Resources" / "lean-libs"] else #[]) ++
+  (if dir.fileName == some "bin" then #[up / "lean-libs"] else #[]) ++ #[dir / "lean-libs"]
 
 /-- The folder of the plugins for the folder of the libraries whose real path is `real`:
 `Contents/Frameworks` for a folder in `Contents/Resources` (the bundle), else `lib` beside it (the

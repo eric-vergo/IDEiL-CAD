@@ -9,6 +9,7 @@ the repository, the bundle's description and the signature policy (docs/design/p
     release-data.py check DIR MANIFEST         DIR is exactly what MANIFEST lists
     release-data.py digest MANIFEST PATH KIND  the sha256 (KIND sha256) or normalised (normal) digest
     release-data.py final APP --seal SEAL --manifest M --sign IDENTITY [--editor FILE]
+    release-data.py lean-libs LIST             the plugins that the list of libraries names
     release-data.py identity-html FILE|DIR ID [--manifest M --prefix P]
     release-data.py srclinks MANUAL REF [--manifest M --prefix P]
     release-data.py version FILE | toolchain FILE | identity TEXT
@@ -52,7 +53,15 @@ position or a path join without a containment check.
   generator against MANIFEST's), any other Mach-O file a fault; each program's signature in its
   exact form (`SIGNING`: the code directory's flags and the entitlements, for the signing identity
   IDENTITY); the files copied unchanged from phase A (`logo.png`, `file-icons.bin`, the Reference,
-  the fonts) against MANIFEST; no symbolic link anywhere in APP.
+  the fonts) against MANIFEST; no symbolic link anywhere in APP. The libraries that come with the app
+  (`LEAN_LIBS`) are the sealed build's: their list must be there, each file of their folder has the
+  digest that SEAL lists for its file of the build and no file of the build is left out, and each
+  plugin that the list names is in `Contents/Frameworks`, a Mach-O file compared and signed as a
+  library of `PROGRAMS` is.
+* `lean-libs` prints the file name of each plugin that the list of the libraries that come with the
+  app names (lakefile.lean's `lean-libs`: one line `<package> <plugin or -> <roots> <packages or ->`
+  for each library), one per line, only when every line has the form `LEAN_LIBS_LINE` and no plugin
+  is named twice.
 * `identity-html` and `srclinks` rewrite, by exact byte replacement, one FILE, or the `.html`
   files under DIR: with `--manifest`, only the files the phase-A manifest lists under the prefix
   P, each addressed by its manifest path under DIR; without, every `.html` file of DIR's tree,
@@ -162,6 +171,17 @@ PROGRAMS = {"Contents/MacOS/IDEiL": ".lake/build/bin/ideil-gui-product",
             "Contents/Frameworks/libideil_engine.dylib": ".lake/build/lib/libideil_engine.dylib"}
 EDITOR = ".lake/build/bin/ideil-product"
 GENERATOR = "Contents/Frameworks/libideil_vbp.dylib"
+# The libraries that come with the app (lakefile.lean's `lean-libs`, Ideil.Project.Bundled): their
+# folder in the bundle and in the build, the list in it, the folder of their plugins in the build, and
+# the form of a line of the list. A plugin is a library: signed as `libideil_engine.dylib` is.
+LEAN_LIBS = "Contents/Resources/lean-libs"
+LEAN_LIBS_BUILD = ".lake/build/lean-libs"
+LEAN_LIBS_LIST = "libraries.txt"
+LEAN_LIBS_PLUGINS = ".lake/build/lib"
+LEAN_LIBS_LINE = re.compile(r"([A-Za-z0-9_-]{1,64}) (-|lib[A-Za-z0-9_]{1,120}\.dylib) "
+                            r"([A-Za-z0-9_]{1,64}(?:,[A-Za-z0-9_]{1,64})*) "
+                            r"(-|[A-Za-z0-9_-]{1,64}(?:,[A-Za-z0-9_-]{1,64})*)\Z")
+LEAN_LIBS_MAX = 1 << 16
 # The signature each program carries (the release's signing step and the final verification):
 # the code directory's flags besides `adhoc` (which an ad hoc signature adds), and the
 # entitlements. The executables run with the hardened runtime, so the dynamic loader ignores every
@@ -562,10 +582,64 @@ def read_seal(path):
     return out
 
 
+def lean_lib_plugins(path):
+    """The file names of the plugins that the list of the libraries that come with the app at path
+    names, in its order (see the module docstring); Refused for a list that is too large, a line
+    without the form `LEAN_LIBS_LINE`, or a plugin named twice."""
+    with open(path, "rb") as f:
+        data = f.read(LEAN_LIBS_MAX + 1)
+    if len(data) > LEAN_LIBS_MAX:
+        raise Refused(f"{path}: larger than {LEAN_LIBS_MAX} bytes")
+    out = []
+    for no, line in enumerate(data.split(b"\n"), 1):
+        if not line:
+            continue
+        m = LEAN_LIBS_LINE.match(line.decode("ascii", "replace"))
+        if not m:
+            raise Refused(f"{path}:{no}: not a line of the list of libraries")
+        if m.group(2) != "-":
+            if m.group(2) in out:
+                raise Refused(f"{path}:{no}: the plugin {m.group(2)} is named twice")
+            out.append(m.group(2))
+    return out
+
+
+def lean_libs_problems(app, sealed):
+    """What is wrong with the libraries that come with the app in app (see `final`), and the bundle
+    paths of their plugins."""
+    top = os.path.join(app, LEAN_LIBS)
+    listed = os.path.join(top, LEAN_LIBS_LIST)
+    if not os.path.isfile(listed) or os.path.islink(listed):
+        return [f"{LEAN_LIBS}/{LEAN_LIBS_LIST}: missing"], set()
+    try:
+        plugins = {f"Contents/Frameworks/{p}" for p in lean_lib_plugins(listed)}
+    except Refused as e:
+        return [f"{LEAN_LIBS}/{LEAN_LIBS_LIST}: {e}"], set()
+    out, seen = [], set()
+    for d, _, fs in os.walk(top):
+        for n in fs:
+            rel = os.path.relpath(os.path.join(d, n), top)
+            seen.add(rel)
+            want = sealed.get(("file", f"{LEAN_LIBS_BUILD}/{rel}"))
+            if want is None:
+                out.append(f"{LEAN_LIBS}/{rel}: not a file of the sealed build")
+            elif BM.sha256_file(os.path.join(d, n)) != want:
+                out.append(f"{LEAN_LIBS}/{rel}: not as SEAL lists it")
+    for kind, path in sealed:
+        if kind == "file" and path.startswith(LEAN_LIBS_BUILD + "/") \
+                and path[len(LEAN_LIBS_BUILD) + 1:] not in seen:
+            out.append(f"{LEAN_LIBS}/{path[len(LEAN_LIBS_BUILD) + 1:]}: missing")
+    for rel in sorted(plugins):
+        if not os.path.isfile(os.path.join(app, rel)):
+            out.append(f"{rel}: missing")
+    return out, plugins
+
+
 def signing_policy(sign, rel):
     """(flags, entitlements) a program at bundle path rel must carry when signed with identity sign
-    (`-`: ad hoc, which adds the adhoc flag)."""
-    flags, ents = SIGNING[rel]
+    (`-`: ad hoc, which adds the adhoc flag); a plugin of the libraries that come with the app is
+    not in `SIGNING` and is signed as the engine library is."""
+    flags, ents = SIGNING.get(rel, SIGNING["Contents/Frameworks/libideil_engine.dylib"])
     return flags | (0x2 if sign == "-" else 0), ents
 
 
@@ -588,7 +662,7 @@ def final(app, seal, manifest, sign, editor):
     """The `final` command's problems (see the module docstring)."""
     sealed = read_seal(seal)
     man = load_manifest(manifest)
-    out = []
+    out, plugins = lean_libs_problems(app, sealed)
     for d, ds, fs in os.walk(app):
         for n in ds + fs:
             p = os.path.join(d, n)
@@ -610,6 +684,8 @@ def final(app, seal, manifest, sign, editor):
                 want = sealed.get(("normal", PROGRAMS[rel]))
             elif rel == GENERATOR:
                 want = (man["files"].get("libideil_vbp.dylib") or {}).get("normal")
+            elif rel in plugins:
+                want = sealed.get(("normal", f"{LEAN_LIBS_PLUGINS}/{os.path.basename(rel)}"))
             else:
                 out.append(f"{rel}: a Mach-O file the bundle may not hold")
                 continue
@@ -5091,6 +5167,44 @@ def selftest():
             return True
         return False
     with tempfile.TemporaryDirectory(prefix="release-data-selftest.") as t:
+        # the libraries that come with the app: the list's form, and the bundle's folder against SEAL
+        lst = os.path.join(t, "libraries.txt")
+        with open(lst, "w") as f:
+            f.write("leancad libleancad_LeanKernel.dylib LeanKernel -\nview - CadView,Cad leancad\n")
+        expect("the list of libraries gives its plugins", lean_lib_plugins(lst) == ["libleancad_LeanKernel.dylib"])
+        for bad_line in ("x ../lib.dylib R -", "x libx.dylib R", "x libx.so R -", "x - R,../y -",
+                         "x libx.dylib R -\ny libx.dylib S -"):
+            with open(lst, "w") as f:
+                f.write(bad_line + "\n")
+            expect(f"a list with {bad_line!r} is refused", refused(lambda: lean_lib_plugins(lst)))
+        app = os.path.join(t, "libapp")
+        os.makedirs(os.path.join(app, LEAN_LIBS, "leancad"))
+        os.makedirs(os.path.join(app, "Contents", "Frameworks"))
+        files = {LEAN_LIBS_LIST: b"leancad libk.dylib LeanKernel -\n", "leancad/LeanKernel.olean": b"olean"}
+        for rel, data in files.items():
+            with open(os.path.join(app, LEAN_LIBS, rel), "wb") as f:
+                f.write(data)
+        with open(os.path.join(app, "Contents", "Frameworks", "libk.dylib"), "wb") as f:
+            f.write(b"plugin")
+        seal = {("file", f"{LEAN_LIBS_BUILD}/{rel}"): hashlib.sha256(data).hexdigest()
+                for rel, data in files.items()}
+        probs, plugins = lean_libs_problems(app, seal)
+        expect("the sealed build's libraries pass", probs == [] and plugins == {"Contents/Frameworks/libk.dylib"})
+        expect("a file of the libraries that the sealed build did not make is named",
+               any("not a file of the sealed build" in p for p in
+                   lean_libs_problems(app, dict(list(seal.items())[:1]))[0]))
+        seal2 = dict(seal)
+        seal2[("file", f"{LEAN_LIBS_BUILD}/leancad/Other.olean")] = "0" * 64
+        expect("a module of the sealed build left out of the bundle is named",
+               f"{LEAN_LIBS}/leancad/Other.olean: missing" in lean_libs_problems(app, seal2)[0])
+        with open(os.path.join(app, LEAN_LIBS, "leancad/LeanKernel.olean"), "wb") as f:
+            f.write(b"changed")
+        expect("a changed module is named",
+               f"{LEAN_LIBS}/leancad/LeanKernel.olean: not as SEAL lists it" in lean_libs_problems(app, seal)[0])
+        os.remove(os.path.join(app, "Contents", "Frameworks", "libk.dylib"))
+        expect("a plugin that the list names and the bundle lacks is named",
+               "Contents/Frameworks/libk.dylib: missing" in lean_libs_problems(app, seal)[0])
+
         def tree(name, extra):
             """A small honest tree at t/name, with extra(root) applied."""
             r = os.path.join(t, name)
@@ -5698,6 +5812,10 @@ def run(argv):
         for p in probs:
             print(p)
         return 1 if probs else 0
+    if cmd == "lean-libs" and len(rest) == 1:
+        for p in lean_lib_plugins(rest[0]):
+            print(p)
+        return 0
     if cmd in ("identity-html", "srclinks") and len(rest) in (2, 6):
         opts = dict(zip(rest[2::2], rest[3::2]))
         if len(rest) == 6 and set(opts) != {"--manifest", "--prefix"}:
