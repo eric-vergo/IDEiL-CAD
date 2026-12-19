@@ -11,14 +11,18 @@ reads every file and fails on:
   scratch     a session scratch folder of the tools the tree was written with;
   session     a link to, or the id of, a working session;
   branch      the name of the working branch the tree was developed on;
-  work-id     an identifier of a unit of work (a change set, a test pass, a review);
-  round       a numbered working round;
-  diary       a working log or report named as such;
+  work-id     an identifier of a unit of work (a change set, a test pass, a review), also one
+              with the word for a unit of work before or after it, or in brackets after a
+              description of the work;
+  round       a numbered working round or wave;
+  diary       a working log or report named as such, or a record of the work by its own name;
   role        a word for a role of the development workflow (in a text or in a path);
   private     a word from the list of matters that are not public;
   workflow    a word of the development workflow used as such: a numbered decision, the report
               a worker returns, a brief for trying a build, a working round without its number,
-              a unit of work and its gate (PATTERNS["workflow"]);
+              a unit of work and its gate, a wave by its place in the order, the steps that hand
+              work over and land it, an offer of a change to the project it came from
+              (PATTERNS["workflow"]);
   history     a comment or text that tells the history of the code instead of what it does
               (PATTERNS["history"]: a past habit, a former state, a change of a name or a
               value, a present contrasted with what came before);
@@ -46,6 +50,16 @@ line, `<rule> <path glob> <regular expression>`; the expression is searched in t
 (for `dangling`, in the path named; for `tag`, in the tag found). A row that accepts nothing
 is reported and fails the check, so the list cannot grow stale; the list's own lines are
 expressions and are not searched.
+
+What the check lets through on purpose, because honest text has the same words: a letter and
+digits that are also a coordinate, a variable or an ordinary word (X0, PIN, a short name such as
+Sk1) unless the word for a unit of work stands next to it, or a description of the work before
+it in brackets; a wave without a number or a place in an order (a sine wave, the wave equation,
+the first wave front, a call such as `wave 2 14`); the words for building, landing and offering
+in their ordinary sense (a press that lands on a row, a builder of rows, the bracket that is a
+closing round bracket). What it refuses on purpose although mathematics has it too: a capital letter with one
+or two digits as a word of its own is a work tag to the check, also where it names a surface or a
+sphere; such a line takes an allow row with its reason.
 
 The search patterns are stored in ROT13 (PATTERNS): this file and its tree then pass the check
 without an exemption for the checker itself.
@@ -95,9 +109,19 @@ PATTERNS = {
     "branch": [r"pynhqr/vqrvy-", r"vqrvy-erfrnepu-fpbcr"],
     "work-id": [r"\o(E\q|SK|JC\q*|DN\q+|EI|ERY)-[0-9N-M][0-9N-Mn-m]*",
                 r"(?<![+\j])(GE|RA|SR|GU|OC|CI|YO|GK|QZ|PY|YT|SH|QBP)\q+[n-m]?\o(?![-+.]?\q)",
-                r"\oIVF-\q+", r"\o[jJ]\q{1,2}[n-m](?:\q{1,2}(?:eri)?|eri)\o"],
-    "round": [r"\o[Ee]bhaq[ -]\q", r"\oebhaq-[n-m]+ cnpxntr", r"\oEBHAQ\q"],
-    "diary": [r"\oavtug[ -](ybt|ercbeg)", r"AVTUG-(YBT|ERCBEG)", r"\oUNAQBSS\o", r"\oNTRAG-EHYRF\o", r"\oCYNA-\q"],
+                r"\oIVF-\q+", r"\o[jJ]\q{1,2}[n-m](?:\q{1,2}(?:eri)?|eri)\o",
+                r"\o[Cc]npxntrf? (?:[N-M][n-m]?\q{1,2}[n-m]?|CVA)(?![\j-])",
+                r"(?<![\j-])(?:Fx\q{1,2}[n-m]?|K\q{1,2}|CVA) cnpxntr\o",
+                r"\o(?v:cnpxntrf?|oevrsf?|zrzb|jbexgerr|erivrjf?|erfrnepu|pbeerpgvbaf?|fxrgpure|abgvprf?|tngrf?|ynaqvatf?)"
+                r"\o[^()\a]{0,80}\((?:Fx\q{1,2}[n-m]?|K\q{1,2}|CVA)\)"],
+    "round": [r"\o[Ee]bhaq[ -]\q", r"\oebhaq-[n-m]+ cnpxntr", r"\oEBHAQ\q",
+              r"\o(?:[Jj]nir[- ]|JNIR[- ]?)\q{1,2}[n-m]?\o(?!\.\q| \q)"],
+    "diary": [r"\oavtug[ -](ybt|ercbeg)", r"AVTUG-(YBT|ERCBEG)", r"\oUNAQBSS\o", r"\oNTRAG-EHYRF\o", r"\oCYNA-\q",
+              r"\oEHA YBT\o",
+              r"\oYNAQVATF(?:\.zq)?\o",
+              r"\oQRYGN\.zq\o",
+              r"\oERIVRJ-(?:NO|PQRS)\o",
+              r"\o(?:PBZZBA|OHVYQRE|PYBFR)\.zq\o"],
     "role": [r"\obirefrre", r"\objare('f)?\o", r"\oBJARE-YVFG", r"\ofragvary\o(?! (inyhr|yvar|ebj|olgr))",
              r"\o(fho)?ntragf?\o"],
     "private": [r"rzonetb", r"\ouryq onpx sebz gur ercbfvgbel\o", r"\oercbeg(rq)?\o.{0,40}\ocevingryl\o",
@@ -110,7 +134,20 @@ PATTERNS = {
                  r"\ojbex cnpxntrf?\o", r"\oongpu[- ]tngr\o", r"\oONGPU TNGR\o",
                  r"\o(?:guvf|rnpu|rirel|lbhe|jubfr|nabgure|n|gur|bar|vgf) (?:ongpu|cnpxntr)(?:'f)? "
                  r"(?:tngr|oevrs|oenapu|jbexgerr|fgnghf|frng|bja ehaf|bjaf|ynaqrq|ynaqf|ynaqvat|vq)\o",
-                 r"\oongpurf (?:ynaq|ynaqrq)\o", r"\oer-onfryvavat cnpxntr\o", r"\ocnpxntr vqf?\o"],
+                 r"\oongpurf (?:ynaq|ynaqrq)\o", r"\oer-onfryvavat cnpxntr\o", r"\ocnpxntr vqf?\o",
+                 r"\o(?:svefg|frpbaq|guveq|sbhegu|"
+                 r"svsgu|fvkgu|friragu|rvtugu|avagu|gragu|pybfvat|cerivbhf|pheerag|rneyvre|yngre|jubyr) jnir\o"
+                 r"(?!f?[- ](?:rdhngvbaf?|shapgvbaf?|sbezf?|sebagf?|cnpxrgf?|yratguf?|"
+                 r"ahzoref?|irpgbef?|fcrrqf?|genvaf?|urvtugf?|nzcyvghqrf?|crevbqf?|cnggreaf?|thvqrf?|yrgf?)\o)",
+                 r"\oraq bs (?:gur|n|rnpu|rirel|guvf) jnir\o",
+                 r"\ojnir(?:'f)? (?:vqf?|oevrsf?|cnpxntrf?|tngrf?|raqf?|pybfrf?)\o",
+                 r"\opybfvat ebhaq\o(?! oenpxrgf?\o| cneragurf)",
+                 r"\oohvyqre(?:'f)? (?:ynaqf?|ynaqrq|tngrf|tngrq)\o",
+                 r"\oynaqvat (?:chfu|oenapu|ybt|ebhaq|cebprqher)\o",
+                 r"\o(?:na?|gur|rnpu|rirel|vgf|gurve|guvf|gung) hcfgernz bssref?\o",
+                 r"\obssref? (?:gb|sbe) hcfgernz\o",
+                 r"\oqbpf gb jevgr\o",
+                 r"\otngr nethzragf\o"],
     "history": [r"(?<!\oor )(?<!\ovf )(?<!\oner )(?<!\ojnf )(?<!\ojrer )(?<!\oorra )(?<!\oorvat )\ohfrq gb\o",
                 r"\ocerivbhfyl\o", r"\osbezreyl\o",
                 r"\o(?:jnf|jrer|unf orra|unir orra) (?:punatrq|eranzrq|erjevggra) (?:gb|sebz|fb gung|va snibhe bs)\o",
@@ -517,7 +554,24 @@ def selftest():
                  ("tag", "tests/gui/" + "r" "5arev_flow.txt", "1\n"),
                  ("work-id", "docs/q.md", "the " + rot("J1p12") + " review\n"),
                  ("work-id", "docs/q.md", "in " + rot("j" "1p12eri") + "/flow\n"),
-                 ("work-id", "docs/q.md", "the worker " + rot("j" "2n6") + " found it\n")]
+                 ("work-id", "docs/q.md", "the worker " + rot("j" "2n6") + " found it\n"),
+                 # the waves, the records and the steps of the work, and its units named with their word
+                 ("round", "docs/q.md", rot("Jnir 1") + " starts\n"),
+                 ("round", "docs/q.md", "in " + rot("jnir 2") + ", the view\n"),
+                 ("round", "docs/q.md", "the " + rot("Jnir-1") + " notes\n"),
+                 ("workflow", "docs/q.md", "after " + rot("gur frpbaq jnir") + "\n"),
+                 ("workflow", "docs/q.md", rot("Gur ohvyqre ynaqf") + " it\n"),
+                 ("workflow", "docs/q.md", "on " + rot("gur ynaqvat chfu") + "\n"),
+                 ("workflow", "docs/q.md", rot("gur pybfvat ebhaq") + " runs it\n"),
+                 ("workflow", "docs/q.md", "kept as " + rot("na hcfgernz bssre") + "\n"),
+                 ("diary", "docs/q.md", "see the " + rot("EHA YBT") + "\n"),
+                 ("diary", "docs/q.md", "see " + rot("YNAQVATF.zq") + "\n"),
+                 ("diary", "docs/q.md", "from " + rot("QRYGN.zq") + "\n"),
+                 ("work-id", "docs/q.md", "the " + rot("cnpxntr CVA") + " moves it\n"),
+                 ("work-id", "docs/q.md", rot("Cnpxntr K" "0") + " is a memo\n"),
+                 ("work-id", "docs/q.md", "the sketcher " + rot("cnpxntr (Fx1)") + "\n"),
+                 ("work-id", "docs/q.md", "a research memo on the driver " + rot("(K" "0)") + "\n"),
+                 ("work-id", "Ideil/Q.lean", "-- the " + rot("CVA cnpxntr") + "\ndef q := 1\n")]
         for rule, rel, text in cases:
             root = os.path.join(d, "case-" + str(cases.index((rule, rel, text))))
             clean(root)
@@ -535,6 +589,15 @@ def selftest():
         put(root, "docs/f.md", "F12 and UTF8, SHA1, x86, an M2 Ultra, v4.35.0, `x0`, a@example.org,"
                                " manual/_out/html-multi, the h1 heading\n")
         put(root, "Ideil/F.lean", "def f (h1 : B" "0 = B" "0) := h1\n")
+        # waves, points, codes and keys in their ordinary sense, and a short name alone
+        put(root, "docs/p.md", "A sine wave of period 2, (wave 2 14 5 1.4 6), the wave equation, the first wave front,"
+                               " the second wave-number, the next wave arrives.\n"
+                               "The initial point (X0), a PIN code (PIN), personal identification number (PIN),"
+                               " Build (F7).\n"
+                               "The package's pin moves; the pin of each package; the lattice package of Mathlib.\n"
+                               "A closing round bracket; the press lands on the row; upstream offers no API;"
+                               " the run log.\n"
+                               "The block Sk1 and the point X0 of the sketch.\n")
         # the shapes read only in prose: names in code, hexadecimal words, an escape, an interpolated name, words
         put(root, "docs/g.md", "the W" "3C example, end to end (e" "2e), P" "2P, colour CC" "3E44, U+D" "83D, I" "2C\n")
         put(root, "scripts/g.py", "x" "1b = BIG" "50K + r" "9b  # see the W" "3C note\n")

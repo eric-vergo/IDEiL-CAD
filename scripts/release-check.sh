@@ -2,7 +2,8 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 # The release check's entry point (what a published tree must not contain and what it must; the
-# rules are listed in scripts/release_check.py, which does the work).
+# rules, and what they let through on purpose, are listed in scripts/release_check.py, which does
+# the work).
 #   bash scripts/release-check.sh <tree> [--allow FILE]   check a tree exported by release-tree.sh
 #   bash scripts/release-check.sh --tracked               check this checkout as it would be
 #                                                         published: its tracked files as they are
