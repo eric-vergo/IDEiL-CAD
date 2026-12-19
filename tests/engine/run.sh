@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
@@ -42,11 +42,12 @@ update=0; serial=0
 [ "${1:-}" = "--update" ] && update=1
 [ "${1:-}" = "--serial" ] && serial=1
 
-# the shared-runtime worker too (ideil-engine-lib, ideil-engine-rt: the supervised engine's default)
+# the shared-runtime worker too (ideil-engine-lib, ideil-engine-rt: the supervised engine's default), and the
+# libraries that come with the app (lean-libs)
 # (a lane run by hand builds nothing: it refuses an engine library older than its sources, the
 # check of the terminal harness, made offline; the lanes the parent starts take its build)
 if [ -z "${ENGINE_LANE:-}" ]; then
-  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test; exit 1; }
+  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs; exit 1; }
   export ENGINE_SUITE_BUILT=1
 elif [ -z "${ENGINE_SUITE_BUILT:-}" ]; then
   if ! why=$(python3 -I scripts/home_isolate.py engine-lib); then
@@ -72,6 +73,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(oldtc435)  # the plain server of the Lean release before IDEiL's own (4.35.0)
   lanes+=(elandefault oldtcstop)  # no lean-toolchain (elan's choice); a worker that stops
   lanes+=(plugins runtime)  # Lake's plugins in the shared-runtime worker; its check and fallback
+  lanes+=(bundled)  # the libraries that come with the app
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
   lanes+=(lookup)  # a command-line run's Lake lookup runs to its end; no verdict without the project's options
   for l in "${lanes[@]}"; do printf '%s\tENGINE_LANE=%s bash %q\n' "${l/:/_}" "$l" "$here/run.sh" >>"$jobs"; done
@@ -1119,6 +1121,70 @@ if [ $rc -eq 2 ] && grep -q '^engine error: worker exited (exit code 139)' "$out
   sed 's/^/    /' "$out/plugin-crash.err" | head -5; fi
 rm -rf "$pp"
 fi  # plugins
+
+if lane bundled; then  # the libraries that come with the app (tests/fixtures/bundled, Ideil.Project.Bundled)
+# The build of the suite stages them beside the engine (lean-libs: .lake/build/lean-libs, the plugin in
+# .lake/build/lib), where the engine finds them as the app finds them in its bundle. Each case is a file a
+# user opens, in a folder of its own outside this repository:
+#   Volume.lean   a loose file that imports LeanKernel and evaluates a volume: the exact closed form, in
+#                 every engine; the shared-runtime worker loads the plugin (its record of loaded
+#                 libraries names it), the built-in engine and the embedded one interpret the library.
+#   Plain.lean    a loose file that imports nothing of the app: the shared-runtime worker does not load
+#                 the kernel's plugin for it.
+#   ownkernel     a project with its own module LeanKernel: its file imports the project's copy, never
+#                 the app's; before the project is built, the failed import has a note that says why.
+#   othertc       a project on a release candidate of IDEiL's version: no library of the app, and the
+#                 failed import has a note that names the two toolchains.
+bl="$root/.lake/build/lean-libs/libraries.txt"
+if [ ! -f "$bl" ]; then
+  fail=$((fail+1)); echo "FAIL bundled: the libraries of the app are not built ($bl; lake build lean-libs)"
+else
+bd="$(cd "$(mktemp -d /tmp/ideil-bundled.XXXXXX)" && pwd -P)"; cp -R "$root/tests/fixtures/bundled/." "$bd/"
+vol='5:1-5:6 info: "1 + 7/6·π"'
+"$bin" --engine embedded --timeout 180000 --loaded-libs --diags "$bd/Volume.lean" >"$out/bundled-emb.diags" 2>"$out/bundled-emb.err"
+check "bundled: a loose file gets the app's kernel [embedded, interpreted]" <(printf '%s\n' "$vol") "$out/bundled-emb.diags"
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 180000 --loaded-libs --diags "$bd/Volume.lean" \
+  >"$out/bundled-sup.diags" 2>"$out/bundled-sup.err"
+expect_proj "bundled: a loose file gets the app's kernel [shared-runtime worker]" "$vol" "$out/bundled-sup.diags"
+expect_line "bundled: the shared-runtime worker loaded the kernel's plugin" \
+  "^loaded: .*/lib/libleancad_LeanKernel\\.dylib\$" "$out/bundled-sup.diags"
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 120000 --loaded-libs --diags "$bd/Plain.lean" \
+  >"$out/bundled-plain.diags" 2>"$out/bundled-plain.err"
+expect_proj "bundled: a loose file that does not import the kernel runs [shared-runtime worker]" \
+  "2:1-2:6 info: 2" "$out/bundled-plain.diags"
+if grep -q "libleancad_LeanKernel" "$out/bundled-plain.diags"; then
+  fail=$((fail+1)); echo "FAIL bundled: a file that does not import the kernel does not load its plugin"
+  sed 's/^/    /' "$out/bundled-plain.diags"
+else pass=$((pass+1)); fi
+IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 180000 --loaded-libs --diags "$bd/Volume.lean" \
+  >"$out/bundled-builtin.diags" 2>"$out/bundled-builtin.err"
+check "bundled: a loose file gets the app's kernel [built-in worker, interpreted, no plugin]" \
+  <(printf '%s\n' "$vol") "$out/bundled-builtin.diags"
+# the project's own copy: not built yet, then built
+"$bin" --engine supervised --timeout 120000 --diags "$bd/ownkernel/Use.lean" >"$out/bundled-own-unbuilt.diags" 2>"$out/bundled-own-unbuilt.err"
+expect_line "bundled: a project's own copy, not built, is not replaced by the app's" \
+  "^1:1-1:1 error: unknown module prefix 'LeanKernel'" "$out/bundled-own-unbuilt.diags"
+expect_line "bundled: the failed import says the project has its own copy" \
+  "^1:1-1:1 info: LeanKernel \\(package leancad\\) comes with IDEiL, but this project has its own LeanKernel" "$out/bundled-own-unbuilt.diags"
+(cd "$bd/ownkernel" && "$lake" build) >"$out/bundled-own-build.log" 2>&1
+for e in embedded supervised; do
+  env -u IDEIL_WORKER_RUNTIME "$bin" --engine $e --timeout 120000 --loaded-libs --diags "$bd/ownkernel/Use.lean" \
+    >"$out/bundled-own-$e.diags" 2>"$out/bundled-own-$e.err"
+  check "bundled: a project with its own copy gets its own [$e]" \
+    <(printf '%s\n' "3:1-3:6 info: \"the project's copy\"") "$out/bundled-own-$e.diags"
+done
+# another toolchain: IDEiL's own engine (the command line keeps it when asked) and the external engine
+for e in embedded external; do
+  "$bin" --engine $e --timeout 180000 --diags "$bd/othertc/Use.lean" >"$out/bundled-tc-$e.diags" 2>"$out/bundled-tc-$e.err"
+  expect_line "bundled: a project on another toolchain does not get the app's kernel [$e]" \
+    "^1:1-1:1 error: unknown module prefix 'LeanKernel'" "$out/bundled-tc-$e.diags"
+  expect_line "bundled: the failed import names the two toolchains [$e]" \
+    "comes with IDEiL for leanprover/lean4:v4.36.0 only .* this project uses leanprover/lean4:v4.36.0-rc2" \
+    "$out/bundled-tc-$e.diags"
+done
+rm -rf "$bd"
+fi
+fi  # bundled
 
 if lane runtime; then  # the runtime check against stand-in toolchain folders
 # A stand-in toolchain is a folder of links to the suite's toolchain (which is only read), with one runtime

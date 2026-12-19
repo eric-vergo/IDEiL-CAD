@@ -81,7 +81,9 @@ clones a package only when its folder under `.lake/packages` is missing or the f
 not the URL of the manifest. Thus the folders are made from local clones at the pinned commit, with
 `origin` set to that URL, and a build needs no network. `scripts/dependency-pins.txt` pins the
 configuration files of each package by SHA-256. Only the test modules import leancad
-(`LeanTests/CadKernel.lean`), so the product programs do not contain it.
+(`LeanTests/CadKernel.lean`), so the product programs do not contain it: the app carries its
+`LeanKernel` library as compiled modules and a plugin for the user's files (`bundledLibs` below),
+and `scripts/product-check.sh static` refuses a product program that links it.
 
 ## References
 
@@ -134,10 +136,11 @@ computes solids from CSG recipes, with exact volumes and areas where a closed fo
 git dependency, set to one commit: the upstream repository `netrondev/leancad` with the changes
 that `docs/THIRD-PARTY.md` lists. The URL below is where a fork that holds this commit is to be
 published; until then it does not resolve. Only the test modules import it
-(`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships links it. The package
-folder `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose
-`origin` is the URL below, and Lake then builds it with no network. Its `BrepBench` library, its
-programs and its `proofs/` package are not built. -/
+(`LeanTests/CadKernel.lean`); no program that `scripts/bundle-app.sh` ships links it. The app
+carries `LeanKernel` for the imports of the user's files (`bundledLibs`). The package folder
+`.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
+the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
+its `proofs/` package are not built. -/
 require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
 
 /-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
@@ -635,6 +638,90 @@ target «ideil-engine-rt» pkg : System.FilePath := do
   let file := pkg.binDir / "ideil-engine-rt"
   buildFileAfterDep file o fun o =>
     compileExe file #[o.toString, "-mmacosx-version-min=26.0"] "cc"
+
+/-! ## Libraries that come with the app
+
+A file can import a library that the app carries, with no project set-up and no network
+(`Ideil.Project.Bundled`, `docs/design/bundled-libraries.md`). `bundledLibs` names each one by its
+`lean_lib`, one line each; the package that holds it is a `require` of this file. The target
+`lean-libs` builds them for the app: the compiled modules of each library in
+`.lake/build/lean-libs/<package>/`, its plugin in `.lake/build/lib/`, and the list that the app
+reads, `.lake/build/lean-libs/libraries.txt`. `scripts/release-build.sh` puts the folder into
+`Contents/Resources/lean-libs` and each plugin into `Contents/Frameworks`. No program of this file
+links a library of the list. -/
+
+/-- The libraries that come with the app, by the name of their `lean_lib`. IDEiL's own engines
+offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path. -/
+def bundledLibs : Array Lean.Name := #[
+  `LeanKernel
+]
+
+/-- The link arguments of the plugin `file` of a library that comes with the app: on macOS, its
+install name `@rpath/<file>` (no path of the builder in it, as for the engine library). -/
+def bundledLinkArgs (file : String) : Array String :=
+  if System.Platform.isOSX then #[s!"-Wl,-install_name,@rpath/{file}"] else #[]
+
+/-- The line of `libraries.txt` for one library: its package, the file name of its plugin, the first
+components of its modules, and the packages of the other listed libraries that it needs, with `-`
+for none. -/
+def bundledLine (pkgName pluginFile : String) (roots deps : Array String) : String :=
+  let field : Array String → String := fun xs =>
+    if xs.isEmpty then "-" else String.intercalate "," xs.toList
+  s!"{pkgName} {pluginFile} {field roots} {field deps}"
+
+/-- The libraries of `bundledLibs` built for the app (see the heading above). The compiled modules
+are copied, so that the folder holds the modules of the listed libraries only (a module that an
+earlier build copied and this one does not is removed, and a copy that is missing or has another
+size than its module is made again); the plugin of each is linked from the same objects as
+Lake's own `shared` facet, with `bundledLinkArgs`. The result is the path of `libraries.txt`. -/
+target «lean-libs» pkg : System.FilePath := do
+  let ws ← getWorkspace
+  let stage := pkg.buildDir / "lean-libs"
+  let mut libs : Array LeanLib := #[]
+  for n in bundledLibs do
+    let some lib := ws.findLeanLib? n | error s!"lean-libs: no lean_lib {n} in the workspace"
+    libs := libs.push lib
+  let mut lines : Array String := #[]
+  let mut copies : Array (System.FilePath × System.FilePath) := #[]
+  let mut oleans : Array (Job System.FilePath) := #[]
+  let mut plugins : Array (Job Dynlib) := #[]
+  for lib in libs do
+    let mods ← (← lib.modules.fetch).await
+    let dir := stage / lib.pkg.prettyName
+    for m in mods do
+      oleans := oleans.push (← m.olean.fetch)
+      copies := copies.push (m.oleanFile, Lean.modToFilePath dir m.name "olean")
+    let objs ← mods.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
+    let file := nameToSharedLib lib.libName
+    plugins := plugins.push (← buildLeanSharedLib lib.libName (pkg.sharedLibDir / file) objs #[]
+      (traceArgs := bundledLinkArgs file) (plugin := true))
+    let deps ← (← lib.pkg.transDeps.fetch).await
+    let needed := libs.filter (fun o => deps.any (·.baseName == o.pkg.baseName))
+    let roots := mods.foldl (init := #[]) fun rs m =>
+      let r := m.name.getRoot.toString (escape := false)
+      if rs.contains r then rs else rs.push r
+    lines := lines.push (bundledLine lib.pkg.prettyName file roots (needed.map (·.pkg.prettyName)))
+  let text := "\n".intercalate lines.toList ++ "\n"
+  let list := stage / "libraries.txt"
+  ((Job.collectArray oleans).mix (Job.collectArray plugins)).mapM fun _ => do
+    -- a copy that is missing, or whose size is not that of its module, is made again with the rest
+    let stale ← copies.anyM fun (src, dst) => do
+      if !(← dst.pathExists) then return true
+      return (← dst.metadata).byteSize != (← src.metadata).byteSize
+    if stale && (← list.pathExists) then IO.FS.removeFile list
+    addPureTrace text "libraries"
+    buildFileUnlessUpToDate' list (text := true) do
+      -- the modules of an earlier build that this one does not make (a library taken off the list)
+      let keep := copies.map (·.2)
+      if ← stage.isDir then
+        for f in ← stage.walkDir do
+          if f.extension == some "olean" && !keep.contains f then IO.FS.removeFile f
+      IO.FS.createDirAll stage
+      for (src, dst) in copies do
+        if let some d := dst.parent then IO.FS.createDirAll d
+        IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
+      IO.FS.writeFile list text
+    return list
 
 /-- The unit tests of the pure editor, UI, terminal and project modules. -/
 lean_exe «ideil-test» where

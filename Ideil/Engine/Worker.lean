@@ -15,15 +15,20 @@ The worker process of the supervised engine (`ideil-engine --serve`). It runs th
 its own process. Thus, the parent (`Ideil.Engine.Supervised`) can get its memory back when it ends
 the worker, because a process never frees imported environments.
 
-    ideil-engine --serve [--search-path P]* [--dynlib D]* [--plugin L]* [--options JSON]
-                         [--src-root R]* [--interp] [--goal-timeout MS] [--import-arts N]
+    ideil-engine --serve [--search-path P]* [--dynlib D]* [--plugin L]* [--rooted-plugin R L]*
+                         [--options JSON] [--src-root R]* [--interp] [--goal-timeout MS]
+                         [--import-arts N]
 
 `--plugin` and `--options` carry what `lake setup-file` reports under `plugins` and `options` (the
 plugin libraries of the project and the `leanOptions` of its lakefile). Lean's own file worker
-gives these to its import and to its elaboration. `--import-arts N` says that the first `N` lines on
-stdin, before any request, are JSON objects of what `setup-file` reports under `importArts` for the
-modules outside the search path (Lake's artifact cache, `importArtsLines`): the import reads those
-files for those modules. They can be far longer than a command line allows.
+gives these to its import and to its elaboration. `--rooted-plugin R L` is a plugin `L` that the
+import loads only when the header imports a module under one of the roots `R` (parted by commas):
+the plugin of a library that comes with the app (`Embedded.RootedPlugin`).
+
+`--import-arts N` says that the first `N` lines on stdin, before any request, are JSON objects of
+what `setup-file` reports under `importArts` for the modules outside the search path (Lake's
+artifact cache, `importArtsLines`): the import reads those files for those modules. They can be
+far longer than a command line allows.
 
 Requests come in on fd 0, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). Mutations (`openDoc`,
 `update`) run inline on the reader thread, in order. Queries run in dedicated tasks, so a slow
@@ -65,6 +70,9 @@ structure Args where
   dynlibs : Array System.FilePath := #[]
   /-- The plugin libraries that the import loads (`--plugin`, repeatable, the `plugins` of Lake). -/
   plugins : Array System.FilePath := #[]
+  /-- The plugins that the import loads only for a header that imports one of their roots
+  (`--rooted-plugin`, repeatable, `Embedded.pluginsFor`). -/
+  rooted : Array Embedded.RootedPlugin := #[]
   /-- The options of the project, as the JSON object of Lake (`--options`, the `options` of Lake).
   It is `{}` for none. -/
   options : String := "{}"
@@ -86,6 +94,10 @@ def parseArgs (a : Args) : List String → Except String Args
   | "--search-path" :: p :: rest => parseArgs { a with searchPath := a.searchPath.push p } rest
   | "--dynlib" :: p :: rest => parseArgs { a with dynlibs := a.dynlibs.push p } rest
   | "--plugin" :: p :: rest => parseArgs { a with plugins := a.plugins.push p } rest
+  | "--rooted-plugin" :: rs :: p :: rest =>
+    let roots := (rs.splitOn ",").filter (!·.isEmpty) |>.toArray
+    if roots.isEmpty then .error s!"bad --rooted-plugin roots '{rs}'"
+    else parseArgs { a with rooted := a.rooted.push { path := p, roots } } rest
   | "--options" :: j :: rest =>
     match Lean.Json.parse j >>= Lean.fromJson? (α := Lean.LeanOptions) with
     | .ok _ => parseArgs { a with options := j } rest
@@ -108,6 +120,8 @@ def Args.toList (a : Args) : Array String := Id.run do
   for p in a.searchPath do out := out ++ #["--search-path", p.toString]
   for p in a.dynlibs do out := out ++ #["--dynlib", p.toString]
   for p in a.plugins do out := out ++ #["--plugin", p.toString]
+  for p in a.rooted do
+    out := out ++ #["--rooted-plugin", ",".intercalate p.roots.toList, p.path.toString]
   if a.options != "{}" then out := out ++ #["--options", a.options]
   for p in a.srcRoots do out := out ++ #["--src-root", p.toString]
   if a.interp then out := out.push "--interp"
@@ -263,6 +277,7 @@ def query (eng : Engine) : Req → IO Resp
   | .codeActionsAt r => return .codeActions (← eng.codeActionsAt r)
   | .evalScratch t => return .scratch (capMessages (← eng.evalScratch t))
   | .inputs scope => return .inputs (← eng.inputs scope)
+  | .loadedLibs => return .libs ((← eng.loadedLibs).map (·.toString))
   | r => return .error s!"not a query: {repr r}"
 
 /-- The project's options of `a` (`Args.options`, checked by `parseArgs`). -/
@@ -291,7 +306,7 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
       throw (IO.userError e)
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
     (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := a.leanOptions)
-    (plugins := a.plugins) (importArts := importArts)
+    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted)
   Embedded.interpDisplay.set a.interp
   let o : Out := {
     lock := ← Std.Mutex.new ()

@@ -8,7 +8,10 @@
 #        no test hook's variable name in any of the binaries' strings (the names: the literals of
 #        Ideil/Rt/TestBuild.lean, the getenv calls of the C test objects' sources, and every IDEIL_
 #        name that the compiled C test objects hold, in whatever form the source gave it), no symbol
-#        of the Lean module Ideil.Rt.TestBuild, and no symbol that only the C test objects define
+#        of the Lean module Ideil.Rt.TestBuild, no module of a library that comes with the app (the
+#        initializer of a module under a name of lakefile.lean's bundledLibs: such a library is
+#        offered to the user's files as compiled modules and a plugin, never linked into a program),
+#        and no symbol that only the C test objects define
 #        (lakefile.lean's ideil_gui_hooks_a, less the stand-ins of c/ideil_gui_nohooks.c). The
 #        objects' names and symbols are read from scripts/c-symbols.txt, the reviewed record of every
 #        C object's symbols and names that the reach gate holds to the built objects; no build folder
@@ -155,6 +158,12 @@ hook_symbols() {
     <(/usr/bin/awk -F'\t' '$1 == "ideil_gui_nohooks.o" && $2 == "D" { print $3 }' scripts/c-symbols.txt | LC_ALL=C /usr/bin/sort -u)
 }
 
+# bundled_roots: the libraries that come with the app (lakefile.lean's bundledLibs), one per line: the
+# name of each lean_lib, which is also the first component of its modules.
+bundled_roots() {
+  /usr/bin/sed -n '/^def bundledLibs/,/^]/p' lakefile.lean | /usr/bin/grep -oE '^ +`[A-Za-z0-9_]+' | /usr/bin/tr -d ' `'
+}
+
 # check_binary BIN: print one line per problem found in BIN (nothing when it is clean). The work is
 # kept small, so that the stage's limit is a guard against a hang and never a measure of the machine's
 # load: the names are read from the file's bytes in one pass (no `strings`), and of the symbol table
@@ -165,12 +174,17 @@ check_binary() {
   t="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}"/product-check.XXXXXX)"
   hook_names >"$t/hooks"; hook_symbols >"$t/hooksyms"; documented_names >"$t/doc"
   LC_ALL=C /usr/bin/grep -aoE 'IDEIL_[A-Z0-9_]+' "$b" | LC_ALL=C /usr/bin/sort -u >"$t/names"
-  /usr/bin/nm "$b" 2>/dev/null | LC_ALL=C /usr/bin/grep -E ' _ideil_|Ideil_Rt_TestBuild' | /usr/bin/awk '{ print $NF }' | LC_ALL=C /usr/bin/sort -u >"$t/syms"
+  /usr/bin/nm "$b" 2>/dev/null | LC_ALL=C /usr/bin/grep -E ' _ideil_|Ideil_Rt_TestBuild| _initialize_' | /usr/bin/awk '{ print $NF }' | LC_ALL=C /usr/bin/sort -u >"$t/syms"
   /usr/bin/grep -Fxf "$t/hooks" "$t/names" | while read -r n; do printf '%s: names the test hook %s\n' "$b" "$n"; done
   /usr/bin/grep -Fxvf "$t/doc" "$t/names" | while read -r n; do printf '%s: names the undocumented variable %s\n' "$b" "$n"; done
   /usr/bin/grep -c 'Ideil_Rt_TestBuild' "$t/syms" | /usr/bin/grep -qv '^0$' && echo "$b: links the Lean module Ideil.Rt.TestBuild"
   [ -s "$t/hooksyms" ] && /usr/bin/grep -Fxf "$t/hooksyms" "$t/syms" \
     | while read -r n; do printf '%s: links the C test object symbol %s\n' "$b" "$n"; done
+  # a module's initializer is _initialize_<package>_<module, its components joined by _>
+  bundled_roots | while read -r n; do
+    LC_ALL=C /usr/bin/grep -qE "^_initialize_[A-Za-z0-9_]*_${n}(_|\$)" "$t/syms" \
+      && printf '%s: links the library %s, which comes with the app as a plugin\n' "$b" "$n"
+  done
   /bin/rm -rf "$t"
 }
 
@@ -197,7 +211,7 @@ static_check() {
   done
   out="$(printf '%s' "$out" | /usr/bin/sed '/^$/d')"
   if [ -n "$out" ]; then printf '%s\n' "$out" | /usr/bin/sed 's/^/  /'; echo "product-check: static FAIL"; return 1; fi
-  echo "product-check: static PASS ($# path(s); $nn hook names, $(hook_symbols | /usr/bin/wc -l | /usr/bin/tr -d ' ') test-object symbols, the module Ideil.Rt.TestBuild: none present)"
+  echo "product-check: static PASS ($# path(s); $nn hook names, $(hook_symbols | /usr/bin/wc -l | /usr/bin/tr -d ' ') test-object symbols, the module Ideil.Rt.TestBuild, the libraries that come with the app ($(bundled_roots | /usr/bin/wc -l | /usr/bin/tr -d ' ')): none present)"
 }
 
 # static_selftest: the check must find the hooks in the test build and in a planted file, and pass the
@@ -220,6 +234,14 @@ static_selftest() {
   if /usr/bin/cc -c -o "$t/planted.o" "$t/planted.c" 2>/dev/null; then
     static_check "$t/planted.o" >"$t/o.out" 2>&1
     /usr/bin/grep -q 'links the C test object symbol _ideil_gui_inject_blur' "$t/o.out" || { echo "  selftest: a planted test-object symbol passed"; ok=0; }
+  fi
+  # a library that comes with the app, linked into a program (its initializer in a planted object)
+  [ -n "$(bundled_roots)" ] || { echo "  selftest: lakefile.lean lists no library that comes with the app"; ok=0; }
+  printf 'void initialize_pkg_%s_Part(void) {}\n' "$(bundled_roots | /usr/bin/head -1)" >"$t/lib.c"
+  if /usr/bin/cc -c -o "$t/lib.o" "$t/lib.c" 2>/dev/null; then
+    static_check "$t/lib.o" >"$t/lib.out" 2>&1
+    /usr/bin/grep -q "links the library $(bundled_roots | /usr/bin/head -1), which comes with the app" "$t/lib.out" \
+      || { echo "  selftest: a program that links a library that comes with the app passed"; ok=0; }
   fi
   # a hook's name that a test object holds in a form that no getenv("IDEIL_…") of its source shows
   # (two literals that the compiler joins), documented on the environment page: the record of the

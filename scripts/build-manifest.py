@@ -52,8 +52,8 @@ leaves out (`editor_problems`): its identity slot holds exactly the Info.plist i
 padding, nothing follows its code signature, and `/usr/bin/codesign --verify --strict` accepts it. `paths` finds `/Users/` strings in
 binaries; one is allowed only when the toolchain's own libraries (lib/lean/*.a) hold the same
 string (the Lean release's build paths). `beside` checks (`--make` first writes) the worker
-beside the terminal editor in OUT: `ideil-engine`, `ideil-engine-rt` and `libideil_engine.dylib`
-as relative symbolic links into APP (`BESIDE`), each leading to the bundle's own file, so the
+beside the terminal editor in OUT: `ideil-engine`, `ideil-engine-rt`, `libideil_engine.dylib` and
+the folder `lean-libs` as relative symbolic links into APP (`BESIDE`), each leading to the bundle's own, so the
 terminal editor runs the app's supervised worker (one binary, one signature). Exit status: 0 when all is well, 1 on a problem (each is
 printed), 2 on bad usage.
 
@@ -640,10 +640,13 @@ def report(problems):
 
 
 # The worker beside the terminal editor: each name in OUT and the bundle file its link leads to
-# (Ideil.Engine.Supervised.findWorker, Ideil.Engine.SharedRuntime.findShared).
+# (Ideil.Engine.Supervised.findWorker, Ideil.Engine.SharedRuntime.findShared), and the folder of the
+# libraries that come with the app (Ideil.Project.Bundled.locate, which finds their plugins in the
+# bundle from the folder's real path).
 BESIDE = (("ideil-engine", "Contents/MacOS/ideil-engine"),
           ("ideil-engine-rt", "Contents/MacOS/ideil-engine-rt"),
-          ("libideil_engine.dylib", "Contents/Frameworks/libideil_engine.dylib"))
+          ("libideil_engine.dylib", "Contents/Frameworks/libideil_engine.dylib"),
+          ("lean-libs", "Contents/Resources/lean-libs"))
 
 
 def beside_problems(out, app):
@@ -657,7 +660,7 @@ def beside_problems(out, app):
             continue
         if os.path.isabs(os.readlink(link)):
             problems.append(f"{name}: its link is absolute ({os.readlink(link)})")
-        if not os.path.isfile(target):
+        if not os.path.exists(target):
             problems.append(f"{name}: the bundle has no {rel}")
         elif not os.path.exists(link) or not os.path.samefile(link, target):
             problems.append(f"{name}: its link does not lead to the bundle's {rel}")

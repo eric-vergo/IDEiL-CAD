@@ -23,6 +23,13 @@ shortTitle := "Engine.Embedded.Plugins"
 
 {apiModule Ideil.Engine.Embedded.Plugins}
 
+# Types
+%%%
+tag := "api-Ideil.Engine.Embedded.Plugins-types"
+%%%
+
+{apiDecl Ideil.Engine.Embedded.RootedPlugin}
+
 # Definitions
 %%%
 tag := "api-Ideil.Engine.Embedded.Plugins-defs"
@@ -47,5 +54,9 @@ tag := "api-Ideil.Engine.Embedded.Plugins-defs"
 {apiDecl Ideil.Engine.Embedded.loadedPlugins}
 
 {apiDecl Ideil.Engine.Embedded.pluginsLeftOut}
+
+{apiDecl Ideil.Engine.Embedded.pluginClash?}
+
+{apiDecl Ideil.Engine.Embedded.pluginsFor}
 
 {apiDecl Ideil.Engine.Embedded.takePlugins}

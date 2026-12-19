@@ -1301,7 +1301,8 @@ file := "Build-bundle-and-gate-scripts"
   signature, is refused. The script also reads the flags and the entitlements of a signature. The
   script compares the manifests with a bundle. It also makes sure that no binary holds a `/Users`/
   path except the paths of the toolchain itself, and writes and checks the relative links to the
-  worker of the bundle beside the terminal editor.
+  worker of the bundle, and to the folder of the libraries that come with the app, beside the
+  terminal editor.
 
   Why not Lean: Python, not Lean: it runs when `scripts/bundle-app.sh` assembles the bundle, before
   a binary of the build can run. It reads git, the compilers and the bytes of the binaries.
@@ -1667,7 +1668,7 @@ file := "Build-bundle-and-gate-scripts"
   `clean_git`, `size_hash`, `sha`, `normal`, `seal_line`, `pa_run`, `take`, `final_check`,
   `finish`, `sign_one`, `selftest`, `scratch_git`, `repo_git`, `blob_id`, `checkout_is`,
   `recheck_release`, `main`, `pa_bundle_tree`, `pa_bundle_setup`, `audit_args`, `figures_same`,
-  `figures_stage`.
+  `figures_stage`, `take_libs`.
 
 : `scripts/release-check.sh` (code)
 
@@ -1748,14 +1749,15 @@ file := "Build-bundle-and-gate-scripts"
 : `scripts/product-check.sh` (code)
 
   The product build obeys no test hook (SECURITY S-12). `static` looks in a product bundle or
-  binary for three types of names. These are the name of a hook variable, a symbol of
-  Ideil.Rt.TestBuild, and a symbol that only the C test objects define. The names of the hook
-  variables come from `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and
-  from the names that the compiled test objects hold; those names and the symbols are read from
-  `scripts/c-symbols.txt` (not from a build folder). It must find none (with a self-test on the
-  test build and on a planted object). `--source ROOT` reads the names from the release checkout.
-  `names` compares each `IDEIL_*` variable that the sources of the product name with the
-  environment page of the manual.
+  binary for four types of names. These are the name of a hook variable, a symbol of
+  Ideil.Rt.TestBuild, a symbol that only the C test objects define, and the initializer of a module
+  of a library that comes with the app (lakefile.lean's `bundledLibs`), which the app offers as a
+  plugin and never links into a program. The names of the hook variables come from
+  `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the names that
+  the compiled test objects hold; those names and the symbols are read from `scripts/c-symbols.txt`
+  (not from a build folder). It must find none (with a self-test on the test build and on a planted
+  object). `--source ROOT` reads the names from the release checkout. `names` compares each
+  `IDEIL_*` variable that the sources of the product name with the environment page of the manual.
 
   Each variable must be documented and must not be a test hook, and `names` does the same check on
   the strings of the binaries. `launch` starts the product once under the GUI lock with each hook
@@ -1766,8 +1768,9 @@ file := "Build-bundle-and-gate-scripts"
   bundle as a black box.
 
   License: Apache-2.0. The file defines `hook_names`, `documented_names`, `source_names`,
-  `names_check`, `names_selftest`, `hook_sources`, `hook_symbols`, `check_binary`, `binaries_of`,
-  `static_check`, `static_selftest`, `launch_probe`, `launch_isolate`, `launch_mode`.
+  `names_check`, `names_selftest`, `hook_sources`, `hook_symbols`, `bundled_roots`, `check_binary`,
+  `binaries_of`, `static_check`, `static_selftest`, `launch_probe`, `launch_isolate`,
+  `launch_mode`.
 
 : `scripts/c-symbols.txt` (data)
 
@@ -1915,7 +1918,7 @@ file := "Build-bundle-and-gate-scripts"
   `index_fault`, `record_lines_of`, `sha256_text`, `accepts`, `site_address`, `href_fault`,
   `data_claims`, `markup_fault`, `svg_fault`, `site_file_fault`, `site_loads_problems`,
   `site_assets`, `config_fault`, `sources_fault`, `audited_text`, `mark_audited`, `words_problems`,
-  `figure_modules`, `figure_pins`.
+  `figure_modules`, `figure_pins`, `lean_lib_plugins`, `lean_libs_problems`.
 
 : `scripts/proved-pages.py` (code)
 
@@ -2242,7 +2245,7 @@ file := "Build-bundle-and-gate-scripts"
   `pins_checked`, `resolve`, `rsp_args`, `sdk_place_ok`, `link_sdk`, `link_check`, `write_seal`,
   `build`, `sealed_ok`, `verify`, `adopt`, `selftest`, `recheck`, `recheck_here`, `rules_selftest`,
   `main`, `build_folders_fresh`, `toolchain_roots`, `searchpath_ok`, `root_named_sources`,
-  `sdk_version`, `sdk_id`, `figure_audit_identity`, `figure_audit`.
+  `sdk_version`, `sdk_id`, `figure_audit_identity`, `figure_audit`, `lean_lib_files`.
 
 
 # GUI shims (C, CoreFoundation)

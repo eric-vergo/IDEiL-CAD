@@ -13,6 +13,7 @@ import Ideil.Engine.SrcPath
 import Ideil.Engine.Beam
 import Ideil.Engine.External.Nav
 import Ideil.Engine.SharedRuntime
+import Ideil.Project.Bundled
 
 /-!
 # Project-aware engine creation
@@ -190,6 +191,10 @@ structure ProjectInfo where
   /-- True if the engine can load the plugins of Lake (`Engine.Embedded.hostsPlugins`). When it
   cannot, the plugins of a late answer do not count. -/
   hostsPlugins : Bool := true
+  /-- The libraries of the app that the engine offers to the file's imports, and those it does not
+  offer with the reason (`Bundled.offerFor`). They are not part of `setup?`, which is Lake's
+  answer only. -/
+  bundled : Bundled.Offer := {}
   deriving Inhabited
 
 /-- The directory of `file`, made absolute. It is the current directory when `file` has no parent.
@@ -253,7 +258,9 @@ def createExternal (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let st ← Engine.External.start
       { cwd := some (← fileDir file), goalTimeoutMs, leanCmd := lean.toString, gate,
         env := serverEnv lean #[] }
-    return (Engine.External.Nav.extend st (Engine.External.engineOf st), {})
+    let bundled ← Bundled.offerFor none (all? := some .external)
+    let eng := Engine.External.Nav.extend st (Engine.External.engineOf st)
+    return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
     let r ← route ws
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
@@ -286,7 +293,13 @@ def createExternal (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let eng := match r with
       | .beam .. => Engine.Beam.extend st eng
       | _ => eng
-    return (eng, { ws? := some ws, toolchainTag? := tag, warning?, route? := some r })
+    -- the libraries of the app: none for the external engine, and the reason on a failed import
+    let refusal : Bundled.Refusal := match r with
+      | .own => .external
+      | _ => .toolchain (ws.toolchain?.getD "")
+    let bundled ← Bundled.offerFor (some ws) (all? := some refusal)
+    return (Bundled.withNotes bundled.refused eng,
+      { ws? := some ws, toolchainTag? := tag, warning?, route? := some r, bundled })
 
 /-- `info` with `file`'s own check started behind its engine (`checkFile` on a dedicated task)
 when `fast` (the engine started from the project record). -/
@@ -331,13 +344,25 @@ def ProjectInfo.lateVerdict? (info : ProjectInfo) (doc? : Option System.FilePath
     return some (← judge started (if info.hostsPlugins then late else { late with plugins := #[] }))
   | .error e => return some (.warn s!"lake setup-file: {e}")
 
+/-- The libraries of the app for a file of `ws` whose project gives it the setup `r`
+(`Bundled.offerFor`): none on a toolchain other than IDEiL's (the project's own toolchain, or the
+one elan picks for it), else each library that the project does not provide itself. -/
+def bundledFor (ws : Workspace) (r : SetupResult) : IO Bundled.Offer :=
+  match ws.foreignToolchain? with
+  | some t => Bundled.offerFor (some ws) (all? := some (.toolchain t))
+  | none => Bundled.offerFor (some ws) r.searchPath
+
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
 its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. -/
 def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat := 5000) :
     IO (Engine.Engine × ProjectInfo) := do
   match ← engineWorkspace? file with
-  | none => return (← Engine.Embedded.create permit goalTimeoutMs, {})
+  | none =>
+    let bundled ← Bundled.offerFor none
+    let eng ← Engine.Embedded.create permit goalTimeoutMs
+      (searchPath := bundled.searchPathAfter #[]) (rooted := bundled.plugins)
+    return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
     let hostsPlugins ← Engine.Embedded.hostsPlugins
     let (r, fast) ← startSetup permit ws file (servePrecompiled := !hostsPlugins)
@@ -349,14 +374,16 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       | none => r.warning?
     -- go-to-definition sources: Lake's `LEAN_SRC_PATH`, else root + `.lake/packages/*`
     let srcRoots ← Engine.SrcPath.projectRoots ws.root r.srcPath
+    let bundled ← bundledFor ws r
     let eng ← Engine.Embedded.create permit goalTimeoutMs
-      (searchPath := r.searchPath)
+      (searchPath := bundled.searchPathAfter r.searchPath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins)
+      (rooted := bundled.plugins)
       (options := ((Lean.Json.parse r.options >>= Lean.fromJson?).toOption).getD {})
       (importArts := Engine.Embedded.importArtsOf r.importArts)
     let info : ProjectInfo :=
-      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins }
-    return (eng, ← withCheck permit info ws file fast)
+      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
+    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
 `args` of the worker itself. The arguments of the launcher come first. The built-in engine is the
@@ -397,7 +424,10 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
   let base : Engine.Worker.Args := { interp, goalTimeoutMs }
   match ← engineWorkspace? file with
   | none =>
-    return (← startWorker cmd base.toList goalTimeoutMs gate, {})
+    let bundled ← Bundled.offerFor none
+    let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins }
+    let eng ← startWorker cmd args.toList goalTimeoutMs gate
+    return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
     let hostsPlugins := cmd.shared
     let (r, fast) ← startSetup permit ws file
@@ -410,12 +440,14 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let srcRoots ← Engine.SrcPath.projectRoots ws.root r.srcPath
     -- (the build products in Lake's artifact cache go to the worker's stdin, not its command line)
     let arts := Engine.Worker.importArtsLines r.importArts
+    let bundled ← bundledFor ws r
     let args : Engine.Worker.Args :=
-      { base with searchPath := r.searchPath, dynlibs := r.dynlibs, srcRoots,
-                  plugins := r.plugins, options := r.options, importArts := arts.size }
+      { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
+                  srcRoots, plugins := r.plugins, rooted := bundled.plugins, options := r.options,
+                  importArts := arts.size }
     let eng ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
     let info : ProjectInfo :=
-      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins }
-    return (eng, ← withCheck permit info ws file fast)
+      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
+    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
 
 end Ideil.Project

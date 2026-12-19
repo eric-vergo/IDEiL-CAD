@@ -3,13 +3,16 @@
 """The terminal editor written beside the app bundle runs the app's supervised worker.
 
 `scripts/bundle-app.sh` writes the terminal editor beside the bundle (`dist/ideil`) with relative links
-to the bundle's worker beside it (`scripts/build-manifest.py beside`: `ideil-engine`, `ideil-engine-rt`,
-`libideil_engine.dylib`). These tests make that layout in a scratch folder from the checkout's built
-binaries (a stand-in bundle holding copies of the worker, the launcher and the engine library; the app
-itself is never started), with the links written by the same code as the bundle step:
+to the bundle's worker and to the folder of the libraries that come with the app
+(`scripts/build-manifest.py beside`: `ideil-engine`, `ideil-engine-rt`, `libideil_engine.dylib`,
+`lean-libs`). These tests make that layout in a scratch folder from the checkout's built binaries (a
+stand-in bundle holding copies of the worker, the launcher and the engine library, and a folder of
+libraries whose list is empty, as every bundle has one; the app itself is never started), with the
+links written by the same code as the bundle step:
 
 * **Beside the bundle**: the terminal editor's status bar names the supervised engine, and its worker
-  is the program beside it, which leads into the bundle; no fallback message.
+  is the program beside it, which leads into the bundle; the folder of libraries beside it leads to the
+  bundle's; no fallback message.
 * **Moved away from the bundle**: a copy of the terminal editor alone, with the links copied beside it
   (they lead nowhere there), finds no worker: it uses the embedded engine and says so once on the
   message line.
@@ -53,6 +56,9 @@ class TerminalBesideBundleTest(unittest.TestCase):
         app = os.path.join(self.out, IDENTITY["bundle"], "Contents")
         os.makedirs(os.path.join(app, "MacOS"))
         os.makedirs(os.path.join(app, "Frameworks"))
+        os.makedirs(os.path.join(app, "Resources", "lean-libs"))
+        with open(os.path.join(app, "Resources", "lean-libs", "libraries.txt"), "w"):
+            pass
         for f in ("ideil-engine", "ideil-engine-rt"):
             shutil.copy2(os.path.join(BIN, f), os.path.join(app, "MacOS", f))
         shutil.copy2(LIB, os.path.join(app, "Frameworks", "libideil_engine.dylib"))
@@ -80,7 +86,8 @@ class TerminalBesideBundleTest(unittest.TestCase):
 
     def test_beside_the_bundle_runs_the_supervised_worker(self):
         """The editor beside the stand-in bundle: the supervised engine, its worker the program
-        beside the editor, which leads into the bundle."""
+        beside the editor, which leads into the bundle, and the folder of libraries beside the
+        editor a relative link to the bundle's."""
         app = self.start(os.path.join(self.out, "ideil"))
         app.wait_for(r"supervised idle", timeout=120)
         self.assertNotIn(FALLBACK, app.text())
@@ -97,6 +104,12 @@ class TerminalBesideBundleTest(unittest.TestCase):
         self.assertTrue(os.path.realpath(prog).startswith(os.path.join(os.path.realpath(self.out),
                                                                        IDENTITY["bundle"]) + "/"),
                         "the worker beside the editor does not lead into the bundle: %r" % prog)
+        libs = os.path.join(self.out, "lean-libs")
+        self.assertTrue(os.path.islink(libs) and not os.path.isabs(os.readlink(libs)),
+                        "no relative link lean-libs beside the editor")
+        self.assertTrue(os.path.samefile(libs, os.path.join(self.out, IDENTITY["bundle"], "Contents",
+                                                            "Resources", "lean-libs")),
+                        "the folder of libraries beside the editor is not the bundle's")
 
     def test_moved_away_from_the_bundle_uses_the_embedded_engine_and_says_so(self):
         """A copy of the editor alone, with the links beside it leading nowhere: no worker is found;
@@ -104,7 +117,7 @@ class TerminalBesideBundleTest(unittest.TestCase):
         alone = os.path.join(self.tmp, "alone")
         os.makedirs(alone)
         shutil.copy2(os.path.join(self.out, "ideil"), os.path.join(alone, "ideil"))
-        for f in ("ideil-engine", "ideil-engine-rt", "libideil_engine.dylib"):
+        for f in ("ideil-engine", "ideil-engine-rt", "libideil_engine.dylib", "lean-libs"):
             shutil.copy(os.path.join(self.out, f), os.path.join(alone, f), follow_symlinks=False)
         self.assertFalse(os.path.exists(os.path.join(alone, "ideil-engine")))
         app = self.start(os.path.join(alone, "ideil"))

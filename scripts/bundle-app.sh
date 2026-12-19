@@ -97,10 +97,11 @@
 # <out>/ideil               the terminal editor (lake build ideil-product; test build: ideil), stamped
 #                           with the same identity (not part of the app; the terminal editor of this
 #                           build)
-# <out>/ideil-engine, <out>/ideil-engine-rt, <out>/libideil_engine.dylib  relative symbolic links into
-#                           the bundle (scripts/build-manifest.py beside): the terminal editor runs the
-#                           app's supervised worker, one binary with one signature, found beside it
-#                           (Ideil.Engine.Supervised.findWorker). A copy of <out> keeps them; the
+# <out>/ideil-engine, <out>/ideil-engine-rt, <out>/libideil_engine.dylib, <out>/lean-libs  relative
+#                           symbolic links into the bundle (scripts/build-manifest.py beside): the
+#                           terminal editor runs the app's supervised worker, one binary with one
+#                           signature, found beside it (Ideil.Engine.Supervised.findWorker), and offers
+#                           the libraries that come with the app (Ideil.Project.Bundled.locate). A copy of <out> keeps them; the
 #                           terminal editor moved away from the app finds no worker and uses the
 #                           embedded engine, and says so once (`supervisedFallbackMessage`)
 # The build identity (scripts/identity.sh): `<version> (commit …, source …, Lean …, <date>)`,
