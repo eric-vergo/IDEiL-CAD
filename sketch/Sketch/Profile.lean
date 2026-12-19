@@ -90,8 +90,8 @@ def Outline.follow (s : Sketch) (home : P2) : Nat → P2 → List Edge → List 
       match nexts with
       | [e] =>
         let fwd := same e.start at_
-        Outline.follow s home fuel (if fwd then e.stop else e.start) (rest.filter (·.entity != e.entity))
-          (e.leg fwd :: acc)
+        Outline.follow s home fuel (if fwd then e.stop else e.start)
+          (rest.filter (·.entity != e.entity)) (e.leg fwd :: acc)
       | [] => throw (Outline.refuse "an open end: no edge goes on from a point")
       | _ => throw (Outline.refuse s!"three or more edges meet at one point: \
           {", ".intercalate (nexts.map (s.nameOf ·.entity))}")

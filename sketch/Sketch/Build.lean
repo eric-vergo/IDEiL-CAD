@@ -80,7 +80,8 @@ def choose (c : Choice) : Build Unit := modify fun s => { s with choices := s.ch
 def point (name : String) : Build Pt := return ⟨← entity (.point name)⟩
 
 /-- Adds the segment from `a` to `b`, an edge of a profile. -/
-def segment (name : String) (a b : Pt) : Build Straight := return ⟨← entity (.segment name a.id b.id)⟩
+def segment (name : String) (a b : Pt) : Build Straight :=
+  return ⟨← entity (.segment name a.id b.id)⟩
 
 /-- Adds the infinite line through `a` and `b`, a construction line. -/
 def line (name : String) (a b : Pt) : Build Straight := return ⟨← entity (.line name a.id b.id)⟩

@@ -40,8 +40,8 @@ def volume (s : Except Refusal Solid) : Except String String := do
 
 /-- One check that the solid that `make` builds from the solved sketch `s` has the exact volume
 `want`. -/
-def exactVolume (check : Check) (what : String) (s : Sketch) (make : Solution → Except Refusal Solid)
-    (want : String) : IO Unit :=
+def exactVolume (check : Check) (what : String) (s : Sketch)
+    (make : Solution → Except Refusal Solid) (want : String) : IO Unit :=
   let name := s!"sketch to solid: {what} has volume {want}"
   match s.solve with
   | .error r => check name false s!"sketch refused: {r.message}"
