@@ -13,6 +13,7 @@ import LeanTests.Books
 import LeanTests.BoundsCommandBar
 import LeanTests.BufferSplit
 import LeanTests.BuildVerify
+import LeanTests.BundledLibs
 import LeanTests.CadKernel
 import LeanTests.CellLayout
 import LeanTests.CellPagesPixel
@@ -537,5 +538,6 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.VerdictOracle.run ck  -- a positive mark against ground truth, through the real loop
   LeanTests.HostileFolder.run ck  -- links in a hostile folder never lead its readers out
   LeanTests.CadKernel.run ck  -- the pinned CAD kernel: exact volumes, areas and refusals
+  LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
 
 end LeanTests.StubUnits

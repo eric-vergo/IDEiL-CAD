@@ -301,11 +301,12 @@ def offerFor (ws? : Option Workspace) (searchPath : Array FilePath := #[])
 /-- What the user reads when the import of `lib` fails and `r` is why IDEiL did not offer its own
 copy: the reason, and what to do. `toolchain` is IDEiL's toolchain. -/
 def Refusal.note (r : Refusal) (lib : Library) (toolchain : String := ideilToolchain) : String :=
-  let what := s!"{lib.package} (import {lib.roots[0]?.getD lib.package}) comes with IDEiL"
+  let root := lib.roots[0]?.getD lib.package
+  let what := s!"{root} (package {lib.package}) comes with IDEiL"
   match r with
   | .ownCopy =>
-    s!"{what}, but this project has its own {lib.package}, so the file imports the project's \
-      copy: build the project (Build, F7) so that its copy is found"
+    s!"{what}, but this project has its own {root}, so the file imports the project's copy: \
+      build the project so that its copy is found"
   | .needs pkg =>
     s!"{what}, but it needs IDEiL's own {pkg}, which this file does not get (this project has \
       its own {pkg}): add {lib.package} to the project's lakefile"
