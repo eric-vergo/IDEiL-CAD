@@ -20,7 +20,8 @@ The byte layout is in `docs/design/cad-scene-format.md`.
 * `CadView.Scene.magic`, `CadView.Scene.version`, `CadView.Scene.headerBytes`.
 * `CadView.Scene.Caps`: the caps of a decode, with their default values.
 * `CadView.Scene.Quantity`: the things a cap or a length counts.
-* `CadView.Scene.textCharOk`: the characters a tag or the message may hold.
+* `CadView.Scene.textCharOk`: the characters a tag or the message may hold, with the classes it
+  refuses (`bidiControl`, `invisibleChar`).
 
 ## Tags
 
@@ -154,15 +155,47 @@ def Quantity.text : Quantity → String
   | .messageBytes => "bytes of the message"
   | .body => "bytes after the header"
 
-/-- Whether a tag (`lines` false) or the message (`lines` true) may hold the character `c`. Refused
-are the control characters (U+0000 to U+001F, U+007F to U+009F), except a line feed and a tab in
-the message, and the characters that change the direction of the text around them (U+202A to
-U+202E, U+2066 to U+2069), so that a scene cannot send a terminal sequence or reorder the text it
-is shown in. -/
+/-- Whether the code point `n` changes the order of the text around it: Unicode's `Bidi_Control`
+set, U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. -/
+def bidiControl (n : Nat) : Bool :=
+  n == 0x61C || n == 0x200E || n == 0x200F || (0x202A ≤ n && n ≤ 0x202E) ||
+    (0x2066 ≤ n && n ≤ 0x2069)
+
+/-- Whether the code point `n` shows as nothing or as a blank, or breaks a line, so that two texts
+that differ in it can look the same: the soft hyphen U+00AD, U+034F, the Hangul fillers U+115F,
+U+1160, U+3164 and U+FFA0, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, the line and
+paragraph separators U+2028 and U+2029, U+2060 to U+2064, U+206A to U+206F, the variation
+selectors U+FE00 to U+FE0F and U+E0100 to U+E01EF, U+FEFF, and the tag characters U+E0000 to
+U+E007F. -/
+def invisibleChar (n : Nat) : Bool :=
+  n == 0xAD || n == 0x34F || n == 0x115F || n == 0x1160 || n == 0x17B4 || n == 0x17B5 ||
+    (0x180B ≤ n && n ≤ 0x180F) || (0x200B ≤ n && n ≤ 0x200D) || n == 0x2028 || n == 0x2029 ||
+    (0x2060 ≤ n && n ≤ 0x2064) || (0x206A ≤ n && n ≤ 0x206F) || n == 0x3164 ||
+    (0xFE00 ≤ n && n ≤ 0xFE0F) || n == 0xFEFF || n == 0xFFA0 || (0xE0000 ≤ n && n ≤ 0xE007F) ||
+    (0xE0100 ≤ n && n ≤ 0xE01EF)
+
+/-- Whether the message may hold the code point `n` although `invisibleChar` holds it: the
+joiners U+200C and U+200D and the variation selectors U+FE00 to U+FE0F, which the writing of
+some scripts and the sequences of emoji need. -/
+def messageJoiner (n : Nat) : Bool :=
+  n == 0x200C || n == 0x200D || (0xFE00 ≤ n && n ≤ 0xFE0F)
+
+/-- Whether a tag (`lines` false) or the message (`lines` true) may hold the character `c`.
+
+* Refused in both: the control characters (U+0000 to U+001F, U+007F to U+009F), except a line
+  feed and a tab in the message; the characters that change the order of the text around them
+  (`bidiControl`); and the line and paragraph separators U+2028 and U+2029.
+* Refused in a tag also: every character of `invisibleChar`.
+* Refused in the message also: every character of `invisibleChar` except `messageJoiner`.
+
+So a scene cannot send a terminal sequence, break a line of a tag, or reorder the text it is shown
+in, and two different tags do not look the same by a character that shows as nothing. -/
 def textCharOk (lines : Bool) (c : Char) : Bool :=
   let n := c.toNat
   if n < 0x20 then lines && (n == 0x0A || n == 0x09)
-  else if 0x7F ≤ n && n ≤ 0x9F then false
-  else !((0x202A ≤ n && n ≤ 0x202E) || (0x2066 ≤ n && n ≤ 0x2069))
+  else if n < 0x7F then true
+  else if n ≤ 0x9F then false
+  else if bidiControl n then false
+  else !invisibleChar n || (lines && messageJoiner n)
 
 end CadView.Scene

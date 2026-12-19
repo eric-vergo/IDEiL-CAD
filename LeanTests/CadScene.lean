@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView
+import Ideil.Core.Invisible
 import LeanTests.Support.Check
 
 /-!
@@ -272,6 +273,9 @@ header's check and the edge's own check is the one that fails. The edge's count 
 at 296. -/
 def padded : RawFace := { baseFace with tag := "abcdefghijklmnopqrstuvwxyz0123456789".toUTF8 }
 
+/-- The bytes of `a`, the character of code point `n`, then `b`. -/
+def aWith (n : Nat) : ByteArray := ("a".push (Char.ofNat n) ++ "b").toUTF8
+
 /-- The not-a-number double. -/
 def nan : Float := 0 / 0
 
@@ -283,6 +287,12 @@ abbrev Case := String × ByteArray × Caps × Refusal
 
 /-- A case of `r`'s bytes under the default caps. -/
 def one (what : String) (r : Raw) (want : Refusal) : Case := (what, r.bytes, {}, want)
+
+/-- The case of a face whose tag holds the character of code point `n` between `a` and `b`, named
+`what`: refused at the tag, offset 234. -/
+def tagCase (what : String) (n : Nat) : Case :=
+  one s!"a tag with {what}" { base with faces := [{ baseFace with tag := aWith n }] }
+    (.refusedChar 234 n)
 
 /-- The refusals of the header and of the counts, each with the file that trips exactly its check
 and the refusal expected. -/
@@ -300,8 +310,12 @@ def headerRefusals : List Case :=
     one "a scene that calls itself exact" { base with label := 1 } (.sceneLabel 1),
     one "a box that is not a number" { base with box := [nan, -10, -10, 10, 10, 10] }
       (.notFinite 16),
-    one "a box that ends before it starts" { base with box := [-10, 11, -10, 10, 10, 10] }
+    one "a box that ends before it starts on x" { base with box := [11, -10, -10, 10, 10, 10] }
+      (.invertedBox 0),
+    one "a box that ends before it starts on y" { base with box := [-10, 11, -10, 10, 10, 10] }
       (.invertedBox 1),
+    one "a box that ends before it starts on z" { base with box := [-10, -10, 11, 10, 10, 10] }
+      (.invertedBox 2),
     one "more vertices than the cap" { base with vertexCount := some (maxVertices + 1) }
       (.overCap .vertices (maxVertices + 1) maxVertices),
     one "more faces than the cap" { base with faceCount := some (maxFaces + 1) }
@@ -315,15 +329,23 @@ def headerRefusals : List Case :=
     one "a message length past the end" { base with messageLen := some 3 }
       (.pastEnd 312 .messageBytes 3 2),
     one "a message with an escape sequence" { base with message := "a\x1b[2J".toUTF8 }
-      (.controlChar 312 0x1B),
+      (.refusedChar 312 0x1B),
     one "a message that reverses the text after it" { base with message := "a\u202Eb".toUTF8 }
-      (.controlChar 312 0x202E),
-    one "a message with a NUL" { base with message := ⟨#[0x61, 0]⟩ } (.controlChar 312 0),
-    one "a message with a delete" { base with message := ⟨#[0x61, 0x7F]⟩ } (.controlChar 312 0x7F),
+      (.refusedChar 312 0x202E),
+    one "a message with a NUL" { base with message := ⟨#[0x61, 0]⟩ } (.refusedChar 312 0),
+    one "a message with a delete" { base with message := ⟨#[0x61, 0x7F]⟩ } (.refusedChar 312 0x7F),
     one "a message with a C1 control" { base with message := "a\u0085".toUTF8 }
-      (.controlChar 312 0x85),
+      (.refusedChar 312 0x85),
     one "a message with a directional isolate" { base with message := "a\u2066b".toUTF8 }
-      (.controlChar 312 0x2066),
+      (.refusedChar 312 0x2066),
+    one "a message with a left-to-right mark" { base with message := aWith 0x200E }
+      (.refusedChar 312 0x200E),
+    one "a message with a line separator" { base with message := aWith 0x2028 }
+      (.refusedChar 312 0x2028),
+    one "a message with a zero width space" { base with message := aWith 0x200B }
+      (.refusedChar 312 0x200B),
+    one "a message with a byte order mark" { base with message := aWith 0xFEFF }
+      (.refusedChar 312 0xFEFF),
     one "a message with an overlong UTF-8 form" { base with message := ⟨#[0x61, 0xC0, 0xAF]⟩ }
       (.badUtf8 312),
     one "a message with an encoded surrogate" { base with message := ⟨#[0xED, 0xA0, 0x80]⟩ }
@@ -413,11 +435,25 @@ def recordRefusals : List Case :=
       { base with faces := [{ baseFace with tagLen := some (2 ^ 32 - 1) }] }
       (.overCap .tagBytes (2 ^ 32 - 1) maxTagBytes),
     one "a tag with a tab" { base with faces := [{ baseFace with tag := "a\tb".toUTF8 }] }
-      (.controlChar 234 0x09),
+      (.refusedChar 234 0x09),
     one "an edge tag with a C1 control"
-      { base with edges := [{ baseEdge with tag := "a\u009B".toUTF8 }] } (.controlChar 260 0x9B),
+      { base with edges := [{ baseEdge with tag := "a\u009B".toUTF8 }] } (.refusedChar 260 0x9B),
     one "a tag with a line feed" { base with faces := [{ baseFace with tag := "a\nb".toUTF8 }] }
-      (.controlChar 234 0x0A),
+      (.refusedChar 234 0x0A),
+    one "an edge tag with a right-to-left override"
+      { base with edges := [{ baseEdge with tag := aWith 0x202E }] } (.refusedChar 260 0x202E),
+    tagCase "a directional isolate" 0x2067,
+    tagCase "a right-to-left mark" 0x200F,
+    tagCase "an Arabic letter mark" 0x61C,
+    tagCase "a line separator" 0x2028,
+    tagCase "a paragraph separator" 0x2029,
+    tagCase "a zero width space" 0x200B,
+    tagCase "a zero width joiner" 0x200D,
+    tagCase "a byte order mark" 0xFEFF,
+    tagCase "a soft hyphen" 0xAD,
+    tagCase "a variation selector" 0xFE0F,
+    tagCase "a Hangul filler" 0x3164,
+    tagCase "a tag character" 0xE0041,
     one "an index past the vertex table"
       { base with faces := [{ baseFace with indices := [0, 1, 3] }] } (.badIndex 246 3 3),
     one "an edge of one point"
@@ -475,6 +511,31 @@ def golden (check : Check) (name : String) (s : Scene) : IO Unit := do
     check s!"cad scene: the golden file {name} reads as its scene"
       (match back with | .ok t => sameScene s t | .error _ => false) (shown back)
 
+/-- The joiners and variation selectors that the message may hold although the editor flags them as
+invisible, written here from the design note: U+200C, U+200D and U+FE00 to U+FE0F. -/
+def messageMayHold (n : Nat) : Bool := n == 0x200C || n == 0x200D || (0xFE00 ≤ n && n ≤ 0xFE0F)
+
+/-- The text rule of the scene format against the characters that the editor flags
+(`Ideil.Core.Invisible.kind?`), over every code point: a tag refuses exactly the controls and the
+flagged characters, and the message the same less a line feed, a tab and `messageMayHold`. The
+package cannot import IDEiL, so it restates the classes; this check keeps the two lists equal. -/
+def textRuleAgrees (check : Check) : IO Unit := do
+  let mut tagBad : Option Nat := none
+  let mut messageBad : Option Nat := none
+  for n in [0:0x110000] do
+    if 0xD800 ≤ n && n ≤ 0xDFFF then continue
+    let c := Char.ofNat n
+    let control := n < 0x20 || (0x7F ≤ n && n ≤ 0x9F)
+    let flagged := (Ideil.Core.Invisible.kind? c).isSome
+    let tagOk := !control && !flagged
+    let messageOk := n == 0x0A || n == 0x09 || (!control && (!flagged || messageMayHold n))
+    if tagBad.isNone && textCharOk false c != tagOk then tagBad := some n
+    if messageBad.isNone && textCharOk true c != messageOk then messageBad := some n
+  check "cad scene: a tag refuses exactly the controls and the characters the editor flags"
+    tagBad.isNone s!"first code point that differs: {tagBad}"
+  check "cad scene: the message refuses the same, less a line feed, a tab, joiners and selectors"
+    messageBad.isNone s!"first code point that differs: {messageBad}"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   for (what, s) in samples do
@@ -496,6 +557,11 @@ def run (check : Check) : IO Unit := do
     check s!"cad scene: {what} is refused"
       (match got with | .error e => e == want | .ok _ => false)
       s!"{shown got}, expected {repr want}"
+  let emoji : Raw := { base with message := ("a" ++ String.ofList ([0x1F468, 0x200D, 0x1F469,
+    0x2764, 0xFE0F, 0x200C].map Char.ofNat)).toUTF8 }
+  check "cad scene: a message may hold the joiners and variation selectors of emoji"
+    (decode emoji.bytes).toBool (shown (decode emoji.bytes))
+  textRuleAgrees check
   for (what, s, want) in uneven do
     let got := encodeChecked s
     check s!"cad scene: {what} is not written"

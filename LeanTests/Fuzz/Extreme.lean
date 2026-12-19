@@ -24,6 +24,7 @@ import LeanTests.Fuzz.Harness
 import LeanTests.Support.Timing
 import Ideil.UI.Panel
 import Ideil.UI.Search
+import CadView
 
 /-!
 # Extreme inputs
@@ -192,8 +193,34 @@ private def tomlCases : List Case :=
    { name := "lakefile.toml: arrays nested 100,000 deep", limitMs := strictMs,
      run := fun _ => toml ("a = " ++ rep "[" 100000 ++ rep "]" 100000 ++ "\n") }]
 
+/-- The size of the scene that `CadView.Scene.decode` reads back from the encoding of `s`; a refusal
+panics, which fails the case. -/
+private def sceneBack (s : CadView.Scene) : Nat :=
+  match CadView.Scene.decode s.encode with
+  | .ok t => t.vertices.size + t.faces.size + t.edges.size
+  | .error e => panic! s!"the scene was refused: {e.text}"
+
+/-- The CAD scene decoder at its caps: each case builds the largest scene that one cap allows,
+encodes it and decodes it, so a decoder that turned quadratic in a count (the check of the
+identifiers, say) fails its limit. Measured: 110 to 271 ms for the decode alone. -/
+private def sceneCases : List Case := [
+  { name := "scene decoder: 65,536 faces with tags of 256 bytes", run := fun _ =>
+      let tag := "".pushn 't' CadView.Scene.maxTagBytes
+      sceneBack { faces := (Array.range CadView.Scene.maxFaces).map fun i =>
+        { id := i.toUInt32, tag } } },
+  { name := "scene decoder: 65,536 edges with tags of 256 bytes", run := fun _ =>
+      let tag := "".pushn 't' CadView.Scene.maxTagBytes
+      sceneBack { edges := (Array.range CadView.Scene.maxEdges).map fun i =>
+        { id := i.toUInt32, tag, points := ⟨Array.replicate 6 0⟩ } } },
+  { name := "scene decoder: 2^20 vertices", run := fun _ =>
+      sceneBack { vertices := ⟨Array.replicate (6 * CadView.Scene.maxVertices) 0⟩ } },
+  { name := "scene decoder: one face of 2^21 triangles", run := fun _ =>
+      let triangles := Array.replicate (3 * CadView.Scene.maxTriangles) (0 : UInt32)
+      let face : CadView.Scene.Face := { id := 0, triangles }
+      sceneBack { vertices := ⟨Array.replicate 6 0⟩, faces := #[face] } }]
+
 /-- The cases. -/
-private def cases : List Case := longCases ++ tomlCases ++ [
+private def cases : List Case := longCases ++ tomlCases ++ sceneCases ++ [
   { name := "Lean lexer: 100,000 nested `/-`", run := fun _ =>
       (Lang.Lex.scanLine .normal (rep "/-" 100000)).1.size },
   { name := "Lean lexer: a 1 MB string literal line", run := fun _ =>

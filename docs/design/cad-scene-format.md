@@ -131,10 +131,26 @@ the source to check. The bound 2^28 (256 MiB) is the largest file IDEiL opens
 ### The text rule
 
 A tag or the message is valid UTF-8 (no overlong form, no surrogate, nothing above U+10FFFF) and
-holds none of these characters: U+0000 to U+001F (except, in the message only, U+0009 and
-U+000A), U+007F to U+009F, U+202A to U+202E, U+2066 to U+2069. So a scene cannot send a terminal
-sequence, break a line of a tag, or reorder the text it is shown in. Until lasting names exist, a
-writer leaves tags empty (T = 0).
+holds none of these characters:
+
+- the control characters U+0000 to U+001F and U+007F to U+009F, except U+0009 (tab) and U+000A
+  (line feed) in the message;
+- the characters that change the order of the text around them, Unicode's `Bidi_Control` set:
+  U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069;
+- the line and paragraph separators U+2028 and U+2029;
+- in a tag, the characters that show as nothing or as a blank: U+00AD, U+034F, U+115F, U+1160,
+  U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, U+2060 to U+2064, U+206A to U+206F,
+  U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+E0000 to U+E007F and U+E0100 to U+E01EF;
+- in the message, the same characters except the joiners U+200C and U+200D and the variation
+  selectors U+FE00 to U+FE0F, which the writing of some scripts and the sequences of emoji need.
+
+These are the characters that IDEiL's editor flags as bidirectional or invisible
+(`Ideil.Core.Invisible.kind?`); the package restates them (`bidiControl`, `invisibleChar`,
+`messageJoiner` in `Format.lean`), because it imports nothing of IDEiL, and a unit test compares the
+two over every code point. So a scene cannot send a terminal sequence, break a line of a tag, or
+reorder the text it is shown in, and two tags do not differ only by a character that shows as
+nothing. Letters of different scripts that look alike (`a` and `а`) are not refused. Until
+lasting names exist, a writer leaves tags empty (T = 0).
 
 ## The decoder
 
@@ -157,14 +173,14 @@ checks, in the order it makes them (the first that fails is the refusal):
    vertex's offset).
 7. The faces, record by record: the label (`badLabel`), the flag (`badFlag`), the range
    (`badRange` at the offset of `start`), the tag's length (`overCap tagBytes`, then `pastEnd` when it
-   runs past the end), the tag's text (`badUtf8`, `controlChar` with the first refused character),
+   runs past the end), the tag's text (`badUtf8`, `refusedChar` with the first refused character),
    the count of triangles (`overCap triangles` with the running total, then `pastEnd` when
    `12 N` bytes are not left), each index (`badIndex` at its offset). After the last face, the
    identifiers (`duplicateId faces` with the smallest shared identifier).
 8. The edges, record by record, the same way, with the count of points (`overCap points` with the
    running total, `pastEnd` when `24 P` bytes are not left, then `shortEdge` when P < 2) and each
    point (`notFinite`, `outsideBox`). After the last edge, `duplicateId edges`.
-9. The message's text (`pastEnd`, `badUtf8`, `controlChar`).
+9. The message's text (`pastEnd`, `badUtf8`, `refusedChar`).
 10. Nothing after the message (`trailing offset size`).
 
 Every count is read as an unsigned 32-bit number and compared in arbitrary-precision arithmetic, so
@@ -196,8 +212,12 @@ decoder refuses and accept every file it accepts.
 whole records (`uneven`) and returns the bytes only when `decode` accepts them, so a writer never
 produces a file the reader refuses. The law is: for every scene `s` that `encodeChecked` accepts,
 `decode (encode s)` is `s`, field by field and number by number (by their bits). It is tested, not
-proved: Lean's `Float` is opaque to the kernel, so a proof would have to state the law over the bits
-and re-express both functions over them, which costs more than the format. The tests are the round
+proved. A proof is possible: in Lean's logic a `Float` is a structure over its 64 bits
+(`Float.Model`), and `Float.toBits` and `Float.ofBits`, the only float operations the law needs,
+are defined through it, so the kernel reduces them. But a proof needs lemmas about the byte-level
+reader and writer (the little-endian assembly, the reader's state, the loops over the records) and
+a round trip of `Float.ofBits` over the bits, which core Lean does not provide, and that costs more
+than the format does today. The tests are the round
 trips of the unit (an empty scene, a square, a scene of edge-case numbers, a grid of 900 vertices,
 and a second writer written separately from the encoder) and the fuzz target
 `cad-scene-roundtrip` over generated scenes.
@@ -211,9 +231,9 @@ this, and checks every accepted scene against a separate statement of the rules
 
 The worker writes scene files; the GUI reads them. Both sides follow these rules.
 
-- **Folder.** The cache folder of the rule `Ideil.Project.CacheDir.dirFor` with the subfolder
-  `cad-scenes` and no variable of its own (so `IDEIL_HOME` or `IDEIL_CONFIG` move it, and a test run
-  under a scratch home keeps it there); on macOS `~/Library/Caches/ideil/cad-scenes/`. When the rule
+- **Folder.** The cache folder that `Ideil.Project.CacheDir.dirFor` gives, with the subfolder
+  `cad-scenes` and no variable of its own, so that whatever moves the cache folder moves it, and a
+  test run under a scratch home keeps it there. No other code names the path. When the rule
   gives no folder (`off`), no scene file is written and the viewport shows no geometry. Inside it,
   each running instance of IDEiL has a folder of its own, named by its process id and a random part,
   made by the GUI with mode 0700 and held open by its descriptor in the way of the recovery folder
@@ -222,7 +242,7 @@ The worker writes scene files; the GUI reads them. Both sides follow these rules
 - **Names.** A file is named by the lowercase hexadecimal SHA-256 of its bytes, with the extension
   `.scene` (64 hex digits, then `.scene`). The worker writes the bytes to a temporary name in the
   same folder (`.<random>.tmp`, created with `O_EXCL`), then renames it to its final name, so a
-  reader never sees a partial file. Two identical scenes share one file.
+  reader never sees a partial file. Two identical scenes share one file (see **Removal**).
 - **Mode.** Files 0600, folders 0700, both owned by the user.
 - **Reading.** The GUI takes from the worker's answer only the hash. It builds the path itself from
   its own instance folder and the hash, and refuses an answer whose hash is not 64 lowercase hex
@@ -230,8 +250,11 @@ The worker writes scene files; the GUI reads them. Both sides follow these rules
   blocking, reads it only when the opened descriptor is a regular file, reads at most 64 MiB + 1
   bytes (a larger file is refused unread), compares the SHA-256 of the bytes with the name, and
   only then decodes. A folder no longer trusted shows nothing, whatever is in the cache.
-- **Removal.** A scene file is removed when a newer scene of the same solid replaces it, when its
-  document closes, and when trust in its folder is withdrawn; the instance folder is removed when
+- **Removal.** A view stops using a scene file when a newer scene of its solid replaces it, when
+  its document closes, or when trust in its folder is withdrawn. Two views (two documents, or two
+  solids of one document) that show the same bytes use the same file, so the GUI counts the views
+  that use each file of its instance folder and removes a file when its count reaches zero. A newer
+  scene equal to the old one has the same name, so its view keeps using the file. The instance folder is removed when
   the instance quits (`Ideil.Rt.IO.removeAll`). At start, the folders of instances whose process is
   gone are removed, as stale recovery folders are. Nothing in the cache is needed after the instance
   that made it ends.
@@ -279,6 +302,10 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
 ## Known limits
 
 - The format describes one solid. A scene of several solids is several files.
+- Every number is finite, but a difference or a sum of two can overflow: a box may run from the most
+  negative to the most positive finite double, and then its width is infinite. A reader that frames
+  the camera or normalizes a vector from a scene scales by the largest magnitude first, or handles an
+  infinite width.
 - Normals are not checked for length, and triangles are not checked for degeneracy or winding: a
   bad normal or a degenerate triangle draws badly, and does no other harm.
 - A tag is text without meaning to the format; what a lasting name looks like is the business of

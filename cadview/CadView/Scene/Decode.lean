@@ -21,10 +21,12 @@ code of the opened folder), so the decoder trusts nothing in it:
   point outside the box, an index past the vertex table, an identifier used twice among the faces
   or among the edges, a source range that ends before it starts or past the largest source file, a
   label or a flag byte with no meaning, a polyline of fewer than two points, a tag or a message
-  that is not UTF-8 or that holds a control character, an unknown version, and any byte after the
-  message.
+  that is not UTF-8 or that holds a character of the classes `textCharOk` refuses (controls,
+  direction controls, line separators, characters that show as nothing), an unknown version, and
+  any byte after the message.
 
-The checks run in the order of the file, and the first one that fails gives the refusal, with the
+The checks run in the order of the file, except the checks for an identifier used twice, which
+follow the last face and the last edge; the first check that fails gives the refusal, with the
 offset of the field where that can be said. A file that is accepted is the encoding of what was
 read, byte for byte: `encode (decode b) = b` whenever `decode b` succeeds, since the format has
 no padding and no field that the decoder skips.
@@ -79,7 +81,7 @@ inductive Refusal where
   /-- The text that starts at `offset` is not UTF-8. -/
   | badUtf8 (offset : Nat)
   /-- The text that starts at `offset` holds the character `code`, which `textCharOk` refuses. -/
-  | controlChar (offset code : Nat)
+  | refusedChar (offset code : Nat)
   /-- The index `index` at `offset` is not below the number of vertices, `vertices`. -/
   | badIndex (offset index vertices : Nat)
   /-- The edge whose count of points is at `offset` has `points` points, fewer than two. -/
@@ -111,7 +113,7 @@ def Refusal.text : Refusal → String
     s!"the source range at offset {off} of the scene file runs from {a} to {z}, \
       which is not a range"
   | .badUtf8 off => s!"the text at offset {off} of the scene file is not UTF-8"
-  | .controlChar off c =>
+  | .refusedChar off c =>
     let h := (Nat.toDigits 16 c).map Char.toUpper
     s!"the text at offset {off} of the scene file holds the character \
       U+{String.ofList (List.replicate (4 - h.length) '0' ++ h)}, which it may not hold"
@@ -161,7 +163,7 @@ private def readText (b : ByteArray) (what : Quantity) (lines : Bool) (len : Nat
     else match String.fromUTF8? (b.extract pos (pos + len)) with
       | none => .error (.badUtf8 pos)
       | some s => match s.toList.find? (!textCharOk lines ·) with
-        | some c => .error (.controlChar pos c.toNat)
+        | some c => .error (.refusedChar pos c.toNat)
         | none => .ok (s, pos + len)
 
 /-- A tag: its length (at most `cap` bytes) and its text. -/
