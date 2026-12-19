@@ -144,14 +144,16 @@ def Choice.sign (v : Values) : Choice → Option Int
   | .north p a => return ((← v.point? p).2 - (← v.point? a).2).sign
   | .south p a => return -((← v.point? p).2 - (← v.point? a).2).sign
 
-/-- A cap on the size of the numbers the solver finds: the depth to which square roots nest
-(`LeanKernel.Surd.depth`), and the number of roots written (`LeanKernel.Surd.count`), in each
-coordinate. -/
+/-- A cap on the size of the numbers the solver finds, in each coordinate: the depth to which square
+roots nest (`LeanKernel.Surd.depth`), and the number of terms, each a rational times a product of
+square roots (`LeanKernel.Surd.parts`). Along a chain of constructions that each bring a new
+root, the number of terms doubles at each step, and the time to work with them grows faster
+(`docs/design/sketcher.md`, "Growth of exact numbers"). -/
 structure Budget where
   /-- The deepest nesting of square roots allowed. -/
-  depth : Nat := 3
-  /-- The most square roots written in one coordinate. -/
-  roots : Nat := 40
+  depth : Nat := 4
+  /-- The most terms allowed in one coordinate. -/
+  terms : Nat := 32
 deriving Repr, Inhabited
 
 /-- The size of a point's coordinates as the solver found them. -/
@@ -160,8 +162,8 @@ structure Growth where
   point : Nat
   /-- The deepest nesting of square roots in its coordinates. -/
   depth : Nat
-  /-- The most square roots written in one of its coordinates. -/
-  roots : Nat
+  /-- The most terms in one of its coordinates. -/
+  terms : Nat
   /-- The length of its two coordinates as text. -/
   chars : Nat
 deriving Repr, Inhabited
@@ -323,9 +325,10 @@ def pick {α : Type} (s : Sketch) (what : String) (uses ds : List Nat)
 /-- The growth of the point `p` in the values, and whether it is within the budget. -/
 def grow (v : Values) (p : Nat) : Growth :=
   match v.point? p with
-  | some (x, y) => { point := p, depth := max x.depth y.depth, roots := max x.count y.count,
+  | some (x, y) => { point := p, depth := max x.depth y.depth,
+                     terms := max x.parts.length y.parts.length,
                      chars := (toString x).length + (toString y).length }
-  | none => { point := p, depth := 0, roots := 0, chars := 0 }
+  | none => { point := p, depth := 0, terms := 0, chars := 0 }
 
 /-- What one step adds: the values, the growth of the points it placed, and its deciders when it
 found one position. -/
@@ -361,10 +364,10 @@ where
       Except Refusal (Values × List Growth × List Nat) := do
     let gs := ps.map (grow v)
     for g in gs do
-      if g.depth > b.depth || g.roots > b.roots then
-        throw (refuse s .tooLarge s!"{s.nameOf g.point} needs square roots nested {g.depth} deep, \
-          with {g.roots} roots in a coordinate, past the budget of {b.depth} deep and {b.roots} \
-          roots: the chain of constructions is too long for exact numbers" uses)
+      if g.depth > b.depth || g.terms > b.terms then
+        throw (refuse s .tooLarge s!"{s.nameOf g.point} needs {g.terms} terms in a coordinate, \
+          with square roots nested {g.depth} deep, past the budget of {b.terms} terms and \
+          {b.depth} deep: the chain of constructions is too long for exact numbers" uses)
     return (v, gs, moot)
 
 /-- The values after the steps, with the growth and the moot choices, or the first refusal. -/
