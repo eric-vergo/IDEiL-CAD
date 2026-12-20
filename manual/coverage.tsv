@@ -707,3 +707,4 @@ behaviour	Workspace trust and the CAD worker	workspace-trust
 behaviour	The CAD worker's files	engine-workers
 behaviour	`@[cad_proves s]` links a theorem to a solid	marks
 behaviour	`#cad` waits for leancad	marks
+behaviour	`#cad` compares leancad's reported volume	marks

@@ -59,8 +59,8 @@ enclosure when it determines the places, else by `Val.decimal?` itself. -/
 def Enclosed.decimal? (v : Enclosed) (n : Nat) : Option String :=
   (v.iv.decimal? n).orElse fun _ => v.val.decimal? n
 
-/-- The sign of `v.val - q` where it is decided: from the enclosure of `v.val` when it lies wholly on
-one side of `q`, else by `LeanKernel.Val.sign?` of the exact difference. -/
+/-- The sign of `v.val - q` where it is decided: from the enclosure of `v.val` when it lies wholly
+on one side of `q`, else by `LeanKernel.Val.sign?` of the exact difference. -/
 def Enclosed.signAgainst (v : Enclosed) (q : Rat) : Option Int :=
   if q < v.iv.lo then some 1
   else if v.iv.hi < q then some (-1)
@@ -123,9 +123,9 @@ computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s 
 Every comparison is exact: the sign of the volume, of the area and of the volume's difference from
 each bound, from the enclosure (`LeanKernel.Val.enclose`) where it decides and by
 `LeanKernel.Val.sign?` where it does not; never floating point. The result depends on the recipe,
-its report and `depth` alone. It bounds the volume only, and of the area it checks only the sign. The
-bounds go by the boxes of the recipe, so a box that does not hold its part gives bounds that need not
-hold the volume, whether the reported volume is right or wrong. -/
+its report and `depth` alone. It bounds the volume only, and of the area it checks only the sign.
+The bounds go by the boxes of the recipe, so a box that does not hold its part gives bounds that
+need not hold the volume, whether the reported volume is right or wrong. -/
 def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
     Except Contradiction BoundsCheck := do
   let bounds := s.volumeBetween depth
@@ -283,8 +283,8 @@ def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
   | .within .. => none
   | .undecided lo hi => some s!"The volume of this solid was not compared with bounds: at depth \
       {depth}, the comparison with the bounds that leancad computes for this recipe, \
-      {boundsText lo hi}, did not decide whether the volume lies between them. To compare at a greater depth: \
-      set_option cad.boundsDepth <depth> in #cad …"
+      {boundsText lo hi}, did not decide whether the volume lies between them. To compare at a \
+      greater depth: set_option cad.boundsDepth <depth> in #cad …"
   | .noBounds => some "The volume of this solid was not compared with bounds: leancad computes \
       bounds on the volume only for a recipe that gives a box, and this recipe gives none."
 

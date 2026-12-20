@@ -25,24 +25,32 @@ places in the source, so that every editor shows them:
   definition, its body is looked at one level down, and the message names the refused part of it.
   A failure of the boundary, which belongs to no single part, is an error at the whole term, with
   leancad's reason in words;
+* a reported volume that contradicts the bounds that leancad computes for the recipe at the depth
+  `cad.boundsDepth` (outside them, or a negative volume or area) as an error at the term, with the
+  numbers and none of the values (`CadView.Cad.compareWithBounds`,
+  `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
+  decide, or the recipe gives no box) as a warning beside the values (`CadView.Cad.boundsWarning?`);
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
-  the surfaces involved, or at the use of a function that makes leancad's word unreliable
-  (`CadView.Cad.weakerList`);
+  the surfaces involved, at the use of a function that makes leancad's word unreliable
+  (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
 * the theorems linked to the solid (`@[cad_proves t]`), with what their axioms rule out.
 
 The label is "exact, not proved" only when leancad's word on the boundary is exact
 (`CadView.Cad.kernelWord`) and the scan of the term (`CadView.Cad.scan`) saw everything the term
-reaches and found no function of `CadView.Cad.weakerList`; a call of `LeanKernel.degrees` written
-in the term with an angle that leancad marks exact is not counted (`CadView.Cad.anglesOf`). No
-label is inferred from the absence of an error, and `#cad` never calls a value proved.
+reaches and found no function of `CadView.Cad.weakerList` and no box given by hand; a call of
+`LeanKernel.degrees` written in the term with an angle that leancad marks exact is not counted
+(`CadView.Cad.anglesOf`). The comparison with the bounds never makes a label stronger: it can only
+hide the values. No label is inferred from the absence of an error, and `#cad` never calls a value
+or a bound proved.
 
 ## Cost
 
 leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` milliseconds
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
-being computed, with no value, and its computation goes on. Its result is kept in a memo, keyed by
-the term, by the constants it reaches outside leancad and Lean's own library, with their types,
-values and what gives their compiled code (`implemented_by`, `extern`), and by the lemmas
+being computed, with no value, and its computation goes on. The comparison with the bounds runs in
+the same task, after leancad's report. Its result is kept in a memo, keyed by the term, by the
+depth of the bounds, by the constants it reaches outside leancad and Lean's own library, with their
+types, values and what gives their compiled code (`implemented_by`, `extern`), and by the lemmas
 declared outside them that can put other code in the place of a constant in compiled code
 (`CadView.Cad.memoKey`), so that the next elaboration of the same command shows it, and an
 unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
@@ -91,9 +99,9 @@ register_option cad.evaluate : Bool := {
 register_option cad.boundsDepth : Nat := {
   defValue := 8
   descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
-    leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until each \
-    leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a cost \
-    that grows with it"
+    leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until \
+    each leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a \
+    cost that grows with it"
 }
 
 /-- How long `#cad` waits for leancad, in milliseconds. -/

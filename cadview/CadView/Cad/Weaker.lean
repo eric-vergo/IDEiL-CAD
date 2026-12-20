@@ -432,11 +432,11 @@ def takesBox (env : Environment) (c : Name) : Bool :=
 def noBox (a : Expr) : Bool :=
   a.consumeMData.isAppOfArity ``Option.none 1
 
-/-- The functions of leancad that take a box from their caller (`takesBox`) through which `e` gives a
-part of a recipe a box by hand, each once, sorted by name: every use of such a function, except
-`LeanKernel.Solid.prim` applied to the box written `none`. A use that does not apply
-`LeanKernel.Solid.prim` to its box (the function passed on, or applied to one argument) counts, and so
-does a box given through a name, a `let` or any other term: only `none` written in place keeps a
+/-- The functions of leancad that take a box from their caller (`takesBox`) through which `e`
+gives a part of a recipe a box by hand, each once, sorted by name: every use of such a function,
+except `LeanKernel.Solid.prim` applied to the box written `none`. A use that does not apply
+`LeanKernel.Solid.prim` to its box (the function passed on, or applied to one argument) counts, and
+so does a box given through a name, a `let` or any other term: only `none` written in place keeps a
 part free of a box given by hand. The answer depends only on `e`, not on the order of its parts. -/
 partial def handBoxUses (env : Environment) (e : Expr) : Array Name :=
   sortedNames (go e |>.run {} |>.run #[]).2
@@ -767,7 +767,9 @@ def uncoveredReaders (env : Environment) : Array Name := Id.run do
     if c.isInternal then continue
     let returnsSolid := (ci.type.getForallBody.find? (·.isConstOf ``LeanKernel.Solid)).isSome
     unless returnsSolid do continue
-    let hits := (scan env (mkConst c)).hits
+    let s := scan env (mkConst c)
+    -- a function that takes a box from its caller is judged by the box it is given, not here
+    let hits := s.hits.filter fun h => !s.byHand.contains h.1.name
     if hits.any (listed ·.1.name) then continue
     if !hits.isEmpty || (paramTypes ci.type).any mentionsBoundary then out := out.push c
   return out.qsort (·.toString < ·.toString)

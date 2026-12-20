@@ -326,6 +326,31 @@ of any word above.
 No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
 being computed have no values and no label.
 
+A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` with a box not
+written `none`, `LeanKernel.Solid.mapped`, in the term or in a definition it reaches;
+`cadview/CadView/Cad/Weaker.lean` `handBoxUses`) has the label approximate: leancad measures a
+part by its box and does not check that the box holds the part. The warning says so at the part.
+
+The command also compares the reported volume with the bounds that leancad computes for the recipe
+(`LeanKernel.Solid.volumeBetween`, at the depth `cad.boundsDepth`;
+`cadview/CadView/Cad/Report.lean` `compareWithBounds`). The comparison never makes a label
+stronger, and no word of it says that a value is proved, checked or exact:
+
+- **A contradiction.** A volume outside the bounds, or a negative volume or area: an error at the
+  term, "leancad's reported volume of this solid, about V, lies outside the bounds that leancad
+  computes for this recipe at depth N, from LO to HI. This is a defect of leancad (…), unless a box
+  given by hand in the recipe does not hold its part.", or "leancad measured a negative volume for
+  this solid, about V, which is wrong for every recipe.", and no value of the solid: it has no label.
+  The numbers are decimals (the bounds rounded outward). The bounds are never called proved: they
+  are computed by compiled code, and leancad's theorem that makes them bounds
+  (`Solid.volumeBetween_spec`) holds for recipes whose boxes hold their parts, which `#cad` does not
+  establish.
+- **Not compared.** A comparison that does not decide at its depth, and a recipe that gives no box:
+  the values with their labels, and a warning that begins "The volume of this solid was not
+  compared with bounds". It is not a check passed.
+- **Within the bounds.** The values with their labels, and no further line: the bounds go by the
+  recipe's boxes, so a volume within them is not shown to be right.
+
 - **Tests.** `tests/engine/run.sh` lane `cad` (each label, leancad's mark, each sign of the boundary,
   each entry of the weakening list, the angles of `degrees` that leancad marks exact and rounded,
   floating point in the file's own code, the link check, the same messages in plain `lean`); faults
