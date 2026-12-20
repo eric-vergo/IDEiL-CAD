@@ -113,7 +113,11 @@ value"); this section says how the command decides them.
    `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own. A
    `@[csimp]` lemma that rests on `sorry` or an axiom can make the compiled code differ from the
    value; the scan sees the code that runs, so such a replacement that works in floating point
-   weakens the label, and the memo's key holds that code. It does not look inside a function of the list, whose entry already says why, nor into
+   weakens the label, and the memo's key holds that code. A replacement in exact arithmetic can be
+   wrong as well, so any `@[csimp]` lemma declared outside leancad and Lean's own library that
+   replaces a constant the term reaches and rests on an axiom other than `propext`,
+   `Classical.choice` and `Quot.sound` weakens the label too, with a warning that names it
+   (`unprovedHits`); a proved lemma changes no value and weakens nothing. It does not look inside a function of the list, whose entry already says why, nor into
    Lean's own library. Any constant it meets whose type mentions `Float` or `Float32` (an
    operation of Lean's library, a value of the user's code, a function of leancad) weakens the label
    as working in floating point; across leancad's functions that return a solid, exactly the entries

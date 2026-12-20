@@ -51,7 +51,10 @@ library (`CadView.Cad.unprovedReplacements`): every use of `degrees` then counts
 
 The scan follows the values of definitions and opaque constants, the bodies of `partial`
 definitions, the functions that `implemented_by` names and the functions that a `@[csimp]` lemma
-puts in the place of a function in compiled code. It does not look inside a function of
+puts in the place of a function in compiled code. Such a lemma, declared outside leancad and Lean's
+own library, that rests on an axiom other than the three standard ones (`sorry` among them) makes
+the label approximate too (`CadView.Cad.unprovedHits`): the code that runs need not compute the
+value of the term. It does not look inside a function of
 the list, whose entry already says why, nor into Lean's own library (`Init`, `Std`, `Lean`,
 `Lake`), which cannot use leancad: a function of that library counts as floating point when its
 type mentions `Float`, and is not looked into otherwise. Theorems are not looked into, as they do
@@ -229,6 +232,10 @@ structure Scan where
   deps : Array Dep := #[]
   /-- False when the scan stopped at its budget before it saw everything that the term reaches. -/
   complete : Bool := true
+  /-- Each constant that the term reaches and that a `@[csimp]` lemma declared outside leancad and
+  Lean's own library replaces in compiled code: the constant, the lemma, and the constant of the
+  term through which the term reaches it. -/
+  replaced : Array (Name × Name × Name) := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
@@ -256,6 +263,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
     if floatingPoint env c && !floated then
       out := { out with hits := out.hits.push (floatWeaker c, origin) }
       floated := true
+    if let some entry := (Compiler.CSimp.ext.getState env).map.find? c then
+      unless (moduleOf? env entry.thmName).any fun n => isKernel n || isLeanLibrary n do
+        out := { out with replaced := out.replaced.push (c, entry.thmName, origin) }
     let m? := moduleOf? env c
     if m?.any isLeanLibrary then continue
     unless m?.any isKernel do
@@ -267,6 +277,22 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
         out := { out with deps := out.deps.push { name := c, type := ci.type, value? } }
     for k in (runs env c clear).reverse do
       unless seen.contains k do todo := todo.push (k, origin)
+  return out
+
+/-- The entries of `s.replaced` whose `@[csimp]` lemma rests on an axiom other than
+`standardAxioms` (`sorry` among them), each as a function that weakens the label (the lemma, with
+its reason) and the constant of the term through which the term reaches it. With such a lemma the
+code that runs need not compute the value of the constant it replaces. -/
+def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
+    m (Array (Weaker × Name)) := do
+  let env ← getEnv
+  let mut out := #[]
+  for (c, thm, origin) in s.replaced do
+    unless (← collectAxioms thm).any (!standardAxioms.contains ·) do continue
+    let target := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).getD c
+    out := out.push (⟨thm, s!"puts {target} in the place of {c} in compiled code and rests on an \
+      axiom other than propext, Classical.choice and Quot.sound, so the code that runs need not \
+      compute the value of the term"⟩, origin)
   return out
 
 /-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/

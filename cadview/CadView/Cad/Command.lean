@@ -330,6 +330,14 @@ def markTask (env : Environment) (a : Expr) (budget : Nat) :
   if s.complete then memoIn angleMemo { term := a, deps := s.deps } (spawnMark a)
   else spawnMark a
 
+/-- The scan of the term `e` (`CadView.Cad.scan` with `budget` and `clear`), with a hit for each
+`@[csimp]` lemma that replaces a constant the term reaches and rests on an axiom other than the
+three standard ones (`unprovedHits`). -/
+def scanTerm (env : Environment) (e : Expr) (budget : Nat) (clear : Expr → Expr := id) :
+    CoreM Scan := do
+  let s := scan env e budget (clear := clear)
+  return { s with hits := s.hits ++ (← unprovedHits s) }
+
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in its term. -/
 structure Angles where
   /-- The scan of the term, with the calls taken out whose angle leancad marks exact. -/
@@ -343,7 +351,7 @@ structure Angles where
   deriving Inhabited
 
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in the term `e`, from its scan `s`
-(`CadView.Cad.scan` with `budget`). The visible calls are those with a closed argument in `e` and
+(`scanTerm` with `budget`). The visible calls are those with a closed argument in `e` and
 in the values of the definitions outside leancad that `e` reaches (`degreesArgs`). For each of
 their angles, leancad's mark is computed in a task (`markTask`); the tasks are started together
 and waited for together for at most `ms` milliseconds. The calls whose angle leancad marks exact
@@ -366,7 +374,7 @@ def anglesOf (env : Environment) (e : Expr) (s : Scan) (budget ms : Nat) : CoreM
       | some (.ok m) => some m
       | _ => none)
   let exact := marks.filterMap fun (a, m) => if m == some .exact then some a else none
-  let cleared := if exact.isEmpty then s else scan env e budget (clearDegrees exact)
+  let cleared ← if exact.isEmpty then pure s else scanTerm env e budget (clearDegrees exact)
   return { scan := cleared, marks := marks.filter (·.2 != some .exact) }
 
 /-! ### Labels and warnings -/
@@ -530,7 +538,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   let env ← getEnv
-  let s := scan env e budget
+  let s ← scanTerm env e budget
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do
     return spawnWith env (← getOptions) decl result measureRes

@@ -14,14 +14,14 @@ although they are not: a round made from a boundary that the term builds, sizes 
 floating-point number and from a sine cut to forty places, and a size computed in floating point by
 the file's own code; a function of the list used in two places, with a warning at each; a function
 that the compiler replaces, through a `@[csimp]` lemma that rests on `sorry`, by one that rounds in
-floating point; the text of a warning with one reason more than it gives in full. The `#eval` after
-them prints the functions of leancad that return a solid, are
-given a boundary or work in floating point, and are covered by no entry of the list: none. Last,
-the angles of `LeanKernel.degrees` that leancad marks itself (`LeanKernel.degreesExactness`), and
-the `@[csimp]` lemmas resting on `sorry` that stop `#cad` from asking about them. A
-function that rounds its input in exact arithmetic, as `LeanKernel.sinCos` does, is not found by
-that check; such functions were found by reading leancad, by the rule of the module docstring of
-`CadView.Cad.Weaker`.
+floating point, and one that such a lemma replaces by another exact number; the text of a warning
+with one reason more than it gives in full. The `#eval` after them prints the functions of leancad
+that return a solid, are given a boundary or work in floating point, and are covered by no entry of
+the list: none. Last, the angles of `LeanKernel.degrees` that leancad marks itself
+(`LeanKernel.degreesExactness`), and the `@[csimp]` lemmas resting on `sorry` that stop `#cad`
+from asking about them. A function that rounds its input in exact arithmetic, as
+`LeanKernel.sinCos` does, is not found by that check; such functions were found by reading
+leancad, by the rule of the module docstring of `CadView.Cad.Weaker`.
 -/
 
 open LeanKernel Solid
@@ -144,6 +144,18 @@ def thirdF : Rat := floatRat (1.0 / 3.0)
 
 -- the term's value is a third, but the code that runs gives the rounded number
 #cad block (vec 0 0 0) (vec (Surd.ofRat third) 1 1)
+
+/-- A third, in a definition of its own. -/
+def oneThird : Rat := 1 / 3
+
+/-- Two fifths. -/
+def twoFifths : Rat := 2 / 5
+
+/-- A false lemma that makes the compiler run `twoFifths` in the place of `oneThird`. -/
+@[csimp] theorem oneThird_eq : @oneThird = @twoFifths := sorry
+
+-- the term's value is a third, and the code that runs gives two fifths, in exact arithmetic
+#cad block (vec 0 0 0) (vec (Surd.ofRat oneThird) 1 1)
 
 #eval IO.println (CadView.Cad.reasonsText #["a", "b", "c", "d", "e"])
 

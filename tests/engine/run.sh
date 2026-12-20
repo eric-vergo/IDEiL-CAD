@@ -1208,7 +1208,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
 #                 approximate with a warning that names it; solids that leancad reports exact although
 #                 they are not (a round made from a boundary the term builds, sizes from a float and from
-#                 a series cut short, a size computed in floating point by the file's own code); no
+#                 a series cut short, a size computed in floating point by the file's own code, a size
+#                 that a csimp lemma resting on sorry replaces by another exact number); no
 #                 function of leancad that returns a solid, is given a boundary or works in floating
 #                 point is left out of the list; a call of degrees whose angle leancad marks exact (47.25°,
 #                 in the term and in a definition) is exact, and one it marks rounded (20°) is
