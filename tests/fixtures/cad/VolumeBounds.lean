@@ -45,6 +45,10 @@ set_option cad.timeout 600000 in
 -- a ball whose box, given by hand, misses most of it: an error that says to check that box first
 #cad prim [(.sphere (vec 0 0 0) 1, false)] (some ⟨(0, 0, 0), (1, 1, 1)⟩)
 
+-- the outside of a ball given a box by hand: the error for a negative volume quotes the bounds made
+-- from that box, and says to check it first
+#cad prim [(.sphere (vec 0 0 0) 1, true)] (some ⟨(-2, -2, -2), (2, 2, 2)⟩)
+
 /-- A plate of 4 by 2 by 1/2 with two round holes. -/
 def plate : Solid :=
   cuts (block (vec 0 0 0) (vec 4 2 (1 / 2)))
@@ -65,18 +69,28 @@ set_option cad.timeout 600000 in
 
 /-! ### The comparison itself -/
 
+/-- The outcome of a comparison with the bounds, in words. -/
+def outcomeWords : Except Contradiction BoundsCheck → String
+  | .error (.outside v lo hi) => s!"outside: {v.val} against [{lo}, {hi}]"
+  | .error (.negative q v _) => s!"negative {q.words}: {v.val}"
+  | .ok (.within lo hi) => s!"within [{lo}, {hi}]"
+  | .ok (.undecided lo hi) => s!"undecided against [{lo}, {hi}]"
+  | .ok .noBounds => "no bounds"
+
 /-- The comparison of the solid `s` at the depth `depth`, with its reported volume changed by
 `change`, in words. -/
 def compared (s : Solid) (change : Val → Val) (depth : Nat) : String :=
   match s.report with
   | .error e => s!"refused: {e.why}"
   | .ok r =>
-    match compareWithBounds s (Measured.of { r with volume := change r.volume }) depth with
-    | .error (.outside v lo hi) => s!"outside: {v} against [{lo}, {hi}]"
-    | .error (.negative _ v _) => s!"negative: {v}"
-    | .ok (.within lo hi) => s!"within [{lo}, {hi}]"
-    | .ok (.undecided lo hi) => s!"undecided against [{lo}, {hi}]"
-    | .ok .noBounds => "no bounds"
+    outcomeWords (compareWithBounds s (Measured.of { r with volume := change r.volume }) depth)
+
+/-- The comparison of the solid `s` at the depth `depth`, with its reported area replaced by
+`area`, in words. -/
+def comparedArea (s : Solid) (area : Val) (depth : Nat) : String :=
+  match s.report with
+  | .error e => s!"refused: {e.why}"
+  | .ok r => outcomeWords (compareWithBounds s (Measured.of { r with area := some area }) depth)
 
 /-- The unit block. -/
 def unitBlock : Solid := block (vec 0 0 0) (vec 1 1 1)
@@ -87,6 +101,29 @@ def unitBlock : Solid := block (vec 0 0 0) (vec 1 1 1)
 
 -- the unit block's volume as it is lies within them
 #eval compared unitBlock id 8
+
+/-- The lower bound that leancad computes for the volume of the unit block at depth 8. -/
+def unitLo : Rat := 1099511627767 / 1099511627776
+
+-- a volume 10⁻³⁰ below the lower bound lies outside the bounds in exact arithmetic (in floating
+-- point, it is the lower bound)
+#eval compared unitBlock (fun _ => Val.ofSurd (Surd.ofRat (unitLo - 1 / 10 ^ 30))) 8
+
+-- a volume equal to the lower bound lies within them
+#eval compared unitBlock (fun _ => Val.ofSurd (Surd.ofRat unitLo)) 8
+
+-- a negative area with a volume within the bounds: a contradiction, which needs no bounds
+#eval comparedArea unitBlock (Val.ofSurd (Surd.ofRat (-1))) 8
+
+/-- The value 2 with texts that are not its own, to show which texts a message reads. -/
+def markedTwo : Enclosed :=
+  { Enclosed.of (Val.ofSurd (Surd.ofRat 2)) with
+    decimal := some "the decimal computed with the value", form := "the form computed with the value" }
+
+-- the messages read the texts computed with the value in the task, and compute nothing from it
+#eval contradictionText (.outside markedTwo 0 1) 8 #[]
+#eval contradictionText (.negative .area markedTwo none) 8 #[]
+#eval valueText .exact markedTwo
 
 /-- A value equal to zero, `acos (1/3)·acos (1/5) - acos (1/5)·acos (1/3)`, written so that no sign
 that leancad computes decides it. -/
@@ -158,3 +195,21 @@ instance unitBlockOne : OfNat Solid 1 := ⟨prim unitSides (some ⟨(0, 0, 0), (
 
 -- the same sides with no box keep the label
 #cad prim unitSides none
+
+/-- True for a solid made by `prim`: a pattern on `prim` gives no part a box. -/
+def isPrim : Solid → Bool
+  | .prim .. => true
+  | _ => false
+
+-- a term that takes a solid apart with a pattern on `prim` keeps the label
+#cad if isPrim unitBlock then unitBlock else ball (vec 0 0 0) 1
+
+/-! ### The depth of the bounds -/
+
+-- the largest depth that #cad accepts
+set_option cad.boundsDepth 16 in
+#cad unitBlock
+
+-- a greater depth is refused before anything is computed
+set_option cad.boundsDepth 17 in
+#cad unitBlock
