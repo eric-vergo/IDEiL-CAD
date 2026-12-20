@@ -1535,8 +1535,7 @@ for e in embedded supervised builtin plain; do
     "warning: Not exact here, .*: widthSize uses String\.displayWidth, which is compiled under the symbol lp_ideil_String_displayWidth, under which" \
     "$out/cad-held-Use-$e.out"
 done
-if grep -l "exact, not proved" "$out"/cad-held-*-embedded.out "$out"/cad-held-*-supervised.out \
-    "$out"/cad-held-*-builtin.out "$out"/cad-held-*-plain.out; then
+if grep -l "exact, not proved" "$out"/cad-held-{LakeName,ExporterName,Use}-{embedded,supervised,builtin,plain}.out; then
   fail=$((fail+1)); echo "FAIL cad: no name under a symbol of code that a process holds is exact"
 else pass=$((pass+1)); fi
 # copies of leancad other than the app's, each with leancad's modules and its own LeanKernel.Draw,
