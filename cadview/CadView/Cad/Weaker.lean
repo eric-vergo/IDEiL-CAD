@@ -484,6 +484,112 @@ def ownTwin (env : Environment) (c : Name) : Bool :=
     ((Elab.Structural.eqnInfoExt.find? env c).isSome || (Elab.WF.eqnInfoExt.find? env c).isSome ||
       (Elab.PartialFixpoint.eqnInfoExt.find? env c).isSome)
 
+/-- The constructor index that Lean generates for an inductive type, with the compiled code that it
+gives the index (`generatedCtorIdx?`). -/
+structure CtorIdxCode where
+  /-- The universe parameters of both, those of the type. -/
+  levelParams : List Name
+  /-- The type of both: the parameters and indices of the type, then a value of it, to `Nat`. -/
+  type : Expr
+  /-- The value of the index `T.ctorIdx`: the value taken apart (`T.casesOn`), with the index of
+  each constructor as its alternative. -/
+  value : Expr
+  /-- The value of its compiled code `T.ctorIdx._impl`: the tag of the value's object
+  (`getObjTagNat`). -/
+  impl : Expr
+
+open Meta in
+/-- The constructor index `T.ctorIdx` and its compiled code `T.ctorIdx._impl` that Lean generates
+for the inductive type `ind` of the environment, built the way the generator of the pinned toolchain
+builds them (`Lean.mkCtorIdx` and the function beside it that makes `_impl`, in
+`Lean.Meta.Constructions.CtorIdx`), step for step, so that the declarations can be compared with
+them term for term. Lean makes the compiled code only for a type that is not `unsafe`, eliminates
+into `Type`, has more than one constructor and is none of the types with a representation of their
+own in the runtime (`Lean.Compiler.LCNF.isRuntimeBuiltinType`): for those the tag of a value's
+object is the index of its constructor. `none` for every other type, and when the construction
+fails. -/
+def generatedCtorIdx? (ind : Name) : MetaM (Option CtorIdxCode) := do
+  let some (.inductInfo info) := (← getEnv).find? ind | return none
+  if info.isUnsafe || info.numCtors ≤ 1 || Compiler.LCNF.isRuntimeBuiltinType ind then
+    return none
+  try
+    if ← isPropFormerType info.type then return none
+    let casesOnName := mkCasesOnName ind
+    let some casesOnInfo := (← getEnv).find? casesOnName | return none
+    unless casesOnInfo.levelParams.length > info.levelParams.length do return none
+    let us := info.levelParams.map mkLevelParam
+    forallBoundedTelescope info.type (info.numParams + info.numIndices) fun xs _ =>
+      withImplicitBinderInfos xs do
+        let params : Array Expr := xs[:info.numParams]
+        let indices : Array Expr := xs[info.numParams:]
+        let indType := mkAppN (mkConst ind us) xs
+        let natType := mkConst ``Nat
+        let type ← mkForallFVars xs (← mkArrow indType natType)
+        let value ← withLocalDeclD `x indType fun x => do
+          let motive ← mkLambdaFVars (indices.push x) natType
+          let mut v := mkConst casesOnName (Level.one :: us)
+          v := mkAppN v params
+          v := mkApp v motive
+          v := mkAppN v indices
+          v := mkApp v x
+          for c in info.ctors do
+            let cInfo ← getConstInfoCtor c
+            let cType ← instantiateForall cInfo.type params
+            let alt ← forallBoundedTelescope cType cInfo.numFields fun ys _ =>
+              mkLambdaFVars ys (mkRawNatLit cInfo.cidx)
+            v := mkApp v alt
+          mkLambdaFVars (xs.push x) v
+        let impl ← forallTelescope type fun args _ => do
+          let discr := args[args.size - 1]!
+          let discrType ← inferType discr
+          mkLambdaFVars args
+            (mkApp2 (mkConst ``getObjTagNat [← getLevel discrType]) discrType discr)
+        return some { levelParams := info.levelParams, type, value, impl }
+  catch _ => return none
+
+/-- The number of times that the module being elaborated set the `implemented_by` of its
+declaration `c`: Lean keeps, for that module, each declaration whose attribute was set, once for
+each time, while an imported module keeps only the last value of each. -/
+def implementedBySets (env : Environment) (c : Name) : Nat :=
+  ((Compiler.implementedByAttr.ext.getState env).1.filter (· == c)).length
+
+/-- True if `c` is the constructor index `T.ctorIdx` that Lean generates for an inductive type `T`,
+with the compiled code that Lean gives it, recognized by their content, not by their names alone or
+by who declared them: `T` is an inductive type of the environment; `c` is declared in the module
+being elaborated, and that module set its `implemented_by` once, to `T.ctorIdx._impl`
+(`implementedBySets`), so that every code compiled in it that calls `c` runs that definition or
+the value of `c`; and `c` (safe) and that definition (`unsafe`) are, in their universe
+parameters, types and values, exactly what the generator makes for `T` (`generatedCtorIdx?`).
+The compiled code of `c` then reads the tag of the value's object, which for such a type is the
+index of its constructor, the value of `c` in Lean's logic. A pair with that content is right
+whoever declared it. Any other `implemented_by` on a constant named `T.ctorIdx` is code of the
+file, and so is one set more than once: code compiled in between ran what it named then. An
+imported module keeps only the last value of the attribute, so the index of an imported module is
+not recognized. The other attributes that change compiled code are judged as for any constant
+(`compiledOther?`). -/
+def ownCtorIdx (c : Name) : MetaM Bool := do
+  let .str ind "ctorIdx" := c | return false
+  let env ← getEnv
+  let impl := Name.mkStr c "_impl"
+  unless (env.getModuleIdxFor? c).isNone && implementedBySets env c == 1 &&
+      Compiler.getImplementedBy? env c == some impl do
+    return false
+  let (some (.defnInfo d), some (.defnInfo i)) := (env.find? c, env.find? impl) | return false
+  let some g ← generatedCtorIdx? ind | return false
+  return d.safety == .safe && i.safety == .unsafe && d.levelParams == g.levelParams &&
+    i.levelParams == g.levelParams && d.type == g.type && i.type == g.type &&
+    d.value == g.value && i.value == g.impl
+
+/-- True if `c` is `T.ctorIdx._impl`, the compiled code of a constructor index that Lean generates
+(`ownCtorIdx`). Its value reads the tag of an object with `getObjTagNat`, an opaque constant of
+Lean's own library that is accepted there and only there: the scan does not follow that value, while
+it follows everything else that running `c` can run (`runs`). `c` is unsafe, so code reaches it
+only through an `implemented_by` that names it, and only the one of the generated index is not
+judged as such. -/
+def ownCtorIdxCode (c : Name) : MetaM Bool := do
+  let .str idx "_impl" := c | return false
+  ownCtorIdx idx
+
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
 need not compute its value: the function that its `implemented_by` names, its `extern`, the body
 of a `partial` definition (`partialDef`), the initialization that gives it its compiled value when
@@ -493,9 +599,12 @@ compiler runs in the place of `c`, or that it is an opaque constant, to which Le
 its type and no value, while compiled code runs the value it was declared with. Two kinds of opaque
 constant are not counted, each for its reason: one whose type is a type of types (`typeOfTypes`),
 as no code runs it, and one whose type fixes the value it stands for (`fixesValue`), as Lean's
-logic then gives it that value. `none` when it has none of them. -/
-def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
-  if let some impl := Compiler.getImplementedBy? env c then
+logic then gives it that value. When `ownIndex` holds, `c` is a constructor index that Lean
+generates (`ownCtorIdx`), and its `implemented_by`, Lean's own code that computes its value, is
+not counted; its other attributes are. `none` when it has none of them. -/
+def compiledOther? (env : Environment) (c : Name) (ownIndex : Bool := false) :
+    Option Weaker :=
+  if let some impl := (Compiler.getImplementedBy? env c).filter fun _ => !ownIndex then
     some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
       need not compute its value"⟩
   else if isExtern env c then
@@ -840,6 +949,10 @@ structure Dep where
   /-- The initialization that gives it its compiled value when its module is imported
   (`getInitFnNameFor?`). -/
   init? : Option Name := none
+  /-- True when it is a constructor index that Lean generates (`ownCtorIdx`), whose
+  `implemented_by` does not weaken the label: code compiled while that attribute named other code
+  gives it false. -/
+  ownIndex : Bool := false
   deriving BEq
 
 /-- What a term reaches (see the module docstring). It depends only on the term, not on the order of
@@ -982,8 +1095,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           complete := false
           break
         seen := seen.insert c
-      let value? ← if trustedConst env c then pure none else
-        match kept[c]? with
+      let value? ← if trustedConst env c then pure none
+        else if ← ownCtorIdxCode c then pure (some #[])
+        else match kept[c]? with
         | some k => pure (some k.consts)
         | none => do
           let k ← keptValue c
@@ -1045,6 +1159,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
     let m? := moduleOf? env c
     if m?.any fun m => isLeanLibrary m || isKernel m then continue
     unless isAxiom do proofSites := proofSites.push (c, origins)
+    let ownIndex ← ownCtorIdx c
     if let some ci := env.find? c then
       let value? := match ci with
         | .defnInfo d => some d.value
@@ -1052,7 +1167,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
         | _ => none
       deps := deps.push { name := c, type := ci.type, value?,
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
-                          init? := getInitFnNameFor? env c }
+                          init? := getInitFnNameFor? env c, ownIndex }
       if value?.isSome then
         let fs ← if madeForMatch env c then pure #[] else match kept[c]? with
           | some k => pure k.byHand
@@ -1060,7 +1175,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
         unless fs.isEmpty do
           hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
           byHand := byHand.push c
-    if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
+    if let some w := compiledOther? env c ownIndex then hits := hits ++ origins.map (w, ·)
   if let some f := floats[0]? then
     hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
   -- the constants of Lean's own library that code outside leancad and that library names, each
