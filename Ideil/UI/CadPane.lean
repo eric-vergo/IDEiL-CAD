@@ -47,6 +47,9 @@ namespace Ideil.UI.Cad
 
 open CadView.Scene (Vec3 Box)
 
+/-- True if the line `l` holds a `#cad` command. -/
+def lineHasCad (l : String) : Bool := (l.splitOn "#cad").length > 1
+
 /-- The number of pixels each way of the pictures that a CAD view asks for. The CAD worker's bound
 for a picture (30 s) is twice the slowest sample at this size. -/
 def pictureSize : Nat := 512
@@ -140,6 +143,22 @@ structure SceneData where
 instance : BEq SceneData := ⟨fun a b => a.id == b.id⟩
 instance : Repr SceneData :=
   ⟨fun s _ => s!"scene {s.id} v{s.version} {s.decl} ({s.scene.edges.size} edges)"⟩
+
+/-- A scene as a message of the shell carries it (`AppMsg.cadSceneRead`). Two are equal when their
+boxes, their counts and their messages are. -/
+structure SceneMsg where
+  /-- The scene. -/
+  scene : CadView.Scene
+  deriving Inhabited
+
+instance : BEq SceneMsg where
+  beq a b := a.scene.edges.size == b.scene.edges.size &&
+    a.scene.vertices.size == b.scene.vertices.size && a.scene.faces.size == b.scene.faces.size &&
+    a.scene.message == b.scene.message && a.scene.box.lo.x == b.scene.box.lo.x &&
+    a.scene.box.hi.x == b.scene.box.hi.x
+
+instance : Repr SceneMsg :=
+  ⟨fun s _ => s!"<scene of {s.scene.edges.size} edges>"⟩
 
 /-- The edges of a scene projected on a basis: for each edge, its points along `right` and `up`,
 two numbers each. -/
@@ -262,6 +281,13 @@ structure Pane where
   /-- Why the document's folder gets nothing evaluated (workspace trust refuses it), when it does
   not. -/
   restricted : Option String := none
+  /-- The number of the shell's session of the CAD worker that answers for this view (`0`: none
+  yet). Answers of another session are dropped. -/
+  sid : Nat := 0
+  /-- The number of the request that the shell sent and whose answer has not come, if one. -/
+  asking : Option Nat := none
+  /-- The number of scenes taken (`SceneData.id`). -/
+  scenes : Nat := 0
   deriving Inhabited
 
 namespace Pane

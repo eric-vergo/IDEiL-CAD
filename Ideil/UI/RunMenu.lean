@@ -83,7 +83,9 @@ def textMenu (s : State) (p : Option Pos) (col row : Nat) (r : Region) : State :
   -- a read-only tab has no engine, so no identifier commands
   s.showMenu (ContextMenu.forText s.selection?.isSome (ident && !s.readOnly) s.isGui (!s.readOnly)
     (quickFix := s.hasCodeActions) (markdown := s.cur.lang == .markdown && !s.cur.kind.isMarkdown)
-    (reveal := s.cur.lang == .lean && s.cur.kind == .text && s.blueprint.detected)) col row r
+    (reveal := s.cur.lang == .lean && s.cur.kind == .text && s.blueprint.detected)
+    (cad := s.isGui && s.cur.lang == .lean && s.cur.kind == .text &&
+      s.cur.buf.lines.any Cad.lineHasCad)) col row r
 
 /-- A right press (or Shift-F10) at screen cell (col, row): the menu for the region there. Nothing
 opens where there is nothing to offer (the status bar, the message line, borders). In the text,

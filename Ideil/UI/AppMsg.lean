@@ -18,6 +18,7 @@ import Ideil.UI.ThemeCheck
 import Ideil.UI.LibraryState
 import Ideil.UI.Nav
 import Ideil.UI.LexAhead
+import Ideil.UI.CadPane
 import Ideil.UI.Image
 import Ideil.UI.VerifyBuild
 
@@ -321,6 +322,19 @@ inductive AppMsg where
 
   /-- The exact recovery copy, including its display convention. -/
   | recoveryImage (path : System.FilePath) (backup : Backup)
+
+  -- The CAD view (`Ideil/UI/RunCad.lean`, `Ideil/UI/App/Cad.lean`): the answers of the session
+  -- `sid` of the CAD worker to the view's request `n`
+  /-- The solids of the document `src` at the view's `version`. -/
+  | cadListed (src : System.FilePath) (sid n version : Nat) (solids : Array Cad.Solid)
+  /-- The scene of the solid `decl` at `version`, read and decoded. -/
+  | cadSceneRead (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+      (scene : Cad.SceneMsg)
+  /-- A picture, its bytes in the picture store under `pic.key`. -/
+  | cadPictured (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture)
+  /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
+  | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
+      (restricted : Bool)
 deriving Repr, BEq, Inhabited
 
 end Ideil.UI

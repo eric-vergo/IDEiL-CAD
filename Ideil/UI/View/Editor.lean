@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.RunImage
 import Ideil.UI.RunMarkdown
+import Ideil.UI.RunCad
 import Ideil.UI.RunWebTab
 import Ideil.UI.ThemeEditor
 import Ideil.UI.View.StatusBar
@@ -652,6 +653,15 @@ def drawImage (scr : Screen) (s : State) (l : Layout) (info : ImageInfo) : Scree
   scr := scr.putStr (by_ + 2) bx (line "└" "─" "┘") st
   return scr
 
+/-- The picture of a CAD view: its texture on the picture's square in points (`Cad.Pane.geom`),
+when a picture of the solid shown along the camera's direction is there, with pixel chrome. -/
+def cadImages (s : State) (l : Layout) : Array ImageDraw := Id.run do
+  let p := s.cur.cad
+  let some pic := p.shownPicture? | return #[]
+  let some g := RunCad.geom? l p | return #[]
+  let some (x, y, side) := g.quad? | return #[]
+  return #[{ path := pic.key, key := pic.key, x, y, w := side, h := side, pt := true }]
+
 /-- The texture of the GUI over the picture rows of an image tab (`State.imageRect`). It is keyed
 by the bytes that the probe of the tab read (`ImageInfo.textureKey`). There is no texture in these
 cases:
@@ -663,6 +673,7 @@ cases:
 * when the file cannot be read now. -/
 def images (s : State) (l : Layout) : Array ImageDraw :=
   if !s.isGui || l.tooSmall || s.overlay.isSome || s.mode != .normal then #[] else
+  if s.cur.kind.isCad then cadImages s l else
   let r := s.imageRect l
   let key? := match s.cur.kind with | .image i => i.textureKey | _ => none
   match key? with
@@ -714,6 +725,45 @@ def drawMarkdown (scr : Screen) (s : State) (l : Layout) (src : System.FilePath)
       scr := scr.set (a.y + 1 + r) (x0 + x) { c with style := st }
   return scr
 
+/-- A CAD view tab (`Ideil.UI.RunCad`). The gutter is blank. Row 0 has the toolbar, row 1 the
+solids of the document (the one shown in brackets), then the picture's rows, which the GUI covers
+with the picture and the edges (`images`, `PxCad.ops`) and which say so in the terminal, then three
+rows: the view's label (the word "approximate"), its status, and the CAD worker's words after
+`CAD worker:`, each on a row of its own. -/
+def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
+  let th := s.theme
+  let a := RunCad.area l
+  if a.w == 0 || a.h == 0 then return scr
+  let p := s.cur.cad
+  let mut scr := scr
+  for r in [0:a.h] do scr := scr.fill (a.y + r) a.x a.w { ch := ' ', style := th.editor }
+  let x0 := l.text.x
+  let w := l.text.w
+  let bg := th.editor.bg
+  for (bx, label, _) in RunCad.buttons do
+    if bx + label.length ≤ w then
+      scr := scr.putStr a.y (x0 + bx) label { th.accent with bg, bold := true }
+  if a.h ≥ 2 then
+    scr := scr.putStr (a.y + 1) x0 RunCad.solidsLead { th.dim with bg } w
+    for (x, t, i) in RunCad.solidLabels p do
+      if x + t.length ≤ w then
+        let st := if p.solids[i]?.any (some ·.decl == p.pick) then { th.accent with bg, bold := true }
+          else { th.editor with bg }
+        scr := scr.putStr (a.y + 1) (x0 + x) t st
+  let pr := RunCad.pictureRect l
+  if pr.h > 0 && l.px.isNone then
+    let t := "[the picture and the edges are drawn in the GUI window]"
+    scr := scr.putStr (pr.y + pr.h / 2) (x0 + (w - min w t.length) / 2) t { th.dim with bg } w
+  if a.h ≥ RunCad.topRows + RunCad.infoRows then
+    let y := a.y + a.h - RunCad.infoRows
+    scr := scr.putStr y x0 RunCad.approxText { th.dim with bg } w
+    let warn := p.outOfDate || p.restricted.isSome
+    scr := scr.putStr (y + 1) x0 (RunCad.statusText p)
+      (if warn then { (th.diag .warning) with bg } else { th.editor with bg }) w
+    if let some t := RunCad.workerText? p then
+      scr := scr.putStr (y + 2) x0 t { th.dim with bg } w
+  return scr
+
 /-- The editor area: the painter of the tab kind. For a text or diff tab, it is the gutter and the
 text rows (with the block rows of display math). -/
 def drawEditor (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
@@ -722,6 +772,7 @@ def drawEditor (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   if s.cur.kind == .library then return Library.draw scr s l
   if let some info := s.cur.kind.image? then return drawImage scr s l info
   if let some src := s.cur.kind.markdownSrc? then return drawMarkdown scr s l src
+  if s.cur.kind.isCad then return drawCad scr s l
   if s.cur.kind.isWeb then return RunWebTab.draw scr s l  -- toolbar + the native page
   let mut scr := scr
   -- math preview: rows through `viewRows` (one row per line without display math)

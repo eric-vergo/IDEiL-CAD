@@ -48,9 +48,6 @@ def displayName (src : System.FilePath) : String := s!"CAD: {src.fileName.getD s
 /-- A view takes its document's text again this long after the last edit. -/
 def debounceMs : Nat := 300
 
-/-- True if the line `l` holds a `#cad` command. -/
-def lineHasCad (l : String) : Bool := (l.splitOn "#cad").length > 1
-
 /-- A toolbar action. -/
 inductive Action where
   /-- Turn the camera to a standard view and fit. -/
@@ -79,6 +76,22 @@ def area (l : Layout) : Rect := ⟨l.gutter.x, l.text.y, l.gutter.w + l.text.w, 
 def pictureRect (l : Layout) : Rect :=
   if l.text.h < topRows + infoRows + 1 || l.text.w == 0 then {}
   else ⟨l.text.x, l.text.y + topRows, l.text.w, l.text.h - topRows - infoRows⟩
+
+/-- The points of the picture's cells (`pictureRect`) with pixel chrome, `none` without it. -/
+def picturePt? (l : Layout) : Option PxRect := do
+  let px ← l.px
+  let r := pictureRect l
+  if r.w == 0 || r.h == 0 then none
+  let (x, y) := px.cellPt px.tiles r.x r.y
+  let (x1, y1) := px.cellPt px.tiles (r.x + r.w - 1) (r.y + r.h - 1)
+  let (x1, y1) := (x1 + px.geom.cellW / 100, y1 + px.geom.cellH / 100)
+  if x1 ≤ x || y1 ≤ y then none
+  some ⟨x, y, x1 - x, y1 - y⟩
+
+/-- Where the CAD view of `p` draws in the layout `l` with pixel chrome (`Cad.Pane.geom` in the
+points of the picture's cells), `none` without it. -/
+def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
+  (picturePt? l).map fun r => p.geom r.x r.y r.w r.h
 
 /-- The toolbar button under a cell. -/
 def buttonAt (l : Layout) (col row : Nat) : Option Action :=
@@ -210,7 +223,7 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   let d := s.cur
   let src := d.doc.path
   let line := d.buf.cur.line
-  let pickLine := if RunCad.lineHasCad (d.buf.lines.getD line "") then some line else none
+  let pickLine := if Cad.lineHasCad (d.buf.lines.getD line "") then some line else none
   let pane : Cad.Pane := { src, version := 1, text := tabText d, srcGen := some d.editGen, pickLine }
   let newDoc : EditorDoc :=
     { doc :=
@@ -262,41 +275,51 @@ def refreshCadViews (s : State) : State :=
   let s := s.refreshCadGroup
   if s.isSplit then s.swapped.refreshCadGroup.swapped else s
 
-/-- The solids of the document at `version` (`AppMsg.cadListed`), for the view of `src`. -/
-def cadListedMsg (s : State) (src : System.FilePath) (version : Nat)
-    (solids : Array Cad.Solid) : State × Array Cmd :=
+/-- `f` applied to the view of `src` for an answer of the session `sid` to the request `n`: the
+request is no longer waited for, and an answer of another session than the view's is dropped. -/
+def cadAnswer (s : State) (src : System.FilePath) (sid n : Nat) (f : Cad.Pane → Cad.Pane) :
+    State × Array Cmd :=
   (s.modifyCad src fun p =>
+    if sid != p.sid then p else
+    f (if p.asking == some n then { p with asking := none } else p), #[.redraw])
+
+/-- The solids of the document at `version` (`AppMsg.cadListed`), for the view of `src`. -/
+def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
+    (solids : Array Cad.Solid) : State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
     if version != p.version then p else
     let p := { p with solids, listed := some version }
     let pick := RunCad.pickFor p
-    ({ p with pick, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay, #[.redraw])
+    ({ p with pick, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
 shown fits the camera to its box. -/
-def cadSceneMsg (s : State) (src : System.FilePath) (version : Nat) (sc : Cad.SceneData) :
-    State × Array Cmd :=
-  (s.modifyCad src fun p =>
-    if version != p.version || sc.version != version then p else
-    let p := { p with scene := some sc }
-    let p := if !p.fitted && p.pick == some sc.decl then
-        { p with camera := p.camera.fit sc.scene.box, fitted := true } else p
-    p.refreshOverlay, #[.redraw])
+def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+    (msg : Cad.SceneMsg) : State × Array Cmd :=
+  let sc := msg.scene
+  s.cadAnswer src sid n fun p =>
+    if version != p.version then p else
+    let id := p.scenes + 1
+    let p := { p with scene := some { id, version, decl, scene := sc }, scenes := id }
+    let p := if !p.fitted && p.pick == some decl then
+        { p with camera := p.camera.fit sc.box, fitted := true } else p
+    p.refreshOverlay
 
 /-- A picture of the document at `version` (`AppMsg.cadPictured`). -/
-def cadPicturedMsg (s : State) (src : System.FilePath) (version : Nat) (pic : Cad.Picture) :
+def cadPicturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture) :
     State × Array Cmd :=
-  (s.modifyCad src fun p =>
-    if version != p.version || pic.version != version || pic.frame.size != 13 then p else
-    ({ p with picture := some pic } : Cad.Pane).refreshOverlay, #[.redraw])
+  s.cadAnswer src sid n fun p =>
+    if pic.version != p.version || pic.frame.size != 13 then p else
+    ({ p with picture := some pic } : Cad.Pane).refreshOverlay
 
 /-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the
 folder is not trusted, and the view asks for nothing more until Refresh. -/
-def cadFailedMsg (s : State) (src : System.FilePath) (ask : Cad.Ask) (why : String)
+def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
     (restricted : Bool) : State × Array Cmd :=
-  (s.modifyCad src fun p =>
+  s.cadAnswer src sid n fun p =>
     if restricted then { p with restricted := some why } else
     if ask.version != p.version || p.failed.any (·.1 == ask) then p else
-    { p with failed := p.failed.push (ask, why) }, #[.redraw])
+    { p with failed := p.failed.push (ask, why) }
 
 /-- The action `a` on the active CAD view. -/
 def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=

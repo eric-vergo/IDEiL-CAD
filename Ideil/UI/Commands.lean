@@ -535,6 +535,8 @@ def guiOnly : Command → Bool
   | webDetach | webDock | webOpenBrowser => true  -- web tabs are GUI only
   | panelTabsMore => true  -- the pixel panel's overflow button
   | manageMenu => true  -- the activity bar's gear
+  -- the CAD view draws its picture and edges in the GUI window
+  | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
   | _ => false
 
 /-- True if the palette never lists the command (an internal step of a prompt). -/

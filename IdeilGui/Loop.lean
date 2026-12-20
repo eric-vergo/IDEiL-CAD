@@ -151,6 +151,7 @@ def shapeAt (s : State) (col row : Nat) (pt? : Option (Nat × Nat) := none) : Cu
   if let some btn := s.imagePointer? col row then (if btn then .pointingHand else .default) else
   -- a Markdown preview's toolbar, headings and links
   if let some h := s.mdPointer? col row then (if h then .pointingHand else .default) else
+  if let some h := s.cadPointer? col row then (if h then .pointingHand else .default) else
   -- The pane under the cell: the wide border hits, the panel header's resize, the command bar's
   -- targets.
   match s.hitAt col row with

@@ -482,7 +482,9 @@ def screen (s : State) (scr : Screen) (l : Layout := layout s) (embeds : Array E
     formulaRun ofs (opMax - min opMax (storeUse under + 1 + storeUse rest))
   let chrome := under ++ #[ChromeOp.tiles] ++ fops ++ rest
   let scr := placed.foldl (fun h (e, r) => blitCells h e.frame r) scr
+  -- an image placed in points already (a CAD view's picture) keeps its place
   let images := scr.images.map fun d =>
+    if d.pt then d else
     let q := rectPt p pts ⟨d.x, d.y, d.w, d.h⟩
     { d with x := q.x, y := q.y, w := q.w, h := q.h, pt := true }
   -- a UI input's caret is a chrome op (1 point, `caretOps`); the editor's the 2 point
