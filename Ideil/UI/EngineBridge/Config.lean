@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Project.Engines
+import Ideil.Project.BundledReach
 import Ideil.Project.Trust
 import Ideil.UI.KeyMap
 
@@ -300,6 +301,27 @@ def embeddedRefusal? (info : Project.ProjectInfo) (precompiles : Bool := false) 
     where running it could stop IDEiL; the supervised engine (IDEIL_ENGINE=supervised, the \
     default) checks this file"
 
+/-- The package of the CAD view library, whose scene format the editor's own process links. -/
+def cadPackage : String := "cadview"
+
+/-- Why the built-in engine, which runs in the editor's own process, must not elaborate `path` (with
+the text `text`) of the project that `info` describes: the project has its own copy of the CAD view
+library (`Bundled.provides`, `Bundled.Refusal.ownCopy`), and the file's imports reach it
+(`Bundled.reaches`). The editor links that library's scene format, so the interpreter could meet the
+editor's compiled declarations under the names of the project's own. `none` when there is nothing to
+fear. -/
+def embeddedCadRefusal? (info : Project.ProjectInfo) (text : String) : IO (Option String) := do
+  let some ws := info.ws? | return none
+  let some (lib, _) := info.bundled.refused.find? fun (l, r) =>
+      l.package == cadPackage && r == .ownCopy
+    | return none
+  let dirs ← Project.Bundled.sourceDirs ws
+  if ← Project.Bundled.reaches dirs lib.roots (Project.BlueprintCache.parseImports text) then
+    return some s!"the built-in engine runs inside IDEiL, which holds part of the CAD view library \
+      ({cadPackage}); this file imports the project's own copy of it, so the supervised engine \
+      (IDEIL_ENGINE=supervised, the default) checks this file"
+  return none
+
 /-- `createEngine` after its first check. The built-in engine and the lookup of the file by Lake
 take the permit (`permit`) of that check. The starts of the worker and of the server get their gate
 here. -/
@@ -314,6 +336,11 @@ private def createUngated (permit : Ideil.Rt.Permit .engine) (kind : EngineKind)
       | some ws => Project.workspacePrecompiles ws
       | none => pure false
     if let some why := embeddedRefusal? info precompiles then
+      eng.shutdown
+      throw (IO.userError why)
+    let text ← try Ideil.Rt.IO.readControlText path Project.Bundled.headerBytes (truncate := true)
+      catch _ => pure ""
+    if let some why ← embeddedCadRefusal? info text then
       eng.shutdown
       throw (IO.userError why)
     -- this engine runs in the app's process: the scratchpad refuses `#eval`
@@ -332,7 +359,9 @@ also asks it before each text that it must elaborate (`openDoc`, `update`, `refr
 
 `.supervised` throws when the worker cannot be started (`openOp` then falls back to embedded). The
 embedded engine runs in the process of the editor itself. Thus, before anything is elaborated, it
-refuses a file whose imports bring precompiled code that it cannot load (`embeddedRefusal?`). -/
+refuses a file whose imports bring precompiled code that it cannot load (`embeddedRefusal?`), and a
+file whose imports reach the project's own copy of the CAD view library
+(`embeddedCadRefusal?`). -/
 def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath) :
     IO (Engine.Engine × Project.ProjectInfo) := do
   let permit ← engineGate path

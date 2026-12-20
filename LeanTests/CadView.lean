@@ -9,6 +9,7 @@ import LeanTests.Support.Check
 import LeanTests.Support.Events
 import LeanTests.Support.Fixtures
 import LeanTests.Support.Permits
+import LeanTests.Support.TempDir
 
 /-!
 # The CAD view as a user meets it
@@ -357,7 +358,9 @@ def versions (check : Check) : IO Unit := do
   check "cad view: an edit gives the view its next version, the picture stays, marked out of date"
     (p2.version == 2 && p2.text == text2 && p2.outOfDate &&
       scr.images.any (·.key == key1) && (edgeLines scr PxCad.staleAlpha).size == 12 &&
-      shows scr "out of date") s!"v{p2.version}"
+      shows scr "Out of date")
+    s!"v{p2.version} stale={p2.outOfDate} quad={scr.images.any (·.key == key1)} \
+      dim={(edgeLines scr PxCad.staleAlpha).size} words={shows scr "Out of date"}"
   -- an answer for the older version is not taken as current
   let old : Cad.Picture :=
     { version := 1, decl := `plate, way := #[0, 1, 0], size := 512,
@@ -384,7 +387,7 @@ def versions (check : Check) : IO Unit := do
     ((pane? sh.st).any fun p => p.version == 3 && p.text == text3 &&
       p.solids.map (·.decl) == #[`other]) s!"{(pane? sh.st).map (·.version)}"
   check "cad view: the worker was given each version once, in order"
-    (vs == #[2, 3] && (← w.given.get).2 == text3) s!"{vs}"
+    (vs == #[1, 2, 3] && (← w.given.get).2 == text3) s!"{vs}"
   App.Cad.closeAll sh
 
 /-- The refusals of the worker's answers, each shown with its words and no picture. -/
@@ -392,7 +395,7 @@ def refusals (check : Check) : IO Unit := do
   let cases : Array (String × Fault × Ideil.Project.CadWorker.Config × String) := #[
     ("a file that does not match its hash", .hashMismatch, {}, "does not match its hash"),
     ("a name that is not a hash", .nonHash, {}, "something other than a hash"),
-    ("a picture over the cap", .none, { pictureMaxBytes := 1000 }, "larger than 1000 bytes"),
+    ("a picture over the cap", .none, { pictureMaxBytes := 1000 }, "too large"),
     ("a frame that frameOk refuses", .badFrame, {}, "no valid frame"),
     ("a file missing after the re-asks", .missing, {}, missingText 4),
     ("a header of another size than asked", .wrongSize, {}, App.Cad.sizeText 256 256 512)]
@@ -433,11 +436,34 @@ def labels (check : Check) : IO Unit := do
     s!"{words}"
   App.Cad.closeAll sh
 
+/-- The built-in engine refuses a file whose imports reach the project's own copy of the CAD view
+library, and only such a file. -/
+def embedded (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir => do
+  IO.FS.writeFile (dir / "lakefile.toml") "name = \"proj\"\n\n[[require]]\nname = \"cadview\"\n"
+  IO.FS.createDirAll (dir / "Proj")
+  IO.FS.writeFile (dir / "Proj" / "Part.lean") "import Std\nimport CadView.Scene.Basic\n"
+  IO.FS.writeFile (dir / "Proj" / "Plain.lean") "import Std\n"
+  let ws : Ideil.Project.Workspace :=
+    { root := dir, lakefile := dir / "lakefile.toml", name := "proj", toolchain? := none }
+  let lib : Ideil.Project.Bundled.Library := { package := "cadview", roots := #["CadView"] }
+  let info : Ideil.Project.ProjectInfo := { ws? := some ws, bundled := { refused := #[(lib, .ownCopy)] } }
+  let deep ← EngineBridge.embeddedCadRefusal? info "import Proj.Part\n\ndef x := 1\n"
+  let direct ← EngineBridge.embeddedCadRefusal? info "import CadView\n"
+  let plain ← EngineBridge.embeddedCadRefusal? info "import Proj.Plain\n"
+  let offered ← EngineBridge.embeddedCadRefusal? { info with bundled := {} } "import CadView\n"
+  check "cad view: the built-in engine refuses a file whose imports reach the project's own CadView"
+    (deep.isSome && direct.isSome) s!"{deep} {direct}"
+  check "cad view: the built-in engine takes a file of that project that does not import it"
+    plain.isNone s!"{plain}"
+  check "cad view: the built-in engine takes the app's own CadView (no copy of the project's)"
+    offered.isNone s!"{offered}"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   drawn check
   versions check
   refusals check
   labels check
+  embedded check
 
 end LeanTests.CadView

@@ -147,32 +147,37 @@ def shownWords (t : String) : String :=
   let t := if t.length ≤ wordsMax then t else (t.take (wordsMax - 1)).copy ++ "…"
   Ideil.Term.Screen.safeText t
 
-/-- The view's status, in its own words (never the worker's). -/
+/-- What the status of a view starts with while what it shows is of an older version of the
+document than its own. -/
+def staleLead : String := "Out of date (the document changed; the new answer is coming): "
+
+/-- The view's status, in its own words (never the worker's): out of date first when it is, then
+the solid, then what is shown or awaited. -/
 def statusText (p : Cad.Pane) : String :=
   if p.restricted.isSome then restrictedText else
   if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
+  let lead := if p.outOfDate then staleLead else ""
   let who := match p.pick with
     | some d => s!"{solidName d}: "
     | none => ""
-  let old := if p.outOfDate then
-      " The document changed: what is shown is out of date until the new answer comes." else ""
-  match p.waitingText? with
-  | some w => s!"{who}{w}{old}"
-  | none =>
-    if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
-    else
-    match p.way with
-    | .error why => s!"{who}no picture: {why}.{old}"
-    | .ok _ =>
-      let pic := p.shownPicture?.isSome
-      let edges := p.shownScene?.isSome
-      let what := if pic && edges then "the picture and its edges"
-        else if pic then "the picture, without edges"
-        else if edges then "no picture; the edges are drawn alone"
-        else "no picture and no edges"
-      let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
-        edges are drawn." else ""
-      s!"{who}{what}.{old}{cut}"
+  let body := match p.waitingText? with
+    | some w => s!"{who}{w}"
+    | none =>
+      if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
+      else
+      match p.way with
+      | .error why => s!"{who}no picture: {why}."
+      | .ok _ =>
+        let pic := p.shownPicture?.isSome
+        let edges := p.shownScene?.isSome
+        let what := if pic && edges then "the picture and its edges"
+          else if pic then "the picture, without edges"
+          else if edges then "no picture; the edges are drawn alone"
+          else "no picture and no edges"
+        let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
+          edges are drawn." else ""
+        s!"{who}{what}.{cut}"
+  lead ++ body
 
 /-- The CAD worker's words for the solid shown: why the newest request that failed failed, or else
 the message of the scene. They are the folder's text: the view writes them on a row of their own,
