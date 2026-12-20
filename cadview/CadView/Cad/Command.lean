@@ -50,10 +50,10 @@ leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` m
 being computed, with no value, and its computation goes on. The comparison with the bounds runs in
 the same task, after leancad's report. Its result is kept in a memo, keyed by the term, by the
 depth of the bounds, by the constants it reaches outside leancad and Lean's own library, with their
-types, values and what gives their compiled code (`implemented_by`, `extern`), and by the lemmas
-declared outside them that can put other code in the place of a constant in compiled code
-(`CadView.Cad.memoKey`), so that the next elaboration of the same command shows it, and an
-unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
+types, values and what gives their compiled code (`implemented_by`, `extern`, an initialization),
+and by the lemmas declared outside them that can put other code in the place of a constant in
+compiled code (`CadView.Cad.memoKey`), so that the next elaboration of the same command shows
+it, and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
 a term whose scan is not complete is computed afresh each time. leancad's marks for the angles of
 `LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of their own
 that are kept in a second memo of the same kind, keyed by the angle, and waited for together for at
