@@ -59,16 +59,17 @@ depth of the bounds, by the constants it reaches outside leancad and Lean's own 
 types, values and what gives their compiled code (`implemented_by`, `extern`, an initialization),
 and by the lemmas declared outside them that can put other code in the place of a constant in
 compiled code (`CadView.Cad.memoKey`), so that the next elaboration of the same command shows
-it, and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
-a term whose scan is not complete is computed afresh each time. leancad's marks for the angles of
-`LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of their own
-that are kept in a second memo of the same kind, keyed by the angle, and waited for together for at
-most `cad.timeout` milliseconds. Both memos belong to one import of the file's modules
-(`CadView.Cad.ImportRef`): a process that imports again, after a module was rebuilt or for another
-file, starts with empty memos, so that no result computed with other code is shown. Before any
-of this, the axioms of the constants that the scan met and of the whole term are looked up
-(`CadView.Cad.unprovedProofs`, `collectAxioms`), which reads the table of axioms that Lean keeps
-for each imported module; a term that rests on `sorry` or another axiom is refused at each
+it, and an unchanged command costs nothing when it is elaborated again: its messages only read the
+texts of the values computed in the task (`CadView.Cad.Enclosed`). The memo keeps the newest 64
+results; a term whose scan is not complete is computed afresh each time. leancad's marks for the
+angles of `LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of
+their own that are kept in a second memo of the same kind, keyed by the angle, and waited for
+together for at most `cad.timeout` milliseconds. Both memos belong to one import of the file's
+modules (`CadView.Cad.ImportRef`): a process that imports again, after a module was rebuilt or
+for another file, starts with empty memos, so that no result computed with other code is shown.
+Before any of this, the axioms of the constants that the scan met and of the whole term are looked
+up (`CadView.Cad.unprovedProofs`, `collectAxioms`), which reads the table of axioms that Lean
+keeps for each imported module; a term that rests on `sorry` or another axiom is refused at each
 elaboration and never kept in the memo.
 
 ## The record
@@ -655,9 +656,10 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   unless cad.evaluate.get (← getOptions) do return
   if depth > maxBoundsDepth then
     throwErrorAt t "#cad compares the volume of a solid with bounds at a depth of at most \
-      {maxBoundsDepth}, and cad.boundsDepth is {depth}: the cost of the bounds multiplies with each \
-      step of the depth, and leancad's computation cannot be stopped. No value of this solid is \
-      shown. To compare at a depth that #cad accepts: set_option cad.boundsDepth <depth> in #cad …"
+      {maxBoundsDepth}, and cad.boundsDepth is {depth}: the cost of the bounds multiplies with \
+      each step of the depth, and leancad's computation cannot be stopped. No value of this solid \
+      is shown. To compare at a depth that #cad accepts: \
+      set_option cad.boundsDepth <depth> in #cad …"
   let env ← getEnv
   let forms ← csimpForms
   let s ← scanTerm env e budget forms
