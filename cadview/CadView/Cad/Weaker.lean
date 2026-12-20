@@ -553,42 +553,63 @@ each time, while an imported module keeps only the last value of each. -/
 def implementedBySets (env : Environment) (c : Name) : Nat :=
   ((Compiler.implementedByAttr.ext.getState env).1.filter (· == c)).length
 
-/-- True if `c` is the constructor index `T.ctorIdx` that Lean generates for an inductive type `T`,
-with the compiled code that Lean gives it, recognized by their content, not by their names alone or
-by who declared them: `T` is an inductive type of the environment; `c` is declared in the module
-being elaborated, and that module set its `implemented_by` once, to `T.ctorIdx._impl`
-(`implementedBySets`), so that every code compiled in it that calls `c` runs that definition or
-the value of `c`; and `c` (safe) and that definition (`unsafe`) are, in their universe
-parameters, types and values, exactly what the generator makes for `T` (`generatedCtorIdx?`).
-The compiled code of `c` then reads the tag of the value's object, which for such a type is the
-index of its constructor, the value of `c` in Lean's logic. A pair with that content is right
-whoever declared it. Any other `implemented_by` on a constant named `T.ctorIdx` is code of the
-file, and so is one set more than once: code compiled in between ran what it named then. An
-imported module keeps only the last value of the attribute, so the index of an imported module is
-not recognized. The other attributes that change compiled code are judged as for any constant
-(`compiledOther?`). -/
-def ownCtorIdx (c : Name) : MetaM Bool := do
-  let .str ind "ctorIdx" := c | return false
+/-- What `#cad` knows of a constant named `T.ctorIdx` and the compiled code that its
+`implemented_by` names (`ctorIdxKind`). -/
+inductive CtorIdxKind where
+  /-- Not the constructor index and compiled code that Lean generates for `T`. -/
+  | other
+  /-- The constructor index and compiled code that Lean generates for `T`, declared in the module
+  being elaborated, which set the `implemented_by` of the index once. -/
+  | own
+  /-- The content that Lean generates for `T`, but declared in an imported module, which keeps only
+  the last value of the `implemented_by` of the index, or with that attribute set more than once
+  in the module being elaborated: code compiled while it named other code ran that code. -/
+  | unverified
+  deriving BEq, Inhabited
+
+/-- What `#cad` knows of the constant `c` (`CtorIdxKind`). The pair is recognized by its content,
+not by its names alone or by who declared it: `c` is named `T.ctorIdx` for an inductive type `T`
+of the environment, its `implemented_by` names `T.ctorIdx._impl`, and `c` (safe) and that
+definition (`unsafe`) are, in their universe parameters, types and values, exactly what the
+generator makes for `T` (`generatedCtorIdx?`). The compiled code of `c` then reads the tag of the
+value's object, which for such a type is the index of its constructor, the value of `c` in Lean's
+logic; so a pair with that content is right whoever declared it. It is `own` when, besides, `c` is
+declared in the module being elaborated and that module set its `implemented_by` once
+(`implementedBySets`): every code compiled there that calls `c` ran that definition or the value of
+`c`. An attribute set more than once, or one of an imported module, which keeps only its last
+value, leaves open what code compiled in between ran (`unverified`). -/
+def ctorIdxKind (c : Name) : MetaM CtorIdxKind := do
+  let .str ind "ctorIdx" := c | return .other
   let env ← getEnv
   let impl := Name.mkStr c "_impl"
-  unless (env.getModuleIdxFor? c).isNone && implementedBySets env c == 1 &&
-      Compiler.getImplementedBy? env c == some impl do
-    return false
-  let (some (.defnInfo d), some (.defnInfo i)) := (env.find? c, env.find? impl) | return false
-  let some g ← generatedCtorIdx? ind | return false
-  return d.safety == .safe && i.safety == .unsafe && d.levelParams == g.levelParams &&
-    i.levelParams == g.levelParams && d.type == g.type && i.type == g.type &&
-    d.value == g.value && i.value == g.impl
+  unless Compiler.getImplementedBy? env c == some impl do return .other
+  let (some (.defnInfo d), some (.defnInfo i)) := (env.find? c, env.find? impl) | return .other
+  let some g ← generatedCtorIdx? ind | return .other
+  unless d.safety == .safe && i.safety == .unsafe && d.levelParams == g.levelParams &&
+      i.levelParams == g.levelParams && d.type == g.type && i.type == g.type &&
+      d.value == g.value && i.value == g.impl do
+    return .other
+  if (env.getModuleIdxFor? c).isNone && implementedBySets env c == 1 then return .own
+  return .unverified
 
-/-- True if `c` is `T.ctorIdx._impl`, the compiled code of a constructor index that Lean generates
-(`ownCtorIdx`). Its value reads the tag of an object with `getObjTagNat`, an opaque constant of
-Lean's own library that is accepted there and only there: the scan does not follow that value, while
-it follows everything else that running `c` can run (`runs`). `c` is unsafe, so code reaches it
-only through an `implemented_by` that names it, and only the one of the generated index is not
-judged as such. -/
-def ownCtorIdxCode (c : Name) : MetaM Bool := do
+/-- True if `c` is a constructor index that Lean generates, with its compiled code, declared and
+given that code once in the module being elaborated (`ctorIdxKind`): its `implemented_by` does not
+weaken the label. Any other `implemented_by` on a constant named `T.ctorIdx` is code of the file,
+and the other attributes that change compiled code are judged as for any constant
+(`compiledOther?`). -/
+def ownCtorIdx (c : Name) : MetaM Bool :=
+  return (← ctorIdxKind c) == .own
+
+/-- True if `c` is `T.ctorIdx._impl` with the content that Lean generates for the compiled code
+of the constructor index `T.ctorIdx` (`ctorIdxKind` of the index is not `other`). Its value reads
+the tag of an object with `getObjTagNat`, an opaque constant of Lean's own library that is
+accepted there and only there: the scan does not follow that value, while it follows everything
+else that running `c` can run (`runs`). `c` is unsafe, so code reaches it only through an
+`implemented_by` that names it, and each such attribute weakens the label except the one of an
+index that is `own` (`compiledOther?`). -/
+def generatedCtorIdxCode (c : Name) : MetaM Bool := do
   let .str idx "_impl" := c | return false
-  ownCtorIdx idx
+  return (← ctorIdxKind idx) != .other
 
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
 need not compute its value: the function that its `implemented_by` names, its `extern`, the body
@@ -599,12 +620,18 @@ compiler runs in the place of `c`, or that it is an opaque constant, to which Le
 its type and no value, while compiled code runs the value it was declared with. Two kinds of opaque
 constant are not counted, each for its reason: one whose type is a type of types (`typeOfTypes`),
 as no code runs it, and one whose type fixes the value it stands for (`fixesValue`), as Lean's
-logic then gives it that value. When `ownIndex` holds, `c` is a constructor index that Lean
-generates (`ownCtorIdx`), and its `implemented_by`, Lean's own code that computes its value, is
-not counted; its other attributes are. `none` when it has none of them. -/
-def compiledOther? (env : Environment) (c : Name) (ownIndex : Bool := false) :
+logic then gives it that value. For a constructor index that Lean generates (`index`,
+`ctorIdxKind`), its `implemented_by`, Lean's own code that computes its value, is not counted
+when the index is `own`, and has a reason of its own when it is `unverified`; its other attributes
+are counted. `none` when it has none of them. -/
+def compiledOther? (env : Environment) (c : Name) (index : CtorIdxKind := .other) :
     Option Weaker :=
-  if let some impl := (Compiler.getImplementedBy? env c).filter fun _ => !ownIndex then
+  if index == .unverified then
+    some ⟨c, "is the constructor index that Lean generates for its type, but its implemented_by \
+      was set more than once in the file, or it is declared in an imported module, which keeps only \
+      the last value of that attribute, so code compiled while the attribute named other code need \
+      not compute its value"⟩
+  else if let some impl := (Compiler.getImplementedBy? env c).filter fun _ => index != .own then
     some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
       need not compute its value"⟩
   else if isExtern env c then
@@ -1096,7 +1123,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           break
         seen := seen.insert c
       let value? ← if trustedConst env c then pure none
-        else if ← ownCtorIdxCode c then pure (some #[])
+        else if ← generatedCtorIdxCode c then pure (some #[])
         else match kept[c]? with
         | some k => pure (some k.consts)
         | none => do
@@ -1159,7 +1186,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
     let m? := moduleOf? env c
     if m?.any fun m => isLeanLibrary m || isKernel m then continue
     unless isAxiom do proofSites := proofSites.push (c, origins)
-    let ownIndex ← ownCtorIdx c
+    let index ← ctorIdxKind c
     if let some ci := env.find? c then
       let value? := match ci with
         | .defnInfo d => some d.value
@@ -1167,7 +1194,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
         | _ => none
       deps := deps.push { name := c, type := ci.type, value?,
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
-                          init? := getInitFnNameFor? env c, ownIndex }
+                          init? := getInitFnNameFor? env c, ownIndex := index == .own }
       if value?.isSome then
         let fs ← if madeForMatch env c then pure #[] else match kept[c]? with
           | some k => pure k.byHand
@@ -1175,7 +1202,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
         unless fs.isEmpty do
           hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
           byHand := byHand.push c
-    if let some w := compiledOther? env c ownIndex then hits := hits ++ origins.map (w, ·)
+    if let some w := compiledOther? env c index then hits := hits ++ origins.map (w, ·)
   if let some f := floats[0]? then
     hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
   -- the constants of Lean's own library that code outside leancad and that library names, each
