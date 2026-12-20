@@ -16,11 +16,12 @@ this file and its `implemented_by` was set once: the equality, the order, `==`, 
 `.ctorIdx` of an enumeration, a type with indices, a type with a universe parameter, a `mutual`
 block, a type that a macro declares, a nested type, a private type, and a pair that the file writes
 itself with exactly that content. `decide` proves the values. Every other form keeps the weaker
-label: an `implemented_by` of the file on a constant named `T.ctorIdx` or put on a generated one
-afterwards, one set to other code and back, a body or a value other than Lean's, the index of a
-type with one constructor, a twin, an `extern`, an `implemented_by` on the compiled code itself or
-on a constructor, and `getObjTagNat` reached by another road. A result computed while the
-attribute named other code is not shown again once it names Lean's code.
+label: an `implemented_by` of the file on a constant named `T.ctorIdx` (also beside Lean's code
+under Lean's name) or put on a generated one afterwards, one set to other code and back, a body or
+a value other than Lean's, the index of a type with one constructor, a twin, an `extern`, an
+`implemented_by` on the compiled code itself or on a constructor, and `getObjTagNat` reached by
+another road. A result computed while the attribute named other code is not shown again once it
+names Lean's code.
 -/
 
 open LeanKernel Solid
@@ -178,6 +179,27 @@ def Shifted.ctorIdx : Shifted → Nat :=
   fun x => Shifted.casesOn (motive := fun _ => Nat) x (nat_lit 5) (nat_lit 6) (nat_lit 7)
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat (Shifted.first.ctorIdx + 10)) 1 1)
+
+set_option genCtorIdx false in
+/-- A type whose index the file declares with Lean's value and other compiled code, beside a
+definition with the compiled code that Lean generates under the name that Lean gives it. -/
+inductive Beside where
+  | first
+  | second
+  | third
+
+/-- The compiled code that Lean generates for an index of `Beside`, which nothing names. -/
+unsafe def Beside.ctorIdx._impl : Beside → Nat := fun x => getObjTagNat x
+
+/-- Seventy, whatever the value. -/
+unsafe def besideSeventy (_ : Beside) : Nat := 70
+
+/-- The index of `Beside` as Lean generates it, run as `besideSeventy`. -/
+@[implemented_by besideSeventy]
+def Beside.ctorIdx : Beside → Nat :=
+  fun x => Beside.casesOn (motive := fun _ => Nat) x (nat_lit 0) (nat_lit 1) (nat_lit 2)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (Beside.third.ctorIdx + 1)) 1 1)
 
 /-- A type whose generated index the file gives other compiled code afterwards. -/
 inductive Tint where
@@ -379,7 +401,8 @@ def cadAgain (forged : Bool) : CommandElabM Unit := do
       | $(mkIdent `three):ident))
     if forged then
       elabCommand (← `(unsafe def $(mkIdent `againFifty) (_ : $(mkIdent `Again)) : Nat := 50))
-      elabCommand (← `(attribute [implemented_by $(mkIdent `againFifty)] $(mkIdent `Again.ctorIdx)))
+      elabCommand (← `(attribute [implemented_by $(mkIdent `againFifty)]
+        $(mkIdent `Again.ctorIdx)))
     elabCommand (← `(def $(mkIdent `againSize) : Rat := $(mkIdent `Again.three.ctorIdx) + 1))
     if forged then
       elabCommand (← `(attribute [implemented_by $(mkIdent `Again.ctorIdx._impl)]

@@ -70,7 +70,13 @@ rests on an axiom other than the three standard ones also has a warning
 outside leancad and Lean's own library with `implemented_by` or `extern`, or a constant there
 that an initialization gives its compiled value when its module is imported (`@[init]`,
 `initialize`), makes the label approximate too (`CadView.Cad.compiledOther?`): its compiled code
-is other code than its value. So does a `partial` definition outside them
+is other code than its value. One pair is excepted: the constructor index `T.ctorIdx` that Lean
+generates for an inductive type of the file with several constructors, run as `T.ctorIdx._impl`,
+which reads the tag of the value's object (`getObjTagNat`), and whose tag is the index. The pair
+is recognized by its content, rebuilt as Lean's generator builds it (`CadView.Cad.ctorIdxKind`),
+not by its name, and only when its `implemented_by` was set once in the file; an index of an
+imported module keeps the weaker label, since a module keeps only the last value of that
+attribute. So does a `partial` definition outside them
 (`CadView.Cad.partialDef`): Lean's logic gives it an arbitrary value of its type, and its compiled
 code runs its body, which need not compute that value; so does any other constant there beside
 which a declaration `Compiler.mkUnsafeRecName c` exists that Lean did not make from its body
@@ -627,10 +633,10 @@ are counted. `none` when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) (index : CtorIdxKind := .other) :
     Option Weaker :=
   if index == .unverified then
-    some ⟨c, "is the constructor index that Lean generates for its type, but its implemented_by \
-      was set more than once in the file, or it is declared in an imported module, which keeps only \
-      the last value of that attribute, so code compiled while the attribute named other code need \
-      not compute its value"⟩
+    some ⟨c, "is the constructor index that Lean generates for its type, but its \
+      implemented_by was set more than once in the file, or it is declared in an imported \
+      module, which keeps only the last value of that attribute, so code compiled while the \
+      attribute named other code need not compute its value"⟩
   else if let some impl := (Compiler.getImplementedBy? env c).filter fun _ => index != .own then
     some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
       need not compute its value"⟩

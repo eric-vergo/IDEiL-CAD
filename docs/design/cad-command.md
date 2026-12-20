@@ -170,11 +170,32 @@ value"); this section says how the command decides them.
    `builtin_initialize`: Lean runs the initialization at import and takes what it gives as the
    compiled value, while the value of the constant stays the one it was given), weaken the label as
    well (`compiledOther?`), whatever their proofs: their compiled code is other code than their
-   value. This counts the constructor index (`ctorIdx`) that Lean makes, with `implemented_by`, for
-   an inductive type of the file with several constructors, and that an equality, an order or a
-   `BEq` derived for the type uses: such a comparison of an enumeration of the file is approximate,
-   though Lean's logic gives its value and `decide` shows it, while the same index of a type of
-   leancad is leancad's word and stays exact. So does a `partial` definition outside leancad and
+   value. One pair is excepted (`ctorIdxKind`): the constructor index `T.ctorIdx` that Lean
+   generates for an inductive type with several constructors, which an equality, an order or a
+   `BEq` derived for the type uses, with the code `T.ctorIdx._impl` that `implemented_by` names,
+   which reads the tag of the value's object (`getObjTagNat`). The compiler gives each constructor
+   of such a type its index as its tag, so that code computes the index's value. The pair is
+   recognized by its content, not its name: `#cad` builds the index's type and value and the
+   code's value as Lean's generator does (`generatedCtorIdx?`) and compares them with the
+   declarations term for term, and their safety and universe parameters too. It is trusted only
+   when the index is declared in the file and its `implemented_by` was set once, to that code; the
+   value of the scan then stops at the code, and `getObjTagNat` counts nowhere else. What is
+   trusted: the comparisons, `compare`, `==` and `.ctorIdx` of an enumeration of the file, of a
+   type with indices or a universe parameter, of a `mutual` block, of a type that a macro declares,
+   of a nested or private type, and a pair that the file writes with that content. What keeps the
+   weaker label, each with its reason: an index whose `implemented_by` names other code (also put
+   on a generated index afterwards, and a definition named `T.ctorIdx` beside Lean's code under
+   Lean's name); an index whose value or code differs from Lean's (a hand-written pair with
+   `OfNat` literals, a value shifted by one, code that adds to the tag); the index of a type with
+   one constructor, which Lean does not compile that way (a structure); an index whose
+   `implemented_by` was set more than once, which may have named other code while a definition was
+   compiled and Lean's code again afterwards ("is the constructor index that Lean generates for
+   its type, but its implemented_by was set more than once in the file, …"); every index of an
+   imported module, for the same reason, since a module keeps only the last value of that
+   attribute (a project's enumeration, and the sketcher's); and everything around the pair that
+   is judged as before (an attribute or a twin of either declaration, `extern`, `implemented_by`
+   on a constructor, `getObjTagNat` reached through code of the file, a `@[csimp]` lemma on the
+   index). The index of a type of leancad is leancad's word and stays exact. So does a `partial` definition outside leancad and
    Lean's own library (`partialDef`: an opaque constant with the twin that the compiler runs beside
    it, `Compiler.mkUnsafeRecName c`, which is `c._unsafe_rec` for a plain name and keeps the macro
    scopes of a name that a macro made), also the helper of a `where` clause, the definitions of a
@@ -778,7 +799,7 @@ every import, also when a process imports again after a module was rebuilt.
 
 | State | Key | Emptied | Why a stale entry gives no stronger label |
 | --- | --- | --- | --- |
-| results (`memo`) | `memoKey`: the term, the depth of the bounds (`cad.boundsDepth`), each constant it reaches outside leancad and Lean's library, outside proofs and types, with its type, value and compiled code, the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on (a constant named only in a proof or a type runs no code, and the term itself, with its proofs, is in the key); a rebuilt module is a new import |
+| results (`memo`) | `memoKey`: the term, the depth of the bounds (`cad.boundsDepth`), each constant it reaches outside leancad and Lean's library, outside proofs and types, with its type, value and compiled code and whether it is the constructor index that Lean generates with its code set once (`Dep.ownIndex`: the final attribute can be the same after it named other code in between), the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on (a constant named only in a proof or a type runs no code, and the term itself, with its proofs, is in the key); a rebuilt module is a new import |
 | angle marks (`angleMemo`) | the angle and the lemmas in force (`memoKey`, with the depth 0) | as the results | as the results; the mark is leancad's, whose code is fixed within an import |
 | imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
 | trusted modules (`kernelModules`, `leanLibraryModules`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned |
@@ -956,11 +977,30 @@ every import, also when a process imports again after a module was rebuilt.
     each followed by a `#cad` that is not evaluated, with an error that names it, also for a term
     made of leancad's constructors alone (without the rule: "volume 8" for the block of volume 3,
     "volume 7" for a third and for 1);
+  - `ConstructorIndex.lean`: the constructor index that Lean generates, exact, not proved, with
+    `decide` beside: an enumeration with a derived equality, order and `BEq` (`=`, `compare`,
+    `==`, `.ctorIdx`, an `if` in the term), a type with indices, one with a universe parameter, a
+    `mutual` block, a type that a macro declares, a nested type, a private type, and a pair that
+    the file writes with Lean's content; then the forgeries, each approximate with its reason (and
+    the value its compiled code gives, which is not the value of Lean's logic): a pair of the file
+    whose code adds to the tag, an index with a shifted value, a definition named `T.ctorIdx` with
+    other code beside Lean's code under Lean's name, `implemented_by` put on a generated index
+    afterwards and one set to other code and back, a structure, a one-field structure with a pair
+    by hand, a type with indices, a `mutual` block and a type that a macro declares with other
+    code, twins of the index and of its code, `extern` on the index, `implemented_by` on the code
+    and on a constructor, and the tag read by code of the file; a `@[csimp]` lemma on an index that
+    rests on `sorry`, not evaluated; one `#cad` in one process after a definition compiled while
+    the index ran other code, and again after an edit that leaves the index as Lean made it (the
+    second exact, not the memo's first);
   - `imported/`: modules of a project built by plain `lean`, with files that import them, in plain
     `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
     that reads past the end on its strength is not evaluated while a true bound of the same module
     keeps "exact, not proved"; a declaration under a name of the compiler's own code, which stops
-    every `#cad`;
+    every `#cad`; an enumeration with a derived equality and one whose index the module runs as other
+    code while it compiles a size and sets back to Lean's code: both sizes and the equality written
+    in the term approximate;
+  - `sketched/SketchedSlot.lean`: the slot of the sketcher's samples, solved and extruded, in plain
+    `lean` with the sketcher's modules: volume 600 + 50·π, exact, not proved;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
@@ -1015,9 +1055,9 @@ every import, also when a process imports again after a module was rebuilt.
     the world of `IO` and one through `Std.Internal.idOpaque`, both exact, with a check that every
     `partial` definition and every other opaque constant of Lean's library but those two kinds is
     counted; a `partial` definition that a macro makes, whose name carries macro scopes and whose
-    body uses `acosDeg`, approximate; and an equality derived for an enumeration of the file and a
-    `for` loop over a range written `a...<b`, both approximate though Lean's logic gives their
-    values;
+    body uses `acosDeg`, approximate; an equality derived for an enumeration of the file, exact,
+    not proved; and a `for` loop over a range written `a...<b`, approximate though Lean's logic
+    gives its value;
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
@@ -1042,7 +1082,10 @@ every import, also when a process imports again after a module was rebuilt.
   constants of Lean's library that run the value they were declared with not counted, the types of
   types or `Std.Internal.idOpaque` counted, the body of a `partial` definition looked up by a name
   that misses its macro scopes (`Weaker.lean`
-  fails), the certain signs not taken into
+  fails), the constructor index trusted without each part of its recognition in turn (its
+  `implemented_by` naming Lean's code, set once, in the file, its value, the value of its code,
+  more than one constructor) or with the recognition left out of the memo's key
+  (`ConstructorIndex.lean` or the imported module fails), the certain signs not taken into
   account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete scan taken as
   complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
