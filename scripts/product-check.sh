@@ -11,7 +11,8 @@
 #        of the Lean module Ideil.Rt.TestBuild, no module of a library that comes with the app (the
 #        initializer of a module under a name of lakefile.lean's bundledLibs: such a library is
 #        offered to the user's files as compiled modules and a plugin), except in the editor's
-#        programs (IDEiL, ideil-gui-product, ideil-product) the modules of the CAD scene format,
+#        programs (IDEiL, ideil-gui-product, ideil-product, and ideil, the name under which a release
+#        ships ideil-product) the modules of the CAD scene format,
 #        those that scripts/layers.txt puts in the layer Scene (their names decoded from the
 #        initializers, whole components), whose sources must declare no initializer, environment
 #        extension, attribute, export or extern; the engine's programs link none of the package,
@@ -187,7 +188,7 @@ check_binary() {
   # a module's initializer is _initialize_<package>_<module, its components joined by _>; the
   # editor's programs may hold the scene format's modules of the cadview package (admitted_module)
   local editor=0
-  case "$(/usr/bin/basename "$b")" in IDEiL|ideil-gui-product|ideil-product) editor=1 ;; esac
+  case "$(/usr/bin/basename "$b")" in IDEiL|ideil-gui-product|ideil-product|ideil) editor=1 ;; esac
   bundled_roots | while read -r n; do
     LC_ALL=C /usr/bin/grep -E "^_initialize_[A-Za-z0-9_]*_${n}(_|\$)" "$t/syms" | while read -r s; do
       m="$(module_of "$s")"
@@ -318,12 +319,20 @@ static_selftest() {
   # the scene format's modules: admitted in the editor's programs only; the rest of the package never
   /bin/mkdir -p "$t/ed" "$t/eng"
   printf 'void initialize_cadview_CadView_Scene_Basic(void) {}\n' >"$t/scene.c"
-  if /usr/bin/cc -c -o "$t/ed/IDEiL" "$t/scene.c" 2>/dev/null && /bin/cp "$t/ed/IDEiL" "$t/eng/ideil-engine"; then
-    static_check "$t/ed/IDEiL" >"$t/ed.out" 2>&1 \
-      || { echo "  selftest: a scene module's initializer failed in the editor's program:"; /bin/cat "$t/ed.out"; ok=0; }
-    static_check "$t/eng/ideil-engine" >"$t/eng.out" 2>&1
-    /usr/bin/grep -q 'links the module CadView.Scene.Basic of the library CadView' "$t/eng.out" \
-      || { echo "  selftest: a scene module's initializer passed in the engine's program"; ok=0; }
+  if /usr/bin/cc -c -o "$t/ed/IDEiL" "$t/scene.c" 2>/dev/null; then
+    # each name an editor's program has: in the app, in the build, and as the release ships it
+    # (a folder for each, since the file system may not tell IDEiL from ideil)
+    for e in IDEiL ideil-gui-product ideil-product ideil; do
+      /bin/mkdir -p "$t/ed/n-$e"; /bin/cp "$t/ed/IDEiL" "$t/ed/n-$e/$e"
+      static_check "$t/ed/n-$e/$e" >"$t/ed.out" 2>&1 \
+        || { echo "  selftest: a scene module's initializer failed in the editor's program $e:"; /bin/cat "$t/ed.out"; ok=0; }
+    done
+    for e in ideil-engine ideil-engine-rt libideil_engine.dylib; do
+      /bin/cp "$t/ed/IDEiL" "$t/eng/$e"
+      static_check "$t/eng/$e" >"$t/eng.out" 2>&1
+      /usr/bin/grep -q 'links the module CadView.Scene.Basic of the library CadView' "$t/eng.out" \
+        || { echo "  selftest: a scene module's initializer passed in the engine's program $e"; ok=0; }
+    done
   else
     echo "  selftest: the planted scene object does not compile"; ok=0
   fi

@@ -177,8 +177,9 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
 - `scripts/product-check.sh static` refuses a program of the app that links a listed library (a
   module initializer under a listed library's name): a library is offered as compiled modules and a
   plugin. One exception: the editor's programs (the app's `IDEiL`, `ideil-gui-product`,
-  `ideil-product`) link the modules of the CAD scene format, exactly those that `scripts/layers.txt`
-  puts in the layer `Scene`, matched by whole components of the name (Lean writes a `_` inside a
+  `ideil-product`, and the terminal editor `ideil` that a release copies from `ideil-product`)
+  link the modules of the CAD scene format, exactly those that `scripts/layers.txt` puts in the
+  layer `Scene`, matched by whole components of the name (Lean writes a `_` inside a
   component as `__`, so `CadView.Scene_X` is not one of them). Every other module of `cadview`,
   every module of leancad, and every module of `cadview` in the engine's programs (`ideil-engine`,
   `ideil-engine-rt`, `libideil_engine.dylib`, which load the plugin) stay refused. The check also
