@@ -25,6 +25,7 @@ enum { IDEIL_PASS3D_DONE, IDEIL_PASS3D_REFUSED, IDEIL_PASS3D_UNAVAILABLE };  /* 
 #define IDEIL_PASS3D_MESHES 8                       /* meshes held at most (IdeilGui.Pass3D.maxMeshes) */
 #define IDEIL_PASS3D_MESH_MAX (64ull << 20)         /* bytes of one mesh at most (IdeilGui.Pass3D.meshMaxBytes) */
 #define IDEIL_PASS3D_BYTES (256ull << 20)           /* bytes of all meshes at most (IdeilGui.Pass3D.capBytes) */
+#define IDEIL_PASS3D_DEPTHS 4                       /* depth textures kept, one a target size: the views of a frame */
 /* 1 when the pass can draw: a device, and its shaders compiled (tried once; a failure said once on stderr). */
 int ideil_r_pass3d_ready(void);
 /* Mesh `id` (not 0, not held) from `nv` vertices of 24 bytes (position, normal), `nt` triangles of three

@@ -3,8 +3,8 @@
  * The draws of the 3D pass (c/ideil_r_3d.h) on Metal. The shaders (c/ideil_r_metal_msl_3d.c) are compiled
  * at the first use; when they do not compile, the pass draws nothing, says so once on stderr and answers
  * IDEIL_PASS3D_UNAVAILABLE. A draw is one render pass into the 3D target (RGBA8) and a depth texture of the
- * pass's own (32-bit float, private, made at the target's size, cleared at every draw and never stored,
- * so a draw never sees an earlier draw's depth): the triangles shaded with the depth test and its write
+ * pass's own for the target's size (32-bit float, private, kept for each size by c/ideil_r_metal_mesh.m,
+ * cleared at every draw and never stored, so a draw never sees an earlier draw's depth): the triangles shaded with the depth test and its write
  * on, then the edges as quads of the width in pixels, those behind a face (depth greater, blended) and
  * those in front of every face (depth less or equal), neither writing depth. The pass is encoded into a
  * command buffer of its own and committed at once on the backend's queue (the seam: see the header).
@@ -18,8 +18,9 @@
 #include "ideil_r_3d.h"
 extern const char *ideil_m_msl_3d;  /* c/ideil_r_metal_msl_3d.c */
 int ideil_m_mesh(uint32_t id, void *b[4], uint32_t *nt, uint32_t *ns); void ideil_m_meshes_free(void);  /* c/ideil_r_metal_mesh.m */
+void *ideil_m_depth(int w, int h);  /* c/ideil_r_metal_mesh.m */
 static id<MTLRenderPipelineState> g_tri, g_edge; static id<MTLDepthStencilState> g_ds[3];
-static id<MTLTexture> g_depth; static id<MTLCommandBuffer> g_last; static int g_state;  /* 1 ready, -1 failed, 0 untried */
+static id<MTLCommandBuffer> g_last; static int g_state;  /* 1 ready, -1 failed, 0 untried */
 /* A draw's numbers as the shaders' struct U: clip matrix, normal matrix (3 columns of 4), colours, pixels, width. */
 typedef struct { float clip[16], nrm[12], face[4], edge[4], hidden[4], vp[2], width, pad; } U;
 static id<MTLDevice> dev(void) { return (__bridge id<MTLDevice>)ideil_m_device(); }  /* the backend's device */
@@ -49,14 +50,6 @@ int ideil_r_pass3d_ready(void) {  /* the pipelines made once (see the header) */
     "compile: %s\n", err ? err.localizedDescription.UTF8String : "no device");
   return g_state > 0;
 }
-static id<MTLTexture> depthFor(int w, int h) {  /* the depth texture at w x h, made again when the size changed */
-  if (!g_depth || (int)g_depth.width != w || (int)g_depth.height != h) {
-    MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
-      width:w height:h mipmapped:NO];
-    d.usage = MTLTextureUsageRenderTarget; d.storageMode = MTLStorageModePrivate; g_depth = [dev() newTextureWithDescriptor:d];
-  }
-  return g_depth;
-}
 static void colour(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
   for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }
 /* Mesh `mesh` into target t (see the header): refused for a mesh not held, a target that is not a 3D target, a
@@ -64,9 +57,9 @@ static void colour(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 
 int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const float nrm[9], const uint32_t rgba[4],
                   float width) {
   if (!ideil_r_pass3d_ready()) return IDEIL_PASS3D_UNAVAILABLE;
-  void *b[4]; uint32_t nt, ns;
+  void *b[4], *dt; uint32_t nt, ns;
   if (!t || !t->target || t->format != IDEIL_R_RGBA8 || !ideil_m_mesh(mesh, b, &nt, &ns) || !(width >= 0 && width <= 64)
-      || !depthFor(t->w, t->h)) return IDEIL_PASS3D_REFUSED;
+      || !(dt = ideil_m_depth(t->w, t->h))) return IDEIL_PASS3D_REFUSED;
   U u = {{0}}; memcpy(u.clip, clip, sizeof u.clip);
   for (int c = 0; c < 3; c++) memcpy(u.nrm + 4 * c, nrm + 3 * c, 3 * sizeof *nrm);
   colour(u.face, rgba[1]); colour(u.edge, rgba[2]); colour(u.hidden, rgba[3]);
@@ -74,7 +67,7 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
   MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
   rp.colorAttachments[0].texture = (__bridge id<MTLTexture>)t->mtl; rp.colorAttachments[0].loadAction = MTLLoadActionClear;
   float k[4]; colour(k, rgba[0]); rp.colorAttachments[0].clearColor = MTLClearColorMake(k[0], k[1], k[2], k[3]);
-  rp.colorAttachments[0].storeAction = MTLStoreActionStore; rp.depthAttachment.texture = g_depth;
+  rp.colorAttachments[0].storeAction = MTLStoreActionStore; rp.depthAttachment.texture = (__bridge id<MTLTexture>)dt;
   rp.depthAttachment.loadAction = MTLLoadActionClear; rp.depthAttachment.clearDepth = 1.0;
   rp.depthAttachment.storeAction = MTLStoreActionDontCare;
   id<MTLCommandBuffer> cb = [(__bridge id<MTLCommandQueue>)ideil_m_queue() commandBuffer];
@@ -94,6 +87,6 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
 }
 void ideil_r_pass3d_wait(void) { [g_last waitUntilCompleted]; }  /* the last draw done on the GPU */
 void ideil_r_pass3d_shutdown(void) {  /* see the header; the next use compiles the shaders again */
-  ideil_r_pass3d_wait(); ideil_m_meshes_free(); g_last = nil; g_depth = nil; g_tri = g_edge = nil; g_ds[0] = g_ds[1] = g_ds[2] = nil; g_state = 0;
+  ideil_r_pass3d_wait(); ideil_m_meshes_free(); g_last = nil; g_tri = g_edge = nil; g_ds[0] = g_ds[1] = g_ds[2] = nil; g_state = 0;
 }
 #endif

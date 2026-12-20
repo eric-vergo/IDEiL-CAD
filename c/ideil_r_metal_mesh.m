@@ -1,8 +1,10 @@
 /* Released under Apache 2.0 license as described in the file LICENSE.
  * Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
- * The meshes of the 3D pass (c/ideil_r_3d.h) on Metal: a table of at most IDEIL_PASS3D_MESHES meshes, each a
- * vertex buffer, an index buffer, a buffer of edge points and one of segments, copied once at the upload
- * into shared storage and kept until Lean lets the mesh go. Every index is checked against its count
+ * The GPU memory of the 3D pass (c/ideil_r_3d.h) on Metal. The meshes: a table of at most IDEIL_PASS3D_MESHES,
+ * each a vertex buffer, an index buffer, a buffer of edge points and one of segments, copied once at the upload
+ * into shared storage and kept until Lean lets the mesh go. The depth textures of the draws: one for each
+ * target size of the last IDEIL_PASS3D_DEPTHS sizes drawn at, so that views of different sizes do not make
+ * one again at every draw. Every index is checked against its count
  * before a buffer is made, so no draw can read past a buffer (c/ideil_r_metal_3d.m draws the triangles by
  * the checked indices and each segment's two checked points). Lean decides what is held and evicted
  * (IdeilGui.Pass3DMeshes); the caps here hold whatever Lean sends. Main thread. Objective-C (ARC): Metal
@@ -55,5 +57,26 @@ int ideil_m_mesh(uint32_t id, void *b[4], uint32_t *nt, uint32_t *ns) {
   Mesh *m = find(id); if (!m) return 0;
   memcpy(b, m->b, sizeof m->b); *nt = m->nt; *ns = m->ns; return 1;
 }
-void ideil_m_meshes_free(void) { for (int i = 0; i < IDEIL_PASS3D_MESHES; i++) if (g_m[i].id) let_go(&g_m[i]); }  /* all let go */
+/* A depth texture: its size, the clock at its last use (0: a free slot) and the texture (retained). */
+typedef struct { int w, h; unsigned long use; void *t; } Depth;
+static Depth g_d[IDEIL_PASS3D_DEPTHS]; static unsigned long g_clock;
+/* For the draw (c/ideil_r_metal_3d.m): the depth texture of a w x h target (Depth32Float, private), made
+ * in place of the least recently used one when no texture has that size; NULL when it cannot be made. */
+void *ideil_m_depth(int w, int h) {
+  Depth *o = &g_d[0];
+  for (int i = 0; i < IDEIL_PASS3D_DEPTHS; i++) {
+    if (g_d[i].use && g_d[i].w == w && g_d[i].h == h) { g_d[i].use = ++g_clock; return g_d[i].t; }
+    if (g_d[i].use < o->use) o = &g_d[i]; }
+  if (o->use) { id x = (__bridge_transfer id)o->t; (void)x; memset(o, 0, sizeof *o); }
+  MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+    width:(NSUInteger)w height:(NSUInteger)h mipmapped:NO];
+  d.usage = MTLTextureUsageRenderTarget; d.storageMode = MTLStorageModePrivate;
+  id<MTLTexture> t = [(__bridge id<MTLDevice>)ideil_m_device() newTextureWithDescriptor:d];
+  if (t) *o = (Depth){w, h, ++g_clock, (__bridge_retained void *)t};
+  return t ? o->t : NULL;
+}
+void ideil_m_meshes_free(void) {  /* every mesh and depth texture let go */
+  for (int i = 0; i < IDEIL_PASS3D_MESHES; i++) if (g_m[i].id) let_go(&g_m[i]);
+  for (int i = 0; i < IDEIL_PASS3D_DEPTHS; i++) if (g_d[i].use) { id x = (__bridge_transfer id)g_d[i].t; (void)x; memset(&g_d[i], 0, sizeof g_d[i]); }
+}
 #endif

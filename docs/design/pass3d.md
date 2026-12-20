@@ -36,8 +36,9 @@ The 3D target is a texture of the table of `c/ideil_gui_imgmem.c`, made by textu
 as for every picture) and frees it with texture command 3, as any texture; the close frees it
 with every other texture. A mesh's id is given out by `Pass3DMeshes` (from 1, never 0, not again
 while held) and freed by a `free` command when the view lets it go or it is evicted; the close
-(`ideil_r_pass3d_shutdown` in `ideil_gui_unload`) frees every mesh. The depth texture belongs to the
-pass: one, made at the target's size and made again when the size changes.
+(`ideil_r_pass3d_shutdown` in `ideil_gui_unload`) frees every mesh. The depth textures belong to the
+pass: one for each target size of the last 4 drawn at (`IDEIL_PASS3D_DEPTHS`, for the few views of a
+frame), the least recently used one made again at a new size.
 
 ## Commands and answers
 
