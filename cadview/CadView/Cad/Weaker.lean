@@ -65,14 +65,20 @@ theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). 
 that rests on an axiom other than the three standard ones (`sorry` among them) makes the label
 approximate (`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the
 term; the function that each puts in place is scanned. A definition outside leancad and Lean's own
-library with `implemented_by` or `extern` makes the label approximate too
-(`CadView.Cad.compiledOther?`): its compiled code is other code than its value. Lean refuses both
-attributes on an imported constant, so leancad's own functions keep the code they were compiled
-with. The scan does not look inside a function of the list, whose entry already says why, nor
-into Lean's own library, which cannot use leancad: a function of that library counts as floating
-point when its type mentions `Float`, and is not looked into otherwise. Theorems are not looked
-into, as they do not run. The scan stops at a budget of constants; a scan that stopped sees less
-than the term reaches, and then the label is the weaker one.
+library with `implemented_by` or `extern`, or a constant there that an initialization gives its
+compiled value when its module is imported (`@[init]`, `initialize`), makes the label approximate
+too (`CadView.Cad.compiledOther?`): its compiled code is other code than its value. Lean refuses
+`implemented_by` and `extern` on an imported constant, so leancad's own functions keep the code
+they were compiled with. The scan does not look inside a function of the list, whose entry
+already says why, nor into the definitions of Lean's own library, which cannot use leancad and is
+trusted to compute their values: a function of that library counts as floating point when its
+type mentions `Float`, and one that code outside leancad and that library names makes the label
+approximate when its value rests on an opaque constant of the library that compiled code runs as
+other code (`CadView.Cad.opaqueBelow`), such as the word size of the platform under
+`USize.size`, the hash of a string or the references of `ST`. leancad's own use of Lean's library
+is part of leancad's word. Theorems are not looked into, as they do not run. The scan stops at a
+budget of constants; a scan that stopped sees less than the term reaches, and then the label is
+the weaker one.
 
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
@@ -88,6 +94,8 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.Replacement`, `CadView.Cad.csimpForms`: the code that compiled code runs in the
   place of a constant.
+* `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueBelow`: compiled code that is other code than
+  the value it stands for.
 * `CadView.Cad.degreesArgs`, `CadView.Cad.clearDegrees`, `CadView.Cad.angleBlockers`: the calls of
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
@@ -376,8 +384,9 @@ def valueConsts (env : Environment) (c : Name) : Array Name :=
   | _ => #[]
 
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
-need not compute its value: the function that its `implemented_by` names, or its `extern`;
-`none` when it has neither. -/
+need not compute its value: the function that its `implemented_by` names, its `extern`, or the
+initialization that gives it its compiled value when its module is imported (`@[init]`,
+`initialize`, `builtin_initialize`); `none` when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   if let some impl := Compiler.getImplementedBy? env c then
     some ⟨c, s!"is run as {impl} in compiled code (implemented_by), so the code that runs need not \
@@ -385,6 +394,9 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   else if isExtern env c then
     some ⟨c, "is run as external code in compiled code (extern), so the code that runs need not \
       compute its value"⟩
+  else if (getInitFnNameFor? env c).isSome then
+    some ⟨c, "is given its compiled value by an initialization when its module is imported (init, \
+      initialize), so the code that runs need not compute its value"⟩
   else none
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
@@ -396,6 +408,74 @@ def runs (env : Environment) (c : Name) : Array Name :=
   let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
   let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
   valueConsts env c ++ impl ++ csimp ++ body
+
+/-- True if the constant `c` of `env` is run as other code than a value that Lean's logic can
+unfold: an opaque constant with `implemented_by` or `extern`, whose value is one that it was given
+or none, or a constant that an initialization gives its compiled value when its module is
+imported (`getInitFnNameFor?`). -/
+def opaqueCode (env : Environment) (c : Name) : Bool :=
+  (getInitFnNameFor? env c).isSome ||
+    match env.find? c with
+    | some (.opaqueInfo _) => (Compiler.getImplementedBy? env c).isSome || isExtern env c
+    | _ => false
+
+/-- The functions of Lean's own library whose value is `default` of their type whatever message
+they are given (`panicCore` and the functions that call it): of their arguments, only the first
+two, the type and its `Inhabited` instance, are part of the value. -/
+def messageOnly : Array Name := #[``panicCore, ``panic, ``panicWithPos, ``panicWithPosWithDecl]
+
+/-- The constants of `e`, each once, except those that occur only in the message of a call of a
+function of `messageOnly`, which is not part of the value. -/
+partial def constsNoMessage (e : Expr) : Array Name :=
+  (go e |>.run {} |>.run {}).2.toArray
+where
+  /-- The search, with the subterms already seen. -/
+  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Std.HashSet Name)) Unit := do
+    if (← get).contains e then return
+    modify (·.insert e)
+    match e with
+    | .const n _ => modifyThe (Std.HashSet Name) (·.insert n)
+    | .app .. =>
+      let f := e.getAppFn
+      go f
+      let args := e.getAppArgs
+      for a in if f.constName?.any messageOnly.contains then args.extract 0 2 else args do go a
+    | .lam _ t b _ | .forallE _ t b _ => go t; go b
+    | .letE _ t v b _ => go t; go v; go b
+    | .mdata _ b | .proj _ _ b => go b
+    | _ => return
+
+/-- The opaque constant of Lean's own library (`opaqueCode`), the first by name, that the value of
+the constant `c` of Lean's own library rests on, through the values of definitions and opaque
+constants of that library (`constsNoMessage`), or `c` itself; `none` when it rests on none. The
+state holds the answers already found. -/
+partial def opaqueBelow (env : Environment) (c : Name) :
+    StateM (Std.HashMap Name (Option Name)) (Option Name) := do
+  if let some r := (← get)[c]? then return r
+  modify (·.insert c none)
+  let r ← if !(moduleOf? env c).any isLeanLibrary then pure none
+    else if opaqueCode env c then pure (some c)
+    else do
+      let value? := match env.find? c with
+        | some (.defnInfo d) => some d.value
+        | some (.opaqueInfo d) => some d.value
+        | _ => none
+      let mut best : Option Name := none
+      for k in (value?.map constsNoMessage).getD #[] do
+        if let some s ← opaqueBelow env k then
+          if best.all fun b => s.toString < b.toString then best := some s
+      pure best
+  modify (·.insert c r)
+  return r
+
+/-- The reason of the constant `c` of Lean's own library, named by code outside that library,
+whose value rests on the opaque constant `s` (`opaqueBelow`). -/
+def opaqueWeaker (c s : Name) : Weaker :=
+  let what := if c == s then "is an opaque constant of Lean's own library"
+    else s!"is a function of Lean's own library whose value rests on {s}, an opaque constant"
+  ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
+    (extern, implemented_by, an initialization), so the code that runs need not compute the value \
+    of the term"⟩
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
@@ -411,15 +491,20 @@ structure Dep where
   impl? : Option Name := none
   /-- True when it has `extern`. -/
   extern : Bool := false
+  /-- The initialization that gives it its compiled value when its module is imported
+  (`getInitFnNameFor?`). -/
+  init? : Option Name := none
   deriving BEq
 
 /-- What a term reaches (see the module docstring). It depends only on the set of the constants of
 the term (`scan`). -/
 structure Scan where
-  /-- Each function of `weakerList` that the term reaches and each constant outside leancad and
-  Lean's own library whose compiled code is other code (`compiledOther?`), and the first by name
-  of the constants that work in floating point (`floatWeaker`), each with every constant of the
-  term through which the term reaches it (`sortHits`). -/
+  /-- Each function of `weakerList` that the term reaches, each constant outside leancad and
+  Lean's own library whose compiled code is other code (`compiledOther?`), each constant of Lean's
+  own library that code outside leancad and that library names and whose value rests on an opaque
+  constant run as other code (`opaqueBelow`, `opaqueWeaker`), and the first by name of the
+  constants that work in floating point (`floatWeaker`), each with every constant of the term
+  through which the term reaches it (`sortHits`). -/
   hits : Array (Weaker × Name) := #[]
   /-- The constants outside leancad and Lean's own library that the term reaches, sorted by name:
   what its value depends on besides leancad and Lean. -/
@@ -564,10 +649,25 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
         | .opaqueInfo d => some d.value
         | _ => none
       deps := deps.push { name := c, type := ci.type, value?,
-                          impl? := Compiler.getImplementedBy? env c, extern := isExtern env c }
+                          impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
+                          init? := getInitFnNameFor? env c }
     if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
   if let some f := floats[0]? then
     hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
+  -- the constants of Lean's own library that code outside leancad and that library names, each
+  -- with the constants of the term that reach it there, and the opaque constants they rest on
+  let mut libraryNamed : Std.HashMap Name Nat := {}
+  for i in [0:nodes.size] do
+    let (c, level) := nodes[i]!
+    if level > 0 && (moduleOf? env c).any isLeanLibrary then
+      libraryNamed := libraryNamed.insert c (libraryNamed.getD c 0 ||| reach[i]!)
+  let mut below : Std.HashMap Name (Option Name) := {}
+  for c in sortedNames (libraryNamed.toArray.map (·.1)) do
+    if floatingPoint env c then continue
+    let (s?, known) := (opaqueBelow env c).run below
+    below := known
+    if let some s := s? then
+      hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker c s, ·)
   -- one replacement for each constant and lemma, with every kind of code and part of the term
   let mut keys : Std.HashMap (Name × Name) Nat := {}
   let mut merged : Array (Replacement × Nat) := #[]

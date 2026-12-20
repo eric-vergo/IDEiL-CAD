@@ -1224,7 +1224,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values;
 #   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
-#   BorrowedRoots.lean, borrowed/  modules of a project under the first components of leancad and Lean.
+#   BorrowedRoots.lean, borrowed/  modules of a project under the first components of leancad and Lean;
+#   initialized/  constants of an imported module that an initialization sets (@[init], initialize).
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
 # (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
 # search path: the same messages at the same places. Memo leaves a computation running when the file
@@ -1361,6 +1362,30 @@ if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
   fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"; sed 's/^/    /' "$out/cad-borrowed.out"
 else pass=$((pass+1)); fi
 rm -rf "$br"
+# constants of an imported module of a project whose compiled values an initialization gives at
+# import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the
+# shared-runtime worker and plain lean: each label is approximate, with a warning that names the
+# constant, also when the term reaches it through a definition.
+ip="$(cd "$(mktemp -d /tmp/ideil-cad-init.XXXXXX)" && pwd -P)"
+cp "$root"/tests/fixtures/cad/initialized/* "$ip/"
+(cd "$ip" && "$lake" build >"$out/cad-init-build.log" 2>&1) || { echo "cad: initialized build failed"; cat "$out/cad-init-build.log"; }
+"$bin" --engine embedded --timeout 300000 --diags "$ip/Initialized.lean" >"$out/cad-init-embedded.out" 2>"$out/cad-init-embedded.err"
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$ip/Initialized.lean" \
+  >"$out/cad-init-supervised.out" 2>"$out/cad-init-supervised.err"
+(cd "$ip" && LEAN_PATH="$ip/.lake/build/lib/lean:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Initialized.lean) \
+  >"$out/cad-init-plain.out" 2>&1
+for w in embedded supervised plain; do
+  expect_line "cad: a definition that an init attribute gives its compiled value is approximate [$w]" \
+    "warning: Not exact here, .*: initDefSize is given its compiled value by an initialization" "$out/cad-init-$w.out"
+  expect_line "cad: a constant that initialize sets is approximate [$w]" \
+    "warning: Not exact here, .*: initSize is given its compiled value by an initialization" "$out/cad-init-$w.out"
+  expect_line "cad: the same through a definition [$w]" \
+    "warning: Not exact here, .*: initThrough uses initDefSize, which is given its compiled value" "$out/cad-init-$w.out"
+  if grep -q "exact, not proved" "$out/cad-init-$w.out"; then
+    fail=$((fail+1)); echo "FAIL cad: no size that an initialization sets is exact [$w]"; sed 's/^/    /' "$out/cad-init-$w.out"
+  else pass=$((pass+1)); fi
+done
+rm -rf "$ip"
 rm -rf "$cd_"
 fi
 fi  # cad
