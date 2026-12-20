@@ -21,7 +21,8 @@ and area, as `toString` prints them, with the closed form worked out by hand:
   `6 + 11/4·π`;
 * the block less a cylinder of radius 1/2 through its height of 4: volume `24 - π`, area
   `52 - 1/2·π + 4·π = 52 + 7/2·π`;
-* a cylinder of length zero, alone and inside a union: refused, with the kernel's reason.
+* a cylinder of length zero, alone and inside a union: refused, with the kernel's sentence and the
+  kind `invalid` (`LeanKernel.Refusal`).
 -/
 
 namespace LeanTests.CadKernel
@@ -31,7 +32,7 @@ open LeanTests.Support (Check)
 
 /-- What a user reads of the report of `s`: its volume and area as text, or the kernel's reason
 when it refuses the solid. -/
-def measured (s : Solid) : Except String (String × String) := do
+def measured (s : Solid) : Except Refusal (String × String) := do
   let r ← s.report
   return (toString r.volume, (r.area.map toString).getD "no area")
 
@@ -42,13 +43,16 @@ def exact (check : Check) (what : String) (s : Solid) (volume area : String) : I
     check s!"cad kernel: {what} has volume {volume} and area {area}" (v == volume && a == area)
       s!"volume {v}, area {a}"
   | .error why => check s!"cad kernel: {what} has volume {volume} and area {area}" false
-      s!"refused: {why}"
+      s!"refused: {why.why}"
 
-/-- One check that the kernel refuses `s` with the reason `why`, named `what`. -/
-def refused (check : Check) (what : String) (s : Solid) (why : String) : IO Unit :=
+/-- One check that the kernel refuses `s` with the sentence `why` and the kind `kind`, named
+`what`. -/
+def refused (check : Check) (what : String) (s : Solid) (kind : Refusal.Kind) (why : String) :
+    IO Unit :=
   match measured s with
   | .ok (v, a) => check s!"cad kernel: {what} is refused" false s!"volume {v}, area {a}"
-  | .error e => check s!"cad kernel: {what} is refused" (e == why) e
+  | .error e => check s!"cad kernel: {what} is refused" (e.why == why && e.kind == kind)
+      s!"{repr e.kind}: {e.why}"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
@@ -62,7 +66,7 @@ def run (check : Check) : IO Unit := do
   exact check "the block less a cylinder through it"
     (box \ cylinder (vec 1 1 (-1)) (vec 1 1 5) (1 / 2)) "24 - π" "52 + 7/2·π"
   let why := "a cylinder with no radius or no length"
-  refused check "a cylinder of length zero" flat why
-  refused check "a union with a cylinder of length zero" (box ∪ flat) why
+  refused check "a cylinder of length zero" flat .invalid why
+  refused check "a union with a cylinder of length zero" (box ∪ flat) .invalid why
 
 end LeanTests.CadKernel

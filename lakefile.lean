@@ -136,15 +136,19 @@ require cadview from "cadview"
 option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `LeanKernel` library
 computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
 git dependency, set to one commit: the upstream repository `netrondev/leancad` with the changes
-that `docs/THIRD-PARTY.md` lists. The URL below is where a fork that holds this commit is to be
-published; until then it does not resolve. Of IDEiL's own modules only the test modules import it
+that `docs/THIRD-PARTY.md` lists (no compiler warnings, the `kernel` program's root moved out of
+`Main`, refusals of degenerate surfaces, a cone's face through its apex measured, signs that are
+not decided refused, an exactness mark on every report, refusals as structures with a kind, and
+exact halved angles). The URL below is that
+of the planned fork, which is to hold this commit; it is not published yet, so the URL does not
+resolve. Of IDEiL's own modules only the test modules import it
 (`LeanTests/CadKernel.lean`), and the `#cad` command of the cadview package needs it; no program
 that `scripts/bundle-app.sh` ships links it. The app carries `LeanKernel` for the imports of the
 user's files (`bundledLibs`). The package folder
 `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
 the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
 its `proofs/` package are not built. -/
-require leancad from git "https://github.com/eric-vergo/leancad.git" @ "cacf9a1f06759d72fee0684cf3fa5386b816590d"
+require leancad from git "https://github.com/eric-vergo/leancad.git" @ "a5bddfb9f405e1217450103b7aa75234f42b4417"
 
 /-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
 that turns a sketch into ruler-and-compass construction steps, and the exact solver that runs

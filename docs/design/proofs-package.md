@@ -91,7 +91,11 @@ Which definitions a theorem may be about is constrained in four ways:
     whatever it says, and `LeanTests/MathCost.lean` and `LeanTests/PaneMath.lean` test that they hit), and
     four `unsafe` blocks, which Lean elaborates to an `opaque` implemented by an unsafe definition:
     `Lean.enableInitializersExecution` before the engine imports a project (`Ideil.Engine.Embedded`, twice, and `autoBlueprintHandler` in
-    `EngineMain.lean`) and the blueprint extraction (`AutoBlueprintCore.extract`, from `autoBlueprintHandler`).
+    `EngineMain.lean`) and the blueprint extraction (`AutoBlueprintCore.extract`, from
+    `autoBlueprintHandler`); and `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
+    `evalEntryUnsafe`: `Lean.Environment.evalConst` of an entry point of the CAD view library in the CAD
+    worker, after `entryRefusal` found it declared in that library's module `CadView.Cad.View` with exactly
+    the type the caller states.
     No theorem may reach any of them (`replacedBy?`). `samePtr` keeps its deliberately different compiled
     value: nothing a theorem reaches may use it, and its pointer comparison is pinned;
   - every `unsafe` declaration other than the compiler's constructor index and a pinned replacement's
@@ -106,7 +110,7 @@ Which definitions a theorem may be about is constrained in four ways:
     the toolchain runtime's (named `lean_`, `l_`, `lp_` or `initialize_`, or exported by `libleanshared`,
     whose symbols the script lists with `nm`) (`externFault?`). So no binding can name `lean_st_ref_put`,
     `memcpy` or another function of the runtime or the system, and all C code that Lean code outside the
-    toolchain calls is under `c/`: 128 bindings today, each to a function of `c/`;
+    toolchain calls is under `c/`: 135 bindings today, each to a function of `c/`;
   - a constant `p._unsafe_rec`, which the compiler compiles in place of `p` whenever it exists, only in the
     elaborator's form (`Lean.Elab.addAndCompilePartialRec`): a definition of safety `partial`, never `unsafe`,
     of the module and type of `p`, whose value names no unsafe constant (the kernel's rule for a `partial`
@@ -1165,12 +1169,13 @@ Lake builds the module, and the syntax trees are judged, not the text:
   code while modules are built (`Parse.Need.build`: everything but the next case), the walked
   files it imports are pinned too, since that code can call theirs. When the form only gives the
   file compiled code of its own (`Parse.Need.own`: `unsafe`, `implemented_by`), the file alone is
-  pinned. Today 7 files: `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`
+  pinned. Today 8 files: `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`
   (two term elaborators that read the toolchain's libraries at build time, each an atom-only
   `syntax` with its `@[term_elab]`) and `Ideil/Kernel/BuildHash.lean`, which they import;
   `Ideil/Core/LineDiff.lean` (two `implemented_by`), `Ideil/Project/AutoBlueprintCore.lean`,
-  `Ideil/Engine/Embedded.lean` and `EngineMain.lean` (`unsafe`). No dependency file is pinned:
-  the LeAnTeX and PILean modules in the closure hold no form outside the lists.
+  `Ideil/Engine/Embedded.lean`, `Ideil/Engine/CadAnswer.lean` and `EngineMain.lean` (`unsafe`). No
+  dependency file is pinned: the LeAnTeX, PILean and CAD view modules in the closure hold no form
+  outside the lists.
 - *Counts.* In the other sources, `initialize`, `builtin_initialize` and `extern` are counted per
   file (`Pins.metaSites`), as the parse finds them; a new one needs a deliberate edit.
 
@@ -1215,9 +1220,12 @@ that is not pinned:
    toolchain's own; and in Lean 4.36 `IO.RealWorld` is opaque, so no pure term can run an `IO`
    action (applying one to a world does not type-check, and `Void.mk` needs a world). The pinned
    unsafe code is `IO`-typed (the two `extract`/`scriptMain`, `enableInitializersExecution` in
-   `IO` blocks) or a pointer comparison (`samePtrImpl`, `sameOrEqImpl`), so a pure term reaches
-   no action through it either. What remains is the toolchain's pure functions that write
-   diagnostics (`dbgTrace`, `panic!`).
+   `IO` blocks), a pointer comparison (`samePtrImpl`, `sameOrEqImpl`), or `evalEntryUnsafe`, which
+   evaluates a constant only when the environment it is given has imported it from the module
+   `CadView.Cad.View` with exactly the stated type, and a pure term holds no such environment (the
+   constructors of `Environment` and `Kernel.Environment` are private, and the import,
+   `importModules`, is an `IO` action); so a pure term reaches no action through it either. What
+   remains is the toolchain's pure functions that write diagnostics (`dbgTrace`, `panic!`).
 
 So in a build only the pinned files' code runs (the two term elaborators, where their syntax is
 used, which is only in their own files) besides the toolchain's, together with the `IO.mkRef`
@@ -1829,10 +1837,11 @@ The guarantee rests on these, and on nothing else the check could read:
    `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`, whose term elaborators run while their
    own modules are built (they read the toolchain's libraries and run `/usr/bin/shasum`, and write nothing to
    the environment), with `Ideil/Kernel/BuildHash.lean`, which they import; `Ideil/Core/LineDiff.lean`,
-   `Ideil/Project/AutoBlueprintCore.lean`, `Ideil/Engine/Embedded.lean` and `EngineMain.lean`, whose unsafe
-   code and replacements run only in the programs (pointer comparisons and `IO` code, so no pure term reaches
-   an action through them); and the bodies of the pinned replacements and unsafe declarations
-   (`Pins.digests`). A change of one is a deliberate edit of the pins.
+   `Ideil/Project/AutoBlueprintCore.lean`, `Ideil/Engine/Embedded.lean`, `Ideil/Engine/CadAnswer.lean` and
+   `EngineMain.lean`, whose unsafe code and replacements run only in the programs (pointer comparisons, `IO`
+   code, and the CAD worker's evaluation of an entry point of the CAD view library in an environment that
+   only `IO` code makes, so no pure term reaches an action through them); and the bodies of the pinned
+   replacements and unsafe declarations (`Pins.digests`). A change of one is a deliberate edit of the pins.
 7. **What could not be closed in Lean 4.36**: the `_unsafe_rec` copy of a recursive definition computes that
    definition (the equation lemmas need the elaborator's extensions, which the verdict process does not
    load), and compiled code is the toolchain's compilation of the declarations the check reads (a fresh

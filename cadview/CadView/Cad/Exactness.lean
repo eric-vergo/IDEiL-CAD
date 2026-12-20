@@ -5,33 +5,35 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import LeanKernel
 
 /-!
-# What leancad's boundary says about exactness
+# leancad's mark on a boundary, and the signs of floating point that explain it
 
 leancad computes the boundary of a solid (`LeanKernel.Brep.make`) in exact arithmetic where it can,
-and traces in floating point where it cannot. Its report (`LeanKernel.Solid.report`) does not say
-which happened. This module reads the boundary and finds every sign of floating point that it can
-see. The test is conservative: a boundary passes only when every check below has a positive answer,
-and anything it cannot tell counts against exactness.
+and in floating point where it cannot, and marks the boundary with how it was found
+(`LeanKernel.Brep.exactness`, which its report repeats as `LeanKernel.Report.exactness`): `exact`
+where exact arithmetic alone decided it, `approximate` where floating point decided any part of it.
+That mark is leancad's word on the values measured from the boundary, and `CadView.Cad.kernelWord`
+is the one place that reads it.
+
+The mark does not say where floating point came in. To put a warning at the part of the term that
+made the values approximate, this module reads the boundary for the signs of floating point that it
+can see, each with the surfaces involved:
 
 * An edge on a curve that leancad traced (`LeanKernel.Curve.traced`).
 * An edge whose ends are known only approximately (`LeanKernel.Edge.tips`).
 * A pair of surfaces of the recipe whose crossing is no curve that leancad represents exactly.
   Where such a pair meets, leancad runs its tracer, and what it keeps was decided in floating point
-  even when no traced edge remains. The pair counts whether or not the two surfaces meet, and
-  whether or not the tracer ran for it.
-* A vertex that lies on fewer than three surfaces of the recipe. Where leancad cannot write the
-  point at which a third surface cuts a curve, it places the vertex at a rational point near it,
-  which lies on the curve and off the third surface. A vertex that is exact but lies on two
-  surfaces only (where leancad splits a closed curve) cannot be told apart from such a point, and
-  counts too.
+  even when no traced edge remains.
+* A vertex that lies on fewer than three surfaces of the recipe, where leancad may have placed a
+  vertex that it cannot write exactly at a rational point near it.
 
-`CadView.Cad.kernelWord` is the one place that turns these checks into leancad's word on a report.
-When leancad marks its reports itself, its mark replaces this test there.
+These signs explain the mark; they never make a value exact. Two of them are certain signs of
+floating point (a traced edge, ends known approximately): a boundary that shows one is taken as
+approximate even if its mark says exact, so that no label is stronger than what the boundary shows.
 
 ## Main definitions
 
-* `CadView.Cad.Inexact`: one reason why a boundary is not exact, with the surfaces involved.
-* `CadView.Cad.boundaryInexact`: the reasons for one boundary.
+* `CadView.Cad.Inexact`: one sign of floating point in a boundary, with the surfaces involved.
+* `CadView.Cad.boundaryInexact`: the signs of one boundary.
 * `CadView.Cad.KernelWord`, `CadView.Cad.kernelWord`: leancad's word on a boundary.
 
 ## Tags
@@ -43,7 +45,7 @@ namespace CadView.Cad
 
 open LeanKernel
 
-/-- One reason why a boundary that leancad built is not exact, with the surfaces involved. -/
+/-- One sign of floating point in a boundary that leancad built, with the surfaces involved. -/
 inductive Inexact where
   /-- An edge lies on a curve that leancad traced in floating point where `a` and `b` meet. -/
   | traced (a b : Surf)
@@ -99,9 +101,8 @@ def edgeSurfs (b : Brep) (e : Edge) : List Surf :=
 def onCount (surfs : List Surf) (p : P3) : Nat :=
   (surfs.filter fun s => s.side p == 0).length
 
-/-- Every reason why the boundary `b` is not exact (see the module docstring), at most one for
-each pair of surfaces and each edge. The boundary is exact by this test only when the result is
-empty. -/
+/-- Every sign of floating point that the boundary `b` shows (see the module docstring), at most
+one for each pair of surfaces and each edge. -/
 def boundaryInexact (b : Brep) : Array Inexact := Id.run do
   let mut out : Array Inexact := #[]
   for e in b.edges do
@@ -117,19 +118,31 @@ def boundaryInexact (b : Brep) : Array Inexact := Id.run do
       out := out.push (.tracer x y)
   return out
 
+/-- True if the sign `r` is certain: an edge on a traced curve, or an edge whose ends are known
+only approximately. -/
+def Inexact.certain : Inexact → Bool
+  | .traced .. | .tips .. => true
+  | .tracer .. | .vertex .. => false
+
 /-- leancad's word on a boundary: whether the values measured from it are exact. -/
 structure KernelWord where
-  /-- The reasons why the values are not exact. -/
+  /-- leancad's mark on the boundary (`LeanKernel.Brep.exactness`). -/
+  mark : Exactness
+  /-- The signs of floating point that the boundary shows (`boundaryInexact`), which say where
+  floating point came in when the values are not exact. -/
   inexact : Array Inexact
-  /-- True when every check of the test ran and found nothing. Only then are the values exact. -/
+  /-- True when leancad marks the boundary exact and it shows no certain sign of floating point
+  (`Inexact.certain`). Only then are the values exact. The pinned leancad marks every boundary
+  with a certain sign approximate; the signs guard against a kernel whose mark misses one. -/
   exact : Bool
   deriving Inhabited
 
-/-- leancad's word on the values measured from the boundary `b` (see the module docstring). This is
-the one place that decides it from the boundary: when leancad marks its reports, its mark replaces
-this test here. -/
+/-- leancad's word on the values measured from the boundary `b` (see the module docstring): its
+mark, and the signs of floating point that the boundary shows. This is the one place that decides
+it. -/
 def kernelWord (b : Brep) : KernelWord :=
   let inexact := boundaryInexact b
-  { inexact, exact := inexact.isEmpty }
+  { mark := b.exactness, inexact,
+    exact := b.exactness == .exact && !inexact.any Inexact.certain }
 
 end CadView.Cad

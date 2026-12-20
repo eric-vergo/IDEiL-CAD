@@ -11,7 +11,8 @@ The code is in `cadview/CadView/Cad/`:
 
 - `Command.lean`: the command, the option `cad.timeout`, the memo, the search for the refused part,
   the warnings;
-- `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`);
+- `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`): its mark, and the
+  signs of floating point that say where;
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`)
   and the scan of a term (`scan`);
 - `Report.lean`: what leancad gives for a solid and its words (`reportText`);
@@ -54,9 +55,15 @@ error at the term that names its type.
   is the result of an operation (a round, a chamfer) runs that operation, which can build one (see
   "Cost").
 - **A failure of the boundary.** When leancad accepts the recipe but cannot build or measure its
-  boundary, the failure belongs to no single part: an error at the whole term with leancad's reason,
-  which names the surfaces in words ("leancad did not build or measure the boundary of this solid: a
-  crossing with no round cylinder in it is not measured").
+  boundary, the failure belongs to no single part: an error at the whole term with leancad's
+  sentence. leancad's reason (`LeanKernel.Refusal`) also names the surfaces it is about, where
+  leancad has them at hand, and the message names them in words ("leancad did not build or measure
+  the boundary of this solid: a crossing with no round cylinder in it is not measured. It is about a
+  cone (…) and a cone (…)."). When a part smaller than the whole term holds all those surfaces
+  (`LeanKernel.Surf.same`), a second error marks the smallest such part: "leancad did not build or
+  measure the boundary of the whole term at surfaces of this part: a torus (…)". The sentence is
+  always leancad's own; a refusal is read by its fields (`why`, `kind`, `operands`) and never
+  compared with a sentence.
 - **Why the values are approximate.** A warning for each reason, at the smallest part of the term
   whose surfaces include the surfaces that the reason is about (`LeanKernel.Surf.same`), else at the
   whole term; and a warning at each smallest part that uses a function of the weakening list or
@@ -83,27 +90,44 @@ value"); this section says how the command decides them.
 
 **exact, not proved** needs both of these, and anything that cannot be decided counts against it:
 
-1. leancad's word on the boundary is exact (`kernelWord`). leancad's report does not say whether
-   floating point was used, so `Exactness.lean` reads the boundary for every sign of it that it can
-   see: an edge on a traced curve, an edge whose ends are known only approximately, a pair of
-   surfaces of the recipe whose crossing is no curve that leancad writes exactly (leancad's tracer
-   decides there, in floating point, whether and where they meet, even when no traced edge remains
-   and even when they do not meet), and an end of an edge on fewer than three surfaces of the recipe
-   (leancad places a vertex that it cannot write exactly at a nearby rational point on the curve;
-   an exact point where leancad splits a closed curve, as where a ball meets a cylinder, cannot be
-   told apart from it and counts too, so such solids are approximate). This is the one place that
-   turns the checks into a word; when leancad marks its reports itself, its mark replaces the test
-   there. At the pinned leancad, a solid with an edge on a traced curve is not measured (its edges
-   lie on a ring), so that check shows on the boundary only; the other three each decide a sample
-   of the tests on their own.
+1. leancad's word on the boundary is exact (`kernelWord`). leancad marks each boundary with how it
+   was found (`LeanKernel.Brep.exactness`, repeated in its report): `exact` where exact arithmetic
+   alone decided it, `approximate` where floating point decided any part of it (a curve traced,
+   whether or not it became an edge; a vertex placed at a nearby rational off one of its surfaces;
+   vertices moved to others by their distance). The label follows that mark. `Exactness.lean` also
+   reads the boundary for the signs of floating point that it can see, with the surfaces involved:
+   an edge on a traced curve, an edge whose ends are known only approximately, a pair of surfaces of
+   the recipe whose crossing is no curve that leancad writes exactly, and an end of an edge on fewer
+   than three surfaces of the recipe. These signs place the warnings; they never make a value exact.
+   Two of them are certain (a traced edge, ends known approximately), and a boundary that shows one
+   is taken as approximate whatever its mark says, so that no label is stronger than the boundary
+   shows. The other two can also show where leancad worked exactly: a curve split at exact points on
+   two surfaces, as where a ball meets a cylinder, is exact by leancad's mark, and so are its values.
+   This is the one place that turns the mark into a word. At the pinned leancad, a solid with an edge
+   on a traced curve is not measured (its edges lie on a ring), so that sign shows on the boundary
+   only.
 2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
    and, transitively, the values of the definitions and opaque constants it uses (the bodies of
-   `partial` definitions, the functions that `implemented_by` names and the functions that a
-   `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own. A
-   `@[csimp]` lemma that rests on `sorry` or an axiom can make the compiled code differ from the
-   value; the scan sees the code that runs, so such a replacement that works in floating point
-   weakens the label, and the memo's key holds that code. It does not look inside a function of the list, whose entry already says why, nor into
+   `partial` definitions, the functions that `implemented_by` names, the code that the compiler
+   puts in place of a function, `@[macro_inline]` and matchers, and the functions that a
+   `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own.
+   Compiled code can differ from the value it stands for, and the code is what `#cad` runs. A
+   `@[csimp]` lemma acts on the code compiled while it is in force, and that code keeps it:
+   leancad and Lean's own library were compiled without the lemmas of the user's file, the term of
+   `#cad` is compiled with the lemmas in force, and a definition of the file (or of another module
+   outside leancad and Lean's library) may have been compiled while a lemma that is no longer in
+   force was, inside a section or before an edit. So the scan looks, for each constant named by the
+   term, at the `@[csimp]` lemma in force for it, and for each constant named by such a definition
+   also at every theorem of the form `@f = @g` declared outside leancad and Lean's library
+   (`csimpForms`, collected once per set of imports); it scans the function that each puts in
+   place, so a replacement that works in floating point weakens the label, and the memo's key holds
+   those lemmas. A replacement in exact arithmetic can be wrong as well, so each such lemma that
+   rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound` weakens the label,
+   with a warning that names it (`unprovedHits`). A definition outside leancad and Lean's own
+   library with `implemented_by` or `extern` weakens the label as well (`compiledOther?`), whatever
+   its proofs: its compiled code is other code than its value. Lean refuses both attributes on an
+   imported constant, so the functions of leancad keep the code they were compiled with. It does not look inside a function of the list, whose entry already says why, nor into
    Lean's own library. Any constant it meets whose type mentions `Float` or `Float32` (an
    operation of Lean's library, a value of the user's code, a function of leancad) weakens the label
    as working in floating point; across leancad's functions that return a solid, exactly the entries
@@ -118,9 +142,31 @@ value"); this section says how the command decides them.
    - functions that round their input: `degrees` (an angle whose cosine and sine are not square
      roots becomes a nearby rational rotation), `acosDeg` (an angle to about thirty places),
      `sinCos` (a sine and a cosine from a series cut at forty places) and `floatRat` (a
-     floating-point number made a rational). A `degrees` with a closed argument whose rotation is
-     exact could be told apart once leancad offers a check of it; until then every use weakens the
-     label;
+     floating-point number made a rational). leancad says itself whether `degrees` rounds an
+     angle (`LeanKernel.degreesExactness`: exact for the multiples of 3° and their halves, any
+     number of times, rounded for every other angle). A call `degrees a` written in the term
+     itself, whose angle `a` is closed and reaches nothing outside leancad and Lean's own library
+     (`degreesArgs`, `angleAskable`), is asked about once leancad has measured the solid: the
+     command evaluates `degreesExactness a` for every such angle in tasks of their own, started
+     together and waited for together for at most `cad.timeout`, and kept in a memo of the process
+     keyed like the solid's (the angle and the lemmas in force), so that an unchanged angle costs
+     nothing at the next elaboration. A call whose angle leancad marks exact is not counted
+     (`clearDegrees`, `anglesOf`). A call inside a definition, or an angle that uses one, is not
+     asked about: the definition's compiled code was made before and need not compute its value
+     (`implemented_by`, a lemma in force then). The mark and the cosine and sine of a call in the
+     term come from the code compiled for the command, in which a `@[csimp]` lemma in force can put
+     other code in the place of a constant that it names, a proved lemma too: it can put a
+     definition of the file there whose compiled code is other code. So no angle is asked about
+     while a `@[csimp]` lemma declared outside leancad and Lean's own library, whatever its proof,
+     replaces `degreesExactness` or a constant that the code compiled for the term names, `degrees`
+     among them (`angleBlockers`): every use of `degrees` then weakens the label, and its warning
+     names the lemma. A lemma on a function that this code does not name changes nothing there; so
+     the lemmas that Mathlib puts on Lean's own functions (its compiled recursors) stop no angle
+     unless the term names such a function. A call whose angle leancad marks rounded keeps the
+     weaker label and gets a warning with leancad's mark ("leancad marks the angle 20 of
+     LeanKernel.degrees rounded (LeanKernel.degreesExactness): …"); so does a call whose mark was not
+     computed in time. Every other use of `degrees` (a variable angle, a call in a definition, the
+     function passed on) weakens the label as before;
    - operations that read the boundary of the solid they are given and take it as exact even when
      leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
@@ -182,13 +228,22 @@ longer gets a warning at the term, "leancad has not finished this solid after N 
 shown", which says that the computation goes on, that the command shows the result when it is
 elaborated again after the computation ended, and how to wait longer (`set_option cad.timeout`).
 
-The results are kept in a memo of the process, keyed by the elaborated term and by every constant
+The results are kept in a memo of the process, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
-opaque constant, its value. So an edit of such a constant makes a new key (a test elaborates one
+opaque constant, its value and what gives its compiled code (`implemented_by`, `extern`), and by
+the lemmas that can put other code in the place of a constant in the code that computes it: the `@[csimp]` lemmas in force that are declared outside leancad and
+Lean's library and the lemmas of the scan's replacements, each with its statement (`memoKey`). So a
+result computed while such a lemma was in force (inside a section, before an edit that deleted it)
+is not served once it is out of force, and an edit of such a constant makes a new key (a test elaborates one
 `#cad` after four texts of a definition and an opaque constant in one process), and an unchanged command elaborated again (after an edit above it, say)
 costs no computation of leancad. The memo keeps the newest 64 results. A term whose scan stopped at
 its budget is computed afresh each time, since its key would not hold every definition. The memo
-does not outlive the process: a new worker computes again.
+does not outlive the process: a new worker computes again. leancad's marks for the angles of
+`degrees` have a memo of the same kind, and they are computed only for a solid that leancad
+measured: `degreesExactness` takes long for an angle halved many times (in plain `lean`,
+interpreted: 89 ms for 3/2^12 of a degree, 2.4 s for 3/2^18, 12.5 s for 3/2^20), and the same work
+then serves every later elaboration. A file with three `#cad` of a block beside `degrees (3 / 2 ^ 18)` took 8.0 s in plain
+`lean` when each elaboration asked again, one angle after another, and 3.1 s with the memo.
 
 Measured on the sample parts (this machine: Apple M2 Ultra; the whole run of plain `lean` on a file
 with one `#cad`, less the same run on a unit cube; the run with the plugins is how IDEiL's default
@@ -231,9 +286,9 @@ the computation ends; the tests run such a file in the worker and in plain `lean
 
 ## What is not detected
 
-1. Floating point inside leancad that leaves no sign in the boundary and is not reached through a
-   function of the list or a constant whose type mentions `Float`. The exactness test reads what the
-   boundary shows; it replaces nothing that leancad would have to say itself.
+1. Floating point inside leancad that its mark does not record and that is not reached through a
+   function of the list or a constant whose type mentions `Float`. The label rests on leancad's own
+   mark there; the signs that `Exactness.lean` reads only weaken it.
 2. Rounding in exact arithmetic in the user's own code (a series cut short, a rational chosen near
    an irrational number), in a function of Lean's own library whose type mentions no `Float`, in
    code that `extern` names, or through leancad's functions whose names and contracts say that they
@@ -253,12 +308,16 @@ the computation ends; the tests run such a file in the worker and in plain `lean
   - `Labels.lean`: an exact closed form; approximate values with the reason at the part that made
     them so (two rings); a refusal at the refused part in a term over two lines after text that is
     not ASCII (line and column checked); a refusal inside a definition, one level down; a failure of
-    the boundary at the whole term; an operation's result; a term that is not a solid; linked
+    the boundary at the whole term, with the surfaces of leancad's reason in words; an operation's
+    result; a term that is not a solid; linked
     theorems with their notes (`sorry`, `native_decide`); the link check refusing a theorem about
     a number, a theorem about another solid and a definition; the records; then each check of the
     boundary on its own (ends known approximately, with one warning on a part of the term and one on
-    the whole; an end on two surfaces only; a traced pair on the part that holds it; traced edges,
-    read from the boundary with `kernelWord`), and a scan stopped by `cad.scanBudget`;
+    the whole; a traced pair on the part that holds it; traced edges, read from the boundary with
+    `kernelWord`); a curve split at points on two surfaces only, exact by leancad's mark; a failed
+    boundary inside a larger term, with an error at the part that makes the surface; a scan
+    stopped by `cad.scanBudget`; and a boundary made by hand that leancad's mark calls exact but
+    that has an edge whose ends are known only approximately, which `kernelWord` calls inexact;
   - `Weaker.lean`: one `#cad` for each entry of the weakening list, each giving the approximate
     label and a warning that names the function (an entry taken off the list changes the expected
     output, so the test fails), a rounding function reached through a definition, the solids that
@@ -266,22 +325,50 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     builds, a size from `floatRat`, a size from `sinCos`, a size computed in floating point by the
     file's own code, a function of the list used in two places with a warning at each, a size whose
     definition a `@[csimp]` lemma that rests on `sorry` replaces by `floatRat`), the text of a
-    warning with one reason more than it gives in full, and `uncoveredReaders` empty;
+    warning with one reason more than it gives in full, and `uncoveredReaders` empty; then the angles
+    of `degrees`: 47.25°, a quarter of 189°, exact by leancad's mark in the term (volume
+    `1 - tan 42.75° / 2`, about 0.537805) and approximate through a definition, and 20°, rounded by
+    leancad's mark, approximate with the mark in its warning; then three `@[csimp]` lemmas that rest
+    on `sorry`, each local to a section: one that makes every angle's mark exact (19° stays
+    approximate), one that puts the cosine and sine of another angle in the place of `degrees` and
+    one that computes them in floating point (47.25° is approximate with each, with the lemma named
+    in the warning), 47.25° exact again after the sections, and the term of a section, exact with
+    leancad's own values after it (not the memo's result from inside it); two proved lemmas, local
+    to sections, that put a definition with `implemented_by` in the place of leancad's mark (22°
+    approximate inside, approximate with leancad's mark after) and of `degrees` (47.25°
+    approximate); an angle given by a definition with `implemented_by`, an angle, a cosine and
+    sine and a size computed by definitions compiled while a lemma that rests on `sorry` was in
+    force, a size given by a definition with `implemented_by`, and one compiled while a proved
+    lemma put such a definition in place, each approximate; one `#cad` elaborated twice in one
+    process, with a lemma and after an edit that deleted it, and one after a definition lost its
+    `implemented_by` in an edit (leancad's own values the second time, each);
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
-  - the samples in `cadview/samples/`: the plate with holes and its linked theorem, the README's
-    sponge, a refused part, two rings whose crossing leancad traces, and a ring cut by a plane, whose
-    traced edges leancad does not measure.
+  - the samples in `samples/`: the plate with holes and its linked theorem, the README's
+    sponge, a refused part, two rings whose crossing leancad traces, a ring cut by a plane, whose
+    traced edges leancad does not measure (with the surface of leancad's reason), and leancad's
+    refusals of degenerate shapes, each at the refused shape: a block of no thickness, a ring whose
+    disc does not reach its axis, an outline of three points on a line. They are files a user
+    writes, outside the folder `cadview/`: the proofs check reads that folder's name as the module
+    root `CadView` in any letter case, and a source file there that the library does not build is
+    one that a search path over the checkout could find.
 
   Planted faults, each made by hand in the code and run against the lane: every result labelled
   exact (the rings, the filleted and rounded parts, the traced sample fail), the link check
   accepting every theorem (`Labels.lean` fails), `degrees`, `filleted`, `filletedOnce`, `sinCos`
   or `floatRat` taken off the list, or no weakening for floating point (`Weaker.lean` fails), the
-  vertex check or the check of approximate ends taken out, an incomplete scan taken as complete,
+  label taken from the signs of the boundary without leancad's mark, the check of approximate ends
+  taken out, every angle of `degrees` taken as exact or none cleared, the `@[csimp]` lemmas
+  that rest on `sorry` not looked for, the calls in definitions cleared too, no angle blocked by a
+  lemma in force, the memo keyed without the lemmas, the theorems of the form of a `@[csimp]`
+  lemma not looked at, `implemented_by` not counted or left out of the memo's key (`Weaker.lean`
+  fails), the certain signs not taken into
+  account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete scan taken as
+  complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
   without the values of opaque constants (`Memo.lean` fails).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
@@ -297,5 +384,13 @@ the computation ends; the tests run such a file in the worker and in plain `lean
   term uses would show the old values.
 - **A label from the absence of trouble** (no error, no warning from leancad). The decision rule of
   the labels forbids it; the exact label needs a positive answer to every check.
+- **The label from the signs of the boundary alone.** The signs cannot tell an exact point where
+  leancad splits a curve from a vertex placed near a root, so they call exact solids approximate,
+  and they miss floating point that leaves no sign; leancad's mark is set where floating point is
+  used. The signs stay for the places of the warnings, and the two certain ones as a check on the
+  mark.
+- **Every use of `degrees` weakening the label.** Correct but needlessly weak where leancad says
+  which angles it rounds; the check applies only to calls whose angle can be evaluated alone, so a
+  variable angle stays weak.
 - **"Proved" for a value whose linked theorem is accepted.** A theorem is about what its statement
   says, which a link does not check; the value keeps its own label and the theorem its own mark.

@@ -19,7 +19,9 @@ point and radius is compared with the exact value worked out by hand: a triangle
 sides (rational, with `√3`, with `√23`, and with the nested root `√(15 + 16√2)`), a plate with a
 rounded corner, a slot whose straight sides touch both ends, and a chain of tangent arcs. The
 choices of each sketch pick the branch: a wrong branch gives other coordinates. A choice about a
-point that a step finds in one position only may lie on its boundary. Along a chain of
+point that a step finds in one position only may lie on its boundary. A segment at 47.25° to the
+`x` axis, a quarter of 189°, ends at the cosine and sine of 47.25°: the point is checked against
+the cosine and sine of 9° written by hand, through the angle taken four times. Along a chain of
 constructions the terms of the numbers double; the budget stops the solver past 32 terms. Importing
 `SketchSamples.InKernel` has every build of this module evaluate the solver in Lean's kernel.
 -/
@@ -93,6 +95,33 @@ def strip (n : Nat) : Sketch := sketch do
     left c a b
     a := b
     b := c
+
+/-- `A = (0, 0)` and `B = (1, 0)` fixed, and `C` at distance 1 from `A`, north of it, with `AC` at
+`deg` degrees to `AB`: `C` is the cosine and sine of `deg`. -/
+def atAngle (deg : Rat) : Sketch := sketch do
+  let a ← point "A"
+  let b ← point "B"
+  let c ← point "C"
+  let ab ← segment "AB" a b
+  let ac ← segment "AC" a c
+  fix a 0 0
+  fix b 1 0
+  distance a c 1
+  angle ab ac deg
+  north c a
+
+/-- Whether `(x, y)` is the cosine and sine of 47.25°, checked without the sketcher's cosine and
+sine: it lies on the unit circle, in the first quarter turn above the diagonal (between 45° and
+90°), and the angle taken four times is 189°, whose cosine and sine are `-cos 9°` and `-sin 9°`,
+with `cos 9° = (√(3 + √5) + √(5 - √5)) / 4` and `sin 9° = (√(3 + √5) - √(5 - √5)) / 4`. Of the
+angles whose fourfold is 189°, only 47.25° lies between 45° and 90°. -/
+def isCosSin4725 (x y : Surd) : Bool := Id.run do
+  let some u := Exact.sqrt? (3 + root 5) | return false
+  let some v := Exact.sqrt? (5 - root 5) | return false
+  let (c2, s2) := (x * x - y * y, 2 * x * y)
+  let (c4, s4) := (c2 * c2 - s2 * s2, 2 * c2 * s2)
+  return x * x + y * y == 1 && x.sign > 0 && (y - x).sign > 0 &&
+    c4 == -(u + v) * Surd.ofRat (1 / 4) && s4 == -(u - v) * Surd.ofRat (1 / 4)
 
 /-- Whether a plan has a step that places two points together. -/
 def hasTouch (s : Sketch) : Bool :=
@@ -169,5 +198,13 @@ def run (check : Check) : IO Unit := do
   | .ok _ => check "sketch: a larger budget solves the strip of seven triangles" true ""
   | .error r =>
     check "sketch: a larger budget solves the strip of seven triangles" false r.message
+  -- a halved angle: 47.25° is a quarter of 189°
+  let name := "sketch: a segment at 47.25° ends at the cosine and sine of 47.25°"
+  match (atAngle (4725 / 100)).solve with
+  | .ok sol =>
+    match sol.values.point? (idOf (atAngle (4725 / 100)) "C") with
+    | some (x, y) => check name (isCosSin4725 x y) s!"C = ({x}, {y})"
+    | none => check name false "no point C"
+  | .error r => check name false r.message
 
 end LeanTests.SketchSolve

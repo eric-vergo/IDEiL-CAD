@@ -46,7 +46,10 @@ types of Lean's core library. The worker evaluates an entry point only when it i
 module `CadView.Cad.View` with exactly the type that `CadAnswer` states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
 picture is made only of the definition of a `#cad` record of the document, declared with the type
-that its record names, the type at which it is evaluated (`View.recordOf`).
+that its record names, the type at which it is evaluated (`View.recordOf`). The evaluation is an
+`implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
+`Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
+allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.
 
 - **Solids.** One per `#cad`, in the order of the commands: the definition that holds the term,
   whether it is a `Res`, and the term's range. The record's offsets count the bytes of the text that
@@ -173,7 +176,7 @@ Lean's core library only), or the format in a package of its own.
 
 ## Cost
 
-Measured with the samples of `cadview/samples`: the worker's resident memory is about 1.35 GB after
+Measured with the samples of `samples/`: the worker's resident memory is about 1.35 GB after
 the elaboration of the plate or the sponge (the import of `CadView` brings Lean's elaborator), and
 grows by 10 to 30 MB with a scene and a picture of 512 pixels. Of that, about 1.15 GB are clean
 mapped `.olean` files that the system shares with the main worker of the same file; the worker's own

@@ -38,7 +38,7 @@ open LeanKernel Sketch Sketch.Build
 open LeanTests.Support (Check)
 
 /-- The volume of a solid as leancad's report prints it, or the reason it refuses. -/
-def volume (s : Except Refusal Solid) : Except String String := do
+def volume (s : Except Sketch.Refusal Solid) : Except String String := do
   match s with
   | .error r => throw s!"sketch refused: {r.message}"
   | .ok solid =>
@@ -49,7 +49,7 @@ def volume (s : Except Refusal Solid) : Except String String := do
 /-- One check that the solid that `make` builds from the solved sketch `s` has the exact volume
 `want`. -/
 def exactVolume (check : Check) (what : String) (s : Sketch)
-    (make : Solution → Except Refusal Solid) (want : String) : IO Unit :=
+    (make : Solution → Except Sketch.Refusal Solid) (want : String) : IO Unit :=
   let name := s!"sketch to solid: {what} has volume {want}"
   match s.solve with
   | .error r => check name false s!"sketch refused: {r.message}"
@@ -84,7 +84,7 @@ def loop (pts : List (Surd × Surd)) : Sketch := sketch do
 /-- One check that the profile of the solved sketch `s` is refused by `make` with a message that
 contains `why`. -/
 def refusedProfile (check : Check) (what : String) (s : Sketch)
-    (make : Solution → Except Refusal Solid) (why : String) : IO Unit :=
+    (make : Solution → Except Sketch.Refusal Solid) (why : String) : IO Unit :=
   let name := s!"sketch to solid: {what} is refused"
   match s.solve with
   | .error r => check name false s!"sketch refused: {r.message}"
