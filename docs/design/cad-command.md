@@ -75,9 +75,10 @@ error at the term that names its type.
   or a box that leancad computed that does not hold its part), unless a box given by hand in the
   recipe does not hold its part. No value of this solid is shown: …"; where the term gives a part a
   box by hand, the error adds "This recipe gives a part a box by hand (NAMES): check first that the
-  box holds the part." A negative value gets its own error, which says nothing about boxes: "leancad
+  box holds the part." A negative value gets its own error, which blames no box of leancad: "leancad
   measured a negative volume for this solid, about -4.188790, which is wrong for every recipe.",
-  with the bounds where the recipe has them. Every number in these errors is a decimal; the
+  with the bounds where the recipe has them, and the same advice to check a box given by hand where
+  the term gives one, since leancad measures a part by such a box and computes the bounds by it. Every number in these errors is a decimal; the
   reported value is never called exact there, and the bounds are never called proved.
 - **A volume not compared.** When the comparison does not decide at its depth, the values are shown
   with their labels and a warning at the term: "The volume of this solid was not compared with
@@ -193,7 +194,10 @@ value"); this section says how the command decides them.
    decided from each value's own terms, not by an entry of the list: every constructor of leancad
    reaches `prim`, and leancad's own calls of `prim` and `mapped` pass a box that it computed
    (`block`, `ball`, `cylinder`, `moved`) or that the part already had, so a solid made of
-   leancad's constructors keeps its label, as does `prim sides none`. The warning is at each
+   leancad's constructors keeps its label, as does `prim sides none`. Types are not looked into
+   (the type of a bound variable or of a `let`, and a `∀`): compiled code erases them, so they
+   build no part, and a `match` on `prim` (`| .prim .. => true`), whose pattern lies in the
+   types of the definitions that Lean makes for the match, gives no box. The warning is at each
    smallest part that gives the box, or that uses the definition that does: "LeanKernel.Solid.prim
    gives a part of the recipe a box by hand, and leancad measures that part by its box without
    checking that the box holds it", "plate uses handBall, which gives a part of the recipe a box by
@@ -292,11 +296,15 @@ outcome keeps them apart (`Outcome.contradicted` holds no report):
 Every comparison is exact: the sign of the volume, of the area and of the volume's difference from
 each bound is read from the enclosure of the value (`LeanKernel.Val.enclose`) where it lies wholly on
 one side, and from `LeanKernel.Val.sign?` of the exact difference where it does not. Floating point
-is never used: it cannot tell the unit block's volume raised by 10⁻³⁰ from its upper bound 1, which
-the exact comparison does. The enclosures are computed once, in the task, and the decimals that the
-message shows are read from them. The outcome depends only on the recipe and the depth, never on the
-time or the machine. The depth is an option (`cad.boundsDepth`, default 8), not a time budget, and
-it is part of the memo's key.
+is never used: it cannot tell the unit block's volume raised by 10⁻³⁰ from its upper bound 1, or
+lowered by 10⁻³⁰ from its lower bound, which the exact comparison does. The enclosures, the
+decimals and the closed forms of the values are computed once, in the task, with the report
+(`CadView.Cad.Enclosed`); a contradiction holds them too, and a message only reads them, so an
+elaboration served from the memo computes nothing from a value. The outcome depends only on the
+recipe and the depth, never on the time or the machine. The depth is an option (`cad.boundsDepth`,
+default 8), not a time budget, and it is part of the memo's key. A depth above 16
+(`CadView.Cad.maxBoundsDepth`) is refused with an error at the term before anything is computed
+(section "Cost").
 
 Who is wrong. A contradiction is a defect of leancad when every box of the recipe was made by
 leancad: its constructors compute their boxes, and leancad proves those of `block`, `ball`,
@@ -406,9 +414,8 @@ behind go on, as above.
 
 **The comparison with the bounds** runs in the same task, after the report, so a part that is slow
 already is slower. Its cost is the bounds (`volumeBetween` at the depth, below) and the enclosures
-of the volume and the area. The enclosures were computed before as well, for the decimals of the
-message, but after the wait; they now count inside it, and the decimals read them, so the whole
-elaboration grows by the bounds alone. Measured on this machine, single runs of a program that
+of the volume and the area, which the decimals of the messages read: all of it counts inside the
+wait, and an elaboration served from the memo computes none of it. Measured on this machine, single runs of a program that
 computes each part's report, then the enclosures, then the bounds at depths 4, 8 and 12 (in ms;
 "plugin" with leancad's compiled library loaded, "interp." interpreted; the bounds cost about the
 same both ways, as they are rational arithmetic):
@@ -428,10 +435,15 @@ same both ways, as they are rational arithmetic):
 The default depth is 8: the recipe `rounded` is caught from depth 5 on, and at depth 8 the bounds
 add at most about 1.1 s to a sample part (the sponge of two steps in a ball, interpreted: about a
 fifth of its report; with the plugin about two thirds), against 0.6 s at depth 6 and 1.5 s at depth
-10. A greater depth gives closer bounds at a cost that grows with each step (by a third to nearly
-twice on these parts); `set_option cad.boundsDepth` sets it. A volume with integrals (where a ball meets a cylinder)
-has enclosures that cost about as much as its report, and those now count inside `cad.timeout`:
-such a part, interpreted, can need a longer wait than before.
+10. A greater depth gives closer bounds at a cost that multiplies with each step (by a third to
+nearly twice on these parts); `set_option cad.boundsDepth` sets it, up to 16
+(`CadView.Cad.maxBoundsDepth`). leancad's computation cannot be stopped, so a depth above that is
+refused with an error at the term, before anything is computed: at depth 16 the bounds of `rounded`
+took 2.1 s, those of the unit ball 0.85 s and those of the sponge of two steps in a ball 7.6 s,
+interpreted (0.67 s, 0.23 s and 2.7 s at depth 12), and each further step multiplies them again. A volume with integrals (where a ball meets a
+cylinder) has enclosures that cost about as much as its report, and they count inside
+`cad.timeout`: such a part, interpreted, can need a longer wait than the default (the cylinder cut
+by two balls of `Labels.lean` needs about 24 s).
 
 In the embedded engine these computations run in the editor's own process. The editor's engine
 guard (`Ideil.UI.EngineBridge.guardEngine`, `docs/design/engine-worker.md`) treats a file with
@@ -569,14 +581,20 @@ every import, also when a process imports again after a module was rebuilt.
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
     without bounds; the ball whose box, given by hand, misses most of it, with the advice to check
-    that box; the plate, the unit ball `prim … none` with the warning of a recipe with no box, a
+    that box; the outside of a ball given a box by hand, with the error for a negative volume, the
+    bounds made from that box and the same advice; the plate, the unit ball `prim … none` with the warning of a recipe with no box, a
     moved ball and the roof (`prim … none` in a definition) with their labels; `#eval`s of
     `compareWithBounds` on the unit block's report with its volume raised by 10⁻³⁰ (outside), as
-    it is (within) and plus a zero that no sign decides (not decided, with its warning); then boxes
+    it is (within), 10⁻³⁰ below its lower bound (outside), equal to that bound (within), with a
+    negative area (a contradiction), and plus a zero that no sign decides (not decided, with its
+    warning); the errors and a value's text written from a value whose stored texts are not its
+    own, which shows that a message reads the texts computed in the task; then boxes
     given by hand, each approximate with the warning at the part: the unit block given the box
     [100, 101]³, the cylinder with one end given its flat box and cut with a block, the unit block
     mapped to a far box, a box in a definition, an abbreviation, a `let`, a function of the file,
-    `prim` passed on and an instance; and the unit block `prim … none`, exact;
+    `prim` passed on and an instance; the unit block `prim … none`, exact; a term that takes a
+    solid apart with a `match` on `prim`, exact; and the largest depth, 16, with the values, and
+    17, refused with an error;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -624,8 +642,10 @@ every import, also when a process imports again after a module was rebuilt.
   (`Weaker.lean`'s order cases fail), an initialization not counted (`initialized/` fails), the
   constants of Lean's library not checked for opaque constants under them, and the message of a
   panic counted as part of its value (`Weaker.lean` fails), the comparison with the bounds taken
-  out, done in `Float`, with the depth left out of the memo's key, or without the rule for a
-  negative value, and the check of a box given by hand taken out (`VolumeBounds.lean` fails).
+  out, done in `Float`, without the lower bound, with the depth left out of the memo's key, or
+  without the rule for a negative volume or for a negative area, the check of a box given by hand
+  taken out or looking into types, the advice left out of the error for a negative volume, the
+  texts of a message computed from the value, and no largest depth (`VolumeBounds.lean` fails).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
   `#cad` fails both); `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded`, the embedded
