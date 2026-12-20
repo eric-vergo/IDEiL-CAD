@@ -1220,13 +1220,23 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 was in force is not shown once it is out of force (after its section, after an edit);
 #                 definitions with implemented_by, or compiled while a lemma no longer in force was, make
 #                 the label approximate; one solid with its parts in both orders has one label, and the
-#                 scans of three pairs of terms that differ only in order are the same;
+#                 scans of three pairs of terms that differ only in order are the same; a function
+#                 of the list reached through two definitions has a warning at each; partial
+#                 definitions (also a where helper, a mutual block, behind an instance) are
+#                 approximate, well-founded recursion and an opaque constant exact; a lemma on
+#                 leancad's bounds leaves the comparison as it is; lemmas on the functions of Lean
+#                 behind the operators and literals of rationals leave the values exact;
 #   VolumeBounds.lean  a reported volume against the bounds that leancad computes for its recipe
 #                 (cad.boundsDepth): outside them, or a negative volume, is an error with the numbers and
 #                 no value; the same solid at a lower depth shows its values (the depth is part of the
 #                 memo's key); a recipe with no box has a warning; the comparison is exact (10^-30 is
 #                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
 #                 mapped; in the term, a definition, a let, an instance) makes the label approximate;
+#   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
+#                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
+#                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
+#                 termination proof, by native_decide): no values, an error at the part that brings
+#                 the proof in; the same terms with real proofs are exact, not proved;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values;
 #   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
@@ -1284,6 +1294,7 @@ cad_fixture() {
 cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
+cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"

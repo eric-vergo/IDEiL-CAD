@@ -52,27 +52,40 @@ such a lemma, declared outside leancad and Lean's own library and whatever its p
 (`CadView.Cad.angleBlockers`); a lemma that acts only on a definition compiled before changes no
 call written in the term, and the scan judges it.
 
-The scan follows the values of definitions and opaque constants, the bodies of `partial`
-definitions, the functions that `implemented_by` names, the code that the compiler puts in place
-of a function (`@[macro_inline]`, matchers), and the functions that a `@[csimp]` lemma puts in
-the place of a function in compiled code (`CadView.Cad.Replacement`). A `@[csimp]` lemma acts on
-the code compiled while it is in force, and that code keeps it: leancad and Lean's own library were
+The scan reads terms, not compiled code. It follows the values of definitions and opaque constants,
+and beside them what it can see of the code that runs in their place: the bodies of `partial`
+definitions, the functions that `implemented_by` names, the code that the compiler puts in place of
+a function (`@[macro_inline]`, matchers), and the functions that a `@[csimp]` lemma puts in the
+place of a function in compiled code (`CadView.Cad.Replacement`). A `@[csimp]` lemma acts on the
+code compiled while it is in force, and that code keeps it: leancad and Lean's own library were
 compiled without the lemmas of the user's file, the term of `#cad` is compiled with the lemmas in
-force, and a definition outside them may have been compiled while a lemma that is no longer in
-force was. So the scan looks, for a constant named by the term, at the `@[csimp]` lemma in force,
-and for a constant named by a definition outside leancad and Lean's own library also at every
-theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). Each such lemma
-that rests on an axiom other than the three standard ones (`sorry` among them) makes the label
-approximate (`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the
-term; the function that each puts in place is scanned. A definition outside leancad and Lean's own
-library with `implemented_by` or `extern` makes the label approximate too
-(`CadView.Cad.compiledOther?`): its compiled code is other code than its value. Lean refuses both
-attributes on an imported constant, so leancad's own functions keep the code they were compiled
-with. The scan does not look inside a function of the list, whose entry already says why, nor
-into Lean's own library, which cannot use leancad: a function of that library counts as floating
-point when its type mentions `Float`, and is not looked into otherwise. Theorems are not looked
-into, as they do not run. The scan stops at a budget of constants; a scan that stopped sees less
-than the term reaches, and then the label is the weaker one.
+force, and a definition outside them may have been compiled while a lemma that is no longer in force
+was. So the scan looks, for a constant named by the term, at the `@[csimp]` lemma in force, and for
+a constant named by a definition outside leancad and Lean's own library also at every theorem of the
+form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). Each such lemma that rests on an
+axiom other than the three standard ones (`sorry` among them) makes the label approximate
+(`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the term; the
+function that each puts in place is scanned. A definition outside leancad and Lean's own library
+with `implemented_by` or `extern` makes the label approximate too (`CadView.Cad.compiledOther?`):
+its compiled code is other code than its value. So does a `partial` definition outside them
+(`CadView.Cad.isPartial`): Lean's logic gives it an arbitrary value of its type, and its compiled
+code runs its body, which need not compute that value. A definition by well-founded recursion, whose
+value is its body, and an `opaque` constant without `implemented_by`, whose compiled code is the
+value it was given, keep their label. Lean refuses `implemented_by` and `extern` on an imported
+constant, so leancad's own functions keep the code they were compiled with. A lemma on a function of
+Lean's own library acts where the code being compiled names that function; behind an operator or a
+literal on rationals the compiler takes in the library's own compiled code from the instance, which
+such a lemma leaves as it is. The scan does not look inside a function of the list, whose entry
+already says why, nor into Lean's own library, which cannot use leancad: a function of that library
+counts as floating point when its type mentions `Float`, and is not looked into otherwise. Theorems
+are not looked into, as they do not run. The scan stops at a budget of constants; a scan that
+stopped sees less than the term reaches, and then the label is the weaker one.
+
+Compiled code also relies on proofs without checking them (an index within an array, a case that
+cannot happen). The scan keeps each constant outside leancad and Lean's own library that it meets,
+and each axiom other than the three standard ones, with the parts of the term that reach it
+(`CadView.Cad.Scan.proofSites`); `CadView.Cad.unprovedProofs` gives those that rest on `sorry` or
+another such axiom, and the `#cad` command evaluates no term that has one.
 
 leancad trusts a box that it is given: `LeanKernel.Solid.prim sides (some box)` and
 `LeanKernel.Solid.mapped` take a box from their caller, and leancad measures the part by that box
@@ -104,6 +117,10 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
 * `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`: the boxes that a term gives by hand.
+* `CadView.Cad.isPartial`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
+  code than their value.
+* `CadView.Cad.unprovedProofs`: the constants that a term reaches that rest on `sorry` or another
+  axiom.
 
 ## Tags
 
@@ -406,8 +423,8 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
     some ⟨c, "is run as external code in compiled code (extern), so the code that runs need not \
       compute its value"⟩
   else if isPartial env c then
-    some ⟨c, "is a partial definition, whose compiled code runs its body, and that body is not its \
-      value in Lean's logic, so the code that runs need not compute its value"⟩
+    some ⟨c, "is a partial definition, whose compiled code runs its body, and that body is not \
+      its value in Lean's logic, so the code that runs need not compute its value"⟩
   else none
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque

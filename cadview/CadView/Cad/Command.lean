@@ -64,7 +64,11 @@ a term whose scan is not complete is computed afresh each time. leancad's marks 
 that are kept in a second memo of the same kind, keyed by the angle, and waited for together for at
 most `cad.timeout` milliseconds. Both memos belong to one import of the file's modules
 (`CadView.Cad.ImportRef`): a process that imports again, after a module was rebuilt or for another
-file, starts with empty memos, so that no result computed with other code is shown.
+file, starts with empty memos, so that no result computed with other code is shown. Before any
+of this, the axioms of the constants that the scan met and of the whole term are looked up
+(`CadView.Cad.unprovedProofs`, `collectAxioms`), which reads the table of axioms that Lean keeps
+for each imported module; a term that rests on `sorry` or another axiom is refused at each
+elaboration and never kept in the memo.
 
 ## The record
 
@@ -538,22 +542,32 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (budget ms 
       reported exact when they are not"
   return out
 
-/-- How an axiom is named in a message: `sorry` for `sorryAx`, else "the axiom" and its name. -/
+/-- How an axiom is named in a message: `sorry` for `sorryAx`, a proof by compiled code for an
+axiom that stands for one (`isCompiledAxiom`, as `native_decide` adds), else "the axiom" and its
+name as the user wrote it. -/
 def axiomWords (a : Name) : String :=
-  if a == ``sorryAx then "sorry" else s!"the axiom {a}"
+  if a == ``sorryAx then "sorry"
+  else if isCompiledAxiom a then "a proof by compiled code (native_decide)"
+  else s!"the axiom {(privateToUserName? a).getD a}"
 
 /-- The axioms `axs` as a list in words (`axiomWords`). -/
 def axiomsText (axs : Array Name) : String :=
   ", ".intercalate (axs.map axiomWords).toList
+
+/-- How a constant is named in a message: as the user wrote it, or "a proof in this part" for a
+lemma that Lean made of a proof in the term or in a definition (an internal name). -/
+def constWords (c : Name) : String :=
+  let n := (privateToUserName? c).getD c
+  if n.isInternal then "a proof in this part" else toString n
 
 /-- The reason why a term is not evaluated: the constant `c` rests on the axioms `axs` (`c` itself
 when `axs` is `#[c]`), and the term reaches it through its constant `origin`. -/
 def unprovedText (c : Name) (axs : Array Name) (origin : Name) : String :=
   let own := axs == #[c]
   if c == origin then
-    if own then s!"this part uses {axiomWords c}" else s!"{c} rests on {axiomsText axs}"
-  else if own then s!"{origin} uses {axiomWords c}"
-  else s!"{origin} uses {c}, which rests on {axiomsText axs}"
+    if own then s!"this part uses {axiomWords c}" else s!"{constWords c} rests on {axiomsText axs}"
+  else if own then s!"{constWords origin} uses {axiomWords c}"
+  else s!"{constWords origin} uses {constWords c}, which rests on {axiomsText axs}"
 
 /-- The errors for a term that rests on an axiom other than the three standard ones, grouped by
 part, as (part, sentences): each constant of `unproved` (`unprovedProofs`) at every smallest part

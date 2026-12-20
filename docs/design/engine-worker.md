@@ -124,8 +124,8 @@ when it has them. In order:
    and glued to its neighbours (`set_option maxRecDepth 600 in#cad part`, `#cad@part`, a block
    comment just before it). A `--` starts a comment only where no `"` and no opening of a block
    comment comes before it on its line and no end of one after it, so `#check "a--b" #cad part` is
-   found too (`Engine.codeWords`). The test goes by these words: the macros and elaborators of a file
-   also run when it is elaborated, and the trust rules, not this guard, cover them. `warn` (the
+   found too (`Engine.codeWords`). The test goes by these words: the macros and elaborators of a
+   file also run when it is elaborated, and the trust rules, not this guard, cover them. `warn` (the
    default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
    slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be
    stopped by Restart Engine; `external` sends the file to the external engine; `off` says nothing.

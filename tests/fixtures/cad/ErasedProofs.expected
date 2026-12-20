@@ -1,0 +1,20 @@
+31:1-31:61 warning: declaration uses `sorry`
+31:6-31:61 error: #cad does not evaluate this solid: this part uses sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+34:5-34:15 warning: declaration uses `sorry`
+36:6-36:57 error: #cad does not evaluate this solid: pickedSize uses sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+41:6-41:58 error: #cad does not evaluate this solid: pickedAgain uses pickedSize, which rests on sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+46:6-46:67 error: #cad does not evaluate this solid: this part uses the axiom five_lt_two. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+49:9-49:21 warning: declaration uses `sorry`
+51:6-51:68 error: #cad does not evaluate this solid: five_lt_two' rests on sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+57:5-57:15 warning: declaration uses `sorry`
+59:6-59:57 error: #cad does not evaluate this solid: fourthSize uses sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+64:6-64:71 error: #cad does not evaluate this solid: this part uses the axiom three_lt_size. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+67:5-67:12 warning: declaration uses `sorry`
+69:6-69:61 error: #cad does not evaluate this solid: a proof in this part rests on sorry; outside uses sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+75:1-75:9 warning: declaration uses `sorry`
+77:6-77:81 error: #cad does not evaluate this solid: instDecidableSmallOfNatNat uses sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+79:1-81:20 warning: declaration uses `sorry`
+80:5-80:12 warning: declaration uses `sorry`
+83:6-83:58 error: #cad does not evaluate this solid: growing uses sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+86:6-86:74 error: #cad does not evaluate this solid: this part uses a proof by compiled code (native_decide). Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
+102:6-103:74 info: leancad measured this solid:⏎volume 1/6: exact, not proved (about 0.166667: approximate)⏎area 2: exact, not proved (about 2.000000: approximate)⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.

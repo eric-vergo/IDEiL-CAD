@@ -306,16 +306,17 @@ of any word above.
   `LeanKernel.Brep.exactness`, is `exact`, and the boundary shows no traced curve and no end known
   only approximately) and the term uses no function of the weakening list
   (`cadview/CadView/Cad/Weaker.lean` `weakerList`: functions that round their input, operations that
-  read the boundary of the solid they are given, functions that are given a boundary), nothing
-  that works in floating point, no lemma of the form of a `@[csimp]` lemma that rests on `sorry` or
+  read the boundary of the solid they are given, functions that are given a boundary), nothing that
+  works in floating point, no lemma of the form of a `@[csimp]` lemma that rests on `sorry` or
   another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
-  no definition of its own with `implemented_by` or `extern` (`compiledOther?`), as a complete
-  scan of the term shows. A call of `LeanKernel.degrees` written in the term, with a closed angle
-  that reaches nothing outside leancad and Lean's own library and that leancad marks exact
-  (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in
-  force, declared outside leancad and Lean's library and whatever its proof, puts other code in the
-  place of `degreesExactness` or of a function that the term names (`angleBlockers`). Where it appears: the information message of `#cad` (in the
-  editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
+  no definition of its own with `implemented_by` or `extern` and no `partial` definition of its own
+  (`compiledOther?`), as a complete scan of the term shows. A call of `LeanKernel.degrees` written
+  in the term, with a closed angle that reaches nothing outside leancad and Lean's own library and
+  that leancad marks exact (`LeanKernel.degreesExactness`), does not count as a use of the list,
+  unless a `@[csimp]` lemma in force, declared outside leancad and Lean's library and whatever its
+  proof, puts other code in the place of `degreesExactness` or of a function that the term names
+  (`angleBlockers`). Where it appears: the information message of `#cad` (in the editor's
+  diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
   format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
   which the CAD view shows as "exact, not proved".
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
@@ -325,6 +326,13 @@ of any word above.
 
 No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
 being computed have no values and no label.
+
+A term that rests on `sorry` or on an axiom other than the three standard ones (an axiom of the
+file, a proof by compiled code such as `native_decide`), through a proof that it or a definition
+outside leancad and Lean's own library holds, is not evaluated: compiled code relies on proofs
+without checking them, so its values need not be the values of the term, and it can crash. `#cad`
+shows an error at each part that brings such a proof in, naming the constant and its axioms
+(`cadview/CadView/Cad/Weaker.lean` `unprovedProofs`), and no value: the solid has no label.
 
 A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` with a box not
 written `none`, `LeanKernel.Solid.mapped`, in the term or in a definition it reaches;

@@ -55,6 +55,10 @@ error at the term that names its type.
   with no radius". A part's own refusal (`LeanKernel.Solid.no`) builds no boundary, but a part that
   is the result of an operation (a round, a chamfer) runs that operation, which can build one (see
   "Cost").
+- **A term that rests on `sorry` or an axiom.** An error at each part that brings such a proof
+  in, "#cad does not evaluate this solid: pickedSize uses sorry. Compiled code relies on proofs
+  without checking them: …", and nothing evaluated (section "Proofs that compiled code relies
+  on").
 - **A failure of the boundary.** When leancad accepts the recipe but cannot build or measure its
   boundary, the failure belongs to no single part: an error at the whole term with leancad's
   sentence. leancad's reason (`LeanKernel.Refusal`) also names the surfaces it is about, where
@@ -130,11 +134,14 @@ value"); this section says how the command decides them.
    only.
 2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
-   and, transitively, the values of the definitions and opaque constants it uses (the bodies of
-   `partial` definitions, the functions that `implemented_by` names, the code that the compiler
-   puts in place of a function, `@[macro_inline]` and matchers, and the functions that a
-   `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own.
-   Compiled code can differ from the value it stands for, and the code is what `#cad` runs. A
+   and, transitively, the values of the definitions and opaque constants it uses, down into
+   leancad's own, and beside them what it can see of the code that runs in their place: the bodies
+   of `partial` definitions, the functions that `implemented_by` names, the code that the
+   compiler puts in place of a function (`@[macro_inline]`, matchers), and the functions that a
+   `@[csimp]` lemma puts in a function's place. It reads terms, not compiled code. Compiled code
+   can differ from the value it stands for, and the code is what `#cad` runs; so where the code
+   can be other than the value the label is weakened (below), and a term whose code relies on a
+   proof that is missing is not run at all (section "Proofs that compiled code relies on"). A
    `@[csimp]` lemma acts on the code compiled while it is in force, and that code keeps it:
    leancad and Lean's own library were compiled without the lemmas of the user's file, the term of
    `#cad` is compiled with the lemmas in force, and a definition of the file (or of another module
@@ -148,11 +155,41 @@ value"); this section says how the command decides them.
    such lemma that rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound`
    weakens the label, with a warning that names it (`unprovedHits`). A definition outside leancad
    and Lean's own library with `implemented_by` or `extern` weakens the label as well
-   (`compiledOther?`), whatever its proofs: its compiled code is other code than its value. Lean
+   (`compiledOther?`), whatever its proofs: its compiled code is other code than its value. So
+   does a `partial` definition outside leancad and Lean's own library (`isPartial`: an opaque
+   constant with its `_unsafe_rec` beside it), also the helper of a `where` clause, the
+   definitions of a `mutual` block and one reached through an instance: Lean's logic gives it
+   an arbitrary value of its type, and its compiled code runs its body, which no theorem says
+   computes that value ("grow is a partial definition, whose compiled code runs its body, and that
+   body is not its value in Lean's logic, …"). A definition by well-founded recursion keeps its
+   label: its value is its body, which Lean has shown to end, and its compiled code is that body.
+   An `opaque` constant without `implemented_by` keeps its label too: Lean holds the value it was
+   given, which the scan follows and the memo's key holds, and its compiled code is that value.
+   Both have a recipe in the tests. Lean
    refuses both attributes on an imported constant, so the functions of leancad keep the code they
    were compiled with; it refuses `implemented_by`, `extern`, `inline` and `macro_inline` as
    `local` or `scoped` attributes and refuses to erase the first two, so `@[csimp]` is the one
-   attribute that can act on compiled code and be out of force later. The scan does not look inside
+   attribute that can act on compiled code and be out of force later.
+
+   A `@[csimp]` lemma on a function of Lean's own library acts only where the code being compiled
+   names that function. The term and the file's definitions name it when they write it out
+   (`Rat.div a b`), and then the scan finds the lemma as for any constant. Behind an operator, a
+   numeral or a decimal literal on rationals (`/`, `*`, `+`, `OfNat.ofNat`,
+   `OfScientific.ofScientific`) the compiler takes in the code of the instance, which was compiled
+   with Lean's library and calls its own compiled `Rat.div` (`Rat.mul`, `Rat.add`,
+   `Rat.ofScientific`, `Rat.ofInt`): at Lean 4.36.0 a lemma that rests on `sorry` and puts a
+   function with another exact value in their place, local to a section or global, leaves the
+   values of the term and of definitions compiled while it is in force as they are (`#eval`
+   beside each shows it), so the label stays "exact, not proved" and the scan has no rule for
+   them. The tests hold these recipes, so a later Lean that applies such a lemma to the code it
+   takes in from an instance changes their values and fails the lane. An operation of leancad's
+   numbers behind an operator is different: the instance is leancad's (`Surd.instAdd` for `+`),
+   which the scan reads, so a lemma on `Surd.add` weakens the label (a recipe in the tests). The
+   comparison with the bounds runs in this package's compiled code, which no lemma of the file
+   changes (a lemma that puts other bounds in the place of `volumeBetween` leaves it as it is; a
+   recipe in the tests).
+
+   The scan does not look inside
    a function of the list, whose entry already says why, nor into Lean's own library. leancad and
    Lean's own library are the modules that this package was built with, listed when it is built
    (`kernelModules`, `leanLibraryModules`), not every module under their first components: a
@@ -249,6 +286,54 @@ and every picture or mesh (the scene format has no other label for a whole scene
 
 No label comes from the absence of an error. A refused or failed solid has no label, and a solid
 that is still being computed has none either.
+
+## Proofs that compiled code relies on
+
+Compiled code takes the proofs that a term holds as given and does not check them: a proof that an
+index lies within an array (`xs[3]'h`, a `Fin` value) lets the code read without a bounds check,
+and a proof that a case cannot happen lets it leave that case out. With a false proof the code can
+read outside an array, take a case that cannot happen, compute what is not the value of the term,
+or crash the process: a size given by `sizes[3]'sorry` on a list of three made plain `lean`
+end by a segmentation fault, and `pick 5 sorry` on a `match` with three cases gave a volume
+labelled "exact, not proved".
+
+So `#cad` evaluates nothing for a term that rests on `sorry` or on an axiom other than
+`propext`, `Classical.choice` and `Quot.sound` (an axiom of the file, or the axiom that
+`native_decide` adds, whose truth only compiled code decided). The scan records, for each
+constant that it meets outside leancad and Lean's own library, the parts of the term that reach it,
+and `unprovedProofs` asks for the axioms of each (`collectAxioms`, which reads the table of each
+imported module's axioms that Lean keeps, and follows the file's own constants); an axiom that the
+term reaches anywhere counts too. Each part of the term that brings such a constant in gets an
+error, "#cad does not evaluate this solid: pickedSize uses sorry. Compiled code relies on proofs
+without checking them: …", which names the constant (`a proof in this part` for one that Lean
+made from a proof written in the term) and its axioms ("the axiom five_lt_two", "a proof by
+compiled code (native_decide)"), and nothing else is shown: no value, no label. When the scan sees
+none but the term as a whole rests on such an axiom (through code that the scan does not follow),
+the error is at the whole term. The proof can be in the term, in a definition or a theorem used as
+a proof, a `Fin` value, a `Decidable` instance or a termination proof (`decreasing_by sorry`);
+each has a recipe in the tests, and the same terms with real proofs keep "exact, not proved".
+
+The refusal is decided at each elaboration before the memo is asked: no result is kept for such a
+term, and a term whose proof is completed is computed then. The CAD worker, which records solids
+without evaluating them (`cad.evaluate`), records such a term like any other.
+
+## What `#cad` evaluates in the file's environment
+
+`#cad` adds definitions to the file's environment, compiles them there, so that the
+`@[csimp]` lemmas in force act on them, and evaluates them (`evalConst`). These are all:
+
+| Definition | Its value | Constants it names | Where the scan covers them |
+| --- | --- | --- | --- |
+| `_cad_i` (`addSolidDecl`) | the term | the term's | the scan of the term; the recipes of the tests above |
+| `_cadPart_i` (`evalPart`, for the place of a refusal, of a failure's surfaces and of each warning) | a part of the term | a subset of the term's | as the term: a part reaches nothing that the term does not |
+| `_cadAngle_i` (`spawnMark`) | `LeanKernel.degreesExactness a` for an angle `a` written in the term | the angle's and `degreesExactness` | the angle as a part of the term; `degreesExactness` by `angleBlockers`, with the recipes `degreesExactness_eq_every` (a lemma that rests on `sorry`) and `degreesExactness_eq_routed` (a proved lemma that puts a definition with `implemented_by` in its place) |
+
+Everything else runs in this package's compiled code, which the file's lemmas do not change:
+leancad's report of the solid, the enclosures of the decimals, and the comparison of the volume
+with `LeanKernel.Solid.volumeBetween` (the recipe `volumeBetween_eq_noRoom`: a false lemma that
+puts bounds that hold no volume in its place leaves block 1 exact). The axioms of each definition
+evaluated are those of the term's constants and of `degreesExactness`, so the refusal above,
+decided on the term before anything is evaluated, covers the parts and the angles.
 
 ## The volume against its bounds
 
@@ -418,14 +503,35 @@ twice on these parts); `set_option cad.boundsDepth` sets it. A volume with integ
 has enclosures that cost about as much as its report, and those now count inside `cad.timeout`:
 such a part, interpreted, can need a longer wait than before.
 
-In the embedded engine these computations run in the editor's own process. The editor's engine
-guard (`Ideil.UI.EngineBridge.guardEngine`, `docs/design/engine-worker.md`) treats a file with
-`#cad` as one with `#eval`, wherever the word stands in a line's code (also after `set_option … in`,
-the form that the timeout warning suggests, and glued to the words around it): with `IDEIL_EVAL_GUARD=external` the file goes to the
-external engine, and by default the editor says once that a slow `#cad` cannot be stopped there.
-The embedded engine's Scratchpad refuses `#cad` as it refuses `#eval`
-(`Ideil.Engine.scratchRunsCode`). The default
-supervised engine runs them in its worker, which Restart Engine replaces.
+**The search for proofs that compiled code relies on** (section "Proofs that compiled code relies
+on") adds to the scan a lookup of the axioms of each constant that the scan meets outside leancad
+and Lean's own library, and of the whole term. Lean keeps a table of the axioms of each imported
+module's constants, so a lookup of an imported constant reads that table, and only the file's own
+constants are followed. Measured on this machine, the scan of every `#cad` in the fixtures and the
+samples of the tests as they were before this search (the time from the start of the scan to its
+end, summed over the commands of a file, single runs of plain `lean`; "after" with the search and
+the lookup of the term's constants):
+
+| File (number of `#cad`) | interpreted, before / after (ms) | with the plugins, before / after (ms) |
+| --- | --- | --- |
+| `Weaker.lean` (66) | 1364 / 1370 | 125 / 127 to 131 |
+| `Labels.lean` (14) | 297 / 302 to 305 | 33 / 34 to 35 |
+| `VolumeBounds.lean` (19) | 254 / 259 to 263 | 26 / 31 to 34 |
+| `Memo.lean` (3) | 75 / 76 to 79 | 11 / 12 to 13 |
+| the five samples (10) | 250 / 263 to 277 | 33 / 35 |
+
+The search adds at most a few milliseconds to a command, within the spread of single runs; most of
+a command's scan is the walk itself. No state is kept for it: a refusal is decided at each
+elaboration and never kept in the memo.
+
+In the embedded engine these computations run in the editor's own process. The editor's engine guard
+(`Ideil.UI.EngineBridge.guardEngine`, `docs/design/engine-worker.md`) treats a file with `#cad` as
+one with `#eval`, wherever the word stands in a line's code (also after `set_option … in`, the form
+that the timeout warning suggests, and glued to the words around it): with
+`IDEIL_EVAL_GUARD=external` the file goes to the external engine, and by default the editor says
+once that a slow `#cad` cannot be stopped there. The embedded engine's Scratchpad refuses `#cad` as
+it refuses `#eval` (`Ideil.Engine.scratchRunsCode`). The default supervised engine runs them in its
+worker, which Restart Engine replaces.
 
 The command-line run of the embedded engine (`ideil-engine --engine embedded --diags`) waits, as it
 exits, for the computations still running, so a file that leaves one running ends that run only when
@@ -485,6 +591,17 @@ every import, also when a process imports again after a module was rebuilt.
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
 8. A box given by hand that `#cad` cannot see: one made by code that runs while the file is
    elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
+9. A proof that is false although Lean accepted it: `#cad` reads which axioms a proof rests on,
+   and takes `propext`, `Classical.choice` and `Quot.sound` as sound. Code that `extern` names
+   (outside leancad and Lean's library the label is weakened, but the code is run) can rely on
+   anything.
+10. A `partial` definition or an `opaque` constant inside Lean's own library or leancad, whose
+   code the label trusts as it trusts the rest of their code; and an `opaque` constant whose
+   value Lean holds but does not let a proof unfold: its code computes that value, and the label
+   is about that value.
+11. A `@[csimp]` lemma on a function of Lean's own library that a later Lean applies to the code
+   that it takes in from an instance (section "The labels", the operators and literals of
+   rationals): at Lean 4.36.0 it changes no value, and the tests' recipes would fail if it did.
 
 ## Tests
 
@@ -529,7 +646,20 @@ every import, also when a process imports again after a module was rebuilt.
     `implemented_by` in an edit (leancad's own values the second time, each); one solid with the
     parts of its height in both orders, a definition of the file and the function it uses, which a
     proved lemma in force replaces (approximate both times, with the lemma named), and the scans
-    of three pairs of terms that differ only in order, compared finding by finding;
+    of three pairs of terms that differ only in order, compared finding by finding; then a function
+    of the list that the term reaches through two definitions (`tiltA`, `tiltB`), with a warning
+    at each; `partial` definitions (one alone, the helper of a `where` clause, a `mutual` block,
+    one behind an instance), approximate with the reason, a definition by well-founded recursion
+    and an `opaque` constant, exact; a false lemma on `volumeBetween` (block 1 exact); a lemma
+    on `Surd.add` (approximate in a definition and in the term); and lemmas that rest on `sorry` on
+    `Rat.div`, `Rat.mul`, `Rat.add`, `Rat.ofScientific` and `Rat.ofInt`, local to a section
+    and then global, with `#eval` of each size beside `#cad` (the values as written, exact);
+  - `ErasedProofs.lean`: terms that rest on `sorry` or an axiom of the file through a proof
+    that compiled code relies on, in the term (a case of a `match` that cannot happen), in a
+    definition and a definition of it, an axiom and a theorem proved by `sorry` used as proofs,
+    an index of a list, a `Fin` value, a `Decidable` instance, a termination proof and
+    `native_decide`: each an error at the part that brings the proof in, naming the constant and
+    its axioms, and no value; the same terms with real proofs, exact, not proved;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
@@ -584,11 +714,16 @@ every import, also when a process imports again after a module was rebuilt.
   kind of code that meets it and keeps the first part of the term that reaches a finding
   (`Weaker.lean`'s order cases fail), the comparison with the bounds taken out, done in `Float`, with
   the depth left out of the memo's key, or without the rule for a negative value, and the check of a
-  box given by hand taken out (`VolumeBounds.lean` fails).
+  box given by hand taken out (`VolumeBounds.lean` fails), the rule for `partial` definitions
+  taken out, and a finding given only to the first constant of the term that reaches it
+  (`Weaker.lean` fails), and the search for proofs that rest on `sorry` or an axiom taken out
+  (`ErasedProofs.lean` fails).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
-  `#cad` fails both); `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded`, the embedded
-  engine's Scratchpad refusing `#cad`.
+  `#cad` fails both), and `test_cad_glued_guard_uses_external`, with `#cad` glued to the `in`
+  before it; `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded` and
+  `test_cad_glued_refused_embedded`, the embedded engine's Scratchpad refusing `#cad`, also glued
+  to the word before it (the guard's earlier test of whole words fails both glued tests).
 
 ## Alternatives not taken
 

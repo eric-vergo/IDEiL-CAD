@@ -15,12 +15,18 @@ floating-point number and from a sine cut to forty places, and a size computed i
 the file's own code; a function of the list used in two places, with a warning at each; a function
 that the compiler replaces, through a `@[csimp]` lemma that rests on `sorry`, by one that rounds in
 floating point, and one that such a lemma replaces by another exact number; the text of a warning
-with one reason more than it gives in full. The `#eval` after them prints the functions of leancad
-that return a solid, are given a boundary or work in floating point, and are covered by no entry of
-the list: none. Last, the angles of `LeanKernel.degrees` that leancad marks itself
+with one reason more than it gives in full; a function of the list that the term reaches through
+two of its definitions, with a warning at each. The `#eval` after them prints the functions of
+leancad that return a solid, are given a boundary or work in floating point, and are covered by no
+entry of the list: none. Then the angles of `LeanKernel.degrees` that leancad marks itself
 (`LeanKernel.degreesExactness`), the `@[csimp]` lemmas that stop `#cad` from asking about them,
 the memos after such a lemma is out of force, and the definitions whose compiled code is other
-code than their values. A function that rounds its input in exact arithmetic, as
+code than their values. Last, the `partial` definitions, whose compiled code runs a body that is
+not their value, beside a definition by well-founded recursion and an `opaque` constant, which
+keep their label; a lemma on leancad's bounds, which `#cad` compares in its own compiled code; a
+lemma on the sum of leancad's numbers, which the scan finds behind `+`; and lemmas on the
+functions of Lean's own library behind the operators and literals of rationals, which leave the
+values of the sizes as they are. A function that rounds its input in exact arithmetic, as
 `LeanKernel.sinCos` does, is not found by that check; such functions were found by reading
 leancad, by the rule of the module docstring of `CadView.Cad.Weaker`.
 -/
@@ -133,6 +139,21 @@ def thousandths (x : Float) : Rat := ((x * 1000).round.toUInt64.toNat : Rat) / 1
 -- a function of the list used in two places has a warning at each
 #cad (let _ := @LeanKernel.degrees; part) ∪
   (let _ := @LeanKernel.degrees; block (vec 5 5 5) (vec 6 6 6))
+
+/-!
+A function of the list that the term reaches through two of its constants has a warning at each
+of them: `tiltA` and `tiltB` each turn a part by `degrees` (7° and 11°, which leancad marks
+rounded).
+-/
+
+/-- `part` turned by 7°. -/
+def tiltA : Res Solid := part.turned (degrees 7).1 (degrees 7).2
+
+/-- A small block turned by 11°. -/
+def tiltB : Res Solid := (block (vec 5 5 5) (vec 6 6 6)).turned (degrees 11).1 (degrees 11).2
+
+#cad (fun a b => a ∪ b) <$> tiltA <*> tiltB
+
 
 /-- A third. -/
 def third : Rat := 1 / 3
@@ -458,3 +479,184 @@ open Lean Elab Term in
       throwError m!"the scan of {a} differs from the scan of {b}"
 
 end
+/-!
+A `partial` definition is an opaque constant in Lean's logic, and its compiled code runs its body,
+which no theorem says computes that constant: the label is approximate, for the definition itself,
+for a helper of a `where` clause, for the definitions of a mutual block and behind an instance. A
+definition by well-founded recursion, whose body is its value, and an `opaque` constant without
+`implemented_by`, whose compiled code is the value it was given, keep "exact, not proved".
+-/
+
+/-- A third, found by a search that Lean does not prove to end. -/
+partial def grow (n : Nat) : Rat := if n ≥ 3 then 1 / 3 else grow (n + 1)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (grow 0)) 1 1)
+
+/-- A quarter, found by the helper of a `partial` definition. -/
+partial def search (n : Nat) : Rat := step n
+where
+  /-- One step of the search. -/
+  step (k : Nat) : Rat := if k ≥ 3 then 1 / 4 else search (k + 1)
+
+/-- A quarter, through the helper alone. -/
+def quarter : Rat := search.step 0
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat quarter) 1 1)
+
+mutual
+
+/-- A fifth or a sixth, by the parity of the steps to four. -/
+partial def evenSteps (n : Nat) : Rat := if n ≥ 4 then 1 / 5 else oddSteps (n + 1)
+
+/-- A sixth or a fifth, by the parity of the steps to four. -/
+partial def oddSteps (n : Nat) : Rat := if n ≥ 4 then 1 / 6 else evenSteps (n + 1)
+
+end
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (evenSteps 0)) 1 1)
+
+/-- A size given by an instance. -/
+class HasSize (α : Type) where
+  /-- The size. -/
+  size : Rat
+
+instance : HasSize Nat := ⟨grow 1⟩
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (HasSize.size Nat)) 1 1)
+
+/-- A third, found by a search that ends by well-founded recursion. -/
+def growWF (n : Nat) : Rat := if n ≥ 3 then 1 / 3 else growWF (n + 1)
+termination_by 3 - n
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (growWF 0)) 1 1)
+
+/-- Five, given to an opaque constant. -/
+opaque fixedFive : Rat := 5
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat fixedFive) 1 1)
+
+/-!
+`#cad` compares the reported volume with the bounds of `LeanKernel.Solid.volumeBetween` in its own
+compiled code, which no lemma of this file changes: a lemma that rests on `sorry` and puts bounds
+that hold no volume in its place leaves the comparison as it is.
+-/
+
+section
+
+/-- Bounds that hold no positive volume. -/
+def noRoom (_ : Solid) (_ : Nat) : Option (Rat × Rat) := some (0, 0)
+
+/-- A false lemma that would make compiled code run `noRoom` in the place of leancad's bounds. -/
+@[local csimp] theorem volumeBetween_eq_noRoom : @Solid.volumeBetween = @noRoom := sorry
+
+#cad block (vec 0 0 0) (vec 1 1 1)
+
+end
+
+/-!
+A `@[csimp]` lemma on an operation of leancad's numbers reaches the code of the operator through
+its instance: the scan finds the lemma on `Surd.add` behind `+`, and the label is approximate in a
+definition and in the term.
+-/
+
+section
+
+/-- A sum plus one. -/
+def surdAddPlusOne (a b : Surd) : Surd := Surd.add (Surd.add a b) (Surd.ofRat 1)
+
+/-- A false lemma: a sum of leancad's numbers is one more. -/
+@[local csimp] theorem surdAdd_eq_plusOne : @Surd.add = @surdAddPlusOne := sorry
+
+/-- Three, as a sum of leancad's numbers. -/
+def surdThree : Surd := Surd.ofRat 1 + Surd.ofRat 2
+
+#cad block (vec 0 0 0) (vec surdThree 1 1)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat 1 + Surd.ofRat 2) 1 1)
+
+end
+
+/-!
+A `@[csimp]` lemma on a function of Lean's own library acts on the code compiled while it is in
+force where that code names the function, and only there: the code that the compiler takes in
+from an instance (`/`, `*`, `+` on rationals), a numeral or a decimal literal is that library's
+own compiled code, which names the function there. So each of the lemmas below, which rest on
+`sorry` and put a function with another exact value in the place of the one behind the operator,
+leaves the value of each size: `#eval` beside each shows what the compiled code computes, and
+`#cad` shows that value, exact. The lemmas are local to a section first, then global, to the end
+of the file.
+-/
+
+/-- A quotient plus one, compiled before the lemmas below. -/
+def divPlusOne (a b : Rat) : Rat := Rat.div a b + 1
+
+/-- A product plus one. -/
+def mulPlusOne (a b : Rat) : Rat := Rat.mul a b + 1
+
+/-- A sum plus one. -/
+def addPlusOne (a b : Rat) : Rat := Rat.add (Rat.add a b) 1
+
+/-- A decimal number plus one. -/
+def sciPlusOne (m : Nat) (s : Bool) (e : Nat) : Rat := Rat.ofScientific m s e + 1
+
+/-- An integer plus one. -/
+def intPlusOne (i : Int) : Rat := Rat.ofInt i + 1
+
+/-- A false lemma: a quotient is one more. -/
+theorem div_eq_plusOne : @Rat.div = @divPlusOne := sorry
+
+/-- A false lemma: a product is one more. -/
+theorem mul_eq_plusOne : @Rat.mul = @mulPlusOne := sorry
+
+/-- A false lemma: a sum is one more. -/
+theorem add_eq_plusOne : @Rat.add = @addPlusOne := sorry
+
+/-- A false lemma: a decimal number is one more. -/
+theorem ofScientific_eq_plusOne : @Rat.ofScientific = @sciPlusOne := sorry
+
+/-- A false lemma: an integer is one more. -/
+theorem ofInt_eq_plusOne : @Rat.ofInt = @intPlusOne := sorry
+
+section
+
+attribute [local csimp] div_eq_plusOne mul_eq_plusOne add_eq_plusOne ofScientific_eq_plusOne
+  ofInt_eq_plusOne
+
+/-- A size of operators and literals, compiled while the lemmas are in force in this section. -/
+def mixedLocal : Rat := 1 / 3 * 3 + 0.5 + 2
+
+#eval mixedLocal
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat mixedLocal) 1 1)
+
+end
+
+attribute [csimp] div_eq_plusOne mul_eq_plusOne add_eq_plusOne ofScientific_eq_plusOne
+  ofInt_eq_plusOne
+
+/-- A third, compiled while the lemmas are in force. -/
+def thirdAfter : Rat := 1 / 3
+
+/-- Six. -/
+def sixAfter : Rat := 2 * 3
+
+/-- Five. -/
+def fiveAfter : Rat := 2 + 3
+
+/-- A half, as a decimal literal. -/
+def halfAfter : Rat := 0.5
+
+/-- Two, as a numeral. -/
+def twoAfter : Rat := 2
+
+#eval (thirdAfter, sixAfter, fiveAfter, halfAfter, twoAfter)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat thirdAfter) (Surd.ofRat sixAfter) (Surd.ofRat fiveAfter))
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat halfAfter) (Surd.ofRat twoAfter) 1)
+
+#eval ((1 / 3 : Rat), (2 * 3 : Rat), (2 + 3 : Rat), (0.5 : Rat), (2 : Rat))
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (1 / 3)) (Surd.ofRat (2 * 3)) (Surd.ofRat (2 + 3)))
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat 0.5) (Surd.ofRat 2) 1)
