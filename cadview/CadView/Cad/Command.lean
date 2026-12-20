@@ -101,7 +101,7 @@ register_option cad.boundsDepth : Nat := {
   descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
     leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until \
     each leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a \
-    cost that grows with it"
+    cost that multiplies with each step (CadView.Cad.maxBoundsDepth is the largest depth accepted)"
 }
 
 /-- How long `#cad` waits for leancad, in milliseconds. -/
@@ -114,6 +114,11 @@ register_option cad.timeout : Nat := {
 namespace CadView.Cad
 
 open Lean Elab Command Term Meta LeanKernel
+
+/-- The largest depth of the bounds on the volume that `#cad` accepts (`cad.boundsDepth`). The
+cost of the bounds multiplies with each step of the depth, and leancad's computation cannot be
+stopped, so a depth above this is refused before anything is computed. -/
+def maxBoundsDepth : Nat := 16
 
 /-! ### Evaluation -/
 
@@ -589,6 +594,11 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
+  if depth > maxBoundsDepth then
+    throwErrorAt t "#cad compares the volume of a solid with bounds at a depth of at most \
+      {maxBoundsDepth}, and cad.boundsDepth is {depth}: the cost of the bounds multiplies with each \
+      step of the depth, and leancad's computation cannot be stopped. No value of this solid is \
+      shown. To compare at a depth that #cad accepts: set_option cad.boundsDepth <depth> in #cad …"
   let env ← getEnv
   let forms ← csimpForms
   let s ← scanTerm env e budget forms
