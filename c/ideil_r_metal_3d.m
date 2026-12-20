@@ -20,12 +20,10 @@ extern const char *ideil_m_msl3;  /* c/ideil_r_metal_msl3.c */
 int ideil_m_mesh(uint32_t id, void *b[4], uint32_t *nt, uint32_t *ns); void ideil_m_meshes_free(void);  /* c/ideil_r_metal_mesh.m */
 static id<MTLRenderPipelineState> g_tri, g_edge; static id<MTLDepthStencilState> g_ds[3];
 static id<MTLTexture> g_depth; static id<MTLCommandBuffer> g_last; static int g_state;  /* 1 ready, -1 failed, 0 untried */
-/* A draw's numbers, laid out as the shaders' struct U: the clip matrix, the normal matrix (three columns of
- * four floats), the face, edge and hidden colours, the target's pixels, the edge width. */
+/* A draw's numbers as the shaders' struct U: clip matrix, normal matrix (3 columns of 4), colours, pixels, width. */
 typedef struct { float clip[16], nrm[12], face[4], edge[4], hidden[4], vp[2], width, pad; } U;
 static id<MTLDevice> dev(void) { return (__bridge id<MTLDevice>)ideil_m_device(); }  /* the backend's device */
-/* A pipeline of the functions vs and fs into RGBA8 and Depth32Float, blending the colour (not the alpha) when
- * blend; nil on a failure. */
+/* A pipeline of vs and fs into RGBA8 and Depth32Float, blending the colour (not the alpha) when blend; or nil. */
 static id<MTLRenderPipelineState> pipeline3(id<MTLLibrary> lib, NSString *vs, NSString *fs, int blend) {
   MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
   d.vertexFunction = [lib newFunctionWithName:vs]; d.fragmentFunction = [lib newFunctionWithName:fs];
@@ -59,7 +57,8 @@ static id<MTLTexture> depthFor(int w, int h) {  /* the depth texture at w x h, m
   }
   return g_depth;
 }
-static void colour(float o[4], uint32_t c) { for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }  /* RGBA */
+static void colour(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
+  for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }
 /* Mesh `mesh` into target t (see the header): refused for a mesh not held, a target that is not a 3D target, a
  * width outside 0 to 64 (or not a number). */
 int ideil_r3_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const float nrm[9], const uint32_t rgba[4],

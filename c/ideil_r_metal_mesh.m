@@ -20,7 +20,8 @@ static Mesh *find(uint32_t id) {  /* the slot of mesh id (NULL: not held; id 0 i
   for (int i = 0; id && i < IDEIL_R3_MESHES; i++) if (g_m[i].id == id) return &g_m[i];
   return NULL;
 }
-static uint32_t at(const void *p, size_t i) { uint32_t v; memcpy(&v, (const char *)p + 4 * i, 4); return v; }  /* word i */
+/* The word i of p (p need not be aligned). */
+static uint32_t at(const void *p, size_t i) { uint32_t v; memcpy(&v, (const char *)p + 4 * i, 4); return v; }
 static void *buffer_of(const void *p, size_t n) {  /* a shared buffer holding the n bytes at p, retained; NULL for none */
   id<MTLDevice> dev = (__bridge id<MTLDevice>)ideil_m_device();
   return n ? (__bridge_retained void *)[dev newBufferWithBytes:p length:n options:MTLResourceStorageModeShared] : NULL;

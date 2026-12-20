@@ -314,6 +314,20 @@ file := "Test-only-native-code-C"
 
   License: Apache-2.0. The file defines `note`, `run`, `start`.
 
+: `c/ideil_gpu_probe.c` (code)
+
+  A test object of ideil-pass3d-test (`LeanTests/Pass3DGpu.lean`), linked into no product: the
+  drawing backend started without a window, and a frame that shows a 3D target of
+  `c/ideil_gui_imgmem.c`'s table by one quad into a target of its own, flushed and read back, so
+  that the test checks the pixels of the 3D pass on the GPU with no window and no input. It holds
+  the backend's hooks of the frame trace (no trace here) and a wait for the last 3D draw, for the
+  timings.
+
+  Why not Lean: C: the test drives the C interfaces `c/ideil_r.h` and `c/ideil_r_3d.h`.
+
+  License: Apache-2.0. The file defines `ideil_gui_trace_tag`, `ideil_gui_trace_presented`,
+  `ideil_gpu_probe_init`, `ideil_gpu_probe_frame`, `ideil_gpu_probe_wait`.
+
 : `c/ideil_native_alone.c` (code)
 
   What ideil-native-test links in place of the GUI's parts that draw (the cell-run queue, the live
@@ -356,6 +370,20 @@ file := "GUI-drawing-interface-C-Metal"
 
   License: Apache-2.0.
 
+: `c/ideil_r_3d.h` (code)
+
+  The interface of the 3D pass of the drawing backend: meshes held on the GPU (positions and
+  normals as 32-bit floats, triangle indices, the points and segments of the edges), and draws of a
+  mesh with a depth buffer into a 3D target, which a frame then shows as any texture. It states the
+  invariants: the main thread only; each draw committed in a command buffer of its own before the
+  frame that shows it; every count and index checked against what is held, and refused when it does
+  not fit; the ownership of the buffers; the units. It names the caps on meshes and bytes, which
+  Lean's residency (IdeilGui.Pass3DMeshes) keeps.
+
+  Why not Lean: C: its callers are C (`c/ideil_gui_pass3d.c`); its implementation is Objective-C.
+
+  License: Apache-2.0.
+
 : `c/ideil_r_metal_rec.c` (code)
 
   The record of the Metal backend: each primitive becomes vertices in one array, grouped into draws
@@ -384,6 +412,18 @@ file := "GUI-drawing-interface-C-Metal"
   The shaders of the Metal backend in the Metal Shading Language, compiled when the backend starts:
   the vertex shader, the fragment shader of every primitive (a texture times a colour, or a rounded
   box by its signed distance: a fill, an outline inside, or a shadow outside), and an opaque copy.
+
+  Why not Lean: C: a string constant. The Command Line Tools have no Metal compiler, so a .metal
+  file cannot be compiled when IDEiL is built.
+
+  License: Apache-2.0.
+
+: `c/ideil_r_metal_msl3.c` (code)
+
+  The shaders of the 3D pass in the Metal Shading Language, compiled at the pass's first use: the
+  triangles mapped by the clip matrix and shaded by the angle of their normal to the view, and each
+  edge segment drawn as a quad of a width in pixels with square ends, moved toward the viewer so
+  that an edge on a face is in front of it.
 
   Why not Lean: C: a string constant. The Command Line Tools have no Metal compiler, so a .metal
   file cannot be compiled when IDEiL is built.
@@ -447,6 +487,32 @@ file := "GUI-drawing-interface-Objective-C-Metal"
   `ideil_r_texture_clamp`, `ideil_r_texture_size`, `ideil_r_texture_free`, `ideil_r_decode`,
   `ideil_r_image_free`.
 
+: `c/ideil_r_metal_mesh.m` (code)
+
+  The meshes of the 3D pass (`c/ideil_r_3d.h`): a table of at most 8 meshes, each four buffers
+  (vertices, triangle indices, edge points, segments) copied once at the upload and kept until Lean
+  lets the mesh go. Every index is checked against its count, and the sizes against the caps,
+  before a buffer is made; a mesh that does not fit is refused and nothing changes.
+
+  Why not Lean: Objective-C (ARC): Metal has no C interface.
+
+  License: Apache-2.0. The file defines `find`, `at`, `buffer_of`, `let_go`, `ideil_r3_upload`,
+  `ideil_r3_free`, `ideil_m_mesh`, `ideil_m_meshes_free`.
+
+: `c/ideil_r_metal_3d.m` (code)
+
+  The draws of the 3D pass (`c/ideil_r_3d.h`): the pipelines and depth states made at the first use
+  (unavailable, said once on stderr, when the shaders do not compile), a depth texture of the
+  target's size cleared at every draw, and one render pass per draw into a 3D target: the triangles
+  with the depth test and its write, then the edges behind the faces blended in the hidden colour
+  and the edges in front in the edge colour. Each draw is encoded into a command buffer of its own
+  and committed at once on the backend's queue.
+
+  Why not Lean: Objective-C (ARC): Metal has no C interface.
+
+  License: Apache-2.0. The file defines `ideil_r3_ready`, `colour`, `ideil_r3_draw`,
+  `ideil_r3_wait`, `ideil_r3_shutdown`.
+
 
 # GUI shims (C)
 %%%
@@ -458,8 +524,8 @@ file := "GUI-shims-C"
 
   The frame of the GUI on the native window: the cell sizes and the editor font at the start, the
   cell canvas at the start of a frame (the geometry that Lean lowers the frame for), the
-  composition onto the window, the end of the frame, the DPI scale, and every texture freed at the
-  close.
+  composition onto the window, the end of the frame, the DPI scale, and every texture and mesh of
+  the 3D pass freed at the close.
 
   Why not Lean: C: the drawing interface `c/ideil_r.h` is C.
 
@@ -511,17 +577,31 @@ file := "GUI-shims-C"
 
 : `c/ideil_gui_imgmem.c` (code)
 
-  The textures that the caches of Lean name (IdeilGui.Caches). The file keeps the table from a Lean
-  texture id to its texture of `c/ideil_r.h`; the primitives of a frame name a texture by its id.
-  It carries out the texture commands of Lean (IdeilGui.TexCmd) in order: make, fill, free, sample,
-  flush. Lean decides what is made, kept and freed; the file decides nothing. Only the main thread
-  calls the file.
+  The textures that the caches of Lean name (IdeilGui.Caches), and the 3D targets that the 3D pass
+  draws into. The file keeps the table from a Lean texture id to its texture of `c/ideil_r.h`; the
+  primitives of a frame name a texture by its id. It carries out the texture commands of Lean
+  (IdeilGui.TexCmd) in order: make, fill, free, sample, flush, make a 3D target. Lean decides what
+  is made, kept and freed; the file decides nothing. Only the main thread calls the file.
 
   Why not Lean: C: the table is C memory that the drawing code reads; the textures are
   `c/ideil_r.h`'s.
 
   License: Apache-2.0. The file defines `ideil_gui_tex`, `drop`, `word`, `tex_exec`,
   `ideil_gui_tex_run`, `ideil_gui_imgmem_unload`.
+
+: `c/ideil_gui_pass3d.c` (code)
+
+  The reader of the commands of the 3D pass that Lean writes (IdeilGui.Pass3D: upload, free, draw),
+  which carries them out through `c/ideil_r_3d.h` on the main thread and answers each (done,
+  refused, unavailable). A command is read only when all its words are in the bytes, the counts of
+  an upload checked against the bytes left in 64 bits; the reading stops at a command that is not
+  whole or has an unknown code. A draw names its 3D target by its texture id
+  (`c/ideil_gui_imgmem.c`). Lean decides what is uploaded, drawn and freed.
+
+  Why not Lean: C: Lean's FFI is C, and the backend checks every index and size again.
+
+  License: Apache-2.0. The file defines `rd`, `fl`, `run`, `ideil_gui_pass3d_run`,
+  `ideil_gui_pass3d_ready`.
 
 : `c/ideil_gui_testhooks.c` (code)
 
