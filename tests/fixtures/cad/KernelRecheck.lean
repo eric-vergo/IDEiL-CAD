@@ -8,16 +8,16 @@ import Lake
 /-!
 # Proofs that Lean's kernel did not check
 
-A declaration admitted while `debug.skipKernelTC` is set, or added by a metaprogram without the
-kernel's check, rests on the three standard axioms and can still be false. Compiled code relies on
-proofs, and the compiler on the equation of a `@[csimp]` lemma, without checking them, so before it
-evaluates a term `#cad` has Lean's kernel check again every declaration that the term relies on
-outside leancad and Lean's own library, and it evaluates no term whose reach holds one that the
-kernel does not accept: a lemma that puts other code in a definition's place, also one two theorems
-above the false one and one on a function of leancad; an index read past the end of an array; the
-proof written in the term; a theorem that a metaprogram adds. The same recipes with true proofs,
-admitted the same way, keep "exact, not proved". Last, an opaque constant of a module of the
-toolchain that is not on the list of Lean's own library is approximate.
+A declaration admitted while `debug.skipKernelTC` is set, or added without the kernel's check, can
+be false on the three standard axioms; compiled code relies on proofs, and the compiler on csimp
+lemmas, unchecked. So `#cad` has the kernel check again every declaration that a term relies on
+outside leancad and Lean's own library and evaluates no term whose reach holds one it refuses: a
+false csimp lemma, two theorems above the false one, on leancad's `block`; a read past the end of
+an array, in the term too; a theorem that a metaprogram adds; unsafe code behind `implemented_by`,
+also a body under the compiler's name; a cycle; a missing name; more than `cad.kernelBudget`. The
+same recipes with true proofs keep "exact, not proved", and the body of a `partial` definition is
+checked as a safe definition. An opaque constant of Lake, a module of the toolchain off the list
+of Lean's own library, is approximate.
 -/
 
 open LeanKernel Solid
@@ -163,3 +163,97 @@ set_option debug.skipKernelTC true in
 
 -- an opaque constant of Lake, which is scanned like a module of the project
 #cad block (vec 0 0 0) (vec (Surd.ofRat (Lake.DSL.dummyDir.toString.length + 1 : Nat)) 1 1)
+
+/-! ### Unsafe code that `implemented_by` names
+
+The kernel checks unsafe code without the rules that keep a proof true: a definition defined through
+itself, or a type that is not positive, proves a false bound with the three standard axioms. A body
+that compiled code runs in a constant's place is checked as a safe definition instead. -/
+
+/-- Two sizes, read by unsafe code. -/
+def unsafeSizes : Array Rat := #[1 / 3, 1 / 2]
+
+/-- A false bound, from an unsafe definition defined through itself. -/
+unsafe def bogusBound : 5 < unsafeSizes.size := bogusBound
+
+/-- The sixth of two sizes, on the strength of `bogusBound`. -/
+unsafe def readSelfImpl (_ : Unit) : Rat := unsafeSizes[5]'bogusBound
+
+/-- A third in Lean's logic; compiled code runs `readSelfImpl`. -/
+@[implemented_by readSelfImpl] def readSelf (_ : Unit) : Rat := 1 / 3
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (readSelf ())) 1 1)
+
+/-- A type that is not positive. -/
+unsafe inductive NotPositive
+  | mk : (NotPositive → False) → NotPositive
+
+/-- Applies a value of `NotPositive` to itself. -/
+unsafe def selfApply : NotPositive → False := fun b => match b with | .mk f => f b
+
+/-- A proof of `False` from `NotPositive`, without a definition defined through itself. -/
+unsafe def notPositiveFalse : False := selfApply (.mk selfApply)
+
+/-- The sixth of two sizes, on the strength of `notPositiveFalse`. -/
+unsafe def readTypeImpl (_ : Unit) : Rat := unsafeSizes[5]'notPositiveFalse.elim
+
+/-- A third in Lean's logic; compiled code runs `readTypeImpl`. -/
+@[implemented_by readTypeImpl] def readType (_ : Unit) : Rat := 1 / 3
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (readType ())) 1 1)
+
+/-- The sixth of two sizes, on the strength of `bogusBound`, in a body that the file declares
+under the name whose code compiled code runs in the place of `spoofed`. -/
+unsafe def spoofed._unsafe_rec (_ : Unit) : Rat := unsafeSizes[5]'bogusBound
+
+/-- A third in Lean's logic; compiled code runs `spoofed._unsafe_rec`. -/
+def spoofed (_ : Unit) : Rat := 1 / 3
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (spoofed ())) 1 1)
+
+/-- A partial definition, whose body the kernel checks as a safe definition. -/
+partial def countUp (n : Nat) : Rat := if n ≥ 3 then sizes[1]'one_lt_size else countUp (n + 1)
+
+-- approximate (a partial definition), and evaluated
+#cad block (vec 0 0 0) (vec (Surd.ofRat (countUp 0)) 1 1)
+
+/-! ### Cycles, a missing name and the budget -/
+
+/-- Two sizes, read on the strength of theorems that the kernel accepts none of. -/
+def cycleSizes : Array Rat := #[1 / 3, 1 / 2]
+
+open Lean in
+run_cmd Lean.Elab.Command.liftCoreM do
+  for (c, v) in [(`cycleA, `cycleB), (`cycleB, `cycleA), (`selfCycle, `selfCycle),
+      (`missingRef, `nowhereDeclared)] do
+    match (← getEnv).addDeclCore 0 0
+        (.thmDecl { name := c, levelParams := [], type := mkConst ``False, value := mkConst v })
+        none (doCheck := false) with
+    | .ok env => setEnv env
+    | .error _ => throwError "{c} was not added"
+
+/-- A size read past the end on the strength of a cycle of two theorems. -/
+def pastEndCycle : Rat := cycleSizes[5]'cycleA.elim
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat pastEndCycle) 1 1)
+
+/-- A size read past the end on the strength of a theorem defined through itself. -/
+def pastEndSelf : Rat := cycleSizes[4]'selfCycle.elim
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat pastEndSelf) 1 1)
+
+/-- A size read past the end on the strength of a theorem that names what no one declared. -/
+def pastEndMissing : Rat := cycleSizes[3]'missingRef.elim
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat pastEndMissing) 1 1)
+
+-- the reach of `lastSize` holds more declarations than two
+set_option cad.kernelBudget 2 in
+#cad block (vec 0 0 0) (vec (Surd.ofRat lastSize) 1 1)
+
+set_option cad.kernelBudget 8 in
+#cad block (vec 0 0 0) (vec (Surd.ofRat lastSize) 1 1)
+
+-- the term's own definition alone, one declaration
+set_option cad.kernelBudget 0 in
+#cad block (vec 0 0 0) (vec 1 1 1)
