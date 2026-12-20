@@ -494,6 +494,11 @@ tag := "arch-ui-shell-modules"
   `runCmds`. `runJob`. Recovery copies, save bytes, the disk check and the open of URLs. The
   process of the terminal panel.
 
+: {api}`Ideil.UI.App.Cad`, {api}`Ideil.UI.App.CadLive`
+
+  The CAD views' sessions with their CAD workers: the requests, each in a task of its own, the
+  checks of a picture before it is decoded, and the pictures kept in the picture store.
+
 : {api}`Ideil.UI.Launch`
 
   The engine choice and start message that the two executables share.

@@ -10,7 +10,12 @@
 #        name that the compiled C test objects hold, in whatever form the source gave it), no symbol
 #        of the Lean module Ideil.Rt.TestBuild, no module of a library that comes with the app (the
 #        initializer of a module under a name of lakefile.lean's bundledLibs: such a library is
-#        offered to the user's files as compiled modules and a plugin, never linked into a program),
+#        offered to the user's files as compiled modules and a plugin), except in the editor's
+#        programs (IDEiL, ideil-gui-product, ideil-product, and ideil, the name under which a release
+#        ships ideil-product) the modules of the CAD scene format,
+#        those that scripts/layers.txt puts in the layer Scene (their names decoded from the
+#        initializers, whole components), whose sources must declare no initializer, option,
+#        syntax category, environment extension, attribute, export or extern; the engine's programs link none of the package,
 #        and no symbol that only the C test objects define
 #        (lakefile.lean's ideil_gui_hooks_a, less the stand-ins of c/ideil_gui_nohooks.c). The
 #        objects' names and symbols are read from scripts/c-symbols.txt, the reviewed record of every
@@ -180,12 +185,81 @@ check_binary() {
   /usr/bin/grep -c 'Ideil_Rt_TestBuild' "$t/syms" | /usr/bin/grep -qv '^0$' && echo "$b: links the Lean module Ideil.Rt.TestBuild"
   [ -s "$t/hooksyms" ] && /usr/bin/grep -Fxf "$t/hooksyms" "$t/syms" \
     | while read -r n; do printf '%s: links the C test object symbol %s\n' "$b" "$n"; done
-  # a module's initializer is _initialize_<package>_<module, its components joined by _>
+  # a module's initializer is _initialize_<package>_<module, its components joined by _>; the
+  # editor's programs may hold the scene format's modules of the cadview package (admitted_module)
+  local editor=0
+  case "$(/usr/bin/basename "$b")" in IDEiL|ideil-gui-product|ideil-product|ideil) editor=1 ;; esac
   bundled_roots | while read -r n; do
-    LC_ALL=C /usr/bin/grep -qE "^_initialize_[A-Za-z0-9_]*_${n}(_|\$)" "$t/syms" \
-      && printf '%s: links the library %s, which comes with the app as a plugin\n' "$b" "$n"
+    LC_ALL=C /usr/bin/grep -E "^_initialize_[A-Za-z0-9_]*_${n}(_|\$)" "$t/syms" | while read -r s; do
+      m="$(module_of "$s")"
+      [ "$editor" = 1 ] && [ "$n" = CadView ] && admitted_module "$m" && continue
+      printf '%s: links the module %s of the library %s, which comes with the app as a plugin\n' \
+        "$b" "${m:-$s}" "$n"
+    done | /usr/bin/head -1
   done
   /bin/rm -rf "$t"
+}
+
+# module_of SYM: the module whose initializer is SYM (_initialize_cadview_<module>), its name
+# decoded as Lean mangles it: a `__` is a `_` inside a component and a single `_` joins two
+# components, read from the left. Empty for a symbol of another package.
+module_of() {
+  case "$1" in _initialize_cadview_*) ;; *) return ;; esac
+  printf '%s\n' "${1#_initialize_cadview_}" | /usr/bin/awk '{
+    out = ""; s = $0
+    while (length(s) >= 1) {
+      if (substr(s, 1, 2) == "__") { out = out "_"; s = substr(s, 3) }
+      else if (substr(s, 1, 1) == "_") { out = out "."; s = substr(s, 2) }
+      else { out = out substr(s, 1, 1); s = substr(s, 2) }
+    }
+    print out }'
+}
+
+# scene_patterns [ROOT]: the module patterns that scripts/layers.txt puts in the layer Scene, one
+# per line (`CadView.Scene`, `CadView.Scene.*`).
+scene_patterns() {
+  /usr/bin/awk '$1 == "module" && $3 == "Scene" { print $2 }' "${1:-.}/scripts/layers.txt"
+}
+
+# admitted_module M: true if the module M is one of the scene format's (a pattern of
+# scene_patterns matches its whole name; `*` also matches dots), the modules of the cadview package
+# that the editor's programs may hold.
+admitted_module() {
+  local p
+  [ -n "$1" ] || return 1
+  while read -r p; do
+    # shellcheck disable=SC2053
+    [[ "$1" == $p ]] && return 0
+  done < <(scene_patterns)
+  return 1
+}
+
+# scene_sources [ROOT]: the sources of the modules that the layer Scene admits (scene_patterns),
+# under the cadview package's folder.
+scene_sources() {
+  local r="${1:-.}" f m
+  for f in $(cd "$r" && /usr/bin/find cadview/CadView -name '*.lean' 2>/dev/null | LC_ALL=C /usr/bin/sort); do
+    m="$(printf '%s' "${f#cadview/}" | /usr/bin/sed 's/\.lean$//; s|/|.|g')"
+    admitted_module "$m" && printf '%s\n' "$f"
+  done
+}
+
+# scene_source_check [ROOT]: one line per admitted source that declares what would run or register
+# when the editor's program starts, or that another copy of the package in the same process would
+# meet: an `initialize` or `builtin_initialize`, an `@[init]` or `@[builtin_init]`, an option
+# (`register_option`, `register_builtin_option`), a syntax category, an environment extension, an
+# attribute, or something `@[export]` or `@[extern]`. Comments count too (a false alarm, never a
+# miss).
+scene_source_check() {
+  local r="${1:-.}" f any=0
+  for f in $(scene_sources "$r"); do
+    any=1
+    LC_ALL=C /usr/bin/grep -nE '(^|[^A-Za-z0-9_.])(builtin_)?initialize([^A-Za-z0-9_]|$)|EnvExtension|registerBuiltinAttribute|register[A-Za-z]*Attribute|register_[a-z_]*attr|(^|[^A-Za-z0-9_.])register_(builtin_)?option([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_.])declare_syntax_cat([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])attribute[[:space:]]*\[|@\[[^]]*(export|extern)|@\[([^]]*[^A-Za-z0-9_])?(builtin_)?init([^A-Za-z0-9_]|$)' \
+      "$r/$f" | /usr/bin/head -3 | while IFS=: read -r ln _; do
+        printf '%s:%s: the scene format, which the editor links, may declare no initializer, option, syntax category, environment extension, attribute, export or extern\n' "$f" "$ln"
+      done
+  done
+  [ "$any" = 1 ] || echo "scripts/layers.txt: the layer Scene admits no source under cadview/CadView"
 }
 
 # binaries_of PATH: the binaries a static check covers for PATH (an app's executables and the
@@ -209,9 +283,10 @@ static_check() {
   for p in "$@"; do
     while read -r b; do out="$out$(check_binary "$b")"$'\n'; done < <(binaries_of "$p")
   done
+  out="$out$(scene_source_check)"
   out="$(printf '%s' "$out" | /usr/bin/sed '/^$/d')"
   if [ -n "$out" ]; then printf '%s\n' "$out" | /usr/bin/sed 's/^/  /'; echo "product-check: static FAIL"; return 1; fi
-  echo "product-check: static PASS ($# path(s); $nn hook names, $(hook_symbols | /usr/bin/wc -l | /usr/bin/tr -d ' ') test-object symbols, the module Ideil.Rt.TestBuild, the libraries that come with the app ($(bundled_roots | /usr/bin/wc -l | /usr/bin/tr -d ' ')): none present)"
+  echo "product-check: static PASS ($# path(s); $nn hook names, $(hook_symbols | /usr/bin/wc -l | /usr/bin/tr -d ' ') test-object symbols, the module Ideil.Rt.TestBuild, the libraries that come with the app ($(bundled_roots | /usr/bin/wc -l | /usr/bin/tr -d ' ')): none present but the scene format's modules in the editor's programs, whose $(scene_sources | /usr/bin/wc -l | /usr/bin/tr -d ' ') sources declare no initializer)"
 }
 
 # static_selftest: the check must find the hooks in the test build and in a planted file, and pass the
@@ -240,9 +315,59 @@ static_selftest() {
   printf 'void initialize_pkg_%s_Part(void) {}\n' "$(bundled_roots | /usr/bin/head -1)" >"$t/lib.c"
   if /usr/bin/cc -c -o "$t/lib.o" "$t/lib.c" 2>/dev/null; then
     static_check "$t/lib.o" >"$t/lib.out" 2>&1
-    /usr/bin/grep -q "links the library $(bundled_roots | /usr/bin/head -1), which comes with the app" "$t/lib.out" \
+    /usr/bin/grep -q "of the library $(bundled_roots | /usr/bin/head -1), which comes with the app" "$t/lib.out" \
       || { echo "  selftest: a program that links a library that comes with the app passed"; ok=0; }
   fi
+  # the scene format's modules: admitted in the editor's programs only; the rest of the package never
+  /bin/mkdir -p "$t/ed" "$t/eng"
+  printf 'void initialize_cadview_CadView_Scene_Basic(void) {}\n' >"$t/scene.c"
+  if /usr/bin/cc -c -o "$t/ed/IDEiL" "$t/scene.c" 2>/dev/null; then
+    # each name an editor's program has: in the app, in the build, and as the release ships it
+    # (a folder for each, since the file system may not tell IDEiL from ideil)
+    for e in IDEiL ideil-gui-product ideil-product ideil; do
+      /bin/mkdir -p "$t/ed/n-$e"; /bin/cp "$t/ed/IDEiL" "$t/ed/n-$e/$e"
+      static_check "$t/ed/n-$e/$e" >"$t/ed.out" 2>&1 \
+        || { echo "  selftest: a scene module's initializer failed in the editor's program $e:"; /bin/cat "$t/ed.out"; ok=0; }
+    done
+    for e in ideil-engine ideil-engine-rt libideil_engine.dylib; do
+      /bin/cp "$t/ed/IDEiL" "$t/eng/$e"
+      static_check "$t/eng/$e" >"$t/eng.out" 2>&1
+      /usr/bin/grep -q 'links the module CadView.Scene.Basic of the library CadView' "$t/eng.out" \
+        || { echo "  selftest: a scene module's initializer passed in the engine's program $e"; ok=0; }
+    done
+  else
+    echo "  selftest: the planted scene object does not compile"; ok=0
+  fi
+  local sym mod
+  for sym in CadView_Cad_View:CadView.Cad.View CadView:CadView CadView_Scene__X:CadView.Scene_X; do
+    mod="${sym#*:}"; sym="${sym%%:*}"
+    printf 'void initialize_cadview_%s(void) {}\n' "$sym" >"$t/other.c"
+    if /usr/bin/cc -c -o "$t/ed/IDEiL" "$t/other.c" 2>/dev/null; then
+      static_check "$t/ed/IDEiL" >"$t/other.out" 2>&1
+      /usr/bin/grep -q "links the module $mod of the library CadView" "$t/other.out" \
+        || { echo "  selftest: the initializer of $mod passed in the editor's program"; ok=0; }
+    else
+      echo "  selftest: the planted object of $mod does not compile"; ok=0
+    fi
+  done
+  # a scene source that declares an initializer is refused (a scratch tree with the layer table)
+  /bin/mkdir -p "$t/src/scripts" "$t/src/cadview/CadView/Scene"
+  /bin/cp scripts/layers.txt "$t/src/scripts/"
+  printf 'namespace CadView.Scene\ndef ok := 1\nend CadView.Scene\n' >"$t/src/cadview/CadView/Scene/Ok.lean"
+  (cd "$t/src" && scene_source_check) >"$t/src.out" 2>&1
+  [ -s "$t/src.out" ] && { echo "  selftest: a clean scene source was refused:"; /bin/cat "$t/src.out"; ok=0; }
+  for planted in 'initialize r : IO.Ref Nat ← IO.mkRef 0' 'builtin_initialize pure ()' \
+      'def e : EnvExtension Nat := default' '@[export ideil_x] def x := 1' \
+      '@[extern "x"] opaque y : Nat' 'initialize registerBuiltinAttribute default' \
+      'register_option cad.x : Bool := { defValue := false }' \
+      'register_builtin_option cad.y : Bool := { defValue := false }' \
+      '@[init cadInitFn] opaque z : Nat' '@[builtin_init cadInitFn] opaque w : Nat' \
+      'declare_syntax_cat cadcat'; do
+    printf 'namespace CadView.Scene\n%s\nend CadView.Scene\n' "$planted" >"$t/src/cadview/CadView/Scene/Bad.lean"
+    (cd "$t/src" && scene_source_check) >"$t/src.out" 2>&1
+    /usr/bin/grep -q 'cadview/CadView/Scene/Bad.lean:2: the scene format' "$t/src.out" \
+      || { echo "  selftest: a scene source with '$planted' passed"; ok=0; }
+  done
   # a hook's name that a test object holds in a form that no getenv("IDEIL_…") of its source shows
   # (two literals that the compiler joins), documented on the environment page: the record of the
   # objects names it (the line that `ideil-reach c-record` writes for such an object), so a

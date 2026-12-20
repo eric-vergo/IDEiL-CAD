@@ -158,9 +158,11 @@ def cmdItem (isGui : Bool) (c : Command) (title : String := c.title) : MenuItem 
 * Select All.
 
 `quickFix` adds Quick Fix… (the cursor line has code actions). `markdown` adds the preview rows.
-`reveal` adds Reveal in Blueprint (a Lean file in a workspace with a blueprint). -/
+`cad` adds Open CAD View to the Side (a Lean file with a `#cad` command). `reveal` adds Reveal
+in Blueprint (a Lean file in a workspace with a blueprint). -/
 def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
-    (markdown : Bool := false) (reveal : Bool := false) : Array MenuItem := Id.run do
+    (markdown : Bool := false) (reveal : Bool := false) (cad : Bool := false) :
+    Array MenuItem := Id.run do
   let c := cmdItem isGui
   let mut out : Array MenuItem := #[]
   if hasSel && writable then out := out.push (c .cut)
@@ -177,6 +179,8 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
   if markdown then
     out := MenuItem.group out #[cmdItem isGui .mdPreview "Open Preview",
       cmdItem isGui .mdPreviewSide "Open Preview to the Side"]
+  -- a Lean file with a `#cad` command
+  if cad then out := MenuItem.group out #[cmdItem isGui .cadViewSide "Open CAD View to the Side"]
   -- a Lean file in a workspace with a blueprint
   if reveal then out := MenuItem.group out #[cmdItem isGui .blueprintReveal "Reveal in Blueprint"]
   return MenuItem.group out #[c .selectAll]

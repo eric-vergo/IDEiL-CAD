@@ -958,10 +958,11 @@ tag := "arch-project-modules"
 
   The creation of an engine for a file of a project.
 
-: {api}`Ideil.Project.Bundled`
+: {api}`Ideil.Project.Bundled`, {api}`Ideil.Project.BundledReach`
 
   The libraries that come with the app: where the app has them, which file gets them, and the note
-  on a failed import.
+  on a failed import. Whether a file's imports reach the modules of a project's own copy of a
+  library, read from the project's source headers.
 
 : {api}`Ideil.Project.CadWorker`, {api}`Ideil.Project.CadScene`
 

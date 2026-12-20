@@ -67,16 +67,16 @@ def siteNoteShort : String := "IDEiL has not checked this site's marks"
 /-- The layout preferences in force for the shown tab:
 
 * Tabs without an engine get no infoview, so their room goes to the content. These are the Color
-  Theme tab, a diff, the Welcome tab, a Markdown preview and a web tab. The preference is kept, and
-  other tabs show the infoview again.
+  Theme tab, a diff, the Welcome tab, a Markdown preview, a CAD view and a web tab. The preference
+  is kept, and other tabs show the infoview again.
 * With pixel chrome, the tab strip is always shown.
 * With pixel chrome, the Welcome page, the Color Theme editor and a web tab of the sites of IDEiL
   itself (`webSlim`) have no breadcrumbs. -/
 def State.layoutPrefs (s : State) : LayoutPrefs :=
   -- The inactive group's drawing takes the rule from the focused group's tab.
   let k := if s.drawingOther then (s.otherCur?.map (·.kind)).getD s.cur.kind else s.cur.kind
-  let p := if k == .themeEditor || k == .welcome || k.isDiff || k.isMarkdown || k.isWeb ||
-      k == .library then
+  let p := if k == .themeEditor || k == .welcome || k.isDiff || k.isMarkdown || k.isCad ||
+      k.isWeb || k == .library then
     { s.prefs with infoview := false } else s.prefs
   -- the pixel chrome's tab strip is always shown, as VS Code's
   let p := if s.pxGeom.isSome then { p with tabsAlways := true } else p

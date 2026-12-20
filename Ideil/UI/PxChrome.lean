@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.View
 import Ideil.UI.Codicon
 import Ideil.UI.PxTabs
+import Ideil.UI.PxCad
 import Ideil.UI.PxSide
 import Ideil.UI.PxCrumbs
 import Ideil.UI.PxPanel
@@ -266,7 +267,8 @@ def statusCol? (s : State) (x y : Nat) (l : Layout := layout s) : Option Nat := 
 /-- Each pixel chrome op of the frame below the overlays, from bottom to top. First come the ops of
 each painter, then the status bar. The painters are Welcome, the theme editor, the gutter, the web
 toolbar, the title bar and the trust banner. Then come the side bar, the tabs, the infoview, the
-breadcrumbs, the panel, the image and diff chrome, and the scrollbars. -/
+breadcrumbs, the panel, the image chrome, the edges of a CAD view, the diff chrome, and the
+scrollbars. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
   PxWelcome.ops s l ++ PxThemeEd.ops s l ++ PxThemeSample.ops s l ++ PxPicker.ops s l ++
     PxGutter.ops s l ++ PxLibrary.ops s l ++
@@ -274,7 +276,7 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
     PxInfo.ops s l ++
     PxInfoBody.ops s l ++
   PxCrumbs.ops s l ++ PxPanel.ops s l ++ PxPanelList.allOps s l ++ PxImage.ops s l ++
-    PxDiff.ops s l ++
+    PxCad.ops s l ++ PxDiff.ops s l ++
   PxScroll.ops s l ++ statusOps s l
 
 /-- The boxes of the pixel overlays (find widget, toast, quick pick, menus, dialog). A native web

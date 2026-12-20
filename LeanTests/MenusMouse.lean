@@ -112,7 +112,10 @@ def exempt : Array (Command × String) := #[
   (.blueprintCodeSite, "palette; Blueprint: Open opens it in a project without a Verso blueprint"),
   (.blueprintScaffold, "palette; it writes a new folder, from the generated site it reads"),
   (.blueprintMigrateComparator, "palette; a refused generation's message line names it"),
-  (.changeEol, "palette; the status bar's LF / CRLF item (VS Code has no menu entry for it)")]
+  (.changeEol, "palette; the status bar's LF / CRLF item (VS Code has no menu entry for it)"),
+  -- the CAD view's toolbar
+  (.cadFront, "button"), (.cadTop, "button"), (.cadRight, "button"), (.cadIso, "button"),
+  (.cadFit, "button"), (.cadRefresh, "button")]
 
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree

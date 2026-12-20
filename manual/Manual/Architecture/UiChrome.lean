@@ -535,6 +535,7 @@ with the measurements and theme colors of VS Code. The slots of the theme name t
   * {api}`Ideil.UI.PxWelcome`: the Welcome page.
   * {api}`Ideil.UI.PxWeb`: the toolbar of a web tab.
   * {api}`Ideil.UI.PxImage` and {api}`Ideil.UI.PxDiff`: the chrome of the image and diff tabs.
+  * {api}`Ideil.UI.PxCad`: the edges of a CAD view, as lines over its picture.
 
 : The overlays
 
@@ -853,7 +854,7 @@ tag := "arch-ui-chrome-modules"
 
 : {api}`Ideil.UI.PxPanel`, {api}`Ideil.UI.PxPanelList`, {api}`Ideil.UI.PxInfo`,
   {api}`Ideil.UI.PxInfoBody`, {api}`Ideil.UI.PxWelcome`, {api}`Ideil.UI.PxWeb`,
-  {api}`Ideil.UI.PxImage`, {api}`Ideil.UI.PxDiff`
+  {api}`Ideil.UI.PxImage`, {api}`Ideil.UI.PxDiff`, {api}`Ideil.UI.PxCad`
 
   The surfaces of the panes and pages.
 

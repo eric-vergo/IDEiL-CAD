@@ -127,9 +127,10 @@ solid with their labels (`docs/design/cad-command.md`), and the neutral scene fo
 the geometry of a solid from the CAD worker to the viewport, with its encoder and its bounded
 decoder (`docs/design/cad-scene-format.md`). It is a package of this repository that depends on
 leancad only, and it builds alone (`lake build` in `cadview/`); the modules of the scene format
-import Lean's core library only. Only the test modules import it (`LeanTests/CadScene.lean` and
-modules of the fuzz program); no program that `scripts/bundle-app.sh` ships links it. The app
-carries its `CadView` library for the imports of the user's files (`bundledLibs`). -/
+import Lean's core library only. The editor's programs link those modules for the CAD view
+(`docs/design/cad-view.md`), and `scripts/product-check.sh static` admits exactly them in the
+editor's programs and no module of the package in the engine's programs. The app carries its
+`CadView` library for the imports of the user's files (`bundledLibs`). -/
 require cadview from "cadview"
 
 /-- leancad, the CAD kernel in Lean by Rouan van der Ende (MIT or Apache 2.0, at the user's

@@ -268,7 +268,8 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
         #[])
     else
     -- the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m with
+    match s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
+        s.cadKey k m with
     | some r => r
     | none =>
     match s.welcomeKey Command.run k m with  -- Enter / Esc on the Welcome tab
@@ -597,7 +598,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     | none =>
     -- the theme editor, an image tab's toolbar, a Markdown preview, a web tab's toolbar
     match s.themeEditorMouse m <|> s.imageSourceMouse m <|> s.imageMouse m <|> s.mdMouse m <|>
-      s.webMouse m with
+      s.cadMouse m <|> s.webMouse m with
     | some r => r
     | none =>
     match s.welcomeMouse Command.run m with
@@ -702,6 +703,11 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.treeScanned ps) => s.scanArrived ps  -- the workspace scan; a pending Go to File Enter
   | .app (.imageProbed id p info? why) => s.imageProbedMsg id p info? why  -- an image tab's file
   | .app (.imagesChanged cs) => s.imagesChangedMsg cs  -- image files changed on disk
+  -- the CAD worker's answers for a CAD view
+  | .app (.cadListed p sid n v ss) => s.cadListedMsg p sid n v ss
+  | .app (.cadSceneRead p sid n v d sc) => s.cadSceneMsg p sid n v d sc
+  | .app (.cadPictured p sid n pic) => s.cadPicturedMsg p sid n pic
+  | .app (.cadFailed p sid n a why r) => s.cadFailedMsg p sid n a why r
   | .app m =>
     -- a large file's syntactic outline, from its task
     match m with
@@ -763,6 +769,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.findKick; (s'', cmds ++ c)
   -- Markdown previews follow their source (300 ms) and the width
   let s' := s'.refreshPreviews
+  -- CAD views take their document's text (300 ms after an edit) under their next version
+  let s' := s'.refreshCadViews
   let (s', cmds) := let (s'', c) := s'.termSync; (s'', cmds ++ c)  -- pty follows the panel
   -- closed web tabs leave `webTabs` (the GUI closes their views)
   let s' := s'.pruneWebTabs

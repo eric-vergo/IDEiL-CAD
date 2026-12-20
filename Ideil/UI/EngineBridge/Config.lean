@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Project.Engines
+import Ideil.Project.BundledReach
 import Ideil.Project.Trust
 import Ideil.UI.KeyMap
 
@@ -300,6 +301,122 @@ def embeddedRefusal? (info : Project.ProjectInfo) (precompiles : Bool := false) 
     where running it could stop IDEiL; the supervised engine (IDEIL_ENGINE=supervised, the \
     default) checks this file"
 
+/-- The package of the CAD view library, whose scene format the editor's own process links. -/
+def cadPackage : String := "cadview"
+
+/-- The project's own copy of the CAD view library, when `Bundled.provides` found one
+(`Bundled.Refusal.ownCopy`): the library that a file given to the built-in engine must not reach. -/
+def ownCadLibrary? (info : Project.ProjectInfo) : Option Project.Bundled.Library :=
+  (info.bundled.refused.find? fun (l, r) => l.package == cadPackage && r == .ownCopy).map (·.1)
+
+/-- One step of `headerLength` at the token `tok`: `some want` when `tok` is part of a header
+(`want`: the next token names an imported module), `none` when the header ends before it. `want`
+says whether `tok` names a module. The words are those of `BlueprintCache.parseImports`. -/
+private def headerStep (want : Bool) (tok : String) : Option Bool :=
+  if want then some (tok == "all" || tok == "runtime")
+  else if tok == "import" then some true
+  else if ["module", "prelude", "public", "private", "meta"].contains tok then some false
+  else none
+
+/-- The number of characters of `cs` before the first token that is not part of a Lean header (all
+of `cs` when there is none). Comments are read as `BlueprintCache.stripComments` reads them. The
+scan stops at that token. -/
+private def headerLength (cs : Array Char) : Nat := Id.run do
+  let mut depth := 0
+  let mut line := false
+  let mut tok := ""
+  let mut start := 0
+  let mut want := false
+  let mut i := 0
+  while i < cs.size do
+    let c := cs[i]!
+    let n := cs[i+1]?.getD ' '
+    let mut step := 1
+    let mut code := false
+    if line then
+      if c == '\n' then line := false
+    else if c == '/' && n == '-' then
+      depth := depth + 1
+      step := 2
+    else if depth > 0 && c == '-' && n == '/' then
+      depth := depth - 1
+      step := 2
+    else if depth > 0 then pure ()
+    else if c == '-' && n == '-' then
+      line := true
+      step := 2
+    else if c == ' ' || c == '\n' || c == '\t' || c == '\r' then pure ()
+    else code := true
+    if code then
+      if tok.isEmpty then start := i
+      tok := tok.push c
+    else if !tok.isEmpty then
+      match headerStep want tok with
+      | some w =>
+        want := w
+        tok := ""
+      | none => return start
+    i := i + step
+  if !tok.isEmpty && (headerStep want tok).isNone then return start
+  return cs.size
+
+/-- The header of the Lean text `text` as written: its characters up to the first token that is not
+part of the header, with the comments and the space among them, read from at most
+`Bundled.headerBytes` characters. Its imports are those of `text`
+(`BlueprintCache.parseImports`), and a text with the same header makes the built-in engine import
+nothing again. -/
+def cadHeader (text : String) : String :=
+  let cs := (text.take Project.Bundled.headerBytes).toString.toList.toArray
+  String.ofList (cs.extract 0 (headerLength cs)).toList
+
+/-- Why the built-in engine, which runs in the editor's own process, must not elaborate `path` (with
+the text `text`) of the project that `info` describes: the project has its own copy of the CAD view
+library (`Bundled.provides`, `Bundled.Refusal.ownCopy`), and the file's imports reach it
+(`Bundled.reaches`). The editor links that library's scene format, so the interpreter could meet the
+editor's compiled declarations under the names of the project's own. `none` when there is nothing to
+fear. -/
+def embeddedCadRefusal? (info : Project.ProjectInfo) (text : String) : IO (Option String) := do
+  let some ws := info.ws? | return none
+  let some lib := ownCadLibrary? info | return none
+  let dirs ← Project.Bundled.sourceDirs ws
+  if ← Project.Bundled.reaches dirs lib.roots (Project.BlueprintCache.parseImports (cadHeader text))
+  then
+    return some s!"the built-in engine runs inside IDEiL, which holds part of the CAD view library \
+      ({cadPackage}); this file imports the project's own copy of it, so the supervised engine \
+      (IDEIL_ENGINE=supervised, the default) checks this file"
+  return none
+
+/-- The built-in engine `eng` of the project that `info` describes, with each text that it would
+elaborate checked first by `embeddedCadRefusal?`: the text of `openDoc`, `update` and `refresh`,
+the saved text of `verify` and of `auditDecls`, and for `restart` the last text that passed. A
+refused text throws the refusal, as a text of a restricted folder throws its own (`createEngine`),
+and nothing of it is elaborated. Only an `update` whose header (`cadHeader`) is that of the last
+text that passed is not checked again: for it the engine imports nothing. Every other call imports
+again, and is checked each time, so a source of the project that gained an import of the library
+since is met. `eng` itself when the project has no copy of the library of its own. -/
+def guardEmbeddedCad (info : Project.ProjectInfo) (eng : Engine.Engine) : IO Engine.Engine := do
+  if (ownCadLibrary? info).isNone then return eng
+  let passed ← IO.mkRef (none : Option String)
+  let last ← IO.mkRef ""
+  let check (text : String) (again : Bool) : IO Unit := do
+    let head := cadHeader text
+    if !again && (← passed.get) == some head then return
+    passed.set none
+    if let some why ← embeddedCadRefusal? info head then throw (IO.userError why)
+    passed.set (some head)
+  let doc (text : String) (again : Bool) : IO Unit := do
+    check text again
+    last.set text
+  return { eng with
+    openDoc := fun p t => do doc t true; eng.openDoc p t
+    update := fun v t => do doc t false; eng.update v t
+    refresh := fun v t => do doc t true; eng.refresh v t
+    restart := do check (← last.get) true; eng.restart
+    verify := fun t c ms => do check t true; eng.verify t c ms
+    auditDecls := fun t? => do
+      if let some t := t? then check t true
+      eng.auditDecls t? }
+
 /-- `createEngine` after its first check. The built-in engine and the lookup of the file by Lake
 take the permit (`permit`) of that check. The starts of the worker and of the server get their gate
 here. -/
@@ -332,13 +449,18 @@ also asks it before each text that it must elaborate (`openDoc`, `update`, `refr
 
 `.supervised` throws when the worker cannot be started (`openOp` then falls back to embedded). The
 embedded engine runs in the process of the editor itself. Thus, before anything is elaborated, it
-refuses a file whose imports bring precompiled code that it cannot load (`embeddedRefusal?`). -/
+refuses a file whose imports bring precompiled code that it cannot load (`embeddedRefusal?`), and
+each text whose imports reach the project's own copy of the CAD view library, at the open and at
+each later text (`guardEmbeddedCad`). -/
 def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath) :
     IO (Engine.Engine × Project.ProjectInfo) := do
   let permit ← engineGate path
   let (eng, info) ← match cfg.spawn? with
     | some f => f kind path
     | none => createUngated permit kind path
+  -- the built-in engine runs in the editor's process: no text of it reaches a project's own copy
+  -- of the CAD view library, whose scene format the editor links
+  let eng ← if kind == .embedded then guardEmbeddedCad info eng else pure eng
   -- a text given to an engine is elaborated (in IDEiL's own process for the built-in engine): a
   -- file reloaded after its folder was replaced by a link to an untrusted one is refused too
   return ({ eng with

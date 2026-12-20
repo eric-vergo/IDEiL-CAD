@@ -77,6 +77,10 @@ tag := "api-Ideil.UI.Diff-defs"
 
 {apiDecl Ideil.UI.DocKind.isImage}
 
+{apiDecl Ideil.UI.DocKind.cadSrc?}
+
+{apiDecl Ideil.UI.DocKind.isCad}
+
 {apiDecl Ideil.UI.DocKind.web?}
 
 {apiDecl Ideil.UI.DocKind.isWeb}
