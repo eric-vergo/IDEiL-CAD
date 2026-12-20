@@ -251,6 +251,9 @@ def hasBoxEq (t : Solid) : Bool :=
 -- a block beside a ball that gives no box: leancad computes no bounds for the union
 #cad block (vec 0 0 0) (vec 1 1 1) ∪ prim [(.sphere (vec 5 5 5) 1, false)] none
 
+-- a box given by hand whose lower corner lies above its upper one holds no point: no bounds
+#cad prim unitSides (some ⟨(1, 1, 1), (0, 0, 0)⟩)
+
 /-! ### The depth of the bounds -/
 
 -- the largest depth that #cad accepts
