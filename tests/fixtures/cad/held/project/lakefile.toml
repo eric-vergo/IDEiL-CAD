@@ -1,0 +1,7 @@
+# A project whose package is named as the app's own: the app's programs hold compiled code of that
+# package, under the symbols of the names of its modules. `Use.lean` imports `Probe`, which
+# defines `String.displayWidth`, a name that the app's own package defines too.
+name = "ideil"
+
+[[lean_lib]]
+name = "Probe"
