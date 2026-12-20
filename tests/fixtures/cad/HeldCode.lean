@@ -97,3 +97,27 @@ def cadInLakeModule : CommandElabM Unit := do
     elabCommand (← `(#cad block (vec 0 0 0) (vec (Surd.ofRat $(mkIdent hyg)) 1 1)))
 
 #eval cadInLakeModule
+
+/-!
+Packages whose symbols begin with those of a package of the app's programs, as a symbol does not
+show where the name of its package ends: `cadview_` (its `foo` has the symbol of `_foo` in
+`cadview`), `ideil_extra` and `ideil-tools`, approximate with the app's package named; and
+`cadviewx`, whose symbols begin otherwise, exact.
+-/
+
+open Lean Elab Command in
+/-- Elaborate, and forget again, the definition `one` and the size `size` (two in Lean's logic),
+compiled in the package `pkg`, and a `#cad` of a block of that height. -/
+def cadInPackage (pkg : PkgId) (one size : Name) : CommandElabM Unit := do
+  withoutModifyingEnv do
+    modifyEnv (·.setModulePackage (some pkg))
+    elabCommand (← `(def $(mkIdent one) (n : Nat) : Nat := n + 1))
+    elabCommand (← `(def $(mkIdent size) : Rat := $(mkIdent one) 1))
+    elabCommand (← `(#cad block (vec 0 0 0) (vec (Surd.ofRat $(mkIdent size)) 1 1)))
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  cadInPackage "cadview_" `trailOne `trailSize
+  cadInPackage "ideil_extra" `extraOne `extraSize
+  cadInPackage "ideil-tools" `toolsOne `toolsSize
+  cadInPackage "cadviewx" `besideOne `besideSize

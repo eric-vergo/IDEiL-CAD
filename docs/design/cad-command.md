@@ -193,9 +193,10 @@ value"); this section says how the command decides them.
    code of that module runs in the place of the file's (`def Lake.zpad` whose value Lean's logic
    gives as 2 runs Lake's `zpad` in a process that holds Lake, and gives 3; a project named
    `ideil` with a definition `String.displayWidth` runs the app's own). `heldUnder?` answers the
-   interpreter's question by the symbol's parts, for a constant outside leancad and Lean's library:
-   compiled in a package of the app's programs or of the libraries that they load (`appPackages`:
-   `ideil`, `leantex`, `pilean`, `cadview`, `leancad`), or without a package and with a name
+   interpreter's question by the symbol, for a constant outside leancad and Lean's library: a
+   symbol of a package that begins with the prefix of a package of the app's programs or of the
+   libraries that they load (`appPackages`: `ideil`, `leantex`, `pilean`, `cadview`,
+   `leancad`; the prefix of `cadview` is `lp_cadview_`), or a symbol without a package of a name
    whose first component (also that of the module in a private name, and those of the macro scopes)
    is a part of Lean's toolchain outside its library (`toolchainRoots`: `Lake`, `LakeMain`,
    `LeanExport`, `LeanIR`, `LeanChecker`, `Leanc`), it is approximate ("padSize uses Lake.zpad,
@@ -203,10 +204,19 @@ value"); this section says how the command decides them.
    a part of Lean's toolchain that the file need not import, …"), and the value is still shown. The
    package is read as the compiler reads it for the symbol, from Lean's table of the modules of
    constants, which can give a constant of the file the module of another constant's compiled code
-   (`moduleOf?` reads the module that declares it; the symbol does not). A test reads every
-   symbol of compiled Lean code in the programs and libraries (below), and fails on a name that a
-   file can declare under one of them and that the rule leaves exact, and on a package of those
-   symbols that `appPackages` lacks.
+   (`moduleOf?` reads the module that declares it; the symbol does not). A symbol of a package is
+   judged by its text, as it does not show where the package's name ends: Lean writes it as `lp_`,
+   the package's name mangled (`_` doubled, other characters than letters and digits as `_x`,
+   `_u` or `_U` and their code), `_` and the name mangled, so `_foo` in the package `cadview`
+   and `foo` in a package `cadview_` share `lp_cadview___foo`. A symbol that a constant of any
+   package shares with one of a package of the list begins with that package's prefix, so the
+   rule reaches every such constant; a project in a package whose symbols begin so (`cadview_`,
+   `cadview_extra`, `cadview-tools`) gets the weaker label for all its constants. A symbol
+   without a package names one name only (Lean's mangling of a name has an inverse,
+   `Name.demangle`). A test reads every symbol of compiled Lean code in the programs and
+   libraries (below), and fails on a symbol of a package that begins with no prefix of the list,
+   on a symbol without a package that does not read back as a name, and on a name that a file can
+   declare under one of them and that the rule leaves exact.
    leancad's own constants are trusted as the code that this library was built with. A project can
    bring a copy of leancad's modules under the same names, compiled in the package `leancad` as a
    project that requires leancad compiles them; a process that loads the app's leancad then runs
@@ -1168,13 +1178,23 @@ every import, also when a process imports again after a module was rebuilt.
     package `leancad`, one whose `LeanKernel.Draw.four` writes five bytes and one whose
     `LeanKernel.Draw.adler` runs `crc` (`implemented_by`, the declarations as the app's), in plain
     `lean` with and without the app's leancad library loaded: approximate, with the module named
-    (without the rule: "volume 1: exact, not proved" where the logic gives 2); and the census
-    (`Census.lean`), which reads every symbol of compiled Lean code (`l_`, `lp_<package>_`, their
-    boxed and initialization forms) in the engine's programs, the worker's program and library,
-    the plugins of `CadView` and leancad, the toolchain's libraries, and the editor's, the
-    terminal's and the shipped programs when they are built, and fails on a name that a file can
-    declare under one of them (a constant that `import CadView` does not hold, the compiler's own
-    parts cut off) that `heldUnder?` leaves exact, and on a package that `appPackages` lacks;
+    (without the rule: "volume 1: exact, not proved" where the logic gives 2); a project in the
+    package `cadview_` whose module gives a definition, by a metaprogram, the name of CadView's
+    private `le32` without its first `_`, so the symbol of that function (3 by `decide`, 2 in
+    the shared-runtime worker and in plain `lean` with the app's libraries loaded without the
+    rule), in both engines, the built-in worker and plain `lean` with and without those
+    libraries: approximate, with the symbol named; and the census (`Census.lean`, the engine
+    suite's lane `census`, which every gate runs as its step `engine-census` with all the
+    programs below required), which reads every symbol of compiled Lean code (`l_`,
+    `lp_<package>_`, their boxed and initialization forms) in the engine's programs, the worker's
+    program and library, the plugins of `CadView` and leancad, the toolchain's libraries, and the
+    editor's, the terminal's and the shipped programs, and fails on a symbol of a package that
+    begins with the prefix of no package of `appPackages`, on a symbol without a package that does
+    not read back as a name, and on a name that a file can declare under one of them (a constant
+    that `import CadView` does not hold, the compiler's own parts cut off) that `heldUnder?`
+    leaves exact; it first reads planted symbols (`_foo` of `cadview`, the private `le32` of
+    CadView, packages `ideil_extra` and `ideil-tools`, Lake's `zpad`: passed; packages
+    `cadviewx` and `mathlib`, a symbol that does not read back, a free name: reported);
   - `imported/`: modules of a project built by plain `lean`, with files that import them, in plain
     `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
     that reads past the end on its strength is not evaluated while a true bound of the same module
@@ -1283,7 +1303,9 @@ every import, also when a process imports again after a module was rebuilt.
   kept, or the attribute left out of the memo's key (`Exported.lean` fails), `Lake` taken off the
   toolchain's parts (`HeldCode.lean`, `held/LakeName.lean` and the census fail), `ideil`,
   `pilean`, `cadview` and `leancad` taken off the app's packages (`HeldCode.lean`, the project
-  named `ideil` and the census fail), the module of a private name or the macro scopes not read
+  named `ideil` and the census fail), a package's symbol read as ending where the package's name
+  ends (`HeldCode.lean`, the project in the package `cadview_` and the census's planted symbols
+  fail), the module of a private name or the macro scopes not read
   (`HeldCode.lean` fails), the names seen under code that a process holds not kept for the process (`HeldCode.lean`
   fails), every copy of leancad taken as the app's, or the digest made without the code that
   runs in a constant's place (`held/OtherKernel*.lean` fail), the certain signs

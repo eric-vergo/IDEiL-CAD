@@ -74,11 +74,13 @@ is other code than its value. A declaration with `export` runs whatever code the
 under the symbol that the attribute names; so does a constant of any module under whose symbol a
 declaration outside leancad and Lean's own library is exported (`CadView.Cad.exportedOver`), a
 constant under whose own symbol a process can hold code of a module that the file need not import
-(`CadView.Cad.heldUnder?`: a constant compiled in a package of the app's programs or of the
-libraries that they load, or one without a package whose name carries the first component of a
-part of Lean's toolchain outside its library, such as `Lake`; the package is read as the compiler
-reads it for the symbol, from Lean's table of the modules of constants), and a constant whose name
-a scan of the same process saw compiled under a symbol of other code
+(`CadView.Cad.heldUnder?`: a constant compiled under a symbol that begins with the prefix of a
+package of the app's programs or of the libraries that they load, whatever its own package, as a
+symbol does not show where the name of its package ends, or one without a package whose name
+carries the first component of a part of Lean's toolchain outside its library, such as `Lake`;
+the package is read as the compiler reads it for the symbol, from Lean's table of the modules of
+constants), and a constant whose name a scan of the same process saw compiled under a symbol of
+other code
 (`CadView.Cad.otherCodeNames`), as Lean's interpreter keeps the code that it found under a symbol
 for a name until the process ends. A copy of leancad other than the one that this package was
 built with, whose declarations or the code that runs in their place differ
@@ -743,25 +745,31 @@ of declarations (`LeanExport`); the app's engine library links that library, and
 programs link the exporter. -/
 def toolchainRoots : Array Name := #[`Lake, `LakeMain, `LeanExport, `LeanIR, `LeanChecker, `Leanc]
 
-/-- The packages whose compiled code the app's programs hold, each under symbols that name the
-package (`getSymbolStem`): the app's own (`ideil`), the libraries that it links (`leantex`,
-`pilean`), this library (`cadview`) and leancad (`leancad`). A module of a project in a package of
-that name, or of a copy of such a package that a project requires, is compiled under the same
-symbols. leancad's kernel itself is trusted, and a copy of it other than the one this package was
-built with is found by its declarations and the code that runs in their place (`kernelDiffers?`). A
-test reads the symbols of the app's programs and of the libraries they load, and fails on a package
-that is not listed here and on a name that a file can declare and that this rule does not cover. -/
+/-- The packages whose compiled code the app's programs hold, each under symbols that begin with
+the package's prefix (`mkPackageSymbolPrefix`: `lp_`, the package's name mangled, and `_`): the
+app's own (`ideil`), the libraries that it links (`leantex`, `pilean`), this library (`cadview`)
+and leancad (`leancad`). A module of a project in a package of that name, or of a copy of such a
+package that a project requires, is compiled under the same symbols, and a module of a package whose
+name begins with one of these and `_` or another character can be compiled under one of them
+(`appPackageOf?`). leancad's kernel itself is trusted, and a copy of it other than the one this
+package was built with is found by its declarations and the code that runs in their place
+(`kernelDiffers?`). A test reads the symbols of the app's programs and of the libraries they load,
+and fails on a symbol of a package that begins with none of these prefixes and on a name that a file
+can declare and that this rule does not cover. -/
 def appPackages : Array PkgId := #["ideil", "leantex", "pilean", "cadview", "leancad"]
 
-/-- The package under whose symbols Lean compiles the constant `c` of `env`, as `getSymbolStem`
-reads it: that of the module that Lean's table of the modules of constants
-(`Environment.getModuleIdxFor?`) gives it, else that of the module being elaborated. The table can
-give a constant of the file, or of another module, the module whose compiled code has a name of the
-same form (`moduleOf?`); the symbol follows the table, so this does too. -/
-def symbolPackage? (env : Environment) (c : Name) : Option PkgId :=
-  match env.getModuleIdxFor? c with
-  | some i => env.getModulePackageByIdx? i
-  | none => env.getModulePackage?
+/-- The package of the app's programs (`appPackages`) with whose prefix (`mkPackageSymbolPrefix`)
+the symbol `stem` begins, or `none`. A symbol does not show where the name of its package ends:
+Lean writes it as `lp_`, the package's name mangled (every `_` doubled, a character other than a
+letter or a digit written as `_x`, `_u` or `_U` and its code), `_`, and the constant's name
+mangled, and a first component of the name that begins with `_` adds one more. So `_foo` in the
+package `cadview` and `foo` in the package `cadview_` have the same symbol, `lp_cadview___foo`.
+A symbol that a constant of any package shares with a constant of a package `p` of the list begins
+with the prefix of `p`, as every symbol of `p` does; so the question is decided by the symbol's
+text, whatever package the constant is compiled in, and a package whose symbols begin with the
+prefix of `p` (`cadview_`, `cadview_extra`, `cadview-tools`) gets the answer `p`. -/
+def appPackageOf? (stem : String) : Option PkgId :=
+  appPackages.find? fun p => stem.startsWith (mkPackageSymbolPrefix (some p))
 
 /-- The first components that the name `n` carries: its own, that of the name the user wrote
 (`userName`), that of the module of a private name, and, for a name with macro scopes, those of
@@ -776,30 +784,37 @@ def nameRoots (n : Name) : Array Name :=
     else #[]
   #[n.getRoot, (userName n).getRoot] ++ priv ++ scopes
 
-/-- What compiled code can find under the symbol of a constant named `n` that Lean compiles in the
-package `pkg?` (`symbolPackage?`), as a phrase, when that is code of a module that the file need
-not import: the code of a package of the app's programs (`appPackages`), or, for a constant
-compiled without a package, the code of a module of Lean's toolchain outside its library whose
-first component `n` carries (`toolchainRoots`, `nameRoots`). Lean's interpreter looks for the
-code of a constant by its symbol in the whole process, whichever module declared the constant, and
-runs the code that it finds there in the constant's place. `none` when no such code exists. -/
-def codeUnder? (pkg? : Option PkgId) (n : Name) : Option String :=
-  match pkg? with
-  | some p =>
-    if appPackages.contains p then
-      some s!"the code of the package {p}, which the app's programs link"
-    else none
-  | none =>
+/-- What compiled code can find under the symbol `stem` (`getSymbolStem`) of a constant named `n`,
+as a phrase, when that is code of a module that the file need not import. For a symbol of a package
+(`lp_`): the code of a package of the app's programs whose prefix it begins with
+(`appPackageOf?`). For a symbol without a package (`l_`, with which no symbol of a package
+begins): the code of a module of Lean's toolchain outside its library whose first component `n`
+carries (`toolchainRoots`, `nameRoots`); Lean's mangling of a name without a package has an
+inverse (`Name.demangle`), so only a constant of that very name has that symbol. Lean's interpreter
+looks for the code of a constant by its symbol in the whole process, whichever module declared the
+constant, and runs the code that it finds there in the constant's place. `none` when no such code
+exists. -/
+def codeUnder? (stem : String) (n : Name) : Option String :=
+  if stem.startsWith "lp_" then
+    (appPackageOf? stem).map fun p =>
+      s!"the code of the package {p}, which the app's programs link and whose symbols begin with \
+        {mkPackageSymbolPrefix (some p)}"
+  else
     (nameRoots n).findSome? fun r =>
       if toolchainRoots.contains r then
         some s!"the code of {r}, a part of Lean's toolchain that the file need not import"
       else none
 
 /-- The reason why compiled code can run other code under the symbol of the constant `c` of
-`env` (`codeUnder?`, `symbolPackage?`), or `none`. -/
+`env` (`codeUnder?`), or `none`. The symbol is the one Lean gives `c` (`getSymbolStem`), with
+the package of the module that Lean's table of the modules of constants
+(`Environment.getModuleIdxFor?`) gives `c`, else that of the module being elaborated. The table
+can give a constant of the file, or of another module, the module whose compiled code has a name of
+the same form (`moduleOf?`); the symbol follows the table, so this does too. -/
 def heldUnder? (env : Environment) (c : Name) : Option Weaker :=
-  (codeUnder? (symbolPackage? env c) c).map fun what =>
-    ⟨c, s!"is compiled under the symbol {getSymbolStem env c}, under which a process can hold \
+  let stem := getSymbolStem env c
+  (codeUnder? stem c).map fun what =>
+    ⟨c, s!"is compiled under the symbol {stem}, under which a process can hold \
       {what}, so compiled code can run that code in its place, which need not compute its value"⟩
 
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,

@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, cadworker, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, census, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
@@ -75,6 +75,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(plugins runtime)  # Lake's plugins in the shared-runtime worker; its check and fallback
   lanes+=(bundled)  # the libraries that come with the app
   lanes+=(cad)  # the #cad command of the library that comes with the app
+  lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
   lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
   lanes+=(lookup)  # a command-line run's Lake lookup runs to its end; no verdict without the project's options
@@ -1274,13 +1275,15 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   HeldCode.lean  a definition named under Lake, under the exporter of declarations or under another
 #                 part of Lean's toolchain, one compiled in a package of the app's programs, and a
 #                 name that an earlier #cad saw compiled in such a package, and a private name and a
-#                 name with macro scopes of a module under Lake: approximate;
+#                 name with macro scopes of a module under Lake: approximate; definitions compiled in
+#                 packages whose symbols begin with those of an app's package (cadview_, ideil_extra,
+#                 ideil-tools): approximate; one in cadviewx: exact;
 #   held/         definitions named as functions that Lake's library and the app's programs hold, a
-#                 module of a project named as the app's own package, in both engines and plain lean:
-#                 approximate; a copy of leancad other than the app's, in plain lean with and without
-#                 the app's leancad library loaded: approximate; the census of the names that a file
-#                 can declare under symbols of code that the app's programs and the libraries they
-#                 load hold, and of the packages of those symbols: each gives the weaker label;
+#                 module of a project named as the app's own package, a module of a project in the
+#                 package cadview_ under the symbol of a private function of CadView, in both engines
+#                 and plain lean: approximate; a copy of leancad other than the app's, in plain lean
+#                 with and without the app's leancad library loaded: approximate (the census of the
+#                 symbols of the programs is the lane census);
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
 #                 a declaration under a name of the compiler's own code, a false theorem under a name
 #                 of the compiled code of Lean's library, a declaration that the kernel refused with
@@ -1505,12 +1508,10 @@ rm -rf "$im"
 # definitions of the file named as a function of Lake and as one of the exporter of declarations, and
 # a module of a project whose package is named as the app's own, with a function named as one of the
 # app's, each in the embedded engine, the shared-runtime worker, the built-in worker and plain lean:
-# approximate, with the reason (the engines compute other values than Lean's logic gives). Then the
-# census: every symbol of compiled Lean code in the programs that run #cad and in the libraries that
-# they load, read against the environment of `import CadView`; each name that a file can declare
-# there must give the weaker label, and each package of those symbols must be one that the rule
-# lists. The engine's programs and libraries are required; the editor's and the terminal's programs
-# and the shipped ones are read when they are built (the census names what it read).
+# approximate, with the reason (the engines compute other values than Lean's logic gives); and a
+# module of a project in the package `cadview_`, whose symbols begin with those of `cadview`, with a
+# definition under the symbol of a private function of CadView, the same, and in plain lean with the
+# app's leancad and CadView libraries loaded too. The census of the symbols is the lane `census`.
 hd_="$(cd "$(mktemp -d /tmp/ideil-cad-held.XXXXXX)" && pwd -P)"
 cp -R "$root/tests/fixtures/cad/held/." "$hd_/"
 (cd "$hd_/project" && "$lake" build Probe) >"$out/cad-held-project-build.log" 2>&1
@@ -1537,6 +1538,26 @@ for e in embedded supervised builtin plain; do
 done
 if grep -l "exact, not proved" "$out"/cad-held-{LakeName,ExporterName,Use}-{embedded,supervised,builtin,plain}.out; then
   fail=$((fail+1)); echo "FAIL cad: no name under a symbol of code that a process holds is exact"
+else pass=$((pass+1)); fi
+o="$out/cad-held-aliased"
+(cd "$hd_/aliased" && "$lake" build Probe) >"$o-build.log" 2>&1
+"$bin" --engine embedded --timeout 300000 --diags "$hd_/aliased/Use.lean" >"$o-embedded.out" 2>&1
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$hd_/aliased/Use.lean" \
+  >"$o-supervised.out" 2>&1
+IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$hd_/aliased/Use.lean" \
+  >"$o-builtin.out" 2>&1
+(cd "$hd_/aliased" && LEAN_PATH="$hd_/aliased/.lake/build/lib/lean:$plain_path" \
+  "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Use.lean) >"$o-plain.out" 2>&1
+(cd "$hd_/aliased" && LEAN_PATH="$hd_/aliased/.lake/build/lib/lean:$plain_path" \
+  "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --load-dynlib="$root/.lake/build/lib/libleancad_LeanKernel.dylib" \
+  --load-dynlib="$root/.lake/build/lib/libcadview_CadView.dylib" Use.lean) >"$o-loaded.out" 2>&1
+for e in embedded supervised builtin plain loaded; do
+  expect_line "cad: a module of a package whose symbols begin with those of cadview is approximate [$e]" \
+    "warning: Not exact here, .*: probeSize uses private\.CadView\.Scene\.Decode\.0\.CadView\.Scene\.le32, which is compiled under the symbol lp_cadview___private_CadView_Scene_Decode_0__CadView_Scene_le32, under which" \
+    "$o-$e.out"
+done
+if grep -l "exact, not proved" "$o"-{embedded,supervised,builtin,plain,loaded}.out; then
+  fail=$((fail+1)); echo "FAIL cad: no size of a package whose symbols begin with those of cadview is exact"
 else pass=$((pass+1)); fi
 # copies of leancad other than the app's, each with leancad's modules and its own LeanKernel.Draw,
 # compiled in the package leancad (held/OtherKernel.lean: Draw.four writes five bytes, so the
@@ -1575,29 +1596,6 @@ def four (n : UInt32)/' "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$k
     fail=$((fail+1)); echo "FAIL cad: no term over a copy of leancad other than the app's is exact [$v]"
   else pass=$((pass+1)); fi
 done
-progs=("$bin" "$root/.lake/build/bin/ideil-engine-rt" "$root/.lake/build/lib/libideil_engine.dylib"
-  "$root/.lake/build/lib/libcadview_CadView.dylib" "$root/.lake/build/lib/libleancad_LeanKernel.dylib")
-missing=""
-for p in "${progs[@]}"; do [ -f "$p" ] || missing="$missing $p"; done
-if [ -n "$missing" ]; then
-  fail=$((fail+1)); echo "FAIL cad: the census of held symbols needs$missing (lake build ideil-engine ideil-engine-rt ideil-engine-lib lean-libs)"
-else
-  for p in ideil ideil-gui ideil-product ideil-gui-product; do
-    [ -f "$root/.lake/build/bin/$p" ] && progs+=("$root/.lake/build/bin/$p")
-  done
-  progs+=("$IDEIL_SUITE_TOOLCHAIN_DIR"/lib/lean/*.dylib)
-  printf '%s\n' "${progs[@]}" >"$out/cad-held-census.read"
-  for p in "${progs[@]}"; do nm -gU "$p" | awk '{print $3}'; done | LC_ALL=C sort -u >"$hd_/symbols.txt"
-  (cd "$hd_" && CAD_HELD_SYMBOLS="$hd_/symbols.txt" LEAN_PATH="$plain_path" \
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean) >"$out/cad-held-census.out" 2>&1
-  expect_line "cad: every name that a file can declare under a symbol of code that the app's programs hold gives the weaker label" \
-    "^[0-9]+ names that a file can declare are compiled under symbols of code that these programs hold, and each gives the weaker label" \
-    "$out/cad-held-census.out"
-  if grep -q "error" "$out/cad-held-census.out"; then
-    fail=$((fail+1)); echo "FAIL cad: the census of held symbols reports an error"
-    sed 's/^/    /' "$out/cad-held-census.out" | head -10
-  else pass=$((pass+1)); fi
-fi
 rm -rf "$hd_"
 # a solid that the sketcher makes (tests/fixtures/cad/sketched), in plain lean with the sketcher's
 # modules on the search path, which #cad looks into as a project's own: exact, not proved.
@@ -1637,6 +1635,51 @@ rm -rf "$ip"
 rm -rf "$cd_"
 fi
 fi  # cad
+
+if lane census; then  # the symbols of the programs that run #cad (tests/fixtures/cad/held/Census.lean)
+# Every symbol of compiled Lean code in the programs that run #cad and in the libraries that they
+# load, read against the environment of `import CadView` and the rule of CadView.Cad.codeUnder?: a
+# symbol of a package must begin with the prefix of one of the app's packages, a symbol without a
+# package must read back as a name, and each name that a file can declare under one must give the
+# weaker label; planted symbols first, each reported or passed as it must be. The engine's programs
+# and libraries are required; with CAD_CENSUS_ALL=1 (the gate's step engine-census) the editor's,
+# the terminal's and the shipped programs are required too, otherwise they are read when they are
+# built (the lane writes what it read to census-read.txt).
+progs=("$bin" "$root/.lake/build/bin/ideil-engine-rt" "$root/.lake/build/lib/libideil_engine.dylib"
+  "$root/.lake/build/lib/libcadview_CadView.dylib" "$root/.lake/build/lib/libleancad_LeanKernel.dylib")
+others=(ideil ideil-gui ideil-product ideil-gui-product)
+missing=""
+for p in "${progs[@]}"; do [ -f "$p" ] || missing="$missing $p"; done
+if [ "${CAD_CENSUS_ALL:-0}" = 1 ]; then
+  for p in "${others[@]}"; do [ -f "$root/.lake/build/bin/$p" ] || missing="$missing $root/.lake/build/bin/$p"; done
+fi
+if [ -n "$missing" ]; then
+  fail=$((fail+1))
+  echo "FAIL census: the census of held symbols needs$missing (lake build ideil-engine ideil-engine-rt ideil-engine-lib lean-libs ${others[*]})"
+else
+  for p in "${others[@]}"; do
+    [ -f "$root/.lake/build/bin/$p" ] && progs+=("$root/.lake/build/bin/$p")
+  done
+  progs+=("$IDEIL_SUITE_TOOLCHAIN_DIR"/lib/lean/*.dylib)
+  printf '%s\n' "${progs[@]}" >"$out/census-read.txt"
+  cs_="$(cd "$(mktemp -d /tmp/ideil-census.XXXXXX)" && pwd -P)"
+  cp "$root/tests/fixtures/cad/held/Census.lean" "$cs_/"
+  for p in "${progs[@]}"; do nm -gU "$p" | awk '{print $3}'; done | LC_ALL=C sort -u >"$cs_/symbols.txt"
+  (cd "$cs_" && CAD_HELD_SYMBOLS="$cs_/symbols.txt" \
+    LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
+    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean) >"$out/census.out" 2>&1
+  expect_line "census: the census reads its planted symbols as it must" \
+    "^the census reads its [0-9]+ planted symbols as it must$" "$out/census.out"
+  expect_line "census: every symbol of code that the app's programs hold is one of the app's packages or a name that gives the weaker label" \
+    "^[0-9]+ names are compiled under symbols of code that these programs hold, and each that a file can declare gives the weaker label$" \
+    "$out/census.out"
+  if grep -q "error" "$out/census.out"; then
+    fail=$((fail+1)); echo "FAIL census: the census of held symbols reports an error"
+    sed 's/^/    /' "$out/census.out" | head -10
+  else pass=$((pass+1)); fi
+  rm -rf "$cs_"
+fi
+fi  # census
 
 if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
 # The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
