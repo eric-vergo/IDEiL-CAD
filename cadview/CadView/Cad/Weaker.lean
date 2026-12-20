@@ -497,6 +497,10 @@ def madeForMatch (env : Environment) (c : Name) : Bool :=
 def noBox (a : Expr) : Bool :=
   a.consumeMData.isAppOfArity ``Option.none 1
 
+/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
+def closedTerm (a : Expr) : Bool :=
+  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
+
 /-- True if compiled code erases `e`: a proof, or a type or a function that makes types (a type
 former, `Lean.Meta.isTypeFormer`). Lean's compiler erases both, so they build no part and run no
 code. `false` when Lean cannot tell, so that the part is looked into. -/
@@ -514,6 +518,9 @@ structure Kept where
   /-- The functions of leancad that take a box from their caller (`takesBox`) through which the
   term gives a part of a recipe a box by hand, sorted by name. -/
   byHand : Array Name := #[]
+  /-- The closed angles (`closedTerm`) of the calls of `LeanKernel.degrees` in the term, each once,
+  in the order in which they were met. -/
+  angles : Array Expr := #[]
   deriving Inhabited
 
 /-- The state of `keptParts`: the parts already looked at, the constants found, and the functions
@@ -525,12 +532,15 @@ structure KeptState where
   consts : Std.HashSet Name := {}
   /-- The functions of leancad through which a box is given by hand. -/
   byHand : Std.HashSet Name := {}
+  /-- The closed angles of the calls of `LeanKernel.degrees`. -/
+  angles : Array Expr := #[]
 
 /-- What compiled code keeps of `e` (`Kept`): the constants of its parts, except the parts that
 compiled code erases (`erased`: proofs, types and functions that make types), each part looked at
 once, with the binders of `e` opened as local variables so that each part is judged in its own
 context. A call `LeanKernel.degrees a` whose angle `a` is one of `exact` (an angle that leancad
-marks exact, `anglesOf`) counts as `a`.
+marks exact, `anglesOf`) counts as `a`; the closed angles of the other calls are kept
+(`Kept.angles`).
 
 A box is given by hand at every use of a function of leancad that takes a box from its caller
 (`takesBox`) outside the erased parts, except `LeanKernel.Solid.prim` applied to the box written
@@ -541,7 +551,8 @@ answer depends only on `e` and `exact`, not on the order of its parts. -/
 partial def keptParts (e : Expr) (exact : Array Expr := #[]) : MetaM Kept := do
   let env ← getEnv
   let ((), s) ← (go env e).run {}
-  return { consts := sortedNames s.consts.toArray, byHand := sortedNames s.byHand.toArray }
+  return { consts := sortedNames s.consts.toArray, byHand := sortedNames s.byHand.toArray,
+           angles := s.angles }
 where
   /-- The search, with what was found. -/
   go (env : Environment) (e : Expr) : StateRefT KeptState MetaM Unit := do
@@ -558,6 +569,12 @@ where
       let f := e.getAppFn
       let args := e.getAppArgs
       if f.isConstOf ``LeanKernel.degrees && args.size == 1 && exact.contains args[0]! then
+        go env args[0]!
+      else if f.isConstOf ``LeanKernel.degrees && args.size == 1 then
+        if closedTerm args[0]! then
+          modify fun s => if s.angles.contains args[0]! then s else
+            { s with angles := s.angles.push args[0]! }
+        go env f
         go env args[0]!
       else if f.isConstOf ``LeanKernel.Solid.prim && args.size == 2 && noBox args[1]! then
         modify fun s => { s with consts := s.consts.insert ``LeanKernel.Solid.prim }
@@ -710,8 +727,8 @@ structure Scan where
   (`sortHits`); a function of leancad used with a box by hand in the term itself is its own
   constant of the term. -/
   hits : Array (Weaker × Name) := #[]
-  /-- The constants outside leancad and Lean's own library that the term reaches, sorted by name:
-  what its value depends on besides leancad and Lean. -/
+  /-- The constants outside leancad and Lean's own library that the term reaches outside proofs and
+  types (`keptParts`), sorted by name: what its value depends on besides leancad and Lean. -/
   deps : Array Dep := #[]
   /-- False when the scan stopped at its budget before it saw everything that the term reaches. -/
   complete : Bool := true
@@ -973,27 +990,10 @@ outside them, so the code compiled for the angle computes its value. -/
 def angleAskable (s : Scan) : Bool :=
   s.complete && s.hits.isEmpty && s.deps.isEmpty && !s.replaced.any (·.named)
 
-/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
-def closedTerm (a : Expr) : Bool :=
-  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
-
-/-- The arguments of the calls `LeanKernel.degrees a` in `e` whose argument `a` is closed
-(`closedTerm`), each once, added to `acc`. -/
-partial def degreesArgs (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
-  (go e |>.run {} |>.run acc).2
-where
-  /-- The search, with the subterms already seen. -/
-  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Array Expr)) Unit := do
-    if (← get).contains e then return
-    modify (·.insert e)
-    if e.isAppOfArity ``LeanKernel.degrees 1 && closedTerm e.appArg! then
-      unless (← getThe (Array Expr)).contains e.appArg! do modifyThe (Array Expr) (·.push e.appArg!)
-    match e with
-    | .app f a => go f; go a
-    | .lam _ t b _ | .forallE _ t b _ => go t; go b
-    | .letE _ t v b _ => go t; go v; go b
-    | .mdata _ b | .proj _ _ b => go b
-    | _ => return
+/-- The closed angles (`closedTerm`) of the calls `LeanKernel.degrees a` in `e` outside the parts
+that compiled code erases (`keptParts`), each once: a call inside a proof or a type runs no code. -/
+def degreesArgs (e : Expr) : MetaM (Array Expr) :=
+  return (← keptParts e).angles
 
 /-- True if the type `t` mentions a boundary or a part of one: `LeanKernel.Brep`,
 `LeanKernel.Face`, `LeanKernel.Edge`, `LeanKernel.Coedge` or `LeanKernel.Solid.Corner`. -/

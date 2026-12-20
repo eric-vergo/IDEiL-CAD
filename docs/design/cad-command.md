@@ -669,8 +669,11 @@ every import, also when a process imports again after a module was rebuilt.
     on `prim` written as a theorem and in place, a box given by hand in the predicate of a subtype
     (in the term and in a definition), and floating point only in a proof inside a definition, each
     exact, not proved; a box given by hand that builds the part beside one in a type, approximate
-    with the warning at the part only; and a floating-point number that the code computes,
-    approximate;
+    with the warning at the part only; a floating-point number that the code computes,
+    approximate; an angle of `degrees` that leancad rounds named only in a type, beside an angle
+    that it marks exact in the solid (exact, not proved) and beside one that it rounds (the
+    warning of that angle only); and a refused block given a proposition about another refused
+    block, whose error names the first;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -734,8 +737,9 @@ every import, also when a process imports again after a module was rebuilt.
   put at every part that names `prim`, the advice left out of the error for a negative volume, the
   texts of a message computed from the value, no largest depth, and the advice of a greater depth
   given at the largest (`VolumeBounds.lean` fails), the proofs and types of the term and of the
-  values read again by the scan, the values of the definitions of the file read whole, and the
-  parts of the term inside a proof or a type given warnings (`ProofsAndTypes.lean` fails).
+  values read again by the scan, the values of the definitions of the file read whole, the parts
+  of the term inside a proof or a type given warnings, the angles of `degrees` in a type asked
+  about, and the refused part searched in a type (`ProofsAndTypes.lean` fails).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
   `#cad` fails both); `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded`, the embedded
