@@ -166,4 +166,8 @@ def sync (sh : Shell) : IO Shell := do
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 
+/-- Closes the session of each open CAD view of `sh`, which ends their workers. -/
+def closeAll (sh : Shell) : IO Unit := do
+  for l in sh.cadLive do l.session.close
+
 end Ideil.UI.App.Cad

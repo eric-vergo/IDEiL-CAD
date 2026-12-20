@@ -1,0 +1,443 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import LeanKernel
+import Ideil.UI.App.Cad
+import Ideil.UI.PxFrame
+import LeanTests.Support.Check
+import LeanTests.Support.Events
+import LeanTests.Support.Fixtures
+import LeanTests.Support.Permits
+
+/-!
+# The CAD view as a user meets it
+
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadView.run`). A user opens
+`samples/PlateWithHoles.lean` in the GUI with the cursor on its `#cad` line and runs **CAD: Open
+CAD View to the Side**; the shell's bridge (`Ideil.UI.App.Cad.sync`) talks to a stand-in CAD worker
+(`Worker`) through a real session (`Ideil.Project.CadWorker.Session`): the stand-in writes recorded
+answers into the session's folder of the scratch home, a picture (a PNG written by leancad's own
+writer) and a scene built with `CadView.Scene.encode` (the block of 4 by 2 by 1/2 that bounds the
+plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
+
+* the picture's quad and one run of lines for each edge at the positions worked out by hand for the
+  front and the isometric views, and the word "approximate" on screen;
+* an edit: the view takes the text under its own next version, keeps the picture marked out of
+  date, drops an answer for the older version, and shows the new one when it comes;
+* a tab closed and opened again with another text and the same edit generation (the tab's version
+  repeats): the view's version still grows, and the worker lists the new text's solid;
+* each refusal: a file that does not match its hash, a name that is not a hash, a picture over the
+  session's cap, a frame that `frameOk` refuses, a file missing after the re-asks, a picture whose
+  header is not the size asked for (refused before anything decodes it), a folder that trust
+  refuses (no worker, no picture);
+* labels: a scene whose edges say `exact` still shows only "approximate".
+
+## References
+
+* `docs/design/cad-view.md`: the CAD view.
+-/
+
+namespace LeanTests.CadView
+
+open Ideil.Core Ideil.Term Ideil.UI
+open Ideil.Project.CadWorker
+open Ideil.Engine Ideil.Engine.Protocol
+open LeanTests.Support (Check cmd evs)
+
+/-! ## The stand-in worker -/
+
+/-- A fault of the stand-in worker. -/
+inductive Fault where
+  /-- Every answer as recorded. -/
+  | none
+  /-- A picture's file whose bytes do not match the hash that the answer names. -/
+  | hashMismatch
+  /-- A picture's answer that names its file with something other than a hash. -/
+  | nonHash
+  /-- A picture's file that is never written. -/
+  | missing
+  /-- A picture's frame of twelve numbers. -/
+  | badFrame
+  /-- A picture of 256 pixels each way, whatever the size asked. -/
+  | wrongSize
+  /-- A scene whose edges are labelled exact. -/
+  | exactLabels
+  deriving BEq, Repr
+
+/-- The stand-in CAD worker: what its engine was given, and its starts. -/
+structure Worker where
+  /-- Its fault. -/
+  fault : Fault
+  /-- The newest version and text that its engine was given. -/
+  given : IO.Ref (Nat × String)
+  /-- Every version given, in order. -/
+  versions : IO.Ref (Array Nat)
+  /-- How many times it was started. -/
+  starts : IO.Ref Nat
+
+/-- A new stand-in worker with `fault`. -/
+def Worker.new (fault : Fault := .none) : IO Worker :=
+  return { fault, given := ← IO.mkRef (0, ""), versions := ← IO.mkRef #[],
+           starts := ← IO.mkRef 0 }
+
+/-- The solids that `text` names: one for each line `#cad <name>`, at that line. -/
+def solidsOf (text : String) : Array CadSolid :=
+  ((text.splitOn "\n").toArray.zipIdx).filterMap fun (l, i) =>
+    match (l.splitOn " ").filter (!·.isEmpty) with
+    | ["#cad", n] =>
+      some { decl := .mkSimple n, range? := some ⟨⟨i, 5⟩, ⟨i, 5 + n.length⟩⟩, result := false }
+    | _ => none
+
+/-- The corners of the block from `(0, 0, 0)` to `(4, 2, 1/2)`, corner `i` taking the far side
+along the axes of its bits `1`, `2`, `4` (x, y, z). -/
+def corner (i : Nat) : Float × Float × Float :=
+  (if i &&& 1 == 1 then 4 else 0, if i &&& 2 == 2 then 2 else 0, if i &&& 4 == 4 then 0.5 else 0)
+
+/-- The twelve edges of the block, as pairs of corners. -/
+def blockEdges : Array (Nat × Nat) := Id.run do
+  let mut out := #[]
+  for i in [0:8] do
+    for b in [1, 2, 4] do
+      if i &&& b == 0 then out := out.push (i, i ||| b)
+  return out
+
+/-- The scene of the block: its twelve edges, two points each, labelled `label`. -/
+def blockScene (label : CadView.Scene.Label) : CadView.Scene :=
+  let edges := blockEdges.zipIdx.map fun ((a, b), k) =>
+    let (x0, y0, z0) := corner a
+    let (x1, y1, z1) := corner b
+    ({ id := k.toUInt32, label, points := ⟨#[x0, y0, z0, x1, y1, z1]⟩ } : CadView.Scene.Edge)
+  let s : CadView.Scene :=
+    { edges, message := "Edges only, drawn approximately: the faces are not in this scene." }
+  { s with box := s.tightBox }
+
+/-- The frame of leancad's picture of the block along `way` with `size` pixels, as
+`CadView.Cad.View.frameOf` computes it (the box's middle and half extents along `right` and
+`up`). -/
+def blockFrame (way : Array Int) (size : Nat) : Array Float :=
+  let w : CadView.Scene.Vec3 := ⟨Float.ofInt way[0]!, Float.ofInt way[1]!, Float.ofInt way[2]!⟩
+  let d := Cad.V.unit w
+  let r := Cad.V.unit (Cad.V.cross d ⟨0, 0, 1⟩)
+  let u := Cad.V.cross r d
+  let mid : CadView.Scene.Vec3 := ⟨2, 1, 0.25⟩
+  let reach (v : CadView.Scene.Vec3) : Float := 2 * v.x.abs + 1 * v.y.abs + 0.25 * v.z.abs
+  let half := max (reach r) (reach u)
+  #[r.x, r.y, r.z, u.x, u.y, u.z, d.x, d.y, d.z, Cad.V.dot mid r, Cad.V.dot mid u, half,
+    2 * half / size.toFloat]
+
+/-- A PNG of `n` pixels each way as leancad writes its pictures, every pixel opaque. -/
+def png (n : Nat) : ByteArray :=
+  LeanKernel.Draw.png n n #[(0, 0, 0), (40, 90, 200)] ⟨Array.replicate (n * n) 1⟩
+
+/-- Writes `b` as `<sha>.<ext>` in `dir`, and gives the answer of the stand-in for it. -/
+def answerFile (w : Worker) (dir : System.FilePath) (v : Nat) (ext : String) (b : ByteArray)
+    (frame : Array Float) : IO (Except String Resp) := do
+  let sha := Ideil.Rt.sha256Bytes b
+  match w.fault, ext with
+  | .nonHash, "png" =>
+    return .ok (.cadFile { version := v, sha256 := "../picture", bytes := b.size, frame })
+  | .missing, "png" =>
+    return .ok (.cadFile { version := v, sha256 := sha, bytes := b.size, frame })
+  | .hashMismatch, "png" =>
+    IO.FS.writeBinFile (dir / s!"{sha}.{ext}") (b.push 0)
+    return .ok (.cadFile { version := v, sha256 := sha, bytes := b.size, frame })
+  | _, _ =>
+    IO.FS.writeBinFile (dir / s!"{sha}.{ext}") b
+    return .ok (.cadFile { version := v, sha256 := sha, bytes := b.size, frame })
+
+/-- The stand-in's engine (it finishes every version at once) and its handle, which answers the
+CAD requests from the text it was given. -/
+def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) := do
+  w.starts.modify (· + 1)
+  let eng : Engine := {
+    openDoc := fun _ t => w.given.modify fun (v, _) => (v, t)
+    update := fun v t => do
+      w.given.set (v, t)
+      w.versions.modify (·.push v)
+    status := do
+      return { busy := false, progressLine := none, lastError := none, label := "",
+               finished := some (← w.given.get).1 }
+    diagnostics := pure #[]
+    goalsAt := fun _ => pure none
+    waitIdle := fun _ => pure true
+    restart := pure ()
+    shutdown := pure () }
+  let call (req : Req) (_ : Nat) : IO (Except String Resp) := do
+    let (gv, text) ← w.given.get
+    match req with
+    | .cadSolids v => return .ok (.cadSolids v (if v == gv then solidsOf text else #[]))
+    | .cadScene v _ dir =>
+      let label := if w.fault == .exactLabels then .exact else .approximate
+      answerFile w dir v "scene" (CadView.Scene.encode (blockScene label)) #[]
+    | .cadPicture v _ dir way size =>
+      let fr := blockFrame way size
+      let fr := if w.fault == .badFrame then fr.pop else fr
+      answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr
+    | _ => return .error "the stand-in answers only CAD requests"
+  let h : Ideil.Engine.Supervised.Handle := {
+    call, signal := pure (), kill := fun _ => pure (), pid? := pure none, ended? := pure none }
+  return (eng, h)
+
+/-- The opener of the shell for the stand-in `w`: a real session whose worker is the stand-in,
+behind a test's permit, or behind a gate that refuses (`restricted`), with the bounds `cfg`. -/
+def opener (w : Worker) (restricted : Bool := false) (cfg : Ideil.Project.CadWorker.Config := {}) : App.CadOpener :=
+  fun src v text => do
+    let gate : IO (Ideil.Rt.Permit .engine) :=
+      if restricted then throw (IO.userError "Restricted Mode: this folder is not trusted")
+      else LeanTests.Support.permit .engine
+    let s ← Session.openFor src v text gate cfg
+    return { s with start := fun _ => w.start }
+
+/-! ## The user's side -/
+
+/-- The sample that a user opens. -/
+def samplePath : System.FilePath := "samples/PlateWithHoles.lean"
+
+/-- The sample's text (the file of this checkout, or its `#cad` line alone). -/
+def sampleText : IO String := do
+  try IO.FS.readFile samplePath catch _ => pure "open LeanKernel Solid\n\n#cad plate\n"
+
+/-- The shell's settling after an update (the grid of the window, the frame prepared). -/
+def settle (s : State) : State :=
+  let s := match s.pxGeom with
+    | some g =>
+      let (c, r) := PxFrame.gridFor s g
+      if c != s.cols || r != s.rows then (update s (.resize c r)).1 else s
+    | none => s
+  PxDialog.noteMessage s.prepareFrame.syncTabScroll.syncPanePts
+
+/-- The GUI with pixel chrome, 1440 by 900 points, and the sample open with the cursor on its
+`#cad` line. -/
+def start (text : String) : State :=
+  let g : PxGeom := { winW := 1440, winH := 900, cellW := 722, cellH := 1800, dpi := 200 }
+  let line := ((text.splitOn "\n").toArray.findIdx? Cad.lineHasCad).getD 0
+  let buf := (Buffer.ofString text).setCursor ⟨line, 0⟩
+  let d : EditorDoc := ({ doc := { path := samplePath }, buf } : EditorDoc).withLang
+  let s := LeanTests.Support.guiDocs #[d] g.cols g.rows
+  let s := { s with pxGeom := some g, uiMetrics := { icons := true } }
+  let (cols, rows) := PxFrame.gridFor s g
+  (settle { s with cols, rows }).withUids
+
+/-- The CAD view of the state, if one is open. -/
+def pane? (s : State) : Option Cad.Pane := (s.allDocs.find? (·.kind.isCad)).map (·.cad)
+
+/-- The shell's ticks until the view waits for nothing: the bridge's sync, then each answer through
+the reducer. -/
+def pump (sh : Shell) : IO Shell := do
+  let mut sh := sh
+  for _ in [0:3000] do
+    sh ← App.Cad.sync sh
+    let jobs := sh.jobs
+    sh := { sh with jobs := #[] }
+    for t in jobs do
+      if let .ok e ← IO.wait t then sh := { sh with st := settle (update sh.st e).1 }
+    let busy ← sh.cadLive.anyM fun l => do
+      return (← l.updating.get) || (← l.handed.get) != ((pane? sh.st).map (·.version)).getD 0
+    let idle := (pane? sh.st).all fun p => p.asking.isNone && p.next?.isNone
+    if jobs.isEmpty && idle && !busy then break
+    IO.sleep 2
+  return sh
+
+/-- The composed frame of the GUI. -/
+def frame (s : State) : Screen := PxFrame.screen s (render s s.cols s.rows)
+
+/-- True if a row of `scr` holds `t`. -/
+def shows (scr : Screen) (t : String) : Bool :=
+  (List.range scr.rows).any fun r => ((scr.rowText r).splitOn t).length > 1
+
+/-- The lines of the edges in the composed frame: the line ops of the edges' opacity. -/
+def edgeLines (scr : Screen) (alpha : Nat := PxCad.lineAlpha) : Array (Nat × Nat × Nat × Nat) :=
+  scr.chrome.filterMap fun
+    | .line x0 y0 x1 y1 _ 1 a => if a == alpha then some (x0, y0, x1, y1) else none
+    | _ => none
+
+/-- The view's square in points as the user's window places it: the largest square centred in the
+picture's cells (left, top, side). -/
+def square (s : State) : Float × Float × Float :=
+  match RunCad.picturePt? (layout s) with
+  | some r =>
+    let side := Float.ofNat (min r.w r.h)
+    (Float.ofNat r.x + (Float.ofNat r.w - side) / 2, Float.ofNat r.y + (Float.ofNat r.h - side) / 2,
+      side)
+  | none => (0, 0, 0)
+
+/-- `x` rounded to a whole point. -/
+def rnd (x : Float) : Nat := (x + 0.5).floor.toUInt64.toNat
+
+/-- True if `a` and `b` differ by at most one point in each number. -/
+def near (a b : Nat × Nat × Nat × Nat) : Bool :=
+  let d (x y : Nat) : Bool := x ≤ y + 1 && y ≤ x + 1
+  d a.1 b.1 && d a.2.1 b.2.1 && d a.2.2.1 b.2.2.1 && d a.2.2.2 b.2.2.2
+
+/-- The golden lines of the block's twelve edges: each corner projected by hand on the picture's
+plane (`uv`), then placed by the picture's square of side `qs` at `(qx, qy)` whose centre is
+`(fx, fy)` and half side `fh` in that plane. -/
+def golden (uv : Float × Float × Float → Float × Float) (fx fy fh : Float) (qx qy qs : Nat) :
+    Array (Nat × Nat × Nat × Nat) :=
+  blockEdges.map fun (a, b) =>
+    let place (p : Float × Float) : Nat × Nat :=
+      (rnd (qx.toFloat + (p.1 - (fx - fh)) / (2 * fh) * qs.toFloat),
+        rnd (qy.toFloat + ((fy + fh) - p.2) / (2 * fh) * qs.toFloat))
+    let (x0, y0) := place (uv (corner a))
+    let (x1, y1) := place (uv (corner b))
+    (x0, y0, x1, y1)
+
+/-- The view opened on the sample and pumped with the stand-in `w` (and the opener's options). -/
+def opened (w : Worker) (restricted : Bool := false) (cfg : Ideil.Project.CadWorker.Config := {}) : IO Shell := do
+  let s := settle (cmd (start (← sampleText)) .cadViewSide).1
+  pump { st := s, cadOpen? := some (opener w restricted cfg) }
+
+/-- Checks the picture and the lines of the view drawn along `what`. -/
+def checkDrawn (check : Check) (what : String) (s : State)
+    (uv : Float × Float × Float → Float × Float) (fx fy fh : Float) : IO Unit := do
+  let scr := frame s
+  let (sx, sy, side) := square s
+  -- the camera fits the box with a margin of 1.05: the picture's square is the view's square
+  -- divided by 1.05, its left and top 1/42 of the side in
+  let (qx, qy, qs) := (rnd (sx + side / 42), rnd (sy + side / 42), rnd (side / 1.05))
+  let key := ((pane? s).bind (·.picture.map (·.key))).getD ""
+  let quads := scr.images.filter (·.key == key)
+  check s!"cad view: {what}: the picture's quad on the view's square"
+    (!key.isEmpty && quads.size == 1 && quads.all fun d =>
+      d.pt && d.w == d.h && near (d.x, d.y, d.w, d.h) (qx, qy, qs, qs))
+    s!"{reprStr (scr.images.map fun d => (d.key, d.x, d.y, d.w, d.h))} want {(qx, qy, qs)}"
+  let want := golden uv fx fy fh qx qy qs
+  let got := edgeLines scr
+  let runs := ((pane? s).map fun p => match RunCad.geom? (layout s) p with
+    | some g => p.segments g
+    | none => #[]).getD #[]
+  check s!"cad view: {what}: one run of lines for each edge, at the golden positions"
+    (runs.size == 12 && runs.all (·.size == 1) && got.size == 12 &&
+      want.all fun w => got.any (near w))
+    s!"got {got} want {want}"
+  check s!"cad view: {what}: the word approximate on screen" (shows scr "approximate") ""
+
+/-! ## The checks -/
+
+/-- The view of the sample, front and isometric. -/
+def drawn (check : Check) : IO Unit := do
+  let w ← Worker.new
+  let sh ← opened w
+  let s := sh.st
+  check "cad view: Open CAD View to the Side opens a CAD view tab in the other group"
+    (s.isSplit && s.cur.kind.isCad && s.cur.readOnly &&
+      s.cur.tabName == "CAD: PlateWithHoles.lean") s.cur.tabName
+  check "cad view: the solid of the #cad line is listed and shown"
+    ((pane? s).any fun p => p.pick == some `plate && p.solids.size == 1) ""
+  check "cad view: the worker started once" ((← w.starts.get) == 1) s!"{← w.starts.get}"
+  check "cad view: a CAD view is open (what a 3D input device steers)"
+    (s.cadViewOpen && s.activeCadView? == some samplePath) ""
+  -- front: right (1, 0, 0), up (0, 0, 1); the picture's centre (2, 1/4), half side 2
+  checkDrawn check "front" s (fun (x, _, z) => (x, z)) 2 0.25 2
+  -- isometric: right (1, 1, 0)/√2, up (-1, 1, 2)/√6; centre (3/√2, -1/(2√6)), half side 3/√2
+  let sh ← pump { sh with st := settle (cmd sh.st .cadIso).1 }
+  let (r2, r6) := (Float.sqrt 2, Float.sqrt 6)
+  checkDrawn check "isometric" sh.st (fun (x, y, z) => ((x + y) / r2, (-x + y + 2 * z) / r6))
+    (3 / r2) (-0.5 / r6) (3 / r2)
+  -- top: leancad draws no picture straight from above; the edges alone, with the reason
+  let sh ← pump { sh with st := settle (cmd sh.st .cadTop).1 }
+  let scr := frame sh.st
+  check "cad view: top: no picture, the edges alone, and why"
+    (scr.images.isEmpty && (edgeLines scr).size == 12 && shows scr "straight from above") ""
+  App.Cad.closeAll sh
+
+/-- Edits, the stale answers, and a tab version that repeats. -/
+def versions (check : Check) : IO Unit := do
+  let w ← Worker.new
+  let sh ← opened w
+  let some p1 := pane? sh.st | check "cad view: versions: a view" false ""
+  let key1 := (p1.picture.map (·.key)).getD ""
+  -- the user edits the sample (the left group): the view takes the text 300 ms later
+  let text2 := (← sampleText) ++ "\n-- an edit\n"
+  let s := sh.st.swapped.modifyDoc (·.withText (Buffer.ofString text2)) |>.swapped
+  let s := settle (evs s [.tick 1000, .tick 1400]).1
+  let some p2 := pane? s | check "cad view: versions: a view after the edit" false ""
+  let scr := frame s
+  check "cad view: an edit gives the view its next version, the picture stays, marked out of date"
+    (p2.version == 2 && p2.text == text2 && p2.outOfDate &&
+      scr.images.any (·.key == key1) && (edgeLines scr PxCad.staleAlpha).size == 12 &&
+      shows scr "out of date") s!"v{p2.version}"
+  -- an answer for the older version is not taken as current
+  let old : Cad.Picture :=
+    { version := 1, decl := `plate, way := #[0, 1, 0], size := 512,
+      key := "0".pushn '0' 63 ++ ".png", frame := blockFrame #[0, 1, 0] 512 }
+  let s' := (evs s [.app (.cadPictured samplePath p2.sid 99 old),
+    .app (.cadListed samplePath p2.sid 99 1 #[{ decl := `other }])]).1
+  check "cad view: an answer for the older version is dropped"
+    ((pane? s').any fun p => p.picture.map (·.key) == some key1 && p.solids.size == 1 &&
+      p.solids.all (·.decl == `plate)) ""
+  let sh ← pump { sh with st := s }
+  check "cad view: the answer for the new version replaces it, current"
+    ((pane? sh.st).any fun p => p.picture.any (·.version == 2) && !p.outOfDate) ""
+  -- the sample's tab closed and opened again with another text: the same edit generation
+  let text3 := "open LeanKernel Solid\n\n#cad other\n"
+  let s := sh.st.swapped
+  let gen := s.cur.editGen
+  let fresh : EditorDoc :=
+    ({ doc := { path := samplePath }, buf := Buffer.ofString text3, editGen := gen } : EditorDoc)
+  let s := { s with docs := s.docs.set! s.active fresh.withLang }
+  let s := settle (evs s.swapped.withUids [.tick 3000, .tick 3400]).1
+  let sh ← pump { sh with st := s }
+  let vs ← w.versions.get
+  check "cad view: a tab version that repeats still gives the view its next version"
+    ((pane? sh.st).any fun p => p.version == 3 && p.text == text3 &&
+      p.solids.map (·.decl) == #[`other]) s!"{(pane? sh.st).map (·.version)}"
+  check "cad view: the worker was given each version once, in order"
+    (vs == #[2, 3] && (← w.given.get).2 == text3) s!"{vs}"
+  App.Cad.closeAll sh
+
+/-- The refusals of the worker's answers, each shown with its words and no picture. -/
+def refusals (check : Check) : IO Unit := do
+  let cases : Array (String × Fault × Ideil.Project.CadWorker.Config × String) := #[
+    ("a file that does not match its hash", .hashMismatch, {}, "does not match its hash"),
+    ("a name that is not a hash", .nonHash, {}, "something other than a hash"),
+    ("a picture over the cap", .none, { pictureMaxBytes := 1000 }, "larger than 1000 bytes"),
+    ("a frame that frameOk refuses", .badFrame, {}, "no valid frame"),
+    ("a file missing after the re-asks", .missing, {}, missingText 4),
+    ("a header of another size than asked", .wrongSize, {}, App.Cad.sizeText 256 256 512)]
+  for (what, f, cfg, words) in cases do
+    let w ← Worker.new f
+    let before ← ImageStore.keys
+    let sh ← opened w (cfg := cfg)
+    let scr := frame sh.st
+    let after ← ImageStore.keys
+    check s!"cad view: {what}: no picture, the edges alone, and the words of the refusal"
+      ((pane? sh.st).any (·.picture.isNone) && scr.images.isEmpty &&
+        (edgeLines scr).size == 12 && shows scr "CAD worker: " &&
+        ((pane? sh.st).bind RunCad.workerText?).any (fun t => (t.splitOn words).length > 1) &&
+        after.all before.contains)
+      s!"{reprStr ((pane? sh.st).map (·.failed))}"
+    App.Cad.closeAll sh
+  -- a folder that trust refuses: no worker, no picture, and the view says why
+  let w ← Worker.new
+  let sh ← opened w (restricted := true)
+  let scr := frame sh.st
+  check "cad view: a restricted folder: no worker, no picture, nothing evaluated"
+    ((← w.starts.get) == 0 && scr.images.isEmpty && (edgeLines scr).isEmpty &&
+      (pane? sh.st).any (·.restricted.isSome) && shows scr "Restricted Mode") ""
+  App.Cad.closeAll sh
+
+/-- The labels: whatever a scene's edges say, the view says approximate. -/
+def labels (check : Check) : IO Unit := do
+  let w ← Worker.new .exactLabels
+  let sh ← opened w
+  let scr := frame sh.st
+  -- the view's own words: its label, its status and the worker's words
+  let words := match pane? sh.st with
+    | some p => [RunCad.approxText, RunCad.statusText p] ++ (RunCad.workerText? p).toList
+    | none => []
+  check "cad view: a scene that labels its edges exact still shows approximate, never exact"
+    ((edgeLines scr).size == 12 && shows scr "Approximate" && !words.isEmpty &&
+      !words.any fun r => (r.splitOn "exact").length > 1 || (r.splitOn "proved").length > 1)
+    s!"{words}"
+  App.Cad.closeAll sh
+
+/-- Runs the checks of this module, reporting each through `check`. -/
+def run (check : Check) : IO Unit := do
+  drawn check
+  versions check
+  refusals check
+  labels check
+
+end LeanTests.CadView
