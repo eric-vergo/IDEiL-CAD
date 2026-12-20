@@ -598,14 +598,6 @@ def ctorIdxKind (c : Name) : MetaM CtorIdxKind := do
   if (env.getModuleIdxFor? c).isNone && implementedBySets env c == 1 then return .own
   return .unverified
 
-/-- True if `c` is a constructor index that Lean generates, with its compiled code, declared and
-given that code once in the module being elaborated (`ctorIdxKind`): its `implemented_by` does not
-weaken the label. Any other `implemented_by` on a constant named `T.ctorIdx` is code of the file,
-and the other attributes that change compiled code are judged as for any constant
-(`compiledOther?`). -/
-def ownCtorIdx (c : Name) : MetaM Bool :=
-  return (← ctorIdxKind c) == .own
-
 /-- True if `c` is `T.ctorIdx._impl` with the content that Lean generates for the compiled code
 of the constructor index `T.ctorIdx` (`ctorIdxKind` of the index is not `other`). Its value reads
 the tag of an object with `getObjTagNat`, an opaque constant of Lean's own library that is
@@ -982,7 +974,7 @@ structure Dep where
   /-- The initialization that gives it its compiled value when its module is imported
   (`getInitFnNameFor?`). -/
   init? : Option Name := none
-  /-- True when it is a constructor index that Lean generates (`ownCtorIdx`), whose
+  /-- True when it is a constructor index that Lean generates (`ctorIdxKind` is `own`), whose
   `implemented_by` does not weaken the label: code compiled while that attribute named other code
   gives it false. -/
   ownIndex : Bool := false
