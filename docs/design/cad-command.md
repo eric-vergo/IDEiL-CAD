@@ -272,7 +272,9 @@ value"); this section says how the command decides them.
    gets the same label. The values of leancad's own constants are read whole, which can only make
    a label weaker. What a proof rests on is another matter: compiled code relies on what its proofs
    say, so a term that rests on a false proof is judged by its axioms, not by this scan. The
-   warnings follow the same reading: a part of the term inside a proof or a type gets none.
+   warnings follow the same reading: a part of the term inside a proof or a type gets none, an
+   angle of `degrees` named only there is not asked about, and the error of a refused solid does
+   not look there for the refused part.
 
    A box given by hand weakens the label too. leancad trusts a box it is given: the constructor
    `LeanKernel.Solid.prim sides (some box)` and `LeanKernel.Solid.mapped f g` (`g : Box → Box`) take
