@@ -1226,7 +1226,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 no value; the same solid at a lower depth shows its values (the depth is part of the
 #                 memo's key); a recipe with no box has a warning; the comparison is exact (10^-30 is
 #                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
-#                 mapped; in the term, a definition, a let, an instance) makes the label approximate;
+#                 mapped; in the term, a definition, a let, an instance) makes the label approximate,
+#                 with the warning at the part that gives it, and a match on prim of any shape does not;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values;
 #   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
