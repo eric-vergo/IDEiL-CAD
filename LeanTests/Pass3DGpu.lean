@@ -218,9 +218,10 @@ def measure : IO Unit := do
 
 end LeanTests.Pass3DGpu
 
-open LeanTests.Pass3DGpu in
+open LeanTests.Pass3DGpu LeanTests.Support in
 /-- The checks, or the timings under `--measure`. -/
 def main (args : List String) : IO UInt32 := do
+  disableHomeFiles
   probeInit
   if args.contains "--measure" then
     measure
