@@ -214,5 +214,10 @@ upload.
 
 | Triangles | Bytes | Mesh made in Lean | Encoded | Upload | Frame |
 |---|---|---|---|---|---|
-| 10 082 | 245 476 | 2.0–2.1 ms | 0.75 ms | 0.06–0.11 ms | 0.43–0.54 ms |
-| 1 002 528 | 24 094 756 | 195–218 ms | 77–78 ms | 2.8–2.9 ms | 0.67–0.70 ms |
+| 10 082 | 245 476 | 2.0–2.1 ms | 0.77 ms | 0.06–0.07 ms | 0.45–0.49 ms |
+| 1 002 528 | 24 094 756 | 194–199 ms | 79–80 ms | 2.7–2.9 ms | 0.64–0.77 ms |
+
+The depth stored after each draw costs nothing measurable here: the same probe with the depth not
+stored gave frames of 0.46–0.52 ms and 0.70–0.73 ms. A refused mesh of a million triangles would
+cost the time to make and encode it at every frame if it were made again (see "The caps and the
+eviction"); a failed key makes it once.
