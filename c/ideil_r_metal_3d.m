@@ -4,11 +4,12 @@
  * at the first use; when they do not compile, the pass draws nothing, says so once on stderr and answers
  * IDEIL_PASS3D_UNAVAILABLE. A draw is one render pass into the 3D target (RGBA8) and a depth texture of the
  * pass's own for the target's size (32-bit float, private, kept for each size by c/ideil_r_metal_mesh.m,
- * cleared at every draw and never stored, so a draw never sees an earlier draw's depth). The triangles are
- * shaded with the depth test and its write on, each pushed back by its depth slope times the edge width
- * plus one pixel: across an edge's quad a face around the edge comes nearer than the edge's line by at
- * most its slope times that width, so the faces hide no pixel of an edge that lies on them. Then
- * the edges, as quads of the width in pixels, those behind a face (depth greater, blended) and those in
+ * cleared at every draw, so a draw never sees an earlier draw's depth, and stored: a missing clear then
+ * shows in the next draw, where a depth not stored would leave undefined what a load reads). The triangles
+ * are shaded with the depth test and its write on, each pushed back by its depth slope times the edge
+ * width plus one pixel: across an edge's quad a face around the edge comes nearer than the edge's line by
+ * at most its slope times that width, so the faces hide no pixel of an edge that lies on them. Then the
+ * edges, as quads of the width in pixels, those behind a face (depth greater, blended) and those in
  * front of every face (depth less or equal), neither writing depth. The pass is encoded into a
  * command buffer of its own and committed at once on the backend's queue (the seam: see the header).
  * Picking will add a second colour attachment of face and edge ids to the same pass. Main thread.
@@ -72,7 +73,7 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
   float k[4]; colour(k, rgba[0]); rp.colorAttachments[0].clearColor = MTLClearColorMake(k[0], k[1], k[2], k[3]);
   rp.colorAttachments[0].storeAction = MTLStoreActionStore; rp.depthAttachment.texture = (__bridge id<MTLTexture>)dt;
   rp.depthAttachment.loadAction = MTLLoadActionClear; rp.depthAttachment.clearDepth = 1.0;
-  rp.depthAttachment.storeAction = MTLStoreActionDontCare;
+  rp.depthAttachment.storeAction = MTLStoreActionStore;
   id<MTLCommandBuffer> cb = [(__bridge id<MTLCommandQueue>)ideil_m_queue() commandBuffer];
   id<MTLRenderCommandEncoder> e = [cb renderCommandEncoderWithDescriptor:rp];
   [e setVertexBytes:&u length:sizeof u atIndex:2];

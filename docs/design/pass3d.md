@@ -38,7 +38,10 @@ with every other texture. A mesh's id is given out by `Pass3DMeshes` (from 1, ne
 while held) and freed by a `free` command when the view lets it go or it is evicted; the close
 (`ideil_r_pass3d_shutdown` in `ideil_gui_unload`) frees every mesh. The depth textures belong to the
 pass: one for each target size of the last 4 drawn at (`IDEIL_PASS3D_DEPTHS`, for the few views of a
-frame), the least recently used one made again at a new size.
+frame), the least recently used one made again at a new size. A draw clears its depth texture and stores
+it at the end (about 3 MiB of writes at 1024 × 768). Were it not stored, what a draw that loaded
+the depth instead of clearing it reads would be undefined: on an M2 Ultra it reads as cleared,
+so no test could see a missing clear.
 
 ## Commands and answers
 
@@ -146,9 +149,9 @@ pipelines and uniform struct have room for it; nothing of it is built.
 * The test program `ideil-pass3d-test` (`LeanTests/Pass3DGpu.lean`, `c/ideil_gpu_probe.c`)
   draws on the GPU without a window and reads the frame back: the nearer of two overlapping
   triangles in either order, an edge on a face, a hidden edge dimmed and not drawn, a second frame
-  identical, and hostile commands refused without a draw or a crash. Each of three faults made it
-  fail when planted: the depth test off, the depth not cleared, and the 3D command buffer committed
-  after the frame's flush.
+  identical, and hostile commands refused without a draw or a crash. Each of these faults made it
+  fail when planted: the depth test `always`; the depth loaded instead of cleared
+  (`MTLLoadActionLoad`); the 3D command buffer committed after the frame's flush.
 
 ## Alternatives not taken
 
