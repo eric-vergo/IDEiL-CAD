@@ -140,8 +140,8 @@ initializers `_initialize_<package>_…`). The app's plugin has only `_lp_leanca
   modules (`docs/design/cad-view.md`), with symbols scoped by the package `cadview`. That is safe
   because the admitted modules import only one another and Lean's core library (the rows
   `pure-layer UI Scene` and `isolated cadview` of `scripts/layers.txt`), declare no initializer, no
-  environment extension, no attribute and nothing exported or external (a check of
-  `scripts/product-check.sh static` refuses a source that adds one), and no engine in the editor's
+  option, no syntax category, no environment extension, no attribute and nothing exported or
+  external (a check of `scripts/product-check.sh static` refuses a source that adds one), and no engine in the editor's
   process meets another copy of the package: the built-in engine refuses a file whose imports reach
   a project's own `cadview` (one that `Bundled.provides` finds), since its interpreter could run the
   editor's native code for the project's declarations of the same names
@@ -184,8 +184,9 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
   every module of leancad, and every module of `cadview` in the engine's programs (`ideil-engine`,
   `ideil-engine-rt`, `libideil_engine.dylib`, which load the plugin) stay refused. The check also
   reads the sources of the admitted modules and refuses one that declares an `initialize` or
-  `builtin_initialize`, an environment extension, an attribute, or anything `@[export]` or
-  `@[extern]`. Its self-test plants each case.
+  `builtin_initialize`, an `@[init]` or `@[builtin_init]`, a `register_option` or
+  `register_builtin_option`, a `declare_syntax_cat`, an environment extension, an attribute, or
+  anything `@[export]` or `@[extern]`. Its self-test plants each case.
 - `scripts/build-manifest.py`: the output manifest lists the files; `paths` finds no home path in the
   plugin; `beside` makes and checks the terminal editor's link to the folder.
 

@@ -1757,13 +1757,14 @@ file := "Build-bundle-and-gate-scripts"
   Ideil.Rt.TestBuild, a symbol that only the C test objects define, and the initializer of a module
   of a library that comes with the app (lakefile.lean's `bundledLibs`), which the app offers as a
   plugin; the editor's programs may link exactly the modules of the CAD scene format (the layer
-  `Scene` of `scripts/layers.txt`), whose sources must declare no initializer, environment
-  extension, attribute, export or extern. The names of the hook variables come from
-  `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the names that
-  the compiled test objects hold; those names and the symbols are read from `scripts/c-symbols.txt`
-  (not from a build folder). It must find none (with a self-test on the test build and on a planted
-  object). `--source ROOT` reads the names from the release checkout. `names` compares each
-  `IDEIL_*` variable that the sources of the product name with the environment page of the manual.
+  `Scene` of `scripts/layers.txt`), whose sources must declare no initializer, option, syntax
+  category, environment extension, attribute, export or extern. The names of the hook variables
+  come from `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the
+  names that the compiled test objects hold; those names and the symbols are read from
+  `scripts/c-symbols.txt` (not from a build folder). It must find none (with a self-test on the
+  test build and on a planted object). `--source ROOT` reads the names from the release checkout.
+  `names` compares each `IDEIL_*` variable that the sources of the product name with the
+  environment page of the manual.
 
   Each variable must be documented and must not be a test hook, and `names` does the same check on
   the strings of the binaries. `launch` starts the product once under the GUI lock with each hook

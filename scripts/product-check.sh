@@ -14,8 +14,8 @@
 #        programs (IDEiL, ideil-gui-product, ideil-product, and ideil, the name under which a release
 #        ships ideil-product) the modules of the CAD scene format,
 #        those that scripts/layers.txt puts in the layer Scene (their names decoded from the
-#        initializers, whole components), whose sources must declare no initializer, environment
-#        extension, attribute, export or extern; the engine's programs link none of the package,
+#        initializers, whole components), whose sources must declare no initializer, option,
+#        syntax category, environment extension, attribute, export or extern; the engine's programs link none of the package,
 #        and no symbol that only the C test objects define
 #        (lakefile.lean's ideil_gui_hooks_a, less the stand-ins of c/ideil_gui_nohooks.c). The
 #        objects' names and symbols are read from scripts/c-symbols.txt, the reviewed record of every
@@ -246,15 +246,17 @@ scene_sources() {
 
 # scene_source_check [ROOT]: one line per admitted source that declares what would run or register
 # when the editor's program starts, or that another copy of the package in the same process would
-# meet: an `initialize` or `builtin_initialize`, an environment extension, an attribute, or
-# something `@[export]` or `@[extern]`. Comments count too (a false alarm, never a miss).
+# meet: an `initialize` or `builtin_initialize`, an `@[init]` or `@[builtin_init]`, an option
+# (`register_option`, `register_builtin_option`), a syntax category, an environment extension, an
+# attribute, or something `@[export]` or `@[extern]`. Comments count too (a false alarm, never a
+# miss).
 scene_source_check() {
   local r="${1:-.}" f any=0
   for f in $(scene_sources "$r"); do
     any=1
-    LC_ALL=C /usr/bin/grep -nE '(^|[^A-Za-z0-9_.])(builtin_)?initialize([^A-Za-z0-9_]|$)|EnvExtension|registerBuiltinAttribute|register[A-Za-z]*Attribute|register_[a-z_]*attr|(^|[^A-Za-z0-9_])attribute[[:space:]]*\[|@\[[^]]*(export|extern)' \
+    LC_ALL=C /usr/bin/grep -nE '(^|[^A-Za-z0-9_.])(builtin_)?initialize([^A-Za-z0-9_]|$)|EnvExtension|registerBuiltinAttribute|register[A-Za-z]*Attribute|register_[a-z_]*attr|(^|[^A-Za-z0-9_.])register_(builtin_)?option([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_.])declare_syntax_cat([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])attribute[[:space:]]*\[|@\[[^]]*(export|extern)|@\[([^]]*[^A-Za-z0-9_])?(builtin_)?init([^A-Za-z0-9_]|$)' \
       "$r/$f" | /usr/bin/head -3 | while IFS=: read -r ln _; do
-        printf '%s:%s: the scene format, which the editor links, may declare no initializer, environment extension, attribute, export or extern\n' "$f" "$ln"
+        printf '%s:%s: the scene format, which the editor links, may declare no initializer, option, syntax category, environment extension, attribute, export or extern\n' "$f" "$ln"
       done
   done
   [ "$any" = 1 ] || echo "scripts/layers.txt: the layer Scene admits no source under cadview/CadView"
@@ -356,7 +358,11 @@ static_selftest() {
   [ -s "$t/src.out" ] && { echo "  selftest: a clean scene source was refused:"; /bin/cat "$t/src.out"; ok=0; }
   for planted in 'initialize r : IO.Ref Nat ← IO.mkRef 0' 'builtin_initialize pure ()' \
       'def e : EnvExtension Nat := default' '@[export ideil_x] def x := 1' \
-      '@[extern "x"] opaque y : Nat' 'initialize registerBuiltinAttribute default'; do
+      '@[extern "x"] opaque y : Nat' 'initialize registerBuiltinAttribute default' \
+      'register_option cad.x : Bool := { defValue := false }' \
+      'register_builtin_option cad.y : Bool := { defValue := false }' \
+      '@[init cadInitFn] opaque z : Nat' '@[builtin_init cadInitFn] opaque w : Nat' \
+      'declare_syntax_cat cadcat'; do
     printf 'namespace CadView.Scene\n%s\nend CadView.Scene\n' "$planted" >"$t/src/cadview/CadView/Scene/Bad.lean"
     (cd "$t/src" && scene_source_check) >"$t/src.out" 2>&1
     /usr/bin/grep -q 'cadview/CadView/Scene/Bad.lean:2: the scene format' "$t/src.out" \
