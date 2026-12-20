@@ -49,14 +49,19 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 
 # the build folders that hold what the manual's figures import, relative to the checkout: IDEiL's
 # own library, the proofs package, the manual, the Verso adapter (a package built in a folder of
-# its checkout) and the manual's other packages; PILean's own and LeAnTeX's, which the audit reads
-# from its own build, are left out (.lake/packages/pilean, .lake/packages/leantex)
+# its checkout), the packages of this repository that the root requires by path (the CAD view
+# library and the sketcher, each built in its own folder), and the manual's other packages, the
+# kernel leancad among them; PILean's own and LeAnTeX's, which the audit reads from its own build,
+# are left out (.lake/packages/pilean, .lake/packages/leantex). The self-test checks that every
+# package of manual/lake-manifest.json but those two has its folder here.
 SOURCES=".lake/build/lib/lean proofs/.lake/build/lib/lean manual/.lake/build/lib/lean
 manual/.lake/packages/pilean-verso-manual/verso/manual/.lake/build/lib/lean
 manual/.lake/packages/verso/.lake/build/lib/lean manual/.lake/packages/subverso/.lake/build/lib/lean
 manual/.lake/packages/MD4Lean/.lake/build/lib/lean manual/.lake/packages/illuminate/.lake/build/lib/lean
 manual/.lake/packages/plausible/.lake/build/lib/lean
-manual/.lake/packages/Cli/.lake/build/lib/lean"
+manual/.lake/packages/Cli/.lake/build/lib/lean
+cadview/.lake/build/lib/lean sketch/.lake/build/lib/lean
+manual/.lake/packages/leancad/.lake/build/lib/lean"
 
 # header FILE: the first 80 bytes of FILE in hexadecimal (a compiled file starts with its Lean's
 # version and build)
@@ -101,6 +106,26 @@ copy_folders() {
   done
   rm -rf "$out/seen"
   printf '%s\n' "$other" >"$out/other-lean.txt"
+}
+
+# manifest_folders MANIFEST: the build folder of the manual and of each package of the manual's Lake
+# manifest MANIFEST, relative to the checkout, one a line: a package by path is built in its own
+# folder (its `dir`, relative to manual/), a git package in manual/.lake/packages/<name> (and its
+# `subDir`); PILean and LeAnTeX, which the audit reads from its own build, are left out
+manifest_folders() {
+  python3 -I -S - "$1" <<'PY'
+import json, os, sys
+print("manual/.lake/build/lib/lean")
+for p in json.load(open(sys.argv[1], encoding="utf-8"))["packages"]:
+    name = p["name"].strip(chr(171) + chr(187))
+    if name in ("pilean", "leantex"):
+        continue
+    if p["type"] == "path":
+        d = os.path.normpath(os.path.join("manual", p["dir"]))
+    else:
+        d = "/".join(x for x in ("manual/.lake/packages", name, p.get("subDir")) if x)
+    print("/".join(x for x in (d if d != "." else "", ".lake/build/lib/lean") if x))
+PY
 }
 
 # new_out OUT: makes the new folder OUT and prints its real path; an existing one is refused
@@ -166,6 +191,18 @@ selftest() {
     echo "  --   the copies in a sandbox without /dev/fd: not run (this run is in a sandbox, or has no sandbox-exec)"
   fi
   rm -rf "$d"
+  # the list against the manual's packages: a package whose folder is missing from SOURCES makes
+  # the audit refuse every figure whose module reaches it ("unknown module prefix")
+  local missing="" folders f
+  if folders="$(manifest_folders "$root/manual/lake-manifest.json")" && [ -n "$folders" ]; then
+    for f in $folders; do
+      case " $(echo $SOURCES) " in *" $f "*) ;; *) missing="$missing $f" ;; esac
+    done
+  else
+    missing=" (manual/lake-manifest.json could not be read)"
+  fi
+  check "every package of the manual's manifest but PILean and LeAnTeX has its folder in SOURCES" \
+    '[ -z "$missing" ] || { echo "  missing:$missing"; false; }'
   [ "$ok" = 0 ] && echo "figure-audit selftest: PASS" || echo "figure-audit selftest: FAIL"
   return "$ok"
 }

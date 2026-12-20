@@ -997,8 +997,8 @@ file := "Build-bundle-and-gate-scripts"
   Why not Lean: Shell, not Lean: it runs Lake and copies files of the build folders before any
   program of this checkout is trusted, and a reader must be able to read it in one sitting.
 
-  License: Apache-2.0. The file defines `header`, `copy_folders`, `new_out`, `toolchain_header`,
-  `selftest`.
+  License: Apache-2.0. The file defines `header`, `copy_folders`, `manifest_folders`, `new_out`,
+  `toolchain_header`, `selftest`.
 
 : `manual/figure-statements.txt` (data)
 
