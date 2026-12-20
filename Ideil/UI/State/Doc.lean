@@ -11,6 +11,7 @@ import Ideil.UI.ColorPicker
 import Ideil.UI.EngineReport
 import Ideil.UI.Git
 import Ideil.UI.MarkdownState
+import Ideil.UI.CadPane
 import Ideil.UI.State.Blueprint
 import Ideil.UI.WorkspaceSymbols
 import Ideil.UI.State.Nav
@@ -237,10 +238,12 @@ structure EditorDoc where
   It is stale when the buffer is dirty, and it is computed again after a save. -/
   gitHunks : Option (Array Hunk) := none
   /-- What the tab shows: text, a side-by-side diff (read-only), the theme editor, the Welcome
-  tab, an image, a Markdown preview, a web page. -/
+  tab, an image, a Markdown preview, a CAD view, a web page. -/
   kind : DocKind := .text
   /-- The theme editor tab's picker state (`kind = .themeEditor`). -/
   themeEd : ThemeEditorState := {}
+  /-- The state of a CAD view tab (`kind = .cad src`, `Ideil.UI.RunCad`). -/
+  cad : Cad.Pane := {}
   /-- The code actions of (line, edit generation). They are shown only when the two values are those
   of the cursor. -/
   codeActions : Option (Nat × Nat × Array UICodeAction) := none

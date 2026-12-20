@@ -57,7 +57,8 @@ own runtime.
   * `supervised` (default), `embedded`, `external` or `off`. This sets the engine that checks Lean
     files ({ref "engines"}[Engines and Toolchains]). `off` opens files without Lean. An unknown
     name is an error. The embedded engine refuses a file whose imports bring precompiled code that
-    it cannot load inside IDEiL, because running it there can stop IDEiL. It says that the
+    it cannot load inside IDEiL, because running it there can stop IDEiL, and a file whose imports
+    reach a project's own copy of the CAD view library, part of which IDEiL holds. It says that the
     supervised engine checks the file.
 * * {env}`IDEIL_CHECKER`
   * `con-leche` (default) or `off`. This sets the independent checker that re-verifies the

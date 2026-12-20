@@ -257,6 +257,41 @@ tag := "commands-files"
   * —
   * —
   * {ref "line-endings"}[Line Endings]
+* * {cmd}[CAD: Open CAD View to the Side]
+  * {menu}[View ▸ CAD: Open CAD View to the Side]
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Front View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Top View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Right View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Isometric View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Fit View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Refresh View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
 * * {cmd}[View: Split Editor Right]
   * {menu}[View ▸ Split Editor Right]
   * {kbd}[Cmd-\\]
@@ -1167,6 +1202,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Open Preview to the Side]: {cmd}[Markdown: Open Preview to the Side]
   * {menu}[Image: Fit to Window]: {cmd}[Image: Fit to Window]
   * {menu}[Image: Actual Size]: {cmd}[Image: Actual Size]
+  * {menu}[CAD: Open CAD View to the Side]: {cmd}[CAD: Open CAD View to the Side]
   * {menu}[Welcome]: {cmd}[View: Welcome]
   * {menu}[Reopen Session Tabs]: {cmd}[View: Reopen Session Tabs]
   * {menu}[Split Editor Right]: {cmd}[View: Split Editor Right]

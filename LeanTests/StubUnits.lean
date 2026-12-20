@@ -15,8 +15,11 @@ import LeanTests.BoundsCommandBar
 import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
+import LeanTests.CadFrame
 import LeanTests.CadKernel
+import LeanTests.CadMesh
 import LeanTests.CadScene
+import LeanTests.CadView
 import LeanTests.CellLayout
 import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
@@ -111,6 +114,7 @@ import LeanTests.PaneMath
 import LeanTests.PaneScroll
 import LeanTests.PanelOverflow
 import LeanTests.ParityHarness
+import LeanTests.Pass3D
 import LeanTests.PathPromptRegressions
 import LeanTests.PendingFrames
 import LeanTests.PerTypeLanguages
@@ -546,7 +550,12 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.VerdictOracle.run ck  -- a positive mark against ground truth, through the real loop
   LeanTests.HostileFolder.run ck  -- links in a hostile folder never lead its readers out
   LeanTests.CadKernel.run ck  -- the pinned CAD kernel: exact volumes, areas and refusals
+  LeanTests.CadMesh.run ck  -- triangles with a stated bound: closed forms, loops, counterexamples
+  LeanTests.CadMesh.timing ck  -- a timing unit: a ball cut close to its pole in 40,000 triangles
   LeanTests.CadScene.run ck  -- the CAD scene format: round trips, golden files, each refusal
+  LeanTests.Pass3D.run ck  -- the 3D pass on the stub: commands read back, residency, matrices
+  LeanTests.CadView.run ck  -- the CAD view: picture, edges, versions, refusals, labels
+  LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
   LeanTests.SketchSteps.run ck  -- the sketcher's construction steps in exact numbers
   LeanTests.SketchSolve.run ck  -- sample sketches solved exactly; the budget on number size

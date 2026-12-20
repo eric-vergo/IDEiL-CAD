@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import IdeilGui.Backend
 import IdeilGui.MaskStore
+import IdeilGui.Pass3D
 import Ideil.Core.Hex
 
 /-!
@@ -98,6 +99,11 @@ structure Rec where
   eviction and refusals). `memHas` and `memStats` answer from it. `memPut` logs
   `mem put <key> <w> <h> <dpi>`, and `drawBitmapSub` logs `ui bitmap <x> <y> <key> <color>`. -/
   memRef : IO.Ref MaskStore.Store
+  /-- What the 3D pass holds, in the model of the C side's checks (`IdeilGui.Pass3D.Model`):
+  `pass3d` answers from it each whole command before the first that is not (as the C side does),
+  and logs `3d <bytes in hex>`, the commands as they were sent. A test names its 3D targets in it
+  (`targets`), and sets `ready := false` in it for a machine without the pass. -/
+  gpuRef : IO.Ref Pass3D.Model
 
 /-- A color as the log writes it (`std 4`, `rgb 1 2 3`). -/
 def colorStr : Color → String
@@ -144,7 +150,11 @@ def new (cols rows : Nat) : IO Rec := do
            pointerRef := ← IO.mkRef none, menuRef := ← IO.mkRef #[], pickRef := ← IO.mkRef none,
            openRef := ← IO.mkRef #[], wvRef := ← IO.mkRef #[], ptRef := ← IO.mkRef none,
            bandRef := ← IO.mkRef 0,
-           palRef := ← IO.mkRef #[], memRef := ← IO.mkRef {} }
+           palRef := ← IO.mkRef #[], memRef := ← IO.mkRef {}, gpuRef := ← IO.mkRef {} }
+
+/-- The bytes `b` as hex digits, two a byte, in order (the `3d` lines of the log). -/
+def hexBytes (b : ByteArray) : String :=
+  b.foldl (fun s x => s ++ Ideil.Core.Hex.hexLower x.toNat 2) ""
 
 /-- `0xRRGGBBAA` as 8 hex digits. -/
 def hex8 (c : UInt32) : String :=
@@ -266,6 +276,17 @@ def backend (r : Rec) : Backend where
   setTiles ts := r.log.modify (·.push s!"tiles {ts.size / 6}")
   drawCursorPt x y := r.log.modify (·.push s!"cursor-pt {x} {y}")
   setImeRect x y w h t n := r.log.modify (·.push s!"ime-rect {x} {y} {w} {h} {n} {t}")
+  pass3d cmds := do
+    r.log.modify (·.push s!"3d {hexBytes cmds}")
+    r.gpuRef.modifyGet fun st => Id.run do
+      let mut st := st
+      let mut out : Array UInt32 := #[]
+      for c in Pass3D.decodePrefix cmds do
+        let (a, st') := st.run c
+        st := st'
+        out := out.push a.code
+      return (out, st)
+  pass3dReady := return (← r.gpuRef.get).ready
   -- A live frame ends with `live frame <w> <h>` (the window in points), not `end`.
   drawOnly := do
     let (w, h) ← r.pixRef.get

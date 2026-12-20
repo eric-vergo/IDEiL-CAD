@@ -161,6 +161,8 @@ inductive DocKind where
   | image (info : ImageInfo)
   /-- The Markdown preview of `src` (read-only, see `Ideil.UI.RunMarkdown`). -/
   | markdown (src : System.FilePath)
+  /-- The CAD view of the solids of the Lean document `src` (read-only, see `Ideil.UI.RunCad`). -/
+  | cad (src : System.FilePath)
   /-- A web page (read-only, see `Ideil.UI.RunWebTab`, the native view in the GUI). -/
   | web (w : WebTab)
   /-- The Library page (`Ideil/UI/Library.lean`). -/
@@ -213,6 +215,14 @@ def DocKind.image? : DocKind → Option ImageInfo
 
 /-- True if the tab is an image. -/
 def DocKind.isImage (k : DocKind) : Bool := k.image?.isSome
+
+/-- The document of a CAD view tab. -/
+def DocKind.cadSrc? : DocKind → Option System.FilePath
+  | .cad p => some p
+  | _ => none
+
+/-- True if the tab is a CAD view. -/
+def DocKind.isCad (k : DocKind) : Bool := k.cadSrc?.isSome
 
 /-- The data of the web tab. -/
 def DocKind.web? : DocKind → Option WebTab

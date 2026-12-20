@@ -140,15 +140,13 @@ def Folder.current (f : Folder) : IO Bool := do
     return st.kind == .dir && st.dev == f.dev && st.ino == f.ino
   catch _ => return false
 
-/-- This instance's folder: the one held before, else `root` made (its parents as needed, itself
-with mode 0700) and opened without following a link, the folders of gone instances removed
-(`sweep`), and a new folder `<pid>-<random>` made in it with mode 0700 and held open. The error says
-why there is none: the cache rule gives no folder, or the folder was moved or replaced. -/
-def folder : IO (Except String Folder) := do
-  if let some f ← folderRef.get then
-    if ← f.current then return .ok f
-    return .error "the folder of the CAD files was moved or replaced while IDEiL ran"
-  let some r ← root | return .error offText
+/-- Holds a new instance folder in `r`: `r` made (its parents as needed, itself with mode 0700)
+and opened without following a link, the folders of gone instances removed (`sweep`), and a new
+folder `<pid>-<random>` made in it with mode 0700, held open and kept as this instance's folder
+(`closeAll` removes it). A folder held before is replaced without being closed: call this only
+when none is held. `folder` calls it with `root`; a test calls it with a temporary folder, so
+that no file of its workers lands in the user's cache folder. -/
+def hold (r : System.FilePath) : IO (Except String Folder) := do
   try
     if let some up := r.parent then Ideil.Rt.IO.mkdirAll up
     let rfd ← dirHoldRaw 0xFFFFFFFFFFFFFFFF r.toString true
@@ -163,6 +161,15 @@ def folder : IO (Except String Folder) := do
     folderRef.set (some f)
     return .ok f
   catch e => return .error s!"no folder for the CAD files in {r}: {e}"
+
+/-- This instance's folder: the one held before, else a new one in `root` (`hold`). The error says
+why there is none: the cache rule gives no folder, or the folder was moved or replaced. -/
+def folder : IO (Except String Folder) := do
+  if let some f ← folderRef.get then
+    if ← f.current then return .ok f
+    return .error "the folder of the CAD files was moved or replaced while IDEiL ran"
+  let some r ← root | return .error offText
+  hold r
 
 /-- True if `s` is a SHA-256 as the worker names its files: 64 lowercase hex digits. -/
 def isHash (s : String) : Bool :=

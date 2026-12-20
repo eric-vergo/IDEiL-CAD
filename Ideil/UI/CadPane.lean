@@ -1,0 +1,492 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.UI.CadCamera
+
+/-!
+# The state of a CAD view
+
+A CAD view is a read-only tab that shows one solid of a `.lean` document whose `#cad` commands
+make solids. Its state (`Ideil.UI.Cad.Pane`) is pure data: the document's text that the view hands
+to the CAD worker under a version of its own, the solids of the document, the solid picked, the
+camera, and the last list, scene and picture that the worker gave. The shell asks the worker
+(`Ideil.UI.App.Cad`); the reducer takes its answers (`Ideil.UI.RunCad`); this module says what the
+view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane.segments`).
+
+* **Versions.** `Pane.version` counts the texts that the view took from its document, one more for
+  each; it is never the tab's own version. An answer counts only for the version it names, and an
+  answer for another version is dropped. A picture or a scene of an older version stays on screen,
+  marked out of date, until the new one comes.
+* **What is asked.** First the list of the document's solids, then the scene of the solid picked
+  (its edges), then leancad's picture of it along the camera's direction (`pictureWay`). A request
+  that failed is not asked again for the same version, solid and direction (`Pane.failed`).
+* **The picture.** leancad draws a picture with `z` up along a direction of three integers, framed
+  by the recipe's box (`docs/design/cad-view.md`). `pictureWay` turns the camera's direction into
+  such integers, and refuses a camera that looks straight down or up, or that is rolled about its
+  direction: the edges are then drawn alone, with the reason.
+* **The edges over it.** The scene's edges are projected once for a scene and a basis
+  (`Overlay`): the picture's own `right` and `up` when a picture is shown, so that the lines lie
+  on it, else the camera's. Drawing places them by an affine map (`Pane.geom`).
+* **Labels.** Everything the view shows is approximate. The view keeps no label of a scene: the
+  shell gives it a scene's box, edges and message only (`Shape`).
+
+## Main definitions
+
+* `Ideil.UI.Cad.Pane`: the state of a CAD view; `Pane.next?`: what to ask for next.
+* `Ideil.UI.Cad.pictureWay`: the picture's direction as integers, or why there is none.
+* `Ideil.UI.Cad.Overlay`, `Pane.refreshOverlay`: the edges projected.
+* `Ideil.UI.Cad.Pane.geom`, `Pane.segments`: the picture's square and the lines, in points.
+
+## References
+
+* `docs/design/cad-view.md`: the CAD view.
+-/
+
+namespace Ideil.UI.Cad
+
+/-- True if the line `l` starts a `#cad` command: after any space, the token `#cad` and then a
+space or the line's end (`-- see #cad` and `#cadence` do not). -/
+def lineHasCad (l : String) : Bool :=
+  let t := (l.dropWhile (·.isWhitespace)).toString
+  t.startsWith "#cad" && (t.length == 4 || ((t.drop 4).toString.front).isWhitespace)
+
+/-- The number of pixels each way of the pictures that a CAD view asks for. The CAD worker's bound
+for a picture (30 s) is twice the slowest sample at this size. -/
+def pictureSize : Nat := 512
+
+/-- The largest number of line segments of the edges that a view draws; the rest are left out and
+the view says so. Each segment is one entry of the GUI's op store (`PxFrame.opMax`, 262 144 entries
+in a frame): two views side by side at this bound take half of it, so the chrome drawn after them
+and the formulas still fit. -/
+def maxSegments : Nat := 65536
+
+/-- One solid of the document: the definition of a `#cad` command, and the line of its term. -/
+structure Solid where
+  /-- The definition that holds the command's term. -/
+  decl : Lean.Name
+  /-- The line of the term's start (from 0), when the worker's range of it was a range of the
+  document. -/
+  line? : Option Nat := none
+  deriving Repr, BEq, Inhabited
+
+/-- A request of a CAD view to the CAD worker. -/
+inductive Ask where
+  /-- The solids of the document at `version`. -/
+  | list (version : Nat)
+  /-- The scene of `decl` at `version`. -/
+  | scene (version : Nat) (decl : Lean.Name)
+  /-- leancad's picture of `decl` at `version` along `way`, `size` pixels each way. -/
+  | picture (version : Nat) (decl : Lean.Name) (way : Array Int) (size : Nat)
+  deriving Repr, BEq, Inhabited
+
+/-- The version a request is about. -/
+def Ask.version : Ask → Nat
+  | .list v | .scene v _ | .picture v .. => v
+
+/-- The plane of a view: the directions to the right and up on the screen. -/
+structure Basis where
+  /-- To the right on the screen. -/
+  right : Vec3 := ⟨1, 0, 0⟩
+  /-- Up on the screen. -/
+  up : Vec3 := ⟨0, 0, 1⟩
+  deriving Repr, Inhabited
+
+instance : BEq Basis where
+  beq a b := V.same a.right b.right && V.same a.up b.up
+
+/-- The basis of the camera `c`. -/
+def Basis.ofCamera (c : Camera) : Basis := { right := c.right, up := c.up }
+
+/-- A picture of the CAD worker, as the view shows it. -/
+structure Picture where
+  /-- The version of the document it shows. -/
+  version : Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- The direction it was asked along. -/
+  way : Array Int
+  /-- Its pixels each way. -/
+  size : Nat
+  /-- The key of its bytes in the picture store of the GUI (`Ideil.UI.ImageStore`). -/
+  key : String
+  /-- Its frame, thirteen numbers (`Ideil.Project.CadWorker.frameOk`): `right`, `up`, `view`, the
+  centre `x` and `y` along `right` and `up`, `half` and `step`. -/
+  frame : Array Float
+  deriving Repr, BEq, Inhabited
+
+namespace Picture
+
+/-- The picture's basis: the first six numbers of its frame. -/
+def basis (p : Picture) : Basis :=
+  let f := p.frame
+  { right := ⟨f[0]!, f[1]!, f[2]!⟩, up := ⟨f[3]!, f[4]!, f[5]!⟩ }
+
+/-- The centre of the picture along its `right` and `up`. -/
+def centre (p : Picture) : Float × Float := (p.frame[9]!, p.frame[10]!)
+
+/-- Half the side of the picture's square, in the units of the scene. -/
+def half (p : Picture) : Float := p.frame[11]!
+
+end Picture
+
+/-- What a CAD view keeps of a scene of the CAD worker: its box, the points of its edges, and its
+message (the worker's words). No label of a part is kept: everything the view shows is
+approximate. The shell makes it from the decoded scene (`App.Cad.shapeOf`). -/
+structure Shape where
+  /-- A box that holds every point. -/
+  box : Box := {}
+  /-- The polylines of the edges in the scene's order, three coordinates per point. -/
+  edges : Array FloatArray := #[]
+  /-- The scene's message. -/
+  message : String := ""
+  deriving Inhabited
+
+/-- A scene of the CAD worker, decoded. `id` tells scenes apart (two scenes are equal when their
+`id`s are). -/
+structure SceneData where
+  /-- A number that no other scene of this view has. -/
+  id : Nat
+  /-- The version of the document it shows. -/
+  version : Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- The scene's geometry. -/
+  scene : Shape
+  deriving Inhabited
+
+instance : BEq SceneData := ⟨fun a b => a.id == b.id⟩
+instance : Repr SceneData :=
+  ⟨fun s _ => s!"scene {s.id} v{s.version} {s.decl} ({s.scene.edges.size} edges)"⟩
+
+/-- A scene as a message of the shell carries it (`AppMsg.cadSceneRead`). Two are equal when their
+boxes, their counts of edges and their messages are. -/
+structure SceneMsg where
+  /-- The scene's geometry. -/
+  scene : Shape
+  deriving Inhabited
+
+instance : BEq SceneMsg where
+  beq a b := a.scene.edges.size == b.scene.edges.size &&
+    a.scene.message == b.scene.message && a.scene.box.lo.x == b.scene.box.lo.x &&
+    a.scene.box.hi.x == b.scene.box.hi.x
+
+instance : Repr SceneMsg :=
+  ⟨fun s _ => s!"<scene of {s.scene.edges.size} edges>"⟩
+
+/-- The edges of a scene projected on a basis: for each edge, its points along `right` and `up`,
+two numbers each. -/
+structure Overlay where
+  /-- The scene projected (`SceneData.id`); `0` for none. -/
+  sceneId : Nat := 0
+  /-- The basis. -/
+  basis : Basis := {}
+  /-- The polylines, `u₀ v₀ u₁ v₁ …` each. -/
+  lines : Array FloatArray := #[]
+  /-- True when the scene had more than `maxSegments` segments and some were left out. -/
+  cut : Bool := false
+  deriving Inhabited
+
+/-- The edges of `s` projected on `b`, at most `maxSegments` segments in all. -/
+def Overlay.of (s : SceneData) (b : Basis) : Overlay := Id.run do
+  let mut lines : Array FloatArray := #[]
+  let mut segs := 0
+  let mut cut := false
+  for e in s.scene.edges do
+    let n := e.size / 3
+    if n < 2 then continue
+    if segs + (n - 1) > maxSegments then
+      cut := true
+      break
+    segs := segs + (n - 1)
+    let mut uv : FloatArray := .empty
+    for i in [0:n] do
+      let p : Vec3 := ⟨e.get! (3 * i), e.get! (3 * i + 1), e.get! (3 * i + 2)⟩
+      uv := (uv.push (V.dot p b.right)).push (V.dot p b.up)
+    lines := lines.push uv
+  return { sceneId := s.id, basis := b, lines, cut }
+
+/-! ## The picture's direction -/
+
+/-- `x` rounded to the nearest integer (halves away from zero). -/
+def roundInt (x : Float) : Int :=
+  if x ≥ 0 then Int.ofNat (x + 0.5).floor.toUInt64.toNat
+  else -Int.ofNat (-x + 0.5).floor.toUInt64.toNat
+
+/-- The largest integer that the picture's direction has at most in a component before its
+common divisor is taken out (`wayOf`). -/
+def wayScale : Float := 1000
+
+/-- The direction `d` as three integers: `d` scaled so that its largest component is
+`wayScale` in size, each component rounded, and their greatest common divisor taken out. Each
+component moves by at most a half, so the angle between `d` and the result is at most
+`√3 / (2 · wayScale)` (about 0.05°); a standard view's direction comes out exactly (`(0, 1, 0)`,
+`(-1, 1, -1)`). `none` when `d` is zero or not finite. -/
+def wayOf (d : Vec3) : Option (Array Int) := do
+  let m := max d.x.abs (max d.y.abs d.z.abs)
+  if !(m > 0) || m.isInf || m.isNaN then none
+  let k := wayScale / m
+  let w := #[roundInt (d.x * k), roundInt (d.y * k), roundInt (d.z * k)]
+  let g := w.foldl (fun g x => Nat.gcd g x.natAbs) 0
+  if g == 0 then none
+  return w.map (· / (g : Int))
+
+/-- The largest angle, in radians, between the camera's `up` and the `up` of leancad's picture
+along the camera's direction, for the picture to be shown: the rounding of `wayOf` moves it by at
+most about `0.0009`. -/
+def rollTolerance : Float := 0.002
+
+/-- Why a view looks straight down or up. -/
+def straightText (down : Bool) : String :=
+  s!"leancad draws no picture straight from {if down then "above" else "below"}, so the edges \
+    are drawn alone"
+
+/-- Why a rolled camera gets no picture. -/
+def rolledText : String :=
+  "leancad's pictures keep z up and this view is turned about its direction, so the edges are \
+  drawn alone"
+
+/-- The direction of leancad's picture for the camera `c` (`wayOf` its direction), or why there
+is no picture from there: the camera looks straight down or up (leancad refuses those), or it is
+rolled about its direction (leancad's pictures keep `z` up: their `right` is `dir × z`). -/
+def pictureWay (c : Camera) : Except String (Array Int) := do
+  let some w := wayOf c.dir | throw "the camera has no direction, so nothing is drawn"
+  if w[0]! == 0 && w[1]! == 0 then throw (straightText (w[2]! < 0))
+  let d := V.unit ⟨Float.ofInt w[0]!, Float.ofInt w[1]!, Float.ofInt w[2]!⟩
+  let r := V.unit (V.cross d ⟨0, 0, 1⟩)
+  let u := V.cross r d
+  if V.dot u c.up < Float.cos rollTolerance then throw rolledText
+  return w
+
+/-! ## The view -/
+
+/-- The state of a CAD view (see the module docstring). -/
+structure Pane where
+  /-- The document. -/
+  src : System.FilePath := ""
+  /-- The view's own version of the document's text: one more for each text it took. -/
+  version : Nat := 0
+  /-- The text of `version`. -/
+  text : String := ""
+  /-- The document tab's identity and edit generation (`EditorDoc.uid`, `EditorDoc.editGen`) that
+  `text` was taken at: a tab closed and opened again is another tab, whatever its generation. -/
+  srcGen : Option (Nat × Nat) := none
+  /-- Take the document's text again at this `nowMs` or later (the edits are debounced): set at an
+  edit, and moved on at each later edit, so the text is taken once the typing pauses. -/
+  dueAt : Option Nat := none
+  /-- The document tab's identity and edit generation that `dueAt` was set for: an edit after it
+  moves `dueAt` on. -/
+  dueGen : Option (Nat × Nat) := none
+  /-- True while no tab holds the document (its tab was closed, or its file renamed): the view
+  shows the last text it took, and says so. -/
+  srcGone : Bool := false
+  /-- The line of the `#cad` command the view was opened from: its solid is picked first. -/
+  pickLine : Option Nat := none
+  /-- The solids of the document, from the last list. -/
+  solids : Array Solid := #[]
+  /-- The version of the last list. -/
+  listed : Option Nat := none
+  /-- The solid shown. -/
+  pick : Option Lean.Name := none
+  /-- The camera. -/
+  camera : Camera := {}
+  /-- True once the camera was fitted to a scene's box. -/
+  fitted : Bool := false
+  /-- The last scene. -/
+  scene : Option SceneData := none
+  /-- The last picture. -/
+  picture : Option Picture := none
+  /-- The edges of the shown scene, projected (`refreshOverlay`). -/
+  overlay : Overlay := {}
+  /-- The requests that failed, with why (in the worker's words or the view's). -/
+  failed : Array (Ask × String) := #[]
+  /-- Why the document's folder gets nothing evaluated (workspace trust refuses it), when it does
+  not. -/
+  restricted : Option String := none
+  /-- The number of the shell's session of the CAD worker that answers for this view (`0`: none
+  yet). Answers of another session are dropped. -/
+  sid : Nat := 0
+  /-- The number of the request that the shell sent and whose answer has not come, if one. -/
+  asking : Option Nat := none
+  /-- The number of scenes taken (`SceneData.id`). -/
+  scenes : Nat := 0
+  deriving Inhabited
+
+namespace Pane
+
+/-- The direction of the picture of the camera, or why there is none (`pictureWay`). -/
+def way (p : Pane) : Except String (Array Int) := pictureWay p.camera
+
+/-- Why the request `a` failed, when it did. -/
+def failure? (p : Pane) (a : Ask) : Option String := (p.failed.find? (·.1 == a)).map (·.2)
+
+/-- The picture shown: the last one, when it is of the solid picked and along the camera's
+direction. It may be of an older version (`outOfDate`). -/
+def shownPicture? (p : Pane) : Option Picture := do
+  let pic ← p.picture
+  let d ← p.pick
+  let .ok w := p.way | none
+  if pic.decl == d && pic.way == w then some pic else none
+
+/-- The scene shown: the last one, when it is of the solid picked. -/
+def shownScene? (p : Pane) : Option SceneData := p.scene.filter (some ·.decl == p.pick)
+
+/-- True when what is shown is of an older text of the document than its tab holds: of an older
+version than the view's, or of the view's version while the document was edited since and the view
+waits to take its new text (`dueAt`). -/
+def outOfDate (p : Pane) : Bool :=
+  p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
+    (p.shownScene?.any (·.version != p.version))
+
+/-- The basis the edges are projected on: the shown picture's, else the camera's. -/
+def basis (p : Pane) : Basis :=
+  match p.shownPicture? with
+  | some pic => pic.basis
+  | none => .ofCamera p.camera
+
+/-- `p` with its overlay made again when the shown scene or the basis changed (and emptied when no
+scene is shown). The work is linear in the scene's points, once for each change. -/
+def refreshOverlay (p : Pane) : Pane :=
+  match p.shownScene? with
+  | none => if p.overlay.sceneId == 0 then p else { p with overlay := {} }
+  | some sc =>
+    let b := p.basis
+    if p.overlay.sceneId == sc.id && p.overlay.basis == b then p
+    else { p with overlay := .of sc b }
+
+/-- The next request of the view, or `none` when it has what it needs or a request failed: the
+list for its version, the scene of the solid picked, then its picture along the camera's direction.
+Nothing is asked in a folder that is not trusted. -/
+def next? (p : Pane) : Option Ask := do
+  if p.restricted.isSome || p.version == 0 then none
+  if p.listed != some p.version then
+    let a := Ask.list p.version
+    if (p.failure? a).isSome then none
+    return a
+  let d ← p.pick
+  if !(p.scene.any fun s => s.version == p.version && s.decl == d) then
+    let a := Ask.scene p.version d
+    if (p.failure? a).isNone then return a
+  let .ok w := p.way | none
+  if p.picture.any fun pic => pic.version == p.version && pic.decl == d && pic.way == w then none
+  let a := Ask.picture p.version d w pictureSize
+  if (p.failure? a).isSome then none
+  return a
+
+/-- What the view waits for, in words, or `none`. -/
+def waitingText? (p : Pane) : Option String :=
+  match p.next? with
+  | some (.list _) => some "reading the document's solids…"
+  | some (.scene ..) => some "computing the edges…"
+  | some (.picture ..) => some "computing the picture…"
+  | none => none
+
+/-! ## Where things are drawn -/
+
+/-- The square of the view in the plane of `basis`: its centre along `right` and `up` and half
+its side. It is the camera's square around its target, made larger when the shown picture does not
+fit in it, so that the picture is never cut. -/
+def display (p : Pane) : Float × Float × Float :=
+  let b := p.basis
+  let cx := V.dot p.camera.target b.right
+  let cy := V.dot p.camera.target b.up
+  let h := p.camera.half
+  match p.shownPicture? with
+  | some pic =>
+    let (fx, fy) := pic.centre
+    let fh := pic.half
+    (cx, cy, max h (max ((fx - cx).abs + fh) ((fy - cy).abs + fh)))
+  | none => (cx, cy, h)
+
+/-- Where a view draws, in points: the view's square, and the picture's square when a picture is
+shown. -/
+structure Geom where
+  /-- The left edge of the view's square. -/
+  sx : Float := 0
+  /-- Its top edge. -/
+  sy : Float := 0
+  /-- Its side. -/
+  side : Float := 0
+  /-- The picture's square in whole points (left, top, side), when one is shown. -/
+  quad? : Option (Nat × Nat × Nat) := none
+  /-- The map from the plane of the basis to points (`(u, v)` to `(x, y)`): `x = ax + bx · u`,
+  `y = ay - by · v`, as the picture's square draws it when a picture is shown. -/
+  ax : Float := 0
+  /-- See `ax`. -/
+  bx : Float := 0
+  /-- See `ax`. -/
+  ay : Float := 0
+  /-- See `ax`. -/
+  by_ : Float := 0
+  deriving Inhabited
+
+/-- The geometry of the view drawn in the rectangle `(x, y, w, h)` of points: the largest square
+centred in it is the view's square (`display`). The picture's square is rounded to whole points,
+as the GUI places a texture, and the lines over it are placed by that same square, so that they lie
+on the picture's pixels. -/
+def geom (p : Pane) (x y w h : Nat) : Geom := Id.run do
+  let side := Float.ofNat (min w h)
+  let sx := Float.ofNat x + (Float.ofNat w - side) / 2
+  let sy := Float.ofNat y + (Float.ofNat h - side) / 2
+  let (cx, cy, hh) := p.display
+  if !(hh > 0) || side ≤ 0 then return { sx, sy, side }
+  let k := side / (2 * hh)
+  match p.shownPicture? with
+  | some pic =>
+    let (fx, fy) := pic.centre
+    let fh := pic.half
+    let qx := roundInt (sx + (fx - fh - cx + hh) * k)
+    let qy := roundInt (sy + (cy + hh - (fy + fh)) * k)
+    let qs := roundInt (fh * 2 * k)
+    if qx < 0 || qy < 0 || qs ≤ 0 || !(fh > 0) then return { sx, sy, side }
+    let (qx, qy, qs) := (qx.toNat, qy.toNat, qs.toNat)
+    -- the texture's square, and the lines placed by it: pixel `i` of the picture is
+    -- `[qx + i·qs/size, qx + (i+1)·qs/size]`, its centre at `fx - fh + (i + 1/2)·step`
+    let kq := Float.ofNat qs / (2 * fh)
+    return { sx, sy, side, quad? := some (qx, qy, qs),
+             ax := Float.ofNat qx - (fx - fh) * kq, bx := kq,
+             ay := Float.ofNat qy + (fy + fh) * kq, by_ := kq }
+  | none =>
+    return { sx, sy, side, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k, by_ := k }
+
+/-- The segment `(x0, y0)`–`(x1, y1)` cut to the square `g` (Liang–Barsky), or `none` when no
+part of it is inside. -/
+def clip (g : Geom) (x0 y0 x1 y1 : Float) : Option (Float × Float × Float × Float) := Id.run do
+  let (lo, hi) := ((g.sx, g.sy), (g.sx + g.side, g.sy + g.side))
+  let dx := x1 - x0
+  let dy := y1 - y0
+  let mut t0 : Float := 0
+  let mut t1 : Float := 1
+  for (pp, q) in [(-dx, x0 - lo.1), (dx, hi.1 - x0), (-dy, y0 - lo.2), (dy, hi.2 - y0)] do
+    if pp == 0 then
+      if q < 0 then return none
+    else
+      let r := q / pp
+      if pp < 0 then
+        if r > t1 then return none
+        if r > t0 then t0 := r
+      else
+        if r < t0 then return none
+        if r < t1 then t1 := r
+  if x0.isNaN || y0.isNaN || x1.isNaN || y1.isNaN then return none
+  return some (x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy)
+
+/-- The edges of the overlay as line segments in whole points, inside the view's square of `g`:
+one run of segments for each edge, in the order of the scene. -/
+def segments (p : Pane) (g : Geom) : Array (Array (Nat × Nat × Nat × Nat)) :=
+  p.overlay.lines.map fun uv => Id.run do
+    let n := uv.size / 2
+    let pt (i : Nat) : Float × Float :=
+      (g.ax + g.bx * uv.get! (2 * i), g.ay - g.by_ * uv.get! (2 * i + 1))
+    let mut out : Array (Nat × Nat × Nat × Nat) := #[]
+    for i in [1:n] do
+      let (x0, y0) := pt (i - 1)
+      let (x1, y1) := pt i
+      if let some (a, b, c, d) := clip g x0 y0 x1 y1 then
+        out := out.push ((roundInt a).toNat, (roundInt b).toNat, (roundInt c).toNat,
+          (roundInt d).toNat)
+    return out
+
+end Pane
+
+end Ideil.UI.Cad

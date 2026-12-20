@@ -67,8 +67,9 @@ def DocKind.markdownSrc? : DocKind → Option System.FilePath
 def DocKind.isMarkdown (k : DocKind) : Bool := k.markdownSrc?.isSome
 
 /-- True if the tab shows text with a caret: a text file or a diff. The theme editor, the welcome
-page, an image, a Markdown preview, a web page and the library have no text caret. -/
+page, an image, a Markdown preview, a CAD view, a web page and the library have no text caret. -/
 def DocKind.hasTextCaret (k : DocKind) : Bool :=
-  !(k == .themeEditor || k == .welcome || k.isImage || k.isMarkdown || k.isWeb || k == .library)
+  !(k == .themeEditor || k == .welcome || k.isImage || k.isMarkdown || k.isCad || k.isWeb ||
+    k == .library)
 
 end Ideil.UI

@@ -761,6 +761,14 @@ and {name}`Ideil.Project.CadWorker.closeAll` closes every session when IDEiL qui
 {api}`Ideil.Project.CadScene` decodes a scene with the bounded decoder of the scene format. The
 design is in {file}`docs/design/cad-worker.md`.
 
+A scene states its deviation: a bound on the distance between its triangles and polylines and the
+solid, or no bound. The format is in {file}`docs/design/cad-scene-format.md`. The scene of the CAD
+worker has the edges only, and states no bound. The cadview package can also cut the faces of
+planes, spheres, cylinders, cones and tori into triangles with a stated bound (`CadView.Cad.Mesh`).
+The bound is not proved: its derivation assumes one step, at the edges of each face, and it is
+computed in floating point. The method and the derivation of the bound, with the step that it
+assumes, are in {file}`docs/design/cad-mesh.md`.
+
 # Settings Files
 %%%
 tag := "arch-project-config"
@@ -950,10 +958,11 @@ tag := "arch-project-modules"
 
   The creation of an engine for a file of a project.
 
-: {api}`Ideil.Project.Bundled`
+: {api}`Ideil.Project.Bundled`, {api}`Ideil.Project.BundledReach`
 
   The libraries that come with the app: where the app has them, which file gets them, and the note
-  on a failed import.
+  on a failed import. Whether a file's imports reach the modules of a project's own copy of a
+  library, read from the project's source headers.
 
 : {api}`Ideil.Project.CadWorker`, {api}`Ideil.Project.CadScene`
 

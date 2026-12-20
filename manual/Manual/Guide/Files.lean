@@ -896,3 +896,43 @@ These keys and actions do the same:
 {cmd}[Image: Fit to Window] and {cmd}[Image: Actual Size] are in the {menu}[View] menu. The
 notification when the tab opens gives the size of the picture in pixels and the size of the file.
 The status bar, when it is shown, gives the zoom and the same sizes. {kbd}[Esc] closes the tab.
+
+# CAD View
+%%%
+tag := "cad-view"
+%%%
+
+A Lean file with `#cad` commands makes solids. {cmd}[CAD: Open CAD View to the Side] shows one of
+them beside the file, as a Markdown preview opens beside its file. The command is in the palette, in
+the {menu}[View] menu, and in the editor's context menu of a Lean file with a `#cad` command. With
+the cursor on the line of a `#cad` command, the view shows that command's solid first. The terminal
+editor draws no picture, so the commands are in the app only.
+
+The view shows a picture of the solid, ray-cast from its recipe, with the solid's edges drawn over
+it. Everything in the view is approximate: the picture is computed in floating point, and the edges
+are drawn approximately. The view never says that anything is exact or proved; the row under the
+picture says so. The second row lists the solids of the file by the line of their command; a press
+on one shows it, and the keys `[` and `]` step through them.
+
+The buttons above the picture, and their commands, turn the view:
+
+* {cmd}[CAD: Front View], {cmd}[CAD: Top View], {cmd}[CAD: Right View] and
+  {cmd}[CAD: Isometric View] turn the view to a standard view, with `z` up
+* {cmd}[CAD: Fit View] (also {kbd}[f]) frames the whole solid
+* {cmd}[CAD: Refresh View] asks again for what failed.
+
+The picture is drawn only along a view with `z` up: from straight above (the top view), the view
+draws the edges alone and says why. The view follows its file: after an edit it keeps the last
+picture, says that it is out of date, and replaces it when the new one comes. If you close the
+tab of the file, the view keeps the last text and says so. A separate Lean
+process, the file's CAD worker, computes the geometry; it runs only while the view is open, also
+when the view's tab is not in front, and it ends when you close the view. It uses about as much
+memory as the file's own Lean process. In a folder that you do not trust, the view shows nothing
+and says so ({ref "workspace-trust"}[Workspace Trust]). Text that the worker gives (why it failed,
+or a note on the scene) is shown after `CAD worker:`, never in the place of the view's own words.
+{kbd}[Esc] closes the tab.
+
+IDEiL itself holds part of the CAD view library. In a project with its own copy of that library,
+the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a file whose imports reach the
+project's copy, and says so: the supervised engine, the default, checks it. This is also true when
+you add such an import to an open file, or when you go to such a file in a different tab.

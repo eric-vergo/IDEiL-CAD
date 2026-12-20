@@ -51,11 +51,15 @@ tag := "api-Ideil.UI.View.Editor-defs"
 
 {apiDecl Ideil.UI.drawImage}
 
+{apiDecl Ideil.UI.cadImages}
+
 {apiDecl Ideil.UI.images}
 
 {apiDecl Ideil.UI.splitImages}
 
 {apiDecl Ideil.UI.drawMarkdown}
+
+{apiDecl Ideil.UI.drawCad}
 
 {apiDecl Ideil.UI.drawEditor}
 

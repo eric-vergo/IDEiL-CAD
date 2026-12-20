@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Rt.Pty
 import Ideil.UI.State.Cmd
 import Ideil.UI.State.Record
+import Ideil.UI.App.CadLive
 
 /-!
 # Shell types
@@ -237,6 +238,11 @@ structure Shell where
   /-- The caret when the moves were last counted (`Composition.caretOf`; none before the first
   event). -/
   imeCaret : Option (Nat × Ideil.Core.Pos × String) := none
+  /-- The shell's side of each open CAD view (`Ideil.UI.App.Cad.sync`). -/
+  cadLive : Array App.CadLive := #[]
+  /-- Opens the session of a CAD view's document; `none`: the session of the real CAD worker
+  behind the folder's engine gate (`Ideil.UI.App.Cad.openSession`). The tests give a stand-in. -/
+  cadOpen? : Option App.CadOpener := none
 
 /-- `w` columns at `fromPx` points, in columns at `toPx` (same pixel width, rounded). -/
 def scaleCols (w fromPx toPx : Nat) : Nat := (2 * w * fromPx + toPx) / (2 * max toPx 1)

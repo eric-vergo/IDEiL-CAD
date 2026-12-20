@@ -12,9 +12,9 @@ command. The native side (`ideil_gui_tex_run` in `c/ideil_gui_imgmem.c`) carries
 in order. It does not decide anything itself.
 
 A command is a run of 32-bit words, least significant byte first, with its opcode first (`new` 1,
-`update` 2, `free` 3, `filter` 4, `clamp` 5, `flush` 6). A command that has bytes (`new`, `update`)
-has the count of the bytes, then the bytes, with zeros to the next whole word. A command that names
-an id outside 2 to `maxId` does nothing.
+`update` 2, `free` 3, `filter` 4, `clamp` 5, `flush` 6, `target` 7). A command that has bytes
+(`new`, `update`) has the count of the bytes, then the bytes, with zeros to the next whole word. A
+command that names an id outside 2 to `maxId` does nothing.
 
 Lean names each texture with an id (`Ids`). The native side keeps the table from an id to its
 texture, and the frame's primitives name a texture by its id (`IdeilGui.Prim.quad`). The id
@@ -22,7 +22,7 @@ texture, and the frame's primitives name a texture by its id (`IdeilGui.Prim.qua
 
 ## Main definitions
 
-* `Cmds` and its commands: `new`, `update`, `free`, `filter`, `clamp`, `flush`.
+* `Cmds` and its commands: `new`, `update`, `free`, `filter`, `clamp`, `flush`, `target`.
 * `Ids`: the free texture ids.
 * `canvasId`: the id of the cell canvas.
 -/
@@ -95,6 +95,13 @@ def clamp (c : Cmds) (id : UInt32) : Cmds := (c.word 5).word id
 
 /-- The queued draws sent to the GPU. A texture that a queued draw uses can be freed after it. -/
 def flush (c : Cmds) : Cmds := c.word 6
+
+/-- The texture `id` made new as a 3D target of `w × h` texels (RGBA8), in place of the texture
+that `id` had: the 3D pass draws into it (`IdeilGui.Pass3D.Draw.target`), and a frame shows it
+as any texture, by a quad. Its texels are undefined until the first draw. When the native side
+cannot make it, `id` has no texture, and `IdeilGui.CacheNative.rlTexRun` gives `id` back among
+the ids that it could not make. It is freed by `free`, as any texture. -/
+def target (c : Cmds) (id w h : UInt32) : Cmds := (((c.word 7).word id).word w).word h
 
 end Cmds
 

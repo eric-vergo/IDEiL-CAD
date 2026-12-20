@@ -329,8 +329,9 @@ of any word above.
   whatever its proof, puts other code in the place of `degreesExactness` or of a function that the
   term names (`angleBlockers`). Where it appears: the information message of `#cad` (in the editor's
   diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
-  format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
-  which the CAD view shows as "exact, not proved".
+  format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels").
+  The CAD view reads no label from a scene: it shows every part of a scene as approximate, and never
+  says "exact" (`docs/design/cad-view.md`, "Labels").
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages

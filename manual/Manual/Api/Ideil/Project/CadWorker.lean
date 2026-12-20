@@ -59,6 +59,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.Folder.current}
 
+{apiDecl Ideil.Project.CadWorker.hold}
+
 {apiDecl Ideil.Project.CadWorker.folder}
 
 {apiDecl Ideil.Project.CadWorker.isHash}

@@ -17,6 +17,7 @@ import Ideil.Rt.TestHooks
 import Ideil.UI.Panel
 import Ideil.UI.Search
 import Ideil.UI.Composition
+import Ideil.UI.RunCad
 
 /-!
 # Scripted GUI assertions: what `expect` and `probe` read
@@ -60,6 +61,10 @@ and the named targets.
   bar and the infoview show, and the layout preferences.
 * `image`: the zoom of the active image tab, as its toolbar names it (`fit`, `300%`), or `none` on a
   different tab.
+* `cad`: the first CAD view of either group: `v<version> solids=<n> picture=<bool> edges=<n>
+  stale=<bool> restricted=<bool> failed=<n>`, or `none` without one.
+* `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`,
+  `RunCad.workerText?`), joined by ` / `, or `none` without one.
 * `imagesource`: the lines under the picture of the active image tab, as it draws them
   (`State.imageLines`: the lines of the standing that the file records, then those of the source
   line), joined by ` / `. It is `none` without a record, or on a different tab.
@@ -264,7 +269,7 @@ def value (s : State) (scr : Screen) (key : String) : String :=
   | ["kind"] => match s.cur.kind with
     | .text => "text" | .diff _ => "diff" | .themeEditor => "themeEditor" | .welcome => "welcome"
     | .image _ => "image" | .markdown _ => "markdown" | .web w => s!"web {w.id}"
-    | .library => "library"
+    | .library => "library" | .cad _ => "cad"
   | ["cursor"] => s!"{cur.line + 1}:{cur.col + 1}"
   | ["line"] => s.cur.buf.lines.getD cur.line ""
   | ["lines"] => toString s.cur.buf.lines.size
@@ -300,6 +305,20 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     s!"{(reprStr s.panel.tab).replace "Ideil.UI.PanelTab." ""} {(layout s).panel.h}"
   | ["sidebar"] => b2s s.prefs.sidebar
   | ["image"] => if s.cur.kind.isImage then Image.scaleText s.cur.img.scalePct else "none"
+  -- a CAD view: its version, its solids, the picture and the edges shown, out of date or not
+  | ["cad"] =>
+    let ds := s.allDocs.filter (·.kind.isCad)
+    match ds[0]? with
+    | none => "none"
+    | some d =>
+      let p := d.cad
+      s!"v{p.version} solids={p.solids.size} picture={b2s p.shownPicture?.isSome} \
+        edges={p.overlay.lines.size} stale={b2s p.outOfDate} \
+        restricted={b2s p.restricted.isSome} failed={p.failed.size}"
+  | ["cadtext"] =>
+    match (s.allDocs.filter (·.kind.isCad))[0]? with
+    | none => "none"
+    | some d => " / ".intercalate ([RunCad.statusText d.cad] ++ (RunCad.workerText? d.cad).toList)
   | ["imagesource"] => match s.cur.kind with  -- the image tab's lines (`State.imageLines`)
     | .image info =>
       let ls := s.imageLines (layout s)

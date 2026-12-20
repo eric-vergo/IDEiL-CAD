@@ -703,6 +703,12 @@ calls the live frame. Text input is committed text only.
 The goldens are this backend's bytes; a run's shots differ from them only in the time the status
 bar's check card shows, which each run measures and the suite masks (`docs/measurements/metal-goldens.md`).
 
+## The 3D pass
+
+The backend also draws meshes with a depth buffer into 3D targets, which a frame shows as textures.
+Each draw is committed in a command buffer of its own before the frame is composed. The seam, the
+command-buffer order, the caps, the checks and the measurements are in `pass3d.md`.
+
 ## Alternatives not taken
 
 - **Marked text drawn by the view.** An `NSTextView` or a drawn overlay in Objective-C would hold

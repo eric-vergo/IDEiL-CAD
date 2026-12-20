@@ -378,6 +378,12 @@ tag := "arch-ui-workspace-modules"
 
   Markdown parse and layout. The state of a preview. The preview tabs.
 
+: {api}`Ideil.UI.CadCamera`, {api}`Ideil.UI.CadPane`, {api}`Ideil.UI.RunCad`
+
+  The orthographic camera of a CAD view, its standard views and its fit. The state of a CAD view:
+  its versions, its solids, the picture and the edges projected once per scene. The CAD view tabs.
+  The design is in {file}`docs/design/cad-view.md`.
+
 : {api}`Ideil.UI.Welcome`, {api}`Ideil.UI.RunWorkspace`, {api}`Ideil.UI.RunHelp`
 
   The Welcome tab. Open Folder, Open File, Open Recent and the workspace switch. The commands of the

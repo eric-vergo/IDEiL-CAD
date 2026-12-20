@@ -18,6 +18,7 @@ The byte layout is in `docs/design/cad-scene-format.md`.
 ## Main definitions
 
 * `CadView.Scene.magic`, `CadView.Scene.version`, `CadView.Scene.headerBytes`.
+* `CadView.Scene.deviationOk`: the values the deviation of a scene may take.
 * `CadView.Scene.Caps`: the caps of a decode, with their default values.
 * `CadView.Scene.Quantity`: the things a cap or a length counts.
 * `CadView.Scene.textCharOk`: the characters a tag or the message may hold, with the classes it
@@ -35,12 +36,21 @@ def magic : ByteArray := "CADSCENE".toUTF8
 
 /-- The version of the format that this module writes and reads. A file of any other version is
 refused. -/
-def version : Nat := 1
+def version : Nat := 2
 
 /-- The size of the header in bytes: the magic (8), the version (4), the label of the scene (4),
-the box (6 numbers of 8 bytes), and the counts of vertices, faces and edges and the length of the
-message (4 each). The vertex table starts right after it, at an offset that is a multiple of 8. -/
-def headerBytes : Nat := 80
+the box (6 numbers of 8 bytes), the deviation (8), and the counts of vertices, faces and edges and
+the length of the message (4 each). The vertex table starts right after it, at an offset that is a
+multiple of 8. -/
+def headerBytes : Nat := 88
+
+/-- The offset of the deviation in the header. -/
+def deviationOffset : Nat := 64
+
+/-- Whether `x` may be the deviation of a scene: a finite number whose sign bit is clear, so `0`
+or a positive number. A negative zero is refused, so that the deviation `0` has one encoding. -/
+def deviationOk (x : Float) : Bool :=
+  x.isFinite && x.toBits >>> 63 == 0
 
 /-- The size of one vertex in bytes: six numbers of 8 bytes. -/
 def vertexBytes : Nat := 48
@@ -193,36 +203,50 @@ def defaultIgnorable (n : Nat) : Bool :=
     (0x1BCA0 ≤ n && n ≤ 0x1BCA3) || (0x1D173 ≤ n && n ≤ 0x1D17A) || (0xE0000 ≤ n && n ≤ 0xE0FFF)
 
 /-- Whether the code point `n` is an assigned character that the fonts of macOS draw as an empty
-glyph although it is not default-ignorable: U+2800 BRAILLE PATTERN BLANK, the interlinear
-annotation characters U+FFF9 to U+FFFB and U+FFFC OBJECT REPLACEMENT CHARACTER. -/
+glyph although it is not default-ignorable, and that is not a space or a combining mark: U+2800
+BRAILLE PATTERN BLANK, the interlinear annotation characters U+FFF9 to U+FFFB and U+FFFC OBJECT
+REPLACEMENT CHARACTER. -/
 def blankGlyph (n : Nat) : Bool :=
   n == 0x2800 || (0xFFF9 ≤ n && n ≤ 0xFFFC)
 
-/-- Whether the code point `n` shows as nothing or as an empty glyph, or breaks a line:
-`invisibleChar`, `defaultIgnorable` or `blankGlyph`. -/
+/-- Whether the code point `n` is a character of IDEiL's three classes of characters that show as
+nothing or as an empty glyph, or break a line: the characters that its editor flags as invisible
+(`invisibleChar`), the default-ignorable code points (`defaultIgnorable`) and the characters
+that the fonts draw as an empty glyph (`blankGlyph`). -/
 def hiddenChar (n : Nat) : Bool :=
   invisibleChar n || defaultIgnorable n || blankGlyph n
+
+/-- Whether the code point `n` is a private-use code point (U+E000 to U+F8FF, U+F0000 to U+FFFFD
+and U+100000 to U+10FFFD) or one of the 66 noncharacters (U+FDD0 to U+FDEF, and the last two code
+points of each of the 17 planes). A font draws such a code point as a placeholder or as nothing:
+on macOS, U+F850 and U+F85F to U+F87F draw as nothing. -/
+def privateOrNonchar (n : Nat) : Bool :=
+  (0xE000 ≤ n && n ≤ 0xF8FF) || (0xF0000 ≤ n && n ≤ 0xFFFFD) || (0x100000 ≤ n && n ≤ 0x10FFFD) ||
+    (0xFDD0 ≤ n && n ≤ 0xFDEF) || n % 0x10000 ≥ 0xFFFE
 
 /-- Whether a tag (`lines` false) or the message (`lines` true) may hold the character `c`.
 
 * Refused in both: the control characters (U+0000 to U+001F, U+007F to U+009F), except a line
   feed and a tab in the message; the characters that change the order of the text around them
   (`bidiControl`); and the line and paragraph separators U+2028 and U+2029.
-* Refused in a tag also: every character of `hiddenChar`.
+* Refused in a tag also: every character of `hiddenChar`, and the private-use code points and
+  noncharacters (`privateOrNonchar`).
 * Refused in the message also: every character of `hiddenChar` except `messageJoiner`.
 
 So a scene cannot send a terminal sequence, break a line of a tag, or reorder the text it is shown
-in, and two different tags do not look the same by a character that shows as nothing. Other
-characters can still look alike and are allowed: the spaces other than U+0020 (U+00A0, U+2000 to
-U+200A and others) show as a blank, a combining mark shows on the character before it, and letters
-of different scripts can share a shape. A display that must tell two tags apart writes such
-characters as their code. -/
+in, and two tags do not differ only by a character of these three classes. Other characters can
+still look alike and are allowed: the spaces other than U+0020 (U+00A0, U+2000 to U+200A and
+others) show as a blank, a combining mark shows on the character before it, letters of different
+scripts can share a shape, and an unassigned code point draws as a placeholder or as nothing (on
+macOS, U+0E00, U+FB0F and some others draw as nothing). A display that must tell two tags apart
+writes such characters as their code. -/
 def textCharOk (lines : Bool) (c : Char) : Bool :=
   let n := c.toNat
   if n < 0x20 then lines && (n == 0x0A || n == 0x09)
   else if n < 0x7F then true
   else if n ≤ 0x9F then false
   else if bidiControl n then false
-  else !hiddenChar n || (lines && messageJoiner n)
+  else if lines then !hiddenChar n || messageJoiner n
+  else !hiddenChar n && !privateOrNonchar n
 
 end CadView.Scene

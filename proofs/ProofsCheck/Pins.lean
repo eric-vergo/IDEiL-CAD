@@ -106,7 +106,8 @@ def metaSites : Array (String × String × Nat) := #[
   ("IdeilGui/Native.lean", "initialize", 15),
   ("IdeilGui/Native.lean", "extern", 57),
   ("IdeilGui/Caches.lean", "initialize", 1),
-  ("IdeilGui/CacheNative.lean", "extern", 7)]
+  ("IdeilGui/CacheNative.lean", "extern", 7),
+  ("IdeilGui/Pass3DNative.lean", "extern", 2)]
 
 /-- The C bindings (`@[extern]` on an `opaque`) of the code outside the toolchain, as (declaration
 by its name without a private prefix, C symbol). Each symbol is defined by an object built from
@@ -246,7 +247,9 @@ def externs : Array (String × String) := #[
   ("IdeilGui.Native.rlWvPump", "ideil_gui_webview_pump"),
   ("IdeilGui.Native.rlWvQuery", "ideil_gui_webview_query"),
   ("IdeilGui.Native.rlWvShow", "ideil_gui_webview_show"),
-  ("IdeilGui.Native.rlWvSnapshot", "ideil_gui_webview_snapshot")]
+  ("IdeilGui.Native.rlWvSnapshot", "ideil_gui_webview_snapshot"),
+  ("IdeilGui.Pass3DNative.rlPass3d", "ideil_gui_pass3d_run"),
+  ("IdeilGui.Pass3DNative.rlPass3dReady", "ideil_gui_pass3d_ready")]
 
 /-- The `unsafe` declarations of the code outside the toolchain other than the compiler's own forms
 and the compiled code of `ProofsCheck.allowedReplacements`, by their names without a private
@@ -475,6 +478,10 @@ def digests : Array (String × String) := #[
   ("IdeilGui.Native.rlWvShow", "e46b289286e84651e1bf49d23f2794a105b8787cadb22b6e2a8bdd228622f509"),
   ("IdeilGui.Native.rlWvSnapshot",
     "99f283ffaf6f4bf496d1e3e2696bf9bf8c094bc356456752c2c2fa9a7f4c9a9e"),
+  ("IdeilGui.Pass3DNative.rlPass3d",
+    "cd9a0cae77a010782f71e44de20bd378b285259d103c03e3c43249d327da4681"),
+  ("IdeilGui.Pass3DNative.rlPass3dReady",
+    "fba236b851d469e868d10274063a80381468c8a56d3c6b9fdf2a720d5e4c4b60"),
   ("autoBlueprintHandler.unsafe_1",
     "e75ee3e29bd4d8be9cc422793818fe13cd2b08f7f68864b0211b1cbe025dc80b"),
   ("autoBlueprintHandler.unsafe_4",

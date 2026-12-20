@@ -14,6 +14,7 @@ import Manual.Api.Ideil.Project.BookLinks
 import Manual.Api.Ideil.Project.Build
 import Manual.Api.Ideil.Project.BuildVerify
 import Manual.Api.Ideil.Project.Bundled
+import Manual.Api.Ideil.Project.BundledReach
 import Manual.Api.Ideil.Project.CacheDir
 import Manual.Api.Ideil.Project.CadScene
 import Manual.Api.Ideil.Project.CadWorker
@@ -86,6 +87,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.Project.BuildVerify"}[`Ideil.Project.BuildVerify`] — Verify This Build: an app
   checked against its build manifests
 * {ref "api-Ideil.Project.Bundled"}[`Ideil.Project.Bundled`] — Libraries that come with the app
+* {ref "api-Ideil.Project.BundledReach"}[`Ideil.Project.BundledReach`] — Does a file's import reach
+  a library?
 * {ref "api-Ideil.Project.CacheDir"}[`Ideil.Project.CacheDir`] — Where IDEiL keeps a cache
 * {ref "api-Ideil.Project.CadScene"}[`Ideil.Project.CadScene`] — A CAD worker's scene, decoded
 * {ref "api-Ideil.Project.CadWorker"}[`Ideil.Project.CadWorker`] — The CAD worker and its supervisor
@@ -161,6 +164,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.Project.BuildVerify}
 
 {include 1 Manual.Api.Ideil.Project.Bundled}
+
+{include 1 Manual.Api.Ideil.Project.BundledReach}
 
 {include 1 Manual.Api.Ideil.Project.CacheDir}
 
