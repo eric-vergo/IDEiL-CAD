@@ -372,9 +372,11 @@ every import, also when a process imports again after a module was rebuilt.
    in `A`, then `k` changed to 2 and only `B` built again (`lake build B`, then `lean` on a file
    that imports `A`), `#cad` of a block of length `a` shows "volume 1: exact, not proved" while
    `a = 2`. `lake build` builds such a module again before what imports it. IDEiL's engines ask Lake
-   with `lake --no-build setup-file` (`Ideil.Project.Setup`), which reports such a module as not
-   built, and the editor shows the warning "imports not built"; the engine then imports the files
-   on disk as they are. The scan reads declarations, not compiled code, so it cannot see the old
+   about the imports of a file with `lake --no-build setup-file` (`Ideil.Project.Setup`), which
+   reports such a module as not built: the editor shows the warning "imports not built", and the
+   engine imports the files on disk as they are. An answer without a warning is kept for the file
+   while the settings of the project are unchanged, so a module built again after that answer is
+   not asked about. The scan reads declarations, not compiled code, so it cannot see the old
    code, and the times of the files do not tell either: Lake's caches unpack modules in no order of
    their imports (in a copy of Mathlib fetched that way, 6054 of 8712 modules are older than one of
    the modules they import), so a check of the times would weaken correct labels everywhere.
