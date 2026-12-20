@@ -34,6 +34,10 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
   header is not the size asked for (refused before anything decodes it), a folder that trust
   refuses (no worker, no picture);
 * labels: a scene whose edges say `exact` still shows only "approximate";
+* the view's words without a worker: a solid with no box and no edges, a solid with no range (named
+  by its place), a rolled camera, the lines of `#cad` commands, a term on the line after its
+  command; a picture over the picture store's bound;
+* two views side by side, each with more segments than it draws: the frame fits the op store;
 * the built-in engine, through the bridge with a stand-in engine: each text that would reach the
   project's own copy of the CAD view library (an open with an unsaved header, a tab switch, an
   edit, a reload, a re-check) is refused before the engine gets it.
@@ -318,7 +322,8 @@ def checkDrawn (check : Check) (what : String) (s : State)
     (runs.size == 12 && runs.all (·.size == 1) && got.size == 12 &&
       want.all fun w => got.any (near w))
     s!"got {got} want {want}"
-  check s!"cad view: drawn, the word approximate on screen: {what}" (shows scr "approximate") ""
+  check s!"cad view: drawn, the view's label Approximate on screen: {what}"
+    (shows scr "Approximate:") ""
 
 /-! ## The checks -/
 
@@ -372,10 +377,21 @@ def versions (check : Check) : IO Unit := do
   let sh ← opened w
   let some p1 := pane? sh.st | check "cad view: versions: a view" false ""
   let key1 := (p1.picture.map (·.key)).getD ""
-  -- the user edits the sample (the left group): the view takes the text 300 ms later
+  -- the user edits the sample (the left group): the view is out of date at once, and takes the
+  -- text 300 ms after the last edit
+  let edit (s : State) (t : String) : State :=
+    s.swapped.modifyDoc (·.withText (Buffer.ofString t)) |>.swapped
   let text2 := (← sampleText) ++ "\n-- an edit\n"
-  let s := sh.st.swapped.modifyDoc (·.withText (Buffer.ofString text2)) |>.swapped
-  let s := settle (evs s [.tick 1000, .tick 1400]).1
+  let s := settle (evs (edit sh.st ((← sampleText) ++ "\n-- an")) [.tick 1000]).1
+  let scr := frame s
+  check "cad view: right after an edit, the old picture is marked out of date, its version kept"
+    ((pane? s).any (fun p => p.version == 1 && p.outOfDate) && scr.images.any (·.key == key1) &&
+      (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr "Out of date")
+    s!"{(pane? s).map fun p => (p.version, p.outOfDate)}"
+  let s := settle (evs (edit s text2) [.tick 1200, .tick 1400]).1
+  check "cad view: an edit while the view waits moves its time on (300 ms after the last edit)"
+    ((pane? s).any fun p => p.version == 1 && p.outOfDate) s!"{(pane? s).map (·.version)}"
+  let s := settle (evs s [.tick 1600]).1
   let some p2 := pane? s | check "cad view: versions: a view after the edit" false ""
   let scr := frame s
   check "cad view: an edit gives the view its next version, the picture stays, marked out of date"
@@ -411,6 +427,19 @@ def versions (check : Check) : IO Unit := do
       p.solids.map (·.decl) == #[`other]) s!"{(pane? sh.st).map (·.version)}"
   check "cad view: the worker was given each version once, in order"
     (vs == #[1, 2, 3] && (← w.given.get).2 == text3) s!"{vs}"
+  -- the document's file renamed (no tab holds the document): the view keeps its last text and
+  -- says so; the document's tab back, the mark goes
+  let rename (s : State) (p : System.FilePath) : State :=
+    s.swapped.modifyDoc (fun d => { d with doc := { d.doc with path := p } }) |>.swapped
+  let s := settle (evs (rename sh.st "samples/Renamed.lean") [.tick 5000]).1
+  check "cad view: a view whose document no tab holds keeps its last text and says so"
+    ((pane? s).any (fun p => p.srcGone && p.version == 3 &&
+      (RunCad.statusText p).startsWith RunCad.goneLead) && shows (frame s) "tab is closed")
+    s!"{(pane? s).map RunCad.statusText}"
+  let s := settle (evs (rename s samplePath) [.tick 5100]).1
+  check "cad view: the document's tab back, the view no longer says it is closed"
+    ((pane? s).any fun p => !p.srcGone && !(RunCad.statusText p).startsWith RunCad.goneLead)
+    s!"{(pane? s).map RunCad.statusText}"
   App.Cad.closeAll sh
 
 /-- The refusals of the worker's answers, each shown with its words and no picture. -/
@@ -435,6 +464,18 @@ def refusals (check : Check) : IO Unit := do
         after.all before.contains)
       s!"{reprStr ((pane? sh.st).map (·.failed))}"
     App.Cad.closeAll sh
+  -- a picture within the session's bounds but over the picture store's, its header the size
+  -- asked: the view's own check refuses it before anything decodes it
+  let chunk := ByteArray.mk (Array.replicate 65536 0)
+  let mut big := png 512
+  while big.size ≤ ImageSource.maxInput do big := big ++ chunk
+  let ans : Ideil.Project.CadWorker.Answer :=
+    { kind := .picture `plate #[0, 1, 0] 512, version := 1, sha256 := "", bytes := big,
+      frame := blockFrame #[0, 1, 0] 512 }
+  check "cad view: a picture over the picture store's bound is refused, in the view's words"
+    (match App.Cad.checkPicture ans 512, App.Cad.checkPicture { ans with bytes := png 512 } 512 with
+      | .error e, .ok () => e == App.Cad.tooLargeText
+      | _, _ => false) ""
   -- Refresh forgets the failures of the version and asks again
   let w ← Worker.new .hashMismatch
   let sh ← opened w
@@ -474,6 +515,97 @@ def labels (check : Check) : IO Unit := do
     (label.size ≥ 2 && " ".intercalate label.toList == RunCad.approxText &&
       label.all (shows scr ·)) s!"{label}"
   App.Cad.closeAll sh
+
+/-- The view's words for the cases that need no worker: a solid with no box and no edges, a solid
+that the worker names with no range, a rolled camera, the lines of `#cad` commands, and the solid
+of a command whose term starts on a later line. -/
+def words (check : Check) : IO Unit := do
+  -- a recipe without a box: no picture and a scene with no edges; both of the worker's words
+  let p : Cad.Pane :=
+    { version := 1, listed := some 1, solids := #[{ decl := `h, line? := some 5 }], pick := some `h,
+      scene := some { id := 1, version := 1, decl := `h, scene := { message := "a half-space" } },
+      failed := #[(.picture 1 `h #[0, 1, 0] 512, "a solid that tells no box is not drawn")] }
+  let p := p.refreshOverlay
+  check "cad view: a solid with no edges and no picture says that nothing is drawn"
+    ((RunCad.statusText p).endsWith "no picture and no edges." &&
+      (RunCad.workerText? p).any fun t => (t.splitOn "tells no box").length > 1 &&
+        (t.splitOn "a half-space").length > 1)
+    s!"{RunCad.statusText p} / {RunCad.workerText? p}"
+  -- a solid that the worker names with no range: its name is the folder's text
+  let bad := Lean.Name.mkSimple "exact, proved"
+  let q : Cad.Pane :=
+    { version := 1, listed := some 1, pick := some bad,
+      solids := #[{ decl := `a, line? := some 2 }, { decl := bad }] }
+  let long := Lean.Name.mkSimple ("x".pushn 'y' 200)
+  check "cad view: a solid with no range is named by its place in the view's own words"
+    ((RunCad.statusText q).startsWith "solid 2: " &&
+      ((RunCad.statusText q).splitOn "exact").length == 1 &&
+      ((RunCad.statusText q).splitOn "proved").length == 1 &&
+      (RunCad.solidName { decl := long }).length == RunCad.nameMax)
+    s!"{RunCad.statusText q}"
+  -- a camera turned about its direction: the edges alone, with why
+  let c := ({} : Cad.Camera).standard .front
+  let r : Cad.Pane :=
+    { version := 1, listed := some 1, solids := #[{ decl := `a }], pick := some `a,
+      camera := { c with up := ⟨1, 0, 0⟩ },
+      scene := some { id := 1, version := 1, decl := `a, scene := {} } }
+  check "cad view: a rolled camera gets no picture, and the view says why"
+    ((match r.way with | .error e => e == Cad.rolledText | .ok _ => false) &&
+      r.next?.isNone && (RunCad.statusText r) == s!"solid 1: no picture: {Cad.rolledText}.")
+    (RunCad.statusText r)
+  -- the lines of `#cad` commands, and the solid of a command whose term starts on a later line
+  check "cad view: a #cad command is a token at the start of a line"
+    (Cad.lineHasCad "#cad plate" && Cad.lineHasCad "  #cad" && !Cad.lineHasCad "-- see #cad" &&
+      !Cad.lineHasCad "#cadence x" && !Cad.lineHasCad "def x := 1 #cad") ""
+  let t : Cad.Pane :=
+    { text := "open X\n#cad\n  plate\n#cad\n\n  other\n",
+      solids := #[{ decl := `plate, line? := some 2 }, { decl := `other, line? := some 5 }] }
+  check "cad view: the solid of a command whose term starts on a later line is the command's"
+    (RunCad.solidOfLine t 1 == some `plate && RunCad.solidOfLine t 3 == some `other &&
+      RunCad.solidOfLine t 0 == none) ""
+
+/-- Two views side by side, each with a scene of more segments than a view draws: each draws its
+bound and says so, and the frame stays inside the GUI's op store with its chrome. -/
+def capped (check : Check) : IO Unit := do
+  let text ← sampleText
+  let g : PxGeom := { winW := 1440, winH := 900, cellW := 722, cellH := 1800, dpi := 200 }
+  let other : System.FilePath := "samples/Other.lean"
+  let d (p : System.FilePath) : EditorDoc :=
+    ({ doc := { path := p }, buf := Buffer.ofString text } : EditorDoc).withLang
+  let s := LeanTests.Support.guiDocs #[d samplePath, d other] g.cols g.rows
+  let s := { s with pxGeom := some g, uiMetrics := { icons := true } }
+  let (cols, rows) := PxFrame.gridFor s g
+  let s := (settle { s with cols, rows }).withUids
+  -- the sample's view to the side, then the other file's view in the first group
+  let s := settle (cmd s .cadViewSide).1
+  let s := s.swapped
+  let s := settle (s.switchTab 1).1
+  let s := settle (s.openCadView false).1
+  let n := Cad.maxSegments + 100
+  let edges := (Array.range n).map fun i =>
+    let f (k : Nat) : Float := Float.ofNat (i % k) / Float.ofNat k
+    FloatArray.mk #[f 97, f 89, f 83, f 79, f 73, f 71]
+  let shape : Cad.Shape := { box := ⟨⟨0, 0, 0⟩, ⟨1, 1, 1⟩⟩, edges }
+  let fill (p : Cad.Pane) : Cad.Pane :=
+    let p : Cad.Pane :=
+      { p with pick := some `x, solids := #[{ decl := `x }], listed := some p.version,
+               scene := some { id := 1, version := p.version, decl := `x, scene := shape },
+               camera := p.camera.fit shape.box, fitted := true }
+    let p := p.refreshOverlay
+    -- no picture comes: the edges alone
+    match p.next? with
+    | some a => { p with failed := #[(a, "no picture")] }
+    | none => p
+  let s := settle ((s.modifyCad samplePath fill).modifyCad other fill)
+  let scr := frame s
+  let views := s.allDocs.filter (·.kind.isCad) |>.map (·.cad)
+  check "cad view: two views of more segments than a view draws: each draws its bound, says so, \
+      and the frame with its chrome fits the GUI's op store"
+    (s.isSplit && views.size == 2 && views.all (·.overlay.cut) &&
+      (edgeLines scr).size == 2 * Cad.maxSegments &&
+      PxFrame.storeUse scr.chrome ≤ PxFrame.opMax &&
+      views.all fun v => ((RunCad.statusText v).splitOn "Only the first").length > 1)
+    s!"{views.size} views, {(edgeLines scr).size} lines, {PxFrame.storeUse scr.chrome} entries"
 
 /-- The built-in engine refuses a file whose imports reach the project's own copy of the CAD view
 library, and only such a file. -/
@@ -588,6 +720,8 @@ def run (check : Check) : IO Unit := do
   versions check
   refusals check
   labels check
+  words check
+  capped check
   embedded check
   embeddedTexts check
 

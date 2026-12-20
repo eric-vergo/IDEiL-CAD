@@ -923,7 +923,8 @@ The buttons above the picture, and their commands, turn the view:
 
 The picture is drawn only along a view with `z` up: from straight above (the top view), the view
 draws the edges alone and says why. The view follows its file: after an edit it keeps the last
-picture, says that it is out of date, and replaces it when the new one comes. A separate Lean
+picture, says that it is out of date, and replaces it when the new one comes. If you close the
+tab of the file, the view keeps the last text and says so. A separate Lean
 process, the file's CAD worker, computes the geometry; it runs only while the view is open, also
 when the view's tab is not in front, and it ends when you close the view. It uses about as much
 memory as the file's own Lean process. In a folder that you do not trust, the view shows nothing

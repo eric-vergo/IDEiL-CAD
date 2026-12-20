@@ -61,7 +61,11 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.solidsLead}
 
+{apiDecl Ideil.UI.RunCad.nameMax}
+
 {apiDecl Ideil.UI.RunCad.solidName}
+
+{apiDecl Ideil.UI.RunCad.solidPlace}
 
 {apiDecl Ideil.UI.RunCad.solidLabels}
 
@@ -77,11 +81,15 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.staleLead}
 
+{apiDecl Ideil.UI.RunCad.goneLead}
+
 {apiDecl Ideil.UI.RunCad.statusText}
 
 {apiDecl Ideil.UI.RunCad.workerText?}
 
 {apiDecl Ideil.UI.RunCad.infoLines}
+
+{apiDecl Ideil.UI.RunCad.solidOfLine}
 
 {apiDecl Ideil.UI.RunCad.pickFor}
 

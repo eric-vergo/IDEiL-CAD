@@ -37,14 +37,23 @@ would share its room with the terminal and the problems.
 
 The view keeps a version of its own (`Cad.Pane.version`), one more for each text it takes from its
 document; it never hands the tab's own version to the worker. The text is taken 300 ms after the
-last edit, and when the document's tab is another tab (closed and opened again: another
+last edit (each edit moves the time on, so a text is taken once typing pauses), and when the document's tab is another tab (closed and opened again: another
 `EditorDoc.uid`), whatever its edit generation, so two texts never share a version. The session
 needs a version greater than any it was given (`Session.update`).
 
 An answer counts only for the version it names: the reducer drops an answer for another version
 (`RunCad` `cadListedMsg`, `cadSceneMsg`, `cadPicturedMsg`), and the shell's task drops one that
-`Session.isCurrent` no longer holds. After an edit the last picture and edges stay on screen, the
-lines dimmed, and the status row starts with "Out of date"; the new answer replaces them.
+`Session.isCurrent` no longer holds, before its picture enters the picture store. From an edit on,
+the last picture and edges stay on screen, the lines dimmed, and the status row starts with "Out of
+date"; the new answer replaces them. When no tab holds the document (its tab was closed, or its
+file renamed), the view keeps the last text it took and its status row starts with "The document's
+tab is closed"; a tab of the document opened again is a new text.
+
+The solid shown first is that of the `#cad` command on the cursor's line (a line that starts with
+the token `#cad`): the solid whose term starts on that line, else the first whose term starts on a
+later line with no other `#cad` command between. The status row names the solid by the line of
+its term, or by its place in the solids row ("solid 2"), never by the worker's name of it, which is
+the folder's text; the solids row shows the last part of that name, at most 40 characters.
 
 ## Threads
 
@@ -126,8 +135,11 @@ the camera's target, half its side the camera's `half` (made larger when the pic
 so that a picture is never cut); the picture's square is rounded to whole points, as the GUI places
 a texture, and the lines are placed by that same square. Each segment is cut to the view's square
 (Liang–Barsky) and drawn as a line of one point (`ChromeOp.line`), one run of segments for each edge
-in the scene's order. At most 200 000 segments are drawn, and the status row says when some are
-left out. `PxCad.overlay` is the one function that makes the lines; a filter of the edges goes
+in the scene's order. At most 65 536 segments are drawn in each view, and the status row says
+when some are left out: each segment takes one entry of the GUI's op store (262 144 entries in a
+frame), so two views side by side take at most half of it and the chrome drawn after them still
+fits. The segments are placed again in each frame, a pass over the segments drawn, as many as the
+line ops themselves. `PxCad.overlay` is the one function that makes the lines; a filter of the edges goes
 there.
 
 ## The camera
@@ -182,7 +194,10 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   repeats its version; each refusal (hash, name, cap, frame, missing, a header of another size, a
   restricted folder with no worker started); a scene labelled exact still shown approximate; the
   built-in engine's refusal, through the bridge, of each text that reaches a project's own copy of
-  the package (an open with an unsaved header, a tab switch, an edit, a reload, a re-check). With
+  the package (an open with an unsaved header, a tab switch, an edit, a reload, a re-check); the
+  view right after an edit and while edits go on; a renamed document; the words for a solid with
+  no box, a solid with no range, a rolled camera; the lines of `#cad` commands; a picture over the
+  picture store's bound; two views of more segments than each draws, inside the op store. With
   the version check taken out, with the tab's version handed to the session, with the size check
   taken out, with the label taken from the scene's edges, or with the built-in engine's check of
   its texts taken out, a check fails.

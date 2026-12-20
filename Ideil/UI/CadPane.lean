@@ -45,16 +45,21 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-/-- True if the line `l` holds a `#cad` command. -/
-def lineHasCad (l : String) : Bool := (l.splitOn "#cad").length > 1
+/-- True if the line `l` starts a `#cad` command: after any space, the token `#cad` and then a
+space or the line's end (`-- see #cad` and `#cadence` do not). -/
+def lineHasCad (l : String) : Bool :=
+  let t := (l.dropWhile (·.isWhitespace)).toString
+  t.startsWith "#cad" && (t.length == 4 || ((t.drop 4).toString.front).isWhitespace)
 
 /-- The number of pixels each way of the pictures that a CAD view asks for. The CAD worker's bound
 for a picture (30 s) is twice the slowest sample at this size. -/
 def pictureSize : Nat := 512
 
 /-- The largest number of line segments of the edges that a view draws; the rest are left out and
-the view says so. -/
-def maxSegments : Nat := 200000
+the view says so. Each segment is one entry of the GUI's op store (`PxFrame.opMax`, 262 144 entries
+in a frame): two views side by side at this bound take half of it, so the chrome drawn after them
+and the formulas still fit. -/
+def maxSegments : Nat := 65536
 
 /-- One solid of the document: the definition of a `#cad` command, and the line of its term. -/
 structure Solid where
@@ -266,8 +271,15 @@ structure Pane where
   /-- The document tab's identity and edit generation (`EditorDoc.uid`, `EditorDoc.editGen`) that
   `text` was taken at: a tab closed and opened again is another tab, whatever its generation. -/
   srcGen : Option (Nat × Nat) := none
-  /-- Take the document's text again at this `nowMs` or later (the edits are debounced). -/
+  /-- Take the document's text again at this `nowMs` or later (the edits are debounced): set at an
+  edit, and moved on at each later edit, so the text is taken once the typing pauses. -/
   dueAt : Option Nat := none
+  /-- The document tab's identity and edit generation that `dueAt` was set for: an edit after it
+  moves `dueAt` on. -/
+  dueGen : Option (Nat × Nat) := none
+  /-- True while no tab holds the document (its tab was closed, or its file renamed): the view
+  shows the last text it took, and says so. -/
+  srcGone : Bool := false
   /-- The line of the `#cad` command the view was opened from: its solid is picked first. -/
   pickLine : Option Nat := none
   /-- The solids of the document, from the last list. -/
@@ -319,9 +331,12 @@ def shownPicture? (p : Pane) : Option Picture := do
 /-- The scene shown: the last one, when it is of the solid picked. -/
 def shownScene? (p : Pane) : Option SceneData := p.scene.filter (some ·.decl == p.pick)
 
-/-- True when what is shown is of an older version of the document than the view's. -/
+/-- True when what is shown is of an older text of the document than its tab holds: of an older
+version than the view's, or of the view's version while the document was edited since and the view
+waits to take its new text (`dueAt`). -/
 def outOfDate (p : Pane) : Bool :=
-  (p.shownPicture?.any (·.version != p.version)) || (p.shownScene?.any (·.version != p.version))
+  p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
+    (p.shownScene?.any (·.version != p.version))
 
 /-- The basis the edges are projected on: the shown picture's, else the camera's. -/
 def basis (p : Pane) : Basis :=

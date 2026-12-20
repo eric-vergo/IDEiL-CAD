@@ -20,8 +20,9 @@ is `EditorDoc.cad` (`Ideil.UI.Cad.Pane`).
   `#cad` command, its solid is shown first. The tab has the path `<src> ▸ CAD view` and the name
   `CAD: a.lean`, no engine and no git marks; with `side`, it is in the other editor group.
 * `refreshCadViews` (an `update` hook): a view whose document tab changed (another `editGen`, or
-  another tab: `EditorDoc.uid`) takes its
-  text `debounceMs` after the edit, under the next version of its own (`Cad.Pane.version`).
+  another tab: `EditorDoc.uid`) is out of date at once and takes its text `debounceMs` after the
+  last edit, under the next version of its own (`Cad.Pane.version`); a view whose document no tab
+  holds keeps its last text and says so.
 * `cadViewOpen` and `activeCadView?`: whether a CAD view is open, and the one the focused group
   shows (what a 3D input device steers).
 * The answers of the shell: `cadListedMsg`, `cadSceneMsg`, `cadPicturedMsg`, `cadFailedMsg`. An
@@ -49,7 +50,8 @@ def viewPath (src : System.FilePath) : System.FilePath := ⟨s!"{src} ▸ CAD vi
 /-- `CAD: a.lean` (the title of the tab). -/
 def displayName (src : System.FilePath) : String := s!"CAD: {src.fileName.getD src.toString}"
 
-/-- A view takes its document's text again this long after the last edit. -/
+/-- A view takes its document's text again this long after the last edit (each edit moves the time
+on). -/
 def debounceMs : Nat := 300
 
 /-- A toolbar action. -/
@@ -111,9 +113,14 @@ def buttonAt (l : Layout) (col row : Nat) : Option Action :=
 /-- The text that opens the solids row. -/
 def solidsLead : String := "Solids: "
 
-/-- The name of a solid as the view writes it, made visible-safe: the line of its `#cad` command
-(from 1) when the worker's range of it is a range of the document, else the last part of the
-definition's name (a name the command makes holds the module's name, which can be a file's path). -/
+/-- The most characters of a definition's name that the solids row shows. -/
+def nameMax : Nat := 40
+
+/-- The name of a solid in the solids row, made visible-safe: the line of its term (from 1) when the
+worker's range of it is a range of the document, else the last part of the definition's name (a
+name the command makes holds the module's name, which can be a file's path), at most `nameMax`
+characters. The name is the folder's text: the view's status names the solid by its place instead
+(`solidPlace`). -/
 def solidName (sd : Cad.Solid) : String :=
   match sd.line? with
   | some l => s!"line {l + 1}"
@@ -121,7 +128,18 @@ def solidName (sd : Cad.Solid) : String :=
     let n := match sd.decl with
       | .str _ s => s
       | n => n.toString
+    let n := if n.length ≤ nameMax then n else (n.take (nameMax - 1)).toString ++ "…"
     Ideil.Term.Screen.safeText n
+
+/-- The solid `sd` of `p` in the view's own words: the line of its term (from 1), else its place
+in the solids row (`solid 2`). It holds no text of the folder. -/
+def solidPlace (p : Cad.Pane) (sd : Cad.Solid) : String :=
+  match sd.line? with
+  | some l => s!"line {l + 1}"
+  | none =>
+    match p.solids.findIdx? (·.decl == sd.decl) with
+    | some i => s!"solid {i + 1}"
+    | none => "the solid"
 
 /-- The labels of the solids row: (column offset from `l.text.x`, label, index of the solid). The
 picked solid is `[name]`, the others ` name `. -/
@@ -161,20 +179,24 @@ def shownWords (t : String) : String :=
   let t := if t.length ≤ wordsMax then t else (t.take (wordsMax - 1)).copy ++ "…"
   Ideil.Term.Screen.safeText t
 
-/-- What the status of a view starts with while what it shows is of an older version of the
-document than its own. -/
+/-- What the status of a view starts with while what it shows is of an older text of the document
+than its tab holds. -/
 def staleLead : String := "Out of date (the document changed; the new answer is coming): "
 
-/-- The view's status, in its own words (never the worker's): out of date first when it is, then
-the solid, then what is shown or awaited. -/
+/-- What the status of a view starts with while no tab holds its document. -/
+def goneLead : String :=
+  "The document's tab is closed; this is the last text the view took: "
+
+/-- The view's status, in its own words (never the worker's): a closed document tab or out of date
+first when it is, then the solid by its place (`solidPlace`), then what is shown or awaited. -/
 def statusText (p : Cad.Pane) : String :=
   if p.restricted.isSome then restrictedText else
   if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
-  let lead := if p.outOfDate then staleLead else ""
+  let lead := if p.srcGone then goneLead else if p.outOfDate then staleLead else ""
   let who := match p.pick with
     | some d =>
       let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }
-      s!"{solidName sd}: "
+      s!"{solidPlace p sd}: "
     | none => ""
   let body := match p.waitingText? with
     | some w => s!"{who}{w}"
@@ -185,7 +207,7 @@ def statusText (p : Cad.Pane) : String :=
       | .error why => s!"{who}no picture: {why}."
       | .ok _ =>
         let pic := p.shownPicture?.isSome
-        let edges := p.shownScene?.isSome
+        let edges := !p.overlay.lines.isEmpty
         let what := if pic && edges then "the picture and its edges"
           else if pic then "the picture, without edges"
           else if edges then "no picture; the edges are drawn alone"
@@ -195,20 +217,20 @@ def statusText (p : Cad.Pane) : String :=
         s!"{who}{what}.{cut}"
   lead ++ body
 
-/-- The CAD worker's words for the solid shown: why the newest request that failed failed, or else
-the message of the scene. They are the folder's text: the view writes them on a row of their own,
+/-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
+message of the scene shown. They are the folder's text: the view writes them on a row of their own,
 after `CAD worker:`. -/
 def workerText? (p : Cad.Pane) : Option String :=
   let mine := p.failed.filter fun (a, _) => a.version == p.version && match a with
     | .list _ => true
     | .scene _ d | .picture _ d .. => p.pick == some d
-  match mine.back? with
-  | some (_, why) => some s!"CAD worker: {shownWords why}"
-  | none =>
-    match p.shownScene? with
-    | some sc => if sc.scene.message.isEmpty then none
-      else some s!"CAD worker: {shownWords sc.scene.message}"
-    | none => none
+  let why := (mine.back?.map (·.2)).toList
+  let note := match p.shownScene? with
+    | some sc => if sc.scene.message.isEmpty then [] else [sc.scene.message]
+    | none => []
+  match why ++ note with
+  | [] => none
+  | ws => some s!"CAD worker: {shownWords ("; ".intercalate ws)}"
 
 /-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
 label, 1: its status, 2: the worker's words): each text word-wrapped to `w` on at most `rowsEach`
@@ -227,10 +249,25 @@ def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
     for l in shown do out := out.push (l, k)
   return out.extract 0 infoRows
 
-/-- The solid to show of `p`'s list: the one of the line it was opened from, else the one shown,
-else the first. -/
+/-- The solid of the `#cad` command on the line `l` of `p`'s text: the solid whose term starts on
+that line, else the first whose term starts after it with no other `#cad` command between (a
+command whose term starts on a later line). The lines are read only in that second case. -/
+def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
+  match p.solids.find? (·.line? == some l) with
+  | some sd => some sd.decl
+  | none =>
+    let after := p.solids.filterMap fun sd => sd.line?.bind fun t =>
+      if t > l then some (t, sd.decl) else none
+    match after.foldl (fun b x => if b.all (x.1 < ·.1) then some x else b) none with
+    | none => none
+    | some (t, d) =>
+      let lines := (p.text.splitOn "\n").toArray
+      if (lines.extract (l + 1) t).any Cad.lineHasCad then none else some d
+
+/-- The solid to show of `p`'s list: the one of the `#cad` line it was opened from
+(`solidOfLine`), else the one shown, else the first. -/
 def pickFor (p : Cad.Pane) : Option Lean.Name :=
-  let byLine := p.pickLine.bind fun l => (p.solids.find? (·.line? == some l)).map (·.decl)
+  let byLine := p.pickLine.bind (solidOfLine p)
   byLine <|> (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
 
 end RunCad
@@ -301,22 +338,31 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
               message := RunCad.displayName src }, #[.docSwitched])
 
 /-- Update hook: each CAD view of the focused group follows its document tab, taking its text
-`RunCad.debounceMs` after the last edit under its next version. A view whose document tab is closed
-keeps its last text. -/
+`RunCad.debounceMs` after the last edit under its next version: each edit moves the time on
+(`Cad.Pane.dueGen`), and the view is out of date from the edit on (`Cad.Pane.outOfDate`). A view
+whose document no tab holds (closed, or its file renamed) keeps its last text and says so
+(`Cad.Pane.srcGone`). -/
 def refreshCadGroup (s : State) : State := Id.run do
   if !s.docs.any (·.kind.isCad) then return s
   let mut s := s
   for i in [0:s.docs.size] do
     let d := s.docs[i]!
     let some src := d.kind.cadSrc? | continue
-    let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src) | continue
-    let p := d.cad
-    if p.srcGen == some (sd.uid, sd.editGen) then continue
-    let due := p.dueAt.getD (s.nowMs + RunCad.debounceMs)
+    let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src)
+      | if !d.cad.srcGone then
+          s := { s with docs := s.docs.set! i { d with cad := { d.cad with srcGone := true } } }
+        continue
+    let p := { d.cad with srcGone := false }
+    let gen := (sd.uid, sd.editGen)
+    if p.srcGen == some gen then
+      if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
+      continue
+    let due := if p.dueGen == some gen then p.dueAt.getD (s.nowMs + RunCad.debounceMs)
+      else s.nowMs + RunCad.debounceMs
     let p := if s.nowMs ≥ due then
-        { p with version := p.version + 1, text := tabText sd,
-                 srcGen := some (sd.uid, sd.editGen), dueAt := none, failed := #[] }
-      else { p with dueAt := some due }
+        { p with version := p.version + 1, text := tabText sd, srcGen := some gen,
+                 dueAt := none, dueGen := none, failed := #[] }
+      else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
 
