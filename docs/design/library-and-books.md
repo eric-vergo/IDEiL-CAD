@@ -230,7 +230,7 @@ Scratchpad** shows it and gives it the focus; chosen again while it has the keys
   is sampled every 500 ms during an evaluation and the worker replaced once it grew by more than
   `IDEIL_SCRATCH_RSS_MB` (default 8192; `off`) over its size at the start (`scratchRssRestartedMsg`). The
   embedded engine runs in the app's own process, where IDEiL has no way to stop running code, so a command that
-  runs code (`#eval`, `#eval!`, `run_cmd`, `run_elab`, `run_meta`, `#guard`, `#cad`, `native_decide`, `decide +native`: `scratchRunsCode`) is refused
+  runs code (`#eval`, `#eval!`, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab`, `#guard`, `#cad`, `native_decide`, `bv_decide`, `decide +native`, `decide (config := …)`: `scratchRunsCode`) is refused
   up front there (`embeddedEvalRefusedMsg`); `#check`, `#print` and `#reduce` work. See `engine-worker.md`.
 - **Matching answers.** The answer is matched by the Scratchpad's pending id
   (`ScratchState.pending?`), not by the shared navigation slot, so a hover or outline request made while

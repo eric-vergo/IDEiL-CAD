@@ -40,6 +40,9 @@ def run (check : Check) : IO Unit := do
       EngineBridge.lineHasCad "#check \"a--b\" #cad part" &&
       EngineBridge.lineHasEval "#check \"--\" #eval 7" &&
       EngineBridge.lineHasCad "/- a -- b -/ #cad part" &&
+      EngineBridge.lineHasEval "#check «x--y» #eval 7" &&
+      EngineBridge.lineHasCad "#check «x--y» #cad part" &&
+      EngineBridge.lineHasEval "--\" #eval 7" && EngineBridge.lineHasCad "--\" #cad part" &&
       !EngineBridge.lineHasCad "#check part -- #cad part" &&
       !EngineBridge.lineHasEval "#guard_msgs in #check 1") ""
   let w := Ideil.Project.lookupTimeoutMessage 30000

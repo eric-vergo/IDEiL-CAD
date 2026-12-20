@@ -1269,7 +1269,8 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
   let glued := ["#cad@part", "#cad«my part»", "set_option maxRecDepth 600 in#cad part",
     "open Nat in#eval 1 + 1", "/- note -/#cad part", "#check \"a--b\" #cad part",
     "#check \"--\" #eval 7", "/- a -- b -/ #cad part", "#check (1)#cad part",
-    "set_option cad.timeout 60000 in#cad block (vec 0 0 0) (vec 1 1 1)"]
+    "set_option cad.timeout 60000 in#cad block (vec 0 0 0) (vec 1 1 1)", "#check «x--y» #eval 7",
+    "#check «x--y» #cad part", "#check \"start\n--\" #eval 7", "#check \"start\n--\" #cad part"]
   check r "scratch: scratchRunsCode finds #cad and #eval glued to their neighbours"
     (glued.all scratchRunsCode) s!"{glued.filter (!scratchRunsCode ·)}"
   check r "scratch: scratchRunsCode finds native_decide and decide +native, and passes decide"
@@ -1278,6 +1279,23 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
       scratchRunsCode "example : 2 + 2 = 4 := by decide (config := { native := true })" &&
       !scratchRunsCode "example : 2 + 2 = 4 := by decide" &&
       !scratchRunsCode "def isNative := 1") ""
+  -- Lean's own forms that run code of the text: the tactic and the term of the family of
+  -- `run_cmd`, `decide` with its options as a whole (its `native` field set by position or by a
+  -- definition), and `bv_decide`, which runs the compiled code of its check
+  let runs := ["example : True := by run_tac do IO.println 1; trivial",
+    "#check (by_elab do return Lean.mkNatLit 1 : Nat)",
+    "theorem viaPositional : 2 + 2 = 4 := by decide (config := ⟨false, true, true, false⟩)",
+    "example : 2 + 2 = 4 := by decide (config:=cfg)",
+    "example : 2 + 2 = 4 := by\n  decide\n  ( config := cfg)",
+    "example (x : BitVec 8) : x + 0 = x := by bv_decide",
+    "example : 2 + 2 = 4 := by decide (native\t:= true)"]
+  check r "scratch: scratchRunsCode finds run_tac, by_elab, decide with its options as a whole and \
+      bv_decide" (runs.all scratchRunsCode) s!"{runs.filter (!scratchRunsCode ·)}"
+  let passes := ["example : 2 + 2 = 4 := by decide +kernel",
+    "example : 2 + 2 = 4 := by decide (kernel := true)",
+    "example : 2 + 2 = 4 := by simp (config := { decide := true })", "#check run_tactic"]
+  check r "scratch: scratchRunsCode passes decide with named options that are not native, and simp"
+    (!passes.any scratchRunsCode) s!"{passes.filter scratchRunsCode}"
   -- a file of this run only (concurrent test processes removed each other's copy)
   let tag := (← IO.getRandomBytes 8).foldl (fun n b => n * 256 + b.toNat) 0
   let f := s!"/tmp/ideil-fv-embedded-guard-{tag}.lean"
