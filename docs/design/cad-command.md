@@ -90,9 +90,11 @@ error at the term that names its type.
   bounds: at depth 8, the comparison with the bounds that leancad computes for this recipe, from LO
   to HI, did not decide whether the volume lies between them. To compare at a greater depth:
   set_option cad.boundsDepth <depth> in #cad …"; at the largest depth, 16, it ends "#cad accepts no
-  greater depth than 16." instead. A recipe for which leancad has no box of its whole has no bounds:
+  greater depth than 16." instead. A recipe for which leancad has no box of its whole, or one that
+  holds no point, has no bounds:
   "The volume of this solid was not compared with bounds: leancad computes bounds on the volume only
-  from a box that holds the whole recipe, and it has none for this recipe. leancad has such a box
+  from a box that holds the whole recipe, and it has none for this recipe, or the one it has holds
+  no point (a box given by hand whose lower corner lies above its upper one). leancad has such a box
   where the parts of the recipe give one: both parts of a union, either part of an intersection, the
   first part of a difference." A volume within its bounds adds no line.
 - **Why the values are approximate.** A warning for each reason, at the smallest part of the term
@@ -229,6 +231,19 @@ value"); this section says how the command decides them.
    "Proofs that compiled code relies on"): the scan has not seen every proof that its compiled code
    relies on.
 
+   The scan reads the term, and the value of each constant outside leancad and Lean's own library
+   that it reaches, as compiled code keeps them (`keptParts`): it does not read their proofs, their
+   types and the functions in them that make types (`erased`: a term whose type is a proposition,
+   or whose type is a sort or a function into one), which Lean's compiler erases. A constant named
+   only there runs no code, so it is neither followed nor judged: floating point, a function of
+   the list, a box given by hand or a replacement in the type of a bound variable, in the predicate
+   of a subtype, in the implicit arguments of `rfl` or anywhere in a proof does not weaken the
+   label, and the same term with another proof, or with a proof written in place of a theorem,
+   gets the same label. The values of leancad's own constants are read whole, which can only make
+   a label weaker. What a proof rests on is another matter: compiled code relies on what its proofs
+   say, so a term that rests on a false proof is judged by its axioms, not by this scan. The
+   warnings follow the same reading: a part of the term inside a proof or a type gets none.
+
    A box given by hand weakens the label too. leancad trusts a box it is given: the constructor
    `LeanKernel.Solid.prim sides (some box)` and `LeanKernel.Solid.mapped f g` (`g : Box → Box`) take
    a box from their caller, leancad measures the part by it and does not check that it holds the
@@ -243,14 +258,17 @@ value"); this section says how the command decides them.
    value's own terms, not by an entry of the list: every constructor of leancad reaches `prim`, and
    leancad's own calls of `prim` and `mapped` pass a box that it computed (`block`, `ball`,
    `cylinder`, `moved`) or that the part already had, so a solid made of leancad's constructors
-   keeps its label, as does `prim sides none`. Types are not looked into (the type of a bound
-   variable or of a `let`, and a `∀`): compiled code erases them, so they build no part. Nor are the
-   definitions that Lean makes to take a value apart, the matcher of a `match`, a `casesOn` and a
-   sparse `casesOn` (`madeForMatch`, known by the tags Lean gives them): their values name `prim`
-   where a pattern names a constructor in a field or the whole solid, but they only hand their
-   alternatives the solids they take apart, the fields of those, or those solids rebuilt from their
-   own fields, so they give no part a box that it did not have. A new box can come only through an
-   alternative, which is code of the definition that uses the match and is looked into there: a
+   keeps its label, as does `prim sides none`. What compiled code erases is not looked into (the
+   proofs and types of the term and of each value, above): a `prim` with a box there builds no
+   part. Nor are the definitions that Lean makes to take a value apart, the matcher of a `match`, a
+   `casesOn` and a sparse `casesOn` (`madeForMatch`, known by the tags Lean gives them): their
+   values name `prim` where a pattern names a constructor in a field or the whole solid, but they
+   only hand their alternatives the solids they take apart, the fields of those, those solids
+   rebuilt from their own fields, or, for a family indexed by a solid, the index that the type of a
+   constructor fixes, which is the solid taken apart unless a proof is false (a term that rests on
+   a false proof is judged by its axioms), so they give no part a box that it did not have. A new
+   box can come only through an alternative, which is code of the definition that uses the match
+   and is looked into there: a
    `match` that gives a part a new box, or passes on its box with `| .prim s b => .prim s b`,
    weakens the label, and a `match` on `prim` with any shape of pattern keeps it. The warning is at
    each smallest part that gives the box, or that uses the definition that does:
@@ -283,7 +301,7 @@ value"); this section says how the command decides them.
      together and waited for together for at most `cad.timeout`, and kept in a memo of the import
      keyed like the solid's (the angle and the lemmas in force), so that an unchanged angle costs
      nothing at the next elaboration. A call whose angle leancad marks exact is not counted
-     (`clearDegrees`, `anglesOf`). A call inside a definition, or an angle that uses one, is not
+     (`keptParts`, `anglesOf`). A call inside a definition, or an angle that uses one, is not
      asked about: the definition's compiled code was made before and need not compute its value
      (`implemented_by`, a lemma in force then). The mark and the cosine and sine of a call in the
      term come from the code compiled for the command, in which a `@[csimp]` lemma in force can put
@@ -413,8 +431,9 @@ keeps them apart (`Outcome.contradicted` holds no report):
 - **not decided**: neither is shown at this depth: the values, and a warning;
 - **not compared**: leancad has no box that holds the whole recipe (`LeanKernel.Solid.extent` has
   one only where both parts of a union, either part of an intersection, or the first part of a
-  difference give one), so it computes no bounds, and nothing is negative: the values, and a
-  warning.
+  difference give one), or the one it has holds no point (its lower corner lies above its upper one
+  on some axis, which only a box given by hand makes: leancad's constructors make their boxes from
+  their corners), so it computes no bounds, and nothing is negative: the values, and a warning.
 
 Every comparison is exact: the sign of the volume, of the area and of the volume's difference from
 each bound is read from the enclosure of the value (`LeanKernel.Val.enclose`) where it lies wholly
@@ -508,6 +527,8 @@ three `#cad` of a block beside `degrees (3 / 2 ^ 18)` took 8.0 s in plain `lean`
 elaboration asked again, one angle after another, and 3.1 s with the memo. Both memos belong to one
 import of the file's modules and are dropped with it (the next section): a new worker, a restart, or
 another document in the embedded engine computes again.
+A constant that the term, or a definition it reaches, names only in a proof or a type is not in the
+key: compiled code erases it, so it runs no code, and the term itself, with its proofs, is.
 
 Measured on the sample parts (this machine: Apple M2 Ultra; the whole run of plain `lean` on a file
 with one `#cad`, less the same run on a unit cube; the run with the plugins is how IDEiL's default
@@ -617,7 +638,7 @@ every import, also when a process imports again after a module was rebuilt.
 
 | State | Key | Emptied | Why a stale entry gives no stronger label |
 | --- | --- | --- | --- |
-| results (`memo`) | `memoKey`: the term, the depth of the bounds (`cad.boundsDepth`), each constant it reaches outside leancad and Lean's library with its type, value and compiled code, the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on; a rebuilt module is a new import |
+| results (`memo`) | `memoKey`: the term, the depth of the bounds (`cad.boundsDepth`), each constant it reaches outside leancad and Lean's library, outside proofs and types, with its type, value and compiled code, the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on (a constant named only in a proof or a type runs no code, and the term itself, with its proofs, is in the key); a rebuilt module is a new import |
 | angle marks (`angleMemo`) | the angle and the lemmas in force (`memoKey`, with the depth 0) | as the results | as the results; the mark is leancad's, whose code is fixed within an import |
 | imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
 | trusted modules (`kernelModules`, `leanLibraryModules`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned |
@@ -775,8 +796,17 @@ every import, also when a process imports again after a module was rebuilt.
     field a variable, a constructor in a field, `none` in a field, the whole solid named, two
     solids, a name for the equation); a union of `prim … none` and a `prim` given a box, with the
     warning at the second part only and the warning of a recipe with no box of its whole; a block
-    beside a ball with no box, with that warning; and the largest depth, 16, with the values, and
-    17, refused with an error;
+    beside a ball with no box, with that warning; a box given by hand whose lower corner lies above
+    its upper one, with the same warning; and the largest depth, 16, with the values, and 17,
+    refused with an error;
+  - `ProofsAndTypes.lean`: the unit block with four proofs of `True` (one plain, one with a box
+    given by hand, one with floating point and one with a function of the list in the types of its
+    proof), a box given by hand only in the type of a bound variable, a proof that splits a match
+    on `prim` written as a theorem and in place, a box given by hand in the predicate of a subtype
+    (in the term and in a definition), and floating point only in a proof inside a definition, each
+    exact, not proved; a box given by hand that builds the part beside one in a type, approximate
+    with the warning at the part only; and a floating-point number that the code computes,
+    approximate;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -829,10 +859,12 @@ every import, also when a process imports again after a module was rebuilt.
   taken out, looking into types or into the definitions that Lean makes for a `match`, its warning
   put at every part that names `prim`, the advice left out of the error for a negative volume, the
   texts of a message computed from the value, no largest depth, and the advice of a greater depth
-  given at the largest (`VolumeBounds.lean` fails), the rule for `partial` definitions taken out,
-  and a finding given only to the first constant of the term that reaches it (`Weaker.lean`
-  fails), and the search for proofs that rest on `sorry` or an axiom taken out
-  (`ErasedProofs.lean` fails).
+  given at the largest (`VolumeBounds.lean` fails), the proofs and types of the term and of the
+  values read again by the scan, the values of the definitions of the file read whole, and the
+  parts of the term inside a proof or a type given warnings (`ProofsAndTypes.lean` fails), the rule
+  for `partial` definitions taken out, and a finding given only to the first constant of the term
+  that reaches it (`Weaker.lean` fails), and the search for proofs that rest on `sorry` or an
+  axiom taken out (`ErasedProofs.lean` fails).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
   `#cad` fails both), and `test_cad_glued_guard_uses_external`, with `#cad` glued to the `in`

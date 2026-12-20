@@ -118,7 +118,8 @@ def unitLo : Rat := 1099511627767 / 1099511627776
 /-- The value 2 with texts that are not its own, to show which texts a message reads. -/
 def markedTwo : Enclosed :=
   { Enclosed.of (Val.ofSurd (Surd.ofRat 2)) with
-    decimal := some "the decimal computed with the value", form := "the form computed with the value" }
+    decimal := some "the decimal computed with the value"
+    form := "the form computed with the value" }
 
 -- the messages read the texts computed with the value in the task, and compute nothing from it
 #eval contradictionText (.outside markedTwo 0 1) 8 #[]
@@ -135,7 +136,8 @@ def hiddenZero : Val :=
 #eval compared unitBlock (· + hiddenZero) 8
 #eval match unitBlock.report with
   | .ok r =>
-    match compareWithBounds unitBlock (Measured.of { r with volume := r.volume + hiddenZero }) 8 with
+    let m := Measured.of { r with volume := r.volume + hiddenZero }
+    match compareWithBounds unitBlock m 8 with
     | .ok check => boundsWarning? check 8
     | .error _ => none
   | .error _ => none
@@ -187,7 +189,8 @@ def withBox (b : Box) : Solid := prim unitSides (some b)
 #cad withBox ⟨(0, 0, 0), (1, 1, 1)⟩
 
 -- `prim` passed on as a function
-#cad (fun (f : List (Surf × Bool) → Option Box → Solid) => f unitSides (some ⟨(0, 0, 0), (1, 1, 1)⟩))
+#cad (fun (f : List (Surf × Bool) → Option Box → Solid) =>
+    f unitSides (some ⟨(0, 0, 0), (1, 1, 1)⟩))
   Solid.prim
 
 /-- The unit block as a number. -/
@@ -247,6 +250,9 @@ def hasBoxEq (t : Solid) : Bool :=
 
 -- a block beside a ball that gives no box: leancad computes no bounds for the union
 #cad block (vec 0 0 0) (vec 1 1 1) ∪ prim [(.sphere (vec 5 5 5) 1, false)] none
+
+-- a box given by hand whose lower corner lies above its upper one holds no point: no bounds
+#cad prim unitSides (some ⟨(1, 1, 1), (0, 0, 0)⟩)
 
 /-! ### The depth of the bounds -/
 

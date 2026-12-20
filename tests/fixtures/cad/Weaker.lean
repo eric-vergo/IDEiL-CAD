@@ -182,8 +182,8 @@ def twoFifths : Rat := 2 / 5
 #eval IO.println (CadView.Cad.reasonsText #["a", "b", "c", "d", "e"])
 
 open Lean in
-#eval show CoreM Unit from do
-  IO.println s!"uncovered: {CadView.Cad.uncoveredReaders (← getEnv)}"
+#eval show MetaM Unit from do
+  IO.println s!"uncovered: {← CadView.Cad.uncoveredReaders (← getEnv)}"
 
 /-!
 A call of `degrees` with a closed angle is checked with leancad's own mark. 47.25° is a quarter of

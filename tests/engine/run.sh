@@ -1300,6 +1300,7 @@ cad_fixture Labels "cad: values with their labels, refusals at the refused part,
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
+cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"

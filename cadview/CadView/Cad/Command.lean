@@ -29,9 +29,9 @@ places in the source, so that every editor shows them:
   `cad.boundsDepth` (outside them, or a negative volume or area) as an error at the term, with the
   numbers and none of the values (`CadView.Cad.compareWithBounds`,
   `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
-  decide, or leancad has no box of the whole recipe) as a warning beside the values
-  (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at the
-  term, before anything is computed;
+  decide, or leancad has no box of the whole recipe that holds a point) as a warning beside the
+  values (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at
+  the term, before anything is computed;
 * a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
   `Quot.sound`, through a proof in it or in a definition that it reaches, as an error at each
   smallest part that brings the proof in, which names the constant and its axioms, and no values:
@@ -254,12 +254,16 @@ structure Piece where
   result : Bool
   deriving Inhabited
 
-/-- The term information of the tree `t`, at any depth. -/
-partial def termInfos : InfoTree → Array TermInfo
-  | .context _ t => termInfos t
-  | .node (.ofTermInfo ti) cs => cs.foldl (init := #[ti]) fun acc c => acc ++ termInfos c
-  | .node _ cs => cs.foldl (init := #[]) fun acc c => acc ++ termInfos c
-  | .hole _ => #[]
+/-- The term information of the tree `t`, at any depth, except that of a term that compiled code
+erases (`CadView.Cad.erased`: a proof, a type or a function that makes types) and of everything
+inside it, which builds no part of the solid. -/
+partial def keptTermInfos : InfoTree → MetaM (Array TermInfo)
+  | .context _ t => keptTermInfos t
+  | .node (.ofTermInfo ti) cs => do
+    if ← withLCtx ti.lctx {} do erased (← instantiateMVars ti.expr) then return #[]
+    cs.foldlM (init := #[ti]) fun acc c => return acc ++ (← keptTermInfos c)
+  | .node _ cs => cs.foldlM (init := #[]) fun acc c => return acc ++ (← keptTermInfos c)
+  | .hole _ => return #[]
 
 /-- True if the range `a` lies inside the range `b`, ends included. -/
 def Piece.within (a b : Syntax.Range) : Bool :=
@@ -271,11 +275,11 @@ def Piece.sameRange (a b : Syntax.Range) : Bool :=
 
 /-- The parts of the term `whole` that are solids, from the term information of `trees`: each
 part with a range in the source, a closed elaborated term and a type of solids, one for each
-range. `whole` itself comes first. -/
+range, outside the proofs and types of the term (`keptTermInfos`). `whole` itself comes first. -/
 def piecesOf (whole : Piece) (trees : Array InfoTree) : TermElabM (Array Piece) := do
   let mut out := #[whole]
   for t in trees do
-    for ti in termInfos t do
+    for ti in ← keptTermInfos t do
       let some r := ti.stx.getRange? (canonicalOnly := true) | continue
       unless Piece.within r whole.range do continue
       if out.any (Piece.sameRange ·.range r) then continue
@@ -390,12 +394,12 @@ keeps. -/
 def markTask (env : Environment) (a : Expr) (s : Scan) : CoreM (Task (Except String Exactness)) :=
   memoIn (angleMemo.getState env) (memoKey env a s 0) (spawnMark a)
 
-/-- The scan of the term `e` (`CadView.Cad.scan` with `budget`, `clear` and the lemmas of the form
-of a `@[csimp]` lemma `forms`), with a hit for each lemma of its replacements that rests on an
-axiom other than the three standard ones (`unprovedHits`). -/
+/-- The scan of the term `e` (`CadView.Cad.scan` with `budget`, the angles `exact` that leancad
+marks exact and the lemmas of the form of a `@[csimp]` lemma `forms`), with a hit for each lemma
+of its replacements that rests on an axiom other than the three standard ones (`unprovedHits`). -/
 def scanTerm (env : Environment) (e : Expr) (budget : Nat) (forms : CsimpForms)
-    (clear : Expr → Expr := id) : CoreM Scan := do
-  let s := scan env e budget clear forms
+    (exact : Array Expr := #[]) : MetaM Scan := do
+  let s ← scan env e budget exact forms
   return { s with hits := sortHits (s.hits ++ (← unprovedHits s)) }
 
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in its term. -/
@@ -416,17 +420,17 @@ angle is closed (`degreesArgs`) and reaches nothing outside leancad and Lean's o
 (`angleAskable`); a call inside a definition runs code compiled before, which need not compute
 the definition's value. For each of their angles, leancad's mark is computed in a task
 (`markTask`); the tasks are started together and waited for together for at most `ms`
-milliseconds. The calls whose angle leancad marks exact are taken out of the term's scan
-(`clearDegrees`); every other use of `degrees` stays a hit. No angle is asked about, and the
+milliseconds. The calls whose angle leancad marks exact are not counted in the term's scan
+(`keptParts`); every other use of `degrees` stays a hit. No angle is asked about, and the
 scan stays `s`, while `angleBlockers` names a lemma. -/
 def anglesOf (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms) (budget ms : Nat) :
-    CoreM Angles := do
+    MetaM Angles := do
   unless s.hits.any (·.1.name == ``degrees) do return { scan := s }
   let replaced := angleBlockers env s
   unless replaced.isEmpty do return { scan := s, replaced }
   let mut tasks := #[]
   for a in degreesArgs e do
-    let sa := scan env a budget (forms := forms)
+    let sa ← scan env a budget (forms := forms)
     unless angleAskable sa do continue
     tasks := tasks.push (a, ← markTask env a sa)
   let start ← IO.monoMsNow
@@ -436,15 +440,18 @@ def anglesOf (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms) (bud
       | some (.ok m) => some m
       | _ => none)
   let exact := marks.filterMap fun (a, m) => if m == some .exact then some a else none
-  let cleared ← if exact.isEmpty then pure s else scanTerm env e budget forms (clearDegrees exact)
+  let cleared ← if exact.isEmpty then pure s else scanTerm env e budget forms exact
   return { scan := cleared, marks := marks.filter (·.2 != some .exact) }
 
 /-! ### Labels and warnings -/
 
 /-- The label of the values of a solid: "exact, not proved" only when leancad's word `word` is
 exact (its mark on the boundary, `CadView.Cad.kernelWord`) and the scan `s` of the term is
-complete and found no function of `weakerList` (a call of `LeanKernel.degrees` in the term whose
-angle leancad marks exact is not counted, `anglesOf`); else "approximate". -/
+complete and found nothing that weakens the label (`Scan.hits`: a function of `weakerList`,
+floating point, compiled code that is other code than its value, an opaque constant of Lean's own
+library, a lemma that puts other code in the place of a function and rests on an axiom, a box
+given by hand; a call of `LeanKernel.degrees` in the term whose angle leancad marks exact is not
+counted, `anglesOf`); else "approximate". -/
 def labelOf (word : KernelWord) (s : Scan) : Scene.Label :=
   if word.exact && s.complete && s.hits.isEmpty then .exact else .approximate
 
@@ -533,15 +540,16 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (ms : Nat) 
     for i in smallestEach all fun j => (all[j]!.expr.find? call).isSome do
       out := add out i text
   let env ← getEnv
+  -- what compiled code keeps of each part: a warning goes only where the part runs what it names
+  let kept ← all.mapM fun p => keptParts p.expr
   for (w, origin) in s.hits do
     let what := if origin == w.name then s!"{userName w.name} {w.why}"
       else s!"{userName origin} uses {userName w.name}, which {w.why}"
     -- a box given by hand in the term itself goes at the parts that give it, not at every use of
     -- the function of leancad that takes it
     let at_ (j : Nat) : Bool :=
-      if w.name == origin && takesBox env origin then
-        (handBoxUses env all[j]!.expr).contains origin
-      else (all[j]!.expr.find? (·.isConstOf origin)).isSome
+      if w.name == origin && takesBox env origin then kept[j]!.byHand.contains origin
+      else kept[j]!.consts.contains origin
     for i in smallestEach all at_ do
       out := add out i what
       if w.name == ``degrees && !a.replaced.isEmpty then out := add out i (replacedText a.replaced)
