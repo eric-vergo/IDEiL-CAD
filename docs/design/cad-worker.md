@@ -34,8 +34,10 @@ search path, plugins and options as the main worker gets them. Two things differ
   option). `#cad` then adds its definition and its record (`docs/design/cad-command.md`, "The record
   for other tools") and evaluates nothing, so the solid is computed once, on request, in a process
   that can be ended. It still decides, as the main worker's `#cad` does, whether the term may be
-  evaluated at all (a term that rests on `sorry` or on an axiom other than the three standard ones,
-  or whose scan stopped at its budget, may not), and keeps the words of that error in the record.
+  evaluated at all (for every reason that `#cad`'s error gives: a proof that rests on `sorry` or
+  another axiom, a scan stopped at its budget, a declaration that Lean's kernel does not accept
+  again or was not asked to check, a name of the compiler's own code), and keeps the words of that
+  error in the record.
   The main worker's `#cad` messages are unchanged.
 - **The CAD requests.** The worker keeps the version and text it was last given. It answers a
   request for version `v` only when its engine states `v` as finished (`EngineStatus.finished`)

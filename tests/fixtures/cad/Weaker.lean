@@ -28,13 +28,13 @@ not their value, beside a definition by well-founded recursion, which keeps its 
 which `#cad` compares in its own compiled code; a lemma on the sum of leancad's numbers, which the
 scan finds behind `+`; and lemmas on the functions of Lean's own library behind the operators and
 literals of rationals, which leave the values of the sizes as they are. Then private names, and the
-twins that the compiler runs in a definition's place. Last, the opaque constants of Lean's own
+twins that the compiler runs in a definition's place. Then the opaque constants of Lean's own
 library, those it counts and the two kinds it leaves out, with a check that no other is left out; a
-`partial` definition that a macro makes, through a function of the list; and an equality derived for
-an enumeration of the file and a loop through the iterator library, which get the weaker label
-though Lean's logic gives their values. A function that rounds its input in exact arithmetic, as
-`LeanKernel.sinCos` does, is not found by that check; such functions were found by reading leancad,
-by the rule of the module docstring of `CadView.Cad.Weaker`.
+`partial` definition that a macro makes, through a function of the list; an equality derived for an
+enumeration and a loop through the iterator library, weaker though Lean's logic gives their values.
+Last, an index proved in bounds for a constant that compiled code runs as another function
+(`implemented_by`): approximate, and evaluated. A function that rounds in exact arithmetic, as
+`LeanKernel.sinCos` does, is not found by that check: leancad was read for them by the list's rule.
 -/
 
 open LeanKernel Solid
