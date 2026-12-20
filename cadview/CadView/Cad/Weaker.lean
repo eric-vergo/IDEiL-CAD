@@ -775,8 +775,8 @@ the same process). An `initialize` runs once in a process, also when the process
 the set lasts as long as the process; it is never emptied. -/
 initialize exportedNames : IO.Ref NameSet ← IO.mkRef {}
 
-/-- The declaration among `exports` (`foreignExports`), other than `c` itself, that is exported under
-a symbol of the code of the constant `c`: the symbol that Lean gives that code
+/-- The declaration among `exports` (`foreignExports`), other than `c` itself, that is exported
+under a symbol of the code of the constant `c`: the symbol that Lean gives that code
 (`getSymbolStem`), the one of its boxed form (`mkMangledBoxedName`) or the one of its
 initialization. Compiled code that looks for the code of `c` by its symbol can find that
 declaration's code instead. -/
@@ -1294,9 +1294,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
       nowExported := nowExported.push c
     else if earlier.contains c then
       hits := hits ++ origins.map (⟨c, "was reached by a #cad command of this process while a \
-        declaration of that name was exported under a symbol (export), and Lean's interpreter keeps \
-        the code that it found under that symbol for the name until the process ends, so the code \
-        that runs need not compute its value"⟩, ·)
+        declaration of that name was exported under a symbol (export), and Lean's interpreter \
+        keeps the code that it found under that symbol for the name until the process ends, so \
+        the code that runs need not compute its value"⟩, ·)
   unless nowExported.isEmpty do
     exportedNames.modify fun s => nowExported.foldl NameSet.insert s
   -- a declaration outside leancad and Lean's own library exported under a symbol of the code of a
