@@ -340,8 +340,19 @@ without checking them, so its values need not be the values of the term, and it 
 shows an error at each part that brings such a proof in, naming the constant and its axioms
 (`cadview/CadView/Cad/Weaker.lean` `unprovedProofs`), and no value: the solid has no label. A term
 whose scan stopped at its budget (`cad.scanBudget`) is not evaluated either, with an error at the
-whole term, since the scan has not seen every proof. The CAD view draws neither kind: the CAD worker
-gives the words of the error instead of a scene or a picture.
+whole term, since the scan has not seen every proof. Judging a proof by its axioms takes for granted
+that Lean's kernel checked it, which a file can turn off (`debug.skipKernelTC`, item 1 above) or a
+metaprogram can skip; so before it evaluates a term, `#cad` has Lean's kernel check again every
+declaration that the term relies on outside leancad and Lean's own library
+(`cadview/CadView/Cad/Recheck.lean` `recheck`), and a term whose reach holds one that the kernel
+does not accept now, or more declarations than `cad.kernelBudget`, is not evaluated either, with an
+error at the whole term that names the declaration or the count. "Exact, not proved" so rests on
+proofs that the kernel accepted for this `#cad`, never on the absence of an axiom alone. A term is
+not evaluated either while the environment holds a declaration outside leancad and Lean's own
+library under a name of the form that Lean's compiler gives to the code it makes for a definition
+(`compilerNamedDecls`): compiled code is found by name, so `#cad` cannot tell which code runs. The
+CAD view draws none of these: the CAD worker gives the words of the error instead of a scene or a
+picture.
 
 A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` with a box not written
 `none`, `LeanKernel.Solid.mapped`, in the term or in a definition it reaches;

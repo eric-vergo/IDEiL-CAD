@@ -15,6 +15,7 @@ The code is in `cadview/CadView/Cad/`:
   signs of floating point that say where;
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
   the boxes given by hand (`handBoxUses`) and the scan of a term (`scan`);
+- `Recheck.lean`: Lean's kernel checks again the declarations that a term relies on (`recheck`);
 - `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
   (`compareWithBounds`) and its words (`reportText`, `contradictionText`);
 - `Record.lean`: the record that each `#cad` leaves in the environment;
@@ -393,7 +394,8 @@ reads the table of each imported module's axioms that Lean keeps through `collec
 follows the file's own constants, each once); an axiom that the term reaches anywhere counts too.
 The scan follows the code that runs, not only the values that Lean's logic sees: the body of a
 `partial` definition and any other twin that the compiler runs in a constant's place
-(`Compiler.mkUnsafeRecName c`), the function that `implemented_by` names and the function that a
+(`Compiler.mkUnsafeRecName c`; the other names of the compiler's own code are the subject of the
+section "What `#cad` evaluates in the file's environment"), the function that `implemented_by` names and the function that a
 `@[csimp]` lemma puts in a function's place are constants it meets, and their proofs are judged
 like any other. The `@[csimp]` lemma itself is judged as a proof too: the compiler puts the
 replacement in place because the lemma says the two are equal, without checking it, so a lemma
@@ -431,6 +433,71 @@ record (`Record.refused?`): it lists such a solid, and for its scene and its pic
 those words instead (`CadView.Cad.View.recordOf`), so a term that `#cad` refuses in the editor is
 neither drawn nor run in the worker.
 
+## Declarations that Lean's kernel checks again
+
+Judging a proof by its axioms takes for granted that Lean's kernel checked it. A theorem admitted
+while `debug.skipKernelTC` is set, or a declaration that a metaprogram adds without the kernel's
+check (`Environment.addDeclCore` with `doCheck := false`, `addDeclWithoutChecking`), rests on the
+three standard axioms and can be false: from `theorem bad : (1 : Nat) = 2` admitted that way, a
+`@[csimp]` lemma `@f = @g` puts `g` in the place of `f` with nothing for the search of axioms to
+find, and a bound `5 < sizes.size` lets compiled code read past the end of an array. So `#cad`
+relies on a proof only when Lean's kernel accepts it now: before the term is evaluated, and before
+the memo is asked, `recheck` (`Recheck.lean`) has the kernel check again every declaration in the
+reach of the term outside leancad and Lean's own library, and the term is not evaluated unless the
+kernel accepts all of them.
+
+- **The reach** (`reachOf`) starts at the term's own definition (`_cad_i`, whose value holds the
+  term with its proofs), at every constant that the scan met (also those that compiled code runs in
+  the place of others: a body of a `partial` definition, a function that `implemented_by` names,
+  the replacement of a `@[csimp]` lemma), and at the lemma of every replacement of the scan. From
+  there it takes every constant that the kernel reads when it checks a declaration (the constants of
+  its type and of its value, theorems and proofs included) and stops at leancad and Lean's own
+  library, whose modules were checked when they were built (leancad's gate holds every declaration
+  of leancad to the three axioms). A module of the project, of Lake, the `sketch` package or
+  Mathlib is in the reach like the file's own declarations.
+- **The check** is the kernel's own (`Lean.Kernel.Environment.addDeclCore`, which no option turns
+  off; not the elaborator's `Meta.check`, and not a reading of how a declaration was made): each
+  declaration of the reach is added again, with its universe parameters, type and value, under a
+  name that the environment does not hold (`_cadKernelCheck_i`), to the kernel's environment of the
+  command, and the result is dropped; nothing is compiled or evaluated. Each check reads the other
+  declarations as the environment holds them, and each of those is checked in its turn, so the
+  whole reach is checked once it holds no declaration defined through itself: the walk reports a
+  chain of declarations that leads back to where it began, and a name that the environment does
+  not hold, which the kernel accepts neither of but a declaration added without its check can have.
+  The checks stop at the command's `maxHeartbeats` and `maxRecDepth`. Toolchain sources read for
+  this: `Lean/Environment.lean` (`Kernel.Environment.addDeclCore`, `addDeclWithoutChecking`,
+  `Environment.replay`) and `Lean/AddDecl.lean` (`debug.skipKernelTC` chooses between the two);
+  `Environment.replay` was not taken, as it adds every declaration of a module again and needs an
+  environment of the trusted modules alone, while the check in place costs one declaration at a time
+  and keeps what it learned.
+- **By kind of declaration**: a definition (also one by structural or well-founded recursion, whose
+  value is a term of a recursor or of `WellFounded.fix`), a theorem, an axiom and an `opaque`
+  constant are checked as they are; the definitions of a `mutual` block one by one, each reading
+  the others as the environment holds them; a `partial` definition as its opaque constant (whose
+  value is an inhabitant of its type) and its body, the `unsafe` definition that compiled code
+  runs, which the kernel checks with the rules of unsafe code; an `unsafe` definition the same. An
+  inductive type, with its constructors and recursors, is not added again: Lean's kernel checks
+  every inductive type when it is added, also while `debug.skipKernelTC` is set and through
+  `addDeclWithoutChecking` (a type that is not positive is refused either way), and makes its
+  constructors and recursors itself; the constants that their types name are in the reach.
+- **What the term gets**: when the kernel does not accept a declaration, "#cad does not evaluate this
+  solid: Lean's kernel does not accept a proof in oneIsTwo: a part of it does not have the type that
+  it is used at", at the whole term, and no value; a check not finished within the limits, a cycle
+  and a missing name the same, each in its words. A reach of more declarations than
+  `cad.kernelBudget` (default 5000, counted over the whole reach, checked before or not) is not
+  checked at all, and the term is not evaluated either: the error says how many declarations the
+  reach holds and that `set_option cad.kernelBudget <declarations> in #cad …` raises the budget. A
+  proof that was not checked can be false, so neither case is "approximate": no value is shown.
+- **What is kept** (section "State kept between commands"): each declaration that the kernel
+  accepted with its whole reach, by the limits it was checked under and by a hash of the
+  declaration and of every declaration of the reach below it (`reachHashes`), so that an entry
+  holds only for the declaration as it was checked, with everything below it as it was: for an
+  imported declaration, for the import (`recheckedImports`); for one of the file, in the
+  environment (`recheckedHere`), which holds it for the commands after it and for no environment
+  that does not grow from it. A declaration checked for one `#cad` is not checked again for the next
+  while nothing below it changed; what the reach holds, and so the budget, does not depend on what
+  is kept.
+
 ## What `#cad` evaluates in the file's environment
 
 `#cad` adds definitions to the file's environment, compiles them there, so that the
@@ -446,8 +513,24 @@ the next `_cadAngle_i` with an exact mark). These are all:
 | `_cadPart_i` (`evalPart`, for the place of a refusal, of a failure's surfaces and of each warning) | a part of the term | a subset of the term's | as the term: a part reaches nothing that the term does not |
 | `_cadAngle_i` (`spawnMark`) | `LeanKernel.degreesExactness a` for an angle `a` written in the term | the angle's and `degreesExactness` | the angle as a part of the term; `degreesExactness` by `angleBlockers`, with the recipes `degreesExactness_eq_every` (a lemma that rests on `sorry`) and `degreesExactness_eq_routed` (a proved lemma that puts a definition with `implemented_by` in its place) |
 
-Everything else runs in this package's compiled code, which the file's lemmas and twins do not
-change:
+Lean's compiler names the code that it makes for a definition `d` after `d` or after another
+function (a closed term `d._closed_N`, a lifted function `d._lam_N` or `d._elam_N`, a copy with
+fewer parameters `d._redArg`, a boxed wrapper `d._boxed`, a specialisation `f._at_.d.spec_N`, and
+the forms of the compiler of earlier versions), and compiled code is found by name, also for
+definitions that the term does not name: a closed term that `#cad`'s own definition shares with a
+definition of the file is taken from that definition's code. So `#cad` evaluates no term while the
+environment holds a declaration outside leancad and Lean's own library with a name of that form
+(`compilerNamed`, `compilerNamedDecls`: a component of the name, also of its private prefix or
+its macro scopes, that begins as one of `compilerParts`); no declaration of Lean's own library, of
+Lake, of leancad or of this package has one, and Lean makes none in a file. The error at the whole
+term names them ("the environment holds tallBlock._closed_3, whose name has the form that Lean's
+compiler gives to the code that it makes for a definition; …"), for a term made of leancad's
+constructors alone too, and no value is computed, so the memo keeps nothing of such an
+environment. The twin `Compiler.mkUnsafeRecName c` is the scan's matter (above), since Lean makes
+it for every `partial` definition and every definition by well-founded recursion.
+
+Everything else runs in this package's compiled code, which the file's lemmas, twins and
+declarations do not change:
 leancad's report of the solid, the enclosures of the decimals, and the comparison of the volume
 with `LeanKernel.Solid.volumeBetween` (the recipe `volumeBetween_eq_noRoom`: a false lemma that
 puts bounds that hold no volume in its place leaves block 1 exact). The axioms of each definition
@@ -576,6 +659,17 @@ another document in the embedded engine computes again.
 A constant that the term, or a definition it reaches, names only in a proof or a type is not in the
 key: compiled code erases it, so it runs no code, and the term itself, with its proofs, is.
 
+**The kernel's check again** (section "Declarations that Lean's kernel checks again") runs at each
+elaboration of a `#cad`, before the memo is asked: the walk of the reach and its hashes each time,
+the kernel's check only for the declarations that are not kept as accepted. Measured in plain
+`lean`, interpreted, on this machine: for a term whose reach holds 601 declarations of the file
+(300 definitions, each reading an array on the strength of a theorem of its own, and those 300
+theorems), the check took 129 ms the first time and 36 ms when every declaration was kept, and the
+whole `#cad` of that term 0.41 to 0.51 s against 0.27 s without the check (three runs each, the
+machine under load); the samples reach 2 to 8 declarations, 2 to 4 ms. A term that reaches far into a library outside
+leancad and Lean's own (Mathlib, say) can pass `cad.kernelBudget` and is then not evaluated until
+the budget is raised.
+
 Measured on the sample parts (this machine: Apple M2 Ultra; the whole run of plain `lean` on a file
 with one `#cad`, less the same run on a unit cube; the run with the plugins is how IDEiL's default
 worker runs the library, the interpreted run is how the built-in worker and the embedded engine run
@@ -688,6 +782,9 @@ every import, also when a process imports again after a module was rebuilt.
 | angle marks (`angleMemo`) | the angle and the lemmas in force (`memoKey`, with the depth 0) | as the results | as the results; the mark is leancad's, whose code is fixed within an import |
 | imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
 | trusted modules (`kernelModules`, `leanLibraryModules`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned |
+| declarations that Lean's kernel accepted again (`recheckedImports`) | the limits of the check (`maxHeartbeats`, `maxRecDepth`), each imported declaration with the hash of it and of its reach (`reachHashes`) | with the import | an imported declaration does not change within an import, and an entry with another hash or other limits does not count; a rebuilt module is a new import |
+| declarations of the file that Lean's kernel accepted again (`recheckedHere`) | the same, for the file's own declarations | with the environment: it holds for the environments that grow from the one it was kept in | a declaration of an environment does not change in the environments that grow from it, and an edit above it, or a command elaborated without keeping what it added, makes an environment that does not see the entry; the hash of the declaration and of its reach is in the key besides |
+| imported declarations under names of the compiler's own code (`importedCompilerNamedRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
 | the records and links (`records`, `cad_proves`) | in the environment | with the environment | no label is read from them |
 | computations still running | the memo entry that holds them | with the import | their result is served only from the memo of the import that started them |
 
@@ -743,10 +840,13 @@ every import, also when a process imports again after a module was rebuilt.
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
 9. A box given by hand that `#cad` cannot see: one made by code that runs while the file is
    elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
-10. A proof that is false although Lean accepted it: `#cad` reads which axioms a proof rests on,
-    and takes `propext`, `Classical.choice` and `Quot.sound` as sound. Code that `extern` names
-    (outside leancad and Lean's library the label is weakened, but the code is run) can rely on
-    anything.
+10. A proof inside leancad or Lean's own library that Lean's kernel did not check: `#cad` has the
+    kernel check again every declaration that the term relies on outside them (section
+    "Declarations that Lean's kernel checks again"), and trusts their modules as they were built
+    (leancad's gate holds its declarations to the three axioms), also a module that takes the place
+    of one of theirs (item 5). A false statement that the kernel accepts would be a fault of the
+    kernel. Code that `extern` names (outside leancad and Lean's library the label is weakened, but
+    the code is run) can rely on anything.
 11. A `partial` definition inside leancad, whose body the label trusts to compute its value as it
     trusts the rest of leancad's code (leancad's two are in floating point, which weakens the label
     by itself; a test lists them); and a twin of Lean's own kind (a definition with the safety
@@ -834,9 +934,33 @@ every import, also when a process imports again after a module was rebuilt.
     does not ("the lemma wrapIdx_eq_farIdx"): each an error at the part that brings the proof in,
     naming the constant and its axioms,
     and no value; the last three, and a body that reads far past the end of an array, under
-    `cad.scanBudget` 1: an error at the whole term that the scan stopped, and no value (plain
-    `lean` ended by a segmentation fault there before); the same terms with real proofs, exact,
-    not proved;
+    `cad.scanBudget` 1: an error at the whole term that the scan stopped, and no value (without
+    the refusal, plain `lean` ends by a segmentation fault there); the same terms with real proofs,
+    exact, not proved;
+  - `KernelRecheck.lean`: theorems admitted while `debug.skipKernelTC` is set and a theorem that a
+    metaprogram adds without the kernel's check: a false `@[csimp]` lemma from one (local, acting on
+    a definition compiled under it), the same lemma from a theorem two theorems above the false one,
+    a false lemma on leancad's `block` that the term names, a bound that reads past the end of an
+    array, in a definition and written in the term: each an error at the whole term that names the
+    declaration that the kernel does not accept, and no value (without the check: "volume 2: exact,
+    not proved" for the lemma, the other values wrong, a read past the end that ends plain `lean`
+    by a segmentation fault); the same recipes with true proofs, admitted the same way, exact, not
+    proved; an opaque constant of Lake (`Lake.DSL.dummyDir`), a module of the toolchain outside the
+    list of Lean's own library, approximate with its reason;
+  - `CompilerNames.lean`: a block before any declaration under a name of the compiler's own code,
+    exact; a definition, a declaration under the name of its closed term and a `#cad` of the same
+    term, elaborated and dropped again (the environment set back), which leaves nothing in the
+    memo, so the same term after it has its own volume, 4 (without the rule, 8 from the memo);
+    then `tallBlock._closed_3` beside `tallBlock`, `third._redArg`,
+    `List.foldl._at_.thirds.spec_0` and a private `zeroSize._closed_0` declared before `zeroSize`,
+    each followed by a `#cad` that is not evaluated, with an error that names it, also for a term
+    made of leancad's constructors alone (without the rule: "volume 8" for the block of volume 3,
+    "volume 7" for a third and for 1);
+  - `imported/`: modules of a project built by plain `lean`, with files that import them, in plain
+    `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
+    that reads past the end on its strength is not evaluated while a true bound of the same module
+    keeps "exact, not proved"; a declaration under a name of the compiler's own code, which stops
+    every `#cad`;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
@@ -951,7 +1075,7 @@ every import, also when a process imports again after a module was rebuilt.
   `#cad` fails both), and `test_cad_glued_guard_uses_external`, with `#cad` glued to the `in`
   before it; `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded` and
   `test_cad_glued_refused_embedded`, the embedded engine's Scratchpad refusing `#cad`, also glued
-  to the word before it (the guard's earlier test of whole words fails both glued tests).
+  to the word before it (a test of whole words fails both glued tests).
 
 ## Alternatives not taken
 

@@ -97,6 +97,11 @@ declared with (`Lean.opaqueId`). An opaque type of types, which no code runs
 (`CadView.Cad.typeOfTypes`), and one whose type fixes its value (`CadView.Cad.fixesValue`) are not
 counted, outside leancad and Lean's own library as in it. leancad's own use of Lean's library is
 part of leancad's word. Theorems are not looked into, as they do not run.
+The other names that Lean's compiler gives to the code it makes for a definition (a closed term
+`d._closed_N`, a copy with fewer parameters `d._redArg`, a specialisation `f._at_.d.spec_N`, …)
+are not followed by the scan: compiled code is found by such a name also for a definition that the
+term does not name, so `#cad` evaluates no term while the environment holds a declaration under one
+(`CadView.Cad.compilerNamedDecls`).
 Nor are the proofs, the types and the functions that make types inside the term and inside the
 value of each constant outside leancad and Lean's own library (`CadView.Cad.keptParts`): compiled
 code erases them, so a constant named only there runs no code, and it is neither followed nor
@@ -513,6 +518,63 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
         while compiled code runs the value it was declared with, so the code that runs need not \
         compute a value that the term has in Lean's logic"⟩
     | _ => none
+
+/-- The beginnings of the components that Lean's compiler gives to the names of the code that it
+makes for a definition `d`, each name made by adding components to `d` or to the name of
+another function: a closed term taken out of the code (`d._closed_N`), a function lifted out of
+it (`d._lam_N`, `d._elam_N`), a copy with fewer parameters (`d._redArg`), a wrapper that takes
+its arguments boxed (`d._boxed`, `d._boxed_const_N`), a specialisation of a function `f` for
+the code of `d` (`f._at_.d.spec_N`), and a join point (`_jp`); and those of the forms that the
+compiler of earlier versions of Lean gave (`_lambda`, `_elambda`, `_cstage`, `_spec`,
+`_rarg`). No declaration of Lean's own library or of leancad has such a component. -/
+def compilerParts : Array String :=
+  #["_closed", "_lam", "_elam", "_redArg", "_boxed", "_at_", "_jp", "_cstage", "_spec", "_rarg"]
+
+/-- True if a component of the name `n` (also one of its private prefix or its macro scopes) begins
+as one of `compilerParts`: a name of the form that Lean's compiler gives to the code that it makes
+for a definition. -/
+def compilerNamed (n : Name) : Bool :=
+  n.components.any fun
+    | .str _ s => compilerParts.any fun p => s.startsWith p
+    | _ => false
+
+/-- The declarations of the modules that `env` imports, except those of leancad and of Lean's own
+library (`isKernel`, `isLeanLibrary`), whose names are `compilerNamed`, sorted by name. -/
+def importedCompilerNamed (env : Environment) : Array Name := Id.run do
+  let names := env.header.moduleNames
+  let mut out := #[]
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for c in (env.header.moduleData[i]?.map (·.constNames)).getD #[] do
+      if compilerNamed c then out := out.push c
+  return sortedNames out
+
+/-- The declarations of the imported modules whose names are `compilerNamed`
+(`importedCompilerNamed`), for one import (`registerImportRef`): collected at the first `#cad`
+command that needs them. -/
+initialize importedCompilerNamedRef : EnvExtension (ImportRef (Option (Array Name))) ←
+  registerImportRef none
+
+/-- The declarations of the environment outside leancad and Lean's own library whose names are of
+the form that Lean's compiler gives to the code that it makes for a definition (`compilerNamed`):
+those of the imported modules, sorted by name (`importedCompilerNamed`, collected once for each
+import, `importedCompilerNamedRef`), then those of the module being elaborated, sorted by name.
+Compiled code is kept by name, and the code of a declaration under such a name stands where the
+compiler looks for the code that it made, for a definition that the term need not name; so `#cad`
+evaluates no term while the environment holds one. -/
+def compilerNamedDecls : CoreM (Array Name) := do
+  let env ← getEnv
+  let imported ← match importedCompilerNamedRef.getState env with
+    | some ref => do
+      if let some m ← ref.get then pure m
+      else
+        let m := importedCompilerNamed env
+        ref.set (some m)
+        pure m
+    | none => pure (importedCompilerNamed env)
+  let here := env.constants.foldStage2 (fun acc c _ => if compilerNamed c then acc.push c else acc)
+    #[]
+  return imported ++ sortedNames here
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), given as `value`, the function that its `implemented_by` names, the function that the

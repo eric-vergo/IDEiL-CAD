@@ -7,6 +7,7 @@ import LeanKernel
 import CadView.Scene.Basic
 import CadView.Cad.Exactness
 import CadView.Cad.Weaker
+import CadView.Cad.Recheck
 import CadView.Cad.Report
 import CadView.Cad.Record
 import CadView.Cad.Link
@@ -39,7 +40,12 @@ places in the source, so that every editor shows them:
   compiler on such lemmas, without checking them, so the term is not evaluated
   (`CadView.Cad.unprovedProofs`), as `#eval` does not evaluate a term that uses `sorry`; and a
   term whose scan stopped at its budget (`cad.scanBudget`), which has not seen every such proof, as
-  an error at the whole term, not evaluated either;
+  an error at the whole term, not evaluated either; the same for a term that relies on a declaration
+  outside leancad and Lean's own library that Lean's kernel does not accept when it checks it again
+  (`CadView.Cad.recheck`: a theorem admitted while `debug.skipKernelTC` was set, or added by a
+  metaprogram without the kernel's check), or on more of them than `cad.kernelBudget`, and for
+  every term while the environment holds a declaration under a name of the compiler's own code
+  (`CadView.Cad.compilerNamedDecls`);
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
   the surfaces involved, at the use of a function that makes leancad's word unreliable
   (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
@@ -75,7 +81,9 @@ Before any of this, the axioms of the constants that the scan met and of the who
 up in one search that looks at each constant once (`CadView.Cad.unprovedProofs`,
 `CadView.Cad.axiomsOf`), which reads the table of axioms that Lean keeps for each imported module;
 a term that rests on `sorry` or another axiom, or whose scan stopped, is refused at each
-elaboration and never kept in the memo.
+elaboration and never kept in the memo. Then Lean's kernel checks again the declarations that the
+term relies on (`CadView.Cad.recheck`); what it accepted is kept for the import and the state of
+the file, so that a declaration is checked once while nothing below it changes.
 
 ## The record
 
@@ -104,6 +112,14 @@ register_option cad.scanBudget : Nat := {
   descr := "how many constants #cad looks through, in the term and the definitions it uses, for a \
     function of leancad that makes its label weaker; a term that reaches more gets the label \
     approximate"
+}
+
+/-- How many declarations `#cad` has Lean's kernel check again before it evaluates its solid. -/
+register_option cad.kernelBudget : Nat := {
+  defValue := CadView.Cad.kernelBudget
+  descr := "how many declarations outside leancad and Lean's own library, in the reach of the term \
+    of #cad (its definitions, theorems and proofs, and what they use), #cad has Lean's kernel \
+    check again before it evaluates the term; a term that relies on more is not evaluated"
 }
 
 /-- Whether `#cad` evaluates its solid. -/
@@ -634,6 +650,23 @@ def unprovedText (decl c : Name) (axs : Array Name) (origin : Name)
   else s!"{constWords decl origin} uses {proofWords decl replaced c}, which rests on \
     {axiomsText axs}"
 
+/-- The reason `u` of `recheck` in words, for the term whose definition is `decl`: the term itself
+is "this term", any other declaration is named as `constWords` names it. -/
+def uncheckedText (decl : Name) (u : Unchecked) : String :=
+  let w (c : Name) : String := if c == decl then "this term" else constWords decl c
+  match u with
+  | .rejected c why => s!"Lean's kernel does not accept {w c}: {why}"
+  | .unfinished c why => s!"Lean's kernel did not finish its check of {w c}: {why} (each \
+      declaration is checked within the maxHeartbeats and maxRecDepth of the command)"
+  | .cycle c d => s!"{w c} uses {w d}, which leads back to {w c}: a declaration defined through \
+      itself, which Lean's kernel does not accept"
+  | .missing c d => s!"{w c} uses {userName d}, which the environment does not hold, which \
+      Lean's kernel does not accept"
+  | .overBudget size budget more =>
+    s!"the term relies on {if more then "more than " else ""}{size} declarations outside leancad \
+      and Lean's own library, more than #cad has Lean's kernel check again ({budget}), so none of \
+      them was checked (to check more: set_option cad.kernelBudget <declarations> in #cad …)"
+
 /-- Why `#cad` evaluates no term whose scan stopped at the budget `budget`. -/
 def unscannedText (budget : Nat) : String :=
   s!"the term reaches more definitions than #cad looks through ({budget} \
@@ -665,7 +698,8 @@ stopped at its budget `budget` (`complete` false), that reason at the whole term
 replacements `replaced` are named by what they put in place (`proofWords`). -/
 def proofRefusals (decl : Name) (all : Array Piece)
     (unproved : Array (Name × Array Name × Array Name)) (rest : Array Name) (complete : Bool)
-    (budget : Nat) (replaced : Array Replacement := #[]) : Array (Nat × Array String) := Id.run do
+    (budget : Nat) (replaced : Array Replacement := #[]) (whole : Array String := #[]) :
+    Array (Nat × Array String) := Id.run do
   let mut out : Array (Nat × Array String) := #[]
   let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
     match out.findIdx? (·.1 == i) with
@@ -676,18 +710,20 @@ def proofRefusals (decl : Name) (all : Array Piece)
       out := add out i w
   unless rest.isEmpty do out := add out 0 s!"the term rests on {axiomsText rest}"
   unless complete do out := add out 0 (unscannedText budget)
+  for w in whole do out := add out 0 w
   return out
 
 /-- Every reason of `proofRefusals`, each once, in its order, without the parts: what the CAD worker
 shows for a scene or a picture of the term (`CadView.Cad.Record.refused?`). -/
 def proofReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name))
-    (rest : Array Name) (complete : Bool) (budget : Nat) (replaced : Array Replacement := #[]) :
-    Array String := Id.run do
+    (rest : Array Name) (complete : Bool) (budget : Nat) (replaced : Array Replacement := #[])
+    (whole : Array String := #[]) : Array String := Id.run do
   let mut out : Array String := #[]
   for (_, w) in unprovedReasons decl unproved replaced do
     unless out.contains w do out := out.push w
   unless rest.isEmpty do out := out.push s!"the term rests on {axiomsText rest}"
   unless complete do out := out.push (unscannedText budget)
+  for w in whole do unless out.contains w do out := out.push w
   return out
 
 /-- The most reasons that one warning gives in full. -/
@@ -702,11 +738,26 @@ def reasonsText (ws : Array String) : String :=
     let more := ws.size - reasonsShown
     s!"{shown}; and {more} more {if more == 1 then "reason" else "reasons"} of these kinds"
 
-/-- The error of a term that `#cad` does not evaluate, with its reasons `ws` (`reasonsText`). -/
-def refusedText (ws : Array String) : String :=
-  s!"#cad does not evaluate this solid: {reasonsText ws}. Compiled code relies on proofs without \
-    checking them: with a false proof it can read outside an array or take a case that cannot \
-    happen, compute what is not the value of the term, or crash."
+/-- Why `#cad` evaluates no term while the environment holds the declarations `ns` (not empty),
+whose names have the form that Lean's compiler gives to the code that it makes for a definition
+(`compilerNamedDecls`): the first `reasonsShown` of them by name, and how many more there are. -/
+def compilerNamedText (ns : Array Name) : String :=
+  let names := (ns.map (toString <| userName ·)).qsort (· < ·)
+  let shown := ", ".intercalate (names.extract 0 reasonsShown).toList
+  let more := names.size - reasonsShown
+  let list := if names.size ≤ reasonsShown then shown else s!"{shown} and {more} more"
+  let (whose, has) := if names.size == 1 then ("whose name", "has") else ("whose names", "have")
+  s!"the environment holds {list}, {whose} {has} the form that Lean's compiler gives to the code \
+    that it makes for a definition; compiled code is found by its name, so #cad cannot tell which \
+    code runs for this term"
+
+/-- The error of a term that `#cad` does not evaluate, with its reasons `ws` (`reasonsText`), and,
+when `proofs` is true (a reason is about a proof), why a proof matters to compiled code. -/
+def refusedText (ws : Array String) (proofs : Bool := true) : String :=
+  let why := if proofs then " Compiled code relies on proofs without checking them: with a false \
+    proof it can read outside an array or take a case that cannot happen, compute what is not the \
+    value of the term, or crash." else ""
+  s!"#cad does not evaluate this solid: {reasonsText ws}.{why}"
 
 /-- The text of the theorems `thms` linked to a solid, with what their axioms rule out. -/
 def linksText (thms : Array Name) : CoreM String := do
@@ -758,11 +809,21 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let unproved ← unprovedProofs s
   let rest ← if unproved.isEmpty && s.complete then pure (nonstandard (← collectAxioms decl))
     else pure #[]
-  let refused := !unproved.isEmpty || !rest.isEmpty || !s.complete
+  -- Lean's kernel checks again every declaration that the term relies on, and no term is evaluated
+  -- while the environment holds a declaration under a name of the compiler's own code
+  let unchecked ← if s.complete then
+      recheck (recheckRoots decl s) (cad.kernelBudget.get (← getOptions))
+    else pure #[]
+  let named ← compilerNamedDecls
+  let wholeWhy := unchecked.map (uncheckedText decl) ++
+    (if named.isEmpty then #[] else #[compilerNamedText named])
+  let proofs := !unproved.isEmpty || !rest.isEmpty || !s.complete || !unchecked.isEmpty
+  let refused := proofs || !named.isEmpty
   let record : Record :=
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
       refused? := if refused then
-        some (refusedText (proofReasons decl unproved rest s.complete budget s.replaced))
+        some (refusedText (proofReasons decl unproved rest s.complete budget s.replaced wholeWhy)
+          proofs)
       else none }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
@@ -776,8 +837,8 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let whole : Piece := { stx := t, range, expr := e, result }
   if refused then
     let all ← piecesOf whole trees
-    for (i, ws) in proofRefusals decl all unproved rest s.complete budget s.replaced do
-      logErrorAt all[i]!.stx (refusedText ws)
+    for (i, ws) in proofRefusals decl all unproved rest s.complete budget s.replaced wholeWhy do
+      logErrorAt all[i]!.stx (refusedText ws proofs)
     return
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do

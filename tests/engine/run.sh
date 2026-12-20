@@ -1246,6 +1246,16 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 names, in a twin that the file declares, in a csimp lemma): no values, an error at the
 #                 part that brings the proof in; under a scan budget of 1, an error at the whole term;
 #                 the same terms with real proofs are exact, not proved;
+#   KernelRecheck.lean  terms that rely on a declaration that Lean's kernel does not accept now (a theorem
+#                 admitted with debug.skipKernelTC, behind a csimp lemma, two theorems below it, on a
+#                 function of leancad, as an index past the end, in the term, a theorem that a
+#                 metaprogram adds): no values, an error that names it; the same recipes with true
+#                 proofs are exact, not proved; an opaque constant of Lake is approximate;
+#   CompilerNames.lean  while the environment holds a declaration under a name of the compiler's own
+#                 code, no term is evaluated and the error names it; a term elaborated with one that
+#                 was dropped again leaves no result behind;
+#   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
+#                 a declaration under a name of the compiler's own code;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1307,6 +1317,8 @@ cad_fixture Weaker "cad: each function of the weakening list, and floating point
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
 cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
+cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
+cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
@@ -1393,6 +1405,32 @@ if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
   fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"; sed 's/^/    /' "$out/cad-borrowed.out"
 else pass=$((pass+1)); fi
 rm -rf "$br"
+# modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
+# and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
+# checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
+# a declaration of an imported module under a name of the compiler's own code stops every #cad.
+im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
+for m in UncheckedBound CodeNamed; do
+  (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
+    >>"$out/cad-imported-build.log" 2>&1
+done
+for c in UsesUnchecked UsesCodeNamed; do
+  (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
+    >"$out/cad-imported-$c.out" 2>&1
+done
+expect_line "cad: a theorem of an imported module that the kernel did not check is checked again" \
+  "error: #cad does not evaluate this solid: Lean's kernel does not accept a proof in importedFiveLtTwo" \
+  "$out/cad-imported-UsesUnchecked.out"
+expect_line "cad: a true bound of the same imported module keeps the label" \
+  "volume 1/2: exact, not proved" "$out/cad-imported-UsesUnchecked.out"
+expect_line "cad: an imported declaration under a name of the compiler's code stops every #cad" \
+  "error: #cad does not evaluate this solid: the environment holds helperSize._closed_2" \
+  "$out/cad-imported-UsesCodeNamed.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesCodeNamed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term is evaluated beside an imported compiler name"
+  sed 's/^/    /' "$out/cad-imported-UsesCodeNamed.out"
+else pass=$((pass+1)); fi
+rm -rf "$im"
 # constants of an imported module of a project whose compiled values an initialization gives at
 # import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the
 # shared-runtime worker and plain lean: each label is approximate, with a warning that names the
