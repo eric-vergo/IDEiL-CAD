@@ -141,14 +141,13 @@ value"); this section says how the command decides them.
    only.
 2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
-   and, transitively, the values of the definitions and opaque constants it uses, down into
-   leancad's own, and beside them what it can see of the code that runs in their place: the bodies
-   of `partial` definitions, the functions that `implemented_by` names, the code that the
-   compiler puts in place of a function (`@[macro_inline]`, matchers), and the functions that a
-   `@[csimp]` lemma puts in a function's place. It reads terms, not compiled code. Compiled code
-   can differ from the value it stands for, and the code is what `#cad` runs; so where the code
-   can be other than the value the label is weakened (below), and a term whose code relies on a
-   proof that is missing is not run at all (section "Proofs that compiled code relies on"). A
+   and, transitively, the values of the definitions and opaque constants it uses (the bodies of
+   `partial` definitions, also of those whose names carry macro scopes, and the other twins that
+   the compiler runs in a constant's place, the functions that
+   `implemented_by` names, the code that the compiler puts in place of a function,
+   `@[macro_inline]` and matchers, and the functions that a `@[csimp]` lemma puts in a function's
+   place in compiled code too), down into leancad's own.
+   Compiled code can differ from the value it stands for, and the code is what `#cad` runs. A
    `@[csimp]` lemma acts on the code compiled while it is in force, and that code keeps it:
    leancad and Lean's own library were compiled without the lemmas of the user's file, the term of
    `#cad` is compiled with the lemmas in force, and a definition of the file (or of another module
@@ -170,31 +169,35 @@ value"); this section says how the command decides them.
    `builtin_initialize`: Lean runs the initialization at import and takes what it gives as the
    compiled value, while the value of the constant stays the one it was given), weaken the label as
    well (`compiledOther?`), whatever their proofs: their compiled code is other code than their
-   value. So does a `partial` definition outside leancad and Lean's own library (`partialDef`: an
-   opaque constant with the twin that the compiler runs beside it, `Compiler.mkUnsafeRecName c`,
-   which is `c._unsafe_rec` for a plain name and keeps the macro scopes of a name that a macro
-   made), also the helper of a `where` clause, the definitions of a `mutual` block, one reached
-   through an instance and one that a macro declares: Lean's logic gives it an
-   arbitrary value of its type, and its compiled code runs its body, which no theorem says computes
-   that value ("grow is a partial definition, whose compiled code runs its body, and that body is
-   not its value in Lean's logic, …"). A definition by well-founded recursion keeps its label: its
-   value is its body, which Lean has shown to end, and its compiled code is that body (Lean
-   compiles it through a twin of its own, `partial` and recorded with the definition's equations,
-   which the scan follows). Every other twin weakens the label: a constant outside leancad and Lean's
-   own library beside which the file declares `Compiler.mkUnsafeRecName c` is compiled from that
-   declaration, not from its value ("twinnedSize is compiled from twinnedSize._unsafe_rec, …"),
-   and the scan follows the twin as code that runs. An `opaque` constant outside leancad and Lean's
-   own library weakens the label too ("fixedFive is an opaque constant, …"): Lean's logic gives it
-   its type and no value, while its compiled code runs the value it was declared with, so a proof
-   about the term need not be about what the code computes. An opaque constant whose type is a
-   universe or `NonemptyType` (`typeOfTypes`: it stands for a type, which compiled code erases),
-   or whose type is `{x // x = v}` (`fixesValue`: its own proof fixes its value in Lean's logic),
-   keeps the label. Each has a recipe in the tests. Lean refuses `implemented_by` and `extern` on an imported constant, so the
-   functions of leancad keep the code they were compiled with, and leancad has no constant with
-   either or with an initialization (a test checks it); Lean refuses `implemented_by`, `extern`,
-   `init`, `inline` and `macro_inline` as `local` or `scoped` attributes and refuses to erase the
-   first two, so `@[csimp]` is the one attribute that can act on compiled code and be out of force
-   later.
+   value. This counts the constructor index (`ctorIdx`) that Lean makes, with `implemented_by`, for
+   an inductive type of the file with several constructors, and that an equality, an order or a
+   `BEq` derived for the type uses: such a comparison of an enumeration of the file is approximate,
+   though Lean's logic gives its value and `decide` shows it, while the same index of a type of
+   leancad is leancad's word and stays exact. So does a `partial` definition outside leancad and
+   Lean's own library (`partialDef`: an opaque constant with the twin that the compiler runs beside
+   it, `Compiler.mkUnsafeRecName c`, which is `c._unsafe_rec` for a plain name and keeps the macro
+   scopes of a name that a macro made), also the helper of a `where` clause, the definitions of a
+   `mutual` block, one reached through an instance and one that a macro declares: Lean's logic gives
+   it an arbitrary value of its type, and its compiled code runs its body, which no theorem says
+   computes that value ("grow is a partial definition, whose compiled code runs its body, and that
+   body is not its value in Lean's logic, …"). A definition by well-founded recursion keeps its
+   label: its value is its body, which Lean has shown to end, and its compiled code is that body
+   (Lean compiles it through a twin of its own, `partial` and recorded with the definition's
+   equations, which the scan follows). Every other twin weakens the label: a constant outside
+   leancad and Lean's own library beside which the file declares `Compiler.mkUnsafeRecName c` is
+   compiled from that declaration, not from its value ("twinnedSize is compiled from
+   twinnedSize._unsafe_rec, …"), and the scan follows the twin as code that runs. An `opaque`
+   constant outside leancad and Lean's own library weakens the label too ("fixedFive is an opaque
+   constant, …"): Lean's logic gives it its type and no value, while its compiled code runs the
+   value it was declared with, so a proof about the term need not be about what the code computes.
+   An opaque constant whose type is a universe or `NonemptyType` (`typeOfTypes`: it stands for a
+   type, which compiled code erases), or whose type is `{x // x = v}` (`fixesValue`: its own proof
+   fixes its value in Lean's logic), keeps the label. Each has a recipe in the tests. Lean refuses
+   `implemented_by` and `extern` on an imported constant, so the functions of leancad keep the code
+   they were compiled with, and leancad has no constant with either or with an initialization (a
+   test checks it); Lean refuses `implemented_by`, `extern`, `init`, `inline` and `macro_inline` as
+   `local` or `scoped` attributes and refuses to erase the first two, so `@[csimp]` is the one
+   attribute that can act on compiled code and be out of force later.
 
    A `@[csimp]` lemma on a function of Lean's own library acts only where the code being compiled
    names that function. The term and the file's definitions name it when they write it out
@@ -209,26 +212,39 @@ value"); this section says how the command decides them.
    them. The tests hold these recipes, so a later Lean that applies such a lemma to the code it
    takes in from an instance changes their values and fails the lane. An operation of leancad's
    numbers behind an operator is different: the instance is leancad's (`Surd.instAdd` for `+`),
-   which the scan reads, so a lemma on `Surd.add` weakens the label (a recipe in the tests). The
+   which the scan reads, so it finds a lemma on `Surd.add` (a recipe in the tests: one that rests on
+   `sorry`, so the term is not evaluated). The
    comparison with the bounds runs in this package's compiled code, which no lemma of the file
    changes (a lemma that puts other bounds in the place of `volumeBetween` leaves it as it is; a
    recipe in the tests).
 
    The scan does not look inside a function of the list, whose entry already says why, nor into the
    definitions of Lean's own library, which is trusted to compute their values. An opaque constant
-   of that library has no value that Lean's logic can unfold, and one that compiled code runs as
-   other code (`extern`, `implemented_by`, an initialization) gives whatever its code gives: the
-   word size of the platform, whether it is a Mac, the hash of a string, the references of `ST`.
-   A `partial` definition is such a constant too (`partialDef`): Lean's logic gives it only some
-   value of its type, while its compiled code runs its body (`c._unsafe_rec`). So a constant of
-   Lean's library that code outside leancad and that library names (the term, a definition of the
-   user's) weakens the label when its value rests on such a constant through the values of the
-   library (`opaqueBelow`): `USize.size`, `hash` of a string (through its instance), `runST` with
-   a reference, `Std.HashMap`, whose places rest on the word size, `Nat.toSuperscriptString`,
-   `String.toNat?` and `WellFounded.extrinsicFix`, which rest on partial definitions, and every
-   `while` or `repeat` loop (`Lean.Loop.forIn`, `repeatM`). Lean's logic does give the value of
-   such a loop in `Id` that ends, so that label is weaker than it could be; a `for` loop over a
-   range or a collection stays exact. The message of a panic is not part of its value
+   of that library has no value that Lean's logic can unfold (`opaqueCode`). One that compiled code
+   runs as other code (`extern`, `implemented_by`, an initialization) gives whatever its code gives:
+   the word size of the platform, whether it is a Mac, the hash of a string, the references of `ST`.
+   A `partial` definition (`partialDef`) gets only some value of its type from Lean's logic, while
+   its compiled code runs its body, the unsafe definition that the compiler names
+   `Compiler.mkUnsafeRecName c` (`c._unsafe_rec`, after the macro scopes of a name that has them).
+   Any other runs the value it was declared with, which Lean's logic does not give it: nothing
+   proves `Lean.opaqueId 3 = 3`. Two kinds are not counted, each for its reason: an opaque type of
+   types (its type a universe or `NonemptyType` under its parameters, `typeOfTypes`), which compiled
+   code erases, so no code runs it, and one whose type fixes its value (`{f // f = v}`,
+   `fixesValue`), to which its own proof gives that value in Lean's logic: `Std.Internal.idOpaque`
+   of the iterator library, of type `{f // f = id}`. A test checks that no other opaque constant of
+   the library is left out, and that every `partial` definition of the library is counted. So a
+   constant of Lean's library that code outside leancad and that library names (the term, a
+   definition of the user's) weakens the label when its value rests on such a constant through the
+   values of the library (`opaqueBelow`): `USize.size`, `hash` of a string (through its instance),
+   `runST` with a reference, `Std.HashMap`, whose places rest on the word size, `Lean.opaqueId`,
+   `Nat.toSuperscriptString`, `String.toNat?` and `WellFounded.extrinsicFix`, which rest on partial
+   definitions, every `while` or `repeat` loop (`Lean.Loop.forIn`, `repeatM`), and every loop
+   through the iterator library (`Std.Iter`), which rests on `extrinsicFix`: a `for` loop over a
+   range written `a...<b`, `Std.Iter.toList`. Lean's logic does give the value of such a loop in
+   `Id` that ends, and of a loop over an iterator that the library proves finite, so that label is
+   weaker than it could be: the scan does not check that a loop ends. A `for` loop over a range
+   written `[a:b]`, a list or an array stays exact, and so does one step of an iterator. The message
+   of a panic is not part of its value
    (`messageOnly`), so `xs[i]!` and `head!` stay exact. leancad's own use of Lean's library is
    part of leancad's word and is not counted (its hash maps and its `while` loops among them).
    leancad's own constants with such code are two partial definitions of its pictures, which work
@@ -787,7 +803,11 @@ every import, also when a process imports again after a module was rebuilt.
     of three pairs of terms that differ only in order, compared finding by finding; then sizes
     that rest on opaque constants of Lean's own library run as external code (whether the platform
     is a Mac, the hash of a string, references of `ST` in `runST`, the word size), each one and
-    each approximate with the function named, a size read with `[i]!` and `head!`, exact, and no
+    each approximate with the function named, a size read with `[i]!` and `head!`, exact, sizes
+    that rest on `partial` definitions of Lean's library (`Nat.toSuperscriptString`,
+    `extrinsicFix` with a relation that is not well-founded, a `while` loop) and on an option that
+    an initialization of the library sets, each approximate, and the two `partial` definitions of
+    leancad's pictures, listed, each a
     constant of leancad whose compiled code is other code; then a function
     of the list that the term reaches through two definitions (`tiltA`, `tiltB`), with a warning
     at each; `partial` definitions (one alone, the helper of a `where` clause, a `mutual` block,
@@ -845,8 +865,11 @@ every import, also when a process imports again after a module was rebuilt.
     on `prim` written as a theorem and in place, a box given by hand in the predicate of a subtype
     (in the term and in a definition), and floating point only in a proof inside a definition, each
     exact, not proved; a box given by hand that builds the part beside one in a type, approximate
-    with the warning at the part only; and a floating-point number that the code computes,
-    approximate;
+    with the warning at the part only; a floating-point number that the code computes,
+    approximate; an angle of `degrees` that leancad rounds named only in a type, beside an angle
+    that it marks exact in the solid (exact, not proved) and beside one that it rounds (the
+    warning of that angle only); and a refused block given a proposition about another refused
+    block, whose error names the first;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time, approximate for the opaque constant);
@@ -862,6 +885,13 @@ every import, also when a process imports again after a module was rebuilt.
     `initialize`, each set to two at import, and a definition that uses the first; a file that
     imports it, in the embedded engine, the shared-runtime worker and plain `lean`: all three
     sizes approximate, each with the constant named;
+  - `Weaker.lean`, after leancad's list: `Lean.opaqueId`, approximate, a size under the type of
+    the world of `IO` and one through `Std.Internal.idOpaque`, both exact, with a check that every
+    `partial` definition and every other opaque constant of Lean's library but those two kinds is
+    counted; a `partial` definition that a macro makes, whose name carries macro scopes and whose
+    body uses `acosDeg`, approximate; and an equality derived for an enumeration of the file and a
+    `for` loop over a range written `a...<b`, both approximate though Lean's logic gives their
+    values;
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
@@ -882,7 +912,10 @@ every import, also when a process imports again after a module was rebuilt.
   taken out, every angle of `degrees` taken as exact or none cleared, the `@[csimp]` lemmas
   that rest on `sorry` not looked for, the calls in definitions cleared too, no angle blocked by a
   lemma in force, the memo keyed without the lemmas, the theorems of the form of a `@[csimp]`
-  lemma not looked at, `implemented_by` not counted or left out of the memo's key (`Weaker.lean`
+  lemma not looked at, `implemented_by` not counted or left out of the memo's key, the opaque
+  constants of Lean's library that run the value they were declared with not counted, the types of
+  types or `Std.Internal.idOpaque` counted, the body of a `partial` definition looked up by a name
+  that misses its macro scopes (`Weaker.lean`
   fails), the certain signs not taken into
   account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete scan taken as
   complete,
@@ -900,11 +933,17 @@ every import, also when a process imports again after a module was rebuilt.
   put at every part that names `prim`, the advice left out of the error for a negative volume, the
   texts of a message computed from the value, no largest depth, and the advice of a greater depth
   given at the largest (`VolumeBounds.lean` fails), the proofs and types of the term and of the
-  values read again by the scan, the values of the definitions of the file read whole, and the
-  parts of the term inside a proof or a type given warnings (`ProofsAndTypes.lean` fails), the rule
-  for `partial` definitions taken out, and a finding given only to the first constant of the term
-  that reaches it (`Weaker.lean` fails), and the search for proofs that rest on `sorry` or an
-  axiom taken out (`ErasedProofs.lean` fails).
+  values read again by the scan, the values of the definitions of the file read whole, the parts
+  of the term inside a proof or a type given warnings, the angles of `degrees` in a type asked
+  about, and the refused part searched in a type (`ProofsAndTypes.lean` fails), the rule for
+  `partial` definitions taken out, the twin of a definition looked for by appending `_unsafe_rec`
+  to its name instead of by the compiler's own function (the definitions that a macro declares fail
+  in `Weaker.lean` and `ErasedProofs.lean`), the rule for `opaque` constants of the file taken
+  out or its exception for a type that fixes the value dropped, the rule for twins taken out or
+  every twin taken as Lean's own, the names of `#cad`'s own definitions chosen without regard to
+  twins, and a finding given only to the first constant of the term that reaches it (`Weaker.lean`
+  fails), and the search for proofs that rest on `sorry` or an axiom taken out, or the lemmas of
+  the `@[csimp]` replacements left out of it (`ErasedProofs.lean` and `Weaker.lean` fail).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
   `#cad` fails both), and `test_cad_glued_guard_uses_external`, with `#cad` glued to the `in`

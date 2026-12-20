@@ -15,9 +15,9 @@ floating-point number and from a sine cut to forty places, and a size computed i
 the file's own code; a function of the list used in two places, with a warning at each; a function
 that the compiler replaces, through a `@[csimp]` lemma that rests on `sorry`, by one that rounds in
 floating point, and one that such a lemma replaces by another exact number, which `#cad` does not
-evaluate, as the compiler relies on the lemma as on a proof; the text of a warning
-with one reason more than it gives in full; a function of the list that the term reaches through
-two of its definitions, with a warning at each. The `#eval` after them prints the functions of
+evaluate, as the compiler relies on the lemma as on a proof; the text of a warning with one reason
+more than it gives in full; a function of the list that the term reaches through two of its
+definitions, with a warning at each. The `#eval` after them prints the functions of
 leancad that return a solid, are given a boundary or work in floating point, and are covered by no
 entry of the list: none. Then the angles of `LeanKernel.degrees` that leancad marks itself
 (`LeanKernel.degreesExactness`), the `@[csimp]` lemmas that stop `#cad` from asking about them,
@@ -27,10 +27,14 @@ not their value, beside a definition by well-founded recursion, which keeps its 
 `opaque` constants, which do not unless their type fixes their value; a lemma on leancad's bounds,
 which `#cad` compares in its own compiled code; a lemma on the sum of leancad's numbers, which the
 scan finds behind `+`; and lemmas on the functions of Lean's own library behind the operators and
-literals of rationals, which leave the values of the sizes as they are. Last, private names, and
-the twins that the compiler runs in a definition's place. A function that rounds its input in exact arithmetic, as
-`LeanKernel.sinCos` does, is not found by that check; such functions were found by reading
-leancad, by the rule of the module docstring of `CadView.Cad.Weaker`.
+literals of rationals, which leave the values of the sizes as they are. Then private names, and the
+twins that the compiler runs in a definition's place. Last, the opaque constants of Lean's own
+library, those it counts and the two kinds it leaves out, with a check that no other is left out; a
+`partial` definition that a macro makes, through a function of the list; and an equality derived for
+an enumeration of the file and a loop through the iterator library, which get the weaker label
+though Lean's logic gives their values. A function that rounds its input in exact arithmetic, as
+`LeanKernel.sinCos` does, is not found by that check; such functions were found by reading leancad,
+by the rule of the module docstring of `CadView.Cad.Weaker`.
 -/
 
 open LeanKernel Solid
@@ -549,8 +553,8 @@ def whileToOne : Nat := Id.run do
 /-!
 leancad's constants whose compiled code is not a value that Lean's logic gives it: two `partial`
 definitions of its pictures, which work in floating point, so that a term that reaches them is
-approximate by floating point; no opaque constant with `extern` or `implemented_by`, and none that
-an initialization sets.
+approximate by floating point; no other opaque constant, with `extern`, `implemented_by` or
+without, and none that an initialization sets.
 -/
 
 #cad block (vec 0 0 0)
@@ -817,3 +821,89 @@ of an angle. -/
 def _cadAngle_1._unsafe_rec : Exactness := .exact
 
 #cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 23).2) (degrees 23).1 0) 0
+
+/-!
+Opaque constants of Lean's own library that compiled code runs from the value they were declared
+with, to which Lean's logic gives no value: `Lean.opaqueId`, whose size is approximate, with a
+warning that names it. Two kinds of opaque constant without other code are not counted, each for
+its reason: a type of types, which compiled code erases (the type of the world under `IO`, in a
+function that ignores an action), and one whose type fixes its value (`Std.Internal.idOpaque`, of
+type `{f // f = id}`, under the iterator of a list, where `simp` shows the value). Both sizes are
+one and stay exact. The check after them says nothing when every `partial` definition of the
+library is counted, also one whose name carries macro scopes, and no opaque constant of the library
+is left out but the types of types and `Std.Internal.idOpaque`.
+-/
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (Lean.opaqueId 1)) 1 10)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat ((fun (_ : IO Unit) => (1 : Rat)) (pure ()))) 1 11)
+
+/-- Two, the first element of a list, taken through its iterator. -/
+def firstOfIter : Nat := match ([2, 3] : List Nat).iter.step with
+  | ⟨.yield _ x, _⟩ => x
+  | _ => 0
+
+example : firstOfIter = 2 := by simp [firstOfIter]
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (firstOfIter / 2 : Rat)) 1 12)
+
+open Lean in
+#eval show CoreM Unit from do
+  let env ← getEnv
+  for (c, ci) in env.constants.toList do
+    unless (CadView.Cad.moduleOf? env c).any CadView.Cad.isLeanLibrary do continue
+    let .opaqueInfo d := ci | continue
+    if env.contains (Compiler.mkUnsafeRecName c) &&
+        !(CadView.Cad.partialDef env c && CadView.Cad.opaqueCode env c) then
+      throwError m!"the partial definition {c} of Lean's own library is not counted"
+    unless d.isUnsafe || CadView.Cad.opaqueCode env c || CadView.Cad.typeOfTypes d.type ||
+        (privateToUserName? c).getD c == `Std.Internal.idOpaque do
+      throwError m!"the opaque constant {c} of Lean's own library is not counted"
+
+/-!
+A `partial` definition that a macro of the file makes, so that its name carries macro scopes: the
+scan follows its body, the unsafe definition that the compiler names `Compiler.mkUnsafeRecName`,
+which uses a function of the list. The label is approximate, with a warning that names that
+function and the `partial` definition.
+-/
+
+/-- A `partial` definition whose body uses `LeanKernel.acosDeg`, and a size taken from it. -/
+macro "partial_size_through_acos" : command => `(
+  partial def helper (n : Nat) : Rat := if n > 100 then helper (n - 1) else acosDeg 0 / 90
+  def $(Lean.mkIdent `sizeThroughMacro) : Rat := helper 3)
+
+partial_size_through_acos
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat sizeThroughMacro) 1 13)
+
+/-!
+Two kinds of term that Lean's logic gives an exact value and that get the weaker label, as the
+design note says: an equality derived for an enumeration of the file, whose constructor index Lean
+compiles from code of its own (`implemented_by`) that reads the tag of a constructor with an
+opaque constant of its library (`getObjTagNat`), and a `for` loop over a range written `a...<b`,
+which runs through the loop of the iterator library (`WellFounded.extrinsicFix`). Each size is
+one, and `decide` shows the first.
+-/
+
+/-- Three colours, with a derived equality. -/
+inductive Shade
+  | red
+  | green
+  | blue
+  deriving DecidableEq
+
+/-- One, through the derived equality of `Shade`. -/
+def shadeSize : Rat := if Shade.red = Shade.green then 2 else 1
+
+example : shadeSize = 1 := by decide
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat shadeSize) 1 14)
+
+/-- One, the sum of a `for` loop over the range `0...<2`. -/
+def rangeLoopSize : Nat := Id.run do
+  let mut s := 0
+  for i in (0 : Nat)...<2 do
+    s := s + i
+  return s
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (rangeLoopSize : Rat)) 1 15)

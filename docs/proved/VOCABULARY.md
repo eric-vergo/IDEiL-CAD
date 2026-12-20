@@ -311,17 +311,19 @@ of any word above.
   definition of its own, no `opaque` constant of its own (unless its type is a type of types or
   fixes its value), no declaration of its own that the compiler runs in the place of a constant (a
   twin `Compiler.mkUnsafeRecName c` other than the one Lean makes for a recursive definition) and no
-  constant that an initialization sets (`compiledOther?`), and no function of Lean's own
-  library whose value rests on an opaque constant that compiled code runs as other code, a
-  `partial` definition among them (`opaqueBelow`), as a complete scan of the term shows. A call of
-  `LeanKernel.degrees` written in the term, with a closed angle that reaches nothing outside
-  leancad and Lean's own library and that leancad marks exact (`LeanKernel.degreesExactness`), does
-  not count as a use of the list, unless a `@[csimp]` lemma in force, declared outside leancad and
-  Lean's library and whatever its proof, puts other code in the place of `degreesExactness` or of
-  a function that the term names (`angleBlockers`). Where it appears: the information message of
-  `#cad` (in the editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s
-  output); in the scene format, the label byte `exact` of a face or an edge
-  (`docs/design/cad-scene-format.md`, "Labels"), which the CAD view shows as "exact, not proved".
+  constant that an initialization sets (`compiledOther?`), and no function of Lean's own library
+  whose value rests on an opaque constant to which Lean's logic gives no value that compiled code
+  computes (one that compiled code runs as other code, a `partial` definition, or one compiled from
+  the value it was declared with; `opaqueCode`, `opaqueBelow`), as a complete scan of the term
+  shows. A call of `LeanKernel.degrees` written in the term, with a closed angle that reaches
+  nothing outside leancad and Lean's own library and that leancad marks exact
+  (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in
+  force, declared outside leancad and Lean's library and whatever its proof, puts other code in the
+  place of `degreesExactness` or of a function that the term names (`angleBlockers`). Where it
+  appears: the information message of `#cad` (in the editor's diagnostics, the Infoview's messages
+  and hover, and in plain `lean`'s output); in the scene format, the label byte `exact` of a face or
+  an edge (`docs/design/cad-scene-format.md`, "Labels"), which the CAD view shows as "exact, not
+  proved".
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages

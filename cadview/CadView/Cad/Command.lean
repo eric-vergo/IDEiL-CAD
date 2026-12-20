@@ -328,11 +328,13 @@ partial def locate (all : Array Piece) (p : Piece) (why : Refusal) (ms : Nat) :
       return ← locate all k w ms
   return (p, why)
 
-/-- The largest closed parts of `e` that are solids, not under a binder, in order. -/
+/-- The largest closed parts of `e` that are solids, not under a binder and outside the parts that
+compiled code erases (`CadView.Cad.erased`), in order. -/
 partial def exprKids (e : Expr) : MetaM (Array (Expr × Bool)) := do
   let mut out := #[]
   for a in e.getAppArgs do
     if a.hasLooseBVars || a.hasFVar || a.hasMVar then continue
+    if ← erased a then continue
     match ← (try solidKind? (← inferType a) catch _ => pure none) with
     | some result => out := out.push (a, result)
     | none => out := out ++ (← exprKids a)
@@ -420,13 +422,13 @@ structure Angles where
   deriving Inhabited
 
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in the term `e`, from its scan `s`
-(`scanTerm` with `budget` and `forms`). The calls asked about are those written in `e` itself whose
-angle is closed (`degreesArgs`) and reaches nothing outside leancad and Lean's own library
-(`angleAskable`); a call inside a definition runs code compiled before, which need not compute
-the definition's value. For each of their angles, leancad's mark is computed in a task
-(`markTask`); the tasks are started together and waited for together for at most `ms`
-milliseconds. The calls whose angle leancad marks exact are not counted in the term's scan
-(`keptParts`); every other use of `degrees` stays a hit. No angle is asked about, and the
+(`scanTerm` with `budget` and `forms`). The calls asked about are those written in `e` itself,
+outside its proofs and types, whose angle is closed (`degreesArgs`) and reaches nothing outside
+leancad and Lean's own library (`angleAskable`); a call inside a definition runs code compiled
+before, which need not compute the definition's value. For each of their angles, leancad's mark
+is computed in a task (`markTask`); the tasks are started together and waited for together for
+at most `ms` milliseconds. The calls whose angle leancad marks exact are not counted in the term's
+scan (`keptParts`); every other use of `degrees` stays a hit. No angle is asked about, and the
 scan stays `s`, while `angleBlockers` names a lemma. -/
 def anglesOf (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms) (budget ms : Nat) :
     MetaM Angles := do
@@ -434,7 +436,7 @@ def anglesOf (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms) (bud
   let replaced := angleBlockers env s
   unless replaced.isEmpty do return { scan := s, replaced }
   let mut tasks := #[]
-  for a in degreesArgs e do
+  for a in ← degreesArgs e do
     let sa ← scan env a budget (forms := forms)
     unless angleAskable sa do continue
     tasks := tasks.push (a, ← markTask env a sa)

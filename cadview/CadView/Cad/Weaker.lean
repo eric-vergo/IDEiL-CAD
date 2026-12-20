@@ -88,10 +88,14 @@ does not look inside a function of the list, whose entry already says why, nor i
 definitions of Lean's own library, which cannot use leancad and is trusted to compute their
 values: a function of that library counts as floating point when its type mentions `Float`, and
 one that code outside leancad and that library names makes the label approximate when its value
-rests on an opaque constant of the library that compiled code runs as other code
-(`CadView.Cad.opaqueBelow`), such as the word size of the platform under `USize.size`, the hash
-of a string, the references of `ST`, or a `partial` definition, whose compiled code runs its body
-(`CadView.Cad.partialDef`), as the loop of `while` does. leancad's own use of Lean's library is
+rests on an opaque constant of the library (`CadView.Cad.opaqueCode`, `CadView.Cad.opaqueBelow`),
+to which Lean's logic gives no value that compiled code computes: one that compiled code runs as
+other code, such as the word size of the platform under `USize.size`, the hash of a string, the
+references of `ST`; a `partial` definition, whose compiled code runs its body
+(`CadView.Cad.partialDef`), as the loop of `while` does; or one compiled from the value it was
+declared with (`Lean.opaqueId`). An opaque type of types, which no code runs
+(`CadView.Cad.typeOfTypes`), and one whose type fixes its value (`CadView.Cad.fixesValue`) are not
+counted, outside leancad and Lean's own library as in it. leancad's own use of Lean's library is
 part of leancad's word. Theorems are not looked into, as they do not run.
 Nor are the proofs, the types and the functions that make types inside the term and inside the
 value of each constant outside leancad and Lean's own library (`CadView.Cad.keptParts`): compiled
@@ -136,8 +140,8 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.Replacement`, `CadView.Cad.csimpForms`: the code that compiled code runs in the
   place of a constant.
-* `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueBelow`: compiled code that is other code than
-  the value it stands for.
+* `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueCode`, `CadView.Cad.opaqueBelow`: compiled code
+  that is other code than the value it stands for.
 * `CadView.Cad.degreesArgs`, `CadView.Cad.angleBlockers`: the calls of
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
@@ -558,6 +562,10 @@ def madeForMatch (env : Environment) (c : Name) : Bool :=
 def noBox (a : Expr) : Bool :=
   a.consumeMData.isAppOfArity ``Option.none 1
 
+/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
+def closedTerm (a : Expr) : Bool :=
+  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
+
 /-- True if compiled code erases `e`: a proof, or a type or a function that makes types (a type
 former, `Lean.Meta.isTypeFormer`). Lean's compiler erases both, so they build no part and run no
 code. `false` when Lean cannot tell, so that the part is looked into. -/
@@ -575,6 +583,9 @@ structure Kept where
   /-- The functions of leancad that take a box from their caller (`takesBox`) through which the
   term gives a part of a recipe a box by hand, sorted by name. -/
   byHand : Array Name := #[]
+  /-- The closed angles (`closedTerm`) of the calls of `LeanKernel.degrees` in the term, each once,
+  in the order in which they were met. -/
+  angles : Array Expr := #[]
   deriving Inhabited
 
 /-- The state of `keptParts`: the parts already looked at, the constants found, and the functions
@@ -586,12 +597,15 @@ structure KeptState where
   consts : Std.HashSet Name := {}
   /-- The functions of leancad through which a box is given by hand. -/
   byHand : Std.HashSet Name := {}
+  /-- The closed angles of the calls of `LeanKernel.degrees`. -/
+  angles : Array Expr := #[]
 
 /-- What compiled code keeps of `e` (`Kept`): the constants of its parts, except the parts that
 compiled code erases (`erased`: proofs, types and functions that make types), each part looked at
 once, with the binders of `e` opened as local variables so that each part is judged in its own
 context. A call `LeanKernel.degrees a` whose angle `a` is one of `exact` (an angle that leancad
-marks exact, `anglesOf`) counts as `a`.
+marks exact, `anglesOf`) counts as `a`; the closed angles of the other calls are kept
+(`Kept.angles`).
 
 A box is given by hand at every use of a function of leancad that takes a box from its caller
 (`takesBox`) outside the erased parts, except `LeanKernel.Solid.prim` applied to the box written
@@ -602,7 +616,8 @@ answer depends only on `e` and `exact`, not on the order of its parts. -/
 partial def keptParts (e : Expr) (exact : Array Expr := #[]) : MetaM Kept := do
   let env ← getEnv
   let ((), s) ← (go env e).run {}
-  return { consts := sortedNames s.consts.toArray, byHand := sortedNames s.byHand.toArray }
+  return { consts := sortedNames s.consts.toArray, byHand := sortedNames s.byHand.toArray,
+           angles := s.angles }
 where
   /-- The search, with what was found. -/
   go (env : Environment) (e : Expr) : StateRefT KeptState MetaM Unit := do
@@ -619,6 +634,12 @@ where
       let f := e.getAppFn
       let args := e.getAppArgs
       if f.isConstOf ``LeanKernel.degrees && args.size == 1 && exact.contains args[0]! then
+        go env args[0]!
+      else if f.isConstOf ``LeanKernel.degrees && args.size == 1 then
+        if closedTerm args[0]! then
+          modify fun s => if s.angles.contains args[0]! then s else
+            { s with angles := s.angles.push args[0]! }
+        go env f
         go env args[0]!
       else if f.isConstOf ``LeanKernel.Solid.prim && args.size == 2 && noBox args[1]! then
         modify fun s => { s with consts := s.consts.insert ``LeanKernel.Solid.prim }
@@ -641,13 +662,19 @@ def handBoxUses (e : Expr) : MetaM (Array Name) :=
   return (← keptParts e).byHand
 
 /-- True if the constant `c` of `env` is run as other code than a value that Lean's logic can
-unfold: an opaque constant with `implemented_by` or `extern`, whose value is one that it was given
-or none; a `partial` definition (`partialDef`); or a constant that an initialization gives its
-compiled value when its module is imported (`getInitFnNameFor?`). -/
+unfold: a constant that an initialization gives its compiled value when its module is imported
+(`getInitFnNameFor?`), and every opaque constant. An opaque constant with `implemented_by` or
+`extern` runs other code; a `partial` definition (`partialDef`) runs its body; any other runs the
+value it was given, which Lean's logic does not give it (`Lean.opaqueId`). Two kinds of opaque
+constant without such code are not counted, each for its reason: one whose type is a type of
+types (`typeOfTypes`), as no code runs it, and one whose type fixes the value it stands for
+(`fixesValue`), as Lean's logic then gives it that value. -/
 def opaqueCode (env : Environment) (c : Name) : Bool :=
-  (getInitFnNameFor? env c).isSome || partialDef env c ||
+  (getInitFnNameFor? env c).isSome ||
     match env.find? c with
-    | some (.opaqueInfo _) => (Compiler.getImplementedBy? env c).isSome || isExtern env c
+    | some (.opaqueInfo d) =>
+      partialDef env c || (Compiler.getImplementedBy? env c).isSome || isExtern env c ||
+        !(typeOfTypes d.type || fixesValue d.type)
     | _ => false
 
 /-- The functions of Lean's own library whose value is `default` of their type whatever message
@@ -712,22 +739,27 @@ partial def opaqueBelow (env : Environment) (c : Name) :
   return r
 
 /-- The reason of the constant `c` of Lean's own library, named by code outside that library,
-whose value rests on the opaque constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
-(`partialDef`), that its compiled code runs its body, which is not its value; for any other, that
-compiled code runs it as other code. -/
+whose value rests on the constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
+(`partialDef`), that its compiled code runs its body, which is not its value; for a constant with
+`extern` or `implemented_by`, or one that an initialization sets, that compiled code runs it as
+other code; for any other opaque constant, that compiled code runs the value it was given, which
+Lean's logic does not give it. -/
 def opaqueWeaker (env : Environment) (c s : Name) : Weaker :=
   let s' := userName s
+  let what (kind : String) := if c == s then s!"is {kind} of Lean's own library"
+    else s!"is a function of Lean's own library whose value rests on {s'}, {kind}"
   if partialDef env s then
-    let what := if c == s then "is a partial definition of Lean's own library"
-      else s!"is a function of Lean's own library whose value rests on {s'}, a partial definition"
-    ⟨c, s!"{what}, whose compiled code runs its body, which is not a value that Lean's logic gives \
-      it, so the code that runs need not compute the value of the term"⟩
+    ⟨c, s!"{what "a partial definition"}, whose compiled code runs its body, which is not a value \
+      that Lean's logic gives it, so the code that runs need not compute the value of the term"⟩
+  else if (getInitFnNameFor? env s).isSome || (Compiler.getImplementedBy? env s).isSome ||
+      isExtern env s then
+    ⟨c, s!"{what "an opaque constant"} that compiled code runs as other code than a value that \
+      Lean's logic gives it (extern, implemented_by, an initialization), so the code that runs \
+      need not compute the value of the term"⟩
   else
-    let what := if c == s then "is an opaque constant of Lean's own library"
-      else s!"is a function of Lean's own library whose value rests on {s'}, an opaque constant"
-    ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
-      (extern, implemented_by, an initialization), so the code that runs need not compute the \
-      value of the term"⟩
+    ⟨c, s!"{what "an opaque constant"} to which Lean's logic gives no value, while compiled code \
+      runs the value it was declared with, so the code that runs need not compute the value of the \
+      term"⟩
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
@@ -760,8 +792,8 @@ structure Scan where
   (`sortHits`); a function of leancad used with a box by hand in the term itself is its own
   constant of the term. -/
   hits : Array (Weaker × Name) := #[]
-  /-- The constants outside leancad and Lean's own library that the term reaches, sorted by name:
-  what its value depends on besides leancad and Lean. -/
+  /-- The constants outside leancad and Lean's own library that the term reaches outside proofs and
+  types (`keptParts`), sorted by name: what its value depends on besides leancad and Lean. -/
   deps : Array Dep := #[]
   /-- False when the scan stopped at its budget before it saw everything that the term reaches. -/
   complete : Bool := true
@@ -1119,27 +1151,10 @@ outside them, so the code compiled for the angle computes its value. -/
 def angleAskable (s : Scan) : Bool :=
   s.complete && s.hits.isEmpty && s.deps.isEmpty && !s.replaced.any (·.named)
 
-/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
-def closedTerm (a : Expr) : Bool :=
-  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
-
-/-- The arguments of the calls `LeanKernel.degrees a` in `e` whose argument `a` is closed
-(`closedTerm`), each once, added to `acc`. -/
-partial def degreesArgs (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
-  (go e |>.run {} |>.run acc).2
-where
-  /-- The search, with the subterms already seen. -/
-  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Array Expr)) Unit := do
-    if (← get).contains e then return
-    modify (·.insert e)
-    if e.isAppOfArity ``LeanKernel.degrees 1 && closedTerm e.appArg! then
-      unless (← getThe (Array Expr)).contains e.appArg! do modifyThe (Array Expr) (·.push e.appArg!)
-    match e with
-    | .app f a => go f; go a
-    | .lam _ t b _ | .forallE _ t b _ => go t; go b
-    | .letE _ t v b _ => go t; go v; go b
-    | .mdata _ b | .proj _ _ b => go b
-    | _ => return
+/-- The closed angles (`closedTerm`) of the calls `LeanKernel.degrees a` in `e` outside the parts
+that compiled code erases (`keptParts`), each once: a call inside a proof or a type runs no code. -/
+def degreesArgs (e : Expr) : MetaM (Array Expr) :=
+  return (← keptParts e).angles
 
 /-- True if the type `t` mentions a boundary or a part of one: `LeanKernel.Brep`,
 `LeanKernel.Face`, `LeanKernel.Edge`, `LeanKernel.Coedge` or `LeanKernel.Solid.Corner`. -/

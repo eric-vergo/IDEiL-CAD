@@ -13,7 +13,8 @@ them: a box given by hand, floating point or a function of the weakening list th
 a proof or a type keeps the label "exact, not proved", and the same term with another proof gets
 the same label. Each solid below is the unit block, whose values are exact. A box given by hand, or
 floating point, in a part that compiled code keeps still makes the label approximate, with the
-warning at that part only.
+warning at that part only; an angle of `degrees` named only in a type is not asked about, and the
+error of a refused solid names no part of a type.
 -/
 
 open LeanKernel Solid CadView.Cad
@@ -78,3 +79,26 @@ def blockAfterFloatProof : Solid := (fun (_ : (1.5 : Float) = 1.5) => unitBlock)
 
 -- a floating-point number that the code computes, though the solid does not use it
 #cad (fun (_ : Float) => unitBlock) 1.5
+
+-- an angle of `degrees` that leancad marks exact in the solid, and one that it rounds only in the
+-- type of a bound variable: exact, not proved
+#cad (fun (_ : degrees 20 = degrees 20) =>
+  block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0) rfl
+
+-- an angle that leancad rounds in the solid, and another only in the type of a bound variable:
+-- approximate, with the warning of the first angle only, as without the second
+#cad (fun (_ : degrees 19 = degrees 19) =>
+  block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 20).2) (degrees 20).1 0) 0) rfl
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 20).2) (degrees 20).1 0) 0
+
+/-- The solid `s`, given a proposition `_p`. -/
+def afterProp (_p : Prop) (s : Solid) : Solid := s
+
+/-- A block with a side of no length, given a proposition about another such block. -/
+def flatAfterProof : Solid :=
+  afterProp (block (vec 0 0 0) (vec 0 1 1) = block (vec 0 0 0) (vec 0 1 1))
+    (block (vec 0 0 0) (vec 2 2 0))
+
+-- leancad refuses the solid: the error names the block that the solid is, not the block of the
+-- proposition
+#cad flatAfterProof
