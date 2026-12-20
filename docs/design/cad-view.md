@@ -132,8 +132,8 @@ there.
 
 ## The camera
 
-`Ideil.UI.Cad.Camera` (`Ideil/UI/CadCamera.lean`) is pure, in the UI layer, on the scene format's
-vector type only. It is orthographic: a `target`, a viewing direction `dir` (from the eye into the
+`Ideil.UI.Cad.Camera` (`Ideil/UI/CadCamera.lean`) is pure, in the UI layer, with vector and box
+types of its own (`Cad.Vec3`, `Cad.Box`). It is orthographic: a `target`, a viewing direction `dir` (from the eye into the
 scene), an `up` perpendicular to it, and `half`, half the side of the square it shows, in the
 scene's units. `right` is `dir × up`; a point `p` is at `((p - target)·right / half,
 (p - target)·up / half)` of the square, `(-1, -1)` at its bottom left. `Camera.standard` turns it
@@ -161,12 +161,15 @@ import Mathlib too (2 to 6 GB, as for the main worker; not measured with a view 
 
 ## The editor's program and the scene format
 
-The UI layer reads the scene format, so the editor's programs link its modules (the layer `Scene` of
-`scripts/layers.txt`); `scripts/product-check.sh static` admits exactly those in the editor's
-programs and refuses every other module of the package, and every module of it in the engine's
-programs (`docs/design/bundled-libraries.md`, "Two copies in one process"). The built-in engine
-refuses a file whose imports reach a project's own copy of the package
-(`EngineBridge.embeddedCadRefusal?`).
+The shell decodes scenes (`App.Cad`, through `Ideil.Project.CadScene`), so the editor's programs
+link the format's modules (the layer `Scene` of `scripts/layers.txt`). The view's state keeps only
+what it draws of a scene (`Cad.Shape`: the box, the edges' points and the message, no label), and
+the UI modules of the view import nothing of the format: the engine's programs link the editor's
+state (`Ideil.Project.CodeSite` reads it) and must link no module of the package.
+`scripts/product-check.sh static` admits exactly the format's modules in the editor's programs and
+refuses every other module of the package, and every module of it in the engine's programs
+(`docs/design/bundled-libraries.md`, "Two copies in one process"). The built-in engine refuses a
+file whose imports reach a project's own copy of the package (`EngineBridge.embeddedCadRefusal?`).
 
 ## Tests
 

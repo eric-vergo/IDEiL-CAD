@@ -48,6 +48,12 @@ def openSession : CadOpener := fun src version text =>
 def solidOf (c : Ideil.Engine.Protocol.CadSolid) : Cad.Solid :=
   { decl := c.decl, line? := c.range?.map (·.start.line) }
 
+/-- What the view keeps of the decoded scene `sc`: its box, the points of its edges and its message,
+and no label (`Cad.Shape`). -/
+def shapeOf (sc : CadView.Scene) : Cad.Shape :=
+  let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
+  { box := ⟨v sc.box.lo, v sc.box.hi⟩, edges := sc.edges.map (·.points), message := sc.message }
+
 /-- Why a picture of `w × h` pixels is refused when `size × size` was asked. -/
 def sizeText (w h size : Nat) : String :=
   s!"the CAD worker's picture is {w} by {h} pixels, not the {size} by {size} asked, so it is not \
@@ -92,7 +98,7 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
         match ans.scene with
-        | .ok sc => return .app (.cadSceneRead src sid n v d { scene := sc })
+        | .ok sc => return .app (.cadSceneRead src sid n v d { scene := shapeOf sc })
         | .error e => fail e
       finally s.release ans
   | .picture v d w size =>

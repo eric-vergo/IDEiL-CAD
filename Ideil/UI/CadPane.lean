@@ -2,7 +2,6 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import CadView.Scene.Basic
 import Ideil.UI.CadCamera
 
 /-!
@@ -29,7 +28,8 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 * **The edges over it.** The scene's edges are projected once for a scene and a basis
   (`Overlay`): the picture's own `right` and `up` when a picture is shown, so that the lines lie
   on it, else the camera's. Drawing places them by an affine map (`Pane.geom`).
-* **Labels.** Everything the view shows is approximate. A scene's labels are never read.
+* **Labels.** Everything the view shows is approximate. The view keeps no label of a scene: the
+  shell gives it a scene's box, edges and message only (`Shape`).
 
 ## Main definitions
 
@@ -45,7 +45,6 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-open CadView.Scene (Vec3 Box)
 
 /-- True if the line `l` holds a `#cad` command. -/
 def lineHasCad (l : String) : Bool := (l.splitOn "#cad").length > 1
@@ -127,6 +126,18 @@ def half (p : Picture) : Float := p.frame[11]!
 
 end Picture
 
+/-- What a CAD view keeps of a scene of the CAD worker: its box, the points of its edges, and its
+message (the worker's words). No label of a part is kept: everything the view shows is
+approximate. The shell makes it from the decoded scene (`App.Cad.shapeOf`). -/
+structure Shape where
+  /-- A box that holds every point. -/
+  box : Box := {}
+  /-- The polylines of the edges in the scene's order, three coordinates per point. -/
+  edges : Array FloatArray := #[]
+  /-- The scene's message. -/
+  message : String := ""
+  deriving Inhabited
+
 /-- A scene of the CAD worker, decoded. `id` tells scenes apart (two scenes are equal when their
 `id`s are). -/
 structure SceneData where
@@ -136,8 +147,8 @@ structure SceneData where
   version : Nat
   /-- The solid. -/
   decl : Lean.Name
-  /-- The scene. -/
-  scene : CadView.Scene
+  /-- The scene's geometry. -/
+  scene : Shape
   deriving Inhabited
 
 instance : BEq SceneData := ⟨fun a b => a.id == b.id⟩
@@ -145,15 +156,14 @@ instance : Repr SceneData :=
   ⟨fun s _ => s!"scene {s.id} v{s.version} {s.decl} ({s.scene.edges.size} edges)"⟩
 
 /-- A scene as a message of the shell carries it (`AppMsg.cadSceneRead`). Two are equal when their
-boxes, their counts and their messages are. -/
+boxes, their counts of edges and their messages are. -/
 structure SceneMsg where
-  /-- The scene. -/
-  scene : CadView.Scene
+  /-- The scene's geometry. -/
+  scene : Shape
   deriving Inhabited
 
 instance : BEq SceneMsg where
   beq a b := a.scene.edges.size == b.scene.edges.size &&
-    a.scene.vertices.size == b.scene.vertices.size && a.scene.faces.size == b.scene.faces.size &&
     a.scene.message == b.scene.message && a.scene.box.lo.x == b.scene.box.lo.x &&
     a.scene.box.hi.x == b.scene.box.hi.x
 
@@ -179,7 +189,7 @@ def Overlay.of (s : SceneData) (b : Basis) : Overlay := Id.run do
   let mut segs := 0
   let mut cut := false
   for e in s.scene.edges do
-    let n := e.pointCount
+    let n := e.size / 3
     if n < 2 then continue
     if segs + (n - 1) > maxSegments then
       cut := true
@@ -187,7 +197,7 @@ def Overlay.of (s : SceneData) (b : Basis) : Overlay := Id.run do
     segs := segs + (n - 1)
     let mut uv : FloatArray := .empty
     for i in [0:n] do
-      let p : Vec3 := ⟨e.points.get! (3 * i), e.points.get! (3 * i + 1), e.points.get! (3 * i + 2)⟩
+      let p : Vec3 := ⟨e.get! (3 * i), e.get! (3 * i + 1), e.get! (3 * i + 2)⟩
       uv := (uv.push (V.dot p b.right)).push (V.dot p b.up)
     lines := lines.push uv
   return { sceneId := s.id, basis := b, lines, cut }

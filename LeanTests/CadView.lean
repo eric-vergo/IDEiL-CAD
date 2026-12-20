@@ -117,12 +117,12 @@ def blockScene (label : CadView.Scene.Label) : CadView.Scene :=
 `CadView.Cad.View.frameOf` computes it (the box's middle and half extents along `right` and
 `up`). -/
 def blockFrame (way : Array Int) (size : Nat) : Array Float :=
-  let w : CadView.Scene.Vec3 := ⟨Float.ofInt way[0]!, Float.ofInt way[1]!, Float.ofInt way[2]!⟩
+  let w : Cad.Vec3 := ⟨Float.ofInt way[0]!, Float.ofInt way[1]!, Float.ofInt way[2]!⟩
   let d := Cad.V.unit w
   let r := Cad.V.unit (Cad.V.cross d ⟨0, 0, 1⟩)
   let u := Cad.V.cross r d
-  let mid : CadView.Scene.Vec3 := ⟨2, 1, 0.25⟩
-  let reach (v : CadView.Scene.Vec3) : Float := 2 * v.x.abs + 1 * v.y.abs + 0.25 * v.z.abs
+  let mid : Cad.Vec3 := ⟨2, 1, 0.25⟩
+  let reach (v : Cad.Vec3) : Float := 2 * v.x.abs + 1 * v.y.abs + 0.25 * v.z.abs
   let half := max (reach r) (reach u)
   #[r.x, r.y, r.z, u.x, u.y, u.z, d.x, d.y, d.z, Cad.V.dot mid r, Cad.V.dot mid u, half,
     2 * half / size.toFloat]

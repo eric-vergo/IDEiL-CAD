@@ -2,8 +2,6 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import CadView.Scene.Basic
-
 /-!
 # The camera of a CAD view
 
@@ -29,8 +27,13 @@ The standard views look at the scene with `z` up, as leancad's pictures do:
 `fit` frames a box: the target is its centre, and `half` is just large enough that the box's
 outline seen along `dir` lies inside the square, with a small margin.
 
+The camera has vector and box types of its own (`Vec3`, `Box`) and imports nothing: the state of
+the editor, which the engine's programs also link, never brings in a module of the CAD view
+library (`docs/design/bundled-libraries.md`, "Two copies in one process").
+
 ## Main definitions
 
+* `Ideil.UI.Cad.Vec3`, `Ideil.UI.Cad.Box`: a point or direction, and a box, in the scene's units.
 * `Ideil.UI.Cad.Camera`: the camera; `Camera.right`, `Camera.project`.
 * `Ideil.UI.Cad.StdView`, `Ideil.UI.Cad.Camera.standard`: the standard views.
 * `Ideil.UI.Cad.Camera.fit`: a camera that frames a box.
@@ -42,7 +45,23 @@ outline seen along `dir` lies inside the square, with a small margin.
 
 namespace Ideil.UI.Cad
 
-open CadView.Scene (Vec3 Box)
+/-- A point or a direction in the units of a scene. -/
+structure Vec3 where
+  /-- The first coordinate. -/
+  x : Float
+  /-- The second coordinate. -/
+  y : Float
+  /-- The third coordinate. -/
+  z : Float
+  deriving Repr, Inhabited
+
+/-- A box with sides parallel to the axes. -/
+structure Box where
+  /-- The smallest coordinate on each axis. -/
+  lo : Vec3 := ⟨0, 0, 0⟩
+  /-- The largest coordinate on each axis. -/
+  hi : Vec3 := ⟨0, 0, 0⟩
+  deriving Repr, Inhabited
 
 /-! ## Vectors -/
 
