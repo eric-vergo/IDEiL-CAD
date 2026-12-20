@@ -24,6 +24,10 @@ import Manual.Api.IdeilGui.NativeKeys
 import Manual.Api.IdeilGui.NativeView
 import Manual.Api.IdeilGui.Pace
 import Manual.Api.IdeilGui.Palette
+import Manual.Api.IdeilGui.Pass3D
+import Manual.Api.IdeilGui.Pass3DCamera
+import Manual.Api.IdeilGui.Pass3DMeshes
+import Manual.Api.IdeilGui.Pass3DNative
 import Manual.Api.IdeilGui.Prim
 import Manual.Api.IdeilGui.Probe
 import Manual.Api.IdeilGui.Render
@@ -69,6 +73,11 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 * {ref "api-IdeilGui.NativeView"}[`IdeilGui.NativeView`] — The native view
 * {ref "api-IdeilGui.Pace"}[`IdeilGui.Pace`] — The rules of the display link's pace
 * {ref "api-IdeilGui.Palette"}[`IdeilGui.Palette`] — The GUI's palette from the theme
+* {ref "api-IdeilGui.Pass3D"}[`IdeilGui.Pass3D`] — The commands of the 3D pass
+* {ref "api-IdeilGui.Pass3DCamera"}[`IdeilGui.Pass3DCamera`] — The camera of the 3D pass and its
+  meshes
+* {ref "api-IdeilGui.Pass3DMeshes"}[`IdeilGui.Pass3DMeshes`] — The meshes that the GPU holds
+* {ref "api-IdeilGui.Pass3DNative"}[`IdeilGui.Pass3DNative`] — The native calls of the 3D pass
 * {ref "api-IdeilGui.Prim"}[`IdeilGui.Prim`] — The drawing primitives of a frame
 * {ref "api-IdeilGui.Probe"}[`IdeilGui.Probe`] — Scripted GUI assertions: what `expect` and `probe`
   read
@@ -119,6 +128,14 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 {include 1 Manual.Api.IdeilGui.Pace}
 
 {include 1 Manual.Api.IdeilGui.Palette}
+
+{include 1 Manual.Api.IdeilGui.Pass3D}
+
+{include 1 Manual.Api.IdeilGui.Pass3DCamera}
+
+{include 1 Manual.Api.IdeilGui.Pass3DMeshes}
+
+{include 1 Manual.Api.IdeilGui.Pass3DNative}
 
 {include 1 Manual.Api.IdeilGui.Prim}
 

@@ -810,6 +810,17 @@ def theoremsNotRun : Array (String × String) := #[
     product's reader is the C bridge, so the Lean decoder runs in the tests only"),
   ("IdeilProofs.Gui.Prim.encode_data",
     "Prim.bytes is the spec of the bytes; encode, which the theorem is about, is what Store.frame \
-    runs")]
+    runs"),
+  ("IdeilProofs.Gui.Pass3D.decode_encode",
+    "Pass3D.decode is the Lean reading of the bytes that Pass3D.encode writes for the 3D pass; the \
+    product's reader is the C bridge, so the Lean decoder runs in the tests only, and no view of \
+    the shipped programs draws through the 3D pass, so the encoder runs in the tests only too"),
+  ("IdeilProofs.Gui.Pass3D.encode_data",
+    "Pass3D.Cmd.bytes is the spec of the bytes; Pass3D.encode, which the theorem is about, is what \
+    the 3D pass's commands are sent as, and no view of the shipped programs draws through the 3D \
+    pass, so it runs in the tests only"),
+  ("IdeilProofs.Gui.Pass3D.fits_example",
+    "Pass3D.Cmd.Fits is the stated hypothesis of decode_encode, which no program needs to compute; \
+    the example shows that it can be met")]
 
 end LeanTests.Reach

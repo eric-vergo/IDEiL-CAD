@@ -51,45 +51,31 @@ lean_exe «ideil-figures-sheet» where
   root := `FiguresSheet
 
 /-- Link stubs for the C symbols that only an executable of IDEiL links (its `moreLinkObjs`), not
-the libraries' `extern_lib`: the `@[extern]` functions of `IdeilGui.Native` and
-`IdeilGui.CacheNative` (`ideil-gui`'s objects). The manual imports those modules only for their
-docstrings and never calls them. Generated from the sources at build time (nothing to keep in sync
-by hand); every function stub aborts. -/
+the libraries' `extern_lib`: the `@[extern]` functions of every module of the GUI library, each
+`.lean` file under `IdeilGui/` as the folder holds them at build time (the GUI's calls, its
+picture caches, the native view, the 3D pass, and any module added there). Their C is linked only
+by the GUI's executables and test programs. The manual imports those modules only for their
+docstrings and never calls them. Generated from the sources at build time, so a new native module
+of the GUI needs no edit here; every function stub aborts. The `Ideil` library keeps its C in its
+`extern_lib` (`libideil_c` of the root package), which the manual links through `require ideil`,
+so it needs no stub. A name that is not a C identifier (text in a comment) is skipped. -/
 target docs_stubs_o pkg : System.FilePath := do
-  let dir := pkg.dir / ".." / "IdeilGui"
   let cFile := pkg.buildDir / "c" / "docs_stubs.c"
   let oFile := pkg.buildDir / "c" / "docs_stubs.o"
-  let guiJob ← inputTextFile (dir / "Native.lean")
-  let cachesJob ← inputTextFile (dir / "CacheNative.lean")
-  let cJob ← (guiJob.zipWith (fun g c => (g, c)) cachesJob).mapM fun (g, c) => do
-    let src := (← IO.FS.readFile g) ++ (← IO.FS.readFile c)
-    let fns := ((src.splitOn "@[extern \"").drop 1).map fun s => (s.splitOn "\"").headD ""
-    let body := fns.foldl (fun acc n => acc ++ s!"void {n}(void) \{ abort(); }\n") ""
-    IO.FS.createDirAll (pkg.buildDir / "c")
-    IO.FS.writeFile cFile ("#include <stdint.h>\n#include <stdlib.h>\n" ++ body)
-    pure cFile
-  buildO oFile cJob #[] #["-O0", "-Werror"] "cc"
-
-extern_lib ideil_manual_stubs pkg := do
-  let o ← docs_stubs_o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "ideil_manual_stubs") #[o]
-
-/-- Link stubs for the `@[extern]` functions of `IdeilGui.NativeView`, the native view's calls,
-which only `ideil-native-test` links. The manual imports the module only for its docstrings and
-never calls them. Generated from the source at build time; every function stub aborts. -/
-target docs_native_stubs_o pkg : System.FilePath := do
-  let cFile := pkg.buildDir / "c" / "docs_native_stubs.c"
-  let oFile := pkg.buildDir / "c" / "docs_native_stubs.o"
-  let srcJob ← inputTextFile (pkg.dir / ".." / "IdeilGui" / "NativeView.lean")
-  let cJob ← srcJob.mapM fun f => do
-    let fns := (((← IO.FS.readFile f).splitOn "@[extern \"").drop 1).map fun s =>
-      (s.splitOn "\"").headD ""
+  let srcJob ← inputDir (pkg.dir / ".." / "IdeilGui") true (·.extension == some "lean")
+  let cJob ← srcJob.mapM fun files => do
+    let mut fns : Array String := #[]
+    for f in files do
+      for s in ((← IO.FS.readFile f).splitOn "@[extern \"").drop 1 do
+        let n := (s.splitOn "\"").headD ""
+        let ident := !n.isEmpty && !n.front.isDigit && n.all (fun c => c.isAlphanum || c == '_')
+        if ident && !fns.contains n then fns := fns.push n
     let body := fns.foldl (fun acc n => acc ++ s!"void {n}(void) \{ abort(); }\n") ""
     IO.FS.createDirAll (pkg.buildDir / "c")
     IO.FS.writeFile cFile ("#include <stdlib.h>\n" ++ body)
     pure cFile
   buildO oFile cJob #[] #["-O0", "-Werror"] "cc"
 
-extern_lib ideil_manual_native_stubs pkg := do
-  let o ← docs_native_stubs_o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "ideil_manual_native_stubs") #[o]
+extern_lib ideil_manual_stubs pkg := do
+  let o ← docs_stubs_o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "ideil_manual_stubs") #[o]
