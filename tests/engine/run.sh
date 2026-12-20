@@ -1314,7 +1314,7 @@ expect_line "cad: an outline of three points on a line is refused at the outline
 # compiled while a lemma that rests on sorry was in force, are approximate.
 ri="$(cd "$(mktemp -d /tmp/ideil-cad-reimport.XXXXXX)" && pwd -P)"; fxr="$root/tests/fixtures/cad/reimport"
 for v in first rebuilt; do
-  mkdir -p "$ri/$v"; cp "$fxr/lakefile.toml" "$root/lean-toolchain" "$ri/$v/"
+  mkdir -p "$ri/$v"; cp "$fxr/lakefile.toml" "$fxr/lean-toolchain" "$ri/$v/"
 done
 cp "$fxr/Helper.lean" "$ri/first/Helper.lean"; cp "$fxr/HelperRebuilt.lean" "$ri/rebuilt/Helper.lean"
 for v in first rebuilt; do
