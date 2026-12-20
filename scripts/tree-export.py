@@ -53,14 +53,13 @@ compiled and no file that a build tool reads by itself can enter the sealed buil
   * accepted, and nothing else (`SEALED_FILES` and the two forms after it): a Lean source
     (`*.lean`; a `lakefile.lean` only at the two package roots), a C, header or Objective-C
     source directly in `c/` (`c/<name>.c`, `.h`, `.m`), and the listed files (the manifests,
-    the toolchain files, the sketch package's declarative `sketch/lakefile.toml`, `LICENSE` and
-    the three pin and symbol lists of `scripts/`), so no other `lakefile.toml`, no other
-    manifest or toolchain file, no module map, header, library, response file or Makefile
+    the toolchain files, the sketch and cadview packages' declarative `lakefile.toml` files,
+    `LICENSE` and the three pin and symbol lists of `scripts/`), so no other `lakefile.toml`, no
+    other manifest or toolchain file, no module map, header, library, response file or Makefile
     anywhere else.
 
-The listed files include the cadview package's three (`cadview/lakefile.toml`,
-`cadview/lake-manifest.json`, `cadview/lean-toolchain`): the root requires that package by path,
-so Lake reads its configuration, which is TOML that Lake reads as data and does not elaborate.
+The root requires the cadview package by path, so Lake reads its configuration, which is TOML
+that Lake reads as data and does not elaborate.
 
 `inputs-check DIR` applies the rule's refusals (not the allow-list) to every file and folder of
 DIR, a pinned package's checkout (its `.git` folder skipped), and the sealed build runs it on each

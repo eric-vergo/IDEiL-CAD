@@ -100,7 +100,7 @@ SUITE_STAGES="gui-<k>"
 STUB_SHARDS="${IDEIL_GUI_SHARDS:-4}"
 # the stages left to a full `qa.sh --quick` run (whole suites, slow or machine-wide checks)
 LEFT_STAGES="unit unit-timing gui-timing engine-unit auto-blueprint fuzz pty provenance pace
-dmg-build crashdump"
+dmg-build crashdump pass3d-build pass3d"
 # the test executables doc-check reads the modules of (their build output must be current), and the
 # umbrella modules that no executable imports
 DOC_TARGETS="ideil-test ideil-gui-test ideil-engine-test ideil-fuzz ideil-doc-check ideil-features ideil-reach

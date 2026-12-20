@@ -46,6 +46,8 @@ tag := "api-IdeilGui.Stub-defs"
 
 {apiDecl IdeilGui.Stub.new}
 
+{apiDecl IdeilGui.Stub.hexBytes}
+
 {apiDecl IdeilGui.Stub.hex8}
 
 {apiDecl IdeilGui.Stub.metricsAt}

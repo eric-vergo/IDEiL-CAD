@@ -68,6 +68,8 @@ tag := "api-IdeilGui.TexCmd-defs"
 
 {apiDecl IdeilGui.TexCmd.Cmds.flush}
 
+{apiDecl IdeilGui.TexCmd.Cmds.target}
+
 {apiDecl IdeilGui.TexCmd.Ids.take}
 
 {apiDecl IdeilGui.TexCmd.Ids.give}

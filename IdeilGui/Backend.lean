@@ -121,6 +121,17 @@ structure Backend where
   buildMenu : Array String → IO Unit := fun _ => pure ()
   /-- The ids (`IdeilGui.Menu.flat` indices) of the menu items chosen after the last call. -/
   pollMenu : IO (Array Nat) := pure #[]
+  /-- Runs the commands of the 3D pass `cmds` (`IdeilGui.Pass3D.encode`) on the main thread, in
+  order, before the frame whose quad shows their target is composed. The result has one code for
+  each command that the native side read (`IdeilGui.Pass3D.answers`: 0 done, 1 refused,
+  2 unavailable); a command after one that it could not read has no code. The default has no 3D
+  pass and gives no code, which `IdeilGui.Pass3D.answers` reads as refused. -/
+  pass3d : (cmds : ByteArray) → IO (Array UInt32) := fun _ => pure #[]
+  /-- True when the 3D pass can draw: a Metal device, and its shaders compiled (once, at the first
+  call). When false, every upload and draw of `pass3d` is answered unavailable and every free
+  done, and the CAD view shows its picture of the CPU instead. The default is false, beside the
+  default `pass3d`, which answers nothing (every command read as refused). -/
+  pass3dReady : IO Bool := pure false
   /-- `false` lets the loop skip a frame in which nothing changed (the native backend). The stub
   and a running script say `true`, so each tick is a frame. -/
   frameWanted : IO Bool := pure true

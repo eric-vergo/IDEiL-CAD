@@ -208,6 +208,8 @@ LeanTests/OtherToolchains.lean	LeanTests.OtherToolchains.misbehaving	sets a time
 LeanTests/OutlineHelpScratch.lean	OutlineHelpScratch.hoverShell	reaches a clock or a timer only through code it calls: IdeilGui.step (IO.monoMsNow, dbgSleep)	IdeilGui.step*1
 LeanTests/OutlineSash.lean	LeanTests.OutlineSash.drive	reaches a clock or a timer only through code it calls: IdeilGui.step (IO.monoMsNow, dbgSleep)	IdeilGui.step*2
 LeanTests/ParityHarness.lean	ParityHarness.run	reaches a clock or a timer only through code it calls: IdeilGui.Probe.probe (IO.monoMsNow); IdeilGui.Script.wrap (IO.monoMsNow); IdeilGui.step (IO.monoMsNow, dbgSleep)	IdeilGui.Probe.probe*2 IdeilGui.Script.wrap*2 IdeilGui.step*1
+LeanTests/Pass3DGpu.lean	LeanTests.Pass3DGpu.measure	a time printed for a reader, compared with nothing (the upload and frame times of `--measure`, which no check runs)	IO.monoNanosNow*4
+LeanTests/Pass3DGpu.lean	LeanTests.Pass3DGpu.msSince	a time printed for a reader, compared with nothing (the milliseconds that `measure` prints)	IO.monoNanosNow*1
 LeanTests/PathPromptRegressions.lean	PathPromptRegressions.run	reaches a clock or a timer only through code it calls: Ideil.UI.initialState (Ideil.Rt.IO.Stat.mtimeSec); IdeilGui.step (IO.monoMsNow, dbgSleep)	Ideil.UI.initialState*1 IdeilGui.step*1
 LeanTests/PendingFrames.lean	PendingFrames.idleSteps	the present time handed to the shell's loop (its idle and poll clocks), compared with nothing; its sleeps (IO.sleep) pace its polls and steps	IO.monoMsNow*1 IO.sleep*1 IdeilGui.step*1
 LeanTests/PendingFrames.lean	PendingFrames.run	the present time handed to the shell's loop (its idle and poll clocks), compared with nothing	IO.monoMsNow*1 IdeilGui.step*2
