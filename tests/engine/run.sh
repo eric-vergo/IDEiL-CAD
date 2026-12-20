@@ -1504,11 +1504,11 @@ rm -rf "$im"
 # names under whose symbols the app's programs and Lake's library hold code (tests/fixtures/cad/held):
 # definitions of the file named as a function of Lake and as one of the exporter of declarations, and
 # a module of a project whose package is named as the app's own, with a function named as one of the
-# app's, each in the embedded engine, the shared-runtime worker and plain lean: approximate, with the
-# reason (the engines compute other values than Lean's logic gives). Then the census: every symbol of
-# compiled Lean code in the programs that run #cad and in the libraries that they load, read against
-# the environment of `import CadView`; each name that a file can declare there must give the weaker
-# label. The engine's programs and libraries are required; the editor's and the terminal's programs
+# app's, each in the embedded engine, the shared-runtime worker, the built-in worker and plain lean:
+# approximate, with the reason (the engines compute other values than Lean's logic gives). Then the
+# census: every symbol of compiled Lean code in the programs that run #cad and in the libraries that
+# they load, read against the environment of `import CadView`; each name that a file can declare
+# there must give the weaker label. The engine's programs and libraries are required; the editor's and the terminal's programs
 # and the shipped ones are read when they are built (the census names what it read).
 hd_="$(cd "$(mktemp -d /tmp/ideil-cad-held.XXXXXX)" && pwd -P)"
 cp -R "$root/tests/fixtures/cad/held/." "$hd_/"
@@ -1518,10 +1518,12 @@ for n in LakeName ExporterName project/Use; do
   "$bin" --engine embedded --timeout 300000 --diags "$hd_/$n.lean" >"$o-embedded.out" 2>&1
   env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$hd_/$n.lean" \
     >"$o-supervised.out" 2>&1
+  IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$hd_/$n.lean" \
+    >"$o-builtin.out" 2>&1
   (cd "$(dirname "$hd_/$n.lean")" && LEAN_PATH="$hd_/project/.lake/build/lib/lean:$plain_path" \
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$(basename "$n").lean") >"$o-plain.out" 2>&1
 done
-for e in embedded supervised plain; do
+for e in embedded supervised builtin plain; do
   expect_line "cad: a definition named as a function of Lake is approximate [$e]" \
     "warning: Not exact here, .*: padSize uses Lake\.zpad, which is compiled under the symbol l_Lake_zpad, under which" \
     "$out/cad-held-LakeName-$e.out"
@@ -1533,37 +1535,46 @@ for e in embedded supervised plain; do
     "$out/cad-held-Use-$e.out"
 done
 if grep -l "exact, not proved" "$out"/cad-held-*-embedded.out "$out"/cad-held-*-supervised.out \
-    "$out"/cad-held-*-plain.out; then
+    "$out"/cad-held-*-builtin.out "$out"/cad-held-*-plain.out; then
   fail=$((fail+1)); echo "FAIL cad: no name under a symbol of code that a process holds is exact"
 else pass=$((pass+1)); fi
-# a copy of leancad other than the app's (held/OtherKernel.lean): leancad's modules with Draw.four
-# changed to write five bytes, compiled in the package leancad; in plain lean, and in plain lean with
-# the app's leancad library loaded, as the worker loads it, whose code runs for the copy's: approximate.
-kc="$hd_/kernel"; mkdir -p "$kc/src/LeanKernel"; cp -Rc "$root/.lake/build/lean-libs/leancad" "$kc/olean"
-sed 's/^def four (n : UInt32) : ByteArray := ⟨#\[\(.*\), n\.toUInt8\]⟩$/def four (n : UInt32) : ByteArray := ⟨#[\1, n.toUInt8, 0]⟩/' \
-  "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$kc/src/LeanKernel/Draw.lean"
-printf '{"name":"LeanKernel.Draw","package":"leancad","isModule":false,"importArts":{},"dynlibs":[],"plugins":[],"options":{}}' \
-  >"$kc/setup.json"
-if ! grep -q "n\.toUInt8, 0\]⟩$" "$kc/src/LeanKernel/Draw.lean"; then
-  fail=$((fail+1)); echo "FAIL cad: the test's change to leancad's LeanKernel.Draw.four did not apply"
-else
+# copies of leancad other than the app's, each with leancad's modules and its own LeanKernel.Draw,
+# compiled in the package leancad (held/OtherKernel.lean: Draw.four writes five bytes, so the
+# declarations differ; held/OtherKernelCode.lean: adler runs crc, implemented_by, the declarations as
+# the app's); in plain lean, and in plain lean with the app's leancad library loaded, as the worker
+# loads it: approximate, with the module named.
+for v in OtherKernel OtherKernelCode; do
+  kc="$hd_/kernel-$v"; mkdir -p "$kc/src/LeanKernel"; cp -Rc "$root/.lake/build/lean-libs/leancad" "$kc/olean"
+  if [ "$v" = OtherKernel ]; then
+    sed 's/^def four (n : UInt32) : ByteArray := ⟨#\[\(.*\), n\.toUInt8\]⟩$/def four (n : UInt32) : ByteArray := ⟨#[\1, n.toUInt8, 0]⟩/' \
+      "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$kc/src/LeanKernel/Draw.lean"
+    changed="n\.toUInt8, 0\]⟩$"
+  else
+    sed 's/^def four (n : UInt32)/attribute [implemented_by crc] adler\
+def four (n : UInt32)/' "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$kc/src/LeanKernel/Draw.lean"
+    changed="^attribute \[implemented_by crc\] adler$"
+  fi
+  printf '{"name":"LeanKernel.Draw","package":"leancad","isModule":false,"importArts":{},"dynlibs":[],"plugins":[],"options":{}}' \
+    >"$kc/setup.json"
+  if ! grep -q "$changed" "$kc/src/LeanKernel/Draw.lean"; then
+    fail=$((fail+1)); echo "FAIL cad: the test's change to leancad's LeanKernel.Draw did not apply [$v]"
+    continue
+  fi
   (cd "$kc/src" && LEAN_PATH="$kc/olean" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --setup "$kc/setup.json" \
-    -o "$kc/olean/LeanKernel/Draw.olean" LeanKernel/Draw.lean) >"$out/cad-held-kernel-build.log" 2>&1
+    -o "$kc/olean/LeanKernel/Draw.olean" LeanKernel/Draw.lean) >"$out/cad-held-$v-build.log" 2>&1
   kp="$kc/olean:$root/.lake/build/lean-libs/cadview"
-  (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" OtherKernel.lean) \
-    >"$out/cad-held-OtherKernel-plain.out" 2>&1
+  (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$v.lean") >"$out/cad-held-$v-plain.out" 2>&1
   (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" \
-    --load-dynlib="$root/.lake/build/lib/libleancad_LeanKernel.dylib" OtherKernel.lean) \
-    >"$out/cad-held-OtherKernel-loaded.out" 2>&1
+    --load-dynlib="$root/.lake/build/lib/libleancad_LeanKernel.dylib" "$v.lean") >"$out/cad-held-$v-loaded.out" 2>&1
   for e in plain loaded; do
-    expect_line "cad: a copy of leancad other than the app's is approximate [$e]" \
-      "warning: Not exact here, .*: LeanKernel\.Draw is a module of leancad whose declarations here differ" \
-      "$out/cad-held-OtherKernel-$e.out"
+    expect_line "cad: a copy of leancad other than the app's is approximate [$v, $e]" \
+      "warning: Not exact here, .*: LeanKernel\.Draw is a module of leancad that differs here from the one" \
+      "$out/cad-held-$v-$e.out"
   done
-  if grep -q "exact, not proved" "$out/cad-held-OtherKernel-plain.out" "$out/cad-held-OtherKernel-loaded.out"; then
-    fail=$((fail+1)); echo "FAIL cad: no term over a copy of leancad other than the app's is exact"
+  if grep -q "exact, not proved" "$out/cad-held-$v-plain.out" "$out/cad-held-$v-loaded.out"; then
+    fail=$((fail+1)); echo "FAIL cad: no term over a copy of leancad other than the app's is exact [$v]"
   else pass=$((pass+1)); fi
-fi
+done
 progs=("$bin" "$root/.lake/build/bin/ideil-engine-rt" "$root/.lake/build/lib/libideil_engine.dylib"
   "$root/.lake/build/lib/libcadview_CadView.dylib" "$root/.lake/build/lib/libleancad_LeanKernel.dylib")
 missing=""

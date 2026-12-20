@@ -315,13 +315,16 @@ def isKernel (m : Name) : Bool :=
   kernelModules.contains m
 
 /-- A digest of the declarations of the module `m` in `env`: the name and the type of each of its
-constants and the value of each definition and opaque constant, in the module's order. `none` when
+constants, the value of each definition and opaque constant, and what compiled code runs in a
+constant's place (`implemented_by`, `@[extern]`, `@[export]`), in the module's order. `none` when
 `env` does not import `m`. -/
 def moduleDigest (env : Environment) (m : Name) : Option UInt64 := do
   let i ← env.getModuleIdx? m
   let data ← env.header.moduleData[i.toNat]?
   return data.constants.foldl (init := hash m) fun h ci =>
     let h := mixHash (mixHash h (hash ci.name)) ci.type.hash
+    let h := mixHash h (hash (Compiler.getImplementedBy? env ci.name,
+      getExportNameFor? env ci.name, isExtern env ci.name))
     match ci with
     | .defnInfo d => mixHash h d.value.hash
     | .opaqueInfo d => mixHash h d.value.hash
@@ -340,12 +343,13 @@ local elab "kernel_digests%" : term => do
 that link this package hold. -/
 def builtKernelDigests : Array (Name × UInt64) := kernel_digests%
 
-/-- The first module of leancad's kernel, by name, whose declarations in `env` differ from those
-that this package was built with (`builtKernelDigests`), or that `env` does not import: a project
-can bring its own copy of leancad. A process that links this package, or loads leancad's library
-as a plugin, holds the compiled code of the leancad that it was built with, under the same symbols
-(those of the package `leancad`), and Lean's interpreter runs that code for the constants of the
-copy, which need not compute their values. `none` when every module is the one it was built with. -/
+/-- The first module of leancad's kernel, by name, whose declarations in `env`, or the code that runs
+in their place, differ from those that this package was built with (`builtKernelDigests`), or that
+`env` does not import: a project can bring its own copy of leancad. Only the leancad that this
+package was built with is trusted, and a process that loads leancad's library as a plugin holds
+its compiled code under the same symbols (those of the package `leancad`), where Lean's
+interpreter runs it for the constants of the copy, which need not compute their values. `none`
+when every module is the one it was built with. -/
 def kernelDiffers? (env : Environment) : Option Name :=
   builtKernelDigests.findSome? fun (m, d) => if moduleDigest env m == some d then none else some m
 
@@ -1528,10 +1532,11 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   -- a copy of leancad other than the one that this package was built with, whose compiled code a
   -- process can hold under the same symbols
   if let some m := kernelDiffers? env then
-    hits := hits.push (⟨m, "is a module of leancad whose declarations here differ from those of \
-      the leancad that this library was built with, and a process can hold that leancad's compiled \
-      code under the same symbols, so the code that runs need not compute the values of this \
-      one"⟩, m)
+    hits := hits.push (⟨m, "is a module of leancad that differs here from the one that this \
+      library was built with, in its declarations or in the code that runs in their place; #cad \
+      trusts only the leancad that it was built with, and a process can hold that one's compiled \
+      code under the same symbols, so the code that runs need not compute the values of this one"⟩,
+      m)
   return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
            proofSites, exportedUnder }
 
