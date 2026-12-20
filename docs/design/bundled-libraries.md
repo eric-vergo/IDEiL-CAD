@@ -2,7 +2,9 @@
 
 IDEiL carries some Lean libraries, compiled, so that any file can import them with no project set-up
 and no network. The first is the CAD kernel: a loose file that says `import LeanKernel` elaborates
-against leancad's `LeanKernel` library as the app holds it. This note covers the list
+against leancad's `LeanKernel` library as the app holds it. The second is the CAD view's library
+`CadView` (package `cadview/`, which needs leancad): a file that says `import CadView` gets the
+command `#cad` (`docs/design/cad-command.md`). This note covers the list
 (`lakefile.lean`), the build and the bundle (target `lean-libs`, `scripts/release-build.sh`), the
 rules that decide which file gets a library (`Ideil/Project/Bundled.lean`), the native code
 (`Ideil/Engine/Embedded/Plugins.lean`), and what trust and the release checks say about them.
@@ -13,7 +15,8 @@ rules that decide which file gets a library (`Ideil/Project/Bundled.lean`), the 
 
 ```lean
 def bundledLibs : Array Lean.Name := #[
-  `LeanKernel
+  `LeanKernel,
+  `CadView
 ]
 ```
 
@@ -40,7 +43,8 @@ go-to-definition into the library has no source to show.
 
 In the app the folder is `Contents/Resources/lean-libs` and each plugin is in
 `Contents/Frameworks`. For leancad this adds 128,269,688 bytes of compiled modules (46 files) and
-13,942,032 bytes of plugin, uncompressed.
+13,942,032 bytes of plugin, uncompressed; for cadview, 5,988,360 bytes of compiled modules (13
+files) and 521,280 bytes of plugin.
 
 ## Where the app finds them
 

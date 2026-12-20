@@ -8,7 +8,8 @@ import LeanTests.Support.Check
 /-!
 # What the status line says while an engine starts
 
-A supervised engine that is slow to start says what is happening: Lake's lookup of the file is
+The engine guard finds a line that runs `#eval` or `#cad`, also after `… in`. A supervised engine
+that is slow to start says what is happening: Lake's lookup of the file is
 still running, or took longer than its limit (with the way to try again), or the worker has not
 answered yet. A macOS permission prompt is named only with evidence for it: a worker that has
 used no CPU since it started.
@@ -21,6 +22,14 @@ open Ideil.UI Ideil.Engine
 
 /-- The checks (see the module docstring). -/
 def run (check : Check) : IO Unit := do
+  check "engine guard: #eval and #cad are found at the start of a line and after `… in`, not in \
+      a comment or in another word"
+    (EngineBridge.lineHasCad "set_option cad.timeout 60000 in #cad part" &&
+      EngineBridge.lineHasCad "  #cad block (vec 0 0 0) (vec 1 1 1)" &&
+      EngineBridge.lineHasEval "open Nat in #eval 1" && EngineBridge.lineHasEval "#eval! 1" &&
+      !EngineBridge.lineHasCad "-- set_option cad.timeout 1 in #cad part" &&
+      !EngineBridge.lineHasCad "#check cad" && !EngineBridge.lineHasEval "#check evaluate" &&
+      !EngineBridge.lineHasEval "def x := 1") ""
   let w := Ideil.Project.lookupTimeoutMessage 30000
   check "engine start: a lookup over its limit says so, with the limit, and no permission prompt"
     (w == "Lake's lookup of this file (lake setup-file) took longer than its 30 s limit" &&

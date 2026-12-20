@@ -17,10 +17,12 @@
 # is docs/design/view-models.md; the chapter that states it is manual/Manual/Architecture/Overview.lean.
 
 source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
-# The cadview package builds alone and requires nothing: its modules import only one another and
-# Lean's core library (Init).
+# The cadview package builds alone with leancad as its one dependency: its modules import one
+# another, Lean's own library and leancad's kernel; the scene format's modules (layer Scene below)
+# are a pure layer, as the UI core is: Lean's core library and Std, nothing of Lean's elaborator
+# and nothing of leancad.
 package cadview CadView.lean CadView/
-isolated cadview : CadView
+isolated cadview : CadView Lean Std LeanKernel
 
 # The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
 # (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
@@ -34,6 +36,10 @@ layer Core    :          # text, buffers, undo, regex, small pure helpers
 # services may read it. Its row has no comment of its own: the API reference covers IDEiL's own
 # modules, and scripts/api-coverage.sh makes a page for each layer whose row has one.
 layer Scene   :
+# The #cad command of the package cadview/ and the root module of the package: they run during the
+# elaboration of a user's file, on Lean's elaborator and leancad. No layer of IDEiL may import them:
+# the app carries the package as a library for the imports of the user's files.
+layer Cad     : Scene
 layer Lang    : Core     # lexers, scanners, the abbreviation and TeX tables
 layer Term    : Core     # screen model, display width, keys and input decoding, terminal output, VT
 layer Edit    : Lang Term  # editing operations on buffers
@@ -73,7 +79,9 @@ module ProductMain      App
 module EngineMain       App
 module EngineProductMain App
 module EngineTestMain   App
-module CadView          Scene
+module CadView          Cad
+module CadView.Cad      Cad
+module CadView.Cad.*    Cad
 module CadView.Scene    Scene
 module CadView.Scene.*  Scene
 

@@ -217,7 +217,7 @@ message line: `Supervised engine unavailable (ideil-engine (the engine worker) n
 this program): using the embedded engine.` The message then gives the differences:
 
 * Lean checks one file at a time, so it checks a hidden tab again when the tab comes into view.
-* The Scratchpad runs no `#eval`.
+* The Scratchpad runs no `#eval` and no `#cad`.
 * A crash in the code of a file stops the editor.
 
 The `ideil` in `.lake/build/bin` has the worker next to it and runs the supervised engine.

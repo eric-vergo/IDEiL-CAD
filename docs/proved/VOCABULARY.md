@@ -286,6 +286,45 @@ every input watched"). What is not watched at all is stated in `MARKS.md`, "What
   stamp of a loaded library), `LeanTests/VerdictOracle.lean` (the directed case `uncovered`: an engine that
   cannot list every input, and one that lists nothing), `LeanTests/TabCheckStates.lean`.
 
+## The labels of a CAD value
+
+The `#cad` command of the CAD view's library (`import CadView`; `docs/design/cad-command.md`)
+reports leancad's values for a solid: its volume, its area, the counts of its boundary. These are
+values, not statements, and none of the checks above applies to them. Each carries one of the labels
+below, and no display gives a value the label of a stronger one. The labels do not change the meaning
+of any word above.
+
+- **proved.** Only a Lean theorem has it, under the rules above: the theorem's mark (a tick) after
+  IDEiL's re-check accepted its current text. A theorem is linked to a solid by the attribute
+  `@[cad_proves s]`, whose check refuses a statement that does not mention `s`
+  (`cadview/CadView/Cad/Link.lean` `mentions`). The link names the theorem beside the values; it is
+  not a verdict, and `#cad` never says "proved" of anything. Where it appears: the theorem's tab and
+  gutter marks (`MARKS.md`); never in a message of `#cad`, a scene file or the CAD view.
+- **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
+  checks. The command gives it only when leancad's word on the boundary is exact
+  (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: no traced curve, no end known only
+  approximately, no pair of surfaces met by the tracer, no end of an edge on fewer than three
+  surfaces) and the term uses no function of the weakening list (`cadview/CadView/Cad/Weaker.lean`
+  `weakerList`: functions that round their input, operations that read the boundary of the solid
+  they are given, functions that are given a boundary) and nothing that works in floating point, as
+  a complete scan of the term shows. Where it appears: the information message of `#cad` (in the
+  editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
+  format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
+  which the CAD view shows as "exact, not proved".
+- **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
+  values of a solid that fails either test, and every picture or mesh, a whole scene included. The
+  warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages
+  of `#cad`, the label byte `approximate` of the scene format and the CAD view.
+
+No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
+being computed have no values and no label.
+
+- **Tests.** `tests/engine/run.sh` lane `cad` (each label, each check of the boundary, each entry of
+  the weakening list, floating point in the file's own code, the link check, the same messages in
+  plain `lean`); faults planted by hand (every result labelled exact, a link check that accepts every
+  theorem, an entry taken off the list, a check of the boundary taken out) fail it
+  (`docs/design/cad-command.md`, "Tests").
+
 ## Which build
 
 Every report above is about one build: one Lean toolchain and one set of dependency revisions. A site made
@@ -307,7 +346,7 @@ outside the project.
 | Supervised engine, built-in worker (`ideil-engine` as the worker process) | the same, when the runtime libraries differ (an automatic fallback, with a message) or `IDEIL_WORKER_RUNTIME=builtin` | yes | as above | as above | yes | yes | `✓✓` |
 | Embedded engine (Lean inside IDEiL's own process; `IDEIL_ENGINE=embedded`) | on request; refuses a file whose imports bring precompiled code it cannot load (`Ideil/UI/EngineBridge/Config.lean` `createEngine`) | yes | as above | as above | yes | yes (`Ideil/Engine/Embedded.lean` `inputs`) | `✓✓` |
 | External engine, plain `lean --server` (route `plain`) | project on another installed toolchain (for example 4.35.0 or 4.34.1) | yes | the project toolchain's own kernel, no word | none: `check: n/a (Lean v4.34.1)` (`Ideil/Engine/External/Limits.lean` `checkLabel`; `CheckRun.unavailable`) | no (`Ideil/UI/EngineBridge/Poll.lean`: no declaration statuses on the external engine) | **no** (`InputsState.untracked`): its files are checked again only when a build IDEiL started ends | the dash `–`, "no second checker on this route (v4.34.1)" |
-| External engine on IDEiL's own toolchain (`lean --server` of Lean 4.36.0) | project on 4.36.0 when the file has more than 10,000 lines (`IDEIL_EMBEDDED_MAX_LINES`), has an `#eval` under `IDEIL_EVAL_GUARD=external`, the embedded engine is past its import cap, or `IDEIL_ENGINE=external` (`Ideil/UI/EngineBridge/Config.lean` `guardEngine`) | yes | Lean's own kernel, no word | none: `check: n/a (external)` (`checkLabel`; `CheckRun.unavailable`) | no (`Ideil/UI/EngineBridge/Poll.lean`: no declaration statuses on the external engine) | **no** (`InputsState.untracked`): its files are checked again only when a build IDEiL started ends | the dash `–`, "no second checker on this route (external)" |
+| External engine on IDEiL's own toolchain (`lean --server` of Lean 4.36.0) | project on 4.36.0 when the file has more than 10,000 lines (`IDEIL_EMBEDDED_MAX_LINES`), has an `#eval` or a `#cad` under `IDEIL_EVAL_GUARD=external`, the embedded engine is past its import cap, or `IDEIL_ENGINE=external` (`Ideil/UI/EngineBridge/Config.lean` `guardEngine`) | yes | Lean's own kernel, no word | none: `check: n/a (external)` (`checkLabel`; `CheckRun.unavailable`) | no (`Ideil/UI/EngineBridge/Poll.lean`: no declaration statuses on the external engine) | **no** (`InputsState.untracked`): its files are checked again only when a build IDEiL started ends | the dash `–`, "no second checker on this route (external)" |
 | External engine, lean-beam (route `beam`: `lean --server` with Beam's plugin) | project on Lean 4.36.0 or later whose toolchain carries the plugin (`Ideil/Engine/Beam.lean` `beamFrom`) | yes | as the plain server | none | no | no | the dash `–` |
 | External engine on IDEiL's own `lean` (route `missing`) | the project names a toolchain that is not installed, or its `lean-toolchain` cannot be read | yes, **with IDEiL's 4.36.0 Lean, outside the project** (run in `/`, so imports from the project are not found and Lake does not run) | inline | none | no | no | `L?`: the route's warning (`Ideil/Project/Engines.lean` `missingWarning`, `createExternal`) is the engine's `ProjectInfo.warning?`, so a clean finished check is `noProject` (the qualifier above); with errors, the errors |
 

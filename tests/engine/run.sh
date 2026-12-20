@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
@@ -74,6 +74,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(elandefault oldtcstop)  # no lean-toolchain (elan's choice); a worker that stops
   lanes+=(plugins runtime)  # Lake's plugins in the shared-runtime worker; its check and fallback
   lanes+=(bundled)  # the libraries that come with the app
+  lanes+=(cad)  # the #cad command of the library that comes with the app
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
   lanes+=(lookup)  # a command-line run's Lake lookup runs to its end; no verdict without the project's options
   for l in "${lanes[@]}"; do printf '%s\tENGINE_LANE=%s bash %q\n' "${l/:/_}" "$l" "$here/run.sh" >>"$jobs"; done
@@ -1185,6 +1186,106 @@ done
 rm -rf "$bd"
 fi
 fi  # bundled
+
+if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, cadview/samples)
+# Each fixture is a loose file that imports CadView, in a folder of its own outside this repository, as
+# a user opens it; the expected messages are in tests/fixtures/cad/<name>.expected:
+#   Labels.lean   values with the label "exact, not proved" (the cube and the ball), "approximate" with
+#                 the reason at the part that made the values so (two rings), refusals at the refused part
+#                 (in a term over two lines after text that is not ASCII; inside a definition, one level
+#                 down), a failure of the boundary at the whole term, the result of an operation, a term
+#                 that is not a solid, theorems linked to the solid (one with sorry, one that rests on
+#                 compiled code), the link check refusing a theorem about something else and a
+#                 definition, and the record of each #cad;
+#   Labels.lean   (cont.) each sign of floating point in a boundary on its own (ends known approximately,
+#                 with a warning on a part of the term; an end on two surfaces; a pair that leancad
+#                 traces, on the part that holds it; traced edges, checked on the boundary), and a scan
+#                 that stopped at its budget;
+#   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
+#                 approximate with a warning that names it; solids that leancad reports exact although
+#                 they are not (a round made from a boundary the term builds, sizes from a float and from
+#                 a series cut short, a size computed in floating point by the file's own code); no
+#                 function of leancad that returns a solid, is given a boundary or works in floating
+#                 point is left out of the list;
+#   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
+#                 a definition and an opaque constant given new values in one process give new values.
+# Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
+# (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
+# search path: the same messages at the same places. Memo leaves a computation running when the file
+# ends, which the command-line run of the embedded engine waits for as it exits, so it runs in the
+# worker and in plain `lean` only. The samples of cadview/samples run in the worker.
+bl="$root/.lake/build/lean-libs/libraries.txt"
+if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/null; then
+  fail=$((fail+1)); echo "FAIL cad: the app's libraries do not list CadView ($bl; lake build lean-libs)"
+else
+cd_="$(cd "$(mktemp -d /tmp/ideil-cad.XXXXXX)" && pwd -P)"
+cp "$root"/tests/fixtures/cad/*.lean "$root"/cadview/samples/*.lean "$cd_/"
+plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
+# engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
+engine_cad() {
+  local e=$1 n=$2
+  if [ "$e" = supervised ]; then
+    env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$cd_/$n.lean" \
+      >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
+  else
+    "$bin" --engine "$e" --timeout 300000 --diags "$cd_/$n.lean" >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
+  fi
+  grep -v '^loaded: ' "$out/cad-$n-$e.raw" >"$out/cad-$n-$e.diags"
+}
+# plain_cad NAME: the messages of plain `lean` for NAME.lean (its --json output, read by the system's
+# jq) in the form of the engine's, start only (line, 1-based column), the lines of a message joined by
+# ⏎, sorted; the engine's file the same way.
+plain_cad() {
+  local n=$1
+  (cd "$cd_" && LEAN_PATH="$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json "$n.lean") \
+    >"$out/cad-$n-plain.raw" 2>&1
+  /usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
+    else .severity end): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' "$out/cad-$n-plain.raw" \
+    | LC_ALL=C sort >"$out/cad-$n-plain.diags"
+  sed -E 's/^([0-9]+:[0-9]+)-[0-9]+:[0-9]+ /\1 /; s/⏎*$//' "$out/cad-$n-supervised.diags" | LC_ALL=C sort \
+    >"$out/cad-$n-supervised.starts"
+}
+# cad_fixture NAME WHAT: NAME.lean in the embedded engine and the worker against NAME.expected, and in
+# plain `lean` against the worker; the checks are named by WHAT.
+cad_fixture() {
+  local n=$1 e
+  for e in embedded supervised; do
+    engine_cad $e $n
+    check "$2 [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
+  done
+  expect_line "cad: the shared-runtime worker loaded the plugin of CadView [$n.lean]" \
+    "^loaded: .*/lib/libcadview_CadView\\.dylib\$" "$out/cad-$n-supervised.raw"
+  plain_cad $n
+  check "$2, the same in plain lean" "$out/cad-$n-supervised.starts" "$out/cad-$n-plain.diags"
+}
+cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
+cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
+engine_cad supervised Memo
+check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
+  "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
+plain_cad Memo
+check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
+# the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
+for n in PlateWithHoles Sponge RefusedPart TracedCurve; do engine_cad supervised $n; done
+expect_line "cad: the plate with holes is exact, not proved" \
+  "^28:6-28:11 info: leancad measured this solid:⏎volume 4 - 1/16·π: exact, not proved " "$out/cad-PlateWithHoles-supervised.diags"
+expect_line "cad: the plate names its linked theorem" \
+  "Theorems linked to this solid: plate_holds_centre\\." "$out/cad-PlateWithHoles-supervised.diags"
+expect_line "cad: the sponge in the ball is exact, not proved" \
+  "^44:6-44:20 info: leancad measured this solid:⏎volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
+expect_line "cad: the refused part has the error at the refused cylinder" \
+  "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
+expect_line "cad: the traced curve is approximate" \
+  "^22:6-22:11 info: leancad measured this solid:⏎volume about 19\\.739209: approximate" "$out/cad-TracedCurve-supervised.diags"
+expect_line "cad: the traced curve has its reason as a warning" \
+  "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
+  "$out/cad-TracedCurve-supervised.diags"
+expect_line "cad: the ring with traced edges has leancad's reason as an error" \
+  "^29:6-29:13 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\$" \
+  "$out/cad-TracedCurve-supervised.diags"
+rm -rf "$cd_"
+fi
+fi  # cad
 
 if lane runtime; then  # the runtime check against stand-in toolchain folders
 # A stand-in toolchain is a folder of links to the suite's toolchain (which is only read), with one runtime

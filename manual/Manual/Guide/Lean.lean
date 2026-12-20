@@ -628,9 +628,10 @@ IDEiL has three ways to run Lean, the *engines*:
   engine checks one file at a time.
 
   A tab that is not shown says `?`, and Lean checks it again when it is shown. Its Scratchpad runs
-  no `#eval`, and a crash in the code of a file ends the editor. IDEiL uses this engine
-  automatically when it cannot start a worker, and it then gives these differences on the message
-  line. The terminal editor that `bundle-app.sh` writes next to the app has no worker next to it.
+  no `#eval` and no `#cad`, and a crash in the code of a file ends the editor. IDEiL uses this
+  engine automatically when it cannot start a worker, and it then gives these differences on the
+  message line. The terminal editor that `bundle-app.sh` writes next to the app has no worker next
+  to it.
 
 : External
 
@@ -709,7 +710,7 @@ time ({ref "toolchains"}[Toolchains and Engines]).
 Two more rules select the external engine for a file:
 
 * a file longer than 10,000 lines
-* a file with `#eval`, if you ask for this with `IDEIL_EVAL_GUARD=external`.
+* a file with `#eval` or `#cad`, if you ask for this with `IDEIL_EVAL_GUARD=external`.
 
 Some {file}`lean-toolchain` files do not name a toolchain. Such a file has more than one line,
 unusual characters, or a name that starts with `.`, such as `..`. IDEiL reports such a file. Until

@@ -15,8 +15,9 @@ files that `CadView.Scene.decode` accepts and read them as the same scene.
 Where the parts live:
 
 - The package `cadview/` (module root `CadView`, its own `lakefile.toml`), which the root package
-  requires by path. It imports nothing of IDEiL; the modules of the format import only Lean's core
-  library, so a program that reads scenes links no CAD kernel.
+  requires by path. It imports nothing of IDEiL and depends on leancad for the command `#cad`
+  (`docs/design/cad-command.md`); the modules of the format import only Lean's core library, so a
+  program that imports `CadView.Scene` to read scenes links no CAD kernel.
 - `cadview/CadView/Scene/Basic.lean`: the types (`CadView.Scene`, `Face`, `Edge`, `Label`, `Box`,
   `SourceRange`), `Scene.label` (always approximate) and `Scene.tightBox`.
 - `cadview/CadView/Scene/Format.lean`: the magic, the version, the record sizes, the caps (`Caps`
@@ -29,8 +30,9 @@ Where the parts live:
 - The layer table `scripts/layers.txt` puts the format's modules in the layer `Scene`, which may
   import nothing of IDEiL and nothing of the `Lean` library or the CAD kernel (`pure-layer`,
   `forbid LeanKernel`); the UI core and the services may import it. Its row
-  `isolated cadview : CadView` limits every module of the package to imports of the package itself
-  and of `Init`, so no other package of the workspace can creep in.
+  `isolated cadview : CadView Lean Std LeanKernel` limits every module of the package to imports of
+  the package itself, of `Init`, of Lean's library and of leancad's kernel, so no other package of
+  the workspace can creep in; the command's modules are in the layer `Cad`.
 - `cadview/lean-toolchain` names the root's toolchain. The sealed build refuses another one. The
   quick toolchain check (`scripts/toolchain-suites-check.py`, rule H) compares the toolchain files
   of the nested packages it reads: those that require the root, and the packages that the root

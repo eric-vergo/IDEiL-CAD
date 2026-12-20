@@ -1,0 +1,433 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Lean
+import LeanKernel
+import CadView.Scene.Basic
+import CadView.Cad.Exactness
+import CadView.Cad.Weaker
+import CadView.Cad.Report
+import CadView.Cad.Record
+import CadView.Cad.Link
+
+/-!
+# The `#cad` command
+
+`#cad t`, for a term `t` of type `LeanKernel.Solid` or `LeanKernel.Res LeanKernel.Solid`, evaluates
+the solid while the file is elaborated and reports what leancad computes, as ordinary messages at
+places in the source, so that every editor shows them:
+
+* the values (volume, area, the counts of the boundary) as information at the term, each with its
+  label: "exact, not proved" or "approximate" (`CadView.Cad.reportText`);
+* a refusal as an error at the smallest part of the term whose own value leancad refuses. Each part
+  of the term that is a solid is evaluated on its own, from the outside in. When that part is a
+  definition, its body is looked at one level down, and the message names the refused part of it.
+  A failure of the boundary, which belongs to no single part, is an error at the whole term, with
+  leancad's reason in words;
+* a reason why the values are not exact as a warning at the smallest part of the term that holds
+  the surfaces involved, or at the use of a function that makes leancad's word unreliable
+  (`CadView.Cad.weakerList`);
+* the theorems linked to the solid (`@[cad_proves t]`), with what their axioms rule out.
+
+The label is "exact, not proved" only when leancad's word on the boundary is exact
+(`CadView.Cad.kernelWord`) and the scan of the term (`CadView.Cad.scan`) saw everything the term
+reaches and found no function of `CadView.Cad.weakerList`. No label is inferred from the absence of
+an error, and `#cad` never calls a value proved.
+
+## Cost
+
+leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` milliseconds
+(default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
+being computed, with no value, and its computation goes on. Its result is kept in a memo of the
+process, keyed by the term and by the constants it reaches outside leancad and Lean's own
+library, with their types and values, so that the next elaboration of the same command shows it,
+and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64
+results; a term whose scan is not complete is computed afresh each time.
+
+## The record
+
+Each `#cad` adds a definition that holds its term and a record of it
+(`CadView.Cad.Record`, `CadView.Cad.records`): its source range as byte offsets of the UTF-8 text
+that Lean reads (the file's text with its line endings made LF), the name of that definition, and
+whether the term is a `Res`. A tool such as IDEiL's CAD
+worker lists the solids of a file from the records and evaluates one with `evalConst`.
+
+## Main definitions
+
+* `CadView.Cad.cad`: the command.
+* `CadView.Cad.labelOf`: the label of a report.
+* `CadView.Cad.locate`: the smallest refused part.
+
+## Tags
+
+CAD, command, diagnostics, label
+-/
+
+/-- How many constants `#cad` looks through for a function whose use makes its label weaker. -/
+register_option cad.scanBudget : Nat := {
+  defValue := CadView.Cad.scanBudget
+  descr := "how many constants #cad looks through, in the term and the definitions it uses, for a \
+    function of leancad that makes its label weaker; a term that reaches more gets the label \
+    approximate"
+}
+
+/-- How long `#cad` waits for leancad, in milliseconds. -/
+register_option cad.timeout : Nat := {
+  defValue := 15000
+  descr := "how long #cad waits for leancad, in milliseconds, before it shows the solid as still \
+    being computed (leancad's computation cannot be stopped, and goes on)"
+}
+
+namespace CadView.Cad
+
+open Lean Elab Command Term Meta LeanKernel
+
+/-! ### Evaluation -/
+
+/-- `f` of the value of the definition `decl` of `env`, a solid (`result` false) or the result of
+an operation (`result` true). -/
+unsafe def evalWithUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
+    (result : Bool) (f : Res Solid → α) : Except String α := do
+  if result then return f (← env.evalConst (Res Solid) opts decl)
+  else return f (.ok (← env.evalConst Solid opts decl))
+
+/-- `f` of the value of the definition `decl` of `env`, a solid (`result` false) or the result of
+an operation (`result` true), or the error of the evaluation. -/
+@[implemented_by evalWithUnsafe]
+opaque evalWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (f : Res Solid → α) : Except String α
+
+/-- `f` of the value of `decl` (`evalWith`), computed in a task of its own. -/
+def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (f : Res Solid → α) : Task (Except String α) :=
+  Task.spawn (prio := .dedicated) fun _ => evalWith env opts decl result f
+
+/-- The value of the task `t` when it ends within `ms` milliseconds, else `none`. The wait stops
+early, with an exception, when the elaboration is cancelled; the task goes on either way. -/
+def awaitFor {α : Type} (t : Task α) (ms : Nat) : CoreM (Option α) := do
+  let start ← IO.monoMsNow
+  repeat
+    if ← IO.hasFinished t then return some t.get
+    if (← IO.monoMsNow) - start ≥ ms then return none
+    Core.checkInterrupted
+    IO.sleep 5
+  return none
+
+/-- The name `base_i` with the least index `i` that `env` does not hold. -/
+def freshName (env : Environment) (base : Name) : Name := Id.run do
+  let mut i := 1
+  while env.contains (base.appendIndexAfter i) do i := i + 1
+  return base.appendIndexAfter i
+
+/-- Add the definition `n : ty := e` and compile it. -/
+def addSolidDecl (n : Name) (ty e : Expr) : CoreM Unit :=
+  addAndCompile <| .defnDecl {
+    name := n, levelParams := [], type := ty, value := e, hints := .opaque, safety := .safe }
+
+/-- `f` of the value of the closed term `e : ty`, computed in a task, and waited for for at most
+`ms` milliseconds (`none` when it takes longer). The definition that the evaluation needs is
+removed again. -/
+def evalPart {α : Type} (e ty : Expr) (result : Bool) (ms : Nat) (f : Res Solid → α) :
+    TermElabM (Option (Except String α)) := do
+  let t ← withoutModifyingEnv do
+    let n := freshName (← getEnv) `_cadPart
+    addSolidDecl n ty e
+    return spawnWith (← getEnv) (← getOptions) n result f
+  awaitFor t ms
+
+/-! ### The memo -/
+
+/-- What the result of a `#cad` command depends on: its term, and the constants outside leancad
+and Lean's own library that the term reaches, with their types and values. -/
+structure MemoKey where
+  /-- The elaborated term. -/
+  term : Expr
+  /-- The constants that the term reaches, with their types and values (`Scan.deps`). -/
+  deps : Array Dep
+  deriving BEq
+
+/-- The results of leancad that the process keeps, newest last, each a task that may still run. -/
+initialize memo : IO.Ref (Array (MemoKey × Task (Except String Outcome))) ← IO.mkRef #[]
+
+/-- The most results that `memo` keeps. -/
+def memoCap : Nat := 64
+
+/-- The task of the result for `key`: the one in `memo`, or `start`'s, which `memo` then keeps
+(dropping its oldest result when it is full). -/
+def memoTask (key : MemoKey) (start : CoreM (Task (Except String Outcome))) :
+    CoreM (Task (Except String Outcome)) := do
+  if let some (_, t) := (← memo.get).find? (·.1 == key) then return t
+  let t ← start
+  memo.modify fun a => (if a.size ≥ memoCap then a.extract 1 a.size else a).push (key, t)
+  return t
+
+/-! ### The parts of a term -/
+
+/-- A part of the term of a `#cad` command that is a solid. -/
+structure Piece where
+  /-- Its syntax. -/
+  stx : Syntax
+  /-- Its range in the file. -/
+  range : Syntax.Range
+  /-- Its elaborated term, closed. -/
+  expr : Expr
+  /-- Its type: the type of the result of an operation when true, `LeanKernel.Solid` when false. -/
+  result : Bool
+  deriving Inhabited
+
+/-- The term information of the tree `t`, at any depth. -/
+partial def termInfos : InfoTree → Array TermInfo
+  | .context _ t => termInfos t
+  | .node (.ofTermInfo ti) cs => cs.foldl (init := #[ti]) fun acc c => acc ++ termInfos c
+  | .node _ cs => cs.foldl (init := #[]) fun acc c => acc ++ termInfos c
+  | .hole _ => #[]
+
+/-- True if the range `a` lies inside the range `b`, ends included. -/
+def Piece.within (a b : Syntax.Range) : Bool :=
+  b.start ≤ a.start && a.stop ≤ b.stop
+
+/-- True if the ranges `a` and `b` are the same. -/
+def Piece.sameRange (a b : Syntax.Range) : Bool :=
+  a.start == b.start && a.stop == b.stop
+
+/-- The parts of the term `whole` that are solids, from the term information of `trees`: each
+part with a range in the source, a closed elaborated term and a type of solids, one for each
+range. `whole` itself comes first. -/
+def piecesOf (whole : Piece) (trees : Array InfoTree) : TermElabM (Array Piece) := do
+  let mut out := #[whole]
+  for t in trees do
+    for ti in termInfos t do
+      let some r := ti.stx.getRange? (canonicalOnly := true) | continue
+      unless Piece.within r whole.range do continue
+      if out.any (Piece.sameRange ·.range r) then continue
+      let e ← instantiateMVars ti.expr
+      if e.hasMVar || e.hasFVar || e.hasLooseBVars || e.hasSyntheticSorry then continue
+      let kind ← try solidKind? (← inferType e) catch _ => pure none
+      let some result := kind | continue
+      out := out.push { stx := ti.stx, range := r, expr := e, result }
+  return out
+
+/-- The parts of `all` directly inside `p`: inside it and inside no other part that is inside
+it, in the order of the source. -/
+def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
+  let inner := all.filter fun q => Piece.within q.range p.range && !Piece.sameRange q.range p.range
+  let direct := inner.filter fun q => !inner.any fun r =>
+    Piece.within q.range r.range && !Piece.sameRange q.range r.range
+  direct.qsort (·.range.start < ·.range.start)
+
+/-- The type of a solid, or of the result of an operation when `result` is true. -/
+def solidType (result : Bool) : Expr :=
+  if result then mkApp2 (.const ``Except [0, 0]) (.const ``String []) (.const ``Solid [])
+  else .const ``Solid []
+
+/-- Why leancad refuses the value of `e` (of the type `solidType result`), if it does; `none`
+also when the evaluation fails or takes more than `ms` milliseconds. -/
+def refusalOf (e : Expr) (result : Bool) (ms : Nat) : TermElabM (Option String) := do
+  let r ← evalPart e (solidType result) result ms fun
+    | .ok s => s.no
+    | .error why => some why
+  match r with
+  | some (.ok why?) => return why?
+  | _ => return none
+
+/-- The smallest part of the refused part `p` whose own value leancad refuses, with the reason:
+the first refused part directly inside `p`, searched again, or `p` itself with `why` when no part
+directly inside it is refused. -/
+partial def locate (all : Array Piece) (p : Piece) (why : String) (ms : Nat) :
+    TermElabM (Piece × String) := do
+  for k in kidsOf all p do
+    if let some w ← refusalOf k.expr k.result ms then
+      return ← locate all k w ms
+  return (p, why)
+
+/-- The largest closed parts of `e` that are solids, not under a binder, in order. -/
+partial def exprKids (e : Expr) : MetaM (Array (Expr × Bool)) := do
+  let mut out := #[]
+  for a in e.getAppArgs do
+    if a.hasLooseBVars || a.hasFVar || a.hasMVar then continue
+    match ← (try solidKind? (← inferType a) catch _ => pure none) with
+    | some result => out := out.push (a, result)
+    | none => out := out ++ (← exprKids a)
+  return out
+
+/-- The smallest refused part of the closed term `e`, searched in its terms as `locate` searches
+in the source. -/
+partial def locateExpr (e : Expr) (why : String) (ms : Nat) : TermElabM (Expr × String) := do
+  for (k, result) in ← exprKids e do
+    if let some w ← refusalOf k result ms then
+      return ← locateExpr k w ms
+  return (e, why)
+
+/-- The refusal of the part `p` in words. When `p` is a use of a definition outside leancad, its
+body is searched one level down (`locateExpr`), and the message names the refused part of it. -/
+def refusalText (p : Piece) (why : String) (ms : Nat) : TermElabM String := do
+  let plain := s!"leancad refused this part: {why}"
+  let some c := p.expr.getAppFn.constName? | return plain
+  if (moduleOf? (← getEnv) c).any fun m => isKernel m || isLeanLibrary m then return plain
+  let some body ← (try unfoldDefinition? p.expr catch _ => pure none) | return plain
+  let body := body.headBeta
+  let (part, w) ← locateExpr body why ms
+  if part == body then return plain
+  let line := match ← findDeclarationRanges? c with
+    | some r => s!" (line {r.range.pos.line})"
+    | none => ""
+  return s!"leancad refused a part of {c}{line}, {← ppExpr part}: {w}"
+
+/-! ### Labels and warnings -/
+
+/-- The label of the values of a solid: "exact, not proved" only when leancad's word `word` is
+exact and the scan `s` of the term is complete and found no function of `weakerList`; else
+"approximate". -/
+def labelOf (word : KernelWord) (s : Scan) : Scene.Label :=
+  if word.exact && s.complete && s.hits.isEmpty then .exact else .approximate
+
+/-- The surfaces of each part of `all`, evaluated (an empty list for a part whose evaluation fails,
+is refused or takes more than `ms` milliseconds). -/
+def surfsOfPieces (all : Array Piece) (ms : Nat) : TermElabM (Array (List Surf)) :=
+  all.mapM fun p => do
+    let r ← evalPart p.expr (solidType p.result) p.result ms fun
+      | .ok s => s.surfsOf
+      | .error _ => []
+    return match r with
+      | some (.ok l) => l
+      | _ => []
+
+/-- True if every surface of `want` is one of `have_`, as leancad tells two surfaces apart
+(`LeanKernel.Surf.same`). -/
+def holdsAll (have_ want : List Surf) : Bool :=
+  want.all fun s => have_.any fun t => (t.same s).isSome
+
+/-- The index in `all` of the smallest part that satisfies `ok`, or `0` (the whole term). -/
+def smallest (all : Array Piece) (ok : Nat → Bool) : Nat := Id.run do
+  let mut best := 0
+  for i in [0:all.size] do
+    if ok i then
+      let a := all[i]!.range
+      let b := all[best]!.range
+      if a.stop.byteIdx - a.start.byteIdx < b.stop.byteIdx - b.start.byteIdx then best := i
+  return best
+
+/-- The indices in `all` of the smallest parts that satisfy `ok`: each such part with no other such
+part inside it. The whole term (index `0`) when no part satisfies `ok`. -/
+def smallestEach (all : Array Piece) (ok : Nat → Bool) : Array Nat :=
+  let hits := (List.range all.size).filter ok
+  let least := hits.filter fun i => !hits.any fun j =>
+    Piece.within all[j]!.range all[i]!.range && !Piece.sameRange all[j]!.range all[i]!.range
+  if least.isEmpty then #[0] else least.toArray
+
+/-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
+each reason of the boundary at the smallest part of the term that holds its surfaces, and each
+function of the scan at every smallest part that uses it (a function used in two places has a
+warning at each). -/
+def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (budget ms : Nat) :
+    TermElabM (Array (Nat × Array String)) := do
+  let mut out : Array (Nat × Array String) := #[]
+  let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
+    match out.findIdx? (·.1 == i) with
+    | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
+    | none => out.push (i, #[w])
+  unless word.inexact.isEmpty do
+    let surfs ← surfsOfPieces all ms
+    for r in word.inexact do
+      let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
+      out := add out i r.words
+  for (w, origin) in s.hits do
+    let what := if origin == w.name then s!"{w.name} {w.why}"
+      else s!"{origin} uses {w.name}, which {w.why}"
+    for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf origin)).isSome do
+      out := add out i what
+  unless s.complete do
+    out := add out 0 s!"the term reaches more definitions than #cad looks through \
+      ({budget} constants), so it cannot rule out a function of leancad whose results are \
+      reported exact when they are not"
+  return out
+
+/-- The most reasons that one warning gives in full. -/
+def reasonsShown : Nat := 4
+
+/-- The reasons `ws` of one warning as one text: the first `reasonsShown` of them, and how many
+more there are. -/
+def reasonsText (ws : Array String) : String :=
+  let shown := "; ".intercalate (ws.extract 0 reasonsShown).toList
+  if ws.size ≤ reasonsShown then shown
+  else
+    let more := ws.size - reasonsShown
+    s!"{shown}; and {more} more {if more == 1 then "reason" else "reasons"} of these kinds"
+
+/-- The text of the theorems `thms` linked to a solid, with what their axioms rule out. -/
+def linksText (thms : Array Name) : CoreM String := do
+  let names := ", ".intercalate (thms.map (·.toString)).toList
+  let mut lines := #[s!"Theorems linked to this solid: {names}. Whether each is proved is the \
+    mark beside it (IDEiL's re-check); this message is not that verdict."]
+  for t in thms do
+    if let some note := axiomNote? (← collectAxioms t) then
+      lines := lines.push s!"{t}: {note}."
+  return "\n".intercalate lines.toList
+
+/-! ### The command -/
+
+/-- `#cad t` reports leancad's values for the solid `t` (a `LeanKernel.Solid` or a
+`LeanKernel.Res LeanKernel.Solid`) with their labels, its refusals at the refused part, and the
+theorems linked to it (see the module docstring of `CadView.Cad.Command`). -/
+syntax (name := cad) "#cad " term : command
+
+/-- The elaborator of `#cad` (see the module docstring). -/
+@[command_elab cad]
+def elabCad : CommandElab := fun stx => liftTermElabM do
+  let t := stx[1]
+  let ms := cad.timeout.get (← getOptions)
+  let budget := cad.scanBudget.get (← getOptions)
+  let n0 := (← getInfoState).trees.size
+  let e ← withEnableInfoTree true do
+    let e ← elabTerm t none
+    synthesizeSyntheticMVarsNoPostponing
+    instantiateMVars e
+  if e.hasSyntheticSorry then return
+  let ty ← inferType e
+  let some result ← solidKind? ty
+    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), \
+        not a term of type{indentExpr ty}"
+  if e.hasMVar || e.hasFVar then
+    throwErrorAt t "#cad needs a closed term: this one depends on variables or holes"
+  let some range := t.getRange? | throwErrorAt t "#cad needs a term with a place in the source"
+  -- the definition that holds the term, and its record
+  let decl := freshName (← getEnv) ((← getEnv).mainModule ++ `_cad)
+  addSolidDecl decl (solidType result) e
+  let record : Record :=
+    { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result }
+  modifyEnv (recordExt.addEntry · record)
+  let env ← getEnv
+  let s := scan env e budget
+  -- the memo only when the scan saw every definition that the result depends on
+  let start : CoreM (Task (Except String Outcome)) := do
+    return spawnWith env (← getOptions) decl result measureRes
+  let task ← if s.complete then memoTask { term := e, deps := s.deps } start else start
+  let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
+  let whole : Piece := { stx := t, range, expr := e, result }
+  match ← awaitFor task ms with
+  | none =>
+    logWarningAt t m!"leancad has not finished this solid after {ms} ms, so no value is shown. \
+      leancad cannot be stopped: its computation goes on, and this command shows the result when \
+      it is elaborated again after the computation has ended. To wait longer: \
+      set_option cad.timeout <milliseconds> in #cad …"
+  | some (.error err) => throwErrorAt t "#cad could not evaluate this solid: {err}"
+  | some (.ok (.refused why)) =>
+    let all ← piecesOf whole trees
+    let (p, w) ← locate all whole why ms
+    logErrorAt p.stx (← refusalText p w ms)
+  | some (.ok (.failed why)) =>
+    logErrorAt t m!"leancad did not build or measure the boundary of this solid: {why}"
+  | some (.ok (.measured r word)) =>
+    let l := labelOf word s
+    let mut text := reportText l r
+    let links := linksTo env e
+    unless links.isEmpty do text := text ++ "\n" ++ (← linksText links)
+    logInfoAt t text
+    if l == .approximate then
+      let all ← piecesOf whole trees
+      for (i, ws) in ← warningsFor all word s budget ms do
+        logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
+          approximate: {reasonsText ws}."
+
+end CadView.Cad

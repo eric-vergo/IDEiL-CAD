@@ -75,9 +75,9 @@ own runtime.
   * The embedded engine switches to the external engine after this many loads of imports, because
     that memory is never freed (default 4). `0` means no limit.
 * * {env}`IDEIL_EVAL_GUARD`
-  * This sets what IDEiL does with a file that has `#eval` under the embedded engine. `warn`
-    (default) says once that a runaway `#eval` affects the editor. `external` checks such files
-    with the external engine. `off` does nothing.
+  * This sets what IDEiL does with a file that has `#eval` or `#cad` under the embedded engine.
+    `warn` (default) says once that a runaway `#eval` or a slow `#cad` affects the editor.
+    `external` checks such files with the external engine. `off` does nothing.
 * * {env}`IDEIL_ELAB_ASYNC`
   * `0` sets the asynchronous elaboration of Lean to off in the embedded and supervised engines.
     It is on by default, as in the language server of Lean and in `lean`. With `0`, the engines use

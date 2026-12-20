@@ -2985,7 +2985,7 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
   `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`.
+  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`.
 
 : `tests/build/provenance.sh` (code)
 
@@ -5166,8 +5166,9 @@ file := "Configuration"
 
 : `cadview/lakefile.toml` (config)
 
-  The Lake configuration of the cadview package: its one library `CadView` (the CAD scene format),
-  no dependency. The root package requires it by path.
+  The Lake configuration of the cadview package: its one library `CadView` (the `#cad` command and
+  the CAD scene format) and its one dependency, leancad at the root's revision. The root package
+  requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.
@@ -5176,7 +5177,7 @@ file := "Configuration"
 
 : `cadview/lake-manifest.json` (config)
 
-  The Lake lock file of the cadview package, which pins no package.
+  The Lake lock file of the cadview package, which pins leancad at the root's revision.
 
   Why not Lean: The format of the Lake lock file.
 

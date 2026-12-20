@@ -1,19 +1,30 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
-# The CAD view library: the neutral scene format that carries the geometry of a solid from the CAD
-# worker to the viewport (docs/design/cad-scene-format.md). Its modules import Lean's core library
-# only: no module of IDEiL and no CAD kernel, so IDEiL's programs read scenes without linking the
-# kernel. IDEiL's root package requires it by path; `lake build` in this folder builds it alone.
+# The CAD view library: the `#cad` command, which reports leancad's values for a solid with their
+# labels (docs/design/cad-command.md), and the neutral scene format that carries the geometry of a
+# solid from the CAD worker to the viewport (docs/design/cad-scene-format.md). It depends on leancad
+# only: no module of IDEiL. The scene format's modules import Lean's core library only, so IDEiL's
+# programs read scenes without linking the kernel. IDEiL's root package requires it by path, and the
+# app carries it for the imports of any file; `lake build` in this folder builds it alone.
+# The package reads leancad from the root's package folder (`packagesDir`), the one folder the
+# app's build uses, so building it alone clones nothing. It builds alone inside this checkout; a copy
+# of this folder elsewhere would put leancad into its parent folder's `.lake`.
 # A TOML configuration runs no code when Lake loads it.
 name = "cadview"
 version = "0.1.0"
 defaultTargets = ["CadView"]
+packagesDir = "../.lake/packages"
 
 [leanOptions]
 autoImplicit = false
 relaxedAutoImplicit = false
 
-# The library: the scene, its binary form, the encoder and the bounded decoder.
+[[require]]
+name = "leancad"
+git = "https://github.com/eric-vergo/leancad.git"
+rev = "cacf9a1f06759d72fee0684cf3fa5386b816590d"
+
+# The library: the command, the scene, its binary form, the encoder and the bounded decoder.
 [[lean_lib]]
 name = "CadView"
 leanOptions = { linter.missingDocs = true }
