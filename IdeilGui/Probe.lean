@@ -264,7 +264,7 @@ def value (s : State) (scr : Screen) (key : String) : String :=
   | ["kind"] => match s.cur.kind with
     | .text => "text" | .diff _ => "diff" | .themeEditor => "themeEditor" | .welcome => "welcome"
     | .image _ => "image" | .markdown _ => "markdown" | .web w => s!"web {w.id}"
-    | .library => "library"
+    | .library => "library" | .cad _ => "cad"
   | ["cursor"] => s!"{cur.line + 1}:{cur.col + 1}"
   | ["line"] => s.cur.buf.lines.getD cur.line ""
   | ["lines"] => toString s.cur.buf.lines.size

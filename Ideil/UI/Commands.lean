@@ -242,6 +242,21 @@ inductive Command where
   | mdPreview
   /-- Markdown: Open Preview to the Side. -/
   | mdPreviewSide
+  -- The CAD view of the active Lean tab's solids (`RunCad`).
+  /-- CAD: Open CAD View to the Side. -/
+  | cadViewSide
+  /-- CAD: Front View. -/
+  | cadFront
+  /-- CAD: Top View. -/
+  | cadTop
+  /-- CAD: Right View. -/
+  | cadRight
+  /-- CAD: Isometric View. -/
+  | cadIso
+  /-- CAD: Fit View. -/
+  | cadFit
+  /-- CAD: Refresh View (asks the CAD worker again). -/
+  | cadRefresh
   -- The split editor (`RunSplit`): split right, join, focus a group, move the active tab to the
   -- other group, open the active tab to the side.
   /-- View: Split Editor Right. -/
@@ -479,6 +494,7 @@ def all : Array Command := #[
   changeEol,
   clearCommandMru,
   mdPreview, mdPreviewSide,
+  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadFit, cadRefresh,
   splitEditor, joinEditors, focusGroup1, focusGroup2, focusOtherGroup, moveTabToOther, openToSide,
   restoreSession,
   openUrlInWebView, closeWebView,
@@ -637,6 +653,13 @@ def title : Command → String
   | clearCommandMru => "Palette: Clear Recently Used"
   | mdPreview => "Markdown: Open Preview"
   | mdPreviewSide => "Markdown: Open Preview to the Side"
+  | cadViewSide => "CAD: Open CAD View to the Side"
+  | cadFront => "CAD: Front View"
+  | cadTop => "CAD: Top View"
+  | cadRight => "CAD: Right View"
+  | cadIso => "CAD: Isometric View"
+  | cadFit => "CAD: Fit View"
+  | cadRefresh => "CAD: Refresh View"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"
   | focusGroup1 => "View: Focus First Editor Group"

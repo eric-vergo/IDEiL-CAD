@@ -1,0 +1,392 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.UI.RunCore
+import Ideil.UI.RunSplit
+import Ideil.UI.CadPane
+
+/-!
+# CAD view tabs: open, follow the document, the worker's answers, keys and mouse
+
+A CAD view shows one solid of a Lean document whose `#cad` commands make solids: leancad's picture
+of it and its edges over the picture, from the separate CAD worker (`Ideil.UI.App.Cad`). Its state
+is `EditorDoc.cad` (`Ideil.UI.Cad.Pane`).
+
+* `openCadView side` opens (or focuses) a read-only tab of kind `DocKind.cad src` for the active
+  Lean tab, as the Markdown preview opens: **CAD: Open CAD View to the Side** (the palette, the
+  View menu, the editor's context menu on a file with `#cad`). With the cursor on the line of a
+  `#cad` command, its solid is shown first. The tab has the path `<src> ▸ CAD view` and the name
+  `CAD: a.lean`, no engine and no git marks; with `side`, it is in the other editor group.
+* `refreshCadViews` (an `update` hook): a view whose document tab has a new `editGen` takes its
+  text `debounceMs` after the edit, under the next version of its own (`Cad.Pane.version`).
+* The answers of the shell: `cadListedMsg`, `cadSceneMsg`, `cadPicturedMsg`, `cadFailedMsg`. An
+  answer for another version than the view's is dropped.
+* Row 0 is the toolbar `[Front] [Top] [Right] [Iso] [Fit] [Refresh]` (`buttons`), row 1 the
+  solids of the document (a press on one shows it), then the picture, then three rows: the view's
+  label (`approxText`, the word "approximate"), its status (`statusText`) and the CAD worker's
+  words (`workerText?`), each on a row of its own.
+* Keys: Esc closes the tab, `f` fits, `[` and `]` show the previous and the next solid.
+
+## References
+
+* `docs/design/cad-view.md`: the CAD view.
+-/
+
+namespace Ideil.UI
+
+open Ideil.Core Ideil.Term
+
+namespace RunCad
+
+/-- The pseudo path of the CAD view of `src`. -/
+def viewPath (src : System.FilePath) : System.FilePath := ⟨s!"{src} ▸ CAD view"⟩
+
+/-- `CAD: a.lean` (the title of the tab). -/
+def displayName (src : System.FilePath) : String := s!"CAD: {src.fileName.getD src.toString}"
+
+/-- A view takes its document's text again this long after the last edit. -/
+def debounceMs : Nat := 300
+
+/-- True if the line `l` holds a `#cad` command. -/
+def lineHasCad (l : String) : Bool := (l.splitOn "#cad").length > 1
+
+/-- A toolbar action. -/
+inductive Action where
+  /-- Turn the camera to a standard view and fit. -/
+  | view (v : Cad.StdView)
+  /-- Fit the camera to the scene's box. -/
+  | fit
+  /-- Ask the CAD worker again for what failed, and again in a folder trusted since. -/
+  | refresh
+  deriving Repr, BEq, Inhabited
+
+/-- The toolbar: (column offset from `l.text.x`, label, action). -/
+def buttons : Array (Nat × String × Action) :=
+  #[(0, "[Front]", .view .front), (8, "[Top]", .view .top), (14, "[Right]", .view .right),
+    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh)]
+
+/-- The rows at the top of the area: the toolbar and the solids. -/
+def topRows : Nat := 2
+
+/-- The rows at the bottom of the area: the label, the status and the worker's words. -/
+def infoRows : Nat := 3
+
+/-- The editor area of a CAD view: gutter and text. -/
+def area (l : Layout) : Rect := ⟨l.gutter.x, l.text.y, l.gutter.w + l.text.w, l.text.h⟩
+
+/-- The cells of the picture: the text columns between the top rows and the info rows. -/
+def pictureRect (l : Layout) : Rect :=
+  if l.text.h < topRows + infoRows + 1 || l.text.w == 0 then {}
+  else ⟨l.text.x, l.text.y + topRows, l.text.w, l.text.h - topRows - infoRows⟩
+
+/-- The toolbar button under a cell. -/
+def buttonAt (l : Layout) (col row : Nat) : Option Action :=
+  if row != l.text.y || col < l.text.x || l.text.h == 0 then none else
+  (buttons.find? fun (bx, label, _) =>
+    l.text.x + bx ≤ col && col < l.text.x + bx + label.length && bx + label.length ≤ l.text.w).map
+      (·.2.2)
+
+/-- The text that opens the solids row. -/
+def solidsLead : String := "Solids: "
+
+/-- The name of a solid as the view writes it: the definition's name, made visible-safe. -/
+def solidName (n : Lean.Name) : String := Ideil.Term.Screen.safeText n.toString
+
+/-- The labels of the solids row: (column offset from `l.text.x`, label, index of the solid). The
+picked solid is `[name]`, the others ` name `. -/
+def solidLabels (p : Cad.Pane) : Array (Nat × String × Nat) := Id.run do
+  let mut x := solidsLead.length
+  let mut out := #[]
+  for (sd, i) in p.solids.zipIdx do
+    let n := solidName sd.decl
+    let t := if p.pick == some sd.decl then s!"[{n}]" else s!" {n} "
+    out := out.push (x, t, i)
+    x := x + t.length + 1
+  return out
+
+/-- The solid under a cell of the solids row. -/
+def solidAt (l : Layout) (p : Cad.Pane) (col row : Nat) : Option Nat :=
+  if row != l.text.y + 1 || col < l.text.x || l.text.h < 2 then none else
+  ((solidLabels p).find? fun (x, t, _) =>
+    l.text.x + x ≤ col && col < l.text.x + x + t.length && x + t.length ≤ l.text.w).map (·.2.2)
+
+/-- The view's own label, on its own row under the picture: what the picture and the lines are. -/
+def approxText : String :=
+  "Approximate: a picture of the recipe, ray-cast in floating point, and its edges, drawn \
+  approximately"
+
+/-- What a view in a folder that trust refuses says. -/
+def restrictedText : String :=
+  "Restricted Mode: nothing in this folder is evaluated, so the CAD view shows no geometry \
+  (trust the folder, then Refresh)"
+
+/-- The largest number of characters of the worker's words that a view shows. -/
+def wordsMax : Nat := 300
+
+/-- `t` as the view shows the CAD worker's words: one line, visible-safe, at most `wordsMax`
+characters. -/
+def shownWords (t : String) : String :=
+  let t := t.map fun c => if c == '\n' || c == '\r' || c == '\t' then ' ' else c
+  let t := if t.length ≤ wordsMax then t else (t.take (wordsMax - 1)).copy ++ "…"
+  Ideil.Term.Screen.safeText t
+
+/-- The view's status, in its own words (never the worker's). -/
+def statusText (p : Cad.Pane) : String :=
+  if p.restricted.isSome then restrictedText else
+  if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
+  let who := match p.pick with
+    | some d => s!"{solidName d}: "
+    | none => ""
+  let old := if p.outOfDate then
+      " The document changed: what is shown is out of date until the new answer comes." else ""
+  match p.waitingText? with
+  | some w => s!"{who}{w}{old}"
+  | none =>
+    if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
+    else
+    match p.way with
+    | .error why => s!"{who}no picture: {why}.{old}"
+    | .ok _ =>
+      let pic := p.shownPicture?.isSome
+      let edges := p.shownScene?.isSome
+      let what := if pic && edges then "the picture and its edges"
+        else if pic then "the picture, without edges"
+        else if edges then "no picture; the edges are drawn alone"
+        else "no picture and no edges"
+      let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
+        edges are drawn." else ""
+      s!"{who}{what}.{old}{cut}"
+
+/-- The CAD worker's words for the solid shown: why the newest request that failed failed, or else
+the message of the scene. They are the folder's text: the view writes them on a row of their own,
+after `CAD worker:`. -/
+def workerText? (p : Cad.Pane) : Option String :=
+  let mine := p.failed.filter fun (a, _) => a.version == p.version && match a with
+    | .list _ => true
+    | .scene _ d | .picture _ d .. => p.pick == some d
+  match mine.back? with
+  | some (_, why) => some s!"CAD worker: {shownWords why}"
+  | none =>
+    match p.shownScene? with
+    | some sc => if sc.scene.message.isEmpty then none
+      else some s!"CAD worker: {shownWords sc.scene.message}"
+    | none => none
+
+/-- The solid to show of `p`'s list: the one of the line it was opened from, else the one shown,
+else the first. -/
+def pickFor (p : Cad.Pane) : Option Lean.Name :=
+  let byLine := p.pickLine.bind fun l => (p.solids.find? (·.line? == some l)).map (·.decl)
+  byLine <|> (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+
+end RunCad
+
+namespace State
+
+/-- `s` with `f` applied to the CAD view of `src` (in either editor group). -/
+def modifyCad (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) : State :=
+  match s.docs.findIdx? (·.kind == .cad src) with
+  | some i => { s with docs := s.docs.modify i fun d => { d with cad := f d.cad } }
+  | none =>
+    match s.other? with
+    | some g =>
+      match g.docs.findIdx? (·.kind == .cad src) with
+      | some i =>
+        { s with other? := some { g with docs := g.docs.modify i fun d => { d with cad := f d.cad } } }
+      | none => s
+    | none => s
+
+/-- The text of the tab `d`. -/
+private def tabText (d : EditorDoc) : String := "\n".intercalate d.buf.lines.toList
+
+/-- Opens the CAD view of the active Lean tab (or focuses it). With `side`, it opens in the other
+editor group, or as a tab here when the window is too narrow for a split. With the cursor on the
+line of a `#cad` command, that command's solid is shown. -/
+def openCadView (s : State) (side : Bool) : State × Array Cmd :=
+  if let some src := s.cur.kind.cadSrc? then
+    s.say s!"This is the CAD view of {src.fileName.getD src.toString}" else
+  if s.cur.lang != .lean || s.cur.kind != .text then
+    s.say "CAD: Open CAD View to the Side: the active tab is not a Lean file" else
+  let d := s.cur
+  let src := d.doc.path
+  let line := d.buf.cur.line
+  let pickLine := if RunCad.lineHasCad (d.buf.lines.getD line "") then some line else none
+  let pane : Cad.Pane := { src, version := 1, text := tabText d, srcGen := some d.editGen, pickLine }
+  let newDoc : EditorDoc :=
+    { doc :=
+        { path := RunCad.viewPath src, displayName := RunCad.displayName src, existed := true },
+      buf := Buffer.ofLines #[""], readOnly := true, kind := .cad src, gitHunks := some #[],
+      lang := .text, cad := pane }
+  -- a view that exists shows the solid of the line it is opened from
+  let repick (s : State) : State :=
+    s.modifyCad src fun p =>
+      let p := { p with pickLine }
+      let pick := RunCad.pickFor p
+      ({ p with pick, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
+  if side && (s.isSplit || s.splitRefused?.isNone) then
+    let (s, c) := s.openInOtherGroup ((s.allDocs.find? (·.kind == .cad src)).getD newDoc)
+    (repick s, c)
+  else
+  let (s, c0) := s.toGroupWith (·.kind == .cad src)
+  match s.docs.findIdx? (·.kind == .cad src) with
+  | some i =>
+    let (s, c) := s.switchTab i
+    (repick s, c0 ++ c)
+  | none =>
+    let s := s.modifyDoc fun x => { x with undo := x.undo.breakGroup }
+    ({ s with docs := s.docs.push newDoc, active := s.docs.size, focus := .editor,
+              message := RunCad.displayName src }, #[.docSwitched])
+
+/-- Update hook: each CAD view of the focused group follows its document tab, taking its text
+`RunCad.debounceMs` after the last edit under its next version. A view whose document tab is closed
+keeps its last text. -/
+def refreshCadGroup (s : State) : State := Id.run do
+  if !s.docs.any (·.kind.isCad) then return s
+  let mut s := s
+  for i in [0:s.docs.size] do
+    let d := s.docs[i]!
+    let some src := d.kind.cadSrc? | continue
+    let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src) | continue
+    let p := d.cad
+    if p.srcGen == some sd.editGen then continue
+    let due := p.dueAt.getD (s.nowMs + RunCad.debounceMs)
+    let p := if s.nowMs ≥ due then
+        { p with version := p.version + 1, text := tabText sd, srcGen := some sd.editGen,
+                 dueAt := none, failed := #[] }
+      else { p with dueAt := some due }
+    s := { s with docs := s.docs.set! i { d with cad := p } }
+  return s
+
+/-- `refreshCadGroup` for both editor groups. -/
+def refreshCadViews (s : State) : State :=
+  let s := s.refreshCadGroup
+  if s.isSplit then s.swapped.refreshCadGroup.swapped else s
+
+/-- The solids of the document at `version` (`AppMsg.cadListed`), for the view of `src`. -/
+def cadListedMsg (s : State) (src : System.FilePath) (version : Nat)
+    (solids : Array Cad.Solid) : State × Array Cmd :=
+  (s.modifyCad src fun p =>
+    if version != p.version then p else
+    let p := { p with solids, listed := some version }
+    let pick := RunCad.pickFor p
+    ({ p with pick, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay, #[.redraw])
+
+/-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
+shown fits the camera to its box. -/
+def cadSceneMsg (s : State) (src : System.FilePath) (version : Nat) (sc : Cad.SceneData) :
+    State × Array Cmd :=
+  (s.modifyCad src fun p =>
+    if version != p.version || sc.version != version then p else
+    let p := { p with scene := some sc }
+    let p := if !p.fitted && p.pick == some sc.decl then
+        { p with camera := p.camera.fit sc.scene.box, fitted := true } else p
+    p.refreshOverlay, #[.redraw])
+
+/-- A picture of the document at `version` (`AppMsg.cadPictured`). -/
+def cadPicturedMsg (s : State) (src : System.FilePath) (version : Nat) (pic : Cad.Picture) :
+    State × Array Cmd :=
+  (s.modifyCad src fun p =>
+    if version != p.version || pic.version != version || pic.frame.size != 13 then p else
+    ({ p with picture := some pic } : Cad.Pane).refreshOverlay, #[.redraw])
+
+/-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the
+folder is not trusted, and the view asks for nothing more until Refresh. -/
+def cadFailedMsg (s : State) (src : System.FilePath) (ask : Cad.Ask) (why : String)
+    (restricted : Bool) : State × Array Cmd :=
+  (s.modifyCad src fun p =>
+    if restricted then { p with restricted := some why } else
+    if ask.version != p.version || p.failed.any (·.1 == ask) then p else
+    { p with failed := p.failed.push (ask, why) }, #[.redraw])
+
+/-- The action `a` on the active CAD view. -/
+def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
+  if !s.cur.kind.isCad then s.say "Not a CAD view" else
+  (s.modifyDoc fun d =>
+    let p := d.cad
+    let box := p.shownScene?.map (·.scene.box)
+    let fit (c : Cad.Camera) : Cad.Camera := match box with
+      | some b => c.fit b
+      | none => c
+    let p : Cad.Pane := match a with
+      | .view v => { p with camera := fit (p.camera.standard v) }
+      | .fit => { p with camera := fit p.camera }
+      | .refresh => { p with failed := #[], restricted := none }
+    { d with cad := p.refreshOverlay }, #[.redraw])
+
+/-- Shows the solid `i` of the active CAD view's list. -/
+def cadPick (s : State) (i : Nat) : State × Array Cmd :=
+  if !s.cur.kind.isCad then (s, #[]) else
+  match s.cur.cad.solids[i]? with
+  | none => (s, #[])
+  | some sd =>
+    (s.modifyDoc fun d =>
+      if d.cad.pick == some sd.decl then d else
+      { d with cad := ({ d.cad with pick := some sd.decl, pickLine := none, fitted := false } :
+        Cad.Pane).refreshOverlay }, #[.redraw])
+
+/-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. -/
+def cadPickStep (s : State) (k : Int) : State × Array Cmd :=
+  let p := s.cur.cad
+  let n := p.solids.size
+  if n == 0 then (s, #[]) else
+  let i := (p.solids.findIdx? (some ·.decl == p.pick)).getD 0
+  s.cadPick ((((i : Int) + k) % (n : Int) + n) % n).toNat
+
+/-- Keys on a CAD view: Esc closes it, `f` fits, `[` and `]` show the previous and the next
+solid. `none`: not a CAD view, or a key for the usual handler. -/
+def cadKey (s : State) (k : Key) (m : Mods) : Option (State × Array Cmd) :=
+  if s.focus != .editor || !s.cur.kind.isCad || s.overlay.isSome || s.mode != .normal then
+    none else
+  if m.ctrl || m.alt then none else
+  match k with
+  | .esc => some (s.closeTabNow s.active)
+  | .char 'f' => some (s.cadAct .fit)
+  | .char '[' => some (s.cadPickStep (-1))
+  | .char ']' => some (s.cadPickStep 1)
+  | _ => none
+
+/-- The mouse on a CAD view: the toolbar buttons and the solids. Any other press in the area only
+focuses the editor. -/
+def cadMouse (s : State) (m : Mouse) : Option (State × Array Cmd) :=
+  if !s.cur.kind.isCad || s.overlay.isSome || s.mode != .normal then none else
+  let l := layout s
+  if !(RunCad.area l).contains m.col m.row then none else
+  let s := { s with focus := .editor }
+  match m.kind with
+  | .press =>
+    if m.button != .left then some (s, #[]) else
+    match RunCad.buttonAt l m.col m.row with
+    | some a => some (s.cadAct a)
+    | none =>
+      match RunCad.solidAt l s.cur.cad m.col m.row with
+      | some i => some (s.cadPick i)
+      | none => some (s, #[])
+  | _ => some (s, #[])
+
+/-- The pointer over a CAD view: `some true` over a button or a solid (a hand), `some false` in
+other places of its area, `none` outside or on another tab. -/
+def cadPointer? (s : State) (col row : Nat) : Option Bool :=
+  if !s.cur.kind.isCad || s.overlay.isSome || s.mode != .normal then none else
+  let l := layout s
+  if !(RunCad.area l).contains col row then none else
+  some ((RunCad.buttonAt l col row).isSome || (RunCad.solidAt l s.cur.cad col row).isSome)
+
+end State
+
+namespace RunCad
+
+/-- The commands of the CAD view. -/
+def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
+  match c with
+  | .cadViewSide => some (s.openCadView true)
+  | .cadFront => some (s.cadAct (.view .front))
+  | .cadTop => some (s.cadAct (.view .top))
+  | .cadRight => some (s.cadAct (.view .right))
+  | .cadIso => some (s.cadAct (.view .iso))
+  | .cadFit => some (s.cadAct .fit)
+  | .cadRefresh => some (s.cadAct .refresh)
+  | _ => none
+
+end RunCad
+
+end Ideil.UI
