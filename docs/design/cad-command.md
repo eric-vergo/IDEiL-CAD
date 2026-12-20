@@ -495,7 +495,12 @@ kernel accepts all of them.
   with the three standard axioms, and compiled code that reads `sizes[5]'bogus` reads past the
   end of the array. Only `implemented_by` makes compiled code run such code (a safe declaration
   cannot name it), and the label of such a term is approximate already; without this rule plain
-  `lean` ends by a segmentation fault there.
+  `lean` ends by a segmentation fault there. The rule is for a proof that is not one: code that is
+  not unsafe and runs in a constant's place is evaluated, with the label approximate, and it can
+  still end the process when it does not compute the constant's value (item 10 of "What is not
+  detected"). A computed field of the file's own types (`@[computed_field]`) is read through unsafe
+  code that Lean makes for it and that uses the axiom `lcProof`, so a term that reads one is not
+  evaluated, and the error names that code as "code that Lean made for" the field.
 - **Two declarations of one name** (`sameDecl`): each declaration of the reach, also one kept as
   accepted, is compared with the elaborator's declaration of its name (kind, universe parameters,
   type, value and safety) before anything kept is asked, and a difference refuses the term ("the
@@ -868,8 +873,18 @@ every import, also when a process imports again after a module was rebuilt.
     "Declarations that Lean's kernel checks again"), and trusts their modules as they were built
     (leancad's gate holds its declarations to the three axioms), also a module that takes the place
     of one of theirs (item 5). A false statement that the kernel accepts would be a fault of the
-    kernel. Code that `extern` names (outside leancad and Lean's library the label is weakened, but
-    the code is run) can rely on anything.
+    kernel. Code of the file or its project that runs in a constant's place makes the label
+    approximate, and the term is still evaluated: the function that `implemented_by` names, a
+    declaration under the compiler's name for the constant's body (`Compiler.mkUnsafeRecName`) that
+    Lean did not make from that body, the action of an `@[init]` or `initialize`, and code that
+    `extern` names. Such code can compute another value than the one that Lean's logic gives the
+    constant, and a proof that compiled code erased and relies on (an index within an array, proved
+    by `decide` of the constant's value in Lean's logic) is then not true of what runs: a read
+    outside an array ends plain `lean` and the embedded engine by a segmentation fault and a
+    supervised worker with exit 139, as `#eval` of the same term does. Lean's contract for these
+    attributes is that the code agrees with the declaration; `#cad` refuses a term only for a proof
+    that is not one (`sorry`, another axiom, a declaration that the kernel does not accept, unsafe
+    code).
 11. A `partial` definition inside leancad, whose body the label trusts to compute its value as it
     trusts the rest of leancad's code (leancad's two are in floating point, which weakens the label
     by itself; a test lists them); and a twin of Lean's own kind (a definition with the safety
@@ -1068,7 +1083,9 @@ every import, also when a process imports again after a module was rebuilt.
     counted; a `partial` definition that a macro makes, whose name carries macro scopes and whose
     body uses `acosDeg`, approximate; and an equality derived for an enumeration of the file and a
     `for` loop over a range written `a...<b`, both approximate though Lean's logic gives their
-    values;
+    values; and an element of an array at an index that `implemented_by` runs as four while Lean's
+    logic gives three, with the bound proved by `decide`, approximate with the constant named and
+    evaluated (the element that compiled code reads, five);
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
