@@ -449,8 +449,8 @@ gives a part of a recipe a box by hand, each once, sorted by name: every use of 
 except `LeanKernel.Solid.prim` applied to the box written `none`. A use that does not apply
 `LeanKernel.Solid.prim` to its box (the function passed on, or applied to one argument) counts, and
 so does a box given through a name, a `let` or any other term: only `none` written in place keeps a
-part free of a box given by hand. The type of a bound variable or of a `let`, and a `∀`, are not looked
-into: compiled code erases them, so they build no part, and the patterns of a `match` on
+part free of a box given by hand. The type of a bound variable or of a `let`, and a `∀`, are not
+looked into: compiled code erases them, so they build no part, and the patterns of a `match` on
 `LeanKernel.Solid.prim` lie there. The answer depends only on `e`, not on the order of its
 parts. -/
 partial def handBoxUses (env : Environment) (e : Expr) : Array Name :=

@@ -258,8 +258,8 @@ def noValueText : String :=
   "No value of this solid is shown: its volume, its area and the counts of its boundary come from \
     the same boundary."
 
-/-- The advice to check a box given by hand first, when `byHand` names places where the recipe gives a
-part a box by hand (`CadView.Cad.Scan.byHand`), with a space before it; else empty. -/
+/-- The advice to check a box given by hand first, when `byHand` names places where the recipe
+gives a part a box by hand (`CadView.Cad.Scan.byHand`), with a space before it; else empty. -/
 def byHandAdvice (byHand : Array Lean.Name) : String :=
   if byHand.isEmpty then "" else
     let names := ", ".intercalate (byHand.map (·.toString)).toList
