@@ -25,9 +25,9 @@ brings them, so the arguments and results of the entry points are of types of Le
   with the frame that says what the place of a pixel means in the space of the solid.
 
 Each of the last two evaluates only a definition that a `#cad` command of the file recorded, and
-not one that `#cad` refuses to evaluate: a term that rests on `sorry` or on an axiom other than the
-three standard ones, or whose scan stopped at its budget (`CadView.Cad.Record.refused?`), gets
-the words of `#cad`'s error instead of a scene or a picture.
+not one that `#cad` refuses to evaluate: a term that `#cad` does not evaluate, for any of the
+reasons its error gives (`CadView.Cad.Record.refused?`), gets the words of that error instead of a
+scene or a picture.
 
 ## The scene of a boundary
 
@@ -137,9 +137,8 @@ def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
 /-- The record of the definition `decl` among the records of the file that `env` elaborates, or
 the refusal: only the definition of a `#cad` command of that file is evaluated, only when it is
 declared with the type that its record names (`solidType`), the type at which it is evaluated,
-and only when `#cad` would evaluate it: a term that rests on `sorry` or on an axiom other than the
-three standard ones, or whose scan stopped at its budget, is refused with the words of `#cad`'s
-error (`CadView.Cad.Record.refused?`). -/
+and only when `#cad` would evaluate it: a term that `#cad` does not evaluate, for any of the
+reasons its error gives, is refused with the words of that error (`CadView.Cad.Record.refused?`). -/
 def recordOf (env : Environment) (decl : Name) : Except String Record :=
   match (records env).find? (·.decl == decl) with
   | some r =>

@@ -1282,9 +1282,11 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 can declare under symbols of code that the app's programs and the libraries they
 #                 load hold, and of the packages of those symbols: each gives the weaker label;
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
-#                 a declaration under a name of the compiler's own code, constructor indices that
-#                 Lean generates (one run as other code and set back), declarations exported under a
-#                 symbol (one under the symbol of a definition of the file that imports it);
+#                 a declaration under a name of the compiler's own code, a false theorem under a name
+#                 of the compiled code of Lean's library, a declaration that the kernel refused with
+#                 its error not shown, constructor indices that Lean generates (one run as other code
+#                 and set back), declarations exported under a symbol (one under the symbol of a
+#                 definition of the file that imports it);
 #   sketched/     a solid that the sketcher makes, in plain lean with the sketcher's modules;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
@@ -1441,17 +1443,18 @@ rm -rf "$br"
 # modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
 # and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
 # checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
-# a declaration of an imported module under a name of the compiler's own code stops every #cad; the
-# constructor indices of an imported module are approximate, since a module keeps only the last
-# value of implemented_by (one ran other code while a size was compiled); a declaration exported
-# under a symbol, and a definition of the file under whose symbol an imported one is exported, are
-# approximate.
+# a declaration of an imported module under a name of the compiler's own code stops every #cad; a
+# false theorem of the project under a name of the compiled code of Lean's library is checked again
+# like any other declaration of the project, not trusted as the library's; the constructor indices of
+# an imported module are approximate, since a module keeps only the last value of implemented_by (one
+# ran other code while a size was compiled); a declaration exported under a symbol, and a definition
+# of the file under whose symbol an imported one is exported, are approximate.
 im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
-for m in UncheckedBound CodeNamed GeneratedIndex ExportedCode; do
+for m in UncheckedBound CodeNamed LibraryCodeNamed RefusedHidden GeneratedIndex ExportedCode; do
   (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
     >>"$out/cad-imported-build.log" 2>&1
 done
-for c in UsesUnchecked UsesCodeNamed UsesGeneratedIndex UsesExportedCode; do
+for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed UsesRefusedHidden UsesGeneratedIndex UsesExportedCode; do
   (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
@@ -1467,6 +1470,16 @@ if grep -q "exact, not proved" "$out/cad-imported-UsesCodeNamed.out"; then
   fail=$((fail+1)); echo "FAIL cad: no term is evaluated beside an imported compiler name"
   sed 's/^/    /' "$out/cad-imported-UsesCodeNamed.out"
 else pass=$((pass+1)); fi
+expect_line "cad: a theorem of the project under a name of the compiled code of Lean's library is checked again" \
+  "error: #cad does not evaluate this solid: Lean's kernel does not accept Std\.DTreeMap\.Raw\.maxEntry\?\._boxed\._proof_1_1:" \
+  "$out/cad-imported-UsesLibraryCodeNamed.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesLibraryCodeNamed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term is evaluated on a false theorem under a name of the library's code"
+  sed 's/^/    /' "$out/cad-imported-UsesLibraryCodeNamed.out"
+else pass=$((pass+1)); fi
+expect_line "cad: a declaration of an imported module that the kernel refused, its error not shown, is not relied on" \
+  "error: #cad does not evaluate this solid: the term rests on the axiom importedRefusedFalse\." \
+  "$out/cad-imported-UsesRefusedHidden.out"
 expect_line "cad: a size of an imported module that compares values of its enumeration is approximate" \
   "warning: Not exact here, .*: hourSize uses Hour\.ctorIdx, which is the constructor index that Lean generates for its type, but" \
   "$out/cad-imported-UsesGeneratedIndex.out"

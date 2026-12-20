@@ -293,7 +293,12 @@ value"); this section says how the command decides them.
    them). leancad and Lean's own library are the modules that this package was built with, listed
    when it is built (`kernelModules`, `leanLibraryModules`), not every module under their first
    components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any
-   other. Any constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's
+   other. A constant belongs to them only when one of those modules declares it (`moduleOf?`):
+   Lean's table of the modules of constants also gives, at import, a module to each name of that
+   module's compiled code that is not a constant (`d._boxed`, `d._closed_N`, …), and a module of
+   the project that does not import it, or the file, can declare a constant under such a name. Such
+   a constant is the project's or the file's: the scan reads it, the kernel checks it again, and its
+   axioms are searched (`displacedConsts`, read once for each import). Any constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's
    library, a value of the user's code, a function of leancad) weakens the label as working in
    floating point; across leancad's functions that return a solid, exactly the entries of the list
    below and two helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach such a
@@ -545,9 +550,12 @@ kernel accepts all of them.
   accepted, is compared with the elaborator's declaration of its name (kind, universe parameters,
   type, value and safety) before anything kept is asked, and a difference refuses the term ("the
   environment holds two declarations of size: the one that Lean's kernel holds is not the one that
-  Lean elaborated and compiled, …"). Only a metaprogram makes such a difference (item 13 of "What is
-  not detected"), which is outside what the label answers for; the comparison is cheap, and it
-  keeps the entries of `recheckedHere` true to the declarations they were made for.
+  Lean elaborated and compiled, …"). A metaprogram makes such a difference (item 13 of "What is
+  not detected"), which is outside what the label answers for, and so does a declaration that the
+  kernel refused while its error was not shown (`#guard_msgs (drop error)`): Lean keeps the
+  elaborator's declaration and puts an axiom of its name into the kernel's environment, so the term
+  rests on that axiom too. The comparison is cheap, and it keeps the entries of `recheckedHere`
+  true to the declarations they were made for.
 - **What the term gets**: when the kernel does not accept a declaration, "#cad does not evaluate this
   solid: Lean's kernel does not accept a proof in oneIsTwo: a part of it does not have the type that
   it is used at", at the whole term, and no value; a check not finished within the limits, a cycle
@@ -855,6 +863,7 @@ every import, also when a process imports again after a module was rebuilt.
 | imported declarations under names of the compiler's own code (`importedCompilerNamedRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
 | imported declarations exported under a symbol (`importedExportsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
 | names that a scan saw exported, or under a symbol that another declaration is exported under (`exportedNames`) | the name | never: it lasts as long as the process (an `initialize` runs once in a process, also when it imports again) | it only weakens: Lean's interpreter keeps the code that it found under a symbol for a name until the process ends, so a name in the set may run that code in any later state of the process |
+| the constants of an import, and those that a module outside leancad and Lean's library declares under a name that Lean's table gives to one of their modules (`importedOwnersExt`, `displacedConsts`) | none: one value for each import | with the import | made from the environment of that import when its modules are imported, and nothing of a module's data is read later; a constant of the file is never among the imported ones, so it is never trusted |
 | the records and links (`records`, `cad_proves`) | in the environment | with the environment | no label is read from them |
 | computations still running | the memo entry that holds them | with the import | their result is served only from the memo of the import that started them |
 
@@ -1058,7 +1067,9 @@ every import, also when a process imports again after a module was rebuilt.
     defined through each other, one through itself and one that names what is not declared: each an
     error in its words; a reach over `cad.kernelBudget` (2, and 0 for the term's own definition
     alone, "1 declaration"), an error with the count, and the same term within the budget, exact,
-    not proved;
+    not proved; last, a declaration that the kernel refused while `#guard_msgs (drop error)` hid its
+    error, used as the proof of a read past the end: an error that names the axiom that Lean put in
+    its place and the two declarations of its name;
   - `CompilerNames.lean`: a block before any declaration under a name of the compiler's own code,
     exact; a definition, a declaration under the name of its closed term and a `#cad` of the same
     term, elaborated and dropped again (the environment set back), which leaves nothing in the
@@ -1101,7 +1112,13 @@ every import, also when a process imports again after a module was rebuilt.
     `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
     that reads past the end on its strength is not evaluated while a true bound of the same module
     keeps "exact, not proved"; a declaration under a name of the compiler's own code, which stops
-    every `#cad`; an enumeration with a derived equality and one whose index the module runs as
+    every `#cad`; a false bound admitted without the kernel's check under a name of the compiled
+    code of Lean's library (`Std.DTreeMap.Raw.maxEntry?._boxed`, in a module that does not import
+    the library's module), which the kernel checks again, so the error names the kernel's refusal
+    beside the compiler's name (trusted as the library's, the bound would give "volume 44: exact,
+    not proved" for a block of length 300, once the refusal of compiler names were narrowed); a
+    declaration that the kernel refused while its error was hidden, whose axiom the term rests on;
+    an enumeration with a derived equality and one whose index the module runs as
     other code while it compiles a size and sets back to Lean's code: both sizes and the equality
     written in the term approximate; a definition exported under the symbol of a function of Lean's
     own library, approximate in a size of the module, and a constant exported under the symbol of a

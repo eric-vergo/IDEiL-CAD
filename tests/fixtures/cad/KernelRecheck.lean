@@ -257,3 +257,20 @@ set_option cad.kernelBudget 8 in
 -- the term's own definition alone, one declaration
 set_option cad.kernelBudget 0 in
 #cad block (vec 0 0 0) (vec 1 1 1)
+
+/-! ### A declaration that the kernel refused, with its error not shown -/
+
+set_option linter.defProp false in
+/-- Unsafe code defined through itself, which proves `False`. -/
+unsafe def unsafeFalse : False := unsafeFalse
+
+-- the kernel refuses the declaration; Lean keeps it for the elaborator and an axiom for the kernel
+#guard_msgs (drop error) in
+set_option linter.defProp false in
+/-- `False`, from unsafe code, which the kernel refuses. -/
+def refusedFalse : False := unsafeFalse
+
+/-- Three sizes. -/
+def threeSizes : Array Rat := #[1, 2, 3, 4, 5, 6].pop.pop.pop
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (threeSizes[4]'refusedFalse.elim)) 1 1)

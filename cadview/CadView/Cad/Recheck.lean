@@ -62,12 +62,14 @@ declaration:
 The kernel's environment can hold another declaration of a name than the one that Lean elaborated
 and compiled: a declaration added without the kernel's check under a name that is taken replaces
 the kernel's declaration and leaves the elaborator's, and the compiled code, as they were (Lean
-prints the panic "duplicate normalized declaration name"). So each declaration of the reach, also
-one kept as accepted, is compared with the elaborator's declaration of its name
+prints the panic "duplicate normalized declaration name"); and when the kernel refuses a
+declaration, Lean keeps the elaborator's and puts an axiom of its name into the kernel's
+environment, also when the error is not shown (`#guard_msgs (drop error)`). So each declaration
+of the reach, also one kept as accepted, is compared with the elaborator's declaration of its name
 (`CadView.Cad.sameDecl`), and a difference is a reason too
-(`CadView.Cad.Unchecked.twoDeclarations`). In a module built that way, the module's declarations
-are the kernel's and only its compiled code is the old one: no declaration shows that, and
-`#cad` does not detect it (the design note, "What is not detected").
+(`CadView.Cad.Unchecked.twoDeclarations`). In a module built with such a metaprogram, the
+module's declarations are the kernel's and only its compiled code is the old one: no declaration
+shows that, and `#cad` does not detect it (the design note, "What is not detected").
 
 A declaration that the kernel does not accept, a cycle, a missing name, a second declaration and
 unsafe code are reasons (`CadView.Cad.Unchecked`) why `#cad` does not evaluate the term. The
@@ -121,7 +123,8 @@ inductive Unchecked where
   /-- The kernel's environment holds a declaration of `c` other than the one that Lean elaborated
   and compiled (`sameDecl`): a declaration added without the kernel's check under a name that is
   taken replaces the kernel's declaration and leaves the elaborator's, and the compiled code, as
-  they were. -/
+  they were; a declaration that the kernel refused leaves the elaborator's and an axiom in the
+  kernel's environment. -/
   | twoDeclarations (c : Name)
   /-- `c` is unsafe code (an `unsafe` declaration, or a definition with the safety `partial`)
   other than the body of a definition that compiled code runs in its place (`twinOf?`): Lean's
@@ -406,7 +409,7 @@ def recheck (roots : Array Name) (budget : Nat) : CoreM (Array Unchecked) := do
   unless out.isEmpty do return out
   -- the whole reach is accepted: keep it, the imported declarations for the import and those of
   -- this module in the environment
-  let (imported, here) := reach.order.partition fun c => (env.getModuleIdxFor? c).isSome
+  let (imported, here) := reach.order.partition fun c => (moduleOf? env c).isSome
   if let some ref := importedRef then
     ref.modify fun m =>
       m.insert limits (imported.foldl (·.insert <| keyOf ·) ((m[limits]?).getD {}))

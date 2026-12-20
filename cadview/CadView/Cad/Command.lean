@@ -641,10 +641,12 @@ proof in this part" for a proof that Lean put in a declaration of its own when i
 term or added `decl`, "the body of `d`" for the twin `Compiler.mkUnsafeRecName d` that the compiler
 runs in the place of `d` (the body of a `partial` or recursive definition, also one that a macro
 made), "a proof in `d`" for a proof in the declaration `d`, and "code that Lean made for `d`" for
-any other. -/
+any other; a name of the form that Lean's compiler gives to its own code (`compilerNamed`) as it is
+written, as Lean makes no declaration under such a name. -/
 def constWords (decl c : Name) : String :=
   if decl.isPrefixOf c && c != decl then "a proof in this part"
   else if let some d := Compiler.isUnsafeRecName? c then s!"the body of {userName d}"
+  else if compilerNamed c then toString (userName c)
   else match splitInternal c with
     | (n, none) => toString n
     | (d, some k) =>
@@ -699,8 +701,9 @@ def uncheckedText (decl : Name) (u : Unchecked) : String :=
       own library, more than #cad has Lean's kernel check again ({budget}), so none of them was \
       checked (to check more: set_option cad.kernelBudget <declarations> in #cad …)"
   | .twoDeclarations c => s!"the environment holds two declarations of {w c}: the one that Lean's \
-      kernel holds is not the one that Lean elaborated and compiled, as after a metaprogram adds a \
-      declaration without the kernel's check under a name that is taken"
+      kernel holds is not the one that Lean elaborated and compiled, as after Lean's kernel \
+      refused a declaration whose error was not shown, or a metaprogram added one without the \
+      kernel's check, under a name that is taken"
   | .unsafeCode c => s!"{w c} is unsafe code, which Lean's kernel checks without the rules that \
       keep a proof true, so a proof in it can be false without sorry or an axiom"
 
