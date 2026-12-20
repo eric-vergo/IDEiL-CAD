@@ -116,9 +116,9 @@ inductive BoundsCheck where
   /-- The comparison did not decide whether the reported volume lies within the bounds `lo` and
   `hi`. -/
   | undecided (lo hi : Rat)
-  /-- leancad computes no bounds for the recipe (`LeanKernel.Solid.volumeBetween` gives none: leancad
-  has no box that holds the whole recipe, `LeanKernel.Solid.extent`), so the volume was not compared
-  with any. -/
+  /-- leancad computes no bounds for the recipe (`LeanKernel.Solid.volumeBetween` gives none:
+  leancad has no box that holds the whole recipe, `LeanKernel.Solid.extent`), so the volume was not
+  compared with any. -/
   | noBounds
   deriving Inhabited
 
@@ -311,7 +311,7 @@ def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
       not decide whether the volume lies between them. {deeper}"
   | .noBounds => some "The volume of this solid was not compared with bounds: leancad computes \
       bounds on the volume only from a box that holds the whole recipe, and it has none for this \
-      recipe. leancad has such a box where the parts of the recipe give one: both parts of a union, \
-      either part of an intersection, the first part of a difference."
+      recipe. leancad has such a box where the parts of the recipe give one: both parts of a \
+      union, either part of an intersection, the first part of a difference."
 
 end CadView.Cad

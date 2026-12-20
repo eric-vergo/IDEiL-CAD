@@ -30,7 +30,8 @@ places in the source, so that every editor shows them:
   numbers and none of the values (`CadView.Cad.compareWithBounds`,
   `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
   decide, or leancad has no box of the whole recipe) as a warning beside the values
-  (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at the term, before anything is computed;
+  (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at the
+  term, before anything is computed;
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
   the surfaces involved, at the use of a function that makes leancad's word unreliable
   (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
