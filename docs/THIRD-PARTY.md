@@ -436,8 +436,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   IDEiL uses it under the Apache License 2.0: `vendor/licenses/leancad-Apache-2.0.txt` is leancad's
   `LICENSE-APACHE`, and `vendor/licenses/leancad-MIT.txt` is its `LICENSE-MIT` with the copyright
   line, both byte for byte at the pinned revision (`scripts/docs-build.sh` compares them).
-- Modifications: the pinned revision, `a5bddfb`, is upstream's `b919883` with these changes to the
-  `LeanKernel` library that IDEiL builds:
+- Modifications: the pinned revision, `a5bddfb`, is upstream's `b919883` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
@@ -454,7 +453,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     (`degreesExactness`), and an exact check where a chamfer or a round ends at a slanted face;
   - a refusal that is a structure (`Refusal`: a kind, the sentence, and the surfaces, numbers,
     points and measures it is about) in the place of a sentence;
-  - the exact cosine and sine of every halved angle of a multiple of 3° and of every negative angle
+  - the exact cosine and sine of every halved angle of a multiple of 3°, negative ones included
     (`rooted`), which gave some of them the values of another angle.
   The revision also holds new statements and proofs in its `proofs/` package, a change to one of its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of

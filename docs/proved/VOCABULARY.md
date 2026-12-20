@@ -309,7 +309,8 @@ of any word above.
   read the boundary of the solid they are given, functions that are given a boundary) and nothing
   that works in floating point, as a complete scan of the term shows. A call of `LeanKernel.degrees`
   with a closed angle that leancad marks exact (`LeanKernel.degreesExactness`) does not count as a
-  use of the list. Where it appears: the information message of `#cad` (in the
+  use of the list, unless a `@[csimp]` lemma that rests on `sorry` or another axiom puts other
+  code in the place of a function of leancad or of Lean (`unprovedReplacements`). Where it appears: the information message of `#cad` (in the
   editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
   format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
   which the CAD view shows as "exact, not proved".

@@ -1203,7 +1203,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
 #                 the boundary); a curve split at points on two surfaces, exact by leancad's mark; a
 #                 failed boundary whose reason names a surface, with an error at the part that makes
-#                 it; and a scan that stopped at its budget;
+#                 it; a scan that stopped at its budget; and a boundary made by hand that leancad marks
+#                 exact with ends known only approximately, which the certain signs keep inexact;
 #   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
 #                 approximate with a warning that names it; solids that leancad reports exact although
 #                 they are not (a round made from a boundary the term builds, sizes from a float and from
@@ -1211,7 +1212,9 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 function of leancad that returns a solid, is given a boundary or works in floating
 #                 point is left out of the list; a call of degrees whose angle leancad marks exact (47.25°,
 #                 in the term and in a definition) is exact, and one it marks rounded (20°) is
-#                 approximate with leancad's mark in the warning;
+#                 approximate with leancad's mark in the warning; while a csimp lemma that rests on
+#                 sorry replaces leancad's mark or degrees, no angle is asked about, the label is
+#                 approximate and the warning names the lemma;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values.
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker

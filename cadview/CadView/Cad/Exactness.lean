@@ -132,7 +132,8 @@ structure KernelWord where
   floating point came in when the values are not exact. -/
   inexact : Array Inexact
   /-- True when leancad marks the boundary exact and it shows no certain sign of floating point
-  (`Inexact.certain`). Only then are the values exact. -/
+  (`Inexact.certain`). Only then are the values exact. The pinned leancad marks every boundary
+  with a certain sign approximate; the signs guard against a kernel whose mark misses one. -/
   exact : Bool
   deriving Inhabited
 
