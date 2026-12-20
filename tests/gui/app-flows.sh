@@ -5,7 +5,7 @@
 # `expect` step in the script (the app exits 3 with the step and the value it saw when one fails), so this
 # runner only prepares the files, runs scripts/gui-drive.sh and reports. No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1142,6 +1142,12 @@ PY
           pack.zip .gitignore LICENSE Makefile blueprint/Chapter.lean; do : > "$w/$f"; done
       mkdir -p "$w/in"; echo 'def a := 1' > "$w/in/a.lean"
       run file_icons "$w" "IDEIL_ENGINE=off" "$w/in/a.lean" && rm -rf "$w" "$w.run" ;;
+    cad-view)  # the CAD view of a sample part: the sample in a trusted folder, the view opened from the View menu, the
+      # CAD worker's picture and edges shown, current (the probe `cad`); the main engine off, the CAD worker its own
+      w="$(mktemp -d /tmp/ideil-app-cad-view.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      cp samples/PlateWithHoles.lean "$w/part/"; printf '%s\n' "$w/part" > "$w/trust"
+      run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust" "$w/part/PlateWithHoles.lean" \
+        && rm -rf "$w" "$w/part.run" ;;
     image-reopen)  # an image tab draws the bytes its verdict is about: a PNG opened and closed, the file replaced by
       # the figure the folder's manifest lists, opened again; the second shot must show that figure (mostly white,
       # probed in the picture's area), not the first picture's texture, under "matches its manifest"; the first PNG
