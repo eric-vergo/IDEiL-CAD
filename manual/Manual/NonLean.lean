@@ -2018,9 +2018,9 @@ file := "Build-bundle-and-gate-scripts"
   `elan default` in any script, and runs the toolchain step of the bootstrap under a scratch
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
-  (proofs/, manual/, and sketch/, which the checkout requires by path) pin the toolchain of the
-  checkout and shared git revisions, in their manifests and in the `rev` of each requirement of a
-  `lakefile.toml`.
+  (proofs/, manual/, and sketch/ and cadview/, which the checkout requires by path) pin the
+  toolchain of the checkout and shared git revisions, in their manifests and in the `rev` of each
+  requirement of a `lakefile.toml`.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
   run without a build.

@@ -46,10 +46,10 @@ elan. This check fails, naming the file and line, when a suite could still reach
      <seconds> lake …`, `step <name> lake …`) or to `bash -c '…'` counts as a call;
   H. the checkout's nested Lake packages (a folder with a manifest that requires the checkout by
      the path `..`: proofs/, manual/; or a folder that the checkout's manifest requires by path:
-     sketch/) pin what the checkout pins: their lean-toolchain equals the checkout's, and every git
-     package their manifest shares with the checkout's manifest (LeAnTeX, leancad) is at the
-     checkout's revision, and so is every `rev` their `lakefile.toml` requires such a package
-     at. Lake copies these pins when a package is added; nothing updates them afterwards, so a
+     sketch/ and cadview/) pin what the checkout pins: their lean-toolchain equals the checkout's,
+     and every git package their manifest shares with the checkout's manifest (LeAnTeX, leancad)
+     is at the checkout's revision, and so is every `rev` their `lakefile.toml` requires such a
+     package at. Lake copies these pins when a package is added; nothing updates them afterwards, so a
      toolchain, LeAnTeX or leancad bump must touch each copy.
 
 The Lean test mains run the product's own resolution (IDEiL's toolchain by its folder, another one
@@ -289,7 +289,7 @@ def nested_findings(root):
     except (OSError, ValueError):
         own_pkgs = []
     revs = {p["name"]: p.get("rev") for p in own_pkgs if p.get("type") == "git"}
-    # the folders the checkout requires by path (`./sketch`), by their first component
+    # the folders the checkout requires by path (`./sketch`, `./cadview`), by their first component
     required = {os.path.normpath(str(p.get("dir"))).split(os.sep)[0] for p in own_pkgs
                 if p.get("type") == "path" and p.get("dir")}
     bad, n = [], 0

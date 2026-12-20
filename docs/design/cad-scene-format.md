@@ -3,7 +3,8 @@
 A scene is the geometry of one solid as the CAD worker computes it for the viewport: a table of
 vertices with normals, faces made of triangles over that table, edges drawn as polylines, a label,
 an optional lasting tag and an optional source range for each face and edge, the bounding box of it
-all, and a message. The worker evaluates the code of the opened folder and writes the scene to a
+all, one deviation that bounds how far the drawing may be from the solid, and a message. The
+worker evaluates the code of the opened folder and writes the scene to a
 file; the GUI reads that file and draws it. The file is plain numbers and identifiers, with nothing
 to evaluate, so the GUI never links or runs the CAD kernel, and it reads the file as input it does
 not control.
@@ -19,14 +20,16 @@ Where the parts live:
   (`docs/design/cad-command.md`); the modules of the format import only Lean's core library, so a
   program that imports `CadView.Scene` to read scenes links no CAD kernel.
 - `cadview/CadView/Scene/Basic.lean`: the types (`CadView.Scene`, `Face`, `Edge`, `Label`, `Box`,
-  `SourceRange`), `Scene.label` (always approximate) and `Scene.tightBox`.
+  `SourceRange`), `Scene.label` (always approximate), `Scene.bound?` and `Scene.tightBox`.
 - `cadview/CadView/Scene/Format.lean`: the magic, the version, the record sizes, the caps (`Caps`
-  and the named constants), the text rule `textCharOk`.
+  and the named constants), the rule of the deviation `deviationOk`, the text rule `textCharOk`.
 - `cadview/CadView/Scene/Encode.lean`: `Scene.encode`. `cadview/CadView/Scene/Decode.lean`:
   `decode`, `Refusal`, `encodeChecked`.
 - Tests: `LeanTests/CadScene.lean` (a unit of the stub suite, `LeanTests.CadScene.run`), the golden
-  files `tests/fixtures/cadview/version-1/`, and the fuzz targets `cad-scene-decode` and
-  `cad-scene-roundtrip` in `LeanTests/Fuzz/CadScene.lean` (program `ideil-fuzz`).
+  files `tests/fixtures/cadview/version-2/` (and those of version 1 in
+  `tests/fixtures/cadview/version-1/`, which the decoder refuses), and the fuzz targets
+  `cad-scene-decode` and `cad-scene-roundtrip` in `LeanTests/Fuzz/CadScene.lean` (program
+  `ideil-fuzz`).
 - The layer table `scripts/layers.txt` puts the format's modules in the layer `Scene`, which may
   import nothing of IDEiL and nothing of the `Lean` library or the CAD kernel (`pure-layer`,
   `forbid LeanKernel`); the UI core and the services may import it. Its row
@@ -51,20 +54,45 @@ label of the whole scene is a field that must be 0 (approximate). A scene is a p
 so it is approximate as a whole, whatever its parts say. A label is the claim of the worker that
 wrote the file; a reader shows it as that claim, and never as a checked fact.
 
+## The deviation
+
+A scene carries one deviation, a number in the units of its coordinates (the units of the solid's
+own coordinates; the format knows no unit of length). It is the writer's claim of how far the
+drawing may be from the solid, both ways:
+
+- When it is positive, call it `d`: every point of a triangle of a face lies within `d` of that
+  face (the trimmed face of the solid, not the whole surface it lies on), every point of an edge's
+  polyline lies within `d` of that edge, every point of a face that has triangles lies within `d`
+  of the face's triangles, and every point of an edge lies within `d` of its polyline. So the
+  drawing is within `d` of the solid, and the solid's drawn parts within `d` of the drawing.
+- `0` states no bound. A scene carries `0` when it has no triangles and no polyline, or when one
+  part is drawn without a bound: an edge drawn from points that the kernel traced, a face left
+  without triangles while its edges are drawn, an edge drawn from points that are not a sampling
+  of a known curve. A reader then says nothing about how close the picture is.
+- A face without triangles is drawn by nothing, so the second half of the claim says nothing about
+  it; a scene whose writer leaves a face without triangles states `0`, so that a positive number
+  is never read as covering a part that is not drawn.
+
+The number is a claim about floating-point output, made by a writer that runs the code of the
+opened folder; like the labels, it is approximate and checked by nothing in the reader. How the
+CAD worker computes it, kind of surface by kind, is in `docs/design/cad-mesh.md`. It must be
+finite and its sign bit clear: a negative number or a negative zero is refused, so that `0` has
+one encoding. `Scene.bound?` gives it as an option, `none` for `0`.
+
 ## The file
 
 All numbers are little-endian. `u8`, `u32` are unsigned integers of 1 and 4 bytes; `f64` is an
 IEEE 754 binary64 number of 8 bytes, stored by its bits (a negative zero stays one). Every length
 and count comes before the data it describes. There is no padding and no alignment beyond what the
-layout gives (the vertex table starts at offset 80, a multiple of 8). Offsets below are from the
+layout gives (the vertex table starts at offset 88, a multiple of 8). Offsets below are from the
 start of the file.
 
-### Header (80 bytes)
+### Header (88 bytes)
 
 | Offset | Size | Type | Field | Rule |
 | --- | --- | --- | --- | --- |
 | 0 | 8 | bytes | magic | `43 41 44 53 43 45 4E 45` (`CADSCENE` in ASCII) |
-| 8 | 4 | u32 | version | 1 |
+| 8 | 4 | u32 | version | 2 |
 | 12 | 4 | u32 | label of the scene | 0 (approximate) |
 | 16 | 8 | f64 | box low x | finite |
 | 24 | 8 | f64 | box low y | finite |
@@ -72,17 +100,21 @@ start of the file.
 | 40 | 8 | f64 | box high x | finite, at least low x |
 | 48 | 8 | f64 | box high y | finite, at least low y |
 | 56 | 8 | f64 | box high z | finite, at least low z |
-| 64 | 4 | u32 | V, vertices | at most 2^20 |
-| 68 | 4 | u32 | F, faces | at most 65536 |
-| 72 | 4 | u32 | E, edges | at most 65536 |
-| 76 | 4 | u32 | M, bytes of the message | at most 65536 |
+| 64 | 8 | f64 | deviation | finite, sign bit clear (0 or positive, not -0) |
+| 72 | 4 | u32 | V, vertices | at most 2^20 |
+| 76 | 4 | u32 | F, faces | at most 65536 |
+| 80 | 4 | u32 | E, edges | at most 65536 |
+| 84 | 4 | u32 | M, bytes of the message | at most 65536 |
+
+Version 1 had the same header without the deviation (80 bytes, the counts at 64 to 79); a reader
+of version 2 refuses it as any other version.
 
 The box is closed: a point `(x, y, z)` lies in it when `low ≤ coordinate ≤ high` on each axis,
 compared as IEEE numbers (so `-0` and `0` are equal).
 
-### Vertex table (48 × V bytes, from offset 80)
+### Vertex table (48 × V bytes, from offset 88)
 
-Vertex `i` (counted from 0) is at offset `80 + 48 i`:
+Vertex `i` (counted from 0) is at offset `88 + 48 i`:
 
 | Offset in the vertex | Size | Type | Field | Rule |
 | --- | --- | --- | --- | --- |
@@ -150,8 +182,13 @@ holds none of these characters:
   U+1160, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, U+2060 to U+206F, U+2800, U+3164,
   U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFC, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and
   U+E0000 to U+E0FFF;
-- in the message, the same characters except the joiners U+200C and U+200D and the variation
-  selectors U+FE00 to U+FE0F, which the writing of some scripts and the sequences of emoji need.
+- in a tag, the private-use code points U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
+  U+10FFFD, and the 66 noncharacters: U+FDD0 to U+FDEF, and the last two code points of each plane
+  (U+FFFE, U+FFFF, U+1FFFE, U+1FFFF, and so on to U+10FFFE and U+10FFFF);
+- in the message, the characters that show as nothing or as an empty glyph, except the joiners
+  U+200C and U+200D and the variation selectors U+FE00 to U+FE0F, which the writing of some scripts
+  and the sequences of emoji need. The message may hold private-use code points and
+  noncharacters.
 
 These are three classes of IDEiL's own (`Ideil.Core.Invisible`): the characters that its editor
 flags as bidirectional or invisible (`kind?`), the default-ignorable code points of Unicode 15.0
@@ -159,12 +196,16 @@ flags as bidirectional or invisible (`kind?`), the default-ignorable code points
 (`blankGlyph`: U+2800 and U+FFF9 to U+FFFC). The package restates them (`bidiControl`,
 `invisibleChar`, `defaultIgnorable`, `blankGlyph`, `hiddenChar` and `messageJoiner` in
 `Format.lean`), because it imports nothing of IDEiL, and a unit test compares the rule with the
-three classes over every code point. So a scene cannot send a terminal sequence, break a line of a
-tag, or reorder the text it is shown in, and two tags do not differ only by a character that shows
-as nothing. Other characters that can look alike are allowed: the spaces other than U+0020
-(U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000) show as a blank, a combining mark shows on the
-character before it, and letters of different scripts can share a shape (`a` and `а`). A display
-that must tell two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. Until
+three classes over every code point. The private-use code points and the noncharacters
+(`privateOrNonchar`) need no table. So a scene cannot send a terminal sequence, break a line of a
+tag, or reorder the text it is shown in, and two tags do not differ only by a character of these
+three classes, a private-use code point or a noncharacter. Other characters that can look alike are
+allowed: the spaces other than U+0020 (U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000) show as a
+blank, a combining mark shows on the character before it, letters of different scripts can share a
+shape (`a` and `а`), and an unassigned code point is drawn by a font as a placeholder or as
+nothing (on macOS, U+0E00, U+181A to U+181F, U+FB0F and some others draw as nothing; refusing them
+would need a table of the assigned characters of one version of Unicode). A display that must tell
+two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. Until
 lasting names exist, a writer leaves tags empty (T = 0).
 
 ## The decoder
@@ -178,10 +219,11 @@ checks, in the order it makes them (the first that fails is the refusal):
 2. The magic (`badMagic`), the version (`unknownVersion`), the label of the scene
    (`sceneLabel`). A field cut by the end of the file is `truncated offset size`.
 3. The six numbers of the box are finite (`notFinite offset`), and the box is not inverted on any
-   axis, x first (`invertedBox axis`).
+   axis, x first (`invertedBox axis`). The deviation is finite (`notFinite 64`) and its sign bit
+   is clear (`negativeDeviation 64`).
 4. V, F, E, M within their caps, in that order (`overCap`).
 5. The body fits: `48 V + 14 F + 62 E + M` is at most the bytes after the header
-   (`pastEnd 80 body need left`). 14 and 62 are the fewest bytes of a face and of an edge (an edge
+   (`pastEnd 88 body need left`). 14 and 62 are the fewest bytes of a face and of an edge (an edge
    has at least two points). So a header whose counts ask for more than the file holds is refused
    before anything is allocated, whatever the counts are.
 6. The vertices: each number finite (`notFinite`), each position in the box (`outsideBox` at the
@@ -306,13 +348,15 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
 ## What is tested
 
 - `LeanTests/CadScene.lean`: the round trips; a second writer that builds files byte by byte from
-  this note's tables; the golden files `square.scene` and `extremes.scene` of version 1, compared
-  byte for byte both ways; one refusal for each check of the decoder, each with a file built to trip
-  exactly that check and the exact refusal (offset and values) expected, including counts and
-  lengths of `2^32 - 1`, sizes that pass one cap and fail the next, a valid header with a cut body,
-  NaN, infinities and the largest finite numbers, an inverted box on each axis, duplicate
-  identifiers, and every refused character class in a tag and in the message; and the text rule
-  against IDEiL's three classes of characters that show as nothing, over every code point.
+  this note's tables; the golden files `square.scene` and `extremes.scene` of version 2, compared
+  byte for byte both ways, and those of version 1, refused as of version 1; one refusal for each
+  check of the decoder, each with a file built to trip exactly that check and the exact refusal
+  (offset and values) expected, including counts and lengths of `2^32 - 1`, sizes that pass one
+  cap and fail the next, a valid header with a cut body, NaN, infinities and the largest finite
+  numbers, an inverted box on each axis, a deviation that is not a number, infinite, negative or a
+  negative zero, duplicate identifiers, and every refused character class in a tag and in the
+  message (private-use code points and noncharacters among them); and the text rule against
+  IDEiL's three classes of characters that show as nothing, over every code point.
 - `LeanTests/Fuzz/CadScene.lean`: `cad-scene-decode` (any bytes: encodings of generated scenes
   whose texts now and then hold a refused character, as they are or mutated, with a count set
   large, or random bytes after a valid start; an accepted file must be well formed by a statement

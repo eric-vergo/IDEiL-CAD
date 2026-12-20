@@ -22,9 +22,9 @@ reads it as untrusted input (`CadView.Scene.decode`, `docs/design/cad-scene-form
 
 The generated scenes take their numbers from a pool of edge cases (both zeros, the smallest
 subnormal, the largest finite double and its negative) or from raw bits that are finite, their
-texts from an alphabet with characters outside ASCII, a line feed and a tab, and their box is the
-tight box of their points. The inputs of `cad-scene-decode` also put, now and then, a character
-that the text rule refuses into a text.
+texts from an alphabet with characters outside ASCII, a line feed and a tab, their deviation from
+the same numbers with the sign cleared, and their box is the tight box of their points. The inputs
+of `cad-scene-decode` also put, now and then, a character that the text rule refuses into a text.
 -/
 
 namespace LeanTests.Fuzz.CadScene
@@ -49,10 +49,12 @@ private def number : StateM Reader Float := do
 /-- Characters that the text rule refuses in a tag, the message or both: an escape, a C1
 control, direction controls, separators of lines and paragraphs, characters that show as nothing
 (default-ignorable ones and ones drawn as an empty glyph among them), a joiner and a variation
-selector (which only the message may hold). -/
+selector (which only the message may hold), and a private-use character and a noncharacter
+(which only the message may hold). -/
 private def refusedPool : Array Char :=
   #[0x1B, 0x85, 0x202E, 0x2067, 0x200F, 0x61C, 0x2028, 0x2029, 0x200B, 0xFEFF, 0xAD, 0x200D,
-    0xFE0F, 0xE0041, 0x2065, 0xFFF0, 0x1D173, 0xE0080, 0x2800, 0xFFFC].map Char.ofNat
+    0xFE0F, 0xE0041, 0x2065, 0xFFF0, 0x1D173, 0xE0080, 0x2800, 0xFFFC, 0xF860, 0xFFFF].map
+      Char.ofNat
 
 /-- A short text from an alphabet with characters outside ASCII; with `lines`, also a line feed
 and a tab (which only the message may hold). With `wild`, about one character in 32 is taken from
@@ -75,7 +77,8 @@ private def sourceOf : StateM Reader (Option SourceRange) := do
   return some ⟨a.toUInt32, (a + (← Reader.byte)).toUInt32⟩
 
 /-- A valid scene from the input's bytes: at most 7 vertices, 3 faces of at most 3 triangles,
-3 edges of 2 to 5 points, unique identifiers, and the tight box of its points. With `wild`, its
+3 edges of 2 to 5 points, unique identifiers, a deviation of 0 or more, and the tight box of its
+points. With `wild`, its
 texts may hold characters that the text rule refuses (`textOf`), so the scene may not be valid. -/
 def sceneOf (wild : Bool := false) : StateM Reader Scene := do
   let nv ← Reader.below 8
@@ -101,7 +104,9 @@ def sceneOf (wild : Bool := false) : StateM Reader Scene := do
     let id := (i * 256 + (← Reader.byte)).toUInt32
     let tag ← textOf false wild
     edges := edges.push { id, tag, label, source := ← sourceOf, points := ⟨points⟩ }
-  let s : Scene := { vertices := ⟨vertices⟩, faces, edges, message := ← textOf true wild }
+  let deviation := Float.ofBits ((← number).toBits &&& 0x7FFFFFFFFFFFFFFF)
+  let message ← textOf true wild
+  let s : Scene := { deviation, vertices := ⟨vertices⟩, faces, edges, message }
   return { s with box := s.tightBox }
 
 /-- `b` with the four bytes at `i` set to `v`, least significant first (as far as `b` goes). -/
@@ -112,7 +117,7 @@ private def setU32 (b : ByteArray) (i v : Nat) : ByteArray := Id.run do
   return b
 
 /-- Inputs of the decoder: an encoded scene as it is, mutated, or with a count set to a large
-number; or random bytes behind the magic, version 1 and the label 0. -/
+number; or random bytes behind the magic, version 2 and the label 0. -/
 private def decodeInput : Gen ByteArray := do
   let params ← Gen.bytesOver allBytes 300
   let b := (Reader.run params (sceneOf true)).encode
@@ -121,9 +126,9 @@ private def decodeInput : Gen ByteArray := do
   | 1 | 2 => Gen.mutate b
   | 3 =>
     let big := #[2 ^ 32 - 1, 2 ^ 31, maxVertices, maxVertices + 1, 1000000, 65537]
-    return setU32 b (64 + 4 * (← Gen.below 4)) (← Gen.pick big)
+    return setU32 b (72 + 4 * (← Gen.below 4)) (← Gen.pick big)
   | 4 => return setU32 b (← Gen.below (b.size + 1)) (← Gen.below (2 ^ 32))
-  | _ => return magic ++ ⟨#[1, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
+  | _ => return magic ++ ⟨#[2, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
 
 /-- Whether the points `xs` (three numbers each) are finite and lie in `box`, compared on each
 axis as the design note says (not through `Box.contains`). -/
@@ -154,13 +159,19 @@ private def invisibleRanges : List (Nat × Nat) :=
 /-- The joiners and variation selectors the message may hold. -/
 private def messageRanges : List (Nat × Nat) := [(0x200C, 0x200D), (0xFE00, 0xFE0F)]
 
+/-- The private-use code points and the noncharacters U+FDD0 to U+FDEF, from the design note:
+refused in a tag, as are the noncharacters U+xFFFE and U+xFFFF of each plane (`charOk`). -/
+private def privateRanges : List (Nat × Nat) :=
+  [(0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD), (0xFDD0, 0xFDEF)]
+
 /-- Whether a tag (`lines` false) or the message may hold `c`, written from the design note
 rather than from `textCharOk`. -/
 private def charOk (lines : Bool) (c : Char) : Bool :=
   let n := c.toNat
   let inAny (rs : List (Nat × Nat)) : Bool := rs.any fun (a, z) => a ≤ n && n ≤ z
   if n < 0x20 then lines && (n == 0x0A || n == 0x09)
-  else !inAny refusedRanges && (!inAny invisibleRanges || (lines && inAny messageRanges))
+  else !inAny refusedRanges && (!inAny invisibleRanges || (lines && inAny messageRanges)) &&
+    (lines || !(inAny privateRanges || n % 65536 == 0xFFFE || n % 65536 == 0xFFFF))
 
 /-- Whether a text passes the rule of tags (`lines` false) or of the message, within `cap` bytes. -/
 private def textOk (lines : Bool) (cap : Nat) (s : String) : Bool :=
@@ -168,7 +179,8 @@ private def textOk (lines : Bool) (cap : Nat) (s : String) : Bool :=
 
 /-- An independent statement of what a decoded scene must satisfy, written from the design note
 rather than from the decoder, and using none of its checks (not `textCharOk`, not
-`Box.contains`): finite numbers, every vertex and point in the box, every index below the vertex
+`Box.contains`, not `deviationOk`): finite numbers, a deviation that is 0 or positive and not a
+negative zero, every vertex and point in the box, every index below the vertex
 count, distinct identifiers among the faces and among the edges, source ranges in order and below
 the largest source file, edges of at least two points, texts within their rules, and every count
 within its cap. -/
@@ -179,6 +191,7 @@ def wellFormed (s : Scene) : Bool :=
   let source (r : Option SourceRange) : Bool :=
     r.all fun r => r.start ≤ r.stop && r.stop.toNat ≤ maxSourceBytes
   [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].all (·.isFinite) && lo.x ≤ hi.x && lo.y ≤ hi.y &&
+    s.deviation.isFinite && s.deviation.toBits < 0x8000000000000000 &&
     lo.z ≤ hi.z && s.vertices.size % 6 == 0 && nv ≤ maxVertices &&
     (List.range nv).all (fun i =>
       pointsIn s.box #[s.vertices[6 * i]!, s.vertices[6 * i + 1]!, s.vertices[6 * i + 2]!] &&
