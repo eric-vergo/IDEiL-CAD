@@ -1258,7 +1258,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 was dropped again leaves no result behind;
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
 #                 a declaration under a name of the compiler's own code, a false theorem under a name
-#                 of the compiled code of Lean's library;
+#                 of the compiled code of Lean's library, a declaration that the kernel refused with
+#                 its error not shown;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1415,11 +1416,11 @@ rm -rf "$br"
 # false theorem of the project under a name of the compiled code of Lean's library is checked again
 # like any other declaration of the project, not trusted as the library's.
 im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
-for m in UncheckedBound CodeNamed LibraryCodeNamed; do
+for m in UncheckedBound CodeNamed LibraryCodeNamed RefusedHidden; do
   (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
     >>"$out/cad-imported-build.log" 2>&1
 done
-for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed; do
+for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed UsesRefusedHidden; do
   (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
@@ -1442,6 +1443,9 @@ if grep -q "exact, not proved" "$out/cad-imported-UsesLibraryCodeNamed.out"; the
   fail=$((fail+1)); echo "FAIL cad: no term is evaluated on a false theorem under a name of the library's code"
   sed 's/^/    /' "$out/cad-imported-UsesLibraryCodeNamed.out"
 else pass=$((pass+1)); fi
+expect_line "cad: a declaration of an imported module that the kernel refused, its error not shown, is not relied on" \
+  "error: #cad does not evaluate this solid: the term rests on the axiom importedRefusedFalse\." \
+  "$out/cad-imported-UsesRefusedHidden.out"
 rm -rf "$im"
 # constants of an imported module of a project whose compiled values an initialization gives at
 # import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the

@@ -510,9 +510,12 @@ kernel accepts all of them.
   accepted, is compared with the elaborator's declaration of its name (kind, universe parameters,
   type, value and safety) before anything kept is asked, and a difference refuses the term ("the
   environment holds two declarations of size: the one that Lean's kernel holds is not the one that
-  Lean elaborated and compiled, …"). Only a metaprogram makes such a difference (item 13 of "What is
-  not detected"), which is outside what the label answers for; the comparison is cheap, and it
-  keeps the entries of `recheckedHere` true to the declarations they were made for.
+  Lean elaborated and compiled, …"). A metaprogram makes such a difference (item 13 of "What is
+  not detected"), which is outside what the label answers for, and so does a declaration that the
+  kernel refused while its error was not shown (`#guard_msgs (drop error)`): Lean keeps the
+  elaborator's declaration and puts an axiom of its name into the kernel's environment, so the term
+  rests on that axiom too. The comparison is cheap, and it keeps the entries of `recheckedHere`
+  true to the declarations they were made for.
 - **What the term gets**: when the kernel does not accept a declaration, "#cad does not evaluate this
   solid: Lean's kernel does not accept a proof in oneIsTwo: a part of it does not have the type that
   it is used at", at the whole term, and no value; a check not finished within the limits, a cycle
@@ -1018,7 +1021,9 @@ every import, also when a process imports again after a module was rebuilt.
     defined through each other, one through itself and one that names what is not declared: each an
     error in its words; a reach over `cad.kernelBudget` (2, and 0 for the term's own definition
     alone, "1 declaration"), an error with the count, and the same term within the budget, exact,
-    not proved;
+    not proved; last, a declaration that the kernel refused while `#guard_msgs (drop error)` hid its
+    error, used as the proof of a read past the end: an error that names the axiom that Lean put in
+    its place and the two declarations of its name;
   - `CompilerNames.lean`: a block before any declaration under a name of the compiler's own code,
     exact; a definition, a declaration under the name of its closed term and a `#cad` of the same
     term, elaborated and dropped again (the environment set back), which leaves nothing in the
@@ -1036,7 +1041,8 @@ every import, also when a process imports again after a module was rebuilt.
     code of Lean's library (`Std.DTreeMap.Raw.maxEntry?._boxed`, in a module that does not import
     the library's module), which the kernel checks again, so the error names the kernel's refusal
     beside the compiler's name (trusted as the library's, the bound would give "volume 44: exact,
-    not proved" for a block of length 300, once the refusal of compiler names were narrowed);
+    not proved" for a block of length 300, once the refusal of compiler names were narrowed); a
+    declaration that the kernel refused while its error was hidden, whose axiom the term rests on;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
