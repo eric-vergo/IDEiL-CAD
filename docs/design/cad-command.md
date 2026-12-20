@@ -140,21 +140,28 @@ value"); this section says how the command decides them.
    of that library has no value that Lean's logic can unfold, and one that compiled code runs as
    other code (`extern`, `implemented_by`, an initialization) gives whatever its code gives: the
    word size of the platform, whether it is a Mac, the hash of a string, the references of `ST`.
-   So a constant of Lean's library that code outside leancad and that library names (the term, a
-   definition of the user's) weakens the label when its value rests on such a constant through the
-   values of the library (`opaqueBelow`): `USize.size`, `hash` of a string (through its instance),
-   `runST` with a reference, and `Std.HashMap`, whose places rest on the word size. The message of
-   a panic is not part of its value (`messageOnly`), so `xs[i]!` and `head!` stay exact. leancad's
-   own use of Lean's library is part of leancad's word and is not counted (its hash maps among it).
-   leancad and
-   Lean's own library are the modules that this package was built with, listed when it is built
-   (`kernelModules`, `leanLibraryModules`), not every module under their first components: a
-   module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other. Any
-   constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's library, a
-   value of the user's code, a function of leancad) weakens the label as working in floating point;
-   across leancad's functions that return a solid, exactly the entries of the list below and two
-   helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach such a constant, and
-   none of the others. The scan stops at a budget of constants, 200,000 by default
+   A `partial` definition is such a constant too (`partialDef`): Lean's logic gives it only some
+   value of its type, while its compiled code runs its body (`c._unsafe_rec`). So a constant of
+   Lean's library that code outside leancad and that library names (the term, a definition of the
+   user's) weakens the label when its value rests on such a constant through the values of the
+   library (`opaqueBelow`): `USize.size`, `hash` of a string (through its instance), `runST` with
+   a reference, `Std.HashMap`, whose places rest on the word size, `Nat.toSuperscriptString`,
+   `String.toNat?` and `WellFounded.extrinsicFix`, which rest on partial definitions, and every
+   `while` or `repeat` loop (`Lean.Loop.forIn`, `repeatM`). Lean's logic does give the value of
+   such a loop in `Id` that ends, so that label is weaker than it could be; a `for` loop over a
+   range or a collection stays exact. The message of a panic is not part of its value
+   (`messageOnly`), so `xs[i]!` and `head!` stay exact. leancad's own use of Lean's library is
+   part of leancad's word and is not counted (its hash maps and its `while` loops among them).
+   leancad's own constants with such code are two partial definitions of its pictures, which work
+   in floating point, so a term that reaches them is approximate by floating point (a test lists
+   them). leancad and Lean's own library are the modules that this package was built with, listed
+   when it is built (`kernelModules`, `leanLibraryModules`), not every module under their first
+   components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any
+   other. Any constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's
+   library, a value of the user's code, a function of leancad) weakens the label as working in
+   floating point; across leancad's functions that return a solid, exactly the entries of the list
+   below and two helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach such a
+   constant, and none of the others. The scan stops at a budget of constants, 200,000 by default
    (`set_option cad.scanBudget`).
 
    What the scan finds depends only on the set of constants that the term names, never on the
