@@ -1294,7 +1294,7 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
   let passes := ["example : 2 + 2 = 4 := by decide +kernel",
     "example : 2 + 2 = 4 := by decide (kernel := true)",
     "example : 2 + 2 = 4 := by simp (config := { decide := true })", "#check run_tactic",
-    "#check decide (1 = 1)", "#widget w", "#check 1 -- #eval 2"]
+    "#check decide (1 = 1)", "#check widget_modules", "#check 1 -- #eval 2"]
   check r "scratch: scratchRunsCode passes decide with named options that are not native, and simp"
     (!passes.any scratchRunsCode) s!"{passes.filter scratchRunsCode}"
   -- a `--` inside a token that the text declares starts no comment, and the spellings of the
@@ -1312,6 +1312,18 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
   check r "scratch: scratchRunsCode finds a -- inside a token, native and config behind a \
       comment or guillemets, the widget commands with props, and bv_check"
     (hidden.all scratchRunsCode) s!"{hidden.filter (!scratchRunsCode ·)}"
+  -- the widget command without props, which evaluates its widget; the attribute that evaluates a
+  -- widget module; a path computed by the text's code; and decide with its options as a whole
+  -- after other options
+  let evaluated := ["#widget w", "@[widget_module] def m : Lean.Widget.Module := mk",
+    "attribute [widget_module] m", "#check include_str (dbg_trace \"path\"; \"a.txt\")",
+    "example : 2 + 2 = 4 := by decide -kernel (config := cfg)",
+    "example : 2 + 2 = 4 := by decide (kernel := false) (config := cfg)",
+    "example : 2 + 2 = 4 := by decide +zetaReduce (config := cfg)",
+    "example : 2 + 2 = 4 := by decide +zetaReduce («config» := cfg)"]
+  check r "scratch: scratchRunsCode finds #widget without props, widget_module, include_str and \
+      decide with its options as a whole after other options"
+    (evaluated.all scratchRunsCode) s!"{evaluated.filter (!scratchRunsCode ·)}"
   -- a file of this run only (concurrent test processes removed each other's copy)
   let tag := (← IO.getRandomBytes 8).foldl (fun n b => n * 256 + b.toNat) 0
   let f := s!"/tmp/ideil-fv-embedded-guard-{tag}.lean"

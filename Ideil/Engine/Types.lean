@@ -932,11 +932,12 @@ def withoutBlockComments (code : String) : String := Id.run do
 
 /-- True if `text` passes the option `native` to a tactic, as `decide +native` or
 `(config := { native := true })` do, which run compiled code of the text: `+native` or
-`native :=` in its code (`codeOfLine`), not followed by more of a name; or gives `decide` its
-options as a whole (`decide (config := …)`), whose `native` field need not be named
-(`⟨false, true, true, false⟩`, or a definition of the text). The code is read as it is and without
-its block comments (`withoutBlockComments`), and each of the two without guillemets, so that
-`«native»`, `+«native»` and a comment between `decide` and its options are seen. -/
+`native :=` in its code (`codeOfLine`), not followed by more of a name; or holds the word
+`decide` (not as a field before `:=`) and gives options as a whole anywhere (`(config := …)`),
+whose `native` field need not be named (`⟨false, true, true, false⟩`, or a definition of the
+text), also after other options (`decide -kernel (config := cfg)`). The code is read as it is and
+without its block comments (`withoutBlockComments`), and each of the two without guillemets, so
+that `«native»`, `+«native»`, `«config»` and a comment before the options are seen. -/
 def passesNative (text : String) : Bool :=
   let code := "\n".intercalate (text.splitOn "\n" |>.map codeOfLine)
   let unquoted (s : String) : String := (s.replace "«" "").replace "»" ""
@@ -957,12 +958,15 @@ def passesNative (text : String) : Bool :=
         (before.head? == some '+' ||
           (before.head?.all (!continuesName ·) &&
             (rest.dropWhile Char.isWhitespace).take 2 == [':', '=']))
-    native || (after "decide").any fun rest =>
-      match rest.dropWhile Char.isWhitespace with
-      | '(' :: inner =>
-        let inner := inner.dropWhile Char.isWhitespace
-        inner.take 6 == "config".toList && (inner.drop 6).head?.all (!continuesName ·)
-      | _ => false
+    -- options as a whole: `config` after an opening parenthesis, not followed by more of a name
+    let parts := code.splitOn "config"
+    let config := (List.range (parts.length - 1)).any fun i =>
+      let before := (parts[i]!).toList.reverse.dropWhile Char.isWhitespace
+      before.head? == some '(' && (parts[i + 1]!).toList.head?.all (!continuesName ·)
+    -- `decide` as a tactic: not a field name before `:=`
+    let tactic := (after "decide").any fun rest =>
+      (rest.dropWhile Char.isWhitespace).head? != some ':'
+    native || (config && tactic)
 
 /-- True if `text` holds a command, a term or a tactic that runs compiled or interpreted code of the
 text in the process of the engine while the text is elaborated. The test goes by the words of the
@@ -971,20 +975,22 @@ text (`codeWords`) that it lists: a word that starts with `#eval` (`#eval`, `#ev
 stopped); `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab` or `#guard` (the same
 evaluation with a different name, as a command, a tactic or a term); `native_decide`, a word that
 starts with `bv_decide` or `bv_check` (which run the compiled code of their check and a solver, or
-read a proof from a file), `show_panel_widgets` and `#widget` with `with` after it (which
-evaluate the props of a widget, a term of the text), and the option `native` of `decide`, also
-inside options given as a whole (`passesNative`). A word anywhere
+read a proof from a file), a word that starts with `#widget` and `show_panel_widgets` (which
+evaluate the widget, a term of the text, and its props), the attribute `widget_module` (which
+evaluates the module it is given), `include_str` (which evaluates the term of its path), and the
+option `native` of `decide`, also inside options given as a whole (`passesNative`). A word anywhere
 counts, also after `… in` or glued to the word before it; a string literal or a block comment that
 holds such a word counts too (it is refused, which does no harm). The macros and elaborators that a
 text defines or imports also run while it is elaborated: the trust rules cover them, not this
 test. -/
 def scratchRunsCode (text : String) : Bool :=
   let words := codeWords text
-  passesNative text || (words.dropWhile (· != "#widget")).any (· == "with") || words.any fun w =>
+  passesNative text || words.any fun w =>
     w.startsWith "#eval" || w.startsWith "#cad" || w == "run_cmd" || w == "run_elab" ||
       w == "run_meta" || w == "run_tac" || w == "by_elab" || w == "#guard" ||
       w == "native_decide" || w.startsWith "bv_decide" || w.startsWith "bv_check" ||
-      w == "show_panel_widgets"
+      w.startsWith "#widget" || w == "show_panel_widgets" || w == "widget_module" ||
+      w == "include_str"
 
 /-- An error diagnostic at the start of the scratch text (`scratchNotReadyMsg` and friends). -/
 def scratchError (msg : String) : Diagnostic :=

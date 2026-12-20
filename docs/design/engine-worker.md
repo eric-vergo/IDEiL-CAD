@@ -143,9 +143,10 @@ while it is elaborated, by the same words (`Engine.scratchRunsCode`): `#eval…`
 `#guard_msgs`), the tactics `native_decide`, `bv_decide…` and `bv_check…` (which run compiled code of their
 check), the option `native` of `decide` (`decide +native`, `(native := true)`, also written
 `«native»` or after a block comment), `decide` with its options given as a whole
-(`decide (config := …)`, whose `native` field can be set by position or by a definition) or after
-a block comment, and the widget commands that evaluate their props (`#widget w with e`,
-`show_panel_widgets`). If
+(`decide (config := …)`, whose `native` field can be set by position or by a definition), also after
+other options or a block comment, the widget commands, which evaluate their widget and its props
+(`#widget…`, `show_panel_widgets`), the attribute `widget_module`, which evaluates the module it
+is given, and `include_str`, which evaluates the term of its path. If
 the supervised engine cannot be created (no worker executable), `openOp` falls back to the embedded
 engine, says so once (`supervisedFallbackMessage`), and later tabs get the embedded engine without
 retrying (`effKind`).
