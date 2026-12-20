@@ -433,8 +433,11 @@ def anglesOf (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms) (bud
 
 /-- The label of the values of a solid: "exact, not proved" only when leancad's word `word` is
 exact (its mark on the boundary, `CadView.Cad.kernelWord`) and the scan `s` of the term is
-complete and found no function of `weakerList` (a call of `LeanKernel.degrees` in the term whose
-angle leancad marks exact is not counted, `anglesOf`); else "approximate". -/
+complete and found nothing that weakens the label (`Scan.hits`: a function of `weakerList`,
+floating point, compiled code that is other code than its value, an opaque constant of Lean's own
+library, a lemma that puts other code in the place of a function and rests on an axiom, a box
+given by hand; a call of `LeanKernel.degrees` in the term whose angle leancad marks exact is not
+counted, `anglesOf`); else "approximate". -/
 def labelOf (word : KernelWord) (s : Scan) : Scene.Label :=
   if word.exact && s.complete && s.hits.isEmpty then .exact else .approximate
 
