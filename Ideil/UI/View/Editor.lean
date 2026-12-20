@@ -756,12 +756,12 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
     scr := scr.putStr (pr.y + pr.h / 2) (x0 + (w - min w t.length) / 2) t { th.dim with bg } w
   if a.h ≥ RunCad.topRows + RunCad.infoRows then
     let y := a.y + a.h - RunCad.infoRows
-    scr := scr.putStr y x0 RunCad.approxText { th.dim with bg } w
     let warn := p.outOfDate || p.restricted.isSome
-    scr := scr.putStr (y + 1) x0 (RunCad.statusText p)
-      (if warn then { (th.diag .warning) with bg } else { th.editor with bg }) w
-    if let some t := RunCad.workerText? p then
-      scr := scr.putStr (y + 2) x0 t { th.dim with bg } w
+    for ((t, k), i) in (RunCad.infoLines p w).zipIdx do
+      let st := if k == 1 then
+          (if warn then { (th.diag .warning) with bg } else { th.editor with bg })
+        else { th.dim with bg }
+      scr := scr.putStr (y + i) x0 t st w
   return scr
 
 /-- The editor area: the painter of the tab kind. For a text or diff tab, it is the gutter and the

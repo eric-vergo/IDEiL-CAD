@@ -49,7 +49,9 @@ Every face and edge carries one of two labels:
 The format has no way to say that something is proved: no third label byte is accepted, and the
 label of the whole scene is a field that must be 0 (approximate). A scene is a picture of a solid,
 so it is approximate as a whole, whatever its parts say. A label is the claim of the worker that
-wrote the file; a reader shows it as that claim, and never as a checked fact.
+wrote the file, never a checked fact.
+The CAD view reads no label from a scene: it shows every part of a scene as approximate, whatever
+its label says (`docs/design/cad-view.md`, "Labels").
 
 ## The file
 

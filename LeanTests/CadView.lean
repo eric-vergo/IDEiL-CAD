@@ -434,6 +434,14 @@ def labels (check : Check) : IO Unit := do
     ((edgeLines scr).size == 12 && shows scr "Approximate" && !words.isEmpty &&
       !words.any fun r => (r.splitOn "exact").length > 1 || (r.splitOn "proved").length > 1)
     s!"{words}"
+  -- the label whole on screen, word-wrapped to the view's width
+  let lines := match pane? sh.st with
+    | some p => RunCad.infoLines p (layout sh.st).text.w
+    | none => #[]
+  let label := lines.filter (·.2 == 0) |>.map (·.1)
+  check "cad view: the view's label is on screen in full, word-wrapped to the view's width"
+    (label.size ≥ 2 && " ".intercalate label.toList == RunCad.approxText &&
+      label.all (shows scr ·)) s!"{label}"
   App.Cad.closeAll sh
 
 /-- The built-in engine refuses a file whose imports reach the project's own copy of the CAD view

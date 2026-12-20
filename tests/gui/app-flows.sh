@@ -1143,10 +1143,11 @@ PY
       mkdir -p "$w/in"; echo 'def a := 1' > "$w/in/a.lean"
       run file_icons "$w" "IDEIL_ENGINE=off" "$w/in/a.lean" && rm -rf "$w" "$w.run" ;;
     cad-view)  # the CAD view of a sample part: the sample in a trusted folder, the view opened from the View menu, the
-      # CAD worker's picture and edges shown, current (the probe `cad`); the main engine off, the CAD worker its own
+      # CAD worker's picture and edges shown, current (the probe `cad`); the main engine off, the CAD worker its own;
+      # a settings folder of its own (IDEIL_HOME), whose cache folder holds the worker's files
       w="$(mktemp -d /tmp/ideil-app-cad-view.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
-      cp samples/PlateWithHoles.lean "$w/part/"; printf '%s\n' "$w/part" > "$w/trust"
-      run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust" "$w/part/PlateWithHoles.lean" \
+      printf '%s\n' "$w/part" > "$w/trust"  # gui-drive copies the sample into the folder
+      run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean \
         && rm -rf "$w" "$w/part.run" ;;
     image-reopen)  # an image tab draws the bytes its verdict is about: a PNG opened and closed, the file replaced by
       # the figure the folder's manifest lists, opened again; the second shot must show that figure (mostly white,

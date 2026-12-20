@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
 import Ideil.UI.CadPane
+import Ideil.UI.QuickPick
 
 /-!
 # CAD view tabs: open, follow the document, the worker's answers, keys and mouse
@@ -69,8 +70,12 @@ def buttons : Array (Nat × String × Action) :=
 /-- The rows at the top of the area: the toolbar and the solids. -/
 def topRows : Nat := 2
 
-/-- The rows at the bottom of the area: the label, the status and the worker's words. -/
-def infoRows : Nat := 3
+/-- The rows at the bottom of the area: the label, the status and the worker's words, each on at
+most `rowsEach` rows (`infoLines`). -/
+def infoRows : Nat := 6
+
+/-- The rows that each text of the info rows may take. -/
+def rowsEach : Nat := 2
 
 /-- The editor area of a CAD view: gutter and text. -/
 def area (l : Layout) : Rect := ⟨l.gutter.x, l.text.y, l.gutter.w + l.text.w, l.text.h⟩
@@ -106,8 +111,17 @@ def buttonAt (l : Layout) (col row : Nat) : Option Action :=
 /-- The text that opens the solids row. -/
 def solidsLead : String := "Solids: "
 
-/-- The name of a solid as the view writes it: the definition's name, made visible-safe. -/
-def solidName (n : Lean.Name) : String := Ideil.Term.Screen.safeText n.toString
+/-- The name of a solid as the view writes it, made visible-safe: the line of its `#cad` command
+(from 1) when the worker's range of it is a range of the document, else the last part of the
+definition's name (a name the command makes holds the module's name, which can be a file's path). -/
+def solidName (sd : Cad.Solid) : String :=
+  match sd.line? with
+  | some l => s!"line {l + 1}"
+  | none =>
+    let n := match sd.decl with
+      | .str _ s => s
+      | n => n.toString
+    Ideil.Term.Screen.safeText n
 
 /-- The labels of the solids row: (column offset from `l.text.x`, label, index of the solid). The
 picked solid is `[name]`, the others ` name `. -/
@@ -115,7 +129,7 @@ def solidLabels (p : Cad.Pane) : Array (Nat × String × Nat) := Id.run do
   let mut x := solidsLead.length
   let mut out := #[]
   for (sd, i) in p.solids.zipIdx do
-    let n := solidName sd.decl
+    let n := solidName sd
     let t := if p.pick == some sd.decl then s!"[{n}]" else s!" {n} "
     out := out.push (x, t, i)
     x := x + t.length + 1
@@ -158,7 +172,7 @@ def statusText (p : Cad.Pane) : String :=
   if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
   let lead := if p.outOfDate then staleLead else ""
   let who := match p.pick with
-    | some d => s!"{solidName d}: "
+    | some d => s!"{solidName ((p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d })}: "
     | none => ""
   let body := match p.waitingText? with
     | some w => s!"{who}{w}"
@@ -193,6 +207,23 @@ def workerText? (p : Cad.Pane) : Option String :=
     | some sc => if sc.scene.message.isEmpty then none
       else some s!"CAD worker: {shownWords sc.scene.message}"
     | none => none
+
+/-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
+label, 1: its status, 2: the worker's words): each text word-wrapped to `w` on at most `rowsEach`
+rows, its last row ending in `…` when the text is longer, at most `infoRows` rows in all. The
+label comes first, so the worker's words can never stand in its place. -/
+def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
+  let w := max w 2
+  let texts := #[(approxText, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray
+  let mut out := #[]
+  for (t, k) in texts do
+    let ls := QuickPickState.wrapWords w t
+    let ls := ls.map fun l => if l.length ≤ w then l else (l.take w).copy
+    let shown := ls.extract 0 rowsEach
+    let shown := if ls.size ≤ rowsEach then shown else
+      shown.modify (rowsEach - 1) fun l => (l.take (w - 1)).copy ++ "…"
+    for l in shown do out := out.push (l, k)
+  return out.extract 0 infoRows
 
 /-- The solid to show of `p`'s list: the one of the line it was opened from, else the one shown,
 else the first. -/

@@ -136,6 +136,19 @@ initializers `_initialize_<package>_…`). The app's plugin has only `_lp_leanca
   given to its files. A worker's search path and plugins are fixed when it starts, and `provides`
   reads the project again for each new engine, so a leancad that the project adds later is not on
   the search path of a worker that has the app's copy.
+- **The scene format in the editor's process.** The editor's programs link the scene format's
+  modules (`docs/design/cad-view.md`), with symbols scoped by the package `cadview`. That is safe
+  because the admitted modules import only one another and Lean's core library (the rows
+  `pure-layer UI Scene` and `isolated cadview` of `scripts/layers.txt`), declare no initializer, no
+  environment extension, no attribute and nothing exported or external (a check of
+  `scripts/product-check.sh static` refuses a source that adds one), and no engine in the editor's
+  process meets another copy of the package: the built-in engine refuses a file whose imports reach
+  a project's own `cadview` (one that `Bundled.provides` finds), since its interpreter could run the
+  editor's native code for the project's declarations of the same names
+  (`EngineBridge.embeddedCadRefusal?`, `Ideil.Project.BundledReach.reaches`: the project's source
+  headers read from the file's imports, at most 20 000 modules and 256 KiB of each header; a file
+  that reaches no module of the project's copy is opened as before). The engine's programs link no
+  module of `cadview`.
 - `Embedded.pluginClash?` covers one more case only: two plugins with one file name from two folders
   (two builds of one library) given to one process; the import fails with a header error that says
   so. leancad's lakefile does not precompile its modules, so a project that requires leancad builds
@@ -163,7 +176,15 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
   each plugin as a program, signed as a library (`scripts/release-data.py final`).
 - `scripts/product-check.sh static` refuses a program of the app that links a listed library (a
   module initializer under a listed library's name): a library is offered as compiled modules and a
-  plugin, never linked.
+  plugin. One exception: the editor's programs (the app's `IDEiL`, `ideil-gui-product`,
+  `ideil-product`) link the modules of the CAD scene format, exactly those that `scripts/layers.txt`
+  puts in the layer `Scene`, matched by whole components of the name (Lean writes a `_` inside a
+  component as `__`, so `CadView.Scene_X` is not one of them). Every other module of `cadview`,
+  every module of leancad, and every module of `cadview` in the engine's programs (`ideil-engine`,
+  `ideil-engine-rt`, `libideil_engine.dylib`, which load the plugin) stay refused. The check also
+  reads the sources of the admitted modules and refuses one that declares an `initialize` or
+  `builtin_initialize`, an environment extension, an attribute, or anything `@[export]` or
+  `@[extern]`. Its self-test plants each case.
 - `scripts/build-manifest.py`: the output manifest lists the files; `paths` finds no home path in the
   plugin; `beside` makes and checks the terminal editor's link to the folder.
 

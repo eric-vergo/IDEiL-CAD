@@ -169,10 +169,10 @@ appear. Each file is counted per session that uses it and removed when none does
 (`Session.release`, `Session.close`). The bytes of a scene are then decoded by the bounded decoder
 (`Ideil.Project.CadScene`, `CadView.Scene.decode`); a picture is read as an image is.
 
-`Ideil.Project.CadScene` imports the scene format, and only the engine program's test build imports
-it so far: `scripts/product-check.sh` refuses a shipped program that links a module of `CadView`.
-The viewport that draws scenes needs that rule to admit the scene format's modules (they import
-Lean's core library only), or the format in a package of its own.
+`Ideil.Project.CadScene` imports the scene format. The editor's programs link the format's modules
+for the CAD view (`docs/design/cad-view.md`), and `scripts/product-check.sh static` admits exactly
+those in them and no module of `cadview` in the engine's programs
+(`docs/design/bundled-libraries.md`, "Two copies in one process").
 
 ## Cost
 

@@ -1,13 +1,10 @@
 # The CAD view of a sample part (tests/gui/app-flows.sh flow cad-view): samples/PlateWithHoles.lean in a trusted
-# folder, the cursor on its #cad line, CAD: Open CAD View to the Side from the View menu. The CAD worker lists the
+# folder, CAD: Open CAD View to the Side from the View menu. The CAD worker lists the
 # solid, writes its scene and leancad's picture, and the view shows the picture and the twelve-plus edges of the
 # plate, current (not out of date), with its label on screen.
 resize 1300 800 pt
 wait 800
 expect tab = PlateWithHoles.lean
-key C-End
-key Up
-expect line = #cad plate
 menu View CAD: Open CAD View to the Side
 expect kind = cad
 expect tab = CAD: PlateWithHoles.lean
@@ -16,3 +13,7 @@ expect cad ~ solids=1
 expect cad ~ stale=false
 expect cad !~ edges=0
 expect cad ~ restricted=false
+expect cadtext ~ the picture and its edges
+expect cadtext !~ Out of date
+shot cad_view.png
+quit
