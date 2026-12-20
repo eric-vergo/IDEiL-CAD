@@ -161,14 +161,29 @@ pipelines and uniform struct have room for it; nothing of it is built.
 
 * The stub unit `LeanTests/Pass3D.lean` reads the commands back from the stub's logged bytes: an
   upload and a draw at the first frame, one draw when only the camera changed, a free, the
-  eviction past each cap, the matrices against projections of a block's 8 corners by hand
-  (orthographic, from two sides, and perspective), and the far part.
+  eviction past each cap, the failures (later frames send no mesh and make none after the pass
+  was found unavailable, an upload was refused, a mesh was over the cap of one mesh, a key was too
+  long, or a draw was refused just after its upload; a release tries again; a draw refused for a
+  mesh that the C side no longer holds uploads it once more), the stub's answers as the C side's
+  (a draw only into a 3D target, the whole commands before one cut short), the matrices against
+  projections of a block's 8 corners by hand (orthographic, from two sides, and perspective), and
+  the far part. The stub answers from `Pass3D.Model`, the model of the C side's checks; it does not
+  see texture commands, so a test names its 3D targets in the model.
 * The test program `ideil-pass3d-test` (`LeanTests/Pass3DGpu.lean`, `c/ideil_gpu_probe.c`)
   draws on the GPU without a window and reads the frame back: the nearer of two overlapping
   triangles in either order, an edge on a face, a hidden edge dimmed and not drawn, a second frame
-  identical, and hostile commands refused without a draw or a crash. Each of these faults made it
-  fail when planted: the depth test `always`; the depth loaded instead of cleared
-  (`MTLLoadActionLoad`); the 3D command buffer committed after the frame's flush.
+  identical, edges on faces at 20° and 45° and in valleys at 30° and 45° (also 0.4 pixel off a pixel
+  center) with every column of their width in the edge color at 64 and at 1024 pixels, an edge
+  `10^-4` of the depth range behind its face shown, one 0.3 behind a face at 45° hidden, and
+  hostile commands refused without a draw or a crash. Each of these faults made it fail when
+  planted: the depth test `always`; the depth loaded instead of cleared (`MTLLoadActionLoad`); the
+  3D command buffer committed after the frame's flush; the faces without their slope bias; the
+  edges without their margin toward the viewer. Shaders that do not compile make it fail too, with
+  the message on stderr once, and uploads and draws answered unavailable and frees done; no test
+  asserts that path on the GPU (it would need a test-only way to break the compilation), the stub
+  unit asserts it on the model. `qa.sh` builds and runs the program (its stages `pass3d-build` and
+  `pass3d`); a change to `c/ideil_r_metal*` or to the pass's Lean modules is checked with it before
+  it lands (the gate's `--test .lake/build/bin/ideil-pass3d-test`).
 
 ## Alternatives not taken
 

@@ -165,6 +165,10 @@ if [ $FAILED -eq 0 ]; then
   tstage unit 120 env IDEIL_TEST_SHARD=1/1 ./.lake/build/bin/ideil-test
   tstage unit-timing 120 env IDEIL_TEST_SHARD=timing ./.lake/build/bin/ideil-test
   stage gui-test-build 600 "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-gui-test
+  # the 3D pass on the GPU (LeanTests/Pass3DGpu.lean, docs/design/pass3d.md): a test program that draws offscreen
+  # and reads its frames back, with no window and no input, under a throwaway home that must stay empty
+  stage pass3d-build 600 "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-pass3d-test
+  tstage pass3d 120 bash scripts/home-leak-check.sh ./.lake/build/bin/ideil-pass3d-test
   # the stub suite (docs/design/gates.md): GUI_SHARDS shards that share out its untimed units
   # as they go (LeanTests/Support/Units.lean: each unit runs in the shard that claims it first, the costliest
   # first by the last run's unit times), each under a throwaway HOME that must stay empty
