@@ -141,14 +141,19 @@ initializers `_initialize_<package>_…`). The app's plugin has only `_lp_leanca
   because the admitted modules import only one another and Lean's core library (the rows
   `pure-layer UI Scene` and `isolated cadview` of `scripts/layers.txt`), declare no initializer, no
   option, no syntax category, no environment extension, no attribute and nothing exported or
-  external (a check of `scripts/product-check.sh static` refuses a source that adds one), and no engine in the editor's
-  process meets another copy of the package: the built-in engine refuses a file whose imports reach
-  a project's own `cadview` (one that `Bundled.provides` finds), since its interpreter could run the
-  editor's native code for the project's declarations of the same names
-  (`EngineBridge.embeddedCadRefusal?`, `Ideil.Project.BundledReach.reaches`: the project's source
-  headers read from the file's imports, at most 20 000 modules and 256 KiB of each header; a file
-  that reaches no module of the project's copy is opened as before). The engine's programs link no
-  module of `cadview`.
+  external (a check of `scripts/product-check.sh static` refuses a source that adds one), and no
+  engine in the editor's process meets another copy of the package: the built-in engine refuses
+  each text whose imports reach a project's own `cadview` (one that `Bundled.provides` finds),
+  since its interpreter could run the editor's native code for the project's declarations of the
+  same names. Every text it would elaborate is checked before it gets it: the open, a tab switch
+  to another file of the project, an edit, a reload, the saved text of a re-check or an audit, and
+  the last text again at a restart (`EngineBridge.guardEmbeddedCad`, `embeddedCadRefusal?`,
+  `Ideil.Project.BundledReach.reaches`: the project's source headers read from the text's imports,
+  at most 20 000 modules and 256 KiB of each header). Only an edit whose header is unchanged since
+  the last text that passed is not checked again, because the engine imports nothing for it. A
+  refused text is not elaborated, and the refusal is the error of that step; a text that reaches no
+  module of the project's copy is elaborated as before. The engine's programs link no module of
+  `cadview`.
 - `Embedded.pluginClash?` covers one more case only: two plugins with one file name from two folders
   (two builds of one library) given to one process; the import fails with a header error that says
   so. leancad's lakefile does not precompile its modules, so a project that requires leancad builds

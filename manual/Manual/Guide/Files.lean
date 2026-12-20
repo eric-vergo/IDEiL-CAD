@@ -933,4 +933,5 @@ or a note on the scene) is shown after `CAD worker:`, never in the place of the 
 
 IDEiL itself holds part of the CAD view library. In a project with its own copy of that library,
 the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a file whose imports reach the
-project's copy, and says so: the supervised engine, the default, checks it.
+project's copy, and says so: the supervised engine, the default, checks it. This is also true when
+you add such an import to an open file, or when you go to such a file in a different tab.

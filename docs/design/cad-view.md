@@ -168,8 +168,9 @@ the UI modules of the view import nothing of the format: the engine's programs l
 state (`Ideil.Project.CodeSite` reads it) and must link no module of the package.
 `scripts/product-check.sh static` admits exactly the format's modules in the editor's programs and
 refuses every other module of the package, and every module of it in the engine's programs
-(`docs/design/bundled-libraries.md`, "Two copies in one process"). The built-in engine refuses a
-file whose imports reach a project's own copy of the package (`EngineBridge.embeddedCadRefusal?`).
+(`docs/design/bundled-libraries.md`, "Two copies in one process"). The built-in engine refuses
+each text whose imports reach a project's own copy of the package: at the open, and at each later
+text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 
 ## Tests
 
@@ -180,9 +181,11 @@ file whose imports reach a project's own copy of the package (`EngineBridge.embe
   without a picture; an edit (out of date, an older answer dropped, the new one shown); a tab that
   repeats its version; each refusal (hash, name, cap, frame, missing, a header of another size, a
   restricted folder with no worker started); a scene labelled exact still shown approximate; the
-  built-in engine's refusal of a file that reaches a project's own copy of the package. With the
-  version check taken out, with the tab's version handed to the session, with the size check taken
-  out, or with the label taken from the scene's edges, a check fails.
+  built-in engine's refusal, through the bridge, of each text that reaches a project's own copy of
+  the package (an open with an unsaved header, a tab switch, an edit, a reload, a re-check). With
+  the version check taken out, with the tab's version handed to the session, with the size check
+  taken out, with the label taken from the scene's edges, or with the built-in engine's check of
+  its texts taken out, a check fails.
 - `LeanTests/CadFrame.lean` (stub suite, with leancad): the frame against the pixels of
   `pictureOf` for a block and a block cut by a half-space, along two directions off the axes, at 64
   pixels; a pixel width halved and `up` reversed both fail the comparison; a solid that leancad

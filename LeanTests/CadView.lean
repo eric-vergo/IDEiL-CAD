@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanKernel
 import Ideil.UI.App.Cad
+import Ideil.UI.EngineBridge.Ops
 import Ideil.UI.PxFrame
 import LeanTests.Support.Check
 import LeanTests.Support.Events
@@ -32,7 +33,10 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
   session's cap, a frame that `frameOk` refuses, a file missing after the re-asks, a picture whose
   header is not the size asked for (refused before anything decodes it), a folder that trust
   refuses (no worker, no picture);
-* labels: a scene whose edges say `exact` still shows only "approximate".
+* labels: a scene whose edges say `exact` still shows only "approximate";
+* the built-in engine, through the bridge with a stand-in engine: each text that would reach the
+  project's own copy of the CAD view library (an open with an unsaved header, a tab switch, an
+  edit, a reload, a re-check) is refused before the engine gets it.
 
 ## References
 
@@ -493,10 +497,90 @@ def embedded (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir 
     plain.isNone s!"{plain}"
   check "cad view: the built-in engine takes the app's own CadView (no copy of the project's)"
     offered.isNone s!"{offered}"
+  let head := "/- a -/ module\n-- b\npublic import A.B -- c\nimport all C\n/-! d -/\n"
+  check "cad view: a header is read up to its first command, comments and all"
+    (EngineBridge.cadHeader (head ++ "def x := 1\nimport D\n") == head &&
+      EngineBridge.cadHeader "import A" == "import A" &&
+      Ideil.Project.BlueprintCache.parseImports (EngineBridge.cadHeader (head ++ "theorem t")) ==
+        #["A.B", "C"]) s!"{EngineBridge.cadHeader (head ++ "def x := 1\n")}"
   check "cad view: a module name that could name a file outside a source folder is not followed"
     ((Ideil.Project.Bundled.sourceOf "A..B").isNone &&
       (Ideil.Project.Bundled.sourceOf "«a/b»").isNone &&
       (Ideil.Project.Bundled.sourceOf "A.B").map (·.toString) == some "A/B.lean") ""
+
+/-- A stand-in for the built-in engine that records each text it is given to elaborate in `got`
+(and `restart` for a restart). -/
+def recordingEngine (got : IO.Ref (Array String)) : Engine :=
+  { openDoc := fun _ t => got.modify (·.push t), update := fun _ t => got.modify (·.push t),
+    refresh := fun _ t => got.modify (·.push t),
+    status := pure { busy := false, progressLine := none, lastError := none, label := "stub" },
+    diagnostics := pure #[], goalsAt := fun _ => pure none, waitIdle := fun _ => pure true,
+    restart := got.modify (·.push "restart"), shutdown := pure (),
+    verify := fun t _ _ => do got.modify (·.push t); pure none }
+
+/-- The message of what `act` throws, or `""`. -/
+def thrown (act : IO Unit) : IO String :=
+  try act; pure "" catch e => pure (toString e)
+
+/-- The built-in engine checks each text it is given, not only its first file: through the bridge,
+a tab switch to a file of the same project that imports the project's own CAD view library, an edit
+that adds the import, an open whose unsaved header adds it, and a re-check of a saved text that
+has it are each refused before the engine sees the text; a plain edit and a restart still reach it.
+-/
+def embeddedTexts (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir => do
+  let dir ← IO.FS.realPath dir
+  IO.FS.writeFile (dir / "lakefile.toml") "name = \"proj\"\n\n[[require]]\nname = \"cadview\"\n"
+  IO.FS.createDirAll (dir / "Proj")
+  IO.FS.writeFile (dir / "Proj" / "Part.lean") "import Std\nimport CadView.Scene.Basic\n"
+  IO.FS.writeFile (dir / "Proj" / "Plain.lean") "import Std\n"
+  IO.FS.writeFile (dir / "Proj" / "Other.lean") "import Proj.Part\n"
+  let ws : Ideil.Project.Workspace :=
+    { root := dir, lakefile := dir / "lakefile.toml", name := "proj", toolchain? := none }
+  let lib : Ideil.Project.Bundled.Library := { package := "cadview", roots := #["CadView"] }
+  let info : Ideil.Project.ProjectInfo :=
+    { ws? := some ws, bundled := { refused := #[(lib, .ownCopy)] } }
+  let got ← IO.mkRef (#[] : Array String)
+  let cfg : EngineBridge.Config :=
+    { kind := .embedded, spawn? := some fun _ _ => pure (recordingEngine got, info) }
+  let old ← Ideil.Project.Trust.override.get
+  Ideil.Project.Trust.override.set (some .off)
+  try
+    let plain := dir / "Proj" / "Plain.lean"
+    let br ← EngineBridge.new cfg plain
+    EngineBridge.openOp br .embedded plain "import Std\n\ndef a := 1\n" none 0 none
+    let opened := (← got.get).size == 1
+    -- a tab switch to a file of the same project that reaches the library
+    let other := dir / "Proj" / "Other.lean"
+    let sw ← thrown <| EngineBridge.switchOp br .embedded other "import Proj.Part\n" 1 none 0 true
+      (← br.sh.engine.get)
+    let some eng ← br.sh.engine.get | check "cad view: the built-in engine is made" false ""
+    -- an edit below the header goes on; an edit that adds the import does not
+    eng.update 2 "import Std\n\ndef a := 2\n"
+    let ed ← thrown <| eng.update 3 "import Std\nimport CadView\n\ndef a := 2\n"
+    let re ← thrown <| eng.refresh 4 "import CadView.Scene.Basic\n"
+    let ve ← thrown <| discard <| eng.verify "import Proj.Other\n" .conLeche 1000
+    eng.restart
+    let texts ← got.get
+    check "cad view: the built-in engine refuses a tab switch to a file that reaches the project's \
+        own CadView" (opened && sw.contains "cadview") sw
+    check "cad view: the built-in engine refuses an edit, a reload and a re-check whose imports \
+        reach the project's own CadView"
+      (ed.contains "cadview" && re.contains "cadview" && ve.contains "cadview")
+      s!"{ed} {re} {ve}"
+    check "cad view: the built-in engine never sees a text that reaches the project's own CadView, \
+        and still gets the plain edit and the restart"
+      (texts.size == 3 && !texts.any (fun t => (t.splitOn "CadView").length > 1 ||
+        (t.splitOn "Proj.").length > 1) && texts.contains "import Std\n\ndef a := 2\n" &&
+        texts.back? == some "restart") s!"{texts}"
+    -- an open whose unsaved header reaches the library, in a file whose saved header does not
+    let got2 ← IO.mkRef (#[] : Array String)
+    let br2 ← EngineBridge.new
+      { cfg with spawn? := some fun _ _ => pure (recordingEngine got2, info) } plain
+    let un ← thrown <| EngineBridge.openOp br2 .embedded plain "import Proj.Part\n" none 0 none
+    check "cad view: the built-in engine refuses an unsaved header that reaches the project's own \
+        CadView" (un.contains "cadview" && (← got2.get).isEmpty) s!"{un} {← got2.get}"
+  finally
+    Ideil.Project.Trust.override.set old
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
@@ -505,5 +589,6 @@ def run (check : Check) : IO Unit := do
   refusals check
   labels check
   embedded check
+  embeddedTexts check
 
 end LeanTests.CadView
