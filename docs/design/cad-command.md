@@ -120,20 +120,34 @@ value"); this section says how the command decides them.
    force was, inside a section or before an edit. So the scan looks, for each constant named by the
    term, at the `@[csimp]` lemma in force for it, and for each constant named by such a definition
    also at every theorem of the form `@f = @g` declared outside leancad and Lean's library
-   (`csimpForms`, collected once per set of imports); it scans the function that each puts in
-   place, so a replacement that works in floating point weakens the label, and the memo's key holds
-   those lemmas. A replacement in exact arithmetic can be wrong as well, so each such lemma that
-   rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound` weakens the label,
-   with a warning that names it (`unprovedHits`). A definition outside leancad and Lean's own
-   library with `implemented_by` or `extern` weakens the label as well (`compiledOther?`), whatever
-   its proofs: its compiled code is other code than its value. Lean refuses both attributes on an
-   imported constant, so the functions of leancad keep the code they were compiled with. It does not look inside a function of the list, whose entry already says why, nor into
-   Lean's own library. Any constant it meets whose type mentions `Float` or `Float32` (an
-   operation of Lean's library, a value of the user's code, a function of leancad) weakens the label
-   as working in floating point; across leancad's functions that return a solid, exactly the entries
-   of the list below and two helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach
-   such a constant, and none of the others. The scan stops at a budget of
-   constants, 200,000 by default (`set_option cad.scanBudget`).
+   (`csimpForms`, collected once for each import of the file's modules); it scans the function that
+   each puts in place, so a replacement that works in floating point weakens the label, and the
+   memo's key holds those lemmas. A replacement in exact arithmetic can be wrong as well, so each
+   such lemma that rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound`
+   weakens the label, with a warning that names it (`unprovedHits`). A definition outside leancad
+   and Lean's own library with `implemented_by` or `extern` weakens the label as well
+   (`compiledOther?`), whatever its proofs: its compiled code is other code than its value. Lean
+   refuses both attributes on an imported constant, so the functions of leancad keep the code they
+   were compiled with; it refuses `implemented_by`, `extern`, `inline` and `macro_inline` as
+   `local` or `scoped` attributes and refuses to erase the first two, so `@[csimp]` is the one
+   attribute that can act on compiled code and be out of force later. The scan does not look inside
+   a function of the list, whose entry already says why, nor into Lean's own library. leancad and
+   Lean's own library are the modules that this package was built with, listed when it is built
+   (`kernelModules`, `leanLibraryModules`), not every module under their first components: a
+   module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other. Any
+   constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's library, a
+   value of the user's code, a function of leancad) weakens the label as working in floating point;
+   across leancad's functions that return a solid, exactly the entries of the list below and two
+   helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach such a constant, and
+   none of the others. The scan stops at a budget of constants, 200,000 by default
+   (`set_option cad.scanBudget`).
+
+   What the scan finds depends only on the set of constants that the term names, never on the
+   order in which it meets them: it walks the constants with the kind of code that names each (the
+   term's code, compiled now, or a definition's, compiled before), so a constant met first inside a
+   definition is looked at again where the term names it, and each finding (a function of the list,
+   floating point, a replacement, a definition with other code) is given to every constant of the
+   term that reaches it. The order of the warnings is fixed by the list, then by name.
 
    The rule for the list: it holds the functions whose result stands for an exact quantity that they
    only approximate without saying so in the result (an angle in degrees, a sine, a number in
@@ -148,7 +162,7 @@ value"); this section says how the command decides them.
      itself, whose angle `a` is closed and reaches nothing outside leancad and Lean's own library
      (`degreesArgs`, `angleAskable`), is asked about once leancad has measured the solid: the
      command evaluates `degreesExactness a` for every such angle in tasks of their own, started
-     together and waited for together for at most `cad.timeout`, and kept in a memo of the process
+     together and waited for together for at most `cad.timeout`, and kept in a memo of the import
      keyed like the solid's (the angle and the lemmas in force), so that an unchanged angle costs
      nothing at the next elaboration. A call whose angle leancad marks exact is not counted
      (`clearDegrees`, `anglesOf`). A call inside a definition, or an angle that uses one, is not
@@ -166,7 +180,7 @@ value"); this section says how the command decides them.
      weaker label and gets a warning with leancad's mark ("leancad marks the angle 20 of
      LeanKernel.degrees rounded (LeanKernel.degreesExactness): …"); so does a call whose mark was not
      computed in time. Every other use of `degrees` (a variable angle, a call in a definition, the
-     function passed on) weakens the label as before;
+     function passed on) weakens the label;
    - operations that read the boundary of the solid they are given and take it as exact even when
      leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
@@ -208,11 +222,11 @@ out.
 ## The record for other tools
 
 Each `#cad` adds a definition that holds its term and a record of it (`CadView.Cad.records env`, in
-the order of the file): the definition's name, the term's range as UTF-8 byte offsets of the text that
-Lean reads (the file's text with its line endings made LF, so with CRLF line endings they are not
-offsets of the file's bytes), and whether the term is a `Res`. A tool that has the environment after the file, such as
-IDEiL's CAD worker, lists the solids of a file from the records and evaluates one with
-`evalConst` on its definition. The interface is described in the module docstring of
+the order of the file): the definition's name, the term's range as UTF-8 byte offsets of the text
+that Lean reads (the file's text with its line endings made LF, so with CRLF line endings they are
+not offsets of the file's bytes), and whether the term is a `Res`. A tool that has the environment
+after the file, such as IDEiL's CAD worker, lists the solids of a file from the records and evaluates
+one with `evalConst` on its definition. The interface is described in the module docstring of
 `CadView.Cad.Command`; the entry points that IDEiL's CAD worker evaluates are in
 `CadView.Cad.View` (`docs/design/cad-worker.md`).
 
@@ -228,22 +242,25 @@ longer gets a warning at the term, "leancad has not finished this solid after N 
 shown", which says that the computation goes on, that the command shows the result when it is
 elaborated again after the computation ended, and how to wait longer (`set_option cad.timeout`).
 
-The results are kept in a memo of the process, keyed by the elaborated term, by every constant
+The results are kept in a memo of the import, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
 opaque constant, its value and what gives its compiled code (`implemented_by`, `extern`), and by
-the lemmas that can put other code in the place of a constant in the code that computes it: the `@[csimp]` lemmas in force that are declared outside leancad and
-Lean's library and the lemmas of the scan's replacements, each with its statement (`memoKey`). So a
-result computed while such a lemma was in force (inside a section, before an edit that deleted it)
-is not served once it is out of force, and an edit of such a constant makes a new key (a test elaborates one
-`#cad` after four texts of a definition and an opaque constant in one process), and an unchanged command elaborated again (after an edit above it, say)
-costs no computation of leancad. The memo keeps the newest 64 results. A term whose scan stopped at
-its budget is computed afresh each time, since its key would not hold every definition. The memo
-does not outlive the process: a new worker computes again. leancad's marks for the angles of
-`degrees` have a memo of the same kind, and they are computed only for a solid that leancad
-measured: `degreesExactness` takes long for an angle halved many times (in plain `lean`,
-interpreted: 89 ms for 3/2^12 of a degree, 2.4 s for 3/2^18, 12.5 s for 3/2^20), and the same work
-then serves every later elaboration. A file with three `#cad` of a block beside `degrees (3 / 2 ^ 18)` took 8.0 s in plain
-`lean` when each elaboration asked again, one angle after another, and 3.1 s with the memo.
+the lemmas that can put other code in the place of a constant in the code that computes it: the
+`@[csimp]` lemmas in force that are declared outside leancad and Lean's library and the lemmas of
+the scan's replacements, each with its statement (`memoKey`). So a result computed while such a
+lemma was in force (inside a section, before an edit that deleted it) is not served once it is out
+of force, and an edit of such a constant makes a new key (a test elaborates one `#cad` after four
+texts of a definition and an opaque constant in one process), and an unchanged command elaborated
+again (after an edit above it, say) costs no computation of leancad. The memo keeps the newest 64
+results. A term whose scan stopped at its budget is computed afresh each time, since its key would
+not hold every definition. leancad's marks for the angles of `degrees` have a memo of the same
+kind, and they are computed only for a solid that leancad measured: `degreesExactness` takes long
+for an angle halved many times (in plain `lean`, interpreted: 89 ms for 3/2^12 of a degree, 2.4 s
+for 3/2^18, 12.5 s for 3/2^20), and the same work then serves every later elaboration. A file with
+three `#cad` of a block beside `degrees (3 / 2 ^ 18)` took 8.0 s in plain `lean` when each
+elaboration asked again, one angle after another, and 3.1 s with the memo. Both memos belong to one
+import of the file's modules and are dropped with it (the next section): a new worker, a restart, or
+another document in the embedded engine computes again.
 
 Measured on the sample parts (this machine: Apple M2 Ultra; the whole run of plain `lean` on a file
 with one `#cad`, less the same run on a unit cube; the run with the plugins is how IDEiL's default
@@ -284,6 +301,24 @@ The command-line run of the embedded engine (`ideil-engine --engine embedded --d
 exits, for the computations still running, so a file that leaves one running ends that run only when
 the computation ends; the tests run such a file in the worker and in plain `lean`.
 
+## State kept between commands
+
+Everything that `#cad` keeps from one elaboration of a command to the next, and why an entry that
+no longer fits cannot give a stronger label. An import is one import of a file's modules: the
+worker of one document, or each document and each restart of the embedded engine, which imports
+again in the same process. The state of an import lives in an environment extension whose initial
+state is a new reference for each import (`registerImportRef`); Lean makes that state once for
+every import, also when a process imports again after a module was rebuilt.
+
+| State | Key | Emptied | Why a stale entry gives no stronger label |
+| --- | --- | --- | --- |
+| results (`memo`) | `memoKey`: the term, each constant it reaches outside leancad and Lean's library with its type, value and compiled code, the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on; a rebuilt module is a new import |
+| angle marks (`angleMemo`) | the angle and the lemmas in force (`memoKey`) | as the results | as the results; the mark is leancad's, whose code is fixed within an import |
+| imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
+| trusted modules (`kernelModules`, `leanLibraryModules`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned |
+| the records and links (`records`, `cad_proves`) | in the environment | with the environment | no label is read from them |
+| computations still running | the memo entry that holds them | with the import | their result is served only from the memo of the import that started them |
+
 ## What is not detected
 
 1. Floating point inside leancad that its mark does not record and that is not reached through a
@@ -300,6 +335,19 @@ the computation ends; the tests run such a file in the worker and in plain `lean
 3. The link check is about the text of the statement: a statement that mentions the solid inside a
    larger term (a theorem about `plate ∪ ball`) is linked to `plate` too. The link only points at
    the theorem; its mark is what says whether it is proved.
+4. Code that a file runs while it is elaborated (a macro, an elaborator, `#eval`) can change the
+   compiled code of the environment, or log a message that reads like one of `#cad`'s. The label is
+   about the code that the compiler made from the file's declarations and attributes; the trust
+   rules of the editor, not `#cad`, cover a file whose own code runs.
+5. A project that ships a module under the exact name of a module of leancad or of Lean's own
+   library that this package was built with: `#cad` trusts modules by name, and such a module
+   takes the place of the one it names. A module under a new name, even with the same first
+   component, is scanned (above).
+6. The compiled code that a process has already loaded for leancad and for this package: a process
+   that loads their plugins, or runs their `initialize` declarations, keeps the first that it
+   loaded, also when they are rebuilt. IDEiL's engines load the libraries that come with the app
+   and never a project's own copy (`docs/design/bundled-libraries.md`); in plain `lean` the
+   plugins are the ones named on its command line.
 
 ## Tests
 
@@ -341,10 +389,21 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     force, a size given by a definition with `implemented_by`, and one compiled while a proved
     lemma put such a definition in place, each approximate; one `#cad` elaborated twice in one
     process, with a lemma and after an edit that deleted it, and one after a definition lost its
-    `implemented_by` in an edit (leancad's own values the second time, each);
+    `implemented_by` in an edit (leancad's own values the second time, each); one solid with the
+    parts of its height in both orders, a definition of the file and the function it uses, which a
+    proved lemma in force replaces (approximate both times, with the lemma named), and the scans
+    of three pairs of terms that differ only in order, compared finding by finding;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
+  - `reimport/`: two documents of one project in one embedded engine, with the project's module
+    rebuilt between them (the first document puts the rebuilt module in place): the second document's
+    sponge, with no time to wait, is still being computed (the first's memo is not its own), and
+    two sizes of the rebuilt module, compiled while a lemma that rests on `sorry` was in force, are
+    approximate with the lemma named;
+  - `BorrowedRoots.lean` with `borrowed/`: in plain `lean`, modules of a project named
+    `LeanKernel.Borrowed` and `Lean.Borrowed`, each with a size compiled under a lemma that rests
+    on `sorry`, both approximate;
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
@@ -367,7 +426,11 @@ the computation ends; the tests run such a file in the worker and in plain `lean
   account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete scan taken as
   complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
-  without the values of opaque constants (`Memo.lean` fails).
+  without the values of opaque constants (`Memo.lean` fails), the memos and the imported lemmas
+  kept for the whole process (`reimport/` fails), leancad and Lean's library taken by their first
+  components (`BorrowedRoots.lean` fails), and the scan that marks a constant seen with the first
+  kind of code that meets it and keeps the first part of the term that reaches a finding
+  (`Weaker.lean`'s order cases fail).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
   `#cad` fails both); `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded`, the embedded

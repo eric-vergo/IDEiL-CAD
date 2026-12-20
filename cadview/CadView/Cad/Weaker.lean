@@ -69,11 +69,18 @@ library with `implemented_by` or `extern` makes the label approximate too
 (`CadView.Cad.compiledOther?`): its compiled code is other code than its value. Lean refuses both
 attributes on an imported constant, so leancad's own functions keep the code they were compiled
 with. The scan does not look inside a function of the list, whose entry already says why, nor
-into Lean's own library (`Init`, `Std`, `Lean`, `Lake`), which cannot use leancad: a function of
-that library counts as floating point when its type mentions `Float`, and is not looked into
-otherwise. Theorems are not looked into, as they do not run. The scan stops at a budget of
-constants; a scan that stopped sees less than the term reaches, and then the label is the weaker
-one.
+into Lean's own library, which cannot use leancad: a function of that library counts as floating
+point when its type mentions `Float`, and is not looked into otherwise. Theorems are not looked
+into, as they do not run. The scan stops at a budget of constants; a scan that stopped sees less
+than the term reaches, and then the label is the weaker one.
+
+leancad and Lean's own library are the modules that this package was built with, listed when it is
+built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
+components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other.
+What the scan finds depends only on the set of constants that the term names, not on the order in
+which it meets them (`CadView.Cad.scan`), and what it keeps between commands, the theorems of the
+imported modules of the form of a `@[csimp]` lemma, belongs to one import of those modules
+(`CadView.Cad.ImportRef`): a module rebuilt and imported again in the same process is read again.
 
 ## Main definitions
 
@@ -556,8 +563,8 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
         | .defnInfo d => some d.value
         | .opaqueInfo d => some d.value
         | _ => none
-      deps := deps.push { name := c, type := ci.type, value?, impl? := Compiler.getImplementedBy? env c
-                          extern := isExtern env c }
+      deps := deps.push { name := c, type := ci.type, value?,
+                          impl? := Compiler.getImplementedBy? env c, extern := isExtern env c }
     if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
   if let some f := floats[0]? then
     hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
@@ -569,8 +576,8 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
       match keys[(r.source, r.thm)]? with
       | some j =>
         merged := merged.modify j fun (q, m) =>
-          ({ q with byTerm := q.byTerm || r.byTerm, byDefinition := q.byDefinition || r.byDefinition },
-            m ||| reach[i]!)
+          let byDefinition := q.byDefinition || r.byDefinition
+          ({ q with byTerm := q.byTerm || r.byTerm, byDefinition }, m ||| reach[i]!)
       | none =>
         keys := keys.insert (r.source, r.thm) merged.size
         merged := merged.push (r, reach[i]!)

@@ -40,17 +40,18 @@ label is inferred from the absence of an error, and `#cad` never calls a value p
 
 leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` milliseconds
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
-being computed, with no value, and its computation goes on. Its result is kept in a memo of the
-process, keyed by the term, by the constants it reaches outside leancad and Lean's own library,
-with their types, values and what gives their compiled code (`implemented_by`, `extern`), and by
-the lemmas declared outside them that can put other code in
-the place of a constant in compiled code (`CadView.Cad.memoKey`), so that the next elaboration of
-the same command shows it,
-and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64
-results; a term whose scan is not complete is computed afresh each time. leancad's marks for the
-angles of `LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of
-their own that are kept in a second memo of the same kind, keyed by the angle, and waited for
-together for at most `cad.timeout` milliseconds.
+being computed, with no value, and its computation goes on. Its result is kept in a memo, keyed by
+the term, by the constants it reaches outside leancad and Lean's own library, with their types,
+values and what gives their compiled code (`implemented_by`, `extern`), and by the lemmas
+declared outside them that can put other code in the place of a constant in compiled code
+(`CadView.Cad.memoKey`), so that the next elaboration of the same command shows it, and an
+unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
+a term whose scan is not complete is computed afresh each time. leancad's marks for the angles of
+`LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of their own
+that are kept in a second memo of the same kind, keyed by the angle, and waited for together for at
+most `cad.timeout` milliseconds. Both memos belong to one import of the file's modules
+(`CadView.Cad.ImportRef`): a process that imports again, after a module was rebuilt or for another
+file, starts with empty memos, so that no result computed with other code is shown.
 
 ## The record
 

@@ -1219,9 +1219,12 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 label is approximate and the warning names the lemma; a result computed while a lemma
 #                 was in force is not shown once it is out of force (after its section, after an edit);
 #                 definitions with implemented_by, or compiled while a lemma no longer in force was, make
-#                 the label approximate;
+#                 the label approximate; one solid with its parts in both orders has one label, and the
+#                 scans of three pairs of terms that differ only in order are the same;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
-#                 a definition and an opaque constant given new values in one process give new values.
+#                 a definition and an opaque constant given new values in one process give new values;
+#   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
+#   BorrowedRoots.lean, borrowed/  modules of a project under the first components of leancad and Lean.
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
 # (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
 # search path: the same messages at the same places. Memo leaves a computation running when the file
