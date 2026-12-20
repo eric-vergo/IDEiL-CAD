@@ -19,7 +19,8 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadView.
 `samples/PlateWithHoles.lean` in the GUI with the cursor on its `#cad` line and runs **CAD: Open
 CAD View to the Side**; the shell's bridge (`Ideil.UI.App.Cad.sync`) talks to a stand-in CAD worker
 (`Worker`) through a real session (`Ideil.Project.CadWorker.Session`): the stand-in writes recorded
-answers into the session's folder of the scratch home, a picture (a PNG written by leancad's own
+answers into the session's folder, which the unit holds in a temporary folder and removes at its end
+(nothing is written under `HOME`), a picture (a PNG written by leancad's own
 writer) and a scene built with `CadView.Scene.encode` (the block of 4 by 2 by 1/2 that bounds the
 plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
 
@@ -40,7 +41,8 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
 * two views side by side, each with more segments than it draws: the frame fits the op store;
 * the built-in engine, through the bridge with a stand-in engine: each text that would reach the
   project's own copy of the CAD view library (an open with an unsaved header, a tab switch, an
-  edit, a reload, a re-check) is refused before the engine gets it.
+  edit, a reload, a re-check) is refused before the engine gets it;
+* at the end, closing every session removes the instance folder of the CAD files.
 
 ## References
 
@@ -714,8 +716,26 @@ def embeddedTexts (check : Check) : IO Unit := LeanTests.Support.withTempDir fun
   finally
     Ideil.Project.Trust.override.set old
 
+/-- Runs `act` with this process's folder of CAD files (`Ideil.Project.CadWorker.hold`) in a
+temporary folder rather than in the cache folder of `HOME`, then closes every session, which
+removes the instance folder, and checks that nothing is left in the temporary folder. -/
+def withSceneFolder (check : Check) (act : IO Unit) : IO Unit :=
+  LeanTests.Support.withTempDir fun dir => do
+    if (← folderRef.get).isSome then
+      check "cad view: no folder of CAD files is held before the unit" false
+        "another unit of this process holds one"
+      return
+    let r := dir / "cad-scenes"
+    match ← hold r with
+    | .error e => check "cad view: a folder of CAD files in a temporary folder" false e
+    | .ok _ =>
+      try act finally closeAll
+      let left ← try Ideil.Rt.IO.listDir r catch _ => pure #[]
+      check "cad view: closing every session removes the instance folder of the CAD files"
+        left.isEmpty s!"{left}"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
-def run (check : Check) : IO Unit := do
+def run (check : Check) : IO Unit := withSceneFolder check do
   drawn check
   versions check
   refusals check
