@@ -341,8 +341,9 @@ def runs (env : Environment) (c : Name) : Array Name :=
   let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
   valueConsts env c ++ impl ++ csimp ++ body
 
-/-- A constant outside leancad and Lean's own library that a term reaches: its name, its type and
-its value (for a definition or an opaque constant), which the value of the term depends on. -/
+/-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
+value (for a definition or an opaque constant), which the value of the term depends on, and what
+gives its compiled code instead of its value, which the result that runs depends on. -/
 structure Dep where
   /-- The constant. -/
   name : Name
@@ -350,6 +351,10 @@ structure Dep where
   type : Expr
   /-- Its value, for a definition or an opaque constant. -/
   value? : Option Expr
+  /-- The function that its `implemented_by` names. -/
+  impl? : Option Name := none
+  /-- True when it has `extern`. -/
+  extern : Bool := false
   deriving BEq
 
 /-- What a term reaches (see the module docstring). -/
@@ -415,7 +420,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
           | .defnInfo d => some d.value
           | .opaqueInfo d => some d.value
           | _ => none
-        out := { out with deps := out.deps.push { name := c, type := ci.type, value? } }
+        let dep := { name := c, type := ci.type, value?, impl? := Compiler.getImplementedBy? env c
+                     extern := isExtern env c }
+        out := { out with deps := out.deps.push dep }
       if let some w := compiledOther? env c then
         out := { out with hits := out.hits.push (w, origin) }
     for k in (runs env c).reverse do

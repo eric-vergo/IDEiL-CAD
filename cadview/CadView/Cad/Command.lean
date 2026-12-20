@@ -42,7 +42,8 @@ leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` m
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
 being computed, with no value, and its computation goes on. Its result is kept in a memo of the
 process, keyed by the term, by the constants it reaches outside leancad and Lean's own library,
-with their types and values, and by the lemmas declared outside them that can put other code in
+with their types, values and what gives their compiled code (`implemented_by`, `extern`), and by
+the lemmas declared outside them that can put other code in
 the place of a constant in compiled code (`CadView.Cad.memoKey`), so that the next elaboration of
 the same command shows it,
 and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64

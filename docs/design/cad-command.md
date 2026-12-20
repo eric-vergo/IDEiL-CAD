@@ -230,8 +230,8 @@ elaborated again after the computation ended, and how to wait longer (`set_optio
 
 The results are kept in a memo of the process, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
-opaque constant, its value, and by the lemmas that can put other code in the place of a constant in
-the code that computes it: the `@[csimp]` lemmas in force that are declared outside leancad and
+opaque constant, its value and what gives its compiled code (`implemented_by`, `extern`), and by
+the lemmas that can put other code in the place of a constant in the code that computes it: the `@[csimp]` lemmas in force that are declared outside leancad and
 Lean's library and the lemmas of the scan's replacements, each with its statement (`memoKey`). So a
 result computed while such a lemma was in force (inside a section, before an edit that deleted it)
 is not served once it is out of force, and an edit of such a constant makes a new key (a test elaborates one
@@ -339,8 +339,9 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     approximate); an angle given by a definition with `implemented_by`, an angle, a cosine and
     sine and a size computed by definitions compiled while a lemma that rests on `sorry` was in
     force, a size given by a definition with `implemented_by`, and one compiled while a proved
-    lemma put such a definition in place, each approximate; and one `#cad` elaborated twice in one
-    process, with a lemma and after an edit that deleted it (leancad's own values the second time);
+    lemma put such a definition in place, each approximate; one `#cad` elaborated twice in one
+    process, with a lemma and after an edit that deleted it, and one after a definition lost its
+    `implemented_by` in an edit (leancad's own values the second time, each);
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -361,7 +362,8 @@ the computation ends; the tests run such a file in the worker and in plain `lean
   taken out, every angle of `degrees` taken as exact or none cleared, the `@[csimp]` lemmas
   that rest on `sorry` not looked for, the calls in definitions cleared too, no angle blocked by a
   lemma in force, the memo keyed without the lemmas, the theorems of the form of a `@[csimp]`
-  lemma not looked at, `implemented_by` not counted (`Weaker.lean` fails), the certain signs not taken into
+  lemma not looked at, `implemented_by` not counted or left out of the memo's key (`Weaker.lean`
+  fails), the certain signs not taken into
   account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete scan taken as
   complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or

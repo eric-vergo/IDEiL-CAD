@@ -385,3 +385,20 @@ open Lean Elab Command in
   withoutModifyingEnv do
     elabCommand (← `(#cad block (vec 0 0 0) (vec 1 1 6) ∩
       halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0))
+
+/-!
+One `#cad` elaborated twice in this process after two texts of the definition it uses: first with
+`implemented_by` naming a function of Lean, `Rat.inv`, which adds nothing to what the term reaches,
+then after an edit that took the attribute away. The second shows leancad's own value for the
+term, a block of length 2.
+-/
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  withoutModifyingEnv do
+    elabCommand (← `(@[implemented_by $(mkIdent `Rat.inv)]
+      def $(mkIdent `sizeEdited) (x : Rat) : Rat := x))
+    elabCommand (← `(#cad block (vec 0 0 0) (vec (Surd.ofRat ($(mkIdent `sizeEdited) 2)) 1 1)))
+  withoutModifyingEnv do
+    elabCommand (← `(def $(mkIdent `sizeEdited) (x : Rat) : Rat := x))
+    elabCommand (← `(#cad block (vec 0 0 0) (vec (Surd.ofRat ($(mkIdent `sizeEdited) 2)) 1 1)))
