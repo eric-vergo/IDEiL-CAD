@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import IdeilGui.CacheNative
 import IdeilGui.Pass3DMeshes
 import IdeilGui.Pass3DNative
 import IdeilGui.TexCmd
@@ -44,9 +45,6 @@ open IdeilGui IdeilGui.Pass3D IdeilGui.Pass3DCamera IdeilGui.Pass3DMeshes LeanTe
 
 /-- The last 3D draw finished on the GPU. -/
 @[extern "ideil_gpu_probe_wait"] opaque probeWait : IO Unit
-
-/-- The texture commands (`c/ideil_gui_imgmem.c`), as `IdeilGui.CacheNative.rlTexRun`. -/
-@[extern "ideil_gui_tex_run"] opaque texRun (cmds : @& ByteArray) : IO (Array UInt32)
 
 /-- The side of the test's target, in pixels. -/
 def side : Nat := 64
@@ -171,7 +169,7 @@ def checks : IO Nat := do
   let r ← IO.mkRef ({} : Result)
   let ck (name : String) (ok : Bool) (detail : String) : IO Unit :=
     count r name ok fun _ => failIndented name detail
-  let bad ← texRun ((TexCmd.Cmds.target {} targetId side.toUInt32 side.toUInt32).new plainId 4 4
+  let bad ← CacheNative.rlTexRun ((TexCmd.Cmds.target {} targetId side.toUInt32 side.toUInt32).new plainId 4 4
     TexCmd.rgba8 ByteArray.empty).bytes
   ck "pass3d: the 3D target and a plain texture are made" bad.isEmpty s!"not made: {bad}"
   let ready ← Pass3DNative.rlPass3dReady
@@ -229,7 +227,7 @@ def checks : IO Nat := do
   ck "free: a freed mesh is not drawn, and a second free is done" (a5 == #[.done, .refused, .done])
     s!"{repr a5}"
   -- edges on faces that slant to the view, in a small and a large target
-  let big ← texRun (TexCmd.Cmds.target {} bigId bigSide.toUInt32 bigSide.toUInt32).bytes
+  let big ← CacheNative.rlTexRun (TexCmd.Cmds.target {} bigId bigSide.toUInt32 bigSide.toUInt32).bytes
   ck "pass3d: the large 3D target is made" big.isEmpty s!"not made: {big}"
   for (tid, s) in [(targetId, side), (bigId, bigSide)] do
     let bad ← slantedEdges tid s
@@ -276,7 +274,7 @@ def msSince (t0 : Nat) : IO Float := do
 `10 ^ 4` and `10 ^ 6` triangles into a 1024 × 768 target, with the time Lean takes to make and
 encode each mesh. -/
 def measure : IO Unit := do
-  let _ ← texRun (TexCmd.Cmds.target {} targetId 1024 768).bytes
+  let _ ← CacheNative.rlTexRun (TexCmd.Cmds.target {} targetId 1024 768).bytes
   -- the shaders compiled before the clock starts
   unless ← Pass3DNative.rlPass3dReady do
     IO.eprintln "measure: the 3D pass is unavailable"
