@@ -30,6 +30,7 @@ places in the source, so that every editor shows them:
   numbers and none of the values (`CadView.Cad.compareWithBounds`,
   `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
   decide, or the recipe gives no box) as a warning beside the values (`CadView.Cad.boundsWarning?`);
+  a depth above `CadView.Cad.maxBoundsDepth` as an error at the term, before anything is computed;
 * a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
   `Quot.sound`, through a proof in it or in a definition that it reaches, as an error at each
   smallest part that brings the proof in, which names the constant and its axioms, and no values:
@@ -55,10 +56,10 @@ leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` m
 being computed, with no value, and its computation goes on. The comparison with the bounds runs in
 the same task, after leancad's report. Its result is kept in a memo, keyed by the term, by the
 depth of the bounds, by the constants it reaches outside leancad and Lean's own library, with their
-types, values and what gives their compiled code (`implemented_by`, `extern`), and by the lemmas
-declared outside them that can put other code in the place of a constant in compiled code
-(`CadView.Cad.memoKey`), so that the next elaboration of the same command shows it, and an
-unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
+types, values and what gives their compiled code (`implemented_by`, `extern`, an initialization),
+and by the lemmas declared outside them that can put other code in the place of a constant in
+compiled code (`CadView.Cad.memoKey`), so that the next elaboration of the same command shows
+it, and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64 results;
 a term whose scan is not complete is computed afresh each time. leancad's marks for the angles of
 `LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of their own
 that are kept in a second memo of the same kind, keyed by the angle, and waited for together for at
@@ -110,7 +111,7 @@ register_option cad.boundsDepth : Nat := {
   descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
     leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until \
     each leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a \
-    cost that grows with it"
+    cost that multiplies with each step (CadView.Cad.maxBoundsDepth is the largest depth accepted)"
 }
 
 /-- How long `#cad` waits for leancad, in milliseconds. -/
@@ -123,6 +124,11 @@ register_option cad.timeout : Nat := {
 namespace CadView.Cad
 
 open Lean Elab Command Term Meta LeanKernel
+
+/-- The largest depth of the bounds on the volume that `#cad` accepts (`cad.boundsDepth`). The
+cost of the bounds multiplies with each step of the depth, and leancad's computation cannot be
+stopped, so a depth above this is refused before anything is computed. -/
+def maxBoundsDepth : Nat := 16
 
 /-! ### Evaluation -/
 
@@ -647,6 +653,11 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
+  if depth > maxBoundsDepth then
+    throwErrorAt t "#cad compares the volume of a solid with bounds at a depth of at most \
+      {maxBoundsDepth}, and cad.boundsDepth is {depth}: the cost of the bounds multiplies with each \
+      step of the depth, and leancad's computation cannot be stopped. No value of this solid is \
+      shown. To compare at a depth that #cad accepts: set_option cad.boundsDepth <depth> in #cad …"
   let env ← getEnv
   let forms ← csimpForms
   let s ← scanTerm env e budget forms

@@ -479,6 +479,46 @@ open Lean Elab Term in
       throwError m!"the scan of {a} differs from the scan of {b}"
 
 end
+
+/-!
+Functions of Lean's own library whose values rest on opaque constants that compiled code runs as
+external code, to which Lean's logic gives no value that the code computes: whether the platform is
+a Mac (`System.Platform.getIsOSX`), the hash of a string (`String.hash`), the references of `ST`
+under `runST`, and the word size of the platform (`System.Platform.getNumBits`). Each size is one,
+whatever the code gives, and each label is approximate, with a warning that names the function. A
+size read with `[i]!` and `head!`, whose panic message is not part of their value, stays exact.
+-/
+
+#cad block (vec 0 0 0) (vec (if System.Platform.isOSX then 1 else 1) 1 1)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (((hash "a").toNat * 0 + 1 : Nat) : Rat)) 1 2)
+
+/-- One, kept in a reference of the `ST` monad. -/
+def refSize : Rat := runST fun σ => show ST σ Rat from do
+  let r : ST.Ref σ Rat ← ST.mkRef 2
+  r.set 1
+  r.get
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat refSize) 1 3)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat ((USize.size / USize.size : Nat) : Rat)) 1 4)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat ((#[1, 2] : Array Rat)[0]! + ([3] : List Rat).head! - 3)) 1 5)
+
+/-!
+leancad has no constant whose compiled code is not a value that Lean's logic gives it: no opaque
+constant with `extern` or `implemented_by`, and none that an initialization sets.
+-/
+
+open Lean in
+#eval show CoreM Unit from do
+  let env ← getEnv
+  let opaqueCode := env.constants.toList.filterMap fun (c, _) =>
+    if (CadView.Cad.moduleOf? env c).any CadView.Cad.isKernel && CadView.Cad.opaqueCode env c then
+      some c
+    else none
+  IO.println s!"opaque code in leancad: {opaqueCode}"
+
 /-!
 A `partial` definition is an opaque constant in Lean's logic, and its compiled code runs its body,
 which no theorem says computes that constant: the label is approximate, for the definition itself,

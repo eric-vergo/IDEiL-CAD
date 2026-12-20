@@ -1177,6 +1177,12 @@ def allowedReplacements : Array Replacement :=
         project",
       declDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_impl_2",
       implDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_1" },
+    { decl := "Ideil.Engine.CadAnswer.evalEntry", impl := "Ideil.Engine.CadAnswer.evalEntryUnsafe",
+      why := "an `opaque` to the kernel; run, `Lean.Environment.evalConst` of an entry point of \
+        the CAD view library, after `entryRefusal` found it declared in that library's module with \
+        exactly the type the caller states (the CAD worker's answers)",
+      declDigest := Pins.digestOf "Ideil.Engine.CadAnswer.evalEntry",
+      implDigest := Pins.digestOf "Ideil.Engine.CadAnswer.evalEntryUnsafe" },
     { decl := "autoBlueprintHandler.unsafe_impl_2", impl := "autoBlueprintHandler.unsafe_1",
       why := "an `unsafe` block (`Lean.enableInitializersExecution`) before the blueprint \
         extraction imports a project",

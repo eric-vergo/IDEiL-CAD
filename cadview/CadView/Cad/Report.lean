@@ -35,17 +35,30 @@ namespace CadView.Cad
 
 open LeanKernel
 
-/-- A value of a report with its enclosure (`LeanKernel.Val.enclose`), computed once and read
-both by the comparison with the bounds and by the decimal that `#cad` shows. -/
+/-- The number of decimal places that `#cad` shows. -/
+def places : Nat := 6
+
+/-- A value of a report with its enclosure (`LeanKernel.Val.enclose`) and the texts that `#cad`
+shows of it, all computed once, where the value is computed (`Enclosed.of`): the comparison with
+the bounds reads the enclosure, and a message only reads the texts, so that nothing is computed
+from the value when a message is written. -/
 structure Enclosed where
   /-- The value. -/
   val : Val
   /-- Its enclosure, `val.enclose`. -/
   iv : Iv
+  /-- The value as a decimal with `places` places, as `LeanKernel.Val.decimal?` gives it: from
+  the enclosure when it determines the places, else by `Val.decimal?` itself; `none` when
+  neither determines them. -/
+  decimal : Option String
+  /-- The closed form of the value, `toString val`. -/
+  form : String
   deriving Inhabited
 
-/-- The value `v` with its enclosure. -/
-def Enclosed.of (v : Val) : Enclosed := ⟨v, v.enclose⟩
+/-- The value `v` with its enclosure, its decimal to `places` places and its closed form. -/
+def Enclosed.of (v : Val) : Enclosed :=
+  let iv := v.enclose
+  ⟨v, iv, (iv.decimal? places).orElse fun _ => v.decimal? places, toString v⟩
 
 /-- The sign of `v.val` where it is decided, as `LeanKernel.Val.sign?` gives it: from the
 enclosure when it excludes zero, else by `Val.sign?` itself. -/
@@ -53,11 +66,6 @@ def Enclosed.sign? (v : Enclosed) : Option Int :=
   match v.iv.signOf with
   | some s => some s
   | none => v.val.sign?
-
-/-- `v.val` as a decimal with `n` places, as `LeanKernel.Val.decimal?` gives it: from the
-enclosure when it determines the places, else by `Val.decimal?` itself. -/
-def Enclosed.decimal? (v : Enclosed) (n : Nat) : Option String :=
-  (v.iv.decimal? n).orElse fun _ => v.val.decimal? n
 
 /-- The sign of `v.val - q` where it is decided: from the enclosure of `v.val` when it lies wholly
 on one side of `q`, else by `LeanKernel.Val.sign?` of the exact difference. -/
@@ -88,15 +96,16 @@ inductive Quantity where
   deriving BEq, Inhabited
 
 /-- What leancad reported for a solid that contradicts what leancad computes for its recipe. None of
-the report's values is shown for it: they come from the same boundary. -/
+the report's values is shown for it: they come from the same boundary. Each value is held with the
+texts that the error shows of it (`Enclosed`), computed with the report. -/
 inductive Contradiction where
   /-- leancad measured the negative value `value` for the quantity `what`, which is wrong for every
   recipe; `bounds` are the bounds on the volume that leancad computes for the recipe, where it
   computes any. -/
-  | negative (what : Quantity) (value : Val) (bounds : Option (Rat × Rat))
+  | negative (what : Quantity) (value : Enclosed) (bounds : Option (Rat × Rat))
   /-- The reported volume `volume` is not negative and lies outside the bounds `lo` and `hi` that
   leancad computes for the recipe. -/
-  | outside (volume : Val) (lo hi : Rat)
+  | outside (volume : Enclosed) (lo hi : Rat)
   deriving Inhabited
 
 /-- How the reported volume of a solid stands against the bounds that leancad computes for its
@@ -129,13 +138,13 @@ need not hold the volume, whether the reported volume is right or wrong. -/
 def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
     Except Contradiction BoundsCheck := do
   let bounds := s.volumeBetween depth
-  if m.volume.sign? == some (-1) then throw (.negative .volume m.volume.val bounds)
+  if m.volume.sign? == some (-1) then throw (.negative .volume m.volume bounds)
   if let some a := m.area then
-    if a.sign? == some (-1) then throw (.negative .area a.val bounds)
+    if a.sign? == some (-1) then throw (.negative .area a bounds)
   let some (lo, hi) := bounds | return .noBounds
   let fromLo := m.volume.signAgainst lo
   let fromHi := m.volume.signAgainst hi
-  if fromLo == some (-1) || fromHi == some 1 then throw (.outside m.volume.val lo hi)
+  if fromLo == some (-1) || fromHi == some 1 then throw (.outside m.volume lo hi)
   if fromLo.any (· ≥ 0) && fromHi.any (· ≤ 0) then return .within lo hi
   return .undecided lo hi
 
@@ -185,21 +194,20 @@ def labelWords : Scene.Label → String
   | .exact => "exact, not proved"
   | .approximate => "approximate"
 
-/-- The number of decimal places that `#cad` shows. -/
-def places : Nat := 6
-
 /-- The decimal of `v` that `#cad` shows: "about" it to `places` places, or the words that say that
-it is not determined to them. A decimal is always approximate. -/
+it is not determined to them. A decimal is always approximate. It reads `v.decimal` and computes
+nothing from the value. -/
 def aboutText (v : Enclosed) : String :=
-  match v.decimal? places with
+  match v.decimal with
   | some d => s!"about {d}"
   | none => s!"not determined to {places} places"
 
 /-- The value `v` with the label `l`: the closed form when it is exact, with a decimal, and the
-decimal alone when it is approximate. A decimal is always approximate. -/
+decimal alone when it is approximate. A decimal is always approximate. It reads the texts of `v`
+and computes nothing from the value. -/
 def valueText (l : Scene.Label) (v : Enclosed) : String :=
   match l with
-  | .exact => s!"{v.val}: exact, not proved ({aboutText v}: approximate)"
+  | .exact => s!"{v.form}: exact, not proved ({aboutText v}: approximate)"
   | .approximate => s!"{aboutText v}: approximate"
 
 /-- `n` things of the name `one`, plural `many`. -/
@@ -250,11 +258,20 @@ def noValueText : String :=
   "No value of this solid is shown: its volume, its area and the counts of its boundary come from \
     the same boundary."
 
-/-- The error for the contradiction `c`, found at the depth `depth` (`compareWithBounds`). For a
-volume outside the bounds, `byHand` names the places where the recipe gives a part a box by hand
-(`CadView.Cad.Scan.byHand`), if any: the message then says to check that box first. The message
-gives the reported value as a decimal and never calls it exact, and never calls the bounds proved. A
-negative value is wrong for every recipe, so its message says nothing about boxes. -/
+/-- The advice to check a box given by hand first, when `byHand` names places where the recipe gives a
+part a box by hand (`CadView.Cad.Scan.byHand`), with a space before it; else empty. -/
+def byHandAdvice (byHand : Array Lean.Name) : String :=
+  if byHand.isEmpty then "" else
+    let names := ", ".intercalate (byHand.map (·.toString)).toList
+    s!" This recipe gives a part a box by hand ({names}): check first that the box holds the part."
+
+/-- The error for the contradiction `c`, found at the depth `depth` (`compareWithBounds`).
+`byHand` names the places where the recipe gives a part a box by hand (`CadView.Cad.Scan.byHand`),
+if any: the message then says to check that box first (`byHandAdvice`), since leancad measures a
+part by such a box and computes the bounds by it. The message gives the reported value as a decimal
+and never calls it exact, and never calls the bounds proved. A negative value is wrong for every
+recipe, so its message blames no box of leancad. It reads the texts of the values (`Enclosed`)
+and computes nothing from them. -/
 def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Name) : String :=
   match c with
   | .negative what v bounds =>
@@ -262,17 +279,14 @@ def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Nam
       | some (lo, hi) => s!" The bounds that leancad computes for the volume of this recipe at \
           depth {depth} are {boundsText lo hi}."
       | none => ""
-    s!"leancad measured a negative {what.words} for this solid, {aboutText (.of v)}, which is \
-      wrong for every recipe.{at_} {noValueText}"
+    s!"leancad measured a negative {what.words} for this solid, {aboutText v}, which is \
+      wrong for every recipe.{at_}{byHandAdvice byHand} {noValueText}"
   | .outside v lo hi =>
-    let first := if byHand.isEmpty then "" else
-      let names := ", ".intercalate (byHand.map (·.toString)).toList
-      s!" This recipe gives a part a box by hand ({names}): check first that the box holds the \
-        part."
-    s!"leancad's reported volume of this solid, {aboutText (.of v)}, lies outside the bounds that \
+    s!"leancad's reported volume of this solid, {aboutText v}, lies outside the bounds that \
       leancad computes for this recipe at depth {depth}, {boundsText lo hi}. This is a defect of \
       leancad (a wrong volume, or a box that leancad computed that does not hold its part), \
-      unless a box given by hand in the recipe does not hold its part.{first} {noValueText}"
+      unless a box given by hand in the recipe does not hold its part.{byHandAdvice byHand} \
+      {noValueText}"
 
 /-- The warning for the comparison `check` at the depth `depth`, when the volume was not compared
 with bounds: the comparison did not decide at this depth, or leancad computes no bounds for the
