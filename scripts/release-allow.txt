@@ -274,3 +274,5 @@ tag docs/design/mac-bundle.md ^arm64e$
 tag tests/build/sdk_choice.sh ^arm64e$
 tag tests/build/sdk_linker.sh ^arm64e$
 tag tests/build/sdk_configure.sh ^arm64e$
+# A symbol of a name with macro scopes, as Lean mangles it: its `@` is written `x40`.
+tag tests/fixtures/cad/HeldCode.expected ^x40$

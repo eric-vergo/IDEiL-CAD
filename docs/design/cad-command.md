@@ -1284,7 +1284,7 @@ every import, also when a process imports again after a module was rebuilt.
   toolchain's parts (`HeldCode.lean`, `held/LakeName.lean` and the census fail), `ideil`,
   `pilean`, `cadview` and `leancad` taken off the app's packages (`HeldCode.lean`, the project
   named `ideil` and the census fail), the module of a private name or the macro scopes not read
-  (`HeldCode.lean` fails), the names under held code not kept for the process (`HeldCode.lean`
+  (`HeldCode.lean` fails), the names seen under code that a process holds not kept for the process (`HeldCode.lean`
   fails), every copy of leancad taken as the app's, or the digest made without the code that
   runs in a constant's place (`held/OtherKernel*.lean` fail), the certain signs
   not taken into account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete
