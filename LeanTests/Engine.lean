@@ -1264,6 +1264,66 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
       !scratchRunsCode "#reduce 2 + 2" &&
     !scratchRunsCode "#check evaluate -- #eval later" && !scratchRunsCode "#guard_msgs in #check 1"
       && !scratchRunsCode "") ""
+  -- the forms that Lean runs although the word is glued to its neighbours, or follows a string
+  -- or a block comment that holds `--`; and the tactics that run compiled code of the text
+  let glued := ["#cad@part", "#cad«my part»", "set_option maxRecDepth 600 in#cad part",
+    "open Nat in#eval 1 + 1", "/- note -/#cad part", "#check \"a--b\" #cad part",
+    "#check \"--\" #eval 7", "/- a -- b -/ #cad part", "#check (1)#cad part",
+    "set_option cad.timeout 60000 in#cad block (vec 0 0 0) (vec 1 1 1)", "#check «x--y» #eval 7",
+    "#check «x--y» #cad part", "#check \"start\n--\" #eval 7", "#check \"start\n--\" #cad part"]
+  check r "scratch: scratchRunsCode finds #cad and #eval glued to their neighbours"
+    (glued.all scratchRunsCode) s!"{glued.filter (!scratchRunsCode ·)}"
+  check r "scratch: scratchRunsCode finds native_decide and decide +native, and passes decide"
+    (scratchRunsCode "example : 2 + 2 = 4 := by native_decide" &&
+      scratchRunsCode "example : 2 + 2 = 4 := by decide +native" &&
+      scratchRunsCode "example : 2 + 2 = 4 := by decide (config := { native := true })" &&
+      !scratchRunsCode "example : 2 + 2 = 4 := by decide" &&
+      !scratchRunsCode "def isNative := 1") ""
+  -- Lean's own forms that run code of the text: the tactic and the term of the family of
+  -- `run_cmd`, `decide` with its options as a whole (its `native` field set by position or by a
+  -- definition), and `bv_decide`, which runs the compiled code of its check
+  let runs := ["example : True := by run_tac do IO.println 1; trivial",
+    "#check (by_elab do return Lean.mkNatLit 1 : Nat)",
+    "theorem viaPositional : 2 + 2 = 4 := by decide (config := ⟨false, true, true, false⟩)",
+    "example : 2 + 2 = 4 := by decide (config:=cfg)",
+    "example : 2 + 2 = 4 := by\n  decide\n  ( config := cfg)",
+    "example (x : BitVec 8) : x + 0 = x := by bv_decide",
+    "example : 2 + 2 = 4 := by decide (native\t:= true)"]
+  check r "scratch: scratchRunsCode finds run_tac, by_elab, decide with its options as a whole and \
+      bv_decide" (runs.all scratchRunsCode) s!"{runs.filter (!scratchRunsCode ·)}"
+  let passes := ["example : 2 + 2 = 4 := by decide +kernel",
+    "example : 2 + 2 = 4 := by decide (kernel := true)",
+    "example : 2 + 2 = 4 := by simp (config := { decide := true })", "#check run_tactic",
+    "#check decide (1 = 1)", "#check widget_modules", "#check 1 -- #eval 2"]
+  check r "scratch: scratchRunsCode passes decide with named options that are not native, and simp"
+    (!passes.any scratchRunsCode) s!"{passes.filter scratchRunsCode}"
+  -- a `--` inside a token that the text declares starts no comment, and the spellings of the
+  -- native option and of the options as a whole behind a comment or guillemets; the widget
+  -- commands that evaluate their props, and `bv_check`, which works as `bv_decide` does
+  let hidden := ["infixl:65 \" <-- \" => Nat.add\n#check 1 <-- 2 #eval 7",
+    "notation \"x--\" => (7 : Nat)\n#check x-- #eval 8", "#check 1 <-- 2 #cad part",
+    "theorem viaComment : 2 + 2 = 4 := by decide /- c -/ (config := ⟨false, true, true, false⟩)",
+    "example : 2 + 2 = 4 := by decide («native» := true)",
+    "example : 2 + 2 = 4 := by decide +«native»",
+    "example : 2 + 2 = 4 := by decide (config := { «native» := true })",
+    "#widget w with (dbg_trace \"props\"; Lean.Json.mkObj [])",
+    "show_panel_widgets [w with (dbg_trace \"props\"; Lean.Json.mkObj [])]",
+    "example (x : BitVec 8) : x + 0 = x := by bv_check \"proof.lrat\""]
+  check r "scratch: scratchRunsCode finds a -- inside a token, native and config behind a \
+      comment or guillemets, the widget commands with props, and bv_check"
+    (hidden.all scratchRunsCode) s!"{hidden.filter (!scratchRunsCode ·)}"
+  -- the widget command without props, which evaluates its widget; the attribute that evaluates a
+  -- widget module; a path computed by the text's code; and decide with its options as a whole
+  -- after other options
+  let evaluated := ["#widget w", "@[widget_module] def m : Lean.Widget.Module := mk",
+    "attribute [widget_module] m", "#check include_str (dbg_trace \"path\"; \"a.txt\")",
+    "example : 2 + 2 = 4 := by decide -kernel (config := cfg)",
+    "example : 2 + 2 = 4 := by decide (kernel := false) (config := cfg)",
+    "example : 2 + 2 = 4 := by decide +zetaReduce (config := cfg)",
+    "example : 2 + 2 = 4 := by decide +zetaReduce («config» := cfg)"]
+  check r "scratch: scratchRunsCode finds #widget without props, widget_module, include_str and \
+      decide with its options as a whole after other options"
+    (evaluated.all scratchRunsCode) s!"{evaluated.filter (!scratchRunsCode ·)}"
   -- a file of this run only (concurrent test processes removed each other's copy)
   let tag := (← IO.getRandomBytes 8).foldl (fun n b => n * 256 + b.toNat) 0
   let f := s!"/tmp/ideil-fv-embedded-guard-{tag}.lean"
@@ -1281,9 +1341,9 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
   LeanTests.Support.loadBoundTime (fun n ok d => check r n ok d)
     "the app's embedded engine refuses a runaway #eval at once (within 500 ms)" dt (.ofMs 500)
     (strict := true)
-  check r "scratch: the embedded engine refuses #eval and #cad with its message"
-    (embeddedEvalRefusedMsg == "#eval and #cad do not run in the embedded engine (use the default \
-      supervised engine); #check/#print/#reduce work") ""
+  check r "scratch: the embedded engine refuses code that runs with its message"
+    (embeddedEvalRefusedMsg == "commands and tactics that run code do not run in the embedded \
+      engine (use the default supervised engine); #check/#print/#reduce work") ""
   let ds3 ← eng.evalScratch "set_option cad.timeout 60000 in #cad part"
   check r "the app's embedded engine refuses #cad, which runs leancad in its process"
     (idle && ds3.size == 1 && ds3[0]!.message == embeddedEvalRefusedMsg &&

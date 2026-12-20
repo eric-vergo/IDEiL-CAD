@@ -224,6 +224,18 @@ class CrashTest(unittest.TestCase):
         a.wait_for(r"File has #cad: using the external engine")
         a.wait_for(r"\| external ")
 
+    def test_cad_glued_guard_uses_external(self):
+        """With IDEIL_EVAL_GUARD=external, a file whose `#cad` is glued to the `in` of
+        `set_option … in` (Lean runs it as one with a space) switches to the external engine too.
+        """
+        path = os.path.join(self.tmp, "part.lean")
+        with open(path, "w") as f:
+            f.write("import CadView\nopen LeanKernel Solid\n"
+                    "set_option cad.timeout 60000 in#cad block (vec 0 0 0) (vec 1 1 1)\n")
+        a = self.open(path, {"IDEIL_ENGINE": "embedded", "IDEIL_EVAL_GUARD": "external"})
+        a.wait_for(r"File has #cad: using the external engine")
+        a.wait_for(r"\| external ")
+
     def test_cad_guard_default_warns(self):
         """The default guard (`warn`) keeps the embedded engine for a file with `#cad` and says
         once that a slow `#cad` cannot be stopped there."""

@@ -80,17 +80,18 @@ namespace EngineBridge
 /-! ## Engine guards -/
 
 /-- True if the line `l` runs `#eval`: a word of its code (`Engine.codeWords`, outside a `--`
-comment) starts with `#eval`, at the start of the line or after `… in`. A line without `#` is not
-split into words. -/
+comment) starts with `#eval`, at the start of the line, after `… in` or glued to what comes before
+it (`open Nat in#eval 1`). A line without `#` is not split into words. -/
 def lineHasEval (l : String) : Bool :=
   l.contains '#' && (Engine.codeWords l).any (·.startsWith "#eval")
 
 /-- True if the line `l` runs `#cad`, the command of the library `CadView` that runs leancad while
 the file is checked, in a task that cannot be stopped: a word of its code (`Engine.codeWords`,
-outside a `--` comment) is `#cad`, at the start of the line or after `… in`
-(`set_option cad.timeout 60000 in #cad …`). A line without `#` is not split into words. -/
+outside a `--` comment) starts with `#cad`, at the start of the line, after `… in`
+(`set_option cad.timeout 60000 in #cad …`) or glued to what comes before or after it
+(`/- note -/#cad part`, `#cad@part`). A line without `#` is not split into words. -/
 def lineHasCad (l : String) : Bool :=
-  l.contains '#' && (Engine.codeWords l).any (· == "#cad")
+  l.contains '#' && (Engine.codeWords l).any (·.startsWith "#cad")
 
 /-- The `IDEIL_EVAL_GUARD=warn` message (the default). It names the key of Restart Engine in the
 terminal (`gui` false) or in the GUI (`KeyMap.keyName`). -/

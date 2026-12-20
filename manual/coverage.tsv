@@ -719,3 +719,5 @@ behaviour	`#cad` waits for leancad	marks
 behaviour	The CAD view	cad-view
 behaviour	A CAD picture's frame agrees with its pixels	cad-view
 behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view
+behaviour	`#cad` compares leancad's reported volume	marks
+behaviour	`#cad` does not evaluate a term	marks

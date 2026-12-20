@@ -1203,25 +1203,69 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
 #                 the boundary); a curve split at points on two surfaces, exact by leancad's mark; a
 #                 failed boundary whose reason names a surface, with an error at the part that makes
-#                 it; a scan that stopped at its budget; and a boundary made by hand that leancad marks
-#                 exact with ends known only approximately, which the certain signs keep inexact;
+#                 it; a scan that stopped at its budget, not evaluated; and a boundary made by hand
+#                 that leancad marks exact with ends known only approximately, which the certain signs
+#                 keep inexact;
 #   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
 #                 approximate with a warning that names it; solids that leancad reports exact although
 #                 they are not (a round made from a boundary the term builds, sizes from a float and from
-#                 a series cut short, a size computed in floating point by the file's own code, a size
-#                 that a csimp lemma resting on sorry replaces by another exact number); no
-#                 function of leancad that returns a solid, is given a boundary or works in floating
-#                 point is left out of the list; a call of degrees in the term whose angle leancad marks
-#                 exact (47.25°) is exact, one in a definition or with an angle from a definition is
-#                 approximate, and one it marks rounded (20°) is approximate with leancad's mark in the
-#                 warning; while a csimp lemma (resting on sorry, or proved and routing to a definition
-#                 with implemented_by) replaces leancad's mark or degrees, no angle is asked about, the
-#                 label is approximate and the warning names the lemma; a result computed while a lemma
-#                 was in force is not shown once it is out of force (after its section, after an edit);
-#                 definitions with implemented_by, or compiled while a lemma no longer in force was, make
-#                 the label approximate;
+#                 a series cut short, a size computed in floating point by the file's own code); a
+#                 term whose code a csimp lemma resting on sorry acts on is not evaluated, with an error
+#                 that names the lemma; no function of leancad that returns a solid, is given a
+#                 boundary or works in floating point is left out of the list; a call of degrees in the
+#                 term whose angle leancad marks exact (47.25°) is exact, one in a definition or with an
+#                 angle from a definition is approximate, and one it marks rounded (20°) is approximate
+#                 with leancad's mark in the warning; while a csimp lemma (resting on sorry, or proved
+#                 and routing to a definition with implemented_by) replaces leancad's mark, or a proved
+#                 one replaces degrees, no angle is asked about, the label is approximate and the warning
+#                 names the lemma; a result computed while a proved lemma was in force is not shown once
+#                 it is out of force (after its section); definitions with implemented_by, or compiled
+#                 while a lemma no longer in force was, make the label approximate; one solid with its
+#                 parts in both orders has one label, and the scans of three pairs of terms that differ
+#                 only in order are the same; a function of the list reached through two definitions
+#                 has a warning at each; partial definitions (also a where helper, a mutual block,
+#                 behind an instance, made by a macro) and opaque constants are approximate, except an
+#                 opaque constant whose type fixes its value, and well-founded recursion is exact; a
+#                 lemma on leancad's bounds leaves the comparison as it is; lemmas on the functions of
+#                 Lean behind the operators and literals of rationals leave the values exact; a twin
+#                 that the file declares for a definition (c._unsafe_rec) makes the label approximate,
+#                 and a twin declared for the next definition that #cad adds, or for the one of
+#                 leancad's mark of an angle, changes nothing;
+#   VolumeBounds.lean  a reported volume against the bounds that leancad computes for its recipe
+#                 (cad.boundsDepth): outside them, or a negative volume, is an error with the numbers and
+#                 no value; the same solid at a lower depth shows its values (the depth is part of the
+#                 memo's key); a recipe with no box has a warning; the comparison is exact (10^-30 is
+#                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
+#                 mapped; in the term, a definition, a let, an instance) makes the label approximate,
+#                 with the warning at the part that gives it, and a match on prim of any shape does not;
+#   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
+#                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
+#                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
+#                 termination proof, by native_decide, in a lemma of a definition, in the body of a
+#                 partial definition, also one that a macro makes, in the function that implemented_by
+#                 names, in a twin that the file declares, in a csimp lemma): no values, an error at the
+#                 part that brings the proof in; under a scan budget of 1, an error at the whole term;
+#                 the same terms with real proofs are exact, not proved;
+#   KernelRecheck.lean  terms that rely on a declaration that Lean's kernel does not accept now (a theorem
+#                 admitted with debug.skipKernelTC, behind a csimp lemma, two theorems below it, on a
+#                 function of leancad, as an index past the end, in the term, a theorem that a
+#                 metaprogram adds, unsafe code behind implemented_by, a cycle, a missing name, a
+#                 reach over the budget): no values, an error that names it; the same recipes with
+#                 true proofs are exact, not proved, and a partial definition's body is checked as a
+#                 safe definition; an opaque constant of Lake is approximate;
+#   CompilerNames.lean  while the environment holds a declaration under a name of the compiler's own
+#                 code, no term is evaluated and the error names it; a term elaborated with one that
+#                 was dropped again leaves no result behind;
+#   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
+#                 a declaration under a name of the compiler's own code, a false theorem under a name
+#                 of the compiled code of Lean's library, a declaration that the kernel refused with
+#                 its error not shown;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
-#                 a definition and an opaque constant given new values in one process give new values.
+#                 a definition and an opaque constant given new values in one process give new values
+#                 (the values of the opaque constant approximate);
+#   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
+#   BorrowedRoots.lean, borrowed/  modules of a project under the first components of leancad and Lean;
+#   initialized/  constants of an imported module that an initialization sets (@[init], initialize).
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
 # (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
 # search path: the same messages at the same places. Memo leaves a computation running when the file
@@ -1274,6 +1318,11 @@ cad_fixture() {
 }
 cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
+cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
+cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
+cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
+cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
+cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
@@ -1304,6 +1353,124 @@ expect_line "cad: a ring whose disc does not reach its axis is refused at the ri
   "$out/cad-DegenerateParts-supervised.diags"
 expect_line "cad: an outline of three points on a line is refused at the outline" \
   "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero\$" "$out/cad-DegenerateParts-supervised.diags"
+# two documents of one project in one embedded engine, with the project's module rebuilt between
+# them (tests/fixtures/cad/reimport): the first fills the memo and collects the imported theorems of
+# its import, then puts the rebuilt module in place; the second, a new import of the same module
+# names, is served nothing of the first's: its sponge is still being computed, and its sizes,
+# compiled while a lemma that rests on sorry was in force, are not evaluated, with errors that name
+# the rebuilt module's lemma.
+ri="$(cd "$(mktemp -d /tmp/ideil-cad-reimport.XXXXXX)" && pwd -P)"; fxr="$root/tests/fixtures/cad/reimport"
+for v in first rebuilt; do
+  mkdir -p "$ri/$v"; cp "$fxr/lakefile.toml" "$fxr/lean-toolchain" "$ri/$v/"
+done
+cp "$fxr/Helper.lean" "$ri/first/Helper.lean"; cp "$fxr/HelperRebuilt.lean" "$ri/rebuilt/Helper.lean"
+for v in first rebuilt; do
+  (cd "$ri/$v" && "$lake" build >"$out/cad-reimport-$v.log" 2>&1) || { echo "cad: reimport build $v failed"; cat "$out/cad-reimport-$v.log"; }
+done
+cp "$fxr/Second.lean" "$ri/first/Second.lean"
+{ cat "$fxr/First.lean"
+  printf '\n#eval show IO Unit from do\n  IO.FS.rename "%s" "%s"\n  IO.FS.rename "%s" "%s"\n' \
+    "$ri/first/.lake" "$ri/first-lake" "$ri/rebuilt/.lake" "$ri/first/.lake"
+  printf '  IO.FS.writeFile "%s" (← IO.FS.readFile "%s")\n' "$ri/first/Helper.lean" "$ri/rebuilt/Helper.lean"
+} >"$ri/first/First.lean"
+"$bin" --engine embedded --timeout 300000 --diags "$ri/first/First.lean" --then "$ri/first/Second.lean" \
+  >"$out/cad-reimport.diags" 2>"$out/cad-reimport.err"
+expect_line "cad: a new import in the same process is served nothing of the memo of the one before" \
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ warning: leancad has not finished this solid after 0 ms" "$out/cad-reimport.diags"
+expect_line "cad: a size compiled under a sorry lemma of a rebuilt module, imported again in the same process, is not evaluated" \
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ error: #cad does not evaluate this solid: bentSize uses the lemma same_eq_inv \(it can put Rat\.inv in the place of same in compiled code\), which rests on sorry" "$out/cad-reimport.diags"
+expect_line "cad: the same through a function of the rebuilt module" \
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ error: #cad does not evaluate this solid: bentSame uses the lemma same_eq_inv \(it can put Rat\.inv in the place of same in compiled code\), which rests on sorry" "$out/cad-reimport.diags"
+if grep -q "leancad measured this solid:⏎volume about [12]\.500000" "$out/cad-reimport.diags"; then
+  fail=$((fail+1)); echo "FAIL cad: no size compiled under the rebuilt module's lemma is measured"; sed 's/^/    /' "$out/cad-reimport.diags"
+else pass=$((pass+1)); fi
+if grep -q "exact, not proved" "$out/cad-reimport.diags"; then
+  fail=$((fail+1)); echo "FAIL cad: no value of the second document is exact"; sed 's/^/    /' "$out/cad-reimport.diags"
+else pass=$((pass+1)); fi
+rm -rf "$ri"
+# modules under the first components of leancad's kernel and of Lean's own library that are none of
+# theirs (tests/fixtures/cad/borrowed): a folder with copies of leancad's and of Lean's modules and one
+# module more under each root, in plain lean. #cad trusts only the modules its package was built
+# with, so it looks into both, and neither size, compiled under a sorry lemma, is evaluated.
+br="$(cd "$(mktemp -d /tmp/ideil-cad-roots.XXXXXX)" && pwd -P)"
+cp -c -R "$root/.lake/build/lean-libs/leancad/"* "$IDEIL_SUITE_TOOLCHAIN_DIR/lib/lean/Lean" \
+  "$IDEIL_SUITE_TOOLCHAIN_DIR/lib/lean/Lean."* "$br/"
+for m in LeanKernel/Borrowed Lean/Borrowed; do
+  (cd "$root/tests/fixtures/cad/borrowed" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$br/$m.olean" "$m.lean") \
+    >>"$out/cad-borrowed-build.log" 2>&1
+done
+(cd "$cd_" && LEAN_PATH="$br:$root/.lake/build/lean-libs/cadview" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" BorrowedRoots.lean) \
+  >"$out/cad-borrowed.out" 2>&1
+expect_line "cad: a module under leancad's first component that is not leancad's is looked into" \
+  "error: #cad does not evaluate this solid: kernelLikeSize uses the lemma kernelLikeSame_eq \(it can put Rat\.inv" "$out/cad-borrowed.out"
+expect_line "cad: a module under Lean's first component that is not Lean's is looked into" \
+  "error: #cad does not evaluate this solid: leanLikeSize uses the lemma leanLikeSame_eq \(it can put Rat\.inv" "$out/cad-borrowed.out"
+if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"; sed 's/^/    /' "$out/cad-borrowed.out"
+else pass=$((pass+1)); fi
+rm -rf "$br"
+# modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
+# and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
+# checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
+# a declaration of an imported module under a name of the compiler's own code stops every #cad; and a
+# false theorem of the project under a name of the compiled code of Lean's library is checked again
+# like any other declaration of the project, not trusted as the library's.
+im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
+for m in UncheckedBound CodeNamed LibraryCodeNamed RefusedHidden; do
+  (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
+    >>"$out/cad-imported-build.log" 2>&1
+done
+for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed UsesRefusedHidden; do
+  (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
+    >"$out/cad-imported-$c.out" 2>&1
+done
+expect_line "cad: a theorem of an imported module that the kernel did not check is checked again" \
+  "error: #cad does not evaluate this solid: Lean's kernel does not accept a proof in importedFiveLtTwo" \
+  "$out/cad-imported-UsesUnchecked.out"
+expect_line "cad: a true bound of the same imported module keeps the label" \
+  "volume 1/2: exact, not proved" "$out/cad-imported-UsesUnchecked.out"
+expect_line "cad: an imported declaration under a name of the compiler's code stops every #cad" \
+  "error: #cad does not evaluate this solid: the environment holds helperSize._closed_2" \
+  "$out/cad-imported-UsesCodeNamed.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesCodeNamed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term is evaluated beside an imported compiler name"
+  sed 's/^/    /' "$out/cad-imported-UsesCodeNamed.out"
+else pass=$((pass+1)); fi
+expect_line "cad: a theorem of the project under a name of the compiled code of Lean's library is checked again" \
+  "error: #cad does not evaluate this solid: Lean's kernel does not accept Std\.DTreeMap\.Raw\.maxEntry\?\._boxed\._proof_1_1:" \
+  "$out/cad-imported-UsesLibraryCodeNamed.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesLibraryCodeNamed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term is evaluated on a false theorem under a name of the library's code"
+  sed 's/^/    /' "$out/cad-imported-UsesLibraryCodeNamed.out"
+else pass=$((pass+1)); fi
+expect_line "cad: a declaration of an imported module that the kernel refused, its error not shown, is not relied on" \
+  "error: #cad does not evaluate this solid: the term rests on the axiom importedRefusedFalse\." \
+  "$out/cad-imported-UsesRefusedHidden.out"
+rm -rf "$im"
+# constants of an imported module of a project whose compiled values an initialization gives at
+# import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the
+# shared-runtime worker and plain lean: each label is approximate, with a warning that names the
+# constant, also when the term reaches it through a definition.
+ip="$(cd "$(mktemp -d /tmp/ideil-cad-init.XXXXXX)" && pwd -P)"
+cp "$root"/tests/fixtures/cad/initialized/* "$ip/"
+(cd "$ip" && "$lake" build >"$out/cad-init-build.log" 2>&1) || { echo "cad: initialized build failed"; cat "$out/cad-init-build.log"; }
+"$bin" --engine embedded --timeout 300000 --diags "$ip/Initialized.lean" >"$out/cad-init-embedded.out" 2>"$out/cad-init-embedded.err"
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$ip/Initialized.lean" \
+  >"$out/cad-init-supervised.out" 2>"$out/cad-init-supervised.err"
+(cd "$ip" && LEAN_PATH="$ip/.lake/build/lib/lean:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Initialized.lean) \
+  >"$out/cad-init-plain.out" 2>&1
+for w in embedded supervised plain; do
+  expect_line "cad: a definition that an init attribute gives its compiled value is approximate [$w]" \
+    "warning: Not exact here, .*: initDefSize is given its compiled value by an initialization" "$out/cad-init-$w.out"
+  expect_line "cad: a constant that initialize sets is approximate [$w]" \
+    "warning: Not exact here, .*: initSize is given its compiled value by an initialization" "$out/cad-init-$w.out"
+  expect_line "cad: the same through a definition [$w]" \
+    "warning: Not exact here, .*: initThrough uses initDefSize, which is given its compiled value" "$out/cad-init-$w.out"
+  if grep -q "exact, not proved" "$out/cad-init-$w.out"; then
+    fail=$((fail+1)); echo "FAIL cad: no size that an initialization sets is exact [$w]"; sed 's/^/    /' "$out/cad-init-$w.out"
+  else pass=$((pass+1)); fi
+done
+rm -rf "$ip"
 rm -rf "$cd_"
 fi
 fi  # cad
@@ -1315,6 +1482,9 @@ if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadW
 #   PlateWithHoles  the list of solids with the source range of each, the scene decoded (16 edges, the plate's box),
 #                   the picture read as a PNG with its frame; the same range and scene for the file with CRLF line
 #                   endings; a constant that no #cad recorded is not evaluated; an answer is current until an edit;
+#   Erased          three solids that rest on sorry (a case that does not exist, a read far past the end of an array,
+#                   a case that does not exist in the body of a partial definition that a macro makes): listed, no
+#                   scene and no picture of any, #cad's words instead, the worker runs on;
 #   Sponge          a picture that takes seconds: an edit meanwhile ends the worker at once (stale), and a bound
 #                   ends it when no answer comes in time (late); the next request starts a new worker and is answered;
 #   trust           a folder that trust refuses gets no worker (the record of starts) and no geometry; Stop Trusting
@@ -1357,6 +1527,32 @@ cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
 expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=0 " "$out/cadw-crlf.out"
+# erased proofs: a solid from a case that does not exist (pick 5 sorry), one read far past the end of an
+# array (sizes[1000000]'sorry) and one from a case that does not exist in the body of a partial definition
+# whose name has macro scopes, which #cad refuses to evaluate: the worker lists them, draws no scene and no
+# picture of any, says why in #cad's words, and runs on
+{ printf 'import CadView\n\nopen LeanKernel Solid\n\n'
+  printf 'def pick (n : Nat) (h : n < 2) : Rat :=\n  match n, h with\n  | 0, _ => 1 / 3\n  | 1, _ => 1 / 2\n\n'
+  printf 'def pickedSize : Rat := pick 5 sorry\n\n#cad block (vec 0 0 0) (vec (Surd.ofRat pickedSize) 1 1)\n\n'
+  printf "def sizes : Array Rat := #[1 / 3]\n\ndef farSize : Rat := sizes[1000000]'sorry\n\n"
+  printf '#cad block (vec 0 0 0) (vec (Surd.ofRat farSize) 1 1)\n\n'
+  printf 'macro "partial_pick " n:ident : command => `(\n'
+  printf '  partial def helper (k : Nat) : Rat := if k ≥ 3 then pick 5 sorry else helper (k + 1)\n'
+  printf '  def $n : Rat := helper 0)\n\npartial_pick pickedByMacro\n\n'
+  printf '#cad block (vec 0 0 0) (vec (Surd.ofRat pickedByMacro) 1 1)\n'; } >"$cw/docs/Erased.lean"
+cadrun erased "$cw/docs/Erased.lean" list scene:0 picture:0:1,-2,1:64 scene:1 picture:1:1,-2,1:64 \
+  scene:2 picture:2:1,-2,1:64 list starts
+expect_line "cadworker: the solids that rest on sorry are listed" "^solids v=0 n=3$" "$out/cadw-erased.out"
+n=$(grep -c "^error: #cad does not evaluate this solid: pickedSize rests on sorry\. Compiled code relies on proofs without checking them" "$out/cadw-erased.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a solid from a case that does not exist gets no scene and no picture, with #cad's words ($n of 2)"; sed 's/^/    /' "$out/cadw-erased.out"; fi
+n=$(grep -c "^error: #cad does not evaluate this solid: farSize rests on sorry\. " "$out/cadw-erased.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a solid read past the end of an array gets no scene and no picture, with #cad's words ($n of 2)"; sed 's/^/    /' "$out/cadw-erased.out"; fi
+n=$(grep -c "^error: #cad does not evaluate this solid: pickedByMacro uses the body of helper, which rests on sorry\. " "$out/cadw-erased.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a solid from the body of a partial definition that a macro makes gets no scene and no picture, with #cad's words ($n of 2)"; sed 's/^/    /' "$out/cadw-erased.out"; fi
+expect_line "cadworker: the worker runs on after the refusals, with one start" "^starts=1 " "$out/cadw-erased.out"
+if grep -q '^scene \|^picture ' "$out/cadw-erased.out"; then
+  fail=$((fail+1)); echo "FAIL cadworker: no scene or picture of a solid that rests on sorry"; sed 's/^/    /' "$out/cadw-erased.out"
+else pass=$((pass+1)); fi
 # stale: the picture of the sponge in a ball (seconds), the document edited 1.5 s after the request
 cadrun stale "$cw/docs/Sponge.lean" list async-picture:2:1,-2,1:512 sleep:1500 edit:"$cw/Sponge2.lean" gone:2000 await list starts
 expect_line "cadworker: an edit while a picture is computed ends the worker at once" \

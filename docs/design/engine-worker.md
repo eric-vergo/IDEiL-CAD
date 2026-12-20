@@ -118,8 +118,17 @@ when it has them. In order:
    be returned, so the cap stops growth and does not undo it.
 3. Embedded and supervised: a file of more than `IDEIL_EMBEDDED_MAX_LINES` lines (default 10,000, `0`
    no limit) opens with the external engine. A line count is known before anything is allocated.
-4. A line whose code (outside a `--` comment) has a word `#eval…` or `#cad`, at its start or after
-   `… in` (`lineHasEval`, `lineHasCad`), follows `IDEIL_EVAL_GUARD`: `warn` (the
+4. A line whose code (outside a `--` comment) has a word `#eval…` or `#cad…` (`lineHasEval`,
+   `lineHasCad`) follows `IDEIL_EVAL_GUARD`. A word ends at every character that cannot continue a
+   name, and a `#` always begins one, so the word is found at the start of the line, after `… in`
+   and glued to its neighbours (`set_option maxRecDepth 600 in#cad part`, `#cad@part`, a block
+   comment just before it). A `--` starts a comment only at the start of its line or after a space,
+   where no `"`, no `«` and no opening of a block comment comes before it on its line and no
+   `"`, no `»` and no end of a block comment after it, so `#check "a--b" #cad part`,
+   `#check «x--y» #eval 7`, a token that a file declares with `--` in it (`#check 1 <-- 2 #eval 7`,
+   `#check x-- #eval 8`) and the line `--" #eval 7` that closes a string begun on the line before are
+   found too (`Engine.codeOfLine`, `Engine.codeWords`). The test goes by these words: the macros and elaborators of a
+   file also run when it is elaborated, and the trust rules, not this guard, cover them. `warn` (the
    default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
    slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be
    stopped by Restart Engine; `external` sends the file to the external engine; `off` says nothing.
@@ -128,8 +137,16 @@ when it has them. In order:
 Two refusals complete the guards. The embedded engine refuses a file whose imports bring precompiled
 libraries it cannot load (`embeddedRefusal?`), because their code would otherwise run interpreted in
 IDEiL's process; the message names the supervised engine as the one that checks the file. And
-`Engine.guardEmbeddedScratch` makes the embedded engine's scratchpad refuse commands that run code
-(`#cad` among them). If
+`Engine.guardEmbeddedScratch` makes the embedded engine's scratchpad refuse text that runs code
+while it is elaborated, by the same words (`Engine.scratchRunsCode`): `#eval…`, `#cad…`,
+`run_cmd`, `run_elab`, `run_meta`, the tactic `run_tac`, the term `by_elab`, `#guard` (not
+`#guard_msgs`), the tactics `native_decide`, `bv_decide…` and `bv_check…` (which run compiled code of their
+check), the option `native` of `decide` (`decide +native`, `(native := true)`, also written
+`«native»` or after a block comment), `decide` with its options given as a whole
+(`decide (config := …)`, whose `native` field can be set by position or by a definition), also after
+other options or a block comment, the widget commands, which evaluate their widget and its props
+(`#widget…`, `show_panel_widgets`), the attribute `widget_module`, which evaluates the module it
+is given, and `include_str`, which evaluates the term of its path. If
 the supervised engine cannot be created (no worker executable), `openOp` falls back to the embedded
 engine, says so once (`supervisedFallbackMessage`), and later tabs get the embedded engine without
 retrying (`effKind`).

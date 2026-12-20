@@ -33,7 +33,12 @@ search path, plugins and options as the main worker gets them. Two things differ
   `weak.cad.evaluate`, so a file that does not import `CadView` is not refused for an unknown
   option). `#cad` then adds its definition and its record (`docs/design/cad-command.md`, "The record
   for other tools") and evaluates nothing, so the solid is computed once, on request, in a process
-  that can be ended. The main worker's `#cad` messages are unchanged.
+  that can be ended. It still decides, as the main worker's `#cad` does, whether the term may be
+  evaluated at all (for every reason that `#cad`'s error gives: a proof that rests on `sorry` or
+  another axiom, a scan stopped at its budget, a declaration that Lean's kernel does not accept
+  again or was not asked to check, a name of the compiler's own code), and keeps the words of that
+  error in the record.
+  The main worker's `#cad` messages are unchanged.
 - **The CAD requests.** The worker keeps the version and text it was last given. It answers a
   request for version `v` only when its engine states `v` as finished (`EngineStatus.finished`)
   before and after it reads the environment and the text, and the text is `v`'s (`CadAnswer.envAt`);
@@ -46,7 +51,10 @@ types of Lean's core library. The worker evaluates an entry point only when it i
 module `CadView.Cad.View` with exactly the type that `CadAnswer` states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
 picture is made only of the definition of a `#cad` record of the document, declared with the type
-that its record names, the type at which it is evaluated (`View.recordOf`). The evaluation is an
+that its record names, the type at which it is evaluated, and not of one that `#cad` refuses to
+evaluate: for such a solid the request fails with the words of `#cad`'s error ("#cad does not
+evaluate this solid: pickedSize uses sorry. …"), so a false proof neither draws a solid of a case
+that does not exist nor ends the worker (`View.recordOf`). The evaluation is an
 `implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
 `Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
 allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.
@@ -195,7 +203,9 @@ on the samples, with the shared-runtime worker as the app runs it: the list with
 the same range and scene for the plate with CRLF line endings, the scene decoded (16 edges, no
 faces, the box, the labels counted as decoded: 16 approximate edges, none exact), the picture read
 as a PNG of the asked size with its frame, an answer current until an edit, a constant that no
-`#cad` recorded refused; an edit while the sponge's picture is computed (the worker gone at once,
+`#cad` recorded refused; two solids that rest on `sorry` (a case that does not exist, a read far
+past the end of an array) listed, with `#cad`'s words instead of a scene or a picture of either,
+and the worker still running; an edit while the sponge's picture is computed (the worker gone at once,
 the request stale, the next one answered by a new worker), a bound of 2 s (the worker ended, the
 next request answered); an empty trust store (no list, no scene, and the record of starts without a
 worker), Stop Trusting of a trusted folder (the worker gone, the session closed, one start in all);

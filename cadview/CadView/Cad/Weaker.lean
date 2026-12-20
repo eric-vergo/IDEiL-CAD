@@ -42,7 +42,7 @@ leancad says itself whether `LeanKernel.degrees` rounds a given angle
 (`LeanKernel.degreesExactness`). Where a call of `degrees` is written in the term itself with a
 closed angle that reaches nothing outside leancad and Lean's own library (`CadView.Cad.degreesArgs`,
 `CadView.Cad.angleAskable`), the `#cad` command asks leancad about that angle, and a call whose
-angle leancad marks exact is not counted (`CadView.Cad.clearDegrees`). Every other use of
+angle leancad marks exact is not counted (`CadView.Cad.keptParts`). Every other use of
 `degrees` is, as its entry says: a call inside a definition, or an angle that uses one, is run by
 code compiled before, which need not compute the definition's value. The mark, and the cosine and
 sine of the call, come from code compiled for the `#cad` command, in which a `@[csimp]` lemma in
@@ -52,28 +52,97 @@ such a lemma, declared outside leancad and Lean's own library and whatever its p
 (`CadView.Cad.angleBlockers`); a lemma that acts only on a definition compiled before changes no
 call written in the term, and the scan judges it.
 
-The scan follows the values of definitions and opaque constants, the bodies of `partial`
-definitions, the functions that `implemented_by` names, the code that the compiler puts in place
-of a function (`@[macro_inline]`, matchers), and the functions that a `@[csimp]` lemma puts in
-the place of a function in compiled code (`CadView.Cad.Replacement`). A `@[csimp]` lemma acts on
-the code compiled while it is in force, and that code keeps it: leancad and Lean's own library were
+The scan reads terms, not compiled code. It follows the values of definitions and opaque constants,
+and beside them what it can see of the code that runs in their place: the bodies of `partial`
+definitions, the functions that `implemented_by` names, the code that the compiler puts in place of
+a function (`@[macro_inline]`, matchers), and the functions that a `@[csimp]` lemma puts in the
+place of a function in compiled code (`CadView.Cad.Replacement`). A `@[csimp]` lemma acts on the
+code compiled while it is in force, and that code keeps it: leancad and Lean's own library were
 compiled without the lemmas of the user's file, the term of `#cad` is compiled with the lemmas in
 force, and a definition outside them may have been compiled while a lemma that is no longer in
 force was. So the scan looks, for a constant named by the term, at the `@[csimp]` lemma in force,
 and for a constant named by a definition outside leancad and Lean's own library also at every
-theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). Each such lemma
-that rests on an axiom other than the three standard ones (`sorry` among them) makes the label
-approximate (`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the
-term; the function that each puts in place is scanned. A definition outside leancad and Lean's own
-library with `implemented_by` or `extern` makes the label approximate too
-(`CadView.Cad.compiledOther?`): its compiled code is other code than its value. Lean refuses both
-attributes on an imported constant, so leancad's own functions keep the code they were compiled
-with. The scan does not look inside a function of the list, whose entry already says why, nor
-into Lean's own library (`Init`, `Std`, `Lean`, `Lake`), which cannot use leancad: a function of
-that library counts as floating point when its type mentions `Float`, and is not looked into
-otherwise. Theorems are not looked into, as they do not run. The scan stops at a budget of
-constants; a scan that stopped sees less than the term reaches, and then the label is the weaker
-one.
+theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). The compiler relies
+on each such lemma as compiled code relies on a proof, so the lemma is one of the proofs whose
+axioms decide whether the term is evaluated at all (`CadView.Cad.Scan.proofSites`); one that
+rests on an axiom other than the three standard ones also has a warning
+(`CadView.Cad.unprovedHits`), and the function that each puts in place is scanned. A definition
+outside leancad and Lean's own library with `implemented_by` or `extern`, or a constant there
+that an initialization gives its compiled value when its module is imported (`@[init]`,
+`initialize`), makes the label approximate too (`CadView.Cad.compiledOther?`): its compiled code
+is other code than its value. So does a `partial` definition outside them
+(`CadView.Cad.partialDef`): Lean's logic gives it an arbitrary value of its type, and its compiled
+code runs its body, which need not compute that value; so does any other constant there beside
+which a declaration `Compiler.mkUnsafeRecName c` exists that Lean did not make from its body
+(`CadView.Cad.ownTwin`), as the compiler runs that declaration in its place; and so does an
+`opaque` constant there, to which Lean's logic gives its type and no value while its compiled code
+runs the value it was declared with, unless its type is a type of types
+(`CadView.Cad.typeOfTypes`) or fixes its value (`CadView.Cad.fixesValue`). A definition by
+structural or well-founded recursion, whose value is its body and whose compiled code is that body
+through the twin that Lean makes, keeps its label. Lean refuses
+`implemented_by` and `extern` on an imported constant, so leancad's own functions keep the code
+they were compiled with. A lemma on a function of Lean's own library acts where the code being
+compiled names that function; behind an operator or a literal on rationals the compiler takes in
+the library's own compiled code from the instance, which such a lemma leaves as it is. The scan
+does not look inside a function of the list, whose entry already says why, nor into the
+definitions of Lean's own library, which cannot use leancad and is trusted to compute their
+values: a function of that library counts as floating point when its type mentions `Float`, and
+one that code outside leancad and that library names makes the label approximate when its value
+rests on an opaque constant of the library (`CadView.Cad.opaqueCode`, `CadView.Cad.opaqueBelow`),
+to which Lean's logic gives no value that compiled code computes: one that compiled code runs as
+other code, such as the word size of the platform under `USize.size`, the hash of a string, the
+references of `ST`; a `partial` definition, whose compiled code runs its body
+(`CadView.Cad.partialDef`), as the loop of `while` does; or one compiled from the value it was
+declared with (`Lean.opaqueId`). An opaque type of types, which no code runs
+(`CadView.Cad.typeOfTypes`), and one whose type fixes its value (`CadView.Cad.fixesValue`) are not
+counted, outside leancad and Lean's own library as in it. leancad's own use of Lean's library is
+part of leancad's word. Theorems are not looked into, as they do not run.
+The other names that Lean's compiler gives to the code it makes for a definition (a closed term
+`d._closed_N`, a copy with fewer parameters `d._redArg`, a specialisation `f._at_.d.spec_N`, …)
+are not followed by the scan: compiled code is found by such a name also for a definition that the
+term does not name, so `#cad` evaluates no term while the environment holds a declaration under one
+(`CadView.Cad.compilerNamedDecls`).
+Nor are the proofs, the types and the functions that make types inside the term and inside the
+value of each constant outside leancad and Lean's own library (`CadView.Cad.keptParts`): compiled
+code erases them, so a constant named only there runs no code, and it is neither followed nor
+judged. The same term with another proof, or with another type written in it, gets the same label.
+The values of leancad's own constants are read whole.
+The scan stops at a budget of constants; a scan that stopped sees less than the term reaches, and
+then the label is the weaker one, and the `#cad` command evaluates nothing, since the scan has not
+seen every proof that the code relies on.
+
+Compiled code also relies on proofs without checking them (an index within an array, a case that
+cannot happen). The scan keeps each constant outside leancad and Lean's own library that it meets,
+and each axiom other than the three standard ones, with the parts of the term that reach it
+(`CadView.Cad.Scan.proofSites`); `CadView.Cad.unprovedProofs` gives those that rest on `sorry` or
+another such axiom, through one search of their axioms that looks at each constant once
+(`CadView.Cad.axiomsOf`), and the `#cad` command evaluates no term that has one.
+
+leancad trusts a box that it is given: `LeanKernel.Solid.prim sides (some box)` and
+`LeanKernel.Solid.mapped` take a box from their caller, and leancad measures the part by that box
+without checking that it holds the part. A box that misses its part gives a wrong volume, and the
+bounds that leancad computes for the recipe go by the same box. So a term that gives a part a box by
+hand gets the weaker label (`CadView.Cad.handBoxUses`, `CadView.Cad.Scan.byHand`): where the term
+itself, or the value of a constant outside leancad and Lean's own library that it reaches, uses
+`LeanKernel.Solid.prim` with a box not written `none`, `LeanKernel.Solid.mapped`, or another
+function of leancad that takes a box from its caller (`CadView.Cad.takesBox`), outside the proofs
+and types that compiled code erases. This is decided from each such value's own terms, not by an
+entry of the list: every constructor of leancad reaches `prim`, with a box that leancad computes.
+The definitions that Lean makes for a `match` are not looked into
+(`CadView.Cad.madeForMatch`): they only hand on what the value they take apart holds.
+
+leancad and Lean's own library are the modules that this package was built with, listed when it is
+built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
+components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other.
+A constant belongs to them only when one of those modules declares it (`CadView.Cad.moduleOf?`):
+Lean's table of the modules of constants also gives a module to each name of that module's compiled
+code, and a constant of the file, or one that another module declares under such a name
+(`CadView.Cad.displacedConsts`), is not trusted.
+What the scan finds depends only on the set of constants that the term names, not on the order in
+which it meets them (`CadView.Cad.scan`), and what it keeps between commands, the theorems of the
+imported modules of the form of a `@[csimp]` lemma and the owners of the imported constants,
+belongs to one import of those modules (`CadView.Cad.ImportRef`, `CadView.Cad.importedOwnersExt`):
+a module rebuilt and imported again in the same process is read again.
 
 ## Main definitions
 
@@ -81,10 +150,19 @@ one.
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.Replacement`, `CadView.Cad.csimpForms`: the code that compiled code runs in the
   place of a constant.
-* `CadView.Cad.degreesArgs`, `CadView.Cad.clearDegrees`, `CadView.Cad.angleBlockers`: the calls of
+* `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueCode`, `CadView.Cad.opaqueBelow`: compiled code
+  that is other code than the value it stands for.
+* `CadView.Cad.degreesArgs`, `CadView.Cad.angleBlockers`: the calls of
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
+* `CadView.Cad.erased`, `CadView.Cad.keptParts`: what compiled code keeps of a term.
+* `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`, `CadView.Cad.madeForMatch`: the boxes that
+  a term gives by hand.
+* `CadView.Cad.partialDef`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
+  code than their value.
+* `CadView.Cad.unprovedProofs`, `CadView.Cad.axiomsOf`: the constants that a term reaches that rest
+  on `sorry` or another axiom.
 
 ## Tags
 
@@ -173,27 +251,113 @@ def floatingPoint (env : Environment) (c : Name) : Bool :=
   c == ``Float || c == ``Float32 ||
     (env.find? c).any fun ci => (ci.type.find? isFloat).isSome
 
+/-- Why a constant that computes in floating point (`floatingPoint`) weakens the label. -/
+def floatWhy : String :=
+  "works in floating point, which rounds, and leancad reports what is made from it as exact"
+
 /-- The reason of a constant that computes in floating point (`floatingPoint`), with the constant
 `c` as its name. -/
 def floatWeaker (c : Name) : Weaker :=
-  ⟨c, "works in floating point, which rounds, and leancad reports what is made from it as exact"⟩
+  ⟨c, floatWhy⟩
 
-/-- The module that holds the constant `c` in `env`, or `none` for a constant of the module that
-is being elaborated. -/
+open Elab Term in
+/-- `imported_modules% r₁ … rₙ`: the names of the modules imported where it is elaborated whose
+first component is one of `r₁`, …, `rₙ`, as one string with a name on each line. -/
+local elab "imported_modules% " roots:ident* : term => do
+  let roots := roots.map (·.getId)
+  let names := (← getEnv).header.moduleNames.filter fun m => roots.contains m.getRoot
+  return toExpr ("\n".intercalate (names.map (·.toString (escape := false))).toList)
+
+/-- The set of the modules named in `text`, a name on each line. -/
+def moduleSet (text : String) : Std.HashSet Name :=
+  (text.splitOn "\n").foldl (init := {}) fun s m => if m.isEmpty then s else s.insert m.toName
+
+/-- The modules of Lean's own library (`Init`, `Std`, `Lean`, `Lake`) that this module was built
+with: the code of Lean that this package trusts. A module of a project that takes one of these
+first components is not among them. -/
+def leanLibraryModules : Std.HashSet Name :=
+  moduleSet (imported_modules% Init Std Lean Lake)
+
+/-- The modules of leancad's kernel that this module was built with: the code of leancad that this
+package trusts. A module of a project that takes the first component `LeanKernel` is not among
+them. -/
+def kernelModules : Std.HashSet Name :=
+  moduleSet (imported_modules% LeanKernel)
+
+/-- True if `m` is a module of Lean's own library that this package was built with
+(`leanLibraryModules`), which cannot use leancad. -/
+def isLeanLibrary (m : Name) : Bool :=
+  leanLibraryModules.contains m
+
+/-- True if `m` is a module of leancad's kernel that this package was built with
+(`kernelModules`). -/
+def isKernel (m : Name) : Bool :=
+  kernelModules.contains m
+
+/-- For each constant that a module of `env` outside leancad and Lean's own library (`isKernel`,
+`isLeanLibrary`) declares under a name to which Lean's table of the modules of constants
+(`Environment.getModuleIdxFor?`) gives a module of leancad or of Lean's own library, the module
+that declares it. Lean fills that table at import with the constants of each module and also with
+the names of each module's compiled code that are not constants (a closed term, a boxed wrapper,
+a specialisation), and the first module that has a name keeps it; so a module that does not import
+the module whose compiled code has such a name can declare a constant under it. -/
+def displacedConsts (env : Environment) : Std.HashMap Name Name := Id.run do
+  let names := env.header.moduleNames
+  let mut out := {}
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for c in (env.header.moduleData[i]?.map (·.constNames)).getD #[] do
+      let some j := env.getModuleIdxFor? c | continue
+      if j.toNat == i then continue
+      if (names[j.toNat]?).any fun m => isKernel m || isLeanLibrary m then
+        out := out.insert c names[i]
+  return out
+
+/-- What `moduleOf?` reads of one import of modules. -/
+structure ImportedOwners where
+  /-- The constants of the imported modules. -/
+  imported : Std.HashMap Name ConstantInfo
+  /-- The constants of the import that a module outside leancad and Lean's own library declares
+  under a name that Lean's table gives to a module of those (`displacedConsts`), computed when
+  first read. -/
+  displaced : Thunk (Std.HashMap Name Name)
+
+/-- What `moduleOf?` reads of the import of an environment (`ImportedOwners`): made from the
+environment when its modules are imported, so that each import has its own and a module rebuilt
+and imported again in the same process is read again; `none` in an environment whose modules were
+imported before the extension was registered. No module's data holds anything of it. -/
+initialize importedOwnersExt : PersistentEnvExtension Unit Unit (Option ImportedOwners) ←
+  registerPersistentEnvExtension {
+    mkInitial := pure none
+    addImportedFn := fun _ => do
+      let env := (← read).env
+      return some
+        { imported := env.constants.map₁, displaced := Thunk.mk fun _ => displacedConsts env }
+    addEntryFn := fun s _ => s
+    exportEntriesFn := fun _ => #[]
+  }
+
+/-- The module that declares the constant `c` of `env`, or `none` when no imported module declares
+it (a constant of the module being elaborated, or a name that is no constant). Lean's table of the
+modules of constants (`Environment.getModuleIdxFor?`) also gives a module to each name of an
+imported module's compiled code that is not a constant, and the file, or another module, can
+declare a constant under such a name: a constant of the file is then given `none`, and one that a
+module outside leancad and Lean's own library declares is given that module (`displacedConsts`),
+never one of leancad or of Lean's own library. Read from the import (`importedOwnersExt`), or, in
+an environment that has none, computed from `env` at each call. -/
 def moduleOf? (env : Environment) (c : Name) : Option Name := do
   let i ← env.getModuleIdxFor? c
-  env.header.moduleNames[i.toNat]?
+  let m ← env.header.moduleNames[i.toNat]?
+  let (imported, displaced) := match importedOwnersExt.getState env with
+    | some o => (o.imported.contains c, fun (_ : Unit) => o.displaced.get)
+    | none => (env.constants.map₁.contains c, fun (_ : Unit) => displacedConsts env)
+  guard imported
+  if isKernel m || isLeanLibrary m then (displaced ())[c]?.getD m else m
 
-/-- True if `m` is a module of Lean's own library, which cannot use leancad. -/
-def isLeanLibrary (m : Name) : Bool :=
-  [`Init, `Std, `Lean, `Lake].contains m.getRoot
-
-/-- True if `m` is a module of leancad's kernel. -/
-def isKernel (m : Name) : Bool :=
-  m.getRoot == `LeanKernel
-
-/-- True if the constant `c` of `env` belongs to leancad's kernel or to Lean's own library, whose
-code was compiled when they were built. -/
+/-- True if the constant `c` of `env` is declared by a module of leancad's kernel or of Lean's own
+library (`moduleOf?`), whose code was compiled when they were built: never a constant of the
+module being elaborated, nor one that another module declares under a name of the compiled code of
+those modules. -/
 def trustedConst (env : Environment) (c : Name) : Bool :=
   (moduleOf? env c).any fun n => isKernel n || isLeanLibrary n
 
@@ -216,27 +380,50 @@ def CsimpForms.add (m : CsimpForms) (ci : ConstantInfo) : CsimpForms :=
   | some (f, g) => m.insert f ((m.getD f #[]).push (ci.name, g))
   | none => m
 
-/-- The lemmas of the form of a `@[csimp]` lemma in the modules imported outside leancad and Lean's
-own library, with the names of the modules imported when they were collected. -/
-initialize importedForms : IO.Ref (Array Name × CsimpForms) ← IO.mkRef (#[], {})
+/-- A reference of the process that belongs to one import: the state, in an environment, of an
+extension made by `registerImportRef`; `none` only in an environment made before the extension
+was registered. -/
+abbrev ImportRef (α : Type) := Option (IO.Ref α)
+
+/-- An environment extension whose state is a new reference that holds `a` in each environment
+that an import makes (Lean runs the extension's initial action once for every import, also when
+one process imports again), shared by every environment that grows from that import and dropped
+with it. What it holds is computed from that import, and no other import reads it. -/
+def registerImportRef {α : Type} (a : α) (name : Name := by exact decl_name%) :
+    IO (EnvExtension (ImportRef α)) :=
+  registerEnvExtension (some <$> IO.mkRef a) (name := name)
+
+/-- The constants of the form of a `@[csimp]` lemma (`csimpForm?`) in the modules that `env`
+imports, except those of leancad and of Lean's own library (`isKernel`, `isLeanLibrary`). -/
+def importedForms (env : Environment) : CsimpForms := Id.run do
+  let names := env.header.moduleNames
+  let mut m : CsimpForms := {}
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for ci in (env.header.moduleData[i]?.map (·.constants)).getD #[] do
+      m := m.add ci
+  return m
+
+/-- The constants of the form of a `@[csimp]` lemma in the imported modules (`importedForms`), for
+one import (`registerImportRef`): collected at the first `#cad` command that needs them. -/
+initialize importedFormsRef : EnvExtension (ImportRef (Option CsimpForms)) ← registerImportRef none
 
 /-- The constants of the environment of the form of a `@[csimp]` lemma that are declared outside
 leancad and Lean's own library (`CsimpForms`): those of the module being elaborated, and those of
-the imported modules, which are collected once for each set of imports (`importedForms`). Such a
-lemma, whether its attribute is in force now or not, may have been in force when a definition was
-compiled. -/
+the imported modules (`importedForms`), which are collected once for each import
+(`importedFormsRef`), so that a module rebuilt and imported again in the same process is read
+again. Such a lemma, whether its attribute is in force now or not, may have been in force when a
+definition was compiled. -/
 def csimpForms : CoreM CsimpForms := do
   let env ← getEnv
-  let names := env.header.moduleNames
-  let (known, cached) ← importedForms.get
-  let imported ← if known == names then pure cached else do
-    let mut m : CsimpForms := {}
-    for h : i in [0:names.size] do
-      if isKernel names[i] || isLeanLibrary names[i] then continue
-      for ci in (env.header.moduleData[i]?.map (·.constants)).getD #[] do
-        m := m.add ci
-    importedForms.set (names, m)
-    pure m
+  let imported ← match importedFormsRef.getState env with
+    | some ref => do
+      if let some m ← ref.get then pure m
+      else
+        let m := importedForms env
+        ref.set (some m)
+        pure m
+    | none => pure (importedForms env)
   return env.constants.foldStage2 (fun m _ ci => m.add ci) imported
 
 /-- The `@[csimp]` lemmas in force in `env` that are declared outside leancad and Lean's own
@@ -247,6 +434,11 @@ def foreignCsimp (env : Environment) : Array (Name × Name × Name) :=
     if trustedConst env entry.thmName then none else some (c, entry.toDeclName, entry.thmName)
   all.toArray.qsort (·.2.2.toString < ·.2.2.toString)
 
+/-- The names `ns`, each once, sorted by their text. -/
+def sortedNames (ns : Array Name) : Array Name :=
+  let keyed := (ns.map fun n => (n.toString, n)).qsort (·.1 < ·.1)
+  keyed.foldl (init := #[]) fun acc (_, n) => if acc.back? == some n then acc else acc.push n
+
 /-- A constant that compiled code may run in the place of another: through a `@[csimp]` lemma in
 force, or through a theorem of that form that may have been in force when the code was compiled. -/
 structure Replacement where
@@ -256,8 +448,9 @@ structure Replacement where
   target : Name
   /-- The lemma. -/
   thm : Name
-  /-- The constant of the term through which the term reaches `source`. -/
-  origin : Name
+  /-- The constants of the term through which the term reaches `source`, sorted
+  (`sortedNames`). -/
+  origins : Array Name := #[]
   /-- True for the `@[csimp]` lemma in force for `source`; false for a theorem of that form whose
   attribute is not in force now, which code compiled while it was keeps. -/
   inForce : Bool
@@ -275,38 +468,28 @@ were compiled without the lemmas of the user's file. -/
 def Replacement.named (r : Replacement) : Bool :=
   r.byTerm || r.byDefinition
 
-/-- `rs` with one entry for each constant replaced and lemma, named by the code that names it in
-any of its copies. -/
-def Replacement.merge (rs : Array Replacement) : Array Replacement :=
-  rs.foldl (init := #[]) fun acc r =>
-    match acc.findIdx? fun q => q.source == r.source && q.thm == r.thm with
-    | some i => acc.modify i fun q =>
-      { q with byTerm := q.byTerm || r.byTerm, byDefinition := q.byDefinition || r.byDefinition }
-    | none => acc.push r
-
-/-- The replacements of the constant `c` (reached through `origin`) that can act on code of the
-kind `level` that names it: `0` for code of leancad or of Lean's own library, which no lemma of
-the user's file changed; `1` for the term, compiled now; `2` for a definition outside leancad and
-Lean's own library, compiled before. Each kind gets the `@[csimp]` lemma in force for `c` when it
-is declared outside leancad and Lean's own library (for kind `0` only so that its axioms are
-judged); kind `2` also gets every theorem of that form in `forms`, which may have been in force
-when the definition was compiled. -/
-def replacementsOf (env : Environment) (forms : CsimpForms) (c origin : Name) (level : Nat) :
+/-- The replacements of the constant `c` that can act on code of the kind `level` that names it:
+`0` for code of leancad or of Lean's own library, which no lemma of the user's file changed; `1`
+for the term, compiled now; `2` for a definition outside leancad and Lean's own library, compiled
+before. Each kind gets the `@[csimp]` lemma in force for `c` when it is declared outside leancad
+and Lean's own library (for kind `0` only so that its axioms are judged); kind `2` also gets
+every theorem of that form in `forms`, which may have been in force when the definition was
+compiled. The origins are left empty (`scan` fills them). -/
+def replacementsOf (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat) :
     Array Replacement := Id.run do
   let mut out := #[]
   if let some entry := (Compiler.CSimp.ext.getState env).map.find? c then
     unless trustedConst env entry.thmName do
       out := out.push
-        { source := c, target := entry.toDeclName, thm := entry.thmName, origin := origin
+        { source := c, target := entry.toDeclName, thm := entry.thmName
           inForce := true, byTerm := level == 1, byDefinition := level ≥ 2 }
   if level ≥ 2 then
     for (thm, target) in forms.getD c #[] do
       unless out.any (·.thm == thm) do
         out := out.push
-          { source := c, target := target, thm := thm, origin := origin
+          { source := c, target := target, thm := thm
             inForce := false, byTerm := false, byDefinition := true }
   return out
-
 /-- True if the compiler puts the value of `c` in place of each use (`@[macro_inline]` or a
 matcher), so that the constants of that value are named by the code that uses `c`. -/
 def expandsInPlace (env : Environment) (c : Name) : Bool :=
@@ -319,27 +502,387 @@ def valueConsts (env : Environment) (c : Name) : Array Name :=
   | some (.opaqueInfo d) => d.value.getUsedConstants
   | _ => #[]
 
+/-- The name `n` as the user wrote it: a private name without the prefix that Lean gives it, and a
+name that a macro made without its macro scopes. -/
+def userName (n : Name) : Name :=
+  ((privateToUserName? n).getD n).eraseMacroScopes
+
+/-- True if the type `t`, under its parameters, is a universe or `NonemptyType`: a constant of such
+a type stands for a type, which compiled code erases, so no code runs it. -/
+def typeOfTypes (t : Expr) : Bool :=
+  let b := t.getForallBody
+  b.isSort || b.getAppFn.isConstOf ``NonemptyType
+
+/-- True if the type `t`, under its parameters, is `{x // x = v}`: its own proof fixes the value of
+the first part of a constant of that type to `v` in Lean's logic. -/
+def fixesValue (t : Expr) : Bool :=
+  match t.getForallBody.app2? ``Subtype with
+  | some (_, .lam _ _ b _) =>
+    match b.eq? with
+    | some (_, .bvar 0, v) => !v.hasLooseBVar 0
+    | _ => false
+  | _ => false
+
+/-- True if the constant `c` of `env` is a `partial` definition: an opaque constant whose value is
+an inhabitant of its type and whose compiled code is its body, the unsafe definition beside it that
+the compiler names `Compiler.mkUnsafeRecName c` (`c._unsafe_rec`, after the macro scopes of a name
+that has them). Lean's logic does not give it the value that its body computes, nor any other: it
+is opaque. -/
+def partialDef (env : Environment) (c : Name) : Bool :=
+  (env.find? c matches some (.opaqueInfo _)) && env.contains (Compiler.mkUnsafeRecName c)
+
+/-- True if the definition `c` of `env` is compiled through a twin that Lean made from its own body:
+a definition by structural or well-founded recursion or by `partial_fixpoint` (each with the
+equation information that Lean keeps for it), whose twin `Compiler.mkUnsafeRecName c` is the
+definition with the safety `partial` that Lean adds for its compiled code, the same body with each
+recursive call made a call of the twin. A twin of any other kind is a declaration of the file or of
+a module, which the compiler runs in the place of `c` all the same (`compiledOther?`). -/
+def ownTwin (env : Environment) (c : Name) : Bool :=
+  (env.find? c matches some (.defnInfo _)) &&
+    (match env.find? (Compiler.mkUnsafeRecName c) with
+      | some (.defnInfo d) => d.safety == .partial
+      | _ => false) &&
+    ((Elab.Structural.eqnInfoExt.find? env c).isSome || (Elab.WF.eqnInfoExt.find? env c).isSome ||
+      (Elab.PartialFixpoint.eqnInfoExt.find? env c).isSome)
+
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
-need not compute its value: the function that its `implemented_by` names, or its `extern`;
-`none` when it has neither. -/
+need not compute its value: the function that its `implemented_by` names, its `extern`, the body
+of a `partial` definition (`partialDef`), the initialization that gives it its compiled value when
+its module is imported (`@[init]`, `initialize`, `builtin_initialize`), a twin
+`Compiler.mkUnsafeRecName c` that Lean did not make from its body (`ownTwin`), whose value the
+compiler runs in the place of `c`, or that it is an opaque constant, to which Lean's logic gives
+its type and no value, while compiled code runs the value it was declared with. Two kinds of opaque
+constant are not counted, each for its reason: one whose type is a type of types (`typeOfTypes`),
+as no code runs it, and one whose type fixes the value it stands for (`fixesValue`), as Lean's
+logic then gives it that value. `none` when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   if let some impl := Compiler.getImplementedBy? env c then
-    some ⟨c, s!"is run as {impl} in compiled code (implemented_by), so the code that runs need not \
-      compute its value"⟩
+    some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
+      need not compute its value"⟩
   else if isExtern env c then
     some ⟨c, "is run as external code in compiled code (extern), so the code that runs need not \
       compute its value"⟩
-  else none
+  else if partialDef env c then
+    some ⟨c, "is a partial definition, whose compiled code runs its body, and that body is not \
+      its value in Lean's logic, so the code that runs need not compute its value"⟩
+  else if (getInitFnNameFor? env c).isSome then
+    some ⟨c, "is given its compiled value by an initialization when its module is imported (init, \
+      initialize), so the code that runs need not compute its value"⟩
+  else if env.contains (Compiler.mkUnsafeRecName c) && !ownTwin env c then
+    some ⟨c, s!"is compiled from {userName (Compiler.mkUnsafeRecName c)}, a declaration that the \
+      compiler runs in its place and that is not its value in Lean's logic, so the code that runs \
+      need not compute its value"⟩
+  else match env.find? c with
+    | some (.opaqueInfo d) =>
+      if typeOfTypes d.type || fixesValue d.type then none
+      else some ⟨c, "is an opaque constant, to which Lean's logic gives its type and no value, \
+        while compiled code runs the value it was declared with, so the code that runs need not \
+        compute a value that the term has in Lean's logic"⟩
+    | _ => none
+
+/-- The beginnings of the components that Lean's compiler gives to the names of the code that it
+makes for a definition `d`, each name made by adding components to `d` or to the name of
+another function: a closed term taken out of the code (`d._closed_N`), a function lifted out of
+it (`d._lam_N`, `d._elam_N`), a copy with fewer parameters (`d._redArg`), a wrapper that takes
+its arguments boxed (`d._boxed`, `d._boxed_const_N`), a specialisation of a function `f` for
+the code of `d` (`f._at_.d.spec_N`), and a join point (`_jp`); and those of the forms that the
+compiler of earlier versions of Lean gave (`_lambda`, `_elambda`, `_cstage`, `_spec`,
+`_rarg`). No declaration of Lean's own library or of leancad has such a component. -/
+def compilerParts : Array String :=
+  #["_closed", "_lam", "_elam", "_redArg", "_boxed", "_at_", "_jp", "_cstage", "_spec", "_rarg"]
+
+/-- True if a component of the name `n` (also one of its private prefix or its macro scopes) begins
+as one of `compilerParts`: a name of the form that Lean's compiler gives to the code that it makes
+for a definition. -/
+def compilerNamed (n : Name) : Bool :=
+  n.components.any fun
+    | .str _ s => compilerParts.any fun p => s.startsWith p
+    | _ => false
+
+/-- The declarations of the modules that `env` imports, except those of leancad and of Lean's own
+library (`isKernel`, `isLeanLibrary`), whose names are `compilerNamed`, sorted by name. -/
+def importedCompilerNamed (env : Environment) : Array Name := Id.run do
+  let names := env.header.moduleNames
+  let mut out := #[]
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for c in (env.header.moduleData[i]?.map (·.constNames)).getD #[] do
+      if compilerNamed c then out := out.push c
+  return sortedNames out
+
+/-- The declarations of the imported modules whose names are `compilerNamed`
+(`importedCompilerNamed`), for one import (`registerImportRef`): collected at the first `#cad`
+command that needs them. -/
+initialize importedCompilerNamedRef : EnvExtension (ImportRef (Option (Array Name))) ←
+  registerImportRef none
+
+/-- The declarations of the environment outside leancad and Lean's own library whose names are of
+the form that Lean's compiler gives to the code that it makes for a definition (`compilerNamed`):
+those of the imported modules, sorted by name (`importedCompilerNamed`, collected once for each
+import, `importedCompilerNamedRef`), then those of the module being elaborated, sorted by name.
+Compiled code is kept by name, and the code of a declaration under such a name stands where the
+compiler looks for the code that it made, for a definition that the term need not name; so `#cad`
+evaluates no term while the environment holds one. -/
+def compilerNamedDecls : CoreM (Array Name) := do
+  let env ← getEnv
+  let imported ← match importedCompilerNamedRef.getState env with
+    | some ref => do
+      if let some m ← ref.get then pure m
+      else
+        let m := importedCompilerNamed env
+        ref.set (some m)
+        pure m
+    | none => pure (importedCompilerNamed env)
+  let here := env.constants.foldStage2 (fun acc c _ => if compilerNamed c then acc.push c else acc)
+    #[]
+  return imported ++ sortedNames here
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
-constant), the function that its `implemented_by` names, the function that the compiler puts in
-its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body of a `partial`
-definition (`c._unsafe_rec`). Theorems, axioms, inductive types and constructors give none. -/
-def runs (env : Environment) (c : Name) : Array Name :=
+constant), given as `value`, the function that its `implemented_by` names, the function that the
+compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body
+of a `partial` definition or any other twin that the compiler runs in the place of `c`
+(`Compiler.mkUnsafeRecName c`). Theorems, axioms, inductive types and constructors give none. -/
+def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c) : Array Name :=
   let impl := (Compiler.getImplementedBy? env c).toArray
   let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
-  let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
-  valueConsts env c ++ impl ++ csimp ++ body
+  let twin := Compiler.mkUnsafeRecName c
+  let body := if env.contains twin then #[twin] else #[]
+  value ++ impl ++ csimp ++ body
+
+/-- The types of the parameters of the function type `t`. -/
+def paramTypes : Expr → List Expr
+  | .forallE _ d b _ => d :: paramTypes b
+  | _ => []
+
+/-- True if `c` is a function of leancad that takes a box from its caller and makes a solid with it:
+a constant of leancad's kernel (`isKernel`), not a theorem, with a parameter whose type mentions
+`LeanKernel.Box` and a result whose type mentions `LeanKernel.Solid`. At the pinned leancad these
+are `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` (with the helpers of `mapped`). leancad
+trusts such a box: it measures the part by it and does not check that it holds the part. -/
+def takesBox (env : Environment) (c : Name) : Bool :=
+  (moduleOf? env c).any isKernel &&
+    match env.find? c with
+    | none | some (.thmInfo _) => false
+    | some ci =>
+      let mentions (n : Name) (t : Expr) : Bool := (t.find? (·.isConstOf n)).isSome
+      (paramTypes ci.type).any (mentions ``LeanKernel.Box) &&
+        mentions ``LeanKernel.Solid ci.type.getForallBody
+
+/-- True if `c` is a definition that Lean makes to take a value apart: the matcher of a `match`
+(`Lean.Meta.isMatcherCore`), a `casesOn` or a sparse `casesOn` (`Lean.isCasesOnLike`), each
+known by the tag that Lean gives it when it makes it, not by its name. Such a definition hands the
+alternatives it is given the values it takes apart, their fields, those values rebuilt from their
+own fields, or, for a family indexed by a solid, the index that the type of a constructor fixes,
+which is the solid taken apart unless a proof is false (a term that rests on a false proof is
+judged by its axioms, not here). So it gives no part a box that those values did not hold: its
+value names `LeanKernel.Solid.prim` where a pattern names a constructor in a field or names the
+whole value, but a new box can come only through an alternative, which is code of the definition
+that uses the match and is looked into there. -/
+def madeForMatch (env : Environment) (c : Name) : Bool :=
+  Meta.isMatcherCore env c || isCasesOnLike env c
+
+/-- True if `a` is the box `none`, written as such. -/
+def noBox (a : Expr) : Bool :=
+  a.consumeMData.isAppOfArity ``Option.none 1
+
+/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
+def closedTerm (a : Expr) : Bool :=
+  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
+
+/-- True if compiled code erases `e`: a proof, or a type or a function that makes types (a type
+former, `Lean.Meta.isTypeFormer`). Lean's compiler erases both, so they build no part and run no
+code. `false` when Lean cannot tell, so that the part is looked into. -/
+def erased (e : Expr) : MetaM Bool := do
+  try
+    if ← Meta.isProof e then return true
+    Meta.isTypeFormer e
+  catch _ => return false
+
+/-- What compiled code keeps of a term (`keptParts`). -/
+structure Kept where
+  /-- The constants that the term names outside the parts that compiled code erases, sorted by
+  name. -/
+  consts : Array Name := #[]
+  /-- The functions of leancad that take a box from their caller (`takesBox`) through which the
+  term gives a part of a recipe a box by hand, sorted by name. -/
+  byHand : Array Name := #[]
+  /-- The closed angles (`closedTerm`) of the calls of `LeanKernel.degrees` in the term, each once,
+  in the order in which they were met. -/
+  angles : Array Expr := #[]
+  deriving Inhabited
+
+/-- The state of `keptParts`: the parts already looked at, the constants found, and the functions
+through which a box is given by hand. -/
+structure KeptState where
+  /-- The parts already looked at. -/
+  seen : Std.HashSet Expr := {}
+  /-- The constants found. -/
+  consts : Std.HashSet Name := {}
+  /-- The functions of leancad through which a box is given by hand. -/
+  byHand : Std.HashSet Name := {}
+  /-- The closed angles of the calls of `LeanKernel.degrees`. -/
+  angles : Array Expr := #[]
+
+/-- What compiled code keeps of `e` (`Kept`): the constants of its parts, except the parts that
+compiled code erases (`erased`: proofs, types and functions that make types), each part looked at
+once, with the binders of `e` opened as local variables so that each part is judged in its own
+context. A call `LeanKernel.degrees a` whose angle `a` is one of `exact` (an angle that leancad
+marks exact, `anglesOf`) counts as `a`; the closed angles of the other calls are kept
+(`Kept.angles`).
+
+A box is given by hand at every use of a function of leancad that takes a box from its caller
+(`takesBox`) outside the erased parts, except `LeanKernel.Solid.prim` applied to the box written
+`none`: a use that does not apply `LeanKernel.Solid.prim` to its box (the function passed on, or
+applied to one argument) counts, and so does a box given through a name, a `let` or any other
+term. A `prim` with a box inside a proof or a type, which builds no part, does not count. The
+answer depends only on `e` and `exact`, not on the order of its parts. -/
+partial def keptParts (e : Expr) (exact : Array Expr := #[]) : MetaM Kept := do
+  let env ← getEnv
+  let ((), s) ← (go env e).run {}
+  return { consts := sortedNames s.consts.toArray, byHand := sortedNames s.byHand.toArray,
+           angles := s.angles }
+where
+  /-- The search, with what was found. -/
+  go (env : Environment) (e : Expr) : StateRefT KeptState MetaM Unit := do
+    if (← get).seen.contains e then return
+    modify fun s => { s with seen := s.seen.insert e }
+    if e.isLit then return
+    if ← erased e then return
+    match e with
+    | .const c _ =>
+      modify fun s => { s with
+        consts := s.consts.insert c
+        byHand := if takesBox env c then s.byHand.insert c else s.byHand }
+    | .app .. =>
+      let f := e.getAppFn
+      let args := e.getAppArgs
+      if f.isConstOf ``LeanKernel.degrees && args.size == 1 && exact.contains args[0]! then
+        go env args[0]!
+      else if f.isConstOf ``LeanKernel.degrees && args.size == 1 then
+        if closedTerm args[0]! then
+          modify fun s => if s.angles.contains args[0]! then s else
+            { s with angles := s.angles.push args[0]! }
+        go env f
+        go env args[0]!
+      else if f.isConstOf ``LeanKernel.Solid.prim && args.size == 2 && noBox args[1]! then
+        modify fun s => { s with consts := s.consts.insert ``LeanKernel.Solid.prim }
+        go env args[0]!
+        go env args[1]!
+      else
+        go env f
+        for a in args do go env a
+    | .lam .. => Meta.lambdaTelescope e fun _ b => go env b
+    | .letE n t v b _ =>
+      go env v
+      Meta.withLetDecl n t v fun x => go env (b.instantiate1 x)
+    | .mdata _ b | .proj _ _ b => go env b
+    | _ => return
+
+/-- The functions of leancad that take a box from their caller (`takesBox`) through which `e`
+gives a part of a recipe a box by hand, outside the parts that compiled code erases, sorted by name
+(`keptParts`). -/
+def handBoxUses (e : Expr) : MetaM (Array Name) :=
+  return (← keptParts e).byHand
+
+/-- True if the constant `c` of `env` is run as other code than a value that Lean's logic can
+unfold: a constant that an initialization gives its compiled value when its module is imported
+(`getInitFnNameFor?`), and every opaque constant. An opaque constant with `implemented_by` or
+`extern` runs other code; a `partial` definition (`partialDef`) runs its body; any other runs the
+value it was given, which Lean's logic does not give it (`Lean.opaqueId`). Two kinds of opaque
+constant without such code are not counted, each for its reason: one whose type is a type of
+types (`typeOfTypes`), as no code runs it, and one whose type fixes the value it stands for
+(`fixesValue`), as Lean's logic then gives it that value. -/
+def opaqueCode (env : Environment) (c : Name) : Bool :=
+  (getInitFnNameFor? env c).isSome ||
+    match env.find? c with
+    | some (.opaqueInfo d) =>
+      partialDef env c || (Compiler.getImplementedBy? env c).isSome || isExtern env c ||
+        !(typeOfTypes d.type || fixesValue d.type)
+    | _ => false
+
+/-- The functions of Lean's own library whose value is `default` of their type whatever message
+they are given (`panicCore` and the functions that call it): of their arguments, only the first
+two, the type and its `Inhabited` instance, are part of the value. -/
+def messageOnly : Array Name := #[``panicCore, ``panic, ``panicWithPos, ``panicWithPosWithDecl]
+
+/-- The constants of `e`, each once, except those that occur only in the message of a call of a
+function of `messageOnly`, which is not part of the value. -/
+partial def constsNoMessage (e : Expr) : Array Name :=
+  (go e |>.run {} |>.run {}).2.toArray
+where
+  /-- The search, with the subterms already seen. -/
+  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Std.HashSet Name)) Unit := do
+    if (← get).contains e then return
+    modify (·.insert e)
+    match e with
+    | .const n _ => modifyThe (Std.HashSet Name) (·.insert n)
+    | .app .. =>
+      let f := e.getAppFn
+      go f
+      let args := e.getAppArgs
+      for a in if f.constName?.any messageOnly.contains then args.extract 0 2 else args do go a
+    | .lam _ t b _ | .forallE _ t b _ => go t; go b
+    | .letE _ t v b _ => go t; go v; go b
+    | .mdata _ b | .proj _ _ b => go b
+    | _ => return
+
+/-- The reason of a part that a function of leancad (`takesBox`) is given a box for by hand in the
+term itself. -/
+def byHandWhy : String :=
+  "gives a part of the recipe a box by hand, and leancad measures that part by its box without \
+    checking that the box holds it"
+
+/-- The reason of a definition whose value gives a part a box by hand through the functions `fs` of
+leancad (`handBoxUses`). -/
+def byHandDefWhy (fs : Array Name) : String :=
+  s!"gives a part of the recipe a box by hand ({", ".intercalate (fs.map (·.toString)).toList}), \
+    and leancad measures that part by its box without checking that the box holds it"
+
+/-- The opaque constant of Lean's own library (`opaqueCode`), the first by name, that the value of
+the constant `c` of Lean's own library rests on, through the values of definitions and opaque
+constants of that library (`constsNoMessage`), or `c` itself; `none` when it rests on none. The
+state holds the answers already found. -/
+partial def opaqueBelow (env : Environment) (c : Name) :
+    StateM (Std.HashMap Name (Option Name)) (Option Name) := do
+  if let some r := (← get)[c]? then return r
+  modify (·.insert c none)
+  let r ← if !(moduleOf? env c).any isLeanLibrary then pure none
+    else if opaqueCode env c then pure (some c)
+    else do
+      let value? := match env.find? c with
+        | some (.defnInfo d) => some d.value
+        | some (.opaqueInfo d) => some d.value
+        | _ => none
+      let mut best : Option Name := none
+      for k in (value?.map constsNoMessage).getD #[] do
+        if let some s ← opaqueBelow env k then
+          if best.all fun b => s.toString < b.toString then best := some s
+      pure best
+  modify (·.insert c r)
+  return r
+
+/-- The reason of the constant `c` of Lean's own library, named by code outside that library,
+whose value rests on the constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
+(`partialDef`), that its compiled code runs its body, which is not its value; for a constant with
+`extern` or `implemented_by`, or one that an initialization sets, that compiled code runs it as
+other code; for any other opaque constant, that compiled code runs the value it was given, which
+Lean's logic does not give it. -/
+def opaqueWeaker (env : Environment) (c s : Name) : Weaker :=
+  let s' := userName s
+  let what (kind : String) := if c == s then s!"is {kind} of Lean's own library"
+    else s!"is a function of Lean's own library whose value rests on {s'}, {kind}"
+  if partialDef env s then
+    ⟨c, s!"{what "a partial definition"}, whose compiled code runs its body, which is not a value \
+      that Lean's logic gives it, so the code that runs need not compute the value of the term"⟩
+  else if (getInitFnNameFor? env s).isSome || (Compiler.getImplementedBy? env s).isSome ||
+      isExtern env s then
+    ⟨c, s!"{what "an opaque constant"} that compiled code runs as other code than a value that \
+      Lean's logic gives it (extern, implemented_by, an initialization), so the code that runs \
+      need not compute the value of the term"⟩
+  else
+    ⟨c, s!"{what "an opaque constant"} to which Lean's logic gives no value, while compiled code \
+      runs the value it was declared with, so the code that runs need not compute the value of the \
+      term"⟩
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
@@ -355,82 +898,275 @@ structure Dep where
   impl? : Option Name := none
   /-- True when it has `extern`. -/
   extern : Bool := false
+  /-- The initialization that gives it its compiled value when its module is imported
+  (`getInitFnNameFor?`). -/
+  init? : Option Name := none
   deriving BEq
 
-/-- What a term reaches (see the module docstring). -/
+/-- What a term reaches (see the module docstring). It depends only on the term, not on the order of
+its parts: on the set of its constants, and on where it gives a part a box by hand (`scan`). -/
 structure Scan where
-  /-- Each function of `weakerList` that the term reaches, the first constant that works in
-  floating point (`floatWeaker`), and each constant outside leancad and Lean's own library whose
-  compiled code is other code (`compiledOther?`), each with the constant of the term through which
-  it does. -/
+  /-- Each function of `weakerList` that the term reaches, each constant outside leancad and
+  Lean's own library whose compiled code is other code (`compiledOther?`), each constant of Lean's
+  own library that code outside leancad and that library names and whose value rests on an opaque
+  constant run as other code (`opaqueBelow`, `opaqueWeaker`), each place that gives a part a box
+  by hand (`byHand`), and the first by name of the constants that work in floating point
+  (`floatWeaker`), each with every constant of the term through which the term reaches it
+  (`sortHits`); a function of leancad used with a box by hand in the term itself is its own
+  constant of the term. -/
   hits : Array (Weaker × Name) := #[]
-  /-- The constants outside leancad and Lean's own library that the term reaches, in the order of
-  the scan: what its value depends on besides leancad and Lean. -/
+  /-- The constants outside leancad and Lean's own library that the term reaches outside proofs and
+  types (`keptParts`), sorted by name: what its value depends on besides leancad and Lean. -/
   deps : Array Dep := #[]
   /-- False when the scan stopped at its budget before it saw everything that the term reaches. -/
   complete : Bool := true
   /-- The replacements of the constants that the term reaches by lemmas declared outside leancad
-  and Lean's own library (`replacementsOf`), one for each constant and lemma. -/
+  and Lean's own library (`replacementsOf`), one for each constant and lemma, with the kinds of
+  code that name the constant in any part of the term, sorted by the constant and the lemma. -/
   replaced : Array Replacement := #[]
+  /-- The places where the term gives a part of the recipe a box by hand, sorted by name: the
+  functions of leancad that take a box from their caller (`takesBox`) used in the term itself
+  (`handBoxUses`), and the constants outside leancad and Lean's own library that the term reaches
+  whose values use one. Each is also a hit. -/
+  byHand : Array Name := #[]
+  /-- The constants that the term reaches whose axioms are judged (`unprovedProofs`), sorted by
+  name, each with every constant of the term through which the term reaches it: each axiom other
+  than `standardAxioms` (`sorryAx` among them), each constant outside leancad and Lean's own
+  library (a theorem, a definition, a proof that Lean put in a definition of its own), and the lemma
+  of each replacement in code compiled outside them (`replaced`, `Replacement.named`), on whose
+  equation the compiler relies as on a proof. -/
+  proofSites : Array (Name × Array Name) := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
 def scanBudget : Nat := 200000
 
+/-- What compiled code keeps of the value of the constant `c` (a definition or an opaque constant)
+of the environment (`keptParts`): nothing for any other constant. -/
+def keptValue (c : Name) : MetaM Kept := do
+  match (← getEnv).find? c with
+  | some (.defnInfo d) => keptParts d.value
+  | some (.opaqueInfo d) => keptParts d.value
+  | _ => return {}
+
+/-- One step of `scan` from the constant `c`, named by code of the kind `level`
+(`replacementsOf`): the replacements of `c` for that kind, and the constants that the step leads
+to, each with the kind of code that names it. The constants that a replacement puts in the place
+of `c`, and those of a value that the compiler puts in the place of `c` (`expandsInPlace`), are
+named by code of the same kind, except in code of leancad or of Lean's own library (kind `0`),
+which no lemma of the user's file changed. Unless `c` is a function of `weakerList` (its entry
+says why) or of Lean's own library (which cannot use leancad), the constants that running `c`
+can run (`runs`) are named by the code of `c`: of kind `0` for a constant of leancad, `2` for
+any other. The constants of the value of `c` are `value?` when it is given (`keptValue`, for a
+constant outside leancad and Lean's own library), else all those of the value (`valueConsts`). -/
+def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat)
+    (value? : Option (Array Name) := none) : Array Replacement × Array (Name × Nat) := Id.run do
+  let value := fun (_ : Unit) => match value? with
+    | some v => v
+    | none => valueConsts env c
+  let rs := replacementsOf env forms c level
+  let mut next := #[]
+  if level > 0 then
+    next := next ++ rs.map fun r => (r.target, level)
+    if expandsInPlace env c then next := next ++ (value ()).map fun k => (k, level)
+  if listed c then return (rs, next)
+  let m? := moduleOf? env c
+  if m?.any isLeanLibrary then return (rs, next)
+  let inner := if m?.any isKernel then 0 else 2
+  return (rs, next ++ (runs env c (value ())).map fun k => (k, inner))
+
+/-- The place of the function `w` among the reasons of a warning: a function of `weakerList` at
+its place in the list, then the others (lemmas, compiled code that is other code), then floating
+point. -/
+def hitRank (w : Weaker) : Nat :=
+  match weakerList.findIdx? (·.name == w.name) with
+  | some i => i
+  | none => if w.why == floatWhy then weakerList.size + 1 else weakerList.size
+
+/-- `hs` sorted by the place of each function (`hitRank`), then by its name, then by the constant
+of the term, each pair once. -/
+def sortHits (hs : Array (Weaker × Name)) : Array (Weaker × Name) :=
+  let keyed := (hs.map fun h => ((hitRank h.1, h.1.name.toString, h.2.toString), h)).qsort
+    fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && (a.1.2.1 < b.1.2.1 ||
+      (a.1.2.1 == b.1.2.1 && a.1.2.2 < b.1.2.2)))
+  let pairs := keyed.foldl (init := (#[] : Array ((Nat × String × String) × Weaker × Name)))
+    fun acc x => if acc.back?.any (·.1 == x.1) then acc else acc.push x
+  pairs.map (·.2)
+
 /-- What the term `e` reaches in `env` (see the module docstring), looking at no more than
 `budget` constants, with the lemmas of the form of a `@[csimp]` lemma `forms` (`csimpForms`).
-The term, and not the values it reaches, is read through `clear`, which takes out the calls of
-`LeanKernel.degrees` that leancad marks exact (`clearDegrees`). -/
-def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Expr → Expr := id)
-    (forms : CsimpForms := {}) : Scan := Id.run do
+In the term, a call `LeanKernel.degrees a` whose angle `a` is one of `exact` (an angle that
+leancad marks exact, `anglesOf`) counts as `a`.
+
+The term, and the value of each constant outside leancad and Lean's own library that it reaches,
+are read as compiled code keeps them (`keptParts`, `keptValue`): their proofs, types and
+functions that make types, which compiled code erases, are not read, so a constant named only
+there is neither reached nor judged. The values of the constants of leancad are read whole.
+
+The scan walks a graph whose nodes are a constant together with the kind of code that names it
+(`scanStep`), from the constants of the term, named by the code compiled for the command; every
+node is looked at, so a constant met first through a definition is looked at again where the
+term names it. The result depends only on the set of the constants of the term, not on their
+order or on the order in which the scan meets them: a complete scan holds what the whole graph
+holds, and the graph is walked in rounds, each in the order of the names, so that a scan that
+stops at its budget stops at the same place for every order.
+
+A box given by hand is decided from each value's own terms (`keptParts`): of the term itself, and
+of each constant outside leancad and Lean's own library that the scan reaches, except the
+definitions that Lean makes to take a value apart (`madeForMatch`). leancad's own calls of
+`LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that the
+part already had, so a solid made of leancad's constructors keeps its label. -/
+def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Array Expr := #[])
+    (forms : CsimpForms := {}) : MetaM Scan := do
+  let term ← keptParts e exact
+  let roots := term.consts
+  let before (a b : Name × Nat) : Bool := a.1.quickLt b.1 || (a.1 == b.1 && a.2 < b.2)
+  let mut ids : Std.HashMap (Name × Nat) Nat := {}
+  let mut nodes : Array (Name × Nat) := #[]
+  for r in roots do
+    ids := ids.insert (r, 1) nodes.size
+    nodes := nodes.push (r, 1)
+  -- for each node, the nodes that it leads to and its replacements, once it was looked at
+  let mut next : Array (Array Nat) := nodes.map fun _ => #[]
+  let mut found : Array (Array Replacement) := nodes.map fun _ => #[]
   let mut seen : Std.HashSet Name := {}
-  -- for each constant, one more than the highest kind of code (`replacementsOf`) looked at for it
-  let mut looked : Std.HashMap Name Nat := {}
-  let mut todo : Array (Name × Name × Nat) :=
-    (clear e).getUsedConstants.reverse.map fun c => (c, c, 1)
-  let mut out : Scan := {}
-  let mut floated := false
-  while h : 0 < todo.size do
-    let (c, origin, level) := todo[todo.size - 1]
-    todo := todo.pop
-    if looked.getD c 0 ≤ level then
-      looked := looked.insert c (level + 1)
-      for r in replacementsOf env forms c origin level do
-        out := { out with replaced := out.replaced.push r }
-        if level > 0 then todo := todo.push (r.target, origin, level)
-      if level > 0 && expandsInPlace env c then
-        for k in (valueConsts env c).reverse do todo := todo.push (k, origin, level)
-    if seen.contains c then continue
-    if seen.size ≥ budget then
-      return { out with complete := false, replaced := Replacement.merge out.replaced }
-    seen := seen.insert c
+  -- what compiled code keeps of the value of each constant outside leancad and Lean's own library
+  let mut kept : Std.HashMap Name Kept := {}
+  let mut complete := true
+  let mut frontier : Array Nat := Array.range nodes.size
+  while complete && !frontier.isEmpty do
+    let mut fresh : Array Nat := #[]
+    for i in frontier do
+      let (c, level) := nodes[i]!
+      unless seen.contains c do
+        if seen.size ≥ budget then
+          complete := false
+          break
+        seen := seen.insert c
+      let value? ← if trustedConst env c then pure none else
+        match kept[c]? with
+        | some k => pure (some k.consts)
+        | none => do
+          let k ← keptValue c
+          kept := kept.insert c k
+          pure (some k.consts)
+      let (rs, ks) := scanStep env forms c level value?
+      found := found.set! i rs
+      for k in ks do
+        let j := ids.getD k nodes.size
+        if j == nodes.size then
+          ids := ids.insert k j
+          nodes := nodes.push k
+          next := next.push #[]
+          found := found.push #[]
+          fresh := fresh.push j
+        next := next.modify i (·.push j)
+    frontier := fresh.qsort fun a b => before nodes[a]! nodes[b]!
+  -- the constants of the term that reach each node, as a set of indices of `roots`
+  let mut reach : Array Nat := nodes.map fun _ => 0
+  let mut work : Array Nat := #[]
+  for r in [0:roots.size] do
+    reach := reach.set! r (1 <<< r)
+    work := work.push r
+  while h : 0 < work.size do
+    let i := work[work.size - 1]
+    work := work.pop
+    for j in next[i]! do
+      let m := reach[j]! ||| reach[i]!
+      if m != reach[j]! then
+        reach := reach.set! j m
+        work := work.push j
+  let originsOf (m : Nat) : Array Name := Id.run do
+    let mut out := #[]
+    for r in [0:roots.size] do
+      if m.testBit r then out := out.push roots[r]!
+    return out
+  let mut reachOf : Std.HashMap Name Nat := {}
+  for i in [0:nodes.size] do
+    let c := nodes[i]!.1
+    reachOf := reachOf.insert c (reachOf.getD c 0 ||| reach[i]!)
+  -- a box given by hand in the term itself, at the function of leancad that takes it
+  let termHand := term.byHand
+  let mut hits : Array (Weaker × Name) := termHand.map fun f => (⟨f, byHandWhy⟩, f)
+  let mut byHand : Array Name := termHand
+  let mut deps : Array Dep := #[]
+  let mut floats : Array Name := #[]
+  let mut proofSites : Array (Name × Array Name) := #[]
+  for c in sortedNames seen.toArray do
+    let origins := originsOf (reachOf.getD c 0)
     if let some w := weakerList.find? (·.name == c) then
       -- its entry says why; what it runs is not looked at
-      out := { out with hits := out.hits.push (w, origin) }
+      hits := hits ++ origins.map (w, ·)
       continue
-    if floatingPoint env c && !floated then
-      out := { out with hits := out.hits.push (floatWeaker c, origin) }
-      floated := true
+    if floatingPoint env c then floats := floats.push c
+    -- an axiom other than the three standard ones, wherever it is declared (`sorryAx` and the
+    -- axioms of proofs by compiled code are declared in Lean's own library)
+    let isAxiom := env.find? c matches some (.axiomInfo _)
+    if isAxiom && !standardAxioms.contains c then proofSites := proofSites.push (c, origins)
     let m? := moduleOf? env c
-    if m?.any isLeanLibrary then continue
-    let inner := if m?.any isKernel then 0 else 2
-    unless m?.any isKernel do
-      if let some ci := env.find? c then
-        let value? := match ci with
-          | .defnInfo d => some d.value
-          | .opaqueInfo d => some d.value
-          | _ => none
-        let dep := { name := c, type := ci.type, value?, impl? := Compiler.getImplementedBy? env c
-                     extern := isExtern env c }
-        out := { out with deps := out.deps.push dep }
-      if let some w := compiledOther? env c then
-        out := { out with hits := out.hits.push (w, origin) }
-    for k in (runs env c).reverse do
-      if !seen.contains k || looked.getD k 0 ≤ inner then todo := todo.push (k, origin, inner)
-  return { out with replaced := Replacement.merge out.replaced }
+    if m?.any fun m => isLeanLibrary m || isKernel m then continue
+    unless isAxiom do proofSites := proofSites.push (c, origins)
+    if let some ci := env.find? c then
+      let value? := match ci with
+        | .defnInfo d => some d.value
+        | .opaqueInfo d => some d.value
+        | _ => none
+      deps := deps.push { name := c, type := ci.type, value?,
+                          impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
+                          init? := getInitFnNameFor? env c }
+      if value?.isSome then
+        let fs ← if madeForMatch env c then pure #[] else match kept[c]? with
+          | some k => pure k.byHand
+          | none => Kept.byHand <$> keptValue c
+        unless fs.isEmpty do
+          hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
+          byHand := byHand.push c
+    if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
+  if let some f := floats[0]? then
+    hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
+  -- the constants of Lean's own library that code outside leancad and that library names, each
+  -- with the constants of the term that reach it there, and the opaque constants they rest on
+  let mut libraryNamed : Std.HashMap Name Nat := {}
+  for i in [0:nodes.size] do
+    let (c, level) := nodes[i]!
+    if level > 0 && (moduleOf? env c).any isLeanLibrary then
+      libraryNamed := libraryNamed.insert c (libraryNamed.getD c 0 ||| reach[i]!)
+  let mut below : Std.HashMap Name (Option Name) := {}
+  for c in sortedNames (libraryNamed.toArray.map (·.1)) do
+    if floatingPoint env c then continue
+    let (s?, known) := (opaqueBelow env c).run below
+    below := known
+    if let some s := s? then
+      hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker env c s, ·)
+  -- one replacement for each constant and lemma, with every kind of code and part of the term
+  let mut keys : Std.HashMap (Name × Name) Nat := {}
+  let mut merged : Array (Replacement × Nat) := #[]
+  for i in [0:nodes.size] do
+    for r in found[i]! do
+      match keys[(r.source, r.thm)]? with
+      | some j =>
+        merged := merged.modify j fun (q, m) =>
+          let byDefinition := q.byDefinition || r.byDefinition
+          ({ q with byTerm := q.byTerm || r.byTerm, byDefinition }, m ||| reach[i]!)
+      | none =>
+        keys := keys.insert (r.source, r.thm) merged.size
+        merged := merged.push (r, reach[i]!)
+  let replaced := (merged.map fun (r, m) => { r with origins := originsOf m }).qsort fun a b =>
+    a.source.toString < b.source.toString ||
+      (a.source == b.source && a.thm.toString < b.thm.toString)
+  -- the lemma of each replacement in code compiled outside leancad and Lean's own library: the
+  -- compiler relies on its equation as on a proof
+  for r in replaced.filter (·.named) do
+    match proofSites.findIdx? (·.1 == r.thm) with
+    | some j => proofSites := proofSites.modify j fun (c, os) =>
+        (c, sortedNames (os ++ r.origins.filter (!os.contains ·)))
+    | none => proofSites := proofSites.push (r.thm, r.origins)
+  proofSites := proofSites.qsort fun a b => a.1.toString < b.1.toString
+  return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
+           proofSites }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
-among them), each as a function that weakens the label (the lemma, with its reason) and the
+among them), each as a function that weakens the label (the lemma, with its reason), with each
 constant of the term through which the term reaches it. With such a lemma the code that runs need
 not compute the value of the constant it replaces. -/
 def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
@@ -438,17 +1174,88 @@ def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
   let mut out := #[]
   for r in s.replaced do
     unless (← collectAxioms r.thm).any (!standardAxioms.contains ·) do continue
-    let how := if r.inForce then s!"puts {r.target} in the place of {r.source} in compiled code"
-      else s!"can put {r.target} in the place of {r.source} in code compiled while it was a \
+    let (target, source) := (userName r.target, userName r.source)
+    let how := if r.inForce then s!"puts {target} in the place of {source} in compiled code"
+      else s!"can put {target} in the place of {source} in code compiled while it was a \
         @[csimp] lemma in force"
-    out := out.push (⟨r.thm, s!"{how} and rests on an axiom other than propext, \
+    let w : Weaker := ⟨r.thm, s!"{how} and rests on an axiom other than propext, \
       Classical.choice and Quot.sound, so the code that runs need not compute the value of the \
-      term"⟩, r.origin)
+      term"⟩
+    out := out ++ r.origins.map (w, ·)
   return out
 
-/-- The names `ns`, each once, sorted. -/
-def sortedNames (ns : Array Name) : Array Name :=
-  (ns.qsort (·.toString < ·.toString)).toList.eraseDups.toArray
+/-- The non-standard axioms among `axs`: those other than `standardAxioms`. -/
+def nonstandard (axs : Array Name) : Array Name :=
+  axs.filter (!standardAxioms.contains ·)
+
+/-- The state of `axiomsOf`, shared by the searches of one command: the axioms of each constant
+whose search is complete, and the constants whose search is under way, each with its depth. -/
+structure AxiomSearch where
+  /-- The axioms of each constant whose search is complete, sorted by name. -/
+  done : Std.HashMap Name (Array Name) := {}
+  /-- The constants whose search is under way, each with its depth in the search. -/
+  pending : Std.HashMap Name Nat := {}
+
+/-- The axioms that the constant `c` rests on, sorted by name, as `collectAxioms` gives them: for
+a constant of an imported module, `collectAxioms` itself, which reads the table that Lean wrote
+with the module; for any other, those of the constants that its type and value (as the kernel
+`kenv` holds them), or an inductive type's constructors, name, and `c` itself for an axiom. The
+state keeps every complete answer, so that the searches of one command look at each constant once.
+The second component is the least depth of a constant under way that the search met (a cycle, as
+between an inductive type and its constructors), or `none`; the answer for `c` is kept only when
+every such cycle closes at `c` (`depth` is the depth of `c`), and a kept answer is complete. -/
+partial def axiomsOf {m : Type → Type} [Monad m] [MonadEnv m] (kenv : Kernel.Environment)
+    (c : Name) (depth : Nat := 0) : StateT AxiomSearch m (Array Name × Option Nat) := do
+  if let some axs := (← get).done[c]? then return (axs, none)
+  if let some d := (← get).pending[c]? then return (#[], some d)
+  if ((← getEnv).getModuleIdxFor? c).isSome then
+    let axs ← collectAxioms c
+    modify fun s => { s with done := s.done.insert c axs }
+    return (axs, none)
+  modify fun s => { s with pending := s.pending.insert c depth }
+  let (own, names) : Array Name × Array Name := match kenv.find? c with
+    | some (.axiomInfo v) => (#[c], v.type.getUsedConstants)
+    | some (.defnInfo v) => (#[], v.type.getUsedConstants ++ v.value.getUsedConstants)
+    | some (.thmInfo v) => (#[], v.type.getUsedConstants ++ v.value.getUsedConstants)
+    | some (.opaqueInfo v) => (#[], v.type.getUsedConstants ++ v.value.getUsedConstants)
+    | some (.ctorInfo v) => (#[], v.type.getUsedConstants)
+    | some (.recInfo v) => (#[], v.type.getUsedConstants)
+    | some (.inductInfo v) => (#[], v.type.getUsedConstants ++ v.ctors.toArray)
+    | _ => (#[], #[])
+  let mut axs : NameSet := own.foldl NameSet.insert {}
+  let mut low : Option Nat := none
+  for k in names do
+    let (a, l) ← axiomsOf kenv k (depth + 1)
+    axs := a.foldl NameSet.insert axs
+    if let some l := l then
+      if l < depth then low := some (min l (low.getD l))
+  let r := axs.toArray.qsort Name.lt
+  modify fun s => { s with pending := s.pending.erase c }
+  if low.isNone then modify fun s => { s with done := s.done.insert c r }
+  return (r, low)
+
+/-- The constants of `s.proofSites` that rest on an axiom other than `standardAxioms` (`sorry`
+among them), each with those axioms (an axiom as its own) and with every constant of the term
+through which the term reaches it. Compiled code erases proofs and relies on what they say: an index
+proved to be in bounds is read without a check, and a case proved impossible has no code. So with
+a false proof the code that runs need not compute the value of the term, and it can crash. The
+axioms come from one search (`axiomsOf`) shared by all the constants, so that each constant that
+they reach is looked at once: an imported one through the table that Lean wrote with its module,
+each of the file's own once, however many sites reach it. -/
+def unprovedProofs {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
+    m (Array (Name × Array Name × Array Name)) := do
+  let env ← getEnv
+  let kenv := (env.setExporting false).checked.get
+  let mut search : AxiomSearch := {}
+  let mut out := #[]
+  for (c, origins) in s.proofSites do
+    let axs ← if env.find? c matches some (.axiomInfo _) then pure #[c] else do
+      let ((axs, _), next) ← (axiomsOf kenv c).run search
+      search := next
+      pure axs
+    let bad := nonstandard axs
+    unless bad.isEmpty do out := out.push (c, bad, origins)
+  return out
 
 /-- The lemmas that keep `#cad` from asking leancad about the angles of a term whose scan is `s`:
 each lemma of `s.replaced` that replaces a constant named by the code compiled for the command
@@ -467,41 +1274,10 @@ outside them, so the code compiled for the angle computes its value. -/
 def angleAskable (s : Scan) : Bool :=
   s.complete && s.hits.isEmpty && s.deps.isEmpty && !s.replaced.any (·.named)
 
-/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
-def closedTerm (a : Expr) : Bool :=
-  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
-
-/-- The arguments of the calls `LeanKernel.degrees a` in `e` whose argument `a` is closed
-(`closedTerm`), each once, added to `acc`. -/
-partial def degreesArgs (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
-  (go e |>.run {} |>.run acc).2
-where
-  /-- The search, with the subterms already seen. -/
-  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Array Expr)) Unit := do
-    if (← get).contains e then return
-    modify (·.insert e)
-    if e.isAppOfArity ``LeanKernel.degrees 1 && closedTerm e.appArg! then
-      unless (← getThe (Array Expr)).contains e.appArg! do modifyThe (Array Expr) (·.push e.appArg!)
-    match e with
-    | .app f a => go f; go a
-    | .lam _ t b _ | .forallE _ t b _ => go t; go b
-    | .letE _ t v b _ => go t; go v; go b
-    | .mdata _ b | .proj _ _ b => go b
-    | _ => return
-
-/-- `e` with each call `LeanKernel.degrees a` whose argument is one of `exact` replaced by `a`:
-the calls whose angle leancad marks exact (`LeanKernel.degreesExactness`), which `scan` then does
-not count. -/
-def clearDegrees (exact : Array Expr) (e : Expr) : Expr :=
-  if exact.isEmpty then e else
-  e.replace fun t =>
-    if t.isAppOfArity ``LeanKernel.degrees 1 && exact.contains t.appArg! then some t.appArg!
-    else none
-
-/-- The types of the parameters of the function type `t`. -/
-def paramTypes : Expr → List Expr
-  | .forallE _ d b _ => d :: paramTypes b
-  | _ => []
+/-- The closed angles (`closedTerm`) of the calls `LeanKernel.degrees a` in `e` outside the parts
+that compiled code erases (`keptParts`), each once: a call inside a proof or a type runs no code. -/
+def degreesArgs (e : Expr) : MetaM (Array Expr) :=
+  return (← keptParts e).angles
 
 /-- True if the type `t` mentions a boundary or a part of one: `LeanKernel.Brep`,
 `LeanKernel.Face`, `LeanKernel.Edge`, `LeanKernel.Coedge` or `LeanKernel.Solid.Corner`. -/
@@ -516,14 +1292,16 @@ not cover. The functions that only build a boundary, measure one or draw one ret
 are not counted. The answer is empty when the list is complete for the kernel in `env`; a
 function that rounds its input in exact arithmetic, as `LeanKernel.sinCos` does, is not found
 this way. -/
-def uncoveredReaders (env : Environment) : Array Name := Id.run do
+def uncoveredReaders (env : Environment) : MetaM (Array Name) := do
   let mut out := #[]
   for (c, ci) in env.constants.toList do
     unless (moduleOf? env c).any isKernel do continue
     if c.isInternal then continue
     let returnsSolid := (ci.type.getForallBody.find? (·.isConstOf ``LeanKernel.Solid)).isSome
     unless returnsSolid do continue
-    let hits := (scan env (mkConst c)).hits
+    let s ← scan env (mkConst c (ci.levelParams.map mkLevelParam))
+    -- a function that takes a box from its caller is judged by the box it is given, not here
+    let hits := s.hits.filter fun h => !s.byHand.contains h.1.name
     if hits.any (listed ·.1.name) then continue
     if !hits.isEmpty || (paramTypes ci.type).any mentionsBoundary then out := out.push c
   return out.qsort (·.toString < ·.toString)

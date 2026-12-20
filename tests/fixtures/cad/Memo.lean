@@ -42,7 +42,8 @@ set_option cad.timeout 0 in
 
 /-!
 One `#cad` elaborated four times in this process, each time after another text of a definition or
-an opaque constant that it uses, as an edit of the file gives: each time the new value.
+an opaque constant that it uses, as an edit of the file gives: each time the new value, approximate
+for the opaque constant, to which Lean's logic gives no value.
 -/
 
 open Lean Elab Command in
