@@ -1,0 +1,876 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView.Cad.Mesh
+import CadView.Scene.Decode
+import LeanTests.Support.Check
+import LeanTests.Support.Timing
+
+/-!
+# Triangles with a stated bound: the tessellation of leancad's boundaries
+
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadMesh.run`). The code
+is `cadview/CadView/Cad/Mesh.lean` and `cadview/CadView/Cad/Mesh/`; the method and the bound are
+in `docs/design/cad-mesh.md`.
+
+* **Each kind against closed forms**: for a block, a ball, a cylinder, a cone, a frustum, a ring
+  torus, an apple and a lemon, points sampled inside every triangle (never only at its corners) are
+  within the stated bound of the face, by the closed-form distance to the face (the surface of
+  revolution of a segment, an arc or a circle, measured in the half-plane through the axis); and
+  points sampled on each face are within the bound of the face's triangles.
+* **Closed and outward**: every segment of a triangle is shared by exactly two triangles, once
+  each way, by the indices of the points; every triangle faces out of the solid; the volume of the
+  triangles tends to the exact volume as the requested deviation falls.
+* **Loops**: a plate with two holes (no triangle in a hole, the volume less both holes), a face of
+  two patches (two blocks with faces in one plane), a cap of a ball, a ball with a hole through it,
+  a cylinder cut at a slant, a cone cut off its axis, a block cut by a ball.
+* **Shared edges**: the polyline of each edge and the boundary of both faces along it are the same
+  points, bit for bit.
+* **The counterexamples of the bound**: corners alone show no deviation; a triangle in a sphere
+  deviates most at its centre, more than at the middles of its sides, by `R - √(R² - ρ²)`; a
+  triangle on three rulings of a cylinder deviates by about the radius; a triangle of a torus at
+  the outer equator deviates by more than a bound that uses `R` alone; a hole of radius 1/4
+  drawn as 16 chords lies 0.0048 off the face.
+* **Solids of several parts, both ways**: a cylinder cut at a slant, a block cut by a ball, a tiny
+  cylinder on a large block, half a ring torus, two blocks, the plate, a block with a spherical
+  hollow, a cap of a ball thinner than the deviation, and a ring torus less a ball at deviations
+  where a refinement that flips by bound alone does not converge: points inside the triangles
+  are within each face's bound of the solid, and points of the boundary, also near its edges,
+  within the mesh's bound of the triangles (a signed distance from the parts' exact ones, which
+  never reports a false violation).
+* **Edges**: the arcs of half a thin cylinder at a large deviation turn by at most 45° from chord
+  to chord, the condition the derivation of the bound needs.
+* **What is not covered**: a face of a quadric gets no triangles, its edges are drawn, the message
+  names the kind, and the scene states no bound. A requested deviation of 0, below 0, NaN or
+  infinite draws no faces and states no bound, and the message says why.
+* **The scene**: it is written and read back; each face is the face of the boundary at its place,
+  its identifier gives its surface's index and side, also for a whole face beside faces with
+  edges; every part is labeled approximate, with no tag and no source range.
+* **Time** (`LeanTests.CadMesh.timing`, a timing unit): a ball cut close to its pole at a deviation
+  of 0.003, some 40,000 triangles, in at most 10 s of CPU time.
+-/
+
+namespace LeanTests.CadMesh
+
+open LeanKernel
+open LeanKernel.Solid (block cylinder frustum ring halfSpace quadric)
+open CadView.Cad.Mesh (Mesh MeshFace tessellate faceId Path P2 segQuad)
+open LeanTests.Support (Check)
+
+/-- The chart of the tessellation (not leancad's `Chart`). -/
+abbrev MChart := CadView.Cad.Mesh.Chart
+
+/-! ## Measures of a mesh -/
+
+/-- The point `(x, y, z)`. -/
+def p3 (x y z : Float) : F3 := ⟨x, y, z⟩
+
+/-- The length of `a`. -/
+def len (a : F3) : Float := F3.len a
+
+/-- The boundary of `s`, or leancad's reason. -/
+def boundary (s : Solid) : Except String Brep := (Brep.make s).mapError (·.why)
+
+/-- The drawn triangles of the face `f` of `m` (those whose corners stand for three points), as
+the indices of their points, with the parameters of their corners. -/
+def drawn (f : MeshFace) : Array ((Nat × Nat × Nat) × (P2 × P2 × P2)) :=
+  match f.sheet with
+  | .error _ => #[]
+  | .ok s => s.tris.filterMap fun (a, b, c) =>
+    let (ka, kb, kc) := (s.corners[a]!, s.corners[b]!, s.corners[c]!)
+    if ka.point == kb.point || kb.point == kc.point || kc.point == ka.point then none
+    else some ((ka.point, kb.point, kc.point), (ka.at_, kb.at_, kc.at_))
+
+/-- The number of drawn triangles of `m`. -/
+def triCount (m : Mesh) : Nat := m.faces.foldl (fun n f => n + (drawn f).size) 0
+
+/-- The directed segments of the drawn triangles of `m` that are not matched by exactly one
+segment the other way, and not used once: 0 for a closed surface whose triangles agree in
+orientation. -/
+def unpaired (m : Mesh) : Nat := Id.run do
+  let mut count : Std.HashMap (Nat × Nat) Nat := {}
+  for f in m.faces do
+    for ((a, b, c), _) in drawn f do
+      for k in [(a, b), (b, c), (c, a)] do
+        count := count.insert k (count.getD k 0 + 1)
+  let mut bad := 0
+  for ((x, y), n) in count.toList do
+    if n != 1 || count.getD (y, x) 0 != 1 then bad := bad + 1
+  return bad
+
+/-- The volume that the drawn triangles of `m` enclose. -/
+def volume (m : Mesh) : Float :=
+  m.faces.foldl (init := 0) fun v f => (drawn f).foldl (init := v) fun v ((a, b, c), _) =>
+    let (pa, pb, pc) := (m.points[a]!, m.points[b]!, m.points[c]!)
+    v + V3.dot pa (V3.cross pb pc) / 6
+
+/-- The drawn triangles of `m` that do not face out of the solid: their normal makes an angle of
+more than 90° with the face's normal at the point of the surface nearest their centre. -/
+def inward (m : Mesh) : Nat :=
+  m.faces.foldl (init := 0) fun n f =>
+    match f.sheet with
+    | .error _ => n
+    | .ok s => (drawn f).foldl (init := n) fun n ((a, b, c), _) =>
+      let (x, y, z) := (m.points[a]!, m.points[b]!, m.points[c]!)
+      let nrm := V3.cross (y - x) (z - x)
+      let g := V3.smul (1 / 3) (x + y + z)
+      if V3.dot nrm (s.chart.normal (s.chart.param g)) ≤ 0 then n + 1 else n
+
+/-- Points inside the triangle `a, b, c`: 28 points of a grid of barycentric coordinates, none
+of them a corner or on a side. -/
+def inner (a b c : F3) : Array F3 := Id.run do
+  let mut out := #[]
+  for i in [0:7] do
+    for j in [0:7 - i] do
+      let (l1, l2) := ((i.toFloat + 0.5) / 7.5, (j.toFloat + 0.5) / 7.5)
+      out := out.push (a + V3.smul l1 (b - a) + V3.smul l2 (c - a))
+  return out
+
+/-- The largest of `dist` over the points inside the drawn triangles of `f` (`inner`). -/
+def worstInside (m : Mesh) (f : MeshFace) (dist : F3 → Float) : Float :=
+  (drawn f).foldl (init := 0) fun w ((a, b, c), _) =>
+    (inner m.points[a]! m.points[b]! m.points[c]!).foldl (fun w p => max w (dist p)) w
+
+/-- The largest of `dist` over the corners of the drawn triangles of `f`. -/
+def worstCorners (m : Mesh) (f : MeshFace) (dist : F3 → Float) : Float :=
+  (drawn f).foldl (init := 0) fun w ((a, b, c), _) =>
+    max w (max (dist m.points[a]!) (max (dist m.points[b]!) (dist m.points[c]!)))
+
+/-- The rounding allowed on top of a bound in these checks: the bound leaves out the rounding of
+floating point, some units of the last place of the coordinates (here at most 10). -/
+def slack : Float := 1e-12
+
+/-- The distance from `p` to the triangle `a, b, c` (the closest point by its region, as in
+C. Ericson, "Real-Time Collision Detection", 5.1.5). -/
+def triDist (p a b c : F3) : Float :=
+  let ab := b - a
+  let ac := c - a
+  let ap := p - a
+  let d1 := V3.dot ab ap
+  let d2 := V3.dot ac ap
+  if d1 ≤ 0 && d2 ≤ 0 then len ap else
+  let bp := p - b
+  let d3 := V3.dot ab bp
+  let d4 := V3.dot ac bp
+  if d3 ≥ 0 && d4 ≤ d3 then len bp else
+  let vc := d1 * d4 - d3 * d2
+  if vc ≤ 0 && d1 ≥ 0 && d3 ≤ 0 then len (p - (a + V3.smul (d1 / (d1 - d3)) ab)) else
+  let cp := p - c
+  let d5 := V3.dot ab cp
+  let d6 := V3.dot ac cp
+  if d6 ≥ 0 && d5 ≤ d6 then len cp else
+  let vb := d5 * d2 - d1 * d6
+  if vb ≤ 0 && d2 ≥ 0 && d6 ≤ 0 then len (p - (a + V3.smul (d2 / (d2 - d6)) ac)) else
+  let va := d3 * d6 - d5 * d4
+  if va ≤ 0 && d4 - d3 ≥ 0 && d5 - d6 ≥ 0 then
+    len (p - (b + V3.smul ((d4 - d3) / ((d4 - d3) + (d5 - d6))) (c - b)))
+  else
+    let den := 1 / (va + vb + vc)
+    len (p - (a + V3.smul (vb * den) ab + V3.smul (vc * den) ac))
+
+/-- The distance from `p` to the nearest drawn triangle of `f`. -/
+def toTriangles (m : Mesh) (f : MeshFace) (p : F3) : Float :=
+  (drawn f).foldl (init := 1e308) fun d ((a, b, c), _) =>
+    min d (triDist p m.points[a]! m.points[b]! m.points[c]!)
+
+/-! ## Faces in closed form -/
+
+/-- The distance in the plane from `(x, y)` to the segment from `(x₀, y₀)` to `(x₁, y₁)`. -/
+def segDist2 (x y x₀ y₀ x₁ y₁ : Float) : Float :=
+  let (dx, dy) := (x₁ - x₀, y₁ - y₀)
+  let l2 := dx * dx + dy * dy
+  let t := if l2 == 0 then 0 else max 0 (min 1 (((x - x₀) * dx + (y - y₀) * dy) / l2))
+  let (ex, ey) := (x - x₀ - t * dx, y - y₀ - t * dy)
+  (ex * ex + ey * ey).sqrt
+
+/-- The coordinates of `p` about the z axis: distance from the axis, and height. -/
+def meridian (p : F3) : Float × Float := ((p.x * p.x + p.y * p.y).sqrt, p.z)
+
+/-- The distance from `p` to the surface turned about the z axis from the segment from
+`(ρ₀, z₀)` to `(ρ₁, z₁)` of the half-plane. -/
+def turnedSeg (ρ₀ z₀ ρ₁ z₁ : Float) (p : F3) : Float :=
+  let (ρ, z) := meridian p; segDist2 ρ z ρ₀ z₀ ρ₁ z₁
+
+/-- The distance from `p` to the surface turned about the z axis from the circle of radius `r`
+about `(R, 0)` of the half-plane, kept where the distance from the axis is not negative (a ring,
+an apple or a lemon). -/
+def turnedCircle (R r : Float) (p : F3) : Float :=
+  let (ρ, z) := meridian p
+  -- The circle's points at the axis, where an apple or a lemon closes.
+  let h := (r * r - R * R).sqrt
+  let d := (((ρ - R) * (ρ - R) + z * z).sqrt - r).abs
+  if R ≥ r then d
+  else
+    -- The nearest point of the full circle may lie past the axis; then a pole is nearer.
+    let along := Float.atan2 z (ρ - R)
+    let v0 := Float.acos (-R / r)
+    if along.abs ≤ v0 then d else min (segDist2 ρ z 0 h 0 h) (segDist2 ρ z 0 (-h) 0 (-h))
+
+/-- Points of the surface turned about the z axis from the curve `f` of the half-plane (its
+distance from the axis and its height at `t` from 0 to 1), `n` by `n`. -/
+def turnedPoints (f : Float → Float × Float) (n : Nat) : Array F3 := Id.run do
+  let mut out := #[]
+  for i in [0:n] do
+    for j in [0:n + 1] do
+      let a := 2 * CadView.Cad.Mesh.pi * (i.toFloat + 0.37) / n.toFloat
+      let (ρ, z) := f (j.toFloat / n.toFloat)
+      out := out.push (p3 (ρ * a.cos) (ρ * a.sin) z)
+  return out
+
+/-! ## Distances to a solid made of simple parts
+
+The distance checks of solids made of several parts (cut, united or less a part) go through a
+signed distance built from the parts' exact signed distances: the least of them for a union, the
+largest for an intersection, and the largest of the first and the second turned round for a
+difference. Its size is at most the distance to the solid's boundary, so a point found further
+from the boundary than a bound is truly further: these checks never report a false violation. The
+points of the boundary are points of the parts' surfaces that the signed distance puts on the
+boundary, with the solid on one side and space on the other. -/
+
+/-- The signed distance from `p` to the box from `lo` to `hi`: negative inside. -/
+def sdBox (lo hi : F3) (p : F3) : Float :=
+  let c := V3.smul 0.5 (lo + hi)
+  let h := V3.smul 0.5 (hi - lo)
+  let q := p - c
+  let (x, y, z) := (q.x.abs - h.x, q.y.abs - h.y, q.z.abs - h.z)
+  let out := (max x 0 ^ 2 + max y 0 ^ 2 + max z 0 ^ 2).sqrt
+  out + min (max x (max y z)) 0
+
+/-- The signed distance from `p` to the ball of radius `r` about `c`. -/
+def sdBall (c : F3) (r : Float) (p : F3) : Float := len (p - c) - r
+
+/-- The signed distance from `p` to the half-space `n · x ≤ d`. -/
+def sdHalf (n : F3) (d : Float) (p : F3) : Float := (V3.dot n p - d) / len n
+
+/-- The signed distance from `p` to the cylinder of radius `r` from `a` to `b` (I. Quílez, "distance
+functions", the exact capped cylinder). -/
+def sdCyl (a b : F3) (r : Float) (p : F3) : Float :=
+  let ba := b - a
+  let pa := p - a
+  let baba := V3.dot ba ba
+  let paba := V3.dot pa ba
+  let x := len (V3.smul baba pa - V3.smul paba ba) - r * baba
+  let y := (paba - baba * 0.5).abs - baba * 0.5
+  let (x2, y2) := (x * x, y * y * baba)
+  let d := if max x y < 0 then -(min x2 y2)
+    else (if x > 0 then x2 else 0) + (if y > 0 then y2 else 0)
+  (if d < 0 then -1 else 1) * d.abs.sqrt / baba
+
+/-- The signed distance from `p` to the ring torus about the z axis through the origin, the circle
+of radius `r` at `R` from the axis turned about it. -/
+def sdRing (R r : Float) (p : F3) : Float :=
+  let (ρ, z) := meridian p
+  ((ρ - R) ^ 2 + z * z).sqrt - r
+
+/-- The nearest point to `p` of the plane `n · x = d`. -/
+def onPlane (n : F3) (d : Float) (p : F3) : F3 := p - V3.smul ((V3.dot n p - d) / V3.dot n n) n
+
+/-- The nearest point to `p` of the sphere of radius `r` about `c` (`p` itself at the centre). -/
+def onSphere (c : F3) (r : Float) (p : F3) : F3 :=
+  let d := p - c
+  if len d == 0 then p else c + V3.smul (r / len d) d
+
+/-- The nearest point to `p` of the round surface of the cylinder of radius `r` about the line
+through `a` along `b - a`, with no ends. -/
+def onTube (a b : F3) (r : Float) (p : F3) : F3 :=
+  let u := V3.smul (1 / len (b - a)) (b - a)
+  let q := a + V3.smul (V3.dot (p - a) u) u
+  if len (p - q) == 0 then p else q + V3.smul (r / len (p - q)) (p - q)
+
+/-- The nearest point to `p` of the ring torus of `sdRing R r`. -/
+def onRing (R r : Float) (p : F3) : F3 :=
+  let (ρ, _) := meridian p
+  let c := if ρ == 0 then p3 R 0 0 else p3 (R * p.x / ρ) (R * p.y / ρ) 0
+  onSphere c r p
+
+/-- The six planes of the faces of the box from `lo` to `hi`, as nearest-point maps. -/
+def boxSheets (lo hi : F3) : Array (F3 → F3) :=
+  #[onPlane (p3 1 0 0) lo.x, onPlane (p3 1 0 0) hi.x, onPlane (p3 0 1 0) lo.y,
+    onPlane (p3 0 1 0) hi.y, onPlane (p3 0 0 1) lo.z, onPlane (p3 0 0 1) hi.z]
+
+/-- Whether `p` lies on the boundary of the solid of the signed distance `sd`: `sd p` is rounding
+from 0, and of the points a millionth away along the axes, some lie inside and some outside. -/
+def onBoundary (sd : F3 → Float) (p : F3) : Bool :=
+  let e := 1e-6
+  let ds := #[p3 e 0 0, p3 (-e) 0 0, p3 0 e 0, p3 0 (-e) 0, p3 0 0 e, p3 0 0 (-e)].map
+    fun d => sd (p + d)
+  (sd p).abs ≤ 1e-9 * (1 + len p) && ds.any (· > 0) && ds.any (· < 0)
+
+/-- `n` points spread over the box from `lo` to `hi` (an additive sequence with irrational steps,
+so that they do not line up with the solids' faces). -/
+def spread (lo hi : F3) (n : Nat) : Array F3 :=
+  (Array.range n).map fun i =>
+    let t := i.toFloat + 0.5
+    let f := fun (a : Float) => t * a - (t * a).floor
+    p3 (lo.x + f 0.7548776662466927 * (hi.x - lo.x)) (lo.y + f 0.5698402909980532 * (hi.y - lo.y))
+      (lo.z + f 0.4142135623730950 * (hi.z - lo.z))
+
+/-- Points of the boundary of the solid of `sd`: points of `spread lo hi n` and points near the
+polylines of the edges of `m` (moved by up to the requested deviation in fourteen directions),
+each carried to its nearest point on each sheet of `sheets`, kept where it lies on the boundary. -/
+def boundaryPoints (m : Mesh) (sd : F3 → Float) (sheets : Array (F3 → F3)) (lo hi : F3)
+    (n : Nat) : Array F3 := Id.run do
+  let dirs : Array F3 := #[p3 1 0 0, p3 (-1) 0 0, p3 0 1 0, p3 0 (-1) 0, p3 0 0 1, p3 0 0 (-1),
+    p3 1 1 1, p3 1 1 (-1), p3 1 (-1) 1, p3 1 (-1) (-1), p3 (-1) 1 1, p3 (-1) 1 (-1),
+    p3 (-1) (-1) 1, p3 (-1) (-1) (-1)]
+  let mut near : Array F3 := #[]
+  for e in m.edges do
+    let step := max 1 (e.points.size / 6)
+    for k in [0:e.points.size] do
+      if k % step != 0 then continue
+      let q := m.points[e.points[k]!]!
+      for d in dirs do
+        for f in #[0.05, 0.4, 1.0] do
+          near := near.push (q + V3.smul (f * m.deviation / len d) d)
+  let mut out : Array F3 := #[]
+  for p in spread lo hi n ++ near do
+    for s in sheets do
+      let q := s p
+      if onBoundary sd q then out := out.push q
+  return out
+
+/-- The drawn triangles of `m` by the cells of a grid of side `h` that their boxes, grown by `g`,
+meet, for finding the triangles within `g` of a point. -/
+def cellsOf (m : Mesh) (h g : Float) : Std.HashMap (Int × Int × Int) (Array (Nat × Nat × Nat)) :=
+  Id.run do
+  let cell := fun (x : Float) => (x / h).floor.toInt64.toInt
+  let mut grid : Std.HashMap (Int × Int × Int) (Array (Nat × Nat × Nat)) := {}
+  for f in m.faces do
+    for ((a, b, c), _) in drawn f do
+      let ps := #[m.points[a]!, m.points[b]!, m.points[c]!]
+      let lo := ps.foldl (fun l p => p3 (min l.x p.x) (min l.y p.y) (min l.z p.z)) ps[0]!
+      let hi := ps.foldl (fun l p => p3 (max l.x p.x) (max l.y p.y) (max l.z p.z)) ps[0]!
+      for i in [0:(cell (hi.x + g) - cell (lo.x - g)).toNat + 1] do
+        for j in [0:(cell (hi.y + g) - cell (lo.y - g)).toNat + 1] do
+          for k in [0:(cell (hi.z + g) - cell (lo.z - g)).toNat + 1] do
+            let key := (cell (lo.x - g) + i, cell (lo.y - g) + j, cell (lo.z - g) + k)
+            grid := grid.insert key ((grid.getD key #[]).push (a, b, c))
+  return grid
+
+/-- The checks of the solid of the signed distance `sd` against its mesh `m`, named `what`, both
+ways: (a) points inside every drawn triangle of each face lie within the face's bound of the
+boundary (by `|sd|`, at most the distance); (b) points of the boundary (`boundaryPoints`, at
+least `min` of them) lie within the mesh's bound of the drawn triangles. -/
+def csgChecks (check : Check) (what : String) (m : Mesh) (sd : F3 → Float)
+    (sheets : Array (F3 → F3)) (lo hi : F3) (atLeast : Nat := 50) : IO Unit := do
+  let mut worst := 0.0
+  let mut over : Array String := #[]
+  for f in m.faces do
+    let w := worstInside m f fun p => (sd p).abs
+    worst := max worst (w / max f.bound 1e-300)
+    if w > f.bound + slack then over := over.push s!"{f.kind}: {w} against {f.bound}"
+  check s!"cad mesh: the triangles of {what} lie within each face's bound of the solid"
+    over.isEmpty s!"{over}; largest share of a bound {worst}"
+  let bound := m.bound?.getD 0
+  let pts := boundaryPoints m sd sheets lo hi 400
+  let grid := cellsOf m (len (hi - lo) / 64) (bound + slack)
+  let h := len (hi - lo) / 64
+  let cell := fun (x : Float) => (x / h).floor.toInt64.toInt
+  let far := pts.filter fun p =>
+    let ts := grid.getD (cell p.x, cell p.y, cell p.z) #[]
+    let d := ts.foldl (fun d (a, b, c) =>
+      min d (triDist p m.points[a]! m.points[b]! m.points[c]!)) 1e308
+    d > bound + slack
+  check s!"cad mesh: the points of the boundary of {what} lie within the bound of its triangles"
+    (far.isEmpty && pts.size ≥ atLeast && bound > 0)
+    s!"{far.size} of {pts.size} points further than {bound}: \
+      {far.toList.take 3 |>.map fun p => (p.x, p.y, p.z)}"
+
+/-! ## The checks of a solid -/
+
+/-- The mesh of `s` for the deviation `δ`, or why there is none. -/
+def meshOf (s : Solid) (δ : Float) : Except String (Brep × Mesh) := do
+  let b ← boundary s
+  return (b, tessellate b δ)
+
+/-- The checks that hold for every solid that is drawn with a bound, named `what`: a bound is
+stated and is at most `δ`; every face has triangles; the surface is closed and its triangles face
+out. -/
+def closedChecks (check : Check) (what : String) (m : Mesh) (δ : Float) : IO Unit := do
+  let bound := m.bound?
+  check s!"cad mesh: {what} states a bound of at most the requested deviation"
+    (bound.any (· ≤ δ)) s!"{bound}"
+  let missing := m.faces.filter (·.sheet.toOption.isNone)
+  check s!"cad mesh: every face of {what} has triangles" missing.isEmpty
+    s!"{missing.map fun f => (f.kind, match f.sheet with | .error e => e | .ok _ => "")}"
+  check s!"cad mesh: the triangles of {what} close up, each segment once each way"
+    (unpaired m == 0) s!"{unpaired m} directed segments unmatched of {3 * triCount m}"
+  check s!"cad mesh: every triangle of {what} faces out" (inward m == 0)
+    s!"{inward m} of {triCount m} face in"
+
+/-- The checks of `closedChecks`, and the volume within the bound times `area` (the area of the
+solid's boundary) of `exact`. -/
+def closedSolid (check : Check) (what : String) (m : Mesh) (δ exact area : Float) : IO Unit := do
+  closedChecks check what m δ
+  let bound := m.bound?
+  let v := volume m
+  let d := bound.getD δ
+  check s!"cad mesh: the volume of {what} is within the bound times the area of the exact volume"
+    ((v - exact).abs ≤ d * area * 1.0001 + 1e-9) s!"{v} against {exact}, bound {d}"
+
+/-- The check that every point inside each drawn triangle of the face `f` of `m` lies within
+the bound of `f` by `dist`, the distance to the face, named `what`. -/
+def nearFace (check : Check) (what : String) (m : Mesh) (f : MeshFace) (dist : F3 → Float) :
+    IO Unit := do
+  let w := worstInside m f dist
+  check s!"cad mesh: the triangles of {what} lie within the face's bound of the face"
+    (w ≤ f.bound + slack && (drawn f).size > 0) s!"{w} against the bound {f.bound}"
+
+/-- The check that every point of `ps` (points of the face `f`) lies within the bound of `f` of
+the face's triangles, named `what`. -/
+def nearMesh (check : Check) (what : String) (m : Mesh) (f : MeshFace) (ps : Array F3) :
+    IO Unit := do
+  let w := ps.foldl (fun w p => max w (toTriangles m f p)) 0
+  check s!"cad mesh: the points of {what} lie within the face's bound of its triangles"
+    (w ≤ f.bound + slack && (drawn f).size > 0) s!"{w} against the bound {f.bound}"
+
+/-- The faces of `m` of the kind `kind`. -/
+def facesOf (m : Mesh) (kind : String) : Array MeshFace := m.faces.filter (·.kind == kind)
+
+/-- The checks of the faces of kind `kind` of `m`, named `what`: points inside their triangles
+are within each face's bound of the faces by `dist` (the distance to the union of these faces),
+and the points `ps` of the faces are within the largest bound of the faces' triangles. -/
+def kindChecks (check : Check) (what : String) (m : Mesh) (kind : String) (dist : F3 → Float)
+    (ps : Array F3) : IO Unit := do
+  let fs := facesOf m kind
+  if fs.isEmpty then check s!"cad mesh: {what} has a face of kind {kind}" false ""
+  for f in fs do
+    nearFace check s!"the {kind} of {what}" m f dist
+  let bound := fs.foldl (fun b f => max b f.bound) 0
+  let w := ps.foldl (fun w p => max w (fs.foldl (fun d f => min d (toTriangles m f p)) 1e308)) 0
+  check s!"cad mesh: the points of the {kind} of {what} lie within the bound of its triangles"
+    (w ≤ bound + slack) s!"{w} against the bound {bound}"
+
+/-- The checks of one solid named `what`: the closed checks, then for each kind of face the
+closed-form distance both ways (`kindChecks`). -/
+def solidChecks (check : Check) (what : String) (s : Solid) (δ exact area : Float)
+    (kinds : List (String × (F3 → Float) × Array F3)) : IO (Option Mesh) := do
+  match meshOf s δ with
+  | .error e => check s!"cad mesh: {what} has a boundary" false e; return none
+  | .ok (_, m) =>
+    closedSolid check what m δ exact area
+    for (kind, dist, ps) in kinds do
+      kindChecks check what m kind dist ps
+    return some m
+
+/-! ## Solids and their exact measures -/
+
+/-- π. -/
+def pi : Float := CadView.Cad.Mesh.pi
+
+/-- The volume and the area of the solid turned about the z axis from the part of the disc of
+radius `r` about `(R, 0)` where the distance from the axis is not negative (an apple or a lemon),
+by the midpoint rule over 200000 strips for the volume, and by the closed form of the area of a
+surface of revolution, `2π r (2 R v₀ + 2 r sin v₀)` with `cos v₀ = -R / r`. -/
+def spindle (R r : Float) : Float × Float := Id.run do
+  let lo := max 0 (R - r)
+  let hi := R + r
+  let n := 200000
+  let mut v := 0.0
+  for i in [0:n] do
+    let ρ := lo + (hi - lo) * (i.toFloat + 0.5) / n.toFloat
+    v := v + 2 * pi * ρ * 2 * (r * r - (ρ - R) * (ρ - R)).sqrt * (hi - lo) / n.toFloat
+  let v0 := Float.acos (-R / r)
+  return (v, 2 * pi * r * (2 * R * v0 + 2 * r * v0.sin))
+
+/-- The distance from `p` to the boundary of the box from `lo` to `hi`. -/
+def boxDist (lo hi : F3) (p : F3) : Float :=
+  let out (x a b : Float) : Float := max 0 (max (a - x) (x - b))
+  let (ox, oy, oz) := (out p.x lo.x hi.x, out p.y lo.y hi.y, out p.z lo.z hi.z)
+  if ox == 0 && oy == 0 && oz == 0 then
+    [p.x - lo.x, hi.x - p.x, p.y - lo.y, hi.y - p.y, p.z - lo.z, hi.z - p.z].foldl min 1e308
+  else (ox * ox + oy * oy + oz * oz).sqrt
+
+/-- Points of the faces of the box from `lo` to `hi`, 6 by 6 on each face. -/
+def boxPoints (lo hi : F3) : Array F3 := Id.run do
+  let mut out := #[]
+  for i in [0:6] do
+    for j in [0:6] do
+      let (a, b) := ((i.toFloat + 0.5) / 6, (j.toFloat + 0.5) / 6)
+      let x := lo.x + a * (hi.x - lo.x)
+      let y := lo.y + b * (hi.y - lo.y)
+      let y' := lo.y + a * (hi.y - lo.y)
+      let z := lo.z + b * (hi.z - lo.z)
+      out := out ++ #[p3 x y lo.z, p3 x y hi.z, p3 x lo.y z, p3 x hi.y z, p3 lo.x y' z,
+        p3 hi.x y' z]
+  return out
+
+/-- The distance from `p` to the top face of the plate from `(0, 0)` to `(4, 2)` at height
+`h`, less the discs of radius 1/4 about `(1, 1)` and `(3, 1)`. -/
+def plateFace (h : Float) (p : F3) : Float :=
+  let rect := max 0 (max (max (-p.x) (p.x - 4)) (max (-p.y) (p.y - 2)))
+  let hole (cx : Float) : Float := max 0 (0.25 - ((p.x - cx) ^ 2 + (p.y - 1) ^ 2).sqrt)
+  let out := max rect (max (hole 1) (hole 3))
+  ((p.z - h) ^ 2 + out * out).sqrt
+
+/-! ## The counterexamples of the bound -/
+
+/-- The largest distance from the origin's sphere of radius `R` over `ps`. -/
+def offSphere (R : Float) (ps : Array F3) : Float := ps.foldl (fun w p => max w (len p - R).abs) 0
+
+/-- The checks of the counterexamples (see the module docstring). -/
+def counterexamples (check : Check) : IO Unit := do
+  -- A triangle in the unit sphere with circumradius 0.1, centred on the x axis.
+  let θ := Float.asin 0.1
+  let corners := (Array.range 3).map fun k =>
+    let φ := 2 * pi * k.toFloat / 3
+    p3 θ.cos (θ.sin * φ.cos) (θ.sin * φ.sin)
+  let (a, b, c) := (corners[0]!, corners[1]!, corners[2]!)
+  let centre := V3.smul (1 / 3) (a + b + c)
+  let mids := #[V3.smul 0.5 (a + b), V3.smul 0.5 (b + c), V3.smul 0.5 (c + a)]
+  let atCentre := offSphere 1 #[centre]
+  let atMids := offSphere 1 mids
+  check "cad mesh: the corners of a triangle in a sphere show no deviation"
+    (offSphere 1 corners < 1e-15) s!"{offSphere 1 corners}"
+  check "cad mesh: a triangle in a sphere deviates most at its centre, R - √(R² - ρ²)"
+    ((atCentre - (1 - (1 - 0.01 : Float).sqrt)).abs < 1e-12 && atCentre > atMids &&
+      (atCentre - 0.00501).abs < 0.00001 && (atMids - 0.00376).abs < 0.00001)
+    s!"centre {atCentre}, middles of the sides {atMids}"
+  match CadView.Cad.Mesh.Chart.of? (.sphere (vec 0 0 0) 1) true with
+  | .error e => check "cad mesh: the chart of a sphere" false e
+  | .ok ch =>
+    let q := ch.quadOf (corners.map ch.param)
+    check "cad mesh: the bound of a triangle in a sphere covers its centre" (q ≥ atCentre)
+      s!"{q} against {atCentre}"
+  -- A triangle of a cylinder of radius 1 on three rulings 120° apart.
+  match CadView.Cad.Mesh.Chart.of? (.cyl (vec 0 0 0) (vec 0 0 1) 1) true with
+  | .error e => check "cad mesh: the chart of a cylinder" false e
+  | .ok ch =>
+    let ps : Array P2 := #[⟨0, 0⟩, ⟨2 * pi / 3, 1⟩, ⟨4 * pi / 3, 0.5⟩]
+    let xs := ps.map ch.point
+    let w := (inner xs[0]! xs[1]! xs[2]!).foldl (fun w p =>
+      max w (((p.x * p.x + p.y * p.y).sqrt - 1).abs)) 0
+    let q := ch.quadOf ps
+    check "cad mesh: a triangle on three rulings of a cylinder deviates by about its radius"
+      (w > 0.9 && q ≥ w) s!"measured {w}, bound {q}"
+  -- A triangle of the torus R = 3, r = 1 at the outer equator, at 32 steps round the axis.
+  match CadView.Cad.Mesh.Chart.of? (.torus (vec 0 0 0) (vec 0 0 1) 3 1) true with
+  | .error e => check "cad mesh: the chart of a torus" false e
+  | .ok ch =>
+    let du := 2 * pi / 32
+    let ε := 0.01
+    let ps : Array P2 := #[⟨0, -ε⟩, ⟨du, -ε⟩, ⟨du / 2, ε⟩]
+    let xs := ps.map ch.point
+    -- Points inside, and near the middle of the side along the equator.
+    let side := xs[0]! + V3.smul 0.5 (xs[1]! - xs[0]!) + V3.smul 0.001 (xs[2]! - xs[0]!)
+    let w := (inner xs[0]! xs[1]! xs[2]!).push side
+      |>.foldl (fun w p => max w (turnedCircle 3 1 p)) 0
+    let q := ch.quadOf ps
+    -- The bound with R in place of the largest distance from the axis, R + r.
+    let rOnly := (3 * du * du + 2 * 1 * ε.sin * du * (2 * ε) + 1 * (2 * ε) * (2 * ε)) / 8
+    check "cad mesh: a triangle at a torus's outer equator deviates more than a bound with R alone"
+      (w > rOnly && (rOnly - 0.01445).abs < 0.0001 && w > 0.019 && q ≥ w &&
+        (q - 0.01926).abs < 0.0002)
+      s!"measured {w}, bound with R alone {rOnly}, bound {q}"
+  -- The hole of radius 1/4 of a plate drawn as 16 chords.
+  match boundary ((block (vec 0 0 0) (vec 4 2 1) \ cylinder (vec 1 1 (-1)) (vec 1 1 2) (1 / 4)) \
+      cylinder (vec 3 1 (-1)) (vec 3 1 2) (1 / 4)) with
+  | .error e => check "cad mesh: the plate has a boundary" false e
+  | .ok b =>
+    let circle := b.edges.find? fun e => e.curve matches .circle ..
+    match circle.map (Path.of? ·) with
+    | some (.ok p) =>
+      let ps := p.points 16
+      let off := fun (x : F3) =>
+        min (((x.x - 1) ^ 2 + (x.y - 1) ^ 2).sqrt - 0.25).abs
+          (((x.x - 3) ^ 2 + (x.y - 1) ^ 2).sqrt - 0.25).abs
+      let w := (Array.range 16).foldl (fun w i => max w (off (V3.smul 0.5 (ps[i]! + ps[i + 1]!)))) 0
+      let atCorners := ps.foldl (fun w x => max w (off x)) 0
+      check "cad mesh: a hole of radius 1/4 drawn as 16 chords lies 0.0048 off the face"
+        ((w - 0.0048).abs < 0.00005 && atCorners < 1e-12 && p.chord 16 ≥ w)
+        s!"measured {w}, at the corners {atCorners}, bound of a chord {p.chord 16}"
+    | _ => check "cad mesh: the plate has a circle sampled with a bound" false ""
+
+/-- Whether no two chords in a row of the polyline of the points `ids` of `m` turn by more than
+45° (with rounding). -/
+def turnsGently (m : Mesh) (ids : Array Nat) : Bool :=
+  (List.range (ids.size - 2)).all fun i =>
+    let a := m.points[ids[i + 1]!]! - m.points[ids[i]!]!
+    let b := m.points[ids[i + 2]!]! - m.points[ids[i + 1]!]!
+    V3.dot a b ≥ len a * len b * ((pi / 4).cos - 1e-9)
+
+/-! ## Shared edges, the scene, what is not covered -/
+
+/-- The check that each edge of `m` drawn with a bound has its points, all of them, among the
+corners of each face of `b` along it, named `what`. -/
+def sharedEdges (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit := do
+  let mut bad : Array String := #[]
+  for e in m.edges do
+    if e.chord.toOption.isNone then continue
+    for u in (b.edges[e.index]!).uses do
+      match m.faces.find? (fun f => f.surf == u.surf && f.out == u.out) with
+      | some f =>
+        match f.sheet with
+        | .ok s =>
+          let own := s.corners.map (·.point)
+          if !(e.points.all own.contains) then bad := bad.push s!"edge {e.index} in {f.kind}"
+        | .error _ => pure ()
+      | none => bad := bad.push s!"edge {e.index}: no face {u.surf}"
+  check s!"cad mesh: each edge of {what} and both its faces use the same points" bad.isEmpty
+    s!"{bad}"
+
+/-- The checks of the scene of `m` (the boundary `b`), named `what`. -/
+def sceneChecks (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit := do
+  let s := m.scene
+  match CadView.Scene.encodeChecked s with
+  | .error e => check s!"cad mesh: the scene of {what} is written" false (repr e).pretty
+  | .ok bytes =>
+    check s!"cad mesh: the scene of {what} reads back" (CadView.Scene.decode bytes).toBool ""
+  let ids := s.faces.map (·.id.toNat)
+  let sides := m.faces.map fun f => (f.surf, f.out)
+  check s!"cad mesh: each face of {what} names its surface's index and side"
+    (ids.size == sides.size && (ids.zip sides).all fun (id, (i, out)) =>
+      id / 2 == i && (id % 2 == 0) == out && i < b.surfs.length)
+    s!"{ids} for {sides}"
+  let fs := (b.faces.toOption.getD []).toArray
+  check s!"cad mesh: each face of {what} is the face of the boundary at its place, by surface and \
+      side"
+    (fs.size == m.faces.size && fs.size == s.faces.size && (Array.range fs.size).all fun k =>
+      b.surfs[m.faces[k]!.surf]? == some fs[k]!.surf && fs[k]!.out == m.faces[k]!.out &&
+        s.faces[k]!.id.toNat == faceId m.faces[k]!.surf m.faces[k]!.out)
+    s!"{fs.size} faces of the boundary, {m.faces.size} of the mesh"
+  check s!"cad mesh: the faces of {what} have distinct identifiers"
+    ((ids.toList.eraseDups).length == ids.size) s!"{ids}"
+  check s!"cad mesh: every part of {what} is labeled approximate, with no tag and no source"
+    (s.faces.all (fun f => f.label == .approximate && f.tag == "" && f.source.isNone) &&
+      s.edges.all (fun e => e.label == .approximate && e.tag == "" && e.source.isNone)) ""
+  check s!"cad mesh: the scene of {what} states the mesh's bound"
+    (s.deviation == (m.bound?).getD 0 && s.bound? == m.bound?) s!"{s.deviation}"
+  -- Every point of an edge's polyline is, bit for bit, a vertex of each face along it.
+  let mut bad := 0
+  for e in s.edges do
+    let some me := m.edges.find? (·.index == e.id.toNat) | continue
+    if me.chord.toOption.isNone then continue
+    for u in (b.edges[me.index]!).uses do
+      let some f := s.faces.find? (·.id.toNat == faceId u.surf u.out) | continue
+      let corners := f.triangles.map (·.toNat)
+      for i in [0:e.pointCount] do
+        let hit := corners.any fun j =>
+          (s.vertices[6 * j]!).toBits == (e.points[3 * i]!).toBits &&
+          (s.vertices[6 * j + 1]!).toBits == (e.points[3 * i + 1]!).toBits &&
+          (s.vertices[6 * j + 2]!).toBits == (e.points[3 * i + 2]!).toBits
+        if !hit then bad := bad + 1
+  check s!"cad mesh: the points of each edge of {what} are vertices of both its faces, bit for bit"
+    (bad == 0) s!"{bad} points missing"
+
+/-- Runs the checks of this module, reporting each through `check`. -/
+def run (check : Check) : IO Unit := do
+  let δ := 0.02
+  let o := vec 0 0 0
+  -- Each kind against closed forms.
+  let lo := p3 0 0 0
+  let hi := p3 1 2 3
+  let _ ← solidChecks check "a block" (block o (vec 1 2 3)) δ 6 22
+    [("plane", boxDist lo hi, boxPoints lo hi)]
+  let ball ← solidChecks check "a ball" (Solid.ball o 1) δ (4 / 3 * pi) (4 * pi)
+    [("sphere", fun p => (len p - 1).abs, turnedPoints (fun t => ((pi * t).sin, -(pi * t).cos)) 24)]
+  let discs := fun p => min (turnedSeg 0 0 1 0 p) (turnedSeg 0 2 1 2 p)
+  let _ ← solidChecks check "a cylinder" (cylinder o (vec 0 0 2) 1) δ (2 * pi) (6 * pi)
+    [("cylinder", turnedSeg 1 0 1 2, turnedPoints (fun t => (1, 2 * t)) 24),
+     ("plane", discs, turnedPoints (fun t => (t, 0)) 12 ++ turnedPoints (fun t => (t, 2)) 12)]
+  let _ ← solidChecks check "a cone" (frustum o (vec 0 0 2) 1 0) δ (2 * pi / 3)
+    (pi * (5 : Float).sqrt + pi)
+    [("cone", turnedSeg 1 0 0 2, turnedPoints (fun t => (1 - t, 2 * t)) 24),
+     ("plane", turnedSeg 0 0 1 0, turnedPoints (fun t => (t, 0)) 12)]
+  let slant := (4.25 : Float).sqrt
+  let _ ← solidChecks check "a frustum" (frustum o (vec 0 0 2) 1 (1 / 2)) δ
+    (2 * pi / 3 * 1.75) (pi * 1.5 * slant + pi * 1.25)
+    [("cone", turnedSeg 1 0 0.5 2, turnedPoints (fun t => (1 - t / 2, 2 * t)) 24)]
+  let _ ← solidChecks check "a ring torus" (ring o (vec 0 0 1) 3 1) δ (2 * pi * pi * 3)
+    (4 * pi * pi * 3)
+    [("torus", turnedCircle 3 1,
+      turnedPoints (fun t => (3 + (2 * pi * t).cos, (2 * pi * t).sin)) 32)]
+  let (va, aa) := spindle 1 2
+  let v0 := Float.acos (-1 / 2)
+  let _ ← solidChecks check "an apple" (ring o (vec 0 0 1) 1 2) δ va aa
+    [("torus", turnedCircle 1 2, turnedPoints (fun t =>
+      let v := -v0 + 2 * v0 * t; (max 0 (1 + 2 * v.cos), 2 * v.sin)) 24)]
+  let (vl, al) := spindle (-1) 2
+  let v1 := Float.acos (1 / 2)
+  let _ ← solidChecks check "a lemon" (ring o (vec 0 0 1) (-1) 2) δ vl al
+    [("torus", turnedCircle (-1) 2, turnedPoints (fun t =>
+      let v := -v1 + 2 * v1 * t; (max 0 (-1 + 2 * v.cos), 2 * v.sin)) 24)]
+  -- The volume tends to the exact volume.
+  match meshOf (Solid.ball o 1) 0.08, ball with
+  | .ok (_, coarse), some fine =>
+    check "cad mesh: the volume of a ball comes nearer the exact volume as the deviation falls"
+      ((volume fine - 4 / 3 * pi).abs < (volume coarse - 4 / 3 * pi).abs)
+      s!"{volume coarse} at 0.08, {volume fine} at {δ}"
+  | _, _ => check "cad mesh: a ball at two deviations" false ""
+  -- Loops.
+  let plate := (block o (vec 4 2 1) \ cylinder (vec 1 1 (-1)) (vec 1 1 2) (1 / 4)) \
+    cylinder (vec 3 1 (-1)) (vec 3 1 2) (1 / 4)
+  let hole := fun (p : F3) => min (turnedSeg 0.25 0 0.25 1 ⟨p.x - 1, p.y - 1, p.z⟩)
+    (turnedSeg 0.25 0 0.25 1 ⟨p.x - 3, p.y - 1, p.z⟩)
+  let walls := (turnedPoints (fun t => (0.25, t)) 12).foldl (fun acc p =>
+    acc ++ #[⟨p.x + 1, p.y + 1, p.z⟩, ⟨p.x + 3, p.y + 1, p.z⟩]) #[]
+  match ← solidChecks check "a plate with two holes" plate 0.01 (8 - pi / 8)
+      (16 - pi / 4 + 12 + pi) [("cylinder", hole, walls)] with
+  | none => pure ()
+  | some m =>
+    let top := m.faces.filter fun f => f.kind == "plane" && (drawn f).size > 2
+    check "cad mesh: the plate's faces with holes are the top and the bottom" (top.size == 2)
+      s!"{top.size}"
+    for f in top do
+      let h := if (drawn f).any (fun ((a, _, _), _) => m.points[a]!.z > 0.5) then 1 else 0
+      nearFace check s!"the plate's face at height {h}" m f (plateFace h)
+    match boundary plate with
+    | .ok b => sharedEdges check "the plate" b m; sceneChecks check "the plate" b m
+    | .error _ => pure ()
+    let (lo, hi) := (p3 0 0 0, p3 4 2 1)
+    let (c1, c2) := ((p3 1 1 (-1), p3 1 1 2), (p3 3 1 (-1), p3 3 1 2))
+    csgChecks check "the plate with two holes" m
+      (fun p => max (max (sdBox lo hi p) (-sdCyl c1.1 c1.2 0.25 p)) (-sdCyl c2.1 c2.2 0.25 p))
+      (boxSheets lo hi ++ #[onTube c1.1 c1.2 0.25, onTube c2.1 c2.2 0.25]) lo hi
+  match ← solidChecks check "two blocks with faces in one plane"
+      (block o (vec 1 1 1) ∪ block (vec 2 0 0) (vec 3 1 1)) δ 2 12 [] with
+  | none => pure ()
+  | some m =>
+    match boundary (block o (vec 1 1 1) ∪ block (vec 2 0 0) (vec 3 1 1)) with
+    | .ok b =>
+      let twoPatches := match b.faces with
+        | .ok fs =>
+          (fs.zip m.faces.toList).filter fun (p : Face × MeshFace) => p.1.loops.length == 2
+        | .error _ => []
+      check "cad mesh: a face of two patches has the triangles of both"
+        (twoPatches.length == 4 && twoPatches.all fun (_, mf) => (drawn mf).size == 4)
+        s!"{twoPatches.length} faces of two loops"
+      sharedEdges check "two blocks" b m
+    | .error _ => pure ()
+    let (lo1, hi1, lo2, hi2) := (p3 0 0 0, p3 1 1 1, p3 2 0 0, p3 3 1 1)
+    csgChecks check "two blocks with faces in one plane" m
+      (fun p => min (sdBox lo1 hi1 p) (sdBox lo2 hi2 p)) (boxSheets lo1 hi1 ++ boxSheets lo2 hi2)
+      lo1 hi2
+  let h := 0.01
+  let _ ← solidChecks check "a ball cut close to its pole"
+    (Solid.ball o 1 ∩ halfSpace (vec 0 0 1) (99 / 100)) δ
+    (4 / 3 * pi - pi * h * h * (3 - h) / 3) (4 * pi - 2 * pi * h + pi * (1 - 0.99 * 0.99))
+    [("sphere", fun p => if p.z > 0.99 then turnedSeg 0 0.99 (1 - 0.99 * 0.99).sqrt 0.99 p
+      else (len p - 1).abs, turnedPoints (fun t => let a := -pi / 2 + t * (pi / 2 +
+        Float.asin 0.99); (a.cos, a.sin)) 24)]
+  let H := (3 : Float).sqrt
+  let _ ← solidChecks check "a ball with a hole through it"
+    (Solid.ball o 1 \ cylinder (vec 0 0 (-2)) (vec 0 0 2) (1 / 2)) δ (pi / 6 * H * H * H)
+    (3 * pi * H) [("sphere", fun p => if p.z.abs > H / 2 then 1 else (len p - 1).abs,
+      turnedPoints (fun t => let a := -pi / 3 + t * 2 * pi / 3; (a.cos, a.sin)) 24),
+     ("cylinder", turnedSeg 0.5 (-H / 2) 0.5 (H / 2),
+       turnedPoints (fun t => (0.5, H * (t - 0.5))) 24)]
+  if let some m := ← solidChecks check "a cylinder cut at a slant"
+      (cylinder o (vec 0 0 4) 1 ∩ halfSpace (vec 0 1 1) 2) δ (2 * pi)
+      (pi + 4 * pi + pi * (2 : Float).sqrt) [] then
+    csgChecks check "a cylinder cut at a slant" m
+      (fun p => max (sdCyl (p3 0 0 0) (p3 0 0 4) 1 p) (sdHalf (p3 0 1 1) 2 p))
+      #[onTube (p3 0 0 0) (p3 0 0 4) 1, onPlane (p3 0 0 1) 0, onPlane (p3 0 0 1) 4,
+        onPlane (p3 0 1 1) 2] (p3 (-1) (-1) 0) (p3 1 1 4)
+  if let some m := ← solidChecks check "a block cut by a ball"
+      (block (vec (-1) (-1) (-1)) (vec 1 1 1) ∩ Solid.ball o (3 / 2)) δ 7.9 30 [] then
+    let (lo, hi) := (p3 (-1) (-1) (-1), p3 1 1 1)
+    csgChecks check "a block cut by a ball" m
+      (fun p => max (sdBox lo hi p) (sdBall (p3 0 0 0) 1.5 p))
+      (boxSheets lo hi |>.push (onSphere (p3 0 0 0) 1.5)) lo hi
+  let _ ← solidChecks check "a thin torus" (ring o (vec 0 0 1) 3 (1 / 20)) 0.005
+    (2 * pi * pi * 3 / 400) (4 * pi * pi * 3 / 20)
+    [("torus", turnedCircle 3 0.05, turnedPoints (fun t =>
+      (3 + 0.05 * (2 * pi * t).cos, 0.05 * (2 * pi * t).sin)) 24)]
+  if let some m := ← solidChecks check "a tiny cylinder on a large block"
+      (block o (vec 10 10 1) ∪ cylinder (vec 5 5 1) (vec 5 5 (3 / 2)) (1 / 100)) δ
+      (100 + pi / 20000) (240 + pi / 100) [] then
+    let (lo, hi) := (p3 0 0 0, p3 10 10 1)
+    let (a, b) := (p3 5 5 1, p3 5 5 1.5)
+    csgChecks check "a tiny cylinder on a large block" m
+      (fun p => min (sdBox lo hi p) (sdCyl a b 0.01 p))
+      (boxSheets lo hi ++ #[onTube a b 0.01, onPlane (p3 0 0 1) 1.5]) lo (p3 10 10 1.5)
+  if let some m := ← solidChecks check "half a ring torus"
+      (ring o (vec 0 0 1) 3 1 ∩ halfSpace (vec 0 0 1) 0) δ (pi * pi * 3)
+      (2 * pi * pi * 3 + 12 * pi) [] then
+    csgChecks check "half a ring torus" m (fun p => max (sdRing 3 1 p) p.z)
+      #[onRing 3 1, onPlane (p3 0 0 1) 0] (p3 (-4) (-4) (-1)) (p3 4 4 0)
+  -- A ring torus less a ball, at deviations where a refinement that flips by bound alone does
+  -- not converge.
+  let ringLess := fun (c : F3) (r : Float) (s : Solid) (name : String) (δs : List Float) => do
+    for d in δs do
+      match meshOf s d with
+      | .error e => check s!"cad mesh: {name} has a boundary" false e
+      | .ok (_, m) =>
+        closedChecks check s!"{name} at {d}" m d
+        csgChecks check s!"{name} at {d}" m (fun p => max (sdRing 3 1 p) (-sdBall c r p))
+          #[onRing 3 1, onSphere c r] (p3 (-4) (-4) (-2)) (p3 4 4 2)
+  ringLess (p3 0 0 0) 2.5 (ring o (vec 0 0 1) 3 1 \ Solid.ball o (5 / 2)) "a ring torus less a ball"
+    [0.3, 0.2, 0.1, 0.02]
+  ringLess (p3 0 0 2) 3 (ring o (vec 0 0 1) 3 1 \ Solid.ball (vec 0 0 2) 3)
+    "a ring torus less a ball above it" [0.3, 0.05]
+  -- A cap thinner than the deviation: drawn within its bound, its two faces close together.
+  match meshOf (Solid.ball o 1 ∩ halfSpace (vec 0 0 (-1)) (-99 / 100)) 0.3 with
+  | .error e => check "cad mesh: a thin cap of a ball has a boundary" false e
+  | .ok (_, m) =>
+    csgChecks check "a cap of a ball thinner than the deviation" m
+      (fun p => max (sdBall (p3 0 0 0) 1 p) (sdHalf (p3 0 0 (-1)) (-0.99) p))
+      #[onSphere (p3 0 0 0) 1, onPlane (p3 0 0 1) 0.99] (p3 (-0.2) (-0.2) 0.98) (p3 0.2 0.2 1)
+      (atLeast := 20)
+  -- A whole face beside faces with edges: the face identifiers against the boundary's faces.
+  let lo := p3 (-2) (-2) (-2)
+  let hi := p3 2 2 2
+  match boundary (block (vec (-2) (-2) (-2)) (vec 2 2 2) \ Solid.ball o 1) with
+  | .error e => check "cad mesh: a block with a spherical hollow has a boundary" false e
+  | .ok b =>
+    let m := tessellate b δ
+    closedSolid check "a block with a spherical hollow" m δ (64 - 4 / 3 * pi) (96 + 4 * pi)
+    csgChecks check "a block with a spherical hollow" m
+      (fun p => max (sdBox lo hi p) (-sdBall (p3 0 0 0) 1 p))
+      (boxSheets lo hi |>.push (onSphere (p3 0 0 0) 1)) lo hi
+    check "cad mesh: the block with a spherical hollow has a whole face"
+      (!b.whole.isEmpty && m.faces.any (·.kind == "sphere")) s!"{b.whole}"
+    sceneChecks check "a block with a spherical hollow" b m
+  -- An arc of a small radius at a large deviation: the turn between chords binds.
+  match meshOf (cylinder o (vec 0 0 1) (1 / 100) ∩ halfSpace (vec 1 0 0) 0) 0.1 with
+  | .error e => check "cad mesh: half a thin cylinder has a boundary" false e
+  | .ok (_, m) =>
+    let arcs := m.edges.filter fun e => e.chord.toOption.isSome && e.points.size > 2
+    check "cad mesh: the arcs of half a thin cylinder at a large deviation turn by at most 45° \
+        from chord to chord" (!arcs.isEmpty && arcs.all fun e => turnsGently m e.points)
+      s!"{arcs.map (·.points.size)}"
+  -- A requested deviation that is not a finite number above 0.
+  for (name, s) in [("a ball", Solid.ball o 1), ("a block", block o (vec 1 2 3))] do
+    match boundary s with
+    | .error e => check s!"cad mesh: {name} has a boundary" false e
+    | .ok b =>
+      for d in ([0, -1, 0 / 0, 1 / 0] : List Float) do
+        let m := tessellate b d
+        let sc := m.scene
+        check s!"cad mesh: {name} at a requested deviation of {d} has no faces and no bound, \
+            and says why"
+          (m.faces.isEmpty && m.bound?.isNone && sc.deviation == 0 &&
+            (CadView.Scene.encodeChecked sc).toBool &&
+            (sc.message.splitOn "is not a finite number above 0").length > 1 &&
+            sc.edges.size == b.edges.length) sc.message
+  -- What is not covered.
+  match meshOf (quadric 1 0 (-1 / 2) (-1) 1) δ with
+  | .error e => check "cad mesh: the quadric has a boundary" false e
+  | .ok (b, m) =>
+    let q := facesOf m "quadric"
+    let s := m.scene
+    check "cad mesh: a face of a kind not covered gets no triangles, and the scene no bound"
+      (!q.isEmpty && q.all (fun f => f.sheet.toOption.isNone && (drawn f).isEmpty) &&
+        m.bound?.isNone && s.deviation == 0) s!"{m.bound?}"
+    check "cad mesh: the edges of a face of a kind not covered are drawn"
+      (s.edges.size == b.edges.length && s.edges.size > 0) s!"{s.edges.size} of {b.edges.length}"
+    check "cad mesh: the message names the kind not covered"
+      ((s.message.splitOn "quadric").length > 1) s.message
+  counterexamples check
+
+/-- The timing unit of the tessellation: a ball cut close to its pole at a small deviation (some
+40,000 triangles) takes at most 10 s of CPU time, a third of the time that the CAD worker gives a
+picture. -/
+def timing (check : Check) : IO Unit := do
+  match boundary (Solid.ball (vec 0 0 0) 1 ∩ halfSpace (vec 0 0 1) (9999 / 10000)) with
+  | .error e => check "cad mesh: a ball cut close to its pole has a boundary" false e
+  | .ok b =>
+    let (m, cpu, _) ← LeanTests.Support.timedPure fun _ => tessellate b 0.003
+    LeanTests.Support.boundCheck check
+      "cad mesh: a ball cut close to its pole, at a deviation of 0.003, is cut into triangles in \
+        at most 10 s" cpu (.ofMs 10000)
+    check "cad mesh: the ball cut close to its pole at 0.003 is drawn with a bound, in more than \
+        30,000 triangles" (m.bound?.isSome && triCount m > 30000) s!"{triCount m} triangles"
+
+end LeanTests.CadMesh

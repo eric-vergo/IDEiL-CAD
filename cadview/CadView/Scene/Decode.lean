@@ -17,7 +17,8 @@ code of the opened folder), so the decoder trusts nothing in it:
 * it checks every count and every length against its cap, and then against the bytes that are
   left, before it allocates anything for it: after the header, the counts must fit the file with
   each record at its smallest, and each length must fit what is left at its own place;
-* it refuses a number that is not finite, a box whose ends are in the wrong order, a vertex or a
+* it refuses a number that is not finite, a box whose ends are in the wrong order, a deviation
+  that is negative or a negative zero, a vertex or a
   point outside the box, an index past the vertex table, an identifier used twice among the faces
   or among the edges, a source range that ends before it starts or past the largest source file, a
   label or a flag byte with no meaning, a polyline of fewer than two points, a tag or a message
@@ -63,6 +64,8 @@ inductive Refusal where
   | notFinite (offset : Nat)
   /-- The box ends below where it starts on the axis `axis` (0, 1 or 2). -/
   | invertedBox (axis : Nat)
+  /-- The deviation of the scene, at `offset`, is negative or a negative zero. -/
+  | negativeDeviation (offset : Nat)
   /-- The file asks for `count` of `what`, more than the cap `cap`. -/
   | overCap (what : Quantity) (count cap : Nat)
   /-- The `what` that start at `offset` need `need` bytes, and only `left` are left in the file. -/
@@ -102,6 +105,8 @@ def Refusal.text : Refusal → String
   | .sceneLabel v => s!"the scene file gives the scene the label {v}; a scene is always approximate"
   | .notFinite off => s!"the number at offset {off} of the scene file is not finite"
   | .invertedBox axis => s!"the box of the scene ends before it starts on axis {axis}"
+  | .negativeDeviation off =>
+    s!"the deviation at offset {off} of the scene file is negative or a negative zero"
   | .overCap what n cap => s!"the scene file asks for {n} {what.text}, more than the limit of {cap}"
   | .pastEnd off what need left =>
     s!"the {what.text} at offset {off} of the scene file need {need} bytes, and {left} are left"
@@ -278,6 +283,8 @@ private def readScene (b : ByteArray) (caps : Caps) : Read Scene := do
   if lo.y > hi.y then throw (.invertedBox 1)
   if lo.z > hi.z then throw (.invertedBox 2)
   let box : Box := { lo, hi }
+  let deviation ← readF64 b
+  unless deviationOk deviation do throw (.negativeDeviation deviationOffset)
   let nv := (← readU32 b).toNat
   let nf := (← readU32 b).toNat
   let ne := (← readU32 b).toNat
@@ -297,7 +304,7 @@ private def readScene (b : ByteArray) (caps : Caps) : Read Scene := do
   let faces ← readFaces b caps nf nv
   let edges ← readEdges b caps ne box
   let message ← readText b .messageBytes true nm
-  return { box, vertices, faces, edges, message }
+  return { box, deviation, vertices, faces, edges, message }
 
 /-- The scene in `b`, or why `b` is refused, under the caps `caps` (the module docstring lists the
 checks). It never reads past the end of `b`, and it allocates for a count or a length only after

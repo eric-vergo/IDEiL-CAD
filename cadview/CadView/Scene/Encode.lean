@@ -7,7 +7,7 @@ import CadView.Scene.Format
 /-!
 # Writing a scene file
 
-`CadView.Scene.encode` writes a scene in the binary format of version 1, every number in
+`CadView.Scene.encode` writes a scene in the binary format of version 2, every number in
 little-endian byte order and every length before its data (`docs/design/cad-scene-format.md`). It
 writes whatever the scene holds; `CadView.Scene.encodeChecked` (in `CadView.Scene.Decode`) writes
 only a scene that the decoder reads back.
@@ -65,11 +65,11 @@ def encodedSize (s : Scene) : Nat :=
     + s.message.utf8ByteSize
 
 /-- The bytes of `s` in the format of `version`: the header (the magic, the version, the label of
-the scene, the box, the counts of vertices, faces and edges, the length of the message), the
-vertex table, the faces, the edges, then the message. The counts are those of the flat arrays: a
-vertex table whose size is not a multiple of six, or a list of indices or coordinates not a
-multiple of three, gives a file that the decoder reads differently or refuses; `encodeChecked`
-refuses such a scene before it writes. -/
+the scene, the box, the deviation, the counts of vertices, faces and edges, the length of the
+message), the vertex table, the faces, the edges, then the message. The counts are those of the flat
+arrays: a vertex table whose size is not a multiple of six, or a list of indices or coordinates
+not a multiple of three, gives a file that the decoder reads differently or refuses;
+`encodeChecked` refuses such a scene before it writes. -/
 def encode (s : Scene) : ByteArray := Id.run do
   let mut out := ByteArray.emptyWithCapacity (encodedSize s)
   out := out ++ magic
@@ -77,6 +77,7 @@ def encode (s : Scene) : ByteArray := Id.run do
   out := putU32 out s.label.toByte.toUInt32
   for x in [s.box.lo.x, s.box.lo.y, s.box.lo.z, s.box.hi.x, s.box.hi.y, s.box.hi.z] do
     out := putF64 out x
+  out := putF64 out s.deviation
   out := putU32 out s.vertexCount.toUInt32
   out := putU32 out s.faces.size.toUInt32
   out := putU32 out s.edges.size.toUInt32

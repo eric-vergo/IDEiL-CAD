@@ -16,6 +16,11 @@ A scene is a picture of a solid. As a whole it is always approximate (`CadView.S
 whatever the labels of its faces and edges say. The format has no way to say that something is
 proved.
 
+A scene carries one deviation (`CadView.Scene.deviation`): when it is positive, the writer claims
+that every triangle and every polyline lies within that distance of the part it draws, and every
+point of a part drawn lies within that distance of its triangles or its polyline. The claim is
+about floating-point output and is approximate too: nothing checks it.
+
 The flat arrays keep the geometry unboxed and in the order of the file: `Scene.vertices` holds six
 numbers per vertex (position x, y, z, then normal x, y, z), `Scene.Face.triangles` three vertex
 indices per triangle, and `Scene.Edge.points` three numbers per point.
@@ -30,6 +35,7 @@ layout is in `docs/design/cad-scene-format.md`.
 * `CadView.Scene.Face`, `CadView.Scene.Edge`.
 * `CadView.Scene`: the scene.
 * `CadView.Scene.tightBox`: the smallest box around a scene's points.
+* `CadView.Scene.bound?`: the deviation of a scene, when it states one.
 
 ## Tags
 
@@ -129,6 +135,13 @@ end Scene
 structure Scene where
   /-- A box that holds every vertex position and every edge point. -/
   box : Scene.Box := {}
+  /-- The largest distance, in the units of the scene's coordinates, between what the scene draws
+  and the solid's parts, both ways, as the writer claims it. When it is positive: every point of a
+  triangle of a face lies within it of that face, every point of a polyline of an edge within it of
+  that edge, and every point of a face that has triangles, or of an edge, within it of the face's
+  triangles or of the edge's polyline. `0` states no bound: a scene with no part drawn, or with a
+  part drawn without a bound, such as a traced edge. Never negative and never a negative zero. -/
+  deviation : Float := 0
   /-- The vertex table: six numbers per vertex, the position x, y, z, then the normal x, y, z. -/
   vertices : FloatArray := .empty
   /-- The faces. -/
@@ -144,6 +157,11 @@ namespace Scene
 
 /-- The label of a scene as a whole: always `approximate`, since a scene is a picture of a solid. -/
 def label (_ : Scene) : Label := .approximate
+
+/-- The deviation of `s` when it states one (`Scene.deviation` positive), and `none` when it
+does not. -/
+def bound? (s : Scene) : Option Float :=
+  if s.deviation > 0 then some s.deviation else none
 
 /-- The number of vertices of `s`. -/
 def vertexCount (s : Scene) : Nat := s.vertices.size / 6
