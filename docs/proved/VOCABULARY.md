@@ -302,12 +302,14 @@ of any word above.
   gutter marks (`MARKS.md`); never in a message of `#cad`, a scene file or the CAD view.
 - **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
   checks. The command gives it only when leancad's word on the boundary is exact
-  (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: no traced curve, no end known only
-  approximately, no pair of surfaces met by the tracer, no end of an edge on fewer than three
-  surfaces) and the term uses no function of the weakening list (`cadview/CadView/Cad/Weaker.lean`
-  `weakerList`: functions that round their input, operations that read the boundary of the solid
-  they are given, functions that are given a boundary) and nothing that works in floating point, as
-  a complete scan of the term shows. Where it appears: the information message of `#cad` (in the
+  (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: leancad's own mark on the boundary,
+  `LeanKernel.Brep.exactness`, is `exact`, and the boundary shows no traced curve and no end known
+  only approximately) and the term uses no function of the weakening list
+  (`cadview/CadView/Cad/Weaker.lean` `weakerList`: functions that round their input, operations that
+  read the boundary of the solid they are given, functions that are given a boundary) and nothing
+  that works in floating point, as a complete scan of the term shows. A call of `LeanKernel.degrees`
+  with a closed angle that leancad marks exact (`LeanKernel.degreesExactness`) does not count as a
+  use of the list. Where it appears: the information message of `#cad` (in the
   editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
   format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
   which the CAD view shows as "exact, not proved".
@@ -319,10 +321,12 @@ of any word above.
 No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
 being computed have no values and no label.
 
-- **Tests.** `tests/engine/run.sh` lane `cad` (each label, each check of the boundary, each entry of
-  the weakening list, floating point in the file's own code, the link check, the same messages in
-  plain `lean`); faults planted by hand (every result labelled exact, a link check that accepts every
-  theorem, an entry taken off the list, a check of the boundary taken out) fail it
+- **Tests.** `tests/engine/run.sh` lane `cad` (each label, leancad's mark, each sign of the boundary,
+  each entry of the weakening list, the angles of `degrees` that leancad marks exact and rounded,
+  floating point in the file's own code, the link check, the same messages in plain `lean`); faults
+  planted by hand (every result labelled exact, the label without leancad's mark, every angle taken
+  as exact, a link check that accepts every theorem, an entry taken off the list, a check of the
+  boundary taken out) fail it
   (`docs/design/cad-command.md`, "Tests").
 
 ## Which build

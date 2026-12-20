@@ -136,8 +136,11 @@ require cadview from "cadview"
 option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `LeanKernel` library
 computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
 git dependency, set to one commit: the upstream repository `netrondev/leancad` with the changes
-that `docs/THIRD-PARTY.md` lists. The URL below is where a fork that holds this commit is to be
-published; until then it does not resolve. Of IDEiL's own modules only the test modules import it
+that `docs/THIRD-PARTY.md` lists (no compiler warnings, the `kernel` program's root moved out of
+`Main`, refusals of degenerate surfaces, signs that are not decided refused, an exactness mark on
+every report, refusals as structures with a kind, and exact halved angles). The URL below is that
+of the planned fork, which is to hold this commit; it is not published yet, so the URL does not
+resolve. Of IDEiL's own modules only the test modules import it
 (`LeanTests/CadKernel.lean`), and the `#cad` command of the cadview package needs it; no program
 that `scripts/bundle-app.sh` ships links it. The app carries `LeanKernel` for the imports of the
 user's files (`bundledLibs`). The package folder
