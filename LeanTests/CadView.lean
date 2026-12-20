@@ -182,7 +182,8 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
 
 /-- The opener of the shell for the stand-in `w`: a real session whose worker is the stand-in,
 behind a test's permit, or behind a gate that refuses (`restricted`), with the bounds `cfg`. -/
-def opener (w : Worker) (restricted : Bool := false) (cfg : Ideil.Project.CadWorker.Config := {}) : App.CadOpener :=
+def opener (w : Worker) (restricted : Bool := false)
+    (cfg : Ideil.Project.CadWorker.Config := {}) : App.CadOpener :=
   fun src v text => do
     let gate : IO (Ideil.Rt.Permit .engine) :=
       if restricted then throw (IO.userError "Restricted Mode: this folder is not trusted")
@@ -285,7 +286,8 @@ def golden (uv : Float × Float × Float → Float × Float) (fx fy fh : Float) 
     (x0, y0, x1, y1)
 
 /-- The view opened on the sample and pumped with the stand-in `w` (and the opener's options). -/
-def opened (w : Worker) (restricted : Bool := false) (cfg : Ideil.Project.CadWorker.Config := {}) : IO Shell := do
+def opened (w : Worker) (restricted : Bool := false)
+    (cfg : Ideil.Project.CadWorker.Config := {}) : IO Shell := do
   let s := settle (cmd (start (← sampleText)) .cadViewSide).1
   pump { st := s, cadOpen? := some (opener w restricted cfg) }
 
@@ -479,7 +481,8 @@ def embedded (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir 
   let ws : Ideil.Project.Workspace :=
     { root := dir, lakefile := dir / "lakefile.toml", name := "proj", toolchain? := none }
   let lib : Ideil.Project.Bundled.Library := { package := "cadview", roots := #["CadView"] }
-  let info : Ideil.Project.ProjectInfo := { ws? := some ws, bundled := { refused := #[(lib, .ownCopy)] } }
+  let info : Ideil.Project.ProjectInfo :=
+    { ws? := some ws, bundled := { refused := #[(lib, .ownCopy)] } }
   let deep ← EngineBridge.embeddedCadRefusal? info "import Proj.Part\n\ndef x := 1\n"
   let direct ← EngineBridge.embeddedCadRefusal? info "import CadView\n"
   let plain ← EngineBridge.embeddedCadRefusal? info "import Proj.Plain\n"
@@ -491,7 +494,8 @@ def embedded (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir 
   check "cad view: the built-in engine takes the app's own CadView (no copy of the project's)"
     offered.isNone s!"{offered}"
   check "cad view: a module name that could name a file outside a source folder is not followed"
-    ((Ideil.Project.Bundled.sourceOf "A..B").isNone && (Ideil.Project.Bundled.sourceOf "«a/b»").isNone &&
+    ((Ideil.Project.Bundled.sourceOf "A..B").isNone &&
+      (Ideil.Project.Bundled.sourceOf "«a/b»").isNone &&
       (Ideil.Project.Bundled.sourceOf "A.B").map (·.toString) == some "A/B.lean") ""
 
 /-- Runs the checks of this module, reporting each through `check`. -/

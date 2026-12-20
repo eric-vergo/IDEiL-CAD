@@ -926,10 +926,10 @@ draws the edges alone and says why. The view follows its file: after an edit it 
 picture, says that it is out of date, and replaces it when the new one comes. A separate Lean
 process, the file's CAD worker, computes the geometry; it runs only while the view is open, also
 when the view's tab is not in front, and it ends when you close the view. It uses about as much
-memory as the file's own Lean process. In a folder that you do not trust, the view shows nothing and
-says so ({ref "workspace-trust"}[Workspace Trust]). Text that the worker gives (why it failed, or a note on the
-scene) is shown after `CAD worker:`, never in the place of the view's own words. {kbd}[Esc] closes
-the tab.
+memory as the file's own Lean process. In a folder that you do not trust, the view shows nothing
+and says so ({ref "workspace-trust"}[Workspace Trust]). Text that the worker gives (why it failed,
+or a note on the scene) is shown after `CAD worker:`, never in the place of the view's own words.
+{kbd}[Esc] closes the tab.
 
 IDEiL itself holds part of the CAD view library. In a project with its own copy of that library,
 the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a file whose imports reach the

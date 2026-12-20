@@ -747,7 +747,8 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
     scr := scr.putStr (a.y + 1) x0 RunCad.solidsLead { th.dim with bg } w
     for (x, t, i) in RunCad.solidLabels p do
       if x + t.length ≤ w then
-        let st := if p.solids[i]?.any (some ·.decl == p.pick) then { th.accent with bg, bold := true }
+        let st := if p.solids[i]?.any (some ·.decl == p.pick) then
+            { th.accent with bg, bold := true }
           else { th.editor with bg }
         scr := scr.putStr (a.y + 1) (x0 + x) t st
   let pr := RunCad.pictureRect l

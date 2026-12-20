@@ -39,8 +39,8 @@ def overlay (p : Cad.Pane) (g : Cad.Pane.Geom) (c : Color) : Array ChromeOp :=
   (p.segments g).flatMap fun run =>
     run.map fun (x0, y0, x1, y1) => ChromeOp.line x0 y0 x1 y1 c 1 a
 
-/-- The lines of the CAD view of the state `s` (its active tab), empty for another tab kind, under an
-overlay or the key reference, and without pixel chrome. -/
+/-- The lines of the CAD view of the state `s` (its active tab), empty for another tab kind, under
+an overlay or the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   if !s.isGui || l.tooSmall || s.overlay.isSome || s.mode != .normal || !s.cur.kind.isCad then #[]
   else

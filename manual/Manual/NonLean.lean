@@ -1756,7 +1756,9 @@ file := "Build-bundle-and-gate-scripts"
   binary for four types of names. These are the name of a hook variable, a symbol of
   Ideil.Rt.TestBuild, a symbol that only the C test objects define, and the initializer of a module
   of a library that comes with the app (lakefile.lean's `bundledLibs`), which the app offers as a
-  plugin and never links into a program. The names of the hook variables come from
+  plugin; the editor's programs may link exactly the modules of the CAD scene format (the layer
+  `Scene` of `scripts/layers.txt`), whose sources must declare no initializer, environment
+  extension, attribute, export or extern. The names of the hook variables come from
   `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the names that
   the compiled test objects hold; those names and the symbols are read from `scripts/c-symbols.txt`
   (not from a build folder). It must find none (with a self-test on the test build and on a planted
@@ -1772,7 +1774,8 @@ file := "Build-bundle-and-gate-scripts"
   bundle as a black box.
 
   License: Apache-2.0. The file defines `hook_names`, `documented_names`, `source_names`,
-  `names_check`, `names_selftest`, `hook_sources`, `hook_symbols`, `bundled_roots`, `check_binary`,
+  `names_check`, `names_selftest`, `hook_sources`, `hook_symbols`, `bundled_roots`, `module_of`,
+  `scene_patterns`, `admitted_module`, `scene_sources`, `scene_source_check`, `check_binary`,
   `binaries_of`, `static_check`, `static_selftest`, `launch_probe`, `launch_isolate`,
   `launch_mode`.
 

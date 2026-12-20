@@ -172,7 +172,9 @@ def statusText (p : Cad.Pane) : String :=
   if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
   let lead := if p.outOfDate then staleLead else ""
   let who := match p.pick with
-    | some d => s!"{solidName ((p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d })}: "
+    | some d =>
+      let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }
+      s!"{solidName sd}: "
     | none => ""
   let body := match p.waitingText? with
     | some w => s!"{who}{w}"
@@ -244,7 +246,8 @@ def modifyCad (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) : 
     | some g =>
       match g.docs.findIdx? (·.kind == .cad src) with
       | some i =>
-        { s with other? := some { g with docs := g.docs.modify i fun d => { d with cad := f d.cad } } }
+        let docs := g.docs.modify i fun d => { d with cad := f d.cad }
+        { s with other? := some { g with docs } }
       | none => s
     | none => s
 

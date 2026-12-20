@@ -63,8 +63,8 @@ and the named targets.
   different tab.
 * `cad`: the first CAD view of either group: `v<version> solids=<n> picture=<bool> edges=<n>
   stale=<bool> restricted=<bool> failed=<n>`, or `none` without one.
-* `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`, `RunCad.workerText?`),
-  joined by ` / `, or `none` without one.
+* `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`,
+  `RunCad.workerText?`), joined by ` / `, or `none` without one.
 * `imagesource`: the lines under the picture of the active image tab, as it draws them
   (`State.imageLines`: the lines of the standing that the file records, then those of the source
   line), joined by ` / `. It is `none` without a record, or on a different tab.

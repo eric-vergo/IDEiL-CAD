@@ -35,7 +35,8 @@ structure CadLive where
   `keptKeys`: the picture store keeps them. -/
   keys : IO.Ref (Array String)
 
-/-- How many picture keys a view keeps in the picture store: the picture shown and the one before. -/
+/-- How many picture keys a view keeps in the picture store: the picture shown and the one
+before. -/
 def CadLive.keptKeys : Nat := 2
 
 end Ideil.UI.App

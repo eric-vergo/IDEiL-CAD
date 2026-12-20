@@ -157,7 +157,8 @@ def edgePoints (s : Solid) : Except String FloatArray := do
 
 /-- The comparison for the solid `s` named `what` along `way` at 64 pixels: the frame agrees with
 the pixels, and each planted frame does not. -/
-def compare (check : Check) (what : String) (s : Solid) (way : P3) (wayText : String) : IO Unit := do
+def compare (check : Check) (what : String) (s : Solid) (way : P3) (wayText : String) :
+    IO Unit := do
   let name := s!"cad frame: {what} along {wayText}"
   match CadView.Cad.View.pictureOf (.ok s) way 64, edgePoints s with
   | .ok (png, fr), .ok pts =>
