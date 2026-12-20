@@ -11,9 +11,9 @@ Pure. The matrices that a draw of the 3D pass sends (`IdeilGui.Pass3D.Draw`), an
 uploads, are computed here, in 64-bit floats; only the results become 32-bit floats.
 
 A scene can lie far from the origin, where a 32-bit float has too few digits: at `10 ^ 9` two
-floats are 64 apart. So a mesh is recentred on the centre of the scene's box in 64-bit floats
+floats are 64 apart. So a mesh is recentered on the center of the scene's box in 64-bit floats
 before anything becomes 32-bit (`vertexAt`, `pointAt`, `Pass3D.Mesh.ofFloats`), and the camera's
-matrices take the recentred positions: their translation (the centre less the camera's target) is
+matrices take the recentered positions: their translation (the center less the camera's target) is
 also computed in 64-bit floats.
 
 The camera is plain fields (`Camera`): a target point, a view direction, an up direction, a scale
@@ -38,7 +38,7 @@ the normal matrix:
 
 * `Vec3`, `Bounds`, `Camera`: the plain fields.
 * `Camera.matrices`: the clip matrix and the normal matrix as words.
-* `vertexAt`, `pointAt`, `Pass3D.Mesh.ofFloats`: a mesh recentred and in 32-bit floats.
+* `vertexAt`, `pointAt`, `Pass3D.Mesh.ofFloats`: a mesh recentered and in 32-bit floats.
 -/
 
 namespace IdeilGui.Pass3DCamera
@@ -91,13 +91,13 @@ structure Bounds where
   hi : Vec3
 deriving Repr, Inhabited
 
-/-- The centre of a box, the point a mesh is recentred on; the origin for a box that is not
+/-- The center of a box, the point a mesh is recentered on; the origin for a box that is not
 finite. -/
-def Bounds.centre (b : Bounds) : Vec3 :=
+def Bounds.center (b : Bounds) : Vec3 :=
   let c := (b.lo.add b.hi).scale 0.5
   if c.x.isFinite && c.y.isFinite && c.z.isFinite then c else ⟨0, 0, 0⟩
 
-/-- Half the diagonal of a box: the radius of the ball about its centre that holds it (0 for a
+/-- Half the diagonal of a box: the radius of the ball about its center that holds it (0 for a
 box that is not finite). -/
 def Bounds.radius (b : Bounds) : Float :=
   let r := 0.5 * (b.hi.sub b.lo).norm
@@ -139,11 +139,11 @@ def colWords (n : Nat) (rows : Array Float) : Array UInt32 :=
   (Array.range (n * n)).map fun k =>
     (rows.getD (n * (k % n) + k / n) 0).toFloat32.toBits
 
-/-- The clip matrix by rows, in 64-bit floats, for a target of `w × h` pixels and a mesh recentred
-on the centre of `box`. -/
+/-- The clip matrix by rows, in 64-bit floats, for a target of `w × h` pixels and a mesh recentered
+on the center of `box`. -/
 def Camera.clipRows (c : Camera) (box : Bounds) (w h : Nat) : Array Float :=
   let (s, u, b) := c.axes
-  let d := box.centre.sub c.target
+  let d := box.center.sub c.target
   let view : Array Float := #[s.x, s.y, s.z, s.dot d, u.x, u.y, u.z, u.dot d,
     b.x, b.y, b.z, b.dot d, 0, 0, 0, 1]
   let aspect := if h == 0 then 1 else w.toFloat / h.toFloat
@@ -166,22 +166,22 @@ def Camera.clipRows (c : Camera) (box : Bounds) (w h : Nat) : Array Float :=
     mul4 proj view
 
 /-- The clip matrix and the normal matrix of a draw (`Pass3D.Draw.clip`, `Pass3D.Draw.normal`), by
-columns as 32-bit floats, for a target of `w × h` pixels and a mesh recentred on the centre of
-`box` (`Pass3D.Mesh.ofFloats` with `box.centre`). -/
+columns as 32-bit floats, for a target of `w × h` pixels and a mesh recentered on the center of
+`box` (`Pass3D.Mesh.ofFloats` with `box.center`). -/
 def Camera.matrices (c : Camera) (box : Bounds) (w h : Nat) :
     Vector UInt32 16 × Vector UInt32 9 :=
   let (s, u, b) := c.axes
   let rot : Array Float := #[s.x, s.y, s.z, u.x, u.y, u.z, b.x, b.y, b.z]
   (⟨colWords 4 (c.clipRows box w h), by simp [colWords]⟩, ⟨colWords 3 rot, by simp [colWords]⟩)
 
-/-- A vertex of a mesh recentred on `c`: the position less `c` in 64-bit floats, then the
+/-- A vertex of a mesh recentered on `c`: the position less `c` in 64-bit floats, then the
 position and the normal as 32-bit floats. -/
 def vertexAt (c p n : Vec3) : Vertex :=
   let q := p.sub c
   ⟨q.x.toFloat32.toBits, q.y.toFloat32.toBits, q.z.toFloat32.toBits, n.x.toFloat32.toBits,
     n.y.toFloat32.toBits, n.z.toFloat32.toBits⟩
 
-/-- A point of an edge recentred on `c`, as `vertexAt` does it. -/
+/-- A point of an edge recentered on `c`, as `vertexAt` does it. -/
 def pointAt (c p : Vec3) : Point :=
   let q := p.sub c
   ⟨q.x.toFloat32.toBits, q.y.toFloat32.toBits, q.z.toFloat32.toBits⟩
@@ -195,7 +195,7 @@ namespace IdeilGui.Pass3D.Mesh
 
 open IdeilGui.Pass3DCamera
 
-/-- The mesh of a scene, recentred on `c` (the centre of the scene's box): `vs` holds six floats a
+/-- The mesh of a scene, recentered on `c` (the center of the scene's box): `vs` holds six floats a
 vertex (its position, then its normal; a last incomplete vertex is dropped), `tris` three vertex
 indices a triangle (a last incomplete triangle is dropped), and `lines` the polylines of the
 edges, three floats a point. A polyline of `k` points gives `k - 1` segments. The work is linear in

@@ -47,7 +47,7 @@ model of those checks is `Model` (the stub backend answers with it).
 namespace IdeilGui.Pass3D
 
 /-- One vertex of a mesh: its position and its normal, as the bits of six 32-bit floats. The
-position is in the mesh's own frame, already recentred (`IdeilGui.Pass3DCamera.vertexAt`). -/
+position is in the mesh's own frame, already recentered (`IdeilGui.Pass3DCamera.vertexAt`). -/
 structure Vertex where
   /-- The position's x (the bits of a 32-bit float). -/
   x : UInt32

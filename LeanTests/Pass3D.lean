@@ -26,7 +26,7 @@ The checks read the commands back from the logged bytes:
   once more;
 * the matrices put the 8 corners of a block where a projection by hand puts them, orthographic
   (seen from two sides) and perspective;
-* a part at `10 ^ 9` whose features are `10 ^ -3` apart keeps them apart after the recentring, and
+* a part at `10 ^ 9` whose features are `10 ^ -3` apart keeps them apart after the recentering, and
   they merge without it.
 
 The pixels on the GPU are checked by the test program `ideil-pass3d-test`
@@ -234,7 +234,7 @@ def residency (check : Check) : IO Unit := do
   check "pass3d: commands without an answer (a backend without the pass) are read as refused"
     (answers 2 #[] == #[.refused, .refused] && answers 2 #[0] == #[.done, .refused]) ""
 
-/-- The point `q` (recentred) through the clip matrix of words `clip`, divided by its w: the
+/-- The point `q` (recentered) through the clip matrix of words `clip`, divided by its w: the
 normalized device coordinates. -/
 def project (clip : Vector UInt32 16) (q : Vec3) : Vec3 :=
   let m (k : Nat) : Float := (Float32.ofBits (clip.toArray.getD k 0)).toFloat
@@ -247,11 +247,11 @@ def project (clip : Vector UInt32 16) (q : Vec3) : Vec3 :=
 def close (a b : Vec3) : Bool :=
   (a.x - b.x).abs < 1e-5 && (a.y - b.y).abs < 1e-5 && (a.z - b.z).abs < 1e-5
 
-/-- The block of the matrix checks: from `(1, 2, 3)` to `(3, 6, 7)`, its centre `(2, 4, 5)`, the
+/-- The block of the matrix checks: from `(1, 2, 3)` to `(3, 6, 7)`, its center `(2, 4, 5)`, the
 radius of its ball 3. -/
 def block : Bounds := ⟨⟨1, 2, 3⟩, ⟨3, 6, 7⟩⟩
 
-/-- The 8 corners of `block` less its centre: `(±1, ±2, ±2)`. -/
+/-- The 8 corners of `block` less its center: `(±1, ±2, ±2)`. -/
 def corners : List Vec3 := Id.run do
   let mut out := []
   for x in [-1.0, 1.0] do
@@ -262,7 +262,7 @@ def corners : List Vec3 := Id.run do
 
 /-- The matrices against projections by hand. -/
 def matrices (check : Check) : IO Unit := do
-  let c := block.centre
+  let c := block.center
   -- orthographic, looking down -z, the view 8 high and 8 wide: x / 4, y / 4, depth 0.5 - z / 6
   let front : Camera := { target := c, dir := ⟨0, 0, -1⟩, up := ⟨0, 1, 0⟩, scale := 4 }
   let (clip, _) := front.matrices block 64 64
@@ -300,15 +300,15 @@ def farPart (check : Check) : IO Unit := do
   let a : Vec3 := ⟨1e9, 0, 0⟩
   let b : Vec3 := ⟨1e9 + 1e-3, 0, 0⟩
   let n : Vec3 := ⟨0, 0, 1⟩
-  let va := vertexAt box.centre a n
-  let vb := vertexAt box.centre b n
-  check "pass3d: features 1e-3 apart at 1e9 stay apart after the recentring" (va.x != vb.x)
+  let va := vertexAt box.center a n
+  let vb := vertexAt box.center b n
+  check "pass3d: features 1e-3 apart at 1e9 stay apart after the recentering" (va.x != vb.x)
     s!"{va.x} {vb.x}"
   let wa := vertexAt ⟨0, 0, 0⟩ a n
   let wb := vertexAt ⟨0, 0, 0⟩ b n
-  check "pass3d: without the recentring they merge into one 32-bit float" (wa.x == wb.x)
+  check "pass3d: without the recentering they merge into one 32-bit float" (wa.x == wb.x)
     s!"{wa.x} {wb.x}"
-  let cam : Camera := { target := box.centre, dir := ⟨0, 0, -1⟩, up := ⟨0, 1, 0⟩, scale := 0.01 }
+  let cam : Camera := { target := box.center, dir := ⟨0, 0, -1⟩, up := ⟨0, 1, 0⟩, scale := 0.01 }
   let (clip, _) := cam.matrices box 64 64
   let f (v : Vertex) : Vec3 :=
     ⟨(Float32.ofBits v.x).toFloat, (Float32.ofBits v.y).toFloat, (Float32.ofBits v.z).toFloat⟩

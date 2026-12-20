@@ -15,12 +15,12 @@ backend (`c/ideil_r_3d.h`), shows the 3D target in a frame of the 2D backend by 
 does, reads that frame back (`c/ideil_gpu_probe.c`) and checks its pixels. No window is opened and
 no input is sent. The checks:
 
-* depth: of two overlapping triangles the nearer one's colour shows, in either order in the index
+* depth: of two overlapping triangles the nearer one's color shows, in either order in the index
   buffer;
-* edges: an edge on a face shows in the edge colour; an edge behind a face is blended in the hidden
-  colour, and not drawn when that colour is transparent;
+* edges: an edge on a face shows in the edge color; an edge behind a face is blended in the hidden
+  color, and not drawn when that color is transparent;
 * edges on slanted faces: an edge on a face at 20° or 45° to the view, and one in a valley at 30° or
-  45°, also off a pixel centre, shows its whole width in the edge color, in a target of 64 and of
+  45°, also off a pixel center, shows its whole width in the edge color, in a target of 64 and of
   1024 pixels; an edge a little behind the face it lies on (as its rounded points can be) shows; one
   well behind a slanted face does not;
 * a second frame of the same draw is the same, pixel for pixel;
@@ -79,10 +79,10 @@ def scene (aFirst : Bool) : Mesh :=
     vtx (-0.9) 0.5 0.5 ⟨0, 0, 1⟩ ++ vtx (-0.5) (-0.5) (-0.5) ⟨1, 0, 0⟩ ++
     vtx 0.9 (-0.5) (-0.5) ⟨1, 0, 0⟩ ++ vtx (-0.5) 0.9 (-0.5) ⟨1, 0, 0⟩
   let tris : Array UInt32 := if aFirst then #[0, 1, 2, 3, 4, 5] else #[3, 4, 5, 0, 1, 2]
-  Mesh.ofFloats box.centre vs tris #[#[-0.9, -0.7, 0.5, 0.3, -0.7, 0.5],
+  Mesh.ofFloats box.center vs tris #[#[-0.9, -0.7, 0.5, 0.3, -0.7, 0.5],
     #[-0.7, -0.9, -0.8, -0.7, 0.3, -0.8]]
 
-/-- The style of the test scenes, with the hidden colour `hidden`. -/
+/-- The style of the test scenes, with the hidden color `hidden`. -/
 def style (hidden : UInt32) : Style :=
   { clear := 0x202040FF, face := 0xC0C0C0FF, edge := 0xFF0000FF, hidden,
     width := (3 : Float).toFloat32.toBits }
@@ -114,7 +114,7 @@ def frame : IO ByteArray := probeFrame targetId side.toUInt32 side.toUInt32
 /-- The color of the edges in front of every face, as a pixel. -/
 def red : Nat × Nat × Nat × Nat := (255, 0, 0, 255)
 
-/-- The scene x of the edge on slanted faces in a target of `s` pixels: the centre of the column
+/-- The scene x of the edge on slanted faces in a target of `s` pixels: the center of the column
 `s / 2`, moved `off` pixels right. -/
 def edgeX (s : Nat) (off : Float) : Float := -1 + (s.toFloat / 2 + 0.5 + off) * 2 / s.toFloat
 
@@ -134,9 +134,9 @@ def slanted (x0 t : Float) (valley : Bool) (dz : Float := 0) : Mesh :=
         vtx 0.8 0.8 ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx (-0.8) 0.8 ((-0.8 - x0) * t) ⟨-t, 0, 1⟩
   let tris : Array UInt32 :=
     if valley then #[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] else #[0, 1, 2, 0, 2, 3]
-  Mesh.ofFloats box.centre vs tris #[#[x0, -0.6, dz, x0, 0.6, dz]]
+  Mesh.ofFloats box.center vs tris #[#[x0, -0.6, dz, x0, 0.6, dz]]
 
-/-- The pixels of the middle row of an `s × s` frame `px` in the columns whose centres the edge
+/-- The pixels of the middle row of an `s × s` frame `px` in the columns whose centers the edge
 at `x0` (3 pixels wide) covers, each with its column. -/
 def edgeColumns (px : ByteArray) (s : Nat) (x0 : Float) : List (Nat × (Nat × Nat × Nat × Nat)) :=
   let r := s / 2
@@ -154,8 +154,8 @@ def slantedEdges (tid : UInt32) (s : Nat) : IO (List String) := do
   let (clip, normal) := cam.matrices box s s
   let mut bad := []
   for (t, valley, off, name) in [(1.0, false, 0.0, "on a face at 45°"),
-      (0.364, false, 0.4, "on a face at 20°, 0.4 px off a pixel centre"),
-      (1.0, true, 0.0, "in a valley at 45°"), (1.0, true, 0.4, "in a valley at 45°, 0.4 px off a pixel centre"),
+      (0.364, false, 0.4, "on a face at 20°, 0.4 px off a pixel center"),
+      (1.0, true, 0.0, "in a valley at 45°"), (1.0, true, 0.4, "in a valley at 45°, 0.4 px off a pixel center"),
       (0.577, true, 0.0, "in a valley at 30°")] do
     let x0 := edgeX s off
     let a ← run #[.free 20, .upload 20 (slanted x0 t valley),
@@ -183,13 +183,13 @@ def checks : IO Nat := do
   let face := (192, 192, 192, 255)
   ck "depth: the nearer triangle shows where they overlap (A drawn first)"
     (near (pixel f1 (-0.4) (-0.4)) face) s!"{pixel f1 (-0.4) (-0.4)}"
-  ck "shading: the triangle across the view shows at 0.3 of the face colour"
+  ck "shading: the triangle across the view shows at 0.3 of the face color"
     (near (pixel f1 0.3 (-0.2)) (58, 58, 58, 255)) s!"{pixel f1 0.3 (-0.2)}"
-  ck "clear: the background is the clear colour" (near (pixel f1 0.8 0.8) (32, 32, 64, 255))
+  ck "clear: the background is the clear color" (near (pixel f1 0.8 0.8) (32, 32, 64, 255))
     s!"{pixel f1 0.8 0.8}"
-  ck "edges: an edge on a face is visible in the edge colour"
+  ck "edges: an edge on a face is visible in the edge color"
     (near (pixel f1 (-0.5) (-0.7)) (255, 0, 0, 255)) s!"{pixel f1 (-0.5) (-0.7)}"
-  ck "edges: a hidden edge is blended in the hidden colour"
+  ck "edges: a hidden edge is blended in the hidden color"
     (near (pixel f1 (-0.7) (-0.4)) (96, 96, 223, 255) 3) s!"{pixel f1 (-0.7) (-0.4)}"
   let a2 ← run #[drawOf 1 (style 0x0000FF80)]
   let f2 ← frame
@@ -199,7 +199,7 @@ def checks : IO Nat := do
   let f3 ← frame
   ck "depth: the nearer triangle shows where they overlap (B drawn first)"
     (near (pixel f3 (-0.4) (-0.4)) face) s!"{pixel f3 (-0.4) (-0.4)}"
-  ck "edges: a hidden edge is not drawn when its colour is transparent"
+  ck "edges: a hidden edge is not drawn when its color is transparent"
     (near (pixel f3 (-0.7) (-0.4)) face) s!"{pixel f3 (-0.7) (-0.4)}"
   -- hostile commands: each refused, the target as the last draw left it
   let badTri : Mesh := { scene true with tris := #[⟨0, 1, 6⟩] }
@@ -266,7 +266,7 @@ def grid (n : Nat) : Mesh := Id.run do
       let a := (j * (n + 1) + i).toUInt32
       let b := a + (n + 1).toUInt32
       ts := ts ++ #[a, a + 1, b + 1, a, b + 1, b]
-  return Mesh.ofFloats box.centre vs ts #[#[-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 0]]
+  return Mesh.ofFloats box.center vs ts #[#[-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 0]]
 
 /-- Milliseconds since `t0` (nanoseconds). -/
 def msSince (t0 : Nat) : IO Float := do

@@ -54,7 +54,7 @@ tag := "api-IdeilGui.Pass3DCamera-defs"
 
 {apiDecl IdeilGui.Pass3DCamera.Vec3.unit}
 
-{apiDecl IdeilGui.Pass3DCamera.Bounds.centre}
+{apiDecl IdeilGui.Pass3DCamera.Bounds.center}
 
 {apiDecl IdeilGui.Pass3DCamera.Bounds.radius}
 

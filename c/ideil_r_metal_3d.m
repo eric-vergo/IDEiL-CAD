@@ -12,7 +12,7 @@
  * edges, as quads of the width in pixels, those behind a face (depth greater, blended) and those in
  * front of every face (depth less or equal), neither writing depth. The pass is encoded into a
  * command buffer of its own and committed at once on the backend's queue (the seam: see the header).
- * Picking will add a second colour attachment of face and edge ids to the same pass. Main thread.
+ * Picking will add a second color attachment of face and edge ids to the same pass. Main thread.
  * Objective-C (ARC): Metal has no C interface. */
 #ifdef __APPLE__
 #import <Metal/Metal.h>
@@ -25,10 +25,10 @@ int ideil_m_mesh(uint32_t id, void *b[4], uint32_t *nt, uint32_t *ns); void idei
 void *ideil_m_depth(int w, int h);  /* c/ideil_r_metal_mesh.m */
 static id<MTLRenderPipelineState> g_tri, g_edge; static id<MTLDepthStencilState> g_ds[3];
 static id<MTLCommandBuffer> g_last; static int g_state;  /* 1 ready, -1 failed, 0 untried */
-/* A draw's numbers as the shaders' struct U: clip matrix, normal matrix (3 columns of 4), colours, pixels, width. */
+/* A draw's numbers as the shaders' struct U: clip matrix, normal matrix (3 columns of 4), colors, pixels, width. */
 typedef struct { float clip[16], nrm[12], face[4], edge[4], hidden[4], vp[2], width, pad; } U;
 static id<MTLDevice> dev(void) { return (__bridge id<MTLDevice>)ideil_m_device(); }  /* the backend's device */
-/* A pipeline of vs and fs into RGBA8 and Depth32Float, blending the colour (not the alpha) when blend; or nil. */
+/* A pipeline of vs and fs into RGBA8 and Depth32Float, blending the color (not the alpha) when blend; or nil. */
 static id<MTLRenderPipelineState> pipeline3(id<MTLLibrary> lib, NSString *vs, NSString *fs, int blend, NSError **err) {
   MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
   d.vertexFunction = [lib newFunctionWithName:vs]; d.fragmentFunction = [lib newFunctionWithName:fs];
@@ -54,7 +54,7 @@ int ideil_r_pass3d_ready(void) {  /* the pipelines made once (see the header) */
     "its shaders did not compile: " : "a pipeline or depth state could not be made: ", err ? err.localizedDescription.UTF8String : "");
   return g_state > 0;
 }
-static void colour(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
+static void color(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
   for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }
 /* Mesh `mesh` into target t (see the header): refused for a mesh not held, a target that is not a 3D target, a
  * width outside 0 to 64 (or not a number). */
@@ -66,11 +66,11 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
       || !(dt = ideil_m_depth(t->w, t->h))) return IDEIL_PASS3D_REFUSED;
   U u = {{0}}; memcpy(u.clip, clip, sizeof u.clip);
   for (int c = 0; c < 3; c++) memcpy(u.nrm + 4 * c, nrm + 3 * c, 3 * sizeof *nrm);
-  colour(u.face, rgba[1]); colour(u.edge, rgba[2]); colour(u.hidden, rgba[3]);
+  color(u.face, rgba[1]); color(u.edge, rgba[2]); color(u.hidden, rgba[3]);
   u.vp[0] = (float)t->w; u.vp[1] = (float)t->h; u.width = width;
   MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
   rp.colorAttachments[0].texture = (__bridge id<MTLTexture>)t->mtl; rp.colorAttachments[0].loadAction = MTLLoadActionClear;
-  float k[4]; colour(k, rgba[0]); rp.colorAttachments[0].clearColor = MTLClearColorMake(k[0], k[1], k[2], k[3]);
+  float k[4]; color(k, rgba[0]); rp.colorAttachments[0].clearColor = MTLClearColorMake(k[0], k[1], k[2], k[3]);
   rp.colorAttachments[0].storeAction = MTLStoreActionStore; rp.depthAttachment.texture = (__bridge id<MTLTexture>)dt;
   rp.depthAttachment.loadAction = MTLLoadActionClear; rp.depthAttachment.clearDepth = 1.0;
   rp.depthAttachment.storeAction = MTLStoreActionStore;

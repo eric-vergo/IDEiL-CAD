@@ -122,7 +122,7 @@ them. The frees of the meshes let go since the last frame come first. A held key
 with its use noted. A failed key gives nothing more and does not make its mesh. Another key gives
 the frees of the meshes let go to make room, the upload of `make ()` (made only then), and the
 draw; a key over 255 bytes (before `make`) or a mesh over `meshMaxBytes` bytes (after it) gives
-nothing more and fails the key (`failure?`). The mesh must be recentred on `box.centre`
+nothing more and fails the key (`failure?`). The mesh must be recentered on `box.center`
 (`Pass3D.Mesh.ofFloats`). -/
 def frame (st : Meshes) (key : String) (make : Unit → Mesh) (cam : Camera) (box : Bounds)
     (target : UInt32) (w h : Nat) (style : Style) : Array Cmd × Meshes :=

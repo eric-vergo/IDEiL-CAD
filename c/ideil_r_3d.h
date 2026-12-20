@@ -14,7 +14,7 @@
  *   does not fit is refused (IDEIL_PASS3D_REFUSED) and changes nothing. No index can reach past a buffer.
  * - Ownership: a mesh's buffers are the backend's from its upload to its free; a command buffer in
  *   flight holds what it uses, so a free (or the close) while a draw runs is safe.
- * - Units: positions and normals are 32-bit floats (12 bytes each, x y z); indices 32-bit; colours
+ * - Units: positions and normals are 32-bit floats (12 bytes each, x y z); indices 32-bit; colors
  *   0xRRGGBBAA; the edge width in pixels of the target.
  * C: the callers are C files (c/ideil_gui_pass3d.c); the implementation is Objective-C. */
 #ifndef IDEIL_R_3D_H

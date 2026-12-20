@@ -4,13 +4,13 @@
  * first use: the machine builds with the Command Line Tools, which have no Metal compiler, so a .metal
  * file cannot be compiled when IDEiL is built. U is a draw's numbers (the struct of the same name in
  * c/ideil_r_metal_3d.m). tri_vs maps a vertex (position, normal: six floats) by the clip matrix and turns
- * its normal into the view's frame; tri_fs shades the face colour by the angle of the normal to the view
+ * its normal into the view's frame; tri_fs shades the face color by the angle of the normal to the view
  * (0.3 when it is across the view, 1 when it faces it, either side; 1 for a zero normal). edge_vs draws
  * segment i (points s[i] and s[i] + 1) as a quad of width pixels about it with square ends, at the depth
  * of the segment's line across its width, moved toward the viewer by 2e-4 of the depth range: an edge
  * whose points round to a depth just behind the face they lie on still draws in front of it (the slant
  * of a face is met by the face's depth bias, c/ideil_r_metal_3d.m); a segment with an end behind the
- * eye is not drawn. edge_fs gives the colour it is passed. C: a string constant. */
+ * eye is not drawn. edge_fs gives the color it is passed. C: a string constant. */
 #ifdef __APPLE__
 const char *ideil_m_msl_3d =
   "#include <metal_stdlib>\n"

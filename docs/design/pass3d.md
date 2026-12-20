@@ -6,7 +6,7 @@ view: Lean computes every number (the camera, the mesh, what is held) and the C 
 native code is `c/ideil_r_3d.h` (the interface), `c/ideil_r_metal_mesh.m` (the meshes held),
 `c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl_3d.c` (the shaders) and
 `c/ideil_gui_pass3d.c` (the reader of Lean's commands). The Lean side is `IdeilGui.Pass3D` (the
-commands and their bytes), `IdeilGui.Pass3DCamera` (the matrices and the recentred mesh),
+commands and their bytes), `IdeilGui.Pass3DCamera` (the matrices and the recentered mesh),
 `IdeilGui.Pass3DMeshes` (what the GPU holds) and `IdeilGui.Pass3DNative` (the two native calls).
 No view of the shipped programs draws through the pass yet: the CAD view still shows its picture
 from the CPU.
@@ -48,7 +48,7 @@ so no test could see a missing clear.
 A command is a run of 32-bit words, least significant byte first: `upload` (1, the id, the
 counts of vertices, triangles, edge points and segments, then the records), `free` (2, the id) and
 `draw` (3, the mesh, the target, the clip matrix by columns, the normal matrix by columns, the
-clear, face, edge and hidden colours, the edge width). Floats travel as their bits, so a NaN with a
+clear, face, edge and hidden colors, the edge width). Floats travel as their bits, so a NaN with a
 payload and a negative zero arrive as sent. `IdeilProofs.Gui.Pass3D.decode_encode` states that
 `decode` gives back every array of commands that `encode` wrote, when each count fits in a word.
 The C side answers each command it read: 0 done, 1 refused, 2 unavailable; a command after one that
@@ -59,7 +59,7 @@ once, at its upload. A mesh that cannot be held is not made or sent again at lat
 "The caps and the eviction"), so nothing per frame grows with the mesh, as long as the views drawn
 in turn fit the caps.
 
-## The camera and the recentring
+## The camera and the recentering
 
 `Pass3DCamera.Camera` is plain fields: the target, the view direction, the up direction, the scale
 (half the view's height at the target) and, for a perspective view, the vertical field of view. The
@@ -69,11 +69,11 @@ so that the plane through the target shows the same height, its near plane at th
 ball (at least a thousandth of the distance) and its far plane at the back, in Metal's depth range
 from 0 to 1.
 
-A 32-bit float has 24 bits: at `10^9` two neighbours are 64 apart. So a mesh is recentred on the
-centre of the scene's box in 64-bit floats, before anything becomes a 32-bit float
-(`Pass3D.Mesh.ofFloats`, `vertexAt`), and the camera's translation (the centre less the target)
+A 32-bit float has 24 bits: at `10^9` two neighbors are 64 apart. So a mesh is recentered on the
+center of the scene's box in 64-bit floats, before anything becomes a 32-bit float
+(`Pass3D.Mesh.ofFloats`, `vertexAt`), and the camera's translation (the center less the target)
 is also computed in 64-bit floats before the matrix is converted. The stub unit checks a part at
-`10^9` whose features are `10^-3` apart: they stay apart, and merge without the recentring.
+`10^9` whose features are `10^-3` apart: they stay apart, and merge without the recentering.
 
 ## The caps and the eviction
 
@@ -119,7 +119,7 @@ number. A refused command draws nothing; the GPU only ever reads indices that we
 
 ## Shading, edges and hidden edges
 
-A face is shaded by the angle of its normal to the view: its colour times `0.3 + 0.7 |n_z|`, both
+A face is shaded by the angle of its normal to the view: its color times `0.3 + 0.7 |n_z|`, both
 sides lit. The triangles draw with the depth test `less` and depth writes. The edges are screen
 space quads of the given width in pixels with square ends, and they write no depth.
 
@@ -135,11 +135,11 @@ edge width of a face that is nearly edge-on to the view, an edge or a face just 
 through. On top of it the edges are moved toward the viewer by `2·10^-4` of the depth range, so
 that an edge whose 32-bit points round to a depth just behind the face they lie on (a face square to
 the view has no slope to push it back) still shows. The GPU test checks both: edges on faces at 20°
-and 45°, and in valleys at 30° and 45°, also 0.4 pixel off a pixel centre, show every column of their
+and 45°, and in valleys at 30° and 45°, also 0.4 pixel off a pixel center, show every column of their
 width at 64 and at 1024 pixels, and an edge `10^-4` of the depth range behind its face shows.
 
-An edge behind a face is drawn dimmed: it is blended in the hidden colour (the depth test `greater`); a
-hidden colour whose alpha is 0 skips it, and hidden edges are then not drawn. The visible edges then
+An edge behind a face is drawn dimmed: it is blended in the hidden color (the depth test `greater`); a
+hidden color whose alpha is 0 skips it, and hidden edges are then not drawn. The visible edges then
 draw with `less or equal`. The blending keeps the target's alpha, so the target stays opaque.
 
 ## When the shaders do not compile
@@ -153,7 +153,7 @@ picture from the CPU. The 2D backend is not affected.
 
 ## Room for picking
 
-Picking (which face or edge is under the pointer) will add a second colour attachment of ids to the
+Picking (which face or edge is under the pointer) will add a second color attachment of ids to the
 same render pass, written by the same draws, and a readback of one pixel. The pass's descriptor,
 pipelines and uniform struct have room for it; nothing of it is built.
 
@@ -184,9 +184,9 @@ pipelines and uniform struct have room for it; nothing of it is built.
   draw of 132 bytes a frame keep the frame's cost independent of the mesh.
 * **Eviction decided in C.** It would be policy outside Lean; the C side checks the caps only as a
   guard.
-* **32-bit positions without the recentring.** Parts far from the origin would lose their small
+* **32-bit positions without the recentering.** Parts far from the origin would lose their small
   features (see the stub unit's far part).
-* **Hidden edges by a second depth pass with a stipple.** A blended colour behind the depth test
+* **Hidden edges by a second depth pass with a stipple.** A blended color behind the depth test
   shows the same and costs one draw.
 
 ## Measurements
