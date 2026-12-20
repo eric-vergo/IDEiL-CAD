@@ -136,8 +136,9 @@ structure KernelWord where
   exact : Bool
   deriving Inhabited
 
-/-- leancad's word on the values measured from the boundary `b` (see the module docstring): its mark,
-and the signs of floating point that the boundary shows. This is the one place that decides it. -/
+/-- leancad's word on the values measured from the boundary `b` (see the module docstring): its
+mark, and the signs of floating point that the boundary shows. This is the one place that decides
+it. -/
 def kernelWord (b : Brep) : KernelWord :=
   let inexact := boundaryInexact b
   { mark := b.exactness, inexact,
