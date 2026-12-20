@@ -39,7 +39,10 @@
 #    A flow of tests/gui/app-flows.sh takes its output folder first: --test "bash tests/gui/app-flows.sh
 #    /tmp/<ID>-app replay codesite" (the runner refuses a flow's name in that place).
 #    Every time, also the engine suite's `lookup` lane (step engine-lookup): `ideil-engine` on the
-#    command line looks a file up to the end and applies its project's options.
+#    command line looks a file up to the end and applies its project's options. And, after the reach
+#    step, its `census` lane (step engine-census): every symbol of compiled Lean code in the programs
+#    that run `#cad` and the libraries they load is one that the rule of `#cad` weakens or that no
+#    file can declare.
 # 3. Every fast static and documentation check of `qa.sh --quick`, every time (STATIC_STAGES: the
 #    checks and their self-tests, the syncs, doc-check with the builds it reads, feature-coverage,
 #    the API pages, docs-coverage). The proofs (scripts/proofs-check.sh: the sealed build, the
@@ -514,6 +517,12 @@ step reach bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail && "$IDE
   "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach plants && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach check &&
   "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach counts --check &&
   "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks-selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks' _ "$(echo $REACH_TARGETS)"
+# the symbols of the programs that run #cad, every time (the engine suite's `census` lane, with the editor's, the
+# terminal's and the shipped programs required, which the reach step built): a library that one of them comes to
+# link can bring code under symbols that a file's constants can have, and the lane fails on a symbol of a package
+# that #cad's rule does not list and on a name that a file can declare and the rule leaves exact
+step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-engine ideil-engine-lib ideil-engine-rt lean-libs \
+  ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
 step product-names bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
   bash scripts/product-check.sh static --selftest &&
   bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine'
