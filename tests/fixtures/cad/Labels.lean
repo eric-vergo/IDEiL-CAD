@@ -12,7 +12,7 @@ at the part that made them so, a refusal at the refused part (in a term over sev
 text that is not ASCII), a failure of the boundary at the whole term, an operation's result, and
 theorems linked to a solid or refused by the link check.
 -/
-
+set_option cad.timeout 600000 -- so that no message depends on how long leancad takes
 open LeanKernel Solid
 
 /-- The unit cube with a ball of radius 1 about its corner. -/
