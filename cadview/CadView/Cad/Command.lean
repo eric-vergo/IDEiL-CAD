@@ -208,10 +208,32 @@ def evalPart {α : Type} (e ty : Expr) (result : Bool) (ms : Nat) (f : Res Solid
 
 /-! ### The memo -/
 
+/-- The compiled code (Lean's IR) of each of the constants `roots` that the module being elaborated
+declares, and of each declaration of that module that this code calls, transitively, sorted by
+name, each as its text. The code of a definition is fixed when it is compiled, and can differ for
+the same declarations: a definition compiled while an `implemented_by` that it uses named other
+code keeps that code after the attribute is set back. -/
+def moduleCode (env : Environment) (roots : Array Name) : Array (Name × String) := Id.run do
+  let here := IR.declMapExt.getState env
+  let mut seen : Std.HashSet Name := {}
+  let mut work := roots.filter fun c => (env.getModuleIdxFor? c).isNone
+  let mut out := #[]
+  while !work.isEmpty do
+    let c := work.back!
+    work := work.pop
+    if seen.contains c then continue
+    seen := seen.insert c
+    if let some d := here.find? c then
+      out := out.push (c, toString d)
+      for f in IR.collectUsedDecls env [d] do
+        if !seen.contains f && here.contains f then work := work.push f
+  return out.qsort fun a b => a.1.toString < b.1.toString
+
 /-- What the result of a `#cad` command depends on: its term, the constants outside leancad and
-Lean's own library that the term reaches, with their types and values, the lemmas that can put
-other code in the place of a constant in the code that computes it, and the depth of the bounds that
-the reported volume is compared with. -/
+Lean's own library that the term reaches, with their types and values, the compiled code of those
+that the module being elaborated declares, the declarations exported under a symbol of their code,
+the lemmas that can put other code in the place of a constant in the code that computes it, and the
+depth of the bounds that the reported volume is compared with. -/
 structure MemoKey where
   /-- The elaborated term. -/
   term : Expr
@@ -223,17 +245,24 @@ structure MemoKey where
   /-- The `@[csimp]` lemmas in force that are declared outside leancad and Lean's own library, and
   the lemmas of the scan's replacements (`Scan.replaced`), each with its type, sorted by name. -/
   rewrites : Array Dep := #[]
+  /-- The compiled code of the constants that the term reaches and that the module being elaborated
+  declares, with the code of that module that it calls (`moduleCode`). -/
+  code : Array (Name × String) := #[]
+  /-- The constants that the term reaches, each with a declaration exported under a symbol of its
+  code (`Scan.exportedUnder`). -/
+  exportedUnder : Array (Name × Name) := #[]
   deriving BEq
 
 /-- The key of the memo for the term `e` whose scan is `s` in `env`, compared with the bounds at the
 depth `depth`: a result computed while a lemma was in force, or while a definition the term reaches
-had been compiled with one, is never served for a key without it, and a result compared at one depth
-is never served for another. -/
+had been compiled with one or with other code, is never served for a key without it, and a result
+compared at one depth is never served for another. -/
 def memoKey (env : Environment) (e : Expr) (s : Scan) (depth : Nat) : MemoKey :=
   let thms := sortedNames ((foreignCsimp env).map (·.2.2) ++ s.replaced.map (·.thm))
   let rewrites := thms.map fun n =>
     { name := n, type := ((env.find? n).map (·.type)).getD (.sort 0), value? := none }
-  { term := e, depth, deps := s.deps, rewrites }
+  { term := e, depth, deps := s.deps, rewrites, code := moduleCode env (s.deps.map (·.name)),
+    exportedUnder := s.exportedUnder }
 
 /-- The results of leancad that one import keeps (`CadView.Cad.registerImportRef`), newest last,
 each a task that may still run. Another import, also of the same modules in the same process,

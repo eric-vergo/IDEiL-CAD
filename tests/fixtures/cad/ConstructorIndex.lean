@@ -413,3 +413,55 @@ open Lean Elab Command in
 #eval show CommandElabM Unit from do
   cadAgain true
   cadAgain false
+
+set_option genCtorIdx false in
+/-- A type whose index the file writes with `OfNat` literals, beside the compiled code that Lean
+generates: the same numbers, but not the value that Lean generates, which has raw literals. -/
+inductive Literal where
+  | first
+  | second
+  | third
+
+/-- The compiled code that Lean generates for an index of `Literal`. -/
+unsafe def Literal.ctorIdx._impl : Literal → Nat := fun x => getObjTagNat x
+
+/-- An index of `Literal` written with `OfNat` literals. -/
+@[implemented_by Literal.ctorIdx._impl]
+def Literal.ctorIdx : Literal → Nat :=
+  fun x => Literal.casesOn (motive := fun _ => Nat) x 0 1 2
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (Literal.third.ctorIdx + 15)) 1 1)
+
+/-!
+The same names in one process twice, with the index set to Lean's code at the end of both: first
+after other code while a size was compiled, then after Lean's code. The two states have the same
+declarations and attributes, but not the same compiled code, so the second result is computed
+again, with its own value.
+-/
+
+open Lean Elab Command in
+/-- Elaborate, and forget again as an edit of the file does, a type `Stale` with three
+constructors, the size `staleSize` (three in Lean's logic), compiled while the index runs other
+code (`forged`) or Lean's code, the index set to Lean's code after it, and a `#cad` of a block of
+that height. -/
+def cadStale (forged : Bool) : CommandElabM Unit := do
+  withoutModifyingEnv do
+    elabCommand (← `(inductive $(mkIdent `Stale) where
+      | $(mkIdent `one):ident
+      | $(mkIdent `two):ident
+      | $(mkIdent `three):ident))
+    if forged then
+      elabCommand (← `(unsafe def $(mkIdent `staleFifty) (_ : $(mkIdent `Stale)) : Nat := 50))
+      elabCommand (← `(attribute [implemented_by $(mkIdent `staleFifty)] $(mkIdent `Stale.ctorIdx)))
+    else
+      elabCommand (← `(attribute [implemented_by $(mkIdent `Stale.ctorIdx._impl)]
+        $(mkIdent `Stale.ctorIdx)))
+    elabCommand (← `(def $(mkIdent `staleSize) : Rat := $(mkIdent `Stale.three.ctorIdx) + 1))
+    elabCommand (← `(attribute [implemented_by $(mkIdent `Stale.ctorIdx._impl)]
+      $(mkIdent `Stale.ctorIdx)))
+    elabCommand (← `(#cad block (vec 0 0 0) (vec (Surd.ofRat $(mkIdent `staleSize)) 1 1)))
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  cadStale true
+  cadStale false
