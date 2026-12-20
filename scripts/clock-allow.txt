@@ -30,6 +30,8 @@ LeanTests/BlueprintFreshness.lean	BlueprintFreshness.statsPage	reaches a clock o
 LeanTests/BoundsCommandBar.lean	BoundsCommandBar.run	reaches a clock or a timer only through code it calls: IdeilGui.step (IO.monoMsNow, dbgSleep)	IdeilGui.step*4
 LeanTests/BuildVerify.lean	BuildVerifyTests.checkApp	reaches a clock or a timer only through code it calls: Ideil.Project.BuildVerify.check (dbgSleep)	Ideil.Project.BuildVerify.check*1
 LeanTests/BuildVerify.lean	BuildVerifyTests.onApps	reaches a clock or a timer only through code it calls: Ideil.Project.BuildVerify.job (dbgSleep)	Ideil.Project.BuildVerify.job*2
+LeanTests/CadView.lean	LeanTests.CadView.opener	reaches a clock or a timer only through code it calls: Ideil.Project.CadWorker.Session.openFor (IO.monoMsNow, dbgSleep)	Ideil.Project.CadWorker.Session.openFor*1
+LeanTests/CadView.lean	LeanTests.CadView.pump	sleep: its sleep (IO.sleep) paces the shell's ticks while the view's requests run; Ideil.UI.App.Cad.sync, the bridge under test, reads the clock and waits only inside the session's bounded reads	IO.sleep*1 Ideil.UI.App.Cad.sync*1
 LeanTests/CellPagesPixel.lean	CellPagesPixel.pressCold	reaches a clock or a timer only through code it calls: IdeilGui.step (IO.monoMsNow, dbgSleep)	IdeilGui.step*3
 LeanTests/CellPagesPixel.lean	CellPagesPixel.scriptedHover	reaches a clock or a timer only through code it calls: IdeilGui.step (IO.monoMsNow, dbgSleep)	IdeilGui.step*4
 LeanTests/CodeSiteUi.lean	LeanTests.CodeSiteUi.checkText	reaches a clock or a timer only through code it calls: Ideil.Project.CodeSite.check (Ideil.Rt.IO.Stat.mtimeSec, dbgSleep)	Ideil.Project.CodeSite.check*1

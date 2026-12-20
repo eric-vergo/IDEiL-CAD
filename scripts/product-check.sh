@@ -206,7 +206,7 @@ module_of() {
   case "$1" in _initialize_cadview_*) ;; *) return ;; esac
   printf '%s\n' "${1#_initialize_cadview_}" | /usr/bin/awk '{
     out = ""; s = $0
-    while (length(s) > 0) {
+    while (length(s) >= 1) {
       if (substr(s, 1, 2) == "__") { out = out "_"; s = substr(s, 3) }
       else if (substr(s, 1, 1) == "_") { out = out "."; s = substr(s, 2) }
       else { out = out substr(s, 1, 1); s = substr(s, 2) }
@@ -248,15 +248,15 @@ scene_sources() {
 # meet: an `initialize` or `builtin_initialize`, an environment extension, an attribute, or
 # something `@[export]` or `@[extern]`. Comments count too (a false alarm, never a miss).
 scene_source_check() {
-  local r="${1:-.}" f n=0
+  local r="${1:-.}" f any=0
   for f in $(scene_sources "$r"); do
-    n=$((n + 1))
+    any=1
     LC_ALL=C /usr/bin/grep -nE '(^|[^A-Za-z0-9_.])(builtin_)?initialize([^A-Za-z0-9_]|$)|EnvExtension|registerBuiltinAttribute|register[A-Za-z]*Attribute|register_[a-z_]*attr|(^|[^A-Za-z0-9_])attribute[[:space:]]*\[|@\[[^]]*(export|extern)' \
       "$r/$f" | /usr/bin/head -3 | while IFS=: read -r ln _; do
         printf '%s:%s: the scene format, which the editor links, may declare no initializer, environment extension, attribute, export or extern\n' "$f" "$ln"
       done
   done
-  [ "$n" -ge 1 ] || echo "scripts/layers.txt: the layer Scene admits no source under cadview/CadView"
+  [ "$any" = 1 ] || echo "scripts/layers.txt: the layer Scene admits no source under cadview/CadView"
 }
 
 # binaries_of PATH: the binaries a static check covers for PATH (an app's executables and the
