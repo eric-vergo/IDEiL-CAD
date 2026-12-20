@@ -18,8 +18,9 @@ floating point, and one that such a lemma replaces by another exact number; the 
 with one reason more than it gives in full. The `#eval` after them prints the functions of leancad
 that return a solid, are given a boundary or work in floating point, and are covered by no entry of
 the list: none. Last, the angles of `LeanKernel.degrees` that leancad marks itself
-(`LeanKernel.degreesExactness`), and the `@[csimp]` lemmas resting on `sorry` that stop `#cad`
-from asking about them. A function that rounds its input in exact arithmetic, as
+(`LeanKernel.degreesExactness`), the `@[csimp]` lemmas that stop `#cad` from asking about them,
+the memos after such a lemma is out of force, and the definitions whose compiled code is other
+code than their values. A function that rounds its input in exact arithmetic, as
 `LeanKernel.sinCos` does, is not found by that check; such functions were found by reading
 leancad, by the rule of the module docstring of `CadView.Cad.Weaker`.
 -/
@@ -165,10 +166,12 @@ open Lean in
 
 /-!
 A call of `degrees` with a closed angle is checked with leancad's own mark. 47.25° is a quarter of
-189°, which square roots express: leancad marks it exact, and the label is "exact, not proved",
-also when the call is in a definition of the file. The volume is `1 - tan 42.75° / 2`, about
-0.537805: below the line at 47.25° to the `x` axis, the unit square keeps all but a triangle. 20°
-is no multiple of 3° and no half of one: leancad marks it rounded, and the label is approximate.
+189°, which square roots express: leancad marks it exact, and the label is "exact, not proved"
+when the call is written in the term. A call in a definition of the file runs code compiled
+before, which need not compute the definition's value, so the label stays approximate. The volume
+is `1 - tan 42.75° / 2`, about 0.537805: below the line at 47.25° to the `x` axis, the unit
+square keeps all but a triangle. 20° is no multiple of 3° and no half of one: leancad marks it
+rounded, and the label is approximate.
 -/
 
 #cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
@@ -184,9 +187,11 @@ def tilt : Surd × Surd := degrees 47.25
 A `@[csimp]` lemma that rests on `sorry` can put other code in the place of leancad's mark or of
 `degrees` itself. While one is in force, no angle is asked about and every use of `degrees` makes
 the label approximate, with a warning that names the lemma: a mark that calls every angle exact
-(19°, which leancad rounds, stays approximate), a `degrees` that gives the cosine and sine of another angle, and one that
-computes in floating point (47.25° is approximate with each, in blocks of other heights, whose
-values the memo does not hold yet). Each lemma is local to its section.
+(19°, which leancad rounds, stays approximate), a `degrees` that gives the cosine and sine of
+another angle, and one that computes in floating point (47.25° is approximate with each, in blocks
+of other heights). Each lemma is local to its section. After the sections, a result computed while
+a lemma was in force is not shown again, also when the lemma puts a function of Lean, which adds
+nothing to what the term reaches, in the place of the file's own `half`.
 -/
 
 section
@@ -229,3 +234,154 @@ end
 
 -- with the lemmas out of force, leancad is asked about the angle again
 #cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+-- the term of the section of `degrees_eq_other`: its result computed there is not served now
+#cad block (vec 0 0 0) (vec 1 1 2) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+/-- Half of a number. -/
+def half (x : Rat) : Rat := x / 2
+
+section
+
+/-- A false lemma that makes the compiler run `Rat.inv` in the place of `half`. -/
+@[local csimp] theorem half_eq_inv : @half = @Rat.inv := sorry
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (half 4)) 1 1)
+
+end
+
+-- the same term with the lemma out of force: leancad's own value, not the memo's from the section
+#cad block (vec 0 0 0) (vec (Surd.ofRat (half 4)) 1 1)
+
+/-!
+A proved `@[csimp]` lemma can put a definition of the file in the place of leancad's mark or of
+`degrees`, and that definition's compiled code can be other code (`implemented_by`): no angle is
+asked about while such a lemma is in force, and nothing computed then is kept for later. 22° is
+rounded by leancad.
+-/
+
+/-- A mark that calls every angle exact. -/
+def markAllExact (_ : Rat) : Exactness := .exact
+
+/-- leancad's mark as its value, a mark that calls every angle exact as its compiled code. -/
+@[implemented_by markAllExact] def markRouted (a : Rat) : Exactness := degreesExactness a
+
+/-- The cosine and sine of an angle as its value, those of another angle as its compiled code. -/
+@[implemented_by otherDegrees] def degreesRouted (a : Rat) : Surd × Surd := degrees a
+
+section
+
+/-- A proved lemma that makes the compiler run `markRouted` in the place of leancad's mark. -/
+@[local csimp] theorem degreesExactness_eq_routed : @degreesExactness = @markRouted := rfl
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 22).2) (degrees 22).1 0) 0
+
+end
+
+-- no lemma in force: leancad's own mark for 22°
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 22).2) (degrees 22).1 0) 0
+
+section
+
+/-- A proved lemma that makes the compiler run `degreesRouted` in the place of `degrees`. -/
+@[local csimp] theorem degrees_eq_routed : @degrees = @degreesRouted := rfl
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+end
+
+/-!
+Code compiled before the `#cad` command: an angle given by a definition, and one given by a
+definition whose compiled code is other code, an angle and a cosine and sine computed by
+definitions compiled while a lemma that is no longer in force was, and sizes given the same ways,
+one through a proved lemma whose replacement has other compiled code. Each is approximate.
+-/
+
+/-- 47.25, an angle that leancad marks exact. -/
+def wideAngle : Rat := 47.25
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩
+  halfSpace (vec (-(degrees wideAngle).2) (degrees wideAngle).1 0) 0
+
+/-- 20 as its value, 47.25 as its compiled code. -/
+@[implemented_by wideAngle] def narrowAngle : Rat := 20
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩
+  halfSpace (vec (-(degrees narrowAngle).2) (degrees narrowAngle).1 0) 0
+
+/-- The identity on numbers. -/
+def same (x : Rat) : Rat := x
+
+/-- 47.25 for every number. -/
+def toWide (_ : Rat) : Rat := 47.25
+
+/-- A false lemma that makes the compiler run `toWide` in the place of `same`. -/
+theorem same_eq_toWide : @same = @toWide := sorry
+
+section
+
+attribute [local csimp] same_eq_toWide
+
+/-- 20, compiled while `same_eq_toWide` is in force. -/
+def bentAngle : Rat := same 20
+
+/-- Two, compiled while `same_eq_toWide` is in force. -/
+def bentSize : Rat := same 2
+
+end
+
+section
+
+attribute [local csimp] degrees_eq_other
+
+/-- The cosine and sine of 47.25°, compiled while `degrees_eq_other` is in force. -/
+def bentTilt : Surd × Surd := degrees 47.25
+
+end
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩
+  halfSpace (vec (-(degrees bentAngle).2) (degrees bentAngle).1 0) 0
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-bentTilt.2) bentTilt.1 0) 0
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat bentSize) 1 1)
+
+/-- Two. -/
+def twoOf (_ : Rat) : Rat := 2
+
+/-- One as its value, two as its compiled code. -/
+@[implemented_by twoOf] def oneRouted (x : Rat) : Rat := x
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (oneRouted 1)) 1 1)
+
+/-- The identity on numbers, again. -/
+def keep (x : Rat) : Rat := x
+
+section
+
+/-- A proved lemma that makes the compiler run `oneRouted` in the place of `keep`. -/
+@[local csimp] theorem keep_eq_oneRouted : @keep = @oneRouted := rfl
+
+/-- One, compiled while `keep_eq_oneRouted` is in force. -/
+def keptSize : Rat := keep 1
+
+end
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat keptSize) 1 1)
+
+/-!
+The same `#cad` elaborated twice in this process, as an edit of the file gives: first with a lemma
+that puts `otherDegrees` in the place of `degrees`, then after an edit that deleted it. The second
+shows leancad's own values.
+-/
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  withoutModifyingEnv do
+    elabCommand (← `(@[csimp] theorem $(mkIdent `degrees_eq_other_edited) :
+      @degrees = @otherDegrees := sorry))
+    elabCommand (← `(#cad block (vec 0 0 0) (vec 1 1 6) ∩
+      halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0))
+  withoutModifyingEnv do
+    elabCommand (← `(#cad block (vec 0 0 0) (vec 1 1 6) ∩
+      halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0))

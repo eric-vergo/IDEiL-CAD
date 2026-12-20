@@ -32,17 +32,19 @@ places in the source, so that every editor shows them:
 
 The label is "exact, not proved" only when leancad's word on the boundary is exact
 (`CadView.Cad.kernelWord`) and the scan of the term (`CadView.Cad.scan`) saw everything the term
-reaches and found no function of `CadView.Cad.weakerList`; a call of `LeanKernel.degrees` whose
-angle leancad marks exact is not counted (`CadView.Cad.anglesOf`). No label is inferred from the
-absence of an error, and `#cad` never calls a value proved.
+reaches and found no function of `CadView.Cad.weakerList`; a call of `LeanKernel.degrees` written
+in the term with an angle that leancad marks exact is not counted (`CadView.Cad.anglesOf`). No
+label is inferred from the absence of an error, and `#cad` never calls a value proved.
 
 ## Cost
 
 leancad runs in a task of its own while `#cad` waits for at most `cad.timeout` milliseconds
 (default 15000). leancad's code cannot be stopped: a solid that takes longer is shown as still
 being computed, with no value, and its computation goes on. Its result is kept in a memo of the
-process, keyed by the term and by the constants it reaches outside leancad and Lean's own
-library, with their types and values, so that the next elaboration of the same command shows it,
+process, keyed by the term, by the constants it reaches outside leancad and Lean's own library,
+with their types and values, and by the lemmas declared outside them that can put other code in
+the place of a constant in compiled code (`CadView.Cad.memoKey`), so that the next elaboration of
+the same command shows it,
 and an unchanged command costs nothing when it is elaborated again. The memo keeps the newest 64
 results; a term whose scan is not complete is computed afresh each time. leancad's marks for the
 angles of `LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of
@@ -149,14 +151,27 @@ def evalPart {α : Type} (e ty : Expr) (result : Bool) (ms : Nat) (f : Res Solid
 
 /-! ### The memo -/
 
-/-- What the result of a `#cad` command depends on: its term, and the constants outside leancad
-and Lean's own library that the term reaches, with their types and values. -/
+/-- What the result of a `#cad` command depends on: its term, the constants outside leancad and
+Lean's own library that the term reaches, with their types and values, and the lemmas that can put
+other code in the place of a constant in the code that computes it. -/
 structure MemoKey where
   /-- The elaborated term. -/
   term : Expr
   /-- The constants that the term reaches, with their types and values (`Scan.deps`). -/
   deps : Array Dep
+  /-- The `@[csimp]` lemmas in force that are declared outside leancad and Lean's own library, and
+  the lemmas of the scan's replacements (`Scan.replaced`), each with its type, sorted by name. -/
+  rewrites : Array Dep := #[]
   deriving BEq
+
+/-- The key of the memo for the term `e` whose scan is `s` in `env`: a result computed while a
+lemma was in force, or while a definition the term reaches had been compiled with one, is never
+served for a key without it. -/
+def memoKey (env : Environment) (e : Expr) (s : Scan) : MemoKey :=
+  let thms := sortedNames ((foreignCsimp env).map (·.2.2) ++ s.replaced.map (·.thm))
+  let rewrites := thms.map fun n =>
+    { name := n, type := ((env.find? n).map (·.type)).getD (.sort 0), value? := none }
+  { term := e, deps := s.deps, rewrites }
 
 /-- The results of leancad that the process keeps, newest last, each a task that may still run. -/
 initialize memo : IO.Ref (Array (MemoKey × Task (Except String Outcome))) ← IO.mkRef #[]
@@ -303,9 +318,9 @@ the evaluation. -/
 @[implemented_by evalMarkUnsafe]
 opaque evalMark (env : Environment) (opts : Options) (decl : Name) : Except String Exactness
 
-/-- leancad's marks for angles that the process keeps, newest last: for each angle and the
-constants it reaches outside leancad and Lean's own library, the task that computes
-`LeanKernel.degreesExactness` of it, which may still run. -/
+/-- leancad's marks for angles that the process keeps, newest last: for each angle (with the
+lemmas in force, `memoKey`), the task that computes `LeanKernel.degreesExactness` of it, which may
+still run. -/
 initialize angleMemo : IO.Ref (Array (MemoKey × Task (Except String Exactness))) ← IO.mkRef #[]
 
 /-- A task that computes leancad's mark for the angle `a`, a closed term of type `Rat`:
@@ -321,21 +336,17 @@ def spawnMark (a : Expr) : CoreM (Task (Except String Exactness)) := do
       return Task.spawn (prio := .dedicated) fun _ => evalMark env opts n
   catch e => return .pure (.error (← e.toMessageData.toString))
 
-/-- The task of leancad's mark for the angle `a` (`spawnMark`): the one in `angleMemo`, keyed by
-`a` and the constants it reaches (`scan` with `budget`), or a new one, which `angleMemo` then
-keeps. An angle whose scan is not complete gets a new task each time. -/
-def markTask (env : Environment) (a : Expr) (budget : Nat) :
-    CoreM (Task (Except String Exactness)) := do
-  let s := scan env a budget
-  if s.complete then memoIn angleMemo { term := a, deps := s.deps } (spawnMark a)
-  else spawnMark a
+/-- The task of leancad's mark for the angle `a`, whose scan is `s` (`spawnMark`): the one in
+`angleMemo` for its key (`memoKey`), or a new one, which `angleMemo` then keeps. -/
+def markTask (env : Environment) (a : Expr) (s : Scan) : CoreM (Task (Except String Exactness)) :=
+  memoIn angleMemo (memoKey env a s) (spawnMark a)
 
-/-- The scan of the term `e` (`CadView.Cad.scan` with `budget` and `clear`), with a hit for each
-`@[csimp]` lemma that replaces a constant the term reaches and rests on an axiom other than the
-three standard ones (`unprovedHits`). -/
-def scanTerm (env : Environment) (e : Expr) (budget : Nat) (clear : Expr → Expr := id) :
-    CoreM Scan := do
-  let s := scan env e budget (clear := clear)
+/-- The scan of the term `e` (`CadView.Cad.scan` with `budget`, `clear` and the lemmas of the form
+of a `@[csimp]` lemma `forms`), with a hit for each lemma of its replacements that rests on an
+axiom other than the three standard ones (`unprovedHits`). -/
+def scanTerm (env : Environment) (e : Expr) (budget : Nat) (forms : CsimpForms)
+    (clear : Expr → Expr := id) : CoreM Scan := do
+  let s := scan env e budget clear forms
   return { s with hits := s.hits ++ (← unprovedHits s) }
 
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in its term. -/
@@ -345,28 +356,30 @@ structure Angles where
   /-- The angles of the other visible calls, each with leancad's mark (`none` when it was not
   computed in time). -/
   marks : Array (Expr × Option Exactness) := #[]
-  /-- The `@[csimp]` lemmas that make the code of leancad other than its definitions
-  (`unprovedReplacements`). When there is one, no angle is asked about. -/
+  /-- The lemmas that can put other code in the place of a constant that the code computing the
+  solid or leancad's mark names (`angleBlockers`). When there is one, no angle is asked about. -/
   replaced : Array Name := #[]
   deriving Inhabited
 
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in the term `e`, from its scan `s`
-(`scanTerm` with `budget`). The visible calls are those with a closed argument in `e` and
-in the values of the definitions outside leancad that `e` reaches (`degreesArgs`). For each of
-their angles, leancad's mark is computed in a task (`markTask`); the tasks are started together
-and waited for together for at most `ms` milliseconds. The calls whose angle leancad marks exact
-are taken out of the scan (`clearDegrees`); a use of `degrees` that is not such a call stays a
-hit. No angle is asked about, and the scan stays `s`, while `unprovedReplacements` names a
-lemma. -/
-def anglesOf (env : Environment) (e : Expr) (s : Scan) (budget ms : Nat) : CoreM Angles := do
+(`scanTerm` with `budget` and `forms`). The calls asked about are those written in `e` itself whose
+angle is closed (`degreesArgs`) and reaches nothing outside leancad and Lean's own library
+(`angleAskable`); a call inside a definition runs code compiled before, which need not compute
+the definition's value. For each of their angles, leancad's mark is computed in a task
+(`markTask`); the tasks are started together and waited for together for at most `ms`
+milliseconds. The calls whose angle leancad marks exact are taken out of the term's scan
+(`clearDegrees`); every other use of `degrees` stays a hit. No angle is asked about, and the
+scan stays `s`, while `angleBlockers` names a lemma. -/
+def anglesOf (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms) (budget ms : Nat) :
+    CoreM Angles := do
   unless s.hits.any (·.1.name == ``degrees) do return { scan := s }
-  let replaced ← unprovedReplacements
+  let replaced := angleBlockers env s
   unless replaced.isEmpty do return { scan := s, replaced }
-  let args := s.deps.foldl (init := degreesArgs e) fun acc d =>
-    match d.value? with
-    | some v => degreesArgs v acc
-    | none => acc
-  let tasks ← args.mapM fun a => return (a, ← markTask env a budget)
+  let mut tasks := #[]
+  for a in degreesArgs e do
+    let sa := scan env a budget (forms := forms)
+    unless angleAskable sa do continue
+    tasks := tasks.push (a, ← markTask env a sa)
   let start ← IO.monoMsNow
   let marks ← tasks.mapM fun (a, t) => do
     let left := ms - ((← IO.monoMsNow) - start)
@@ -374,15 +387,15 @@ def anglesOf (env : Environment) (e : Expr) (s : Scan) (budget ms : Nat) : CoreM
       | some (.ok m) => some m
       | _ => none)
   let exact := marks.filterMap fun (a, m) => if m == some .exact then some a else none
-  let cleared ← if exact.isEmpty then pure s else scanTerm env e budget (clearDegrees exact)
+  let cleared ← if exact.isEmpty then pure s else scanTerm env e budget forms (clearDegrees exact)
   return { scan := cleared, marks := marks.filter (·.2 != some .exact) }
 
 /-! ### Labels and warnings -/
 
 /-- The label of the values of a solid: "exact, not proved" only when leancad's word `word` is
 exact (its mark on the boundary, `CadView.Cad.kernelWord`) and the scan `s` of the term is
-complete and found no function of `weakerList` (a call of `LeanKernel.degrees` whose angle leancad
-marks exact is not counted, `anglesOf`); else "approximate". -/
+complete and found no function of `weakerList` (a call of `LeanKernel.degrees` in the term whose
+angle leancad marks exact is not counted, `anglesOf`); else "approximate". -/
 def labelOf (word : KernelWord) (s : Scan) : Scene.Label :=
   if word.exact && s.complete && s.hits.isEmpty then .exact else .approximate
 
@@ -431,15 +444,14 @@ def angleText (a : Expr) (m : Option Exactness) : MetaM String := do
     | some k => s!"leancad marks {what} {k} (LeanKernel.degreesExactness)"
     | none => s!"leancad's mark for {what} (LeanKernel.degreesExactness) was not computed"
 
-/-- The reason why no angle of `LeanKernel.degrees` was asked about: the `@[csimp]` lemmas
-`thms` (`unprovedReplacements`). -/
+/-- The reason why no angle of `LeanKernel.degrees` was asked about: the lemmas `thms`
+(`angleBlockers`). -/
 def replacedText (thms : Array Name) : String :=
-  let names := ", ".intercalate (thms.map (·.toString)).toList
-  let (lemmas, put, rest) :=
-    if thms.size == 1 then ("lemma", "puts", "rests") else ("lemmas", "put", "rest")
-  s!"#cad does not ask leancad whether degrees rounds an angle, because the @[csimp] {lemmas} \
-    {names} {put} other code in the place of a function of leancad or of Lean in compiled code \
-    and {rest} on an axiom other than propext, Classical.choice and Quot.sound"
+  let names := ", ".intercalate (thms.map (·.eraseMacroScopes.toString)).toList
+  let (lemmas, can) := if thms.size == 1 then ("lemma", "can") else ("lemmas", "can each")
+  s!"#cad does not ask leancad whether degrees rounds an angle, because the {lemmas} {names}, of \
+    the form of a @[csimp] lemma, {can} put other code in the place of a function that the \
+    compiled code of this term or of leancad's mark names"
 
 /-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
 when leancad's word on the boundary is not exact, each sign of floating point at the smallest part
@@ -538,11 +550,12 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   let env ← getEnv
-  let s ← scanTerm env e budget
+  let forms ← csimpForms
+  let s ← scanTerm env e budget forms
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do
     return spawnWith env (← getOptions) decl result measureRes
-  let task ← if s.complete then memoTask { term := e, deps := s.deps } start else start
+  let task ← if s.complete then memoTask (memoKey env e s) start else start
   let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
   let whole : Piece := { stx := t, range, expr := e, result }
   match ← awaitFor task ms with
@@ -569,7 +582,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
         logErrorAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
           at surfaces of this part: {Inexact.surfsWords why.surfs}"
   | some (.ok (.measured r word)) =>
-    let angles ← anglesOf env e s budget ms
+    let angles ← anglesOf env e s forms budget ms
     let l := labelOf word angles.scan
     let mut text := reportText l r
     let links := linksTo env e

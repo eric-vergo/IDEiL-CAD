@@ -1211,11 +1211,15 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 a series cut short, a size computed in floating point by the file's own code, a size
 #                 that a csimp lemma resting on sorry replaces by another exact number); no
 #                 function of leancad that returns a solid, is given a boundary or works in floating
-#                 point is left out of the list; a call of degrees whose angle leancad marks exact (47.25°,
-#                 in the term and in a definition) is exact, and one it marks rounded (20°) is
-#                 approximate with leancad's mark in the warning; while a csimp lemma that rests on
-#                 sorry replaces leancad's mark or degrees, no angle is asked about, the label is
-#                 approximate and the warning names the lemma;
+#                 point is left out of the list; a call of degrees in the term whose angle leancad marks
+#                 exact (47.25°) is exact, one in a definition or with an angle from a definition is
+#                 approximate, and one it marks rounded (20°) is approximate with leancad's mark in the
+#                 warning; while a csimp lemma (resting on sorry, or proved and routing to a definition
+#                 with implemented_by) replaces leancad's mark or degrees, no angle is asked about, the
+#                 label is approximate and the warning names the lemma; a result computed while a lemma
+#                 was in force is not shown once it is out of force (after its section, after an edit);
+#                 definitions with implemented_by, or compiled while a lemma no longer in force was, make
+#                 the label approximate;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values.
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
