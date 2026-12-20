@@ -308,8 +308,9 @@ def measure : IO Unit := do
 end LeanTests.Pass3DGpu
 
 open LeanTests.Pass3DGpu LeanTests.Support in
-/-- The checks, or the timings under `--measure`. -/
-def main (args : List String) : IO UInt32 := do
+/-- The checks, or the timings under `--measure`; the scratch folder that `disableHomeFiles` makes
+(its trust file) is removed at the end (`withScratch`). -/
+def main (args : List String) : IO UInt32 := withScratch do
   disableHomeFiles
   probeInit
   if args.contains "--measure" then
