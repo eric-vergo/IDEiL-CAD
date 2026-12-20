@@ -311,10 +311,12 @@ of any word above.
   another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
   no definition of its own with `implemented_by` or `extern` and no constant that an
   initialization sets (`compiledOther?`), and no function of Lean's own library whose value rests
-  on an opaque constant that compiled code runs as other code, a `partial` definition among them
-  (`opaqueBelow`), as a complete scan of the term shows. A call of `LeanKernel.degrees` written in the term, with a closed angle
-  that reaches nothing outside leancad and Lean's own library and that leancad marks exact
-  (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in
+  on an opaque constant to which Lean's logic gives no value that compiled code computes (one
+  that compiled code runs as other code, a `partial` definition, or one compiled from the value it
+  was declared with; `opaqueCode`, `opaqueBelow`), as a complete scan of the term shows. A call
+  of `LeanKernel.degrees` written in the term, with a closed angle that reaches nothing outside
+  leancad and Lean's own library and that leancad marks exact (`LeanKernel.degreesExactness`),
+  does not count as a use of the list, unless a `@[csimp]` lemma in
   force, declared outside leancad and Lean's library and whatever its proof, puts other code in the
   place of `degreesExactness` or of a function that the term names (`angleBlockers`). Where it appears: the information message of `#cad` (in the
   editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
