@@ -29,8 +29,8 @@ enum { IDEIL_PASS3D_DONE, IDEIL_PASS3D_REFUSED, IDEIL_PASS3D_UNAVAILABLE };  /* 
 /* 1 when the pass can draw: a device, and its shaders compiled (tried once; a failure said once on stderr). */
 int ideil_r_pass3d_ready(void);
 /* Mesh `id` (not 0, not held) from `nv` vertices of 24 bytes (position, normal), `nt` triangles of three
- * vertex indices, `np` points of 12 bytes and `ns` segments (segment s joins point s and s + 1); the bytes
- * are copied. Refused: an index past its count, a mesh over IDEIL_PASS3D_MESH_MAX, no room. */
+ * vertex indices, `np` points of 12 bytes and `ns` segments (a segment that holds k joins point k and
+ * point k + 1); the bytes are copied. Refused: an index past its count, a mesh over IDEIL_PASS3D_MESH_MAX, no room. */
 int ideil_r_pass3d_upload(uint32_t id, const void *verts, uint32_t nv, const void *tris, uint32_t nt,
                     const void *pts, uint32_t np, const void *segs, uint32_t ns);
 int ideil_r_pass3d_free(uint32_t id);  /* mesh `id` let go (done also when it is not held) */

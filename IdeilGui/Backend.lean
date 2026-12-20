@@ -128,8 +128,9 @@ structure Backend where
   pass and gives no code, which `IdeilGui.Pass3D.answers` reads as refused. -/
   pass3d : (cmds : ByteArray) → IO (Array UInt32) := fun _ => pure #[]
   /-- True when the 3D pass can draw: a Metal device, and its shaders compiled (once, at the first
-  call). When false, every command of `pass3d` is answered unavailable, and the CAD view shows its
-  picture of the CPU instead. The default is false. -/
+  call). When false, every upload and draw of `pass3d` is answered unavailable and every free
+  done, and the CAD view shows its picture of the CPU instead. The default is false, beside the
+  default `pass3d`, which answers nothing (every command read as refused). -/
   pass3dReady : IO Bool := pure false
   /-- `false` lets the loop skip a frame in which nothing changed (the native backend). The stub
   and a running script say `true`, so each tick is a frame. -/

@@ -145,9 +145,11 @@ draw with `less or equal`. The blending keeps the target's alpha, so the target 
 ## When the shaders do not compile
 
 The pass compiles its shaders at its first use (`Backend.pass3dReady` or the first command). When
-there is no device or they do not compile, it prints one line on stderr, draws nothing, and
-answers every command unavailable; `pass3dReady` is false, and the view keeps its picture from
-the CPU. The 2D backend is not affected.
+there is no device or they do not compile, it prints one line on stderr (naming the cause: no
+device, the compiler's message, or a pipeline that could not be made), draws nothing, and answers
+every upload and draw unavailable and every free done (there is nothing to free); `pass3dReady` is
+false, `Pass3DMeshes` fails the key of the view at its first upload, and the view keeps its
+picture from the CPU. The 2D backend is not affected.
 
 ## Room for picking
 

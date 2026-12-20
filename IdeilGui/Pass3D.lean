@@ -15,7 +15,7 @@ checks them and draws. There are three commands:
 * `Cmd.upload`: a mesh is copied to the GPU once, under a mesh id that Lean gives
   (`IdeilGui.Pass3DMeshes`). Its vertices (a position and a normal each), its triangles (three
   vertex indices each, counter-clockwise seen from outside), the points of its edges, and its
-  segments (segment `s` joins point `s` and point `s + 1`).
+  segments (a segment that holds `k` joins point `k` and point `k + 1`).
 * `Cmd.free`: the GPU copy of a mesh is let go.
 * `Cmd.draw`: a mesh drawn into a 3D target, with the camera's matrices and the styles. This is
   all that a frame sends; it does not grow with the mesh.
@@ -83,8 +83,8 @@ structure Point where
 deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A mesh as the GPU holds it: vertices, triangles, the points of the edges, and the segments
-between them. The segment `s` joins `points[s]` and `points[s + 1]`, so a polyline of `n` points
-is `n - 1` segments with consecutive starts. -/
+between them. A segment that holds `k` joins `points[k]` and `points[k + 1]`, so a polyline of
+`n` points is `n - 1` segments with consecutive starts. -/
 structure Mesh where
   /-- The vertices. -/
   verts : Array Vertex := #[]
