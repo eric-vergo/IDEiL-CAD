@@ -254,8 +254,9 @@ structure Pane where
   version : Nat := 0
   /-- The text of `version`. -/
   text : String := ""
-  /-- The document tab's `EditorDoc.editGen` that `text` was taken at. -/
-  srcGen : Option Nat := none
+  /-- The document tab's identity and edit generation (`EditorDoc.uid`, `EditorDoc.editGen`) that
+  `text` was taken at: a tab closed and opened again is another tab, whatever its generation. -/
+  srcGen : Option (Nat × Nat) := none
   /-- Take the document's text again at this `nowMs` or later (the edits are debounced). -/
   dueAt : Option Nat := none
   /-- The line of the `#cad` command the view was opened from: its solid is picked first. -/

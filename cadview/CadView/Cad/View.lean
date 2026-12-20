@@ -124,10 +124,14 @@ def frameOf (s : Solid) (way : P3) (size : Nat) : Except String (Array Float) :=
   return #[right.x, right.y, right.z, up.x, up.y, up.z, d.x, d.y, d.z, frame.x, frame.y, half, step]
 
 /-- leancad's picture of the solid of `r` along `way` with `size` pixels each way, a PNG, with its
-frame (`frameOf`), or why there is none. -/
+frame (`frameOf`), or why there is none. A solid that leancad refuses (`Solid.no`, such as a
+block of no thickness or a cut that leaves nothing of it) has no picture, with leancad's reason, as
+it has no scene (`sceneBytesOf`). -/
 def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
     Except String (ByteArray × Array Float) := do
   let s ← r.mapError toString
+  -- the refusal that the scene and `#cad` give for this solid
+  if let some why := s.no then throw (toString why)
   let (png, _) ← (s.picture way size).mapError toString
   return (png, ← frameOf s way size)
 

@@ -473,7 +473,8 @@ def pollImages (sh : Shell) : IO Shell := do
   opened by a command, the command line, the session or a changed file.
 * A probe whose tab is gone is told to stop and is forgotten. `State.imageProbedMsg` drops its
   answer, if there is one.
-* The image bytes and stamps that no tab or probe names now are dropped.
+* The image bytes and stamps that no tab or probe names now are dropped (a CAD view's pictures,
+  `App.CadLive.keys`, are kept).
 * The files of the shown tabs are compared with their stamps (`pollImages`).
 
 The work is linear in the number of tabs. -/
@@ -483,7 +484,10 @@ def syncImageProbes (sh : Shell) : IO Shell := do
   let keys := sh.st.allDocs.filterMap fun d => match d.kind with
     | .image i => i.textureKey
     | _ => none
-  ImageStore.retain keys (running.map (·.1))
+  -- and the pictures of the open CAD views (`App.CadLive.keys`)
+  let mut cadKeys : Array String := #[]
+  for c in sh.cadLive do cadKeys := cadKeys ++ (← c.keys.get)
+  ImageStore.retain (keys ++ cadKeys) (running.map (·.1))
   let paths := sh.st.allDocs.filterMap fun d =>
     if d.kind.isImage then some d.doc.path.toString else none
   if !(← imageStamps.get).isEmpty then imageStamps.modify (·.filter (paths.contains ·.1))

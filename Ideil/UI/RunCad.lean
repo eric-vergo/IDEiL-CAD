@@ -18,8 +18,11 @@ is `EditorDoc.cad` (`Ideil.UI.Cad.Pane`).
   View menu, the editor's context menu on a file with `#cad`). With the cursor on the line of a
   `#cad` command, its solid is shown first. The tab has the path `<src> ▸ CAD view` and the name
   `CAD: a.lean`, no engine and no git marks; with `side`, it is in the other editor group.
-* `refreshCadViews` (an `update` hook): a view whose document tab has a new `editGen` takes its
+* `refreshCadViews` (an `update` hook): a view whose document tab changed (another `editGen`, or
+  another tab: `EditorDoc.uid`) takes its
   text `debounceMs` after the edit, under the next version of its own (`Cad.Pane.version`).
+* `cadViewOpen` and `activeCadView?`: whether a CAD view is open, and the one the focused group
+  shows (what a 3D input device steers).
 * The answers of the shell: `cadListedMsg`, `cadSceneMsg`, `cadPicturedMsg`, `cadFailedMsg`. An
   answer for another version than the view's is dropped.
 * Row 0 is the toolbar `[Front] [Top] [Right] [Iso] [Fit] [Refresh]` (`buttons`), row 1 the
@@ -212,6 +215,13 @@ def modifyCad (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) : 
 /-- The text of the tab `d`. -/
 private def tabText (d : EditorDoc) : String := "\n".intercalate d.buf.lines.toList
 
+/-- True if a CAD view is open in either editor group: what a 3D input device steers when one is
+shown. -/
+def cadViewOpen (s : State) : Bool := s.allDocs.any (·.kind.isCad)
+
+/-- The document of the CAD view that the focused editor group shows, if it shows one. -/
+def activeCadView? (s : State) : Option System.FilePath := s.cur.kind.cadSrc?
+
 /-- Opens the CAD view of the active Lean tab (or focuses it). With `side`, it opens in the other
 editor group, or as a tab here when the window is too narrow for a split. With the cursor on the
 line of a `#cad` command, that command's solid is shown. -/
@@ -224,7 +234,8 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   let src := d.doc.path
   let line := d.buf.cur.line
   let pickLine := if Cad.lineHasCad (d.buf.lines.getD line "") then some line else none
-  let pane : Cad.Pane := { src, version := 1, text := tabText d, srcGen := some d.editGen, pickLine }
+  let pane : Cad.Pane :=
+    { src, version := 1, text := tabText d, srcGen := some (d.uid, d.editGen), pickLine }
   let newDoc : EditorDoc :=
     { doc :=
         { path := RunCad.viewPath src, displayName := RunCad.displayName src, existed := true },
@@ -261,11 +272,11 @@ def refreshCadGroup (s : State) : State := Id.run do
     let some src := d.kind.cadSrc? | continue
     let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src) | continue
     let p := d.cad
-    if p.srcGen == some sd.editGen then continue
+    if p.srcGen == some (sd.uid, sd.editGen) then continue
     let due := p.dueAt.getD (s.nowMs + RunCad.debounceMs)
     let p := if s.nowMs ≥ due then
-        { p with version := p.version + 1, text := tabText sd, srcGen := some sd.editGen,
-                 dueAt := none, failed := #[] }
+        { p with version := p.version + 1, text := tabText sd,
+                 srcGen := some (sd.uid, sd.editGen), dueAt := none, failed := #[] }
       else { p with dueAt := some due }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
