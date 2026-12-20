@@ -309,7 +309,9 @@ of any word above.
   read the boundary of the solid they are given, functions that are given a boundary), nothing
   that works in floating point, no lemma of the form of a `@[csimp]` lemma that rests on `sorry` or
   another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
-  no definition of its own with `implemented_by` or `extern` (`compiledOther?`), as a complete
+  no definition of its own with `implemented_by` or `extern` and no constant that an
+  initialization sets (`compiledOther?`), and no function of Lean's own library whose value rests
+  on an opaque constant that compiled code runs as other code (`opaqueBelow`), as a complete
   scan of the term shows. A call of `LeanKernel.degrees` written in the term, with a closed angle
   that reaches nothing outside leancad and Lean's own library and that leancad marks exact
   (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in

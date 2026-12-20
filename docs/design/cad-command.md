@@ -125,13 +125,28 @@ value"); this section says how the command decides them.
    memo's key holds those lemmas. A replacement in exact arithmetic can be wrong as well, so each
    such lemma that rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound`
    weakens the label, with a warning that names it (`unprovedHits`). A definition outside leancad
-   and Lean's own library with `implemented_by` or `extern` weakens the label as well
-   (`compiledOther?`), whatever its proofs: its compiled code is other code than its value. Lean
-   refuses both attributes on an imported constant, so the functions of leancad keep the code they
-   were compiled with; it refuses `implemented_by`, `extern`, `inline` and `macro_inline` as
-   `local` or `scoped` attributes and refuses to erase the first two, so `@[csimp]` is the one
-   attribute that can act on compiled code and be out of force later. The scan does not look inside
-   a function of the list, whose entry already says why, nor into Lean's own library. leancad and
+   and Lean's own library with `implemented_by` or `extern`, and a constant there that an
+   initialization gives its compiled value when its module is imported (`@[init]`, `initialize`,
+   `builtin_initialize`: Lean runs the initialization at import and takes what it gives as the
+   compiled value, while the value of the constant stays the one it was given), weaken the label as
+   well (`compiledOther?`), whatever their proofs: their compiled code is other code than their
+   value. Lean refuses `implemented_by` and `extern` on an imported constant, so the functions of
+   leancad keep the code they were compiled with, and leancad has no constant with either or with
+   an initialization (a test checks it); Lean refuses `implemented_by`, `extern`, `init`,
+   `inline` and `macro_inline` as `local` or `scoped` attributes and refuses to erase the first
+   two, so `@[csimp]` is the one attribute that can act on compiled code and be out of force later.
+   The scan does not look inside a function of the list, whose entry already says why, nor into the
+   definitions of Lean's own library, which is trusted to compute their values. An opaque constant
+   of that library has no value that Lean's logic can unfold, and one that compiled code runs as
+   other code (`extern`, `implemented_by`, an initialization) gives whatever its code gives: the
+   word size of the platform, whether it is a Mac, the hash of a string, the references of `ST`.
+   So a constant of Lean's library that code outside leancad and that library names (the term, a
+   definition of the user's) weakens the label when its value rests on such a constant through the
+   values of the library (`opaqueBelow`): `USize.size`, `hash` of a string (through its instance),
+   `runST` with a reference, and `Std.HashMap`, whose places rest on the word size. The message of
+   a panic is not part of its value (`messageOnly`), so `xs[i]!` and `head!` stay exact. leancad's
+   own use of Lean's library is part of leancad's word and is not counted (its hash maps among it).
+   leancad and
    Lean's own library are the modules that this package was built with, listed when it is built
    (`kernelModules`, `leanLibraryModules`), not every module under their first components: a
    module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other. Any
@@ -244,10 +259,10 @@ elaborated again after the computation ended, and how to wait longer (`set_optio
 
 The results are kept in a memo of the import, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
-opaque constant, its value and what gives its compiled code (`implemented_by`, `extern`), and by
-the lemmas that can put other code in the place of a constant in the code that computes it: the
-`@[csimp]` lemmas in force that are declared outside leancad and Lean's library and the lemmas of
-the scan's replacements, each with its statement (`memoKey`). So a result computed while such a
+opaque constant, its value and what gives its compiled code (`implemented_by`, `extern`, an
+initialization), and by the lemmas that can put other code in the place of a constant in the code
+that computes it: the `@[csimp]` lemmas in force that are declared outside leancad and Lean's
+library and the lemmas of the scan's replacements, each with its statement (`memoKey`). So a result computed while such a
 lemma was in force (inside a section, before an edit that deleted it) is not served once it is out
 of force, and an edit of such a constant makes a new key (a test elaborates one `#cad` after four
 texts of a definition and an opaque constant in one process), and an unchanged command elaborated
@@ -335,10 +350,11 @@ every import, also when a process imports again after a module was rebuilt.
 3. The link check is about the text of the statement: a statement that mentions the solid inside a
    larger term (a theorem about `plate ∪ ball`) is linked to `plate` too. The link only points at
    the theorem; its mark is what says whether it is proved.
-4. Code that a file runs while it is elaborated (a macro, an elaborator, `#eval`) can change the
-   compiled code of the environment, or log a message that reads like one of `#cad`'s. The label is
-   about the code that the compiler made from the file's declarations and attributes; the trust
-   rules of the editor, not `#cad`, cover a file whose own code runs.
+4. Code that a file runs while it is elaborated (a macro, an elaborator, `#eval`, the
+   initializations of the modules it imports) can change the compiled code of the environment, or
+   log a message that reads like one of `#cad`'s. The label is about the code that the compiler made
+   from the file's declarations and attributes; the trust rules of the editor, not `#cad`, cover a
+   file whose own code runs.
 5. A project that ships a module under the exact name of a module of leancad or of Lean's own
    library that this package was built with: `#cad` trusts modules by name, and such a module
    takes the place of the one it names. A module under a new name, even with the same first
@@ -348,6 +364,20 @@ every import, also when a process imports again after a module was rebuilt.
    loaded, also when they are rebuilt. IDEiL's engines load the libraries that come with the app
    and never a project's own copy (`docs/design/bundled-libraries.md`); in plain `lean` the
    plugins are the ones named on its command line.
+7. A module whose compiled code is older than a module it imports. The compiled code of a module
+   holds code of the modules it imports (definitions inlined into it, instances, specializations).
+   When an imported module is built again and the module that imports it is not, the code that
+   runs is that of the old version while the scan reads the declarations of the new one, and the
+   label is about the declarations: with `@[inline] def k : Rat := 1` in `B` and `def a : Rat := k`
+   in `A`, then `k` changed to 2 and only `B` built again (`lake build B`, then `lean` on a file
+   that imports `A`), `#cad` of a block of length `a` shows "volume 1: exact, not proved" while
+   `a = 2`. `lake build` builds such a module again before what imports it. IDEiL's engines ask Lake
+   with `lake --no-build setup-file` (`Ideil.Project.Setup`), which reports such a module as not
+   built, and the editor shows the warning "imports not built"; the engine then imports the files
+   on disk as they are. The scan reads declarations, not compiled code, so it cannot see the old
+   code, and the times of the files do not tell either: Lake's caches unpack modules in no order of
+   their imports (in a copy of Mathlib fetched that way, 6054 of 8712 modules are older than one of
+   the modules they import), so a check of the times would weaken correct labels everywhere.
 
 ## Tests
 
@@ -392,7 +422,11 @@ every import, also when a process imports again after a module was rebuilt.
     `implemented_by` in an edit (leancad's own values the second time, each); one solid with the
     parts of its height in both orders, a definition of the file and the function it uses, which a
     proved lemma in force replaces (approximate both times, with the lemma named), and the scans
-    of three pairs of terms that differ only in order, compared finding by finding;
+    of three pairs of terms that differ only in order, compared finding by finding; then sizes
+    that rest on opaque constants of Lean's own library run as external code (whether the platform
+    is a Mac, the hash of a string, references of `ST` in `runST`, the word size), each one and
+    each approximate with the function named, a size read with `[i]!` and `head!`, exact, and no
+    constant of leancad whose compiled code is other code;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -404,6 +438,10 @@ every import, also when a process imports again after a module was rebuilt.
   - `BorrowedRoots.lean` with `borrowed/`: in plain `lean`, modules of a project named
     `LeanKernel.Borrowed` and `Lean.Borrowed`, each with a size compiled under a lemma that rests
     on `sorry`, both approximate;
+  - `initialized/`: a project whose module has a definition with `@[init]` and a constant made by
+    `initialize`, each set to two at import, and a definition that uses the first; a file that
+    imports it, in the embedded engine, the shared-runtime worker and plain `lean`: all three
+    sizes approximate, each with the constant named;
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
@@ -431,9 +469,11 @@ every import, also when a process imports again after a module was rebuilt.
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
   without the values of opaque constants (`Memo.lean` fails), the memos and the imported lemmas
   kept for the whole process (`reimport/` fails), leancad and Lean's library taken by their first
-  components (`BorrowedRoots.lean` fails), and the scan that marks a constant seen with the first
+  components (`BorrowedRoots.lean` fails), the scan that marks a constant seen with the first
   kind of code that meets it and keeps the first part of the term that reaches a finding
-  (`Weaker.lean`'s order cases fail).
+  (`Weaker.lean`'s order cases fail), an initialization not counted (`initialized/` fails), the
+  constants of Lean's library not checked for opaque constants under them, and the message of a
+  panic counted as part of its value (`Weaker.lean` fails).
 - `tests/pty/test_crash.py`: `test_cad_guard_uses_external` (with `#cad` after `set_option … in`)
   and `test_cad_guard_default_warns`, the engine guard for a file with `#cad` (a guard that ignores
   `#cad` fails both); `tests/pty/test_scratchpad.py`: `test_cad_refused_embedded`, the embedded
