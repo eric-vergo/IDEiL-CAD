@@ -311,16 +311,16 @@ of any word above.
   another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
   no definition of its own with `implemented_by` or `extern`, no `partial` definition of its own
   and no constant that an initialization sets (`compiledOther?`), and no function of Lean's own
-  library whose value rests on an opaque constant that compiled code runs as other code
-  (`opaqueBelow`), as a complete scan of the term shows. A call of `LeanKernel.degrees` written
-  in the term, with a closed angle that reaches nothing outside leancad and Lean's own library and
-  that leancad marks exact (`LeanKernel.degreesExactness`), does not count as a use of the list,
-  unless a `@[csimp]` lemma in force, declared outside leancad and Lean's library and whatever its
-  proof, puts other code in the place of `degreesExactness` or of a function that the term names
-  (`angleBlockers`). Where it appears: the information message of `#cad` (in the editor's
-  diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
-  format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
-  which the CAD view shows as "exact, not proved".
+  library whose value rests on an opaque constant that compiled code runs as other code, a
+  `partial` definition among them (`opaqueBelow`), as a complete scan of the term shows. A call of
+  `LeanKernel.degrees` written in the term, with a closed angle that reaches nothing outside
+  leancad and Lean's own library and that leancad marks exact (`LeanKernel.degreesExactness`), does
+  not count as a use of the list, unless a `@[csimp]` lemma in force, declared outside leancad and
+  Lean's library and whatever its proof, puts other code in the place of `degreesExactness` or of
+  a function that the term names (`angleBlockers`). Where it appears: the information message of
+  `#cad` (in the editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s
+  output); in the scene format, the label byte `exact` of a face or an edge
+  (`docs/design/cad-scene-format.md`, "Labels"), which the CAD view shows as "exact, not proved".
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages
@@ -336,12 +336,14 @@ without checking them, so its values need not be the values of the term, and it 
 shows an error at each part that brings such a proof in, naming the constant and its axioms
 (`cadview/CadView/Cad/Weaker.lean` `unprovedProofs`), and no value: the solid has no label.
 
-A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` with a box not
-written `none`, `LeanKernel.Solid.mapped`, in the term or in a definition it reaches;
-`cadview/CadView/Cad/Weaker.lean` `handBoxUses`) has the label approximate: leancad measures a
-part by its box and does not check that the box holds the part. The warning says so at the part. A
-`match` on `LeanKernel.Solid.prim` gives no box: its pattern lies in types, which compiled code
-erases.
+A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` with a box not written
+`none`, `LeanKernel.Solid.mapped`, in the term or in a definition it reaches;
+`cadview/CadView/Cad/Weaker.lean` `handBoxUses`) has the label approximate: leancad measures a part
+by its box and does not check that the box holds the part. The warning says so at the part. A
+`match` on `LeanKernel.Solid.prim`, with any shape of pattern, gives no box: the definitions that
+Lean makes for it, which the scan does not look into (`madeForMatch`), only hand on the solid it
+takes apart, its fields, or the solid rebuilt from them; a box that an alternative of the match
+gives counts.
 
 The command also compares the reported volume with the bounds that leancad computes for the recipe
 (`LeanKernel.Solid.volumeBetween`, at the depth `cad.boundsDepth`;
@@ -359,23 +361,25 @@ stronger, and no word of it says that a value is proved, checked or exact:
   leancad's theorem that makes them bounds (`Solid.volumeBetween_spec`) holds for recipes whose
   numbers are well formed (`Fit`) and whose boxes hold their parts (`Boxed`), which `#cad` does
   not establish. A depth above 16 is refused with an error at the term, and no value.
-- **Not compared.** A comparison that does not decide at its depth, and a recipe that gives no box:
-  the values with their labels, and a warning that begins "The volume of this solid was not
-  compared with bounds". It is not a check passed.
+- **Not compared.** A comparison that does not decide at its depth, and a recipe for which leancad
+  has no box that holds the whole of it (a part of a union, both parts of an intersection, or the
+  first part of a difference gives none): the values with their labels, and a warning that begins
+  "The volume of this solid was not compared with bounds". It is not a check passed.
 - **Within the bounds.** The values with their labels, and no further line: the bounds go by the
   recipe's boxes, so a volume within them is not shown to be right.
 
 **Tests.** `tests/engine/run.sh` lane `cad` (each label, leancad's mark, each sign of the boundary,
 each entry of the weakening list, the angles of `degrees` that leancad marks exact and rounded,
 floating point in the file's own code, the link check, the same messages in plain `lean`; in
-`tests/fixtures/cad/VolumeBounds.lean`, a volume above and below its bounds, negative volumes and
-a negative area, a comparison not decided, a recipe with no box, boxes given by hand on each road,
-and the largest depth); faults planted by hand (every result labelled exact, the label without
-leancad's mark, every angle taken as exact, a link check that accepts every theorem, an entry taken
-off the list, a check of the boundary taken out; the comparison taken out, in `Float`, without the
-lower bound or the rule for a negative volume or area, the depth out of the memo's key, the check of
-a box given by hand taken out or looking into types) fail it (`docs/design/cad-command.md`,
-"Tests").
+`tests/fixtures/cad/VolumeBounds.lean`, a volume above and below its bounds, negative volumes and a
+negative area, a comparison not decided, a recipe with no box, boxes given by hand on each road,
+patterns on `prim` of every shape, and the largest depth); faults planted by hand (every result
+labelled exact, the label without leancad's mark, every angle taken as exact, a link check that
+accepts every theorem, an entry taken off the list, a check of the boundary taken out; the
+comparison taken out, in `Float`, without the lower bound or the rule for a negative volume or area,
+the depth out of the memo's key, the check of a box given by hand taken out, looking into types or
+into the definitions that Lean makes for a `match`, its warning put at every part that names `prim`)
+fail it (`docs/design/cad-command.md`, "Tests").
 
 ## Which build
 

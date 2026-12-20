@@ -1231,7 +1231,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 no value; the same solid at a lower depth shows its values (the depth is part of the
 #                 memo's key); a recipe with no box has a warning; the comparison is exact (10^-30 is
 #                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
-#                 mapped; in the term, a definition, a let, an instance) makes the label approximate;
+#                 mapped; in the term, a definition, a let, an instance) makes the label approximate,
+#                 with the warning at the part that gives it, and a match on prim of any shape does not;
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a

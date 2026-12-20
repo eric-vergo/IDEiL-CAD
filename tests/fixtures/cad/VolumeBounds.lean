@@ -140,6 +140,9 @@ def hiddenZero : Val :=
     | .error _ => none
   | .error _ => none
 
+-- at the largest depth, the warning says that #cad accepts no greater depth
+#eval boundsWarning? (.undecided 0 1) maxBoundsDepth
+
 /-! ### Boxes given by hand -/
 
 -- the unit block given the box from (100, 100, 100) to (101, 101, 101)
@@ -203,6 +206,47 @@ def isPrim : Solid → Bool
 
 -- a term that takes a solid apart with a pattern on `prim` keeps the label
 #cad if isPrim unitBlock then unitBlock else ball (vec 0 0 0) 1
+
+/-- True for a solid made by `prim` with a box: a pattern that names a constructor in a field. -/
+def hasBox : Solid → Bool
+  | .prim _ (some _) => true
+  | _ => false
+
+/-- True for a solid made by `prim` with no box. -/
+def noBoxGiven : Solid → Bool
+  | .prim _ none => true
+  | _ => false
+
+/-- The solid itself, named by a pattern on `prim` with a box. -/
+def samePart : Solid → Solid
+  | x@(.prim _ (some _)) => x
+  | x => x
+
+/-- True for two solids made by `prim`. -/
+def bothPrim : Solid → Solid → Bool
+  | .prim .., .prim .. => true
+  | _, _ => false
+
+/-- True for a solid made by `prim` with a box, matched with a name for the equation. -/
+def hasBoxEq (t : Solid) : Bool :=
+  match _h : t with
+  | .prim _ (some _) => true
+  | _ => false
+
+-- patterns that rebuild the solid or name a constructor in a field keep the label too: the
+-- definitions that Lean makes for a match only pass on what the solid already holds
+#cad if hasBox unitBlock then unitBlock else ball (vec 0 0 0) 1
+#cad if noBoxGiven unitBlock then ball (vec 0 0 0) 1 else unitBlock
+#cad samePart unitBlock
+#cad if bothPrim unitBlock unitBlock then unitBlock else ball (vec 0 0 0) 1
+#cad if hasBoxEq unitBlock then unitBlock else ball (vec 0 0 0) 1
+
+-- a box given by hand in one part of a union: the warning at that part only; the other part gives
+-- no box, so leancad computes no bounds for the whole recipe
+#cad prim unitSides none ∪ prim unitSides (some ⟨(0, 0, 0), (1, 1, 1)⟩)
+
+-- a block beside a ball that gives no box: leancad computes no bounds for the union
+#cad block (vec 0 0 0) (vec 1 1 1) ∪ prim [(.sphere (vec 5 5 5) 1, false)] none
 
 /-! ### The depth of the bounds -/
 

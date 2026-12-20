@@ -506,9 +506,45 @@ def refSize : Rat := runST fun σ => show ST σ Rat from do
 #cad block (vec 0 0 0) (vec (Surd.ofRat ((#[1, 2] : Array Rat)[0]! + ([3] : List Rat).head! - 3)) 1 5)
 
 /-!
-leancad has no constant whose compiled code is not a value that Lean's logic gives it: no opaque
-constant with `extern` or `implemented_by`, and none that an initialization sets.
+`partial` definitions of Lean's own library, whose compiled code runs their bodies while Lean's
+logic gives them no value that the bodies compute, and the functions whose values rest on one: the
+digits of `Nat.toSuperscriptString`, `WellFounded.extrinsicFix` with a relation that is not
+well-founded, and the loop of `while` (`repeatM`), which makes every such loop approximate, also
+one in `Id` that ends. Then an option of Lean's own library, whose default an initialization of
+that library sets (`Lean.maxRecDepth`). Each size is one, and each label is approximate, with a
+warning that names the function.
 -/
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat ((Nat.toSuperscriptString 7).length : Rat)) 1 6)
+
+/-- One, by a recursion through `WellFounded.extrinsicFix` on a relation not well-founded. -/
+def loopToOne : Nat :=
+  WellFounded.extrinsicFix (C := fun _ => Nat) (fun _ _ => True)
+    (fun n rec => if n ≥ 1 then n else rec (n + 1) trivial) 0
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (loopToOne : Rat)) 1 7)
+
+/-- One, by a `while` loop. -/
+def whileToOne : Nat := Id.run do
+  let mut x := 0
+  while x < 1 do
+    x := x + 1
+  return x
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (whileToOne : Rat)) 1 8)
+
+#cad block (vec 0 0 0)
+  (vec (Surd.ofRat ((Lean.maxRecDepth.defValue / Lean.maxRecDepth.defValue : Nat) : Rat)) 1 9)
+
+/-!
+leancad's constants whose compiled code is not a value that Lean's logic gives it: two `partial`
+definitions of its pictures, which work in floating point, so that a term that reaches them is
+approximate by floating point; no opaque constant with `extern` or `implemented_by`, and none that
+an initialization sets.
+-/
+
+#cad block (vec 0 0 0)
+  (vec (Surd.ofRat ((Draw.both Draw.all Draw.all).length : Rat)) 1 1)
 
 open Lean in
 #eval show CoreM Unit from do
@@ -517,7 +553,7 @@ open Lean in
     if (CadView.Cad.moduleOf? env c).any CadView.Cad.isKernel && CadView.Cad.opaqueCode env c then
       some c
     else none
-  IO.println s!"opaque code in leancad: {opaqueCode}"
+  IO.println s!"opaque code in leancad: {CadView.Cad.sortedNames opaqueCode.toArray}"
 
 /-!
 A `partial` definition is an opaque constant in Lean's logic, and its compiled code runs its body,

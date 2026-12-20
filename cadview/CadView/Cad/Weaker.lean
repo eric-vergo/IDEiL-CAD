@@ -59,33 +59,34 @@ a function (`@[macro_inline]`, matchers), and the functions that a `@[csimp]` le
 place of a function in compiled code (`CadView.Cad.Replacement`). A `@[csimp]` lemma acts on the
 code compiled while it is in force, and that code keeps it: leancad and Lean's own library were
 compiled without the lemmas of the user's file, the term of `#cad` is compiled with the lemmas in
-force, and a definition outside them may have been compiled while a lemma that is no longer in force
-was. So the scan looks, for a constant named by the term, at the `@[csimp]` lemma in force, and for
-a constant named by a definition outside leancad and Lean's own library also at every theorem of the
-form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). Each such lemma that rests on an
-axiom other than the three standard ones (`sorry` among them) makes the label approximate
-(`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the term; the
-function that each puts in place is scanned. A definition outside leancad and Lean's own library
-with `implemented_by` or `extern`, or a constant there that an initialization gives its compiled
-value when its module is imported (`@[init]`, `initialize`), makes the label approximate too
-(`CadView.Cad.compiledOther?`): its compiled code is other code than its value. So does a `partial`
-definition outside them (`CadView.Cad.isPartial`): Lean's logic gives it an arbitrary value of its
-type, and its compiled code runs its body, which need not compute that value. A definition by
-well-founded recursion, whose value is its body, and an `opaque` constant without `implemented_by`,
-whose compiled code is the value it was given, keep their label. Lean refuses `implemented_by` and
-`extern` on an imported constant, so leancad's own functions keep the code they were compiled with.
-A lemma on a function of Lean's own library acts where the code being compiled names that function;
-behind an operator or a literal on rationals the compiler takes in the library's own compiled code
-from the instance, which such a lemma leaves as it is. The scan does not look inside a function of
-the list, whose entry already says why, nor into the definitions of Lean's own library, which cannot
-use leancad and is trusted to compute their values: a function of that library counts as floating
-point when its type mentions `Float`, and one that code outside leancad and that library names makes
-the label approximate when its value rests on an opaque constant of the library that compiled code
-runs as other code (`CadView.Cad.opaqueBelow`), such as the word size of the platform under
-`USize.size`, the hash of a string or the references of `ST`. leancad's own use of Lean's library is
-part of leancad's word. Theorems are not looked into, as they do not run. The scan stops at a budget
-of constants; a scan that stopped sees less than the term reaches, and then the label is the weaker
-one.
+force, and a definition outside them may have been compiled while a lemma that is no longer in
+force was. So the scan looks, for a constant named by the term, at the `@[csimp]` lemma in force,
+and for a constant named by a definition outside leancad and Lean's own library also at every
+theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). Each such lemma
+that rests on an axiom other than the three standard ones (`sorry` among them) makes the label
+approximate (`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the
+term; the function that each puts in place is scanned. A definition outside leancad and Lean's own
+library with `implemented_by` or `extern`, or a constant there that an initialization gives its
+compiled value when its module is imported (`@[init]`, `initialize`), makes the label approximate
+too (`CadView.Cad.compiledOther?`): its compiled code is other code than its value. So does a
+`partial` definition outside them (`CadView.Cad.partialDef`): Lean's logic gives it an arbitrary
+value of its type, and its compiled code runs its body, which need not compute that value. A
+definition by well-founded recursion, whose value is its body, and an `opaque` constant without
+`implemented_by`, whose compiled code is the value it was given, keep their label. Lean refuses
+`implemented_by` and `extern` on an imported constant, so leancad's own functions keep the code
+they were compiled with. A lemma on a function of Lean's own library acts where the code being
+compiled names that function; behind an operator or a literal on rationals the compiler takes in
+the library's own compiled code from the instance, which such a lemma leaves as it is. The scan
+does not look inside a function of the list, whose entry already says why, nor into the
+definitions of Lean's own library, which cannot use leancad and is trusted to compute their
+values: a function of that library counts as floating point when its type mentions `Float`, and
+one that code outside leancad and that library names makes the label approximate when its value
+rests on an opaque constant of the library that compiled code runs as other code
+(`CadView.Cad.opaqueBelow`), such as the word size of the platform under `USize.size`, the hash
+of a string, the references of `ST`, or a `partial` definition, whose compiled code runs its body,
+as the loop of `while` does. leancad's own use of Lean's library is part of leancad's word.
+Theorems are not looked into, as they do not run. The scan stops at a budget of constants; a scan
+that stopped sees less than the term reaches, and then the label is the weaker one.
 
 Compiled code also relies on proofs without checking them (an index within an array, a case that
 cannot happen). The scan keeps each constant outside leancad and Lean's own library that it meets,
@@ -102,7 +103,8 @@ itself, or the value of a constant outside leancad and Lean's own library that i
 `LeanKernel.Solid.prim` with a box not written `none`, `LeanKernel.Solid.mapped`, or another
 function of leancad that takes a box from its caller (`CadView.Cad.takesBox`). This is decided from
 each such value's own terms, not by an entry of the list: every constructor of leancad reaches
-`prim`, with a box that leancad computes.
+`prim`, with a box that leancad computes. The definitions that Lean makes for a `match` are not
+looked into (`CadView.Cad.madeForMatch`): they only hand on what the value they take apart holds.
 
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
@@ -124,8 +126,9 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
-* `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`: the boxes that a term gives by hand.
-* `CadView.Cad.isPartial`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
+* `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`, `CadView.Cad.madeForMatch`: the boxes that
+  a term gives by hand.
+* `CadView.Cad.partialDef`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
   code than their value.
 * `CadView.Cad.unprovedProofs`: the constants that a term reaches that rest on `sorry` or another
   axiom.
@@ -412,18 +415,17 @@ def valueConsts (env : Environment) (c : Name) : Array Name :=
   | some (.opaqueInfo d) => d.value.getUsedConstants
   | _ => #[]
 
-/-- True if `c` is a `partial` definition of `env`: an opaque constant with its body
-`c._unsafe_rec` beside it, which is what the compiled code of `c` runs. Its value in Lean's
-logic is an opaque constant, and no theorem says what its body computes. A definition by
-well-founded recursion has such a body too, but it is a definition whose value its body computes;
-an opaque constant without one runs the value it was given. -/
-def isPartial (env : Environment) (c : Name) : Bool :=
+/-- True if the constant `c` of `env` is a `partial` definition: an opaque constant whose value is
+an inhabitant of its type and whose compiled code is its body, the unsafe definition
+`c._unsafe_rec` beside it. Lean's logic does not give it the value that its body computes, nor any
+other: it is opaque. -/
+def partialDef (env : Environment) (c : Name) : Bool :=
   (env.find? c matches some (.opaqueInfo _)) && env.contains (c ++ `_unsafe_rec)
 
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
 need not compute its value: the function that its `implemented_by` names, its `extern`, or the
 initialization that gives it its compiled value when its module is imported (`@[init]`,
-`initialize`, `builtin_initialize`), or the body of a `partial` definition (`isPartial`); `none`
+`initialize`, `builtin_initialize`), or the body of a `partial` definition (`partialDef`); `none`
 when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   if let some impl := Compiler.getImplementedBy? env c then
@@ -432,7 +434,7 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   else if isExtern env c then
     some ⟨c, "is run as external code in compiled code (extern), so the code that runs need not \
       compute its value"⟩
-  else if isPartial env c then
+  else if partialDef env c then
     some ⟨c, "is a partial definition, whose compiled code runs its body, and that body is not \
       its value in Lean's logic, so the code that runs need not compute its value"⟩
   else if (getInitFnNameFor? env c).isSome then
@@ -469,6 +471,17 @@ def takesBox (env : Environment) (c : Name) : Bool :=
       (paramTypes ci.type).any (mentions ``LeanKernel.Box) &&
         mentions ``LeanKernel.Solid ci.type.getForallBody
 
+/-- True if `c` is a definition that Lean makes to take a value apart: the matcher of a `match`
+(`Lean.Meta.isMatcherCore`), a `casesOn` or a sparse `casesOn` (`Lean.isCasesOnLike`), each
+known by the tag that Lean gives it when it makes it, not by its name. Such a definition hands the
+alternatives it is given the values it takes apart, their fields, or those values rebuilt from their
+own fields, so it gives no part a box that those values did not hold: its value names
+`LeanKernel.Solid.prim` where a pattern names a constructor in a field or names the whole value,
+but a new box can come only through an alternative, which is code of the definition that uses the
+match and is looked into there. -/
+def madeForMatch (env : Environment) (c : Name) : Bool :=
+  Meta.isMatcherCore env c || isCasesOnLike env c
+
 /-- True if `a` is the box `none`, written as such. -/
 def noBox (a : Expr) : Bool :=
   a.consumeMData.isAppOfArity ``Option.none 1
@@ -479,9 +492,8 @@ except `LeanKernel.Solid.prim` applied to the box written `none`. A use that doe
 `LeanKernel.Solid.prim` to its box (the function passed on, or applied to one argument) counts, and
 so does a box given through a name, a `let` or any other term: only `none` written in place keeps a
 part free of a box given by hand. The type of a bound variable or of a `let`, and a `∀`, are not
-looked into: compiled code erases them, so they build no part, and the patterns of a `match` on
-`LeanKernel.Solid.prim` lie there. The answer depends only on `e`, not on the order of its
-parts. -/
+looked into: compiled code erases them, so they build no part. The answer depends only on `e`,
+not on the order of its parts. -/
 partial def handBoxUses (env : Environment) (e : Expr) : Array Name :=
   sortedNames (go e |>.run {} |>.run #[]).2
 where
@@ -506,10 +518,10 @@ where
 
 /-- True if the constant `c` of `env` is run as other code than a value that Lean's logic can
 unfold: an opaque constant with `implemented_by` or `extern`, whose value is one that it was given
-or none, or a constant that an initialization gives its compiled value when its module is
-imported (`getInitFnNameFor?`). -/
+or none; a `partial` definition (`partialDef`); or a constant that an initialization gives its
+compiled value when its module is imported (`getInitFnNameFor?`). -/
 def opaqueCode (env : Environment) (c : Name) : Bool :=
-  (getInitFnNameFor? env c).isSome ||
+  (getInitFnNameFor? env c).isSome || partialDef env c ||
     match env.find? c with
     | some (.opaqueInfo _) => (Compiler.getImplementedBy? env c).isSome || isExtern env c
     | _ => false
@@ -576,13 +588,22 @@ partial def opaqueBelow (env : Environment) (c : Name) :
   return r
 
 /-- The reason of the constant `c` of Lean's own library, named by code outside that library,
-whose value rests on the opaque constant `s` (`opaqueBelow`). -/
-def opaqueWeaker (c s : Name) : Weaker :=
-  let what := if c == s then "is an opaque constant of Lean's own library"
-    else s!"is a function of Lean's own library whose value rests on {s}, an opaque constant"
-  ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
-    (extern, implemented_by, an initialization), so the code that runs need not compute the value \
-    of the term"⟩
+whose value rests on the opaque constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
+(`partialDef`), that its compiled code runs its body, which is not its value; for any other, that
+compiled code runs it as other code. -/
+def opaqueWeaker (env : Environment) (c s : Name) : Weaker :=
+  let s' := (privateToUserName? s).getD s
+  if partialDef env s then
+    let what := if c == s then "is a partial definition of Lean's own library"
+      else s!"is a function of Lean's own library whose value rests on {s'}, a partial definition"
+    ⟨c, s!"{what}, whose compiled code runs its body, which is not a value that Lean's logic gives \
+      it, so the code that runs need not compute the value of the term"⟩
+  else
+    let what := if c == s then "is an opaque constant of Lean's own library"
+      else s!"is a function of Lean's own library whose value rests on {s'}, an opaque constant"
+    ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
+      (extern, implemented_by, an initialization), so the code that runs need not compute the \
+      value of the term"⟩
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
@@ -693,9 +714,10 @@ holds, and the graph is walked in rounds, each in the order of the names, so tha
 stops at its budget stops at the same place for every order.
 
 A box given by hand is decided from each value's own terms (`handBoxUses`): of the term itself, and
-of each constant outside leancad and Lean's own library that the scan reaches. leancad's own calls
-of `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that
-the part already had, so a solid made of leancad's constructors keeps its label. -/
+of each constant outside leancad and Lean's own library that the scan reaches, except the
+definitions that Lean makes to take a value apart (`madeForMatch`). leancad's own calls of
+`LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that the
+part already had, so a solid made of leancad's constructors keeps its label. -/
 def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Expr → Expr := id)
     (forms : CsimpForms := {}) : Scan := Id.run do
   let roots := sortedNames (clear e).getUsedConstants
@@ -785,7 +807,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
                           init? := getInitFnNameFor? env c }
       if let some v := value? then
-        let fs := handBoxUses env v
+        let fs := if madeForMatch env c then #[] else handBoxUses env v
         unless fs.isEmpty do
           hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
           byHand := byHand.push c
@@ -805,7 +827,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
     let (s?, known) := (opaqueBelow env c).run below
     below := known
     if let some s := s? then
-      hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker c s, ·)
+      hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker env c s, ·)
   -- one replacement for each constant and lemma, with every kind of code and part of the term
   let mut keys : Std.HashMap (Name × Name) Nat := {}
   let mut merged : Array (Replacement × Nat) := #[]

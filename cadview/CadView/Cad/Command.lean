@@ -29,8 +29,9 @@ places in the source, so that every editor shows them:
   `cad.boundsDepth` (outside them, or a negative volume or area) as an error at the term, with the
   numbers and none of the values (`CadView.Cad.compareWithBounds`,
   `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
-  decide, or the recipe gives no box) as a warning beside the values (`CadView.Cad.boundsWarning?`);
-  a depth above `CadView.Cad.maxBoundsDepth` as an error at the term, before anything is computed;
+  decide, or leancad has no box of the whole recipe) as a warning beside the values
+  (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at the
+  term, before anything is computed;
 * a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
   `Quot.sound`, through a proof in it or in a definition that it reaches, as an error at each
   smallest part that brings the proof in, which names the constant and its axioms, and no values:
@@ -125,11 +126,6 @@ register_option cad.timeout : Nat := {
 namespace CadView.Cad
 
 open Lean Elab Command Term Meta LeanKernel
-
-/-- The largest depth of the bounds on the volume that `#cad` accepts (`cad.boundsDepth`). The
-cost of the bounds multiplies with each step of the depth, and leancad's computation cannot be
-stopped, so a depth above this is refused before anything is computed. -/
-def maxBoundsDepth : Nat := 16
 
 /-! ### Evaluation -/
 
