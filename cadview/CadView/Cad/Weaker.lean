@@ -73,11 +73,15 @@ they were compiled with. The scan does not look inside a function of the list, w
 already says why, nor into the definitions of Lean's own library, which cannot use leancad and is
 trusted to compute their values: a function of that library counts as floating point when its
 type mentions `Float`, and one that code outside leancad and that library names makes the label
-approximate when its value rests on an opaque constant of the library that compiled code runs as
-other code (`CadView.Cad.opaqueBelow`), such as the word size of the platform under
-`USize.size`, the hash of a string, the references of `ST`, or a `partial` definition, whose
-compiled code runs its body (`CadView.Cad.partialDef`), as the loop of `while` does. leancad's own
-use of Lean's library is part of leancad's word. Theorems are not looked into, as they do not run.
+approximate when its value rests on an opaque constant of the library (`CadView.Cad.opaqueCode`,
+`CadView.Cad.opaqueBelow`), to which Lean's logic gives no value that compiled code computes: one
+that compiled code runs as other code, such as the word size of the platform under `USize.size`,
+the hash of a string, the references of `ST`; a `partial` definition, whose compiled code runs its
+body (`CadView.Cad.partialDef`), as the loop of `while` does; or one compiled from the value it
+was declared with (`Lean.opaqueId`). An opaque type of types, which no code runs
+(`CadView.Cad.typeOfTypes`), and one whose type fixes its value (`CadView.Cad.fixesValue`) are
+not counted. leancad's own use of Lean's library is part of leancad's word. Theorems are not
+looked into, as they do not run.
 Nor are the proofs, the types and the functions that make types inside the term and inside the
 value of each constant outside leancad and Lean's own library (`CadView.Cad.keptParts`): compiled
 code erases them, so a constant named only there runs no code, and it is neither followed nor
@@ -113,8 +117,8 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.Replacement`, `CadView.Cad.csimpForms`: the code that compiled code runs in the
   place of a constant.
-* `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueBelow`: compiled code that is other code than
-  the value it stands for.
+* `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueCode`, `CadView.Cad.opaqueBelow`: compiled code
+  that is other code than the value it stands for.
 * `CadView.Cad.degreesArgs`, `CadView.Cad.angleBlockers`: the calls of
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
@@ -421,22 +425,40 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
       initialize), so the code that runs need not compute its value"⟩
   else none
 
+/-- True if the type `t`, under its parameters, is a universe or `NonemptyType`: a constant of such
+a type stands for a type, which compiled code erases, so no code runs it. -/
+def typeOfTypes (t : Expr) : Bool :=
+  let b := t.getForallBody
+  b.isSort || b.getAppFn.isConstOf ``NonemptyType
+
+/-- True if the type `t`, under its parameters, is `{x // x = v}`: its own proof fixes the value of
+the first part of a constant of that type to `v` in Lean's logic. -/
+def fixesValue (t : Expr) : Bool :=
+  match t.getForallBody.app2? ``Subtype with
+  | some (_, .lam _ _ b _) =>
+    match b.eq? with
+    | some (_, .bvar 0, v) => !v.hasLooseBVar 0
+    | _ => false
+  | _ => false
+
 /-- True if the constant `c` of `env` is a `partial` definition: an opaque constant whose value is
-an inhabitant of its type and whose compiled code is its body, the unsafe definition
-`c._unsafe_rec` beside it. Lean's logic does not give it the value that its body computes, nor any
-other: it is opaque. -/
+an inhabitant of its type and whose compiled code is its body, the unsafe definition beside it that
+the compiler names `Compiler.mkUnsafeRecName c` (`c._unsafe_rec`, after the macro scopes of a name
+that has them). Lean's logic does not give it the value that its body computes, nor any other: it
+is opaque. -/
 def partialDef (env : Environment) (c : Name) : Bool :=
-  (env.find? c matches some (.opaqueInfo _)) && env.contains (c ++ `_unsafe_rec)
+  (env.find? c matches some (.opaqueInfo _)) && env.contains (Compiler.mkUnsafeRecName c)
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), given as `value`, the function that its `implemented_by` names, the function that the
 compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body
-of a `partial` definition (`c._unsafe_rec`). Theorems, axioms, inductive types and constructors
-give none. -/
+of a `partial` definition (`Compiler.mkUnsafeRecName c`). Theorems, axioms, inductive types and
+constructors give none. -/
 def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c) : Array Name :=
   let impl := (Compiler.getImplementedBy? env c).toArray
   let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
-  let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
+  let twin := Compiler.mkUnsafeRecName c
+  let body := if env.contains twin then #[twin] else #[]
   value ++ impl ++ csimp ++ body
 
 /-- The types of the parameters of the function type `t`. -/
@@ -558,13 +580,19 @@ def handBoxUses (e : Expr) : MetaM (Array Name) :=
   return (← keptParts e).byHand
 
 /-- True if the constant `c` of `env` is run as other code than a value that Lean's logic can
-unfold: an opaque constant with `implemented_by` or `extern`, whose value is one that it was given
-or none; a `partial` definition (`partialDef`); or a constant that an initialization gives its
-compiled value when its module is imported (`getInitFnNameFor?`). -/
+unfold: a constant that an initialization gives its compiled value when its module is imported
+(`getInitFnNameFor?`), and every opaque constant. An opaque constant with `implemented_by` or
+`extern` runs other code; a `partial` definition (`partialDef`) runs its body; any other runs the
+value it was given, which Lean's logic does not give it (`Lean.opaqueId`). Two kinds of opaque
+constant without such code are not counted, each for its reason: one whose type is a type of
+types (`typeOfTypes`), as no code runs it, and one whose type fixes the value it stands for
+(`fixesValue`), as Lean's logic then gives it that value. -/
 def opaqueCode (env : Environment) (c : Name) : Bool :=
-  (getInitFnNameFor? env c).isSome || partialDef env c ||
+  (getInitFnNameFor? env c).isSome ||
     match env.find? c with
-    | some (.opaqueInfo _) => (Compiler.getImplementedBy? env c).isSome || isExtern env c
+    | some (.opaqueInfo d) =>
+      partialDef env c || (Compiler.getImplementedBy? env c).isSome || isExtern env c ||
+        !(typeOfTypes d.type || fixesValue d.type)
     | _ => false
 
 /-- The functions of Lean's own library whose value is `default` of their type whatever message
@@ -629,22 +657,27 @@ partial def opaqueBelow (env : Environment) (c : Name) :
   return r
 
 /-- The reason of the constant `c` of Lean's own library, named by code outside that library,
-whose value rests on the opaque constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
-(`partialDef`), that its compiled code runs its body, which is not its value; for any other, that
-compiled code runs it as other code. -/
+whose value rests on the constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
+(`partialDef`), that its compiled code runs its body, which is not its value; for a constant with
+`extern` or `implemented_by`, or one that an initialization sets, that compiled code runs it as
+other code; for any other opaque constant, that compiled code runs the value it was given, which
+Lean's logic does not give it. -/
 def opaqueWeaker (env : Environment) (c s : Name) : Weaker :=
   let s' := (privateToUserName? s).getD s
+  let what (kind : String) := if c == s then s!"is {kind} of Lean's own library"
+    else s!"is a function of Lean's own library whose value rests on {s'}, {kind}"
   if partialDef env s then
-    let what := if c == s then "is a partial definition of Lean's own library"
-      else s!"is a function of Lean's own library whose value rests on {s'}, a partial definition"
-    ⟨c, s!"{what}, whose compiled code runs its body, which is not a value that Lean's logic gives \
-      it, so the code that runs need not compute the value of the term"⟩
+    ⟨c, s!"{what "a partial definition"}, whose compiled code runs its body, which is not a value \
+      that Lean's logic gives it, so the code that runs need not compute the value of the term"⟩
+  else if (getInitFnNameFor? env s).isSome || (Compiler.getImplementedBy? env s).isSome ||
+      isExtern env s then
+    ⟨c, s!"{what "an opaque constant"} that compiled code runs as other code than a value that \
+      Lean's logic gives it (extern, implemented_by, an initialization), so the code that runs \
+      need not compute the value of the term"⟩
   else
-    let what := if c == s then "is an opaque constant of Lean's own library"
-      else s!"is a function of Lean's own library whose value rests on {s'}, an opaque constant"
-    ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
-      (extern, implemented_by, an initialization), so the code that runs need not compute the \
-      value of the term"⟩
+    ⟨c, s!"{what "an opaque constant"} to which Lean's logic gives no value, while compiled code \
+      runs the value it was declared with, so the code that runs need not compute the value of the \
+      term"⟩
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
