@@ -86,13 +86,15 @@ rests on an opaque constant of the library that compiled code runs as other code
 of a string, the references of `ST`, or a `partial` definition, whose compiled code runs its body,
 as the loop of `while` does. leancad's own use of Lean's library is part of leancad's word.
 Theorems are not looked into, as they do not run. The scan stops at a budget of constants; a scan
-that stopped sees less than the term reaches, and then the label is the weaker one.
+that stopped sees less than the term reaches, and then the label is the weaker one, and the `#cad`
+command evaluates nothing, since the scan has not seen every proof that the code relies on.
 
 Compiled code also relies on proofs without checking them (an index within an array, a case that
 cannot happen). The scan keeps each constant outside leancad and Lean's own library that it meets,
 and each axiom other than the three standard ones, with the parts of the term that reach it
 (`CadView.Cad.Scan.proofSites`); `CadView.Cad.unprovedProofs` gives those that rest on `sorry` or
-another such axiom, and the `#cad` command evaluates no term that has one.
+another such axiom, through one search of their axioms that looks at each constant once
+(`CadView.Cad.axiomsOf`), and the `#cad` command evaluates no term that has one.
 
 leancad trusts a box that it is given: `LeanKernel.Solid.prim sides (some box)` and
 `LeanKernel.Solid.mapped` take a box from their caller, and leancad measures the part by that box
@@ -130,8 +132,8 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
   a term gives by hand.
 * `CadView.Cad.partialDef`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
   code than their value.
-* `CadView.Cad.unprovedProofs`: the constants that a term reaches that rest on `sorry` or another
-  axiom.
+* `CadView.Cad.unprovedProofs`, `CadView.Cad.axiomsOf`: the constants that a term reaches that rest
+  on `sorry` or another axiom.
 
 ## Tags
 
@@ -415,6 +417,10 @@ def valueConsts (env : Environment) (c : Name) : Array Name :=
   | some (.opaqueInfo d) => d.value.getUsedConstants
   | _ => #[]
 
+/-- The name `n` as the user wrote it: a private name without the prefix that Lean gives it. -/
+def userName (n : Name) : Name :=
+  (privateToUserName? n).getD n
+
 /-- True if the constant `c` of `env` is a `partial` definition: an opaque constant whose value is
 an inhabitant of its type and whose compiled code is its body, the unsafe definition
 `c._unsafe_rec` beside it. Lean's logic does not give it the value that its body computes, nor any
@@ -429,8 +435,8 @@ initialization that gives it its compiled value when its module is imported (`@[
 when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   if let some impl := Compiler.getImplementedBy? env c then
-    some ⟨c, s!"is run as {impl} in compiled code (implemented_by), so the code that runs need not \
-      compute its value"⟩
+    some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
+      need not compute its value"⟩
   else if isExtern env c then
     some ⟨c, "is run as external code in compiled code (extern), so the code that runs need not \
       compute its value"⟩
@@ -592,7 +598,7 @@ whose value rests on the opaque constant `s` (`opaqueBelow`) of `env`: for a `pa
 (`partialDef`), that its compiled code runs its body, which is not its value; for any other, that
 compiled code runs it as other code. -/
 def opaqueWeaker (env : Environment) (c s : Name) : Weaker :=
-  let s' := (privateToUserName? s).getD s
+  let s' := userName s
   if partialDef env s then
     let what := if c == s then "is a partial definition of Lean's own library"
       else s!"is a function of Lean's own library whose value rests on {s'}, a partial definition"
@@ -856,8 +862,9 @@ def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
   let mut out := #[]
   for r in s.replaced do
     unless (← collectAxioms r.thm).any (!standardAxioms.contains ·) do continue
-    let how := if r.inForce then s!"puts {r.target} in the place of {r.source} in compiled code"
-      else s!"can put {r.target} in the place of {r.source} in code compiled while it was a \
+    let (target, source) := (userName r.target, userName r.source)
+    let how := if r.inForce then s!"puts {target} in the place of {source} in compiled code"
+      else s!"can put {target} in the place of {source} in code compiled while it was a \
         @[csimp] lemma in force"
     let w : Weaker := ⟨r.thm, s!"{how} and rests on an axiom other than propext, \
       Classical.choice and Quot.sound, so the code that runs need not compute the value of the \
@@ -869,19 +876,71 @@ def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
 def nonstandard (axs : Array Name) : Array Name :=
   axs.filter (!standardAxioms.contains ·)
 
+/-- The state of `axiomsOf`, shared by the searches of one command: the axioms of each constant
+whose search is complete, and the constants whose search is under way, each with its depth. -/
+structure AxiomSearch where
+  /-- The axioms of each constant whose search is complete, sorted by name. -/
+  done : Std.HashMap Name (Array Name) := {}
+  /-- The constants whose search is under way, each with its depth in the search. -/
+  pending : Std.HashMap Name Nat := {}
+
+/-- The axioms that the constant `c` rests on, sorted by name, as `collectAxioms` gives them: for
+a constant of an imported module, `collectAxioms` itself, which reads the table that Lean wrote
+with the module; for any other, those of the constants that its type and value (as the kernel
+`kenv` holds them), or an inductive type's constructors, name, and `c` itself for an axiom. The
+state keeps every complete answer, so that the searches of one command look at each constant once.
+The second component is the least depth of a constant under way that the search met (a cycle, as
+between an inductive type and its constructors), or `none`; the answer for `c` is kept only when
+every such cycle closes at `c` (`depth` is the depth of `c`), and a kept answer is complete. -/
+partial def axiomsOf {m : Type → Type} [Monad m] [MonadEnv m] (kenv : Kernel.Environment)
+    (c : Name) (depth : Nat := 0) : StateT AxiomSearch m (Array Name × Option Nat) := do
+  if let some axs := (← get).done[c]? then return (axs, none)
+  if let some d := (← get).pending[c]? then return (#[], some d)
+  if ((← getEnv).getModuleIdxFor? c).isSome then
+    let axs ← collectAxioms c
+    modify fun s => { s with done := s.done.insert c axs }
+    return (axs, none)
+  modify fun s => { s with pending := s.pending.insert c depth }
+  let (own, names) : Array Name × Array Name := match kenv.find? c with
+    | some (.axiomInfo v) => (#[c], v.type.getUsedConstants)
+    | some (.defnInfo v) => (#[], v.type.getUsedConstants ++ v.value.getUsedConstants)
+    | some (.thmInfo v) => (#[], v.type.getUsedConstants ++ v.value.getUsedConstants)
+    | some (.opaqueInfo v) => (#[], v.type.getUsedConstants ++ v.value.getUsedConstants)
+    | some (.ctorInfo v) => (#[], v.type.getUsedConstants)
+    | some (.recInfo v) => (#[], v.type.getUsedConstants)
+    | some (.inductInfo v) => (#[], v.type.getUsedConstants ++ v.ctors.toArray)
+    | _ => (#[], #[])
+  let mut axs : NameSet := own.foldl NameSet.insert {}
+  let mut low : Option Nat := none
+  for k in names do
+    let (a, l) ← axiomsOf kenv k (depth + 1)
+    axs := a.foldl NameSet.insert axs
+    if let some l := l then
+      if l < depth then low := some (min l (low.getD l))
+  let r := axs.toArray.qsort Name.lt
+  modify fun s => { s with pending := s.pending.erase c }
+  if low.isNone then modify fun s => { s with done := s.done.insert c r }
+  return (r, low)
+
 /-- The constants of `s.proofSites` that rest on an axiom other than `standardAxioms` (`sorry`
 among them), each with those axioms (an axiom as its own) and with every constant of the term
 through which the term reaches it. Compiled code erases proofs and relies on what they say: an index
 proved to be in bounds is read without a check, and a case proved impossible has no code. So with
 a false proof the code that runs need not compute the value of the term, and it can crash. The
-axioms of a constant come from `collectAxioms`, which reads those of an imported constant from the
-table that Lean wrote with its module, so that each costs a lookup. -/
+axioms come from one search (`axiomsOf`) shared by all the constants, so that each constant that
+they reach is looked at once: an imported one through the table that Lean wrote with its module,
+each of the file's own once, however many sites reach it. -/
 def unprovedProofs {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
     m (Array (Name × Array Name × Array Name)) := do
   let env ← getEnv
+  let kenv := (env.setExporting false).checked.get
+  let mut search : AxiomSearch := {}
   let mut out := #[]
   for (c, origins) in s.proofSites do
-    let axs ← if env.find? c matches some (.axiomInfo _) then pure #[c] else collectAxioms c
+    let axs ← if env.find? c matches some (.axiomInfo _) then pure #[c] else do
+      let ((axs, _), next) ← (axiomsOf kenv c).run search
+      search := next
+      pure axs
     let bad := nonstandard axs
     unless bad.isEmpty do out := out.push (c, bad, origins)
   return out

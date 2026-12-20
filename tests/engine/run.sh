@@ -1203,8 +1203,9 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
 #                 the boundary); a curve split at points on two surfaces, exact by leancad's mark; a
 #                 failed boundary whose reason names a surface, with an error at the part that makes
-#                 it; a scan that stopped at its budget; and a boundary made by hand that leancad marks
-#                 exact with ends known only approximately, which the certain signs keep inexact;
+#                 it; a scan that stopped at its budget, not evaluated; and a boundary made by hand
+#                 that leancad marks exact with ends known only approximately, which the certain signs
+#                 keep inexact;
 #   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
 #                 approximate with a warning that names it; solids that leancad reports exact although
 #                 they are not (a round made from a boundary the term builds, sizes from a float and from
@@ -1236,8 +1237,10 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
-#                 termination proof, by native_decide): no values, an error at the part that brings
-#                 the proof in; the same terms with real proofs are exact, not proved;
+#                 termination proof, by native_decide, in a lemma of a definition, in the body of a
+#                 partial definition, in the function that implemented_by names): no values, an error
+#                 at the part that brings the proof in; under a scan budget of 1, an error at the whole
+#                 term; the same terms with real proofs are exact, not proved;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values;
 #   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
@@ -1416,6 +1419,8 @@ if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadW
 #   PlateWithHoles  the list of solids with the source range of each, the scene decoded (16 edges, the plate's box),
 #                   the picture read as a PNG with its frame; the same range and scene for the file with CRLF line
 #                   endings; a constant that no #cad recorded is not evaluated; an answer is current until an edit;
+#   Erased          two solids that rest on sorry (a case that does not exist, a read far past the end of an array):
+#                   listed, no scene and no picture of either, #cad's words instead, the worker runs on;
 #   Sponge          a picture that takes seconds: an edit meanwhile ends the worker at once (stale), and a bound
 #                   ends it when no answer comes in time (late); the next request starts a new worker and is answered;
 #   trust           a folder that trust refuses gets no worker (the record of starts) and no geometry; Stop Trusting
@@ -1458,6 +1463,24 @@ cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
 expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=0 " "$out/cadw-crlf.out"
+# erased proofs: a solid from a case that does not exist (pick 5 sorry) and one read far past the end of an
+# array (sizes[1000000]'sorry), which #cad refuses to evaluate: the worker lists them, draws no scene and no
+# picture of either, says why in #cad's words, and runs on
+{ printf 'import CadView\n\nopen LeanKernel Solid\n\n'
+  printf 'def pick (n : Nat) (h : n < 2) : Rat :=\n  match n, h with\n  | 0, _ => 1 / 3\n  | 1, _ => 1 / 2\n\n'
+  printf 'def pickedSize : Rat := pick 5 sorry\n\n#cad block (vec 0 0 0) (vec (Surd.ofRat pickedSize) 1 1)\n\n'
+  printf "def sizes : Array Rat := #[1 / 3]\n\ndef farSize : Rat := sizes[1000000]'sorry\n\n"
+  printf '#cad block (vec 0 0 0) (vec (Surd.ofRat farSize) 1 1)\n'; } >"$cw/docs/Erased.lean"
+cadrun erased "$cw/docs/Erased.lean" list scene:0 picture:0:1,-2,1:64 scene:1 picture:1:1,-2,1:64 list starts
+expect_line "cadworker: the solids that rest on sorry are listed" "^solids v=0 n=2$" "$out/cadw-erased.out"
+n=$(grep -c "^error: #cad does not evaluate this solid: pickedSize uses sorry\. Compiled code relies on proofs without checking them" "$out/cadw-erased.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a solid from a case that does not exist gets no scene and no picture, with #cad's words ($n of 2)"; sed 's/^/    /' "$out/cadw-erased.out"; fi
+n=$(grep -c "^error: #cad does not evaluate this solid: farSize uses sorry\. " "$out/cadw-erased.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a solid read past the end of an array gets no scene and no picture, with #cad's words ($n of 2)"; sed 's/^/    /' "$out/cadw-erased.out"; fi
+expect_line "cadworker: the worker runs on after the refusals, with one start" "^starts=1 " "$out/cadw-erased.out"
+if grep -q '^scene \|^picture ' "$out/cadw-erased.out"; then
+  fail=$((fail+1)); echo "FAIL cadworker: no scene or picture of a solid that rests on sorry"; sed 's/^/    /' "$out/cadw-erased.out"
+else pass=$((pass+1)); fi
 # stale: the picture of the sponge in a ball (seconds), the document edited 1.5 s after the request
 cadrun stale "$cw/docs/Sponge.lean" list async-picture:2:1,-2,1:512 sleep:1500 edit:"$cw/Sponge2.lean" gone:2000 await list starts
 expect_line "cadworker: an edit while a picture is computed ends the worker at once" \

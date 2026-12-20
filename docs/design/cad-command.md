@@ -225,7 +225,9 @@ value"); this section says how the command decides them.
    floating point; across leancad's functions that return a solid, exactly the entries of the list
    below and two helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach such a
    constant, and none of the others. The scan stops at a budget of constants, 200,000 by default
-   (`set_option cad.scanBudget`).
+   (`set_option cad.scanBudget`). A term whose scan stopped there is not evaluated at all (section
+   "Proofs that compiled code relies on"): the scan has not seen every proof that its compiled code
+   relies on.
 
    A box given by hand weakens the label too. leancad trusts a box it is given: the constructor
    `LeanKernel.Solid.prim sides (some box)` and `LeanKernel.Solid.mapped f g` (`g : Box → Box`) take
@@ -336,21 +338,39 @@ So `#cad` evaluates nothing for a term that rests on `sorry` or on an axiom othe
 `propext`, `Classical.choice` and `Quot.sound` (an axiom of the file, or the axiom that
 `native_decide` adds, whose truth only compiled code decided). The scan records, for each
 constant that it meets outside leancad and Lean's own library, the parts of the term that reach it,
-and `unprovedProofs` asks for the axioms of each (`collectAxioms`, which reads the table of each
-imported module's axioms that Lean keeps, and follows the file's own constants); an axiom that the
-term reaches anywhere counts too. Each part of the term that brings such a constant in gets an
-error, "#cad does not evaluate this solid: pickedSize uses sorry. Compiled code relies on proofs
-without checking them: …", which names the constant (`a proof in this part` for one that Lean
-made from a proof written in the term) and its axioms ("the axiom five_lt_two", "a proof by
-compiled code (native_decide)"), and nothing else is shown: no value, no label. When the scan sees
-none but the term as a whole rests on such an axiom (through code that the scan does not follow),
-the error is at the whole term. The proof can be in the term, in a definition or a theorem used as
-a proof, a `Fin` value, a `Decidable` instance or a termination proof (`decreasing_by sorry`);
-each has a recipe in the tests, and the same terms with real proofs keep "exact, not proved".
+and `unprovedProofs` asks for the axioms of each (`axiomsOf`: one search for all of them, which
+reads the table of each imported module's axioms that Lean keeps through `collectAxioms`, and
+follows the file's own constants, each once); an axiom that the term reaches anywhere counts too.
+The scan follows the code that runs, not only the values that Lean's logic sees: the body of a
+`partial` definition, the function that `implemented_by` names and the function that a
+`@[csimp]` lemma puts in a function's place are constants it meets, and their proofs are judged
+like any other. Each part of the term that brings such a constant in gets an error, "#cad does not
+evaluate this solid: pickedSize uses sorry. Compiled code relies on proofs without checking them:
+…", which names the constant and its axioms ("the axiom five_lt_two", "a proof by compiled code
+(native_decide)"), and nothing else is shown: no value, no label. A constant that Lean made is named
+by what it was made for: "a proof in this part" for a proof that Lean made from one written in the
+term, "a proof in size2" for one written in the definition `size2`, "the body of search" for the
+body of the `partial` definition `search`. When the scan sees none but the term's own definition
+rests on such an axiom by Lean's `collectAxioms`, the error is at the whole term. The proof can be in
+the term, in a definition or a theorem used as a proof, a `Fin` value, a `Decidable` instance, a
+termination proof (`decreasing_by sorry`), the body of a `partial` definition or the function that
+`implemented_by` names; each has a recipe in the tests, and the same terms with real proofs keep
+"exact, not proved".
+
+A scan that stopped at its budget (`cad.scanBudget`) has not seen every constant that the code of
+the term runs, so it cannot rule out such a proof: `collectAxioms` of the term follows the values
+that Lean's logic sees, not the body of a `partial` definition or the function that
+`implemented_by` names, where a proof by `sorry` gave a value from a case that does not exist or
+ended plain `lean` by a segmentation fault. So `#cad` evaluates no term whose scan stopped: the
+error at the whole term says that the term reaches more definitions than `#cad` looks through and
+how to raise the budget. No option evaluates such a term anyway.
 
 The refusal is decided at each elaboration before the memo is asked: no result is kept for such a
 term, and a term whose proof is completed is computed then. The CAD worker, which records solids
-without evaluating them (`cad.evaluate`), records such a term like any other.
+without evaluating them (`cad.evaluate`), decides it as well and keeps the error's words in the
+record (`Record.refused?`): it lists such a solid, and for its scene and its picture it gives
+those words instead (`CadView.Cad.View.recordOf`), so a term that `#cad` refuses in the editor is
+neither drawn nor run in the worker.
 
 ## What `#cad` evaluates in the file's environment
 
@@ -458,7 +478,8 @@ one with `evalConst` on its definition. The interface is described in the module
 `CadView.Cad.View` (`docs/design/cad-worker.md`).
 
 With the option `cad.evaluate` false, `#cad` adds the definition and the record and evaluates
-nothing (no message). IDEiL's CAD worker elaborates with it, so that a solid is computed only when a
+nothing (no message); it still decides whether the term may be evaluated at all and keeps the
+answer in the record (section "Proofs that compiled code relies on"). IDEiL's CAD worker elaborates with it, so that a solid is computed only when a
 viewport asks for it, in a process that its supervisor can end.
 
 ## Cost
@@ -479,8 +500,7 @@ lemma was in force (inside a section, before an edit that deleted it) is not ser
 of force, and an edit of such a constant makes a new key (a test elaborates one `#cad` after four
 texts of a definition and an opaque constant in one process), and an unchanged command elaborated
 again (after an edit above it, say) costs no computation of leancad. The memo keeps the newest 64
-results. A term whose scan stopped at its budget is computed afresh each time, since its key would
-not hold every definition. leancad's marks for the angles of `degrees` have a memo of the same
+results. A term whose scan stopped at its budget is not computed (above). leancad's marks for the angles of `degrees` have a memo of the same
 kind, and they are computed only for a solid that leancad measured: `degreesExactness` takes long
 for an angle halved many times (in plain `lean`, interpreted: 89 ms for 3/2^12 of a degree, 2.4 s
 for 3/2^18, 12.5 s for 3/2^20), and the same work then serves every later elaboration. A file with
@@ -565,8 +585,12 @@ the lookup of the term's constants):
 | `Memo.lean` (3) | 75 / 76 to 79 | 11 / 12 to 13 |
 | the five samples (10) | 250 / 263 to 277 | 33 / 35 |
 
-The search adds at most a few milliseconds to a command, within the spread of single runs; most of
-a command's scan is the walk itself. No state is kept for it: a refusal is decided at each
+The search adds at most a few milliseconds to these commands, within the spread of single runs;
+most of a command's scan is the walk itself. One search serves all the constants of a command and
+looks at each of the file's own constants once, so a term that reaches a long chain of the file's
+own definitions costs a walk of the chain, not one for each of its links: a `#cad` of a block
+sized by the last of 2,000 definitions, each made from the one before it, adds 0.4 s to the file
+in plain `lean`, leancad's run included. No state is kept from one command to the next: a refusal is decided at each
 elaboration and never kept in the memo.
 
 In the embedded engine these computations run in the editor's own process. The editor's engine guard
@@ -679,7 +703,7 @@ every import, also when a process imports again after a module was rebuilt.
     the whole; a traced pair on the part that holds it; traced edges, read from the boundary with
     `kernelWord`); a curve split at points on two surfaces only, exact by leancad's mark; a failed
     boundary inside a larger term, with an error at the part that makes the surface; a scan
-    stopped by `cad.scanBudget`; and a boundary made by hand that leancad's mark calls exact but
+    stopped by `cad.scanBudget`, not evaluated; and a boundary made by hand that leancad's mark calls exact but
     that has an edge whose ends are known only approximately, which `kernelWord` calls inexact;
   - `Weaker.lean`: one `#cad` for each entry of the weakening list, each giving the approximate
     label and a warning that names the function (an entry taken off the list changes the expected
@@ -722,9 +746,14 @@ every import, also when a process imports again after a module was rebuilt.
   - `ErasedProofs.lean`: terms that rest on `sorry` or an axiom of the file through a proof
     that compiled code relies on, in the term (a case of a `match` that cannot happen), in a
     definition and a definition of it, an axiom and a theorem proved by `sorry` used as proofs,
-    an index of a list, a `Fin` value, a `Decidable` instance, a termination proof and
-    `native_decide`: each an error at the part that brings the proof in, naming the constant and
-    its axioms, and no value; the same terms with real proofs, exact, not proved;
+    an index of a list, a `Fin` value, a `Decidable` instance, a termination proof,
+    `native_decide`, a proof that Lean puts in a lemma of a definition ("a proof in pastEnd"), the
+    body of a `partial` definition ("the body of search") and the function that `implemented_by`
+    names: each an error at the part that brings the proof in, naming the constant and its axioms,
+    and no value; the last three, and a body that reads far past the end of an array, under
+    `cad.scanBudget` 1: an error at the whole term that the scan stopped, and no value (plain
+    `lean` ended by a segmentation fault there before); the same terms with real proofs, exact,
+    not proved;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and

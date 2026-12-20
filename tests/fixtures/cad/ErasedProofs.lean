@@ -15,8 +15,11 @@ does not evaluate such a term: it shows no values, and at each part that brings 
 says which constant rests on which axiom. The proof is in the term itself, in a definition that the
 term reaches, in one that such a definition reaches, in a theorem used as the proof, in a field of a
 `Fin` value, in a `Decidable` instance, in the termination proof of a definition by well-founded
-recursion, or a proof by compiled code (`native_decide`). Last, the same terms with real proofs in
-the same places keep "exact, not proved".
+recursion, a proof by compiled code (`native_decide`), a proof that Lean puts in a lemma of a
+definition, the body of a `partial` definition, or the code that `implemented_by` puts in a
+definition's place. A term whose scan stopped at its budget has not had every proof seen, and it is
+not evaluated either. Last, the same terms with real proofs in the same places keep "exact, not
+proved".
 -/
 
 open LeanKernel Solid
@@ -84,6 +87,40 @@ decreasing_by sorry
 
 -- a proof by compiled code
 #cad block (vec 0 0 0) (vec (Surd.ofRat (pick 1 (by native_decide))) 1 1)
+
+/-- A size read past the end, with a proof that Lean puts in a lemma of the definition and that
+rests on the axiom of the file. -/
+def pastEnd : Rat := sizes[3]'(by have := three_lt_size; omega)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat pastEnd) 1 1)
+
+/-- A half, found by a search whose body, which compiled code runs, takes a case that does not
+exist. -/
+partial def search (n : Nat) : Rat := if n ≥ 3 then pick 5 sorry else search (n + 1)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (search 0)) 1 1)
+
+/-- A half, from a case that does not exist. -/
+def pickedImpl : Rat := pick 5 sorry
+
+/-- A third, run as `pickedImpl` in compiled code. -/
+@[implemented_by pickedImpl] def viaImpl : Rat := 1 / 3
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat viaImpl) 1 1)
+
+/-- A size found by a search whose body reads past the end of the sizes. -/
+partial def growPast (n : Nat) : Rat := if n ≥ 3 then sizes[5]'sorry else growPast (n + 1)
+
+-- a scan that stops at its budget has not seen every proof: here not the body of a partial
+-- definition, nor the code put in the place of a definition, nor the read past the end
+set_option cad.scanBudget 1 in
+#cad block (vec 0 0 0) (vec (Surd.ofRat (search 0)) 1 1)
+
+set_option cad.scanBudget 1 in
+#cad block (vec 0 0 0) (vec (Surd.ofRat viaImpl) 1 1)
+
+set_option cad.scanBudget 1 in
+#cad block (vec 0 0 0) (vec (Surd.ofRat (growPast 0)) 1 1)
 
 /-!
 The same places with real proofs: "exact, not proved".

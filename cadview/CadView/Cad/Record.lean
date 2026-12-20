@@ -39,6 +39,11 @@ structure Record where
   /-- True when the term is of type `LeanKernel.Res LeanKernel.Solid`, false when it is of type
   `LeanKernel.Solid`. -/
   result : Bool
+  /-- Why the term is not evaluated, in the words of `#cad`'s error, or `none`: a term that rests
+  on `sorry` or on an axiom other than the three standard ones, or whose scan stopped at its
+  budget, is not evaluated in any process, and the CAD worker, which records the term without
+  evaluating it, draws no scene and no picture of it. -/
+  refused? : Option String := none
   deriving Inhabited, Repr, BEq
 
 /-- The records of the `#cad` commands. The records of imported modules are not kept. -/

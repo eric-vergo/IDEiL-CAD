@@ -334,7 +334,10 @@ file, a proof by compiled code such as `native_decide`), through a proof that it
 outside leancad and Lean's own library holds, is not evaluated: compiled code relies on proofs
 without checking them, so its values need not be the values of the term, and it can crash. `#cad`
 shows an error at each part that brings such a proof in, naming the constant and its axioms
-(`cadview/CadView/Cad/Weaker.lean` `unprovedProofs`), and no value: the solid has no label.
+(`cadview/CadView/Cad/Weaker.lean` `unprovedProofs`), and no value: the solid has no label. A term
+whose scan stopped at its budget (`cad.scanBudget`) is not evaluated either, with an error at the
+whole term, since the scan has not seen every proof. The CAD view draws neither kind: the CAD worker
+gives the words of the error instead of a scene or a picture.
 
 A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` with a box not written
 `none`, `LeanKernel.Solid.mapped`, in the term or in a definition it reaches;

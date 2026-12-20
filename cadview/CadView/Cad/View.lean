@@ -24,7 +24,10 @@ brings them, so the arguments and results of the entry points are of types of Le
 * `CadView.Cad.View.picture`: leancad's picture of one solid (`LeanKernel.Solid.picture`), a PNG,
   with the frame that says what the place of a pixel means in the space of the solid.
 
-Each of the last two evaluates only a definition that a `#cad` command of the file recorded.
+Each of the last two evaluates only a definition that a `#cad` command of the file recorded, and
+not one that `#cad` refuses to evaluate: a term that rests on `sorry` or on an axiom other than the
+three standard ones, or whose scan stopped at its budget (`CadView.Cad.Record.refused?`), gets
+the words of `#cad`'s error instead of a scene or a picture.
 
 ## The scene of a boundary
 
@@ -132,13 +135,18 @@ def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
   return (png, ← frameOf s way size)
 
 /-- The record of the definition `decl` among the records of the file that `env` elaborates, or
-the refusal: only the definition of a `#cad` command of that file is evaluated, and only when it is
-declared with the type that its record names (`solidType`), the type at which it is evaluated. -/
+the refusal: only the definition of a `#cad` command of that file is evaluated, only when it is
+declared with the type that its record names (`solidType`), the type at which it is evaluated,
+and only when `#cad` would evaluate it: a term that rests on `sorry` or on an axiom other than the
+three standard ones, or whose scan stopped at its budget, is refused with the words of `#cad`'s
+error (`CadView.Cad.Record.refused?`). -/
 def recordOf (env : Environment) (decl : Name) : Except String Record :=
   match (records env).find? (·.decl == decl) with
   | some r =>
-    if (env.find? decl).map (·.type) == some (solidType r.result) then .ok r
-    else .error s!"{decl} is not declared as the solid that its #cad record names"
+    if (env.find? decl).map (·.type) != some (solidType r.result) then
+      .error s!"{decl} is not declared as the solid that its #cad record names"
+    else if let some why := r.refused? then .error why
+    else .ok r
   | none => .error s!"{decl} is not a solid of a #cad command of this file"
 
 /-- The records of the `#cad` commands of the file that `env` elaborates, in order: for each, the

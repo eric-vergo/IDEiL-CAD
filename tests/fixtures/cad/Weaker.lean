@@ -736,3 +736,20 @@ def twoAfter : Rat := 2
 #cad block (vec 0 0 0) (vec (Surd.ofRat (1 / 3)) (Surd.ofRat (2 * 3)) (Surd.ofRat (2 + 3)))
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat 0.5) (Surd.ofRat 2) 1)
+
+/-!
+Private names are shown as the user wrote them.
+-/
+
+/-- A third, found by a private search that Lean does not prove to end. -/
+private partial def privateGrow (n : Nat) : Rat := if n ≥ 3 then 1 / 3 else privateGrow (n + 1)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (privateGrow 0)) 1 1)
+
+/-- Two. -/
+private def privateTwo : Rat := 2
+
+/-- One, run as `privateTwo` in compiled code. -/
+@[implemented_by privateTwo] private def privateRouted : Rat := 1
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat privateRouted) 1 1)

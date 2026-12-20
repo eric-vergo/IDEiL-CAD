@@ -36,7 +36,9 @@ places in the source, so that every editor shows them:
   `Quot.sound`, through a proof in it or in a definition that it reaches, as an error at each
   smallest part that brings the proof in, which names the constant and its axioms, and no values:
   compiled code relies on proofs without checking them, so the term is not evaluated
-  (`CadView.Cad.unprovedProofs`), as `#eval` does not evaluate a term that uses `sorry`;
+  (`CadView.Cad.unprovedProofs`), as `#eval` does not evaluate a term that uses `sorry`; and a
+  term whose scan stopped at its budget (`cad.scanBudget`), which has not seen every such proof, as
+  an error at the whole term, not evaluated either;
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
   the surfaces involved, at the use of a function that makes leancad's word unreliable
   (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
@@ -62,15 +64,16 @@ and by the lemmas declared outside them that can put other code in the place of 
 compiled code (`CadView.Cad.memoKey`), so that the next elaboration of the same command shows
 it, and an unchanged command costs nothing when it is elaborated again: its messages only read the
 texts of the values computed in the task (`CadView.Cad.Enclosed`). The memo keeps the newest 64
-results; a term whose scan is not complete is computed afresh each time. leancad's marks for the
+results. leancad's marks for the
 angles of `LeanKernel.degrees` are computed only for a solid that leancad measured, in tasks of
 their own that are kept in a second memo of the same kind, keyed by the angle, and waited for
 together for at most `cad.timeout` milliseconds. Both memos belong to one import of the file's
 modules (`CadView.Cad.ImportRef`): a process that imports again, after a module was rebuilt or
 for another file, starts with empty memos, so that no result computed with other code is shown.
 Before any of this, the axioms of the constants that the scan met and of the whole term are looked
-up (`CadView.Cad.unprovedProofs`, `collectAxioms`), which reads the table of axioms that Lean
-keeps for each imported module; a term that rests on `sorry` or another axiom is refused at each
+up in one search that looks at each constant once (`CadView.Cad.unprovedProofs`,
+`CadView.Cad.axiomsOf`), which reads the table of axioms that Lean keeps for each imported module;
+a term that rests on `sorry` or another axiom, or whose scan stopped, is refused at each
 elaboration and never kept in the memo.
 
 ## The record
@@ -78,8 +81,10 @@ elaboration and never kept in the memo.
 Each `#cad` adds a definition that holds its term and a record of it
 (`CadView.Cad.Record`, `CadView.Cad.records`): its source range as byte offsets of the UTF-8 text
 that Lean reads (the file's text with its line endings made LF), the name of that definition, and
-whether the term is a `Res`. A tool such as IDEiL's CAD
-worker lists the solids of a file from the records and evaluates one with `evalConst`.
+whether the term is a `Res`, and the words of the error when `#cad` refuses to evaluate it
+(`CadView.Cad.Record.refused?`), which it decides also with `cad.evaluate` false. A tool such as
+IDEiL's CAD worker lists the solids of a file from the records and evaluates one with `evalConst`,
+but not one that `#cad` refuses (`CadView.Cad.View.recordOf`).
 
 ## Main definitions
 
@@ -528,8 +533,8 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (budget ms 
       out := add out i text
   let env ← getEnv
   for (w, origin) in s.hits do
-    let what := if origin == w.name then s!"{w.name} {w.why}"
-      else s!"{origin} uses {w.name}, which {w.why}"
+    let what := if origin == w.name then s!"{userName w.name} {w.why}"
+      else s!"{userName origin} uses {userName w.name}, which {w.why}"
     -- a box given by hand in the term itself goes at the parts that give it, not at every use of
     -- the function of leancad that takes it
     let at_ (j : Nat) : Bool :=
@@ -557,41 +562,99 @@ def axiomWords (a : Name) : String :=
 def axiomsText (axs : Array Name) : String :=
   ", ".intercalate (axs.map axiomWords).toList
 
-/-- How a constant is named in a message: as the user wrote it, or "a proof in this part" for a
-lemma that Lean made of a proof in the term or in a definition (an internal name). -/
-def constWords (c : Name) : String :=
-  let n := (privateToUserName? c).getD c
-  if n.isInternal then "a proof in this part" else toString n
+/-- The name `n` (as the user wrote it, `userName`) cut before its first internal component, with
+that component's text: `(n, none)` for a name with none. A name that Lean makes for a declaration
+of its own has the name of the declaration it was made for before such a component: `d._proof_1`
+for a proof in the definition `d`, `d._unsafe_rec` for the body of the `partial` definition `d`. -/
+def splitInternal (n : Name) : Name × Option String :=
+  let cs := (userName n).components
+  match cs.findIdx? (·.isInternal) with
+  | some i =>
+    let k := match cs[i]! with
+      | .str _ s => s
+      | c => toString c
+    ((cs.take i).foldl (· ++ ·) .anonymous, some k)
+  | none => (userName n, none)
+
+/-- How a constant `c` is named in a message about the term whose definition is `decl`
+(`addSolidDecl`): as the user wrote it; for a name that Lean made, by what it was made for: "a
+proof in this part" for a proof that Lean put in a declaration of its own when it elaborated the
+term or added `decl`, "the body of `d`" for the body of the `partial` definition `d`, "a proof in
+`d`" for a proof in the declaration `d`, and "code that Lean made for `d`" for any other. -/
+def constWords (decl c : Name) : String :=
+  if decl.isPrefixOf c && c != decl then "a proof in this part"
+  else match splitInternal c with
+    | (n, none) => toString n
+    | (d, some k) =>
+      -- a lemma that Lean made while it elaborated the term, outside any declaration
+      let whose := if d.isAnonymous then "this part" else toString d
+      if k == "_unsafe_rec" then s!"the body of {whose}"
+      else if k.startsWith "_proof" then s!"a proof in {whose}"
+      else s!"code that Lean made for {whose}"
 
 /-- The reason why a term is not evaluated: the constant `c` rests on the axioms `axs` (`c` itself
-when `axs` is `#[c]`), and the term reaches it through its constant `origin`. -/
-def unprovedText (c : Name) (axs : Array Name) (origin : Name) : String :=
+when `axs` is `#[c]`), and the term, whose definition is `decl`, reaches it through its constant
+`origin`. A constant that Lean made for `origin` itself (a proof in it, its body) is named as part
+of `origin` (`constWords`). -/
+def unprovedText (decl c : Name) (axs : Array Name) (origin : Name) : String :=
   let own := axs == #[c]
-  if c == origin then
-    if own then s!"this part uses {axiomWords c}" else s!"{constWords c} rests on {axiomsText axs}"
-  else if own then s!"{constWords origin} uses {axiomWords c}"
-  else s!"{constWords origin} uses {constWords c}, which rests on {axiomsText axs}"
+  if c == origin || (splitInternal c).1 == userName origin then
+    if own then s!"this part uses {axiomWords c}"
+    else s!"{constWords decl c} rests on {axiomsText axs}"
+  else if own then s!"{constWords decl origin} uses {axiomWords c}"
+  else s!"{constWords decl origin} uses {constWords decl c}, which rests on {axiomsText axs}"
 
-/-- The errors for a term that rests on an axiom other than the three standard ones, grouped by
-part, as (part, sentences): each constant of `unproved` (`unprovedProofs`) at every smallest part
-of `all` that uses a constant of the term through which the term reaches it, and the axioms `rest`
-of the whole term (found when `unproved` is empty) at the whole term. -/
-def proofRefusals (all : Array Piece) (unproved : Array (Name × Array Name × Array Name))
-    (rest : Array Name) : Array (Nat × Array String) := Id.run do
+/-- Why `#cad` evaluates no term whose scan stopped at the budget `budget`. -/
+def unscannedText (budget : Nat) : String :=
+  s!"the term reaches more definitions than #cad looks through ({budget} \
+    {if budget == 1 then "constant" else "constants"}), so it cannot rule out a proof that the \
+    compiled code relies on and that rests on sorry or another axiom (to look through more: \
+    set_option cad.scanBudget <constants> in #cad …)"
+
+/-- The reasons for a term that rests on an axiom other than the three standard ones, each with the
+constant of the term at whose uses it is given: for each constant of `unproved`
+(`unprovedProofs`), one for each constant of the term through which the term reaches it, except
+the reason of that constant itself, or of an axiom alone, when another constant reached through it
+rests on the same axioms and says more. The term's definition is `decl` (`constWords`). -/
+def unprovedReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name)) :
+    Array (Name × String) := Id.run do
+  let mut out := #[]
+  for (c, axs, origins) in unproved do
+    for o in origins do
+      let others := unproved.filter fun (c', _, os) => c' != c && c' != o && os.contains o
+      if (c == o || axs == #[c]) && axs.all (fun a => others.any (·.2.1.contains a)) then continue
+      out := out.push (o, unprovedText decl c axs o)
+  return out
+
+/-- The errors for a term that rests on an axiom other than the three standard ones, or whose
+scan did not see every proof, grouped by part, as (part, sentences): each reason of
+`unprovedReasons` at every smallest part of `all` that uses its constant of the term, the axioms
+`rest` of the whole term (found when `unproved` is empty) at the whole term, and, when the scan
+stopped at its budget `budget` (`complete` false), that reason at the whole term. -/
+def proofRefusals (decl : Name) (all : Array Piece)
+    (unproved : Array (Name × Array Name × Array Name)) (rest : Array Name) (complete : Bool)
+    (budget : Nat) : Array (Nat × Array String) := Id.run do
   let mut out : Array (Nat × Array String) := #[]
   let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
     match out.findIdx? (·.1 == i) with
     | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
     | none => out.push (i, #[w])
-  for (c, axs, origins) in unproved do
-    for o in origins do
-      -- the reason of `o` itself, or of an axiom alone, says less than that of another constant
-      -- reached through `o` that rests on the same axioms
-      let others := unproved.filter fun (c', _, os) => c' != c && c' != o && os.contains o
-      if (c == o || axs == #[c]) && axs.all (fun a => others.any (·.2.1.contains a)) then continue
-      for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf o)).isSome do
-        out := add out i (unprovedText c axs o)
+  for (o, w) in unprovedReasons decl unproved do
+    for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf o)).isSome do
+      out := add out i w
   unless rest.isEmpty do out := add out 0 s!"the term rests on {axiomsText rest}"
+  unless complete do out := add out 0 (unscannedText budget)
+  return out
+
+/-- Every reason of `proofRefusals`, each once, in its order, without the parts: what the CAD worker
+shows for a scene or a picture of the term (`CadView.Cad.Record.refused?`). -/
+def proofReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name))
+    (rest : Array Name) (complete : Bool) (budget : Nat) : Array String := Id.run do
+  let mut out : Array String := #[]
+  for (_, w) in unprovedReasons decl unproved do
+    unless out.contains w do out := out.push w
+  unless rest.isEmpty do out := out.push s!"the term rests on {axiomsText rest}"
+  unless complete do out := out.push (unscannedText budget)
   return out
 
 /-- The most reasons that one warning gives in full. -/
@@ -605,6 +668,12 @@ def reasonsText (ws : Array String) : String :=
   else
     let more := ws.size - reasonsShown
     s!"{shown}; and {more} more {if more == 1 then "reason" else "reasons"} of these kinds"
+
+/-- The error of a term that `#cad` does not evaluate, with its reasons `ws` (`reasonsText`). -/
+def refusedText (ws : Array String) : String :=
+  s!"#cad does not evaluate this solid: {reasonsText ws}. Compiled code relies on proofs without \
+    checking them: with a false proof it can read outside an array or take a case that cannot \
+    happen, compute what is not the value of the term, or crash."
 
 /-- The text of the theorems `thms` linked to a solid, with what their axioms rule out. -/
 def linksText (thms : Array Name) : CoreM String := do
@@ -643,11 +712,24 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   if e.hasMVar || e.hasFVar then
     throwErrorAt t "#cad needs a closed term: this one depends on variables or holes"
   let some range := t.getRange? | throwErrorAt t "#cad needs a term with a place in the source"
-  -- the definition that holds the term, and its record
+  -- the definition that holds the term
   let decl := freshName (← getEnv) ((← getEnv).mainModule ++ `_cad)
   addSolidDecl decl (solidType result) e
+  -- a term that rests on `sorry` or another axiom is not evaluated: its compiled code relies on
+  -- proofs that need not hold; the axioms of the whole term too, for what the scan did not see;
+  -- and a term whose scan stopped at its budget is not, since the scan did not see every proof.
+  -- This holds in every process, the CAD worker's (`cad.evaluate` false) too, through the record.
+  let env ← getEnv
+  let forms ← csimpForms
+  let s ← scanTerm env e budget forms
+  let unproved ← unprovedProofs s
+  let rest ← if unproved.isEmpty && s.complete then pure (nonstandard (← collectAxioms decl))
+    else pure #[]
+  let refused := !unproved.isEmpty || !rest.isEmpty || !s.complete
   let record : Record :=
-    { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result }
+    { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
+      refused? := if refused then
+        some (refusedText (proofReasons decl unproved rest s.complete budget)) else none }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   if depth > maxBoundsDepth then
@@ -656,21 +738,12 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
       each step of the depth, and leancad's computation cannot be stopped. No value of this solid \
       is shown. To compare at a depth that #cad accepts: \
       set_option cad.boundsDepth <depth> in #cad …"
-  let env ← getEnv
-  let forms ← csimpForms
-  let s ← scanTerm env e budget forms
   let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
   let whole : Piece := { stx := t, range, expr := e, result }
-  -- a term that rests on `sorry` or another axiom is not evaluated: its compiled code relies on
-  -- proofs that need not hold; the axioms of the whole term too, for what the scan did not see
-  let unproved ← unprovedProofs s
-  let rest ← if unproved.isEmpty then pure (nonstandard (← collectAxioms decl)) else pure #[]
-  unless unproved.isEmpty && rest.isEmpty do
+  if refused then
     let all ← piecesOf whole trees
-    for (i, ws) in proofRefusals all unproved rest do
-      logErrorAt all[i]!.stx m!"#cad does not evaluate this solid: {reasonsText ws}. Compiled code \
-        relies on proofs without checking them: with a false proof it can read outside an array or \
-        take a case that cannot happen, compute what is not the value of the term, or crash."
+    for (i, ws) in proofRefusals decl all unproved rest s.complete budget do
+      logErrorAt all[i]!.stx (refusedText ws)
     return
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do

@@ -195,3 +195,7 @@
 734:1-734:6 info: (1 / 3, 6, 5, 1 / 2, 2)
 736:6-736:92 info: leancad measured this solid:⏎volume 10: exact, not proved (about 10.000000: approximate)⏎area 202/3: exact, not proved (about 67.333333: approximate)⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
 738:6-738:63 info: leancad measured this solid:⏎volume 1: exact, not proved (about 1.000000: approximate)⏎area 7: exact, not proved (about 7.000000: approximate)⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+747:6-747:62 warning: Not exact here, so the values of this solid are approximate: privateGrow is a partial definition, whose compiled code runs its body, and that body is not its value in Lean's logic, so the code that runs need not compute its value.
+747:6-747:62 info: leancad measured this solid:⏎volume about 0.333333: approximate⏎area about 3.333333: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+755:6-755:60 warning: Not exact here, so the values of this solid are approximate: privateRouted is run as privateTwo in compiled code (implemented_by), so the code that runs need not compute its value.
+755:6-755:60 info: leancad measured this solid:⏎volume about 2.000000: approximate⏎area about 10.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
