@@ -334,8 +334,17 @@ A term that gives a part of its recipe a box by hand (`LeanKernel.Solid.prim` wi
 by its box and does not check that the box holds the part. The warning says so at the part. A
 `match` on `LeanKernel.Solid.prim`, with any shape of pattern, gives no box: the definitions that
 Lean makes for it, which the scan does not look into (`madeForMatch`), only hand on the solid it
-takes apart, its fields, or the solid rebuilt from them; a box that an alternative of the match
-gives counts.
+takes apart, its fields, the solid rebuilt from them, or, for a family indexed by a solid, the
+index that the type of a constructor fixes, which is the solid taken apart unless a proof is false
+(a term that rests on a false proof is judged by its axioms); a box that an alternative of the
+match gives counts.
+
+What compiled code erases does not change a label: the scan of `#cad` reads the term, and the
+definitions it reaches outside leancad and Lean's own library, without their proofs and types
+(`keptParts`). A box given by hand, floating point or a function of the weakening list named only
+in a proof, in the type of a bound variable or in the predicate of a subtype builds no part and
+runs no code, so it does not make the label approximate, and the same term with another proof gets
+the same label.
 
 The command also compares the reported volume with the bounds that leancad computes for the recipe
 (`LeanKernel.Solid.volumeBetween`, at the depth `cad.boundsDepth`;
@@ -355,7 +364,8 @@ stronger, and no word of it says that a value is proved, checked or exact:
   not establish. A depth above 16 is refused with an error at the term, and no value.
 - **Not compared.** A comparison that does not decide at its depth, and a recipe for which leancad
   has no box that holds the whole of it (a part of a union, both parts of an intersection, or the
-  first part of a difference gives none): the values with their labels, and a warning that begins
+  first part of a difference gives none), or one that holds no point (a box given by hand whose
+  lower corner lies above its upper one): the values with their labels, and a warning that begins
   "The volume of this solid was not compared with bounds". It is not a check passed.
 - **Within the bounds.** The values with their labels, and no further line: the bounds go by the
   recipe's boxes, so a volume within them is not shown to be right.
