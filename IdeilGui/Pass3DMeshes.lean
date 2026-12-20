@@ -129,7 +129,8 @@ def frame (st : Meshes) (key : String) (make : Unit → Mesh) (cam : Camera) (bo
   let (frees, st) := st.flushFreed
   let (clip, normal) := cam.matrices box w h
   let drawWith (i : UInt32) : Cmd := .draw { mesh := i, target, clip, normal, style }
-  if let some i := st.idOf key then (frees.push (drawWith i), { st with store := st.store.touch key })
+  if let some i := st.idOf key then
+    (frees.push (drawWith i), { st with store := st.store.touch key })
   else if !st.needsMesh key then (frees, st)
   else if key.utf8ByteSize > st.store.maxKey then (frees, st.fail key .refused)
   else

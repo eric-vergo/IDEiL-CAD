@@ -400,7 +400,8 @@ def Model.run (st : Model) : Cmd → Answer × Model
   | .draw d =>
     let w := Float32.ofBits d.style.width
     if !st.ready then (.unavailable, st)
-    else if !st.meshes.any (·.1 == d.mesh) || !st.targets.contains d.target || !(w ≥ 0 && w ≤ 64) then
+    else if !st.meshes.any (·.1 == d.mesh) || !st.targets.contains d.target ||
+        !(w ≥ 0 && w ≤ 64) then
       (.refused, st)
     else (.done, st)
 

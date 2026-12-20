@@ -128,7 +128,8 @@ def slanted (x0 t : Float) (valley : Bool) (dz : Float := 0) : Mesh :=
         vtx x0 (-0.8) 0 ⟨-t, 0, 1⟩ ++ vtx 0.8 (-0.8) ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++
         vtx 0.8 0.8 ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx x0 0.8 0 ⟨-t, 0, 1⟩
     else
-      vtx (-0.8) (-0.8) ((-0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx 0.8 (-0.8) ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++
+      vtx (-0.8) (-0.8) ((-0.8 - x0) * t) ⟨-t, 0, 1⟩ ++
+        vtx 0.8 (-0.8) ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++
         vtx 0.8 0.8 ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx (-0.8) 0.8 ((-0.8 - x0) * t) ⟨-t, 0, 1⟩
   let tris : Array UInt32 :=
     if valley then #[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] else #[0, 1, 2, 0, 2, 3]
@@ -153,7 +154,8 @@ def slantedEdges (tid : UInt32) (s : Nat) : IO (List String) := do
   let mut bad := []
   for (t, valley, off, name) in [(1.0, false, 0.0, "on a face at 45°"),
       (0.364, false, 0.4, "on a face at 20°, 0.4 px off a pixel center"),
-      (1.0, true, 0.0, "in a valley at 45°"), (1.0, true, 0.4, "in a valley at 45°, 0.4 px off a pixel center"),
+      (1.0, true, 0.0, "in a valley at 45°"),
+      (1.0, true, 0.4, "in a valley at 45°, 0.4 px off a pixel center"),
       (0.577, true, 0.0, "in a valley at 30°")] do
     let x0 := edgeX s off
     let a ← run #[.free 20, .upload 20 (slanted x0 t valley),
@@ -169,8 +171,9 @@ def checks : IO Nat := do
   let r ← IO.mkRef ({} : Result)
   let ck (name : String) (ok : Bool) (detail : String) : IO Unit :=
     count r name ok fun _ => failIndented name detail
-  let bad ← CacheNative.rlTexRun ((TexCmd.Cmds.target {} targetId side.toUInt32 side.toUInt32).new plainId 4 4
-    TexCmd.rgba8 ByteArray.empty).bytes
+  let bad ← CacheNative.rlTexRun
+    ((TexCmd.Cmds.target {} targetId side.toUInt32 side.toUInt32).new plainId 4 4
+      TexCmd.rgba8 ByteArray.empty).bytes
   ck "pass3d: the 3D target and a plain texture are made" bad.isEmpty s!"not made: {bad}"
   let ready ← Pass3DNative.rlPass3dReady
   ck "pass3d: the pass is ready (a device, the shaders compiled)" ready "unavailable"
@@ -227,7 +230,8 @@ def checks : IO Nat := do
   ck "free: a freed mesh is not drawn, and a second free is done" (a5 == #[.done, .refused, .done])
     s!"{repr a5}"
   -- edges on faces that slant to the view, in a small and a large target
-  let big ← CacheNative.rlTexRun (TexCmd.Cmds.target {} bigId bigSide.toUInt32 bigSide.toUInt32).bytes
+  let big ←
+    CacheNative.rlTexRun (TexCmd.Cmds.target {} bigId bigSide.toUInt32 bigSide.toUInt32).bytes
   ck "pass3d: the large 3D target is made" big.isEmpty s!"not made: {big}"
   for (tid, s) in [(targetId, side), (bigId, bigSide)] do
     let bad ← slantedEdges tid s
