@@ -507,9 +507,9 @@ cells.
 ## Built or shipped, but not tracked
 
 - `manual/.lake/build/c/docs_stubs.c`: generated at build time by the `docs_stubs_o` target of
-  `manual/lakefile.lean` from `IdeilGui/Native.lean`: an aborting stub for each `@[extern]` function
-  whose C only `ideil-gui` links, so the manual's executable can import every module for its
-  docstrings without linking AppKit, Metal or WebKit. Never called (the manual runs no GUI code).
+  `manual/lakefile.lean` from every `.lean` file under `IdeilGui/`: an aborting stub for each
+  `@[extern]` function whose C only the GUI's executables link, so the manual's executable can
+  import every module for its docstrings without linking AppKit, Metal or WebKit. Never called (the manual runs no GUI code).
 - The manual site's JavaScript, CSS and fonts (Verso's: search, hovers, the theme switch, KaTeX),
   emitted by Verso into `manual/_out/html-multi` and bundled as
   `Contents/Resources/docs/html-multi`: third-party code that runs in the web tab, listed in
