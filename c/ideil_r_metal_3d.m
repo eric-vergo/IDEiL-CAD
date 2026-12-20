@@ -29,7 +29,7 @@ static id<MTLCommandBuffer> g_last; static int g_state;  /* 1 ready, -1 failed, 
 typedef struct { float clip[16], nrm[12], face[4], edge[4], hidden[4], vp[2], width, pad; } U;
 static id<MTLDevice> dev(void) { return (__bridge id<MTLDevice>)ideil_m_device(); }  /* the backend's device */
 /* A pipeline of vs and fs into RGBA8 and Depth32Float, blending the colour (not the alpha) when blend; or nil. */
-static id<MTLRenderPipelineState> pipeline3(id<MTLLibrary> lib, NSString *vs, NSString *fs, int blend) {
+static id<MTLRenderPipelineState> pipeline3(id<MTLLibrary> lib, NSString *vs, NSString *fs, int blend, NSError **err) {
   MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
   d.vertexFunction = [lib newFunctionWithName:vs]; d.fragmentFunction = [lib newFunctionWithName:fs];
   d.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
@@ -37,7 +37,7 @@ static id<MTLRenderPipelineState> pipeline3(id<MTLLibrary> lib, NSString *vs, NS
   c.pixelFormat = MTLPixelFormatRGBA8Unorm; c.blendingEnabled = blend;
   c.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha; c.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
   c.sourceAlphaBlendFactor = MTLBlendFactorZero; c.destinationAlphaBlendFactor = MTLBlendFactorOne;  /* the target's alpha kept */
-  return d.vertexFunction && d.fragmentFunction ? [dev() newRenderPipelineStateWithDescriptor:d error:nil] : nil;
+  return d.vertexFunction && d.fragmentFunction ? [dev() newRenderPipelineStateWithDescriptor:d error:err] : nil;
 }
 static id<MTLDepthStencilState> depth(MTLCompareFunction f, BOOL write) {  /* a depth test f, writing or not */
   MTLDepthStencilDescriptor *d = [MTLDepthStencilDescriptor new]; d.depthCompareFunction = f; d.depthWriteEnabled = write;
@@ -47,11 +47,11 @@ int ideil_r_pass3d_ready(void) {  /* the pipelines made once (see the header) */
   if (g_state) return g_state > 0;
   NSError *err = nil; MTLCompileOptions *o = [MTLCompileOptions new]; o.mathMode = MTLMathModeSafe;
   id<MTLLibrary> lib = dev() ? [dev() newLibraryWithSource:@(ideil_m_msl_3d) options:o error:&err] : nil;
-  g_tri = lib ? pipeline3(lib, @"tri_vs", @"tri_fs", 0) : nil; g_edge = lib ? pipeline3(lib, @"edge_vs", @"edge_fs", 1) : nil;
+  g_tri = lib ? pipeline3(lib, @"tri_vs", @"tri_fs", 0, &err) : nil; g_edge = lib ? pipeline3(lib, @"edge_vs", @"edge_fs", 1, &err) : nil;
   if (g_tri) { g_ds[0] = depth(MTLCompareFunctionLess, YES); g_ds[1] = depth(MTLCompareFunctionGreater, NO); g_ds[2] = depth(MTLCompareFunctionLessEqual, NO); }
   g_state = g_tri && g_edge && g_ds[0] && g_ds[1] && g_ds[2] ? 1 : -1;
-  if (g_state < 0) fprintf(stderr, "ideil-gui: the 3D pass is unavailable: no Metal device, or its shaders did not "
-    "compile: %s\n", err ? err.localizedDescription.UTF8String : "no device");
+  if (g_state < 0) fprintf(stderr, "ideil-gui: the 3D pass is unavailable: %s%s\n", !dev() ? "no Metal device" : !lib ?
+    "its shaders did not compile: " : "a pipeline or depth state could not be made: ", err ? err.localizedDescription.UTF8String : "");
   return g_state > 0;
 }
 static void colour(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
