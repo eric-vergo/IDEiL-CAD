@@ -30,6 +30,11 @@ places in the source, so that every editor shows them:
   numbers and none of the values (`CadView.Cad.compareWithBounds`,
   `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
   decide, or the recipe gives no box) as a warning beside the values (`CadView.Cad.boundsWarning?`);
+* a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
+  `Quot.sound`, through a proof in it or in a definition that it reaches, as an error at each
+  smallest part that brings the proof in, which names the constant and its axioms, and no values:
+  compiled code relies on proofs without checking them, so the term is not evaluated
+  (`CadView.Cad.unprovedProofs`), as `#eval` does not evaluate a term that uses `sorry`;
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
   the surfaces involved, at the use of a function that makes leancad's word unreliable
   (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
@@ -533,6 +538,45 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (budget ms 
       reported exact when they are not"
   return out
 
+/-- How an axiom is named in a message: `sorry` for `sorryAx`, else "the axiom" and its name. -/
+def axiomWords (a : Name) : String :=
+  if a == ``sorryAx then "sorry" else s!"the axiom {a}"
+
+/-- The axioms `axs` as a list in words (`axiomWords`). -/
+def axiomsText (axs : Array Name) : String :=
+  ", ".intercalate (axs.map axiomWords).toList
+
+/-- The reason why a term is not evaluated: the constant `c` rests on the axioms `axs` (`c` itself
+when `axs` is `#[c]`), and the term reaches it through its constant `origin`. -/
+def unprovedText (c : Name) (axs : Array Name) (origin : Name) : String :=
+  let own := axs == #[c]
+  if c == origin then
+    if own then s!"this part uses {axiomWords c}" else s!"{c} rests on {axiomsText axs}"
+  else if own then s!"{origin} uses {axiomWords c}"
+  else s!"{origin} uses {c}, which rests on {axiomsText axs}"
+
+/-- The errors for a term that rests on an axiom other than the three standard ones, grouped by
+part, as (part, sentences): each constant of `unproved` (`unprovedProofs`) at every smallest part
+of `all` that uses a constant of the term through which the term reaches it, and the axioms `rest`
+of the whole term (found when `unproved` is empty) at the whole term. -/
+def proofRefusals (all : Array Piece) (unproved : Array (Name × Array Name × Array Name))
+    (rest : Array Name) : Array (Nat × Array String) := Id.run do
+  let mut out : Array (Nat × Array String) := #[]
+  let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
+    match out.findIdx? (·.1 == i) with
+    | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
+    | none => out.push (i, #[w])
+  for (c, axs, origins) in unproved do
+    for o in origins do
+      -- the reason of `o` itself, or of an axiom alone, says less than that of another constant
+      -- reached through `o` that rests on the same axioms
+      let others := unproved.filter fun (c', _, os) => c' != c && c' != o && os.contains o
+      if (c == o || axs == #[c]) && axs.all (fun a => others.any (·.2.1.contains a)) then continue
+      for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf o)).isSome do
+        out := add out i (unprovedText c axs o)
+  unless rest.isEmpty do out := add out 0 s!"the term rests on {axiomsText rest}"
+  return out
+
 /-- The most reasons that one warning gives in full. -/
 def reasonsShown : Nat := 4
 
@@ -592,12 +636,23 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let forms ← csimpForms
   let s ← scanTerm env e budget forms
+  let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
+  let whole : Piece := { stx := t, range, expr := e, result }
+  -- a term that rests on `sorry` or another axiom is not evaluated: its compiled code relies on
+  -- proofs that need not hold; the axioms of the whole term too, for what the scan did not see
+  let unproved ← unprovedProofs s
+  let rest ← if unproved.isEmpty then pure (nonstandard (← collectAxioms decl)) else pure #[]
+  unless unproved.isEmpty && rest.isEmpty do
+    let all ← piecesOf whole trees
+    for (i, ws) in proofRefusals all unproved rest do
+      logErrorAt all[i]!.stx m!"#cad does not evaluate this solid: {reasonsText ws}. Compiled code \
+        relies on proofs without checking them: with a false proof it can read outside an array or \
+        take a case that cannot happen, compute what is not the value of the term, or crash."
+    return
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do
     return spawnWith env (← getOptions) decl result (measureRes depth)
   let task ← if s.complete then memoTask (memoKey env e s depth) start else start
-  let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
-  let whole : Piece := { stx := t, range, expr := e, result }
   match ← awaitFor task ms with
   | none =>
     logWarningAt t m!"leancad has not finished this solid after {ms} ms, so no value is shown. \

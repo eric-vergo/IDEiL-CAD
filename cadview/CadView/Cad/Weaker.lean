@@ -387,9 +387,17 @@ def valueConsts (env : Environment) (c : Name) : Array Name :=
   | some (.opaqueInfo d) => d.value.getUsedConstants
   | _ => #[]
 
+/-- True if `c` is a `partial` definition of `env`: an opaque constant with its body
+`c._unsafe_rec` beside it, which is what the compiled code of `c` runs. Its value in Lean's
+logic is an opaque constant, and no theorem says what its body computes. A definition by
+well-founded recursion has such a body too, but it is a definition whose value its body computes;
+an opaque constant without one runs the value it was given. -/
+def isPartial (env : Environment) (c : Name) : Bool :=
+  (env.find? c matches some (.opaqueInfo _)) && env.contains (c ++ `_unsafe_rec)
+
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
-need not compute its value: the function that its `implemented_by` names, or its `extern`;
-`none` when it has neither. -/
+need not compute its value: the function that its `implemented_by` names, its `extern`, or the
+body of a `partial` definition (`isPartial`); `none` when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   if let some impl := Compiler.getImplementedBy? env c then
     some ⟨c, s!"is run as {impl} in compiled code (implemented_by), so the code that runs need not \
@@ -397,6 +405,9 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   else if isExtern env c then
     some ⟨c, "is run as external code in compiled code (extern), so the code that runs need not \
       compute its value"⟩
+  else if isPartial env c then
+    some ⟨c, "is a partial definition, whose compiled code runs its body, and that body is not its \
+      value in Lean's logic, so the code that runs need not compute its value"⟩
   else none
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
@@ -512,6 +523,11 @@ structure Scan where
   (`handBoxUses`), and the constants outside leancad and Lean's own library that the term reaches
   whose values use one. Each is also a hit. -/
   byHand : Array Name := #[]
+  /-- The constants that the term reaches whose axioms are judged (`unprovedProofs`), sorted by
+  name, each with every constant of the term through which the term reaches it: each axiom other
+  than `standardAxioms` (`sorryAx` among them), and each constant outside leancad and Lean's own
+  library (a theorem, a definition, a proof that Lean put in a definition of its own). -/
+  proofSites : Array (Name × Array Name) := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
@@ -639,6 +655,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
   let mut byHand : Array Name := termHand
   let mut deps : Array Dep := #[]
   let mut floats : Array Name := #[]
+  let mut proofSites : Array (Name × Array Name) := #[]
   for c in sortedNames seen.toArray do
     let origins := originsOf (reachOf.getD c 0)
     if let some w := weakerList.find? (·.name == c) then
@@ -646,8 +663,13 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
       hits := hits ++ origins.map (w, ·)
       continue
     if floatingPoint env c then floats := floats.push c
+    -- an axiom other than the three standard ones, wherever it is declared (`sorryAx` and the
+    -- axioms of proofs by compiled code are declared in Lean's own library)
+    let isAxiom := env.find? c matches some (.axiomInfo _)
+    if isAxiom && !standardAxioms.contains c then proofSites := proofSites.push (c, origins)
     let m? := moduleOf? env c
     if m?.any fun m => isLeanLibrary m || isKernel m then continue
+    unless isAxiom do proofSites := proofSites.push (c, origins)
     if let some ci := env.find? c then
       let value? := match ci with
         | .defnInfo d => some d.value
@@ -679,7 +701,8 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
   let replaced := (merged.map fun (r, m) => { r with origins := originsOf m }).qsort fun a b =>
     a.source.toString < b.source.toString ||
       (a.source == b.source && a.thm.toString < b.thm.toString)
-  return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand }
+  return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
+           proofSites }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
 among them), each as a function that weakens the label (the lemma, with its reason), with each
@@ -697,6 +720,27 @@ def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
       Classical.choice and Quot.sound, so the code that runs need not compute the value of the \
       term"⟩
     out := out ++ r.origins.map (w, ·)
+  return out
+
+/-- The non-standard axioms among `axs`: those other than `standardAxioms`. -/
+def nonstandard (axs : Array Name) : Array Name :=
+  axs.filter (!standardAxioms.contains ·)
+
+/-- The constants of `s.proofSites` that rest on an axiom other than `standardAxioms` (`sorry`
+among them), each with those axioms (an axiom as its own) and with every constant of the term
+through which the term reaches it. Compiled code erases proofs and relies on what they say: an index
+proved to be in bounds is read without a check, and a case proved impossible has no code. So with
+a false proof the code that runs need not compute the value of the term, and it can crash. The
+axioms of a constant come from `collectAxioms`, which reads those of an imported constant from the
+table that Lean wrote with its module, so that each costs a lookup. -/
+def unprovedProofs {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
+    m (Array (Name × Array Name × Array Name)) := do
+  let env ← getEnv
+  let mut out := #[]
+  for (c, origins) in s.proofSites do
+    let axs ← if env.find? c matches some (.axiomInfo _) then pure #[c] else collectAxioms c
+    let bad := nonstandard axs
+    unless bad.isEmpty do out := out.push (c, bad, origins)
   return out
 
 /-- The lemmas that keep `#cad` from asking leancad about the angles of a term whose scan is `s`:
