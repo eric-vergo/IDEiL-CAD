@@ -28,6 +28,8 @@ scene (`CadView.Scene`). The method, the bound and its derivation are in
 * A face of another kind gets no triangles, and the message names its kind; an edge of a curve that
   is not sampled with a bound (a traced curve among them) is drawn from leancad's own points, and
   the faces along it get no triangles. A scene with such a part states no bound (deviation 0).
+* A requested deviation that is not a finite number above 0 draws no faces, the edges from
+  leancad's own points, and the message says why.
 
 Every face and edge is labeled approximate: the triangles and points are computed in floating
 point, and the conversion receives a solid, not the term that made it, so nothing here can say
@@ -81,7 +83,8 @@ structure MeshEdge where
   index : Nat
   /-- The points of the polyline, in the curve's direction, as indices into `Mesh.points`. -/
   points : Array Nat
-  /-- The bound of a chord against the curve, or why there is none (the edge is drawn from
+  /-- The bound of a chord against the curve (with how far a vertex at an end lies from the
+  curve's end, where that is more than rounding), or why there is none (the edge is drawn from
   leancad's own points). -/
   chord : Except String Float
   /-- The largest bound of a chord in the charts of the edge's faces. -/
@@ -106,12 +109,13 @@ structure Mesh where
 def faceCap : Nat := 300000
 
 /-- The surface index and side of each face of `Brep.faces b`, in its order: the surfaces with
-edges, each side that has edges, then the whole faces. -/
+edges, each side that has edges, then the whole faces whose index names a surface (`Brep.faces`
+drops the others). -/
 def faceSides (b : Brep) : List (Nat × Bool) :=
   let made := (List.range b.surfs.length).flatMap fun i => [(i, true), (i, false)]
   let used := made.filter fun (i, out) => b.edges.any fun e => e.uses.any fun u =>
     u.surf == i && u.out == out
-  used ++ b.whole
+  used ++ b.whole.filter fun (i, _) => i < b.surfs.length
 
 /-- The axis of a sphere's chart for a face whose edges pass through the points `ps`: the
 candidate whose poles lie furthest from every point (in angle about the centre `c`). The
@@ -134,25 +138,36 @@ def trailOf (e : Edge) : Array F3 :=
   ((({ edge := e, fwd := true } : Coedge).trail).filter fun p =>
     p.x.isFinite && p.y.isFinite && p.z.isFinite).toArray
 
-/-- The mesh of the boundary `b` for the requested deviation `δ` (see the module docstring). -/
+/-- The mesh of the boundary `b` with no faces, each edge drawn from leancad's own points, for the
+reason `why`. -/
+def edgesOnly (b : Brep) (δ : Float) (why : String) : Mesh := Id.run do
+  let mut m : Mesh := { deviation := δ, refusal := some why }
+  for (e, i) in b.edges.zipIdx do
+    let ps := trailOf e
+    let ids := (Array.range ps.size).map (m.points.size + ·)
+    m := { m with points := m.points ++ ps,
+                  edges := m.edges.push { index := i, points := ids, chord := .error "no faces" } }
+  return m
+
+/-- Whether `δ` may be a requested deviation: a finite number above 0. -/
+def deviationValid (δ : Float) : Bool := δ.isFinite && δ > 0
+
+/-- The mesh of the boundary `b` for the requested deviation `δ` (see the module docstring). A
+deviation that is not a finite number above 0 gets no faces, the edges drawn from leancad's
+points, and the reason. -/
 def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
+  if !deviationValid δ then
+    return edgesOnly b 0 s!"the requested deviation {δ} is not a finite number above 0"
   let edgeTol := δ / 4
   let segTol := δ / 8
   let triTol := δ / 4
   let faces ← match b.faces with
     | .ok fs => pure fs
-    | .error e =>
-      -- With no faces, the edges are drawn from leancad's own points.
-      let mut m : Mesh := { deviation := δ, refusal := some (toString e) }
-      for (e, i) in b.edges.zipIdx do
-        let ps := trailOf e
-        let ids := (Array.range ps.size).map (m.points.size + ·)
-        m := { m with points := m.points ++ ps,
-                      edges := m.edges.push
-                        { index := i, points := ids, chord := .error "no faces" } }
-      return m
+    | .error e => return edgesOnly b δ (toString e)
   let sides := (faceSides b).toArray
   let faces := faces.toArray
+  if sides.size != faces.size then
+    return edgesOnly b δ "the faces do not match the surfaces of the boundary"
   -- The paths of the edges.
   let paths := b.edges.toArray.map Path.of?
   -- The charts of the faces.
@@ -199,6 +214,8 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
     match sampled with
     | .ok (ps, chord, seg) =>
       let mut ids : Array Nat := #[]
+      -- How far a vertex that stands for an end lies from the curve's end, past rounding.
+      let mut off := 0.0
       for q in [0:ps.size] do
         let pre := if q == 0 then endPoint.get? (2 * i)
           else if q + 1 == ps.size then
@@ -206,11 +223,14 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
              else endPoint.get? (2 * i + 1))
           else none
         match pre with
-        | some id => ids := ids.push id
+        | some id =>
+          let d := len (points[id]! - ps[q]!)
+          if d > 1e-12 * (1 + len ps[q]!) then off := max off d
+          ids := ids.push id
         | none =>
           points := points.push ps[q]!
           ids := ids.push (points.size - 1)
-      edges := edges.push { index := i, points := ids, chord := .ok chord, seg }
+      edges := edges.push { index := i, points := ids, chord := .ok (chord + off), seg }
     | .error why =>
       let ps := trailOf e
       let ids := (Array.range ps.size).map (points.size + ·)
@@ -220,7 +240,7 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
   let mut out : Array MeshFace := #[]
   for k in [0:faces.size] do
     let f := faces[k]!
-    let (surf, side) := sides[k]?.getD (0, f.out)
+    let (surf, side) := sides[k]!
     let sheet : Except String Sheet := do
       let c ← (charts[k]!).mapError fun kind => s!"the tessellation does not cover the kind {kind}"
       if f.loops.isEmpty then
@@ -256,7 +276,8 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
 /-- The bound that `m` states for the whole when every face has triangles and every edge a bound,
 and `none` otherwise: the largest bound of a face or of a chord, or the requested deviation when
 that is 0 (a boundary of planes and lines, drawn exactly but for rounding), since a scene reads 0
-as no bound. -/
+as no bound. It is always a finite number above 0, so the scene can carry it, and `none` when it
+would not be. -/
 def Mesh.bound? (m : Mesh) : Option Float := do
   if m.refusal.isSome then none
   let mut worst := 0.0
@@ -268,9 +289,11 @@ def Mesh.bound? (m : Mesh) : Option Float := do
     match e.chord with
     | .ok c => worst := max worst c
     | .error _ => none
-  return if worst > 0 then worst else m.deviation
+  let d := if worst > 0 then worst else m.deviation
+  if d.isFinite && d > 0 then return d else none
 
-/-- The words of the message of the scene of `m`. -/
+/-- The words of the message of the scene of `m`: the bound that the scene states
+(`Mesh.bound?`, the scene's deviation), or why it states none. -/
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
@@ -288,7 +311,9 @@ def Mesh.message (m : Mesh) : String :=
     let refused := match m.refusal with
       | some r => s!" The faces are not drawn: {r}."
       | none => ""
-    let lines := (missing ++ rough).toList.take 20
+    let odd := if missing.isEmpty && rough.isEmpty && m.refusal.isNone then
+      #["the bound computed is not a finite number above 0"] else #[]
+    let lines := (missing ++ rough ++ odd).toList.take 20
     let more := if missing.size + rough.size > 20 then
       s!" And {missing.size + rough.size - 20} more." else ""
     head ++ refused ++ String.join (lines.map (" " ++ · ++ ".")) ++ more

@@ -4,7 +4,9 @@
 turns leancad's boundary of a solid (`LeanKernel.Brep`) and a requested deviation `δ` into
 triangles for its faces and polylines for its edges, and states a bound on how far they are from
 the boundary. `CadView.Cad.Mesh.sceneOf` writes the result as a scene
-(`docs/design/cad-scene-format.md`), whose deviation carries the stated bound. The modules import
+(`docs/design/cad-scene-format.md`), whose deviation carries the stated bound. The bound is
+derived, not proved: one step of its derivation is assumed ("The strip", below), and it is computed
+in floating point. The modules import
 leancad and Lean's core library only (layer `Cad` of `scripts/layers.txt`); no program of IDEiL
 links them. The CAD worker's scene (`CadView.Cad.View.sceneOf`) still draws edges only and states
 no bound; the worker's answer with faces is a later change.
@@ -140,7 +142,12 @@ A point of a face in a flat triangle (on a line that maps to one point) is withi
 triangle's image, a segment that a drawn triangle has as a side, so (b) holds there too.
 
 **The edges.** Every point of a polyline is within `δ_e` of its edge, and every point of the edge
-within `δ_e` of the polyline (Lemma 2).
+within `δ_e` of the polyline (Lemma 2). The two ends of a polyline are leancad's vertices, which
+are not always the curve's points at its end parameters: leancad places a vertex that no root
+gives at a nearby rational, which need not lie on every curve through it. Where a vertex lies
+further from the curve's end than rounding (`10⁻¹²` times the size of the point), that distance is
+added to `δ_e` of the edge: a segment from the vertex to the next point is within the chord's
+bound plus that distance of the arc.
 
 **The budget.** With `E_T ≤ δ / 4`, `E_s ≤ δ / 8` and `δ_e ≤ δ / 4`, `B_F ≤ δ / 4 + 2 (δ / 8 +
 δ / 4) = δ`. The mesh states the largest `B_F` and `δ_e` it found (`Mesh.bound?`), which is at
@@ -154,9 +161,13 @@ bound.
   leancad's exact numbers rounded to binary64. So the bound is a claim about floating-point output,
   and the scene labels it, as everything else in it, approximate.
 * The strip assumption above.
-* That the triangles cover `P` once, without overlap: ear clipping, flips that keep both triangles
-  counter-clockwise in convex quadrilaterals, and splits keep this; the tests check it through the
-  closure, the orientation and the volume.
+* That the triangles cover `P` once, without overlap: ear clipping, flips that make no flat
+  triangle, and bisections keep this; the tests check it through the closure, the orientation and
+  the volume.
+* A part of the solid thinner than the deviation can collapse: a cap of a ball 0.01 high at
+  `δ = 0.3` is drawn as its edge's polygon twice, the sphere's triangles flat on top of the
+  plane's and facing the other way. Both stay within the bound (0.0188 stated, 0.00995 measured),
+  but the two faces share diagonals, so the mesh is not closed there and encloses no volume.
 * The bound is against leancad's boundary (`Brep.make`), not against the recipe: a boundary that
   leancad found approximately (its mark `approximate`) is drawn within the bound of that boundary.
 
@@ -176,10 +187,13 @@ The fallback is always the weaker one: no triangles, and the edge drawn from lea
   the points of its curve's parameters, so neither can carry the bound.
 * A face of a covered kind whose loops do not fit the method (a loop that turns round more than
   once, a torus face whose loops turn both ways or whose holes lie in no loop, a band without a
-  lower or an upper end, a cut that crosses a loop, ears that run out, more than 300,000 triangles)
-  gets no triangles, with the reason in the message.
-* If leancad does not give the faces (`Brep.faces` refuses), every edge is drawn from leancad's
-  points, and the message gives leancad's reason.
+  lower or an upper end, a cut that crosses a loop, ears that run out, a flat triangle that no flip
+  removes, more than 300,000 triangles, triangles that do not come to face out) gets no triangles,
+  with the reason in the message.
+* If leancad does not give the faces (`Brep.faces` refuses), or its faces do not match the
+  surfaces they name, every edge is drawn from leancad's points, and the message gives the reason.
+* A requested deviation that is not a finite number above 0 draws no faces; the edges are drawn
+  from leancad's points, and the message says so.
 
 A scene with any of these states no bound (deviation 0) and says why in its message.
 
@@ -215,7 +229,11 @@ A scene with any of these states no bound (deviation 0) and says why in its mess
   lie in the plane: the face's bound includes its edges' chords.
 
 The tests also try a cone near its apex, a sphere cut close to its pole, a thin torus (`r = 1/20`)
-and a tiny cylinder (radius 1/100) on a large block.
+and a tiny cylinder (radius 1/100) on a large block. Solids of several parts (cut, united, less a
+part; a ring torus less a ball at four deviations; a block with a spherical hollow; the thin cap)
+are measured both ways against a signed distance built from the parts' exact ones (the least for a
+union, the largest for an intersection), whose size is at most the distance to the boundary, so a
+reported violation is a true one; the points of the boundary include points near every edge.
 
 ## Planted faults
 
@@ -227,7 +245,18 @@ Each of these, planted in the code, fails the unit:
 * a shared edge sampled twice (the second face samples its own copy at another step): the closure
   fails for every solid with edges, and the shared-points checks fail;
 * the bound checked at corners only (a triangle's bound taken as 0): the triangles of every curved
-  face lie outside their stated bound.
+  face lie outside their stated bound;
+* the whole faces put before the faces with edges: the block with a spherical hollow's faces no
+  longer match the boundary's;
+* the turn between chords not checked: the arcs of half a thin cylinder turn by 90°;
+* flips by bound in place of the Delaunay flips: the ring torus less a ball is refused or not
+  closed;
+* a requested deviation of 0, below 0, NaN or infinite let through: those cases draw faces.
+
+Two faults that no test finds: leaving out the flips that remove flat triangles (the Delaunay flips
+remove them too, and `refine` refuses a face where one is left), and dropping the factor 2 on the
+edge term of a face's bound (the measured deviations are 0.1 to 0.97 of the stated bound, and the
+strip step that the factor covers is not proved).
 
 ## Alternatives considered
 
