@@ -310,8 +310,11 @@ of any word above.
   works in floating point, no definition of its own with `implemented_by`, `extern` or `export` (the
   exception: the constructor index that Lean generates for a type of the file, with its
   `implemented_by` set once; an index of an imported module keeps the weaker label), no constant
-  under whose symbol a declaration of its own is exported, no name that an earlier `#cad` of the
-  same process saw exported, no `partial` definition of its own, no `opaque` constant of its own
+  under whose symbol a declaration of its own is exported, no constant under whose symbol the
+  process can hold code of a module that the file need not import (`heldUnder?`: a name under Lake
+  or another part of Lean's toolchain, a module compiled in a package of the app's programs), no
+  name that an earlier `#cad` of the same process saw exported or under such code, no copy of
+  leancad other than the one the library was built with (`kernelDiffers?`), no `partial` definition of its own, no `opaque` constant of its own
   (unless its type is a type of types or fixes its value), no declaration of its own that the
   compiler runs in the place of a constant (a twin `Compiler.mkUnsafeRecName c` other than the one
   Lean makes for a recursive definition) and no constant that an initialization sets

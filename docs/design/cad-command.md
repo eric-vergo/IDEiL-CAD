@@ -176,13 +176,56 @@ value"); this section says how the command decides them.
    label: a constant of any module under whose symbol (`getSymbolStem`, its boxed form or its
    initialization) a declaration outside leancad and Lean's own library is exported (`exportedOver`:
    "plainNine is compiled under the symbol l_plainNine, under which otherNinety is exported
-   (export), …"); and a constant outside them whose name a scan of the same process saw exported
-   (`exportedNames`). Lean's interpreter keeps, until the process ends, the code that it found under
-   a symbol for a constant, by the constant's name, and runs it for every later constant of that
-   name, also after an edit removed the attribute and in another document of the same process
-   ("oneLess … was reached by a #cad command of this process while a declaration of that name was
-   exported under a symbol (export), …"). The record lasts as long as the process, so after such an
-   edit the weaker label stays until the engine is started again. One pair is excepted
+   (export), …"); and a constant outside them whose name a scan of the same process saw compiled
+   under a symbol of other code (`otherCodeNames`). Lean's interpreter keeps, until the process
+   ends, the code that it found under a symbol for a constant, by the constant's name, and runs it
+   for every later constant of that name, also after an edit removed the attribute and in another
+   document of the same process ("oneLess … was reached by a #cad command of this process while a
+   declaration of that name was compiled under a symbol of other code (export, or code that the
+   process can hold under that symbol), …"). The record lasts as long as the process, so after such
+   an edit the weaker label stays until the engine is started again.
+   A process also holds code that no attribute of the file names: the compiled code of the programs
+   that run `#cad` and of the libraries that they load. Lean's interpreter asks the process for a
+   constant's code under the constant's symbol (its plain form, then its boxed form, and its
+   initialization), and Lean makes that symbol from the name and the package of the module that
+   declares it (`getSymbolStem`: `l_` and the mangled name without a package, `lp_<package>_`
+   with one). A file declares names that a module it does not import declares too, and then the
+   code of that module runs in the place of the file's (`def Lake.zpad` whose value Lean's logic
+   gives as 2 runs Lake's `zpad` in a process that holds Lake, and gives 3; a project named
+   `ideil` with a definition `String.displayWidth` runs the app's own). `heldUnder?` answers the
+   interpreter's question by the symbol's parts, for a constant outside leancad and Lean's library:
+   compiled in a package of the app's programs or of the libraries that they load (`appPackages`:
+   `ideil`, `leantex`, `pilean`, `cadview`, `leancad`), or without a package and with a name
+   whose first component (also that of the module in a private name, and those of the macro scopes)
+   is a part of Lean's toolchain outside its library (`toolchainRoots`: `Lake`, `LakeMain`,
+   `LeanExport`, `LeanIR`, `LeanChecker`, `Leanc`), it is approximate ("padSize uses Lake.zpad,
+   which is compiled under the symbol l_Lake_zpad, under which a process can hold the code of Lake,
+   a part of Lean's toolchain that the file need not import, …"), and the value is still shown. The
+   package is read as the compiler reads it for the symbol, from Lean's table of the modules of
+   constants, which can give a constant of the file the module of another constant's compiled code
+   (`moduleOf?` reads the module that declares it; the symbol does not). A test reads every
+   symbol of compiled Lean code in the programs and libraries (below), and fails on a name that a
+   file can declare under one of them and that the rule leaves exact, and on a package of those
+   symbols that `appPackages` lacks.
+   leancad's own constants are trusted as the code that this library was built with. A project can
+   bring a copy of leancad's modules under the same names, compiled in the package `leancad` as a
+   project that requires leancad compiles them; a process that loads the app's leancad then runs
+   the app's code under the same symbols, and one that does not runs the copy's. So the declarations
+   of each module of leancad, and the code that runs in their place (`implemented_by`, `extern`,
+   `export`, an initialization, `@[csimp]`), are compared with those this library was built with
+   (`kernelDiffers?`, by a digest of each module); a module that differs makes every label
+   approximate, with the module named ("LeanKernel.Draw is a module of leancad that differs here
+   from the one that this library was built with, …").
+   The rule holds where `#cad` runs, as one rule of this library: in the embedded engine (the
+   engine's and the editor's programs, which link IDEiL's packages), in the shared-runtime worker
+   and the CAD worker (an engine worker started for `#cad`'s geometry; the worker's program, its
+   library and the plugins of `CadView` and leancad), in the built-in worker, and in plain `lean`
+   (the toolchain's libraries, and the plugins named on its command line). Lean's toolchain offers
+   a way to ask a library for a symbol (`Lean.Dynlib.load`, `Lean.Dynlib.get?`), and it was tried:
+   it opens a library by its path, refuses an empty path (so it gives no handle on the whole
+   process), answers for the program's own file and the libraries it was linked with but not for
+   plugins loaded later, and loads a library that is not loaded yet. `#cad` therefore does not ask
+   the process; the test asks the built programs, and the rule covers what they hold. One pair is excepted
    (`ctorIdxKind`): the constructor index `T.ctorIdx` that Lean generates for an inductive type with
    several constructors, which an equality, an order or a `BEq` derived for the type uses, with the
    code `T.ctorIdx._impl` that `implemented_by` names, which reads the tag of the value's object
@@ -854,15 +897,15 @@ every import, also when a process imports again after a module was rebuilt.
 
 | State | Key | Emptied | Why a stale entry gives no stronger label |
 | --- | --- | --- | --- |
-| results (`memo`) | `memoKey`: the term, the depth of the bounds (`cad.boundsDepth`), each constant it reaches outside leancad and Lean's library, outside proofs and types, with its type, value, the attributes that give it other compiled code (`implemented_by`, `extern`, `export`, an initialization) and whether it is the constructor index that Lean generates with its code set once (`Dep.ownIndex`), the compiled code (Lean's IR) of those that the file declares and of the file's code that this code calls (`moduleCode`: a definition compiled while an `implemented_by` named other code keeps that code after the attribute is set back to the same final value), the constants reached under whose symbol a declaration is exported (`Scan.exportedUnder`), the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on, its compiled code included (a constant named only in a proof or a type runs no code, and the term itself, with its proofs, is in the key); a rebuilt module is a new import |
+| results (`memo`) | `memoKey`: the term, the depth of the bounds (`cad.boundsDepth`), each constant it reaches outside leancad and Lean's library, outside proofs and types, with its type, value, the attributes that give it other compiled code (`implemented_by`, `extern`, `export`, an initialization) and whether it is the constructor index that Lean generates with its code set once (`Dep.ownIndex`), the compiled code (Lean's IR) of those that the file declares and of the file's code that this code calls (`moduleCode`: a definition compiled while an `implemented_by` named other code keeps that code after the attribute is set back to the same final value), the symbol of each (`Dep.symbol`, which names its package), the constants reached under whose symbol a declaration is exported (`Scan.exportedUnder`), the lemmas that can replace code, with their statements | with the import; the newest 64 kept | within an import the imported modules do not change, and the key holds everything of the file that the result rests on, its compiled code included (a constant named only in a proof or a type runs no code, and the term itself, with its proofs, is in the key); a rebuilt module is a new import |
 | angle marks (`angleMemo`) | the angle and the lemmas in force (`memoKey`, with the depth 0) | as the results | as the results; the mark is leancad's, whose code is fixed within an import |
 | imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
-| trusted modules (`kernelModules`, `leanLibraryModules`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned |
+| trusted modules (`kernelModules`, `leanLibraryModules`), the digests of leancad's modules (`builtKernelDigests`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned, and a module of leancad whose digest differs makes the label approximate |
 | declarations that Lean's kernel accepted again (`recheckedImports`) | the limits of the check (`maxHeartbeats`, `maxRecDepth`), each imported declaration with the hash of it and of its reach (`reachHashes`) | with the import | an imported declaration does not change within an import, and an entry with another hash or other limits does not count; a rebuilt module is a new import |
 | declarations of the file that Lean's kernel accepted again (`recheckedHere`) | the same, for the file's own declarations | with the environment: it holds for the environments that grow from the one it was kept in | in the environments that grow from one environment, the kernel's declaration of a name changes only when a declaration is added without the kernel's check under that name, and then it differs from the elaborator's, which `recheck` refuses before it asks what is kept (`sameDecl`); an edit above the entry, or a command elaborated without keeping what it added, makes an environment that does not see it; the hash of the declaration and of its reach is in the key besides |
 | imported declarations under names of the compiler's own code (`importedCompilerNamedRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
 | imported declarations exported under a symbol (`importedExportsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
-| names that a scan saw exported, or under a symbol that another declaration is exported under (`exportedNames`) | the name | never: it lasts as long as the process (an `initialize` runs once in a process, also when it imports again) | it only weakens: Lean's interpreter keeps the code that it found under a symbol for a name until the process ends, so a name in the set may run that code in any later state of the process |
+| names that a scan saw exported, under a symbol that another declaration is exported under, or under a symbol under which the process can hold other code (`otherCodeNames`) | the name | never: it lasts as long as the process (an `initialize` runs once in a process, also when it imports again) | it only weakens: Lean's interpreter keeps the code that it found under a symbol for a name until the process ends, so a name in the set may run that code in any later state of the process |
 | the constants of an import, and those that a module outside leancad and Lean's library declares under a name that Lean's table gives to one of their modules (`importedOwnersExt`, `displacedConsts`) | none: one value for each import | with the import | made from the environment of that import when its modules are imported, and nothing of a module's data is read later; a constant of the file is never among the imported ones, so it is never trusted |
 | the records and links (`records`, `cad_proves`) | in the environment | with the environment | no label is read from them |
 | computations still running | the memo entry that holds them | with the import | their result is served only from the memo of the import that started them |
@@ -890,17 +933,21 @@ every import, also when a process imports again after a module was rebuilt.
    file whose own code runs. That includes the code that Lean's interpreter keeps for a name until
    the process ends: a name that was exported while code of the file ran it (an `#eval`, a
    `native_decide`) and that no `#cad` reached then is not in the set of names that `#cad` saw
-   exported (`exportedNames`), and runs the code found under the symbol in later states of the
-   process.
-5. A project that ships a module under the exact name of a module of leancad or of Lean's own
-   library that this package was built with: `#cad` trusts modules by name, and such a module
-   takes the place of the one it names. A module under a new name, even with the same first
-   component, is scanned (above).
+   compiled under a symbol of other code (`otherCodeNames`), and runs the code found under the
+   symbol in later states of the process.
+5. A project that ships a module under the exact name of a module of Lean's own library that this
+   package was built with: `#cad` trusts those modules by name, and such a module takes the place
+   of the one it names. A module of leancad under its exact name is compared with the one this
+   package was built with (above). A module under a new name, even with the same first component,
+   is scanned (above).
 6. The compiled code that a process has already loaded for leancad and for this package: a process
    that loads their plugins, or runs their `initialize` declarations, keeps the first that it
    loaded, also when they are rebuilt. IDEiL's engines load the libraries that come with the app
    and never a project's own copy (`docs/design/bundled-libraries.md`); in plain `lean` the
-   plugins are the ones named on its command line.
+   plugins are the ones named on its command line. The same holds for the code of a library that
+   is neither the app's nor a part of Lean's toolchain (a project's own plugins, a library named on
+   the command line of plain `lean`): a constant of the file under one of its symbols runs that
+   code, and `heldUnder?` knows the app's programs and Lean's toolchain only.
 7. A module whose compiled code is older than a module it imports. The compiled code of a module
    holds code of the modules it imports (definitions inlined into it, instances, specializations).
    When an imported module is built again and the module that imports it is not, the code that
@@ -1108,6 +1155,26 @@ every import, also when a process imports again after a module was rebuilt.
     declaration of the file is exported; and two states in one process, the definition exported and
     then not, the second approximate because the name was exported when an earlier `#cad` reached it
     (without the rule: "volume 8: exact, not proved" where the logic gives 4);
+  - `HeldCode.lean`: definitions of the file named under Lake, under the exporter of declarations
+    and under another part of Lean's toolchain, each approximate with the symbol named; a definition
+    of a module set to the package `sketch` (exact) and to `pilean` (approximate), then the same
+    name with no package, approximate because the earlier `#cad` saw it under the package's
+    symbol; a private name and a name with macro scopes of a module under `Lake`, approximate;
+  - `held/`: `LakeName.lean` (`def Lake.zpad`: 2 in Lean's logic by `decide`, 3 from Lake's code
+    without the rule), `ExporterName.lean` (`LeanExport.M.run`: 6 by `decide`, 5 without the
+    rule) and a project named `ideil` whose module defines `String.displayWidth` (3 by `decide`, 2
+    without the rule), each in the embedded engine, the shared-runtime worker, the built-in worker
+    and plain `lean`: approximate, with the reason; two copies of leancad's modules compiled in the
+    package `leancad`, one whose `LeanKernel.Draw.four` writes five bytes and one whose
+    `LeanKernel.Draw.adler` runs `crc` (`implemented_by`, the declarations as the app's), in plain
+    `lean` with and without the app's leancad library loaded: approximate, with the module named
+    (without the rule: "volume 1: exact, not proved" where the logic gives 2); and the census
+    (`Census.lean`), which reads every symbol of compiled Lean code (`l_`, `lp_<package>_`, their
+    boxed and initialization forms) in the engine's programs, the worker's program and library,
+    the plugins of `CadView` and leancad, the toolchain's libraries, and the editor's, the
+    terminal's and the shipped programs when they are built, and fails on a name that a file can
+    declare under one of them (a constant that `import CadView` does not hold, the compiler's own
+    parts cut off) that `heldUnder?` leaves exact, and on a package that `appPackages` lacks;
   - `imported/`: modules of a project built by plain `lean`, with files that import them, in plain
     `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
     that reads past the end on its strength is not evaluated while a true bound of the same module
@@ -1213,7 +1280,13 @@ every import, also when a process imports again after a module was rebuilt.
   more than one constructor) or with the recognition or the compiled code left out of the memo's
   key (`ConstructorIndex.lean` or the imported module fails), `export` not counted, a declaration
   exported under another constant's symbol not counted, the names that a scan saw exported not
-  kept, or the attribute left out of the memo's key (`Exported.lean` fails), the certain signs
+  kept, or the attribute left out of the memo's key (`Exported.lean` fails), `Lake` taken off the
+  toolchain's parts (`HeldCode.lean`, `held/LakeName.lean` and the census fail), `ideil`,
+  `pilean`, `cadview` and `leancad` taken off the app's packages (`HeldCode.lean`, the project
+  named `ideil` and the census fail), the module of a private name or the macro scopes not read
+  (`HeldCode.lean` fails), the names under held code not kept for the process (`HeldCode.lean`
+  fails), every copy of leancad taken as the app's, or the digest made without the code that
+  runs in a constant's place (`held/OtherKernel*.lean` fail), the certain signs
   not taken into account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete
   scan taken as complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
