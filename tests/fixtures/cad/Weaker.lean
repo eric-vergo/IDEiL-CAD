@@ -402,3 +402,59 @@ open Lean Elab Command in
   withoutModifyingEnv do
     elabCommand (← `(def $(mkIdent `sizeEdited) (x : Rat) : Rat := x))
     elabCommand (← `(#cad block (vec 0 0 0) (vec (Surd.ofRat ($(mkIdent `sizeEdited) 2)) 1 1)))
+
+/-!
+The same solid with the parts of its height in two orders: a definition of the file that uses a
+function, and that function, which a proved `@[csimp]` lemma replaces. The term names the function
+in both orders, so no angle is asked about in either, and both labels are the same.
+-/
+
+section
+
+/-- The identity on numbers. -/
+def ident (x : Rat) : Rat := x
+
+/-- The identity on numbers, another definition. -/
+def identImpl (x : Rat) : Rat := x
+
+/-- A proved lemma that makes the compiler run `identImpl` in the place of `ident`. -/
+@[local csimp] theorem ident_eq : @ident = @identImpl := rfl
+
+/-- Zero, through `ident`. -/
+def zeroThrough : Rat := ident 0
+
+#cad block (vec 0 0 0) (vec 1 1 (1 + zeroThrough + ident 0)) ∩
+  halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+#cad block (vec 0 0 0) (vec 1 1 (1 + ident 0 + zeroThrough)) ∩
+  halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+/-- A half, rounded in floating point. -/
+def roundedHalf : Rat := floatRat 0.5
+
+/-- A quarter, rounded in floating point. -/
+def roundedQuarter : Rat := floatRat 0.25
+
+/-!
+What the scan finds (the functions with the constants of the term through which it reaches them,
+the definitions, the replacements with the kinds of code that name what they replace) is the same
+for the parts of a term in either order. The check says nothing when it holds.
+-/
+
+open Lean Elab Term in
+#eval show TermElabM Unit from do
+  let pairs := #[
+    (← `(1 + zeroThrough + ident 0), ← `(1 + ident 0 + zeroThrough)),
+    (← `(ident zeroThrough + ident 1), ← `(ident 1 + ident zeroThrough)),
+    (← `(roundedHalf + roundedQuarter + third), ← `(third + roundedQuarter + roundedHalf))]
+  let forms ← CadView.Cad.csimpForms
+  for (a, b) in pairs do
+    let scanOf (t : Term) : TermElabM CadView.Cad.Scan := do
+      let e ← instantiateMVars (← elabTerm t (some (mkConst ``Rat)))
+      CadView.Cad.scanTerm (← getEnv) e CadView.Cad.scanBudget forms
+    let (sa, sb) := (← scanOf a, ← scanOf b)
+    let hits (s : CadView.Cad.Scan) := s.hits.map fun (w, o) => (w.name, w.why, o)
+    unless hits sa == hits sb && sa.deps == sb.deps && sa.replaced == sb.replaced do
+      throwError m!"the scan of {a} differs from the scan of {b}"
+
+end

@@ -174,25 +174,31 @@ def memoKey (env : Environment) (e : Expr) (s : Scan) : MemoKey :=
     { name := n, type := ((env.find? n).map (·.type)).getD (.sort 0), value? := none }
   { term := e, deps := s.deps, rewrites }
 
-/-- The results of leancad that the process keeps, newest last, each a task that may still run. -/
-initialize memo : IO.Ref (Array (MemoKey × Task (Except String Outcome))) ← IO.mkRef #[]
+/-- The results of leancad that one import keeps (`CadView.Cad.registerImportRef`), newest last,
+each a task that may still run. Another import, also of the same modules in the same process,
+starts with none. -/
+initialize memo : EnvExtension (ImportRef (Array (MemoKey × Task (Except String Outcome)))) ←
+  registerImportRef #[]
 
 /-- The most results that `memo` keeps, and the most marks that `angleMemo` keeps. -/
 def memoCap : Nat := 64
 
-/-- The task for `key` in the memo `ref`: the one that `ref` holds, or `start`'s, which `ref` then
-keeps (dropping its oldest task when it holds `memoCap`). -/
-def memoIn {α : Type} (ref : IO.Ref (Array (MemoKey × Task α))) (key : MemoKey)
+/-- The task for `key` in the memo `ref` of the current import: the one that `ref` holds, or
+`start`'s, which `ref` then keeps (dropping its oldest task when it holds `memoCap`); `start`'s
+alone when there is no memo. -/
+def memoIn {α : Type} (ref : ImportRef (Array (MemoKey × Task α))) (key : MemoKey)
     (start : CoreM (Task α)) : CoreM (Task α) := do
+  let some ref := ref | start
   if let some (_, t) := (← ref.get).find? (·.1 == key) then return t
   let t ← start
   ref.modify fun a => (if a.size ≥ memoCap then a.extract 1 a.size else a).push (key, t)
   return t
 
-/-- The task of the result for `key`: the one in `memo`, or `start`'s (`memoIn`). -/
+/-- The task of the result for `key`: the one in `memo` for the current import, or `start`'s
+(`memoIn`). -/
 def memoTask (key : MemoKey) (start : CoreM (Task (Except String Outcome))) :
-    CoreM (Task (Except String Outcome)) :=
-  memoIn memo key start
+    CoreM (Task (Except String Outcome)) := do
+  memoIn (memo.getState (← getEnv)) key start
 
 /-! ### The parts of a term -/
 
@@ -319,10 +325,11 @@ the evaluation. -/
 @[implemented_by evalMarkUnsafe]
 opaque evalMark (env : Environment) (opts : Options) (decl : Name) : Except String Exactness
 
-/-- leancad's marks for angles that the process keeps, newest last: for each angle (with the
-lemmas in force, `memoKey`), the task that computes `LeanKernel.degreesExactness` of it, which may
-still run. -/
-initialize angleMemo : IO.Ref (Array (MemoKey × Task (Except String Exactness))) ← IO.mkRef #[]
+/-- leancad's marks for angles that one import keeps (`CadView.Cad.registerImportRef`), newest
+last: for each angle (with the lemmas in force, `memoKey`), the task that computes
+`LeanKernel.degreesExactness` of it, which may still run. -/
+initialize angleMemo : EnvExtension (ImportRef (Array (MemoKey × Task (Except String Exactness)))) ←
+  registerImportRef #[]
 
 /-- A task that computes leancad's mark for the angle `a`, a closed term of type `Rat`:
 `LeanKernel.degreesExactness a`. The definition that the evaluation needs is removed again; when
@@ -340,7 +347,7 @@ def spawnMark (a : Expr) : CoreM (Task (Except String Exactness)) := do
 /-- The task of leancad's mark for the angle `a`, whose scan is `s` (`spawnMark`): the one in
 `angleMemo` for its key (`memoKey`), or a new one, which `angleMemo` then keeps. -/
 def markTask (env : Environment) (a : Expr) (s : Scan) : CoreM (Task (Except String Exactness)) :=
-  memoIn angleMemo (memoKey env a s) (spawnMark a)
+  memoIn (angleMemo.getState env) (memoKey env a s) (spawnMark a)
 
 /-- The scan of the term `e` (`CadView.Cad.scan` with `budget`, `clear` and the lemmas of the form
 of a `@[csimp]` lemma `forms`), with a hit for each lemma of its replacements that rests on an
@@ -348,7 +355,7 @@ axiom other than the three standard ones (`unprovedHits`). -/
 def scanTerm (env : Environment) (e : Expr) (budget : Nat) (forms : CsimpForms)
     (clear : Expr → Expr := id) : CoreM Scan := do
   let s := scan env e budget clear forms
-  return { s with hits := s.hits ++ (← unprovedHits s) }
+  return { s with hits := sortHits (s.hits ++ (← unprovedHits s)) }
 
 /-- What `#cad` knows of the calls of `LeanKernel.degrees` in its term. -/
 structure Angles where

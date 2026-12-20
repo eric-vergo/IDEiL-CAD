@@ -173,10 +173,14 @@ def floatingPoint (env : Environment) (c : Name) : Bool :=
   c == ``Float || c == ``Float32 ||
     (env.find? c).any fun ci => (ci.type.find? isFloat).isSome
 
+/-- Why a constant that computes in floating point (`floatingPoint`) weakens the label. -/
+def floatWhy : String :=
+  "works in floating point, which rounds, and leancad reports what is made from it as exact"
+
 /-- The reason of a constant that computes in floating point (`floatingPoint`), with the constant
 `c` as its name. -/
 def floatWeaker (c : Name) : Weaker :=
-  ⟨c, "works in floating point, which rounds, and leancad reports what is made from it as exact"⟩
+  ⟨c, floatWhy⟩
 
 /-- The module that holds the constant `c` in `env`, or `none` for a constant of the module that
 is being elaborated. -/
@@ -184,13 +188,39 @@ def moduleOf? (env : Environment) (c : Name) : Option Name := do
   let i ← env.getModuleIdxFor? c
   env.header.moduleNames[i.toNat]?
 
-/-- True if `m` is a module of Lean's own library, which cannot use leancad. -/
-def isLeanLibrary (m : Name) : Bool :=
-  [`Init, `Std, `Lean, `Lake].contains m.getRoot
+open Elab Term in
+/-- `imported_modules% r₁ … rₙ`: the names of the modules imported where it is elaborated whose
+first component is one of `r₁`, …, `rₙ`, as one string with a name on each line. -/
+local elab "imported_modules% " roots:ident* : term => do
+  let roots := roots.map (·.getId)
+  let names := (← getEnv).header.moduleNames.filter fun m => roots.contains m.getRoot
+  return toExpr ("\n".intercalate (names.map (·.toString (escape := false))).toList)
 
-/-- True if `m` is a module of leancad's kernel. -/
+/-- The set of the modules named in `text`, a name on each line. -/
+def moduleSet (text : String) : Std.HashSet Name :=
+  (text.splitOn "\n").foldl (init := {}) fun s m => if m.isEmpty then s else s.insert m.toName
+
+/-- The modules of Lean's own library (`Init`, `Std`, `Lean`, `Lake`) that this module was built
+with: the code of Lean that this package trusts. A module of a project that takes one of these
+first components is not among them. -/
+def leanLibraryModules : Std.HashSet Name :=
+  moduleSet (imported_modules% Init Std Lean Lake)
+
+/-- The modules of leancad's kernel that this module was built with: the code of leancad that this
+package trusts. A module of a project that takes the first component `LeanKernel` is not among
+them. -/
+def kernelModules : Std.HashSet Name :=
+  moduleSet (imported_modules% LeanKernel)
+
+/-- True if `m` is a module of Lean's own library that this package was built with
+(`leanLibraryModules`), which cannot use leancad. -/
+def isLeanLibrary (m : Name) : Bool :=
+  leanLibraryModules.contains m
+
+/-- True if `m` is a module of leancad's kernel that this package was built with
+(`kernelModules`). -/
 def isKernel (m : Name) : Bool :=
-  m.getRoot == `LeanKernel
+  kernelModules.contains m
 
 /-- True if the constant `c` of `env` belongs to leancad's kernel or to Lean's own library, whose
 code was compiled when they were built. -/
@@ -216,27 +246,50 @@ def CsimpForms.add (m : CsimpForms) (ci : ConstantInfo) : CsimpForms :=
   | some (f, g) => m.insert f ((m.getD f #[]).push (ci.name, g))
   | none => m
 
-/-- The lemmas of the form of a `@[csimp]` lemma in the modules imported outside leancad and Lean's
-own library, with the names of the modules imported when they were collected. -/
-initialize importedForms : IO.Ref (Array Name × CsimpForms) ← IO.mkRef (#[], {})
+/-- A reference of the process that belongs to one import: the state, in an environment, of an
+extension made by `registerImportRef`; `none` only in an environment made before the extension
+was registered. -/
+abbrev ImportRef (α : Type) := Option (IO.Ref α)
+
+/-- An environment extension whose state is a new reference that holds `a` in each environment
+that an import makes (Lean runs the extension's initial action once for every import, also when
+one process imports again), shared by every environment that grows from that import and dropped
+with it. What it holds is computed from that import, and no other import reads it. -/
+def registerImportRef {α : Type} (a : α) (name : Name := by exact decl_name%) :
+    IO (EnvExtension (ImportRef α)) :=
+  registerEnvExtension (some <$> IO.mkRef a) (name := name)
+
+/-- The constants of the form of a `@[csimp]` lemma (`csimpForm?`) in the modules that `env`
+imports, except those of leancad and of Lean's own library (`isKernel`, `isLeanLibrary`). -/
+def importedForms (env : Environment) : CsimpForms := Id.run do
+  let names := env.header.moduleNames
+  let mut m : CsimpForms := {}
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for ci in (env.header.moduleData[i]?.map (·.constants)).getD #[] do
+      m := m.add ci
+  return m
+
+/-- The constants of the form of a `@[csimp]` lemma in the imported modules (`importedForms`), for
+one import (`registerImportRef`): collected at the first `#cad` command that needs them. -/
+initialize importedFormsRef : EnvExtension (ImportRef (Option CsimpForms)) ← registerImportRef none
 
 /-- The constants of the environment of the form of a `@[csimp]` lemma that are declared outside
 leancad and Lean's own library (`CsimpForms`): those of the module being elaborated, and those of
-the imported modules, which are collected once for each set of imports (`importedForms`). Such a
-lemma, whether its attribute is in force now or not, may have been in force when a definition was
-compiled. -/
+the imported modules (`importedForms`), which are collected once for each import
+(`importedFormsRef`), so that a module rebuilt and imported again in the same process is read
+again. Such a lemma, whether its attribute is in force now or not, may have been in force when a
+definition was compiled. -/
 def csimpForms : CoreM CsimpForms := do
   let env ← getEnv
-  let names := env.header.moduleNames
-  let (known, cached) ← importedForms.get
-  let imported ← if known == names then pure cached else do
-    let mut m : CsimpForms := {}
-    for h : i in [0:names.size] do
-      if isKernel names[i] || isLeanLibrary names[i] then continue
-      for ci in (env.header.moduleData[i]?.map (·.constants)).getD #[] do
-        m := m.add ci
-    importedForms.set (names, m)
-    pure m
+  let imported ← match importedFormsRef.getState env with
+    | some ref => do
+      if let some m ← ref.get then pure m
+      else
+        let m := importedForms env
+        ref.set (some m)
+        pure m
+    | none => pure (importedForms env)
   return env.constants.foldStage2 (fun m _ ci => m.add ci) imported
 
 /-- The `@[csimp]` lemmas in force in `env` that are declared outside leancad and Lean's own
@@ -247,6 +300,11 @@ def foreignCsimp (env : Environment) : Array (Name × Name × Name) :=
     if trustedConst env entry.thmName then none else some (c, entry.toDeclName, entry.thmName)
   all.toArray.qsort (·.2.2.toString < ·.2.2.toString)
 
+/-- The names `ns`, each once, sorted by their text. -/
+def sortedNames (ns : Array Name) : Array Name :=
+  let keyed := (ns.map fun n => (n.toString, n)).qsort (·.1 < ·.1)
+  keyed.foldl (init := #[]) fun acc (_, n) => if acc.back? == some n then acc else acc.push n
+
 /-- A constant that compiled code may run in the place of another: through a `@[csimp]` lemma in
 force, or through a theorem of that form that may have been in force when the code was compiled. -/
 structure Replacement where
@@ -256,8 +314,9 @@ structure Replacement where
   target : Name
   /-- The lemma. -/
   thm : Name
-  /-- The constant of the term through which the term reaches `source`. -/
-  origin : Name
+  /-- The constants of the term through which the term reaches `source`, sorted
+  (`sortedNames`). -/
+  origins : Array Name := #[]
   /-- True for the `@[csimp]` lemma in force for `source`; false for a theorem of that form whose
   attribute is not in force now, which code compiled while it was keeps. -/
   inForce : Bool
@@ -275,38 +334,28 @@ were compiled without the lemmas of the user's file. -/
 def Replacement.named (r : Replacement) : Bool :=
   r.byTerm || r.byDefinition
 
-/-- `rs` with one entry for each constant replaced and lemma, named by the code that names it in
-any of its copies. -/
-def Replacement.merge (rs : Array Replacement) : Array Replacement :=
-  rs.foldl (init := #[]) fun acc r =>
-    match acc.findIdx? fun q => q.source == r.source && q.thm == r.thm with
-    | some i => acc.modify i fun q =>
-      { q with byTerm := q.byTerm || r.byTerm, byDefinition := q.byDefinition || r.byDefinition }
-    | none => acc.push r
-
-/-- The replacements of the constant `c` (reached through `origin`) that can act on code of the
-kind `level` that names it: `0` for code of leancad or of Lean's own library, which no lemma of
-the user's file changed; `1` for the term, compiled now; `2` for a definition outside leancad and
-Lean's own library, compiled before. Each kind gets the `@[csimp]` lemma in force for `c` when it
-is declared outside leancad and Lean's own library (for kind `0` only so that its axioms are
-judged); kind `2` also gets every theorem of that form in `forms`, which may have been in force
-when the definition was compiled. -/
-def replacementsOf (env : Environment) (forms : CsimpForms) (c origin : Name) (level : Nat) :
+/-- The replacements of the constant `c` that can act on code of the kind `level` that names it:
+`0` for code of leancad or of Lean's own library, which no lemma of the user's file changed; `1`
+for the term, compiled now; `2` for a definition outside leancad and Lean's own library, compiled
+before. Each kind gets the `@[csimp]` lemma in force for `c` when it is declared outside leancad
+and Lean's own library (for kind `0` only so that its axioms are judged); kind `2` also gets
+every theorem of that form in `forms`, which may have been in force when the definition was
+compiled. The origins are left empty (`scan` fills them). -/
+def replacementsOf (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat) :
     Array Replacement := Id.run do
   let mut out := #[]
   if let some entry := (Compiler.CSimp.ext.getState env).map.find? c then
     unless trustedConst env entry.thmName do
       out := out.push
-        { source := c, target := entry.toDeclName, thm := entry.thmName, origin := origin
+        { source := c, target := entry.toDeclName, thm := entry.thmName
           inForce := true, byTerm := level == 1, byDefinition := level ≥ 2 }
   if level ≥ 2 then
     for (thm, target) in forms.getD c #[] do
       unless out.any (·.thm == thm) do
         out := out.push
-          { source := c, target := target, thm := thm, origin := origin
+          { source := c, target := target, thm := thm
             inForce := false, byTerm := false, byDefinition := true }
   return out
-
 /-- True if the compiler puts the value of `c` in place of each use (`@[macro_inline]` or a
 matcher), so that the constants of that value are named by the code that uses `c`. -/
 def expandsInPlace (env : Environment) (c : Name) : Bool :=
@@ -357,80 +406,181 @@ structure Dep where
   extern : Bool := false
   deriving BEq
 
-/-- What a term reaches (see the module docstring). -/
+/-- What a term reaches (see the module docstring). It depends only on the set of the constants of
+the term (`scan`). -/
 structure Scan where
-  /-- Each function of `weakerList` that the term reaches, the first constant that works in
-  floating point (`floatWeaker`), and each constant outside leancad and Lean's own library whose
-  compiled code is other code (`compiledOther?`), each with the constant of the term through which
-  it does. -/
+  /-- Each function of `weakerList` that the term reaches and each constant outside leancad and
+  Lean's own library whose compiled code is other code (`compiledOther?`), and the first by name
+  of the constants that work in floating point (`floatWeaker`), each with every constant of the
+  term through which the term reaches it (`sortHits`). -/
   hits : Array (Weaker × Name) := #[]
-  /-- The constants outside leancad and Lean's own library that the term reaches, in the order of
-  the scan: what its value depends on besides leancad and Lean. -/
+  /-- The constants outside leancad and Lean's own library that the term reaches, sorted by name:
+  what its value depends on besides leancad and Lean. -/
   deps : Array Dep := #[]
   /-- False when the scan stopped at its budget before it saw everything that the term reaches. -/
   complete : Bool := true
   /-- The replacements of the constants that the term reaches by lemmas declared outside leancad
-  and Lean's own library (`replacementsOf`), one for each constant and lemma. -/
+  and Lean's own library (`replacementsOf`), one for each constant and lemma, with the kinds of
+  code that name the constant in any part of the term, sorted by the constant and the lemma. -/
   replaced : Array Replacement := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
 def scanBudget : Nat := 200000
 
+/-- One step of `scan` from the constant `c`, named by code of the kind `level`
+(`replacementsOf`): the replacements of `c` for that kind, and the constants that the step leads
+to, each with the kind of code that names it. The constants that a replacement puts in the place
+of `c`, and those of a value that the compiler puts in the place of `c` (`expandsInPlace`), are
+named by code of the same kind, except in code of leancad or of Lean's own library (kind `0`),
+which no lemma of the user's file changed. Unless `c` is a function of `weakerList` (its entry
+says why) or of Lean's own library (which cannot use leancad), the constants that running `c`
+can run (`runs`) are named by the code of `c`: of kind `0` for a constant of leancad, `2` for
+any other. -/
+def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat) :
+    Array Replacement × Array (Name × Nat) := Id.run do
+  let rs := replacementsOf env forms c level
+  let mut next := #[]
+  if level > 0 then
+    next := next ++ rs.map fun r => (r.target, level)
+    if expandsInPlace env c then next := next ++ (valueConsts env c).map fun k => (k, level)
+  if listed c then return (rs, next)
+  let m? := moduleOf? env c
+  if m?.any isLeanLibrary then return (rs, next)
+  let inner := if m?.any isKernel then 0 else 2
+  return (rs, next ++ (runs env c).map fun k => (k, inner))
+
+/-- The place of the function `w` among the reasons of a warning: a function of `weakerList` at
+its place in the list, then the others (lemmas, compiled code that is other code), then floating
+point. -/
+def hitRank (w : Weaker) : Nat :=
+  match weakerList.findIdx? (·.name == w.name) with
+  | some i => i
+  | none => if w.why == floatWhy then weakerList.size + 1 else weakerList.size
+
+/-- `hs` sorted by the place of each function (`hitRank`), then by its name, then by the constant
+of the term, each pair once. -/
+def sortHits (hs : Array (Weaker × Name)) : Array (Weaker × Name) :=
+  let keyed := (hs.map fun h => ((hitRank h.1, h.1.name.toString, h.2.toString), h)).qsort
+    fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && (a.1.2.1 < b.1.2.1 ||
+      (a.1.2.1 == b.1.2.1 && a.1.2.2 < b.1.2.2)))
+  let pairs := keyed.foldl (init := (#[] : Array ((Nat × String × String) × Weaker × Name)))
+    fun acc x => if acc.back?.any (·.1 == x.1) then acc else acc.push x
+  pairs.map (·.2)
+
 /-- What the term `e` reaches in `env` (see the module docstring), looking at no more than
 `budget` constants, with the lemmas of the form of a `@[csimp]` lemma `forms` (`csimpForms`).
 The term, and not the values it reaches, is read through `clear`, which takes out the calls of
-`LeanKernel.degrees` that leancad marks exact (`clearDegrees`). -/
+`LeanKernel.degrees` that leancad marks exact (`clearDegrees`).
+
+The scan walks a graph whose nodes are a constant together with the kind of code that names it
+(`scanStep`), from the constants of the term, named by the code compiled for the command; every
+node is looked at, so a constant met first through a definition is looked at again where the
+term names it. The result depends only on the set of the constants of the term, not on their
+order or on the order in which the scan meets them: a complete scan holds what the whole graph
+holds, and the graph is walked in rounds, each in the order of the names, so that a scan that
+stops at its budget stops at the same place for every order. -/
 def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Expr → Expr := id)
     (forms : CsimpForms := {}) : Scan := Id.run do
+  let roots := sortedNames (clear e).getUsedConstants
+  let before (a b : Name × Nat) : Bool := a.1.quickLt b.1 || (a.1 == b.1 && a.2 < b.2)
+  let mut ids : Std.HashMap (Name × Nat) Nat := {}
+  let mut nodes : Array (Name × Nat) := #[]
+  for r in roots do
+    ids := ids.insert (r, 1) nodes.size
+    nodes := nodes.push (r, 1)
+  -- for each node, the nodes that it leads to and its replacements, once it was looked at
+  let mut next : Array (Array Nat) := nodes.map fun _ => #[]
+  let mut found : Array (Array Replacement) := nodes.map fun _ => #[]
   let mut seen : Std.HashSet Name := {}
-  -- for each constant, one more than the highest kind of code (`replacementsOf`) looked at for it
-  let mut looked : Std.HashMap Name Nat := {}
-  let mut todo : Array (Name × Name × Nat) :=
-    (clear e).getUsedConstants.reverse.map fun c => (c, c, 1)
-  let mut out : Scan := {}
-  let mut floated := false
-  while h : 0 < todo.size do
-    let (c, origin, level) := todo[todo.size - 1]
-    todo := todo.pop
-    if looked.getD c 0 ≤ level then
-      looked := looked.insert c (level + 1)
-      for r in replacementsOf env forms c origin level do
-        out := { out with replaced := out.replaced.push r }
-        if level > 0 then todo := todo.push (r.target, origin, level)
-      if level > 0 && expandsInPlace env c then
-        for k in (valueConsts env c).reverse do todo := todo.push (k, origin, level)
-    if seen.contains c then continue
-    if seen.size ≥ budget then
-      return { out with complete := false, replaced := Replacement.merge out.replaced }
-    seen := seen.insert c
+  let mut complete := true
+  let mut frontier : Array Nat := Array.range nodes.size
+  while complete && !frontier.isEmpty do
+    let mut fresh : Array Nat := #[]
+    for i in frontier do
+      let (c, level) := nodes[i]!
+      unless seen.contains c do
+        if seen.size ≥ budget then
+          complete := false
+          break
+        seen := seen.insert c
+      let (rs, ks) := scanStep env forms c level
+      found := found.set! i rs
+      for k in ks do
+        let j := ids.getD k nodes.size
+        if j == nodes.size then
+          ids := ids.insert k j
+          nodes := nodes.push k
+          next := next.push #[]
+          found := found.push #[]
+          fresh := fresh.push j
+        next := next.modify i (·.push j)
+    frontier := fresh.qsort fun a b => before nodes[a]! nodes[b]!
+  -- the constants of the term that reach each node, as a set of indices of `roots`
+  let mut reach : Array Nat := nodes.map fun _ => 0
+  let mut work : Array Nat := #[]
+  for r in [0:roots.size] do
+    reach := reach.set! r (1 <<< r)
+    work := work.push r
+  while h : 0 < work.size do
+    let i := work[work.size - 1]
+    work := work.pop
+    for j in next[i]! do
+      let m := reach[j]! ||| reach[i]!
+      if m != reach[j]! then
+        reach := reach.set! j m
+        work := work.push j
+  let originsOf (m : Nat) : Array Name := Id.run do
+    let mut out := #[]
+    for r in [0:roots.size] do
+      if m.testBit r then out := out.push roots[r]!
+    return out
+  let mut reachOf : Std.HashMap Name Nat := {}
+  for i in [0:nodes.size] do
+    let c := nodes[i]!.1
+    reachOf := reachOf.insert c (reachOf.getD c 0 ||| reach[i]!)
+  let mut hits : Array (Weaker × Name) := #[]
+  let mut deps : Array Dep := #[]
+  let mut floats : Array Name := #[]
+  for c in sortedNames seen.toArray do
+    let origins := originsOf (reachOf.getD c 0)
     if let some w := weakerList.find? (·.name == c) then
       -- its entry says why; what it runs is not looked at
-      out := { out with hits := out.hits.push (w, origin) }
+      hits := hits ++ origins.map (w, ·)
       continue
-    if floatingPoint env c && !floated then
-      out := { out with hits := out.hits.push (floatWeaker c, origin) }
-      floated := true
+    if floatingPoint env c then floats := floats.push c
     let m? := moduleOf? env c
-    if m?.any isLeanLibrary then continue
-    let inner := if m?.any isKernel then 0 else 2
-    unless m?.any isKernel do
-      if let some ci := env.find? c then
-        let value? := match ci with
-          | .defnInfo d => some d.value
-          | .opaqueInfo d => some d.value
-          | _ => none
-        let dep := { name := c, type := ci.type, value?, impl? := Compiler.getImplementedBy? env c
-                     extern := isExtern env c }
-        out := { out with deps := out.deps.push dep }
-      if let some w := compiledOther? env c then
-        out := { out with hits := out.hits.push (w, origin) }
-    for k in (runs env c).reverse do
-      if !seen.contains k || looked.getD k 0 ≤ inner then todo := todo.push (k, origin, inner)
-  return { out with replaced := Replacement.merge out.replaced }
+    if m?.any fun m => isLeanLibrary m || isKernel m then continue
+    if let some ci := env.find? c then
+      let value? := match ci with
+        | .defnInfo d => some d.value
+        | .opaqueInfo d => some d.value
+        | _ => none
+      deps := deps.push { name := c, type := ci.type, value?, impl? := Compiler.getImplementedBy? env c
+                          extern := isExtern env c }
+    if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
+  if let some f := floats[0]? then
+    hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
+  -- one replacement for each constant and lemma, with every kind of code and part of the term
+  let mut keys : Std.HashMap (Name × Name) Nat := {}
+  let mut merged : Array (Replacement × Nat) := #[]
+  for i in [0:nodes.size] do
+    for r in found[i]! do
+      match keys[(r.source, r.thm)]? with
+      | some j =>
+        merged := merged.modify j fun (q, m) =>
+          ({ q with byTerm := q.byTerm || r.byTerm, byDefinition := q.byDefinition || r.byDefinition },
+            m ||| reach[i]!)
+      | none =>
+        keys := keys.insert (r.source, r.thm) merged.size
+        merged := merged.push (r, reach[i]!)
+  let replaced := (merged.map fun (r, m) => { r with origins := originsOf m }).qsort fun a b =>
+    a.source.toString < b.source.toString ||
+      (a.source == b.source && a.thm.toString < b.thm.toString)
+  return { hits := sortHits hits, deps, complete, replaced }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
-among them), each as a function that weakens the label (the lemma, with its reason) and the
+among them), each as a function that weakens the label (the lemma, with its reason), with each
 constant of the term through which the term reaches it. With such a lemma the code that runs need
 not compute the value of the constant it replaces. -/
 def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
@@ -441,14 +591,11 @@ def unprovedHits {m : Type → Type} [Monad m] [MonadEnv m] (s : Scan) :
     let how := if r.inForce then s!"puts {r.target} in the place of {r.source} in compiled code"
       else s!"can put {r.target} in the place of {r.source} in code compiled while it was a \
         @[csimp] lemma in force"
-    out := out.push (⟨r.thm, s!"{how} and rests on an axiom other than propext, \
+    let w : Weaker := ⟨r.thm, s!"{how} and rests on an axiom other than propext, \
       Classical.choice and Quot.sound, so the code that runs need not compute the value of the \
-      term"⟩, r.origin)
+      term"⟩
+    out := out ++ r.origins.map (w, ·)
   return out
-
-/-- The names `ns`, each once, sorted. -/
-def sortedNames (ns : Array Name) : Array Name :=
-  (ns.qsort (·.toString < ·.toString)).toList.eraseDups.toArray
 
 /-- The lemmas that keep `#cad` from asking leancad about the angles of a term whose scan is `s`:
 each lemma of `s.replaced` that replaces a constant named by the code compiled for the command

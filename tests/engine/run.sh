@@ -1304,6 +1304,60 @@ expect_line "cad: a ring whose disc does not reach its axis is refused at the ri
   "$out/cad-DegenerateParts-supervised.diags"
 expect_line "cad: an outline of three points on a line is refused at the outline" \
   "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero\$" "$out/cad-DegenerateParts-supervised.diags"
+# two documents of one project in one embedded engine, with the project's module rebuilt between
+# them (tests/fixtures/cad/reimport): the first fills the memo and collects the imported theorems of
+# its import, then puts the rebuilt module in place; the second, a new import of the same module
+# names, is served nothing of the first's: its sponge is still being computed, and its sizes,
+# compiled while a lemma that rests on sorry was in force, are approximate.
+ri="$(cd "$(mktemp -d /tmp/ideil-cad-reimport.XXXXXX)" && pwd -P)"; fxr="$root/tests/fixtures/cad/reimport"
+for v in first rebuilt; do
+  mkdir -p "$ri/$v"; cp "$fxr/lakefile.toml" "$root/lean-toolchain" "$ri/$v/"
+done
+cp "$fxr/Helper.lean" "$ri/first/Helper.lean"; cp "$fxr/HelperRebuilt.lean" "$ri/rebuilt/Helper.lean"
+for v in first rebuilt; do
+  (cd "$ri/$v" && "$lake" build >"$out/cad-reimport-$v.log" 2>&1) || { echo "cad: reimport build $v failed"; cat "$out/cad-reimport-$v.log"; }
+done
+cp "$fxr/Second.lean" "$ri/first/Second.lean"
+{ cat "$fxr/First.lean"
+  printf '\n#eval show IO Unit from do\n  IO.FS.rename "%s" "%s"\n  IO.FS.rename "%s" "%s"\n' \
+    "$ri/first/.lake" "$ri/first-lake" "$ri/rebuilt/.lake" "$ri/first/.lake"
+  printf '  IO.FS.writeFile "%s" (← IO.FS.readFile "%s")\n' "$ri/first/Helper.lean" "$ri/rebuilt/Helper.lean"
+} >"$ri/first/First.lean"
+"$bin" --engine embedded --timeout 300000 --diags "$ri/first/First.lean" --then "$ri/first/Second.lean" \
+  >"$out/cad-reimport.diags" 2>"$out/cad-reimport.err"
+expect_line "cad: a new import in the same process is served nothing of the memo of the one before" \
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ warning: leancad has not finished this solid after 0 ms" "$out/cad-reimport.diags"
+expect_line "cad: a size compiled under a sorry lemma of a rebuilt module, imported again in the same process, is approximate" \
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ info: leancad measured this solid:⏎volume about 1\.500000: approximate" "$out/cad-reimport.diags"
+expect_line "cad: the same through a function of the rebuilt module" \
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ info: leancad measured this solid:⏎volume about 2\.500000: approximate" "$out/cad-reimport.diags"
+expect_line "cad: the warning names the rebuilt module's lemma" \
+  "warning: Not exact here, .*bentSize uses same_eq_inv, which can put Rat.inv in the place of same" "$out/cad-reimport.diags"
+if grep -q "exact, not proved" "$out/cad-reimport.diags"; then
+  fail=$((fail+1)); echo "FAIL cad: no value of the second document is exact"; sed 's/^/    /' "$out/cad-reimport.diags"
+else pass=$((pass+1)); fi
+rm -rf "$ri"
+# modules under the first components of leancad's kernel and of Lean's own library that are none of
+# theirs (tests/fixtures/cad/borrowed): a folder with copies of leancad's and of Lean's modules and one
+# module more under each root, in plain lean. #cad trusts only the modules its package was built
+# with, so it looks into both, and both sizes, compiled under a sorry lemma, are approximate.
+br="$(cd "$(mktemp -d /tmp/ideil-cad-roots.XXXXXX)" && pwd -P)"
+cp -c -R "$root/.lake/build/lean-libs/leancad/"* "$IDEIL_SUITE_TOOLCHAIN_DIR/lib/lean/Lean" \
+  "$IDEIL_SUITE_TOOLCHAIN_DIR/lib/lean/Lean."* "$br/"
+for m in LeanKernel/Borrowed Lean/Borrowed; do
+  (cd "$root/tests/fixtures/cad/borrowed" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$br/$m.olean" "$m.lean") \
+    >>"$out/cad-borrowed-build.log" 2>&1
+done
+(cd "$cd_" && LEAN_PATH="$br:$root/.lake/build/lean-libs/cadview" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" BorrowedRoots.lean) \
+  >"$out/cad-borrowed.out" 2>&1
+expect_line "cad: a module under leancad's first component that is not leancad's is looked into" \
+  "warning: Not exact here, .*kernelLikeSize uses kernelLikeSame_eq, which can put Rat.inv" "$out/cad-borrowed.out"
+expect_line "cad: a module under Lean's first component that is not Lean's is looked into" \
+  "warning: Not exact here, .*leanLikeSize uses leanLikeSame_eq, which can put Rat.inv" "$out/cad-borrowed.out"
+if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"; sed 's/^/    /' "$out/cad-borrowed.out"
+else pass=$((pass+1)); fi
+rm -rf "$br"
 rm -rf "$cd_"
 fi
 fi  # cad
