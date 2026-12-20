@@ -461,11 +461,13 @@ def takesBox (env : Environment) (c : Name) : Bool :=
 /-- True if `c` is a definition that Lean makes to take a value apart: the matcher of a `match`
 (`Lean.Meta.isMatcherCore`), a `casesOn` or a sparse `casesOn` (`Lean.isCasesOnLike`), each
 known by the tag that Lean gives it when it makes it, not by its name. Such a definition hands the
-alternatives it is given the values it takes apart, their fields, or those values rebuilt from their
-own fields, so it gives no part a box that those values did not hold: its value names
-`LeanKernel.Solid.prim` where a pattern names a constructor in a field or names the whole value,
-but a new box can come only through an alternative, which is code of the definition that uses the
-match and is looked into there. -/
+alternatives it is given the values it takes apart, their fields, those values rebuilt from their
+own fields, or, for a family indexed by a solid, the index that the type of a constructor fixes,
+which is the solid taken apart unless a proof is false (a term that rests on a false proof is
+judged by its axioms, not here). So it gives no part a box that those values did not hold: its
+value names `LeanKernel.Solid.prim` where a pattern names a constructor in a field or names the
+whole value, but a new box can come only through an alternative, which is code of the definition
+that uses the match and is looked into there. -/
 def madeForMatch (env : Environment) (c : Name) : Bool :=
   Meta.isMatcherCore env c || isCasesOnLike env c
 
