@@ -307,12 +307,14 @@ of any word above.
   only approximately) and the term uses no function of the weakening list
   (`cadview/CadView/Cad/Weaker.lean` `weakerList`: functions that round their input, operations that
   read the boundary of the solid they are given, functions that are given a boundary), nothing
-  that works in floating point and no `@[csimp]` lemma that rests on `sorry` or another axiom
-  besides the three standard ones (`unprovedHits`), as a complete scan of the term shows. A call
-  of `LeanKernel.degrees`
-  with a closed angle that leancad marks exact (`LeanKernel.degreesExactness`) does not count as a
-  use of the list, unless a `@[csimp]` lemma that rests on `sorry` or another axiom puts other
-  code in the place of a function of leancad or of Lean (`unprovedReplacements`). Where it appears: the information message of `#cad` (in the
+  that works in floating point, no lemma of the form of a `@[csimp]` lemma that rests on `sorry` or
+  another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
+  no definition of its own with `implemented_by` or `extern` (`compiledOther?`), as a complete
+  scan of the term shows. A call of `LeanKernel.degrees` written in the term, with a closed angle
+  that reaches nothing outside leancad and Lean's own library and that leancad marks exact
+  (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in
+  force, declared outside leancad and Lean's library and whatever its proof, puts other code in the
+  place of `degreesExactness` or of a function that the term names (`angleBlockers`). Where it appears: the information message of `#cad` (in the
   editor's diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
   format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels"),
   which the CAD view shows as "exact, not proved".

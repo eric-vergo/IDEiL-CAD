@@ -109,15 +109,25 @@ value"); this section says how the command decides them.
 2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
    and, transitively, the values of the definitions and opaque constants it uses (the bodies of
-   `partial` definitions, the functions that `implemented_by` names and the functions that a
-   `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own. A
-   `@[csimp]` lemma that rests on `sorry` or an axiom can make the compiled code differ from the
-   value; the scan sees the code that runs, so such a replacement that works in floating point
-   weakens the label, and the memo's key holds that code. A replacement in exact arithmetic can be
-   wrong as well, so any `@[csimp]` lemma declared outside leancad and Lean's own library that
-   replaces a constant the term reaches and rests on an axiom other than `propext`,
-   `Classical.choice` and `Quot.sound` weakens the label too, with a warning that names it
-   (`unprovedHits`); a proved lemma changes no value and weakens nothing. It does not look inside a function of the list, whose entry already says why, nor into
+   `partial` definitions, the functions that `implemented_by` names, the code that the compiler
+   puts in place of a function, `@[macro_inline]` and matchers, and the functions that a
+   `@[csimp]` lemma puts in a function's place in compiled code too), down into leancad's own.
+   Compiled code can differ from the value it stands for, and the code is what `#cad` runs. A
+   `@[csimp]` lemma acts on the code compiled while it is in force, and that code keeps it:
+   leancad and Lean's own library were compiled without the lemmas of the user's file, the term of
+   `#cad` is compiled with the lemmas in force, and a definition of the file (or of another module
+   outside leancad and Lean's library) may have been compiled while a lemma that is no longer in
+   force was, inside a section or before an edit. So the scan looks, for each constant named by the
+   term, at the `@[csimp]` lemma in force for it, and for each constant named by such a definition
+   also at every theorem of the form `@f = @g` declared outside leancad and Lean's library
+   (`csimpForms`, collected once per set of imports); it scans the function that each puts in
+   place, so a replacement that works in floating point weakens the label, and the memo's key holds
+   those lemmas. A replacement in exact arithmetic can be wrong as well, so each such lemma that
+   rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound` weakens the label,
+   with a warning that names it (`unprovedHits`). A definition outside leancad and Lean's own
+   library with `implemented_by` or `extern` weakens the label as well (`compiledOther?`), whatever
+   its proofs: its compiled code is other code than its value. Lean refuses both attributes on an
+   imported constant, so the functions of leancad keep the code they were compiled with. It does not look inside a function of the list, whose entry already says why, nor into
    Lean's own library. Any constant it meets whose type mentions `Float` or `Float32` (an
    operation of Lean's library, a value of the user's code, a function of leancad) weakens the label
    as working in floating point; across leancad's functions that return a solid, exactly the entries
@@ -134,26 +144,29 @@ value"); this section says how the command decides them.
      `sinCos` (a sine and a cosine from a series cut at forty places) and `floatRat` (a
      floating-point number made a rational). leancad says itself whether `degrees` rounds an
      angle (`LeanKernel.degreesExactness`: exact for the multiples of 3° and their halves, any
-     number of times, rounded for every other angle). A call `degrees a` with a closed argument,
-     in the term or in the value of a definition outside leancad that the term reaches
-     (`degreesArgs`), is asked about once leancad has measured the solid: the command evaluates
-     `degreesExactness a` for every such angle in tasks of their own, started together and waited
-     for together for at most `cad.timeout`, and kept in a memo of the process keyed like the
-     solid's (the angle and the constants it reaches), so that an unchanged angle costs nothing at
-     the next elaboration. A call whose angle leancad marks exact is not counted (`clearDegrees`,
-     `anglesOf`). The mark and the cosine and sine come from compiled code, and a `@[csimp]`
-     lemma can put other code in the place of `degrees`, of `degreesExactness` or of a function
-     they run (`rooted`, Lean's arithmetic of rationals). So no angle is asked about while a
-     `@[csimp]` lemma declared outside leancad and Lean's own library replaces a function of
-     either and rests on an axiom other than the three standard ones, `sorry` among them
-     (`unprovedReplacements`; Lean refuses `implemented_by` and `extern` on an imported
-     constant, so a lemma is the only such way in): every use of `degrees` then weakens the label,
-     and its warning names the lemma. A proved lemma changes no value and stops nothing. A call
-     whose angle leancad marks rounded keeps the
+     number of times, rounded for every other angle). A call `degrees a` written in the term
+     itself, whose angle `a` is closed and reaches nothing outside leancad and Lean's own library
+     (`degreesArgs`, `angleAskable`), is asked about once leancad has measured the solid: the
+     command evaluates `degreesExactness a` for every such angle in tasks of their own, started
+     together and waited for together for at most `cad.timeout`, and kept in a memo of the process
+     keyed like the solid's (the angle and the lemmas in force), so that an unchanged angle costs
+     nothing at the next elaboration. A call whose angle leancad marks exact is not counted
+     (`clearDegrees`, `anglesOf`). A call inside a definition, or an angle that uses one, is not
+     asked about: the definition's compiled code was made before and need not compute its value
+     (`implemented_by`, a lemma in force then). The mark and the cosine and sine of a call in the
+     term come from the code compiled for the command, in which a `@[csimp]` lemma in force can put
+     other code in the place of a constant that it names, a proved lemma too: it can put a
+     definition of the file there whose compiled code is other code. So no angle is asked about
+     while a `@[csimp]` lemma declared outside leancad and Lean's own library, whatever its proof,
+     replaces `degreesExactness` or a constant that the code compiled for the term names, `degrees`
+     among them (`angleBlockers`): every use of `degrees` then weakens the label, and its warning
+     names the lemma. A lemma on a function that this code does not name changes nothing there; so
+     the lemmas that Mathlib puts on Lean's own functions (its compiled recursors) stop no angle
+     unless the term names such a function. A call whose angle leancad marks rounded keeps the
      weaker label and gets a warning with leancad's mark ("leancad marks the angle 20 of
      LeanKernel.degrees rounded (LeanKernel.degreesExactness): …"); so does a call whose mark was not
-     computed in time. Every other use of `degrees` (a variable angle, the function passed on)
-     weakens the label as before;
+     computed in time. Every other use of `degrees` (a variable angle, a call in a definition, the
+     function passed on) weakens the label as before;
    - operations that read the boundary of the solid they are given and take it as exact even when
      leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
@@ -215,9 +228,13 @@ longer gets a warning at the term, "leancad has not finished this solid after N 
 shown", which says that the computation goes on, that the command shows the result when it is
 elaborated again after the computation ended, and how to wait longer (`set_option cad.timeout`).
 
-The results are kept in a memo of the process, keyed by the elaborated term and by every constant
+The results are kept in a memo of the process, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
-opaque constant, its value. So an edit of such a constant makes a new key (a test elaborates one
+opaque constant, its value, and by the lemmas that can put other code in the place of a constant in
+the code that computes it: the `@[csimp]` lemmas in force that are declared outside leancad and
+Lean's library and the lemmas of the scan's replacements, each with its statement (`memoKey`). So a
+result computed while such a lemma was in force (inside a section, before an edit that deleted it)
+is not served once it is out of force, and an edit of such a constant makes a new key (a test elaborates one
 `#cad` after four texts of a definition and an opaque constant in one process), and an unchanged command elaborated again (after an edit above it, say)
 costs no computation of leancad. The memo keeps the newest 64 results. A term whose scan stopped at
 its budget is computed afresh each time, since its key would not hold every definition. The memo
@@ -309,13 +326,21 @@ the computation ends; the tests run such a file in the worker and in plain `lean
     file's own code, a function of the list used in two places with a warning at each, a size whose
     definition a `@[csimp]` lemma that rests on `sorry` replaces by `floatRat`), the text of a
     warning with one reason more than it gives in full, and `uncoveredReaders` empty; then the angles
-    of `degrees`: 47.25°, a quarter of 189°, exact by leancad's mark in the term and through a
-    definition (volume `1 - tan 42.75° / 2`, about 0.537805), and 20°, rounded by leancad's mark,
-    approximate with the mark in its warning; then three `@[csimp]` lemmas that rest on `sorry`,
-    each local to a section: one that makes every angle's mark exact (19° stays approximate), one
-    that puts the cosine and sine of another angle in the place of `degrees` and one that computes
-    them in floating point (47.25° is approximate with each, with the lemma named in the warning),
-    and 47.25° exact again after the sections;
+    of `degrees`: 47.25°, a quarter of 189°, exact by leancad's mark in the term (volume
+    `1 - tan 42.75° / 2`, about 0.537805) and approximate through a definition, and 20°, rounded by
+    leancad's mark, approximate with the mark in its warning; then three `@[csimp]` lemmas that rest
+    on `sorry`, each local to a section: one that makes every angle's mark exact (19° stays
+    approximate), one that puts the cosine and sine of another angle in the place of `degrees` and
+    one that computes them in floating point (47.25° is approximate with each, with the lemma named
+    in the warning), 47.25° exact again after the sections, and the term of a section, exact with
+    leancad's own values after it (not the memo's result from inside it); two proved lemmas, local
+    to sections, that put a definition with `implemented_by` in the place of leancad's mark (22°
+    approximate inside, approximate with leancad's mark after) and of `degrees` (47.25°
+    approximate); an angle given by a definition with `implemented_by`, an angle, a cosine and
+    sine and a size computed by definitions compiled while a lemma that rests on `sorry` was in
+    force, a size given by a definition with `implemented_by`, and one compiled while a proved
+    lemma put such a definition in place, each approximate; and one `#cad` elaborated twice in one
+    process, with a lemma and after an edit that deleted it (leancad's own values the second time);
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
     constant were given new texts (the new value each time);
@@ -334,7 +359,9 @@ the computation ends; the tests run such a file in the worker and in plain `lean
   or `floatRat` taken off the list, or no weakening for floating point (`Weaker.lean` fails), the
   label taken from the signs of the boundary without leancad's mark, the check of approximate ends
   taken out, every angle of `degrees` taken as exact or none cleared, the `@[csimp]` lemmas
-  that rest on `sorry` not looked for (`Weaker.lean` fails), the certain signs not taken into
+  that rest on `sorry` not looked for, the calls in definitions cleared too, no angle blocked by a
+  lemma in force, the memo keyed without the lemmas, the theorems of the form of a `@[csimp]`
+  lemma not looked at, `implemented_by` not counted (`Weaker.lean` fails), the certain signs not taken into
   account when leancad marks a boundary exact (`Labels.lean` fails), an incomplete scan taken as
   complete,
   every warning put at the whole term (`Labels.lean` fails), the memo keyed by the term alone or
