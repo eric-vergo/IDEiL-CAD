@@ -80,8 +80,9 @@ of the term, one on the whole), and a pair of surfaces whose crossing leancad tr
 that holds them). A curve split at points on two surfaces only is exact by leancad's mark, and so
 are its values. Traced edges come next: leancad builds them but does not measure a solid that has
 them, so their check is shown on the boundary itself; where the solid is part of a larger term,
-leancad's reason names the ring, and the part that makes the ring has an error too. Last, a term
-that reaches more constants than the scan looks through.
+leancad's reason names the ring, and the part that makes the ring has an error too. Then a term that
+reaches more constants than the scan looks through. Last, a boundary that leancad marks exact with
+an edge whose ends it knows only approximately: the certain signs of floating point keep it inexact.
 -/
 
 -- the ends of the edges where the cylinder meets each ball are known only approximately
@@ -110,3 +111,15 @@ open CadView.Cad in
 
 set_option cad.scanBudget 3 in
 #cad cubeAndBall
+
+-- the certain signs keep the word inexact, against a kernel whose mark misses such an edge
+/-- A boundary that leancad marks exact, with an edge whose ends it knows only approximately. -/
+def markedExact : Brep where
+  surfs := []
+  whole := []
+  exactness := .exact
+  edges := [{ curve := .line (vec 0 0 0) (vec 1 0 0), ends := none, uses := [],
+              tips := some (vec 0 0 0, vec 1 0 0) }]
+
+open CadView.Cad in
+#eval (kernelWord markedExact).exact

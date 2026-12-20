@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean
 import LeanKernel
+import CadView.Cad.Link
 
 /-!
 # Where leancad's own word is not enough
@@ -41,7 +42,12 @@ leancad says itself whether `LeanKernel.degrees` rounds a given angle
 (`LeanKernel.degreesExactness`). Where a call of `degrees` is visible with a closed argument, in the
 term or in a definition outside leancad that the term reaches (`CadView.Cad.degreesArgs`), the
 `#cad` command asks leancad about that angle. A call whose angle leancad marks exact is not counted
-(`CadView.Cad.clearDegrees`); every other use of `degrees` is, as its entry says.
+(`CadView.Cad.clearDegrees`); every other use of `degrees` is, as its entry says. The compiled code
+of `degrees` and `degreesExactness` runs functions of leancad and of Lean's own library, and a
+`@[csimp]` lemma can put other code in the place of any of them. So no angle is asked about while a
+`@[csimp]` lemma outside leancad and Lean's own library, whose proof rests on an axiom other than
+the three standard ones (`sorry` among them), replaces a function of leancad or of Lean's own
+library (`CadView.Cad.unprovedReplacements`): every use of `degrees` then counts.
 
 The scan follows the values of definitions and opaque constants, the bodies of `partial`
 definitions, the functions that `implemented_by` names and the functions that a `@[csimp]` lemma
@@ -57,6 +63,8 @@ that stopped sees less than the term reaches, and then the label is the weaker o
 * `CadView.Cad.Weaker`, `CadView.Cad.weakerList`: the functions and their reasons.
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.degreesArgs`, `CadView.Cad.clearDegrees`: the visible calls of `LeanKernel.degrees`.
+* `CadView.Cad.unprovedReplacements`: the `@[csimp]` lemmas that make the code of leancad other
+  than its definitions.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
 
@@ -165,6 +173,24 @@ def isLeanLibrary (m : Name) : Bool :=
 /-- True if `m` is a module of leancad's kernel. -/
 def isKernel (m : Name) : Bool :=
   m.getRoot == `LeanKernel
+
+/-- The `@[csimp]` lemmas of the environment that are declared outside leancad and Lean's own
+library, put other code in the place of a function of leancad or of Lean's own library in compiled
+code, and rest on an axiom other than `standardAxioms` (`sorry` among them), sorted by name.
+With such a lemma the compiled code of that function need not compute its value, so neither the
+mark that leancad computes for an angle (`LeanKernel.degreesExactness`) nor the cosine and sine
+that `LeanKernel.degrees` gives need be leancad's. A lemma of this kind cannot be added in another
+way: Lean refuses `implemented_by` and `extern` on a constant of an imported module. -/
+def unprovedReplacements {m : Type → Type} [Monad m] [MonadEnv m] : m (Array Name) := do
+  let env ← getEnv
+  let trusted (c : Name) : Bool := (moduleOf? env c).any fun n => isKernel n || isLeanLibrary n
+  let mut out := #[]
+  for (c, entry) in (Compiler.CSimp.ext.getState env).map.toList do
+    unless trusted c do continue
+    if trusted entry.thmName then continue
+    if (← collectAxioms entry.thmName).any (!standardAxioms.contains ·) then
+      out := out.push entry.thmName
+  return out.qsort (·.toString < ·.toString)
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), the function that its `implemented_by` names, the function that the compiler puts in

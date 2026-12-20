@@ -17,7 +17,8 @@ that the compiler replaces, through a `@[csimp]` lemma that rests on `sorry`, by
 floating point; the text of a warning with one reason more than it gives in full. The `#eval` after
 them prints the functions of leancad that return a solid, are
 given a boundary or work in floating point, and are covered by no entry of the list: none. Last,
-the angles of `LeanKernel.degrees` that leancad marks itself (`LeanKernel.degreesExactness`). A
+the angles of `LeanKernel.degrees` that leancad marks itself (`LeanKernel.degreesExactness`), and
+the `@[csimp]` lemmas resting on `sorry` that stop `#cad` from asking about them. A
 function that rounds its input in exact arithmetic, as `LeanKernel.sinCos` does, is not found by
 that check; such functions were found by reading leancad, by the rule of the module docstring of
 `CadView.Cad.Weaker`.
@@ -166,3 +167,53 @@ def tilt : Surd × Surd := degrees 47.25
 #cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-tilt.2) tilt.1 0) 0
 
 #cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 20).2) (degrees 20).1 0) 0
+
+/-!
+A `@[csimp]` lemma that rests on `sorry` can put other code in the place of leancad's mark or of
+`degrees` itself. While one is in force, no angle is asked about and every use of `degrees` makes
+the label approximate, with a warning that names the lemma: a mark that calls every angle exact
+(19°, which leancad rounds, stays approximate), a `degrees` that gives the cosine and sine of another angle, and one that
+computes in floating point (47.25° is approximate with each, in blocks of other heights, whose
+values the memo does not hold yet). Each lemma is local to its section.
+-/
+
+section
+
+/-- A mark that calls every angle exact. -/
+def everyAngleExact (_ : Rat) : Exactness := .exact
+
+/-- A false lemma that makes the compiler run `everyAngleExact` in the place of leancad's mark. -/
+@[local csimp] theorem degreesExactness_eq_every : @degreesExactness = @everyAngleExact := sorry
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 19).2) (degrees 19).1 0) 0
+
+end
+
+section
+
+/-- The cosine and sine of another angle than the one asked for. -/
+def otherDegrees (_ : Rat) : Surd × Surd := (Surd.ofRat (3 / 5), Surd.ofRat (4 / 5))
+
+/-- A false lemma that makes the compiler run `otherDegrees` in the place of `degrees`. -/
+@[local csimp] theorem degrees_eq_other : @degrees = @otherDegrees := sorry
+
+#cad block (vec 0 0 0) (vec 1 1 2) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+end
+
+section
+
+/-- The cosine and sine of an angle in degrees, computed in floating point. -/
+def floatDegrees (a : Rat) : Surd × Surd :=
+  let x := Float.ofScientific a.num.natAbs true 0 / Float.ofNat a.den * 3.141592653589793 / 180
+  (Surd.ofRat (floatRat (Float.cos x)), Surd.ofRat (floatRat (Float.sin x)))
+
+/-- A false lemma that makes the compiler run `floatDegrees` in the place of `degrees`. -/
+@[local csimp] theorem degrees_eq_float : @degrees = @floatDegrees := sorry
+
+#cad block (vec 0 0 0) (vec 1 1 3) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+end
+
+-- with the lemmas out of force, leancad is asked about the angle again
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
