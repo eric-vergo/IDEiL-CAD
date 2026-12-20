@@ -199,41 +199,43 @@ value"); this section says how the command decides them.
    is trusted: the comparisons, `compare`, `==` and `.ctorIdx` of an enumeration of the file, of a
    type with indices or a universe parameter, of a `mutual` block, of a type that a macro declares,
    of a nested or private type, and a pair that the file writes with that content. What keeps the
-   weaker label, each with its reason: an index whose `implemented_by` names other code (also put on
-   a generated index afterwards, and a definition named `T.ctorIdx` beside Lean's code under Lean's
-   name); an index whose value or code differs from Lean's (a hand-written pair with `OfNat`
-   literals, a value shifted by five, code that adds to the tag); the index of a type with one
-   constructor, which Lean does not compile that way (a structure); an index whose `implemented_by`
-   was set more than once, which may have named other code while a definition was compiled and
-   Lean's code again afterwards ("is the constructor index that Lean generates for its type, but its
-   implemented_by was set more than once in the file, …"); every index of an imported module, for
-   the same reason, since a module keeps only the last value of that attribute (a project's
-   enumeration, and the sketcher's); and everything around the pair that is judged as for any
-   constant (an attribute or a twin of either declaration, `extern` or `export`, `implemented_by` on
-   a constructor, `getObjTagNat` reached through code of the file, a `@[csimp]` lemma on the index).
-   The index of a type of leancad is leancad's word and stays exact. A `partial` definition outside
-   leancad and Lean's own library weakens the label as well (`partialDef`: an opaque constant with
-   the twin that the compiler runs beside it, `Compiler.mkUnsafeRecName c`, which is `c._unsafe_rec`
-   for a plain name and keeps the macro scopes of a name that a macro made), also the helper of a
-   `where` clause, the definitions of a `mutual` block, one reached through an instance and one that
-   a macro declares: Lean's logic gives it an arbitrary value of its type, and its compiled code
-   runs its body, which no theorem says computes that value ("grow is a partial definition, whose
-   compiled code runs its body, and that body is not its value in Lean's logic, …"). A definition by
-   well-founded recursion keeps its label: its value is its body, which Lean has shown to end, and
-   its compiled code is that body (Lean compiles it through a twin of its own, `partial` and
-   recorded with the definition's equations, which the scan follows). Every other twin weakens the
-   label: a constant outside leancad and Lean's own library beside which the file declares
-   `Compiler.mkUnsafeRecName c` is compiled from that declaration, not from its value ("twinnedSize
-   is compiled from twinnedSize._unsafe_rec, …"), and the scan follows the twin as code that runs.
-   An `opaque` constant outside leancad and Lean's own library weakens the label too ("fixedFive is
-   an opaque constant, …"): Lean's logic gives it its type and no value, while its compiled code
-   runs the value it was declared with, so a proof about the term need not be about what the code
-   computes. An opaque constant whose type is a universe or `NonemptyType` (`typeOfTypes`: it stands
-   for a type, which compiled code erases), or whose type is `{x // x = v}` (`fixesValue`: its own
-   proof fixes its value in Lean's logic), keeps the label. Each has a recipe in the tests. Lean
-   refuses `implemented_by`, `extern` and `export` on an imported constant, so the functions of
-   leancad keep the code they were compiled with, and leancad has no constant with `implemented_by`
-   or `extern` or with an initialization (a test checks it) and none with `export`; Lean refuses
+   weaker label, each with its reason, or is not evaluated at all where it makes compiled code run
+   unsafe code that Lean did not make (section "Declarations that Lean's kernel checks again"): an
+   index whose `implemented_by` names other code (also put on a generated index afterwards, and a
+   definition named `T.ctorIdx` beside Lean's code under Lean's name); an index whose value or code
+   differs from Lean's (a hand-written pair with `OfNat` literals, a value shifted by five, code
+   that adds to the tag); the index of a type with one constructor, which Lean does not compile that
+   way (a structure); an index whose `implemented_by` was set more than once, which may have named
+   other code while a definition was compiled and Lean's code again afterwards ("is the constructor
+   index that Lean generates for its type, but its implemented_by was set more than once in the
+   file, …"); every index of an imported module, for the same reason, since a module keeps only the
+   last value of that attribute (a project's enumeration, and the sketcher's); and everything around
+   the pair that is judged as for any constant (an attribute or a twin of either declaration,
+   `extern` or `export`, `implemented_by` on a constructor, `getObjTagNat` reached through code of
+   the file, a `@[csimp]` lemma on the index). The index of a type of leancad is leancad's word and
+   stays exact. A `partial` definition outside leancad and Lean's own library weakens the label as
+   well (`partialDef`: an opaque constant with the twin that the compiler runs beside it,
+   `Compiler.mkUnsafeRecName c`, which is `c._unsafe_rec` for a plain name and keeps the macro
+   scopes of a name that a macro made), also the helper of a `where` clause, the definitions of a
+   `mutual` block, one reached through an instance and one that a macro declares: Lean's logic gives
+   it an arbitrary value of its type, and its compiled code runs its body, which no theorem says
+   computes that value ("grow is a partial definition, whose compiled code runs its body, and that
+   body is not its value in Lean's logic, …"). A definition by well-founded recursion keeps its
+   label: its value is its body, which Lean has shown to end, and its compiled code is that body
+   (Lean compiles it through a twin of its own, `partial` and recorded with the definition's
+   equations, which the scan follows). Every other twin weakens the label: a constant outside
+   leancad and Lean's own library beside which the file declares `Compiler.mkUnsafeRecName c` is
+   compiled from that declaration, not from its value ("twinnedSize is compiled from
+   twinnedSize._unsafe_rec, …"), and the scan follows the twin as code that runs. An `opaque`
+   constant outside leancad and Lean's own library weakens the label too ("fixedFive is an opaque
+   constant, …"): Lean's logic gives it its type and no value, while its compiled code runs the
+   value it was declared with, so a proof about the term need not be about what the code computes.
+   An opaque constant whose type is a universe or `NonemptyType` (`typeOfTypes`: it stands for a
+   type, which compiled code erases), or whose type is `{x // x = v}` (`fixesValue`: its own proof
+   fixes its value in Lean's logic), keeps the label. Each has a recipe in the tests. Lean refuses
+   `implemented_by`, `extern` and `export` on an imported constant, so the functions of leancad keep
+   the code they were compiled with, and leancad has no constant with `implemented_by` or `extern`
+   or with an initialization (a test checks it) and none with `export`; Lean refuses
    `implemented_by`, `extern`, `init`, `inline` and `macro_inline` as `local` or `scoped` attributes
    and refuses to erase the first two, so `@[csimp]` is the one attribute that can act on compiled
    code and be out of force later.
@@ -1056,8 +1058,9 @@ every import, also when a process imports again after a module was rebuilt.
     `.ctorIdx`, an `if` in the term), a type with indices, one with a universe parameter, a `mutual`
     block, a type that a macro declares, a nested type, a private type, and a pair that the file
     writes with Lean's content; then the forgeries, each approximate with its reason (and the value
-    its compiled code gives, which is not the value of Lean's logic): a pair of the file whose code
-    adds to the tag, an index with a value shifted by five, one written with `OfNat` literals, a
+    its compiled code gives, which is not the value of Lean's logic) or, where it makes compiled
+    code run unsafe code that Lean did not make, not evaluated: a pair of the file whose code adds
+    to the tag, an index with a value shifted by five, one written with `OfNat` literals, a
     definition named `T.ctorIdx` with other code beside Lean's code under Lean's name,
     `implemented_by` put on a generated index afterwards and one set to other code and back, a
     structure, a one-field structure with a pair by hand, a type with indices, a `mutual` block and

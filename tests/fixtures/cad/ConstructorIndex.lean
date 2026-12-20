@@ -16,12 +16,14 @@ this file and its `implemented_by` was set once: the equality, the order, `==`, 
 `.ctorIdx` of an enumeration, a type with indices, a type with a universe parameter, a `mutual`
 block, a type that a macro declares, a nested type, a private type, and a pair that the file writes
 itself with exactly that content. `decide` proves the values. Every other form keeps the weaker
-label: an `implemented_by` of the file on a constant named `T.ctorIdx` (also beside Lean's code
+label, or is not evaluated at all where it makes compiled code run unsafe code that Lean did not
+make: an `implemented_by` of the file on a constant named `T.ctorIdx` (also beside Lean's code
 under Lean's name) or put on a generated one afterwards, one set to other code and back, a body or
-a value other than Lean's, the index of a type with one constructor, a twin, an `extern`, an
-`implemented_by` on the compiled code itself or on a constructor, and `getObjTagNat` reached by
-another road. A result computed while the attribute named other code is not shown again once it
-names Lean's code.
+a value other than Lean's (also one written with `OfNat` literals), the index of a type with one
+constructor, a twin, an `extern`, an `implemented_by` on the compiled code itself or on a
+constructor, and `getObjTagNat` reached by another road. A result computed while the attribute
+named other code is not shown again once it names Lean's code, also when the attribute ends at the
+same value.
 -/
 
 open LeanKernel Solid

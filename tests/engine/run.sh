@@ -1260,7 +1260,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 compiled code, keeps the label (derived equality, order and BEq, compare, ==,
 #                 .ctorIdx; a type with indices, with a universe, in a mutual block, from a macro,
 #                 nested, private; a pair the file writes with the same content); every other form is
-#                 approximate (an index of the file with its own code, a body or value not Lean's,
+#                 approximate, or not evaluated where it runs unsafe code that Lean did not make
+#                 (an index of the file with its own code, a body or value not Lean's,
 #                 implemented_by put on a generated index, also set back to Lean's code, on a
 #                 structure, on the compiled code, on a constructor, a twin, extern, the tag read by
 #                 code of the file, a value written with OfNat literals) or, under a lemma that rests
@@ -1338,7 +1339,7 @@ cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the 
 cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
 cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
 cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
-cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate"
+cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate or not evaluated"
 cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
