@@ -28,6 +28,10 @@ shortTitle := "UI.CadCamera"
 tag := "api-Ideil.UI.CadCamera-types"
 %%%
 
+{apiDecl Ideil.UI.Cad.Vec3}
+
+{apiDecl Ideil.UI.Cad.Box}
+
 {apiDecl Ideil.UI.Cad.Camera}
 
 {apiDecl Ideil.UI.Cad.StdView}

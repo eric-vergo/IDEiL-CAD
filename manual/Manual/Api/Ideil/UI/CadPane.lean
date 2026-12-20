@@ -36,6 +36,8 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Picture}
 
+{apiDecl Ideil.UI.Cad.Shape}
+
 {apiDecl Ideil.UI.Cad.SceneData}
 
 {apiDecl Ideil.UI.Cad.SceneMsg}

@@ -33,6 +33,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.solidOf}
 
+{apiDecl Ideil.UI.App.Cad.shapeOf}
+
 {apiDecl Ideil.UI.App.Cad.sizeText}
 
 {apiDecl Ideil.UI.App.Cad.tooLargeText}

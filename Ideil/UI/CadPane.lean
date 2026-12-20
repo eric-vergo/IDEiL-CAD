@@ -45,7 +45,6 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-
 /-- True if the line `l` holds a `#cad` command. -/
 def lineHasCad (l : String) : Bool := (l.splitOn "#cad").length > 1
 
