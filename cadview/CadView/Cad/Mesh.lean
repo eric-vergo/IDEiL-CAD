@@ -1,0 +1,333 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView.Cad.Mesh.Face
+import CadView.Scene.Basic
+
+/-!
+# Triangles with a stated bound
+
+`CadView.Cad.Mesh.tessellate` cuts the faces of leancad's boundary (`LeanKernel.Brep`) into
+triangles and samples its edges into polylines, for a requested deviation `δ`, and states a bound
+on how far the result is from the boundary. `CadView.Cad.Mesh.sceneOf` writes the result as a
+scene (`CadView.Scene`). The method, the bound and its derivation are in
+`docs/design/cad-mesh.md`.
+
+* Each edge is sampled once (`CadView.Cad.Mesh.Path.sample`); its polyline and the boundary of both
+  faces along it use the same points, and the ends of edges that meet at a vertex of the boundary
+  are the same point, so the triangles of the faces close up.
+* Each face of a plane, a sphere, a cylinder, a cone or a torus is cut into triangles in its chart
+  (`CadView.Cad.Mesh.cutFace`, `CadView.Cad.Mesh.wholeGrid`), counter-clockwise seen from outside,
+  each vertex with the surface's normal.
+* The budget: a chord is within `δ / 4` of its arc, a chord in a face's chart has a bound of at
+  most `δ / 8`, and a triangle a bound of at most `δ / 4`. A face's bound is its largest triangle
+  bound plus twice the largest of its edges' chord and chart bounds; it is at most `δ`.
+* A face of another kind gets no triangles, and the message names its kind; an edge of a curve that
+  is not sampled with a bound (a traced curve among them) is drawn from leancad's own points, and
+  the faces along it get no triangles. A scene with such a part states no bound (deviation 0).
+
+Every face and edge is labeled approximate: the triangles and points are computed in floating
+point, and the conversion receives a solid, not the term that made it, so nothing here can say
+that a part is exact in the scene format's sense.
+
+## Main definitions
+
+* `CadView.Cad.Mesh.Mesh`: a boundary's triangles, polylines and bounds.
+* `CadView.Cad.Mesh.tessellate`: the mesh of a boundary for a requested deviation.
+* `CadView.Cad.Mesh.sceneOf`: the scene of a boundary for a requested deviation.
+* `CadView.Cad.Mesh.faceId`, `CadView.Cad.Mesh.tagOf`.
+
+## Tags
+
+CAD, tessellation, mesh, bound, scene
+-/
+
+namespace CadView.Cad.Mesh
+
+open LeanKernel
+
+/-- The identifier of the face of the surface `surf` (its index in `Brep.surfs`) on the side
+`out`: `2 surf` for the side of the surface's own solid, `2 surf + 1` for the other. It lasts as
+long as the surface keeps its index, and gives back the index (`id / 2`) and the side
+(`id % 2`). -/
+def faceId (surf : Nat) (out : Bool) : Nat := 2 * surf + (if out then 0 else 1)
+
+/-- The lasting name of the face `id`: the one place where tags will be read. There are no lasting
+names yet, so it is empty. -/
+def tagOf (_id : Nat) : String := ""
+
+/-- A face of the mesh. -/
+structure MeshFace where
+  /-- The index of the face's surface in `Brep.surfs`. -/
+  surf : Nat
+  /-- Whether the face's solid is the surface's own. -/
+  out : Bool
+  /-- The kind of the surface (`LeanKernel.Surf.kind`). -/
+  kind : String
+  /-- The triangles, or why the face has none. -/
+  sheet : Except String Sheet
+  /-- The largest bound of a triangle (`Chart.quad`). -/
+  triBound : Float := 0
+  /-- The face's bound: `triBound` plus twice the largest chord and chart bound of its edges. -/
+  bound : Float := 0
+  deriving Inhabited
+
+/-- An edge of the mesh. -/
+structure MeshEdge where
+  /-- The index of the edge in `Brep.edges`. -/
+  index : Nat
+  /-- The points of the polyline, in the curve's direction, as indices into `Mesh.points`. -/
+  points : Array Nat
+  /-- The bound of a chord against the curve, or why there is none (the edge is drawn from
+  leancad's own points). -/
+  chord : Except String Float
+  /-- The largest bound of a chord in the charts of the edge's faces. -/
+  seg : Float := 0
+  deriving Inhabited
+
+/-- A boundary's triangles and polylines, with their bounds (see the module docstring). -/
+structure Mesh where
+  /-- The table of points. -/
+  points : Array F3 := #[]
+  /-- The faces, in the order of `Brep.faces`. -/
+  faces : Array MeshFace := #[]
+  /-- The edges, in the order of `Brep.edges`. -/
+  edges : Array MeshEdge := #[]
+  /-- The requested deviation. -/
+  deviation : Float
+  /-- Why the mesh has no faces at all, when `Brep.faces` refuses. -/
+  refusal : Option String := none
+  deriving Inhabited
+
+/-- The most triangles of one face. -/
+def faceCap : Nat := 300000
+
+/-- The surface index and side of each face of `Brep.faces b`, in its order: the surfaces with
+edges, each side that has edges, then the whole faces. -/
+def faceSides (b : Brep) : List (Nat × Bool) :=
+  let made := (List.range b.surfs.length).flatMap fun i => [(i, true), (i, false)]
+  let used := made.filter fun (i, out) => b.edges.any fun e => e.uses.any fun u =>
+    u.surf == i && u.out == out
+  used ++ b.whole
+
+/-- The axis of a sphere's chart for a face whose edges pass through the points `ps`: the
+candidate whose poles lie furthest from every point (in angle about the centre `c`). The
+candidates are the three axes, the four diagonals and the axes of circles of the face. -/
+def sphereAxis (c : F3) (ps : Array F3) (more : Array F3) : F3 := Id.run do
+  let base : Array F3 := #[⟨0, 0, 1⟩, ⟨1, 0, 0⟩, ⟨0, 1, 0⟩, ⟨1, 1, 1⟩, ⟨1, 1, -1⟩, ⟨1, -1, 1⟩,
+    ⟨-1, 1, 1⟩, ⟨1, 2, 3⟩]
+  let cands := (base ++ more).map unit
+  let mut best := cands[0]!
+  let mut score := -1.0
+  for a in cands do
+    let m := ps.foldl (fun m p => min m (1 - (V3.dot (unit (p - c)) a).abs)) 1
+    if m > score then
+      score := m
+      best := a
+  return best
+
+/-- leancad's own points of the edge `e` for drawing, in its curve's direction. -/
+def trailOf (e : Edge) : Array F3 :=
+  ((({ edge := e, fwd := true } : Coedge).trail).filter fun p =>
+    p.x.isFinite && p.y.isFinite && p.z.isFinite).toArray
+
+/-- The mesh of the boundary `b` for the requested deviation `δ` (see the module docstring). -/
+def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
+  let edgeTol := δ / 4
+  let segTol := δ / 8
+  let triTol := δ / 4
+  let faces ← match b.faces with
+    | .ok fs => pure fs
+    | .error e =>
+      -- With no faces, the edges are drawn from leancad's own points.
+      let mut m : Mesh := { deviation := δ, refusal := some (toString e) }
+      for (e, i) in b.edges.zipIdx do
+        let ps := trailOf e
+        let ids := (Array.range ps.size).map (m.points.size + ·)
+        m := { m with points := m.points ++ ps,
+                      edges := m.edges.push { index := i, points := ids, chord := .error "no faces" } }
+      return m
+  let sides := (faceSides b).toArray
+  let faces := faces.toArray
+  -- The paths of the edges.
+  let paths := b.edges.toArray.map Path.of?
+  -- The charts of the faces.
+  let mut charts : Array (Except String Chart) := #[]
+  for k in [0:faces.size] do
+    let f := faces[k]!
+    let axis := match f.surf with
+      | .sphere c _ =>
+        let c := P3.float c
+        let ps := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
+          match Path.of? ce.edge with
+          | .ok p => acc ++ p.points 64
+          | .error _ => acc ++ trailOf ce.edge
+        let more := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
+          match ce.edge.curve with
+          | .circle _ a _ _ _ => let a := P3.float a; acc ++ #[a, (frameOf (unit a)).1]
+          | _ => acc
+        sphereAxis c ps more
+      | _ => ⟨0, 0, 1⟩
+    charts := charts.push (Chart.of? f.surf f.out axis)
+  -- The faces along each edge, by index in `faces`.
+  let mut along : Array (Array Nat) := b.edges.toArray.map fun _ => #[]
+  for k in [0:faces.size] do
+    for l in faces[k]!.loops do
+      for ce in l do
+        if let some i := ce.number b then
+          if !(along[i]!.contains k) then along := along.modify i (·.push k)
+  -- The vertices of the boundary, as points.
+  let mut points : Array F3 := #[]
+  let mut endPoint : Std.HashMap Nat Nat := {}
+  for (p, ends) in b.vertices faces.toList do
+    points := points.push (P3.float p)
+    for n in ends do endPoint := endPoint.insert n (points.size - 1)
+  -- The edges, each sampled once.
+  let mut edges : Array MeshEdge := #[]
+  for i in [0:b.edges.length] do
+    let e := b.edges[i]!
+    let sampled : Except String (Array F3 × Float × Float) := do
+      let p ← paths[i]!
+      let cs := along[i]!.filterMap fun k => (charts[k]!).toOption
+      match p.sample cs edgeTol segTol with
+      | some r => pure r
+      | none => throw "an edge that needs more than 65536 steps"
+    match sampled with
+    | .ok (ps, chord, seg) =>
+      let mut ids : Array Nat := #[]
+      for q in [0:ps.size] do
+        let pre := if q == 0 then endPoint.get? (2 * i)
+          else if q + 1 == ps.size then
+            (if (paths[i]!.toOption.map (·.closed)).getD false then some ids[0]!
+             else endPoint.get? (2 * i + 1))
+          else none
+        match pre with
+        | some id => ids := ids.push id
+        | none =>
+          points := points.push ps[q]!
+          ids := ids.push (points.size - 1)
+      edges := edges.push { index := i, points := ids, chord := .ok chord, seg }
+    | .error why =>
+      let ps := trailOf e
+      let ids := (Array.range ps.size).map (points.size + ·)
+      points := points ++ ps
+      edges := edges.push { index := i, points := ids, chord := .error why }
+  -- The faces.
+  let mut out : Array MeshFace := #[]
+  for k in [0:faces.size] do
+    let f := faces[k]!
+    let (surf, side) := sides[k]?.getD (0, f.out)
+    let sheet : Except String Sheet := do
+      let c ← (charts[k]!).mapError fun kind => s!"the tessellation does not cover the kind {kind}"
+      if f.loops.isEmpty then
+        wholeGrid c points triTol faceCap
+      else
+        let mut loops : Array (Array Nat) := #[]
+        for l in f.loops do
+          let mut ids : Array Nat := #[]
+          for ce in l do
+            let some i := ce.number b | throw "an edge of it is not among the boundary's edges"
+            let me := edges[i]!
+            if let .error why := me.chord then throw s!"an edge of it is {why}"
+            let ps := if ce.fwd then me.points else me.points.reverse
+            ids := ids ++ ps.pop
+          loops := loops.push ids
+        cutFace c points loops segTol triTol faceCap
+    match sheet with
+    | .ok s =>
+      points := s.points
+      let triBound := s.tris.foldl (fun m t => max m (s.triQuad t)) 0
+      let edgeTerm := f.loops.foldl (init := 0) fun m l => l.foldl (init := m) fun m ce =>
+        match ce.number b with
+        | some i => match edges[i]!.chord with
+          | .ok ch => max m (ch + edges[i]!.seg)
+          | .error _ => m
+        | none => m
+      out := out.push { surf, out := side, kind := f.surf.kind, sheet := .ok s, triBound,
+                        bound := triBound + 2 * edgeTerm }
+    | .error why =>
+      out := out.push { surf, out := side, kind := f.surf.kind, sheet := .error why }
+  return { points, faces := out, edges, deviation := δ }
+
+/-- The bound that `m` states for the whole when every face has triangles and every edge a bound,
+and `none` otherwise: the largest bound of a face or of a chord, or the requested deviation when
+that is 0 (a boundary of planes and lines, drawn exactly but for rounding), since a scene reads 0
+as no bound. -/
+def Mesh.bound? (m : Mesh) : Option Float := do
+  if m.refusal.isSome then none
+  let mut worst := 0.0
+  for f in m.faces do
+    match f.sheet with
+    | .ok _ => worst := max worst f.bound
+    | .error _ => none
+  for e in m.edges do
+    match e.chord with
+    | .ok c => worst := max worst c
+    | .error _ => none
+  return if worst > 0 then worst else m.deviation
+
+/-- The words of the message of the scene of `m`. -/
+def Mesh.message (m : Mesh) : String :=
+  match m.bound? with
+  | some d =>
+    s!"Faces and edges drawn within {d} of the boundary, a bound computed in floating point; \
+      every part is labeled approximate."
+  | none =>
+    let missing := m.faces.filterMap fun f => match f.sheet with
+      | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"
+      | .ok _ => none
+    let rough := m.edges.filterMap fun e => match e.chord with
+      | .error why => some s!"edge {e.index} is drawn from leancad's own points: {why}"
+      | .ok _ => none
+    let head := "No bound on this drawing is stated; every part is labeled approximate."
+    let refused := match m.refusal with
+      | some r => s!" The faces are not drawn: {r}."
+      | none => ""
+    let lines := (missing ++ rough).toList.take 20
+    let more := if missing.size + rough.size > 20 then
+      s!" And {missing.size + rough.size - 20} more." else ""
+    head ++ refused ++ String.join (lines.map (" " ++ · ++ ".")) ++ more
+
+/-- The scene of `m`: each face with triangles over vertices of its own (the points of the face,
+each with the face's normal there), each edge as a polyline, every part labeled approximate, with
+no tag and no source range, the deviation `Mesh.bound?` (or 0), and the message. A triangle
+whose corners stand for fewer than three points (on a line that maps to one point) is left out. -/
+def Mesh.scene (m : Mesh) : Scene := Id.run do
+  let mut vertices : Array Float := #[]
+  let mut faces : Array Scene.Face := #[]
+  for f in m.faces do
+    let id := faceId f.surf f.out
+    let mut tris : Array UInt32 := #[]
+    if let .ok s := f.sheet then
+      let mut own : Std.HashMap Nat Nat := {}
+      let mut index : Array Nat := #[]
+      for k in s.corners do
+        match own.get? k.point with
+        | some j => index := index.push j
+        | none =>
+          let j := vertices.size / 6
+          let p := m.points[k.point]!
+          let n := s.chart.normal k.at_
+          vertices := vertices ++ #[p.x, p.y, p.z, n.x, n.y, n.z]
+          own := own.insert k.point j
+          index := index.push j
+      for (a, b, c) in s.tris do
+        let (pa, pb, pc) := (s.corners[a]!.point, s.corners[b]!.point, s.corners[c]!.point)
+        if pa != pb && pb != pc && pc != pa then
+          tris := tris ++ #[index[a]!.toUInt32, index[b]!.toUInt32, index[c]!.toUInt32]
+    faces := faces.push { id := id.toUInt32, tag := tagOf id, triangles := tris }
+  let edges := m.edges.filterMap fun e =>
+    if e.points.size < 2 then none else
+    some { id := e.index.toUInt32
+           points := e.points.foldl (init := .empty) fun a i =>
+             let p := m.points[i]!; ((a.push p.x).push p.y).push p.z : Scene.Edge }
+  let s : Scene := { vertices := ⟨vertices⟩, faces, edges, deviation := (m.bound?).getD 0,
+                     message := m.message }
+  return { s with box := s.tightBox }
+
+/-- The scene of the boundary `b` for the requested deviation `δ` (`tessellate`, then
+`Mesh.scene`). -/
+def sceneOf (b : Brep) (δ : Float) : Scene := (tessellate b δ).scene
+
+end CadView.Cad.Mesh

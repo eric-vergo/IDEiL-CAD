@@ -1,0 +1,161 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView.Cad.Mesh.Chart
+
+/-!
+# Sampling the curves of edges
+
+Each edge of a boundary is sampled once, at equal steps of its curve's parameter, and the same
+points are used for the edge's polyline and for the boundary of both faces that meet there. The
+number of steps is the smallest power of two for which:
+
+* every chord lies within the requested share of the deviation of the curve between its points:
+  for a curve `γ` with `|γ''| ≤ K` over the edge, a chord over a step `Δt` is within
+  `K Δt² / 8` of the arc, point for point (the interpolation error of a straight line);
+* each chord, carried into the chart of each face of the edge, has a bound (`Chart.quad`) within
+  its share;
+* two chords in a row turn by at most an eighth of a turn, so that each arc is a graph over its
+  chord.
+
+The curves sampled are lines, circles, ellipses, parabolas, branches of hyperbolas and cubics,
+each with a closed form of `K`. An edge of another curve (a curve beside an ellipse, an
+intersection curve of two quadrics, a traced curve) or with ends that leancad moved to a vertex
+nearby (`LeanKernel.Edge.tips`) has no bound: it is drawn from leancad's own points, and the
+faces along it get no triangles.
+
+## Main definitions
+
+* `CadView.Cad.Mesh.Path`: a curve of an edge in floating point, with `Path.of?`.
+* `CadView.Cad.Mesh.Path.sample`: the points of the edge for a requested deviation.
+* `CadView.Cad.Mesh.segQuad`: the bound of a chord in a chart.
+
+## Tags
+
+CAD, tessellation, curve, sampling, bound
+-/
+
+namespace CadView.Cad.Mesh
+
+open LeanKernel
+
+/-- The parameters in the chart `c` of two points `x` and `y` of its surface that a short path
+joins: the second is unwrapped to lie within half a turn of the first where the chart is periodic,
+and a point on a line that maps to one point takes the other's `u`. -/
+def pairParams (c : Chart) (x y : F3) : P2 × P2 :=
+  let (p, q) := (c.param x, c.param y)
+  let q := if c.periodicU then { q with u := p.u + wrapAngle (q.u - p.u) } else q
+  let q := if c.periodicV then { q with v := p.v + wrapAngle (q.v - p.v) } else q
+  let sx := c.singularTurned (c.paramTurned x).2
+  let sy := c.singularTurned (c.paramTurned y).2
+  if sx && !sy then ({ p with u := q.u }, q) else if sy && !sx then (p, { q with u := p.u })
+  else (p, q)
+
+/-- The bound in the chart `c` of the chord from `x` to `y` (`Chart.quad` over their
+parameters, `pairParams`). -/
+def segQuad (c : Chart) (x y : F3) : Float :=
+  let (p, q) := pairParams c x y
+  c.quad (min p.u q.u) (max p.u q.u) (min p.v q.v) (max p.v q.v)
+
+/-- A curve of an edge in floating point (see the module docstring). -/
+structure Path where
+  /-- The point at a parameter. -/
+  at_ : Float → F3
+  /-- The parameter of the first end. -/
+  t₀ : Float
+  /-- The parameter of the last end. -/
+  t₁ : Float
+  /-- A bound on the length of the second derivative between the ends. -/
+  bend : Float
+  /-- Whether the curve is closed (a whole circle or ellipse, with no ends). -/
+  closed : Bool
+
+/-- The angle of the cosine and sine `(x, y)`. -/
+def angleOf (x y : Surd) : Float := Float.atan2 (Surd.float y) (Surd.float x)
+
+/-- The largest semi-axis of the ellipse `cos θ u + sin θ w`: the square root of the larger
+eigenvalue of the Gram matrix of `u` and `w`. -/
+def ellipseBend (u w : F3) : Float :=
+  let (a, b, c) := (V3.dot u u, V3.dot w w, V3.dot u w)
+  ((a + b + ((a - b) * (a - b) + 4 * c * c).sqrt) / 2).sqrt
+
+/-- The curve of the edge `e` with a bound on its bend, or why there is none: a curve that the
+tessellation does not sample, or ends that leancad moved (`Edge.tips`). -/
+def Path.of? (e : Edge) : Except String Path := do
+  if e.tips.isSome then throw "an edge whose ends leancad placed approximately"
+  match e.curve, e.ends with
+  | .line p v, some (.t a, .t b) =>
+    let (p, v) := (P3.float p, P3.float v)
+    return { at_ := fun t => p + V3.smul t v, t₀ := Surd.float a, t₁ := Surd.float b, bend := 0,
+             closed := false }
+  | .circle c _ u w _, ends | .ellipse c u w, ends =>
+    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
+    let at_ := fun (t : Float) => c + V3.smul t.cos u + V3.smul t.sin w
+    match ends with
+    | none => return { at_, t₀ := 0, t₁ := turn, bend := ellipseBend u w, closed := true }
+    | some (.turn x y, .turn x' y') =>
+      let a := angleOf x y
+      let b := angleOf x' y'
+      return { at_, t₀ := a, t₁ := if b > a then b else b + turn, bend := ellipseBend u w,
+               closed := false }
+    | _ => throw "an arc whose ends are not angles"
+  | .bow c u w back, some (.t a, .t b) =>
+    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
+    let (a, b) := (Surd.float a, Surd.float b)
+    if back then
+      if !(a > 0 && b > 0) then throw "a hyperbola's arc at a parameter that is not positive"
+      let m := min a b
+      return { at_ := fun t => c + V3.smul t u + V3.smul (1 / t) w, t₀ := a, t₁ := b,
+               bend := 2 * len w / (m * m * m), closed := false }
+    return { at_ := fun t => c + V3.smul t u + V3.smul (t * t) w, t₀ := a, t₁ := b,
+             bend := 2 * len w, closed := false }
+  | .cube c v w k, some (.t a, .t b) =>
+    let (c, v, w, k) := (P3.float c, P3.float v, P3.float w, Surd.float k)
+    let (a, b) := (Surd.float a, Surd.float b)
+    return { at_ := fun t => c + V3.smul (t * t) v + V3.smul (t * (t * t + k)) w, t₀ := a, t₁ := b,
+             bend := 2 * len v + 6 * max a.abs b.abs * len w, closed := false }
+  | .beside .., _ => throw "a curve beside an ellipse"
+  | .crossed .., _ => throw "an intersection curve of two quadrics"
+  | .traced _, _ => throw "a traced curve"
+  | _, _ => throw "a curve without ends"
+
+/-- The bound of a chord over `n` equal steps of `p`: `K Δt² / 8`. -/
+def Path.chord (p : Path) (n : Nat) : Float :=
+  let dt := (p.t₁ - p.t₀) / n.toFloat
+  p.bend * dt * dt / 8
+
+/-- The points of `p` at `n` equal steps, both ends included (a closed curve repeats its first
+point at the end). -/
+def Path.points (p : Path) (n : Nat) : Array F3 :=
+  (Array.range (n + 1)).map fun i =>
+    if p.closed && i == n then p.at_ p.t₀ else p.at_ (p.t₀ + (p.t₁ - p.t₀) * i.toFloat / n.toFloat)
+
+/-- Whether no two chords in a row of `ps` turn by more than an eighth of a turn. -/
+def gentle (ps : Array F3) : Bool :=
+  (List.range (ps.size - 2)).all fun i =>
+    let a := ps[i + 1]! - ps[i]!
+    let b := ps[i + 2]! - ps[i + 1]!
+    let la := len a
+    let lb := len b
+    la == 0 || lb == 0 || V3.dot a b ≥ la * lb * (pi / 4).cos
+
+/-- The points of the curve `p` for a chord bound of at most `edgeTol` and, in each chart of
+`charts`, a bound of each chord of at most `segTol`: the smallest power of two of steps that
+gives both and turns gently (see the module docstring), with the bound of its chords and the
+largest bound of a chord in the charts; or `none` past `2^16` steps. -/
+def Path.sample (p : Path) (charts : Array Chart) (edgeTol segTol : Float) :
+    Option (Array F3 × Float × Float) := Id.run do
+  let mut n := if p.closed then 8 else 1
+  while n ≤ 65536 do
+    let ok := p.chord n ≤ edgeTol
+    if ok then
+      let ps := p.points n
+      let segs := charts.foldl (init := 0) fun m c =>
+        (List.range n).foldl (fun m i => max m (segQuad c ps[i]! ps[i + 1]!)) m
+      if segs ≤ segTol && (n ≥ 2 || p.bend == 0) && gentle ps then
+        return some (ps, p.chord n, segs)
+    n := 2 * n
+  return none
+
+end CadView.Cad.Mesh
