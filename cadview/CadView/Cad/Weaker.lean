@@ -74,6 +74,17 @@ point when its type mentions `Float`, and is not looked into otherwise. Theorems
 into, as they do not run. The scan stops at a budget of constants; a scan that stopped sees less
 than the term reaches, and then the label is the weaker one.
 
+leancad trusts a box that it is given: `LeanKernel.Solid.prim sides (some box)` and
+`LeanKernel.Solid.mapped` take a box from their caller, and leancad measures the part by that box
+without checking that it holds the part. A box that misses its part gives a wrong volume, and the
+bounds that leancad computes for the recipe go by the same box. So a term that gives a part a box by
+hand gets the weaker label (`CadView.Cad.handBoxUses`, `CadView.Cad.Scan.byHand`): where the term
+itself, or the value of a constant outside leancad and Lean's own library that it reaches, uses
+`LeanKernel.Solid.prim` with a box not written `none`, `LeanKernel.Solid.mapped`, or another
+function of leancad that takes a box from its caller (`CadView.Cad.takesBox`). This is decided from
+each such value's own terms, not by an entry of the list: every constructor of leancad reaches
+`prim`, with a box that leancad computes.
+
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
 components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other.
@@ -92,6 +103,7 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
+* `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`: the boxes that a term gives by hand.
 
 ## Tags
 
@@ -397,6 +409,69 @@ def runs (env : Environment) (c : Name) : Array Name :=
   let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
   valueConsts env c ++ impl ++ csimp ++ body
 
+/-- The types of the parameters of the function type `t`. -/
+def paramTypes : Expr → List Expr
+  | .forallE _ d b _ => d :: paramTypes b
+  | _ => []
+
+/-- True if `c` is a function of leancad that takes a box from its caller and makes a solid with it:
+a constant of leancad's kernel (`isKernel`), not a theorem, with a parameter whose type mentions
+`LeanKernel.Box` and a result whose type mentions `LeanKernel.Solid`. At the pinned leancad these
+are `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` (with the helpers of `mapped`). leancad
+trusts such a box: it measures the part by it and does not check that it holds the part. -/
+def takesBox (env : Environment) (c : Name) : Bool :=
+  (moduleOf? env c).any isKernel &&
+    match env.find? c with
+    | none | some (.thmInfo _) => false
+    | some ci =>
+      let mentions (n : Name) (t : Expr) : Bool := (t.find? (·.isConstOf n)).isSome
+      (paramTypes ci.type).any (mentions ``LeanKernel.Box) &&
+        mentions ``LeanKernel.Solid ci.type.getForallBody
+
+/-- True if `a` is the box `none`, written as such. -/
+def noBox (a : Expr) : Bool :=
+  a.consumeMData.isAppOfArity ``Option.none 1
+
+/-- The functions of leancad that take a box from their caller (`takesBox`) through which `e` gives a
+part of a recipe a box by hand, each once, sorted by name: every use of such a function, except
+`LeanKernel.Solid.prim` applied to the box written `none`. A use that does not apply
+`LeanKernel.Solid.prim` to its box (the function passed on, or applied to one argument) counts, and so
+does a box given through a name, a `let` or any other term: only `none` written in place keeps a
+part free of a box given by hand. The answer depends only on `e`, not on the order of its parts. -/
+partial def handBoxUses (env : Environment) (e : Expr) : Array Name :=
+  sortedNames (go e |>.run {} |>.run #[]).2
+where
+  /-- The search, with the subterms already seen. -/
+  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Array Name)) Unit := do
+    if (← get).contains e then return
+    modify (·.insert e)
+    match e with
+    | .app .. =>
+      let f := e.getAppFn
+      let args := e.getAppArgs
+      if f.isConstOf ``LeanKernel.Solid.prim && args.size == 2 && noBox args[1]! then
+        go args[0]!
+      else
+        go f
+        for a in args do go a
+    | .const c _ => if takesBox env c then modifyThe (Array Name) (·.push c)
+    | .lam _ t b _ | .forallE _ t b _ => go t; go b
+    | .letE _ t v b _ => go t; go v; go b
+    | .mdata _ b | .proj _ _ b => go b
+    | _ => return
+
+/-- The reason of a part that a function of leancad (`takesBox`) is given a box for by hand in the
+term itself. -/
+def byHandWhy : String :=
+  "gives a part of the recipe a box by hand, and leancad measures that part by its box without \
+    checking that the box holds it"
+
+/-- The reason of a definition whose value gives a part a box by hand through the functions `fs` of
+leancad (`handBoxUses`). -/
+def byHandDefWhy (fs : Array Name) : String :=
+  s!"gives a part of the recipe a box by hand ({", ".intercalate (fs.map (·.toString)).toList}), \
+    and leancad measures that part by its box without checking that the box holds it"
+
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
 gives its compiled code instead of its value, which the result that runs depends on. -/
@@ -413,13 +488,15 @@ structure Dep where
   extern : Bool := false
   deriving BEq
 
-/-- What a term reaches (see the module docstring). It depends only on the set of the constants of
-the term (`scan`). -/
+/-- What a term reaches (see the module docstring). It depends only on the term, not on the order of
+its parts: on the set of its constants, and on where it gives a part a box by hand (`scan`). -/
 structure Scan where
   /-- Each function of `weakerList` that the term reaches and each constant outside leancad and
-  Lean's own library whose compiled code is other code (`compiledOther?`), and the first by name
-  of the constants that work in floating point (`floatWeaker`), each with every constant of the
-  term through which the term reaches it (`sortHits`). -/
+  Lean's own library whose compiled code is other code (`compiledOther?`), each place that gives a
+  part a box by hand (`byHand`), and the first by name of the constants that work in floating point
+  (`floatWeaker`), each with every constant of the term through which the term reaches it
+  (`sortHits`); a function of leancad used with a box by hand in the term itself is its own
+  constant of the term. -/
   hits : Array (Weaker × Name) := #[]
   /-- The constants outside leancad and Lean's own library that the term reaches, sorted by name:
   what its value depends on besides leancad and Lean. -/
@@ -430,6 +507,11 @@ structure Scan where
   and Lean's own library (`replacementsOf`), one for each constant and lemma, with the kinds of
   code that name the constant in any part of the term, sorted by the constant and the lemma. -/
   replaced : Array Replacement := #[]
+  /-- The places where the term gives a part of the recipe a box by hand, sorted by name: the
+  functions of leancad that take a box from their caller (`takesBox`) used in the term itself
+  (`handBoxUses`), and the constants outside leancad and Lean's own library that the term reaches
+  whose values use one. Each is also a hit. -/
+  byHand : Array Name := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
@@ -486,7 +568,12 @@ node is looked at, so a constant met first through a definition is looked at aga
 term names it. The result depends only on the set of the constants of the term, not on their
 order or on the order in which the scan meets them: a complete scan holds what the whole graph
 holds, and the graph is walked in rounds, each in the order of the names, so that a scan that
-stops at its budget stops at the same place for every order. -/
+stops at its budget stops at the same place for every order.
+
+A box given by hand is decided from each value's own terms (`handBoxUses`): of the term itself, and
+of each constant outside leancad and Lean's own library that the scan reaches. leancad's own calls
+of `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that
+the part already had, so a solid made of leancad's constructors keeps its label. -/
 def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Expr → Expr := id)
     (forms : CsimpForms := {}) : Scan := Id.run do
   let roots := sortedNames (clear e).getUsedConstants
@@ -546,7 +633,10 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
   for i in [0:nodes.size] do
     let c := nodes[i]!.1
     reachOf := reachOf.insert c (reachOf.getD c 0 ||| reach[i]!)
-  let mut hits : Array (Weaker × Name) := #[]
+  -- a box given by hand in the term itself, at the function of leancad that takes it
+  let termHand := handBoxUses env (clear e)
+  let mut hits : Array (Weaker × Name) := termHand.map fun f => (⟨f, byHandWhy⟩, f)
+  let mut byHand : Array Name := termHand
   let mut deps : Array Dep := #[]
   let mut floats : Array Name := #[]
   for c in sortedNames seen.toArray do
@@ -565,6 +655,11 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
         | _ => none
       deps := deps.push { name := c, type := ci.type, value?,
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c }
+      if let some v := value? then
+        let fs := handBoxUses env v
+        unless fs.isEmpty do
+          hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
+          byHand := byHand.push c
     if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
   if let some f := floats[0]? then
     hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
@@ -584,7 +679,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
   let replaced := (merged.map fun (r, m) => { r with origins := originsOf m }).qsort fun a b =>
     a.source.toString < b.source.toString ||
       (a.source == b.source && a.thm.toString < b.thm.toString)
-  return { hits := sortHits hits, deps, complete, replaced }
+  return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
 among them), each as a function that weakens the label (the lemma, with its reason), with each
@@ -651,11 +746,6 @@ def clearDegrees (exact : Array Expr) (e : Expr) : Expr :=
   e.replace fun t =>
     if t.isAppOfArity ``LeanKernel.degrees 1 && exact.contains t.appArg! then some t.appArg!
     else none
-
-/-- The types of the parameters of the function type `t`. -/
-def paramTypes : Expr → List Expr
-  | .forallE _ d b _ => d :: paramTypes b
-  | _ => []
 
 /-- True if the type `t` mentions a boundary or a part of one: `LeanKernel.Brep`,
 `LeanKernel.Face`, `LeanKernel.Edge`, `LeanKernel.Coedge` or `LeanKernel.Solid.Corner`. -/

@@ -87,6 +87,15 @@ register_option cad.evaluate : Bool := {
     records the solid, for a tool that evaluates it on request (IDEiL's CAD worker sets it)"
 }
 
+/-- How deep `#cad` computes the bounds on the volume that it compares the reported volume with. -/
+register_option cad.boundsDepth : Nat := {
+  defValue := 8
+  descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
+    leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until each \
+    leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a cost \
+    that grows with it"
+}
+
 /-- How long `#cad` waits for leancad, in milliseconds. -/
 register_option cad.timeout : Nat := {
   defValue := 15000
@@ -154,11 +163,15 @@ def evalPart {α : Type} (e ty : Expr) (result : Bool) (ms : Nat) (f : Res Solid
 /-! ### The memo -/
 
 /-- What the result of a `#cad` command depends on: its term, the constants outside leancad and
-Lean's own library that the term reaches, with their types and values, and the lemmas that can put
-other code in the place of a constant in the code that computes it. -/
+Lean's own library that the term reaches, with their types and values, the lemmas that can put
+other code in the place of a constant in the code that computes it, and the depth of the bounds that
+the reported volume is compared with. -/
 structure MemoKey where
   /-- The elaborated term. -/
   term : Expr
+  /-- The depth of the bounds on the volume that the result was compared with (`cad.boundsDepth`);
+  `0` for leancad's mark of an angle, which is compared with none. -/
+  depth : Nat
   /-- The constants that the term reaches, with their types and values (`Scan.deps`). -/
   deps : Array Dep
   /-- The `@[csimp]` lemmas in force that are declared outside leancad and Lean's own library, and
@@ -166,14 +179,15 @@ structure MemoKey where
   rewrites : Array Dep := #[]
   deriving BEq
 
-/-- The key of the memo for the term `e` whose scan is `s` in `env`: a result computed while a
-lemma was in force, or while a definition the term reaches had been compiled with one, is never
-served for a key without it. -/
-def memoKey (env : Environment) (e : Expr) (s : Scan) : MemoKey :=
+/-- The key of the memo for the term `e` whose scan is `s` in `env`, compared with the bounds at the
+depth `depth`: a result computed while a lemma was in force, or while a definition the term reaches
+had been compiled with one, is never served for a key without it, and a result compared at one depth
+is never served for another. -/
+def memoKey (env : Environment) (e : Expr) (s : Scan) (depth : Nat) : MemoKey :=
   let thms := sortedNames ((foreignCsimp env).map (·.2.2) ++ s.replaced.map (·.thm))
   let rewrites := thms.map fun n =>
     { name := n, type := ((env.find? n).map (·.type)).getD (.sort 0), value? := none }
-  { term := e, deps := s.deps, rewrites }
+  { term := e, depth, deps := s.deps, rewrites }
 
 /-- The results of leancad that one import keeps (`CadView.Cad.registerImportRef`), newest last,
 each a task that may still run. Another import, also of the same modules in the same process,
@@ -346,9 +360,10 @@ def spawnMark (a : Expr) : CoreM (Task (Except String Exactness)) := do
   catch e => return .pure (.error (← e.toMessageData.toString))
 
 /-- The task of leancad's mark for the angle `a`, whose scan is `s` (`spawnMark`): the one in
-`angleMemo` for its key (`memoKey`), or a new one, which `angleMemo` then keeps. -/
+`angleMemo` for its key (`memoKey`, with the depth `0`), or a new one, which `angleMemo` then
+keeps. -/
 def markTask (env : Environment) (a : Expr) (s : Scan) : CoreM (Task (Except String Exactness)) :=
-  memoIn (angleMemo.getState env) (memoKey env a s) (spawnMark a)
+  memoIn (angleMemo.getState env) (memoKey env a s 0) (spawnMark a)
 
 /-- The scan of the term `e` (`CadView.Cad.scan` with `budget`, `clear` and the lemmas of the form
 of a `@[csimp]` lemma `forms`), with a hit for each lemma of its replacements that rests on an
@@ -491,10 +506,17 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (budget ms 
     let call (t : Expr) : Bool := t.isAppOfArity ``degrees 1 && t.appArg! == angle
     for i in smallestEach all fun j => (all[j]!.expr.find? call).isSome do
       out := add out i text
+  let env ← getEnv
   for (w, origin) in s.hits do
     let what := if origin == w.name then s!"{w.name} {w.why}"
       else s!"{origin} uses {w.name}, which {w.why}"
-    for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf origin)).isSome do
+    -- a box given by hand in the term itself goes at the parts that give it, not at every use of
+    -- the function of leancad that takes it
+    let at_ (j : Nat) : Bool :=
+      if w.name == origin && takesBox env origin then
+        (handBoxUses env all[j]!.expr).contains origin
+      else (all[j]!.expr.find? (·.isConstOf origin)).isSome
+    for i in smallestEach all at_ do
       out := add out i what
       if w.name == ``degrees && !a.replaced.isEmpty then out := add out i (replacedText a.replaced)
   unless s.complete do
@@ -538,6 +560,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let t := stx[1]
   let ms := cad.timeout.get (← getOptions)
   let budget := cad.scanBudget.get (← getOptions)
+  let depth := cad.boundsDepth.get (← getOptions)
   let n0 := (← getInfoState).trees.size
   let e ← withEnableInfoTree true do
     let e ← elabTerm t none
@@ -563,8 +586,8 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let s ← scanTerm env e budget forms
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do
-    return spawnWith env (← getOptions) decl result measureRes
-  let task ← if s.complete then memoTask (memoKey env e s) start else start
+    return spawnWith env (← getOptions) decl result (measureRes depth)
+  let task ← if s.complete then memoTask (memoKey env e s depth) start else start
   let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
   let whole : Piece := { stx := t, range, expr := e, result }
   match ← awaitFor task ms with
@@ -590,13 +613,16 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
       if i != 0 then
         logErrorAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
           at surfaces of this part: {Inexact.surfsWords why.surfs}"
-  | some (.ok (.measured r word)) =>
+  | some (.ok (.contradicted c)) =>
+    logErrorAt t (contradictionText c depth s.byHand)
+  | some (.ok (.measured m word check)) =>
     let angles ← anglesOf env e s forms budget ms
     let l := labelOf word angles.scan
-    let mut text := reportText l r
+    let mut text := reportText l m
     let links := linksTo env e
     unless links.isEmpty do text := text ++ "\n" ++ (← linksText links)
     logInfoAt t text
+    if let some w := boundsWarning? check depth then logWarningAt t w
     if l == .approximate then
       let all ← piecesOf whole trees
       for (i, ws) in ← warningsFor all word angles budget ms do

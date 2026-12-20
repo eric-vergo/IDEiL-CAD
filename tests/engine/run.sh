@@ -1221,6 +1221,12 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 definitions with implemented_by, or compiled while a lemma no longer in force was, make
 #                 the label approximate; one solid with its parts in both orders has one label, and the
 #                 scans of three pairs of terms that differ only in order are the same;
+#   VolumeBounds.lean  a reported volume against the bounds that leancad computes for its recipe
+#                 (cad.boundsDepth): outside them, or a negative volume, is an error with the numbers and
+#                 no value; the same solid at a lower depth shows its values (the depth is part of the
+#                 memo's key); a recipe with no box has a warning; the comparison is exact (10^-30 is
+#                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
+#                 mapped; in the term, a definition, a let, an instance) makes the label approximate;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values;
 #   reimport/     two documents of one project in one embedded engine, a module rebuilt between them;
@@ -1277,6 +1283,7 @@ cad_fixture() {
 }
 cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
+cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
