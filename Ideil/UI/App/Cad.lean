@@ -110,12 +110,13 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
         match checkPicture ans size with
         | .error e => fail e
         | .ok () =>
+          -- a picture no longer current takes no place among the view's kept pictures
+          if !(← s.isCurrent ans) then fail staleText else
           let key := pictureKey ans
           live.keys.modify fun ks =>
             let ks := (ks.filter (· != key)).push key
             ks.extract (ks.size - min ks.size CadLive.keptKeys) ks.size
           ImageStore.put key 0 ans.bytes
-          if !(← s.isCurrent ans) then fail staleText else
           return .app (.cadPictured src sid n
             { version := v, decl := d, way := w, size, key, frame := ans.frame })
       finally s.release ans
