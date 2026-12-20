@@ -33,9 +33,10 @@ places in the source, so that every editor shows them:
   values (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at
   the term, before anything is computed;
 * a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
-  `Quot.sound`, through a proof in it or in a definition that it reaches, as an error at each
-  smallest part that brings the proof in, which names the constant and its axioms, and no values:
-  compiled code relies on proofs without checking them, so the term is not evaluated
+  `Quot.sound`, through a proof in it or in a definition that it reaches, or through a `@[csimp]`
+  lemma that can act on its code, as an error at each smallest part that brings the proof in, which
+  names the constant and its axioms, and no values: compiled code relies on proofs, and the
+  compiler on such lemmas, without checking them, so the term is not evaluated
   (`CadView.Cad.unprovedProofs`), as `#eval` does not evaluate a term that uses `sorry`; and a
   term whose scan stopped at its budget (`cad.scanBudget`), which has not seen every such proof, as
   an error at the whole term, not evaluated either;
@@ -163,10 +164,14 @@ def awaitFor {α : Type} (t : Task α) (ms : Nat) : CoreM (Option α) := do
     IO.sleep 5
   return none
 
-/-- The name `base_i` with the least index `i` that `env` does not hold. -/
+/-- The name `base_i` with the least index `i` such that `env` holds neither it nor its twin
+`Compiler.mkUnsafeRecName (base_i)`: the compiler runs the value of a twin in the place of a
+definition that has one, so a twin that a file declared in advance would replace the code of the
+definition that `#cad` adds. -/
 def freshName (env : Environment) (base : Name) : Name := Id.run do
+  let taken (n : Name) := env.contains n || env.contains (Compiler.mkUnsafeRecName n)
   let mut i := 1
-  while env.contains (base.appendIndexAfter i) do i := i + 1
+  while taken (base.appendIndexAfter i) do i := i + 1
   return base.appendIndexAfter i
 
 /-- Add the definition `n : ty := e` and compile it. -/
@@ -584,10 +589,13 @@ def splitInternal (n : Name) : Name × Option String :=
 /-- How a constant `c` is named in a message about the term whose definition is `decl`
 (`addSolidDecl`): as the user wrote it; for a name that Lean made, by what it was made for: "a
 proof in this part" for a proof that Lean put in a declaration of its own when it elaborated the
-term or added `decl`, "the body of `d`" for the body of the `partial` definition `d`, "a proof in
-`d`" for a proof in the declaration `d`, and "code that Lean made for `d`" for any other. -/
+term or added `decl`, "the body of `d`" for the twin `Compiler.mkUnsafeRecName d` that the compiler
+runs in the place of `d` (the body of a `partial` or recursive definition, also one that a macro
+made), "a proof in `d`" for a proof in the declaration `d`, and "code that Lean made for `d`" for
+any other. -/
 def constWords (decl c : Name) : String :=
   if decl.isPrefixOf c && c != decl then "a proof in this part"
+  else if let some d := Compiler.isUnsafeRecName? c then s!"the body of {userName d}"
   else match splitInternal c with
     | (n, none) => toString n
     | (d, some k) =>
@@ -597,17 +605,32 @@ def constWords (decl c : Name) : String :=
       else if k.startsWith "_proof" then s!"a proof in {whose}"
       else s!"code that Lean made for {whose}"
 
+/-- How the constant `c` is named in a reason why a term is not evaluated (`constWords`, with the
+term's definition `decl`), with what it does in compiled code when it is the lemma of one of the
+replacements `replaced` (`CadView.Cad.Scan.replaced`): the compiler relies on the equation of
+such a lemma as on a proof. -/
+def proofWords (decl : Name) (replaced : Array Replacement) (c : Name) : String :=
+  match replaced.find? (·.thm == c) with
+  | some r =>
+    let how := if r.inForce then "puts" else "can put"
+    s!"the lemma {userName c} (it {how} {userName r.target} in the place of \
+      {userName r.source} in compiled code)"
+  | none => constWords decl c
+
 /-- The reason why a term is not evaluated: the constant `c` rests on the axioms `axs` (`c` itself
 when `axs` is `#[c]`), and the term, whose definition is `decl`, reaches it through its constant
 `origin`. A constant that Lean made for `origin` itself (a proof in it, its body) is named as part
-of `origin` (`constWords`). -/
-def unprovedText (decl c : Name) (axs : Array Name) (origin : Name) : String :=
+of `origin` (`constWords`), and the lemma of a replacement of `replaced` by what it puts in place
+(`proofWords`). -/
+def unprovedText (decl c : Name) (axs : Array Name) (origin : Name)
+    (replaced : Array Replacement := #[]) : String :=
   let own := axs == #[c]
   if c == origin || (splitInternal c).1 == userName origin then
     if own then s!"this part uses {axiomWords c}"
-    else s!"{constWords decl c} rests on {axiomsText axs}"
+    else s!"{proofWords decl replaced c} rests on {axiomsText axs}"
   else if own then s!"{constWords decl origin} uses {axiomWords c}"
-  else s!"{constWords decl origin} uses {constWords decl c}, which rests on {axiomsText axs}"
+  else s!"{constWords decl origin} uses {proofWords decl replaced c}, which rests on \
+    {axiomsText axs}"
 
 /-- Why `#cad` evaluates no term whose scan stopped at the budget `budget`. -/
 def unscannedText (budget : Nat) : String :=
@@ -620,31 +643,33 @@ def unscannedText (budget : Nat) : String :=
 constant of the term at whose uses it is given: for each constant of `unproved`
 (`unprovedProofs`), one for each constant of the term through which the term reaches it, except
 the reason of that constant itself, or of an axiom alone, when another constant reached through it
-rests on the same axioms and says more. The term's definition is `decl` (`constWords`). -/
-def unprovedReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name)) :
-    Array (Name × String) := Id.run do
+rests on the same axioms and says more. The term's definition is `decl` and its replacements are
+`replaced` (`unprovedText`). -/
+def unprovedReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name))
+    (replaced : Array Replacement := #[]) : Array (Name × String) := Id.run do
   let mut out := #[]
   for (c, axs, origins) in unproved do
     for o in origins do
       let others := unproved.filter fun (c', _, os) => c' != c && c' != o && os.contains o
       if (c == o || axs == #[c]) && axs.all (fun a => others.any (·.2.1.contains a)) then continue
-      out := out.push (o, unprovedText decl c axs o)
+      out := out.push (o, unprovedText decl c axs o replaced)
   return out
 
 /-- The errors for a term that rests on an axiom other than the three standard ones, or whose
 scan did not see every proof, grouped by part, as (part, sentences): each reason of
 `unprovedReasons` at every smallest part of `all` that uses its constant of the term, the axioms
 `rest` of the whole term (found when `unproved` is empty) at the whole term, and, when the scan
-stopped at its budget `budget` (`complete` false), that reason at the whole term. -/
+stopped at its budget `budget` (`complete` false), that reason at the whole term. The lemmas of the
+replacements `replaced` are named by what they put in place (`proofWords`). -/
 def proofRefusals (decl : Name) (all : Array Piece)
     (unproved : Array (Name × Array Name × Array Name)) (rest : Array Name) (complete : Bool)
-    (budget : Nat) : Array (Nat × Array String) := Id.run do
+    (budget : Nat) (replaced : Array Replacement := #[]) : Array (Nat × Array String) := Id.run do
   let mut out : Array (Nat × Array String) := #[]
   let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
     match out.findIdx? (·.1 == i) with
     | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
     | none => out.push (i, #[w])
-  for (o, w) in unprovedReasons decl unproved do
+  for (o, w) in unprovedReasons decl unproved replaced do
     for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf o)).isSome do
       out := add out i w
   unless rest.isEmpty do out := add out 0 s!"the term rests on {axiomsText rest}"
@@ -654,9 +679,10 @@ def proofRefusals (decl : Name) (all : Array Piece)
 /-- Every reason of `proofRefusals`, each once, in its order, without the parts: what the CAD worker
 shows for a scene or a picture of the term (`CadView.Cad.Record.refused?`). -/
 def proofReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name))
-    (rest : Array Name) (complete : Bool) (budget : Nat) : Array String := Id.run do
+    (rest : Array Name) (complete : Bool) (budget : Nat) (replaced : Array Replacement := #[]) :
+    Array String := Id.run do
   let mut out : Array String := #[]
-  for (_, w) in unprovedReasons decl unproved do
+  for (_, w) in unprovedReasons decl unproved replaced do
     unless out.contains w do out := out.push w
   unless rest.isEmpty do out := out.push s!"the term rests on {axiomsText rest}"
   unless complete do out := out.push (unscannedText budget)
@@ -734,7 +760,8 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let record : Record :=
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
       refused? := if refused then
-        some (refusedText (proofReasons decl unproved rest s.complete budget)) else none }
+        some (refusedText (proofReasons decl unproved rest s.complete budget s.replaced))
+      else none }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   if depth > maxBoundsDepth then
@@ -747,7 +774,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   let whole : Piece := { stx := t, range, expr := e, result }
   if refused then
     let all ← piecesOf whole trees
-    for (i, ws) in proofRefusals decl all unproved rest s.complete budget do
+    for (i, ws) in proofRefusals decl all unproved rest s.complete budget s.replaced do
       logErrorAt all[i]!.stx (refusedText ws)
     return
   -- the memo only when the scan saw every definition that the result depends on

@@ -307,10 +307,11 @@ of any word above.
   only approximately) and the term uses no function of the weakening list
   (`cadview/CadView/Cad/Weaker.lean` `weakerList`: functions that round their input, operations that
   read the boundary of the solid they are given, functions that are given a boundary), nothing that
-  works in floating point, no lemma of the form of a `@[csimp]` lemma that rests on `sorry` or
-  another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
-  no definition of its own with `implemented_by` or `extern`, no `partial` definition of its own
-  and no constant that an initialization sets (`compiledOther?`), and no function of Lean's own
+  works in floating point, no definition of its own with `implemented_by` or `extern`, no `partial`
+  definition of its own, no `opaque` constant of its own (unless its type is a type of types or
+  fixes its value), no declaration of its own that the compiler runs in the place of a constant (a
+  twin `Compiler.mkUnsafeRecName c` other than the one Lean makes for a recursive definition) and no
+  constant that an initialization sets (`compiledOther?`), and no function of Lean's own
   library whose value rests on an opaque constant that compiled code runs as other code, a
   `partial` definition among them (`opaqueBelow`), as a complete scan of the term shows. A call of
   `LeanKernel.degrees` written in the term, with a closed angle that reaches nothing outside
@@ -331,7 +332,8 @@ being computed have no values and no label.
 
 A term that rests on `sorry` or on an axiom other than the three standard ones (an axiom of the
 file, a proof by compiled code such as `native_decide`), through a proof that it or a definition
-outside leancad and Lean's own library holds, is not evaluated: compiled code relies on proofs
+outside leancad and Lean's own library holds, or a `@[csimp]` lemma declared there that can act on
+its code, is not evaluated: compiled code relies on proofs, and the compiler on such lemmas,
 without checking them, so its values need not be the values of the term, and it can crash. `#cad`
 shows an error at each part that brings such a proof in, naming the constant and its axioms
 (`cadview/CadView/Cad/Weaker.lean` `unprovedProofs`), and no value: the solid has no label. A term

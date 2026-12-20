@@ -158,24 +158,38 @@ value"); this section says how the command decides them.
    also at every theorem of the form `@f = @g` declared outside leancad and Lean's library
    (`csimpForms`, collected once for each import of the file's modules); it scans the function that
    each puts in place, so a replacement that works in floating point weakens the label, and the
-   memo's key holds those lemmas. A replacement in exact arithmetic can be wrong as well, so each
-   such lemma that rests on an axiom other than `propext`, `Classical.choice` and `Quot.sound`
-   weakens the label, with a warning that names it (`unprovedHits`). A definition outside leancad
+   memo's key holds those lemmas. A replacement in exact arithmetic can be wrong as well, and the
+   compiler relies on the lemma's equation as compiled code relies on a proof, so a term whose code
+   such a lemma acts on, where the lemma rests on an axiom other than `propext`,
+   `Classical.choice` and `Quot.sound`, is not evaluated at all (section "Proofs that compiled
+   code relies on"); a proved lemma whose replacement has other compiled code weakens the label
+   through that replacement, and `unprovedHits` keeps a warning for each unproved lemma behind
+   the refusal. A definition outside leancad
    and Lean's own library with `implemented_by` or `extern`, and a constant there that an
    initialization gives its compiled value when its module is imported (`@[init]`, `initialize`,
    `builtin_initialize`: Lean runs the initialization at import and takes what it gives as the
    compiled value, while the value of the constant stays the one it was given), weaken the label as
    well (`compiledOther?`), whatever their proofs: their compiled code is other code than their
    value. So does a `partial` definition outside leancad and Lean's own library (`partialDef`: an
-   opaque constant with its `_unsafe_rec` beside it), also the helper of a `where` clause, the
-   definitions of a `mutual` block and one reached through an instance: Lean's logic gives it an
+   opaque constant with the twin that the compiler runs beside it, `Compiler.mkUnsafeRecName c`,
+   which is `c._unsafe_rec` for a plain name and keeps the macro scopes of a name that a macro
+   made), also the helper of a `where` clause, the definitions of a `mutual` block, one reached
+   through an instance and one that a macro declares: Lean's logic gives it an
    arbitrary value of its type, and its compiled code runs its body, which no theorem says computes
    that value ("grow is a partial definition, whose compiled code runs its body, and that body is
    not its value in Lean's logic, …"). A definition by well-founded recursion keeps its label: its
-   value is its body, which Lean has shown to end, and its compiled code is that body. An `opaque`
-   constant without `implemented_by` keeps its label too: Lean holds the value it was given, which
-   the scan follows and the memo's key holds, and its compiled code is that value. Both have a
-   recipe in the tests. Lean refuses `implemented_by` and `extern` on an imported constant, so the
+   value is its body, which Lean has shown to end, and its compiled code is that body (Lean
+   compiles it through a twin of its own, `partial` and recorded with the definition's equations,
+   which the scan follows). Every other twin weakens the label: a constant outside leancad and Lean's
+   own library beside which the file declares `Compiler.mkUnsafeRecName c` is compiled from that
+   declaration, not from its value ("twinnedSize is compiled from twinnedSize._unsafe_rec, …"),
+   and the scan follows the twin as code that runs. An `opaque` constant outside leancad and Lean's
+   own library weakens the label too ("fixedFive is an opaque constant, …"): Lean's logic gives it
+   its type and no value, while its compiled code runs the value it was declared with, so a proof
+   about the term need not be about what the code computes. An opaque constant whose type is a
+   universe or `NonemptyType` (`typeOfTypes`: it stands for a type, which compiled code erases),
+   or whose type is `{x // x = v}` (`fixesValue`: its own proof fixes its value in Lean's logic),
+   keeps the label. Each has a recipe in the tests. Lean refuses `implemented_by` and `extern` on an imported constant, so the
    functions of leancad keep the code they were compiled with, and leancad has no constant with
    either or with an initialization (a test checks it); Lean refuses `implemented_by`, `extern`,
    `init`, `inline` and `macro_inline` as `local` or `scoped` attributes and refuses to erase the
@@ -360,19 +374,28 @@ and `unprovedProofs` asks for the axioms of each (`axiomsOf`: one search for all
 reads the table of each imported module's axioms that Lean keeps through `collectAxioms`, and
 follows the file's own constants, each once); an axiom that the term reaches anywhere counts too.
 The scan follows the code that runs, not only the values that Lean's logic sees: the body of a
-`partial` definition, the function that `implemented_by` names and the function that a
+`partial` definition and any other twin that the compiler runs in a constant's place
+(`Compiler.mkUnsafeRecName c`), the function that `implemented_by` names and the function that a
 `@[csimp]` lemma puts in a function's place are constants it meets, and their proofs are judged
-like any other. Each part of the term that brings such a constant in gets an error, "#cad does not
+like any other. The `@[csimp]` lemma itself is judged as a proof too: the compiler puts the
+replacement in place because the lemma says the two are equal, without checking it, so a lemma
+that rests on `sorry` lets compiled code compute what is not the value of the term, as a false
+proof does ("wrappedSize uses the lemma wrapIdx_eq_farIdx (it puts farIdx in the place of wrapIdx
+in compiled code), which rests on sorry"); a theorem of that form declared outside leancad and
+Lean's library counts for the definitions there that the term reaches also when it is not in force,
+since their code may have been compiled while it was. Each part of the term that brings such a constant in gets an error, "#cad does not
 evaluate this solid: pickedSize uses sorry. Compiled code relies on proofs without checking them:
 …", which names the constant and its axioms ("the axiom five_lt_two", "a proof by compiled code
 (native_decide)"), and nothing else is shown: no value, no label. A constant that Lean made is named
 by what it was made for: "a proof in this part" for a proof that Lean made from one written in the
 term, "a proof in size2" for one written in the definition `size2`, "the body of search" for the
-body of the `partial` definition `search`. When the scan sees none but the term's own definition
+body of the `partial` definition `search` (also when a macro made `search`, whose name then has
+macro scopes, which the message leaves out). When the scan sees none but the term's own definition
 rests on such an axiom by Lean's `collectAxioms`, the error is at the whole term. The proof can be in
 the term, in a definition or a theorem used as a proof, a `Fin` value, a `Decidable` instance, a
-termination proof (`decreasing_by sorry`), the body of a `partial` definition or the function that
-`implemented_by` names; each has a recipe in the tests, and the same terms with real proofs keep
+termination proof (`decreasing_by sorry`), the body of a `partial` definition (also one that a
+macro declares), a twin that the file declares, the function that `implemented_by` names or a
+`@[csimp]` lemma; each has a recipe in the tests, and the same terms with real proofs keep
 "exact, not proved".
 
 A scan that stopped at its budget (`cad.scanBudget`) has not seen every constant that the code of
@@ -393,7 +416,11 @@ neither drawn nor run in the worker.
 ## What `#cad` evaluates in the file's environment
 
 `#cad` adds definitions to the file's environment, compiles them there, so that the
-`@[csimp]` lemmas in force act on them, and evaluates them (`evalConst`). These are all:
+`@[csimp]` lemmas in force act on them, and evaluates them (`evalConst`). It gives each a name
+that neither the environment nor a twin holds (`freshName`): a declaration of the file named
+`Compiler.mkUnsafeRecName n` for the name `n` that `#cad` would take next would be compiled in
+the place of the definition's own code (recipes in the tests: the twin of the next `_cad_i`, and of
+the next `_cadAngle_i` with an exact mark). These are all:
 
 | Definition | Its value | Constants it names | Where the scan covers them |
 | --- | --- | --- | --- |
@@ -401,7 +428,8 @@ neither drawn nor run in the worker.
 | `_cadPart_i` (`evalPart`, for the place of a refusal, of a failure's surfaces and of each warning) | a part of the term | a subset of the term's | as the term: a part reaches nothing that the term does not |
 | `_cadAngle_i` (`spawnMark`) | `LeanKernel.degreesExactness a` for an angle `a` written in the term | the angle's and `degreesExactness` | the angle as a part of the term; `degreesExactness` by `angleBlockers`, with the recipes `degreesExactness_eq_every` (a lemma that rests on `sorry`) and `degreesExactness_eq_routed` (a proved lemma that puts a definition with `implemented_by` in its place) |
 
-Everything else runs in this package's compiled code, which the file's lemmas do not change:
+Everything else runs in this package's compiled code, which the file's lemmas and twins do not
+change:
 leancad's report of the solid, the enclosures of the decimals, and the comparison of the volume
 with `LeanKernel.Solid.volumeBetween` (the recipe `volumeBetween_eq_noRoom`: a false lemma that
 puts bounds that hold no volume in its place leaves block 1 exact). The axioms of each definition
@@ -703,8 +731,9 @@ every import, also when a process imports again after a module was rebuilt.
     anything.
 11. A `partial` definition inside leancad, whose body the label trusts to compute its value as it
     trusts the rest of leancad's code (leancad's two are in floating point, which weakens the label
-    by itself; a test lists them); and an `opaque` constant whose value Lean holds but does not let
-    a proof unfold: its code computes that value, and the label is about that value.
+    by itself; a test lists them); and a twin of Lean's own kind (a definition with the safety
+    `partial`, beside a definition with Lean's equation information) that code run while the file
+    is elaborated declares in the place of the one that Lean would make (item 4).
 12. A `@[csimp]` lemma on a function of Lean's own library that a later Lean applies to the code
     that it takes in from an instance (section "The labels", the operators and literals of
     rationals): at Lean 4.36.0 it changes no value, and the tests' recipes would fail if it did.
@@ -731,24 +760,27 @@ every import, also when a process imports again after a module was rebuilt.
     output, so the test fails), a rounding function reached through a definition, the solids that
     leancad reports exact although they are not (the valley rounded from a boundary that the term
     builds, a size from `floatRat`, a size from `sinCos`, a size computed in floating point by the
-    file's own code, a function of the list used in two places with a warning at each, a size whose
-    definition a `@[csimp]` lemma that rests on `sorry` replaces by `floatRat`), the text of a
+    file's own code, a function of the list used in two places with a warning at each), a size whose
+    definition a `@[csimp]` lemma that rests on `sorry` replaces by `floatRat` and one it replaces
+    by another exact number, each not evaluated with the lemma named, the text of a
     warning with one reason more than it gives in full, and `uncoveredReaders` empty; then the angles
     of `degrees`: 47.25°, a quarter of 189°, exact by leancad's mark in the term (volume
     `1 - tan 42.75° / 2`, about 0.537805) and approximate through a definition, and 20°, rounded by
-    leancad's mark, approximate with the mark in its warning; then three `@[csimp]` lemmas that rest
-    on `sorry`, each local to a section: one that makes every angle's mark exact (19° stays
-    approximate), one that puts the cosine and sine of another angle in the place of `degrees` and
-    one that computes them in floating point (47.25° is approximate with each, with the lemma named
-    in the warning), 47.25° exact again after the sections, and the term of a section, exact with
-    leancad's own values after it (not the memo's result from inside it); two proved lemmas, local
-    to sections, that put a definition with `implemented_by` in the place of leancad's mark (22°
+    leancad's mark, approximate with the mark in its warning; then two proved lemmas, local to
+    sections, that put a definition with `implemented_by` in the place of leancad's mark (22°
     approximate inside, approximate with leancad's mark after) and of `degrees` (47.25°
-    approximate); an angle given by a definition with `implemented_by`, an angle, a cosine and
-    sine and a size computed by definitions compiled while a lemma that rests on `sorry` was in
-    force, a size given by a definition with `implemented_by`, and one compiled while a proved
-    lemma put such a definition in place, each approximate; one `#cad` elaborated twice in one
-    process, with a lemma and after an edit that deleted it, and one after a definition lost its
+    approximate, and the term of the section's last line exact with leancad's own values after it,
+    not the memo's result from inside it); then four `@[csimp]` lemmas that rest on `sorry`,
+    each local to a section: one that makes every angle's mark exact (19° stays approximate), and
+    three that put the cosine and sine of another angle in the place of `degrees`, compute them in
+    floating point, and put `Rat.inv` in the place of the file's `half` (each term not evaluated,
+    with the lemma named), 47.25° exact again after the sections, and each term of a section with
+    leancad's own values after it; an angle given by a definition with `implemented_by`, a size
+    given by a definition with `implemented_by`, and one compiled while a proved lemma put such a
+    definition in place, each approximate, and an angle, a cosine and sine and a size computed by
+    definitions compiled while a lemma that rests on `sorry` was in force, each not evaluated; one
+    `#cad` elaborated twice in one process, with a lemma that rests on `sorry` (not evaluated) and
+    after an edit that deleted it, and one after a definition lost its
     `implemented_by` in an edit (leancad's own values the second time, each); one solid with the
     parts of its height in both orders, a definition of the file and the function it uses, which a
     proved lemma in force replaces (approximate both times, with the lemma named), and the scans
@@ -759,18 +791,26 @@ every import, also when a process imports again after a module was rebuilt.
     constant of leancad whose compiled code is other code; then a function
     of the list that the term reaches through two definitions (`tiltA`, `tiltB`), with a warning
     at each; `partial` definitions (one alone, the helper of a `where` clause, a `mutual` block,
-    one behind an instance), approximate with the reason, a definition by well-founded recursion
-    and an `opaque` constant, exact; a false lemma on `volumeBetween` (block 1 exact); a lemma
-    on `Surd.add` (approximate in a definition and in the term); and lemmas that rest on `sorry` on
-    `Rat.div`, `Rat.mul`, `Rat.add`, `Rat.ofScientific` and `Rat.ofInt`, local to a section
-    and then global, with `#eval` of each size beside `#cad` (the values as written, exact);
+    one behind an instance, one that a macro declares), approximate with the reason, a definition
+    by well-founded recursion, exact, an `opaque` constant, approximate with the reason, and one
+    whose type fixes its value, exact; a false lemma on `volumeBetween` (block 1 exact); a lemma
+    that rests on `sorry` on `Surd.add` (not evaluated in a definition and in the term); lemmas
+    that rest on `sorry` on `Rat.div`, `Rat.mul`, `Rat.add`, `Rat.ofScientific` and
+    `Rat.ofInt`, local to a section and then global, with `#eval` of each size beside `#cad` (the
+    values as written, exact); private names; and twins that the file declares: one beside a
+    definition (approximate, with the twin named), one for the name of the next `_cad_i` (block 1
+    exact) and one for the next `_cadAngle_i` that calls every angle exact (23° approximate with
+    leancad's mark);
   - `ErasedProofs.lean`: terms that rest on `sorry` or an axiom of the file through a proof
     that compiled code relies on, in the term (a case of a `match` that cannot happen), in a
     definition and a definition of it, an axiom and a theorem proved by `sorry` used as proofs,
     an index of a list, a `Fin` value, a `Decidable` instance, a termination proof,
     `native_decide`, a proof that Lean puts in a lemma of a definition ("a proof in pastEnd"), the
-    body of a `partial` definition ("the body of search") and the function that `implemented_by`
-    names: each an error at the part that brings the proof in, naming the constant and its axioms,
+    body of a `partial` definition ("the body of search"), also one that a macro declares ("the body
+    of helper"), a twin that the file declares ("the body of twinPicked"), the function that
+    `implemented_by` names and a `@[csimp]` lemma whose replacement reads an array where the term
+    does not ("the lemma wrapIdx_eq_farIdx"): each an error at the part that brings the proof in,
+    naming the constant and its axioms,
     and no value; the last three, and a body that reads far past the end of an array, under
     `cad.scanBudget` 1: an error at the whole term that the scan stopped, and no value (plain
     `lean` ended by a segmentation fault there before); the same terms with real proofs, exact,
@@ -809,15 +849,15 @@ every import, also when a process imports again after a module was rebuilt.
     approximate;
   - `Memo.lean`: a result shown again at once from the memo with no time to wait, a solid not
     computed in time, and one `#cad` elaborated in one process after a definition and an opaque
-    constant were given new texts (the new value each time);
+    constant were given new texts (the new value each time, approximate for the opaque constant);
   - `reimport/`: two documents of one project in one embedded engine, with the project's module
     rebuilt between them (the first document puts the rebuilt module in place): the second document's
     sponge, with no time to wait, is still being computed (the first's memo is not its own), and
     two sizes of the rebuilt module, compiled while a lemma that rests on `sorry` was in force, are
-    approximate with the lemma named;
+    not evaluated, with the lemma named;
   - `BorrowedRoots.lean` with `borrowed/`: in plain `lean`, modules of a project named
     `LeanKernel.Borrowed` and `Lean.Borrowed`, each with a size compiled under a lemma that rests
-    on `sorry`, both approximate;
+    on `sorry`, neither evaluated, with the lemma named;
   - `initialized/`: a project whose module has a definition with `@[init]` and a constant made by
     `initialize`, each set to two at import, and a definition that uses the first; a file that
     imports it, in the embedded engine, the shared-runtime worker and plain `lean`: all three

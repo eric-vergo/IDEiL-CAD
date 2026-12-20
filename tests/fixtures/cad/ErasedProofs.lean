@@ -16,9 +16,11 @@ says which constant rests on which axiom. The proof is in the term itself, in a 
 term reaches, in one that such a definition reaches, in a theorem used as the proof, in a field of a
 `Fin` value, in a `Decidable` instance, in the termination proof of a definition by well-founded
 recursion, a proof by compiled code (`native_decide`), a proof that Lean puts in a lemma of a
-definition, the body of a `partial` definition, or the code that `implemented_by` puts in a
-definition's place. A term whose scan stopped at its budget has not had every proof seen, and it is
-not evaluated either. Last, the same terms with real proofs in the same places keep "exact, not
+definition, the body of a `partial` definition (also one that a macro makes), the code that
+`implemented_by` puts in a definition's place, a twin that the file declares and that the compiler
+runs in a definition's place, or a `@[csimp]` lemma, on whose equation the compiler relies as on a
+proof. A term whose scan stopped at its budget has not had every proof seen, and it is not
+evaluated either. Last, the same terms with real proofs in the same places keep "exact, not
 proved".
 -/
 
@@ -107,6 +109,51 @@ def pickedImpl : Rat := pick 5 sorry
 @[implemented_by pickedImpl] def viaImpl : Rat := 1 / 3
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat viaImpl) 1 1)
+
+/-- Makes a `partial` definition whose body takes a case that does not exist, and a definition
+that uses it, as a macro does: the name of the `partial` definition has macro scopes. -/
+macro "partial_pick " n:ident : command => `(
+  partial def helper (k : Nat) : Rat := if k ≥ 3 then pick 5 sorry else helper (k + 1)
+  def $n : Rat := helper 0)
+
+partial_pick pickedByMacro
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat pickedByMacro) 1 1)
+
+/-- A half from a case that does not exist, declared as the twin of `twinPicked`, which the
+compiler runs in its place. -/
+def twinPicked._unsafe_rec : Rat := pick 5 sorry
+
+/-- A third, whose compiled code is its twin. -/
+def twinPicked : Rat := 1 / 3
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat twinPicked) 1 1)
+
+section
+
+/-- Two sizes. -/
+def twoSizes : Array Rat := #[1 / 3, 1 / 2]
+
+/-- An index of the two sizes. -/
+def wrapIdx (n : Nat) : Nat := n % 2
+
+/-- An index far past the end of the two sizes. -/
+def farIdx (n : Nat) : Nat := n + 1000000
+
+/-- A false lemma that makes compiled code run `farIdx` in the place of `wrapIdx`. -/
+@[local csimp] theorem wrapIdx_eq_farIdx : @wrapIdx = @farIdx := sorry
+
+/-- Each index of `wrapIdx` is in bounds. -/
+theorem wrapIdx_lt (n : Nat) : wrapIdx n < twoSizes.size := by
+  simp only [wrapIdx, twoSizes, List.size_toArray, List.length_cons, List.length_nil]; omega
+
+/-- One of the two sizes, read without a check, by a proof that holds. -/
+def wrappedSize (n : Nat) : Rat := twoSizes[wrapIdx n]'(wrapIdx_lt n)
+
+-- the compiler relies on the lemma as on a proof: here it reads far past the end
+#cad block (vec 0 0 0) (vec (Surd.ofRat (wrappedSize 3)) 1 1)
+
+end
 
 /-- A size found by a search whose body reads past the end of the sizes. -/
 partial def growPast (n : Nat) : Rat := if n ≥ 3 then sizes[5]'sorry else growPast (n + 1)

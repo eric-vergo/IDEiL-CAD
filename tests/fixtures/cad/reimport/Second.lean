@@ -11,9 +11,10 @@ import Helper
 Opened in the same engine after the first, with `Helper` rebuilt in between: a new import of
 modules with the same names. Nothing that the first import kept is served here. The sponge, with no
 time to wait, is shown as still being computed: the memo of the first import is not this one's.
-The sizes are approximate: their code was compiled while a lemma that rests on `sorry` was in
-force, and the rebuilt module's theorems are read again. The terms' volumes are 6 and 10; the code
-gives 3/2 and 5/2.
+The sizes are not evaluated: their code was compiled while a lemma that rests on `sorry` was in
+force, on which the compiler relies as on a proof, and the rebuilt module's theorems are read
+again, so the error names that lemma. The terms' volumes are 6 and 10; the code would give 3/2 and
+5/2.
 -/
 
 open LeanKernel Solid

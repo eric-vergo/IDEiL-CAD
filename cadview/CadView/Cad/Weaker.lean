@@ -62,17 +62,24 @@ compiled without the lemmas of the user's file, the term of `#cad` is compiled w
 force, and a definition outside them may have been compiled while a lemma that is no longer in
 force was. So the scan looks, for a constant named by the term, at the `@[csimp]` lemma in force,
 and for a constant named by a definition outside leancad and Lean's own library also at every
-theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). Each such lemma
-that rests on an axiom other than the three standard ones (`sorry` among them) makes the label
-approximate (`CadView.Cad.unprovedHits`): the code that runs need not compute the value of the
-term; the function that each puts in place is scanned. A definition outside leancad and Lean's own
-library with `implemented_by` or `extern`, or a constant there that an initialization gives its
-compiled value when its module is imported (`@[init]`, `initialize`), makes the label approximate
-too (`CadView.Cad.compiledOther?`): its compiled code is other code than its value. So does a
-`partial` definition outside them (`CadView.Cad.partialDef`): Lean's logic gives it an arbitrary
-value of its type, and its compiled code runs its body, which need not compute that value. A
-definition by well-founded recursion, whose value is its body, and an `opaque` constant without
-`implemented_by`, whose compiled code is the value it was given, keep their label. Lean refuses
+theorem of the form `@f = @g` declared outside them (`CadView.Cad.csimpForms`). The compiler relies
+on each such lemma as compiled code relies on a proof, so the lemma is one of the proofs whose
+axioms decide whether the term is evaluated at all (`CadView.Cad.Scan.proofSites`); one that
+rests on an axiom other than the three standard ones also has a warning
+(`CadView.Cad.unprovedHits`), and the function that each puts in place is scanned. A definition
+outside leancad and Lean's own library with `implemented_by` or `extern`, or a constant there
+that an initialization gives its compiled value when its module is imported (`@[init]`,
+`initialize`), makes the label approximate too (`CadView.Cad.compiledOther?`): its compiled code
+is other code than its value. So does a `partial` definition outside them
+(`CadView.Cad.partialDef`): Lean's logic gives it an arbitrary value of its type, and its compiled
+code runs its body, which need not compute that value; so does any other constant there beside
+which a declaration `Compiler.mkUnsafeRecName c` exists that Lean did not make from its body
+(`CadView.Cad.ownTwin`), as the compiler runs that declaration in its place; and so does an
+`opaque` constant there, to which Lean's logic gives its type and no value while its compiled code
+runs the value it was declared with, unless its type is a type of types
+(`CadView.Cad.typeOfTypes`) or fixes its value (`CadView.Cad.fixesValue`). A definition by
+structural or well-founded recursion, whose value is its body and whose compiled code is that body
+through the twin that Lean makes, keeps its label. Lean refuses
 `implemented_by` and `extern` on an imported constant, so leancad's own functions keep the code
 they were compiled with. A lemma on a function of Lean's own library acts where the code being
 compiled names that function; behind an operator or a literal on rationals the compiler takes in
@@ -425,22 +432,59 @@ def valueConsts (env : Environment) (c : Name) : Array Name :=
   | some (.opaqueInfo d) => d.value.getUsedConstants
   | _ => #[]
 
-/-- The name `n` as the user wrote it: a private name without the prefix that Lean gives it. -/
+/-- The name `n` as the user wrote it: a private name without the prefix that Lean gives it, and a
+name that a macro made without its macro scopes. -/
 def userName (n : Name) : Name :=
-  (privateToUserName? n).getD n
+  ((privateToUserName? n).getD n).eraseMacroScopes
+
+/-- True if the type `t`, under its parameters, is a universe or `NonemptyType`: a constant of such
+a type stands for a type, which compiled code erases, so no code runs it. -/
+def typeOfTypes (t : Expr) : Bool :=
+  let b := t.getForallBody
+  b.isSort || b.getAppFn.isConstOf ``NonemptyType
+
+/-- True if the type `t`, under its parameters, is `{x // x = v}`: its own proof fixes the value of
+the first part of a constant of that type to `v` in Lean's logic. -/
+def fixesValue (t : Expr) : Bool :=
+  match t.getForallBody.app2? ``Subtype with
+  | some (_, .lam _ _ b _) =>
+    match b.eq? with
+    | some (_, .bvar 0, v) => !v.hasLooseBVar 0
+    | _ => false
+  | _ => false
 
 /-- True if the constant `c` of `env` is a `partial` definition: an opaque constant whose value is
-an inhabitant of its type and whose compiled code is its body, the unsafe definition
-`c._unsafe_rec` beside it. Lean's logic does not give it the value that its body computes, nor any
-other: it is opaque. -/
+an inhabitant of its type and whose compiled code is its body, the unsafe definition beside it that
+the compiler names `Compiler.mkUnsafeRecName c` (`c._unsafe_rec`, after the macro scopes of a name
+that has them). Lean's logic does not give it the value that its body computes, nor any other: it
+is opaque. -/
 def partialDef (env : Environment) (c : Name) : Bool :=
-  (env.find? c matches some (.opaqueInfo _)) && env.contains (c ++ `_unsafe_rec)
+  (env.find? c matches some (.opaqueInfo _)) && env.contains (Compiler.mkUnsafeRecName c)
+
+/-- True if the definition `c` of `env` is compiled through a twin that Lean made from its own body:
+a definition by structural or well-founded recursion or by `partial_fixpoint` (each with the
+equation information that Lean keeps for it), whose twin `Compiler.mkUnsafeRecName c` is the
+definition with the safety `partial` that Lean adds for its compiled code, the same body with each
+recursive call made a call of the twin. A twin of any other kind is a declaration of the file or of
+a module, which the compiler runs in the place of `c` all the same (`compiledOther?`). -/
+def ownTwin (env : Environment) (c : Name) : Bool :=
+  (env.find? c matches some (.defnInfo _)) &&
+    (match env.find? (Compiler.mkUnsafeRecName c) with
+      | some (.defnInfo d) => d.safety == .partial
+      | _ => false) &&
+    ((Elab.Structural.eqnInfoExt.find? env c).isSome || (Elab.WF.eqnInfoExt.find? env c).isSome ||
+      (Elab.PartialFixpoint.eqnInfoExt.find? env c).isSome)
 
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
-need not compute its value: the function that its `implemented_by` names, its `extern`, or the
-initialization that gives it its compiled value when its module is imported (`@[init]`,
-`initialize`, `builtin_initialize`), or the body of a `partial` definition (`partialDef`); `none`
-when it has none of them. -/
+need not compute its value: the function that its `implemented_by` names, its `extern`, the body
+of a `partial` definition (`partialDef`), the initialization that gives it its compiled value when
+its module is imported (`@[init]`, `initialize`, `builtin_initialize`), a twin
+`Compiler.mkUnsafeRecName c` that Lean did not make from its body (`ownTwin`), whose value the
+compiler runs in the place of `c`, or that it is an opaque constant, to which Lean's logic gives
+its type and no value, while compiled code runs the value it was declared with. Two kinds of opaque
+constant are not counted, each for its reason: one whose type is a type of types (`typeOfTypes`),
+as no code runs it, and one whose type fixes the value it stands for (`fixesValue`), as Lean's
+logic then gives it that value. `none` when it has none of them. -/
 def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   if let some impl := Compiler.getImplementedBy? env c then
     some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
@@ -454,17 +498,28 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
   else if (getInitFnNameFor? env c).isSome then
     some ⟨c, "is given its compiled value by an initialization when its module is imported (init, \
       initialize), so the code that runs need not compute its value"⟩
-  else none
+  else if env.contains (Compiler.mkUnsafeRecName c) && !ownTwin env c then
+    some ⟨c, s!"is compiled from {userName (Compiler.mkUnsafeRecName c)}, a declaration that the \
+      compiler runs in its place and that is not its value in Lean's logic, so the code that runs \
+      need not compute its value"⟩
+  else match env.find? c with
+    | some (.opaqueInfo d) =>
+      if typeOfTypes d.type || fixesValue d.type then none
+      else some ⟨c, "is an opaque constant, to which Lean's logic gives its type and no value, \
+        while compiled code runs the value it was declared with, so the code that runs need not \
+        compute a value that the term has in Lean's logic"⟩
+    | _ => none
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), given as `value`, the function that its `implemented_by` names, the function that the
 compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body
-of a `partial` definition (`c._unsafe_rec`). Theorems, axioms, inductive types and constructors
-give none. -/
+of a `partial` definition or any other twin that the compiler runs in the place of `c`
+(`Compiler.mkUnsafeRecName c`). Theorems, axioms, inductive types and constructors give none. -/
 def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c) : Array Name :=
   let impl := (Compiler.getImplementedBy? env c).toArray
   let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
-  let body := if env.contains (c ++ `_unsafe_rec) then #[c ++ `_unsafe_rec] else #[]
+  let twin := Compiler.mkUnsafeRecName c
+  let body := if env.contains twin then #[twin] else #[]
   value ++ impl ++ csimp ++ body
 
 /-- The types of the parameters of the function type `t`. -/
@@ -721,8 +776,10 @@ structure Scan where
   byHand : Array Name := #[]
   /-- The constants that the term reaches whose axioms are judged (`unprovedProofs`), sorted by
   name, each with every constant of the term through which the term reaches it: each axiom other
-  than `standardAxioms` (`sorryAx` among them), and each constant outside leancad and Lean's own
-  library (a theorem, a definition, a proof that Lean put in a definition of its own). -/
+  than `standardAxioms` (`sorryAx` among them), each constant outside leancad and Lean's own
+  library (a theorem, a definition, a proof that Lean put in a definition of its own), and the lemma
+  of each replacement in code compiled outside them (`replaced`, `Replacement.named`), on whose
+  equation the compiler relies as on a proof. -/
   proofSites : Array (Name × Array Name) := #[]
   deriving Inhabited
 
@@ -942,6 +999,14 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   let replaced := (merged.map fun (r, m) => { r with origins := originsOf m }).qsort fun a b =>
     a.source.toString < b.source.toString ||
       (a.source == b.source && a.thm.toString < b.thm.toString)
+  -- the lemma of each replacement in code compiled outside leancad and Lean's own library: the
+  -- compiler relies on its equation as on a proof
+  for r in replaced.filter (·.named) do
+    match proofSites.findIdx? (·.1 == r.thm) with
+    | some j => proofSites := proofSites.modify j fun (c, os) =>
+        (c, sortedNames (os ++ r.origins.filter (!os.contains ·)))
+    | none => proofSites := proofSites.push (r.thm, r.origins)
+  proofSites := proofSites.qsort fun a b => a.1.toString < b.1.toString
   return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
            proofSites }
 
