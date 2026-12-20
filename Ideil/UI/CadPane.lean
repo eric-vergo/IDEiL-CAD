@@ -28,8 +28,12 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 * **The edges over it.** The scene's edges are projected once for a scene and a basis
   (`Overlay`): the picture's own `right` and `up` when a picture is shown, so that the lines lie
   on it, else the camera's. Drawing places them by an affine map (`Pane.geom`).
+* **The 3D pass.** A scene with triangles is drawn by the GUI's 3D pass on the GPU, the edges with
+  it, and no picture is asked for. The GUI shell says what the pass did with the scene shown
+  (`GpuNote`, `Pane.gpu`): drawn into a 3D target, or why not, and then the view asks for the
+  picture of the CPU and draws the edges over it as above.
 * **Labels.** Everything the view shows is approximate. The view keeps no label of a scene: the
-  shell gives it a scene's box, edges and message only (`Shape`).
+  shell gives it a scene's box, triangles, edges, stated deviation and message only (`Shape`).
 
 ## Main definitions
 
@@ -37,6 +41,7 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 * `Ideil.UI.Cad.pictureWay`: the picture's direction as integers, or why there is none.
 * `Ideil.UI.Cad.Overlay`, `Pane.refreshOverlay`: the edges projected.
 * `Ideil.UI.Cad.Pane.geom`, `Pane.segments`: the picture's square and the lines, in points.
+* `Ideil.UI.Cad.GpuNote`, `Pane.gpuWanted`, `Pane.gpuShown?`: the 3D pass's part.
 
 ## References
 
@@ -130,17 +135,36 @@ def half (p : Picture) : Float := p.frame[11]!
 
 end Picture
 
-/-- What a CAD view keeps of a scene of the CAD worker: its box, the points of its edges, and its
-message (the worker's words). No label of a part is kept: everything the view shows is
-approximate. The shell makes it from the decoded scene (`App.Cad.shapeOf`). -/
+/-- What a CAD view keeps of a scene of the CAD worker: its box, its triangles, the points of its
+edges, the deviation it states, and its message (the worker's words). No label of a part is kept:
+everything the view shows is approximate. The shell makes it from the decoded scene
+(`App.Cad.shapeOf`), whose decoder checked each count and index. -/
 structure Shape where
   /-- A box that holds every point. -/
   box : Box := {}
+  /-- The vertex table of the triangles: six numbers a vertex, its position, then its normal. -/
+  verts : FloatArray := .empty
+  /-- The triangles of every face, three indices into `verts` each, counter-clockwise seen from
+  outside the solid. -/
+  tris : Array UInt32 := #[]
+  /-- The deviation that the scene states (`CadView.Scene.deviation`); `0` when it states none. -/
+  deviation : Float := 0
   /-- The polylines of the edges in the scene's order, three coordinates per point. -/
   edges : Array FloatArray := #[]
   /-- The scene's message. -/
   message : String := ""
   deriving Inhabited
+
+/-- True when `s` has a triangle to draw. -/
+def Shape.hasTriangles (s : Shape) : Bool := s.tris.size ≥ 3
+
+/-- The bytes that the 3D pass holds for the mesh of `s` (`IdeilGui.Pass3D.Mesh.byteSize`): 24 a
+vertex, 12 a triangle, 12 a point of an edge and 4 a segment. -/
+def Shape.meshBytes (s : Shape) : Nat :=
+  let (pts, segs) := s.edges.foldl (fun (p, g) e =>
+    let n := e.size / 3
+    (p + n, g + (n - 1))) (0, 0)
+  24 * (s.verts.size / 6) + 12 * (s.tris.size / 3) + 12 * pts + 4 * segs
 
 /-- A scene of the CAD worker, decoded. `id` tells scenes apart (two scenes are equal when their
 `id`s are). -/
@@ -167,12 +191,12 @@ structure SceneMsg where
   deriving Inhabited
 
 instance : BEq SceneMsg where
-  beq a b := a.scene.edges.size == b.scene.edges.size &&
+  beq a b := a.scene.edges.size == b.scene.edges.size && a.scene.tris.size == b.scene.tris.size &&
     a.scene.message == b.scene.message && a.scene.box.lo.x == b.scene.box.lo.x &&
     a.scene.box.hi.x == b.scene.box.hi.x
 
 instance : Repr SceneMsg :=
-  ⟨fun s _ => s!"<scene of {s.scene.edges.size} edges>"⟩
+  ⟨fun s _ => s!"<scene of {s.scene.tris.size / 3} triangles, {s.scene.edges.size} edges>"⟩
 
 /-- The edges of a scene projected on a basis: for each edge, its points along `right` and `up`,
 two numbers each. -/
@@ -205,6 +229,20 @@ def Overlay.of (s : SceneData) (b : Basis) : Overlay := Id.run do
       uv := (uv.push (V.dot p b.right)).push (V.dot p b.up)
     lines := lines.push uv
   return { sceneId := s.id, basis := b, lines, cut }
+
+/-- What the GUI's 3D pass did with a scene of a view (`Pane.gpu`), as the GUI shell reports it
+(`State.cadGpuNoted`). -/
+structure GpuNote where
+  /-- The scene (`SceneData.id`). -/
+  scene : Nat
+  /-- The picture key of the 3D target that shows the scene, when the pass drew it. -/
+  target : String := ""
+  /-- Why the pass does not draw the scene, when it does not: the view then shows the picture of
+  the CPU. Empty when it draws it. -/
+  why : String := ""
+  /-- The number of the pass's draws of the view: each new draw makes the frame that shows it. -/
+  draws : Nat := 0
+  deriving Repr, BEq, Inhabited
 
 /-! ## The picture's direction -/
 
@@ -310,6 +348,8 @@ structure Pane where
   asking : Option Nat := none
   /-- The number of scenes taken (`SceneData.id`). -/
   scenes : Nat := 0
+  /-- What the GUI's 3D pass did with a scene of the view, the last it reported. -/
+  gpu : Option GpuNote := none
   deriving Inhabited
 
 namespace Pane
@@ -320,16 +360,37 @@ def way (p : Pane) : Except String (Array Int) := pictureWay p.camera
 /-- Why the request `a` failed, when it did. -/
 def failure? (p : Pane) (a : Ask) : Option String := (p.failed.find? (·.1 == a)).map (·.2)
 
+/-- The scene shown: the last one, when it is of the solid picked. -/
+def shownScene? (p : Pane) : Option SceneData := p.scene.filter (some ·.decl == p.pick)
+
+/-- The scene shown when it has triangles: the one the 3D pass draws, unless it refused it. -/
+def meshScene? (p : Pane) : Option SceneData := p.shownScene?.filter (·.scene.hasTriangles)
+
+/-- Why the 3D pass does not draw the scene shown, when the GUI reported that it does not. -/
+def gpuRefused? (p : Pane) : Option String := do
+  let sc ← p.meshScene?
+  let n ← p.gpu
+  if n.scene == sc.id && !n.why.isEmpty then some n.why else none
+
+/-- True when the 3D pass is to draw the scene shown: it has triangles, and the GUI did not report
+that the pass refused it. No picture is then asked for or shown, and no edge is drawn over one. -/
+def gpuWanted (p : Pane) : Bool := p.meshScene?.isSome && p.gpuRefused?.isNone
+
+/-- What the GUI reported of the 3D pass's draw of the scene shown, when it drew it. -/
+def gpuShown? (p : Pane) : Option GpuNote := do
+  let sc ← p.meshScene?
+  let n ← p.gpu
+  if n.scene == sc.id && n.why.isEmpty && !n.target.isEmpty then some n else none
+
 /-- The picture shown: the last one, when it is of the solid picked and along the camera's
-direction. It may be of an older version (`outOfDate`). -/
+direction, and the 3D pass is not to draw the scene shown. It may be of an older version
+(`outOfDate`). -/
 def shownPicture? (p : Pane) : Option Picture := do
+  if p.gpuWanted then none
   let pic ← p.picture
   let d ← p.pick
   let .ok w := p.way | none
   if pic.decl == d && pic.way == w then some pic else none
-
-/-- The scene shown: the last one, when it is of the solid picked. -/
-def shownScene? (p : Pane) : Option SceneData := p.scene.filter (some ·.decl == p.pick)
 
 /-- True when what is shown is of an older text of the document than its tab holds: of an older
 version than the view's, or of the view's version while the document was edited since and the view
@@ -345,18 +406,21 @@ def basis (p : Pane) : Basis :=
   | none => .ofCamera p.camera
 
 /-- `p` with its overlay made again when the shown scene or the basis changed (and emptied when no
-scene is shown). The work is linear in the scene's points, once for each change. -/
+scene is shown, or when the 3D pass draws the scene with its edges). The work is linear in the
+scene's points, once for each change. -/
 def refreshOverlay (p : Pane) : Pane :=
   match p.shownScene? with
   | none => if p.overlay.sceneId == 0 then p else { p with overlay := {} }
   | some sc =>
+    if p.gpuWanted then (if p.overlay.sceneId == 0 then p else { p with overlay := {} }) else
     let b := p.basis
     if p.overlay.sceneId == sc.id && p.overlay.basis == b then p
     else { p with overlay := .of sc b }
 
 /-- The next request of the view, or `none` when it has what it needs or a request failed: the
-list for its version, the scene of the solid picked, then its picture along the camera's direction.
-Nothing is asked in a folder that is not trusted. -/
+list for its version, the scene of the solid picked, then its picture along the camera's direction,
+unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
+not trusted. -/
 def next? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
   if p.listed != some p.version then
@@ -367,6 +431,7 @@ def next? (p : Pane) : Option Ask := do
   if !(p.scene.any fun s => s.version == p.version && s.decl == d) then
     let a := Ask.scene p.version d
     if (p.failure? a).isNone then return a
+  if p.gpuWanted then none
   let .ok w := p.way | none
   if p.picture.any fun pic => pic.version == p.version && pic.decl == d && pic.way == w then none
   let a := Ask.picture p.version d w pictureSize

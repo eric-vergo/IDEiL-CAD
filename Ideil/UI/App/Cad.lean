@@ -48,11 +48,15 @@ def openSession : CadOpener := fun src version text =>
 def solidOf (c : Ideil.Engine.Protocol.CadSolid) : Cad.Solid :=
   { decl := c.decl, line? := c.range?.map (·.start.line) }
 
-/-- What the view keeps of the decoded scene `sc`: its box, the points of its edges and its message,
-and no label (`Cad.Shape`). -/
+/-- What the view keeps of the decoded scene `sc`: its box, its vertex table and the triangles of
+its faces (one array, in the order of the faces), the points of its edges, its stated deviation and
+its message, and no label (`Cad.Shape`). The work is linear in the scene, once, in the task that
+decoded it. -/
 def shapeOf (sc : CadView.Scene) : Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
-  { box := ⟨v sc.box.lo, v sc.box.hi⟩, edges := sc.edges.map (·.points), message := sc.message }
+  { box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
+    tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,
+    edges := sc.edges.map (·.points), message := sc.message }
 
 /-- Why a picture of `w × h` pixels is refused when `size × size` was asked. -/
 def sizeText (w h size : Nat) : String :=

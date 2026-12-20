@@ -103,6 +103,11 @@ points of the picture's cells), `none` without it. -/
 def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
   (picturePt? l).map fun r => p.geom r.x r.y r.w r.h
 
+/-- The view's square of `g` in whole points (left, top, side): where the 3D pass's target is
+shown. -/
+def squarePt (g : Cad.Pane.Geom) : Nat × Nat × Nat :=
+  ((Cad.roundInt g.sx).toNat, (Cad.roundInt g.sy).toNat, (Cad.roundInt g.side).toNat)
+
 /-- The toolbar button under a cell. -/
 def buttonAt (l : Layout) (col row : Nat) : Option Action :=
   if row != l.text.y || col < l.text.x || l.text.h == 0 then none else
@@ -164,6 +169,35 @@ def approxText : String :=
   "Approximate: a picture of the recipe, ray-cast in floating point, and its edges, drawn \
   approximately"
 
+/-- `x` written with at most four significant digits, for a length the view states (a stated
+deviation): `0.05`, `0.001234`, `12.5`. A number that is not finite and above 0 is written as Lean
+writes it. -/
+def lengthText (x : Float) : String := Id.run do
+  if !(x > 0) || !x.isFinite then return toString x
+  let e := x.log10.floor
+  let places := if e ≥ 3 then 0 else (3 - e).toUInt64.toNat
+  let n := (x * (10 : Float) ^ places.toFloat + 0.5).floor.toUInt64.toNat
+  if places == 0 then return toString n
+  let ds := toString n
+  let ds := "".pushn '0' (places + 1 - min (places + 1) ds.length) ++ ds
+  let i := (ds.take (ds.length - places)).toString
+  let f := String.ofList ((ds.drop (ds.length - places)).toString.toList.reverse.dropWhile
+    (· == '0')).reverse
+  return if f.isEmpty then i else s!"{i}.{f}"
+
+/-- The view's own label while the GUI's 3D pass draws the scene: the triangles and edges are
+approximate, and the deviation that the scene states (when it states one) is a claim of its writer,
+bounded by a derivation with one assumed step. -/
+def gpuText (p : Cad.Pane) : String :=
+  let dev := (p.shownScene?.map (·.scene.deviation)).getD 0
+  let bound := if dev > 0 && dev.isFinite then s!", the triangles stated to lie within     {lengthText dev} of the faces (a bound derived with one assumed step)" else ""
+  s!"Approximate: the solid's triangles and edges, drawn by the GPU in floating point{bound}"
+
+/-- The label of the view `p`: `gpuText` while the 3D pass draws the scene shown, else
+`approxText`. Both say "approximate"; neither reads a label of the scene. -/
+def labelText (p : Cad.Pane) : String :=
+  if p.gpuShown?.isSome then gpuText p else approxText
+
 /-- What a view in a folder that trust refuses says. -/
 def restrictedText : String :=
   "Restricted Mode: nothing in this folder is evaluated, so the CAD view shows no geometry \
@@ -203,6 +237,12 @@ def statusText (p : Cad.Pane) : String :=
     | none =>
       if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
       else
+      if p.gpuShown?.isSome then s!"{who}its triangles and edges, drawn by the GPU's 3D pass." else
+      if p.gpuWanted then s!"{who}waiting for the GPU's 3D pass…" else
+      let gpu := match p.gpuRefused? with
+        | some why => s!"{why}; "
+        | none => ""
+      let who := who ++ gpu
       match p.way with
       | .error why => s!"{who}no picture: {why}."
       | .ok _ =>
@@ -238,7 +278,7 @@ rows, its last row ending in `…` when the text is longer, at most `infoRows` r
 label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   let w := max w 2
-  let texts := #[(approxText, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray
+  let texts := #[(labelText p, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
@@ -416,6 +456,12 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     if restricted then { p with restricted := some why } else
     if ask.version != p.version || p.failed.any (·.1 == ask) then p else
     { p with failed := p.failed.push (ask, why) }
+
+/-- The 3D pass's report `note` of the CAD view of `src` (from the GUI shell, before the frame that
+shows it): the view takes it, and its overlay follows (the edges are drawn over the picture of the
+CPU only when the pass does not draw the scene). -/
+def cadGpuNoted (s : State) (src : System.FilePath) (note : Cad.GpuNote) : State :=
+  s.modifyCad src fun p => ({ p with gpu := some note } : Cad.Pane).refreshOverlay
 
 /-- The action `a` on the active CAD view. -/
 def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=

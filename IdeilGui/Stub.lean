@@ -104,6 +104,10 @@ structure Rec where
   and logs `3d <bytes in hex>`, the commands as they were sent. A test names its 3D targets in it
   (`targets`), and sets `ready := false` in it for a machine without the pass. -/
   gpuRef : IO.Ref Pass3D.Model
+  /-- The 3D targets that `pass3dTarget` made, as (key, texture id, width, height), each also among
+  the targets of `gpuRef`. `pass3dTarget` logs `3d target <key> <w> <h> <id>` when it makes one,
+  and `pass3dTargetFree` logs `3d target free <key>`. -/
+  targetRef : IO.Ref (Array (String × UInt32 × Nat × Nat))
 
 /-- A color as the log writes it (`std 4`, `rgb 1 2 3`). -/
 def colorStr : Color → String
@@ -150,7 +154,8 @@ def new (cols rows : Nat) : IO Rec := do
            pointerRef := ← IO.mkRef none, menuRef := ← IO.mkRef #[], pickRef := ← IO.mkRef none,
            openRef := ← IO.mkRef #[], wvRef := ← IO.mkRef #[], ptRef := ← IO.mkRef none,
            bandRef := ← IO.mkRef 0,
-           palRef := ← IO.mkRef #[], memRef := ← IO.mkRef {}, gpuRef := ← IO.mkRef {} }
+           palRef := ← IO.mkRef #[], memRef := ← IO.mkRef {}, gpuRef := ← IO.mkRef {},
+           targetRef := ← IO.mkRef #[] }
 
 /-- The bytes `b` as hex digits, two a byte, in order (the `3d` lines of the log). -/
 def hexBytes (b : ByteArray) : String :=
@@ -287,6 +292,22 @@ def backend (r : Rec) : Backend where
         out := out.push a.code
       return (out, st)
   pass3dReady := return (← r.gpuRef.get).ready
+  pass3dTarget key w h := do
+    let ts ← r.targetRef.get
+    if let some (_, i, _, _) := ts.find? fun (k, _, tw, th) => k == key && tw == w && th == h then
+      return (i, false)
+    let i : UInt32 := ts.foldl (fun m (_, j, _, _) => max m j) 100 + 1
+    let old := (ts.filter (·.1 == key)).map (·.2.1)
+    r.targetRef.set ((ts.filter (·.1 != key)).push (key, i, w, h))
+    r.gpuRef.modify fun g => { g with targets := (g.targets.filter (!old.contains ·)).push i }
+    r.log.modify (·.push s!"3d target {key} {w} {h} {i}")
+    return (i, true)
+  pass3dTargetFree key := do
+    let ts ← r.targetRef.get
+    if let some (_, i, _, _) := ts.find? (·.1 == key) then
+      r.targetRef.set (ts.filter (·.1 != key))
+      r.gpuRef.modify fun g => { g with targets := g.targets.filter (· != i) }
+      r.log.modify (·.push s!"3d target free {key}")
   -- A live frame ends with `live frame <w> <h>` (the window in points), not `end`.
   drawOnly := do
     let (w, h) ← r.pixRef.get
