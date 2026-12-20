@@ -186,9 +186,14 @@ def msSince (t0 : Nat) : IO Float := do
   return ((← IO.monoNanosNow) - t0).toFloat / 1e6
 
 /-- The upload time and the mean frame time (draw, then the GPU finished) of grids of about
-`10 ^ 4` and `10 ^ 6` triangles into a 1024 × 768 target. -/
+`10 ^ 4` and `10 ^ 6` triangles into a 1024 × 768 target, with the time Lean takes to make and
+encode each mesh. -/
 def measure : IO Unit := do
   let _ ← texRun (TexCmd.Cmds.target {} targetId 1024 768).bytes
+  -- the shaders compiled before the clock starts
+  unless ← Pass3DNative.rlPass3dReady do
+    IO.eprintln "measure: the 3D pass is unavailable"
+    return
   for (n, id) in [(71, 11), (708, 12)] do
     let t0 ← IO.monoNanosNow
     let m := grid n

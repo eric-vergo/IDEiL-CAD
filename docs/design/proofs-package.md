@@ -606,8 +606,8 @@ build's rights). The export refuses such inputs by construction (`tree-export.py
   `cadview/CadView/`), Lean sources like the others: the app carries that library among the
   libraries that come with the app.
 
-The honest export holds exactly these kinds: 572 Lean files (with the plants), 40 `.c`, 5 `.h` and 33
-`.m` files in `c/`, the five manifests, the four toolchain files, the sketch and cadview packages'
+The honest export holds exactly these kinds: 581 Lean files (with the plants and the cadview
+package's sources), 49 `.c`, 6 `.h` and 43 `.m` files in `c/`, the five manifests, the four toolchain files, the sketch and cadview packages'
 `lakefile.toml` files, `LICENSE` and the three lists. So no other `lakefile.toml`, manifest or
 toolchain override, no module map, header map, precompiled header,
 header named like a system header outside `c/`, linker stub, response file or Makefile can enter.

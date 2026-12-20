@@ -542,3 +542,14 @@ tag := "arch-gui-render-modules"
 
   The texture commands, and the caches of the window that give a lowering the glyphs, metrics
   and pictures that it needs.
+
+: {api}`IdeilGui.Pass3D`, {api}`IdeilGui.Pass3DCamera`
+
+  The 3D pass: its commands and their bytes, and the camera's matrices and the meshes recentred
+  in 64-bit floats. A draw puts a mesh with a depth buffer into a 3D target, which a frame shows as
+  a texture ({file}`docs/design/pass3d.md`, {file}`c/ideil_r_3d.h`).
+
+: {api}`IdeilGui.Pass3DMeshes`, {api}`IdeilGui.Pass3DNative`
+
+  The meshes that the GPU holds for the 3D pass (at most 8 and 256 MiB, the least recently used
+  let go first), and the pass's native calls.
