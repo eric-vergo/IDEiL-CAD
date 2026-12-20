@@ -828,7 +828,7 @@ c_objects leanInc
   -- the shaders' source, compiled when the backend starts (no Metal compiler at build time)
   | ideil_r_metal_msl_o "ideil_r_metal_msl.c"
   -- the 3D pass's shaders' source, compiled at the pass's first use
-  | ideil_r_metal_msl3_o "ideil_r_metal_msl3.c"
+  | ideil_r_metal_msl_3d_o "ideil_r_metal_msl_3d.c"
 
 c_objects objcLean
   -- the device, the layer, the window's size, frame and present
@@ -851,7 +851,7 @@ target ideil_r_metal_a pkg : System.FilePath := do
   let os := #[← ideil_r_metal_rec_o.fetch, ← ideil_r_metal_prim_o.fetch,
     ← ideil_r_metal_msl_o.fetch,
     ← ideil_r_metal_o.fetch, ← ideil_r_metal_enc_o.fetch, ← ideil_r_metal_read_o.fetch,
-    ← ideil_r_metal_tex_o.fetch, ← ideil_r_metal_msl3_o.fetch, ← ideil_r_metal_mesh_o.fetch,
+    ← ideil_r_metal_tex_o.fetch, ← ideil_r_metal_msl_3d_o.fetch, ← ideil_r_metal_mesh_o.fetch,
     ← ideil_r_metal_3d_o.fetch]
   buildStaticLib (pkg.buildDir / "c" / "libideil_r_metal.a") os
 

@@ -325,7 +325,8 @@ deriving Repr, BEq, DecidableEq, Inhabited
 def Answer.ofCode (c : UInt32) : Answer :=
   if c == 0 then .done else if c == 2 then .unavailable else .refused
 
-/-- The code of an answer (`IDEIL_R3_DONE`, `IDEIL_R3_REFUSED`, `IDEIL_R3_UNAVAILABLE`). -/
+/-- The code of an answer (`IDEIL_PASS3D_DONE`, `IDEIL_PASS3D_REFUSED`,
+`IDEIL_PASS3D_UNAVAILABLE`). -/
 def Answer.code : Answer → UInt32
   | .done => 0 | .refused => 1 | .unavailable => 2
 
@@ -334,16 +335,16 @@ code (the C side stopped at a command that it could not read) is refused. -/
 def answers (n : Nat) (codes : Array UInt32) : Array Answer :=
   (Array.range n).map fun i => Answer.ofCode (codes.getD i 1)
 
-/-- The most meshes the GPU holds (`IDEIL_R3_MESHES`): the picture caches keep at most eight
+/-- The most meshes the GPU holds (`IDEIL_PASS3D_MESHES`): the picture caches keep at most eight
 pictures, and a view needs one mesh, so eight views can keep theirs. -/
 def maxMeshes : Nat := 8
 
-/-- The largest mesh, in bytes (`Mesh.byteSize`; `IDEIL_R3_MESH_MAX`, 64 MiB): a scene at the caps
-of the scene format (2^20 vertices, 2^21 triangles, 2^20 points of edges) takes 60 MiB in 32-bit
-floats and indices, and its segments at most 4 MiB more. -/
+/-- The largest mesh, in bytes (`Mesh.byteSize`; `IDEIL_PASS3D_MESH_MAX`, 64 MiB): a scene at the
+caps of the scene format (2^20 vertices, 2^21 triangles, 2^20 points of edges) takes 60 MiB in
+32-bit floats and indices, and its segments at most 4 MiB more. -/
 def meshMaxBytes : Nat := 64 * 1024 * 1024
 
-/-- The most bytes of meshes the GPU holds (`IDEIL_R3_BYTES`, 256 MiB): four meshes of the
+/-- The most bytes of meshes the GPU holds (`IDEIL_PASS3D_BYTES`, 256 MiB): four meshes of the
 largest size, or the eight of `maxMeshes` at half of it. -/
 def capBytes : Nat := 256 * 1024 * 1024
 

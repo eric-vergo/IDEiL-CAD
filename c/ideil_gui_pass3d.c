@@ -27,9 +27,9 @@ static size_t run(const unsigned char *p, size_t n, uint32_t *out) {
       uint64_t need = 24 + 24 * nv + 12 * nt + 12 * np + 4 * ns;
       if (need > (uint64_t)(e - p)) break;
       const unsigned char *v = p + 24, *t = v + 24 * nv, *q = t + 12 * nt, *s = q + 12 * np;
-      out[k++] = (uint32_t)ideil_r3_upload(id, v, (uint32_t)nv, t, (uint32_t)nt, q, (uint32_t)np, s, (uint32_t)ns);
+      out[k++] = (uint32_t)ideil_r_pass3d_upload(id, v, (uint32_t)nv, t, (uint32_t)nt, q, (uint32_t)np, s, (uint32_t)ns);
       p += need;
-    } else if (op == 2) { out[k++] = (uint32_t)ideil_r3_free(id); p += 8; }
+    } else if (op == 2) { out[k++] = (uint32_t)ideil_r_pass3d_free(id); p += 8; }
     else if (op == 3) {
       if (e - p < 132) break;
       float clip[16], nrm[9], width = fl(p + 128); uint32_t rgba[4];
@@ -37,7 +37,7 @@ static size_t run(const unsigned char *p, size_t n, uint32_t *out) {
       for (int i = 0; i < 9; i++) nrm[i] = fl(p + 76 + 4 * i);
       for (int i = 0; i < 4; i++) rgba[i] = rd(p + 112 + 4 * i);
       IdeilRTex *tx = ideil_gui_tex((int)(rd(p + 8) < 4096 ? rd(p + 8) : 0));
-      out[k++] = (uint32_t)ideil_r3_draw(id, tx, clip, nrm, rgba, width);
+      out[k++] = (uint32_t)ideil_r_pass3d_draw(id, tx, clip, nrm, rgba, width);
       p += 132;
     } else break;
   }
@@ -54,7 +54,7 @@ LEAN_EXPORT lean_obj_res ideil_gui_pass3d_run(b_lean_obj_arg cmds) {
 }
 /* Whether the pass can draw, asked on the main thread (IdeilGui.Pass3DNative.rlPass3dReady). */
 LEAN_EXPORT lean_obj_res ideil_gui_pass3d_ready(void) {
-  __block int r = 0; MAIN(r = ideil_r3_ready(););
+  __block int r = 0; MAIN(r = ideil_r_pass3d_ready(););
   return lean_io_result_mk_ok(lean_box(r != 0));
 }
 #endif

@@ -4,7 +4,7 @@ The 3D pass draws a mesh (shaded triangles and their edges) with a depth buffer 
 texture that a frame of the GUI then shows as any other picture. It is the drawing half of a 3D
 view: Lean computes every number (the camera, the mesh, what is held) and the C side draws. The
 native code is `c/ideil_r_3d.h` (the interface), `c/ideil_r_metal_mesh.m` (the meshes held),
-`c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl3.c` (the shaders) and
+`c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl_3d.c` (the shaders) and
 `c/ideil_gui_pass3d.c` (the reader of Lean's commands). The Lean side is `IdeilGui.Pass3D` (the
 commands and their bytes), `IdeilGui.Pass3DCamera` (the matrices and the recentred mesh),
 `IdeilGui.Pass3DMeshes` (what the GPU holds) and `IdeilGui.Pass3DNative` (the two native calls).
@@ -28,7 +28,7 @@ shows it:
 Command buffers of one queue run in the order of their commits, and Metal tracks the 3D target
 (an ordinary tracked texture) across them. So every flush after the draw samples the finished
 picture: the frame's, a shot's, the live resize's and texture command 6. Nothing waits on the CPU.
-The pass keeps its own last command buffer (`ideil_r3_wait`) for its close and for the timings;
+The pass keeps its own last command buffer (`ideil_r_pass3d_wait`) for its close and for the timings;
 the 2D backend's wait (`ideil_m_wait`) is unchanged.
 
 The 3D target is a texture of the table of `c/ideil_gui_imgmem.c`, made by texture command 7
@@ -36,7 +36,7 @@ The 3D target is a texture of the table of `c/ideil_gui_imgmem.c`, made by textu
 as for every picture) and frees it with texture command 3, as any texture; the close frees it
 with every other texture. A mesh's id is given out by `Pass3DMeshes` (from 1, never 0, not again
 while held) and freed by a `free` command when the view lets it go or it is evicted; the close
-(`ideil_r3_shutdown` in `ideil_gui_unload`) frees every mesh. The depth texture belongs to the
+(`ideil_r_pass3d_shutdown` in `ideil_gui_unload`) frees every mesh. The depth texture belongs to the
 pass: one, made at the target's size and made again when the size changes.
 
 ## Commands and answers
@@ -91,10 +91,10 @@ too, so the store holds exactly what the GPU holds.
 
 The C side trusts no count. `c/ideil_gui_pass3d.c` reads a command only when all its words are in
 the bytes, the counts of an upload checked against the bytes left in 64-bit arithmetic, and stops
-at a command that is not whole or has an unknown code. `ideil_r3_upload` refuses, and changes
+at a command that is not whole or has an unknown code. `ideil_r_pass3d_upload` refuses, and changes
 nothing, for an id that is 0 or held, a triangle index at or past the vertex count, a segment whose
 second point is past the points, a mesh over 64 MiB, a ninth mesh, or a total over 256 MiB.
-`ideil_r3_draw` refuses for a mesh not held, a target that is not a 3D target (a texture of the
+`ideil_r_pass3d_draw` refuses for a mesh not held, a target that is not a 3D target (a texture of the
 table that is not an RGBA8 target, or no texture), and an edge width outside 0 to 64 or not a
 number. A refused command draws nothing; the GPU only ever reads indices that were checked.
 

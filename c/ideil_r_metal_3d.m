@@ -1,8 +1,8 @@
 /* Released under Apache 2.0 license as described in the file LICENSE.
  * Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
- * The draws of the 3D pass (c/ideil_r_3d.h) on Metal. The shaders (c/ideil_r_metal_msl3.c) are compiled
+ * The draws of the 3D pass (c/ideil_r_3d.h) on Metal. The shaders (c/ideil_r_metal_msl_3d.c) are compiled
  * at the first use; when they do not compile, the pass draws nothing, says so once on stderr and answers
- * IDEIL_R3_UNAVAILABLE. A draw is one render pass into the 3D target (RGBA8) and a depth texture of the
+ * IDEIL_PASS3D_UNAVAILABLE. A draw is one render pass into the 3D target (RGBA8) and a depth texture of the
  * pass's own (32-bit float, private, made at the target's size, cleared at every draw and never stored,
  * so a draw never sees an earlier draw's depth): the triangles shaded with the depth test and its write
  * on, then the edges as quads of the width in pixels, those behind a face (depth greater, blended) and
@@ -16,7 +16,7 @@
 #include <string.h>
 #include "ideil_r_metal.h"
 #include "ideil_r_3d.h"
-extern const char *ideil_m_msl3;  /* c/ideil_r_metal_msl3.c */
+extern const char *ideil_m_msl_3d;  /* c/ideil_r_metal_msl_3d.c */
 int ideil_m_mesh(uint32_t id, void *b[4], uint32_t *nt, uint32_t *ns); void ideil_m_meshes_free(void);  /* c/ideil_r_metal_mesh.m */
 static id<MTLRenderPipelineState> g_tri, g_edge; static id<MTLDepthStencilState> g_ds[3];
 static id<MTLTexture> g_depth; static id<MTLCommandBuffer> g_last; static int g_state;  /* 1 ready, -1 failed, 0 untried */
@@ -38,10 +38,10 @@ static id<MTLDepthStencilState> depth(MTLCompareFunction f, BOOL write) {  /* a 
   MTLDepthStencilDescriptor *d = [MTLDepthStencilDescriptor new]; d.depthCompareFunction = f; d.depthWriteEnabled = write;
   return [dev() newDepthStencilStateWithDescriptor:d];
 }
-int ideil_r3_ready(void) {  /* the pipelines made once (see the header) */
+int ideil_r_pass3d_ready(void) {  /* the pipelines made once (see the header) */
   if (g_state) return g_state > 0;
   NSError *err = nil; MTLCompileOptions *o = [MTLCompileOptions new]; o.mathMode = MTLMathModeSafe;
-  id<MTLLibrary> lib = dev() ? [dev() newLibraryWithSource:@(ideil_m_msl3) options:o error:&err] : nil;
+  id<MTLLibrary> lib = dev() ? [dev() newLibraryWithSource:@(ideil_m_msl_3d) options:o error:&err] : nil;
   g_tri = lib ? pipeline3(lib, @"tri_vs", @"tri_fs", 0) : nil; g_edge = lib ? pipeline3(lib, @"edge_vs", @"edge_fs", 1) : nil;
   if (g_tri) { g_ds[0] = depth(MTLCompareFunctionLess, YES); g_ds[1] = depth(MTLCompareFunctionGreater, NO); g_ds[2] = depth(MTLCompareFunctionLessEqual, NO); }
   g_state = g_tri && g_edge && g_ds[0] && g_ds[1] && g_ds[2] ? 1 : -1;
@@ -61,12 +61,12 @@ static void colour(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 
   for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }
 /* Mesh `mesh` into target t (see the header): refused for a mesh not held, a target that is not a 3D target, a
  * width outside 0 to 64 (or not a number). */
-int ideil_r3_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const float nrm[9], const uint32_t rgba[4],
+int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const float nrm[9], const uint32_t rgba[4],
                   float width) {
-  if (!ideil_r3_ready()) return IDEIL_R3_UNAVAILABLE;
+  if (!ideil_r_pass3d_ready()) return IDEIL_PASS3D_UNAVAILABLE;
   void *b[4]; uint32_t nt, ns;
   if (!t || !t->target || t->format != IDEIL_R_RGBA8 || !ideil_m_mesh(mesh, b, &nt, &ns) || !(width >= 0 && width <= 64)
-      || !depthFor(t->w, t->h)) return IDEIL_R3_REFUSED;
+      || !depthFor(t->w, t->h)) return IDEIL_PASS3D_REFUSED;
   U u = {{0}}; memcpy(u.clip, clip, sizeof u.clip);
   for (int c = 0; c < 3; c++) memcpy(u.nrm + 4 * c, nrm + 3 * c, 3 * sizeof *nrm);
   colour(u.face, rgba[1]); colour(u.edge, rgba[2]); colour(u.hidden, rgba[3]);
@@ -90,10 +90,10 @@ int ideil_r3_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const float
       [e setDepthStencilState:g_ds[i]]; [e setFragmentBytes:i == 1 ? u.hidden : u.edge length:sizeof u.edge atIndex:0];
       [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:ns]; } }
   [e endEncoding]; [cb commit]; g_last = cb;
-  return IDEIL_R3_DONE;
+  return IDEIL_PASS3D_DONE;
 }
-void ideil_r3_wait(void) { [g_last waitUntilCompleted]; }  /* the last draw done on the GPU */
-void ideil_r3_shutdown(void) {  /* see the header; the next use compiles the shaders again */
-  ideil_r3_wait(); ideil_m_meshes_free(); g_last = nil; g_depth = nil; g_tri = g_edge = nil; g_ds[0] = g_ds[1] = g_ds[2] = nil; g_state = 0;
+void ideil_r_pass3d_wait(void) { [g_last waitUntilCompleted]; }  /* the last draw done on the GPU */
+void ideil_r_pass3d_shutdown(void) {  /* see the header; the next use compiles the shaders again */
+  ideil_r_pass3d_wait(); ideil_m_meshes_free(); g_last = nil; g_depth = nil; g_tri = g_edge = nil; g_ds[0] = g_ds[1] = g_ds[2] = nil; g_state = 0;
 }
 #endif

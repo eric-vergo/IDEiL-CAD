@@ -418,7 +418,7 @@ file := "GUI-drawing-interface-C-Metal"
 
   License: Apache-2.0.
 
-: `c/ideil_r_metal_msl3.c` (code)
+: `c/ideil_r_metal_msl_3d.c` (code)
 
   The shaders of the 3D pass in the Metal Shading Language, compiled at the pass's first use: the
   triangles mapped by the clip matrix and shaded by the angle of their normal to the view, and each
@@ -496,8 +496,8 @@ file := "GUI-drawing-interface-Objective-C-Metal"
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
-  License: Apache-2.0. The file defines `find`, `at`, `buffer_of`, `let_go`, `ideil_r3_upload`,
-  `ideil_r3_free`, `ideil_m_mesh`, `ideil_m_meshes_free`.
+  License: Apache-2.0. The file defines `find`, `at`, `buffer_of`, `let_go`,
+  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_meshes_free`.
 
 : `c/ideil_r_metal_3d.m` (code)
 
@@ -510,8 +510,8 @@ file := "GUI-drawing-interface-Objective-C-Metal"
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
-  License: Apache-2.0. The file defines `ideil_r3_ready`, `colour`, `ideil_r3_draw`,
-  `ideil_r3_wait`, `ideil_r3_shutdown`.
+  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `colour`, `ideil_r_pass3d_draw`,
+  `ideil_r_pass3d_wait`, `ideil_r_pass3d_shutdown`.
 
 
 # GUI shims (C)

@@ -148,7 +148,7 @@ def isForeignSymbol (sym : String) : Bool :=
 that may import a Metal symbol (`isDrawSymbol`). -/
 def drawObjects : Array String :=
   #["ideil_r_metal.o", "ideil_r_metal_enc.o", "ideil_r_metal_read.o", "ideil_r_metal_tex.o",
-    "ideil_r_metal_rec.o", "ideil_r_metal_prim.o", "ideil_r_metal_msl.o", "ideil_r_metal_msl3.o",
+    "ideil_r_metal_rec.o", "ideil_r_metal_prim.o", "ideil_r_metal_msl.o", "ideil_r_metal_msl_3d.o",
     "ideil_r_metal_mesh.o", "ideil_r_metal_3d.o"]
 
 /-- Whether `sym` (as `nm` prints it) is a Metal symbol: a function (`MTL` and a capital), an

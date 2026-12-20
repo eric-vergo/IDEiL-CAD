@@ -73,8 +73,8 @@ def idOf (st : Meshes) (key : String) : Option UInt32 := st.store.ents[key]?.map
 `target` (`w × h` pixels) with `cam` over the box `box` and the style `style`, and the meshes after
 them. A held key gives one draw, with its use noted. Another key gives the frees of the meshes let
 go to make room, the upload of `make ()` (made only then), and the draw. A mesh over
-`meshMaxBytes` bytes, or a key over 255 bytes, gives no commands. The mesh must be recentred on `box.centre`
-(`Pass3D.Mesh.ofFloats`). -/
+`meshMaxBytes` bytes, or a key over 255 bytes, gives no commands. The mesh must be recentred on
+`box.centre` (`Pass3D.Mesh.ofFloats`). -/
 def frame (st : Meshes) (key : String) (make : Unit → Mesh) (cam : Camera) (box : Bounds)
     (target : UInt32) (w h : Nat) (style : Style) : Array Cmd × Meshes :=
   let (clip, normal) := cam.matrices box w h

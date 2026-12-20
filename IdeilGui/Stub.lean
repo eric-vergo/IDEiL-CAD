@@ -99,8 +99,8 @@ structure Rec where
   eviction and refusals). `memHas` and `memStats` answer from it. `memPut` logs
   `mem put <key> <w> <h> <dpi>`, and `drawBitmapSub` logs `ui bitmap <x> <y> <key> <color>`. -/
   memRef : IO.Ref MaskStore.Store
-  /-- What the 3D pass holds, in the model of the C side's checks (`IdeilGui.Pass3D.Model`): `pass3d`
-  answers from it, with every nonzero target id taken as a 3D target, and logs
+  /-- What the 3D pass holds, in the model of the C side's checks (`IdeilGui.Pass3D.Model`):
+  `pass3d` answers from it, with every nonzero target id taken as a 3D target, and logs
   `3d <bytes in hex>`, the commands as they were sent. A test sets `ready := false` in it for a
   machine without the pass. -/
   gpuRef : IO.Ref Pass3D.Model

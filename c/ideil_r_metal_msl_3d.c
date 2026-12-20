@@ -10,7 +10,7 @@
  * the viewer by 2e-4 of the depth range so that an edge on a face is in front of it; a segment with an end
  * behind the eye is not drawn. edge_fs gives the colour it is passed. C: a string constant. */
 #ifdef __APPLE__
-const char *ideil_m_msl3 =
+const char *ideil_m_msl_3d =
   "#include <metal_stdlib>\n"
   "using namespace metal;\n"
   "struct U { float4x4 clip; float3x3 nrm; float4 face; float4 edge; float4 hidden; float2 vp; float width; float pad; };\n"

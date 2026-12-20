@@ -32,5 +32,5 @@ LEAN_EXPORT lean_obj_res ideil_gpu_probe_frame(uint32_t id, uint32_t w, uint32_t
   return lean_io_result_mk_ok(a);
 }
 /* The last draw of the 3D pass finished on the GPU (for the timings). */
-LEAN_EXPORT lean_obj_res ideil_gpu_probe_wait(void) { MAIN(ideil_r3_wait();); return lean_io_result_mk_ok(lean_box(0)); }
+LEAN_EXPORT lean_obj_res ideil_gpu_probe_wait(void) { MAIN(ideil_r_pass3d_wait();); return lean_io_result_mk_ok(lean_box(0)); }
 #endif

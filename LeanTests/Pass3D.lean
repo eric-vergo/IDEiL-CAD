@@ -57,20 +57,20 @@ def small (k : Float) : Mesh :=
     #[#[0, 0, 0, 1, 0, 0]]
 
 /-- The box and camera of the residency checks. -/
-def box0 : Bounds := ⟨⟨-1, -1, -1⟩, ⟨1, 1, 1⟩⟩
+def testBox : Bounds := ⟨⟨-1, -1, -1⟩, ⟨1, 1, 1⟩⟩
 
-/-- An orthographic camera on the box `box0`, its scale `s`. -/
-def cam0 (s : Float) : Camera :=
+/-- An orthographic camera on the box `testBox`, its scale `s`. -/
+def testCam (s : Float) : Camera :=
   { target := ⟨0, 0, 0⟩, dir := ⟨0, 0, -1⟩, up := ⟨0, 1, 0⟩, scale := s }
 
 /-- The style of the residency checks. -/
-def style0 : Style :=
+def testStyle : Style :=
   { clear := 0, face := 0xC0C0C0FF, edge := 0xFF, hidden := 0, width := 0x40000000 }
 
 /-- One frame of `key` through the stub's `pass3d`: the commands, their answers and the meshes. -/
 def frameOn (r : Stub.Rec) (st : Meshes) (key : String) (m : Mesh) (s : Float := 1) :
     IO (Array Cmd × Array Answer × Meshes) := do
-  let (cs, st) := st.frame key (fun _ => m) (cam0 s) box0 7 64 64 style0
+  let (cs, st) := st.frame key (fun _ => m) (testCam s) testBox 7 64 64 testStyle
   let codes ← (Stub.backend r).pass3d (encode cs)
   let as := answers cs.size codes
   return (cs, as, st.answer cs as)
@@ -95,12 +95,12 @@ def residency (check : Check) : IO Unit := do
   let (c2, a2, st) ← frameOn r st "part" m 2
   let clipOf (c : Option Cmd) := match c with | some (.draw d) => some (d.mesh, d.clip) | _ => none
   check "pass3d: a second frame with only the camera changed sends one draw and no mesh"
-    (c2.size == 1 && (clipOf c2[0]?).map (·.1) == some (1 : UInt32) && clipOf c2[0]? != clipOf c1[1]? &&
-      a2 == #[.done]) s!"{repr c2}"
+    (c2.size == 1 && (clipOf c2[0]?).map (·.1) == some (1 : UInt32) &&
+      clipOf c2[0]? != clipOf c1[1]? && a2 == #[.done]) s!"{repr c2}"
   let (c3, st) := st.release "part"
   let a3 := answers c3.size (← (Stub.backend r).pass3d (encode c3))
-  let (clip, normal) := (cam0 1).matrices box0 64 64
-  let d : Draw := { mesh := 1, target := 7, clip := clip, normal := normal, style := style0 }
+  let (clip, normal) := (testCam 1).matrices testBox 64 64
+  let d : Draw := { mesh := 1, target := 7, clip := clip, normal := normal, style := testStyle }
   let a4 := answers 1 (← (Stub.backend r).pass3d (encode #[.draw d]))
   check "pass3d: a view let go frees its mesh, and a draw of it is then refused"
     (c3 == #[.free 1] && a3 == #[.done] && a4 == #[.refused] && st.idOf "part" == none)

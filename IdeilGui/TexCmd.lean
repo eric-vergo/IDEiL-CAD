@@ -12,9 +12,9 @@ command. The native side (`ideil_gui_tex_run` in `c/ideil_gui_imgmem.c`) carries
 in order. It does not decide anything itself.
 
 A command is a run of 32-bit words, least significant byte first, with its opcode first (`new` 1,
-`update` 2, `free` 3, `filter` 4, `clamp` 5, `flush` 6, `target` 7). A command that has bytes (`new`, `update`)
-has the count of the bytes, then the bytes, with zeros to the next whole word. A command that names
-an id outside 2 to `maxId` does nothing.
+`update` 2, `free` 3, `filter` 4, `clamp` 5, `flush` 6, `target` 7). A command that has bytes
+(`new`, `update`) has the count of the bytes, then the bytes, with zeros to the next whole word. A
+command that names an id outside 2 to `maxId` does nothing.
 
 Lean names each texture with an id (`Ids`). The native side keeps the table from an id to its
 texture, and the frame's primitives name a texture by its id (`IdeilGui.Prim.quad`). The id
