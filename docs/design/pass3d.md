@@ -103,9 +103,24 @@ number. A refused command draws nothing; the GPU only ever reads indices that we
 
 A face is shaded by the angle of its normal to the view: its colour times `0.3 + 0.7 |n_z|`, both
 sides lit. The triangles draw with the depth test `less` and depth writes. The edges are screen
-space quads of the given width in pixels with square ends, moved toward the viewer by `2·10^-4` of
-the depth range so that an edge on a face is in front of it, and they write no depth. An edge
-behind a face is drawn dimmed: it is blended in the hidden colour (the depth test `greater`); a
+space quads of the given width in pixels with square ends, and they write no depth.
+
+An edge's quad has the depth of the segment's line across its whole width, but a face around the
+edge changes depth across that width: where the face slants to the view, or two faces meet in a
+valley, the face comes nearer than the line beside it, and would hide the edge's outer columns, or
+all of it. So each triangle is pushed back by its depth slope (the most its depth changes from one
+pixel to the next) times the edge width plus one pixel (Metal's slope-scaled depth bias): across a
+quad, whose pixels are at most the width from the line in any direction, a face comes nearer than
+the line by less than that. The edges then show their whole width on any face they lie on. The
+bias is the classic polygon offset of hidden-line drawing, and it has the classic cost: within the
+edge width of a face that is nearly edge-on to the view, an edge or a face just behind it can show
+through. On top of it the edges are moved toward the viewer by `2·10^-4` of the depth range, so
+that an edge whose 32-bit points round to a depth just behind the face they lie on (a face square to
+the view has no slope to push it back) still shows. The GPU test checks both: edges on faces at 20°
+and 45°, and in valleys at 30° and 45°, also 0.4 pixel off a pixel centre, show every column of their
+width at 64 and at 1024 pixels, and an edge `10^-4` of the depth range behind its face shows.
+
+An edge behind a face is drawn dimmed: it is blended in the hidden colour (the depth test `greater`); a
 hidden colour whose alpha is 0 skips it, and hidden edges are then not drawn. The visible edges then
 draw with `less or equal`. The blending keeps the target's alpha, so the target stays opaque.
 

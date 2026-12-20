@@ -6,9 +6,11 @@
  * c/ideil_r_metal_3d.m). tri_vs maps a vertex (position, normal: six floats) by the clip matrix and turns
  * its normal into the view's frame; tri_fs shades the face colour by the angle of the normal to the view
  * (0.3 when it is across the view, 1 when it faces it, either side; 1 for a zero normal). edge_vs draws
- * segment i (points s[i] and s[i] + 1) as a quad of width pixels about it with square ends, moved toward
- * the viewer by 2e-4 of the depth range so that an edge on a face is in front of it; a segment with an end
- * behind the eye is not drawn. edge_fs gives the colour it is passed. C: a string constant. */
+ * segment i (points s[i] and s[i] + 1) as a quad of width pixels about it with square ends, at the depth
+ * of the segment's line across its width, moved toward the viewer by 2e-4 of the depth range: an edge
+ * whose points round to a depth just behind the face they lie on still draws in front of it (the slant
+ * of a face is met by the face's depth bias, c/ideil_r_metal_3d.m); a segment with an end behind the
+ * eye is not drawn. edge_fs gives the colour it is passed. C: a string constant. */
 #ifdef __APPLE__
 const char *ideil_m_msl_3d =
   "#include <metal_stdlib>\n"

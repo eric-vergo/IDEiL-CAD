@@ -19,6 +19,10 @@ no input is sent. The checks:
   buffer;
 * edges: an edge on a face shows in the edge colour; an edge behind a face is blended in the hidden
   colour, and not drawn when that colour is transparent;
+* edges on slanted faces: an edge on a face at 20° or 45° to the view, and one in a valley at 30° or
+  45°, also off a pixel centre, shows its whole width in the edge color, in a target of 64 and of
+  1024 pixels; an edge a little behind the face it lies on (as its rounded points can be) shows; one
+  well behind a slanted face does not;
 * a second frame of the same draw is the same, pixel for pixel;
 * hostile commands (an index past the vertex count, a count past the bytes, an unknown mesh, a
   target that is not a 3D target, a width that is not a number) are refused, draw nothing and do not
@@ -52,6 +56,12 @@ def targetId : UInt32 := 2
 
 /-- The id of a plain texture, which no draw may draw into. -/
 def plainId : UInt32 := 3
+
+/-- The id of the test's large 3D target, of `bigSide × bigSide` pixels. -/
+def bigId : UInt32 := 4
+
+/-- The side of the large target, in pixels. -/
+def bigSide : Nat := 1024
 
 /-- The box of the test scenes. -/
 def box : Bounds := ⟨⟨-1, -1, -1⟩, ⟨1, 1, 1⟩⟩
@@ -100,6 +110,61 @@ def run (cs : Array Cmd) : IO (Array Answer) := do
 
 /-- A frame of the test's target. -/
 def frame : IO ByteArray := probeFrame targetId side.toUInt32 side.toUInt32
+
+/-- The color of the edges in front of every face, as a pixel. -/
+def red : Nat × Nat × Nat × Nat := (255, 0, 0, 255)
+
+/-- The scene x of the edge on slanted faces in a target of `s` pixels: the centre of the column
+`s / 2`, moved `off` pixels right. -/
+def edgeX (s : Nat) (off : Float) : Float := -1 + (s.toFloat / 2 + 0.5 + off) * 2 / s.toFloat
+
+/-- An edge along y at `x0`, 1.2 long, at the depth `dz` from the faces' line through it. The
+faces: one plane through that line with the slope `t` (its depth `(x - x0) · t`, nearer to the
+right), or, when `valley`, two planes that meet at the line and rise toward the viewer on each
+side with the slope `t` (the edge in the valley's floor). -/
+def slanted (x0 t : Float) (valley : Bool) (dz : Float := 0) : Mesh :=
+  let vs :=
+    if valley then
+      vtx (-0.8) (-0.8) ((x0 + 0.8) * t) ⟨t, 0, 1⟩ ++ vtx x0 (-0.8) 0 ⟨t, 0, 1⟩ ++
+        vtx x0 0.8 0 ⟨t, 0, 1⟩ ++ vtx (-0.8) 0.8 ((x0 + 0.8) * t) ⟨t, 0, 1⟩ ++
+        vtx x0 (-0.8) 0 ⟨-t, 0, 1⟩ ++ vtx 0.8 (-0.8) ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++
+        vtx 0.8 0.8 ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx x0 0.8 0 ⟨-t, 0, 1⟩
+    else
+      vtx (-0.8) (-0.8) ((-0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx 0.8 (-0.8) ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++
+        vtx 0.8 0.8 ((0.8 - x0) * t) ⟨-t, 0, 1⟩ ++ vtx (-0.8) 0.8 ((-0.8 - x0) * t) ⟨-t, 0, 1⟩
+  let tris : Array UInt32 :=
+    if valley then #[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] else #[0, 1, 2, 0, 2, 3]
+  Mesh.ofFloats box.centre vs tris #[#[x0, -0.6, dz, x0, 0.6, dz]]
+
+/-- The pixels of the middle row of an `s × s` frame `px` in the columns whose centres the edge
+at `x0` (3 pixels wide) covers, each with its column. -/
+def edgeColumns (px : ByteArray) (s : Nat) (x0 : Float) : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  let r := s / 2
+  let cols := (List.range 7).map (s / 2 - 3 + ·) |>.filter fun c =>
+    ((-1 + (c.toFloat + 0.5) * 2 / s.toFloat - x0) * s.toFloat / 2).abs ≤ 1.45
+  cols.map fun c =>
+    let i := 4 * (r * s + c)
+    (c, (px.get! i |>.toNat, px.get! (i + 1) |>.toNat, px.get! (i + 2) |>.toNat,
+      px.get! (i + 3) |>.toNat))
+
+/-- The edges on slanted faces, in a target `tid` of `s × s` pixels: each case drawn with the
+hidden edges dimmed, and the pixels that the edge covers read back from a frame; the names of the
+cases where one of them is not in the edge color, with those pixels. -/
+def slantedEdges (tid : UInt32) (s : Nat) : IO (List String) := do
+  let (clip, normal) := cam.matrices box s s
+  let mut bad := []
+  for (t, valley, off, name) in [(1.0, false, 0.0, "on a face at 45°"),
+      (0.364, false, 0.4, "on a face at 20°, 0.4 px off a pixel centre"),
+      (1.0, true, 0.0, "in a valley at 45°"), (1.0, true, 0.4, "in a valley at 45°, 0.4 px off a pixel centre"),
+      (0.577, true, 0.0, "in a valley at 30°")] do
+    let x0 := edgeX s off
+    let a ← run #[.free 20, .upload 20 (slanted x0 t valley),
+      .draw { mesh := 20, target := tid, clip, normal, style := style 0x0000FF80 }]
+    let f ← probeFrame tid s.toUInt32 s.toUInt32
+    let cs := edgeColumns f s x0
+    unless a == #[.done, .done, .done] && cs.length == 3 && cs.all (near ·.2 red) do
+      bad := bad ++ [s!"{name} at {s} px: {repr a} {cs}"]
+  return bad
 
 /-- The checks on the GPU; the number of failures. -/
 def checks : IO Nat := do
@@ -163,6 +228,28 @@ def checks : IO Nat := do
   let a5 ← run #[.free 1, drawOf 1 (style 0), .free 1]
   ck "free: a freed mesh is not drawn, and a second free is done" (a5 == #[.done, .refused, .done])
     s!"{repr a5}"
+  -- edges on faces that slant to the view, in a small and a large target
+  let big ← texRun (TexCmd.Cmds.target {} bigId bigSide.toUInt32 bigSide.toUInt32).bytes
+  ck "pass3d: the large 3D target is made" big.isEmpty s!"not made: {big}"
+  for (tid, s) in [(targetId, side), (bigId, bigSide)] do
+    let bad ← slantedEdges tid s
+    ck s!"edges: an edge on slanted faces or in a valley shows its whole width in the edge color \
+      ({s} px)" bad.isEmpty (", ".intercalate bad)
+  -- an edge a little behind the face it lies on (its points rounded) still shows; one well behind
+  -- a slanted face does not
+  let x0 := edgeX side 0
+  let (clip, normal) := cam.matrices box side side
+  let at0 (m : Mesh) : IO (Array Answer × Nat × Nat × Nat × Nat) := do
+    let a ← run #[.free 21, .upload 21 m,
+      .draw { mesh := 21, target := targetId, clip, normal, style := style 0 }]
+    let f ← frame
+    return (a, (edgeColumns f side x0).lookup (side / 2) |>.getD (0, 0, 0, 0))
+  let (a6, p6) ← at0 (slanted x0 0 false (dz := -1e-4 * 2 * Float.sqrt 3))
+  ck "edges: an edge 10 ^ -4 of the depth range behind the face it lies on shows in the edge color"
+    (a6 == #[.done, .done, .done] && near p6 red) s!"{repr a6} {p6}"
+  let (a7, p7) ← at0 (slanted x0 1 false (dz := -0.3))
+  ck "edges: an edge 0.3 behind a face at 45° is hidden (its color transparent)"
+    (a7 == #[.done, .done, .done] && !near p7 red 60) s!"{repr a7} {p7}"
   return (← r.get).failed
 
 /-- A grid of `n × n` squares (two triangles each) over the box, with its border as one polyline. -/

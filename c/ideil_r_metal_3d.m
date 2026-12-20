@@ -4,9 +4,12 @@
  * at the first use; when they do not compile, the pass draws nothing, says so once on stderr and answers
  * IDEIL_PASS3D_UNAVAILABLE. A draw is one render pass into the 3D target (RGBA8) and a depth texture of the
  * pass's own for the target's size (32-bit float, private, kept for each size by c/ideil_r_metal_mesh.m,
- * cleared at every draw and never stored, so a draw never sees an earlier draw's depth): the triangles shaded with the depth test and its write
- * on, then the edges as quads of the width in pixels, those behind a face (depth greater, blended) and
- * those in front of every face (depth less or equal), neither writing depth. The pass is encoded into a
+ * cleared at every draw and never stored, so a draw never sees an earlier draw's depth). The triangles are
+ * shaded with the depth test and its write on, each pushed back by its depth slope times the edge width
+ * plus one pixel: across an edge's quad a face around the edge comes nearer than the edge's line by at
+ * most its slope times that width, so the faces hide no pixel of an edge that lies on them. Then
+ * the edges, as quads of the width in pixels, those behind a face (depth greater, blended) and those in
+ * front of every face (depth less or equal), neither writing depth. The pass is encoded into a
  * command buffer of its own and committed at once on the backend's queue (the seam: see the header).
  * Picking will add a second colour attachment of face and edge ids to the same pass. Main thread.
  * Objective-C (ARC): Metal has no C interface. */
@@ -74,10 +77,11 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
   id<MTLRenderCommandEncoder> e = [cb renderCommandEncoderWithDescriptor:rp];
   [e setVertexBytes:&u length:sizeof u atIndex:2];
   if (nt) { [e setRenderPipelineState:g_tri]; [e setDepthStencilState:g_ds[0]]; [e setFragmentBytes:&u length:sizeof u atIndex:0];
+    [e setDepthBias:0 slopeScale:width + 1 clamp:0];  /* the faces behind the edges' lines: see above */
     [e setVertexBuffer:(__bridge id<MTLBuffer>)b[0] offset:0 atIndex:0];
     [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:3 * (NSUInteger)nt indexType:MTLIndexTypeUInt32
       indexBuffer:(__bridge id<MTLBuffer>)b[1] indexBufferOffset:0]; }
-  if (ns && width > 0) { [e setRenderPipelineState:g_edge];
+  if (ns && width > 0) { [e setRenderPipelineState:g_edge]; [e setDepthBias:0 slopeScale:0 clamp:0];
     [e setVertexBuffer:(__bridge id<MTLBuffer>)b[2] offset:0 atIndex:0]; [e setVertexBuffer:(__bridge id<MTLBuffer>)b[3] offset:0 atIndex:1];
     for (int i = rgba[3] & 255 ? 1 : 2; i < 3; i++) {  /* the hidden edges (when not transparent), then the visible */
       [e setDepthStencilState:g_ds[i]]; [e setFragmentBytes:i == 1 ? u.hidden : u.edge length:sizeof u.edge atIndex:0];
