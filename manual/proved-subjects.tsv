@@ -170,6 +170,9 @@ IdeilProofs.Gui.MaskStore.put_size_le	IdeilGui.MaskStore.Store.put
 IdeilProofs.Gui.Mouse.decode_header	IdeilGui.Mouse.buttonOf IdeilGui.Mouse.decode IdeilGui.Mouse.kindOf IdeilProofs.Gui.Mouse.header
 IdeilProofs.Gui.Mouse.decode_pair	IdeilGui.Mouse.decode IdeilGui.Mouse.kindOf IdeilGui.Mouse.pairBit IdeilProofs.Gui.Mouse.header
 IdeilProofs.Gui.Mouse.takeLeft_left	IdeilGui.Mouse.leftBit IdeilGui.Mouse.takeLeft IdeilProofs.Gui.Mouse.header
+IdeilProofs.Gui.Pass3D.decode_encode	IdeilGui.Pass3D.decode IdeilGui.Pass3D.encode IdeilGui.Pass3D.Cmd.Fits
+IdeilProofs.Gui.Pass3D.encode_data	IdeilGui.Pass3D.encode IdeilGui.Pass3D.Cmd.bytes
+IdeilProofs.Gui.Pass3D.fits_example	IdeilGui.Pass3D.Cmd.Fits
 IdeilProofs.Gui.Prim.balanced_append	IdeilGui.balanced
 IdeilProofs.Gui.Prim.decode_encode	IdeilGui.decode IdeilGui.encode
 IdeilProofs.Gui.Prim.encode_data	IdeilGui.encode IdeilGui.Prim.bytes

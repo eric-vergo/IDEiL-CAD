@@ -22,6 +22,10 @@ shortTitle := "IdeilGui.Pass3D"
 *Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:*
 {ref "arch-gui-render"}[GUI Rendering and Input]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.Gui.Pass3D"}[The encoding of the commands of the 3D pass]: `decode_encode`,
+`encode_data`, `fits_example`
+
 {apiModule IdeilGui.Pass3D}
 
 # Types

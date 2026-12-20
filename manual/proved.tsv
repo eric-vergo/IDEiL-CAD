@@ -372,6 +372,9 @@ IdeilGui.MaskStore	IdeilProofs.Gui.MaskStore	The texture stores' caps	put_size_l
 IdeilGui.Mouse	IdeilProofs.Gui.Mouse	The packed mouse words	decode_header
 IdeilGui.Mouse	IdeilProofs.Gui.Mouse	The packed mouse words	decode_pair
 IdeilGui.Mouse	IdeilProofs.Gui.Mouse	The packed mouse words	takeLeft_left
+IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	decode_encode
+IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	encode_data
+IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	fits_example
 IdeilGui.Prim	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	frame_balanced
 IdeilGui.Prim	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	frame_bytes
 IdeilGui.Prim	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	lowerChrome_balanced
