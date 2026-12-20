@@ -311,8 +311,8 @@ of any word above.
   another axiom besides the three standard ones and can act on code that runs (`unprovedHits`), and
   no definition of its own with `implemented_by` or `extern` and no constant that an
   initialization sets (`compiledOther?`), and no function of Lean's own library whose value rests
-  on an opaque constant that compiled code runs as other code (`opaqueBelow`), as a complete
-  scan of the term shows. A call of `LeanKernel.degrees` written in the term, with a closed angle
+  on an opaque constant that compiled code runs as other code, a `partial` definition among them
+  (`opaqueBelow`), as a complete scan of the term shows. A call of `LeanKernel.degrees` written in the term, with a closed angle
   that reaches nothing outside leancad and Lean's own library and that leancad marks exact
   (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in
   force, declared outside leancad and Lean's library and whatever its proof, puts other code in the

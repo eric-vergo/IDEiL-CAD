@@ -75,10 +75,11 @@ trusted to compute their values: a function of that library counts as floating p
 type mentions `Float`, and one that code outside leancad and that library names makes the label
 approximate when its value rests on an opaque constant of the library that compiled code runs as
 other code (`CadView.Cad.opaqueBelow`), such as the word size of the platform under
-`USize.size`, the hash of a string or the references of `ST`. leancad's own use of Lean's library
-is part of leancad's word. Theorems are not looked into, as they do not run. The scan stops at a
-budget of constants; a scan that stopped sees less than the term reaches, and then the label is
-the weaker one.
+`USize.size`, the hash of a string, the references of `ST`, or a `partial` definition, whose
+compiled code runs its body (`CadView.Cad.partialDef`), as the loop of `while` does. leancad's own
+use of Lean's library is part of leancad's word. Theorems are not looked into, as they do not run.
+The scan stops at a budget of constants; a scan that stopped sees less than the term reaches, and
+then the label is the weaker one.
 
 leancad trusts a box that it is given: `LeanKernel.Solid.prim sides (some box)` and
 `LeanKernel.Solid.mapped` take a box from their caller, and leancad measures the part by that box
@@ -413,6 +414,13 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
       initialize), so the code that runs need not compute its value"⟩
   else none
 
+/-- True if the constant `c` of `env` is a `partial` definition: an opaque constant whose value is
+an inhabitant of its type and whose compiled code is its body, the unsafe definition
+`c._unsafe_rec` beside it. Lean's logic does not give it the value that its body computes, nor any
+other: it is opaque. -/
+def partialDef (env : Environment) (c : Name) : Bool :=
+  (env.find? c matches some (.opaqueInfo _)) && env.contains (c ++ `_unsafe_rec)
+
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), the function that its `implemented_by` names, the function that the compiler puts in
 its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body of a `partial`
@@ -489,10 +497,10 @@ where
 
 /-- True if the constant `c` of `env` is run as other code than a value that Lean's logic can
 unfold: an opaque constant with `implemented_by` or `extern`, whose value is one that it was given
-or none, or a constant that an initialization gives its compiled value when its module is
-imported (`getInitFnNameFor?`). -/
+or none; a `partial` definition (`partialDef`); or a constant that an initialization gives its
+compiled value when its module is imported (`getInitFnNameFor?`). -/
 def opaqueCode (env : Environment) (c : Name) : Bool :=
-  (getInitFnNameFor? env c).isSome ||
+  (getInitFnNameFor? env c).isSome || partialDef env c ||
     match env.find? c with
     | some (.opaqueInfo _) => (Compiler.getImplementedBy? env c).isSome || isExtern env c
     | _ => false
@@ -559,13 +567,22 @@ partial def opaqueBelow (env : Environment) (c : Name) :
   return r
 
 /-- The reason of the constant `c` of Lean's own library, named by code outside that library,
-whose value rests on the opaque constant `s` (`opaqueBelow`). -/
-def opaqueWeaker (c s : Name) : Weaker :=
-  let what := if c == s then "is an opaque constant of Lean's own library"
-    else s!"is a function of Lean's own library whose value rests on {s}, an opaque constant"
-  ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
-    (extern, implemented_by, an initialization), so the code that runs need not compute the value \
-    of the term"⟩
+whose value rests on the opaque constant `s` (`opaqueBelow`) of `env`: for a `partial` definition
+(`partialDef`), that its compiled code runs its body, which is not its value; for any other, that
+compiled code runs it as other code. -/
+def opaqueWeaker (env : Environment) (c s : Name) : Weaker :=
+  let s' := (privateToUserName? s).getD s
+  if partialDef env s then
+    let what := if c == s then "is a partial definition of Lean's own library"
+      else s!"is a function of Lean's own library whose value rests on {s'}, a partial definition"
+    ⟨c, s!"{what}, whose compiled code runs its body, which is not a value that Lean's logic gives \
+      it, so the code that runs need not compute the value of the term"⟩
+  else
+    let what := if c == s then "is an opaque constant of Lean's own library"
+      else s!"is a function of Lean's own library whose value rests on {s'}, an opaque constant"
+    ⟨c, s!"{what} that compiled code runs as other code than a value that Lean's logic gives it \
+      (extern, implemented_by, an initialization), so the code that runs need not compute the \
+      value of the term"⟩
 
 /-- A constant outside leancad and Lean's own library that a term reaches: its name, its type, its
 value (for a definition or an opaque constant), which the value of the term depends on, and what
@@ -778,7 +795,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
     let (s?, known) := (opaqueBelow env c).run below
     below := known
     if let some s := s? then
-      hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker c s, ·)
+      hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker env c s, ·)
   -- one replacement for each constant and lemma, with every kind of code and part of the term
   let mut keys : Std.HashMap (Name × Name) Nat := {}
   let mut merged : Array (Replacement × Nat) := #[]
