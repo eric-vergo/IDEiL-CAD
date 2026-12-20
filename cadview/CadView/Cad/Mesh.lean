@@ -10,7 +10,9 @@ import CadView.Scene.Basic
 
 `CadView.Cad.Mesh.tessellate` cuts the faces of leancad's boundary (`LeanKernel.Brep`) into
 triangles and samples its edges into polylines, for a requested deviation `δ`, and states a bound
-on how far the result is from the boundary. `CadView.Cad.Mesh.sceneOf` writes the result as a
+on how far the result is from the boundary. The bound is derived, not proved: the derivation
+assumes one step (the strip between an edge and the triangles along it), and it is computed in
+floating point. `CadView.Cad.Mesh.sceneOf` writes the result as a
 scene (`CadView.Scene`). The method, the bound and its derivation are in
 `docs/design/cad-mesh.md`.
 
@@ -272,7 +274,8 @@ def Mesh.bound? (m : Mesh) : Option Float := do
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
-    s!"Faces and edges drawn within {d} of the boundary, a bound computed in floating point; \
+    s!"Faces and edges drawn within {d} of the boundary, by a bound that is not proved: it is \
+      computed in floating point, and its derivation assumes one step at the edges of faces; \
       every part is labeled approximate."
   | none =>
     let missing := m.faces.filterMap fun f => match f.sheet with

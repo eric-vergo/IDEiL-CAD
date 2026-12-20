@@ -765,7 +765,9 @@ A scene states its deviation: a bound on the distance between its triangles and 
 solid, or no bound. The format is in {file}`docs/design/cad-scene-format.md`. The scene of the CAD
 worker has the edges only, and states no bound. The cadview package can also cut the faces of
 planes, spheres, cylinders, cones and tori into triangles with a stated bound (`CadView.Cad.Mesh`).
-The method and the proof of the bound are in {file}`docs/design/cad-mesh.md`.
+The bound is not proved: its derivation assumes one step, at the edges of each face, and it is
+computed in floating point. The method and the derivation of the bound, with the step that it
+assumes, are in {file}`docs/design/cad-mesh.md`.
 
 # Settings Files
 %%%

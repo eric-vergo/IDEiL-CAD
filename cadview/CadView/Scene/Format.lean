@@ -35,7 +35,7 @@ namespace CadView.Scene
 def magic : ByteArray := "CADSCENE".toUTF8
 
 /-- The version of the format that this module writes and reads. A file of any other version is
-refused. Version 2 adds the deviation of the scene to the header of version 1. -/
+refused. -/
 def version : Nat := 2
 
 /-- The size of the header in bytes: the magic (8), the version (4), the label of the scene (4),

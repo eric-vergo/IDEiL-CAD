@@ -106,8 +106,9 @@ start of the file.
 | 80 | 4 | u32 | E, edges | at most 65536 |
 | 84 | 4 | u32 | M, bytes of the message | at most 65536 |
 
-Version 1 had the same header without the deviation (80 bytes, the counts at 64 to 79); a reader
-of version 2 refuses it as any other version.
+A file of any version other than 2 is refused (`unknownVersion`), whatever follows the version. The golden
+files of `tests/fixtures/cadview/version-1/` carry the version 1 and a header of 80 bytes without the
+deviation (the counts at 64 to 79); they are kept as tests of that refusal.
 
 The box is closed: a point `(x, y, z)` lies in it when `low ≤ coordinate ≤ high` on each axis,
 compared as IEEE numbers (so `-0` and `0` are equal).
