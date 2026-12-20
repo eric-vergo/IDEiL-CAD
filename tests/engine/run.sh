@@ -1188,7 +1188,7 @@ rm -rf "$bd"
 fi
 fi  # bundled
 
-if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, cadview/samples)
+if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
 # Each fixture is a loose file that imports CadView, in a folder of its own outside this repository, as
 # a user opens it; the expected messages are in tests/fixtures/cad/<name>.expected:
 #   Labels.lean   values with the label "exact, not proved" (the cube and the ball), "approximate" with
@@ -1229,14 +1229,14 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 # (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
 # search path: the same messages at the same places. Memo leaves a computation running when the file
 # ends, which the command-line run of the embedded engine waits for as it exits, so it runs in the
-# worker and in plain `lean` only. The samples of cadview/samples run in the worker; DegenerateParts.lean
+# worker and in plain `lean` only. The samples of samples/ run in the worker; DegenerateParts.lean
 # has leancad's refusals of degenerate shapes, each at the refused shape.
 bl="$root/.lake/build/lean-libs/libraries.txt"
 if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/null; then
   fail=$((fail+1)); echo "FAIL cad: the app's libraries do not list CadView ($bl; lake build lean-libs)"
 else
 cd_="$(cd "$(mktemp -d /tmp/ideil-cad.XXXXXX)" && pwd -P)"
-cp "$root"/tests/fixtures/cad/*.lean "$root"/cadview/samples/*.lean "$cd_/"
+cp "$root"/tests/fixtures/cad/*.lean "$root"/samples/*.lean "$cd_/"
 plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
 # engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
 engine_cad() {
@@ -1367,7 +1367,7 @@ fi  # cad
 
 if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
 # The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
-# EngineTestMain.lean), behind the trust decision of the process; the samples of cadview/samples are files a user
+# EngineTestMain.lean), behind the trust decision of the process; the samples of samples/ are files a user
 # opens, in a folder of its own outside this repository:
 #   PlateWithHoles  the list of solids with the source range of each, the scene decoded (16 edges, the plate's box),
 #                   the picture read as a PNG with its frame; the same range and scene for the file with CRLF line
@@ -1391,10 +1391,10 @@ if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadW
 #                   the next request.
 cw="$(cd "$(mktemp -d /tmp/ideil-cadworker.XXXXXX)" && pwd -P)"
 mkdir -p "$cw/docs" "$cw/trusted"
-cp "$root/cadview/samples/PlateWithHoles.lean" "$root/cadview/samples/Sponge.lean" "$cw/docs/"
+cp "$root/samples/PlateWithHoles.lean" "$root/samples/Sponge.lean" "$cw/docs/"
 sed 's/$/\r/' "$cw/docs/PlateWithHoles.lean" >"$cw/docs/PlateCRLF.lean"
 { cat "$cw/docs/Sponge.lean"; printf '\n#cad sponge 2\n'; } >"$cw/Sponge2.lean"
-cp "$root/cadview/samples/PlateWithHoles.lean" "$cw/trusted/"
+cp "$root/samples/PlateWithHoles.lean" "$cw/trusted/"
 # cadrun NAME ARGS...: the session's lines in $out/cadw-NAME.out (the shared-runtime worker, as the app runs it)
 cadrun() { local n=$1; shift; env -u IDEIL_WORKER_RUNTIME "$hbin" --cad-session "$@" >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"; }
 plate="$cw/docs/PlateWithHoles.lean"

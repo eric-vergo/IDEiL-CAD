@@ -407,11 +407,14 @@ every import, also when a process imports again after a module was rebuilt.
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
     loaded, which its record says) against the same expected messages, and in plain `lean` (with the
     app's libraries as its search path) against the worker's messages;
-  - the samples in `cadview/samples/`: the plate with holes and its linked theorem, the README's
+  - the samples in `samples/`: the plate with holes and its linked theorem, the README's
     sponge, a refused part, two rings whose crossing leancad traces, a ring cut by a plane, whose
     traced edges leancad does not measure (with the surface of leancad's reason), and leancad's
     refusals of degenerate shapes, each at the refused shape: a block of no thickness, a ring whose
-    disc does not reach its axis, an outline of three points on a line.
+    disc does not reach its axis, an outline of three points on a line. They are files a user
+    writes, outside the folder `cadview/`: the proofs check reads that folder's name as the module
+    root `CadView` in any letter case, and a source file there that the library does not build is
+    one that a search path over the checkout could find.
 
   Planted faults, each made by hand in the code and run against the lane: every result labelled
   exact (the rings, the filleted and rounded parts, the traced sample fail), the link check
