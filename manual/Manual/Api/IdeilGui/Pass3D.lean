@@ -98,6 +98,8 @@ tag := "api-IdeilGui.Pass3D-defs"
 
 {apiDecl IdeilGui.Pass3D.decodeList}
 
+{apiDecl IdeilGui.Pass3D.decodePrefix}
+
 {apiDecl IdeilGui.Pass3D.decode}
 
 {apiDecl IdeilGui.Pass3D.Answer.ofCode}

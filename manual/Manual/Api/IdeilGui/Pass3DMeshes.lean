@@ -36,6 +36,8 @@ tag := "api-IdeilGui.Pass3DMeshes-types"
 tag := "api-IdeilGui.Pass3DMeshes-defs"
 %%%
 
+{apiDecl IdeilGui.Pass3DMeshes.failedMax}
+
 {apiDecl IdeilGui.Pass3DMeshes.Meshes.holds}
 
 {apiDecl IdeilGui.Pass3DMeshes.Meshes.freshId}
@@ -43,6 +45,16 @@ tag := "api-IdeilGui.Pass3DMeshes-defs"
 {apiDecl IdeilGui.Pass3DMeshes.Meshes.flushFreed}
 
 {apiDecl IdeilGui.Pass3DMeshes.Meshes.idOf}
+
+{apiDecl IdeilGui.Pass3DMeshes.Meshes.keyOf}
+
+{apiDecl IdeilGui.Pass3DMeshes.Meshes.failure?}
+
+{apiDecl IdeilGui.Pass3DMeshes.Meshes.needsMesh}
+
+{apiDecl IdeilGui.Pass3DMeshes.Meshes.fail}
+
+{apiDecl IdeilGui.Pass3DMeshes.Meshes.forget}
 
 {apiDecl IdeilGui.Pass3DMeshes.Meshes.frame}
 

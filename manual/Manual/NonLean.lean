@@ -422,8 +422,10 @@ file := "GUI-drawing-interface-C-Metal"
 
   The shaders of the 3D pass in the Metal Shading Language, compiled at the pass's first use: the
   triangles mapped by the clip matrix and shaded by the angle of their normal to the view, and each
-  edge segment drawn as a quad of a width in pixels with square ends, moved toward the viewer so
-  that an edge on a face is in front of it.
+  edge segment drawn as a quad of a width in pixels with square ends, at the depth of its line and
+  moved toward the viewer by a small margin, so that an edge whose points round to a depth just
+  behind the face they lie on still shows (the faces' depth bias in `c/ideil_r_metal_3d.m` takes
+  care of their slant).
 
   Why not Lean: C: a string constant. The Command Line Tools have no Metal compiler, so a .metal
   file cannot be compiled when IDEiL is built.
@@ -492,25 +494,30 @@ file := "GUI-drawing-interface-Objective-C-Metal"
   The meshes of the 3D pass (`c/ideil_r_3d.h`): a table of at most 8 meshes, each four buffers
   (vertices, triangle indices, edge points, segments) copied once at the upload and kept until Lean
   lets the mesh go. Every index is checked against its count, and the sizes against the caps,
-  before a buffer is made; a mesh that does not fit is refused and nothing changes.
+  before a buffer is made; a mesh that does not fit is refused and nothing changes. It also keeps
+  the depth textures of the draws, one for each of the last 4 target sizes drawn at, so that views
+  of different sizes do not make one at every draw.
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
   License: Apache-2.0. The file defines `find`, `at`, `buffer_of`, `let_go`,
-  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_meshes_free`.
+  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_depth`,
+  `ideil_m_meshes_free`.
 
 : `c/ideil_r_metal_3d.m` (code)
 
   The draws of the 3D pass (`c/ideil_r_3d.h`): the pipelines and depth states made at the first use
   (unavailable, said once on stderr, when the shaders do not compile), a depth texture of the
-  target's size cleared at every draw, and one render pass per draw into a 3D target: the triangles
-  with the depth test and its write, then the edges behind the faces blended in the hidden colour
-  and the edges in front in the edge colour. Each draw is encoded into a command buffer of its own
-  and committed at once on the backend's queue.
+  target's size (`c/ideil_r_metal_mesh.m` keeps one a size) cleared at every draw and stored after
+  it, and one render pass per draw into a 3D target: the triangles with the depth test and its
+  write, each pushed back by its depth slope times the edge width plus one pixel so that the faces
+  around an edge hide none of its width, then the edges behind the faces blended in the hidden
+  color and the edges in front in the edge color. Each draw is encoded into a command buffer of its
+  own and committed at once on the backend's queue.
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
-  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `colour`, `ideil_r_pass3d_draw`,
+  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `color`, `ideil_r_pass3d_draw`,
   `ideil_r_pass3d_wait`, `ideil_r_pass3d_shutdown`.
 
 
