@@ -17,20 +17,22 @@ static uint32_t word(const unsigned char **p, const unsigned char *e) {  /* the 
   const unsigned char *q = *p; if (q + 4 > e) { *p = e; return 0; }
   *p = q + 4; return (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24; }
 /* Lean's commands (IdeilGui.TexCmd: opcode, words, then a byte count, the bytes, zeros to a word) carried out in
- * order; a word past the end reads 0, bytes past it are cut, an id out of range or bytes too few do nothing. */
+ * order; a word past the end reads 0, bytes past it are cut, an id out of range or bytes too few do nothing.
+ * Opcode 7 makes a 3D target (c/ideil_r_3d.h draws into it), freed by opcode 3 as any texture. */
 static void tex_exec(const unsigned char *p, size_t n) {
-  static const int nw[7] = {0, 4, 5, 1, 2, 1, 0};  /* each opcode's words before its bytes */
+  static const int nw[8] = {0, 4, 5, 1, 2, 1, 0, 3};  /* each opcode's words before its bytes */
   const unsigned char *e = p + n; g_nbad = 0;
   while (p + 4 <= e) {
     uint32_t op = word(&p, e), v[5] = {0}; const unsigned char *b = p; size_t m = 0;
-    for (int i = 0; op < 7 && i < nw[op]; i++) v[i] = word(&p, e);
+    for (int i = 0; op < 8 && i < nw[op]; i++) v[i] = word(&p, e);
     if (op == 1 || op == 2) {
       m = word(&p, e); b = p; if (m > (size_t)(e - p)) m = e - p;
       p += (m + 3) & ~(size_t)3; if (p > e) p = e; }
     int id = v[0] > 1 && v[0] < NTEX ? (int)v[0] : 0; Tex *t = &g_t[id];
     size_t need = op == 1 ? (size_t)v[1] * v[2] * (v[3] == IDEIL_R_RGBA8 ? 4 : 2) : (size_t)v[3] * v[4] * t->bpp;
-    if (op == 1 && id) { ideil_r_texture_free(t->t); t->bpp = v[3] == IDEIL_R_RGBA8 ? 4 : 2;
-      t->t = !m || m >= need ? ideil_r_texture_new(v[1], v[2], v[3], m ? b : NULL) : NULL;
+    if ((op == 1 || op == 7) && id) { ideil_r_texture_free(t->t); t->bpp = op == 7 || v[3] == IDEIL_R_RGBA8 ? 4 : 2;
+      t->t = op == 7 ? ideil_r_target_new((int)v[1], (int)v[2])
+        : !m || m >= need ? ideil_r_texture_new(v[1], v[2], v[3], m ? b : NULL) : NULL;
       if (!t->t && g_nbad < 64) g_bad[g_nbad++] = v[0]; }
     else if (op == 2 && id && m >= need) ideil_r_texture_update(t->t, v[1], v[2], v[3], v[4], b);
     else if (op == 3 && id) drop(id);

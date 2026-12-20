@@ -783,6 +783,10 @@ c_objects leanInc
   | ideil_gui_image_o "ideil_gui_image.c"  -- pictures decoded for Lean's picture store
   -- the textures that Lean's caches name, and the executor of their commands
   | ideil_gui_imgmem_o "ideil_gui_imgmem.c"
+  -- the reader of the commands of the 3D pass (meshes, draws into a 3D target)
+  | ideil_gui_pass3d_o "ideil_gui_pass3d.c"
+  -- a test probe of `ideil-pass3d-test`: the backend without a window, a frame read back
+  | ideil_gpu_probe_o "ideil_gpu_probe.c"
   -- the frame's primitives (lowered by Lean) replayed into the frame
   | ideil_gui_pxplay_o "ideil_gui_pxplay.c"
   | ideil_gui_icons_o "ideil_gui_icons.c"
@@ -823,6 +827,8 @@ c_objects leanInc
   | ideil_r_metal_prim_o "ideil_r_metal_prim.c"
   -- the shaders' source, compiled when the backend starts (no Metal compiler at build time)
   | ideil_r_metal_msl_o "ideil_r_metal_msl.c"
+  -- the 3D pass's shaders' source, compiled at the pass's first use
+  | ideil_r_metal_msl3_o "ideil_r_metal_msl3.c"
 
 c_objects objcLean
   -- the device, the layer, the window's size, frame and present
@@ -833,6 +839,10 @@ c_objects objcLean
   | ideil_r_metal_read_o "ideil_r_metal_read.m"
   -- textures, targets, mipmaps, the image decoder (ImageIO)
   | ideil_r_metal_tex_o "ideil_r_metal_tex.m"
+  -- the 3D pass's meshes held on the GPU, their indices checked
+  | ideil_r_metal_mesh_o "ideil_r_metal_mesh.m"
+  -- the 3D pass's draws: the depth texture, the pipelines, a command buffer each
+  | ideil_r_metal_3d_o "ideil_r_metal_3d.m"
 
 /-- The drawing backend in one static archive, linked into both GUI builds: `c/ideil_r.h` over
 Metal. Every other C and Objective-C file of the GUI draws through that header only (the reach
@@ -841,7 +851,8 @@ target ideil_r_metal_a pkg : System.FilePath := do
   let os := #[← ideil_r_metal_rec_o.fetch, ← ideil_r_metal_prim_o.fetch,
     ← ideil_r_metal_msl_o.fetch,
     ← ideil_r_metal_o.fetch, ← ideil_r_metal_enc_o.fetch, ← ideil_r_metal_read_o.fetch,
-    ← ideil_r_metal_tex_o.fetch]
+    ← ideil_r_metal_tex_o.fetch, ← ideil_r_metal_msl3_o.fetch, ← ideil_r_metal_mesh_o.fetch,
+    ← ideil_r_metal_3d_o.fetch]
   buildStaticLib (pkg.buildDir / "c" / "libideil_r_metal.a") os
 
 -- The process entry and the main-thread job queue (Cocoa needs the main thread, and Lean's runtime
@@ -900,7 +911,7 @@ c_objects objcDeprToolchain
   -- IDEiL.app's start-up before the Lean thread: the document Apple Event, the toolchain on PATH
   | ideil_gui_cocoa_o "ideil_gui_cocoa.m"
 
-/-- Fourteen objects of the GUI in one static archive, linked into every GUI build. They are these:
+/-- Fifteen objects of the GUI in one static archive, linked into every GUI build. They are these:
 
 * the in-memory masks of the paths of the formulas;
 * the web navigation delegate, and the event queue of the web tabs;
@@ -908,7 +919,8 @@ c_objects objcDeprToolchain
 * the end of the frame with the frame trace, and the pace of the frame with its display link and
   its refreshes;
 * the appearance of the system, and the replay of the frame's primitives;
-* the frame, and the mouse words of the native view's input.
+* the frame, and the mouse words of the native view's input;
+* the reader of the commands of the 3D pass.
 
 `moreLinkObjs` takes a `#[…]` literal of targets, which stops elaboration after 32 entries. The
 literals of the executables hold 32, so more objects go in here. -/
@@ -919,7 +931,7 @@ target ideil_gui_extra_a pkg : System.FilePath := do
     ← ideil_gui_webq_o.fetch, ← ideil_gui_pace_o.fetch, ← ideil_gui_link_o.fetch,
     ← ideil_gui_refresh_o.fetch,
     ← ideil_gui_appear_o.fetch, ← ideil_gui_pxplay_o.fetch, ← ideil_gui_frame_o.fetch,
-    ← ideil_gui_words_o.fetch]
+    ← ideil_gui_words_o.fetch, ← ideil_gui_pass3d_o.fetch]
   buildStaticLib (pkg.buildDir / "c" / "libideil_gui_extra.a") os
 
 /-- The C test objects of the GUI, linked into the test build `ideil-gui` only (the product links
@@ -1068,6 +1080,18 @@ lean_exe «ideil-native-test» where
     ideil_gui_words_o, ideil_gui_bg_o, ideil_gui_watch_o, ideil_gui_refresh_o,
     ideil_gui_refreshtest_o]
   moreLinkArgs := nativeLinkArgs
+
+/-- The 3D pass drawn on the GPU (`LeanTests/Pass3DGpu.lean`): meshes uploaded and drawn into a 3D
+target, the frame that shows it read back and its pixels checked; hostile commands refused; with
+`--measure`, the upload and frame times of large meshes. No window is opened and no input is sent:
+the backend draws offscreen (`c/ideil_gpu_probe.c`). It is not a default target, because it must
+have macOS and a Metal device. -/
+lean_exe «ideil-pass3d-test» where
+  root := `LeanTests.Pass3DGpu
+  moreLinkObjs := #[ideil_gui_main_o, ideil_gui_cocoa_o, ideil_gui_idle_o, ideil_native_alone_o,
+    ideil_native_image_o, ideil_gui_imgmem_o, ideil_gui_pass3d_o,
+    ideil_gpu_probe_o, ideil_r_metal_a]
+  moreLinkArgs := guiLinkArgs
 
 /-- The feature registry dump (commands, menu entries, key bindings, config keys) that
 `scripts/feature-coverage.sh` checks `docs/FEATURES.md` against. Not a default target. -/

@@ -7,6 +7,7 @@
  * points. Every call runs on the main thread via MAIN (c/ideil_gui_main.c). C: c/ideil_r.h is C. */
 #ifdef __APPLE__
 #include "ideil_gui.h"
+#include "ideil_r_3d.h"
 void ideil_gui_stamp_begin(void); void ideil_gui_end_frame(void);  /* c/ideil_gui_trace.c */
 /* After the window opened (main thread): cells of cw x ch points and the editor font `font` at fs points,
  * times the DPI scale. Lean then reads the font's numbers and sets the real cell size
@@ -59,10 +60,10 @@ LEAN_EXPORT lean_obj_res ideil_gui_dpi_scale(void) {
   MAIN(pct = (uint32_t)(ideil_gui_dpi() * 100.0f + 0.5f););
   return lean_io_result_mk_ok(lean_box_uint32(pct));
 }
-/* Before the window closes (main thread): the canvas, the images, the UI text, the backend's state and the
- * 2x target freed. */
+/* Before the window closes (main thread): the canvas, the images, the UI text, the 3D pass's meshes, the
+ * backend's state and the 2x target freed. */
 void ideil_gui_unload(void) {
   if (g_w) ideil_r_texture_free(g_canvas);
-  ideil_gui_images_unload(); ideil_r_shutdown(); ideil_gui_target_unload();
+  ideil_gui_images_unload(); ideil_r3_shutdown(); ideil_r_shutdown(); ideil_gui_target_unload();
 }
 #endif
