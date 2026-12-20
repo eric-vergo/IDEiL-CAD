@@ -30,9 +30,9 @@ scan finds behind `+`; and lemmas on the functions of Lean's own library behind 
 literals of rationals, which leave the values of the sizes as they are. Then private names, and the
 twins that the compiler runs in a definition's place. Last, the opaque constants of Lean's own
 library, those it counts and the two kinds it leaves out, with a check that no other is left out; a
-`partial` definition that a macro makes, through a function of the list; and an equality derived for
-an enumeration of the file and a loop through the iterator library, which get the weaker label
-though Lean's logic gives their values. A function that rounds its input in exact arithmetic, as
+`partial` definition that a macro makes, through a function of the list; an equality derived for
+an enumeration of the file, which keeps the label; and a loop through the iterator library, which
+gets the weaker label though Lean's logic gives its value. A function that rounds its input in exact arithmetic, as
 `LeanKernel.sinCos` does, is not found by that check; such functions were found by reading leancad,
 by the rule of the module docstring of `CadView.Cad.Weaker`.
 -/
@@ -877,12 +877,12 @@ partial_size_through_acos
 #cad block (vec 0 0 0) (vec (Surd.ofRat sizeThroughMacro) 1 13)
 
 /-!
-Two kinds of term that Lean's logic gives an exact value and that get the weaker label, as the
-design note says: an equality derived for an enumeration of the file, whose constructor index Lean
-compiles from code of its own (`implemented_by`) that reads the tag of a constructor with an
-opaque constant of its library (`getObjTagNat`), and a `for` loop over a range written `a...<b`,
-which runs through the loop of the iterator library (`WellFounded.extrinsicFix`). Each size is
-one, and `decide` shows the first.
+An equality derived for an enumeration of the file keeps the label "exact, not proved": its
+constructor index is the one that Lean generates, with the compiled code that Lean gives it, which
+reads the tag of a constructor (ConstructorIndex.lean has the forms that keep the weaker label). A
+`for` loop over a range written `a...<b`, which runs through the loop of the iterator library
+(`WellFounded.extrinsicFix`), gets the weaker label, although Lean's logic gives it an exact value,
+as the design note says. Each size is one, and `decide` shows the first.
 -/
 
 /-- Three colours, with a derived equality. -/

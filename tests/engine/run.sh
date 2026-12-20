@@ -1254,8 +1254,19 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   CompilerNames.lean  while the environment holds a declaration under a name of the compiler's own
 #                 code, no term is evaluated and the error names it; a term elaborated with one that
 #                 was dropped again leaves no result behind;
+#   ConstructorIndex.lean  the constructor index that Lean generates for a type of the file, with its
+#                 compiled code, keeps the label (derived equality, order and BEq, compare, ==,
+#                 .ctorIdx; a type with indices, with a universe, in a mutual block, from a macro,
+#                 nested, private; a pair the file writes with the same content); every other form is
+#                 approximate (an index of the file with its own code, a body or value not Lean's,
+#                 implemented_by put on a generated index, also set back to Lean's code, on a
+#                 structure, on the compiled code, on a constructor, a twin, extern, the tag read by
+#                 code of the file) or, under a lemma that rests on sorry, not evaluated; a result
+#                 computed while the index ran other code is not shown again once it runs Lean's;
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
-#                 a declaration under a name of the compiler's own code;
+#                 a declaration under a name of the compiler's own code, constructor indices that
+#                 Lean generates (one run as other code and set back);
+#   sketched/     a solid that the sketcher makes, in plain lean with the sketcher's modules;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1319,6 +1330,7 @@ cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the 
 cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
 cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
 cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
+cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
@@ -1408,13 +1420,15 @@ rm -rf "$br"
 # modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
 # and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
 # checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
-# a declaration of an imported module under a name of the compiler's own code stops every #cad.
+# a declaration of an imported module under a name of the compiler's own code stops every #cad; the
+# constructor indices of an imported module are approximate, since a module keeps only the last
+# value of implemented_by (one ran other code while a size was compiled).
 im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
-for m in UncheckedBound CodeNamed; do
+for m in UncheckedBound CodeNamed GeneratedIndex; do
   (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
     >>"$out/cad-imported-build.log" 2>&1
 done
-for c in UsesUnchecked UsesCodeNamed; do
+for c in UsesUnchecked UsesCodeNamed UsesGeneratedIndex; do
   (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
@@ -1430,7 +1444,28 @@ if grep -q "exact, not proved" "$out/cad-imported-UsesCodeNamed.out"; then
   fail=$((fail+1)); echo "FAIL cad: no term is evaluated beside an imported compiler name"
   sed 's/^/    /' "$out/cad-imported-UsesCodeNamed.out"
 else pass=$((pass+1)); fi
+expect_line "cad: a size of an imported module that compares values of its enumeration is approximate" \
+  "warning: Not exact here, .*: hourSize uses Hour\.ctorIdx, which is the constructor index that Lean generates for its type, but" \
+  "$out/cad-imported-UsesGeneratedIndex.out"
+expect_line "cad: a size of an imported module compiled while the index ran other code is approximate" \
+  "warning: Not exact here, .*: turnSize uses Turn\.ctorIdx, which is the constructor index that Lean generates for its type, but" \
+  "$out/cad-imported-UsesGeneratedIndex.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesGeneratedIndex.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term that uses a constructor index of an imported module is exact"
+  sed 's/^/    /' "$out/cad-imported-UsesGeneratedIndex.out"
+else pass=$((pass+1)); fi
 rm -rf "$im"
+# a solid that the sketcher makes (tests/fixtures/cad/sketched), in plain lean with the sketcher's
+# modules on the search path, which #cad looks into as a project's own: exact, not proved.
+sk="$root/sketch/.lake/build/lib/lean"
+if [ ! -f "$sk/SketchSamples/Slot.olean" ]; then
+  fail=$((fail+1)); echo "FAIL cad: the sketcher's modules are not built ($sk; lake build sketch/SketchSamples)"
+else
+  (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" SketchedSlot.lean) \
+    >"$out/cad-sketched.out" 2>&1
+  expect_line "cad: the sketcher's slot is exact, not proved" \
+    "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
+fi
 # constants of an imported module of a project whose compiled values an initialization gives at
 # import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the
 # shared-runtime worker and plain lean: each label is approximate, with a warning that names the
