@@ -40,28 +40,53 @@ declaration:
   recursor or of `WellFounded.fix`), a theorem, an axiom and an `opaque` constant: checked as
   they are, with the safety they have; the definitions of a `mutual` block one by one, each naming
   the others as the environment holds them;
-* a `partial` definition: its opaque constant (whose value is an inhabitant of its type) and its
-  body, the unsafe definition that compiled code runs, are each checked like any definition, the
-  body with the rules of unsafe code; an `unsafe` definition the same;
+* a `partial` definition: its opaque constant (whose value is an inhabitant of its type) is
+  checked as it is, and its body, the unsafe definition that compiled code runs in its place
+  (`Compiler.mkUnsafeRecName`), as a safe definition of the same value in which each call of such
+  a body is a call of the constant whose place it takes (`CadView.Cad.untwin`), so with the rules
+  that keep a proof true; the body that Lean adds for the compiled code of a definition by
+  recursion (with the safety `partial`) the same;
+* the code that Lean makes for the constructor index of an inductive type (`T.ctorIdx._impl`,
+  `CadView.Cad.ctorIdxCode`), an unsafe definition that reads the tag of its argument and holds no
+  proof: checked as it is, with the rules of unsafe code;
+* any other unsafe code (an `unsafe` declaration of any kind, or a definition with the safety
+  `partial`), which only `implemented_by` can make compiled code run: not checked, and a reason
+  (`CadView.Cad.Unchecked.unsafeCode`). The kernel checks unsafe code without the rules that keep
+  a proof true: an unsafe definition defined through itself, or an unsafe type that is not
+  positive, proves a false statement without `sorry` or an axiom;
 * an inductive type, with its constructors and recursors: not added again. Lean's kernel checks
   every inductive type when it is added, also while `debug.skipKernelTC` is set and through
   `addDeclWithoutChecking`, and makes its constructors and recursors itself; the constants that
   their types name are in the reach and checked.
 
-A declaration that the kernel does not accept, a cycle and a missing name are reasons
-(`CadView.Cad.Unchecked`) why `#cad` does not evaluate the term. The check of one declaration
-stops at the command's `maxHeartbeats` and `maxRecDepth`, and a reach of more declarations than
-the budget (`cad.kernelBudget`, counted over the whole reach, checked before or not) is not
-checked at all; either is a reason too, as a proof that was not checked can be false.
+The kernel's environment can hold another declaration of a name than the one that Lean elaborated
+and compiled: a declaration added without the kernel's check under a name that is taken replaces
+the kernel's declaration and leaves the elaborator's, and the compiled code, as they were (Lean
+prints the panic "duplicate normalized declaration name"). So each declaration of the reach, also
+one kept as accepted, is compared with the elaborator's declaration of its name
+(`CadView.Cad.sameDecl`), and a difference is a reason too
+(`CadView.Cad.Unchecked.twoDeclarations`). In a module built that way, the module's declarations
+are the kernel's and only its compiled code is the old one: no declaration shows that, and
+`#cad` does not detect it (the design note, "What is not detected").
+
+A declaration that the kernel does not accept, a cycle, a missing name, a second declaration and
+unsafe code are reasons (`CadView.Cad.Unchecked`) why `#cad` does not evaluate the term. The
+check of one declaration stops at the command's `maxHeartbeats` and `maxRecDepth`, and a reach of
+more declarations than the budget (`cad.kernelBudget`, counted over the whole reach, checked
+before or not) is not checked at all; either is a reason too, as a proof that was not checked can
+be false.
 
 What the kernel accepted is kept, by the limits it was checked under: for a declaration of an
 imported module, for that import (`CadView.Cad.recheckedImports`, `CadView.Cad.registerImportRef`),
 as an imported declaration does not change while its import lasts; for a declaration of the module
 being elaborated, in the environment itself (`CadView.Cad.recheckedHere`), so that it holds for
-the environments that grow from that one and for no other, as a declaration of an environment does
-not change in the environments that grow from it. A declaration is kept only with its whole reach,
-when the kernel accepted all of it; what the reach holds, and so the budget, does not depend on what
-is kept.
+the environments that grow from that one and for no other. Each entry is keyed by a hash of the
+declaration and of its reach (`CadView.Cad.reachHashes`). In the environments that grow from one
+environment, the kernel's declaration of a name changes only when a declaration is added without
+the kernel's check under that name, and then it differs from the elaborator's, which the
+comparison above refuses before anything kept is asked. A declaration is kept only with its whole
+reach, when the kernel accepted all of it; what the reach holds, and so the budget, does not depend
+on what is kept.
 
 ## Main definitions
 
@@ -93,6 +118,17 @@ inductive Unchecked where
   /-- The reach holds `size` declarations outside leancad and Lean's own library (`more`: at
   least that many), more than the budget `budget`, so none was checked. -/
   | overBudget (size budget : Nat) (more : Bool)
+  /-- The kernel's environment holds a declaration of `c` other than the one that Lean elaborated
+  and compiled (`sameDecl`): a declaration added without the kernel's check under a name that is
+  taken replaces the kernel's declaration and leaves the elaborator's, and the compiled code, as
+  they were. -/
+  | twoDeclarations (c : Name)
+  /-- `c` is unsafe code (an `unsafe` declaration, or a definition with the safety `partial`)
+  other than the body of a definition that compiled code runs in its place (`twinOf?`): Lean's
+  kernel checks unsafe code without the rules that keep a proof true, so a proof in it can be
+  false without `sorry` or an axiom (a definition defined through itself, a type that is not
+  positive). -/
+  | unsafeCode (c : Name)
   deriving Inhabited, BEq
 
 /-- The most declarations outside leancad and Lean's own library in the reach of a term that `#cad`
@@ -112,8 +148,10 @@ initialize recheckedImports : EnvExtension (ImportRef Rechecked) ← registerImp
 
 /-- The declarations of the module being elaborated that Lean's kernel accepted again with their
 whole reach (`Rechecked`), kept in the environment: it holds for the environments that grow from
-the one it was kept in, in which those declarations are the same, and an environment that does not
-grow from it (an edit above, a command elaborated without keeping what it added) does not see it. -/
+the one it was kept in, and an environment that does not grow from it (an edit above, a command
+elaborated without keeping what it added) does not see it. In those environments a declaration
+changes only when one is added without the kernel's check under its name, which `recheck` refuses
+(`Unchecked.twoDeclarations`) before it asks what is kept. -/
 initialize recheckedHere : EnvExtension Rechecked ← registerEnvExtension (pure {})
 
 /-- The reach of some constants (`reachOf`). -/
@@ -146,6 +184,63 @@ use an `unsafe` or a `partial` one, so only these can be in a chain of definitio
 proof of a statement holds. -/
 def safeConst (ci : ConstantInfo) : Bool :=
   !ci.isUnsafe && !ci.isPartial
+
+/-- The constant `d` when the constant `c` of `kenv`, a definition `ci`, is named
+`Compiler.mkUnsafeRecName d` and has the universe parameters and the type of the definition or
+opaque constant `d` of `kenv`: the name and the type of the body that compiled code runs in the
+place of `d` (the body of a `partial` definition, the code of a definition by recursion, or a
+declaration of the same name and type that the file or a module makes). `none` otherwise. -/
+def twinOf? (kenv : Kernel.Environment) (c : Name) (ci : ConstantInfo) : Option Name := do
+  let .defnInfo v := ci | none
+  let d ← Compiler.isUnsafeRecName? c
+  match kenv.find? d with
+  | some di@(.defnInfo _) | some di@(.opaqueInfo _) =>
+    if di.levelParams == v.levelParams && di.type == v.type then some d else none
+  | _ => none
+
+/-- True if the constant `c` of `kenv`, `ci`, is the code that Lean makes for the constructor index
+of an inductive type `T` (`T.ctorIdx._impl`, which `T.ctorIdx` names with `implemented_by`): an
+unsafe definition with the universe parameters and the type of `T.ctorIdx` whose value reads the
+tag of its last argument with `getObjTagNat` and does nothing else. It holds no proof, so no proof
+that compiled code relies on comes from it. -/
+def ctorIdxCode (kenv : Kernel.Environment) (c : Name) (ci : ConstantInfo) : Bool :=
+  match c, ci with
+  | .str idx@(.str ind "ctorIdx") "_impl", .defnInfo v =>
+    v.safety == .unsafe && (kenv.find? ind matches some (.inductInfo _)) &&
+      (kenv.find? idx).any (fun d => d.levelParams == v.levelParams && d.type == v.type) &&
+      readsTag v.value
+  | _, _ => false
+where
+  /-- True if `e` is `fun … x => getObjTagNat T x`. -/
+  readsTag : Expr → Bool
+    | .lam _ _ b _ => readsTag b || (b.isAppOfArity ``getObjTagNat 2 && b.appArg! == .bvar 0)
+    | _ => false
+
+/-- True if the constant `c` of `kenv`, `ci`, is unsafe code that is not a body run in the place
+of another constant (`twinOf?`) nor Lean's code for a constructor index (`ctorIdxCode`): an
+`unsafe` declaration of any kind, or a definition with the safety `partial`. -/
+def unsafeCode (kenv : Kernel.Environment) (c : Name) (ci : ConstantInfo) : Bool :=
+  !safeConst ci && (twinOf? kenv c ci).isNone && !ctorIdxCode kenv c ci
+
+/-- The expression `e` with each constant `Compiler.mkUnsafeRecName d` of `kenv` that has the
+universe parameters and the type of the constant `d` (`twinOf?`) replaced by `d`: the body of a
+definition that compiled code runs in the place of another, with each call of such a body made a
+call of the constant whose place it takes, as Lean elaborated it before it made the body. -/
+def untwin (kenv : Kernel.Environment) (e : Expr) : Expr :=
+  e.replace fun
+    | .const n us => do
+      let ci ← kenv.find? n
+      let d ← twinOf? kenv n ci
+      some (.const d us)
+    | _ => none
+
+/-- True if the declarations `a` and `b` are the same: kind, name, universe parameters, type,
+value (of a definition, a theorem or an opaque constant) and safety. -/
+def sameDecl (a b : ConstantInfo) : Bool :=
+  ConstantKind.ofConstantInfo a == ConstantKind.ofConstantInfo b && a.name == b.name &&
+    a.levelParams == b.levelParams && a.type == b.type &&
+    a.value? (allowOpaque := true) == b.value? (allowOpaque := true) &&
+    a.isUnsafe == b.isUnsafe && a.isPartial == b.isPartial
 
 /-- The walk of `reachOf` from the constant `c` of `kenv`, which `env` places in its module:
 every constant that `c` names (`ConstantInfo.getUsedConstantsAsSet`) outside leancad and Lean's own
@@ -221,18 +316,22 @@ def kernelWhy : Kernel.Exception → String
   | .deepRecursion => "it went deeper than maxRecDepth allows"
   | .interrupted => "it was interrupted"
 
-/-- The declaration that has Lean's kernel check the constant `ci` again under the name `fresh`:
-the same universe parameters, type and value (and safety and hints for a definition), alone in its
-block (for a `partial` or `unsafe` definition a block of its kind, as Lean adds them); `none`
-for an inductive type, a constructor, a recursor or a quotient, which the kernel makes or checks
-whenever they are added. -/
-def recheckDecl (fresh : Name) : ConstantInfo → Option Declaration
+/-- The declaration that has Lean's kernel of `kenv` check the constant `ci` again under the name
+`fresh`: the same universe parameters, type and value (and safety and hints for a definition),
+alone in its block; for the body of a definition that compiled code runs in the place of another
+(`twinOf?`), a safe definition of its value with each call of such a body made a call of the
+constant whose place it takes (`untwin`), so that the kernel checks it with the rules that keep a
+proof true; Lean's code for a constructor index (`ctorIdxCode`) as it is, with the rules of unsafe
+code; `none` for an inductive type, a constructor, a recursor or a quotient, which the kernel makes
+or checks whenever they are added. Other unsafe code is not checked (`unsafeCode`). -/
+def recheckDecl (kenv : Kernel.Environment) (fresh c : Name) : ConstantInfo → Option Declaration
   | .axiomInfo v => some (.axiomDecl { v with name := fresh })
-  | .defnInfo v =>
+  | ci@(.defnInfo v) =>
     let v := { v with name := fresh, all := [fresh] }
-    -- the kernel checks a `partial` or `unsafe` definition, which may name itself, as a block of
-    -- its own kind
-    if v.safety == .safe then some (.defnDecl v) else some (.mutualDefnDecl [v])
+    if v.safety == .safe then some (.defnDecl v)
+    else if (twinOf? kenv c ci).isSome then
+      some (.defnDecl { v with safety := .safe, value := untwin kenv v.value })
+    else some (.mutualDefnDecl [v])
   | .thmInfo v => some (.thmDecl { v with name := fresh, all := [fresh] })
   | .opaqueInfo v => some (.opaqueDecl { v with name := fresh, all := [fresh] })
   | _ => none
@@ -245,13 +344,16 @@ def freshCheckName (kenv : Kernel.Environment) : Name := Id.run do
   return (`_cadKernelCheck).appendIndexAfter i
 
 /-- Has Lean's kernel check again every declaration in the reach of the constants `roots`
-(`reachOf`): each one that is not kept as accepted by the limits of this command
-(`recheckedImports`, `recheckedHere`) is checked in place (`recheckDecl`) with the command's
-`maxHeartbeats` and `maxRecDepth` and its cancellation. The answer is empty when the kernel
-accepts the whole reach, and then every declaration of the reach is kept as accepted; else it holds
-why not (`Unchecked`): the cycles and missing names of the reach, each declaration that the kernel
-does not accept or did not finish, or, for a reach of more than `budget` declarations, that alone,
-with nothing checked. -/
+(`reachOf`): each declaration of the reach is first compared with the elaborator's declaration of
+its name (`sameDecl`) and looked at for unsafe code (`unsafeCode`); then each one that is not kept
+as accepted by the limits of this command (`recheckedImports`, `recheckedHere`) is checked in
+place (`recheckDecl`) with the command's `maxHeartbeats` and `maxRecDepth` and its cancellation.
+The answer is empty when the kernel accepts the whole reach, and then every declaration of the
+reach is kept as accepted; else it holds why not (`Unchecked`): the cycles and missing names of the
+reach, each declaration that differs from the elaborator's, the unsafe code (named at each
+declaration through which the reach enters it), each declaration that the kernel does not accept or
+did not finish, or, for a reach of more than `budget` declarations, that alone, with nothing
+checked. -/
 def recheck (roots : Array Name) (budget : Nat) : CoreM (Array Unchecked) := do
   let env ← getEnv
   let opts ← getOptions
@@ -261,8 +363,25 @@ def recheck (roots : Array Name) (budget : Nat) : CoreM (Array Unchecked) := do
   let reach := reachOf env roots cap
   if reach.capped || reach.order.size > budget then
     return #[.overBudget reach.state.size budget reach.capped]
-  unless reach.faults.isEmpty do return reach.faults
-  let kenv := (env.setExporting false).toKernelEnv
+  let elabEnv := env.setExporting false
+  let kenv := elabEnv.toKernelEnv
+  -- each declaration as the kernel holds it is the one that Lean elaborated and compiled, kept as
+  -- accepted or not
+  let mut faults := reach.faults
+  for c in reach.order do
+    let some ci := kenv.find? c | continue
+    unless (elabEnv.find? c).any (sameDecl · ci) do faults := faults.push (.twoDeclarations c)
+  -- unsafe code: named for each declaration through which the reach enters it
+  let unsafeConsts := reach.order.filter fun c => (kenv.find? c).any (unsafeCode kenv c)
+  unless unsafeConsts.isEmpty do
+    let named := reach.order.foldl (init := (∅ : NameSet)) fun acc c =>
+      if unsafeConsts.contains c then acc
+      else match kenv.find? c with
+        | some ci => ci.getUsedConstantsAsSet.foldl (·.insert ·) acc
+        | none => acc
+    let entries := unsafeConsts.filter fun c => roots.contains c || named.contains c
+    faults := faults ++ (if entries.isEmpty then unsafeConsts else entries).map .unsafeCode
+  unless faults.isEmpty do return faults
   let importedRef := recheckedImports.getState env
   let importedDone ← match importedRef with
     | some ref => pure (((← ref.get)[limits]?).getD {})
@@ -276,7 +395,7 @@ def recheck (roots : Array Name) (budget : Nat) : CoreM (Array Unchecked) := do
   for c in reach.order do
     if importedDone.contains (keyOf c) || hereDone.contains (keyOf c) then continue
     let some ci := kenv.find? c | continue
-    let some decl := recheckDecl fresh ci | continue
+    let some decl := recheckDecl kenv fresh c ci | continue
     match kenv.addDeclCore limits.1.toUSize limits.2.toUSize decl cancelTk? with
     | .ok _ => pure ()
     | .error .interrupted => throw (.internal interruptExceptionId)

@@ -513,11 +513,34 @@ kernel accepts all of them.
   constant are checked as they are; the definitions of a `mutual` block one by one, each reading
   the others as the environment holds them; a `partial` definition as its opaque constant (whose
   value is an inhabitant of its type) and its body, the `unsafe` definition that compiled code
-  runs, which the kernel checks with the rules of unsafe code; an `unsafe` definition the same. An
-  inductive type, with its constructors and recursors, is not added again: Lean's kernel checks
+  runs in its place (`Compiler.mkUnsafeRecName`), as a safe definition of the same value in which
+  each call of such a body is a call of the constant whose place it takes (`untwin`), so with the
+  rules that keep a proof true; the body that Lean adds for the compiled code of a definition by
+  recursion (safety `partial`) the same. A body counts as such (`twinOf?`) only with the universe
+  parameters and the type of the constant whose place it takes. The code that Lean makes for the
+  constructor index of an inductive type (`T.ctorIdx._impl`, `ctorIdxCode`: an unsafe definition of
+  the type of `T.ctorIdx` whose value only reads the tag of its argument with `getObjTagNat`, and
+  holds no proof) is checked as it is, with the rules of unsafe code. An inductive type, with its constructors and recursors, is not added again: Lean's kernel checks
   every inductive type when it is added, also while `debug.skipKernelTC` is set and through
   `addDeclWithoutChecking` (a type that is not positive is refused either way), and makes its
   constructors and recursors itself; the constants that their types name are in the reach.
+- **Unsafe code** (`unsafeCode`): any other `unsafe` declaration, or definition with the safety
+  `partial`, in the reach is not checked, and the term is not evaluated: "#cad does not evaluate
+  this solid: readImpl is unsafe code, which Lean's kernel checks without the rules that keep a
+  proof true, so a proof in it can be false without sorry or an axiom", named at each declaration
+  through which the reach enters it. The kernel checks unsafe code without those rules: `unsafe def
+  bogus : 5 < sizes.size := bogus`, or an unsafe type that is not positive, proves a false bound
+  with the three standard axioms, and compiled code that reads `sizes[5]'bogus` reads past the
+  end of the array. Only `implemented_by` makes compiled code run such code (a safe declaration
+  cannot name it), and the label of such a term is approximate already; without this rule plain
+  `lean` ends by a segmentation fault there.
+- **Two declarations of one name** (`sameDecl`): each declaration of the reach, also one kept as
+  accepted, is compared with the elaborator's declaration of its name (kind, universe parameters,
+  type, value and safety) before anything kept is asked, and a difference refuses the term ("the
+  environment holds two declarations of size: the one that Lean's kernel holds is not the one that
+  Lean elaborated and compiled, …"). Only a metaprogram makes such a difference (item 13 of "What is
+  not detected"), which is outside what the label answers for; the comparison is cheap, and it
+  keeps the entries of `recheckedHere` true to the declarations they were made for.
 - **What the term gets**: when the kernel does not accept a declaration, "#cad does not evaluate this
   solid: Lean's kernel does not accept a proof in oneIsTwo: a part of it does not have the type that
   it is used at", at the whole term, and no value; a check not finished within the limits, a cycle
@@ -821,7 +844,7 @@ every import, also when a process imports again after a module was rebuilt.
 | imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
 | trusted modules (`kernelModules`, `leanLibraryModules`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned |
 | declarations that Lean's kernel accepted again (`recheckedImports`) | the limits of the check (`maxHeartbeats`, `maxRecDepth`), each imported declaration with the hash of it and of its reach (`reachHashes`) | with the import | an imported declaration does not change within an import, and an entry with another hash or other limits does not count; a rebuilt module is a new import |
-| declarations of the file that Lean's kernel accepted again (`recheckedHere`) | the same, for the file's own declarations | with the environment: it holds for the environments that grow from the one it was kept in | a declaration of an environment does not change in the environments that grow from it, and an edit above it, or a command elaborated without keeping what it added, makes an environment that does not see the entry; the hash of the declaration and of its reach is in the key besides |
+| declarations of the file that Lean's kernel accepted again (`recheckedHere`) | the same, for the file's own declarations | with the environment: it holds for the environments that grow from the one it was kept in | in the environments that grow from one environment, the kernel's declaration of a name changes only when a declaration is added without the kernel's check under that name, and then it differs from the elaborator's, which `recheck` refuses before it asks what is kept (`sameDecl`); an edit above the entry, or a command elaborated without keeping what it added, makes an environment that does not see it; the hash of the declaration and of its reach is in the key besides |
 | imported declarations under names of the compiler's own code (`importedCompilerNamedRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
 | imported declarations exported under a symbol (`importedExportsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
 | names that a scan saw exported, or under a symbol that another declaration is exported under (`exportedNames`) | the name | never: it lasts as long as the process (an `initialize` runs once in a process, also when it imports again) | it only weakens: Lean's interpreter keeps the code that it found under a symbol for a name until the process ends, so a name in the set may run that code in any later state of the process |
@@ -899,6 +922,25 @@ every import, also when a process imports again after a module was rebuilt.
 12. A `@[csimp]` lemma on a function of Lean's own library that a later Lean applies to the code
     that it takes in from an instance (section "The labels", the operators and literals of
     rationals): at Lean 4.36.0 it changes no value, and the tests' recipes would fail if it did.
+13. Compiled code that is not compiled from the declarations because a metaprogram of the file or
+    of a module of its project replaced a declaration after Lean compiled it: a declaration added
+    without the kernel's check under a name that is taken (`Environment.addDeclCore` with
+    `doCheck := false`, `addDeclWithoutChecking`) takes the old one's place in the kernel's
+    environment, while compiled code stays the old declaration's. The kernel's check again accepts
+    the new declaration, and a value of the old code can show "exact, not proved" where a theorem
+    that the kernel checked says otherwise, or a read past the end of an array can end the process.
+    Lean's own sign: it prints the panic "duplicate normalized declaration name" where that happens.
+    In the file being elaborated the elaborator keeps the old declaration, and `#cad` refuses a term
+    that relies on it when it compares the two (`sameDecl`); in an imported module the module's
+    declarations are the new ones, and only compiling them again would show that its compiled code
+    differs, which `#cad` does not do. This is code of the file or its project that runs while Lean
+    elaborates (item 4), as is compiled code that a metaprogram writes into the compiler's tables
+    itself: the trust in the folder covers it, not the label.
+14. A symbol of native code that a project loads (a module of its own built as native code, a
+    shared library of its own) under the name of the compiled code of a declaration (`@[export]`,
+    a C function): which code runs for that name is then the loader's choice, not the
+    declaration's. Such code runs when it is loaded, and the trust rules of the editor cover it, as
+    in item 4.
 
 ## Tests
 
@@ -990,7 +1032,16 @@ every import, also when a process imports again after a module was rebuilt.
     not proved" for the lemma, the other values wrong, a read past the end that ends plain `lean`
     by a segmentation fault); the same recipes with true proofs, admitted the same way, exact, not
     proved; an opaque constant of Lake (`Lake.DSL.dummyDir`), a module of the toolchain outside the
-    list of Lean's own library, approximate with its reason;
+    list of Lean's own library, approximate with its reason; unsafe code that `implemented_by` names,
+    a definition defined through itself and a type that is not positive, each proving a false bound,
+    and the same in a body that the file declares under the compiler's name for another constant's
+    code: an error that names the unsafe code, and no value (without the rule, plain `lean` ends by
+    a segmentation fault); the body of a `partial` definition, checked as a safe definition,
+    approximate with its values; theorems that a metaprogram adds without the kernel's check, two
+    defined through each other, one through itself and one that names what is not declared: each an
+    error in its words; a reach over `cad.kernelBudget` (2, and 0 for the term's own definition
+    alone, "1 declaration"), an error with the count, and the same term within the budget, exact,
+    not proved;
   - `CompilerNames.lean`: a block before any declaration under a name of the compiler's own code,
     exact; a definition, a declaration under the name of its closed term and a `#cad` of the same
     term, elaborated and dropped again (the environment set back), which leaves nothing in the

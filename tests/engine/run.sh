@@ -1249,8 +1249,10 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   KernelRecheck.lean  terms that rely on a declaration that Lean's kernel does not accept now (a theorem
 #                 admitted with debug.skipKernelTC, behind a csimp lemma, two theorems below it, on a
 #                 function of leancad, as an index past the end, in the term, a theorem that a
-#                 metaprogram adds): no values, an error that names it; the same recipes with true
-#                 proofs are exact, not proved; an opaque constant of Lake is approximate;
+#                 metaprogram adds, unsafe code behind implemented_by, a cycle, a missing name, a
+#                 reach over the budget): no values, an error that names it; the same recipes with
+#                 true proofs are exact, not proved, and a partial definition's body is checked as a
+#                 safe definition; an opaque constant of Lake is approximate;
 #   CompilerNames.lean  while the environment holds a declaration under a name of the compiler's own
 #                 code, no term is evaluated and the error names it; a term elaborated with one that
 #                 was dropped again leaves no result behind;

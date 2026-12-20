@@ -43,8 +43,10 @@ places in the source, so that every editor shows them:
   an error at the whole term, not evaluated either; the same for a term that relies on a declaration
   outside leancad and Lean's own library that Lean's kernel does not accept when it checks it again
   (`CadView.Cad.recheck`: a theorem admitted while `debug.skipKernelTC` was set, or added by a
-  metaprogram without the kernel's check), or on more of them than `cad.kernelBudget`, and for
-  every term while the environment holds a declaration under a name of the compiler's own code
+  metaprogram without the kernel's check), on a declaration whose kernel's version is not the one
+  that Lean elaborated and compiled, on unsafe code other than the body of a `partial` definition
+  or of a definition by recursion, or on more declarations than `cad.kernelBudget`, and for every
+  term while the environment holds a declaration under a name of the compiler's own code
   (`CadView.Cad.compilerNamedDecls`);
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
   the surfaces involved, at the use of a function that makes leancad's word unreliable
@@ -692,9 +694,15 @@ def uncheckedText (decl : Name) (u : Unchecked) : String :=
   | .missing c d => s!"{w c} uses {userName d}, which the environment does not hold, which \
       Lean's kernel does not accept"
   | .overBudget size budget more =>
-    s!"the term relies on {if more then "more than " else ""}{size} declarations outside leancad \
-      and Lean's own library, more than #cad has Lean's kernel check again ({budget}), so none of \
-      them was checked (to check more: set_option cad.kernelBudget <declarations> in #cad …)"
+    s!"the term relies on {if more then "more than " else ""}{size} \
+      {if size == 1 && !more then "declaration" else "declarations"} outside leancad and Lean's \
+      own library, more than #cad has Lean's kernel check again ({budget}), so none of them was \
+      checked (to check more: set_option cad.kernelBudget <declarations> in #cad …)"
+  | .twoDeclarations c => s!"the environment holds two declarations of {w c}: the one that Lean's \
+      kernel holds is not the one that Lean elaborated and compiled, as after a metaprogram adds a \
+      declaration without the kernel's check under a name that is taken"
+  | .unsafeCode c => s!"{w c} is unsafe code, which Lean's kernel checks without the rules that \
+      keep a proof true, so a proof in it can be false without sorry or an axiom"
 
 /-- Why `#cad` evaluates no term whose scan stopped at the budget `budget`. -/
 def unscannedText (budget : Nat) : String :=

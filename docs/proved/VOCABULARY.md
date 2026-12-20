@@ -348,9 +348,12 @@ that Lean's kernel checked it, which a file can turn off (`debug.skipKernelTC`, 
 metaprogram can skip; so before it evaluates a term, `#cad` has Lean's kernel check again every
 declaration that the term relies on outside leancad and Lean's own library
 (`cadview/CadView/Cad/Recheck.lean` `recheck`), and a term whose reach holds one that the kernel
-does not accept now, or more declarations than `cad.kernelBudget`, is not evaluated either, with an
-error at the whole term that names the declaration or the count. "Exact, not proved" so rests on
-proofs that the kernel accepted for this `#cad`, never on the absence of an axiom alone. A term is
+does not accept now, unsafe code (which the kernel checks without the rules that keep a proof
+true), or more declarations than `cad.kernelBudget`, is not evaluated either, with an error at the
+whole term that names the declaration or the count. "Exact, not proved" so rests on proofs that the
+kernel accepted for this `#cad`, never on the absence of an axiom alone, and on compiled code that
+Lean made from those declarations: a metaprogram of the file or of its project that runs while
+Lean elaborates can break that (`docs/design/cad-command.md`, "What is not detected"). A term is
 not evaluated either while the environment holds a declaration outside leancad and Lean's own
 library under a name of the form that Lean's compiler gives to the code it makes for a definition
 (`compilerNamedDecls`): compiled code is found by name, so `#cad` cannot tell which code runs. The
