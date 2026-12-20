@@ -9,13 +9,14 @@ Lean theorem that IDEiL's re-check accepted, and `#cad` never says it.
 
 The code is in `cadview/CadView/Cad/`:
 
-- `Command.lean`: the command, the option `cad.timeout`, the memo, the search for the refused part,
-  the warnings;
+- `Command.lean`: the command, the options `cad.timeout` and `cad.boundsDepth`, the memo, the
+  search for the refused part, the warnings;
 - `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`): its mark, and the
   signs of floating point that say where;
-- `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`)
-  and the scan of a term (`scan`);
-- `Report.lean`: what leancad gives for a solid and its words (`reportText`);
+- `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
+  the boxes given by hand (`handBoxUses`) and the scan of a term (`scan`);
+- `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
+  (`compareWithBounds`) and its words (`reportText`, `contradictionText`);
 - `Record.lean`: the record that each `#cad` leaves in the environment;
 - `Link.lean`: the attribute `cad_proves` and its link check.
 
