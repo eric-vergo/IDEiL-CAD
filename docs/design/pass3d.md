@@ -55,7 +55,9 @@ The C side answers each command it read: 0 done, 1 refused, 2 unavailable; a com
 it could not read has no answer, which Lean reads as refused.
 
 Per frame Lean sends one `draw` (132 bytes): the camera's matrices and the style. The mesh is sent
-once, at its upload. Nothing per frame grows with the mesh.
+once, at its upload. A mesh that cannot be held is not made or sent again at later frames (see
+"The caps and the eviction"), so nothing per frame grows with the mesh, as long as the views drawn
+in turn fit the caps.
 
 ## The camera and the recentring
 
@@ -86,10 +88,23 @@ both sides.
 `Pass3DMeshes` keeps the meshes in a `MaskStore.Store` (the texture caches' store). A frame of a
 view whose mesh is held sends one draw and notes the use. A view whose mesh is not held uploads it
 first: when it does not fit, the least recently used meshes are evicted until it fits both caps,
-and their `free` commands go before the upload. A mesh over 64 MiB is not sent, and the view draws
-nothing in 3D. A view whose mesh was evicted uploads it again at its next frame, from the scene it
-still holds, under a new id. An upload that the C side refused or could not do is let go in Lean
-too, so the store holds exactly what the GPU holds.
+and their `free` commands go before the upload. A view whose mesh was evicted uploads it again at
+its next frame, from the scene it still holds, under a new id. Views that together need more than
+the caps (more than 8 drawn in turn, or their meshes over 256 MiB) evict each other's meshes and
+upload them again at every frame; the view that uses the pass keeps what it draws within the caps.
+
+A key fails when its mesh cannot be held: a mesh over 64 MiB or a key over 255 bytes (found
+before anything is sent; the key's length before the mesh is made), an upload that the C side
+refused or found the pass unavailable for, or a draw that the C side refused just after the upload
+of its mesh (the mesh is then freed). `Meshes.failure?` gives the answer that failed the key, and
+the view shows its picture from the CPU. A failed key sends nothing and makes no mesh at later
+frames (`Meshes.needsMesh` is false), until the view lets the key go (`Meshes.release`, which also
+lets the view try again) or draws under a new key; at most 16 failures are kept, the oldest
+forgotten first. Without that record a refused mesh of a million triangles would be made (about
+195 ms), encoded (about 78 ms) and sent (24 MB) again at every frame. An upload that was not done
+is let go in Lean too, so the store holds exactly what the GPU holds. A draw refused for a mesh
+uploaded at an earlier frame means that the C side no longer holds it (the close frees every
+mesh): the mesh is let go, and the next frame uploads it once more.
 
 ## The checks of the C side
 

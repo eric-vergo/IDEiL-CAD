@@ -19,7 +19,11 @@ The checks read the commands back from the logged bytes:
 * a view let go frees its mesh, and a draw of a freed mesh is refused;
 * past the caps (meshes, bytes) the least recently used meshes are freed before the upload, a mesh
   over the cap of one mesh is not sent, and an evicted mesh is uploaded again when it is needed;
-* without the pass every command is answered unavailable;
+* without the pass every upload and draw is answered unavailable;
+* after a failure (the pass unavailable, an upload refused, a mesh over the cap of one mesh, a key
+  too long, a draw refused just after its upload) later frames send no mesh and would make none,
+  until the key is let go; a draw refused for a mesh that the C side no longer holds uploads it
+  once more;
 * the matrices put the 8 corners of a block where a projection by hand puts them, orthographic
   (seen from two sides) and perspective;
 * a part at `10 ^ 9` whose features are `10 ^ -3` apart keeps them apart after the recentring, and
@@ -68,9 +72,9 @@ def testStyle : Style :=
   { clear := 0, face := 0xC0C0C0FF, edge := 0xFF, hidden := 0, width := 0x40000000 }
 
 /-- One frame of `key` through the stub's `pass3d`: the commands, their answers and the meshes. -/
-def frameOn (r : Stub.Rec) (st : Meshes) (key : String) (m : Mesh) (s : Float := 1) :
-    IO (Array Cmd × Array Answer × Meshes) := do
-  let (cs, st) := st.frame key (fun _ => m) (testCam s) testBox 7 64 64 testStyle
+def frameOn (r : Stub.Rec) (st : Meshes) (key : String) (m : Mesh) (s : Float := 1)
+    (style : Style := testStyle) : IO (Array Cmd × Array Answer × Meshes) := do
+  let (cs, st) := st.frame key (fun _ => m) (testCam s) testBox 7 64 64 style
   let codes ← (Stub.backend r).pass3d (encode cs)
   let as := answers cs.size codes
   return (cs, as, st.answer cs as)
@@ -80,6 +84,60 @@ def frees (cs : Array Cmd) : Array UInt32 := cs.filterMap fun | .free i => some 
 
 /-- The ids of the uploads among `cs`. -/
 def uploads (cs : Array Cmd) : Array UInt32 := cs.filterMap fun | .upload i _ => some i | _ => none
+
+/-- After a failure, later frames send no mesh and make none. -/
+def failures (check : Check) : IO Unit := do
+  -- the pass unavailable: the first frame fails the key, the next sends nothing
+  let r ← Stub.new 80 24
+  r.gpuRef.modify ({ · with ready := false })
+  let (_, _, s1) ← frameOn r {} "part" (small 0)
+  let (c2, _, s2) ← frameOn r s1 "part" (small 0)
+  check "pass3d: without the pass a second frame sends no upload and would make no mesh"
+    (c2.isEmpty && s2.failure? "part" == some .unavailable && !s2.needsMesh "part")
+    s!"{repr c2} {repr (s2.failure? "part")}"
+  -- an upload refused (an index past the vertex count)
+  let r ← Stub.new 80 24
+  let bad : Mesh := { small 0 with tris := #[⟨0, 1, 9⟩] }
+  let (c3, a3, s3) ← frameOn r {} "bad" bad
+  let (c4, _, s4) ← frameOn r s3 "bad" bad
+  check "pass3d: after a refused upload a second frame sends no upload and would make no mesh"
+    (uploads c3 == #[1] && a3 == #[.refused, .refused] && c4.isEmpty &&
+      s4.failure? "bad" == some .refused && !s4.needsMesh "bad") s!"{repr a3} {repr c4}"
+  -- a mesh over the cap of one mesh: refused before it is sent, and not made again
+  let big : Mesh := { small 0 with segs := Array.replicate (meshMaxBytes / 4 + 1) 0 }
+  let (c5, _, s5) ← frameOn r s4 "huge" big
+  check "pass3d: a mesh over the cap of one mesh is not sent, and fails its key"
+    (c5.isEmpty && s5.failure? "huge" == some .refused && !s5.needsMesh "huge" &&
+      s5.idOf "huge" == none) s!"{repr (s5.failure? "huge")}"
+  let long := String.ofList (List.replicate 256 'k')
+  let (c6, _, s6) ← frameOn r s5 long (small 0)
+  check "pass3d: a key over 255 bytes sends nothing and fails" (c6.isEmpty &&
+    s6.failure? long == some .refused && !s6.needsMesh long) ""
+  -- a release forgets the failure: the key is tried again
+  let (_, s7) := s6.release "bad"
+  check "pass3d: a failed key let go is tried again at its next frame"
+    (s7.needsMesh "bad" && s7.failure? "bad" == none && s7.failure? "huge" == some .refused) ""
+  -- a draw refused just after its upload (an edge width that is not a number) fails the key, and
+  -- its mesh is freed at the next frame
+  let r ← Stub.new 80 24
+  let nanStyle := { testStyle with width := (0.0 / 0.0 : Float).toFloat32.toBits }
+  let (c8, a8, s8) ← frameOn r {} "part" (small 0) (style := nanStyle)
+  let (c9, a9, s9) ← frameOn r s8 "part" (small 0) (style := nanStyle)
+  check "pass3d: a draw refused just after its upload fails the key; the next frame frees the mesh \
+    and sends nothing else" (a8 == #[.done, .refused] && c9 == #[.free (uploads c8)[0]!] &&
+      a9 == #[.done] && s9.failure? "part" == some .refused) s!"{repr a8} {repr c9}"
+  -- the C side lost every mesh (the window closed): the draw is refused once, and the next frame
+  -- uploads the mesh again
+  let r ← Stub.new 80 24
+  let (_, _, t1) ← frameOn r {} "part" (small 0)
+  r.gpuRef.modify ({ · with meshes := #[] })
+  let (_, b2, t2) ← frameOn r t1 "part" (small 0)
+  let (c3', b3, t3) ← frameOn r t2 "part" (small 0)
+  let (c4', b4, _) ← frameOn r t3 "part" (small 0)
+  check "pass3d: a draw refused for a mesh the C side no longer holds uploads it once more"
+    (b2 == #[.refused] && t2.failure? "part" == none && (uploads c3').size == 1 &&
+      b3.all (· == .done) && c4'.size == 1 && b4 == #[.done])
+    s!"{repr b2} {repr c3'} {repr b3} {repr c4'}"
 
 /-- The commands and the residency. -/
 def residency (check : Check) : IO Unit := do
@@ -150,8 +208,9 @@ def residency (check : Check) : IO Unit := do
   let r ← Stub.new 80 24
   r.gpuRef.modify ({ · with ready := false })
   let (_, a10, s6) ← frameOn r {} "part" (small 0)
-  check "pass3d: without the pass every command is answered unavailable, and the mesh is not held"
-    (a10 == #[.unavailable, .unavailable] && s6.idOf "part" == none) s!"{repr a10}"
+  check "pass3d: without the pass every upload and draw is answered unavailable, and the mesh is \
+    not held" (a10 == #[.unavailable, .unavailable] && s6.idOf "part" == none) s!"{repr a10}"
+  failures check
   check "pass3d: commands without an answer (a backend without the pass) are read as refused"
     (answers 2 #[] == #[.refused, .refused] && answers 2 #[0] == #[.done, .refused]) ""
 
