@@ -508,8 +508,9 @@ of the term that holds its surfaces (or leancad's mark at the whole term when th
 no sign); each angle of `a.marks` at every smallest part that holds its call of
 `LeanKernel.degrees`; and each function of the scan `a.scan` at every smallest part that uses it
 (a function used in two places has a warning at each), with the reason why no angle was asked
-about (`a.replaced`) beside each use of `degrees`. -/
-def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (budget ms : Nat) :
+about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad` evaluates no
+term whose scan stopped. -/
+def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (ms : Nat) :
     TermElabM (Array (Nat × Array String)) := do
   let s := a.scan
   let mut out : Array (Nat × Array String) := #[]
@@ -544,10 +545,6 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles) (budget ms 
     for i in smallestEach all at_ do
       out := add out i what
       if w.name == ``degrees && !a.replaced.isEmpty then out := add out i (replacedText a.replaced)
-  unless s.complete do
-    out := add out 0 s!"the term reaches more definitions than #cad looks through \
-      ({budget} constants), so it cannot rule out a function of leancad whose results are \
-      reported exact when they are not"
   return out
 
 /-- How an axiom is named in a message: `sorry` for `sorryAx`, a proof by compiled code for an
@@ -784,7 +781,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     if let some w := boundsWarning? check depth then logWarningAt t w
     if l == .approximate then
       let all ← piecesOf whole trees
-      for (i, ws) in ← warningsFor all word angles budget ms do
+      for (i, ws) in ← warningsFor all word angles ms do
         logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
           approximate: {reasonsText ws}."
 
