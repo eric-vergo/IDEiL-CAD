@@ -74,7 +74,7 @@ def solidKind? (ty : Expr) : MetaM (Option Bool) := do
   let ty ← whnfR (← instantiateMVars ty)
   if ty.isConstOf ``LeanKernel.Solid then return some false
   if ty.isAppOfArity ``Except 2 && ty.appArg!.isConstOf ``LeanKernel.Solid &&
-      ty.appFn!.appArg!.isConstOf ``String then
+      ty.appFn!.appArg!.isConstOf ``LeanKernel.Refusal then
     return some true
   return none
 

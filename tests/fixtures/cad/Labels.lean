@@ -74,18 +74,21 @@ open Lean in
     IO.println s!"record: {term.length} characters, result {r.result}, held {env.contains r.decl}"
 
 /-!
-Each sign of floating point that the boundary can show: an edge whose ends leancad knows only
-approximately (one warning on a part of the term, one on the whole), an end of an edge on fewer
-than three surfaces, and a pair of surfaces whose crossing leancad traces (on the part that holds
-them). Traced edges come next: leancad builds them but does not measure a solid that has them, so
-their check is shown on the boundary itself. Last, a term that reaches more constants than the scan
-looks through.
+The label comes from leancad's mark on the boundary, and the signs of floating point that the
+boundary shows say where: an edge whose ends leancad knows only approximately (one warning on a part
+of the term, one on the whole), and a pair of surfaces whose crossing leancad traces (on the part
+that holds them). A curve split at points on two surfaces only is exact by leancad's mark, and so
+are its values. Traced edges come next: leancad builds them but does not measure a solid that has
+them, so their check is shown on the boundary itself; where the solid is part of a larger term,
+leancad's reason names the ring, and the part that makes the ring has an error too. Last, a term
+that reaches more constants than the scan looks through.
 -/
 
 -- the ends of the edges where the cylinder meets each ball are known only approximately
 #cad cylinder (vec 0 0 (-3)) (vec 0 0 3) 1 ∩ ball (vec (1 / 2) 0 0) 1 ∩ ball (vec 0 (1 / 2) 0) 1
 
--- the curve where the ball meets the cylinder is split at points on these two surfaces only
+-- the curve where the ball meets the cylinder is split at points on these two surfaces only, which
+-- leancad finds exactly
 #cad ball (vec (1 / 2) 0 0) 1 ∩ cylinder (vec 0 0 (-3)) (vec 0 0 3) 1
 
 #cad block (vec 5 5 5) (vec 6 6 6) ∪ rings
@@ -95,12 +98,15 @@ def cutRing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∩ halfSpace (vec
 
 #cad cutRing
 
+#cad block (vec 5 5 5) (vec 6 6 6) ∪
+  (ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∩ halfSpace (vec 1 0 1) 0)
+
 open CadView.Cad in
 #eval match Brep.make cutRing with
   | .ok b => (kernelWord b).inexact.toList.map fun
     | Inexact.traced .. => "traced" | Inexact.tips .. => "tips" | Inexact.tracer .. => "tracer"
     | Inexact.vertex .. => "vertex"
-  | .error e => [e]
+  | .error e => [e.why]
 
 set_option cad.scanBudget 3 in
 #cad cubeAndBall

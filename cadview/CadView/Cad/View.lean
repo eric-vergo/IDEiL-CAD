@@ -106,7 +106,7 @@ def sceneOf (b : Brep) : Scene := Id.run do
 (`CadView.Scene.encodeChecked`), or why there is none: leancad's refusal, a boundary it does not
 build, or a scene past the caps of the format. -/
 def sceneBytesOf (r : Res Solid) : Except String ByteArray := do
-  let b ← Brep.make (← r)
+  let b ← (Brep.make (← r.mapError toString)).mapError toString
   match Scene.encodeChecked (sceneOf b) with
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
@@ -127,8 +127,8 @@ def frameOf (s : Solid) (way : P3) (size : Nat) : Except String (Array Float) :=
 frame (`frameOf`), or why there is none. -/
 def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
     Except String (ByteArray × Array Float) := do
-  let s ← r
-  let (png, _) ← s.picture way size
+  let s ← r.mapError toString
+  let (png, _) ← (s.picture way size).mapError toString
   return (png, ← frameOf s way size)
 
 /-- The record of the definition `decl` among the records of the file that `env` elaborates, or

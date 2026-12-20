@@ -31,12 +31,12 @@ open LeanKernel
 
 /-- What leancad gives for a solid. -/
 inductive Outcome where
-  /-- The recipe holds a part that leancad refused, or an operation of it refused, with the
+  /-- The recipe holds a part that leancad refused, or an operation of it refused, with leancad's
   reason. -/
-  | refused (why : String)
-  /-- leancad did not build or measure the boundary, with the reason. No single part of the recipe
-  is to blame. -/
-  | failed (why : String)
+  | refused (why : Refusal)
+  /-- leancad did not build or measure the boundary, with leancad's reason, which names the
+  surfaces it is about where leancad has them at hand. No single part of the recipe is to blame. -/
+  | failed (why : Refusal)
   /-- The report of the boundary that leancad built, with leancad's word on its exactness. -/
   | measured (report : Report) (word : KernelWord)
 

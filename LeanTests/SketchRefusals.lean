@@ -33,8 +33,8 @@ open LeanTests.Support (Check)
 def has (text part : String) : Bool := (text.splitOn part).length > 1
 
 /-- One check that `s` is refused with the kind `kind`, and that `ok` holds of the refusal. -/
-def refused (check : Check) (what : String) (s : Sketch) (kind : Refusal.Kind)
-    (ok : Refusal → Bool := fun _ => true) : IO Unit :=
+def refused (check : Check) (what : String) (s : Sketch) (kind : Sketch.Refusal.Kind)
+    (ok : Sketch.Refusal → Bool := fun _ => true) : IO Unit :=
   match s.solve with
   | .error r =>
     check s!"sketch: {what} is refused" (r.kind == kind && ok r) s!"{repr r.kind}: {r.message}"

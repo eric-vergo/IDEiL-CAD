@@ -37,6 +37,12 @@ user's code as in leancad's). The `#cad` command gives the label "exact, not pro
 scan saw everything that the term reaches and found none. An entry is taken off the list when
 leancad closes its gap.
 
+leancad says itself whether `LeanKernel.degrees` rounds a given angle
+(`LeanKernel.degreesExactness`). Where a call of `degrees` is visible with a closed argument, in the
+term or in a definition outside leancad that the term reaches (`CadView.Cad.degreesArgs`), the
+`#cad` command asks leancad about that angle. A call whose angle leancad marks exact is not counted
+(`CadView.Cad.clearDegrees`); every other use of `degrees` is, as its entry says.
+
 The scan follows the values of definitions and opaque constants, the bodies of `partial`
 definitions, the functions that `implemented_by` names and the functions that a `@[csimp]` lemma
 puts in the place of a function in compiled code. It does not look inside a function of
@@ -50,6 +56,7 @@ that stopped sees less than the term reaches, and then the label is the weaker o
 
 * `CadView.Cad.Weaker`, `CadView.Cad.weakerList`: the functions and their reasons.
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
+* `CadView.Cad.degreesArgs`, `CadView.Cad.clearDegrees`: the visible calls of `LeanKernel.degrees`.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
 
@@ -163,11 +170,12 @@ def isKernel (m : Name) : Bool :=
 constant), the function that its `implemented_by` names, the function that the compiler puts in
 its place through a `@[csimp]` lemma (`Compiler.CSimp.ext`; such a lemma may rest on `sorry` or an
 axiom, so the code that runs need not be equal to the value), and the body of a `partial`
-definition (`c._unsafe_rec`). Theorems, axioms, inductive types and constructors give none. -/
-def runs (env : Environment) (c : Name) : Array Name :=
+definition (`c._unsafe_rec`). Theorems, axioms, inductive types and constructors give none.
+The value is read through `clear` (`clearDegrees`), which takes out calls known not to round. -/
+def runs (env : Environment) (c : Name) (clear : Expr → Expr := id) : Array Name :=
   let own := match env.find? c with
-    | some (.defnInfo d) => d.value.getUsedConstants
-    | some (.opaqueInfo d) => d.value.getUsedConstants
+    | some (.defnInfo d) => (clear d.value).getUsedConstants
+    | some (.opaqueInfo d) => (clear d.value).getUsedConstants
     | _ => #[]
   let impl := (Compiler.getImplementedBy? env c).toArray
   let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
@@ -201,10 +209,12 @@ structure Scan where
 def scanBudget : Nat := 200000
 
 /-- What the term `e` reaches in `env` (see the module docstring), looking at no more than
-`budget` constants. -/
-def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) : Scan := Id.run do
+`budget` constants. The term and the values it reaches are read through `clear`, which takes out
+the calls of `LeanKernel.degrees` that leancad marks exact (`clearDegrees`). -/
+def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Expr → Expr := id) :
+    Scan := Id.run do
   let mut seen : Std.HashSet Name := {}
-  let mut todo : Array (Name × Name) := e.getUsedConstants.reverse.map fun c => (c, c)
+  let mut todo : Array (Name × Name) := (clear e).getUsedConstants.reverse.map fun c => (c, c)
   let mut out : Scan := {}
   let mut floated := false
   while h : 0 < todo.size do
@@ -229,9 +239,40 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) : Scan := I
           | .opaqueInfo d => some d.value
           | _ => none
         out := { out with deps := out.deps.push { name := c, type := ci.type, value? } }
-    for k in (runs env c).reverse do
+    for k in (runs env c clear).reverse do
       unless seen.contains k do todo := todo.push (k, origin)
   return out
+
+/-- True if `a` is a closed term with no universe parameters: one that can be evaluated alone. -/
+def closedTerm (a : Expr) : Bool :=
+  !a.hasLooseBVars && !a.hasFVar && !a.hasMVar && !a.hasLevelParam
+
+/-- The arguments of the calls `LeanKernel.degrees a` in `e` whose argument `a` is closed
+(`closedTerm`), each once, added to `acc`. -/
+partial def degreesArgs (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  (go e |>.run {} |>.run acc).2
+where
+  /-- The search, with the subterms already seen. -/
+  go (e : Expr) : StateT (Std.HashSet Expr) (StateM (Array Expr)) Unit := do
+    if (← get).contains e then return
+    modify (·.insert e)
+    if e.isAppOfArity ``LeanKernel.degrees 1 && closedTerm e.appArg! then
+      unless (← getThe (Array Expr)).contains e.appArg! do modifyThe (Array Expr) (·.push e.appArg!)
+    match e with
+    | .app f a => go f; go a
+    | .lam _ t b _ | .forallE _ t b _ => go t; go b
+    | .letE _ t v b _ => go t; go v; go b
+    | .mdata _ b | .proj _ _ b => go b
+    | _ => return
+
+/-- `e` with each call `LeanKernel.degrees a` whose argument is one of `exact` replaced by `a`:
+the calls whose angle leancad marks exact (`LeanKernel.degreesExactness`), which `scan` then does
+not count. -/
+def clearDegrees (exact : Array Expr) (e : Expr) : Expr :=
+  if exact.isEmpty then e else
+  e.replace fun t =>
+    if t.isAppOfArity ``LeanKernel.degrees 1 && exact.contains t.appArg! then some t.appArg!
+    else none
 
 /-- The types of the parameters of the function type `t`. -/
 def paramTypes : Expr → List Expr

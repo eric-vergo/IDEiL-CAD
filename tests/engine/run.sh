@@ -1198,23 +1198,28 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 that is not a solid, theorems linked to the solid (one with sorry, one that rests on
 #                 compiled code), the link check refusing a theorem about something else and a
 #                 definition, and the record of each #cad;
-#   Labels.lean   (cont.) each sign of floating point in a boundary on its own (ends known approximately,
-#                 with a warning on a part of the term; an end on two surfaces; a pair that leancad
-#                 traces, on the part that holds it; traced edges, checked on the boundary), and a scan
-#                 that stopped at its budget;
+#   Labels.lean   (cont.) the label from leancad's mark, with the signs of floating point in a boundary
+#                 as the warnings' places (ends known approximately, with a warning on a part of the
+#                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
+#                 the boundary); a curve split at points on two surfaces, exact by leancad's mark; a
+#                 failed boundary whose reason names a surface, with an error at the part that makes
+#                 it; and a scan that stopped at its budget;
 #   Weaker.lean   one #cad for each function of CadView.Cad.weakerList: each makes the label
 #                 approximate with a warning that names it; solids that leancad reports exact although
 #                 they are not (a round made from a boundary the term builds, sizes from a float and from
 #                 a series cut short, a size computed in floating point by the file's own code); no
 #                 function of leancad that returns a solid, is given a boundary or works in floating
-#                 point is left out of the list;
+#                 point is left out of the list; a call of degrees whose angle leancad marks exact (47.25°,
+#                 in the term and in a definition) is exact, and one it marks rounded (20°) is
+#                 approximate with leancad's mark in the warning;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values.
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
 # (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
 # search path: the same messages at the same places. Memo leaves a computation running when the file
 # ends, which the command-line run of the embedded engine waits for as it exits, so it runs in the
-# worker and in plain `lean` only. The samples of cadview/samples run in the worker.
+# worker and in plain `lean` only. The samples of cadview/samples run in the worker; DegenerateParts.lean
+# has leancad's refusals of degenerate shapes, each at the refused shape.
 bl="$root/.lake/build/lean-libs/libraries.txt"
 if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/null; then
   fail=$((fail+1)); echo "FAIL cad: the app's libraries do not list CadView ($bl; lake build lean-libs)"
@@ -1267,7 +1272,7 @@ check "cad: the memo shows a result again at once; a solid not computed in time 
 plain_cad Memo
 check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
-for n in PlateWithHoles Sponge RefusedPart TracedCurve; do engine_cad supervised $n; done
+for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engine_cad supervised $n; done
 expect_line "cad: the plate with holes is exact, not proved" \
   "^28:6-28:11 info: leancad measured this solid:⏎volume 4 - 1/16·π: exact, not proved " "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the plate names its linked theorem" \
@@ -1281,9 +1286,16 @@ expect_line "cad: the traced curve is approximate" \
 expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
-expect_line "cad: the ring with traced edges has leancad's reason as an error" \
-  "^29:6-29:13 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\$" \
+expect_line "cad: the ring with traced edges has leancad's reason as an error, with the surface it names" \
+  "^29:6-29:13 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\. It is about a torus \\(about \\(0, 0, 0\\) along \\(0, 0, 1/4\\), 2 and 1/2\\)\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
+expect_line "cad: a rib of no thickness is refused at the rib" \
+  "^21:14-21:49 error: leancad refused this part: a block with a side of no length\$" "$out/cad-DegenerateParts-supervised.diags"
+expect_line "cad: a ring whose disc does not reach its axis is refused at the ring" \
+  "^23:14-23:49 error: leancad refused this part: a torus \\(about \\(2, 1, 0\\) along \\(0, 0, 1\\), -2 and 1\\) whose numbers are not those of a surface of its kind\$" \
+  "$out/cad-DegenerateParts-supervised.diags"
+expect_line "cad: an outline of three points on a line is refused at the outline" \
+  "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero\$" "$out/cad-DegenerateParts-supervised.diags"
 rm -rf "$cd_"
 fi
 fi  # cad

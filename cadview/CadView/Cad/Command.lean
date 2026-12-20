@@ -225,12 +225,12 @@ def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
 
 /-- The type of a solid, or of the result of an operation when `result` is true. -/
 def solidType (result : Bool) : Expr :=
-  if result then mkApp2 (.const ``Except [0, 0]) (.const ``String []) (.const ``Solid [])
+  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
   else .const ``Solid []
 
 /-- Why leancad refuses the value of `e` (of the type `solidType result`), if it does; `none`
 also when the evaluation fails or takes more than `ms` milliseconds. -/
-def refusalOf (e : Expr) (result : Bool) (ms : Nat) : TermElabM (Option String) := do
+def refusalOf (e : Expr) (result : Bool) (ms : Nat) : TermElabM (Option Refusal) := do
   let r ← evalPart e (solidType result) result ms fun
     | .ok s => s.no
     | .error why => some why
@@ -241,8 +241,8 @@ def refusalOf (e : Expr) (result : Bool) (ms : Nat) : TermElabM (Option String) 
 /-- The smallest part of the refused part `p` whose own value leancad refuses, with the reason:
 the first refused part directly inside `p`, searched again, or `p` itself with `why` when no part
 directly inside it is refused. -/
-partial def locate (all : Array Piece) (p : Piece) (why : String) (ms : Nat) :
-    TermElabM (Piece × String) := do
+partial def locate (all : Array Piece) (p : Piece) (why : Refusal) (ms : Nat) :
+    TermElabM (Piece × Refusal) := do
   for k in kidsOf all p do
     if let some w ← refusalOf k.expr k.result ms then
       return ← locate all k w ms
@@ -260,16 +260,17 @@ partial def exprKids (e : Expr) : MetaM (Array (Expr × Bool)) := do
 
 /-- The smallest refused part of the closed term `e`, searched in its terms as `locate` searches
 in the source. -/
-partial def locateExpr (e : Expr) (why : String) (ms : Nat) : TermElabM (Expr × String) := do
+partial def locateExpr (e : Expr) (why : Refusal) (ms : Nat) : TermElabM (Expr × Refusal) := do
   for (k, result) in ← exprKids e do
     if let some w ← refusalOf k result ms then
       return ← locateExpr k w ms
   return (e, why)
 
-/-- The refusal of the part `p` in words. When `p` is a use of a definition outside leancad, its
-body is searched one level down (`locateExpr`), and the message names the refused part of it. -/
-def refusalText (p : Piece) (why : String) (ms : Nat) : TermElabM String := do
-  let plain := s!"leancad refused this part: {why}"
+/-- The refusal of the part `p` in words, with leancad's own sentence. When `p` is a use of a
+definition outside leancad, its body is searched one level down (`locateExpr`), and the message
+names the refused part of it. -/
+def refusalText (p : Piece) (why : Refusal) (ms : Nat) : TermElabM String := do
+  let plain := s!"leancad refused this part: {why.why}"
   let some c := p.expr.getAppFn.constName? | return plain
   if (moduleOf? (← getEnv) c).any fun m => isKernel m || isLeanLibrary m then return plain
   let some body ← (try unfoldDefinition? p.expr catch _ => pure none) | return plain
@@ -279,13 +280,60 @@ def refusalText (p : Piece) (why : String) (ms : Nat) : TermElabM String := do
   let line := match ← findDeclarationRanges? c with
     | some r => s!" (line {r.range.pos.line})"
     | none => ""
-  return s!"leancad refused a part of {c}{line}, {← ppExpr part}: {w}"
+  return s!"leancad refused a part of {c}{line}, {← ppExpr part}: {w.why}"
+
+/-! ### The angles of `LeanKernel.degrees` -/
+
+/-- The value of the definition `decl` of `env`, of type `LeanKernel.Exactness`. -/
+unsafe def evalMarkUnsafe (env : Environment) (opts : Options) (decl : Name) :
+    Except String Exactness :=
+  env.evalConst Exactness opts decl
+
+/-- The value of the definition `decl` of `env`, of type `LeanKernel.Exactness`, or the error of
+the evaluation. -/
+@[implemented_by evalMarkUnsafe]
+opaque evalMark (env : Environment) (opts : Options) (decl : Name) : Except String Exactness
+
+/-- leancad's mark for the angle `a`, a closed term of type `Rat`: `LeanKernel.degreesExactness a`,
+computed in a task and waited for for at most `ms` milliseconds; `none` when it fails or takes
+longer. The definition that the evaluation needs is removed again. -/
+def angleMark (a : Expr) (ms : Nat) : TermElabM (Option Exactness) := do
+  try
+    let t ← withoutModifyingEnv do
+      let n := freshName (← getEnv) `_cadAngle
+      addSolidDecl n (.const ``Exactness []) (mkApp (.const ``degreesExactness []) a)
+      let env ← getEnv
+      let opts ← getOptions
+      return Task.spawn (prio := .dedicated) fun _ => evalMark env opts n
+    match ← awaitFor t ms with
+    | some (.ok m) => return some m
+    | _ => return none
+  catch _ => return none
+
+/-- The scan of the term `e` (`CadView.Cad.scan`) with the calls of `LeanKernel.degrees` taken out
+whose angle leancad marks exact, and the angles of the other visible calls, each with leancad's
+mark (`none` when it was not computed). The visible calls are those with a closed argument in `e`
+and in the values of the definitions outside leancad that `e` reaches (`degreesArgs`); a use of
+`degrees` that is not such a call stays a hit of the scan. -/
+def scanWithAngles (env : Environment) (e : Expr) (budget ms : Nat) :
+    TermElabM (Scan × Array (Expr × Option Exactness)) := do
+  let s0 := scan env e budget
+  unless s0.hits.any (·.1.name == ``degrees) do return (s0, #[])
+  let args := s0.deps.foldl (init := degreesArgs e) fun acc d =>
+    match d.value? with
+    | some v => degreesArgs v acc
+    | none => acc
+  let marks ← args.mapM fun a => return (a, ← angleMark a ms)
+  let exact := marks.filterMap fun (a, m) => if m == some .exact then some a else none
+  let s := if exact.isEmpty then s0 else scan env e budget (clearDegrees exact)
+  return (s, marks.filter (·.2 != some .exact))
 
 /-! ### Labels and warnings -/
 
 /-- The label of the values of a solid: "exact, not proved" only when leancad's word `word` is
-exact and the scan `s` of the term is complete and found no function of `weakerList`; else
-"approximate". -/
+exact (its mark on the boundary, `CadView.Cad.kernelWord`) and the scan `s` of the term is
+complete and found no function of `weakerList` (a call of `LeanKernel.degrees` whose angle leancad
+marks exact is not counted, `scanWithAngles`); else "approximate". -/
 def labelOf (word : KernelWord) (s : Scan) : Scene.Label :=
   if word.exact && s.complete && s.hits.isEmpty then .exact else .approximate
 
@@ -323,22 +371,45 @@ def smallestEach (all : Array Piece) (ok : Nat → Bool) : Array Nat :=
     Piece.within all[j]!.range all[i]!.range && !Piece.sameRange all[j]!.range all[i]!.range
   if least.isEmpty then #[0] else least.toArray
 
+/-- The warning for the angle `a` of a call of `LeanKernel.degrees` that leancad does not mark
+exact, with leancad's mark `m` (`none` when it was not computed). -/
+def angleText (a : Expr) (m : Option Exactness) : MetaM String := do
+  let what := s!"the angle {← ppExpr a} of LeanKernel.degrees"
+  return match m with
+    | some .rounded => s!"leancad marks {what} rounded (LeanKernel.degreesExactness): degrees \
+        gives the cosine and sine of a nearby angle, so the values are exact only for a solid near \
+        this one"
+    | some k => s!"leancad marks {what} {k} (LeanKernel.degreesExactness)"
+    | none => s!"leancad's mark for {what} (LeanKernel.degreesExactness) was not computed"
+
 /-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
-each reason of the boundary at the smallest part of the term that holds its surfaces, and each
-function of the scan at every smallest part that uses it (a function used in two places has a
-warning at each). -/
-def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan) (budget ms : Nat) :
+when leancad's word on the boundary is not exact, each sign of floating point at the smallest part
+of the term that holds its surfaces (or leancad's mark at the whole term when the boundary shows
+no sign); each angle of `angles` at every smallest part that holds its call of
+`LeanKernel.degrees`; and each function of the scan at every smallest part that uses it (a
+function used in two places has a warning at each). -/
+def warningsFor (all : Array Piece) (word : KernelWord) (s : Scan)
+    (angles : Array (Expr × Option Exactness)) (budget ms : Nat) :
     TermElabM (Array (Nat × Array String)) := do
   let mut out : Array (Nat × Array String) := #[]
   let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
     match out.findIdx? (·.1 == i) with
     | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
     | none => out.push (i, #[w])
-  unless word.inexact.isEmpty do
-    let surfs ← surfsOfPieces all ms
-    for r in word.inexact do
-      let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
-      out := add out i r.words
+  unless word.exact do
+    if word.inexact.isEmpty then
+      out := add out 0 s!"leancad marks the boundary of this solid {word.mark}: floating point \
+        decided a part of it"
+    else
+      let surfs ← surfsOfPieces all ms
+      for r in word.inexact do
+        let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
+        out := add out i r.words
+  for (a, m) in angles do
+    let text ← angleText a m
+    let call (t : Expr) : Bool := t.isAppOfArity ``degrees 1 && t.appArg! == a
+    for i in smallestEach all fun j => (all[j]!.expr.find? call).isSome do
+      out := add out i text
   for (w, origin) in s.hits do
     let what := if origin == w.name then s!"{w.name} {w.why}"
       else s!"{origin} uses {w.name}, which {w.why}"
@@ -406,7 +477,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   let env ← getEnv
-  let s := scan env e budget
+  let (s, angles) ← scanWithAngles env e budget ms
   -- the memo only when the scan saw every definition that the result depends on
   let start : CoreM (Task (Except String Outcome)) := do
     return spawnWith env (← getOptions) decl result measureRes
@@ -425,7 +496,17 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     let (p, w) ← locate all whole why ms
     logErrorAt p.stx (← refusalText p w ms)
   | some (.ok (.failed why)) =>
-    logErrorAt t m!"leancad did not build or measure the boundary of this solid: {why}"
+    let about := if why.surfs.isEmpty then "" else
+      s!"{if why.why.endsWith "." then "" else "."} It is about {Inexact.surfsWords why.surfs}."
+    logErrorAt t m!"leancad did not build or measure the boundary of this solid: {why.why}{about}"
+    unless why.surfs.isEmpty do
+      -- the smallest part that holds the surfaces of leancad's reason
+      let all ← piecesOf whole trees
+      let surfs ← surfsOfPieces all ms
+      let i := smallest all fun j => holdsAll (surfs[j]!) why.surfs
+      if i != 0 then
+        logErrorAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
+          at surfaces of this part: {Inexact.surfsWords why.surfs}"
   | some (.ok (.measured r word)) =>
     let l := labelOf word s
     let mut text := reportText l r
@@ -434,7 +515,7 @@ def elabCad : CommandElab := fun stx => liftTermElabM do
     logInfoAt t text
     if l == .approximate then
       let all ← piecesOf whole trees
-      for (i, ws) in ← warningsFor all word s budget ms do
+      for (i, ws) in ← warningsFor all word s angles budget ms do
         logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
           approximate: {reasonsText ws}."
 

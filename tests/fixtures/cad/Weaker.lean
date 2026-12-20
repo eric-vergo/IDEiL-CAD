@@ -14,9 +14,10 @@ although they are not: a round made from a boundary that the term builds, sizes 
 floating-point number and from a sine cut to forty places, and a size computed in floating point by
 the file's own code; a function of the list used in two places, with a warning at each; a function
 that the compiler replaces, through a `@[csimp]` lemma that rests on `sorry`, by one that rounds in
-floating point; the text of a warning with one reason more than it gives in full. The `#eval` at
-the end prints the functions of leancad that return a solid, are
-given a boundary or work in floating point, and are covered by no entry of the list: none. A
+floating point; the text of a warning with one reason more than it gives in full. The `#eval` after
+them prints the functions of leancad that return a solid, are
+given a boundary or work in floating point, and are covered by no entry of the list: none. Last,
+the angles of `LeanKernel.degrees` that leancad marks itself (`LeanKernel.degreesExactness`). A
 function that rounds its input in exact arithmetic, as `LeanKernel.sinCos` does, is not found by
 that check; such functions were found by reading leancad, by the rule of the module docstring of
 `CadView.Cad.Weaker`.
@@ -148,3 +149,20 @@ def thirdF : Rat := floatRat (1.0 / 3.0)
 open Lean in
 #eval show CoreM Unit from do
   IO.println s!"uncovered: {CadView.Cad.uncoveredReaders (← getEnv)}"
+
+/-!
+A call of `degrees` with a closed angle is checked with leancad's own mark. 47.25° is a quarter of
+189°, which square roots express: leancad marks it exact, and the label is "exact, not proved",
+also when the call is in a definition of the file. The volume is `1 - tan 42.75° / 2`, about
+0.537805: below the line at 47.25° to the `x` axis, the unit square keeps all but a triangle. 20°
+is no multiple of 3° and no half of one: leancad marks it rounded, and the label is approximate.
+-/
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
+
+/-- The cosine and sine of 47.25°. -/
+def tilt : Surd × Surd := degrees 47.25
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-tilt.2) tilt.1 0) 0
+
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees 20).2) (degrees 20).1 0) 0
