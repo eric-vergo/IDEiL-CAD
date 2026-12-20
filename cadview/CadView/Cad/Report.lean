@@ -116,8 +116,9 @@ inductive BoundsCheck where
   /-- The comparison did not decide whether the reported volume lies within the bounds `lo` and
   `hi`. -/
   | undecided (lo hi : Rat)
-  /-- leancad computes no bounds for the recipe (`LeanKernel.Solid.volumeBetween` gives none: the
-  recipe gives no box), so the volume was not compared with any. -/
+  /-- leancad computes no bounds for the recipe (`LeanKernel.Solid.volumeBetween` gives none: leancad
+  has no box that holds the whole recipe, `LeanKernel.Solid.extent`), so the volume was not compared
+  with any. -/
   | noBounds
   deriving Inhabited
 
@@ -288,18 +289,29 @@ def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Nam
       unless a box given by hand in the recipe does not hold its part.{byHandAdvice byHand} \
       {noValueText}"
 
+/-- The largest depth of the bounds on the volume that `#cad` accepts (`cad.boundsDepth`). The
+cost of the bounds multiplies with each step of the depth, and leancad's computation cannot be
+stopped, so a depth above this is refused before anything is computed. -/
+def maxBoundsDepth : Nat := 16
+
 /-- The warning for the comparison `check` at the depth `depth`, when the volume was not compared
 with bounds: the comparison did not decide at this depth, or leancad computes no bounds for the
 recipe. `none` when the volume lies within the bounds. Neither warning can be read as a check
-passed, and the label of the values is unchanged. -/
+passed, and the label of the values is unchanged. Below `maxBoundsDepth` the warning for a
+comparison that did not decide says how to ask for a greater depth; at it, that none is accepted. -/
 def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
   match check with
   | .within .. => none
-  | .undecided lo hi => some s!"The volume of this solid was not compared with bounds: at depth \
-      {depth}, the comparison with the bounds that leancad computes for this recipe, \
-      {boundsText lo hi}, did not decide whether the volume lies between them. To compare at a \
-      greater depth: set_option cad.boundsDepth <depth> in #cad …"
+  | .undecided lo hi =>
+    let deeper := if depth < maxBoundsDepth then
+        "To compare at a greater depth: set_option cad.boundsDepth <depth> in #cad …"
+      else s!"#cad accepts no greater depth than {maxBoundsDepth}."
+    some s!"The volume of this solid was not compared with bounds: at depth {depth}, the \
+      comparison with the bounds that leancad computes for this recipe, {boundsText lo hi}, did \
+      not decide whether the volume lies between them. {deeper}"
   | .noBounds => some "The volume of this solid was not compared with bounds: leancad computes \
-      bounds on the volume only for a recipe that gives a box, and this recipe gives none."
+      bounds on the volume only from a box that holds the whole recipe, and it has none for this \
+      recipe. leancad has such a box where the parts of the recipe give one: both parts of a union, \
+      either part of an intersection, the first part of a difference."
 
 end CadView.Cad
