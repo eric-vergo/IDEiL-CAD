@@ -5,6 +5,8 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import VersoManual
 import Manual.Meta
 import Manual.Api.Ideil.UI.App
+import Manual.Api.Ideil.UI.App.Cad
+import Manual.Api.Ideil.UI.App.CadLive
 import Manual.Api.Ideil.UI.App.Commands
 import Manual.Api.Ideil.UI.App.Files
 import Manual.Api.Ideil.UI.App.ImageStore
@@ -44,6 +46,8 @@ The Shell layer: the loop the terminal and the GUI share, and the engine bridge.
 the title of each module's docstring:
 
 * {ref "api-Ideil.UI.App"}[`Ideil.UI.App`] — Main loop
+* {ref "api-Ideil.UI.App.Cad"}[`Ideil.UI.App.Cad`] — The CAD views and their CAD workers
+* {ref "api-Ideil.UI.App.CadLive"}[`Ideil.UI.App.CadLive`] — The shell's side of an open CAD view
 * {ref "api-Ideil.UI.App.Commands"}[`Ideil.UI.App.Commands`] — Shell commands
 * {ref "api-Ideil.UI.App.Files"}[`Ideil.UI.App.Files`] — Shell file work
 * {ref "api-Ideil.UI.App.ImageStore"}[`Ideil.UI.App.ImageStore`] — The bytes of the open image tabs
@@ -73,6 +77,10 @@ the title of each module's docstring:
 * {ref "api-Ideil.UI.Launch"}[`Ideil.UI.Launch`] — Engine choice at launch
 
 {include 1 Manual.Api.Ideil.UI.App}
+
+{include 1 Manual.Api.Ideil.UI.App.Cad}
+
+{include 1 Manual.Api.Ideil.UI.App.CadLive}
 
 {include 1 Manual.Api.Ideil.UI.App.Commands}
 

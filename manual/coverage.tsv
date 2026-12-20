@@ -114,6 +114,13 @@ command	changeEol	line-endings
 command	clearCommandMru	palette
 command	mdPreview	markdown
 command	mdPreviewSide	markdown
+command	cadViewSide	cad-view
+command	cadFront	cad-view
+command	cadTop	cad-view
+command	cadRight	cad-view
+command	cadIso	cad-view
+command	cadFit	cad-view
+command	cadRefresh	cad-view
 command	splitEditor	split-editor
 command	joinEditors	split-editor
 command	focusGroup1	split-editor
@@ -707,3 +714,6 @@ behaviour	Workspace trust and the CAD worker	workspace-trust
 behaviour	The CAD worker's files	engine-workers
 behaviour	`@[cad_proves s]` links a theorem to a solid	marks
 behaviour	`#cad` waits for leancad	marks
+behaviour	The CAD view	cad-view
+behaviour	A CAD picture's frame agrees with its pixels	cad-view
+behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view

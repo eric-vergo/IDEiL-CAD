@@ -21,7 +21,8 @@ the view lists the document's solids by the line of their command (`line 28`), a
 shows it (`[` and `]` step through them). The tab is `CAD: a.lean`, with the path `a.lean ▸ CAD view`, no engine, no git marks and no
 check state (`TabCheck.tabCheck?` gives none for a tab that is not text, so the double tick's
 theorem is untouched). The toolbar has **Front**, **Top**, **Right**, **Iso**, **Fit** and
-**Refresh**, also as commands (**CAD: Front View** and so on). Esc closes the view; `f` fits.
+**Refresh**, also as commands (**CAD: Front View** and so on); a standard view also fits the solid, as
+**Fit** does. Esc closes the view; `f` fits.
 
 The commands are GUI only: the terminal draws no picture. `State.cadViewOpen` says whether a CAD
 view is open, and `State.activeCadView?` which one the focused group shows: what a 3D input device

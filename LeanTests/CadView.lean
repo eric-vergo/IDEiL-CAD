@@ -299,7 +299,7 @@ def checkDrawn (check : Check) (what : String) (s : State)
   let (qx, qy, qs) := (rnd (sx + side / 42), rnd (sy + side / 42), rnd (side / 1.05))
   let key := ((pane? s).bind (·.picture.map (·.key))).getD ""
   let quads := scr.images.filter (·.key == key)
-  check s!"cad view: {what}: the picture's quad on the view's square"
+  check s!"cad view: drawn, the picture's quad on the view's square: {what}"
     (!key.isEmpty && quads.size == 1 && quads.all fun d =>
       d.pt && d.w == d.h && near (d.x, d.y, d.w, d.h) (qx, qy, qs, qs))
     s!"{reprStr (scr.images.map fun d => (d.key, d.x, d.y, d.w, d.h))} want {(qx, qy, qs)}"
@@ -308,11 +308,11 @@ def checkDrawn (check : Check) (what : String) (s : State)
   let runs := ((pane? s).map fun p => match RunCad.geom? (layout s) p with
     | some g => p.segments g
     | none => #[]).getD #[]
-  check s!"cad view: {what}: one run of lines for each edge, at the golden positions"
+  check s!"cad view: drawn, one run of lines for each edge at the golden positions: {what}"
     (runs.size == 12 && runs.all (·.size == 1) && got.size == 12 &&
       want.all fun w => got.any (near w))
     s!"got {got} want {want}"
-  check s!"cad view: {what}: the word approximate on screen" (shows scr "approximate") ""
+  check s!"cad view: drawn, the word approximate on screen: {what}" (shows scr "approximate") ""
 
 /-! ## The checks -/
 
@@ -341,6 +341,23 @@ def drawn (check : Check) : IO Unit := do
   let scr := frame sh.st
   check "cad view: top: no picture, the edges alone, and why"
     (scr.images.isEmpty && (edgeLines scr).size == 12 && shows scr "straight from above") ""
+  -- right and front turn the camera and keep its size; fit frames the box again
+  let along (s : State) (x y z : Float) : Bool := (pane? s).any fun p =>
+    p.camera.dir.x == x && p.camera.dir.y == y && p.camera.dir.z == z
+  let sh ← pump { sh with st := settle (cmd sh.st .cadRight).1 }
+  check "cad view: Right View looks along -x, with a picture again"
+    (along sh.st (-1) 0 0 && (pane? sh.st).any (·.shownPicture?.isSome)) ""
+  let sh ← pump { sh with st := settle (cmd sh.st .cadFront).1 }
+  check "cad view: Front View looks along +y and frames the box"
+    (along sh.st 0 1 0 &&
+      (pane? sh.st).any fun p => (p.camera.half - 2 * Cad.Camera.fitMargin).abs < 1e-9) ""
+  -- a camera of another size (as a zoom would leave it), then Fit
+  let st := sh.st.modifyDoc fun d =>
+    { d with cad := { d.cad with camera := { d.cad.camera with half := 7 } } }
+  let sh ← pump { sh with st := settle (cmd st .cadFit).1 }
+  check "cad view: Fit View frames the box: half its width across, times the margin"
+    ((pane? sh.st).any fun p => (p.camera.half - 2 * Cad.Camera.fitMargin).abs < 1e-9)
+    s!"{(pane? sh.st).map (·.camera.half)}"
   App.Cad.closeAll sh
 
 /-- Edits, the stale answers, and a tab version that repeats. -/
@@ -405,13 +422,21 @@ def refusals (check : Check) : IO Unit := do
     let sh ← opened w (cfg := cfg)
     let scr := frame sh.st
     let after ← ImageStore.keys
-    check s!"cad view: {what}: no picture, the edges alone, and the words of the refusal"
+    check s!"cad view: refused, no picture, the edges alone and the refusal's words: {what}"
       ((pane? sh.st).any (·.picture.isNone) && scr.images.isEmpty &&
         (edgeLines scr).size == 12 && shows scr "CAD worker: " &&
         ((pane? sh.st).bind RunCad.workerText?).any (fun t => (t.splitOn words).length > 1) &&
         after.all before.contains)
       s!"{reprStr ((pane? sh.st).map (·.failed))}"
     App.Cad.closeAll sh
+  -- Refresh forgets the failures of the version and asks again
+  let w ← Worker.new .hashMismatch
+  let sh ← opened w
+  let s := (cmd sh.st .cadRefresh).1
+  check "cad view: Refresh View forgets the failures and asks the worker again"
+    ((pane? sh.st).any (·.failed.size > 0) &&
+      (pane? s).any fun p => p.failed.isEmpty && p.next?.isSome) ""
+  App.Cad.closeAll sh
   -- a folder that trust refuses: no worker, no picture, and the view says why
   let w ← Worker.new
   let sh ← opened w (restricted := true)
@@ -465,6 +490,9 @@ def embedded (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir 
     plain.isNone s!"{plain}"
   check "cad view: the built-in engine takes the app's own CadView (no copy of the project's)"
     offered.isNone s!"{offered}"
+  check "cad view: a module name that could name a file outside a source folder is not followed"
+    ((Ideil.Project.Bundled.sourceOf "A..B").isNone && (Ideil.Project.Bundled.sourceOf "«a/b»").isNone &&
+      (Ideil.Project.Bundled.sourceOf "A.B").map (·.toString) == some "A/B.lean") ""
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do

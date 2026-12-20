@@ -68,6 +68,10 @@ tag := "api-Ideil.UI.EngineBridge.Config-defs"
 
 {apiDecl Ideil.UI.EngineBridge.embeddedRefusal?}
 
+{apiDecl Ideil.UI.EngineBridge.cadPackage}
+
+{apiDecl Ideil.UI.EngineBridge.embeddedCadRefusal?}
+
 {apiDecl Ideil.UI.EngineBridge.createEngine}
 
 {apiDecl Ideil.UI.EngineBridge.embeddedDiffers}

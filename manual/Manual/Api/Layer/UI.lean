@@ -9,6 +9,8 @@ import Manual.Api.Ideil.UI.AppMsg
 import Manual.Api.Ideil.UI.BackupText
 import Manual.Api.Ideil.UI.BlueprintFresh
 import Manual.Api.Ideil.UI.BuildPanel
+import Manual.Api.Ideil.UI.CadCamera
+import Manual.Api.Ideil.UI.CadPane
 import Manual.Api.Ideil.UI.CellFind
 import Manual.Api.Ideil.UI.CellHelp
 import Manual.Api.Ideil.UI.Chrome
@@ -73,6 +75,7 @@ import Manual.Api.Ideil.UI.Panel
 import Manual.Api.Ideil.UI.PanelRows
 import Manual.Api.Ideil.UI.PasteWarning
 import Manual.Api.Ideil.UI.PickKind
+import Manual.Api.Ideil.UI.PxCad
 import Manual.Api.Ideil.UI.PxChrome
 import Manual.Api.Ideil.UI.PxCrumbs
 import Manual.Api.Ideil.UI.PxDialog
@@ -112,6 +115,7 @@ import Manual.Api.Ideil.UI.RunBackup
 import Manual.Api.Ideil.UI.RunBlueprint
 import Manual.Api.Ideil.UI.RunBlueprintFresh
 import Manual.Api.Ideil.UI.RunBounds
+import Manual.Api.Ideil.UI.RunCad
 import Manual.Api.Ideil.UI.RunChrome
 import Manual.Api.Ideil.UI.RunCodeSite
 import Manual.Api.Ideil.UI.RunComparatorMigrate
@@ -260,6 +264,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.BlueprintFresh"}[`Ideil.UI.BlueprintFresh`] — Blueprint freshness: the data of
   the reducer
 * {ref "api-Ideil.UI.BuildPanel"}[`Ideil.UI.BuildPanel`] — Build panel
+* {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
+* {ref "api-Ideil.UI.CadPane"}[`Ideil.UI.CadPane`] — The state of a CAD view
 * {ref "api-Ideil.UI.CellFind"}[`Ideil.UI.CellFind`] — The find bar in cells
 * {ref "api-Ideil.UI.CellHelp"}[`Ideil.UI.CellHelp`] — The key reference in cells
 * {ref "api-Ideil.UI.Chrome"}[`Ideil.UI.Chrome`] — VS Code chrome: the pure parts
@@ -339,6 +345,7 @@ modules, with the title of each module's docstring:
   terminal panel
 * {ref "api-Ideil.UI.PickKind"}[`Ideil.UI.PickKind`] — Path pick kinds
   (Open Folder, Open File, a color theme to import or export)
+* {ref "api-Ideil.UI.PxCad"}[`Ideil.UI.PxCad`] — The edges of a CAD view in pixels
 * {ref "api-Ideil.UI.PxChrome"}[`Ideil.UI.PxChrome`] — Pixel chrome: the status bar and the chrome
   of the frame
 * {ref "api-Ideil.UI.PxCrumbs"}[`Ideil.UI.PxCrumbs`] — The breadcrumbs in pixels
@@ -385,6 +392,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunBlueprintFresh"}[`Ideil.UI.RunBlueprintFresh`] — Blueprint freshness in the
   reducer
 * {ref "api-Ideil.UI.RunBounds"}[`Ideil.UI.RunBounds`] — Boundaries, command bar, UI config
+* {ref "api-Ideil.UI.RunCad"}[`Ideil.UI.RunCad`] — CAD view tabs: open, follow the document, the
+  worker's answers, keys and mouse
 * {ref "api-Ideil.UI.RunChrome"}[`Ideil.UI.RunChrome`] — VS Code chrome: presses and the symbols
   request
 * {ref "api-Ideil.UI.RunCodeSite"}[`Ideil.UI.RunCodeSite`] — The generated blueprint site in the
@@ -562,6 +571,10 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.BuildPanel}
 
+{include 1 Manual.Api.Ideil.UI.CadCamera}
+
+{include 1 Manual.Api.Ideil.UI.CadPane}
+
 {include 1 Manual.Api.Ideil.UI.CellFind}
 
 {include 1 Manual.Api.Ideil.UI.CellHelp}
@@ -690,6 +703,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PickKind}
 
+{include 1 Manual.Api.Ideil.UI.PxCad}
+
 {include 1 Manual.Api.Ideil.UI.PxChrome}
 
 {include 1 Manual.Api.Ideil.UI.PxCrumbs}
@@ -767,6 +782,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunBlueprintFresh}
 
 {include 1 Manual.Api.Ideil.UI.RunBounds}
+
+{include 1 Manual.Api.Ideil.UI.RunCad}
 
 {include 1 Manual.Api.Ideil.UI.RunChrome}
 

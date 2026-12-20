@@ -18,7 +18,8 @@ such a file (`EngineBridge.embeddedCadRefusal?`).
 `reaches` follows the `import` lines of the file's header and of the sources of the modules it
 imports, in the project's source folders and those of its packages, until it meets a root of the
 library. Lean's own modules (`Init`, `Lean`, `Std`, `Lake`) import no library of the app and are
-not followed. A module whose source is not found is not followed. More than `maxModules` modules
+not followed. A module whose source is not found, or whose name could name a file outside a
+source folder, is not followed. More than `maxModules` modules
 count as reaching the library: the answer is then the careful one.
 -/
 
@@ -44,9 +45,14 @@ def sourceDirs (ws : Workspace) : IO (Array FilePath) := do
   let (_, srcDirs) := lakefileDecls ws.lakefile lakefile
   return #[ws.root] ++ srcDirs.map (ws.root / ·) ++ manifestPackageDirs ws.root manifest
 
-/-- The source file of the module `m` relative to a source folder: `A/B/C.lean` for `A.B.C`. -/
-def sourceOf (m : String) : FilePath :=
-  FilePath.mk ("/".intercalate (m.splitOn ".") ++ ".lean")
+/-- The source file of the module `m` relative to a source folder: `A/B/C.lean` for `A.B.C`;
+`none` for a name with a component that is empty or holds a `/`, a `\` or a guillemet, so that the
+file is always inside the folder. -/
+def sourceOf (m : String) : Option FilePath :=
+  let cs := m.splitOn "."
+  if cs.any fun c => c.isEmpty || c.any fun ch => ch == '/' || ch == '\\' || ch == '«' || ch == '»'
+  then none
+  else some (FilePath.mk ("/".intercalate cs ++ ".lean"))
 
 /-- True if the imports `imports` reach a module whose root is in `roots`, through the sources
 in `dirs` (see the module docstring). -/
@@ -63,8 +69,9 @@ def reaches (dirs : Array FilePath) (roots : Array String) (imports : Array Stri
     let root := (m.splitOn ".").headD m
     if roots.contains root then return true
     if leanRoots.contains root then continue
+    let some rel := sourceOf m | continue
     for d in dirs do
-      let p := d / sourceOf m
+      let p := d / rel
       if ← Ideil.Rt.IO.fileExists p then
         let text ← try Ideil.Rt.IO.readControlText p headerBytes (truncate := true)
           catch _ => pure ""
