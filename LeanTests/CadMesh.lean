@@ -35,10 +35,10 @@ in `docs/design/cad-mesh.md`.
 * **Solids of several parts, both ways**: a cylinder cut at a slant, a block cut by a ball, a tiny
   cylinder on a large block, half a ring torus, two blocks, the plate, a block with a spherical
   hollow, a cap of a ball thinner than the deviation, and a ring torus less a ball at deviations
-  where a refinement that flips by bound alone does not converge: points inside the triangles are within
-  each face's bound of the solid, and points of the boundary, also near its edges, within the
-  mesh's bound of the triangles (a signed distance from the parts' exact ones, which never
-  reports a false violation).
+  where a refinement that flips by bound alone does not converge: points inside the triangles
+  are within each face's bound of the solid, and points of the boundary, also near its edges,
+  within the mesh's bound of the triangles (a signed distance from the parts' exact ones, which
+  never reports a false violation).
 * **Edges**: the arcs of half a thin cylinder at a large deviation turn by at most 45° from chord
   to chord, the condition the derivation of the bound needs.
 * **What is not covered**: a face of a quadric gets no triangles, its edges are drawn, the message
