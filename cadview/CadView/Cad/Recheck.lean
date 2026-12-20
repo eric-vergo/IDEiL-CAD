@@ -406,7 +406,7 @@ def recheck (roots : Array Name) (budget : Nat) : CoreM (Array Unchecked) := do
   unless out.isEmpty do return out
   -- the whole reach is accepted: keep it, the imported declarations for the import and those of
   -- this module in the environment
-  let (imported, here) := reach.order.partition fun c => (env.getModuleIdxFor? c).isSome
+  let (imported, here) := reach.order.partition fun c => (moduleOf? env c).isSome
   if let some ref := importedRef then
     ref.modify fun m =>
       m.insert limits (imported.foldl (·.insert <| keyOf ·) ((m[limits]?).getD {}))

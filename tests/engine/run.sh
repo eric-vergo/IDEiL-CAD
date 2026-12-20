@@ -1257,7 +1257,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 code, no term is evaluated and the error names it; a term elaborated with one that
 #                 was dropped again leaves no result behind;
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
-#                 a declaration under a name of the compiler's own code;
+#                 a declaration under a name of the compiler's own code, a false theorem under a name
+#                 of the compiled code of Lean's library;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1410,13 +1411,15 @@ rm -rf "$br"
 # modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
 # and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
 # checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
-# a declaration of an imported module under a name of the compiler's own code stops every #cad.
+# a declaration of an imported module under a name of the compiler's own code stops every #cad; and a
+# false theorem of the project under a name of the compiled code of Lean's library is checked again
+# like any other declaration of the project, not trusted as the library's.
 im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
-for m in UncheckedBound CodeNamed; do
+for m in UncheckedBound CodeNamed LibraryCodeNamed; do
   (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
     >>"$out/cad-imported-build.log" 2>&1
 done
-for c in UsesUnchecked UsesCodeNamed; do
+for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed; do
   (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
@@ -1431,6 +1434,13 @@ expect_line "cad: an imported declaration under a name of the compiler's code st
 if grep -q "exact, not proved" "$out/cad-imported-UsesCodeNamed.out"; then
   fail=$((fail+1)); echo "FAIL cad: no term is evaluated beside an imported compiler name"
   sed 's/^/    /' "$out/cad-imported-UsesCodeNamed.out"
+else pass=$((pass+1)); fi
+expect_line "cad: a theorem of the project under a name of the compiled code of Lean's library is checked again" \
+  "error: #cad does not evaluate this solid: Lean's kernel does not accept Std\.DTreeMap\.Raw\.maxEntry\?\._boxed\._proof_1_1:" \
+  "$out/cad-imported-UsesLibraryCodeNamed.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesLibraryCodeNamed.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term is evaluated on a false theorem under a name of the library's code"
+  sed 's/^/    /' "$out/cad-imported-UsesLibraryCodeNamed.out"
 else pass=$((pass+1)); fi
 rm -rf "$im"
 # constants of an imported module of a project whose compiled values an initialization gives at

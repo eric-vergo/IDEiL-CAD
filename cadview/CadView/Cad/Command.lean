@@ -612,10 +612,12 @@ proof in this part" for a proof that Lean put in a declaration of its own when i
 term or added `decl`, "the body of `d`" for the twin `Compiler.mkUnsafeRecName d` that the compiler
 runs in the place of `d` (the body of a `partial` or recursive definition, also one that a macro
 made), "a proof in `d`" for a proof in the declaration `d`, and "code that Lean made for `d`" for
-any other. -/
+any other; a name of the form that Lean's compiler gives to its own code (`compilerNamed`) as it is
+written, as Lean makes no declaration under such a name. -/
 def constWords (decl c : Name) : String :=
   if decl.isPrefixOf c && c != decl then "a proof in this part"
   else if let some d := Compiler.isUnsafeRecName? c then s!"the body of {userName d}"
+  else if compilerNamed c then toString (userName c)
   else match splitInternal c with
     | (n, none) => toString n
     | (d, some k) =>

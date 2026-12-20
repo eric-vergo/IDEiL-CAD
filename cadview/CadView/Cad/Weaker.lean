@@ -134,10 +134,15 @@ The definitions that Lean makes for a `match` are not looked into
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
 components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other.
+A constant belongs to them only when one of those modules declares it (`CadView.Cad.moduleOf?`):
+Lean's table of the modules of constants also gives a module to each name of that module's compiled
+code, and a constant of the file, or one that another module declares under such a name
+(`CadView.Cad.displacedConsts`), is not trusted.
 What the scan finds depends only on the set of constants that the term names, not on the order in
 which it meets them (`CadView.Cad.scan`), and what it keeps between commands, the theorems of the
-imported modules of the form of a `@[csimp]` lemma, belongs to one import of those modules
-(`CadView.Cad.ImportRef`): a module rebuilt and imported again in the same process is read again.
+imported modules of the form of a `@[csimp]` lemma and the owners of the imported constants,
+belongs to one import of those modules (`CadView.Cad.ImportRef`, `CadView.Cad.importedOwnersExt`):
+a module rebuilt and imported again in the same process is read again.
 
 ## Main definitions
 
@@ -255,12 +260,6 @@ def floatWhy : String :=
 def floatWeaker (c : Name) : Weaker :=
   ⟨c, floatWhy⟩
 
-/-- The module that holds the constant `c` in `env`, or `none` for a constant of the module that
-is being elaborated. -/
-def moduleOf? (env : Environment) (c : Name) : Option Name := do
-  let i ← env.getModuleIdxFor? c
-  env.header.moduleNames[i.toNat]?
-
 open Elab Term in
 /-- `imported_modules% r₁ … rₙ`: the names of the modules imported where it is elaborated whose
 first component is one of `r₁`, …, `rₙ`, as one string with a name on each line. -/
@@ -295,8 +294,70 @@ def isLeanLibrary (m : Name) : Bool :=
 def isKernel (m : Name) : Bool :=
   kernelModules.contains m
 
-/-- True if the constant `c` of `env` belongs to leancad's kernel or to Lean's own library, whose
-code was compiled when they were built. -/
+/-- For each constant that a module of `env` outside leancad and Lean's own library (`isKernel`,
+`isLeanLibrary`) declares under a name to which Lean's table of the modules of constants
+(`Environment.getModuleIdxFor?`) gives a module of leancad or of Lean's own library, the module
+that declares it. Lean fills that table at import with the constants of each module and also with
+the names of each module's compiled code that are not constants (a closed term, a boxed wrapper,
+a specialisation), and the first module that has a name keeps it; so a module that does not import
+the module whose compiled code has such a name can declare a constant under it. -/
+def displacedConsts (env : Environment) : Std.HashMap Name Name := Id.run do
+  let names := env.header.moduleNames
+  let mut out := {}
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for c in (env.header.moduleData[i]?.map (·.constNames)).getD #[] do
+      let some j := env.getModuleIdxFor? c | continue
+      if j.toNat == i then continue
+      if (names[j.toNat]?).any fun m => isKernel m || isLeanLibrary m then
+        out := out.insert c names[i]
+  return out
+
+/-- What `moduleOf?` reads of one import of modules. -/
+structure ImportedOwners where
+  /-- The constants of the imported modules. -/
+  imported : Std.HashMap Name ConstantInfo
+  /-- The constants of the import that a module outside leancad and Lean's own library declares
+  under a name that Lean's table gives to a module of those (`displacedConsts`), computed when
+  first read. -/
+  displaced : Thunk (Std.HashMap Name Name)
+
+/-- What `moduleOf?` reads of the import of an environment (`ImportedOwners`): made from the
+environment when its modules are imported, so that each import has its own and a module rebuilt
+and imported again in the same process is read again; `none` in an environment whose modules were
+imported before the extension was registered. No module's data holds anything of it. -/
+initialize importedOwnersExt : PersistentEnvExtension Unit Unit (Option ImportedOwners) ←
+  registerPersistentEnvExtension {
+    mkInitial := pure none
+    addImportedFn := fun _ => do
+      let env := (← read).env
+      return some
+        { imported := env.constants.map₁, displaced := Thunk.mk fun _ => displacedConsts env }
+    addEntryFn := fun s _ => s
+    exportEntriesFn := fun _ => #[]
+  }
+
+/-- The module that declares the constant `c` of `env`, or `none` when no imported module declares
+it (a constant of the module being elaborated, or a name that is no constant). Lean's table of the
+modules of constants (`Environment.getModuleIdxFor?`) also gives a module to each name of an
+imported module's compiled code that is not a constant, and the file, or another module, can
+declare a constant under such a name: a constant of the file is then given `none`, and one that a
+module outside leancad and Lean's own library declares is given that module (`displacedConsts`),
+never one of leancad or of Lean's own library. Read from the import (`importedOwnersExt`), or, in
+an environment that has none, computed from `env` at each call. -/
+def moduleOf? (env : Environment) (c : Name) : Option Name := do
+  let i ← env.getModuleIdxFor? c
+  let m ← env.header.moduleNames[i.toNat]?
+  let (imported, displaced) := match importedOwnersExt.getState env with
+    | some o => (o.imported.contains c, fun (_ : Unit) => o.displaced.get)
+    | none => (env.constants.map₁.contains c, fun (_ : Unit) => displacedConsts env)
+  guard imported
+  if isKernel m || isLeanLibrary m then (displaced ())[c]?.getD m else m
+
+/-- True if the constant `c` of `env` is declared by a module of leancad's kernel or of Lean's own
+library (`moduleOf?`), whose code was compiled when they were built: never a constant of the
+module being elaborated, nor one that another module declares under a name of the compiled code of
+those modules. -/
 def trustedConst (env : Environment) (c : Name) : Bool :=
   (moduleOf? env c).any fun n => isKernel n || isLeanLibrary n
 

@@ -253,7 +253,12 @@ value"); this section says how the command decides them.
    them). leancad and Lean's own library are the modules that this package was built with, listed
    when it is built (`kernelModules`, `leanLibraryModules`), not every module under their first
    components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any
-   other. Any constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's
+   other. A constant belongs to them only when one of those modules declares it (`moduleOf?`):
+   Lean's table of the modules of constants also gives, at import, a module to each name of that
+   module's compiled code that is not a constant (`d._boxed`, `d._closed_N`, …), and a module of
+   the project that does not import it, or the file, can declare a constant under such a name. Such
+   a constant is the project's or the file's: the scan reads it, the kernel checks it again, and its
+   axioms are searched (`displacedConsts`, read once for each import). Any constant it meets whose type mentions `Float` or `Float32` (an operation of Lean's
    library, a value of the user's code, a function of leancad) weakens the label as working in
    floating point; across leancad's functions that return a solid, exactly the entries of the list
    below and two helpers of entries (`Solid.drafted.go`, `Solid.edited.editedBy`) reach such a
@@ -813,6 +818,7 @@ every import, also when a process imports again after a module was rebuilt.
 | declarations that Lean's kernel accepted again (`recheckedImports`) | the limits of the check (`maxHeartbeats`, `maxRecDepth`), each imported declaration with the hash of it and of its reach (`reachHashes`) | with the import | an imported declaration does not change within an import, and an entry with another hash or other limits does not count; a rebuilt module is a new import |
 | declarations of the file that Lean's kernel accepted again (`recheckedHere`) | the same, for the file's own declarations | with the environment: it holds for the environments that grow from the one it was kept in | in the environments that grow from one environment, the kernel's declaration of a name changes only when a declaration is added without the kernel's check under that name, and then it differs from the elaborator's, which `recheck` refuses before it asks what is kept (`sameDecl`); an edit above the entry, or a command elaborated without keeping what it added, makes an environment that does not see it; the hash of the declaration and of its reach is in the key besides |
 | imported declarations under names of the compiler's own code (`importedCompilerNamedRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own declarations are read at each command |
+| the constants of an import, and those that a module outside leancad and Lean's library declares under a name that Lean's table gives to one of their modules (`importedOwnersExt`, `displacedConsts`) | none: one value for each import | with the import | made from the environment of that import when its modules are imported, and nothing of a module's data is read later; a constant of the file is never among the imported ones, so it is never trusted |
 | the records and links (`records`, `cad_proves`) | in the environment | with the environment | no label is read from them |
 | computations still running | the memo entry that holds them | with the import | their result is served only from the memo of the import that started them |
 
@@ -1026,7 +1032,11 @@ every import, also when a process imports again after a module was rebuilt.
     `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
     that reads past the end on its strength is not evaluated while a true bound of the same module
     keeps "exact, not proved"; a declaration under a name of the compiler's own code, which stops
-    every `#cad`;
+    every `#cad`; a false bound admitted without the kernel's check under a name of the compiled
+    code of Lean's library (`Std.DTreeMap.Raw.maxEntry?._boxed`, in a module that does not import
+    the library's module), which the kernel checks again, so the error names the kernel's refusal
+    beside the compiler's name (trusted as the library's, the bound would give "volume 44: exact,
+    not proved" for a block of length 300, once the refusal of compiler names were narrowed);
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
