@@ -323,3 +323,5 @@ sketch/
 cadview/
 LeanTests/CadScene.lean
 LeanTests/Fuzz/CadScene.lean
+# The sample parts of the CAD view library, files a user writes (outside the package's folder).
+samples/
