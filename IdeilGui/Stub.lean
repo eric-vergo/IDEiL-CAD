@@ -100,9 +100,9 @@ structure Rec where
   `mem put <key> <w> <h> <dpi>`, and `drawBitmapSub` logs `ui bitmap <x> <y> <key> <color>`. -/
   memRef : IO.Ref MaskStore.Store
   /-- What the 3D pass holds, in the model of the C side's checks (`IdeilGui.Pass3D.Model`):
-  `pass3d` answers from it, with every nonzero target id taken as a 3D target, and logs
-  `3d <bytes in hex>`, the commands as they were sent. A test sets `ready := false` in it for a
-  machine without the pass. -/
+  `pass3d` answers from it each whole command before the first that is not (as the C side does),
+  and logs `3d <bytes in hex>`, the commands as they were sent. A test names its 3D targets in it
+  (`targets`), and sets `ready := false` in it for a machine without the pass. -/
   gpuRef : IO.Ref Pass3D.Model
 
 /-- A color as the log writes it (`std 4`, `rgb 1 2 3`). -/
@@ -278,17 +278,14 @@ def backend (r : Rec) : Backend where
   setImeRect x y w h t n := r.log.modify (·.push s!"ime-rect {x} {y} {w} {h} {n} {t}")
   pass3d cmds := do
     r.log.modify (·.push s!"3d {hexBytes cmds}")
-    match Pass3D.decode cmds with
-    | some cs =>
-      r.gpuRef.modifyGet fun st => Id.run do
-        let mut st := st
-        let mut out : Array UInt32 := #[]
-        for c in cs do
-          let (a, st') := st.run (· != 0) c
-          st := st'
-          out := out.push a.code
-        return (out, st)
-    | none => return #[]
+    r.gpuRef.modifyGet fun st => Id.run do
+      let mut st := st
+      let mut out : Array UInt32 := #[]
+      for c in Pass3D.decodePrefix cmds do
+        let (a, st') := st.run c
+        st := st'
+        out := out.push a.code
+      return (out, st)
   pass3dReady := return (← r.gpuRef.get).ready
   -- A live frame ends with `live frame <w> <h>` (the window in points), not `end`.
   drawOnly := do

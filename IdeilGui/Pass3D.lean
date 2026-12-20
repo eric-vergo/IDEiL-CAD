@@ -38,7 +38,8 @@ model of those checks is `Model` (the stub backend answers with it).
 
 * `Vertex`, `Tri`, `Point`, `Mesh`, `Style`, `Draw`, `Cmd`: the commands.
 * `Cmd.words`, `Cmd.bytes`: the encoding as a spec; `encode`: the bytes that the GUI sends.
-* `decode`: the bytes read back (the tests and the proofs; the C side decodes for the product).
+* `decode`: the bytes read back (the tests and the proofs; the C side decodes for the product);
+  `decodePrefix`: the whole commands that the C side answers.
 * `Answer`, `Model`: the answers and the model of the C side's checks.
 * `maxMeshes`, `capBytes`, `meshMaxBytes`: what the GPU holds at most.
 -/
@@ -301,6 +302,20 @@ def decodeList : Nat → List UInt8 → Option (List Cmd)
     let cs ← decodeList fuel r
     return c :: cs
 
+/-- The whole commands at the start of `b`, up to the first that is not whole or has an unknown
+code: the commands that the C side reads and answers (`c/ideil_gui_pass3d.c`). The stub backend
+answers these. -/
+def decodePrefix (b : ByteArray) : Array Cmd := Id.run do
+  let mut l := b.data.toList
+  let mut out := #[]
+  for _ in [0:b.size] do
+    match decodeOne l with
+    | some (c, r) =>
+      out := out.push c
+      l := r
+    | none => break
+  return out
+
 /-- The commands of `b` (`encode` read back). -/
 def decode (b : ByteArray) : Option (Array Cmd) :=
   (decodeList b.size b.data.toList).map List.toArray
@@ -356,11 +371,16 @@ def Mesh.indicesFit (m : Mesh) : Bool :=
     t.c.toNat < m.verts.size) &&
   m.segs.all (fun s => s.toNat + 1 < m.points.size)
 
-/-- What the C side holds: the id and the bytes of each mesh, and whether the pass is available.
-This is the model of its checks that the stub backend answers with. -/
+/-- What the C side holds: the id and the bytes of each mesh, the ids of the 3D targets, and whether
+the pass is available. This is the model of its checks that the stub backend answers with. -/
 structure Model where
   /-- The meshes held, as (id, bytes). -/
   meshes : Array (UInt32 × Nat) := #[]
+  /-- The texture ids of the 3D targets: the only textures a draw may draw into. On the native side
+  texture command 7 makes them (`IdeilGui.TexCmd.Cmds.target`); the texture commands go to the
+  native side directly (`IdeilGui.CacheNative.rlTexRun`), not through a backend, so a stub test
+  names its targets here. -/
+  targets : Array UInt32 := #[]
   /-- Whether the pass is available. -/
   ready : Bool := true
 deriving Inhabited
@@ -368,9 +388,8 @@ deriving Inhabited
 /-- The bytes of the meshes held. -/
 def Model.bytes (st : Model) : Nat := st.meshes.foldl (· + ·.2) 0
 
-/-- The answer of the C side to `c`, and what it holds after it. A target is a 3D target when
-`isTarget` says so. -/
-def Model.run (isTarget : UInt32 → Bool) (st : Model) : Cmd → Answer × Model
+/-- The answer of the C side to `c`, and what it holds after it. -/
+def Model.run (st : Model) : Cmd → Answer × Model
   | .upload id m =>
     if !st.ready then (.unavailable, st)
     else if id == 0 || st.meshes.any (·.1 == id) || !m.indicesFit ||
@@ -381,7 +400,7 @@ def Model.run (isTarget : UInt32 → Bool) (st : Model) : Cmd → Answer × Mode
   | .draw d =>
     let w := Float32.ofBits d.style.width
     if !st.ready then (.unavailable, st)
-    else if !st.meshes.any (·.1 == d.mesh) || !isTarget d.target || !(w ≥ 0 && w ≤ 64) then
+    else if !st.meshes.any (·.1 == d.mesh) || !st.targets.contains d.target || !(w ≥ 0 && w ≤ 64) then
       (.refused, st)
     else (.done, st)
 

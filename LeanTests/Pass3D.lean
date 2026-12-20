@@ -55,6 +55,12 @@ def lastSent (r : Stub.Rec) : IO (Option (Array Cmd)) := do
   let some l := (← r.log.get).reverse.find? (·.startsWith "3d ") | return none
   return (unhex (l.drop 3).toString).bind decode
 
+/-- A stub backend whose model of the C side has the 3D target 7, the target of these checks. -/
+def newStub : IO Stub.Rec := do
+  let r ← Stub.new 80 24
+  r.gpuRef.modify ({ · with targets := #[7] })
+  return r
+
 /-- A small mesh: one triangle and one edge, its first coordinate `k`. -/
 def small (k : Float) : Mesh :=
   Mesh.ofFloats ⟨0, 0, 0⟩ #[k, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1] #[0, 1, 2]
@@ -88,7 +94,7 @@ def uploads (cs : Array Cmd) : Array UInt32 := cs.filterMap fun | .upload i _ =>
 /-- After a failure, later frames send no mesh and make none. -/
 def failures (check : Check) : IO Unit := do
   -- the pass unavailable: the first frame fails the key, the next sends nothing
-  let r ← Stub.new 80 24
+  let r ← newStub
   r.gpuRef.modify ({ · with ready := false })
   let (_, _, s1) ← frameOn r {} "part" (small 0)
   let (c2, _, s2) ← frameOn r s1 "part" (small 0)
@@ -96,7 +102,7 @@ def failures (check : Check) : IO Unit := do
     (c2.isEmpty && s2.failure? "part" == some .unavailable && !s2.needsMesh "part")
     s!"{repr c2} {repr (s2.failure? "part")}"
   -- an upload refused (an index past the vertex count)
-  let r ← Stub.new 80 24
+  let r ← newStub
   let bad : Mesh := { small 0 with tris := #[⟨0, 1, 9⟩] }
   let (c3, a3, s3) ← frameOn r {} "bad" bad
   let (c4, _, s4) ← frameOn r s3 "bad" bad
@@ -119,7 +125,7 @@ def failures (check : Check) : IO Unit := do
     (s7.needsMesh "bad" && s7.failure? "bad" == none && s7.failure? "huge" == some .refused) ""
   -- a draw refused just after its upload (an edge width that is not a number) fails the key, and
   -- its mesh is freed at the next frame
-  let r ← Stub.new 80 24
+  let r ← newStub
   let nanStyle := { testStyle with width := (0.0 / 0.0 : Float).toFloat32.toBits }
   let (c8, a8, s8) ← frameOn r {} "part" (small 0) (style := nanStyle)
   let (c9, a9, s9) ← frameOn r s8 "part" (small 0) (style := nanStyle)
@@ -128,7 +134,7 @@ def failures (check : Check) : IO Unit := do
       a9 == #[.done] && s9.failure? "part" == some .refused) s!"{repr a8} {repr c9}"
   -- the C side lost every mesh (the window closed): the draw is refused once, and the next frame
   -- uploads the mesh again
-  let r ← Stub.new 80 24
+  let r ← newStub
   let (_, _, t1) ← frameOn r {} "part" (small 0)
   r.gpuRef.modify ({ · with meshes := #[] })
   let (_, b2, t2) ← frameOn r t1 "part" (small 0)
@@ -141,7 +147,7 @@ def failures (check : Check) : IO Unit := do
 
 /-- The commands and the residency. -/
 def residency (check : Check) : IO Unit := do
-  let r ← Stub.new 80 24
+  let r ← newStub
   let m := small 0
   let (c1, a1, st) ← frameOn r {} "part" m
   let sent ← lastSent r
@@ -165,7 +171,7 @@ def residency (check : Check) : IO Unit := do
     s!"{repr c3} {repr a3} {repr a4}"
   -- the cap on meshes: the ninth view frees the least recently used one first
   let mut st : Meshes := {}
-  let r ← Stub.new 80 24
+  let r ← newStub
   for i in [0:maxMeshes] do
     let (_, _, st') ← frameOn r st s!"v{i}" (small i.toFloat)
     st := st'
@@ -181,7 +187,7 @@ def residency (check : Check) : IO Unit := do
   check "pass3d: an evicted mesh needed again is uploaded again, under a new id"
     (frees c6 == #[3] && uploads c6 == #[10] && a6.all (· == .done)) s!"{repr c6}"
   let model ← r.gpuRef.get
-  let (a7, _) := model.run (· != 0) (.upload 11 (small 9))
+  let (a7, _) := model.run (.upload 11 (small 9))
   check "pass3d: the C side's model refuses a ninth mesh that Lean did not make room for"
     (a7 == .refused && model.meshes.size == maxMeshes) s!"{repr a7} {model.meshes.size}"
   -- the cap on bytes, with a store of small caps
@@ -189,7 +195,7 @@ def residency (check : Check) : IO Unit := do
   let caps : MaskStore.Store :=
     { maxEntries := maxMeshes, maxBytes := 3 * m.byteSize, maxOne := 2 * m.byteSize, maxKey := 255 }
   let tiny : Meshes := { store := caps }
-  let r ← Stub.new 80 24
+  let r ← newStub
   let (_, _, s1) ← frameOn r tiny "a" m
   let (_, _, s2) ← frameOn r s1 "b" m
   let (_, _, s3) ← frameOn r s2 "c" m
@@ -205,12 +211,26 @@ def residency (check : Check) : IO Unit := do
     (({} : Meshes).store.maxEntries == maxMeshes && ({} : Meshes).store.maxBytes == capBytes &&
       ({} : Meshes).store.maxOne == meshMaxBytes) ""
   -- without the pass
-  let r ← Stub.new 80 24
+  let r ← newStub
   r.gpuRef.modify ({ · with ready := false })
   let (_, a10, s6) ← frameOn r {} "part" (small 0)
   check "pass3d: without the pass every upload and draw is answered unavailable, and the mesh is \
     not held" (a10 == #[.unavailable, .unavailable] && s6.idOf "part" == none) s!"{repr a10}"
   failures check
+  -- what the stub answers, as the C side does: a draw only into a 3D target, and every whole
+  -- command before one that is not
+  let r ← newStub
+  let (_, _, s7) ← frameOn r {} "part" (small 0)
+  let some i := s7.idOf "part" | check "pass3d: the mesh is held" false ""
+  let (clip, normal) := (testCam 1).matrices testBox 64 64
+  let onto (t : UInt32) : Cmd := .draw { mesh := i, target := t, clip, normal, style := testStyle }
+  let a11 := answers 3 (← (Stub.backend r).pass3d (encode #[onto 1, onto 8, onto 7]))
+  check "pass3d: the stub refuses a draw into a texture that is not a 3D target (the canvas, a \
+    plain texture)" (a11 == #[.refused, .refused, .done]) s!"{repr a11}"
+  let cut := encode #[.free 99, .upload 12 (small 1)]
+  let codes ← (Stub.backend r).pass3d (cut.extract 0 (cut.size - 4))
+  check "pass3d: the stub answers the whole commands before one cut short, as the C side does"
+    (answers 2 codes == #[.done, .refused] && codes.size == 1) s!"{codes}"
   check "pass3d: commands without an answer (a backend without the pass) are read as refused"
     (answers 2 #[] == #[.refused, .refused] && answers 2 #[0] == #[.done, .refused]) ""
 
