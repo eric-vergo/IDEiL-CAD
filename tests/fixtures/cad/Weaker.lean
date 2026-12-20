@@ -907,3 +907,27 @@ def rangeLoopSize : Nat := Id.run do
   return s
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat (rangeLoopSize : Rat)) 1 15)
+
+/-!
+A function that `implemented_by` runs in the place of a definition and that computes another value
+than the definition has in Lean's logic, under a proof that compiled code erases and relies on:
+`routedThree` is three in Lean's logic, so `routedThree < routedSizes.size` holds by `decide`,
+and compiled code runs `routedFour` in its place, so the index that it reads is four. The label is
+approximate, with a warning that names `routedThree`, and the term is evaluated: the length of the
+block is five, the element that compiled code reads. An index past the end of the array would end
+the process there, as `#eval` of the same term does.
+-/
+
+/-- Four. -/
+def routedFour : Nat := 4
+
+/-- Three in Lean's logic; compiled code runs `routedFour` in its place. -/
+@[implemented_by routedFour] def routedThree : Nat := 3
+
+/-- The rationals one to six. -/
+def routedSizes : Array Rat := #[1, 2, 3, 4, 5, 6]
+
+/-- The element of `routedSizes` at `routedThree`: four in Lean's logic, five in compiled code. -/
+def routedPick : Rat := routedSizes[routedThree]'(by decide)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat routedPick) 1 1)
