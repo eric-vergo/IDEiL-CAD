@@ -146,7 +146,8 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
         let ps := trailOf e
         let ids := (Array.range ps.size).map (m.points.size + ·)
         m := { m with points := m.points ++ ps,
-                      edges := m.edges.push { index := i, points := ids, chord := .error "no faces" } }
+                      edges := m.edges.push
+                        { index := i, points := ids, chord := .error "no faces" } }
       return m
   let sides := (faceSides b).toArray
   let faces := faces.toArray

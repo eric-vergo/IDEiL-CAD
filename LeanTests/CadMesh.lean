@@ -276,7 +276,6 @@ def solidChecks (check : Check) (what : String) (s : Solid) (δ exact area : Flo
       kindChecks check what m kind dist ps
     return some m
 
-
 /-! ## Solids and their exact measures -/
 
 /-- π. -/
@@ -377,7 +376,8 @@ def counterexamples (check : Check) : IO Unit := do
     let xs := ps.map ch.point
     -- Points inside, and near the middle of the side along the equator.
     let side := xs[0]! + V3.smul 0.5 (xs[1]! - xs[0]!) + V3.smul 0.001 (xs[2]! - xs[0]!)
-    let w := (inner xs[0]! xs[1]! xs[2]!).push side |>.foldl (fun w p => max w (turnedCircle 3 1 p)) 0
+    let w := (inner xs[0]! xs[1]! xs[2]!).push side
+      |>.foldl (fun w p => max w (turnedCircle 3 1 p)) 0
     let q := ch.quadOf ps
     -- The bound with R in place of the largest distance from the axis, R + r.
     let rOnly := (3 * du * du + 2 * 1 * ε.sin * du * (2 * ε) + 1 * (2 * ε) * (2 * ε)) / 8
@@ -403,7 +403,6 @@ def counterexamples (check : Check) : IO Unit := do
         ((w - 0.0048).abs < 0.00005 && atCorners < 1e-12 && p.chord 16 ≥ w)
         s!"measured {w}, at the corners {atCorners}, bound of a chord {p.chord 16}"
     | _ => check "cad mesh: the plate has a circle sampled with a bound" false ""
-
 
 /-! ## Shared edges, the scene, what is not covered -/
 
@@ -533,7 +532,8 @@ def run (check : Check) : IO Unit := do
     match boundary (block o (vec 1 1 1) ∪ block (vec 2 0 0) (vec 3 1 1)) with
     | .ok b =>
       let twoPatches := match b.faces with
-        | .ok fs => (fs.zip m.faces.toList).filter fun (p : Face × MeshFace) => p.1.loops.length == 2
+        | .ok fs =>
+          (fs.zip m.faces.toList).filter fun (p : Face × MeshFace) => p.1.loops.length == 2
         | .error _ => []
       check "cad mesh: a face of two patches has the triangles of both"
         (twoPatches.length == 4 && twoPatches.all fun (_, mf) => (drawn mf).size == 4)
@@ -552,7 +552,8 @@ def run (check : Check) : IO Unit := do
     (Solid.ball o 1 \ cylinder (vec 0 0 (-2)) (vec 0 0 2) (1 / 2)) δ (pi / 6 * H * H * H)
     (3 * pi * H) [("sphere", fun p => if p.z.abs > H / 2 then 1 else (len p - 1).abs,
       turnedPoints (fun t => let a := -pi / 3 + t * 2 * pi / 3; (a.cos, a.sin)) 24),
-     ("cylinder", turnedSeg 0.5 (-H / 2) 0.5 (H / 2), turnedPoints (fun t => (0.5, H * (t - 0.5))) 24)]
+     ("cylinder", turnedSeg 0.5 (-H / 2) 0.5 (H / 2),
+       turnedPoints (fun t => (0.5, H * (t - 0.5))) 24)]
   let _ ← solidChecks check "a cylinder cut at a slant"
     (cylinder o (vec 0 0 4) 1 ∩ halfSpace (vec 0 1 1) 2) δ (2 * pi)
     (pi + 4 * pi + pi * (2 : Float).sqrt) []

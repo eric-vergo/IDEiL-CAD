@@ -348,7 +348,8 @@ def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2)) (tol :
       (Array.range b.corners.size).map fun ib =>
         let k := b.corners[ib]!; (k.at_, ⟨k.at_.u, v⟩, 0, ib, 0)
     | .line v _, .line w _ =>
-      (Array.range 16).map fun i => (⟨i.toFloat * turn / 16, v⟩, ⟨i.toFloat * turn / 16, w⟩, 0, 0, 0)
+      (Array.range 16).map fun i =>
+        (⟨i.toFloat * turn / 16, v⟩, ⟨i.toFloat * turn / 16, w⟩, 0, 0, 0)
   let some (a, b, _, ib, it) := cands.find? (fun (a, b, _) => !cutCrosses a b others turnShifts)
     | throw "no cut of a band crosses none of its loops"
   let steps := cutSteps c a b tol
@@ -442,8 +443,10 @@ def Sheet.fill (s : Sheet) (outer : Array Nat) (holes : Array (Array Nat)) :
   let some poly := bridge pts outer holes | throw "a hole is not joined to its outer loop"
   let us := poly.map fun i => pts[i]!.u
   let vs := poly.map fun i => pts[i]!.v
-  let w := (us.foldl max (-1e308) - us.foldl min 1e308) + (vs.foldl max (-1e308) - vs.foldl min 1e308)
-  let some tris := earClip pts poly (1e-13 * w * w) | throw "its polygon of parameters has no ear left"
+  let w := (us.foldl max (-1e308) - us.foldl min 1e308) +
+    (vs.foldl max (-1e308) - vs.foldl min 1e308)
+  let some tris := earClip pts poly (1e-13 * w * w)
+    | throw "its polygon of parameters has no ear left"
   return { s with tris := s.tris ++ tris }
 
 /-- The triangles of a face with the loops `loops` (each the points of a loop, in its order, with
