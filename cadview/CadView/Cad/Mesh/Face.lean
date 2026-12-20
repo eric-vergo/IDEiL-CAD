@@ -30,13 +30,23 @@ it turns round the chart's period (its winding):
 * A face whose holes no loop holds, on a sphere or a spindle torus, is the whole surface less its
   holes: a band from pole to pole.
 
+Each region (a band or a patch with its holes) is cut into triangles by clipping ears
+(`CadView.Cad.Mesh.earClip`). Flips then remove the flat triangles that ear clipping leaves where
+corners lie in a row (along a cut or a line that maps to one point) and make the triangulation a
+Delaunay one in the measure of the surface (`CadView.Cad.Mesh.flipAround`); no triangle of the
+result is flat in the plane. The refinement (`CadView.Cad.Mesh.refine`) bisects the triangles
+over their bound or facing into the solid along their longest sides, and flips again around the
+new ones.
+
 The face is refused, with the reason, where none of this applies: a loop that turns more than
 once, a torus face whose loops turn both ways, a band without a lower or an upper end, a cut that
-crosses a loop, ears that run out, or more triangles than the cap.
+crosses a loop, ears that run out, a flat triangle that no flip removes, more triangles than the
+cap, or triangles that the refinement does not bring to face out of the solid.
 
 ## Main definitions
 
 * `CadView.Cad.Mesh.Corner`, `CadView.Cad.Mesh.Sheet`: a face cut into triangles.
+* `CadView.Cad.Mesh.flipAround`, `CadView.Cad.Mesh.refine`: flips and refinement.
 * `CadView.Cad.Mesh.cutFace`: the triangles of a face.
 * `CadView.Cad.Mesh.wholeGrid`: the triangles of a whole sphere or torus.
 
@@ -103,109 +113,283 @@ def Sheet.facesIn (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
   let g := V3.smul (1 / 3) (x + y + z)
   V3.dot n (s.chart.normal (s.chart.param g)) ≤ 0
 
-/-- `s` with inner segments flipped, pass after pass, while a flip lowers the larger bound of
-the two triangles on the segment and keeps both counter-clockwise (at most `passes` passes). A
-segment is flipped only where the four corners make a convex quadrilateral in the plane, so the
-triangles still cover the same region without overlap. -/
-def flipPasses (s : Sheet) (passes : Nat) : Sheet := Id.run do
-  let mut tris := s.tris
-  for _ in [0:passes] do
-    -- The triangle on each directed segment.
-    let mut on : Std.HashMap (Nat × Nat) Nat := {}
-    for i in [0:tris.size] do
-      let (a, b, c) := tris[i]!
-      on := on.insert (a, b) i |>.insert (b, c) i |>.insert (c, a) i
-    let mut changed := false
-    let mut done : Std.HashMap Nat Unit := {}
-    for i in [0:tris.size] do
-      if done.contains i then continue
-      let (a0, b0, c0) := tris[i]!
-      for (a, b, c) in [(a0, b0, c0), (b0, c0, a0), (c0, a0, b0)] do
-        let some j := on.get? (b, a) | continue
-        if j == i || done.contains j then continue
-        let (x, y, z) := tris[j]!
-        let d := if (x, y) == (b, a) then z else if (y, z) == (b, a) then x else y
-        if c == d || on.contains (c, d) || on.contains (d, c) then continue
-        let (pa, pb, pc, pd) :=
-          (s.corners[a]!.at_, s.corners[b]!.at_, s.corners[c]!.at_, s.corners[d]!.at_)
-        if !(cross3 pa pd pc > 0 && cross3 pd pb pc > 0) then continue
-        let old := max (s.triQuad (a, b, c)) (s.triQuad (b, a, d))
-        let new := max (s.triQuad (a, d, c)) (s.triQuad (d, b, c))
-        if new < old * (1 - 1e-9) then
-          tris := tris.set! i (a, d, c) |>.set! j (d, b, c)
-          done := done.insert i () |>.insert j ()
-          changed := true
-          break
-    if !changed then break
-  return { s with tris }
+/-- The third corner of the triangle `t` that has the directed segment from `a` to `b` among
+its sides, or `none` when it has not. -/
+def thirdOf (t : Nat × Nat × Nat) (a b : Nat) : Option Nat :=
+  let (x, y, z) := t
+  if x == a && y == b then some z
+  else if y == a && z == b then some x
+  else if z == a && x == b then some y
+  else none
 
-/-- `s` with its triangles refined until each one's bound is at most `tol` and each faces out of
-the solid (`Sheet.facesIn`; see the module docstring), or the reason when more than `cap`
-triangles would be needed. Each round splits, at
-its middle, the inner segment with the largest bound of each triangle over `tol`; a triangle with
-no inner segment gets a corner at its centre. A triangle with one, two or three split sides is cut
-into two, three or four. A segment on the boundary in the plane (an edge of the face, a side of a
-cut, a line that maps to one point) is never split. -/
+/-- The triangle on each directed segment of `tris`, by its index. A segment of a region's
+boundary has a triangle on one side only. -/
+def segIndex (tris : Array (Nat × Nat × Nat)) : Std.HashMap (Nat × Nat) Nat := Id.run do
+  let mut on : Std.HashMap (Nat × Nat) Nat := Std.HashMap.emptyWithCapacity (3 * tris.size)
+  for i in [0:tris.size] do
+    let (a, b, c) := tris[i]!
+    on := on.insert (a, b) i |>.insert (b, c) i |>.insert (c, a) i
+  return on
+
+/-- The square of the distance in the plane between `p` and `q`. -/
+def dist2 (p q : P2) : Float := (p.u - q.u) * (p.u - q.u) + (p.v - q.v) * (p.v - q.v)
+
+/-- Whether the triangle `t` of `s` is flat in the plane: twice its signed area is at most
+`10⁻⁹` times the square of its longest side (three corners in a row or nearly so, or turned
+clockwise). -/
+def Sheet.flat (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
+  let (pa, pb, pc) := (s.corners[t.1]!.at_, s.corners[t.2.1]!.at_, s.corners[t.2.2]!.at_)
+  cross3 pa pb pc ≤ 1e-9 * max (dist2 pa pb) (max (dist2 pb pc) (dist2 pc pa))
+
+/-- Whether the segment from `a` to `b` is the longest side in the plane of the triangle `t` of
+`s` (the side opposite the middle corner, when `t` is flat). -/
+def Sheet.longSide (s : Sheet) (t : Nat × Nat × Nat) (a b : Nat) : Bool :=
+  let (x, y, z) := t
+  let d := fun (i j : Nat) => dist2 s.corners[i]!.at_ s.corners[j]!.at_
+  let l := d a b
+  l ≥ d x y && l ≥ d y z && l ≥ d z x
+
+/-- The length in space of the segment between the corners `a` and `b` of `s`. -/
+def Sheet.span (s : Sheet) (a b : Nat) : Float :=
+  len (s.points[s.corners[a]!.point]! - s.points[s.corners[b]!.point]!)
+
+/-- Whether the segment between the corners `a` and `b` of `s` is longer than the one between `c`
+and `d`: its bound (`Chart.quad`) is larger, or, at equal bounds, its length in space. -/
+def Sheet.longer (s : Sheet) (a b c d : Nat) : Bool :=
+  let (p, q) := (s.segQuad a b, s.segQuad c d)
+  p > q || (p == q && s.span a b > s.span c d)
+
+/-- The triangle `t` turned so that its longest side (`Sheet.longer`) comes first (the first of
+the longest, in the order of `t`, on a tie). -/
+def Sheet.longestFirst (s : Sheet) (t : Nat × Nat × Nat) : Nat × Nat × Nat :=
+  let (a, b, c) := t
+  if !s.longer b c a b && !s.longer c a a b then (a, b, c)
+  else if !s.longer c a b c then (b, c, a) else (c, a, b)
+
+/-- Whether the corner `d` of `s` lies inside the circle through its corners `a`, `b` and `c`
+(counter-clockwise), all four seen in the plane stretched as the chart stretches it in the middle
+of the four (`Chart.scales`): the test of a Delaunay triangulation, in the measure of the surface.
+A stretch that vanishes there (on a line that maps to one point) is taken as a small one. -/
+def Sheet.delaunayFlip (s : Sheet) (a b c d : Nat) : Bool := Id.run do
+  let ps := #[s.corners[a]!.at_, s.corners[b]!.at_, s.corners[c]!.at_, s.corners[d]!.at_]
+  let m : P2 := ⟨ps.foldl (· + ·.u) 0 / 4, ps.foldl (· + ·.v) 0 / 4⟩
+  let (su, sv) := s.chart.scales m
+  let big := max su sv
+  if big == 0 then return false
+  let (su, sv) := (max su (1e-6 * big), max sv (1e-6 * big))
+  let q := ps.map fun p => ((p.u - m.u) * su, (p.v - m.v) * sv)
+  let (dx, dy) := q[3]!
+  let row := fun (i : Nat) =>
+    let (x, y) := q[i]!
+    let (x, y) := (x - dx, y - dy)
+    (x, y, x * x + y * y)
+  let (ax, ay, aw) := row 0
+  let (bx, by_, bw) := row 1
+  let (cx, cy, cw) := row 2
+  let det := ax * (by_ * cw - bw * cy) - ay * (bx * cw - bw * cx) + aw * (bx * cy - by_ * cx)
+  let l := max aw (max bw cw)
+  return det > 1e-9 * l * l
+
+/-- The triangles `tris` of `s` (with `on`, their index by directed segment) after the flips
+that the segments of `work` and those they lead to allow, at most `fuel` segments looked at: the
+triangles, their index, and the indices of the triangles that changed.
+
+The segment from `a` to `b` between the triangles `(a, b, c)` and `(b, a, d)` is flipped to the
+segment from `c` to `d` only where neither new triangle is flat in the plane (`Sheet.flat`), so
+that the triangles still cover the same region without overlap, and where the flip
+
+* removes a flat triangle (`Sheet.flat`) whose longest side is the segment, or else
+* makes the two triangles those of a Delaunay triangulation in the measure of the surface there
+  (`Sheet.delaunayFlip`), which keeps triangles from being thin in space.
+
+`fuel` bounds the number of segments looked at. After a flip, the four outer sides of the two
+triangles are looked at again. -/
+def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap (Nat × Nat) Nat)
+    (work : Array (Nat × Nat)) (fuel : Nat) :
+    Array (Nat × Nat × Nat) × Std.HashMap (Nat × Nat) Nat × Array Nat := Id.run do
+  let mut tris := tris
+  let mut on := on
+  let mut stack := work
+  let mut fuel := fuel
+  let mut changed : Array Nat := #[]
+  while fuel > 0 do
+    let some (a, b) := stack.back? | break
+    stack := stack.pop
+    fuel := fuel - 1
+    let some i := on.get? (a, b) | continue
+    let some j := on.get? (b, a) | continue
+    if i == j then continue
+    let (ti, tj) := (tris[i]!, tris[j]!)
+    let some c := thirdOf ti a b | continue
+    let some d := thirdOf tj b a | continue
+    if c == d || on.contains (c, d) || on.contains (d, c) then continue
+    let (ni, nj) := ((a, d, c), (d, b, c))
+    if s.flat ni || s.flat nj then continue
+    let forced := (s.flat ti && s.longSide ti a b) || (s.flat tj && s.longSide tj b a)
+    let better := forced || s.delaunayFlip a b c d
+    if !better then continue
+    tris := tris.set! i ni |>.set! j nj
+    on := on.erase (a, b) |>.erase (b, a) |>.insert (a, d) i |>.insert (d, c) i
+      |>.insert (c, a) i |>.insert (d, b) j |>.insert (b, c) j |>.insert (c, d) j
+    stack := stack ++ #[(a, d), (d, b), (b, c), (c, a)]
+    changed := changed.push i |>.push j
+  return (tris, on, changed)
+
+/-- The directed segments of the triangles of `tris` whose indices are in `ids` (all of them
+when `ids` is `none`). -/
+def segmentsOf (tris : Array (Nat × Nat × Nat)) (ids : Option (Array Nat) := none) :
+    Array (Nat × Nat) :=
+  let pick := ids.getD (Array.range tris.size)
+  pick.foldl (init := #[]) fun acc i =>
+    let (a, b, c) := tris[i]!
+    acc.push (a, b) |>.push (b, c) |>.push (c, a)
+
+/-- `s` with a corner at the middle of the segment between its corners `x` and `y`: a new point
+of the surface, or, on a line that maps to one point, that point. -/
+def Sheet.middle (s : Sheet) (x y : Nat) : Sheet × Nat :=
+  let (pa, pb) := (s.corners[x]!, s.corners[y]!)
+  let m : P2 := ⟨(pa.at_.u + pb.at_.u) / 2, (pa.at_.v + pb.at_.v) / 2⟩
+  -- The middle of a segment along a line that maps to one point is that point too.
+  if pa.point == pb.point && s.chart.singularTurned (s.chart.turned m).2 then s.add m pa.point
+  else s.fresh m
+
+/-- The triangles of the triangle `(a, b, c)` (counter-clockwise, its longest side,
+`Sheet.longer`, first) cut at the middles `x` of its side from `a` to `b`, `y` of the side from
+`b` to `c` and `z` of the side from `c` to `a`, where they are given. Where the longest side
+is cut, its middle is joined to the opposite corner and to the other middles (a bisection of the
+longest side, which keeps the triangles from wearing thin); where it is not (it is on the
+boundary of the region), the other middles are joined as the rest allows. -/
+def splitTri (a b c : Nat) (x y z : Option Nat) : Array (Nat × Nat × Nat) :=
+  match x, y, z with
+  | none, none, none => #[(a, b, c)]
+  | some x, none, none => #[(a, x, c), (x, b, c)]
+  | some x, some y, none => #[(a, x, c), (x, b, y), (x, y, c)]
+  | some x, none, some z => #[(a, x, z), (z, x, c), (x, b, c)]
+  | some x, some y, some z => #[(a, x, z), (z, x, c), (x, b, y), (x, y, c)]
+  | none, some y, none => #[(b, y, a), (y, c, a)]
+  | none, none, some z => #[(c, z, b), (z, a, b)]
+  | none, some y, some z => #[(y, c, z), (b, y, z), (b, z, a)]
+
+/-- `s` with its triangles refined until each one's bound (`Chart.quad`) is at most `tol` and
+each faces out of the solid (`Sheet.facesIn`; see the module docstring), or the reason why not:
+more than `cap` triangles needed, triangles that do not come to face out (no fewer of them for
+eight rounds in a row, when no triangle is over its bound), a flat triangle that no flip removes,
+or 64 rounds not enough.
+
+First the segments inside the region are flipped (`flipAround`): the flat triangles that ear
+clipping leaves along a line of the plane go, and the triangles become those of a Delaunay
+triangulation in the measure of the surface. Then, round by round, each triangle that fails is
+cut at the middle of its longest side (`Sheet.longer`: the largest bound, then the longest in
+space), or of its longest side inside the region when that one is on the boundary (a triangle
+with no side inside gets a corner at its centre); where a triangle gets a middle on a side that
+is not its longest, its longest side inside the region is cut too, and so on, so that triangles
+are bisected along their longest sides. The flips run again around the new triangles. A segment
+on the boundary of the region (an edge of the face, a side of a cut, a stretch of a line that
+maps to one point) is never cut, so the sampling of the edges is kept. Only the triangles that
+changed are looked at again. -/
 def refine (s : Sheet) (tol : Float) (cap : Nat) : Except String Sheet := do
-  let mut s := flipPasses s 50
+  let mut s := s
+  let mut tris := s.tris
+  let mut on := segIndex tris
+  let (t0, on0, _) := flipAround s tris on (segmentsOf tris) (20 * tris.size + 1000)
+  tris := t0
+  on := on0
+  if tris.any s.flat then throw "a flat triangle of its polygon of parameters is not removed"
+  let mut good : Array Bool := Array.replicate tris.size false
+  let mut lastIn : Option Nat := none
+  let mut stalls := 0
+  let mut byBound := 0
   for _ in [0:64] do
-    let mut count : Std.HashMap (Nat × Nat) Nat := {}
-    for (a, b, c) in s.tris do
-      for k in [edgeKey a b, edgeKey b c, edgeKey c a] do
-        count := count.insert k (count.getD k 0 + 1)
+    -- The triangles that fail, among those that changed.
+    let mut failing : Array Nat := #[]
+    byBound := 0
+    let mut byIn := 0
+    for i in [0:tris.size] do
+      if good[i]! then continue
+      let t := tris[i]!
+      if s.triQuad t > tol then
+        byBound := byBound + 1
+        failing := failing.push i
+      else if s.facesIn t then
+        byIn := byIn + 1
+        failing := failing.push i
+      else good := good.set! i true
+    if failing.isEmpty then return { s with tris }
+    -- Triangles that only face in, and no fewer of them for eight rounds: no progress.
+    if byBound == 0 then
+      if lastIn.any (byIn ≥ ·) then stalls := stalls + 1 else stalls := 0
+      lastIn := some byIn
+      if stalls ≥ 8 then throw "its triangles could not be made to face out of the solid"
+    else
+      lastIn := none
+      stalls := 0
+    -- The middles: the longest side (inside the region) of each failing triangle.
     let mut mids : Std.HashMap (Nat × Nat) Nat := {}
     let mut centres : Std.HashMap Nat Unit := {}
-    let mut failing := false
-    for i in [0:s.tris.size] do
-      let t := s.tris[i]!
-      if s.triQuad t ≤ tol && !s.facesIn t then continue
-      failing := true
-      let (a, b, c) := t
-      let mut best : Option ((Nat × Nat) × Float) := none
-      for (x, y) in [(a, b), (b, c), (c, a)] do
+    let mut queue : Array (Nat × Nat) := #[]
+    for i in failing do
+      let (a, b, c) := s.longestFirst tris[i]!
+      match [(a, b), (b, c), (c, a)].find? fun (x, y) => on.contains (y, x) with
+      | some (x, y) =>
         let k := edgeKey x y
-        if count.getD k 0 == 2 then
-          let q := s.segQuad x y
-          match best with
-          | some (_, bq) => if q > bq then best := some (k, q)
-          | none => best := some (k, q)
-      match best with
-      | some (k, _) =>
         if !mids.contains k then
-          let (x, y) := k
-          let (pa, pb) := (s.corners[x]!, s.corners[y]!)
-          let m : P2 := ⟨(pa.at_.u + pb.at_.u) / 2, (pa.at_.v + pb.at_.v) / 2⟩
-          -- The middle of a segment along a line that maps to one point is that point too.
-          let onLine := pa.point == pb.point && s.chart.singularTurned (s.chart.turned m).2
-          let (s', j) := if onLine then s.add m pa.point else s.fresh m
+          let (s', j) := s.middle x y
           s := s'
           mids := mids.insert k j
+          queue := queue.push k
       | none => centres := centres.insert i ()
-    if !failing then return s
-    let mut tris : Array (Nat × Nat × Nat) := #[]
-    for i in [0:s.tris.size] do
-      let (a, b, c) := s.tris[i]!
+    -- A triangle with a middle on a side that is not its longest gets one on its longest too.
+    while !queue.isEmpty do
+      let (x, y) := queue.back!
+      queue := queue.pop
+      for (p, q) in [(x, y), (y, x)] do
+        let some i := on.get? (p, q) | continue
+        let (a, b, _) := s.longestFirst tris[i]!
+        let k := edgeKey a b
+        if on.contains (b, a) && !mids.contains k then
+          let (s', j) := s.middle a b
+          s := s'
+          mids := mids.insert k j
+          queue := queue.push k
+    -- The new triangles.
+    let mut next : Array (Nat × Nat × Nat) := Array.mkEmpty (tris.size + 3 * mids.size)
+    let mut nextGood : Array Bool := Array.mkEmpty (tris.size + 3 * mids.size)
+    let mut fresh : Array Nat := #[]
+    for i in [0:tris.size] do
+      let t := tris[i]!
       if centres.contains i then
+        let (a, b, c) := t
         let (pa, pb, pc) := (s.corners[a]!.at_, s.corners[b]!.at_, s.corners[c]!.at_)
         let (s', g) := s.fresh ⟨(pa.u + pb.u + pc.u) / 3, (pa.v + pb.v + pc.v) / 3⟩
         s := s'
-        tris := tris ++ #[(a, b, g), (b, c, g), (c, a, g)]
+        for nt in #[(a, b, g), (b, c, g), (c, a, g)] do
+          fresh := fresh.push next.size
+          next := next.push nt
+          nextGood := nextGood.push false
         continue
-      let mab := mids.get? (edgeKey a b)
-      let mbc := mids.get? (edgeKey b c)
-      let mca := mids.get? (edgeKey c a)
-      match mab, mbc, mca with
-      | none, none, none => tris := tris.push (a, b, c)
-      | some x, none, none => tris := tris ++ #[(a, x, c), (x, b, c)]
-      | none, some y, none => tris := tris ++ #[(b, y, a), (y, c, a)]
-      | none, none, some z => tris := tris ++ #[(c, z, b), (z, a, b)]
-      | some x, some y, none => tris := tris ++ #[(x, b, y), (a, x, y), (a, y, c)]
-      | none, some y, some z => tris := tris ++ #[(y, c, z), (b, y, z), (b, z, a)]
-      | some x, none, some z => tris := tris ++ #[(z, a, x), (c, z, x), (c, x, b)]
-      | some x, some y, some z => tris := tris ++ #[(a, x, z), (x, b, y), (z, y, c), (x, y, z)]
-    if tris.size > cap then throw s!"it needs more than {cap} triangles"
-    s := flipPasses { s with tris } 50
-  throw "its triangles do not reach the bound in 64 rounds of refinement"
+      let (a, b, c) := s.longestFirst t
+      let (x, y, z) := (mids.get? (edgeKey a b), mids.get? (edgeKey b c), mids.get? (edgeKey c a))
+      if x.isNone && y.isNone && z.isNone then
+        next := next.push t
+        nextGood := nextGood.push good[i]!
+      else
+        for nt in splitTri a b c x y z do
+          fresh := fresh.push next.size
+          next := next.push nt
+          nextGood := nextGood.push false
+    if next.size > cap then
+      throw (if byBound > 0 then s!"it needs more than {cap} triangles"
+        else s!"its triangles could not be made to face out of the solid in {cap} triangles")
+    tris := next
+    good := nextGood
+    on := segIndex tris
+    let (t', on', changed) :=
+      flipAround s tris on (segmentsOf tris fresh) (20 * fresh.size + 1000)
+    tris := t'
+    on := on'
+    for i in changed do good := good.set! i false
+  throw (if byBound > 0 then "its triangles do not reach the bound in 64 rounds of refinement"
+    else "its triangles could not be made to face out of the solid")
 
 /-- A loop of a face carried into the plane of parameters: its corners, unwrapped along the loop,
 and how many times it turns round the period in `u` and in `v`. -/

@@ -180,6 +180,19 @@ def paramTurned (c : Chart) (x : F3) : Float × Float :=
   | .cone s k => (g, k * z + s * ρ)
   | .torus R _ => (g, Float.atan2 z (ρ - R))
 
+/-- The lengths in space of the steps of 1 in `u` and in `v` at `p` (the square roots of the
+diagonal of the first fundamental form, which is diagonal in these charts): how the chart
+stretches the plane there. -/
+def scales (c : Chart) (p : P2) : Float × Float :=
+  let (_, h) := c.turned p
+  let (sg, sh) := match c.shape with
+    | .plane => (1, 1)
+    | .sphere r => (r * h.cos.abs, r)
+    | .cylinder r => (r, 1)
+    | .cone s _ => (s * h.abs, 1)
+    | .torus R r => ((R + r * h.cos).abs, r.abs)
+  if c.swap then (sh, sg) else (sg, sh)
+
 /-- The parameter of the point `x` of the surface, its angles in `(-π, π]` before `flip` and
 `swap`. -/
 def param (c : Chart) (x : F3) : P2 := let (g, h) := c.paramTurned x; c.ofTurned g h

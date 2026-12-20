@@ -61,15 +61,28 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    bridges from each hole's rightmost point (Eberly's method) and cut into triangles by clipping
    ears; a corner between two on a line is clipped as a flat triangle only when no other ear is
    left, so that the face keeps the point its neighbour shares.
-5. **Refinement.** Segments inside a region are flipped while a flip lowers the larger bound of
-   the two triangles on it. Then, round by round, each triangle whose bound is over `δ / 4`, or
-   whose normal makes more than 90° with the surface's normal at its centre, has its inner segment
-   of largest bound split at its middle (a triangle with no inner segment gets a point at its
-   centre), the triangles with one, two or three split sides are cut into two, three or four, and
-   the flips run again. A segment on the boundary of a region (an edge of the face, a side of a
-   cut, a stretch of a line that maps to one point) is never split, so the sampling of the edges is
-   kept. A face that needs more than 300,000 triangles or 64 rounds gets none (below).
-6. **Whole faces.** A sphere, a torus, an apple or a lemon with no edge is a grid of `n_u` by
+5. **Flips.** Each flat triangle (twice its area in the plane at most `10⁻⁹` times the square of
+   its longest side) is removed by flipping its longest side with the triangle beyond it, and the
+   segments inside the region are flipped until the triangulation is a Delaunay one in the measure
+   of the surface: the plane stretched, around each pair of triangles, by the lengths in space of
+   steps in `u` and `v` there (`Chart.scales`; the charts' first fundamental forms are
+   diagonal). A flip never makes a flat triangle, and a segment on the boundary of a region is
+   never flipped. A flat triangle that no flip removes makes the face refused.
+6. **Refinement.** Round by round, each triangle whose bound is over `δ / 4`, or whose normal
+   makes more than 90° with the surface's normal at its centre, is cut at the middle of its longest
+   side (the largest bound `Chart.quad` of a side, then the longest in space), or of its longest
+   side inside the region when that one is on the boundary (a triangle with no side inside gets a
+   point at its centre). A triangle that gets a middle on a side that is not its longest gets one
+   on its longest side inside the region too, and so on along the longest sides, so that triangles
+   are bisected along their longest sides and do not wear thin. The triangles with one, two or
+   three cut sides are cut into two, three or four, the flips run again around the new triangles,
+   and only the triangles that changed are looked at in the next round. A segment on the boundary
+   of a region (an edge of the face, a side of a cut, a stretch of a line that maps to one point)
+   is never cut, so the sampling of the edges is kept. A face gets no triangles (below) when it
+   needs more than 300,000, when 64 rounds are not enough, or when, with no triangle over its
+   bound, the triangles that face in are no fewer for eight rounds in a row; the message says
+   which.
+7. **Whole faces.** A sphere, a torus, an apple or a lemon with no edge is a grid of `n_u` by
    `n_v` cells, two triangles each, with the fewest cells (doubling each way in turn) that keep each
    triangle within `δ / 4`.
 
@@ -224,5 +237,15 @@ Each of these, planted in the code, fails the unit:
 * **Exact geometric bounds per kind** (a flat triangle in a sphere is within `R - √(R² - ρ²)` of
   it): sharper for spheres and cylinders, but there is none as simple for the cone and the torus,
   and Lemma 1 gives one argument for every kind.
-* **A constrained Delaunay triangulation**: better shaped triangles, but more code than ear
-  clipping with flips needs for the bound; the flips by bound do the work that matters here.
+* **Flips that lower the larger bound of the two triangles**, and splits of the side of largest
+  bound without the closure along the longest sides: thin triangles bred along cuts and between
+  edges that the refinement never cuts, triangles of three corners in a row stay, and ordinary
+  torus and sphere faces do not converge (a torus less a ball at `δ = 0.3` reaches the cap of
+  300,000 triangles). The Delaunay flips in the measure of the surface, the removal of flat
+  triangles and the bisection along the longest sides end the refinement on every face the tests
+  try, with fewer triangles: that torus less a ball takes 1,160 triangles at `δ = 0.3`.
+* **Flips that lower the number of triangles facing in**: they move a triangle facing in from one
+  row of a narrow strip to the next, one row a round.
+* **A constrained Delaunay triangulation from the start** (in place of ear clipping and flips):
+  the flips reach a Delaunay triangulation of the same polygon in the measure of the surface, with
+  less code.
