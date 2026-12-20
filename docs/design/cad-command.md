@@ -421,7 +421,7 @@ such a part, interpreted, can need a longer wait than before.
 In the embedded engine these computations run in the editor's own process. The editor's engine
 guard (`Ideil.UI.EngineBridge.guardEngine`, `docs/design/engine-worker.md`) treats a file with
 `#cad` as one with `#eval`, wherever the word stands in a line's code (also after `set_option … in`,
-the form that the timeout warning suggests): with `IDEIL_EVAL_GUARD=external` the file goes to the
+the form that the timeout warning suggests, and glued to the words around it): with `IDEIL_EVAL_GUARD=external` the file goes to the
 external engine, and by default the editor says once that a slow `#cad` cannot be stopped there.
 The embedded engine's Scratchpad refuses `#cad` as it refuses `#eval`
 (`Ideil.Engine.scratchRunsCode`). The default

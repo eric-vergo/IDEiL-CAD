@@ -8,7 +8,8 @@ import LeanTests.Support.Check
 /-!
 # What the status line says while an engine starts
 
-The engine guard finds a line that runs `#eval` or `#cad`, also after `… in`. A supervised engine
+The engine guard finds a line that runs `#eval` or `#cad`, also after `… in` and glued to the
+words around it. A supervised engine
 that is slow to start says what is happening: Lake's lookup of the file is
 still running, or took longer than its limit (with the way to try again), or the worker has not
 answered yet. A macOS permission prompt is named only with evidence for it: a worker that has
@@ -30,6 +31,17 @@ def run (check : Check) : IO Unit := do
       !EngineBridge.lineHasCad "-- set_option cad.timeout 1 in #cad part" &&
       !EngineBridge.lineHasCad "#check cad" && !EngineBridge.lineHasEval "#check evaluate" &&
       !EngineBridge.lineHasEval "def x := 1") ""
+  check "engine guard: #eval and #cad are found glued to their neighbours, and after a string or a \
+      block comment that holds --"
+    (EngineBridge.lineHasCad "#cad@part" && EngineBridge.lineHasCad "#cad«my part»" &&
+      EngineBridge.lineHasCad "set_option maxRecDepth 600 in#cad part" &&
+      EngineBridge.lineHasEval "open Nat in#eval 1 + 1" &&
+      EngineBridge.lineHasCad "/- note -/#cad part" &&
+      EngineBridge.lineHasCad "#check \"a--b\" #cad part" &&
+      EngineBridge.lineHasEval "#check \"--\" #eval 7" &&
+      EngineBridge.lineHasCad "/- a -- b -/ #cad part" &&
+      !EngineBridge.lineHasCad "#check part -- #cad part" &&
+      !EngineBridge.lineHasEval "#guard_msgs in #check 1") ""
   let w := Ideil.Project.lookupTimeoutMessage 30000
   check "engine start: a lookup over its limit says so, with the limit, and no permission prompt"
     (w == "Lake's lookup of this file (lake setup-file) took longer than its 30 s limit" &&

@@ -859,28 +859,70 @@ def scratchRssRestartedMsg (rss cap : Nat) : String :=
 def isScratchRssRestart (d : Diagnostic) : Bool :=
   d.message.startsWith "scratch evaluation stopped: the worker exceeded"
 
-/-- The in-process (embedded) engine's answer to a scratch command that runs code. -/
+/-- The in-process (embedded) engine's answer to a scratch text that runs code
+(`scratchRunsCode`). -/
 def embeddedEvalRefusedMsg : String :=
-  "#eval and #cad do not run in the embedded engine (use the default supervised engine); \
-   #check/#print/#reduce work"
+  "commands and tactics that run code do not run in the embedded engine (use the default \
+   supervised engine); #check/#print/#reduce work"
 
-/-- The words of `text` outside its `--` comments, split at whitespace and at `()[]{},;`. A word
-inside a string literal or a block comment is a word too, so a test of the words for a command
-errs on the side of finding it. -/
+/-- The line `l` without its `--` comment. The first `--` of the line starts the comment only when
+no `"` comes before it, no block comment or doc comment opens before it or with it (a slash and a
+dash), and no block comment closes after it (a dash and a slash): in a string or in a block comment,
+`--` starts no comment. Where it cannot tell, the whole line is kept, so that a test of its words
+errs on the side of finding a command. -/
+def codeOfLine (l : String) : String :=
+  let has (s p : String) : Bool := (s.splitOn p).length > 1
+  match l.splitOn "--" with
+  | before :: after :: rest =>
+    let tail := "--".intercalate (after :: rest)
+    if before.contains '"' || has (before ++ "-") "/-" || has tail "-/" then l else before
+  | _ => l
+
+/-- True if `c` can continue a name: a letter, a digit, `_`, `'`, `!`, `?`, a subscript or
+the `.` between the parts of a name (`Lean.isIdRest`). -/
+def continuesName (c : Char) : Bool :=
+  Lean.isIdRest c || c == '.'
+
+/-- The code of `text` (each line without its `--` comment, `codeOfLine`), with every character
+that cannot continue a name (`continuesName`) but `#` made a space, and a space before each `#`. -/
+def codeSpaced (text : String) : String :=
+  let code := "\n".intercalate (text.splitOn "\n" |>.map codeOfLine)
+  code.foldl (init := "") fun acc c =>
+    if c == '#' then acc ++ " #" else acc.push (if continuesName c then c else ' ')
+
+/-- The words of `text` outside its `--` comments (`codeOfLine`): a word ends at every character
+that cannot continue a name (`continuesName`), and a `#` always begins one. So
+`set_option maxRecDepth 600 in#cad part`, `/- note -/#cad part` and `#cad«part»` each have the
+word `#cad`. A word inside a string literal or a block comment is a word too, so a test of the
+words for a command errs on the side of finding it. -/
 def codeWords (text : String) : List String :=
-  let code := "\n".intercalate (text.splitOn "\n" |>.map fun l => (l.splitOn "--").headD "")
-  (code.map fun c => if c.isWhitespace || "()[]{},;".contains c then ' ' else c).splitOn " "
+  (codeSpaced text).splitOn " " |>.filter (!·.isEmpty)
 
-/-- True if `text` holds a command that runs compiled or interpreted code in the process of the
-engine. Such a command is a word of `codeWords` that starts with `#eval` (`#eval`, `#eval!`). It
-can also be `run_cmd`, `run_elab`, `run_meta` or `#guard` (the same evaluation with a different
-name), or `#cad` (the command of the library `CadView`, which runs leancad in a task that cannot be
-stopped). A word anywhere counts, also after `… in`; a string literal that holds such a word counts
-too (it is refused, which does no harm). -/
+/-- True if `text` passes the option `native` to a tactic, as `decide +native` or
+`(config := { native := true })` do, which run compiled code of the text: `+native` or
+`native :=` in its code (`codeOfLine`), not followed by more of a name. -/
+def passesNative (text : String) : Bool :=
+  let parts := ("\n".intercalate (text.splitOn "\n" |>.map codeOfLine)).splitOn "native"
+  (List.range (parts.length - 1)).any fun i =>
+    let before := (parts[i]!).toList.reverse.dropWhile (· == ' ')
+    let rest := (parts[i + 1]!).toList
+    rest.head?.all (!continuesName ·) &&
+      (before.head? == some '+' ||
+        (before.head?.all (!continuesName ·) && (rest.dropWhile (· == ' ')).take 2 == [':', '=']))
+
+/-- True if `text` holds a command or a tactic that runs compiled or interpreted code of the text
+in the process of the engine while the text is elaborated. The test goes by the words of the text
+(`codeWords`) that it lists: a word that starts with `#eval` (`#eval`, `#eval!`) or with `#cad`
+(the command of the library `CadView`, which runs leancad in a task that cannot be stopped);
+`run_cmd`, `run_elab`, `run_meta` or `#guard` (the same evaluation with a different name);
+`native_decide`, and the option `native` of `decide` (`passesNative`). A word anywhere counts,
+also after `… in` or glued to the word before it; a string literal or a block comment that holds
+such a word counts too (it is refused, which does no harm). The macros and elaborators that a text
+defines or imports also run while it is elaborated: the trust rules cover them, not this test. -/
 def scratchRunsCode (text : String) : Bool :=
-  (codeWords text).any fun w =>
-    w.startsWith "#eval" || w == "run_cmd" || w == "run_elab" || w == "run_meta" ||
-      w == "#guard" || w == "#cad"
+  passesNative text || (codeWords text).any fun w =>
+    w.startsWith "#eval" || w.startsWith "#cad" || w == "run_cmd" || w == "run_elab" ||
+      w == "run_meta" || w == "#guard" || w == "native_decide"
 
 /-- An error diagnostic at the start of the scratch text (`scratchNotReadyMsg` and friends). -/
 def scratchError (msg : String) : Diagnostic :=

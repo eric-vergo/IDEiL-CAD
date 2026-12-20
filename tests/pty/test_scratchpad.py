@@ -148,8 +148,8 @@ class B6ScratchTest(unittest.TestCase):
         a.wait_for(r"λ> ")
         rss0 = a.proc_rss()
         a.send_keys("#eval (List.range 100000000000).length<Enter>")
-        a.wait_for(r"✗ #eval and #cad do not run in the embedded engine \(use the default supervised "
-                   r"engine\); #check/#print/#reduce work", timeout=10)
+        a.wait_for(r"✗ commands and tactics that run code do not run in the embedded engine \(use the "
+                   r"default supervised", timeout=10)
         time.sleep(2)
         rss1 = a.proc_rss()
         sys.stderr.write("    [embedded #eval refused: RSS %s -> %s kB]\n" % (rss0, rss1))
@@ -171,8 +171,20 @@ class B6ScratchTest(unittest.TestCase):
         self.palette(a, "Lean: Scratchpad")
         a.wait_for(r"λ> ")
         a.send_keys("set_option cad.timeout 60000 in #cad block (vec 0 0 0) (vec 1 1 1)<Enter>")
-        a.wait_for(r"✗ #eval and #cad do not run in the embedded engine \(use the default supervised "
-                   r"engine\); #check/#print/#reduce work", timeout=10)
+        a.wait_for(r"✗ commands and tactics that run code do not run in the embedded engine \(use the "
+                   r"default supervised", timeout=10)
+        self.assertNotIn("evaluating…", a.text())
+
+    def test_cad_glued_refused_embedded(self):
+        """`#cad` glued to the `in` of `set_option … in` runs as one with a space does: the embedded
+        engine's scratchpad refuses it at once all the same."""
+        a = self.open()
+        self.idle(a)
+        self.palette(a, "Lean: Scratchpad")
+        a.wait_for(r"λ> ")
+        a.send_keys("set_option cad.timeout 60000 in#cad block (vec 0 0 0) (vec 1 1 1)<Enter>")
+        a.wait_for(r"✗ commands and tactics that run code do not run in the embedded engine \(use the "
+                   r"default supervised", timeout=10)
         self.assertNotIn("evaluating…", a.text())
 
     def test_engine_off_is_refused(self):
