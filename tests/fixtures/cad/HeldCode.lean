@@ -84,8 +84,8 @@ symbol names its module, and a name that a macro makes, whose macro scopes name 
 
 open Lean Elab Command in
 /-- In the module `Lake.Probe`: the private definition `privFour` and the size `privSize` (four in
-Lean's logic), then the size `hygSix` (six) with the macro scopes that a macro of the module gives it; a `#cad` of
-each. -/
+Lean's logic), then the size `hygSix` (six) with the macro scopes that a macro of the module gives
+it; a `#cad` of each. -/
 def cadInLakeModule : CommandElabM Unit := do
   withoutModifyingEnv do
     modifyEnv (·.setMainModule `Lake.Probe)

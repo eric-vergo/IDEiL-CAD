@@ -74,11 +74,16 @@ is other code than its value. A declaration with `export` runs whatever code the
 under the symbol that the attribute names; so does a constant of any module under whose symbol a
 declaration outside leancad and Lean's own library is exported (`CadView.Cad.exportedOver`), a
 constant under whose own symbol a process can hold code of a module that the file need not import
-(`CadView.Cad.heldUnder?`: a constant compiled in a package of the app's programs, or one without
-a package whose name carries the first component of a part of Lean's toolchain outside its
-library, such as `Lake`), and a constant whose name a scan of the same process saw compiled under
-a symbol of other code (`CadView.Cad.otherCodeNames`), as Lean's interpreter keeps the code that
-it found under a symbol for a name until the process ends.
+(`CadView.Cad.heldUnder?`: a constant compiled in a package of the app's programs or of the
+libraries that they load, or one without a package whose name carries the first component of a
+part of Lean's toolchain outside its library, such as `Lake`; the package is read as the compiler
+reads it for the symbol, from Lean's table of the modules of constants), and a constant whose name
+a scan of the same process saw compiled under a symbol of other code
+(`CadView.Cad.otherCodeNames`), as Lean's interpreter keeps the code that it found under a symbol
+for a name until the process ends. A copy of leancad other than the one that this package was
+built with, whose declarations or the code that runs in their place differ
+(`CadView.Cad.kernelDiffers?`), makes every label approximate: only that leancad is trusted, and a
+process that loads its library holds its code under the same symbols.
 One pair is excepted: the constructor index `T.ctorIdx` that Lean
 generates for an inductive type of the file with several constructors, run as `T.ctorIdx._impl`,
 which reads the tag of the value's object (`getObjTagNat`), and whose tag is the index. The pair
@@ -172,6 +177,7 @@ The names that a scan saw compiled under a symbol of other code are kept for the
 * `CadView.Cad.foreignExports`, `CadView.Cad.exportedOver`, `CadView.Cad.heldUnder?`,
   `CadView.Cad.otherCodeNames`: code found under a symbol that an `export` attribute names, or
   that a process holds for a module that the file need not import.
+* `CadView.Cad.kernelDiffers?`: a copy of leancad other than the one this package was built with.
 * `CadView.Cad.degreesArgs`, `CadView.Cad.angleBlockers`: the calls of
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
@@ -316,15 +322,16 @@ def isKernel (m : Name) : Bool :=
 
 /-- A digest of the declarations of the module `m` in `env`: the name and the type of each of its
 constants, the value of each definition and opaque constant, and what compiled code runs in a
-constant's place (`implemented_by`, `@[extern]`, `@[export]`), in the module's order. `none` when
-`env` does not import `m`. -/
+constant's place (`implemented_by`, `@[extern]`, `@[export]`, `@[init]`, `@[csimp]`), in the
+module's order. `none` when `env` does not import `m`. -/
 def moduleDigest (env : Environment) (m : Name) : Option UInt64 := do
   let i ← env.getModuleIdx? m
   let data ← env.header.moduleData[i.toNat]?
   return data.constants.foldl (init := hash m) fun h ci =>
     let h := mixHash (mixHash h (hash ci.name)) ci.type.hash
     let h := mixHash h (hash (Compiler.getImplementedBy? env ci.name,
-      getExportNameFor? env ci.name, isExtern env ci.name))
+      getExportNameFor? env ci.name, isExtern env ci.name, getInitFnNameFor? env ci.name,
+      Compiler.hasCSimpAttribute env ci.name))
     match ci with
     | .defnInfo d => mixHash h d.value.hash
     | .opaqueInfo d => mixHash h d.value.hash
@@ -343,13 +350,13 @@ local elab "kernel_digests%" : term => do
 that link this package hold. -/
 def builtKernelDigests : Array (Name × UInt64) := kernel_digests%
 
-/-- The first module of leancad's kernel, by name, whose declarations in `env`, or the code that runs
-in their place, differ from those that this package was built with (`builtKernelDigests`), or that
-`env` does not import: a project can bring its own copy of leancad. Only the leancad that this
-package was built with is trusted, and a process that loads leancad's library as a plugin holds
-its compiled code under the same symbols (those of the package `leancad`), where Lean's
-interpreter runs it for the constants of the copy, which need not compute their values. `none`
-when every module is the one it was built with. -/
+/-- The first module of leancad's kernel, by name, whose declarations in `env`, or the code that
+runs in their place, differ from those that this package was built with (`builtKernelDigests`), or
+that `env` does not import: a project can bring its own copy of leancad. Only the leancad that this
+package was built with is trusted, and a process that loads leancad's library as a plugin holds its
+compiled code under the same symbols (those of the package `leancad`), where Lean's interpreter runs
+it for the constants of the copy, which need not compute their values. `none` when every module is
+the one it was built with. -/
 def kernelDiffers? (env : Environment) : Option Name :=
   builtKernelDigests.findSome? fun (m, d) => if moduleDigest env m == some d then none else some m
 
@@ -741,13 +748,16 @@ package (`getSymbolStem`): the app's own (`ideil`), the libraries that it links 
 `pilean`), this library (`cadview`) and leancad (`leancad`). A module of a project in a package of
 that name, or of a copy of such a package that a project requires, is compiled under the same
 symbols. leancad's kernel itself is trusted, and a copy of it other than the one this package was
-built with is found by its declarations (`kernelDiffers?`). A test reads the symbols of the app's
-programs and of the libraries they load, and fails on a package that is not listed here and on a
-name that a file can declare and that this rule does not cover. -/
+built with is found by its declarations and the code that runs in their place (`kernelDiffers?`). A
+test reads the symbols of the app's programs and of the libraries they load, and fails on a package
+that is not listed here and on a name that a file can declare and that this rule does not cover. -/
 def appPackages : Array PkgId := #["ideil", "leantex", "pilean", "cadview", "leancad"]
 
-/-- The package under whose symbols Lean compiles the constant `c` of `env`: that of the module
-that declares it, as `getSymbolStem` reads it. -/
+/-- The package under whose symbols Lean compiles the constant `c` of `env`, as `getSymbolStem`
+reads it: that of the module that Lean's table of the modules of constants
+(`Environment.getModuleIdxFor?`) gives it, else that of the module being elaborated. The table can
+give a constant of the file, or of another module, the module whose compiled code has a name of the
+same form (`moduleOf?`); the symbol follows the table, so this does too. -/
 def symbolPackage? (env : Environment) (c : Name) : Option PkgId :=
   match env.getModuleIdxFor? c with
   | some i => env.getModulePackageByIdx? i

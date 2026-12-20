@@ -1508,7 +1508,8 @@ rm -rf "$im"
 # approximate, with the reason (the engines compute other values than Lean's logic gives). Then the
 # census: every symbol of compiled Lean code in the programs that run #cad and in the libraries that
 # they load, read against the environment of `import CadView`; each name that a file can declare
-# there must give the weaker label. The engine's programs and libraries are required; the editor's and the terminal's programs
+# there must give the weaker label, and each package of those symbols must be one that the rule
+# lists. The engine's programs and libraries are required; the editor's and the terminal's programs
 # and the shipped ones are read when they are built (the census names what it read).
 hd_="$(cd "$(mktemp -d /tmp/ideil-cad-held.XXXXXX)" && pwd -P)"
 cp -R "$root/tests/fixtures/cad/held/." "$hd_/"
