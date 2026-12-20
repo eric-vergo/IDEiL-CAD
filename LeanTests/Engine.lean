@@ -1293,9 +1293,25 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
       bv_decide" (runs.all scratchRunsCode) s!"{runs.filter (!scratchRunsCode ·)}"
   let passes := ["example : 2 + 2 = 4 := by decide +kernel",
     "example : 2 + 2 = 4 := by decide (kernel := true)",
-    "example : 2 + 2 = 4 := by simp (config := { decide := true })", "#check run_tactic"]
+    "example : 2 + 2 = 4 := by simp (config := { decide := true })", "#check run_tactic",
+    "#check decide (1 = 1)", "#widget w", "#check 1 -- #eval 2"]
   check r "scratch: scratchRunsCode passes decide with named options that are not native, and simp"
     (!passes.any scratchRunsCode) s!"{passes.filter scratchRunsCode}"
+  -- a `--` inside a token that the text declares starts no comment, and the spellings of the
+  -- native option and of the options as a whole behind a comment or guillemets; the widget
+  -- commands that evaluate their props, and `bv_check`, which works as `bv_decide` does
+  let hidden := ["infixl:65 \" <-- \" => Nat.add\n#check 1 <-- 2 #eval 7",
+    "notation \"x--\" => (7 : Nat)\n#check x-- #eval 8", "#check 1 <-- 2 #cad part",
+    "theorem viaComment : 2 + 2 = 4 := by decide /- c -/ (config := ⟨false, true, true, false⟩)",
+    "example : 2 + 2 = 4 := by decide («native» := true)",
+    "example : 2 + 2 = 4 := by decide +«native»",
+    "example : 2 + 2 = 4 := by decide (config := { «native» := true })",
+    "#widget w with (dbg_trace \"props\"; Lean.Json.mkObj [])",
+    "show_panel_widgets [w with (dbg_trace \"props\"; Lean.Json.mkObj [])]",
+    "example (x : BitVec 8) : x + 0 = x := by bv_check \"proof.lrat\""]
+  check r "scratch: scratchRunsCode finds a -- inside a token, native and config behind a \
+      comment or guillemets, the widget commands with props, and bv_check"
+    (hidden.all scratchRunsCode) s!"{hidden.filter (!scratchRunsCode ·)}"
   -- a file of this run only (concurrent test processes removed each other's copy)
   let tag := (← IO.getRandomBytes 8).foldl (fun n b => n * 256 + b.toNat) 0
   let f := s!"/tmp/ideil-fv-embedded-guard-{tag}.lean"

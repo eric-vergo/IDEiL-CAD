@@ -866,19 +866,20 @@ def embeddedEvalRefusedMsg : String :=
    supervised engine); #check/#print/#reduce work"
 
 /-- The line `l` without its `--` comment. The first `--` of the line starts the comment only when
-no `"` comes before it or after it (a string of this line, or one that began on an earlier line and
-closes on this one), no `«` comes before it and no `»` after it (a name in guillemets), no block
-comment or doc comment opens before it or with it (a slash and a dash), and no block comment closes
-after it (a dash and a slash): in a string, a name or a block comment, `--` starts no comment.
-Where it cannot tell, the whole line is kept, so that a test of its words errs on the side of
-finding a command. -/
+it begins the line or follows white space (no token begins with `--`, so a `--` glued to the text
+before it can be part of a token that the text declares, such as `<--`), no `"` comes before it or
+after it (a string of this line, or one that began on an earlier line and closes on this one), no
+`«` comes before it and no `»` after it (a name in guillemets), no block comment or doc comment
+opens before it or with it (a slash and a dash), and no block comment closes after it (a dash and a
+slash): in a token, a string, a name or a block comment, `--` starts no comment. Where it cannot
+tell, the whole line is kept, so that a test of its words errs on the side of finding a command. -/
 def codeOfLine (l : String) : String :=
   let has (s p : String) : Bool := (s.splitOn p).length > 1
   match l.splitOn "--" with
   | before :: after :: rest =>
     let tail := "--".intercalate (after :: rest)
-    if before.contains '"' || tail.contains '"' || before.contains '«' || tail.contains '»' ||
-        has (before ++ "-") "/-" || has tail "-/" then l
+    if before.toList.getLast?.any (!·.isWhitespace) || before.contains '"' || tail.contains '"' ||
+        before.contains '«' || tail.contains '»' || has (before ++ "-") "/-" || has tail "-/" then l
     else before
   | _ => l
 
@@ -902,34 +903,66 @@ words for a command errs on the side of finding it. -/
 def codeWords (text : String) : List String :=
   (codeSpaced text).splitOn " " |>.filter (!·.isEmpty)
 
+/-- `code` with each block comment and doc comment (from a slash and a dash to the dash and slash
+that close it, nested ones too, or to the end) made one space. A slash and a dash inside a string
+are taken as the start of a comment too, which can hide text, so a test reads `code` as it is as
+well. -/
+def withoutBlockComments (code : String) : String := Id.run do
+  let mut out : Array Char := #[]
+  let mut depth := 0
+  let mut prev : Option Char := none
+  for c in code.toList do
+    if depth == 0 then
+      if prev == some '/' && c == '-' then
+        out := out.pop.push ' '
+        depth := 1
+        prev := none
+        continue
+      out := out.push c
+    else if prev == some '/' && c == '-' then
+      depth := depth + 1
+      prev := none
+      continue
+    else if prev == some '-' && c == '/' then
+      depth := depth - 1
+      prev := none
+      continue
+    prev := some c
+  return String.ofList out.toList
+
 /-- True if `text` passes the option `native` to a tactic, as `decide +native` or
 `(config := { native := true })` do, which run compiled code of the text: `+native` or
 `native :=` in its code (`codeOfLine`), not followed by more of a name; or gives `decide` its
 options as a whole (`decide (config := …)`), whose `native` field need not be named
-(`⟨false, true, true, false⟩`, or a definition of the text). -/
+(`⟨false, true, true, false⟩`, or a definition of the text). The code is read as it is and without
+its block comments (`withoutBlockComments`), and each of the two without guillemets, so that
+`«native»`, `+«native»` and a comment between `decide` and its options are seen. -/
 def passesNative (text : String) : Bool :=
   let code := "\n".intercalate (text.splitOn "\n" |>.map codeOfLine)
-  -- the text after each occurrence of `word` that no more of a name comes before or after
-  let after (word : String) : List (List Char) :=
-    let parts := code.splitOn word
-    (List.range (parts.length - 1)).filterMap fun i =>
+  let unquoted (s : String) : String := (s.replace "«" "").replace "»" ""
+  let plain := withoutBlockComments code
+  [code, unquoted code, plain, unquoted plain].any fun code =>
+    -- the text after each occurrence of `word` that no more of a name comes before or after
+    let after (word : String) : List (List Char) :=
+      let parts := code.splitOn word
+      (List.range (parts.length - 1)).filterMap fun i =>
+        let rest := (parts[i + 1]!).toList
+        if (parts[i]!).toList.getLast?.any continuesName || rest.head?.any continuesName then none
+        else some rest
+    let parts := code.splitOn "native"
+    let native := (List.range (parts.length - 1)).any fun i =>
+      let before := (parts[i]!).toList.reverse.dropWhile Char.isWhitespace
       let rest := (parts[i + 1]!).toList
-      if (parts[i]!).toList.getLast?.any continuesName || rest.head?.any continuesName then none
-      else some rest
-  let parts := code.splitOn "native"
-  let native := (List.range (parts.length - 1)).any fun i =>
-    let before := (parts[i]!).toList.reverse.dropWhile Char.isWhitespace
-    let rest := (parts[i + 1]!).toList
-    rest.head?.all (!continuesName ·) &&
-      (before.head? == some '+' ||
-        (before.head?.all (!continuesName ·) &&
-          (rest.dropWhile Char.isWhitespace).take 2 == [':', '=']))
-  native || (after "decide").any fun rest =>
-    match rest.dropWhile Char.isWhitespace with
-    | '(' :: inner =>
-      let inner := inner.dropWhile Char.isWhitespace
-      inner.take 6 == "config".toList && (inner.drop 6).head?.all (!continuesName ·)
-    | _ => false
+      rest.head?.all (!continuesName ·) &&
+        (before.head? == some '+' ||
+          (before.head?.all (!continuesName ·) &&
+            (rest.dropWhile Char.isWhitespace).take 2 == [':', '=']))
+    native || (after "decide").any fun rest =>
+      match rest.dropWhile Char.isWhitespace with
+      | '(' :: inner =>
+        let inner := inner.dropWhile Char.isWhitespace
+        inner.take 6 == "config".toList && (inner.drop 6).head?.all (!continuesName ·)
+      | _ => false
 
 /-- True if `text` holds a command, a term or a tactic that runs compiled or interpreted code of the
 text in the process of the engine while the text is elaborated. The test goes by the words of the
@@ -937,17 +970,21 @@ text (`codeWords`) that it lists: a word that starts with `#eval` (`#eval`, `#ev
 `#cad` (the command of the library `CadView`, which runs leancad in a task that cannot be
 stopped); `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab` or `#guard` (the same
 evaluation with a different name, as a command, a tactic or a term); `native_decide`, a word that
-starts with `bv_decide` (which runs the compiled code of its check and a solver), and the option
-`native` of `decide`, also inside options given as a whole (`passesNative`). A word anywhere
+starts with `bv_decide` or `bv_check` (which run the compiled code of their check and a solver, or
+read a proof from a file), `show_panel_widgets` and `#widget` with `with` after it (which
+evaluate the props of a widget, a term of the text), and the option `native` of `decide`, also
+inside options given as a whole (`passesNative`). A word anywhere
 counts, also after `… in` or glued to the word before it; a string literal or a block comment that
 holds such a word counts too (it is refused, which does no harm). The macros and elaborators that a
 text defines or imports also run while it is elaborated: the trust rules cover them, not this
 test. -/
 def scratchRunsCode (text : String) : Bool :=
-  passesNative text || (codeWords text).any fun w =>
+  let words := codeWords text
+  passesNative text || (words.dropWhile (· != "#widget")).any (· == "with") || words.any fun w =>
     w.startsWith "#eval" || w.startsWith "#cad" || w == "run_cmd" || w == "run_elab" ||
       w == "run_meta" || w == "run_tac" || w == "by_elab" || w == "#guard" ||
-      w == "native_decide" || w.startsWith "bv_decide"
+      w == "native_decide" || w.startsWith "bv_decide" || w.startsWith "bv_check" ||
+      w == "show_panel_widgets"
 
 /-- An error diagnostic at the start of the scratch text (`scratchNotReadyMsg` and friends). -/
 def scratchError (msg : String) : Diagnostic :=

@@ -146,6 +146,8 @@ tag := "api-Ideil.Engine.Types-defs"
 
 {apiDecl Ideil.Engine.codeWords}
 
+{apiDecl Ideil.Engine.withoutBlockComments}
+
 {apiDecl Ideil.Engine.passesNative}
 
 {apiDecl Ideil.Engine.scratchRunsCode}

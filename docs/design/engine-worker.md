@@ -122,10 +122,12 @@ when it has them. In order:
    `lineHasCad`) follows `IDEIL_EVAL_GUARD`. A word ends at every character that cannot continue a
    name, and a `#` always begins one, so the word is found at the start of the line, after `… in`
    and glued to its neighbours (`set_option maxRecDepth 600 in#cad part`, `#cad@part`, a block
-   comment just before it). A `--` starts a comment only where no `"`, no `«` and no opening of a
-   block comment comes before it on its line and no `"`, no `»` and no end of a block comment after
-   it, so `#check "a--b" #cad part`, `#check «x--y» #eval 7` and the line `--" #eval 7` that closes
-   a string begun on the line before are found too (`Engine.codeOfLine`, `Engine.codeWords`). The test goes by these words: the macros and elaborators of a
+   comment just before it). A `--` starts a comment only at the start of its line or after a space,
+   where no `"`, no `«` and no opening of a block comment comes before it on its line and no
+   `"`, no `»` and no end of a block comment after it, so `#check "a--b" #cad part`,
+   `#check «x--y» #eval 7`, a token that a file declares with `--` in it (`#check 1 <-- 2 #eval 7`,
+   `#check x-- #eval 8`) and the line `--" #eval 7` that closes a string begun on the line before are
+   found too (`Engine.codeOfLine`, `Engine.codeWords`). The test goes by these words: the macros and elaborators of a
    file also run when it is elaborated, and the trust rules, not this guard, cover them. `warn` (the
    default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
    slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be
@@ -138,10 +140,12 @@ IDEiL's process; the message names the supervised engine as the one that checks 
 `Engine.guardEmbeddedScratch` makes the embedded engine's scratchpad refuse text that runs code
 while it is elaborated, by the same words (`Engine.scratchRunsCode`): `#eval…`, `#cad…`,
 `run_cmd`, `run_elab`, `run_meta`, the tactic `run_tac`, the term `by_elab`, `#guard` (not
-`#guard_msgs`), the tactics `native_decide` and `bv_decide…` (which run compiled code of their
-check), the option `native` of `decide` (`decide +native`, `(native := true)`), and `decide`
-with its options given as a whole (`decide (config := …)`, whose `native` field can be set by
-position or by a definition). If
+`#guard_msgs`), the tactics `native_decide`, `bv_decide…` and `bv_check…` (which run compiled code of their
+check), the option `native` of `decide` (`decide +native`, `(native := true)`, also written
+`«native»` or after a block comment), `decide` with its options given as a whole
+(`decide (config := …)`, whose `native` field can be set by position or by a definition) or after
+a block comment, and the widget commands that evaluate their props (`#widget w with e`,
+`show_panel_widgets`). If
 the supervised engine cannot be created (no worker executable), `openOp` falls back to the embedded
 engine, says so once (`supervisedFallbackMessage`), and later tabs get the embedded engine without
 retrying (`effKind`).

@@ -31,8 +31,8 @@ def run (check : Check) : IO Unit := do
       !EngineBridge.lineHasCad "-- set_option cad.timeout 1 in #cad part" &&
       !EngineBridge.lineHasCad "#check cad" && !EngineBridge.lineHasEval "#check evaluate" &&
       !EngineBridge.lineHasEval "def x := 1") ""
-  check "engine guard: #eval and #cad are found glued to their neighbours, and after a string or a \
-      block comment that holds --"
+  check "engine guard: #eval and #cad are found glued to their neighbours, and after a string, a \
+      block comment or a token that holds --"
     (EngineBridge.lineHasCad "#cad@part" && EngineBridge.lineHasCad "#cad«my part»" &&
       EngineBridge.lineHasCad "set_option maxRecDepth 600 in#cad part" &&
       EngineBridge.lineHasEval "open Nat in#eval 1 + 1" &&
@@ -43,6 +43,9 @@ def run (check : Check) : IO Unit := do
       EngineBridge.lineHasEval "#check «x--y» #eval 7" &&
       EngineBridge.lineHasCad "#check «x--y» #cad part" &&
       EngineBridge.lineHasEval "--\" #eval 7" && EngineBridge.lineHasCad "--\" #cad part" &&
+      EngineBridge.lineHasEval "#check 1 <-- 2 #eval 7" &&
+      EngineBridge.lineHasEval "#check x-- #eval 8" &&
+      EngineBridge.lineHasCad "#check 1 <-- 2 #cad part" &&
       !EngineBridge.lineHasCad "#check part -- #cad part" &&
       !EngineBridge.lineHasEval "#guard_msgs in #check 1") ""
   let w := Ideil.Project.lookupTimeoutMessage 30000
