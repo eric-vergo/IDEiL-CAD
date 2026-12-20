@@ -1261,11 +1261,17 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 approximate (an index of the file with its own code, a body or value not Lean's,
 #                 implemented_by put on a generated index, also set back to Lean's code, on a
 #                 structure, on the compiled code, on a constructor, a twin, extern, the tag read by
-#                 code of the file) or, under a lemma that rests on sorry, not evaluated; a result
-#                 computed while the index ran other code is not shown again once it runs Lean's;
+#                 code of the file, a value written with OfNat literals) or, under a lemma that rests
+#                 on sorry, not evaluated; a result computed while the index ran other code is not
+#                 shown again once it runs Lean's, also when the attribute ends at the same value;
+#   Exported.lean  a declaration exported under a symbol (a definition, the compiled code of an index
+#                 with Lean's content, a generated one given the attribute afterwards), a definition
+#                 under whose symbol another is exported, and a name exported when an earlier #cad of
+#                 the process reached it: approximate, with the values that the code computes;
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
 #                 a declaration under a name of the compiler's own code, constructor indices that
-#                 Lean generates (one run as other code and set back);
+#                 Lean generates (one run as other code and set back), declarations exported under a
+#                 symbol (one under the symbol of a definition of the file that imports it);
 #   sketched/     a solid that the sketcher makes, in plain lean with the sketcher's modules;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
@@ -1331,6 +1337,7 @@ cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a functi
 cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
 cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
 cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate"
+cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
@@ -1422,13 +1429,15 @@ rm -rf "$br"
 # checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
 # a declaration of an imported module under a name of the compiler's own code stops every #cad; the
 # constructor indices of an imported module are approximate, since a module keeps only the last
-# value of implemented_by (one ran other code while a size was compiled).
+# value of implemented_by (one ran other code while a size was compiled); a declaration exported
+# under a symbol, and a definition of the file under whose symbol an imported one is exported, are
+# approximate.
 im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
-for m in UncheckedBound CodeNamed GeneratedIndex; do
+for m in UncheckedBound CodeNamed GeneratedIndex ExportedCode; do
   (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
     >>"$out/cad-imported-build.log" 2>&1
 done
-for c in UsesUnchecked UsesCodeNamed UsesGeneratedIndex; do
+for c in UsesUnchecked UsesCodeNamed UsesGeneratedIndex UsesExportedCode; do
   (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
@@ -1453,6 +1462,16 @@ expect_line "cad: a size of an imported module compiled while the index ran othe
 if grep -q "exact, not proved" "$out/cad-imported-UsesGeneratedIndex.out"; then
   fail=$((fail+1)); echo "FAIL cad: no term that uses a constructor index of an imported module is exact"
   sed 's/^/    /' "$out/cad-imported-UsesGeneratedIndex.out"
+else pass=$((pass+1)); fi
+expect_line "cad: a size of an imported module that uses a definition exported under a symbol is approximate" \
+  "warning: Not exact here, .*: importedSize uses importedOneMore, which is exported under the symbol l_Nat_nextPowerOfTwo \(export\)" \
+  "$out/cad-imported-UsesExportedCode.out"
+expect_line "cad: a definition under whose symbol an imported constant is exported is approximate" \
+  "warning: Not exact here, .*: victimSize is compiled under the symbol l_victimSize, under which importedNinety is exported \(export\)" \
+  "$out/cad-imported-UsesExportedCode.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesExportedCode.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term that reaches a declaration exported under a symbol is exact"
+  sed 's/^/    /' "$out/cad-imported-UsesExportedCode.out"
 else pass=$((pass+1)); fi
 rm -rf "$im"
 # a solid that the sketcher makes (tests/fixtures/cad/sketched), in plain lean with the sketcher's
