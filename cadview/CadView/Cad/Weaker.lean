@@ -89,7 +89,8 @@ itself, or the value of a constant outside leancad and Lean's own library that i
 `LeanKernel.Solid.prim` with a box not written `none`, `LeanKernel.Solid.mapped`, or another
 function of leancad that takes a box from its caller (`CadView.Cad.takesBox`). This is decided from
 each such value's own terms, not by an entry of the list: every constructor of leancad reaches
-`prim`, with a box that leancad computes.
+`prim`, with a box that leancad computes. The definitions that Lean makes for a `match` are not
+looked into (`CadView.Cad.madeForMatch`): they only hand on what the value they take apart holds.
 
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
@@ -111,7 +112,8 @@ imported modules of the form of a `@[csimp]` lemma, belongs to one import of tho
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
   floating point and that no entry of the list covers.
-* `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`: the boxes that a term gives by hand.
+* `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`, `CadView.Cad.madeForMatch`: the boxes that
+  a term gives by hand.
 
 ## Tags
 
@@ -440,6 +442,17 @@ def takesBox (env : Environment) (c : Name) : Bool :=
       (paramTypes ci.type).any (mentions ``LeanKernel.Box) &&
         mentions ``LeanKernel.Solid ci.type.getForallBody
 
+/-- True if `c` is a definition that Lean makes to take a value apart: the matcher of a `match`
+(`Lean.Meta.isMatcherCore`), a `casesOn` or a sparse `casesOn` (`Lean.isCasesOnLike`), each
+known by the tag that Lean gives it when it makes it, not by its name. Such a definition hands the
+alternatives it is given the values it takes apart, their fields, or those values rebuilt from their
+own fields, so it gives no part a box that those values did not hold: its value names
+`LeanKernel.Solid.prim` where a pattern names a constructor in a field or names the whole value,
+but a new box can come only through an alternative, which is code of the definition that uses the
+match and is looked into there. -/
+def madeForMatch (env : Environment) (c : Name) : Bool :=
+  Meta.isMatcherCore env c || isCasesOnLike env c
+
 /-- True if `a` is the box `none`, written as such. -/
 def noBox (a : Expr) : Bool :=
   a.consumeMData.isAppOfArity ``Option.none 1
@@ -450,9 +463,8 @@ except `LeanKernel.Solid.prim` applied to the box written `none`. A use that doe
 `LeanKernel.Solid.prim` to its box (the function passed on, or applied to one argument) counts, and
 so does a box given through a name, a `let` or any other term: only `none` written in place keeps a
 part free of a box given by hand. The type of a bound variable or of a `let`, and a `∀`, are not
-looked into: compiled code erases them, so they build no part, and the patterns of a `match` on
-`LeanKernel.Solid.prim` lie there. The answer depends only on `e`, not on the order of its
-parts. -/
+looked into: compiled code erases them, so they build no part. The answer depends only on `e`,
+not on the order of its parts. -/
 partial def handBoxUses (env : Environment) (e : Expr) : Array Name :=
   sortedNames (go e |>.run {} |>.run #[]).2
 where
@@ -659,9 +671,10 @@ holds, and the graph is walked in rounds, each in the order of the names, so tha
 stops at its budget stops at the same place for every order.
 
 A box given by hand is decided from each value's own terms (`handBoxUses`): of the term itself, and
-of each constant outside leancad and Lean's own library that the scan reaches. leancad's own calls
-of `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that
-the part already had, so a solid made of leancad's constructors keeps its label. -/
+of each constant outside leancad and Lean's own library that the scan reaches, except the
+definitions that Lean makes to take a value apart (`madeForMatch`). leancad's own calls of
+`LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that the
+part already had, so a solid made of leancad's constructors keeps its label. -/
 def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Expr → Expr := id)
     (forms : CsimpForms := {}) : Scan := Id.run do
   let roots := sortedNames (clear e).getUsedConstants
@@ -745,7 +758,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (clear : Ex
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
                           init? := getInitFnNameFor? env c }
       if let some v := value? then
-        let fs := handBoxUses env v
+        let fs := if madeForMatch env c then #[] else handBoxUses env v
         unless fs.isEmpty do
           hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
           byHand := byHand.push c
