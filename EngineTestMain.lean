@@ -4,6 +4,8 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import EngineMain
 import Ideil.Rt.TestBuild
+import Ideil.Project.CadScene
+import Ideil.Project.Trust
 
 /-!
 # `ideil-engine-hooks`, the engine program's test build
@@ -13,9 +15,209 @@ The root of the engine program that the suites run when they use a test hook in 
 supervisor that reads the memory of its worker from a file. It is `engineMain` with the test hooks
 installed first (`Ideil.Rt.TestBuild`). It is never bundled. The product is
 `EngineProductMain.lean`.
+
+It also has the test mode `--cad-session` (`cadSession`), which drives the supervisor of a CAD
+worker (`Ideil.Project.CadWorker`) as the GUI does, through the trust decision of the process, and
+prints what each step gives.
 -/
 
-/-- Install the test hooks, then run the engine program. -/
+open Ideil.Project.CadWorker
+
+/-- The state of a `--cad-session` run: the session, the solids of its last list, the request
+started by the last `async-` step, and the latest answer. -/
+structure CadRun where
+  /-- The session. -/
+  s : Session
+  /-- The solids of the last `list`. -/
+  solids : Array Ideil.Engine.Protocol.CadSolid := #[]
+  /-- The request of the last `async-` step. -/
+  pending : Option (Task (Except IO.Error (Except String Answer))) := none
+  /-- The latest answer. -/
+  last : Option Answer := none
+
+/-- A range for the output: `line:col-line:col`, both from 1, or `-`. -/
+def cadRangeText : Option Ideil.Engine.Range → String
+  | some r => s!"{r.start.line + 1}:{r.start.col + 1}-{r.stop.line + 1}:{r.stop.col + 1}"
+  | none => "-"
+
+/-- `approximate:A,exact:E`: how many of `ls` are labeled approximate and how many exact. -/
+def cadLabelCounts (ls : Array CadView.Scene.Label) : String :=
+  s!"approximate:{(ls.filter (· == .approximate)).size},exact:{(ls.filter (· == .exact)).size}"
+
+/-- The line that describes the answer `a`, with whether it is current. For a scene, the labels
+are counted as the decoded scene gives them, for its edges and for its faces. -/
+def cadAnswerLine (s : Session) (a : Answer) : IO String := do
+  let cur ← s.isCurrent a
+  match a.kind with
+  | .scene _ =>
+    match a.scene with
+    | .ok sc =>
+      let b := sc.box
+      return s!"scene v={a.version} edges={sc.edges.size} faces={sc.faces.size} \
+        box={b.lo.x},{b.lo.y},{b.lo.z}..{b.hi.x},{b.hi.y},{b.hi.z} \
+        edgeLabels={cadLabelCounts (sc.edges.map (·.label))} \
+        faceLabels={cadLabelCounts (sc.faces.map (·.label))} \
+        bytes={a.bytes.size} current={cur}"
+    | .error e => return s!"scene error: {e}"
+  | .picture .. =>
+    match a.pictureSize with
+    | .ok (w, h) => return s!"picture v={a.version} png={w}x{h} frame={a.frame.size} current={cur}"
+    | .error e => return s!"picture error: {e}"
+
+/-- The solid of a step: `I`, the index of a solid of the last list, or `@NAME`, a constant named
+by the step (which the worker evaluates only when it is a solid that a `#cad` command recorded). -/
+def cadDeclOf (r : CadRun) (i : String) : Option Lean.Name :=
+  if i.startsWith "@" then some (i.drop 1).copy.toName else do
+    let c ← r.solids[← i.toNat?]?
+    return c.decl
+
+/-- The request of a step `scene:I` or `picture:I:X,Y,Z:SIZE` (`I` as `cadDeclOf` reads it), or
+`none`. -/
+def cadKindOf (r : CadRun) (step : String) : Option Kind :=
+  match step.splitOn ":" with
+  | ["scene", i] => return .scene (← cadDeclOf r i)
+  | ["picture", i, way, size] => do
+    let w ← (way.splitOn ",").mapM String.toInt?
+    return .picture (← cadDeclOf r i) w.toArray (← size.toNat?)
+  | _ => none
+
+/-- Prints the result of a request. -/
+def cadPrintFetch (r : CadRun) (res : Except String Answer) : IO CadRun := do
+  match res with
+  | .ok a =>
+    printSafe (← cadAnswerLine r.s a)
+    if let some old := r.last then r.s.release old
+    return { r with last := some a }
+  | .error e =>
+    printSafe s!"error: {e}"
+    return r
+
+/-- One step of `--cad-session` (see `cadSession`). -/
+def cadStep (r : CadRun) (step : String) : IO CadRun := do
+  let s := r.s
+  if step == "list" then
+    match ← s.solids with
+    | .ok (v, ss) =>
+      printSafe s!"solids v={v} n={ss.size}"
+      for (c, i) in ss.zipIdx do
+        printSafe s!"solid {i} {c.decl} {cadRangeText c.range?} result={c.result}"
+      return { r with solids := ss }
+    | .error e => printSafe s!"error: {e}"; return r
+  if step == "await" then
+    let some t := r.pending | printSafe "error: nothing pending"; return r
+    let t0 ← IO.monoMsNow
+    let res ← IO.wait t
+    printSafe s!"awaited ms={(← IO.monoMsNow) - t0}"
+    match res with
+    | .ok res => return ← cadPrintFetch { r with pending := none } res
+    | .error e => printSafe s!"error: {e}"; return { r with pending := none }
+  if step == "pid" then
+    match ← s.workerPid? with
+    | some p => printSafe s!"worker pid={p}"
+    | none => printSafe "worker none"
+    return r
+  if step == "starts" then
+    printSafe s!"starts={← s.starts.get} ready={(← s.readyMs.get).toList}"
+    return r
+  if step == "current" then
+    if let some a := r.last then printSafe s!"current={← s.isCurrent a}"
+    else printSafe "current=none"
+    return r
+  if step == "close" then
+    let t0 ← IO.monoMsNow
+    s.close
+    printSafe s!"closed ms={(← IO.monoMsNow) - t0}"
+    return r
+  match step.splitOn ":" with
+  | ["sleep", ms] => IO.sleep (ms.toNat?.getD 0).toUInt32; return r
+  | ["edit", path] =>
+    let (v, _) ← s.doc.get
+    let t0 ← IO.monoMsNow
+    s.update (v + 1) (← IO.FS.readFile path)
+    printSafe s!"edit v={v + 1} ms={(← IO.monoMsNow) - t0}"
+    return r
+  | ["async-edit", path] =>
+    let (v, _) ← s.doc.get
+    let text ← IO.FS.readFile path
+    discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text)
+    printSafe s!"edit v={v + 1} started"
+    return r
+  | ["wait-file", path, ms] =>
+    let t0 ← IO.monoMsNow
+    while !(← System.FilePath.pathExists path) && (← IO.monoMsNow) - t0 < ms.toNat?.getD 0 do
+      IO.sleep 20
+    printSafe s!"file {← System.FilePath.pathExists path}"
+    return r
+  | ["read", name] =>
+    match ← folder with
+    | .error e => printSafe s!"read error: {e}"
+    | .ok f =>
+      match ← readFile f name "scene" 1024 with
+      | .ok _ => printSafe s!"read {name}: taken"
+      | .missing => printSafe s!"read {name}: missing"
+      | .refused why => printSafe s!"read {name}: refused: {why}"
+    return r
+  | ["gone", ms] =>
+    let t0 ← IO.monoMsNow
+    let ended ← s.ended.get
+    if ended.isEmpty then printSafe "ended none"; return r
+    repeat
+      let alive ← ended.filterM fun (p, _) => do
+        if p == 0 then return false
+        return (← Ideil.Rt.IO.probeProcess p) != .gone
+      if alive.isEmpty || (← IO.monoMsNow) - t0 > ms.toNat?.getD 0 then
+        for (p, why) in ended do
+          printSafe s!"ended pid={p} gone={!alive.any (·.1 == p)} why={why}"
+        printSafe s!"waited ms={(← IO.monoMsNow) - t0}"
+        break
+      IO.sleep 10
+    return r
+  | ["revoke", path] =>
+    let ok ← Ideil.Project.Trust.revoke path
+    printSafe s!"revoked={ok} closed={← stopRefused}"
+    return r
+  | "async-scene" :: _ | "async-picture" :: _ =>
+    let some k := cadKindOf r (step.drop 6).copy | printSafe s!"error: bad step {step}"; return r
+    return { r with pending := some (← IO.asTask (s.fetch k)) }
+  | _ =>
+    let some k := cadKindOf r step | printSafe s!"error: bad step {step}"; return r
+    let t0 ← IO.monoMsNow
+    let res ← s.fetch k
+    let r ← cadPrintFetch r res
+    printSafe s!"took ms={(← IO.monoMsNow) - t0}"
+    return r
+
+/-- `--cad-session [--late-ms N] [--reasks N] [--write-ms N] FILE STEP...`: opens a CAD session for
+`FILE` behind the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI
+does, runs the steps in order and prints one line for each result, then closes every session
+(`closeAll`). The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I`
+(`cadDeclOf`), and the same with `async-` in front, whose result `await` prints (after the time it
+waited); `edit:PATH` (the
+next version, with the text of `PATH`), and `async-edit:PATH`, which hands it over in a task of its
+own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be gone);
+`revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
+`current`; `close`; `read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
+`wait-file:PATH:MS` (waits at most `MS` for `PATH` to exist). -/
+def cadSession (args : List String) : IO UInt32 := do
+  let rec opts (cfg : Config) : List String → Config × List String
+    | "--late-ms" :: n :: rest => opts { cfg with lateMs := n.toNat?.getD cfg.lateMs } rest
+    | "--reasks" :: n :: rest => opts { cfg with reasks := n.toNat?.getD cfg.reasks } rest
+    | "--write-ms" :: n :: rest => opts { cfg with writeMs := n.toNat?.getD cfg.writeMs } rest
+    | rest => (cfg, rest)
+  let (cfg, rest) := opts {} args
+  let file :: steps := rest | eprintSafe "usage: --cad-session [options] FILE STEP..."; return 1
+  let file : System.FilePath := file
+  let s ← Session.openFor file 0 (← IO.FS.readFile file)
+    (Ideil.Rt.Permit.ask .engine file) cfg
+  let mut r : CadRun := { s }
+  for step in steps do
+    r ← cadStep r step
+    (← IO.getStdout).flush
+  closeAll
+  return 0
+
+/-- Install the test hooks, then run the engine program (or `--cad-session`). -/
 def main (args : List String) : IO UInt32 := do
   Ideil.Rt.TestBuild.install
+  if let "--cad-session" :: rest := args then return ← cadSession rest
   engineMain args

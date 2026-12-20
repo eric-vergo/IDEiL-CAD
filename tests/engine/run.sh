@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
@@ -75,6 +75,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(plugins runtime)  # Lake's plugins in the shared-runtime worker; its check and fallback
   lanes+=(bundled)  # the libraries that come with the app
   lanes+=(cad)  # the #cad command of the library that comes with the app
+  lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
   lanes+=(lookup)  # a command-line run's Lake lookup runs to its end; no verdict without the project's options
   for l in "${lanes[@]}"; do printf '%s\tENGINE_LANE=%s bash %q\n' "${l/:/_}" "$l" "$here/run.sh" >>"$jobs"; done
@@ -1286,6 +1287,189 @@ expect_line "cad: the ring with traced edges has leancad's reason as an error" \
 rm -rf "$cd_"
 fi
 fi  # cad
+
+if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
+# The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
+# EngineTestMain.lean), behind the trust decision of the process; the samples of cadview/samples are files a user
+# opens, in a folder of its own outside this repository:
+#   PlateWithHoles  the list of solids with the source range of each, the scene decoded (16 edges, the plate's box),
+#                   the picture read as a PNG with its frame; the same range and scene for the file with CRLF line
+#                   endings; a constant that no #cad recorded is not evaluated; an answer is current until an edit;
+#   Sponge          a picture that takes seconds: an edit meanwhile ends the worker at once (stale), and a bound
+#                   ends it when no answer comes in time (late); the next request starts a new worker and is answered;
+#   trust           a folder that trust refuses gets no worker (the record of starts) and no geometry; Stop Trusting
+#                   ends a running worker;
+#   files           a file whose bytes do not match the answer's hash is refused; a file that never appears is asked
+#                   for a bounded number of times, then the request fails with a plain message; a name that is not a
+#                   hash (a path, upper case, the wrong length) is refused before anything is opened;
+#   start window    a close, or Stop Trusting, while the worker's process starts (a test fault pauses the session
+#                   there) ends that worker;
+#   ended worker    a document whose code stops its own process (SIGSTOP) holds a text handed over to it: the worker is
+#                   ended after the write bound and the request says why, and a close meanwhile ends it at once; a
+#                   document whose code ends the worker while it elaborates fails the request at once, not at the
+#                   elaboration bound; the same two with a process that the document's code starts with the default
+#                   streams and that outlives the worker: the worker keeps the pipes of its protocol from it, and with
+#                   them kept on fd 0 and 1 (a test fault, the hooks' worker) the exit is still noticed at once and the
+#                   close still returns at once; a worker that the document's code ends while it is idle is replaced by
+#                   the next request.
+cw="$(cd "$(mktemp -d /tmp/ideil-cadworker.XXXXXX)" && pwd -P)"
+mkdir -p "$cw/docs" "$cw/trusted"
+cp "$root/cadview/samples/PlateWithHoles.lean" "$root/cadview/samples/Sponge.lean" "$cw/docs/"
+sed 's/$/\r/' "$cw/docs/PlateWithHoles.lean" >"$cw/docs/PlateCRLF.lean"
+{ cat "$cw/docs/Sponge.lean"; printf '\n#cad sponge 2\n'; } >"$cw/Sponge2.lean"
+cp "$root/cadview/samples/PlateWithHoles.lean" "$cw/trusted/"
+# cadrun NAME ARGS...: the session's lines in $out/cadw-NAME.out (the shared-runtime worker, as the app runs it)
+cadrun() { local n=$1; shift; env -u IDEIL_WORKER_RUNTIME "$hbin" --cad-session "$@" >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"; }
+plate="$cw/docs/PlateWithHoles.lean"
+cadrun plate "$plate" list scene:0 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
+expect_line "cadworker: the list names the plate's solid at its range in the document" \
+  "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-plate.out"
+expect_line "cadworker: the plate's scene decodes with its 16 edges, no faces, its box, every edge labeled approximate" \
+  "^scene v=0 edges=16 faces=0 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 edgeLabels=approximate:16,exact:0 faceLabels=approximate:0,exact:0 " "$out/cadw-plate.out"
+expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
+  "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
+expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
+expect_line "cadworker: an answer is not current after an edit" "^current=false$" "$out/cadw-plate.out"
+expect_line "cadworker: a constant that no #cad recorded is not evaluated" \
+  "^error: plate is not a solid of a #cad command of this file$" "$out/cadw-plate.out"
+expect_line "cadworker: the worker started once, on the first request" "^starts=1 " "$out/cadw-plate.out"
+cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
+expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
+  "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
+expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=0 " "$out/cadw-crlf.out"
+# stale: the picture of the sponge in a ball (seconds), the document edited 1.5 s after the request
+cadrun stale "$cw/docs/Sponge.lean" list async-picture:2:1,-2,1:512 sleep:1500 edit:"$cw/Sponge2.lean" gone:2000 await list starts
+expect_line "cadworker: an edit while a picture is computed ends the worker at once" \
+  "^ended pid=[1-9][0-9]* gone=true why=the document moved on$" "$out/cadw-stale.out"
+expect_line "cadworker: the request whose document moved on fails as stale" "^error: the document changed while this was computed" "$out/cadw-stale.out"
+expect_line "cadworker: the next request is answered for the new version" "^solids v=1 n=4$" "$out/cadw-stale.out"
+expect_line "cadworker: the next request started a new worker" "^starts=2 " "$out/cadw-stale.out"
+if grep -q '^picture v=0' "$out/cadw-stale.out"; then
+  fail=$((fail+1)); echo "FAIL cadworker: no picture of the old version is given after the edit"; sed 's/^/    /' "$out/cadw-stale.out"
+else pass=$((pass+1)); fi
+# late: the same picture with a bound of 2 s
+cadrun late --late-ms 2000 "$cw/docs/Sponge.lean" list picture:2:1,-2,1:512 gone:2000 list starts
+expect_line "cadworker: no answer within the bound fails as late" "^error: the CAD worker gave no picture within 2000 ms" "$out/cadw-late.out"
+expect_line "cadworker: the supervisor ends the late worker" "^ended pid=[1-9][0-9]* gone=true why=no picture within 2000 ms$" "$out/cadw-late.out"
+expect_line "cadworker: after a late answer the next request is answered by a new worker" "^starts=2 " "$out/cadw-late.out"
+# trust: an empty trust store refuses the folder; a store with the folder trusts it until Stop Trusting
+: >"$cw/none.trust"; (cd "$cw/trusted" && pwd -P) >"$cw/folder.trust"
+IDEIL_TRUST="$cw/none.trust" IDEIL_SPAWN_LOG="$cw/restricted.starts" cadrun restricted "$cw/trusted/PlateWithHoles.lean" list scene:@x pid starts
+expect_line "cadworker: a restricted folder gets no list of solids" "^error: Restricted mode" "$out/cadw-restricted.out"
+expect_line "cadworker: a restricted folder gets no scene" "^error: Restricted mode" "$out/cadw-restricted.out"
+expect_line "cadworker: a restricted folder has no worker" "^worker none$" "$out/cadw-restricted.out"
+if grep -qs 'ideil-engine' "$cw/restricted.starts"; then
+  fail=$((fail+1)); echo "FAIL cadworker: a restricted folder starts no process"; sed 's/^/    /' "$cw/restricted.starts"
+else pass=$((pass+1)); fi
+IDEIL_TRUST="$cw/folder.trust" IDEIL_SPAWN_LOG="$cw/revoke.starts" cadrun revoke "$cw/trusted/PlateWithHoles.lean" list pid revoke:"$cw/trusted" gone:2000 list pid
+expect_line "cadworker: a trusted folder gets its solids" "^solids v=0 n=1$" "$out/cadw-revoke.out"
+expect_line "cadworker: Stop Trusting closes the session" "^revoked=true closed=1$" "$out/cadw-revoke.out"
+expect_line "cadworker: Stop Trusting ends the running worker" "^ended pid=[1-9][0-9]* gone=true why=workspace trust refuses the folder" "$out/cadw-revoke.out"
+expect_line "cadworker: after Stop Trusting no worker runs" "^worker none$" "$out/cadw-revoke.out"
+n=$(grep -c 'ideil-engine' "$cw/revoke.starts" 2>/dev/null); n=${n:-0}
+if [ "$n" = 1 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: one worker start before Stop Trusting and none after ($n)"; fi
+# files: the test faults of the reading (Ideil.Project.CadWorker.readFile)
+IDEIL_FAULT=cad-file-alter cadrun alter "$plate" list scene:0 picture:0:1,-2,1:64
+n=$(grep -c "^error: the CAD worker's file does not match its hash, so it is not shown$" "$out/cadw-alter.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a scene and a picture whose bytes do not match the hash are refused ($n of 2)"; sed 's/^/    /' "$out/cadw-alter.out"; fi
+IDEIL_FAULT=cad-file-vanish cadrun vanish --reasks 3 "$plate" list scene:0
+expect_line "cadworker: a file that never appears is asked for 3 more times, then the request fails plainly" \
+  "^error: the CAD worker's file did not appear after 4 requests, so no geometry is shown$" "$out/cadw-vanish.out"
+h64=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+cadrun names "$plate" read:../x read:/etc/passwd read:"$(printf %s "$h64" | tr a-f A-F)" read:"${h64%?}" read:"${h64}0" read:"$h64"
+n=$(grep -c "refused: the CAD worker named its file with something other than a hash$" "$out/cadw-names.out")
+if [ "$n" = 5 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: a file name that is not 64 lower-case hex digits is refused ($n of 5)"; sed 's/^/    /' "$out/cadw-names.out"; fi
+expect_line "cadworker: a hash with no file is missing" "^read $h64: missing$" "$out/cadw-names.out"
+# the start window: the session pauses for 1.5 s after the worker's process started
+IDEIL_FAULT=cad-start-pause IDEIL_FAULT_HANG_MS=1500 IDEIL_SPAWN_LOG="$cw/startclose.starts" cadrun startclose "$plate" \
+  async-scene:@x sleep:700 close await gone:3000 pid
+expect_line "cadworker: a close while the worker starts fails the request" "^error: the CAD view of this document is closed$" "$out/cadw-startclose.out"
+expect_line "cadworker: a close while the worker starts ends that worker" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed while its worker started$" "$out/cadw-startclose.out"
+expect_line "cadworker: after a close while the worker starts no worker runs" "^worker none$" "$out/cadw-startclose.out"
+(cd "$cw/trusted" && pwd -P) >"$cw/folder2.trust"
+IDEIL_FAULT=cad-start-pause IDEIL_FAULT_HANG_MS=1500 IDEIL_TRUST="$cw/folder2.trust" cadrun startrevoke "$cw/trusted/PlateWithHoles.lean" \
+  async-scene:@x sleep:700 revoke:"$cw/trusted" await gone:3000 pid
+expect_line "cadworker: Stop Trusting while the worker starts closes the session" "^revoked=true closed=1$" "$out/cadw-startrevoke.out"
+expect_line "cadworker: Stop Trusting while the worker starts ends that worker" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed while its worker started$" "$out/cadw-startrevoke.out"
+# ended workers: a document whose code marks that it is about to stop its own process, and one whose code ends it
+stopdoc() { cat "$plate"; printf '\n#eval show IO Unit from do\n  IO.FS.writeFile "%s" ""\n  discard <| IO.Process.output { cmd := "/bin/kill", args := #["-STOP", toString (← IO.Process.getPID)] }\n' "$cw/stopped.mark"; }
+stopdoc >"$cw/docs/Stop.lean"
+{ stopdoc; for _ in $(seq 3000); do printf -- '-- a line of a long comment, so that the text is larger than the buffer of a pipe\n'; done; } >"$cw/Big.lean"
+rm -f "$cw/stopped.mark"
+cadrun stopwrite --write-ms 2000 "$cw/docs/Stop.lean" async-scene:@x wait-file:"$cw/stopped.mark":30000 sleep:300 \
+  edit:"$cw/Big.lean" await gone:3000
+expect_line "cadworker: a text that a stopped worker does not read returns after the write bound" "^edit v=1 ms=(1[0-9]{3}|2[0-9]{3}|3[0-9]{3})$" "$out/cadw-stopwrite.out"
+expect_line "cadworker: the request says that the worker stopped reading its input" \
+  "^error: the CAD worker stopped: .*stopped reading its input|^IDEiL: worker stopped reading its input" "$out/cadw-stopwrite.out"
+expect_line "cadworker: the worker that stopped reading is gone" "^ended pid=[1-9][0-9]* gone=true why=the CAD worker stopped$" "$out/cadw-stopwrite.out"
+rm -f "$cw/stopped.mark"
+cadrun stopclose --write-ms 60000 "$cw/docs/Stop.lean" async-scene:@x wait-file:"$cw/stopped.mark":30000 sleep:300 \
+  async-edit:"$cw/Big.lean" sleep:500 close gone:3000 await
+expect_line "cadworker: a close while a text waits for a stopped worker ends it at once" "^closed ms=[0-9]{1,3}$" "$out/cadw-stopclose.out"
+expect_line "cadworker: the stopped worker is gone after the close" "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-stopclose.out"
+expect_line "cadworker: the request waiting behind the text fails as closed" "^error: the CAD view of this document is closed$" "$out/cadw-stopclose.out"
+{ cat "$plate"; printf '\n#eval show IO Unit from IO.Process.exit 3\n'; } >"$cw/docs/Exit.lean"
+cadrun exit "$cw/docs/Exit.lean" scene:@x gone:3000
+expect_line "cadworker: a worker that ends while it elaborates fails the request with why" \
+  "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-exit.out"
+expect_line "cadworker: a worker that ends while it elaborates is noticed at once, not at the elaboration bound" \
+  "^took ms=[0-9]{1,4}$" "$out/cadw-exit.out"
+# a process that the document's code starts with the default streams, and that lives on for 8 s after the worker
+gcdoc() { cat "$plate"; printf '\n#eval show IO Unit from do\n  discard <| IO.Process.spawn { cmd := "/bin/sleep", args := #["8"] }\n%s\n' "$1"; }
+gcdoc '  IO.Process.exit 3' >"$cw/docs/GcExit.lean"
+gcdoc "$(printf '  IO.FS.writeFile "%s" ""\n  discard <| IO.Process.output { cmd := "/bin/kill", args := #["-STOP", toString (← IO.Process.getPID)] }' "$cw/gcstopped.mark")" \
+  >"$cw/docs/GcStop.lean"
+{ cat "$cw/docs/GcStop.lean"; for _ in $(seq 3000); do printf -- '-- a line of a long comment, so that the text is larger than the buffer of a pipe\n'; done; } >"$cw/GcBig.lean"
+# moved: the worker of the app; kept: the hooks' worker with the protocol kept on fd 0 and 1
+moved() { "$@"; }
+kept() { IDEIL_FAULT=cad-keep-stdio IDEIL_WORKER_EXE="$hbin" "$@"; }
+# gcrun MODE: the two documents with the worker of the app (moved) or the hooks' worker with the protocol kept on fd 0
+# and 1 (kept)
+gcrun() {
+  rm -f "$cw/gcstopped.mark"
+  $1 cadrun gcexit-$1 "$cw/docs/GcExit.lean" scene:@x gone:3000
+  rm -f "$cw/gcstopped.mark"
+  $1 cadrun gcstop-$1 --write-ms 60000 "$cw/docs/GcStop.lean" async-scene:@x \
+    wait-file:"$cw/gcstopped.mark":30000 sleep:300 async-edit:"$cw/GcBig.lean" sleep:500 close gone:3000 await
+}
+gcrun moved
+expect_line "cadworker: with a process of the document's code holding its streams, an exit fails the request with why" \
+  "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-gcexit-moved.out"
+expect_line "cadworker: with a process of the document's code holding its streams, the exit is noticed at once" \
+  "^took ms=([0-9]{1,3}|[1-3][0-9]{3})$" "$out/cadw-gcexit-moved.out"
+expect_line "cadworker: with a process of the document's code holding its streams, a close while a text waits returns at once" \
+  "^closed ms=[0-9]{1,3}$" "$out/cadw-gcstop-moved.out"
+expect_line "cadworker: with a process of the document's code holding its streams, the stopped worker is gone after the close" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-gcstop-moved.out"
+gcrun kept
+expect_line "cadworker: with the protocol kept on fd 0 and 1, an exit fails the request with why" \
+  "^error: the CAD worker stopped: worker exited \(exit code 3\)" "$out/cadw-gcexit-kept.out"
+expect_line "cadworker: with the protocol kept on fd 0 and 1, the exit is noticed at once by its code" \
+  "^took ms=([0-9]{1,3}|[1-3][0-9]{3})$" "$out/cadw-gcexit-kept.out"
+expect_line "cadworker: with the protocol kept on fd 0 and 1, a close while a text waits returns at once" \
+  "^closed ms=[0-9]{1,3}$" "$out/cadw-gcstop-kept.out"
+expect_line "cadworker: with the protocol kept on fd 0 and 1, the stopped worker is gone after the close" \
+  "^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$" "$out/cadw-gcstop-kept.out"
+expect_line "cadworker: the process of the document's code does not hold the worker's input, so the text's write fails at the end" \
+  "^awaited ms=([0-9]{1,3}|[1-2][0-9]{3})$" "$out/cadw-gcstop-moved.out"
+cat >"$cw/docs/IdleKill.lean" <<EOF
+$(cat "$plate")
+
+#eval show IO Unit from do
+  unless ← System.FilePath.pathExists "$cw/idlekill.mark" do
+    IO.FS.writeFile "$cw/idlekill.mark" ""
+    let pid ← IO.Process.getPID
+    discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["-c", s!"sleep 2; kill -9 {pid}"],
+      stdin := .null, stdout := .null, stderr := .null }
+EOF
+cadrun idle "$cw/docs/IdleKill.lean" list sleep:4500 list starts
+n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
+expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"
+rm -rf "$cw"
+fi  # cadworker
 
 if lane runtime; then  # the runtime check against stand-in toolchain folders
 # A stand-in toolchain is a folder of links to the suite's toolchain (which is only read), with one runtime

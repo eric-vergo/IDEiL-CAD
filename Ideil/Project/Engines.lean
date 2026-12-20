@@ -386,18 +386,23 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
-`args` of the worker itself. The arguments of the launcher come first. The built-in engine is the
+`args` of the worker itself, with its `Engine.Supervised.Handle`. The arguments of the launcher come
+first. The built-in engine is the
 fallback of a shared-runtime worker whose start fails (`SharedRuntime.noteLaunchFailure` gives its
 message). IDEiL asks `gate` before each start of a worker (`Supervised.State.gate`), and writes
-`preamble` to its standard input before any request (`Supervised.State.preamble`). -/
+`preamble` to its standard input before any request (`Supervised.State.preamble`), and ends a
+worker that does not read a message within `writeDeadlineMs?` (`Supervised.State.writeDeadlineMs?`).
+-/
 def startWorker (cmd : Engine.SharedRuntime.WorkerCmd) (args : Array String)
     (goalTimeoutMs : Nat) (gate : IO (Ideil.Rt.Permit .engine))
-    (preamble : Array String := #[]) : IO Engine.Engine :=
+    (preamble : Array String := #[]) (writeDeadlineMs? : Option Nat := none) :
+    IO (Engine.Engine × Engine.Supervised.Handle) :=
   let fallback? := cmd.fallback?.map fun exe =>
     { code := Engine.SharedRuntime.launchFailedCode, exe := exe.toString, args
       onSwitch := fun tail => some <$> Engine.SharedRuntime.noteLaunchFailure tail }
-  Engine.Supervised.create cmd.exe (cmd.pre ++ args) goalTimeoutMs (env := cmd.env)
+  Engine.Supervised.createWith cmd.exe (cmd.pre ++ args) goalTimeoutMs (env := cmd.env)
     (fallback? := fallback?) (note? := cmd.note?) (gate := gate) (preamble := preamble)
+    (writeDeadlineMs? := writeDeadlineMs?)
 
 /-- The embedded engine in a worker process (`Engine.Supervised`). This is the shared-runtime
 worker, which loads the plugins of Lake, or the built-in `ideil-engine --serve`
@@ -411,23 +416,30 @@ worker gets the result as arguments, so it never runs Lake itself.
   `startSetup`).
 * `worker?`: the worker to run instead of the choice of `workerCommand`.
 * `gate`: IDEiL asks it before each start of a worker (`Supervised.State.gate`).
+* `cad`: a CAD worker (`Engine.Worker.Args.cad`).
+* `writeDeadlineMs?`: the worker is ended when a message waits longer for it to read it
+  (`Supervised.State.writeDeadlineMs?`).
 
-Throws when the worker executable is missing (`Supervised.findWorker`). -/
-def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
+The result has the worker's handle (`Engine.Supervised.Handle`). Throws when the worker executable
+is missing (`Supervised.findWorker`). -/
+def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat := 5000) (interp : Bool := true)
     (servePrecompiled? : Option Bool := none)
     (worker? : Option Engine.SharedRuntime.WorkerCmd := none)
-    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) : IO (Engine.Engine × ProjectInfo) := do
+    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) (cad : Bool := false)
+    (writeDeadlineMs? : Option Nat := none) :
+    IO (Engine.Engine × Engine.Supervised.Handle × ProjectInfo) := do
   let cmd ← match worker? with
     | some w => pure w
     | none => Engine.SharedRuntime.workerCommand
-  let base : Engine.Worker.Args := { interp, goalTimeoutMs }
+  let base : Engine.Worker.Args := { interp, goalTimeoutMs, cad }
   match ← engineWorkspace? file with
   | none =>
     let bundled ← Bundled.offerFor none
     let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins }
-    let eng ← startWorker cmd args.toList goalTimeoutMs gate
-    return (Bundled.withNotes bundled.refused eng, { bundled })
+    let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate
+      (writeDeadlineMs? := writeDeadlineMs?)
+    return (Bundled.withNotes bundled.refused eng, h, { bundled })
   | some ws =>
     let hostsPlugins := cmd.shared
     let (r, fast) ← startSetup permit ws file
@@ -445,9 +457,29 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
                   srcRoots, plugins := r.plugins, rooted := bundled.plugins, options := r.options,
                   importArts := arts.size }
-    let eng ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
+    let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
+      (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
-    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
+    return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file fast)
+
+/-- `createSupervisedWith` without the handle of the worker. -/
+def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
+    (goalTimeoutMs : Nat := 5000) (interp : Bool := true)
+    (servePrecompiled? : Option Bool := none)
+    (worker? : Option Engine.SharedRuntime.WorkerCmd := none)
+    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) : IO (Engine.Engine × ProjectInfo) := do
+  let (eng, _, info) ← createSupervisedWith permit file goalTimeoutMs interp servePrecompiled?
+    worker? gate
+  return (eng, info)
+
+/-- The CAD worker of `file`: `createSupervisedWith` with `cad` (`Engine.Worker.Args.cad`) and no
+`#eval` display, with its handle. IDEiL asks `gate` before each start of the worker, and ends the
+worker when a message waits longer than `writeDeadlineMs` for it to read it. -/
+def createCadWorker (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
+    (goalTimeoutMs : Nat) (gate : IO (Ideil.Rt.Permit .engine)) (writeDeadlineMs : Nat) :
+    IO (Engine.Engine × Engine.Supervised.Handle × ProjectInfo) :=
+  createSupervisedWith permit file goalTimeoutMs (interp := false) (gate := gate) (cad := true)
+    (writeDeadlineMs? := some writeDeadlineMs)
 
 end Ideil.Project

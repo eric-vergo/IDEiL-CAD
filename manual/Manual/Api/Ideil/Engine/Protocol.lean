@@ -30,6 +30,10 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.Req}
 
+{apiDecl Ideil.Engine.Protocol.CadSolid}
+
+{apiDecl Ideil.Engine.Protocol.CadFile}
+
 {apiDecl Ideil.Engine.Protocol.WireTokens}
 
 {apiDecl Ideil.Engine.Protocol.Resp}

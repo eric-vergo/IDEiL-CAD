@@ -161,6 +161,7 @@ This happens at once, whatever tab is shown:
 * Every engine worker and Lean server of the folder stops, also those of hidden tabs.
 * A running build is canceled.
 * The blueprint site of the folder stops.
+* The CAD worker of each file of the folder stops, also one that is starting.
 * The banner shows, without the prompt.
 
 The message line says "Could not remove the trust: no trust file is set, or it cannot be written".
@@ -169,7 +170,8 @@ This happens if IDEiL cannot remove the trust.
 IDEiL checks the trust again whenever an engine starts, restarts, or gets a text to check. An
 engine restarts through {cmd}[Lean: Restart Engine] or by itself. The check uses the real path of
 the folder at that moment. Thus a trusted folder that is replaced by a link to an untrusted folder
-is in restricted mode from then on. The prompt names the target of the link.
+is in restricted mode from then on. The prompt names the target of the link. This is also true for
+the CAD worker of a file: a folder in restricted mode gets no CAD worker and no geometry.
 
 In restricted mode, {menu}[Blueprint ▸ Build] on a project whose site is generated from its build
 opens the trust prompt. The banner takes the banner colors of VS Code (the colors of the list

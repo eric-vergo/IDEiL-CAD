@@ -32,10 +32,14 @@ Each `Engine` field is one `Req` constructor, answered by one `Resp` constructor
 one of each, one case in `Worker.query` (or `Worker.serve` for a mutation), and one line in
 `Supervised`.
 
-`Req.autoBlueprint` is the one request that is not an `Engine` field. The worker answers it through
-the handler that its caller gives to `Worker.serve` (`EngineMain`), because the extractor is in the
+`Req.autoBlueprint` is a request that is not an `Engine` field. The worker answers it through the
+handler that its caller gives to `Worker.serve` (`EngineMain`), because the extractor is in the
 Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts for that request
 only.
+
+`Req.cadSolids`, `Req.cadScene` and `Req.cadPicture` are not `Engine` fields either. Only a CAD
+worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`) answers them; the supervisor of the
+CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
 `Notify.diagnostics`), and the parent keeps copies of them in refs. Thus, they do not block.
@@ -112,6 +116,49 @@ inductive Req where
   writes the result to `out`. `compat` adds the view of the research experiment. The answer is
   `Resp.autoBlueprint`, or `Resp.error` from a worker that cannot do the extraction. -/
   | autoBlueprint (modules own : Array Lean.Name) (out : System.FilePath) (compat : Bool)
+  /-- Not an `Engine` field: the solids of the CAD worker's document at `version`, one for each
+  `#cad` command. The answer is `Resp.cadSolids`, or `Resp.error` when the worker's document is not
+  at `version` fully elaborated, or the worker is not a CAD worker. -/
+  | cadSolids (version : Nat)
+  /-- Not an `Engine` field: the scene of the solid `decl` (`CadSolid.decl`) of the CAD worker's
+  document at `version`, written into the folder `dir`. The answer is `Resp.cadFile` (a file
+  `<sha256>.scene`), or `Resp.error` as for `cadSolids`, or with why the solid has no scene. -/
+  | cadScene (version : Nat) (decl : Lean.Name) (dir : System.FilePath)
+  /-- Not an `Engine` field: leancad's picture of the solid `decl` of the CAD worker's document at
+  `version`, seen along `way` (three integers) with `size` pixels each way, written into the
+  folder `dir`. The answer is `Resp.cadFile` (a PNG file `<sha256>.png`, with its frame), or
+  `Resp.error` as for `cadScene`. -/
+  | cadPicture (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (way : Array Int)
+      (size : Nat)
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
+structure CadSolid where
+  /-- The definition that holds the command's term: the name that `Req.cadScene` and
+  `Req.cadPicture` take. -/
+  decl : Lean.Name
+  /-- The range of the term in the document, `none` when its offsets do not fall on characters of
+  the text that the worker holds. The offsets count the bytes of the text that Lean reads, the
+  document with its line endings made LF; the worker turns them into lines and columns of that
+  text, which are those of the document. -/
+  range? : Option Range
+  /-- True when the term is the result of an operation (`LeanKernel.Res LeanKernel.Solid`), false
+  when it is a `LeanKernel.Solid`. -/
+  result : Bool
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- A file that the CAD worker wrote for `Req.cadScene` or `Req.cadPicture`. -/
+structure CadFile where
+  /-- The document version that the file describes. -/
+  version : Nat
+  /-- The lowercase hexadecimal SHA-256 of the bytes that the worker wrote. The file's name is this
+  and the extension of its kind; the reader builds the path from it and its own folder. -/
+  sha256 : String
+  /-- The number of bytes that the worker wrote. -/
+  bytes : Nat
+  /-- The frame of a picture, thirteen numbers (`CadView.Cad.View.frameOf`): the directions
+  `right`, `up` and `view`, the centre `x` and `y`, `half` and `step`. Empty for a scene. -/
+  frame : Array Float := #[]
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- Semantic tokens flattened to `[line, col, len, kindIdx]*` (a `Token` object per entry is
@@ -197,6 +244,11 @@ inductive Resp where
   /-- The answer to `Req.autoBlueprint`. The result is in the file of the request. The answer has
   the counts and timings (ms) of the extraction. -/
   | autoBlueprint (modules declarations importMs extractMs : Nat)
+  /-- The answer to `Req.cadSolids`: the solids of the document at `version`, in the order of
+  their commands. -/
+  | cadSolids (version : Nat) (solids : Array CadSolid)
+  /-- The answer to `Req.cadScene` and `Req.cadPicture`: the file that the worker wrote. -/
+  | cadFile (f : CadFile)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A push from the worker that the parent did not ask for. `seq` is the number of mutations that

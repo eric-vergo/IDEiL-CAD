@@ -116,6 +116,19 @@ imported `.olean` files, count in the size of each worker. Thus the total is mor
 that they use together. {cmd}[Lean: Show Engine Workers] shows the same list on the message line (in
 the window and in the terminal).
 
+When IDEiL needs the geometry of the solids of a file, it starts a second worker for that file, its
+*CAD worker*. The CAD worker calculates the solids for the geometry. Thus a slow solid does not
+delay the errors and the goals of the file. IDEiL starts the CAD worker only when it needs geometry.
+IDEiL ends it in these cases:
+
+* The file changes while the CAD worker calculates a solid. The result would be old.
+* A scene or a picture takes more than 30 seconds.
+* The geometry is not necessary any more, or IDEiL quits.
+
+The next request starts a new CAD worker, in about one second. A CAD worker of a file that imports
+only the CAD library uses about 1.35 GB of memory, and the system shares most of it with the worker
+of the same file. A CAD worker of a file that imports Mathlib uses some gigabytes more.
+
 If you delete, move or rename a file outside IDEiL, its worker stays while its tab is open. When
 IDEiL reloads the file of a tab that is not shown from the disk, the tab sends the new text to its
 worker immediately. Thus Lean checks it when you go back to it. When the toolchain of a project

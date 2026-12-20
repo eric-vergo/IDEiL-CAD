@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.UI.EngineBridge.Types
 import Ideil.UI.State.Access
 import Ideil.Engine.Pool
+import Ideil.Project.CadWorker
 
 /-!
 # Engine operations
@@ -560,7 +561,8 @@ stops, whatever tab is shown:
 * each kept engine (for each document or for each project, also those of hidden tabs);
 * the active engine outside the pool;
 * a running `lake build` or blueprint build;
-* the blueprint server.
+* the blueprint server;
+* each CAD worker (`Ideil.Project.CadWorker.stopRefused`, which closes its session).
 
 Nothing occurs for what can still run. -/
 def stopRefused (br : Bridge) : IO Unit := do
@@ -576,6 +578,7 @@ def stopRefused (br : Bridge) : IO Unit := do
   for r? in [← br.sh.build.get, ← br.sh.serve.get] do
     if let some r := r? then
       unless ← engineAllowed r.root do try r.cancel catch _ => pure ()
+  discard <| Ideil.Project.CadWorker.stopRefused
 
 /-- `Hooks.onRestart` (Ctrl-R, and the end of **Stop Trusting**). It schedules a restart now (`poll`
 runs it when no op is in flight). The restart asks Lake about the file again (`Local.relookup`:
@@ -592,7 +595,8 @@ def onRestart (br : Bridge) (s : State) : IO Unit := do
   discard <| rekey br s.doc.path
 
 /-- `Hooks.onQuit`: ends the blueprint server and builds, and waits at most 3 s for the op in
-flight. Then it shuts down the engines (the active engine and each kept engine, side by side). It
+flight. Then it shuts down the engines (the active engine and each kept engine, side by side) and
+the CAD workers, and removes the folder of the CAD files (`Ideil.Project.CadWorker.closeAll`). It
 kills each process that the app started. -/
 def onQuit (br : Bridge) : IO Unit := do
   -- every process the app started (the worker and the `lake` / `git` it runs),
@@ -612,6 +616,7 @@ def onQuit (br : Bridge) : IO Unit := do
   let extra := if pooled then #[] else active.toArray
   br.sh.pool.set {}
   releaseAll br (kept ++ extra)
+  Ideil.Project.CadWorker.closeAll
   Ideil.Rt.IO.killAll kids
 
 end EngineBridge

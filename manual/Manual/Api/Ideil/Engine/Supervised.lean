@@ -42,6 +42,8 @@ tag := "api-Ideil.Engine.Supervised-types"
 
 {apiDecl Ideil.Engine.Supervised.StuckRun}
 
+{apiDecl Ideil.Engine.Supervised.Handle}
+
 # Definitions
 %%%
 tag := "api-Ideil.Engine.Supervised-defs"
@@ -80,6 +82,8 @@ tag := "api-Ideil.Engine.Supervised-defs"
 {apiDecl Ideil.Engine.Supervised.exitReportMs}
 
 {apiDecl Ideil.Engine.Supervised.kill}
+
+{apiDecl Ideil.Engine.Supervised.stoppedReadingNote}
 
 {apiDecl Ideil.Engine.Supervised.stderrLoop}
 
@@ -122,5 +126,9 @@ tag := "api-Ideil.Engine.Supervised-defs"
 {apiDecl Ideil.Engine.Supervised.findWorker}
 
 {apiDecl Ideil.Engine.Supervised.scratchRssCapFromEnv}
+
+{apiDecl Ideil.Engine.Supervised.noAnswerError}
+
+{apiDecl Ideil.Engine.Supervised.createWith}
 
 {apiDecl Ideil.Engine.Supervised.create}

@@ -15,6 +15,8 @@ import Manual.Api.Ideil.Project.Build
 import Manual.Api.Ideil.Project.BuildVerify
 import Manual.Api.Ideil.Project.Bundled
 import Manual.Api.Ideil.Project.CacheDir
+import Manual.Api.Ideil.Project.CadScene
+import Manual.Api.Ideil.Project.CadWorker
 import Manual.Api.Ideil.Project.CodeSite
 import Manual.Api.Ideil.Project.CodeSiteStatements
 import Manual.Api.Ideil.Project.CodeSiteTex
@@ -85,6 +87,8 @@ modules, with the title of each module's docstring:
   checked against its build manifests
 * {ref "api-Ideil.Project.Bundled"}[`Ideil.Project.Bundled`] — Libraries that come with the app
 * {ref "api-Ideil.Project.CacheDir"}[`Ideil.Project.CacheDir`] — Where IDEiL keeps a cache
+* {ref "api-Ideil.Project.CadScene"}[`Ideil.Project.CadScene`] — A CAD worker's scene, decoded
+* {ref "api-Ideil.Project.CadWorker"}[`Ideil.Project.CadWorker`] — The CAD worker and its supervisor
 * {ref "api-Ideil.Project.CodeSite"}[`Ideil.Project.CodeSite`] — The generated blueprint site of a
   project without one
 * {ref "api-Ideil.Project.CodeSiteStatements"}[`Ideil.Project.CodeSiteStatements`] — The informal
@@ -159,6 +163,10 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.Project.Bundled}
 
 {include 1 Manual.Api.Ideil.Project.CacheDir}
+
+{include 1 Manual.Api.Ideil.Project.CadScene}
+
+{include 1 Manual.Api.Ideil.Project.CadWorker}
 
 {include 1 Manual.Api.Ideil.Project.CodeSite}
 

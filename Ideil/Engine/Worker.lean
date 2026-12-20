@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Std.Sync.Mutex
 import Ideil.Engine.Embedded
 import Ideil.Engine.Protocol
+import Ideil.Engine.CadAnswer
 import Ideil.Rt.IO
 import Ideil.Rt.TestHooks
 
@@ -34,6 +35,12 @@ Requests come in on fd 0, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). M
 `update`) run inline on the reader thread, in order. Queries run in dedicated tasks, so a slow
 `goalsAt` never blocks an `update`. Each line to fd 1 is written under one mutex.
 
+A CAD worker (`--cad`) first moves the two pipes of the protocol off fd 0 and fd 1, to descriptors
+that no child gets (`protocolFds`). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. Thus, a
+process that the folder's code starts with the default streams of the toolchain's spawn does not
+hold the pipes of the protocol. Such a process cannot keep the output of an ended worker open,
+cannot keep a write to a killed worker blocked, and cannot read or write a line of the protocol.
+
 A poller pushes `Notify.status` and `Notify.diagnostics` when they change (every 50 ms, and
 diagnostics at most 10 each second when busy). The same push also runs, forced, directly before each
 response. Thus, a `waitIdle` answer always comes after the final diagnostics.
@@ -45,7 +52,9 @@ test build of the engine program only (`ideil-engine-hooks`). They come from the
 
 * `worker-exit-on-goals` exits with code 3 on the first `goalsAt` (a crash);
 * `worker-hang-hello` sleeps for the time of the `faultHangMs` hook (default 60 000 ms) before it
-  starts and says `hello`. This is a frozen worker, as with a permission prompt of macOS.
+  starts and says `hello`. This is a frozen worker, as with a permission prompt of macOS;
+* `cad-keep-stdio` keeps the protocol of a CAD worker on fd 0 and fd 1. The tests of the
+  supervisor use it for the ends that do not depend on the move of the pipes.
 
 ## Implementation notes
 
@@ -86,6 +95,9 @@ structure Args where
   /-- The number of lines of build products in Lake's artifact cache that come first on stdin
   (`--import-arts`, `importArtsLines`). -/
   importArts : Nat := 0
+  /-- A CAD worker (`--cad`): `#cad` records its solids without evaluating them, and the worker
+  answers the CAD requests (`Ideil.Engine.CadAnswer`). -/
+  cad : Bool := false
   deriving Inhabited
 
 /-- `a` updated by the worker arguments. An error names the first argument that is not correct. -/
@@ -104,6 +116,7 @@ def parseArgs (a : Args) : List String → Except String Args
     | .error e => .error s!"bad --options ({e})"
   | "--src-root" :: p :: rest => parseArgs { a with srcRoots := a.srcRoots.push p } rest
   | "--interp" :: rest => parseArgs { a with interp := true } rest
+  | "--cad" :: rest => parseArgs { a with cad := true } rest
   | "--goal-timeout" :: t :: rest =>
     match t.toNat? with
     | some n => parseArgs { a with goalTimeoutMs := n } rest
@@ -125,6 +138,7 @@ def Args.toList (a : Args) : Array String := Id.run do
   if a.options != "{}" then out := out ++ #["--options", a.options]
   for p in a.srcRoots do out := out ++ #["--src-root", p.toString]
   if a.interp then out := out.push "--interp"
+  if a.cad then out := out.push "--cad"
   if a.importArts > 0 then out := out ++ #["--import-arts", toString a.importArts]
   out ++ #["--goal-timeout", toString a.goalTimeoutMs]
 
@@ -175,7 +189,9 @@ def readPreamble (rd : LineReader) (n : Nat) :
 
 /-- The worker's output side, shared by the reader thread, the query tasks and the poller. -/
 structure Out where
-  /-- Held for every line written to stdout, so lines never interleave. -/
+  /-- The descriptor of the protocol's output (fd 1, or the one that `protocolFds` gives). -/
+  out : Fd
+  /-- Held for every line written to the output, so lines never interleave. -/
   lock : Std.Mutex Unit
   /-- Mutations applied so far (`Notify.*.seq`). -/
   seq : IO.Ref Nat
@@ -229,9 +245,23 @@ def capMessages (ds : Array Diagnostic) : Array Diagnostic := Id.run do
     out := out.push { d with message := m }
   return out
 
+/-- `c/ideil_spawn.c`: moves the two pipes of the protocol off fd 0 and fd 1, to new descriptors
+that no child gets (close-on-exec). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. The
+result has the new input descriptor in its high 32 bits and the new output descriptor in its low 32
+bits. -/
+@[extern "ideil_sys_protocol_fds"] private opaque protocolFdsRaw : IO UInt64
+
+/-- The descriptors of the protocol, input and output. For a CAD worker (`cad`), they are moved off
+fd 0 and fd 1 (`protocolFdsRaw`), so that no process that the elaboration starts holds them; else,
+and with the test fault `cad-keep-stdio`, they are fd 0 and fd 1. -/
+def protocolFds (cad : Bool) : IO (Fd × Fd) := do
+  if !cad || (← Ideil.Rt.TestHooks.get .fault) == some "cad-keep-stdio" then return (⟨0⟩, ⟨1⟩)
+  let v ← protocolFdsRaw
+  return (⟨v >>> 32⟩, ⟨v &&& 0xffffffff⟩)
+
 /-- Writes one line. A dead parent ends the worker. Call it under `o.lock`. -/
 def writeMsg (o : Out) (m : Msg) : IO Unit := do
-  try (Fd.mk 1).writeAll (encodeLine m ++ "\n").toUTF8
+  try o.out.writeAll (encodeLine m ++ "\n").toUTF8
   catch _ => o.exit 0
 
 /-- Pushes the status and diagnostics that changed after the last push. Call it under `o.lock`. -/
@@ -287,13 +317,16 @@ def Args.leanOptions (a : Args) : Lean.LeanOptions :=
 /-- The main loop of the worker. It creates the embedded engine, says `hello` with `pid`, starts the
 50 ms poller, and serves requests from stdin until EOF or `shutdown`. Then it calls `exit 0`. A
 request that `extra` answers (`some`) runs on its own thread, as a query does. `extra` is the
-handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`). -/
+handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`). A CAD
+worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD requests itself
+(`CadAnswer.answer`), from the document version and text that it was last given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
     (extra : Req → Option (IO Resp) := fun _ => none) : IO Unit := do
   if (← Ideil.Rt.TestHooks.get .fault) == some "worker-hang-hello" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
-  let rd ← LineReader.new (Fd.mk 0)
+  let (input, output) ← protocolFds a.cad
+  let rd ← LineReader.new input
   -- the build products in Lake's artifact cache, the first `--import-arts` lines on stdin: lines
   -- that are missing or that do not read end the worker with the reason (the parent shows it as
   -- the worker's exit), before it starts anything
@@ -304,11 +337,13 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
       exit 1
       -- (`exit` ends the process; a caller's `exit` that returns gets the error)
       throw (IO.userError e)
+  let options := if a.cad then CadAnswer.workerOptions a.leanOptions else a.leanOptions
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
-    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := a.leanOptions)
+    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := options)
     (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted)
   Embedded.interpDisplay.set a.interp
   let o : Out := {
+    out := output
     lock := ← Std.Mutex.new ()
     seq := ← IO.mkRef 0
     sentStatus := ← IO.mkRef none
@@ -323,6 +358,10 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
       IO.sleep 50
       try o.lock.atomically (m := IO) (pushState o eng false)
       catch e => IO.eprintln s!"worker: status poll: {e}"
+  -- the version and text of the document, set before the engine gets them (`CadAnswer.envAt`)
+  let doc ← IO.mkRef ((0 : Nat), "")
+  let cad : Req → Option (IO Resp) :=
+    if a.cad then CadAnswer.answer eng doc.get else fun _ => none
   let mutation (id : Nat) (k : IO Unit) : IO Unit := do
     let r ← try k; pure Resp.unit catch e => pure (.error (toString e))
     o.seq.modify (· + 1)
@@ -334,9 +373,9 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     | .error e => IO.eprintln s!"worker: bad request ({e}): {line.take 200}"
     | .ok { id, req } =>
       match req with
-      | .openDoc path text => mutation id (eng.openDoc path text)
-      | .update v text => mutation id (eng.update v text)
-      | .refresh v text => mutation id (eng.refresh v text)
+      | .openDoc path text => doc.set (0, text); mutation id (eng.openDoc path text)
+      | .update v text => doc.set (v, text); mutation id (eng.update v text)
+      | .refresh v text => doc.set (v, text); mutation id (eng.refresh v text)
       | .shutdown =>
         respond o eng id .unit
         eng.shutdown
@@ -350,7 +389,8 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
           respond o eng id r
       | _ =>
         let _ ← IO.asTask (prio := .dedicated) do
-          let r ← try (extra req).getD (query eng req) catch e => pure (.error (toString e))
+          let r ← try ((cad req).orElse fun _ => extra req).getD (query eng req)
+            catch e => pure (.error (toString e))
           respond o eng id r
   exit 0
 

@@ -72,4 +72,8 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.startWorker}
 
+{apiDecl Ideil.Project.createSupervisedWith}
+
 {apiDecl Ideil.Project.createSupervised}
+
+{apiDecl Ideil.Project.createCadWorker}

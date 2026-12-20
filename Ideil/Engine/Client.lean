@@ -223,8 +223,10 @@ def writeDeadlineMs : Nat := 10000
 /-- Starts the write watch of `l`. Every 250 ms, when `l` is alive, the watch examines the current
 frame. If its write started more than `deadlineMs` ago, the watch marks `l` dead and runs `onStuck`.
 (The child stopped the read of its input, and the pipe is full.) `onStuck` kills the child. The
-blocked write then fails at once and frees the write lock. Thus, the other writers, a restart and
-the quit continue. -/
+blocked write then fails and frees the write lock, when no other process holds the input of the
+child (a process that the child started can hold it: the CAD worker moves its pipes away from such
+processes, `Ideil.Engine.Worker.protocolFds`). Thus, the other writers, a restart and the quit
+continue. -/
 def Link.watchWrites (l : Link) (onStuck : IO Unit) (deadlineMs : Nat := writeDeadlineMs) :
     IO Unit :=
   background do

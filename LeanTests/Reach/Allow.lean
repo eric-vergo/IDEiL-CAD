@@ -241,7 +241,11 @@ def classes : Array Class := #[
         engine)"⟩,
       ⟨`Ideil.Engine.Embedded.Status, `Ideil.Engine.Embedded.scopeOf, .inner,
         "what the re-check judges of a document and what it leaves out (reads a snapshot of the \
-        built-in engine)"⟩] },
+        built-in engine)"⟩,
+      ⟨`Ideil.Engine.CadAnswer, `Ideil.Engine.CadAnswer.evalEntryUnsafe, .engine,
+        "an entry point of CadView.Cad.View, checked to be declared there with the type IDEiL \
+        states, in the environment of a CAD worker's document (a worker started behind a \
+        permit)"⟩] },
   { name := "read", what := "opens a file", permit := false
     prims := #[``IO.FS.Handle.mk]
     syms := #["lean_io_prim_handle_mk", "ideil_sys_open", "ideil_sys_open_excl",
@@ -307,6 +311,11 @@ def classes : Array Class := #[
       ⟨`EngineMain, `runKernel, .user, "a file named on ideil-engine's command line"⟩,
       ⟨`EngineMain, `watch, .user,
         "the two files named on ideil-engine's command line (a test tool's mode)"⟩,
+      ⟨`EngineTestMain, `cadSession, .user,
+        "the document named on ideil-engine-hooks' command line (the test mode --cad-session)"⟩,
+      ⟨`EngineTestMain, `cadStep, .user,
+        "a document named by a step on ideil-engine-hooks' command line (the test mode \
+        --cad-session)"⟩,
       ⟨`Ideil.Project.AutoBlueprintCore, `Ideil.Project.AutoBlueprintCore.scriptMain, .worker,
         "the request file IDEiL wrote for its extraction worker, read by that worker"⟩,
       ⟨`LeAnTeX.Backend.Fonts, `LeAnTeX.Backend.FontSet.load, .inner,
@@ -351,6 +360,9 @@ def classes : Array Class := #[
       ⟨`Ideil.Project.Recovery, `Ideil.Project.Recovery.idStepLocked, .flat,
         "the names in the folder of the computer's id, to remove what killed writes of the id \
         left (`isIdLeftover`), under the id's lock"⟩,
+      ⟨`Ideil.Project.CadWorker, `Ideil.Project.CadWorker.sweep, .ownRules,
+        "one listing of the folder of the CAD files (IDEiL's own cache folder), never recursive: \
+        each folder named <pid>-<8 hex digits> whose process is gone is removed (removeAll)"⟩,
       ⟨`Ideil.Project.BlueprintAnchors, `Ideil.Project.BlueprintAnchors.resolveSource, .flat,
         "a source file in the root's folders, then in each .lake/packages folder"⟩,
       ⟨`Ideil.Project.BlueprintCache, `Ideil.Project.BlueprintCache.findGenerator, .flat,
@@ -497,6 +509,9 @@ def axiomAllow : Array (Name × String) := #[]
 def cSites : Array CEntry := #[
   ⟨"ideil_spawn.o", "_posix_spawnp",
     "the one start of a child: `ideil_sys_spawn`, with the descriptors named"⟩,
+  ⟨"ideil_spawn.o", "_open",
+    "`/dev/null`, a fixed path, as descriptor 0 of a CAD worker once its protocol's pipes are \
+    moved away from its children (`ideil_sys_protocol_fds`)"⟩,
   ⟨"ideil_pty.o", "_fork", "the terminal panel's child on a pseudo-terminal: `ideil_pty_spawn`"⟩,
   ⟨"ideil_pty.o", "_execve", "the terminal panel's child on a pseudo-terminal: `ideil_pty_spawn`"⟩,
   ⟨"ideil_pty.o", "_open", "the pseudo-terminal's other end"⟩,
@@ -521,7 +536,9 @@ def cSites : Array CEntry := #[
   ⟨"ideil_recdir.o", "_openat",
     "the recovery folder and this instance's folder in it, opened as directories and never \
     through a link (`ideil_dir_hold`); a copy created exclusively (`ideil_at_open_excl`) and a \
-    copy read back (`ideil_at_read`) relative to the held folder, never through a link"⟩,
+    copy read back (`ideil_at_read`) relative to the held folder, never through a link; the same \
+    for the folder of the CAD worker's files, and a file of it read by its hash \
+    (`Ideil.Project.CadWorker`)"⟩,
   ⟨"ideil_errlog.o", "_open",
     "a write open of IDEiL's own error log (new file, mode 0600, no link) and its folder for a \
     flush"⟩,

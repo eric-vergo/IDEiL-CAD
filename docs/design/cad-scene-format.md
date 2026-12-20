@@ -275,7 +275,8 @@ The worker writes scene files; the GUI reads them. Both sides follow these rules
   read the worker's answer that names it, so a file can be removed between the worker's rename and
   that read (another view let go of the same bytes). A read that finds no file of the answer's name
   is a stale answer: the view shows nothing new and asks the worker for its scene again, which
-  writes the file again.
+  writes the file again, at most three more times; after that the request fails with a plain
+  message that the file did not appear (`Ideil.Project.CadWorker`, `docs/design/cad-worker.md`).
 
 The hash does not make the content trusted: the worker runs the folder's code and can write any
 bytes it likes, so the decoder's checks apply to every file. The hash ties the bytes the GUI reads
