@@ -64,12 +64,12 @@ and compiled: a declaration added without the kernel's check under a name that i
 the kernel's declaration and leaves the elaborator's, and the compiled code, as they were (Lean
 prints the panic "duplicate normalized declaration name"); and when the kernel refuses a
 declaration, Lean keeps the elaborator's and puts an axiom of its name into the kernel's
-environment, also when the error is not shown (`#guard_msgs (drop error)`). So each declaration of the reach, also
-one kept as accepted, is compared with the elaborator's declaration of its name
+environment, also when the error is not shown (`#guard_msgs (drop error)`). So each declaration
+of the reach, also one kept as accepted, is compared with the elaborator's declaration of its name
 (`CadView.Cad.sameDecl`), and a difference is a reason too
-(`CadView.Cad.Unchecked.twoDeclarations`). In a module built that way, the module's declarations
-are the kernel's and only its compiled code is the old one: no declaration shows that, and
-`#cad` does not detect it (the design note, "What is not detected").
+(`CadView.Cad.Unchecked.twoDeclarations`). In a module built with such a metaprogram, the
+module's declarations are the kernel's and only its compiled code is the old one: no declaration
+shows that, and `#cad` does not detect it (the design note, "What is not detected").
 
 A declaration that the kernel does not accept, a cycle, a missing name, a second declaration and
 unsafe code are reasons (`CadView.Cad.Unchecked`) why `#cad` does not evaluate the term. The
