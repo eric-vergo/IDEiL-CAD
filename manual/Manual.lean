@@ -25,7 +25,7 @@ tag := "ideil-manual"
 %%%
 
 :::hero
-![The IDEiL logo: a gold turnstile on a teal tile](-verso-data/ideil-logo.png)
+![The IDEiL logo shows a solid gold turnstile on a teal and navy tile](-verso-data/ideil-logo.png)
 
 *IDEiL*
 
