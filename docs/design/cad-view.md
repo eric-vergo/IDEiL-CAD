@@ -91,9 +91,13 @@ Then the view's own checks (`App.Cad.answer`, `checkPicture`):
   refusal or of a scene's message, are written on a row of their own after `CAD worker:`, cut to 300
   characters and made visible-safe: never in the place of the view's own label.
 
-A folder that workspace trust refuses gets no worker (the gate refuses before a start) and no
-picture; the view says that nothing in the folder is evaluated, and asks again on **Refresh**, for a
-folder trusted since.
+**Stop Trusting** closes the affected CAD sessions even when the document engine is off.
+On replacement the view drops the old worker's solids, scene, picture and projected edges,
+including in a hidden tab. The next frame releases the mesh and target. The new session asks
+for the list in a background task even if the old drawing was complete. A refusal at any
+stage clears the drawing and disables navigation. The view shows Restricted Mode and waits
+for **Refresh** after trust is granted. An answer from the closed session cannot restore
+the drawing because it carries the old session number.
 
 ## The 3D pass
 
@@ -132,7 +136,7 @@ CPU path for that scene.
 
 ### Measurements
 
-Offscreen Metal on an M2 Ultra, `ideil-pass3d-test --measure-cad`, with shaders compiled
+One sample run of offscreen Metal on an M2 Ultra, `ideil-pass3d-test --measure-cad`, with shaders compiled
 and a 1024 × 1024 target ready. Each solid uses the recipe from its sample. The first draw
 includes scene decoding, mesh construction, encoding, upload, drawing and waiting for the GPU.
 The turn column is the mean of 60 changes of camera, each through GPU completion. The times
@@ -141,10 +145,10 @@ buffers plus 8,388,608 bytes for color and depth, without allocator overhead.
 
 | Sample | Requested deviation | Triangles | First draw (ms) | Turn (ms) | GPU bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| PlateWithHoles | 0.01 | 276 | 1.764 | 0.398 | 8,401,072 |
-| PlateWithHoles | 0.001 | 16,416 | 6.215 | 0.385 | 8,803,792 |
-| Sponge, `spongeInBall 2` | 0.01 | 5,692 | 3.686 | 0.430 | 8,602,864 |
-| Sponge, `spongeInBall 2` | 0.001 | 42,490 | 13.799 | 0.384 | 9,561,536 |
+| PlateWithHoles | 0.01 | 276 | 1.836 | 0.325 | 8,401,072 |
+| PlateWithHoles | 0.001 | 16,416 | 5.652 | 0.405 | 8,803,792 |
+| Sponge, `spongeInBall 2` | 0.01 | 5,692 | 3.781 | 0.383 | 8,602,864 |
+| Sponge, `spongeInBall 2` | 0.001 | 42,488 | 13.694 | 0.472 | 9,561,488 |
 
 The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
 
@@ -321,7 +325,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   its texts taken out, a check fails.
 - `LeanTests/CadViewGpu.lean` opens the sample with the recorded plate from
   `tests/fixtures/cadview/meshes/plate.scene` and checks uploads, camera changes, edits, close,
-  fallbacks and labels. To record the scene again, run the unit with
+  fallbacks and labels. It replaces idle and busy sessions on both drawing paths and checks
+  resource release, late answers and recovery. To record the scene again, run the unit with
   `IDEIL_RECORD_CAD_MESHES=1` and `IDEIL_TEST_UNITS=LeanTests.CadViewGpu.run`.
 - The hidden `cad-gpu` flow of `tests/gui/app-flows.sh` uses the live worker's mesh.
   It doubles the length of the plate in the editor and waits for a new drawing and bound.
@@ -338,6 +343,7 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   folder, the view opened from the View menu, the live picture and edges shown with
   Metal unavailable (the test setting `cad-no-metal`). The flow checks the visible and hidden lines
   and the bore in the screenshots, turns the camera during refinement and edits a dimension.
+  Both live flows withdraw trust, check the empty view, grant trust and refresh the drawing.
 - `scripts/product-check.sh static --selftest`: the admission of the scene format's modules and the
   refusals around it.
 

@@ -92,4 +92,32 @@ wait 500
 expect 60000 cadtext ~ drawn by the GPU's 3D pass
 expect cadtext ~ No bound on this drawing is stated
 shot cad_gpu_slice.png
+resize 1300 800 pt
+# Stop Trusting must remove the current drawing even with the editor engine off.
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+key C-S-p
+expect overlay ~ pick
+type Manage Trust
+expect overlay ~ Manage Trust
+key Enter
+expect overlay ~ dialog Workspace Trust
+mouse press @dialog.button:Stop_Trusting
+mouse release @dialog.button:Stop_Trusting
+expect overlay = none
+expect 5000 chrome ~ Restricted mode
+expect 5000 cad ~ restricted=true
+expect cad ~ solids=0 picture=false edges=0
+expect cadtext ~ shows no geometry
+mouse press @banner.trust
+mouse release @banner.trust
+expect overlay ~ dialog Trust
+mouse press @dialog.button:Trust
+mouse release @dialog.button:Trust
+expect overlay = none
+expect 5000 chrome !~ Restricted mode
+mouse click @text:[Refresh]
+expect 60000 cad ~ restricted=false
+expect 60000 cad ~ solids=1
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
 quit

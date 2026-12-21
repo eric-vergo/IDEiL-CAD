@@ -393,9 +393,9 @@ their end, so bash has read all of each before any step runs.
          check (`ProofsCheck.Closed`): every declaration other than theorems (the kernel checks that a
          theorem's type is a proposition, and compiled code erases it), constructors and recursors (the kernel
          makes those only with their inductive type, which is listed) is on the list, by its name without the
-         private prefix, and every listed name is declared there. The state's list (168 names) holds each
+         private prefix, and every listed name is declared there. The state's list (174 names) holds each
          type's fingerprint (`typePrint`: its structural hash mixed with the 64-bit hash of its printed form),
-         so a changed type is a fault as well; the reference's list (30 names) holds names only, because every
+         so a changed type is a fault as well; the reference's list (33 names) holds names only, because every
          declaration there is held by rules 3, 4, 8, 10 and 11, and the reference's initializer is found from
          its attribute and pinned by rule 2. Generated declarations (`casesOn`, `noConfusion`, `match_1`,
          `_proof_1`) are listed like the others, so a declaration named like one of them is no escape.
