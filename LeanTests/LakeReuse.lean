@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Project.Document
 import Ideil.Project.Engines
@@ -271,6 +271,8 @@ def fastStart (check : Check) : IO Unit := withTempDir fun tmp => do
   let lake ← standIn tmp #[lib]
   let ws := wsAt root
   withLake lake do
+    -- A complete manifest permits parallel lookups even on the first file the editor opens.
+    IO.FS.writeFile ws.manifest "{\"packages\": []}"
     -- A's setup-file is held until a `lake env` has started: the two run side by side only when
     -- the lookup starts them so, whatever the scheduling
     IO.FS.writeFile (tmp / "hold-A.lean") ""

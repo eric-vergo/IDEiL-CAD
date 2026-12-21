@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean.Data.Json
 import Ideil.Project.Workspace
@@ -26,7 +26,8 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    and the engines import it from them. `--no-build` makes it exit immediately (code 3) when an
    import is out of date. Thus a project that was never built reports "run build", and does not hang
    in a long build.
-2. Next to it, one `lake env printenv` (`lakeEnv`). This gives the `LEAN_PATH` of Lake (the library
+2. One `lake env printenv` (`lakeEnv`). It can run beside `setup-file` once Lake has written the
+   manifest (`tryLakeStart`). This gives the `LEAN_PATH` of Lake (the library
    directory of each package: the project-wide roots) and `LEAN_SRC_PATH` (for go-to-definition,
    `SetupResult.srcPath`). When `setup-file` fails, `LEAN_PATH` replaces its roots.
 3. `setup-file` lists only the roots of the imports of *this file*. For a file that imports only
@@ -113,8 +114,8 @@ inductive RunEnd where
   | exited (code : UInt32) (out err : String)
   /-- It still ran at the deadline, and IDEiL killed it. -/
   | timedOut
-  /-- The permit that it started under stopped being valid during its run, and IDEiL killed it.
-  `why` is the refusal, as `Ideil.Rt.Permit.stillHeld` gives it. -/
+  /-- A refusal stopped the lookup. A running child loses its permit and IDEiL kills it.
+  A queued request can also find that the project needs dependencies. -/
   | stopped (why : String)
   deriving Repr, Inhabited, BEq
 
@@ -259,25 +260,6 @@ its toolchain (`toolchainEnvFor`: nothing inherited sends it to a different Lean
 def lakeRunEnv (lake : System.FilePath) : IO (Array (String × Option String)) :=
   return toolchainEnvFor lake ++ (← lookupEnv)
 
-/-- The view of Lake of the full workspace, from one `lake env printenv`. It has `LEAN_PATH` and
-`LEAN_SRC_PATH`:
-
-* `LEAN_PATH`: the library directory of each package, built or not, without the `lib/lean` of the
-  toolchain itself;
-* `LEAN_SRC_PATH`: the source directories of the package and its dependencies, for
-  go-to-definition.
-
-The result is `none` when Lake fails. -/
-def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) :
-    IO (Option (Array System.FilePath × Array System.FilePath)) := do
-  let .exited 0 out _ ← runWithTimeout p
-      { cmd := lake.toString, args := #["env", "printenv"], cwd := some ws.root,
-        env := ← lakeRunEnv lake }
-      timeoutMs
-    | return none
-  return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
-
 /-- The directory name Lake gives a manifest package: the manifest stores
 the package's `Name` escaped (`«verso-slides»`), Lake clones it to `packagesDir / name.toString
 (escape := false)` (`verso-slides`). A name that does not parse as a `Name` is kept as written. -/
@@ -417,6 +399,68 @@ def missingDepsMessage (ws : Workspace) (miss : Array String) : String :=
   s!"dependencies not downloaded in {ws.root.fileName.getD ws.root.toString} ({shown}): \
     Build (F7) fetches them"
 
+/-- Try to start a Lake command. The result is the action to run when it ends, or `none` if
+another command can still be writing the first manifest. The lock is on the directory itself,
+so different processes and different paths to that directory use the same lock. Only background
+tasks set `probe` to read the manifest while a build still holds the lock. -/
+def tryLakeStart (ws : Workspace) (probe : Bool := false) : IO (Option (IO Unit)) := do
+  -- The final dot requires a directory. No lock file is created in the project.
+  let h ← IO.FS.Handle.mk (ws.root / ".") .read
+  if ← h.tryLock then
+    if !(← Ideil.Rt.IO.fileExists ws.manifest) then return some h.unlock
+    h.unlock
+    return some (pure ())
+  -- A first build can keep running long after it wrote the manifest. A complete object
+  -- lets other commands through. Lake itself decides whether the contents are valid.
+  unless probe do return none
+  if let .ok bytes ← Ideil.Rt.IO.readControl ws.manifest manifestProbeBytes then
+    if let .ok (.obj _) := JsonCap.parseBytes bytes then return some (pure ())
+  return none
+
+/-- Count a wait for manifest creation against the lookup's deadline. A waiting request
+checks its permit again before it starts the process. -/
+private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) : IO RunEnd := do
+  let deadline := (← Ideil.Rt.IO.monoMs) + timeoutMs
+  let mut release? ← tryLakeStart ws
+  let waited := release?.isNone
+  while release?.isNone do
+    if let some why ← p.stillHeld then return .stopped why
+    if (← Ideil.Rt.IO.monoMs) ≥ deadline then return .timedOut
+    release? ← tryLakeStart ws (probe := true)
+    if release?.isNone then IO.sleep 20
+  let some release := release? | return .timedOut
+  try
+    if waited then
+      -- The first build can have written a dependency list while the request waited.
+      let miss ← missingDeps ws
+      if !miss.isEmpty then return .stopped (missingDepsMessage ws miss)
+      if let some why ← p.stillHeld then return .stopped why
+    let left := deadline - (← Ideil.Rt.IO.monoMs)
+    if left == 0 then return .timedOut
+    return ← runWithTimeout p cfg left
+  finally
+    release
+
+/-- The view of Lake of the full workspace, from one `lake env printenv`. It has `LEAN_PATH` and
+`LEAN_SRC_PATH`:
+
+* `LEAN_PATH`: the library directory of each package, built or not, without the `lib/lean` of the
+  toolchain itself;
+* `LEAN_SRC_PATH`: the source directories of the package and its dependencies, for
+  go-to-definition.
+
+The result is `none` when Lake fails. -/
+def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) :
+    IO (Option (Array System.FilePath × Array System.FilePath)) := do
+  let .exited 0 out _ ← runLakeLookup p ws
+      { cmd := lake.toString, args := #["env", "printenv"], cwd := some ws.root,
+        env := ← lakeRunEnv lake }
+      timeoutMs
+    | return none
+  return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
+
 /-- `<root>/.lake/build/lib/lean` and every manifest package's
 `.lake/build/lib/lean`, those that exist. -/
 def projectLibDirs (ws : Workspace) : IO (Array System.FilePath) := do
@@ -522,8 +566,8 @@ def isLookupTimeout (w : String) : Bool := w.startsWith lookupTimeoutLead
 def lookupStoppedLead : String :=
   "Lake's lookup of this file (lake setup-file) was stopped before it answered: "
 
-/-- The warning when IDEiL ended `lake setup-file` because its permit stopped being valid during the
-run (`why`: the refusal, workspace trust taken back). It is never the text of the timeout. -/
+/-- The warning when IDEiL stopped `lake setup-file` because of a refusal (`why`), such as
+workspace trust taken back. It is never the text of the timeout. -/
 def lookupStoppedMessage (why : String) : String := lookupStoppedLead ++ why
 
 /-- True if a project warning is that of `lookupStoppedMessage`. -/
@@ -531,13 +575,13 @@ def isLookupStopped (w : String) : Bool := w.startsWith lookupStoppedLead
 
 /-- `lake --no-build setup-file <file>` alone. The result is the `.olean` roots of the imports of
 the file and the shared libraries that they use. Else it is a result that holds only a warning, each
-with its own text. The warnings are these: not built, failed, timed out, stopped because its
-permit was not valid, and bad output. `qos` is the scheduling class that Lake runs at (`.utility`
+with its own text. The warnings are these: not built, failed, timed out, stopped by a refusal, and
+bad output. `qos` is the scheduling class that Lake runs at (`.utility`
 for the check behind a fast start). -/
 def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
     (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
-  let r ← runWithTimeout p
+  let r ← runLakeLookup p ws
     { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
       cwd := some ws.root, qos, env := ← lakeRunEnv lake }
     timeoutMs
@@ -843,8 +887,8 @@ private def putCache (root file : System.FilePath) (stamp : Array SettingsFile)
 /-! ## Lookups -/
 
 /-- The full lookup for `file`, not cached, and the project record that it fills. It runs
-`setup-file` and one `lake env printenv` side by side, so the lookup takes as long as the slower of
-the two. The result is these parts:
+`setup-file` and one `lake env printenv` side by side once the workspace has a manifest.
+The result is these parts:
 
 * the roots of the file, followed by the library directories of the project (`projectLibDirs`);
 * the `LEAN_SRC_PATH` of Lake.

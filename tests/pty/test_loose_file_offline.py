@@ -192,6 +192,7 @@ exec "$LEAN_SYSROOT/bin/lake" "$@"
                     try:
                         app.send_keys("<F7>")
                         app.wait_for("Build: running")
+                        self.assertEqual(len((base / "starts").read_text().splitlines()), 1)
                         app.send_keys("<F1>Build: Cancel<Enter>")
                         app.wait_for("Build: exit 130 ")
                         app.send_keys("<F7>")

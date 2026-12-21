@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.Reach.CObjects
 
@@ -293,6 +293,8 @@ def classes : Array Class := #[
       ⟨`Ideil.Rt.CheckedWrite, `Ideil.Rt.IO.writeInPlace, .write,
         "a save's open of the user's file for writing in place, checked by its descriptor; \
         nothing is read"⟩,
+      ⟨`Ideil.Project.Setup, `Ideil.Project.tryLakeStart, .noEffect,
+        "the workspace directory opened only to lock it during manifest creation, nothing read"⟩,
       ⟨`Ideil.Project.CodeSite, `Ideil.Project.CodeSite.withGenerationLock, .write,
         "an append open of IDEiL's own lock file"⟩,
       ⟨`Ideil.Project.Recovery, `Ideil.Project.Recovery.withIdLock, .noEffect,
