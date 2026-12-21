@@ -110,9 +110,26 @@ private def mutations (dir : FilePath) (file text : String) (flags : Array Strin
       unless after.isEmpty && !names.contains name do
         throw <| IO.userError s!"missed change to {name} in {file}"
 
+/-- Exercise the bounded copy without IOKit. Verify which GUI links the device reader. -/
+private def controller (dir build : FilePath) : IO Unit := do
+  let path := (dir / "ring").toString
+  let _ ← IO.Process.run { cmd := "cc", args := #["-Werror", "tests/build/ndof_ring.c", "-o", path] }
+  let _ ← IO.Process.run { cmd := path }
+  for name in ["ideil-gui", "ideil-gui-product", "ideil-gui-test", "ideil-fuzz"] do
+    let binary := (build / "bin" / name).toString
+    let imports ← IO.Process.run { cmd := "nm", args := #["-u", binary] }
+    unless imports.contains "_IOHID" == (name == "ideil-gui-product") do
+      throw <| IO.userError s!"unexpected HID imports in {name}"
+    if name == "ideil-gui" then
+      let symbols ← IO.Process.run { cmd := "nm", args := #["-gjU", binary] }
+      unless symbols.contains "_ideil_gui_ndof" && !symbols.contains "_ideil_ndof" do
+        throw <| IO.userError "missing stand-in for the multi-axis reader"
+  IO.println "Controller ring and GUI reader links passed"
+
 /-- Compare generated prototypes with each implementation in the Lake object tables. -/
 private def check (dir build : FilePath) : IO Unit := do
   formatting dir
+  controller dir build
   let files ← IO.Process.run { cmd := "git", args := #["ls-files", "--",
     ":(top,glob)*.lean", "Ideil/*.lean", "IdeilGui/*.lean", "LeanTests/*.lean"] }
   let names ← writeHeader dir (build / "ir") (files.splitOn "\n")
@@ -143,7 +160,8 @@ private def check (dir build : FilePath) : IO Unit := do
     if file == "ideil_sys.c" || file == "ideil_gui_nohooks.c" then tested := tested + 1
   unless tested == 2 do throw <| IO.userError "missing mutation inputs"
   for name in names do
-    let expected := if #["ideil_gui_webview_query", "ideil_gui_webview_flood"].contains name
+    let expected := if #["ideil_gui_webview_query", "ideil_gui_webview_flood",
+        "ideil_gui_ndof"].contains name
       then 2 else 1
     unless found.count name == expected do
       throw <| IO.userError s!"expected {expected} definitions of {name}, got {found.count name}"

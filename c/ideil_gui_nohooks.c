@@ -30,4 +30,13 @@ LEAN_EXPORT lean_obj_res ideil_gui_webview_flood(uint32_t i, uint32_t n, b_lean_
   (void)i; (void)n; (void)link;
   return lean_io_result_mk_ok(lean_box(0));
 }
+void ideil_ndof(uint8_t op, uint8_t *out);  /* c/ideil_gui_ndof.c, product only */
+/* The test build substitutes an empty reader here. Only poll (0) needs the snapshot buffer. */
+LEAN_EXPORT lean_obj_res ideil_gui_ndof(uint8_t op) {
+  size_t n = op == 0 ? 34880 : 0;
+  lean_object *b = lean_alloc_sarray(1, n, n);
+  uint8_t *out = n ? lean_sarray_cptr(b) : NULL;
+  MAIN(ideil_ndof(op, out););
+  return lean_io_result_mk_ok(b);
+}
 #endif

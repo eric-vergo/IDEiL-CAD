@@ -120,4 +120,39 @@ def Reader.sync (s : Reader) (b : Backend) (cadViewOpen : Bool) (spaceMouse : Op
     return ({ running := true }, ← b.pollNdof)
   | .poll => return (s, ← b.pollNdof)
 
+/-- Decode the fixed-size snapshot from `c/ideil_gui_ndof.c`. Device changes come before the
+surviving reports. When an oversize report could hide a release, discard the entire batch of
+reports. When the ring overflowed, all surviving reports follow the lost ones. -/
+def unpack (b : ByteArray) : Array Input := Id.run do
+  let change := 12 + 128 + descriptorLimit
+  let base := 4 * change
+  let capacity := 64
+  let stride := 280
+  if b.size != base + 16 + capacity * stride then return #[]
+  let get := fun i => word (b.extract i (i + 4))
+  let mut result := #[]
+  for slot in [0:4] do
+    let i := slot * change
+    if get i == 2 then result := result.push (.removed slot)
+    if get i == 1 then
+      let code := get (i + 4)
+      let n := get (i + 8)
+      let raw := (String.fromUTF8? (b.extract (i + 12) (i + 140))).getD ""
+      let name := (raw.takeWhile (· != '\x00')).toString
+      let desc := if n ≤ descriptorLimit then b.extract (i + 140) (i + 140 + n) else .empty
+      result := result.push (.device slot code name desc)
+  let lost := get base
+  let cut := get (base + 4)
+  let count := get (base + 8)
+  let first := get (base + 12)
+  if lost + cut > 0 then result := result.push (.loss lost cut)
+  if cut > 0 || count > capacity || first ≥ capacity then return result
+  for k in [0:count] do
+    let i := base + 16 + ((first + k) % capacity) * stride
+    let n := get (i + 16)
+    if n > 0 && n ≤ payloadLimit + 1 then
+      result := result.push (.report (get (i + 8)) (word (b.extract i (i + 8)))
+        (get (i + 12)) (b.extract (i + 20) (i + 20 + n)))
+  return result
+
 end IdeilGui.Ndof
