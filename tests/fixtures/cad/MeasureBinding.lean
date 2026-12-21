@@ -1,0 +1,126 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+-/
+import CadView.Cad.Command
+import CadView.Cad.MeasureBind
+import SketchSamples.Slot
+
+/-!
+# Binding the data for a CAD measurement
+
+Use the ordinary evaluator once for each proposal. A different solid, a changed box with the
+same volume, a different angle or a refused result cannot pass as the original expression.
+-/
+
+namespace MeasureBinding
+
+open Lean LeanKernel Solid CadView.Cad CadView.Cad.Measure
+
+private def build := ByteArray.mk (Array.replicate 32 17)
+private def origin := vec 0 0 0
+private def sample : Solid := block origin (vec 2 3 4)
+private def changed : Solid := block origin (vec 2 3 5)
+private def otherBox : Solid :=
+  match sample with
+  | .prim sides _ => .prim sides (some ⟨(0, 0, 0), (2, 3, 5)⟩)
+  | s => s
+private def success : Res Solid := .ok sample
+private def failureResult : Res Solid := .error "No solid"
+private def badPart : Solid := sample ∪ ball origin 0
+private opaque height : Surd := 4
+private def hidden : Solid := block origin (vec 2 3 height)
+
+private def slotSolid : Solid :=
+  match SketchSamples.slot.solve with
+  | .ok sol =>
+    match sol.extrude 0 2 with
+    | .ok s => s
+    | .error _ => .refused default
+  | .error _ => .refused default
+
+private inductive Shade where
+  | red | green | blue
+  deriving DecidableEq, BEq, Ord
+
+private def enumSize : Rat := if compare Shade.red Shade.blue == .lt then 2 else 1
+private def enumBlock : Solid := block origin (vec (Surd.ofRat enumSize) 1 1)
+private def twenty : Rat := 20
+private def ninety : Rat := 90
+private def clipped : Solid :=
+  block origin (vec 1 1 1) ∩ halfSpace (vec (-(degrees twenty).2) (degrees twenty).1 0) 0
+
+-- Include all the surface fields and their orientation, with arbitrary data for quotation only.
+private def radical : Surd := .ext (.flat ⟨[(13, -7/11), (5, 2)]⟩) 2 (.ext 4 5 6)
+private def p := vec radical 2 3
+private def q := vec 4 5 6
+private def r := vec 7 8 9
+private def t := vec 1 3 5
+private def every : Solid :=
+  .prim [(.plane p 2, true), (.sphere q 3, false), (.cyl r p 4, true), (.cone p r 5, false),
+    (.torus r q 4 2, true), (.quad p q 1 2 3, false), (.tube p q r, true), (.trough r q p, false),
+    (.wall q p r 6, false), (.horn p q r t, true), (.egg q r t p, false),
+    (.husk p q r t true 3, false), (.plate r p q 1, true), (.eave p q t r, false),
+    (.bead t q r p false, false), (.spun p q ⟨1, 2, 3, 4, 5, 6⟩, true),
+    (.lathe r q (1, 2) (3, 4) (5, 6) 7, true), (.saddle p r q t, true)] none
+
+private def refused : Solid :=
+  .refused ⟨.invalid, "The part is empty.", [.number radical, .point p, .surf (.sphere q 4),
+    .measure ⟨[(⟨1, [2], [⟨.over 3, 4, 5, 6, 7, 8⟩]⟩, 9)]⟩]⟩
+
+private def awkward : Solid := .diff (.union every refused) (.inter sample changed)
+
+private def proposal (n : Name) (result : Bool) : CoreM (Res Solid) := do
+  let task := spawnWith (← getEnv) (← getOptions) n result id
+  let some (.ok v) ← awaitFor task 60000 | throwError "cannot evaluate {n}"
+  return v
+
+private def check (target : Name) (v : Res Solid) (expected : Option Failure := none)
+    (result := false) (angles : Array Rat := #[20, 90]) (cap := maxFuel) : CoreM Unit := do
+  let env ← getEnv
+  let some bytes := payload? ⟨build, 8, result, v, angles⟩ | throwError "encoding {target}"
+  let e := mkConst target
+  let rows := #[mkConst ``twenty, mkConst ``ninety]
+  let reply ← (bindRequest (← Budget.start cap) build 8 result e rows bytes).run
+  unless reply.toOption.isSome == expected.isNone do throwError "binding {target}"
+  if let .error why := reply then
+    unless expected == some why do throwError "wrong failure for {target}"
+  let fresh := freshCheckName env.toKernelEnv
+  if (← getEnv).contains fresh then throwError "temporary theorem escaped"
+
+private def limits (original : Res Solid) : CoreM Unit := do
+  let some bytes := payload? ⟨build, 8, false, original, #[]⟩ | throwError "encoding"
+  let b ← Budget.start 1000000
+  let one := (bindRequest b build 8 false (mkConst ``sample) #[] bytes).run
+  let .ok _ ← one | throwError "initial allowance"
+  let mut spent := false
+  for _ in [:200] do
+    if let .error .budget ← one then
+      spent := true
+      break
+  unless spent do throwError "the budget was restarted"
+  let tk ← IO.CancelToken.new
+  tk.set
+  let ctx : Core.Context := { (← read) with cancelTk? := some tk }
+  let .error (.internal id _) ← (one.run ctx (← get)).toBaseIO | throwError "cancellation lost"
+  unless id == interruptExceptionId do throwError "wrong interrupt"
+
+run_cmd Elab.Command.liftCoreM do
+  limits (← proposal ``sample false)
+  for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
+      ``awkward] do
+    check n (← proposal n false)
+  for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)
+  let original ← proposal ``sample false
+  check ``changed original (some .recipe)
+  check ``otherBox original (some .recipe)
+  check ``hidden original (some .recipe)
+  check ``failureResult original (some .recipe) true
+  check ``success (← proposal ``changed false) (some .recipe) true
+  check ``sample original (some (.angle 0)) (angles := #[90, 20])
+  check ``sample original (some (.angle 1)) (angles := #[20, 20])
+  check ``sample original (some .budget) (cap := 0)
+  check ``sample original (some .budget) (cap := 1)
+  logInfo "CAD measurement bindings passed"
+
+end MeasureBinding
