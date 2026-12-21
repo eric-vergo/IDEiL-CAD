@@ -206,6 +206,35 @@ lean_lib Loose where
 """)
         return base, lakefile, worker[0]
 
+    def test_option_changes_during_lookup(self):
+        """The selected options change while setup is still preparing the file."""
+        base, lakefile, worker = self.held_lookup()
+        Path(self.path).write_text("theorem checked (x : α) : x = x := rfl\n")
+        old = lakefile.read_text()
+        for engine, mode in (("embedded", "--check"), ("supervised", "--check"),
+                             ("embedded", "--export")):
+            with self.subTest(engine=engine, mode=mode):
+                lakefile.write_text(old)
+                cmd = [worker, "--engine", engine, mode, self.path]
+                with subprocess.Popen(cmd, cwd=base, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True) as proc:
+                    try:
+                        deadline = time.monotonic() + 10
+                        while not (base / "holding").exists() and proc.poll() is None:
+                            self.assertLess(time.monotonic(), deadline)
+                            time.sleep(0.02)
+                        if not (base / "holding").exists():
+                            self.fail(proc.communicate()[1])
+                        lakefile.write_text(old.replace("true", "false"))
+                    finally:
+                        (base / "release").touch()
+                    out, err = proc.communicate(timeout=30)
+                (base / "holding").unlink()
+                (base / "release").unlink()
+                self.assertEqual(proc.returncode, 3 if mode == "--check" else 2, err + out[:100])
+                self.assertEqual(out, "")
+                self.assertIn("settings changed", err)
+
     def test_project_lock_survives_save(self):
         """A fresh F7 keeps the same lock across a save or a change of listing permission."""
         base, lakefile, worker = self.held_lookup()
@@ -254,8 +283,8 @@ lean_lib Loose where
                     base.chmod(0o700)
                     (base / "release").touch()
 
-    def test_pin_changes_during_elaboration(self):
-        """A file still elaborating when the pin changes cannot get a stale verdict."""
+    def delayed_elaboration(self, change_pin):
+        """Change one setting while a real Lean command is running, then allow it to finish."""
         worker = self.fresh_project()
         base = Path(self.tmp)
         pin = base / "lean-toolchain"
@@ -267,30 +296,49 @@ lean_lib Loose where
     if ← System.FilePath.pathExists {json.dumps(str(finish), ensure_ascii=False)} then break
     IO.sleep 20
 
-theorem checked : True := trivial
+theorem checked (x : α) : x = x := rfl
 """)
+        lakefile = base / "lakefile.toml"
+        old = 'name = "Offline"\n[leanOptions]\nautoImplicit = true \n[[lean_lib]]\nname = "Loose"\n'
         for engine, mode in (("embedded", "--check"), ("supervised", "--check"),
                              ("embedded", "--export")):
             with self.subTest(engine=engine, mode=mode):
                 pin.write_text(os.environ["ELAN_TOOLCHAIN"] + "\n")
+                lakefile.write_text(old)
                 cmd = [worker[0], "--engine", engine, mode, self.path]
                 with subprocess.Popen(cmd, cwd=base, stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, text=True) as proc:
+                                      stderr=subprocess.PIPE, text=True) as proc:
                     try:
                         deadline = time.monotonic() + 10
                         while not active.exists() and proc.poll() is None:
                             self.assertLess(time.monotonic(), deadline)
                             time.sleep(0.02)
                         self.assertTrue(active.exists())
-                        pin.write_text("leanprover/lean4:v4.35.0\n")
+                        if change_pin:
+                            pin.write_text("leanprover/lean4:v4.35.0\n")
+                        else:
+                            # Keep size and modification time. Only the option text differs.
+                            stamp = lakefile.stat()
+                            lakefile.write_text(old.replace("true ", "false"))
+                            os.utime(lakefile, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                            self.assertEqual(stamp.st_size, lakefile.stat().st_size)
                     finally:
                         finish.touch()
-                    output, _ = proc.communicate(timeout=30)
-                    self.assertEqual(proc.returncode, 3 if mode == "--check" else 2, output)
-                    self.assertIn("v4.35.0", output)
-                    self.assertNotIn("con-leche: accepted", output)
+                    out, err = proc.communicate(timeout=30)
+                    self.assertEqual(proc.returncode, 3 if mode == "--check" else 2, err + out[:100])
+                    self.assertIn("v4.35.0" if change_pin else "settings changed", err)
+                    self.assertEqual(out, "")
+                    self.assertNotIn("con-leche: accepted", err)
                 finish.unlink()
                 active.unlink()
+
+    def test_pin_changes_during_elaboration(self):
+        """A file still elaborating when the pin changes cannot get a stale verdict."""
+        self.delayed_elaboration(True)
+
+    def test_option_changes_during_elaboration(self):
+        """Disabling implicit variables invalidates pending checks and exports."""
+        self.delayed_elaboration(False)
 
     def test_pin_changes_during_build(self):
         """A changed toolchain invalidates a running F7 and queued check and build."""

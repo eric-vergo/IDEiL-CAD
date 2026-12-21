@@ -124,7 +124,8 @@ process never stops the editor.
 
   The two commands can run in parallel when the workspace has a manifest. While one command
   creates the first {file}`lake-manifest.json`, other lookups and Build (F7) wait for it.
-  You can cancel a build during this wait.
+  You can cancel a build during this wait. On macOS the lock belongs to the directory even
+  when you cannot list it, so replacing the lakefile keeps the same lock.
 
   IDEiL appends the library directories of the project itself. Thus a worker started for a file
   that imports only Mathlib can still open the next file of the project. The same lookup fills the
@@ -133,10 +134,12 @@ process never stops the editor.
   ({ref "arch-engine-start"}[Starting in a Lake Project]).
 
   IDEiL keeps the results in a cache for each workspace and file, and the records for each
-  workspace, only in the process of the app. With them, it keeps the modification times and sizes
-  of the {file}`lakefile.lean`, `lakefile.toml`, {file}`lake-manifest.json` and
-  {file}`lean-toolchain` of the root. A changed configuration runs Lake again. Each call has a
-  timeout. A workspace whose dependencies are not downloaded runs no Lake
+  workspace, only in the process of the app. It compares the times, sizes and text hashes
+  of {file}`lakefile.lean`, `lakefile.toml`, {file}`lake-manifest.json` and {file}`lean-toolchain`
+  in the root and local packages before and after the lookup. Only the first publication of
+  the root manifest can change during a successful lookup. The command line checks the same
+  settings before giving a verdict or export. A changed configuration runs Lake again.
+  Each call has a timeout. A workspace whose dependencies are not downloaded runs no Lake
   ({name}`Ideil.Project.missingDeps`). Lake starts a download in that case, and the download is
   the work of Build.
 

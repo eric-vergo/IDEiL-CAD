@@ -103,6 +103,11 @@ asks Lake again. An answer with a warning is not cached. The number an engine is
 
 ### The project record
 
+A lookup compares these settings before and after asking Lake. An absent or empty root
+manifest can become a complete JSON object during the first write. Every other file must
+still agree. IDEiL stores the resulting settings with the answer. A change during a full
+lookup or a later file's own lookup prevents a stale result entering the cache.
+
 The first full lookup in a workspace also fills its `ProjectRecord`, kept per root in the app's
 process (never on disk) and valid while the workspace's settings keep their stamps and texts: the project-wide roots
 (Lake's `LEAN_PATH` plus `projectLibDirs`), `LEAN_SRC_PATH`, the options of the file whose lookup
@@ -190,8 +195,9 @@ What each place then shows:
 | `ideil-engine --check`, `--export` | no verdict; `--check` exits 3, `--export` 2 |
 
 After elaboration and before publishing a verdict or export, the command line verifies that
-the file still belongs to the same project with the same usable toolchain. A change also
-withholds the result and gives the same exit codes.
+the file still belongs to the same project with the same usable toolchain. A complete settings
+scan must match the one kept with the setup. A change or an incomplete scan withholds the
+result and gives the same exit codes.
 
 The state of a tab follows the text's generation: a progress line or another generation than the
 engine finished shows as checking or as changed since, before the no-project state applies
@@ -308,8 +314,8 @@ gained about 1 s.
 Tested:
 
 - `tests/pty/test_loose_file_offline.py` exercises competing first opens, F7, the external
-  server, broken manifests, directories without listing permission and toolchain changes
-  while a request is queued or running.
+  server, broken manifests, atomic saves and changes to directory permissions, toolchains
+  and project options while a request is queued or running.
 - the lookup and the record: `LeanTests/LakeReuse.lean` (the record's key and invalidation by each
   watched file, the late verdict, the restart), `LeanTests/LakeServerSetup.lean`,
   `LeanTests/NotBuiltImports.lean` (the warning names the module and the command),

@@ -634,7 +634,7 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
   if a.verbose then
     let n := match ← eng.elabResult with | some r => s!"{r.commands.size}" | none => "?"
     eprintSafe s!"elaborated in {t1 - t0} ms, {n} commands"
-  -- Elaboration and verification can both outlive the toolchain choice made at setup.
+  -- Elaboration and verification can both outlive the settings used at setup.
   let current : IO Bool := do
     let now ← Ideil.Project.engineWorkspace? file
     if now != info.ws? then
@@ -645,6 +645,13 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
       if let some why ← ws.toolchainProblem? then
         eprintSafe s!"project: {why}"
         return false
+      let scan ← Ideil.Project.settingsScan ws.root
+      if let some why := scan.gap? then
+        eprintSafe s!"project: cannot confirm the settings ({why})"
+        return false
+      unless info.setup?.any (·.stamp == scan.files) do
+        eprintSafe "project: the project settings changed during the check"
+        return false
     return true
   unless ← current do return ← finish (if a.check then 3 else 2)
   if a.exportOnly then
@@ -652,8 +659,9 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
       | eprintSafe "engine produced no environment"; return ← finish 2
     let env := r.finalEnv
     let nd ← Ideil.Kernel.Verify.exportNdjson env (Ideil.Kernel.Verify.judgedConstants env)
+    let out := jsonEscapeHigh nd
     unless ← current do return ← finish 2
-    IO.print (jsonEscapeHigh nd)
+    IO.print out
     return ← finish 0
   let some v ← eng.verify text a.checker 30000
     | eprintSafe "engine produced no environment"; return ← finish 2

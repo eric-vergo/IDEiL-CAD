@@ -70,8 +70,26 @@ namespace Ideil.Project
 
 open Lean
 
+/-- The stamp of one watched file: modification time (seconds, nanoseconds) and size in bytes. It is
+`none` for a missing file, so the creation or removal of a file is also a change. -/
+abbrev FileStamp := Option (Nat × Nat × Nat)
+
+/-- One file of a workspace's settings as `settingsScan` found it. -/
+structure SettingsFile where
+  /-- The file. -/
+  path : System.FilePath
+  /-- Its modification time and size (`none`: it does not exist). -/
+  stamp : FileStamp
+  /-- A 64-bit hash of its text (not a cryptographic one). It is `0` for a file that does not exist
+  or was not read (`settingsTextCap`, `settingsBytesCap`, not a regular file). -/
+  text : UInt64
+  deriving Repr, Inhabited, BEq
+
 /-- What the Lake lookup found for one file: the search path and the extras for the engines. -/
 structure SetupResult where
+  /-- The settings behind a completed project lookup or a cached answer. The command line
+  compares them again before publishing a verdict or export. -/
+  stamp : Array SettingsFile := #[]
   /-- Directories to put before the sysroot on the search path. -/
   searchPath : Array System.FilePath := #[]
   /-- The shared libraries that `setup-file` lists for the imports of the file. These are the
@@ -685,10 +703,6 @@ def workspaceCaches (ws : Workspace) : IO Bool := do
 
 /-! ## The project record -/
 
-/-- The stamp of one watched file: modification time (seconds, nanoseconds) and size in bytes. It is
-`none` for a missing file, so the creation or removal of a file is also a change. -/
-abbrev FileStamp := Option (Nat × Nat × Nat)
-
 /-- The files of the package in folder `root` whose change makes Lake's answers stale:
 `lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain`. -/
 def watchedFiles (root : System.FilePath) : Array System.FilePath :=
@@ -715,17 +729,6 @@ def settingsTextCap : Nat := 1024 * 1024
 The files after that are told apart by their modification time and size alone, and the scan says
 that it is not complete. -/
 def settingsBytesCap : Nat := 8 * 1024 * 1024
-
-/-- One file of a workspace's settings as `settingsScan` found it. -/
-structure SettingsFile where
-  /-- The file. -/
-  path : System.FilePath
-  /-- Its modification time and size (`none`: it does not exist). -/
-  stamp : FileStamp
-  /-- A 64-bit hash of its text (not a cryptographic one). It is `0` for a file that does not exist
-  or was not read (`settingsTextCap`, `settingsBytesCap`, not a regular file). -/
-  text : UInt64
-  deriving Repr, Inhabited, BEq
 
 /-- What `settingsScan` found: the files, and whether it read all that it must read to tell every
 change of them apart (`gap?`). -/
@@ -840,7 +843,7 @@ settings of the workspace (`settingsScan`) are what they were, text included (`s
 structure ProjectRecord where
   /-- The workspace root (the key). -/
   root : System.FilePath
-  /-- `stampOf root` when Lake was asked. -/
+  /-- The settings confirmed when Lake answered, including any initial manifest. -/
   stamp : Array SettingsFile
   /-- The project-wide `.olean` roots: Lake's `LEAN_PATH` (every package's library directory)
   and the existing `projectLibDirs`, plus roots late per-file answers added (`merge`). -/
@@ -865,7 +868,8 @@ namespace ProjectRecord
 /-- The setup a later file starts with: the project-wide roots, source path and options, no
 shared libraries. -/
 def setup (r : ProjectRecord) : SetupResult :=
-  { searchPath := r.leanPath, srcPath := r.srcPath, options := r.options, source := "project" }
+  { stamp := r.stamp, searchPath := r.leanPath, srcPath := r.srcPath, options := r.options,
+    source := "project" }
 
 /-- True if `r` can serve `file` of the workspace at `root` whose settings are `stamp`. These must
 all be true:
@@ -896,7 +900,6 @@ end ProjectRecord
 private structure CacheEntry where
   root : System.FilePath
   file : System.FilePath
-  stamp : Array SettingsFile
   result : SetupResult
 
 private builtin_initialize cache : IO.Ref (Array CacheEntry) ← IO.mkRef #[]
@@ -921,13 +924,34 @@ def putRecord (r : ProjectRecord) : IO Unit :=
 (`file` absolute). -/
 def cached? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
   let stamp ← stampOf ws.root
-  let e? := (← cache.get).find? fun e => e.root == ws.root && e.file == file && e.stamp == stamp
+  let e? := (← cache.get).find? fun e =>
+    e.root == ws.root && e.file == file && e.result.stamp == stamp
   return e?.map (·.result)
 
-private def putCache (root file : System.FilePath) (stamp : Array SettingsFile)
-    (r : SetupResult) : IO Unit :=
+private def putCache (root file : System.FilePath) (r : SetupResult) : IO Unit :=
   cache.modify fun c => (c.filter (fun e => !(e.root == root && e.file == file))).push
-    { root, file, stamp, result := r }
+    { root, file, result := r }
+
+/-- The settings after Lake answered, if they still agree with the settings before the
+lookup. A first write may have published the root manifest while a lookup waited or ran.
+Only that file may have changed, and only from absent or empty to a complete JSON object. -/
+private def confirmedSettings? (ws : Workspace) (before : Array SettingsFile) :
+    IO (Option (Array SettingsFile)) := do
+  let after ← stampOf ws.root
+  if before == after then return some after
+  if before.size != after.size then return none
+  for old in before, cur in after do
+    if old == cur then continue
+    unless old.path == ws.manifest && old.path == cur.path do return none
+    if old.stamp.any (fun (_, _, n) => n != 0) || cur.stamp.isNone then return none
+    let .ok bytes ← Ideil.Rt.IO.readControl ws.manifest manifestProbeBytes | return none
+    let .ok (.obj _) := JsonCap.parseBytes bytes | return none
+    unless hash (Ideil.Rt.IO.decodeLossy bytes) == cur.text do return none
+  return some after
+
+/-- A changed setting invalidates the answer even when the toolchain and package name agree. -/
+private def settingsChanged (ws : Workspace) : SetupResult :=
+  { warning? := some s!"project settings changed in {ws.root} during Lake lookup" }
 
 /-! ## Lookups -/
 
@@ -948,7 +972,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if let some why ← ws.toolchainProblem? then return ({ warning? := some why }, none)
   let lake ← lakeFor ws
   let file ← absolutize file
-  let stamp ← stampOf ws.root
+  let before ← stampOf ws.root
   let env ← IO.asTask (prio := .dedicated) (lakeEnv p ws lake timeoutMs)
   let r ← runSetupFile p ws lake file timeoutMs
   let env? := match ← IO.wait env with
@@ -965,10 +989,12 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   let srcPath := (env?.map (·.2)).getD #[]
   let precompiled := !r.dynlibs.isEmpty || !r.plugins.isEmpty || (← workspacePrecompiles ws)
   let cacheArts := !r.importArts.isEmpty || (← workspaceCaches ws)
+  let some stamp ← confirmedSettings? ws before
+    | return (if r.warning?.isSome then r else settingsChanged ws, none)
   let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
     { root := ws.root, stamp, leanPath := appendNew lp libs, srcPath := sp, precompiled,
       cacheArts, options := r.options }
-  return ({ r with searchPath := appendNew r.searchPath libs, srcPath }, rec?)
+  return ({ r with stamp, searchPath := appendNew r.searchPath libs, srcPath }, rec?)
 
 /-- The uncached full lookup's result (`computeFull`). -/
 def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
@@ -985,10 +1011,9 @@ def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     IO SetupResult := do
   let file ← absolutize file
   if let some r ← cached? ws file then return r
-  let stamp ← stampOf ws.root
   let (r, rec?) ← computeFull p ws file timeoutMs
   if let some rec := rec? then putRecord rec
-  if r.warning?.isNone then putCache ws.root file stamp r
+  if r.warning?.isNone then putCache ws.root file r
   return r
 
 /-- The setup that an engine for `file` starts with, and if it came from the project record. `true`
@@ -1017,13 +1042,14 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
     IO SetupResult := do
   let file ← absolutize file
-  let stamp ← stampOf ws.root
+  let before ← stampOf ws.root
   let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility)
   if r.warning?.isSome then return r
   let rec? ← record? ws
-  let r := { r with searchPath := appendNew r.searchPath (← projectLibDirs ws),
+  let some stamp ← confirmedSettings? ws before | return settingsChanged ws
+  let r := { r with stamp, searchPath := appendNew r.searchPath (← projectLibDirs ws),
                     srcPath := (rec?.map (·.srcPath)).getD #[] }
-  putCache ws.root file stamp r
+  putCache ws.root file r
   if let some rec := rec? then putRecord (rec.merge r)
   return r
 
