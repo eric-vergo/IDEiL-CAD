@@ -174,6 +174,24 @@ def Choice.MaskSpec : Prop :=
   ∀ (n : Nat) (moot : List Nat) (i : Nat), i < n →
     ((mask n moot).testBit i = true ↔ i ∈ moot)
 
+private theorem Choice.mask_acc (n : Nat) (moot : List Nat) (i : Nat) (hi : i < n)
+    (acc : Nat) :
+    (mask n moot acc).testBit i = true ↔ acc.testBit i = true ∨ i ∈ moot := by
+  induction moot generalizing acc with
+  | nil => simp [mask]
+  | cons j js ih =>
+    change (mask n js (if j < n then acc ||| 2 ^ j else acc)).testBit i = true ↔ _
+    rw [ih]
+    by_cases hj : j < n
+    · simp [hj, Nat.testBit_or, Nat.testBit_two_pow, @eq_comm Nat j i, or_assoc]
+    · have ne : i ≠ j := fun h => hj (h ▸ hi)
+      simp [hj, ne]
+
+/-- For each `i < n`, bit `i` of the mask is set if and only if `i` occurs in the list. -/
+theorem Choice.mask_spec : MaskSpec := by
+  intro n moot i hi
+  simpa using mask_acc n moot i hi 0
+
 /-- The sign must be positive. A choice with its bit set may also have sign zero. -/
 def Choice.accepts (v : Values) (bits : Nat) (i : Nat) (c : Choice) : Bool :=
   (c.sign v).any fun n => n > 0 || (n == 0 && bits.testBit i)
