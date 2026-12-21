@@ -1813,14 +1813,14 @@ EOF
 cadrun idle "$cw/docs/IdleKill.lean" list scene:0 sleep:4500 list picture:0:0,0,-1:48 starts
 expect_line "cadworker: the new worker can mark the old scene of the same document" \
   "^picture v=0 png=48x48 frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-idle.out"
-n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
-if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
-expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"
 # With the same declaration but a different tessellation the regenerated hash must disagree.
 rm -f "$cw/idlekill.mark"
 cadrun idlecustom "$cw/docs/IdleKill.lean" list scene:0:100 sleep:4500 list picture:0:0,0,-1:48
 expect_line "cadworker: a replacement worker refuses a different tessellation" \
   "^error: the scene for this picture changed$" "$out/cadw-idlecustom.out"
+n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
+if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
+expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"
 rm -rf "$cw"
 fi  # cadworker
 
