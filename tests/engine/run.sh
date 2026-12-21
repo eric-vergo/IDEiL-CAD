@@ -1772,7 +1772,12 @@ sed 's/$/\r/' "$cw/docs/PlateWithHoles.lean" >"$cw/docs/PlateCRLF.lean"
 { cat "$cw/docs/Sponge.lean"; printf '\n#cad sponge 2\n'; } >"$cw/Sponge2.lean"
 cp "$root/samples/PlateWithHoles.lean" "$cw/trusted/"
 # cadrun NAME ARGS...: the session's lines in $out/cadw-NAME.out (the shared-runtime worker, as the app runs it)
-cadrun() { local n=$1; shift; env -u IDEIL_WORKER_RUNTIME "$hbin" --cad-session "$@" >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"; }
+cadrun() {
+  local n=$1
+  shift
+  env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cw/home" "$hbin" --cad-session "$@" \
+    >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"
+}
 plate="$cw/docs/PlateWithHoles.lean"
 cadrun plate "$plate" list scene:0 scene:0:100000000 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
 expect_line "cadworker: the list names the plate's solid at its range in the document" \
