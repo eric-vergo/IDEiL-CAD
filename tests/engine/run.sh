@@ -1334,7 +1334,7 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 its error not shown, constructor indices that Lean generates (one run as other code
 #                 and set back), declarations exported under a symbol (one under the symbol of a
 #                 definition of the file that imports it);
-#   sketched/     a solid that the sketcher makes, in plain lean with the sketcher's modules;
+#   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1356,6 +1356,8 @@ cd_="$(cd "$(mktemp -d /tmp/ideil-cad.XXXXXX)" && pwd -P)"
 cp "$root"/tests/fixtures/cad/*.lean "$root"/samples/*.lean "$cd_/"
 # Compare with the compiler of the matching distribution. Deliberately different
 # roots below, and the independent symbol census, still use the stock toolchain.
+# plain_lean, and "plain lean" in the name of a check that runs it, is that private
+# compiler run outside the engines.
 cad_dist="$cd_/compiler"
 if ! (cd "$root" && bash scripts/cad-distribution.sh "$cad_dist") >"$out/cad-distribution.log" 2>&1; then
   cat "$out/cad-distribution.log" >&2
@@ -1382,7 +1384,7 @@ engine_cad() {
   fi
   grep -v '^loaded: ' "$out/cad-$n-$e.raw" >"$out/cad-$n-$e.diags"
 }
-# plain_cad NAME: the messages of plain `lean` for NAME.lean (its --json output, read by the system's
+# plain_cad NAME: the messages of the private `lean` for NAME.lean (its --json output, read by the system's
 # jq) in the form of the engine's, start only (line, 1-based column), the lines of a message joined by
 # ⏎, sorted; the engine's file the same way.
 plain_cad() {
@@ -1547,7 +1549,7 @@ if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
 else pass=$((pass+1)); fi
 rm -rf "$br"
 # modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
-# and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
+# and a file that imports one, in the private lean: a theorem built with the kernel's check turned off is
 # checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
 # a declaration of an imported module under a name of the compiler's own code stops every #cad; a
 # false theorem of the project under a name of the compiled code of Lean's library is checked again
@@ -1701,7 +1703,7 @@ def four (n : UInt32)/' "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$k
 done
 rm -rf "$hd_"
 fi
-# a solid that the sketcher makes (tests/fixtures/cad/sketched), in plain lean with the sketcher's
+# a solid that the sketcher makes (tests/fixtures/cad/sketched), in the private lean with the sketcher's
 # modules on the search path, which #cad looks into as a project's own: exact, not proved.
 sk="$root/sketch/.lake/build/lib/lean"
 if [ ! -f "$sk/SketchSamples/Slot.olean" ]; then
