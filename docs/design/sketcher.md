@@ -1,20 +1,21 @@
-# The sketcher: 2D sketches solved in exact numbers
+# Exact sketches and approximate previews
 
 A sketch is a set of 2D entities (points, lines, segments, circles, arcs) tied by constraints
 (coincident, distance, angle, parallel, perpendicular, tangent, horizontal, vertical, equal, point
 on object, fixed) and by discrete choices (which side of a line, which way along it). The sketcher
 turns a sketch into a sequence of ruler-and-compass construction steps, runs them in leancad's exact
-numbers, and hands a closed profile to leancad's solids. It gives a result or a refusal with its
-reason; it never runs a numeric iteration and never returns a value it did not compute exactly.
+numbers, and hands a closed profile to leancad's solids. The exact solver gives a result or a refusal.
+A separate numeric solver previews motion and can find approximate values when the exact
+planner cannot construct a sketch.
 
-The values it finds are exact, not proved: each is computed in exact arithmetic and every
-constraint and choice is checked on it exactly, but no theorem says so yet. "What a checker will
-check" below states the theorem that a later exact checker is meant to carry.
+An exact solution carries the label "exact, not proved". A file can also prove that the
+independent checker accepts particular values. That theorem concerns the checker alone.
+Numeric fits, drag previews and solids made from rounded fits remain approximate.
 
 ## The package
 
 `sketch/` is a Lake package of its own, `sketch`, with the libraries `Sketch` (the sketcher) and
-`SketchSamples` (sample sketches). Its one dependency is leancad, at the revision the root's
+`SketchSamples` (sample sketches) and `SketchNumeric` (floating-point previews). Its one dependency is leancad, at the revision the root's
 manifest pins; it shares the root's package folder (`packagesDir = "../.lake/packages"`), so the
 same leancad checkout and build serve both. It imports no IDEiL module: its lakefile requires
 nothing else, so such an import cannot resolve. The root package requires it by path, which puts
@@ -27,7 +28,7 @@ into its parent folder's `.lake`.
 
 Three checks keep it so. In this checkout's workspace an import of IDEiL from the package would
 still build, so the layer check (`scripts/layer-check.sh`, a stage of the gate and of `qa.sh`)
-refuses any import in `sketch/` outside `Sketch`, `SketchSamples` and `LeanKernel` (the
+refuses any import in `sketch/` outside `Sketch`, `SketchSamples`, `SketchNumeric` and `LeanKernel` (the
 `isolated` row of `scripts/layers.txt`). The pin check (`scripts/toolchain-suites-check.py`, rule
 H) compares leancad's revision in `sketch/lake-manifest.json` and in `sketch/lakefile.toml` with the
 root's manifest; a leancad bump changes all three. `tests/build/sketch_standalone.sh` checks the
@@ -43,6 +44,9 @@ The modules:
   circles, a line moved sideways, the lines that touch two circles, exact angles.
 - `Sketch.Plan`: the planner.
 - `Sketch.Solve`: the solver, its checks and its budget.
+- `Sketch.Check` checks proposed values without reading a plan.
+- `SketchNumeric` supplies the numeric solver and drag interface. It imports `Sketch`.
+  The standalone test checks that the exact modules do not import it.
 - `Sketch.Profile`: a solved sketch's closed profile, and the solids made from it.
 
 ## The model
@@ -64,8 +68,9 @@ holds when its sign is above zero. A choice about a point that its step finds in
 below zero, so that a choice written for a point that comes out on the boundary does not refuse the
 sketch.
 
+Before planning, `solve` checks the size of the dimensions before any exact sign.
 A malformed sketch (an entity naming a place that is not a point, a negative distance, a number not
-in leancad's checked form, a constraint on the wrong kind of entity) is refused before anything else; so is a sketch with more than 1024
+in leancad's checked form, a constraint on the wrong kind of entity) is refused; so is a sketch with more than 1024
 entities or 4096 constraints or choices.
 
 ## The planner
@@ -100,7 +105,7 @@ Each step runs in exact numbers (`Sketch.Exact`): the two candidates of a line a
 circles, ordered so that a choice picks one; no candidate is a refusal ("inconsistent", with the
 constraints that met), two candidates with no choice that picks one is "ambiguous", choices that no
 candidate satisfies are "inconsistent". An angle whose cosine and sine are not exact in leancad's
-numbers (multiples of 3° and their halves are) is "not exact". After the steps, every constraint a
+numbers (whole multiples of 3° halved any number of times are) is "not exact". After the steps, every constraint a
 step used is checked on the result, and every constraint left over: each left-over one is reported
 as repeating what the others fix when it holds and as conflicting with them when it does not, and
 the sketch is refused as over-determined. A step may rest on a left-over constraint: in a chain
@@ -140,7 +145,8 @@ that do not denest (compiled). So the budget (`Budget`) caps four things, by def
   nested 4 deep. Terms are counted in the number and in each number under one of its roots
   (`Sketch.widest`): a root `√R` is one term of the number, and `R` is counted on its own. An
   angle of `a / 2^h` degrees whose cosine would nest roots more than 4 deep is refused before it is
-  computed;
+  computed. Each input dimension must also have at most 7 independent roots before the
+  planner checks signs, including signs under other roots.
 - the numbers each step reads, before it computes anything, at 6 independent square roots
   (`Sketch.rootCount`: the rank of their flat radicands' square classes, and their distinct nested
   roots): the loci of a meeting, the lengths of a touching or of a radius found, and the points of
@@ -206,55 +212,102 @@ extrusion from `lo` to `hi` needs `lo < hi`. The stub suite builds each sample's
 its exact volume from leancad's report (the plate with a rounded corner, extruded by 10:
 `7750 + 125/2·π`).
 
-## What a checker will check
+## Independent checks in Lean
 
-Everything the solver does is total and structurally recursive or recursive on fuel (the planner's
-rounds, the profile's walk, the refinement of radicands), with no floats, no `partial` and nothing
-opaque to the kernel, so the kernel can run it: `SketchSamples.InKernel` has the kernel solve two
-sample sketches with `decide +kernel`. It is built with the package and with the stub suite's test
-program (`LeanTests/SketchSolve.lean` imports it), so a change that makes the solver opaque to the
-kernel, or changes those answers, fails the test build.
+`Sketch.check s v moot` has no solver state. The caller supplies the values and lists the
+choice indices for which equality is permitted. The checker does not certify why the caller
+selected those exceptions. `Sketch.rejection` returns a diagnostic or `none`.
 
-A later checker takes a sketch `s` and values `v` (a point for each point, a radius for each round
-entity) and evaluates in the kernel that `s` is well formed, that every constraint of `s` holds of
-`v` exactly (`Sketch.Constraint.holds`) and that every choice has a sign above zero
-(`Sketch.Choice.sign`), or not below zero where the solver's step found one position (the
-solution's `moot` choices: the checker takes that list from the solution, or checks every choice
-strictly and accepts that it may refuse such an answer). The theorem it supports is stated over the
-real numbers, through a meaning of `Surd` in `ℝ` that a proof package with Mathlib supplies (the
-sketch package itself has no Mathlib):
+1. Apply the default limits to the sketch and dimensions. Require two arrays indexed by
+   entity, with entries exactly for each point and each radius in the corresponding array.
+   Count each coordinate and radius and the combined inputs of each comparison before
+   taking the signs of supplied numbers.
+2. Require a well-formed sketch and the checked form of each supplied number. Require
+   positive radii and distinct endpoints on lines, segments and arcs.
+3. Require each written and implied constraint, including both ends of every arc on its
+   supporting circle. Lines and circles extend beyond the segment or arc for incidence and
+   tangency. Two tangent circles must be distinct. An angle needs exact cosine and sine.
+4. Require a strictly positive sign for each choice. A listed choice can also have sign zero.
 
+A file can name the exact proposal and prove the checker equation, as in
+`sketch/SketchSamples/InKernel.lean`.
+
+```lean
+def triangleValues : Sketch.Values := triangle.proposal.1
+theorem triangle_accepted : triangle.check triangleValues triangle.proposal.2 = true := by
+  decide +kernel
 ```
-theorem check_sound (s : Sketch) (v : Values) (h : check s v = true) :
-    Satisfies s (v.toReal)
-```
 
-where `Satisfies` states each constraint and choice as an equation or a sign over `ℝ`. With it, a
-solution the checker accepts is a solution of the sketch, whatever the solver did to find it; the
-solver itself need not be proved. It says nothing about other solutions: that the choices pick
-exactly one is a separate statement, not planned here.
+The solver and checker both reduce in Lean's kernel. The proposal contains the values
+and the solver's list of exceptions. The definitions stay open to inspection, with no
+command that saves a computed answer as a literal. On solver refusal the proposal gives
+empty arrays, which fail the completeness test for a nonempty sketch. No numeric result
+enters these definitions.
 
-The proof of `check_sound` rests on these, which it must state or prove:
+The kernel checked the equations including proposal calculation in 128 ms for the triangle,
+571 ms for the plate, 443 ms for the slot and 1436 ms for the tangent chain. A check with
+supplied rational values at the three list caps took 4414 ms. This sketch had 1024 points,
+4096 repetitions of a fixed position and 4096 repetitions of one east choice. These are
+single runs of `#time example` with `decide +kernel`. The list caps do not bound the
+arithmetic cost.
 
-- every number involved is in the form `Surd.Fit` of leancad's proofs, under which leancad proves
-  that `Surd.sign`, `isZero` and `==` agree with the real numbers (`sign_spec`, `isZero_spec`,
-  `beq_spec` in leancad's module `Proofs.Nested`): the dimensions (the sketcher checks the form, by
-  `Sketch.fits`), and the values, which the checker must check the same way or take from a proof
-  that leancad's operations keep the form;
-- the sketch is well formed (`malformed s = none`): references to the right kinds of entity, radii
-  above zero;
-- an angle constraint is read through `LeanKernel.rooted` (the exact cosine and sine of whole
-  multiples of 3° and their halves), and leancad's proofs have no theorem that `rooted` gives the
-  cosine and sine; until one is proved, angle constraints are outside the theorem;
-- the treatment of moot choices above.
+A theorem relating acceptance to the real constraints remains separate. Such a theorem
+must interpret the given exceptions over the reals and use the checked form
+(`Surd.Fit`) for the sign and equality laws. For angles, `LeanKernel.Spec.rooted_holds`
+proves the value wherever `rooted` answers. Neither uniqueness nor rigidity follows from
+the checker equation.
+
+## Numeric fits and dragging
+
+`Sketch.Numeric.solve` takes a sketch and an array of floats. In entity order, give two
+coordinates per point, one radius per circle or arc and no values for straight entities.
+`Numeric.start` makes this array from an exact solution. Dense iteration accepts up to 128
+scalar unknowns and 384 scalar equations, including implied ones. Input dimensions have
+the exact solver's size limits. All inputs and final errors must be finite.
+
+The solver minimizes the sum of squared errors. At each of at most 48 trials it computes
+the Jacobian (the matrix of partial derivatives) by central differences. The step
+minimizes the linearized squared error plus a positive multiple of squared motion.
+A successful step reduces the multiplier. A rejected step increases it. The penalty
+treats all coordinates equally, so a coordinate absent from all equations stays put.
+This is a local rule. The solver can stop at a poor fit.
+
+The residual is the largest absolute scalar error. The tolerance is 10⁻⁸ in model units
+for coordinates, lengths and radii, and 10⁻⁸ in signed sine for direction constraints.
+A conflict means a constraint has at least one error above tolerance. To estimate rank,
+orthogonalize rows in source order and count a row if its remaining length exceeds
+10⁻⁷ times the larger of one and its original length. A satisfied constraint whose rows
+add no rank is numerically redundant. Freedom is the scalar count less this rank.
+Tangencies can have dependent derivatives even at an isolated solution. These diagnostics
+describe the local approximation only. `Fit.usable` also checks the geometry and signs.
+
+For a dimension edit, call `Numeric.preview` with the edited sketch and the last vector.
+For a point drag, also pass its index and the target. The preview first tries to pin the
+point. When that fit misses the tolerance, it projects from the target with the original
+equations. A negative sign at the target or result holds the last position and reports the
+opposite choice by index. A signed distance within tolerance of zero or a vanishing
+reference direction leaves the choice undecided and also holds the position. No choice
+is rewritten. `Numeric.release` solves the source sketch again and checks the result
+independently. A free sketch can move numerically and still be refused on release.
+
+Compiled preview times across 15 cursor targets per sample, in milliseconds on an M2 Ultra,
+were 0.47 median and 0.55 maximum for the triangle, 3.35 and 3.52 for the plate, 6.63 and
+6.86 for the slot and 10.2 and 11.0 for the chain. These times include geometry and rank
+checks. They exclude drawing. The tests compare coordinates within 10⁻⁵ because a double
+root can have a small residual even when its coordinate error is larger.
+
+For a polygon outside the planner's construction steps, `Numeric.extrude` rounds a usable
+fit to thousandths and checks the nearby loop before extrusion. It refuses round entities
+and coordinates whose rounded integers could lose precision. The term retains its
+floating-point computation, which makes `#cad` label all values approximate. Copying
+rounded coordinates into Lean source would lose that evidence. The numeric library
+does not emit source. The sketcher is a separate package, so the numeric diagnostic
+fixture runs under plain Lean with the extra library on the search path.
 
 ## Alternatives not taken
 
-- A numeric solver as the source of the solution (Newton's method on all constraints at once, as
-  most CAD sketchers use): fast and general, but its answers are approximate, it can converge to the
-  other branch, and it cannot run in the kernel. A numeric solver is still planned to steer the
-  exact steps while dragging (picking the branch near the dragged position); the solution itself
-  stays the exact one.
+- Numeric iteration alone cannot certify the exact solution, and can converge to another
+  branch. The independent exact path gives the source sketch its result on release.
 - General algebraic solving (resultants, Gröbner bases) for constraint systems that ruler and
   compass cannot reach: exact, but the numbers leave the square-root field and grow without a
   useful bound. Such sketches are refused as "not constructible" instead.

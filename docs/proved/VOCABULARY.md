@@ -286,6 +286,17 @@ every input watched"). What is not watched at all is stated in `MARKS.md`, "What
   stamp of a loaded library), `LeanTests/VerdictOracle.lean` (the directed case `uncovered`: an engine that
   cannot list every input, and one that lists nothing), `LeanTests/TabCheckStates.lean`.
 
+## Sketch values
+
+The `Sketch` library computes exact values without a proof. A theorem of the form
+`s.check values moot = true` states that the exact checker accepts these values with
+these boundary exceptions. Only a current positive verdict for that theorem justifies
+"proved" for this statement, at its ordinary theorem mark. It establishes no theorem
+about real coordinates, uniqueness, a profile or a solid. A fit from `SketchNumeric`,
+its residual and degrees of freedom, and every drag preview are approximate.
+A solid made from the rounded fit has approximate values in `#cad`, with the floating-point
+warning. See `docs/design/sketcher.md`.
+
 ## The labels of a CAD value
 
 The `#cad` command of the CAD view's library (`import CadView`; `docs/design/cad-command.md`)
