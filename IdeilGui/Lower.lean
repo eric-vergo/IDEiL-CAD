@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilGui.Prim
 import IdeilGui.LowerText
@@ -460,6 +460,8 @@ structure ImgOp where
   h : Nat
   /-- The scale in percent, and bit 15 for a rectangle in points. -/
   scale : Nat
+  /-- Left, top and side before clipping a square image, in points. -/
+  square? : Option (Int × Int × Nat) := none
 deriving BEq, Inhabited
 
 /-- The squares of VS Code's transparency grid behind a picture at `d` (8 points a square, on the
@@ -495,7 +497,9 @@ def imagePrims (g : Geom) (v : View) (clear : UInt32) (out : Array Prim) (d : Im
     if iw = 0 ∨ ih = 0 then out else
     let (tw, th) := (fn iw, fn ih)
     let s := if sc ≠ 0 then fn sc / 100 * k else if aw / tw < ah / th then aw / tw else ah / th
-    let (dx, dy, dw, dh) := (ax + (aw - tw * s) / 2, ay + (ah - th * s) / 2, tw * s, th * s)
+    let (dx, dy, dw, dh) := match d.square? with
+      | some (left, top, side) => (fi left, fi top, fn side, fn side)
+      | none => (ax + (aw - tw * s) / 2, ay + (ah - th * s) / 2, tw * s, th * s)
     let light := (clear >>> 24) % 256 + (clear >>> 16) % 256 + (clear >>> 8) % 256 > 384
     let q : UInt32 := if light then 0xE6E6E6FF else 0x141414FF
     let x0 : Float32 := if ax > dx then fi (8 * ((ax - dx) / 8).toInt32.toInt) else 0

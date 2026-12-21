@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunMenu
 import Ideil.UI.RunPick
@@ -53,6 +53,7 @@ def uiConfig (s : State) : UIConfig :=
     mathPreview :=
       if s.mathOverride || s.mathPreview == s.configSaved.mathPreview.getD mathPreviewDefault
       then s.configSaved.mathPreview else some s.mathPreview
+    spaceMouse := s.spaceMouseChoice.orElse fun _ => s.configSaved.spaceMouse
     -- smooth scrolling: written once toggled away from what the file said (default off)
     smoothScrolling := if s.smoothScroll == s.configSaved.smoothScrolling.getD false
       then s.configSaved.smoothScrolling else some s.smoothScroll
@@ -158,7 +159,7 @@ def withChrome (s : State) (env : Option String) : State :=
 are the side bar, the infoview, the automatic rebuild of the blueprint and the math preview. Also
 smooth scroll, the macOS appearance rule, the status bar and the paste warning's `never`. -/
 def switched (c : UIConfig) : List (Option Bool) :=
-  [c.sidebar, c.infoview, c.blueprintAutoRebuild, c.mathPreview, c.smoothScrolling,
+  [c.sidebar, c.infoview, c.blueprintAutoRebuild, c.mathPreview, c.smoothScrolling, c.spaceMouse,
     c.autoDetectColorScheme, c.statusBarVisible,
     c.enableMultiLinePasteWarning.map (· == .never)]
 

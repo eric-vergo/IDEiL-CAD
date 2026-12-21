@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunImage
 import Ideil.UI.RunMarkdown
@@ -668,7 +668,12 @@ def cadImages (s : State) (l : Layout) : Array ImageDraw := Id.run do
   let some pic := p.shownPicture? | return #[]
   let some g := RunCad.geom? l p | return #[]
   let some (x, y, side) := g.quad? | return #[]
-  return #[{ path := pic.key, key := pic.key, x, y, w := side, h := side, pt := true }]
+  if p.manualFrame then
+    let (left, top, size) := RunCad.squarePt g
+    return #[{ path := pic.key, key := pic.key, x := left, y := top, w := size, h := size,
+               square? := some (x, y, side), pt := true }]
+  return #[{ path := pic.key, key := pic.key, x := x.toNat, y := y.toNat,
+             w := side, h := side, pt := true }]
 
 /-- The texture of the GUI over the picture rows of an image tab (`State.imageRect`). It is keyed
 by the bytes that the probe of the tab read (`ImageInfo.textureKey`). There is no texture in these
@@ -759,12 +764,13 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
             { th.accent with bg, bold := true }
           else { th.editor with bg }
         scr := scr.putStr (a.y + 1) (x0 + x) t st
-  let pr := RunCad.pictureRect l
+  let extra := RunCad.deviceRows p
+  let pr := RunCad.pictureRect l extra
   if pr.h > 0 && l.px.isNone then
     let t := "[the picture and the edges are drawn in the GUI window]"
     scr := scr.putStr (pr.y + pr.h / 2) (x0 + (w - min w t.length) / 2) t { th.dim with bg } w
-  if a.h ≥ RunCad.topRows + RunCad.infoRows then
-    let y := a.y + a.h - RunCad.infoRows
+  if a.h ≥ RunCad.topRows + RunCad.infoRows + extra then
+    let y := a.y + a.h - RunCad.infoRows - extra
     let warn := p.outOfDate || p.restricted.isSome
     for ((t, k), i) in (RunCad.infoLines p w).zipIdx do
       let st := if k == 1 then

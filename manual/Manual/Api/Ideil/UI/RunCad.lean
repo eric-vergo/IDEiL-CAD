@@ -55,6 +55,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.picturePt?}
 
+{apiDecl Ideil.UI.RunCad.deviceRows}
+
 {apiDecl Ideil.UI.RunCad.geom?}
 
 {apiDecl Ideil.UI.RunCad.squarePt}

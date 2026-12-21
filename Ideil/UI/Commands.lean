@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 
 /-!
@@ -257,6 +257,8 @@ inductive Command where
   | cadFit
   /-- CAD: Refresh View (asks the CAD worker again). -/
   | cadRefresh
+  /-- Turn SpaceMouse input on or off for all CAD views. -/
+  | toggleSpaceMouse
   -- The split editor (`RunSplit`): split right, join, focus a group, move the active tab to the
   -- other group, open the active tab to the side.
   /-- View: Split Editor Right. -/
@@ -494,7 +496,7 @@ def all : Array Command := #[
   changeEol,
   clearCommandMru,
   mdPreview, mdPreviewSide,
-  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadFit, cadRefresh,
+  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadFit, cadRefresh, toggleSpaceMouse,
   splitEditor, joinEditors, focusGroup1, focusGroup2, focusOtherGroup, moveTabToOther, openToSide,
   restoreSession,
   openUrlInWebView, closeWebView,
@@ -531,6 +533,7 @@ def guiOnly : Command → Bool
   | openUrlInWebView | closeWebView => true
   | blueprintOpenWeb => true
   | toggleScrollbars => true  -- the terminal draws no scrollbars
+  | toggleSpaceMouse => true
   | toggleSmoothScrolling => true  -- the terminal scrolls by rows
   | webDetach | webDock | webOpenBrowser => true  -- web tabs are GUI only
   | panelTabsMore => true  -- the pixel panel's overflow button
@@ -662,6 +665,7 @@ def title : Command → String
   | cadIso => "CAD: Isometric View"
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
+  | toggleSpaceMouse => "CAD: Toggle SpaceMouse"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"
   | focusGroup1 => "View: Focus First Editor Group"

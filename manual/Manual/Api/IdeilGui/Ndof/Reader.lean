@@ -45,7 +45,11 @@ tag := "api-IdeilGui.Ndof.Reader-defs"
 
 {apiDecl IdeilGui.Ndof.Device.report}
 
+{apiDecl IdeilGui.Ndof.Reader.currentDevice?}
+
 {apiDecl IdeilGui.Ndof.Reader.current}
+
+{apiDecl IdeilGui.Ndof.Reader.feedAt}
 
 {apiDecl IdeilGui.Ndof.Reader.feed}
 

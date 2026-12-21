@@ -124,7 +124,7 @@ build. The suites run under a scratch home folder and do not read or write your 
   counted). "Proved" here means only this: `bash scripts/proofs-check.sh`, described below,
   passes on the commit in question; the gate runs that check every time. The theorems fall into
   three groups, by the definitions their statements mention:
-  - 269 are about functions a shipped program runs (the text buffer's edits, undo, the
+  - 270 are about functions a shipped program runs (the text buffer's edits, undo, the
     wheel's bookkeeping, the parsing of a `lean-toolchain` file, the buttons the Library offers,
     and more): the statement mentions a definition that the code of the terminal program, the app
     or the engine refers to, and every other IDEiL definition it mentions is one written only to
@@ -132,7 +132,7 @@ build. The suites run under a scratch home folder and do not read or write your 
     `LeanTests/Reach/Allow.lean`). The gate checks this against the compiled Lean environments of
     those programs' root modules (`lake exe ideil-reach check`). It is a fact about references in
     that compiled code, not about which branches run.
-  - 40 are about an IDEiL definition that no shipped program refers to: for example a fold
+  - 39 are about an IDEiL definition that no shipped program refers to: for example a fold
     written in `proofs/`, a stated invariant of the GUI's drawing (`balanced`, `Valid`) that no
     program computes, or a Lean decoder of the GUI's frame bytes that only the tests run.
     `theoremsNotRun` in the same file names each of them with the reason it is kept.

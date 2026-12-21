@@ -24,6 +24,7 @@ import Manual.Api.IdeilGui.Native
 import Manual.Api.IdeilGui.NativeKeys
 import Manual.Api.IdeilGui.NativeView
 import Manual.Api.IdeilGui.Ndof.Bits
+import Manual.Api.IdeilGui.Ndof.Camera
 import Manual.Api.IdeilGui.Ndof.Descriptor
 import Manual.Api.IdeilGui.Ndof.Input
 import Manual.Api.IdeilGui.Ndof.Native
@@ -80,6 +81,8 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 * {ref "api-IdeilGui.NativeKeys"}[`IdeilGui.NativeKeys`] — The key codes of the native view
 * {ref "api-IdeilGui.NativeView"}[`IdeilGui.NativeView`] — The native view
 * {ref "api-IdeilGui.Ndof.Bits"}[`IdeilGui.Ndof.Bits`] — Fields of a multi-axis controller
+* {ref "api-IdeilGui.Ndof.Camera"}[`IdeilGui.Ndof.Camera`] — Move the active CAD view with a
+  multi-axis controller
 * {ref "api-IdeilGui.Ndof.Descriptor"}[`IdeilGui.Ndof.Descriptor`] — HID report descriptors
 * {ref "api-IdeilGui.Ndof.Input"}[`IdeilGui.Ndof.Input`] — Multi-axis controller input
 * {ref "api-IdeilGui.Ndof.Native"}[`IdeilGui.Ndof.Native`] — The multi-axis reader of the native
@@ -143,6 +146,8 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 {include 1 Manual.Api.IdeilGui.NativeView}
 
 {include 1 Manual.Api.IdeilGui.Ndof.Bits}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Camera}
 
 {include 1 Manual.Api.IdeilGui.Ndof.Descriptor}
 

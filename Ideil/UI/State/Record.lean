@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.ContextMenu
 import Ideil.UI.Dialog
@@ -383,6 +383,8 @@ structure State where
   configOn : Bool := false
   /-- What the UI config file holds (last read or saved). -/
   configSaved : UIConfig := {}
+  /-- A choice made with the SpaceMouse command, active even before the settings save. -/
+  spaceMouseChoice : Option Bool := none
   /-- A config change that waits for its debounced save: the config, and when it was seen (ms). -/
   configPending? : Option (UIConfig × Nat) := none
   /-- True if the infoview is shown because it opened by itself (first goals), not by the user: the
