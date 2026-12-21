@@ -377,6 +377,8 @@ def classes : Array Class := #[
     prims := #[``System.FilePath.readDir]
     syms := #["lean_io_read_dir", "ideil_sys_list_dir", "ideil_sys_list_dir_max"]
     allow := #[
+      ⟨`CadEntry, `publish, .ownRules,
+        "listDirMax on this Lake invocation's private folder, refusing more than 128 records"⟩,
       ⟨`Ideil.Engine.CadInstall, `Ideil.Engine.CadInstall.Layout.verifyModules, .ownRules,
         "listDirMax on each fixed installation folder with the compiled module count as bound"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.sysListDir, .primitive,
