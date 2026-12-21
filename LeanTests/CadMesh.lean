@@ -985,6 +985,12 @@ def run (check : Check) : IO Unit := do
       ("a skew ellipsoid", Surf.egg o x (x + y) z)] do
     check s!"cad mesh: no chart for {what}"
       ((CadView.Cad.Mesh.Chart.of? surf true).toOption.isNone) ""
+  let offset := fun d => Surf.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true d
+  for (d, good) in [(-359 / 1000, true), (-9 / 25, false), (-361 / 1000, false)] do
+    check "cad mesh: the first meeting of inward normals is excluded exactly"
+      ((CadView.Cad.Mesh.Chart.of? (offset d) true).toOption.isSome == good) s!"{good}"
+  check "cad mesh: a cylindrical offset cannot use the longer axial convention"
+    ((CadView.Cad.Mesh.Chart.of? (.husk o (vec 2 0 0) o y true 0) true).toOption.isNone) ""
   -- Large opposite shifts in the equation and the axis must cancel before rounding.
   let shifted := vec 0 0 (-100000000)
   let shell := fun s => Solid.prim [(s, false)] (some ((Box.point o).grow 2))

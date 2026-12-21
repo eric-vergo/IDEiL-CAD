@@ -120,7 +120,9 @@ def Path.of? (e : Edge) : Except String Path := do
   | .beside c u v s, none =>
     if !(u.dot v).isZero || (u.dot u - v.dot v).sign < 0 || v.isZero then
       throw "a parallel without the required semi-axes"
-    let (c, u, v, d) := (P3.float c, P3.float u, P3.float v, Surd.float s)
+    if (s * u.dot u + v.dot v).sign ≤ 0 then throw "a parallel where normals meet"
+    let some d := Patch.coefficient s | throw "an unresolved parallel offset"
+    let (c, u, v) := (P3.float c, P3.float u, P3.float v)
     let (_, m) := Patch.normalBounds (len u / len v)
     return { at_ := besideF c u v d, t₀ := 0, t₁ := turn,
              bend := len u * (1 + m * d.abs), closed := true }

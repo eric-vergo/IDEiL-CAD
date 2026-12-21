@@ -304,12 +304,15 @@ def of? (s : Surf) (out : Bool) (axis : F3 := ⟨0, 0, 1⟩) : Except String Cha
     let some centre := Patch.vector (c + a.smul z) | throw "an unresolved profile origin"
     return { make c patch with o := centre }
   | .husk c u v w long offset =>
-    if !ortho u v w || (if v.isZero then !major u w else
+    if !ortho u v w || (if v.isZero then long || !major u w else
         !(u.dot u - v.dot v).isZero || !(if long then major w u else major u w)) then
       throw "an ellipse offset without the required semi-axes"
+    let (big, small) := if long then (w.dot w, u.dot u) else (u.dot u, w.dot w)
+    if (offset * big + small).sign ≤ 0 then throw "an ellipse offset where normals meet"
+    let some ratio := Patch.coefficient offset | throw "an unresolved ellipse offset"
     let (x, y, z) := (P3.float u, P3.float v, P3.float w)
     let (a, b) := (max (len x) (len z), min (len x) (len z))
-    let d := a * Surd.float offset
+    let d := a * ratio
     if d ≤ -(b * b / a) then throw "an ellipse offset where normals meet"
     if v.isZero then return make c (Patch.parallel x z (unit (V3.cross x z)) d 0 none)
     return make c (Patch.spheroid x y z d)
