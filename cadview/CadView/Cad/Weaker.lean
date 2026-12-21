@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import LeanKernel
@@ -42,7 +42,8 @@ leancad says itself whether `LeanKernel.degrees` rounds a given angle
 (`LeanKernel.degreesExactness`). Where a call of `degrees` is written in the term itself with a
 closed angle that reaches nothing outside leancad and Lean's own library (`CadView.Cad.degreesArgs`,
 `CadView.Cad.angleAskable`), the `#cad` command asks leancad about that angle, and a call whose
-angle leancad marks exact is not counted (`CadView.Cad.keptParts`). Every other use of
+argument Lean checks and whose two marks are exact is not counted
+(`CadView.Cad.keptParts`). Every other use of
 `degrees` is, as its entry says: a call inside a definition, or an angle that uses one, is run by
 code compiled before, which need not compute the definition's value. The mark, and the cosine and
 sine of the call, come from code compiled for the `#cad` command, in which a `@[csimp]` lemma in
@@ -978,7 +979,8 @@ initialize otherCodeNames : IO.Ref NameSet ← IO.mkRef {}
 under a symbol of the code of the constant `c`: the symbol that Lean gives that code
 (`getSymbolStem`), the one of its boxed form (`mkMangledBoxedName`) or the one of its
 initialization. Compiled code that looks for the code of `c` by its symbol can find that
-declaration's code instead. -/
+declaration's code instead. The check uses the supplied export table only. It cannot identify
+all generated helpers or code from libraries that a process retains. -/
 def exportedOver (env : Environment) (exports : Std.HashMap String Name) (c : Name) :
     Option Name :=
   let stem := getSymbolStem env c

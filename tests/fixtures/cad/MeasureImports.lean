@@ -5,7 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 import Lean
 
 /-!
-# CAD diagnostics over two imports in one compiler process
+# CAD diagnostics over repeated imports in one compiler process
 
 Run under the private compiler with the argument `managed`, or with stock Lean and no
 arguments. Each document begins with a cold zero-wait miss. Repeated commands in the
@@ -40,7 +40,10 @@ private def document (height : Nat) := String.intercalate "\n" [
   "set_option cad.scanBudget 0 in\n#cad sample",
   "#cad (Except.ok sample : Res Solid)",
   "opaque side : Surd := 4",
-  "#cad block (vec 0 0 0) (vec 2 3 side)"
+  "#cad block (vec 0 0 0) (vec 2 3 side)",
+  "inductive Shade where | red | blue deriving DecidableEq, Ord, BEq",
+  "def width : Rat := if compare Shade.red Shade.blue == .lt then 2 else 1",
+  "#cad block (vec 0 0 0) (vec (Surd.ofRat width) 1 1)"
 ]
 
 private def check (ok : Bool) (why : String) : IO Unit :=
@@ -52,9 +55,10 @@ private def verify (managed : Bool) (height : Nat) (messages : MessageLog) : IO 
   let output := String.intercalate "\n" (← messages.toList.mapM fun m => do m.toString)
   IO.println output
   check (count output "has not finished this solid after 0 ms" == 1) "cold or warm memo"
-  check (count output "volume " ≥ 8 && count output "boundary 6 plane" ≥ 5) "lost a report"
+  let reports := (output.splitOn "\n").filter (·.startsWith "volume ")
+  check (reports.length == 9 && count output "boundary 6 plane" == 8) "lost a report"
   check (count output "Theorems linked to this solid" == 1 && output.contains "corner") "link"
-  check (count output "leancad refused this part" == 1) "refusal"
+  check (count output "17:37: error: leancad refused this part" == 1) "refusal"
   check (count output "depth of at most 16" == 1) "depth"
   check (count output "more definitions than #cad" == 1) "scan"
   check (count output "marks the angle 20" == 1) "rounded angle"
@@ -67,11 +71,12 @@ private def verify (managed : Bool) (height : Nat) (messages : MessageLog) : IO 
       "ordinary block or same input after edit"
     check (count output "volume 30: exact, not proved" == (if height == 5 then 2 else 0))
       "changed volume"
+    check (count output "volume 2: exact, not proved" == 1) "derived order"
     check (count output "volume 1: exact, not proved" == 2) "right angle"
     check (count output "volume about 24.000000: approximate" == 1) "opaque value"
     check (output.contains "could not confirm that this recipe") "opaque binding"
   else
-    check (!output.contains exact && count output "could not confirm the origin" == 8)
+    check (!output.contains exact && count output "could not confirm the origin" == 9)
       "unmanaged measurement"
 
 private unsafe def elaborate (managed : Bool) (height : Nat) : IO Unit := do

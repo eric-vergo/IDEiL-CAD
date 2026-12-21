@@ -9,7 +9,7 @@ import CadView.Cad.MeasurePolicy
 
 A trusted startup callback supplies a lease for this command. The host keeps both paths
 private and stable until every child has exited. No project option selects a program.
-The owner task reserves one slot until it has reaped the child and joined all pipe tasks.
+The supervising task reserves one slot until it has reaped the child and joined all pipe tasks.
 -/
 
 namespace CadView.Cad.Measure

@@ -869,6 +869,15 @@ private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s 
     discard <| publish session prior false
   Core.checkInterrupted
 
+private initialize retired : IO.Ref Bool ← IO.mkRef false
+
+private def checkedHost (host : Measure.Host) : Measure.Host := fun env ctx => do
+  let lease ← host env ctx
+  return { lease with
+    guardAccess := fun publishing f =>
+      lease.guardAccess publishing fun level => do
+        if level == .live && (← retired.get) then f .ordinary else f level }
+
 private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTermElabM do
   let t := stx[1]
   let ms := cad.timeout.get (← getOptions)
@@ -920,7 +929,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   unless cad.evaluate.get (← getOptions) do return
   let entries := commandElabAttribute.getEntries (← getEnv) `CadView.Cad.cad
   let unique := entries.length == 1 && entries.all (·.isBuiltin)
-  let session ← Measure.beginSession (if unique then host else fun _ _ => pure Measure.ordinary)
+  unless unique do retired.set true
+  let session ← Measure.beginSession (checkedHost host)
   if (← session.status) == .stale then return
   let prior ← Core.getMessageLog
   if depth > maxBoundsDepth then
@@ -939,12 +949,15 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
       logErrorAt all[i]!.stx (refusedText ws proofs)
     discard <| publish session prior false
     return
+  let started ← IO.mkRef false
   let start : CoreM (Task (Except String Measure.Candidate)) := do
+    started.set true
     return spawnWith env (← getOptions) decl result (Measure.capture depth result)
   let task ← Measure.candidateTask session (memoKey env e s depth) start
   let began ← IO.monoMsNow
   let deadline := began + min ms 600000
-  let answer ← awaitFor task ms (some session)
+  let answer ← if ms == 0 && (← started.get) then pure none
+    else awaitFor task ms (some session)
   if (← session.status) == .stale then return
   match answer with
   | none =>
@@ -977,9 +990,13 @@ def elabCad : CommandElab := elabCadWith fun _ _ => pure Measure.ordinary
 options and imports. Startup must authenticate both the host and this compiled closure.
 An already installed command or a call after initialization is an error. -/
 def installCadHost (host : Measure.Host) : IO Unit := do
-  unless ← Lean.initializing do throw (IO.userError "CAD startup has finished")
+  unless (← Lean.initializing) && !(← retired.get) do
+    retired.set true
+    throw (IO.userError "CAD startup has finished")
   let entries := (← commandElabAttribute.tableRef.get).findD `CadView.Cad.cad []
-  unless entries.isEmpty do throw (IO.userError "Duplicate CAD startup")
+  unless entries.isEmpty do
+    retired.set true
+    throw (IO.userError "Duplicate CAD startup")
   commandElabAttribute.addBuiltin `CadView.Cad.cad `CadView.Cad.elabCad (elabCadWith host)
 
 /-- Startup type for a host that does not link the CAD library. The host supplies the
