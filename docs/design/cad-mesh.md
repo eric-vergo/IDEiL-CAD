@@ -53,6 +53,13 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    The two ends of an edge are the points of leancad's vertices (`Brep.vertices`), so edges that
    meet at a vertex share that point, bit for bit. The polyline of the edge and the boundary of
    both faces along it are these points.
+   For an arc from direction `(x, y)` to `(a, b)`, form the cosine `c = xa + yb` and sine
+   `s = xb − ya` of the relative angle in exact arithmetic. The sign of `s` selects
+   `atan2(|s|, c)` for a short arc or its complement in one turn for a long arc.
+   Rotate the first direction by this angle in equal steps. This works across the cut
+   at ±π and when two absolute angles would round to the same number. Opposite ends give
+   a half turn. Only a curve with both ends absent is closed. Coincident explicit ends
+   or a short angle that rounds to zero give no arc.
    For a hyperbola write `t = exp x`. The second derivative with respect to `x` is
    `exp x u + exp(-x) w`. This spaces points by ratio and keeps both tails comparable.
    A unit cone cut at `x + y = 0.1` takes 32 steps across that edge at a deviation of
@@ -302,7 +309,10 @@ radius `L` with `L² A² ≤ B⁴`, even if only a short arc of the round is use
 
 ## Parts without a bound
 
-The fallback is always the weaker one: no triangles, and the edge drawn from leancad's points.
+An edge without a bound gets a fallback polyline where possible. A circular or
+elliptical arc or a partial parallel of an ellipse uses 96 steps of the relative angle
+above, even when the vertices were moved. An unresolved arc is omitted. Other curves
+use leancad's drawing points (`Coedge.trail`).
 
 * An improper surface or an unsupported profile gets no triangles. This includes two sheets or
   a double cone in one height chart, a turned hyperbola, a turned conic that is empty, a line
@@ -312,8 +322,8 @@ The fallback is always the weaker one: no triangles, and the edge drawn from lea
   their square, and profiles outside the intervals above, are refused.
 * An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, an intersection
   curve of two quadrics, a traced curve) or whose ends leancad placed approximately
-  (`Edge.tips`, where vertices were moved to others by their distance) is drawn from leancad's own
-  points (`Coedge.trail`), and the faces along it get no triangles. A traced curve has no bound on
+  (`Edge.tips`, where vertices were moved to others by their distance) uses the fallback,
+  and the faces along it get no triangles. A traced curve has no bound on
   its error at all (leancad says so in its mark), and an edge whose ends were moved does not end at
   the points of its curve's parameters, so neither can carry the bound.
 * A face of a covered kind whose loops do not fit the method (a loop that turns round more than
@@ -322,9 +332,9 @@ The fallback is always the weaker one: no triangles, and the edge drawn from lea
   removes, more than 300,000 triangles, triangles that do not come to face out) gets no triangles,
   with the reason in the message.
 * If leancad does not give the faces (`Brep.faces` refuses), or its faces do not match the
-  surfaces they name, every edge is drawn from leancad's points, and the message gives the reason.
-* A requested deviation that is not a finite number above 0 draws no faces; the edges are drawn
-  from leancad's points, and the message says so.
+  surfaces they name, the drawing uses only fallback polylines and says why.
+* A requested deviation that is not a finite number above 0 draws only fallback polylines,
+  and the message says so.
 
 A scene with any of these states no bound (deviation 0) and says why in its message.
 
@@ -438,12 +448,12 @@ recipe box, and 1,000 asks for 0.1%, the viewport setting.
 
 | Solid | Faces | 100 divisions, ms | Triangles | Bytes | 1,000 divisions, ms | Triangles | Bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Plate with two holes | 8 | 14.1 | 148 | 11,953 | 79.6 | 4,632 | 187,201 |
-| Sponge, one step | 12 | 31.7 | 96 | 11,881 | 30.4 | 96 | 11,881 |
-| Sponge in a ball, one step | 13 | 60.1 | 2,058 | 108,891 | 567.7 | 24,318 | 993,195 |
-| Sponge in a ball, two steps | 31 | 1,504.2 | 2,912 | 247,755 | 1,653.0 | 13,472 | 680,907 |
-| Linked rings | 2 | 112.4 | 4,096 | 147,821 | 679.7 | 65,536 | 2,359,661 |
-| Ring with a traced cut | 2 | 220.8 | 0 | 25,232 | 216.6 | 0 | 25,232 |
+| Plate with two holes | 8 | 11.8 | 148 | 11,953 | 81.7 | 4,632 | 187,201 |
+| Sponge, one step | 12 | 34.7 | 96 | 11,881 | 34.6 | 96 | 11,881 |
+| Sponge in a ball, one step | 13 | 64.8 | 2,058 | 108,891 | 638.0 | 24,318 | 993,195 |
+| Sponge in a ball, two steps | 31 | 1,788.8 | 2,912 | 247,755 | 1,845.6 | 13,474 | 680,979 |
+| Linked rings | 2 | 113.4 | 4,096 | 147,821 | 700.5 | 65,536 | 2,359,661 |
+| Ring with a traced cut | 2 | 230.4 | 0 | 25,212 | 226.9 | 0 | 25,212 |
 
 The two-step part has 1,020 shared edges, each used twice. The plain sponge
 has only planes and straight edges. Both resolutions draw the same triangles.

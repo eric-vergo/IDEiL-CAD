@@ -42,12 +42,13 @@ fail=0; summary=""
 fig_tmp=""
 trap '[ -n "$fig_tmp" ] && rm -rf "$fig_tmp"; exit 130' INT TERM HUP
 # The fitted plate gets thinner when its length doubles. Compare only the drawing,
-# excluding text, the canvas background, and lines on top of faces.
+# excluding text, the canvas background, and lines on top of faces. The last
+# image must show a thin edge, empty space and a separate block.
 cad_drawing_changed() {
   python3 -I - "$@" <<'PY'
 import runpy, sys
 read_png = runpy.run_path("tests/gui/png_probe.py")["read_png"]
-color = bytes(map(int, sys.argv[3:]))
+color = bytes(map(int, sys.argv[3:6]))
 def area(path):
     """Count a regular sample of face-color pixels inside the fitted drawing."""
     width, height, stride, rows = read_png(path)
@@ -58,6 +59,18 @@ def area(path):
 before, after = map(area, sys.argv[1:3])
 if not (before > 4000 and before / 3 < after < 0.8 * before):
     sys.exit(f"cad: FAIL (sampled plate area before and after doubling length: {before}, {after})")
+width, height, stride, rows = read_png(sys.argv[6])
+if (width, height) != (1800, 1600):
+    sys.exit(f"cad: FAIL (slice is {width} by {height})")
+# The fitted front projects the cut to x = 1243 and the block to x = 1643..1776.
+# A false complete sweep either shades or outlines the wall in between.
+def foreground(left, right):
+    """Count non-background pixels in the indicated strip of the drawing."""
+    return sum(max(row[x*stride:x*stride+3]) > 40
+               for row in rows[660:880] for x in range(left, right))
+edge, gap, block = foreground(1236, 1250), foreground(1250, 1625), foreground(1660, 1750)
+if edge < 100 or gap != 0 or block < 9000:
+    sys.exit(f"cad: FAIL (slice, gap, block foreground: {edge}, {gap}, {block})")
 PY
 }
 # run <name> <work dir> <env> <args…>: tests/gui/<name>.txt in gui-drive; PASS = exit 0, which gui-drive gives
@@ -1166,17 +1179,17 @@ PY
       # a settings folder of its own (IDEIL_HOME), whose cache folder holds the worker's files
       w="$(mktemp -d /tmp/ideil-app-cad-view.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"  # gui-drive copies the sample into the folder
-      rm -f "$out/cad_view.png" "$out/cad_view_edited.png"
+      rm -f "$out/cad_view.png" "$out/cad_view_slice.png" "$out/cad_view_edited.png"
       if run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_FAULT=cad-no-metal IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
-        cad_drawing_changed "$out/cad_view.png" "$out/cad_view_edited.png" 126 160 196 || fail=1
+        cad_drawing_changed "$out/cad_view.png" "$out/cad_view_edited.png" 126 160 196 "$out/cad_view_slice.png" || fail=1
         rm -rf "$w" "$w/part.run"
       fi ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      rm -f "$out/cad_gpu.png" "$out/cad_gpu_top.png" "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png"
+      rm -f "$out/cad_gpu.png" "$out/cad_gpu_slice.png" "$out/cad_gpu_top.png" "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png"
       if run cad_gpu "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
-        cad_drawing_changed "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png" 127 137 148 || fail=1
+        cad_drawing_changed "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png" 127 137 148 "$out/cad_gpu_slice.png" || fail=1
         # The front at 2x. The side of the fitted plate starts at x=1652 in the shot.
         python3 -I - "$out/cad_gpu.png" <<'PY' || fail=1
 import runpy, sys

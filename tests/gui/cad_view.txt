@@ -67,4 +67,26 @@ expect screen ~ assumed
 expect screen ~ step
 expect screen ~ 3.18257e-3
 shot cad_view_edited_narrow.png
+# Keep the 3D pass available with a separate block. A tiny cut at the
+# cylinder's left edge must not draw its entire front wall beside that block.
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+key C-g
+type 28:6
+key Enter
+expect cursor = 28:6
+key S-End
+type (let t := (Surd.sqrtRat 2 - Surd.ofRat (mkRat 141421356237309504 (10^17))) / 5; cylinder (vec 0 0 0) (vec 0 0 1) 1 ∩ halfSpace (vec 1 0 0) (-(1-t*t)/(1+t*t))) ∪ block (vec 2 0 0) (vec 3 1 1)
+expect cad ~ stale=true
+key C-s
+expect 120000 cadtext ~ kind cylinder has no triangles
+expect cad ~ stale=false
+key Esc
+expect 5000 targets !~ toast.close
+mouse click @text:[Front]
+mouse click @text:[Fit]
+wait 500
+expect 120000 cad ~ picture=true
+expect cadtext ~ No bound on this drawing is stated
+shot cad_view_slice.png
 quit

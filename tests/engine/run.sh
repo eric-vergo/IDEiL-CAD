@@ -1595,6 +1595,47 @@ for i in 1 2 3 4 5 6 7 8 9; do
   expect_line "cadworker: the scaled profile has its model dimensions" \
     "^scene .*box=$extent.*meshed=true deviation=0[.][0-9]*[1-9]" "$out/cadw-scale-$i.out"
 done
+# Two distinct angular ends can round to the same absolute angle. Check the
+# emitted box even for a partial scene, which the viewer can still draw.
+cat >"$cw/docs/Arcs.lean" <<'LEAN'
+import CadView
+open LeanKernel Solid
+def o := vec 0 0 0
+def x := vec 1 0 0
+def z := vec 0 0 1
+def t := (Surd.sqrtRat 2 - Surd.ofRat (mkRat 141421356237309504 (10^17))) / 5
+def v := (1 - t*t) / (1 + t*t)
+def cyl := cylinder o z 1
+def oval := ellipticCylinder 2 1 0 1
+#cad cyl ∩ halfSpace x (-v)
+#cad cyl ∩ halfSpace (-x) (-v)
+#cad oval ∩ halfSpace x (-2*v)
+#cad oval ∩ halfSpace (-x) (-2*v)
+#cad cyl ∩ halfSpace (-x) v
+#cad oval ∩ halfSpace (-x) (2*v)
+#cad cyl ∩ halfSpace x (-999999/1000001)
+#cad cyl
+LEAN
+cadrun arcs "$cw/docs/Arcs.lean" list scene:0 scene:1:100 scene:2:100 scene:3:100 \
+  scene:4:100 scene:5:100 scene:6:100 scene:7:100
+for i in 1 2 3 4 5 6 7 8; do
+  grep '^scene ' "$out/cadw-arcs.out" | sed -n "${i}p" >"$out/cadw-arc-$i.out"
+done
+for i in 1 2 3 4; do
+  case "$i" in 1) radius=-1;; 2) radius=1;; 3) radius=-2;; 4) radius=2;; esac
+  end="${radius}[.]000000,-?0[.]000000"
+  expect_line "cadworker: a narrow slice has local edges and no cylindrical wall" \
+    "^scene .*edges=6 faces=4 box=$end,0[.]000000[.][.]$end,1[.]000000 .*triangles=0 meshed=false deviation=0[.]000000 .*cylinder has no triangles" "$out/cadw-arc-$i.out"
+done
+for i in 5 6; do
+  radius=$((i - 4))
+  expect_line "cadworker: the opposite cut keeps the long arc and its wall" \
+    "^scene .*box=-$radius[.]000000,-1[.]000000,.*[.][.]$radius[.]000000,1[.]000000,.*triangles=[1-9]" "$out/cadw-arc-$i.out"
+done
+expect_line "cadworker: a resolved slice keeps the small curved face" \
+  "^scene .*box=-1[.]000000,-0[.]002000,.*[.][.]-0[.]999998,0[.]002000,.*meshed=true" "$out/cadw-arc-7.out"
+expect_line "cadworker: a full cylinder has two closed edges and a mesh" \
+  "^scene .*edges=2 faces=3 box=-1[.]000000,-1[.]000000,.*[.][.]1[.]000000,1[.]000000,.*meshed=true" "$out/cadw-arc-8.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
