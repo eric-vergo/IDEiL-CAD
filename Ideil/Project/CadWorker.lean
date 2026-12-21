@@ -616,15 +616,17 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
     match ← s.ask r v req s.cfg.lateMs what true with
     | .error e => return .error e
     | .ok (.cadFile cf) =>
-      if cf.version != v then return .error staleText
       let name := s!"{cf.sha256}.{ext}"
+      if cf.version != v then
+        if isHash cf.sha256 then dropFile name
+        return .error staleText
       match ← readFile f cf.sha256 ext max with
       | .refused why =>
         if isHash cf.sha256 then dropFile name
         return .error why
       | .missing => if asked > s.cfg.reasks then return .error (missingText asked)
       | .ok bytes =>
-        let frame := cf.frame.map Float.ofBits
+        let frame := if cf.frame.size == 13 then cf.frame.map Float.ofBits else #[]
         if let .picture _ way size hash points := k then
           unless matchesCamera frame way size do
             dropFile name

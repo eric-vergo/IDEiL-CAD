@@ -19,12 +19,8 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
   answer for another version is dropped. A picture or a scene of an older version stays on screen,
   marked out of date, until the new one comes.
 * **What is asked.** First the list of the document's solids, then the scene of the solid picked
-  (its edges), then leancad's picture of it along the camera's direction (`pictureWay`). A request
-  that failed is not asked again for the same version, solid and direction (`Pane.failed`).
-* **The picture.** leancad draws a picture with `z` up along a direction of three integers, framed
-  by the recipe's box (`docs/design/cad-view.md`). `pictureWay` turns the camera's direction into
-  such integers, and refuses a camera that looks straight down or up, or that is rolled about its
-  direction: the edges are then drawn alone, with the reason.
+  and then coarse and full pictures along the camera and up directions, on the CPU path.
+  The marks of a picture belong only to its scene, identified by its content hash.
 * **The edges over it.** The scene's edges are projected once for a scene and a basis
   (`Overlay`): the picture's own `right` and `up` when a picture is shown, so that the lines lie
   on it, else the camera's. Drawing places them by an affine map (`Pane.geom`).
@@ -38,7 +34,7 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 ## Main definitions
 
 * `Ideil.UI.Cad.Pane`: the state of a CAD view; `Pane.next?`: what to ask for next.
-* `Ideil.UI.Cad.pictureWay`: the picture's direction as integers, or why there is none.
+* `Ideil.UI.Cad.pictureWay`: the two directions as binary64 words.
 * `Ideil.UI.Cad.Overlay`, `Pane.refreshOverlay`: the edges projected.
 * `Ideil.UI.Cad.Pane.geom`, `Pane.segments`: the picture's square and the lines, in points.
 * `Ideil.UI.Cad.GpuNote`, `Pane.gpuWanted`, `Pane.gpuShown?`: the 3D pass's part.
@@ -56,9 +52,11 @@ def lineHasCad (l : String) : Bool :=
   let t := (l.dropWhile (·.isWhitespace)).toString
   t.startsWith "#cad" && (t.length == 4 || ((t.drop 4).toString.front).isWhitespace)
 
-/-- The number of pixels each way of the pictures that a CAD view asks for. The CAD worker's bound
-for a picture (30 s) is twice the slowest sample at this size. -/
-def pictureSize : Nat := 512
+/-- Preview side in pixels. -/
+def previewSize : Nat := 96
+
+/-- Settled side in pixels. -/
+def pictureSize : Nat := 384
 
 /-- The largest number of line segments of the edges that a view draws; the rest are left out and
 the view says so. Each segment is one entry of the GUI's op store (`PxFrame.opMax`, 262 144 entries
@@ -81,8 +79,9 @@ inductive Ask where
   | list (version : Nat)
   /-- The scene of `decl` at `version`. -/
   | scene (version : Nat) (decl : Lean.Name)
-  /-- leancad's picture of `decl` at `version` along `way`, `size` pixels each way. -/
-  | picture (version : Nat) (decl : Lean.Name) (way : Array Int) (size : Nat)
+  /-- A picture at `size` pixels with one mark per point of the named scene. -/
+  | picture (version : Nat) (decl : Lean.Name) (way : Array UInt64) (size : Nat)
+      (sceneHash : String) (points : Nat)
   deriving Repr, BEq, Inhabited
 
 /-- The version a request is about. -/
@@ -110,7 +109,13 @@ structure Picture where
   /-- The solid. -/
   decl : Lean.Name
   /-- The direction it was asked along. -/
-  way : Array Int
+  way : Array UInt64
+  /-- The scene identifier of the request. -/
+  sceneHash : String := ""
+  /-- One visibility mark per edge point in scene order. -/
+  marks : String := ""
+  /-- Round trip for this picture. Used to limit refinement cost. -/
+  elapsedMs : Nat := 0
   /-- Its pixels each way. -/
   size : Nat
   /-- The key of its bytes in the picture store of the GUI (`Ideil.UI.ImageStore`). -/
@@ -140,6 +145,10 @@ edges, the deviation it states, and its message (the worker's words). No label o
 everything the view shows is approximate. The shell makes it from the decoded scene
 (`App.Cad.shapeOf`), whose decoder checked each count and index. -/
 structure Shape where
+  /-- The content hash from the verified scene answer. -/
+  sceneHash : String := ""
+  /-- The total number of points in its edges. -/
+  points : Nat := 0
   /-- A box that holds every point. -/
   box : Box := {}
   /-- The vertex table of the triangles: six numbers a vertex, its position, then its normal. -/
@@ -251,50 +260,9 @@ def roundInt (x : Float) : Int :=
   if x ≥ 0 then Int.ofNat (x + 0.5).floor.toUInt64.toNat
   else -Int.ofNat (-x + 0.5).floor.toUInt64.toNat
 
-/-- The largest integer that the picture's direction has at most in a component before its
-common divisor is taken out (`wayOf`). -/
-def wayScale : Float := 1000
-
-/-- The direction `d` as three integers: `d` scaled so that its largest component is
-`wayScale` in size, each component rounded, and their greatest common divisor taken out. Each
-component moves by at most a half, so the angle between `d` and the result is at most
-`√3 / (2 · wayScale)` (about 0.05°); a standard view's direction comes out exactly (`(0, 1, 0)`,
-`(-1, 1, -1)`). `none` when `d` is zero or not finite. -/
-def wayOf (d : Vec3) : Option (Array Int) := do
-  let m := max d.x.abs (max d.y.abs d.z.abs)
-  if !(m > 0) || m.isInf || m.isNaN then none
-  let k := wayScale / m
-  let w := #[roundInt (d.x * k), roundInt (d.y * k), roundInt (d.z * k)]
-  let g := w.foldl (fun g x => Nat.gcd g x.natAbs) 0
-  if g == 0 then none
-  return w.map (· / (g : Int))
-
-/-- The largest angle, in radians, between the camera's `up` and the `up` of leancad's picture
-along the camera's direction, for the picture to be shown: the rounding of `wayOf` moves it by at
-most about `0.0009`. -/
-def rollTolerance : Float := 0.002
-
-/-- Why a view looks straight down or up. -/
-def straightText (down : Bool) : String :=
-  s!"leancad draws no picture straight from {if down then "above" else "below"}, so the edges \
-    are drawn alone"
-
-/-- Why a rolled camera gets no picture. -/
-def rolledText : String :=
-  "leancad's pictures keep z up and this view is turned about its direction, so the edges are \
-  drawn alone"
-
-/-- The direction of leancad's picture for the camera `c` (`wayOf` its direction), or why there
-is no picture from there: the camera looks straight down or up (leancad refuses those), or it is
-rolled about its direction (leancad's pictures keep `z` up: their `right` is `dir × z`). -/
-def pictureWay (c : Camera) : Except String (Array Int) := do
-  let some w := wayOf c.dir | throw "the camera has no direction, so nothing is drawn"
-  if w[0]! == 0 && w[1]! == 0 then throw (straightText (w[2]! < 0))
-  let d := V.unit ⟨Float.ofInt w[0]!, Float.ofInt w[1]!, Float.ofInt w[2]!⟩
-  let r := V.unit (V.cross d ⟨0, 0, 1⟩)
-  let u := V.cross r d
-  if V.dot u c.up < Float.cos rollTolerance then throw rolledText
-  return w
+/-- Send both axes without decimal rounding, also for a rolled camera or a pole. -/
+def pictureWay (c : Camera) : Array UInt64 :=
+  #[c.dir.x, c.dir.y, c.dir.z, c.up.x, c.up.y, c.up.z].map Float.toBits
 
 /-! ## The view -/
 
@@ -354,8 +322,8 @@ structure Pane where
 
 namespace Pane
 
-/-- The direction of the picture of the camera, or why there is none (`pictureWay`). -/
-def way (p : Pane) : Except String (Array Int) := pictureWay p.camera
+/-- The two camera axes of the request. -/
+def way (p : Pane) : Array UInt64 := pictureWay p.camera
 
 /-- Why the request `a` failed, when it did. -/
 def failure? (p : Pane) (a : Ask) : Option String := (p.failed.find? (·.1 == a)).map (·.2)
@@ -389,8 +357,13 @@ def shownPicture? (p : Pane) : Option Picture := do
   if p.gpuWanted then none
   let pic ← p.picture
   let d ← p.pick
-  let .ok w := p.way | none
-  if pic.decl == d && pic.way == w then some pic else none
+  let sc := p.shownScene?
+  guard (pic.decl == d && pic.way == p.way)
+  if pic.sceneHash.isEmpty then
+    guard sc.isNone
+  else
+    guard (sc.any fun a => a.version == pic.version && a.scene.sceneHash == pic.sceneHash)
+  return pic
 
 /-- True when what is shown is of an older text of the document than its tab holds: of an older
 version than the view's, or of the view's version while the document was edited since and the view
@@ -432,9 +405,16 @@ def next? (p : Pane) : Option Ask := do
     let a := Ask.scene p.version d
     if (p.failure? a).isNone then return a
   if p.gpuWanted then none
-  let .ok w := p.way | none
-  if p.picture.any fun pic => pic.version == p.version && pic.decl == d && pic.way == w then none
-  let a := Ask.picture p.version d w pictureSize
+  let sc := p.shownScene?.filter (·.version == p.version)
+  let hash := (sc.map (·.scene.sceneHash)).getD ""
+  let points := (sc.map (·.scene.points)).getD 0
+  let current := p.shownPicture?.filter (·.version == p.version)
+  if current.any (·.size > previewSize) then none
+  -- A 4× refinement costs about sixteen previews. Leave margin under the worker deadline.
+  let size := match current with
+    | none => previewSize
+    | some pic => if pic.elapsedMs > 1200 then 160 else pictureSize
+  let a := Ask.picture p.version d p.way size hash points
   if (p.failure? a).isSome then none
   return a
 
@@ -443,7 +423,9 @@ def waitingText? (p : Pane) : Option String :=
   match p.next? with
   | some (.list _) => some "reading the document's solids…"
   | some (.scene ..) => some "computing the edges…"
-  | some (.picture ..) => some "computing the picture…"
+  | some (.picture _ _ _ size ..) =>
+    if size > previewSize then some "preview while computing the full picture…"
+    else some "computing the picture…"
   | none => none
 
 /-! ## Where things are drawn -/
@@ -538,19 +520,26 @@ def clip (g : Geom) (x0 y0 x1 y1 : Float) : Option (Float × Float × Float × F
 
 /-- The edges of the overlay as line segments in whole points, inside the view's square of `g`:
 one run of segments for each edge, in the order of the scene. -/
-def segments (p : Pane) (g : Geom) : Array (Array (Nat × Nat × Nat × Nat)) :=
-  p.overlay.lines.map fun uv => Id.run do
+def segments (p : Pane) (g : Geom) : Array (Array (Nat × Nat × Nat × Nat)) := Id.run do
+  let marks := (p.shownPicture?.map (·.marks.toUTF8)).getD .empty
+  let mut offset := 0
+  let mut lines := #[]
+  for uv in p.overlay.lines do
     let n := uv.size / 2
     let pt (i : Nat) : Float × Float :=
       (g.ax + g.bx * uv.get! (2 * i), g.ay - g.by_ * uv.get! (2 * i + 1))
     let mut out : Array (Nat × Nat × Nat × Nat) := #[]
     for i in [1:n] do
+      if !marks.isEmpty && (marks[offset + i - 1]? != some 49 ||
+          marks[offset + i]? != some 49) then continue
       let (x0, y0) := pt (i - 1)
       let (x1, y1) := pt i
       if let some (a, b, c, d) := clip g x0 y0 x1 y1 then
         out := out.push ((roundInt a).toNat, (roundInt b).toNat, (roundInt c).toNat,
           (roundInt d).toNat)
-    return out
+    lines := lines.push out
+    offset := offset + n
+  return lines
 
 end Pane
 
