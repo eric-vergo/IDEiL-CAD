@@ -18,7 +18,9 @@ a frame. `Reader.current` selects the first ready device or the first connection
 A hidden tab keeps the reader running. Only the active CAD tab can move, with a scene,
 room for its view, a trusted folder and focus in both the editor and the window. An overlay
 or a mode other than normal suspends steering. The loop keeps draining reports. On a change
-of focus or tab it discards pending motion, so returning to a tab needs a fresh movement.
+of focus or tab, including dismissal of an overlay, the first poll updates the connection
+and held buttons only. Movement needs a fresh report. A held button must be released and
+pressed again before it acts.
 
 `Ideil.UI.Ndof.Reading` gives the device name, current displacements in the order X, Y, Z,
 Rx, Ry, Rz, held button usage numbers and the time of the latest control report in monotonic

@@ -145,18 +145,21 @@ def Controller.poll (c : Controller) (b : Backend) (s : State) :
   let (reader, inputs) ← c.reader.sync b s.cadViewOpen enabled
   if !reader.running && !c.reader.running then return ({}, s, false)
   let tab := if reader.running then activeTab s else none
-  let mut reader := reader
-  if tab != c.tab then reader := clearMotion reader
+  -- A transition poll can contain reports from before the focus change. Consume them
+  -- for status and held buttons, without giving them a movement time or a view action.
+  let steering := tab.isSome && tab == c.tab
+  let tick := if steering then some s.nowMs else none
+  let mut reader := if tab == c.tab then reader else clearMotion reader
   let mut pending := none
   for input in inputs do
     let before := reader
-    reader := reader.feedAt (tab.map fun _ => s.nowMs) input
-    if tab.isSome then pending := pressed before reader input pending
+    reader := reader.feedAt tick input
+    if steering then pending := pressed before reader input pending
   let mut st := s
   if let some act := pending then
     reader := clearMotion reader
     st := (s.cadAct act).1
-  else if tab.isSome && c.tab == tab then
+  else if steering then
     st := steer s reader (s.nowMs - c.last)
   let status := reader.current.status
   let mut changed := tab.isSome && (st.cur.cad.camera != s.cur.cad.camera ||
