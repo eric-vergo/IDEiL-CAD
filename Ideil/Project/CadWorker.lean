@@ -292,10 +292,13 @@ structure Running where
   /-- When it was started (`IO.monoMsNow`). -/
   startMs : Nat
 
+/-- The CAD view requests a deviation of one thousandth of the longest box side. -/
+def sceneDivisions : Nat := 1000
+
 /-- What a request asks for. -/
 inductive Kind where
-  /-- The scene of the solid `decl`. -/
-  | scene (decl : Lean.Name)
+  /-- The scene of `decl` at the given number of divisions of the longest box side. -/
+  | scene (decl : Lean.Name) (divisions : Nat)
   /-- The picture of the solid `decl` along `way` (three integers) with `size` pixels each way. -/
   | picture (decl : Lean.Name) (way : Array Int) (size : Nat)
   deriving BEq, Repr, Inhabited
@@ -317,7 +320,7 @@ structure Answer where
 /-- The name of an answer's file. -/
 def Answer.fileName (a : Answer) : String :=
   match a.kind with
-  | .scene _ => s!"{a.sha256}.{CadAnswer.sceneExt}"
+  | .scene .. => s!"{a.sha256}.{CadAnswer.sceneExt}"
   | .picture .. => s!"{a.sha256}.{CadAnswer.pictureExt}"
 
 /-- The session of one document's CAD worker (see the module docstring). -/
@@ -579,7 +582,8 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
   let r ← match ← s.ensure with | .ok r => pure r | .error e => return .error e
   let v ← match ← s.waitFinished r with | .ok v => pure v | .error e => return .error e
   let (req, ext, max, what) := match k with
-    | .scene decl => (Req.cadScene v decl f.path, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
+    | .scene decl n =>
+      (Req.cadScene v decl f.path n, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
     | .picture decl way size =>
       (Req.cadPicture v decl f.path way size, CadAnswer.pictureExt, s.cfg.pictureMaxBytes,
         "picture")

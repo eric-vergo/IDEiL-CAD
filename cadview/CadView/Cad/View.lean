@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean
 import LeanKernel
+import CadView.Cad.Mesh
 import CadView.Scene.Basic
 import CadView.Scene.Decode
 import CadView.Cad.Record
@@ -31,13 +32,10 @@ scene or a picture.
 
 ## The scene of a boundary
 
-`CadView.Cad.View.sceneOf` draws each edge of leancad's boundary (`LeanKernel.Brep.make`) as a
-polyline through the points that leancad gives for drawing it (`LeanKernel.Coedge.trail`, computed
-in floating point), labeled approximate, with no source range. The scene has no faces: the
-triangles of the faces come from a tessellation that this module does not do, and they will take
-the place that `CadView.Scene.faces` keeps for them. The scene's message says so, and how many
-edges and edgeless faces (such as a sphere's) it does not draw. Its box is the smallest box around
-its points (`CadView.Scene.tightBox`).
+`CadView.Cad.View.sceneOf` draws the boundary as triangles and polylines, labeled approximate.
+The request specifies the number of equal divisions of the longest side of the recipe box.
+One division is the requested deviation. A scene with missing faces states no bound and
+names the omissions. The box in the scene encloses the drawing.
 
 ## The frame of a picture
 
@@ -69,48 +67,60 @@ namespace CadView.Cad.View
 
 open Lean LeanKernel
 
-/-- The points that leancad gives for drawing the edge `e`, in its curve's direction, three numbers
-each, as `CadView.Scene.Edge.points` holds them. -/
-def edgePoints (e : Edge) : FloatArray :=
-  (({ edge := e, fwd := true } : Coedge).trail).foldl (init := .empty) fun a p =>
-    ((a.push p.x).push p.y).push p.z
+/-- The scene at absolute deviation `δ`, with a bound when every part has one. -/
+def sceneOf (b : Brep) (δ : Float) : Scene := Mesh.sceneOf b δ
 
-/-- True if every number of `a` is finite. -/
-def allFinite (a : FloatArray) : Bool :=
-  a.data.all fun x => !x.isNaN && !x.isInf
+/-- The requested absolute deviation. One step across the longest side of the recipe box,
+or across one model unit for a boundary whose recipe gives no box. -/
+def deviationOf (s : Solid) (divisions : Nat) : Float :=
+  let span := match s.extent with
+    | none => 1
+    | some b =>
+      let (x, y, z) := b.lo
+      let (u, v, w) := b.hi
+      Rat.float (max (u - x) (max (v - y) (w - z)))
+  span / divisions.toFloat
 
-/-- The words of the scene's message for a boundary of which `missing` edges and `whole` faces with
-no edge are not drawn. -/
-def messageFor (missing whole : Nat) : String :=
-  let base := "Edges only, drawn approximately: the faces are not in this scene."
-  let edges := if missing == 0 then "" else
-    s!" {missing} {if missing == 1 then "edge has" else "edges have"} no points to draw."
-  let faces := if whole == 0 then "" else
-    s!" {whole} {if whole == 1 then "face has" else "faces have"} no edge and {if whole == 1
-      then "is" else "are"} not drawn."
-  base ++ edges ++ faces
+/-- Estimate whether a drawing can fit the scene format before sampling any curve.
+Reserve an allowance proportional to the resolution on curved faces and use each
+curve's chord bound for its minimum number of steps. The encoder checks actual sizes. -/
+def checkBudget (b : Brep) (divisions : Nat) (δ : Float) : Except String Unit := do
+  let reason := "the requested deviation would exceed the scene budget"
+  let edges := b.edges.length
+  if edges > Scene.maxEdges || b.whole.length > Scene.maxFaces then throw reason
+  let faces := Mesh.faceSides b
+  if faces.length > Scene.maxFaces then throw reason
+  let surfs := b.surfs.toArray
+  let curved := faces.filter fun (i, _) => match surfs[i]! with
+    | .plane .. => false
+    | _ => true
+  let mut points := 0
+  for edge in b.edges do
+    match Mesh.Path.of? edge with
+    | .error _ => points := points + 97
+    | .ok p =>
+      let mut n := if p.closed then 8 else 1
+      for _ in [0:17] do
+        if p.chord n ≤ δ / 4 then break
+        n := 2 * n
+      if n > 65536 then throw reason
+      points := points + n + 1
+  let triangles := 2 * points + 32 * divisions * curved.length
+  let vertices := 2 * points + 16 * divisions * curved.length
+  let bytes := Scene.headerBytes + Scene.maxMessageBytes + faces.length * Scene.faceMinBytes +
+    edges * Scene.edgeMinBytes + points * Scene.pointBytes + vertices * Scene.vertexBytes +
+    triangles * Scene.triangleBytes
+  if points > Scene.maxPoints || triangles > Scene.maxTriangles || vertices > Scene.maxVertices ||
+      bytes > Scene.maxFileBytes then throw reason
 
-/-- The scene of the boundary `b`: each of its edges with points to draw as a polyline (its
-identifier is its index among the edges of `b`), labeled approximate, no faces, and the box around
-its points (see the module docstring). -/
-def sceneOf (b : Brep) : Scene := Id.run do
-  let mut edges : Array Scene.Edge := #[]
-  let mut missing := 0
-  for (e, i) in b.edges.zipIdx do
-    let points := edgePoints e
-    if points.size ≥ 6 && allFinite points then
-      edges := edges.push { id := i.toUInt32, points }
-    else
-      missing := missing + 1
-  let s : Scene := { edges, message := messageFor missing b.whole.length }
-  return { s with box := s.tightBox }
-
-/-- The scene of the boundary of the solid of `r` in its binary form
-(`CadView.Scene.encodeChecked`), or why there is none: leancad's refusal, a boundary it does not
-build, or a scene past the caps of the format. -/
-def sceneBytesOf (r : Res Solid) : Except String ByteArray := do
-  let b ← (Brep.make (← r.mapError toString)).mapError toString
-  match Scene.encodeChecked (sceneOf b) with
+/-- The encoded scene of the solid of `r` at the requested resolution or the reason for refusal. -/
+def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := do
+  let s ← r.mapError toString
+  let b ← (Brep.make s).mapError toString
+  let δ := deviationOf s divisions
+  if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
+  checkBudget b divisions δ
+  match Scene.encodeChecked (sceneOf b δ) with
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
 
@@ -161,9 +171,10 @@ def solids (env : Environment) : Array (Name × Nat × Nat × Bool) :=
 
 /-- The scene of the solid of the `#cad` command whose definition is `decl` (`sceneBytesOf`), or
 why there is none. -/
-def scene (env : Environment) (opts : Options) (decl : Name) : Except String ByteArray := do
+def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
+    Except String ByteArray := do
   let r ← recordOf env decl
-  let out ← evalWith env opts decl r.result sceneBytesOf
+  let out ← evalWith env opts decl r.result (sceneBytesOf · divisions)
   out
 
 /-- leancad's picture of the solid of the `#cad` command whose definition is `decl`, seen along

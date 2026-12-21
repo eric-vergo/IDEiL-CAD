@@ -79,10 +79,10 @@ def solidsType : Expr :=
     (arrayT (prodT (tc ``Lean.Name) (prodT (tc ``Nat) (prodT (tc ``Nat) (tc ``Bool)))))
 
 /-- The type of `CadView.Cad.View.scene`:
-`Lean.Environment → Lean.Options → Lean.Name → Except String ByteArray`. -/
+`Lean.Environment → Lean.Options → Lean.Name → Nat → Except String ByteArray`. -/
 def sceneType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
-    exceptT (tc ``ByteArray)
+    arrowT (tc ``Nat) <| exceptT (tc ``ByteArray)
 
 /-- The type of `CadView.Cad.View.picture`: `Lean.Environment → Lean.Options → Lean.Name → Int →
 Int → Int → Nat → Except String (ByteArray × Array Float)`. -/
@@ -185,17 +185,17 @@ def writeAnswer (dir : System.FilePath) (ext : String) (b : ByteArray) : IO Stri
   discard <| Ideil.Rt.IO.writeDurable (dir / s!"{sha}.{ext}") b
   return sha
 
-/-- The answer to `Req.cadScene version decl dir`. -/
-def sceneAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath) :
-    IO Resp := do
+/-- The answer to `Req.cadScene version decl dir divisions`. -/
+def sceneAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath)
+    (divisions : Nat) : IO Resp := do
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, _) =>
-    match evalEntry (Environment → Options → Name → Except String ByteArray) env
+    match evalEntry (Environment → Options → Name → Nat → Except String ByteArray) env
         `CadView.Cad.View.scene sceneType with
     | .error e => return .error e
     | .ok f =>
-      match f env {} decl with
+      match f env {} decl divisions with
       | .error e => return .error e
       | .ok b =>
         return .cadFile { version, sha256 := ← writeAnswer dir sceneExt b, bytes := b.size }
@@ -222,7 +222,7 @@ def pictureAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : Sy
 /-- The handler of the CAD requests (`Worker.serve`'s `extra`), `none` for any other request. -/
 def answer (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
   | .cadSolids v => some (solidsAt eng doc v)
-  | .cadScene v decl dir => some (sceneAt eng doc v decl dir)
+  | .cadScene v decl dir n => some (sceneAt eng doc v decl dir n)
   | .cadPicture v decl dir way size => some (pictureAt eng doc v decl dir way size)
   | _ => none
 

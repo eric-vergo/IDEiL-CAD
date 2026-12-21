@@ -1512,11 +1512,17 @@ cp "$root/samples/PlateWithHoles.lean" "$cw/trusted/"
 # cadrun NAME ARGS...: the session's lines in $out/cadw-NAME.out (the shared-runtime worker, as the app runs it)
 cadrun() { local n=$1; shift; env -u IDEIL_WORKER_RUNTIME "$hbin" --cad-session "$@" >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"; }
 plate="$cw/docs/PlateWithHoles.lean"
-cadrun plate "$plate" list scene:0 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
+cadrun plate "$plate" list scene:0 scene:0:100000000 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
 expect_line "cadworker: the list names the plate's solid at its range in the document" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-plate.out"
-expect_line "cadworker: the plate's scene decodes with its 16 edges, no faces, its box, every edge labeled approximate" \
-  "^scene v=0 edges=16 faces=0 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 edgeLabels=approximate:16,exact:0 faceLabels=approximate:0,exact:0 " "$out/cadw-plate.out"
+expect_line "cadworker: the plate's scene decodes with its 16 edges, eight meshed faces and a bound" \
+  "^scene v=0 edges=16 faces=8 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 edgeLabels=approximate:16,exact:0 faceLabels=approximate:8,exact:0 triangles=[1-9][0-9]* meshed=true deviation=0\.00[1-4][0-9]* " "$out/cadw-plate.out"
+expect_line "cadworker: a requested mesh that exceeds the budget is refused" \
+  "^error: the requested deviation would exceed the scene budget" "$out/cadw-plate.out"
+cp "$root/samples/TracedCurve.lean" "$cw/docs/"
+cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
+expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
+  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*placed approximately" "$out/cadw-traced.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
@@ -1527,7 +1533,7 @@ expect_line "cadworker: the worker started once, on the first request" "^starts=
 cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
-expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=0 " "$out/cadw-crlf.out"
+expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=8 " "$out/cadw-crlf.out"
 # erased proofs: a solid from a case that does not exist (pick 5 sorry), one read far past the end of an
 # array (sizes[1000000]'sorry) and one from a case that does not exist in the body of a partial definition
 # whose name has macro scopes, which #cad refuses to evaluate: the worker lists them, draws no scene and no

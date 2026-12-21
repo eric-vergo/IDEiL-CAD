@@ -49,7 +49,7 @@ are counted as the decoded scene gives them, for its edges and for its faces. -/
 def cadAnswerLine (s : Session) (a : Answer) : IO String := do
   let cur ← s.isCurrent a
   match a.kind with
-  | .scene _ =>
+  | .scene .. =>
     match a.scene with
     | .ok sc =>
       let b := sc.box
@@ -57,7 +57,9 @@ def cadAnswerLine (s : Session) (a : Answer) : IO String := do
         box={b.lo.x},{b.lo.y},{b.lo.z}..{b.hi.x},{b.hi.y},{b.hi.z} \
         edgeLabels={cadLabelCounts (sc.edges.map (·.label))} \
         faceLabels={cadLabelCounts (sc.faces.map (·.label))} \
-        bytes={a.bytes.size} current={cur}"
+        triangles={sc.faces.foldl (fun n f => n + f.triangleCount) 0} \
+        meshed={sc.faces.all (·.triangleCount > 0)} deviation={sc.deviation} \
+        bytes={a.bytes.size} current={cur} {sc.message}"
     | .error e => return s!"scene error: {e}"
   | .picture .. =>
     match a.pictureSize with
@@ -75,7 +77,8 @@ def cadDeclOf (r : CadRun) (i : String) : Option Lean.Name :=
 `none`. -/
 def cadKindOf (r : CadRun) (step : String) : Option Kind :=
   match step.splitOn ":" with
-  | ["scene", i] => return .scene (← cadDeclOf r i)
+  | ["scene", i] => return .scene (← cadDeclOf r i) sceneDivisions
+  | ["scene", i, n] => return .scene (← cadDeclOf r i) (← n.toNat?)
   | ["picture", i, way, size] => do
     let w ← (way.splitOn ",").mapM String.toInt?
     return .picture (← cadDeclOf r i) w.toArray (← size.toNat?)

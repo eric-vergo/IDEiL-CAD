@@ -8,8 +8,9 @@ the boundary. `CadView.Cad.Mesh.sceneOf` writes the result as a scene
 derived, not proved: one step of its derivation is assumed ("The strip", below), and it is computed
 in floating point. The modules import
 leancad and Lean's core library only (layer `Cad` of `scripts/layers.txt`); no program of IDEiL
-links them. The CAD worker's scene (`CadView.Cad.View.sceneOf`) still draws edges only and states
-no bound; the worker's answer with faces is a later change.
+links them. The CAD worker uses the library through the plugin
+loaded by the file's import of `CadView`. See [the worker design](cad-worker.md) for the space
+estimate and the conversion of relative resolution to absolute deviation.
 
 ## What is covered
 

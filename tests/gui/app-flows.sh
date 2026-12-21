@@ -1147,14 +1147,13 @@ PY
       # a settings folder of its own (IDEIL_HOME), whose cache folder holds the worker's files
       w="$(mktemp -d /tmp/ideil-app-cad-view.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"  # gui-drive copies the sample into the folder
-      run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean \
+      run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_FAULT=cad-no-metal IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean \
         && rm -rf "$w" "$w/part.run" ;;
-    cad-gpu)  # a recorded triangle mesh of the sample plate through the CAD view and the Metal pass
+    cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      mesh="$root/tests/fixtures/cadview/meshes/plate.scene"
       rm -f "$out/cad_gpu.png" "$out/cad_gpu_top.png"
-      if run cad_gpu "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home IDEIL_FAULT=cad-scene=$mesh" samples/PlateWithHoles.lean; then
+      if run cad_gpu "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
         # The front at 2x. The side of the fitted plate starts at x=1652 in the shot.
         python3 -I - "$out/cad_gpu.png" <<'PY' || fail=1
 import runpy, sys

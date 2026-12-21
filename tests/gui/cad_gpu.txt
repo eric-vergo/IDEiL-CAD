@@ -1,4 +1,4 @@
-# The plate of the sample in a trusted folder. The script uses a recorded mesh of that plate.
+# The plate of the sample in a trusted folder. The script uses the live mesh of that plate.
 # Its shot checks a point on a face, a point outside the plate and a point on a visible edge.
 resize 1300 800 pt
 wait 800
@@ -12,9 +12,33 @@ expect cad ~ picture=false
 expect cad ~ edges=0
 expect cad ~ stale=false
 expect cad ~ restricted=false
+expect cadtext ~ within 2.19427e-3
 expect cadtext ~ derived with one assumed step
 shot cad_gpu.png
 mouse click @text:[Top]
 expect cadtext ~ drawn by the GPU's 3D pass
 shot cad_gpu_top.png
+mouse click @text:[Iso]
+wait 400
+shot cad_gpu_iso.png
+# Double the length in the editor and wait for the new scene in the other group.
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+key C-g
+type 20:32
+key Enter
+expect cursor = 20:32
+key S-Right
+type 8
+expect line ~ (vec 8 2
+expect cad ~ stale=true
+key C-s
+expect 120000 cad ~ stale=false
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+expect cadtext ~ derived with one assumed step
+expect cadtext !~ within 2.19427e-3
+mouse click @text:[Fit]
+wait 500
+expect 60000 cad ~ stale=false
+shot cad_gpu_edited.png
 quit

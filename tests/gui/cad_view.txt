@@ -15,5 +15,27 @@ expect cad !~ edges=0
 expect cad ~ restricted=false
 expect cadtext ~ the picture and its edges
 expect cadtext !~ Out of date
+expect cadtext ~ within 2.19427e-3
+expect cadtext ~ derived with one assumed step
 shot cad_view.png
+# Double the length in the editor and wait for the new scene in the other group.
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+key C-g
+type 20:32
+key Enter
+expect cursor = 20:32
+key S-Right
+type 8
+expect line ~ (vec 8 2
+expect cad ~ stale=true
+key C-s
+expect 120000 cad ~ stale=false
+expect 120000 cad ~ picture=true
+expect cadtext ~ derived with one assumed step
+expect cadtext !~ within 2.19427e-3
+mouse click @text:[Fit]
+wait 500
+expect 60000 cad ~ stale=false
+shot cad_view_edited.png
 quit
