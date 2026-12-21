@@ -264,7 +264,7 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
               let p := points[i]!
               let uv := c.param p
               let drift := len (p - c.point uv)
-              if !(drift ≤ 1e-12 * (1 + len p + len c.o)) then
+              if !(drift ≤ 1e-12 * (1 + len p)) then
                 throw "its trim is outside the chart"
               if (f.surf matches .saddle ..) && max uv.u.abs uv.v.abs > 1 + 1e-12 then
                 throw "its trim is outside the saddle"

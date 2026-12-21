@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import CadView.Cad.Mesh
+import CadView.Cad.View
 import CadView.Scene.Decode
 import LeanTests.Support.Check
 import LeanTests.Support.Timing
@@ -985,6 +985,33 @@ def run (check : Check) : IO Unit := do
       ("a skew ellipsoid", Surf.egg o x (x + y) z)] do
     check s!"cad mesh: no chart for {what}"
       ((CadView.Cad.Mesh.Chart.of? surf true).toOption.isNone) ""
+  -- Large opposite shifts in the equation and the axis must cancel before rounding.
+  let shifted := vec 0 0 (-100000000)
+  let shell := fun s => Solid.prim [(s, false)] (some ((Box.point o).grow 2))
+  let scene := fun (s : Surf) => do
+    let bytes ← CadView.Cad.View.sceneBytesOf (.ok (shell s)) 100
+    (CadView.Scene.decode bytes).mapError fun _ => "decode failed"
+  for c in [Surf.quad shifted z (-9999999999999997) 200000000 (-1), .quad o z 3 0 (-1)] do
+    match scene c with
+    | .error e => check "cad mesh: a sphere as a quadric has a scene" false e
+    | .ok sc =>
+      let zs := (Array.range sc.vertexCount).map fun i => sc.vertices[6 * i + 2]!
+      let r := (3 : Float).sqrt
+      check "cad mesh: the poles of the reduced sphere have the model radius"
+        (sc.deviation > 0 && zs.any (fun v => (v - r).abs < slack) &&
+          zs.any (fun v => (v + r).abs < slack)) sc.message
+  for (what, s, t) in [
+      ("parabola", Surf.quad shifted z (-100000000) 1 0, Surf.quad o z 0 1 0),
+      ("hyperbola", .quad shifted z 10000000000000003 (-200000000) 1, .quad o z 3 0 1),
+      ("conic", .spun shifted z ⟨1, 0, 1, -6, -200000000, 10000000000000008⟩,
+        .spun o z ⟨1, 0, 1, -6, 0, 8⟩),
+      ("cubic", .lathe shifted z (2, 100000000) (-1, 0) (0, 1) 1,
+        .lathe o z (2, 0) (-1, 0) (0, 1) 1)] do
+    let good := match CadView.Cad.Mesh.Chart.of? s true, CadView.Cad.Mesh.Chart.of? t true with
+      | .ok a, .ok b => [0.1, 0.3, 0.9].all fun v =>
+        len (a.point ⟨0.7, v⟩ - b.point ⟨0.7, v⟩) < slack
+      | _, _ => false
+    check s!"cad mesh: the shifted {what} agrees after reduction" good ""
   patchChecks check
   -- Two sheets cannot share the height chart.
   match meshOf (quadric (-1) 0 1 2 3) δ with

@@ -178,43 +178,67 @@ def turnProfile (axis : F3) (profile tangent : Float → Float × Float)
       ((profile h).1.abs, (dr * dr + dz * dz).sqrt)
     reverse }
 
-/-- Spheroids use latitude. A paraboloid uses radius and a connected hyperboloid uses
-axial distance. Refuse a double cone or two sheets in a single height chart. -/
-def quad (a : F3) (p q s : Float) : Option Patch := do
+/-- Convert a reduced coefficient only when a rational enclosure confirms its scale.
+This avoids subtracting rounded terms of a radical with nearly equal components. -/
+def coefficient (x : Surd) : Option Float := do
+  if x.isZero then return 0
+  let i := Iv.ofSurd x 160
+  let f := Rat.float ((i.lo + i.hi) / 2)
+  guard (f.isFinite && f != 0)
+  let q := floatRat f
+  let e := q.abs / 1000000000000000
+  guard (q - e ≤ i.lo && i.hi ≤ q + e)
+  return f
+
+/-- Convert the components of a reduced profile vector. -/
+def vector (v : P3) : Option F3 := do
+  return ⟨← coefficient v.x, ← coefficient v.y, ← coefficient v.z⟩
+
+/-- Reduce the equation exactly before rounding. The second result is centered
+at the vertex, equator or waist. The first is its displacement along the axis. -/
+def quad (a : F3) (p q s : Surd) : Option (Surd × Patch) := do
   let n := unit a
   let l := len a
-  if s == 0 then
-    if q == 0 then
-      guard (p > 0)
-      return turnProfile n (fun t => (p.sqrt, t)) (fun _ => (0, 1)) (fun _ z => z)
-        (fun _ _ => (p.sqrt, 0, 0))
-    let k := l / q
-    let patch := turnProfile n (fun t => (t, k * (t * t - p))) (fun t => (1, 2 * k * t))
-      (fun r _ => r) (fun x y => (max x.abs y.abs, 1, 2 * k.abs)) (q < 0)
-    return { patch with poles := (some 0, none) }
+  guard (l > 0 && l.isFinite)
+  if s.isZero then
+    if q.isZero then
+      guard (p.sign > 0)
+      let r := (← coefficient p).sqrt
+      return (0, turnProfile n (fun t => (r, t)) (fun _ => (0, 1)) (fun _ z => z)
+        (fun _ _ => (r, 0, 0)))
+    let k := l / (← coefficient q)
+    guard (k.isFinite && k != 0)
+    let patch := turnProfile n (fun t => (t, k * t * t)) (fun t => (1, 2 * k * t))
+      (fun r _ => r) (fun x y => (max x.abs y.abs, 1, 2 * k.abs)) (q.sign < 0)
+    return (-p / q, { patch with poles := (some 0, none) })
   let z := -q / (2 * s)
   let m := p + q * z / 2
-  guard (m > 0)
-  if s < 0 then
+  guard (m.sign > 0)
+  let radius ← coefficient m
+  if s.sign < 0 then
     let (u, v) := frameOf n
-    let patch := egg (u.smul m.sqrt) (v.smul m.sqrt) (a.smul (-m / s).sqrt)
-    return { patch with pos := fun g h => a.smul z + patch.pos g h
-                        inv := fun d => patch.inv (d - a.smul z) }
-  let r := fun (t : Float) => (m + s * t * t).sqrt
-  return turnProfile n (fun t => (r t, l * (t + z))) (fun t => (s * t / r t, l))
-    (fun _ h => h / l - z) (fun x y => (max (r x) (r y), s.sqrt, s / m.sqrt))
+    let h := (← coefficient (-m / s)).sqrt
+    return (z, egg (u.smul radius.sqrt) (v.smul radius.sqrt) (a.smul h))
+  let k ← coefficient s
+  let r := fun (t : Float) => (radius + k * t * t).sqrt
+  return (z, turnProfile n (fun t => (r t, l * t)) (fun t => (k * t / r t, l))
+    (fun _ h => h / l) (fun x y => (max (r x) (r y), k.sqrt, k / radius.sqrt)))
 
 /-- A smooth cubic profile. The determinant selects the outward side. The radius
 must stay positive on the entire parameter interval. -/
-def lathe (a : F3) (o v w : Surd × Surd) (b : Float) : Option Patch := do
+def lathe (a : F3) (r : Surd) (v w : Surd × Surd) (b : Surd) : Option Patch := do
   let l := len a
-  let pair := fun (q : Surd × Surd) => (Surd.float q.1, l * Surd.float q.2)
-  let ((r, z), (x, y), (u, t)) := (pair o, pair v, pair w)
-  let det := x * t - y * u
-  guard (b > 0 && det != 0)
+  let det := v.1 * w.2 - v.2 * w.1
+  let disc := v.1 * v.1 - 3 * w.1 * w.1 * b
+  guard (b.sign > 0 && !det.isZero)
+  let (x, y) := (← coefficient v.1, l * (← coefficient v.2))
+  let (u, t) := (← coefficient w.1, l * (← coefficient w.2))
+  let (r, b) := (← coefficient r, ← coefficient b)
+  let det := l * (← coefficient det)
+  guard (det.isFinite && det != 0)
   let profile := fun (h : Float) =>
     let k := h * (h * h + b)
-    (r + x * h * h + u * k, z + y * h * h + t * k)
+    (r + x * h * h + u * k, y * h * h + t * k)
   let tangent := fun (h : Float) =>
     let k := 3 * h * h + b
     (2 * x * h + u * k, 2 * y * h + t * k)
@@ -224,9 +248,9 @@ def lathe (a : F3) (o v w : Surd × Surd) (b : Float) : Option Patch := do
     (r.abs + x.abs * m * m + u.abs * m * (m * m + b),
       2 * x.abs * m + u.abs * (3 * m * m + b), last)
   let patch := turnProfile (unit a) profile tangent
-    (fun i j => (x * (j - z) - y * (i - r)) / (t * (i - r) - u * (j - z) + b * det))
+    (fun i j => (x * j - y * (i - r)) / (t * (i - r) - u * j + b * det))
     bounds (det > 0)
-  let disc := x * x - 3 * u * u * b
+  let disc ← coefficient disc
   let roots := if u == 0 then [0] else if disc < 0 then [] else
     [(-x - disc.sqrt) / (3 * u), (-x + disc.sqrt) / (3 * u)]
   return { patch with valid := fun lo hi =>
@@ -234,12 +258,16 @@ def lathe (a : F3) (o v w : Surd × Surd) (b : Float) : Option Patch := do
 
 /-- Turn a regular ellipse or parabola from the kernel's conic reduction. For an ellipse
 that crosses the axis, rotate its parameter to center the positive-radius arc at zero. -/
-def spun (a : F3) (q : Conic) : Option Patch := do
+def spun (a : F3) (q : Conic) : Option (Surd × Patch) := do
   let (curve, rev) ← (Surf.profile (vec 0 0 0) (vec 0 0 1) q (vec 1 0 0)).toOption
   let oval := curve matches .ellipse ..
   let (c, u, w) ← match curve with
-    | .ellipse c u w | .bow c u w false => some (P3.float c, P3.float u, P3.float w)
+    | .ellipse c u w | .bow c u w false => some (c, u, w)
     | _ => none
+  let z := c.z
+  let equal := c.x * c.x - (u.x * u.x + w.x * w.x)
+  if oval then guard (!equal.isZero && (c.x.sign > 0 || equal.sign < 0))
+  let (c, u, w) := (← vector { c with z := 0 }, ← vector u, ← vector w)
   let l := len a
   let project := fun (v : F3) => (v.x, l * v.z)
   let inv := fun (r z : Float) => coeff u w ((⟨r, 0, z / l⟩ : F3) - c)
@@ -251,18 +279,19 @@ def spun (a : F3) (q : Conic) : Option Patch := do
       (fun t => project (ellipse w (u.smul (-1)) (t + phase)))
       (fun r z => let (x, y) := inv r z; wrapAngle (Float.atan2 y x - phase))
       (fun _ _ => (c.x + R, R, max 1 l * max (len u) (len w))) rev
-    if c.x > R then return { patch with ring := true }
+    guard ((c.x > R) == (equal.sign > 0))
+    if c.x > R then return (z, { patch with ring := true })
     let stop := Float.acos (-c.x / R)
-    return { patch with poles := (some (-stop), some stop) }
+    return (z, { patch with poles := (some (-stop), some stop) })
   let profile := fun (t : Float) => project (c + u.smul t + w.smul (t * t))
   let patch := turnProfile (unit a) profile (fun t => project (u + w.smul (2 * t)))
     (fun r z => (inv r z).1) (fun lo hi =>
       let m := max lo.abs hi.abs
       (c.x.abs + m * (u.x.abs + m * w.x.abs), u.x.abs + 2 * m * w.x.abs,
         2 * max 1 l * len w)) rev
-  return { patch with valid := fun lo hi =>
+  return (z, { patch with valid := fun lo hi =>
     let t := if w.x > 0 then min hi (max lo (-u.x / (2 * w.x))) else lo
-    (profile lo).1 > 0 && (profile hi).1 > 0 && (profile t).1 > 0 }
+    (profile lo).1 > 0 && (profile hi).1 > 0 && (profile t).1 > 0 })
 
 /-- Recover the ellipse parameter of a point on a regular parallel. In one quadrant
 the normal from the ellipse spans each direction once. Bisect the tangency condition. -/

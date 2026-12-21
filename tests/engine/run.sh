@@ -1527,6 +1527,22 @@ printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$c
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
   "^scene .*meshed=false deviation=0\.000000 .*kind quadric has no triangles" "$out/cadw-sheets.out"
+# Two presentations of r² = 3 - z² must give the same poles after exact reduction.
+cat >"$cw/docs/Profiles.lean" <<'LEAN'
+import CadView
+open LeanKernel Solid
+def o := vec 0 0 0
+def z := vec 0 0 1
+def part (s : Surf) := Solid.prim [(s, false)] (some ((Box.point o).grow 2))
+#cad part (.quad (vec 0 0 (-100000000)) z (-9999999999999997) 200000000 (-1))
+#cad part (.quad o z 3 0 (-1))
+LEAN
+cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1
+for i in 1 2; do
+  grep '^scene ' "$out/cadw-profiles.out" | sed -n "${i}p" >"$out/cadw-profile-$i.out"
+  expect_line "cadworker: a reduced sphere has the model radius" \
+    "^scene .*box=.*,-1\.732051\.\..*,1\.732051 .*meshed=true deviation=0\.000522 " "$out/cadw-profile-$i.out"
+done
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"

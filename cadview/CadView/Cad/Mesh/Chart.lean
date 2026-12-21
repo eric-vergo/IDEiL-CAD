@@ -294,18 +294,15 @@ def of? (s : Surf) (out : Bool) (axis : F3 := ⟨0, 0, 1⟩) : Except String Cha
   | .egg c u v w =>
     if !ortho u v w then throw "an ellipsoid without perpendicular axes"
     return make c (Patch.egg (P3.float u) (P3.float v) (P3.float w))
-  | .quad c a p q k =>
-    let some patch := Patch.quad (P3.float a) (Surd.float p) (Surd.float q) (Surd.float k)
-      | throw "a quadric without a regular connected profile"
-    return make c patch
-  | .lathe c a o v w b =>
-    let some patch := Patch.lathe (P3.float a) o v w (Surd.float b)
-      | throw "a turned cubic without a simple profile"
-    return make c patch
-  | .spun c a q =>
-    let some patch := Patch.spun (P3.float a) q
-      | throw "a turned conic without a regular ellipse or parabola"
-    return make c patch
+  | .quad c a .. | .lathe c a .. | .spun c a .. =>
+    let some axis := Patch.vector a | throw "an unresolved axis"
+    let some (z, patch) := (match s with
+      | .quad _ _ p q k => Patch.quad axis p q k
+      | .lathe _ _ o v w b => (Patch.lathe axis o.1 v w b).map (o.2, ·)
+      | .spun _ _ q => Patch.spun axis q
+      | _ => none) | throw "a profile without a regular connected chart"
+    let some centre := Patch.vector (c + a.smul z) | throw "an unresolved profile origin"
+    return { make c patch with o := centre }
   | .husk c u v w long offset =>
     if !ortho u v w || (if v.isZero then !major u w else
         !(u.dot u - v.dot v).isZero || !(if long then major w u else major u w)) then
