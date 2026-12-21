@@ -111,6 +111,10 @@ def classes : Array Class := #[
     allow := #[
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.initProcess, .noEffect,
         "switches initializer execution on once per process; it imports nothing"⟩,
+      ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.moduleImports, .inner,
+        "reads the import names of one compiled module under the engine permit"⟩,
+      ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.pluginImports, .inner,
+        "follows compiled imports under the engine permit before header initialization"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.setupImports, .inner,
         "initializers on for the import of a file's header; called by mkProcessor"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.mkProcessor, .inner,

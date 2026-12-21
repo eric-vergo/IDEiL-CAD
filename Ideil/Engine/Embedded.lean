@@ -103,10 +103,67 @@ new import keeps its memory, about 0.4 GB for `Init` alone. `Ideil.UI.EngineBrid
 external engine past `IDEIL_EMBEDDED_MAX_IMPORTS`. -/
 builtin_initialize importCount : IO.Ref Nat ← IO.mkRef 0
 
+/-- The real path of `p` (its symbolic links and `..` components resolved), or `none` when it
+cannot be resolved (a file that is not there, a folder that cannot be read). -/
+private def realPath? (p : System.FilePath) : IO (Option System.FilePath) :=
+  try return some (← IO.FS.realPath p) catch _ => return none
+
+-- A compacted module owns even the strings in its import names. Copy every component
+-- before releasing the mapping. No object from the mapping escapes this function.
+@[noinline] private def copyImports (data : ModuleData) : Array Name :=
+  data.imports.foldl (init := #[]) fun acc i => acc.push (copy i.module)
+where
+  copy : Name → Name
+    | .anonymous => .anonymous
+    | .str p s => .str (copy p) (String.ofList s.toList)
+    | .num .. => .anonymous -- not a module name
+
+-- Read the public part, which contains the imports even for split modules. Do not
+-- initialize the environment, extensions or any native code of the project.
+private def moduleImports (file : System.FilePath) : IO (Array Name) := do
+  let (data, region) ← readModuleData file
+  let result := copyImports data
+  unsafe region.free
+  return result
+
+-- Resolve wrapper imports from the same compiled artifacts that Lean will open.
+-- The toolchain's own files cannot import a bundled library. A similarly named
+-- project file can, so skip by physical location only.
+private def pluginImports (arts : NameMap ImportArtifacts) (imports : Array Name) :
+    IO (Array Name) := do
+  if imports.any (·.getRoot == `CadView) then return imports
+  let lib ← realPath? ((← Ideil.Rt.sysroot) / "lib" / "lean")
+  let mut seen : NameSet := imports.foldl (·.insert ·) {}
+  let mut todo := imports
+  let mut index := 0
+  let mut roots := imports
+  while index < todo.size do
+    let mod := todo[index]!
+    index := index + 1
+    if mod.isAnonymous then continue
+    if mod.getRoot == `LeanKernel then
+      roots := roots.push mod
+      continue
+    let path ← match arts.find? mod with
+      | some files => pure files.olean?
+      | none => pure (← (findOLean mod).toBaseIO).toOption
+    let some path := path | continue
+    let some file ← realPath? path | continue
+    if lib.any (fun d => Ideil.Core.Path.within d.toString file.toString) then continue
+    let .ok st ← (Ideil.Rt.IO.stat file).toBaseIO | continue
+    if st.kind != .file || st.size > 512 * 1024 * 1024 then continue
+    let .ok deps ← (moduleImports file).toBaseIO | continue
+    for dep in deps do
+      if dep.getRoot == `CadView then return roots.push dep
+      unless seen.contains dep do
+        seen := seen.insert dep
+        todo := todo.push dep
+  return roots
+
 /-- The header callback. It imports directly from the header, without `lake setup-file`. It counts
 the import in `importCount` and runs `onImport` (the engine records when the import started:
 `inputs`). `plugins` are the plugin libraries of the project (the `plugins` of Lake), and
-`rooted` the plugins that a header gets only when it imports one of their roots (`pluginsFor`).
+`rooted` the plugins of the roots imported directly or through a compiled wrapper (`pluginsFor`).
 The import loads them as the language server does when this process can host them, each one time
 (`Ideil.Engine.Embedded.Plugins`). -/
 def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
@@ -119,11 +176,12 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   -- needs it set again, as `Lean.Elab.runFrontend` sets it.
   importCount.modify (· + 1)
   onImport
-  let plugins := pluginsFor plugins rooted (stx.imports.map (·.module))
+  let imports ← pluginImports importArts (stx.imports.map (·.module))
+  let plugins := pluginsFor plugins rooted imports
   if let some why ← pluginClash? plugins then
     return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
                     metaSnap := default }
-  admit (stx.imports.map (·.module)) plugins
+  admit imports plugins
   unsafe Lean.enableInitializersExecution
   let plugins ← takePlugins plugins
   return .ok {
@@ -639,11 +697,6 @@ def evalScratch (st : State) (text : String) : IO (Array Diagnostic) := do
 def nowNs : IO Nat :=
   return (← Std.Time.Timestamp.now).toNanosecondsSinceUnixEpoch.val.toNat
 
-/-- The real path of `p` (its symbolic links and `..` components resolved), or `none` when it
-cannot be resolved (a file that is not there, a folder that cannot be read). -/
-private def realPath? (p : System.FilePath) : IO (Option System.FilePath) :=
-  try return some (← IO.FS.realPath p) catch _ => return none
-
 /-- The library of the toolchain as `inToolchainLib` compares a file with it: the folder as the
 search path spells it, and its real path (its symbolic links and `..` components resolved). -/
 structure ToolchainLib where
@@ -995,12 +1048,13 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   let admit (imports : Array Name) (ps : Array System.FilePath) : IO Unit := do
     cad.admit importArts imports ps (← pending.swap #[])
   let importAt ← IO.mkRef 0
-  let noteImport : IO Unit := do importAt.set (← nowNs)
+  let noteImport : IO Unit := do
+    unless ← cad.allowed do throw (IO.userError "workspace permission expired")
+    importAt.set (← nowNs)
   -- set by `shutdown`: a stopped engine never states a finished check
   let down ← IO.mkRef false
   let st : State := {
-    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts (rooted := rooted)
-      (admit := admit))
+    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts noteImport rooted admit)
     importAt
     inputsBase := ← IO.mkRef none
     doc := ← IO.mkRef none
