@@ -1,7 +1,9 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+-/
 
+/-
 Command adapters for a workspace with a selective module input. Adapted from
 Lake/CLI/Main.lean and Lake/CLI/Serve.lean in Lean 4.36.0.
 Copyright (c) 2021 Mac Malone. All rights reserved.

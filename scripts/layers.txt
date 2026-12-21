@@ -76,6 +76,7 @@ module IdeilGui.Entry   App
 module IdeilGui.ProductMain App
 module Ideil.Cli        App
 module CadEntry         App
+module CadEntry.Driver  App
 module Main             App
 module ProductMain      App
 module EngineMain       App

@@ -967,7 +967,8 @@ private def cadLookup? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   let some bin := (← IO.appPath).parent | return none
   let driver := bin / "cad-entry"
   unless (← ConfigDir.realPath? driver.toString) == some driver.toString do return none
-  let tool ← IO.FS.realPath (← Ideil.Rt.sysroot)
+  let some root ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString | return none
+  let tool := System.FilePath.mk root
   unless (← ConfigDir.realPath? lake.toString) == some (tool / "bin" / "lake").toString do
     return none
   Engine.CadInstall.verifyToolPrograms tool
