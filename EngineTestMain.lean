@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import EngineMain
 import Ideil.Rt.TestBuild
@@ -148,6 +148,11 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     if let some a := r.last then printSafe s!"current={← s.isCurrent a}"
     else printSafe "current=none"
     return r
+  if step == "shutdown" || step == "restart" then
+    let some w ← s.running.get | printSafe "error: no worker"; return r
+    if step == "restart" then w.eng.restart else w.eng.shutdown
+    printSafe s!"engine {step}"
+    return r
   if step == "close" then
     let t0 ← IO.monoMsNow
     s.close
@@ -166,6 +171,12 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     let text ← IO.FS.readFile path
     discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text)
     printSafe s!"edit v={v + 1} started"
+    return r
+  | ["wait-picture", ms] =>
+    let t0 ← IO.monoMsNow
+    while (← s.inFlight.get).isNone && (← IO.monoMsNow) - t0 < ms.toNat?.getD 0 do
+      IO.sleep 1
+    printSafe s!"pending={(← s.inFlight.get).isSome}"
     return r
   | ["wait-file", path, ms] =>
     let t0 ← IO.monoMsNow
@@ -197,6 +208,9 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
         break
       IO.sleep 10
     return r
+  | ["withdraw", path] =>
+    printSafe s!"withdrawn={← Ideil.Project.Trust.revoke path}"
+    return r
   | ["revoke", path] =>
     let ok ← Ideil.Project.Trust.revoke path
     printSafe s!"revoked={ok} closed={← stopRefused}"
@@ -221,7 +235,10 @@ waited); `edit:PATH` (the
 next version, with the text of `PATH`), and `async-edit:PATH`, which hands it over in a task of its
 own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be gone);
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
-`current`; `close`; `read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
+`withdraw:PATH` (remove trust before the session checks it), `shutdown` and `restart` (of the
+engine while the session stays open), `wait-picture:MS` (wait at most `MS` for a picture or
+scene request in flight), `current`; `close`;
+`read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
 `wait-file:PATH:MS` (waits at most `MS` for `PATH` to exist). -/
 def cadSession (args : List String) : IO UInt32 := do
   let rec opts (cfg : Config) : List String → Config × List String
