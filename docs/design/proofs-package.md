@@ -113,7 +113,7 @@ Which definitions a theorem may be about is constrained in four ways:
     the toolchain runtime's (named `lean_`, `l_`, `lp_` or `initialize_`, or exported by `libleanshared`,
     whose symbols the script lists with `nm`) (`externFault?`). So no binding can name `lean_st_ref_put`,
     `memcpy` or another function of the runtime or the system, and all C code that Lean code outside the
-    toolchain calls is under `c/`: 137 bindings today, each to a function of `c/`;
+    toolchain calls is under `c/`. The reach check reports the number of bindings in `Pins.externs`;
   - a constant `p._unsafe_rec`, which the compiler compiles in place of `p` whenever it exists, only in the
     elaborator's form (`Lean.Elab.addAndCompilePartialRec`): a definition of safety `partial`, never `unsafe`,
     of the module and type of `p`, whose value names no unsafe constant (the kernel's rule for a `partial`

@@ -1670,9 +1670,9 @@ def angleBlockers (env : Environment) (s : Scan) : Array Name :=
   let mark := ((foreignCsimp env).filter (·.1 == ``LeanKernel.degreesExactness)).map (·.2.2)
   sortedNames (named ++ mark)
 
-/-- True if leancad may be asked about an angle whose scan is `s`: the scan is complete and found
-no hit, no constant outside leancad and Lean's own library and no replacement in code compiled
-outside them, so the code compiled for the angle computes its value. -/
+/-- True if the scan permits a candidate for this angle. The scan must finish without
+a hit, an outside dependency or a named replacement. An exact result also needs the
+kernel check of this argument and exact marks from both calculations. -/
 def angleAskable (s : Scan) : Bool :=
   s.complete && s.hits.isEmpty && s.deps.isEmpty && !s.replaced.any (·.named)
 
