@@ -140,13 +140,14 @@ class LooseOfflineTest(unittest.TestCase):
             self.assertNotIn("✓", a.text())
             a.close()
 
-    def fresh_project(self):
+    def fresh_project(self, base=None):
         """A local project, without a manifest, and the worker that checks it."""
-        base = Path(self.tmp)
+        base = base or Path(self.tmp)
         (base / "lakefile.toml").write_text('name = "Offline"\n')
         (base / "lean-toolchain").write_text(os.environ["ELAN_TOOLCHAIN"] + "\n")
-        Path(self.path).write_text("theorem checked : True := trivial\n")
-        return [Path(BIN).with_name("ideil-engine"), "--check", self.path]
+        source = base / "Loose.lean"
+        source.write_text("theorem checked : True := trivial\n")
+        return [Path(BIN).with_name("ideil-engine"), "--check", str(source)]
 
     def hold_first_write(self):
         """A local toolchain that holds the first command until the test releases it."""
@@ -182,10 +183,9 @@ exec "$LEAN_SYSROOT/bin/lake" "$@"
         return dict(LEAN_SYSROOT=str(root), GIT_ALLOW_PROTOCOL="file",
                     ELAN_HOME=str(base / "manager"))
 
-    def held_lookup(self):
+    def held_lookup(self, base):
         """A project target holds setup or the default build after Lake reads its options."""
-        worker = self.fresh_project()
-        base = Path(self.tmp)
+        worker = self.fresh_project(base)
         (base / "lakefile.toml").unlink()
         lakefile = base / "lakefile.lean"
         lakefile.write_text("""import Lake
@@ -204,18 +204,21 @@ target hold : Unit := Job.async do
 lean_lib Loose where
   extraDepTargets := #[`hold]
 """)
-        return base, lakefile, worker[0]
+        return lakefile, worker[0]
 
     def test_option_changes_during_lookup(self):
         """The selected options change while setup is still preparing the file."""
-        base, lakefile, worker = self.held_lookup()
-        Path(self.path).write_text("theorem checked (x : α) : x = x := rfl\n")
-        old = lakefile.read_text()
         for engine, mode in (("embedded", "--check"), ("supervised", "--check"),
                              ("embedded", "--export")):
             with self.subTest(engine=engine, mode=mode):
-                lakefile.write_text(old)
-                cmd = [worker, "--engine", engine, mode, self.path]
+                # Each request gets a fresh project, including its own configuration cache.
+                base = Path(self.tmp) / (engine + mode)
+                base.mkdir()
+                lakefile, worker = self.held_lookup(base)
+                source = base / "Loose.lean"
+                source.write_text("theorem checked (x : α) : x = x := rfl\n")
+                old = lakefile.read_text()
+                cmd = [worker, "--engine", engine, mode, source]
                 with subprocess.Popen(cmd, cwd=base, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, text=True) as proc:
                     try:
@@ -229,15 +232,14 @@ lean_lib Loose where
                     finally:
                         (base / "release").touch()
                     out, err = proc.communicate(timeout=30)
-                (base / "holding").unlink()
-                (base / "release").unlink()
                 self.assertEqual(proc.returncode, 3 if mode == "--check" else 2, err + out[:100])
                 self.assertEqual(out, "")
                 self.assertIn("settings changed", err)
 
     def test_project_lock_survives_save(self):
         """A fresh F7 keeps the same lock across a save or a change of listing permission."""
-        base, lakefile, worker = self.held_lookup()
+        base = Path(self.tmp)
+        lakefile, worker = self.held_lookup(base)
         first = self.open("off", cols=180)
         second = self.open("off", cols=180)
         manifest = base / "lake-manifest.json"
