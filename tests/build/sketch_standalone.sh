@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The sketch package on its own (docs/design/sketcher.md): it builds with plain Lake in sketch/,
 # with leancad as its only dependency, and a file that imports it elaborates with plain `lean`.
 #   1. the sketch package's manifest and lakefile pin the leancad of the root's manifest, and
 #      require nothing else (no IDEiL module can be imported from it), checked before any build,
 #      so that a drifted pin never sends Lake to fetch;
-#   2. `lake build --wfail Sketch SketchSamples` in sketch/, with git limited to local transports
+#   2. `lake build --wfail Sketch SketchSamples SketchNumeric` in sketch/, with git limited to local transports
 #      (the leancad checkout is the root's, shared through `packagesDir`; nothing is cloned);
 #   3. a scratch file outside the checkout that imports `Sketch` and a sample sketch, solves it and
 #      checks the exact answer with `#guard`, elaborates with the toolchain's `lean` on the
@@ -45,12 +45,12 @@ ok "sketch/lake-manifest.json pins leancad alone, at the root's revision" pins
 [ $fail = 0 ] || { echo "sketch-standalone: FAIL (a pin differs; nothing built)"; exit 1; }
 
 echo "== the package builds alone"
-# build: the two libraries of sketch/ with warnings as errors; the log's end on a failure
+# build: the libraries of sketch/ with warnings as errors; the log's end on a failure
 build() {
-  (cd sketch && GIT_ALLOW_PROTOCOL=file "$tc/bin/lake" build --wfail Sketch SketchSamples) \
+  (cd sketch && GIT_ALLOW_PROTOCOL=file "$tc/bin/lake" build --wfail Sketch SketchSamples SketchNumeric) \
     >"$tmp/build.log" 2>&1 || { tail -20 "$tmp/build.log"; return 1; }
 }
-ok "lake build --wfail Sketch SketchSamples in sketch/" build
+ok "lake build --wfail Sketch SketchSamples SketchNumeric in sketch/" build
 
 echo "== a file that imports it elaborates with plain lean"
 lp="$root/sketch/.lake/build/lib/lean:$root/.lake/packages/leancad/.lake/build/lib/lean"
