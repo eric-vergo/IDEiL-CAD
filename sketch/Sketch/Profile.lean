@@ -209,8 +209,11 @@ check may read (`Sketch.Budget.checked`), the profile is refused as too large, s
 meeting of its edges, and leancad's solids after it, work with numbers that combine all of them. -/
 def Solution.outline (sol : Solution) : Except Refusal Outline := do
   let edges := sol.edges
-  let n := rootCount (edges.flatMap fun e =>
-    [e.start.1, e.start.2, e.stop.1, e.stop.2] ++ (e.arc?.map fun (c, _) => [c.1, c.2]).getD [])
+  let inputs := edges.flatMap fun e =>
+    [e.start.1, e.start.2, e.stop.1, e.stop.2] ++ (e.arc?.map fun (c, _) => [c.1, c.2]).getD []
+  unless inputs.all sol.budget.admits do
+    throw { kind := .tooLarge, message := "profile: a coordinate exceeds the budget" }
+  let n := rootCount inputs
   if n > sol.budget.checked then
     throw { kind := .tooLarge, message := s!"profile: its corners and centres are written with \
       {n} independent square roots, past the budget of {sol.budget.checked}: too large to check \
@@ -227,10 +230,14 @@ def Solution.outline (sol : Solution) : Except Refusal Outline := do
     return o
 
 /-- The profile extruded from `z = lo` to `z = hi`, with `lo < hi`: `LeanKernel.Solid.extrude` for
-a polygon, `LeanKernel.Solid.extrudePath` for a loop with arcs. -/
+a polygon, `LeanKernel.Solid.extrudePath` for a loop with arcs. Both heights together
+must fit the comparison budget of the solution. -/
 def Solution.extrude (sol : Solution) (lo hi : Surd) : Except Refusal Solid := do
+  unless sol.budget.admits lo && sol.budget.admits hi &&
+      rootCount [lo, hi] ≤ sol.budget.checked do
+    throw { kind := .tooLarge, message := "profile: extrusion heights exceed the budget" }
   unless fits lo && fits hi && (hi - lo).sign > 0 do
-    throw (Outline.refuse s!"an extrusion from z = {lo} to z = {hi}, not upwards")
+    throw (Outline.refuse "invalid heights or extrusion not upwards")
   let o ← sol.outline
   return match o.polygon? with
     | some pts => Solid.extrude pts lo hi

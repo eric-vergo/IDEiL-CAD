@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel.Ops
 
@@ -242,7 +242,7 @@ inductive Refusal.Kind where
   budget on the size of exact numbers (`Sketch.Budget`). -/
   | tooLarge
   /-- A value has no closed form in square roots (an angle that is not a whole multiple of 3°
-  or a half of one). -/
+  halved any number of times). -/
   | notExact
   /-- The solver's own result breaks a constraint that a step used, and no extra constraint
   conflicts: a fault of the sketcher, never given as a result. -/

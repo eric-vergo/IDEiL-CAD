@@ -158,7 +158,9 @@ import LeanTests.SettingsFiles
 import LeanTests.SharedHelpers
 import LeanTests.SharedSettingsFolder
 import LeanTests.SiteGenerator
+import LeanTests.SketchAcceptance
 import LeanTests.SketchChecks
+import LeanTests.SketchDrag
 import LeanTests.SketchRefusals
 import LeanTests.SketchSolids
 import LeanTests.SketchSolve
@@ -567,6 +569,8 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchSolve.run ck  -- sample sketches solved exactly; the budget on number size
   LeanTests.SketchRefusals.run ck  -- each refusal of the sketch planner and solver, with its reason
   LeanTests.SketchChecks.run ck  -- the sketch solver's exact check of each constraint and choice
+  LeanTests.SketchAcceptance.run ck  -- independent checks of sketch values
+  LeanTests.SketchDrag.run ck  -- approximate sketch fits and drag previews
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits

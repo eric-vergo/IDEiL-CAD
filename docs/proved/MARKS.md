@@ -620,6 +620,12 @@ table from the fresh elaboration that supplied the export. These ranges, statuse
 the incremental ones together. An incremental answer for the same text cannot substitute another
 declaration with the same name. Absent or incomplete statuses cannot give an acceptance.
 
+A theorem such as `SketchSamples.triangle_accepted` in `sketch/SketchSamples/InKernel.lean`
+uses this same gutter mark. The followed tab shows its ordinary verdict for the file.
+The equation says that the exact checker accepts the given values with the specified
+boundary exceptions. It makes no claim about real coordinates. A numeric preview has
+no proof mark. See `docs/design/sketcher.md`.
+
 **The tab and the gutter agree about an acceptance, in this sense:** a tick beside a declaration is shown
 only while the document's rule of the judged part holds (the rule of the tick, or the acceptance of what the
 export held when the file holds items it does not judge), so never without the tab's double tick or its `K∅`

@@ -3368,11 +3368,14 @@ file := "Test-suites-and-harness"
   of the root's manifest; and a scratch file outside the checkout that imports `Sketch` and a
   sample sketch elaborates with the toolchain's `lean` on the search path of the two packages'
   build folders, its `#guard` on the exact answer passing, and failing when the answer is changed.
+  It checks the separation from floating point, the axioms of two theorems and the failure of a
+  proof with a changed coordinate.
 
   Why not Lean: Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package
   would.
 
-  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`.
+  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`, `exact`, `axioms`,
+  `changed`.
 
 : `tests/build/par_groups.sh` (code)
 
@@ -5329,10 +5332,10 @@ file := "Configuration"
 
 : `sketch/lakefile.toml` (config)
 
-  The Lake configuration of the sketch package: its two libraries (the sketcher `Sketch` and the
-  sample sketches `SketchSamples`), its one dependency (leancad, at the revision that the root's
-  manifest pins), and the shared folder of packages `../.lake/packages`. The root package requires
-  it by path.
+  The Lake configuration of the sketch package: its libraries (the exact sketcher `Sketch`, numeric
+  previews `SketchNumeric` and samples `SketchSamples`), its one dependency (leancad, at the
+  revision that the root's manifest pins), and the shared folder of packages `../.lake/packages`.
+  The root package requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.
