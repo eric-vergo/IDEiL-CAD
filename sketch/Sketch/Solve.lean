@@ -631,8 +631,10 @@ def degenerate (s : Sketch) (v : Values) : Option Refusal :=
     | _ => none
 
 /-- Check the size of each dimension before planning or taking any exact sign.
-A fixed coordinate may contain one more root than a construction step can read. -/
-def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
+A fixed coordinate may contain one more root than a construction step can read.
+Only the exact path constructs cosines and sines as nested roots. -/
+def dimensions (s : Sketch) (budget : Budget) (exactAngles : Bool := true) :
+    Except Refusal Unit := do
   if s.entities.length > maxEntities || s.constraints.length > maxConstraints ||
       s.choices.length > maxConstraints then
     throw (refuse s .malformed (s.malformed.getD "too many entities, constraints or choices"))
@@ -646,8 +648,11 @@ def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
         kind := .tooLarge, constraints := [k],
         message := s!"constraint {k}: a dimension is past the budget of {budget.terms} terms, \
           depth {budget.depth} or {budget.checked} roots per path or comparison" }
-    -- an angle of `a / 2^h` degrees has a cosine with roots nested `h` deep, or more
+    if !exactAngles then continue
     if let .angle _ _ deg := c then
+      -- A reduced multiple of three halved repeatedly has a power of two as denominator.
+      unless deg.num % 3 == 0 && deg.den == 2 ^ deg.den.log2 do
+        throw (refuse s .notExact s!"the angle {deg}° has no exact cosine and sine" [k])
       if deg.den.log2 > budget.depth then
         throw (refuse s .tooLarge s!"the angle {deg}° needs square roots nested more than \
           {budget.depth} deep, past the budget" [k])
