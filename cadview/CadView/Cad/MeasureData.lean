@@ -741,14 +741,23 @@ private def getHeader : Get (ByteArray × Nat × Bool × Nat) := do
   guard (depth ≤ maxBoundsDepth && count ≤ maxAngles)
   return (build, depth, result, count)
 
+private def putRecipe (result : Bool) (value : Res Solid) : Put Unit := do
+  match value with
+  | .ok s => emit 0; putSolid s
+  | .error why => guard result; emit 1; putRefusal 0 why
+
+private def getRecipe (result : Bool) : Get (Res Solid) := do
+  match ← takeByte with
+  | 0 => return .ok (← getSolid)
+  | 1 => guard result; return .error (← getRefusal 0)
+  | _ => failure
+
 private def putRequest (r : Request) : Put Unit := do
   putHeader r
   for i in [:r.angles.size] do
     putFixed 2 i
     putRat r.angles[i]!
-  match r.value with
-  | .ok s => emit 0; putSolid s
-  | .error why => guard r.result; emit 1; putRefusal 0 why
+  putRecipe r.result r.value
 
 private def getRequest : Get Request := do
   let (build, depth, result, count) ← getHeader
@@ -756,11 +765,7 @@ private def getRequest : Get Request := do
   for i in [:count] do
     guard ((← getFixed 2) == i)
     angles := angles.push (← getRat)
-  let value ← match ← takeByte with
-    | 0 => pure (.ok (← getSolid))
-    | 1 => do guard result; pure (.error (← getRefusal 0))
-    | _ => failure
-  return ⟨build, depth, result, value, angles⟩
+  return ⟨build, depth, result, ← getRecipe result, angles⟩
 
 /-- Size of the fixed attempt information that precedes each payload or reply. -/
 def attemptSize : Nat := 3 * 8
@@ -770,6 +775,26 @@ private def envelopeBytes : Nat := 4 + attemptSize
 /-- The cache key. One byte sequence describes one ordered set of inputs in a specific build. -/
 def payload? (r : Request) : Option ByteArray :=
   encode (maxRequest - envelopeBytes) (putRequest r)
+
+/-- The ordinary outcome and a capped proposal. A refusal needs no proposal. -/
+structure Candidate where
+  /-- The ordinary computation that the command already requested. -/
+  outcome : Outcome
+  /-- Recipe bytes only, absent when the computation failed or the recipe is too large. -/
+  recipe : Option ByteArray
+
+/-- Callback for the ordinary evaluation. Compute both results from one value. -/
+def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
+  let outcome := measureRes depth v
+  match outcome with
+  | .measured .. => ⟨outcome, encode maxRequest (putRecipe result v)⟩
+  | .refused .. | .failed .. | .contradicted .. => ⟨outcome, none⟩
+
+/-- Add the current options and ordered angles to a bounded proposal before the kernel check. -/
+def proposed? (build : ByteArray) (depth : Nat) (result : Bool) (c : Candidate)
+    (angles : Array Rat) : Option ByteArray := do
+  let v ← decode maxRequest (← c.recipe) (getRecipe result)
+  payload? ⟨build, depth, result, v, angles⟩
 
 /-- Read the complete bytes that will go to the measuring program. -/
 def request? (bytes : ByteArray) : Option Request :=
