@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilArt.Icon
 import IdeilArt.Dmg
@@ -127,7 +127,7 @@ def compare (title : String) (old new : Image) : Image := Id.run do
   for (p, (ground, ink)) in [(0, lightPanel), (1, darkPanel)] do
     let y0 := 34 + p * panelH
     b := b.rect 0 y0 (gap + 3 * colW) panelH ground
-    for (i, name) in [(0, "old (Pillow)"), (1, "new (PILean)"), (2, "difference x4")] do
+    for (i, name) in [(0, "old"), (1, "new"), (2, "difference x4")] do
       b := b.label (gap + i * colW) (y0 + 8) name ink
     b := b.pic old gap (y0 + 26)
     b := b.pic new (gap + colW) (y0 + 26)
@@ -149,7 +149,7 @@ def iconSizes (old : Nat → Option Image) (new : Nat → Image) : Image := Id.r
   for (p, (ground, ink)) in [(0, lightPanel), (1, darkPanel)] do
     let y0 := p * panelH
     b := b.rect 0 y0 rowW panelH ground
-    for (r, name) in [(0, "old (Pillow)"), (1, "new (PILean)")] do
+    for (r, name) in [(0, "old"), (1, "new")] do
       let y := y0 + gap / 2 + r * rowH
       b := b.label gap y name ink 10
       let mut x := gap
@@ -207,8 +207,8 @@ def windows (oldArt newArt oldIcon newIcon apps : Image) (darkBar : Bool) : Imag
   let n := window newArt newIcon apps darkBar
   let (ground, ink) := if darkBar then darkPanel else lightPanel
   let mut b := Board.new (3 * gap + a.width + n.width) (a.height + 2 * gap + 12) ground
-  b := b.label gap 8 "old (Pillow)" ink
-  b := b.label (2 * gap + a.width) 8 "new (PILean)" ink
+  b := b.label gap 8 "old" ink
+  b := b.label (2 * gap + a.width) 8 "new" ink
   b := b.pic a gap (gap + 12)
   b := b.pic n (2 * gap + a.width) (gap + 12)
   return b.finish

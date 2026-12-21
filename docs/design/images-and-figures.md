@@ -199,10 +199,12 @@ ideil-art check --selftest        the check fails on planted changes
 The output is deterministic: PILean's rasteriser works in integers after a few basic floating-point operations, its
 blur is a separable Gaussian with integer weights summing to 2^16, and its PNG writer is a function of its
 input, so the same sources give the same bytes on every machine. That makes a hash the simplest and strongest
-comparison: the `art-sync` stage of `scripts/qa.sh` builds `ideil-art`, runs its self-test, and checks the
-pictures' SHA-256 against `tests/art/hashes.txt`, the label plates' contrast and the lettering's coverage. No
-picture is committed; the container formats are still made by the system's tools (`iconutil` packs the `.icns`,
-`tiffutil` joins the disk-image pair, which is why the PNG writer records a pixel density of 72 or 144 dpi).
+comparison. The `art-sync` stage of `scripts/qa.sh` builds `ideil-art` and checks the pictures' SHA-256
+against `tests/art/hashes.txt`. It checks the icon's margin, face colours and whole-pixel steps, the label
+plates' contrast and position, and the lettering's coverage. Its self-test exercises each icon check with
+the changes listed under “What is tested and what is proved”. The build generates the pictures on demand.
+The system tools pack the containers. `iconutil` packs the icon set into the `.icns` file. `tiffutil` joins
+the disk-image pair, for which the PNG writer records a pixel density of 72 or 144 dpi.
 
 A build from source gets the pictures through two default Lake targets, `ideil-art-logo` and `ideil-art-icons`,
 which draw `.lake/build/art/logo.png` and `.lake/build/art/file-icons.bin` and draw them again when `ideil-art`
@@ -219,15 +221,21 @@ vertical and stops: at 0 position 0 is at the top and position 1 at the bottom, 
 to navy (10, 16, 48), at 18°; the turnstile's gold runs from (255, 217, 138) to (217, 149, 43) at 198°, on its
 own axis through the turnstile's bounding box (light at the bottom, deep at the top).
 
-**The logo** (`IdeilArt/Icon.lean`): on a 1024-pixel canvas, the standard 824-pixel macOS rounded square (radius
-185) with a soft drop shadow, filled with the tile gradient, and a turnstile (⊢) of two bars in the gold gradient:
-extent 512, stroke 77, the bar ends rounded by 0.18 × the stroke, moved right for optical centring (0.28 of the
-difference between the box's centre and the shape's area centroid) and lifted 6 pixels. Every size is drawn
-from this description directly rather than resized from the largest, so small sizes are as sharp as the
-geometry allows: at 64 pixels and below the bars' leading edges snap to whole pixels, a bar thinner than a
-pixel is widened to one, and at 32 and below the bars end on whole pixels. The macOS icon is the ten sizes of
-the iconset; the Welcome page's mark is the icon at `logoSize` (256 pixels, 64 points at 4×), placed above the
-title (`chrome.md`); the manual's logo is the same file.
+**The logo** in `IdeilArt/Icon.lean` is a solid turnstile (⊢) on a rounded tile with a soft shadow.
+On the 1024-pixel canvas the tile is 824 pixels square with corner radius 185. The front of the turnstile
+has two bars 96 pixels thick in a 470-pixel square. The body recedes 92 pixels at 40° above the horizontal
+to the right, in oblique parallel projection. The front moves left and down by half the projected depth
+to centre the body. An optical shift to the right takes 0.28 of the distance from the front's area
+centroid to the centre of its box. There is no vertical lift. The front uses the gold gradient over its
+box before alignment. The top faces mix the light gold stop with 45% white and the side faces mix the
+deep stop with 38% black in sRGB.
+
+Each size is drawn directly. At 64 pixels and below, the bars' leading edges and each component of
+the depth snap to whole pixels. The body moves inward by whole pixels if needed to clear the rim.
+At 32 pixels and below, bar ends and widths also snap to whole pixels. The top and side faces use
+steps. The minimum depth in each direction is one pixel, or two at 16 pixels when they fit.
+The macOS icon set has ten images. The Welcome page shows the 256-pixel logo at 64 points above the
+title (`chrome.md`). The manual uses the same file.
 
 **The disk-image art** (`IdeilArt/Dmg.lean`): the mounted disk-image window's background, 640 × 400 points at one
 and two pixels a point, as a drafting sheet in the icon's colours (the paper the tile's gradient; a fine grid, a
@@ -478,13 +486,10 @@ Where a figure below names no machine or no date, it was not recorded.
   rounds, load about 6 on a 24-core machine): codicon glyphs 1,165, 1,190 and 1,182 µs a frame; drawn icons
   1,180, 1,177 and 1,191 µs. No measurable change. The C side draws one textured quad either way; not measured
   in the running app.
-- **The logo's contrast**: the WCAG ratio of the turnstile against the tile beneath it, from the 1024-pixel render,
-  3 pixels each side of the straight edges, is 2.6:1 at the top of the stem (ink (218, 151, 45) on (12, 103, 122));
-  analytically on the outline, 2.5:1 at the stem's top left corner. That is below the 3:1 guideline for graphics
-  at that spot; the brand's values are kept as they are.
-- **Small sizes**: at stroke 77 the bars are 1.2 pixels wide at 16 pixels and 2.4 at 32. The hinting snaps the
-  leading edge and keeps the true width, so the remaining fraction shows as a half-tone column right of the
-  stem and a half-tone row under the bar.
+- **The logo's contrast** at the centre of the front's box in the 1024-pixel image (pixel 500, 542)
+  is 5.88:1 by the WCAG formula. The gold is (236, 183, 91) and the tile beneath it is (19, 64, 102).
+- **Small sizes** have bars two pixels thick at 16 pixels and three at 32. At both sizes each top
+  has two rows of light gold and each side has two columns of dark gold.
 
 ## What is tested and what is proved
 
@@ -493,9 +498,14 @@ Where a figure below names no machine or no date, it was not recorded.
   `LeanTests/ImageSource.lean` (the source record and its limits), `tests/scenarios/81_image_tab.txt`,
   `tests/scenarios/image_source_line.txt`, `tests/gui/image_mouse.txt`, `tests/gui/image_preview.txt`,
   `tests/gui/image_source.txt`; fixtures in `tests/fixtures/img/`.
-- IDEiL's pictures: `ideil-art check` and `ideil-art check --selftest` (the `art-sync` stage of `scripts/qa.sh`),
-  `LeanTests/FileIconsDrawn.lean` (the mapping, the store file's parser and its limits, the drawing),
-  `LeanTests/WelcomeLogo.lean` (the mark's placement and the rows' mapping with and without it).
+- `ideil-art check` checks the hashes of IDEiL's pictures, the label plates and glyphs, and the
+  decoded icons. The rim and exterior must match the bare tile and shadow at every size. The check
+  samples all six faces at 256 and 1024 pixels. At 16 and 32 it counts rows and columns of depth on
+  each bar and checks for blends. `ideil-art check --selftest` changes a pixel and a hash, removes a
+  picture, tries a missing glyph, paints on and beyond the rim, swaps tone fractions, removes a top
+  row and blends a pixel. Both commands run in `art-sync`. `LeanTests/FileIconsDrawn.lean` checks
+  the mapping, drawing and store parser with its limits. `LeanTests/WelcomeLogo.lean` checks the
+  mark's placement and the rows' mapping with and without it.
 - The manual's figures: the manual's build itself (`scripts/docs-build.sh`): the `#guard` over `shotProblems`,
   `layerProblems` and `processProblems`, the term elaborators that fail on a partial import graph, and the
   `<figure>_spec` theorems with the `proves :=` links, which fail to elaborate when a figure changes in a way its
@@ -510,11 +520,11 @@ Where a figure below names no machine or no date, it was not recorded.
    texture depends on the decoder linked into the app; a file that probes but does not decode shows its toolbar and
    status line over an empty picture area.
 2. **No panning, no SVG preview, no Ctrl-wheel zoom**, and no checkerboard outside the picture's own rectangle.
-3. **The art check compares hashes of what IDEiL's build draws**, not the look; a deliberate change to a picture
-   needs `ideil-art check --record`.
+3. **The art check samples the face colours** at interior points. Hashes also cover the entire
+   image. A deliberate change to a picture needs `ideil-art check --record`.
 4. **The container tools are the system's** (`iconutil`, `tiffutil`), so the `.icns` and the disk-image TIFF are
    packed outside PILean.
 5. **A figure's proof link checks names and axioms, not meaning.** The theorem must be read to know what the figure
    illustrates; the drawing functions, the SVG writer and the browser are trusted.
-6. **The logo's turnstile is below 3:1 against the tile at the top of its stem**, and the small sizes are less
-   crisp than a mark whose stroke is a whole number of pixels.
+6. **The logo's contrast measurement covers one point.** The tile and front both have gradients.
+   The contrast at the centre does not give a lower bound for the rest of the mark.
