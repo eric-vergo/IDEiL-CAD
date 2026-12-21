@@ -299,7 +299,11 @@ Two further conditions apply to the label. Both reports must pass the first one.
    value it was declared with, so a proof about the term need not be about what the code computes.
    An opaque constant whose type is a universe or `NonemptyType` (`typeOfTypes`: it stands for a
    type, which compiled code erases), or whose type is `{x // x = v}` (`fixesValue`: its own proof
-   fixes its value in Lean's logic), keeps the label. Each has a recipe in the tests. Lean refuses
+   fixes its value in Lean's logic), passes this filter. The separate kernel check must
+   still confirm the full recipe. It can use the equality from the subtype, or the standard
+   step theorem for a list iterator. A partial or opaque size without a usable equality can
+   thus give both the specific reason above and a warning that the recipe was unconfirmed.
+   Each has a recipe in the tests. Lean refuses
    `implemented_by`, `extern` and `export` on an imported constant, so the functions of leancad keep
    the code they were compiled with, and leancad has no constant with `implemented_by` or `extern`
    or with an initialization (a test checks it) and none with `export`; Lean refuses

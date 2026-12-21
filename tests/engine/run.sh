@@ -1376,7 +1376,7 @@ cad_fixture() {
   local n=$1 e
   for e in embedded supervised builtin; do
     engine_cad $e $n
-    check "$2 [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
+    check "$2 [$e]" "${3:-$root/tests/fixtures/cad/$n.expected}" "$out/cad-$n-$e.diags"
   done
   expect_line "cad: the shared-runtime worker loaded the plugin of CadView [$n.lean]" \
     "^loaded: .*/lib/libcadview_CadView\\.dylib\$" "$out/cad-$n-supervised.raw"
@@ -1398,6 +1398,30 @@ cad_fixture CompilerNames "cad: no term is evaluated while the environment holds
 cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate or not evaluated"
 cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
 cad_fixture HeldCode "cad: a name under which a process can hold code of a part of Lean's toolchain or of a package of the app's programs is approximate, and so is one that an earlier #cad saw so"
+elif lane cadvalues; then
+ordinary_cad() {
+  # Keep positions and compare the original assertions verbatim. Only these ranges
+  # contain the ordinary examples. The full fixtures run separately in the cad lane.
+  local n=$1 ranges=$2
+  awk -v ranges="$ranges" '
+    BEGIN {
+      count = split(ranges, parts, " ")
+      for (i=1; i<=count; i++) {
+        split(parts[i], interval, "-")
+        for (j=interval[1]; j<=interval[2]; j++) keep[j] = 1
+      }
+    }
+    FNR==NR { print (FNR in keep ? $0 : ""); next }
+    { split($0, position, ":"); if (position[1] in keep) print > expected }
+  ' expected="$cd_/$n.expected" "$root/tests/fixtures/cad/$n.lean" "$root/tests/fixtures/cad/$n.expected" >"$cd_/$n.lean" || exit 1
+  test -s "$cd_/$n.expected" || exit 1
+  cad_fixture "$n" "cad: ordinary examples in $n" "$cd_/$n.expected"
+}
+ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909"
+ordinary_cad ConstructorIndex "1-129"
+ordinary_cad ErasedProofs "1-34 58-59 172-187"
+ordinary_cad KernelRecheck "1-23 75-75 148-157 160-165 214-218 251-259"
+ordinary_cad CompilerNames "1-22"
 fi
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \

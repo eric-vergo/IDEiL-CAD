@@ -295,9 +295,65 @@ private def accepts (b : Budget) (ty e q proof : Expr) (bad : Failure) : Check B
   | .error _ => throwThe Failure bad
   | .ok _ => pure true
 
+-- Evidence for a closed projection or list step. A singleton supplies its own
+-- equality. A list step crosses the iterator's opaque Shrink conversion, so use
+-- the library's rules for that operation. Never inspect an opaque body.
+private def evidence? (env : Environment) (x : Expr) :
+    Option (Level × Expr × Expr × Expr) := do
+  guard (!x.hasLooseBVars)
+  if let some (α, p, c) := x.app3? ``Subtype.val then
+    let .lam _ _ b _ := p | none
+    let some (_, .bvar 0, v) := b.eq? | none
+    guard (!v.hasLooseBVars)
+    let [u] := x.getAppFn.constLevels! | none
+    return (u, α, v, mkApp3 (mkConst ``Subtype.property [u]) α p c)
+  let some (_, _, _, it) := x.app4? ``Std.Iter.step | none
+  let some (β, xs) := it.app2? ``List.iter | none
+  let [u] := it.getAppFn.constLevels! | none
+  let (name, args) ← match xs.app3? ``List.cons with
+    | some (_, y, ys) => some (``List.step_iter_cons, #[β, y, ys])
+    | none => if xs.isAppOf ``List.nil then some (``List.step_iter_nil, #[β]) else none
+  let some lemma := env.find? name | none
+  let mut t := lemma.type.instantiateLevelParams lemma.levelParams [u]
+  for arg in args do
+    let .forallE _ _ body _ := t | none
+    t := body.instantiate1 arg
+  let some (α, _, v) := t.eq? | none
+  return (u.succ, α, v, mkAppN (mkConst name [u]) args)
+
+-- Expose a projection or step inside a directly named definition. Restrict the
+-- search to one layer and eight rewrites. Only a proof of e = q passes accepts.
+private def congruence? (env : Environment) (ty e : Expr) : Option Expr := do
+  let hasRule (x : Expr) :=
+    (x.isAppOfArity ``Subtype.val 3 || x.isAppOfArity ``Std.Iter.step 4) &&
+      (evidence? env x).isSome
+  let mut term := e.replace fun x => do
+    let .const n [] := x | none
+    let some (.defnInfo d) := env.find? n | none
+    guard (d.levelParams.isEmpty && (d.value.find? hasRule).isSome)
+    return d.value
+  let mut proof := none
+  for _ in [:8] do
+    let some x := term.find? hasRule | break
+    let (u, α, v, h) ← evidence? env x
+    let z := mkFVar ⟨`argument⟩
+    let body := term.replace fun a => if a == x then some z else none
+    let f := mkLambda `z .default α (body.abstract #[z])
+    let step := mkApp6 (mkConst ``congrArg [u, 1]) α ty x v f h
+    let next := f.bindingBody!.instantiate1 v
+    proof := some (match proof with
+      | none => step
+      | some prior => mkApp6 (mkConst ``Eq.trans [1]) ty e term next prior step)
+    term := next
+  proof
+
 private def checkEq (b : Budget) (ty e q : Expr) (bad : Failure) : Check Unit := do
   if e.hasMVar || e.hasFVar || e.hasLooseBVars then throwThe Failure bad
   if ← accepts b ty e q (mkApp2 (mkConst ``Eq.refl [1]) ty q) bad then return
+  let step := congruence? (← getEnv) ty e
+  discard <| fuel b
+  if let some proof := step then
+    if ← accepts b ty e q proof bad then return
   let some proof := angleProof? (← getEnv) ty e | throwThe Failure bad
   if ← accepts b ty e q proof bad then return
   throwThe Failure bad
