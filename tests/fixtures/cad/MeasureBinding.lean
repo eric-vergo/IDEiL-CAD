@@ -82,6 +82,9 @@ private def clipped : Solid :=
 private def nested : Solid :=
   block origin (vec 1 1 1) ∩ halfSpace (vec (-(degrees 47.25).2) (degrees 47.25).1 0) 0
 
+private def sloped : Solid :=
+  block origin (vec 1 1 1) ∩ halfSpace (vec (-(Surd.ofRat (4 / 5))) (Surd.ofRat (3 / 5)) 0) 0
+
 private def right : Solid :=
   block origin (vec 1 1 1) ∩ halfSpace (vec (-(degrees ninety).2) (degrees ninety).1 0) 0
 
@@ -147,7 +150,8 @@ private def nestedAngle : CoreM Unit := do
   let arg := mkApp2 (mkConst ``mkRat) (mkApp (mkConst ``Int.ofNat) (mkRawNatLit 189))
     (mkRawNatLit 4)
   for (name, angle, expected) in [(``nested, (47.25 : Rat), none),
-      (``right, 47.25, some Failure.recipe), (``nested, 90, some (.angle 0))] do
+      (``right, 47.25, some Failure.recipe), (``sloped, 47.25, some .recipe),
+      (``nested, 90, some (.angle 0))] do
     let some bytes := payload? ⟨build, 8, false, ← proposal name false, #[angle]⟩
       | throwError "angle encoding"
     let r ← (bindRequest (← Budget.start) build 8 false info.value #[arg] bytes).run
@@ -166,6 +170,7 @@ run_cmd Elab.Command.liftTermElabM do
 
 run_cmd Elab.Command.liftCoreM do
   nestedAngle
+  check ``clipped (← proposal ``nested false) (some .recipe)
 
 run_cmd Elab.Command.liftCoreM do
   limits (← proposal ``sample false)

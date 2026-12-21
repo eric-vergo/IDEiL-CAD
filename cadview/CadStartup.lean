@@ -43,12 +43,17 @@ private def acquire : IO (Option (System.FilePath × ByteArray × IO Bool)) := d
 initialize
   if let some (dir, build, live) := (← acquire.toBaseIO).toOption.join then
     installCadBridge fun _ env _ => do
+      -- A dynamic workspace may reuse a trace only if no command consulted this host.
+      -- Move the launcher's evidence before the first access, including ordinary results.
+      let used := dir / "used"
+      let recorded := (← (IO.FS.rename (dir / "approved") used).toBaseIO).isOk ||
+        (← used.pathExists)
       let home := (env.getModuleIdxFor? `CadView.Cad.installCadBridge).bind fun i =>
         env.allImportedModuleNames[i.toNat]?
       let eligible := home == some `CadView.Cad.Dispatch
       let paths := if eligible then some (pure (dir / "cad-measure", dir, pure ())) else none
       return (1, build, paths, fun _ f => do
-        let current := (← live.toBaseIO).toOption.getD false
+        let current := recorded && (← live.toBaseIO).toOption.getD false
         f current (eligible && current))
     let entries := (← commandElabAttribute.tableRef.get).findD `CadView.Cad.cad []
     unless entries.length == 1 && entries.all (·.isBuiltin) do

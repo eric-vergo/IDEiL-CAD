@@ -65,6 +65,7 @@ and the named targets.
   stale=<bool> restricted=<bool> failed=<n>`, or `none` without one.
   The `pixels`, `refined` and `ms` fields give the CPU picture side, whether that picture
   supersedes a preview, and the editor clock.
+* `camera`: target, direction, up and half width of the active CAD view.
 * `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`,
   `RunCad.workerText?`), joined by ` / `, or `none` without one.
 * `imagesource`: the lines under the picture of the active image tab, as it draws them
@@ -319,6 +320,11 @@ def value (s : State) (scr : Screen) (key : String) : String :=
         restricted={b2s p.restricted.isSome} failed={p.failed.size} \
         pixels={(p.shownPicture?.map (·.size)).getD 0} \
         refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} ms={s.nowMs}"
+  | ["camera"] =>
+    if s.activeCadView?.isNone then "none" else
+    let c := s.cur.cad.camera
+    s!"target={c.target.x},{c.target.y},{c.target.z} dir={c.dir.x},{c.dir.y},{c.dir.z} \
+      up={c.up.x},{c.up.y},{c.up.z} half={c.half}"
   | ["cadtext"] =>
     match (s.allDocs.filter (·.kind.isCad))[0]? with
     | none => "none"

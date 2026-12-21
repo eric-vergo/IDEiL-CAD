@@ -1,8 +1,9 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilArt.Sheets
+import IdeilArt.IconCheck
 import Ideil.Core.Version
 import PILean.Trust.Sha256
 
@@ -19,8 +20,10 @@ ideil-art iconset DIR               DIR/icon_16x16.png … icon_512x512@2x.png (
 ideil-art dmg DIR [--version V] [--arch A]
                                     DIR/dmg-background.png (72 dpi) and @2x (144 dpi)
 ideil-art check [--record]          the pictures' SHA-256 against tests/art/hashes.txt, the plates'
-                                    contrast, the lettering's coverage; --record writes the file
-ideil-art check --selftest          the check fails on planted changes
+                                    contrast and rows, glyphs, icon rim, faces and pixel steps
+                                    --record writes the file
+ideil-art check --selftest          plant hash, picture and glyph errors, marks on and beyond
+                                    the rim, swapped tones, a missing row and a blended pixel
 ideil-art contact OUT.png           the file icons' contact sheet
 ideil-art compare OLD DIR APPS.png  sheets of the old pictures in OLD (logo.png, icon_*.png,
                                     dmg-background.png) beside the new, into DIR
@@ -68,7 +71,7 @@ def hashLines (ps : Array (String × ByteArray)) : Array String :=
 
 /-- The problems of a check: a picture whose hash is not the recorded one (or has none), a
 recorded name the build no longer makes, plates under 4.5 to 1, plates off the label rows, text
-without glyphs. -/
+without glyphs, a mark on or beyond the rim, wrong face tones or depth, or blended steps. -/
 def problems (ps : Array (String × ByteArray)) (recorded : Array String) (b1 : Image) :
     Array String := Id.run do
   let mut out := #[]
@@ -79,6 +82,10 @@ def problems (ps : Array (String × ByteArray)) (recorded : Array String) (b1 : 
   for l in recorded do
     let name := (l.splitOn "  ").getLast!
     if !(ps.any (·.1 == name)) then out := out.push s!"recorded but not drawn: {name}"
+  for (f, n) in Icon.iconset do
+    let some (_, bytes) := ps.find? (·.1 == s!"iconset/{f}") | continue
+    let .ok im := Image.readPng bytes | out := out.push s!"{f}: invalid PNG"; continue
+    for err in Icon.problems n im do out := out.push s!"{f}: {err}"
   let (cw, cb) := Dmg.plateContrast
   if min cw cb < 4.5 then out := out.push s!"plate contrast below 4.5:1 (white {cw}, black {cb})"
   if !Dmg.platesAtRows b1 then out := out.push "the label plates are not at the label rows"
@@ -110,22 +117,26 @@ def check (record : Bool) : IO UInt32 := do
   return if probs.isEmpty then 0 else 1
 
 /-- `check --selftest`: the check must find a changed pixel of the Welcome mark, a changed
-recorded hash, a missing picture, and a text without glyphs. -/
+recorded hash, a missing picture, a text without glyphs, marks on and beyond the rim, swapped
+tone fractions, a missing top row and a blended pixel. -/
 def selftest : IO UInt32 := do
-  let recorded ← readRecorded
+  let recorded := (← readRecorded).filter (·.endsWith "  logo.png")
   let b1 := Dmg.background 1 Ideil.version
   let logo := Icon.render Icon.logoSize
   let px := logo.getpixel 128 128
   let planted := logo.putpixel 128 128 { px with r := px.r + 1 }
+  let ps := #[("logo.png", pngBytes logo)]
   let cases : Array (String × Bool) :=
     #[("a changed pixel of the Welcome mark",
-        !(problems (pictures planted) recorded b1).isEmpty),
+        (problems (ps.set! 0 ("logo.png", pngBytes planted)) recorded b1).any
+          (·.endsWith "  logo.png")),
       ("a changed recorded hash",
-        !(problems (pictures logo) (recorded.map fun l =>
-          if l.endsWith "  logo.png" then "0" ++ l.drop 1 else l) b1).isEmpty),
+        (problems ps (recorded.map fun l =>
+          if l.endsWith "  logo.png" then "bad" ++ l else l) b1).any (·.endsWith "  logo.png")),
       ("a picture the build no longer makes",
-        !(problems ((pictures logo).filter (·.1 != "logo.png")) recorded b1).isEmpty),
-      ("a text without glyphs", !(Dmg.missing "☃").isEmpty)]
+        (problems (ps.filter (·.1 != "logo.png")) recorded b1).contains
+          "recorded but not drawn: logo.png"),
+      ("a text without glyphs", !(Dmg.missing "☃").isEmpty)] ++ Icon.plants
   let mut ok := true
   for (n, found) in cases do
     IO.println s!"art-sync selftest: {if found then "caught" else "MISSED"}: {n}"

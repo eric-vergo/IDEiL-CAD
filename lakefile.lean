@@ -80,10 +80,10 @@ as inherited entries, and `scripts/toolchain-suites-check.py` compares them with
 clones a package only when its folder under `.lake/packages` is missing or the folder's `origin` is
 not the URL of the manifest. Thus the folders are made from local clones at the pinned commit, with
 `origin` set to that URL, and a build needs no network. `scripts/dependency-pins.txt` pins the
-configuration files of each package by SHA-256. Only the test modules import leancad
-(`LeanTests/CadKernel.lean`), so the product programs do not contain it: the app carries its
-`LeanKernel` library as compiled modules and a plugin for the user's files (`bundledLibs` below),
-and `scripts/product-check.sh static` refuses a product program that links it.
+configuration files of each package by SHA-256. The app carries leancad's `LeanKernel` library as
+compiled modules and a plugin for the user's files (`bundledLibs` below). The separate
+`cad-measure` program links the kernel. `scripts/product-check.sh static` checks that link
+and rejects it in the editor and engine programs.
 
 ## References
 
@@ -142,8 +142,9 @@ of `Main`, checks of surfaces, outlines, edits and boundedness, structured refus
 corners, faces, boxes, cavities, measures and angles, algebraic arithmetic, torus curves, a cache
 of intersections, recipe marks and face and edge names. The URL below is that of the planned
 fork. The local commit is unpublished. The sketcher, tests and CAD tools import the kernel.
-The private `cad-measure` program uses it to compute the values for `#cad`. The app also
-carries `LeanKernel` for the imports of the user's files (`bundledLibs`). The package folder
+The app carries `LeanKernel` for imports in the user's files (`bundledLibs`). The shipped
+`cad-measure` program links the kernel separately from the editors and engines to compute
+the values for `#cad`. The package folder
 `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
 the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
 its `proofs/` package are not built. -/

@@ -498,6 +498,17 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     (2026-11-12; the exact versions the toolchain links are not pinned there).
 - Modifications: none. Ships in: both executables.
 
+## Lean 4 constructor indices
+
+`CadView.Cad.generatedCtorIdx?` in `cadview/CadView/Cad/Weaker.lean` adapts the construction
+of a constructor index and its compiled implementation from Lean 4 v4.36.0,
+[`Lean/Meta/Constructions/CtorIdx.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/lean/Lean/Meta/Constructions/CtorIdx.lean).
+The original is by Leonardo de Moura and Joachim Breitner.
+Copyright (c) 2025 Lean FRO, LLC. All rights reserved. Apache License 2.0
+(`vendor/licenses/Lean-4-Apache-2.0.txt`, included with the private compiler).
+The adaptation constructs the expected types and terms for comparison with existing
+declarations. It neither adds declarations to Lean nor installs compiled code.
+
 ## GLFW's key table (data)
 
 - What: the macOS virtual key codes and the key numbers that IDEiL's key words carry

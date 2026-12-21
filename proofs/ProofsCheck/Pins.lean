@@ -119,7 +119,7 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Val.lean",
     "91598b684549046717d63b9fb444dee399d41561acfa0cf23c06da10ede2e4a3"),
   ("cadview/CadStartup.lean",
-    "dc77b6d2c2873b5401d2120355c18fd3fcb937ed101627ad1cd0c7512f1d8de6"),
+    "ec76b1b418cb6bf619087e48abd9b782262d4a19a2278fd48679468a226df5f8"),
   ("cadview/CadView.lean",
     "ff2d4c5c85d8d1ccffbd22028916d0dd66f6b4c6ac39029383d74a195827cd4a"),
   ("cadview/CadView/Cad.lean",
@@ -186,7 +186,7 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Engine/CadPins.lean",
     "56660bd834ce7dadc63939fd522d3154b172408625295c70a9f717bd44f6cc88"),
   ("Ideil/Engine/Embedded.lean",
-    "d14b90e5a2934ff00531a6391e79c469ce16724f0326c47bb507cd3759c65692"),
+    "a025365f74c4dbce2b6cc568e93ce8206df9d013da3cddd72ea0f08cfe148d83"),
   ("Ideil/Engine/Embedded/CadHost.lean",
     "200ffa040984d5ce6fd4de27086b48330fb4cea8bb586814c8f7854ba1a283cb"),
   ("Ideil/Engine/CadAnswer.lean",
@@ -480,7 +480,7 @@ def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Command", "CadView.Cad.initFn",
     "129f4cdda0309578810e81cbc7c4b811b0784b71dbe55c11ca8fcbe6521f74d3"),
   ("CadStartup", "initFn",
-    "eccbadead6dd320dcba33eaf3645ddfc479ddd90fb9c1aaff16baf2d01444788")]
+    "c6ed5a9e38fa531344e346a2e70f7f51ef7e4cafa522ae6cb3dd956c5b76c9c2")]
 
 /-- Declarations that use the environment in the compiler plugin. These register the
 attribute and import state, check declarations, read compiler data, compile candidate
@@ -532,9 +532,13 @@ def digests : Array (String × String) := #[
     "e75ee3e29bd4d8be9cc422793818fe13cd2b08f7f68864b0211b1cbe025dc80b"),
   ("Ideil.Engine.Embedded.initProcess.unsafe_impl_2",
     "7c19f063e52703718e73e3e4d6aff2d2aeac2f23e0b9a35159e9f5791fb91b2b"),
-  ("Ideil.Engine.Embedded.setupImports.unsafe_4",
+  ("Ideil.Engine.Embedded.moduleImports.unsafe_1",
+    "1c97c6603845931b86944642e57bb7ecec8c5f50fa59e2b289b2249b0fe1bf2a"),
+  ("Ideil.Engine.Embedded.moduleImports.unsafe_impl_2",
+    "fa937fd730d6880c6f7ddf5abd4b9cc8ad0b04a1bef3e7efb9101c7e32828d08"),
+  ("Ideil.Engine.Embedded.setupImports.unsafe_3",
     "e75ee3e29bd4d8be9cc422793818fe13cd2b08f7f68864b0211b1cbe025dc80b"),
-  ("Ideil.Engine.Embedded.setupImports.unsafe_impl_5",
+  ("Ideil.Engine.Embedded.setupImports.unsafe_impl_4",
     "7c19f063e52703718e73e3e4d6aff2d2aeac2f23e0b9a35159e9f5791fb91b2b"),
   ("Ideil.Engine.Worker.protocolFdsRaw",
     "2737770d7007709dfcc5ee1521e95551ec886c00f38cd2528e6a7e06d6a2c00f"),

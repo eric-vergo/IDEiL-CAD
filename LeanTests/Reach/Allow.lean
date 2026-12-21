@@ -111,6 +111,10 @@ def classes : Array Class := #[
     allow := #[
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.initProcess, .noEffect,
         "switches initializer execution on once per process; it imports nothing"⟩,
+      ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.moduleImports, .inner,
+        "reads the import names of one compiled module under the engine permit"⟩,
+      ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.pluginImports, .inner,
+        "follows compiled imports under the engine permit before header initialization"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.setupImports, .inner,
         "initializers on for the import of a file's header; called by mkProcessor"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.mkProcessor, .inner,
@@ -843,9 +847,6 @@ def theoremsNotRun : Array (String × String) := #[
   ("IdeilProofs.Gui.Lower.frame_balanced",
     "Store.frame is what the GUI's backend sends; balanced is the stated property and Valid the \
     stated invariant of its caches, which no program needs to compute"),
-  ("IdeilProofs.Gui.Ndof.Bits.round_trip",
-    "only tests use the controller field extractor. The GUI loop does not feed \
-    controller reports to the decoder"),
   ("IdeilProofs.Gui.Prim.balanced_append",
     "a lemma about the stated property balanced (the depth of the clip stack), which no program \
     needs to compute"),

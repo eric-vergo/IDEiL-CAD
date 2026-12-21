@@ -1,8 +1,9 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean.Data.Json
+import Ideil.Engine.CadInstall
 import Ideil.Project.Workspace
 import Ideil.Project.ConfigDir
 import Ideil.Project.DefaultTarget
@@ -529,6 +530,48 @@ def lookupStoppedMessage (why : String) : String := lookupStoppedLead ++ why
 /-- True if a project warning is that of `lookupStoppedMessage`. -/
 def isLookupStopped (w : String) : Bool := w.startsWith lookupStoppedLead
 
+-- A trace is project data. Only a salt for a local equality check is useful here.
+-- Ignore logs, program names, options and all paths. Lake itself checks freshness.
+private def traceLabel? (bytes : ByteArray) : Option String := do
+  let obj ← (JsonCap.parsePruned bytes (· == "inputs")).toOption
+  let rows ← (obj.getObjVal? "inputs" >>= Json.getArr?).toOption
+  let head := s!"Lean {Lean.versionStringCore}, commit "
+  for row in rows do
+    let .arr #[.str name, _] := row | continue
+    if name.startsWith head then return (name.drop head.length).toString
+  return ← none
+
+-- Recover the settings of an ordinary library built alongside a CAD document.
+-- Use only a direct import in this project's own build tree on the pinned toolchain.
+-- A wrong choice can only make --no-build report an out-of-date input.
+private def setupKey? (ws : Workspace) (lake file : System.FilePath) : IO (Option String) := do
+  let some dir ← ConfigDir.realPath? ws.root.toString | return none
+  let some real ← ConfigDir.realPath? file.toString | return none
+  unless Ideil.Core.Path.within dir real do return none
+  let lib := System.FilePath.mk dir / ".lake" / "build" / "lib" / "lean"
+  let .ok b ← Ideil.Rt.IO.readControl file (256 * 1024) true | return none
+  let some text := String.fromUTF8? b | return none
+  for m in (← DefaultTarget.importsOf text file.toString).take 128 do
+    if (m.splitOn ".").any (·.isEmpty) || m.contains '/' || m.contains '\\' ||
+        m.contains '\x00' then
+      continue
+    let trace := (DefaultTarget.moduleFile lib m).withExtension "trace"
+    unless (← ConfigDir.realPath? trace.toString) == some trace.toString do continue
+    let .ok bytes ← Ideil.Rt.IO.readControl trace (4 * 1024 * 1024) | return none
+    let some label := traceLabel? bytes | return none
+    let some salt := Engine.CadInstall.buildSalt? label | return none
+    let some root ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString | return none
+    let tool := System.FilePath.mk root
+    unless (← ConfigDir.realPath? lake.toString) == some (tool / "bin" / "lake").toString do
+      return none
+    let .ok config ← Ideil.Rt.IO.readControl ws.lakefile (256 * 1024) | return none
+    let some cfg := String.fromUTF8? config | return none
+    let expected := Engine.CadInstall.buildKey tool dir cfg salt
+    unless label == expected do return none
+    Engine.CadInstall.verifyToolPrograms tool
+    return some expected
+  return none
+
 /-- `lake --no-build setup-file <file>` alone. The result is the `.olean` roots of the imports of
 the file and the shared libraries that they use. Else it is a result that holds only a warning, each
 with its own text. The warnings are these: not built, failed, timed out, stopped because its
@@ -537,9 +580,13 @@ for the check behind a fast start). -/
 def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
     (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
+  let key := (← (setupKey? ws lake file).toBaseIO).toOption.join
+  let env ← lakeRunEnv lake
+  let env := if key.isNone then env else env.map fun (k, v) =>
+    (k, if k == "LEAN_GITHASH" then key else v)
   let r ← runWithTimeout p
     { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
-      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
+      cwd := some ws.root, qos, env }
     timeoutMs
   match r with
   | .exited 0 out _ =>
@@ -549,6 +596,7 @@ def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   | .exited 3 out err =>
     return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err)) }
   | .exited c out err =>
+    if key.isSome then return { warning? := some s!"lake setup-file failed ({c})" }
     return { warning? := some s!"lake setup-file failed ({c}): {lastLines (out ++ err)}" }
   | .timedOut => return { warning? := some (lookupTimeoutMessage timeoutMs) }
   | .stopped why => return { warning? := some (lookupStoppedMessage why) }

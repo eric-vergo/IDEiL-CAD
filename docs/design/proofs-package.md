@@ -89,10 +89,11 @@ Which definitions a theorem may be about is constrained in four ways:
     its callers, and nothing proves the runtime's pointer comparison), `Ideil.Core.samePtr` (`false` to the
     kernel; run, a pointer comparison; its callers are caches that give back what a new calculation gives,
     whatever it says, and `LeanTests/MathCost.lean` and `LeanTests/PaneMath.lean` test that they hit), and
-    four `unsafe` blocks, which Lean elaborates to an `opaque` implemented by an unsafe definition:
+    five `unsafe` blocks, which Lean elaborates to an `opaque` implemented by an unsafe definition:
     `Lean.enableInitializersExecution` before the engine imports a project (`Ideil.Engine.Embedded`, twice, and `autoBlueprintHandler` in
     `EngineMain.lean`) and the blueprint extraction (`AutoBlueprintCore.extract`, from
-    `autoBlueprintHandler`); and `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
+    `autoBlueprintHandler`), and `Embedded.moduleImports` releasing a compacted module after copying its
+    import names. The list includes `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
     `evalEntryUnsafe`: `Lean.Environment.evalConst` of an entry point of the CAD view library in the CAD
     worker, after `entryRefusal` found it declared in that library's module `CadView.Cad.View` with exactly
     the type the caller states. The separate compiler plugins evaluate the candidate
