@@ -58,7 +58,7 @@ collection depth each stop at 16. A count or an expanded usage list stops at 256
 holds at most 1024 fields of 1 to 32 bits and each report at most 256 payload bytes. Only
 input items advance its bit offset. Constant and vendor fields occupy their bits but operate
 no controls. A negative logical minimum selects two's complement. The extractor's round trip
-for any surrounding bits is `IdeilGui.Ndof.round_trip`. The six Generic Desktop axes give
+for any surrounding bits is `IdeilProofs.Gui.Ndof.Bits.round_trip`. The six Generic Desktop axes give
 displacements for both relative and absolute flags. Button usages give a bit set. Reports
 0x1C and 0x1D with 16-bit Button fields give lists of nonzero button numbers, one set per
 report. A vendor-defined format is ignored.
