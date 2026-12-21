@@ -259,7 +259,7 @@ def macSdkStubs : Array String :=
     "System/Library/Frameworks/CoreText.framework/Versions/A/CoreText.tbd",
     "System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo.tbd",
     "System/Library/Frameworks/Foundation.framework/Versions/C/Foundation.tbd",
-    "System/Library/Frameworks/IOKit.framework/Versions/A/IOKit.tbd",
+    "System/Library/Frameworks/IOKit.framework/IOKit.tbd",
     "System/Library/Frameworks/IOSurface.framework/IOSurface.tbd",
     "System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO.tbd",
     "System/Library/Frameworks/Metal.framework/Metal.tbd",
