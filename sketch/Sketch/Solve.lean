@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Sketch.Plan
 import Sketch.Exact
@@ -603,37 +603,30 @@ def degenerate (s : Sketch) (v : Values) : Option Refusal :=
       | _, _ => none
     | _ => none
 
-end Solve
-
-open Solve in
-/-- The exact solution of a sketch, or why there is none. Every dimension is first checked against
-the budget. The plan's steps run in exact numbers, each within the budget, and the choices pick
-among the positions a step finds. Then the numbers that each check reads are counted against the
-budget, and every constraint and every choice is checked exactly on the values found. A
-constraint that no step used is extra and makes the sketch over-determined: the refusal says of each
-whether it repeats what the others fix or conflicts with it. A constraint a step used that breaks
-on the values found means that an extra one conflicts (a step may rest on a direction that an extra
-constraint gives), and is refused as over-determined; with no conflicting extra constraint it is a
-fault of the solver. -/
-def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
-  let p ← plan s
-  let cons := s.all
-  -- every dimension within the budget
-  for (c, k) in cons.zipIdx do
+/-- Check the size of each dimension before planning or taking any exact sign.
+A fixed coordinate may contain one more root than a construction step can read. -/
+def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
+  if s.entities.length > maxEntities || s.constraints.length > maxConstraints ||
+      s.choices.length > maxConstraints then
+    throw (refuse s .malformed (s.malformed.getD "too many entities, constraints or choices"))
+  for (c, k) in s.constraints.zipIdx do
     let dims := match c with
       | .fixed _ x y => [x, y]
       | .distance _ _ d | .radius _ d => [d]
       | _ => []
-    unless dims.all budget.admits do
+    unless dims.all (fun d => budget.admits d && rootCount [d] ≤ budget.checked) do
       throw (refuse s .tooLarge s!"a dimension is past the budget of {budget.terms} terms and \
-        square roots nested {budget.depth} deep" [k])
+        square roots nested {budget.depth} deep or {budget.checked} independent roots" [k])
     -- an angle of `a / 2^h` degrees has a cosine with roots nested `h` deep, or more
     if let .angle _ _ deg := c then
       if deg.den.log2 > budget.depth then
         throw (refuse s .tooLarge s!"the angle {deg}° needs square roots nested more than \
           {budget.depth} deep, past the budget" [k])
-  let (v, growth, moot, used) ←
-    steps s budget p.steps (Values.empty s.entities.length, [], [], [])
+
+/-- Check the combined size of each comparison before evaluation. Check angle depth with
+`dimensions` first. -/
+def comparisons (s : Sketch) (v : Values) (budget : Budget) : Except Refusal Unit := do
+  let cons := s.all
   -- every check within the budget, before it is computed: one root more than a step starts from,
   -- for the root that the step which placed a point added
   for (c, k) in cons.zipIdx do
@@ -657,6 +650,26 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
         throw (refuse s .tooLarge s!"checking that the ends of {s.nameOf i} are at two places \
           would read numbers written with {n} independent square roots, past the budget of \
           {budget.checked}: it combines numbers that are too large to compare exactly")
+
+end Solve
+
+open Solve in
+/-- The exact solution of a sketch, or why there is none. Every dimension is first checked against
+the budget. The plan's steps run in exact numbers, each within the budget, and the choices pick
+among the positions a step finds. Then the numbers that each check reads are counted against the
+budget, and every constraint and every choice is checked exactly on the values found. A
+constraint that no step used is extra and makes the sketch over-determined: the refusal says of each
+whether it repeats what the others fix or conflicts with it. A constraint a step used that breaks
+on the values found means that an extra one conflicts (a step may rest on a direction that an extra
+constraint gives), and is refused as over-determined; with no conflicting extra constraint it is a
+fault of the solver. -/
+def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
+  dimensions s budget
+  let p ← plan s
+  let cons := s.all
+  let (v, growth, moot, used) ←
+    steps s budget p.steps (Values.empty s.entities.length, [], [], [])
+  comparisons s v budget
   let extra := (List.range cons.length).filter (!used.contains ·)
   let verdicts := extra.map fun k => (k, cons[k]? >>= (·.holds s v))
   let conflicting := verdicts.any fun (_, h) => h == some false
