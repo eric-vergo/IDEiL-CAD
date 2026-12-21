@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel.Ops
 
@@ -173,7 +173,7 @@ def touching (c : P2) (r : Surd) (d : P2) (s : Surd) : List (P2 × P2) :=
     | _ => []
 
 /-- The exact cosine and sine of `degrees`, where they can be written with square roots: for
-the whole multiples of 3° and their halves (`LeanKernel.rooted`, turned by whole quarter turns).
+the whole multiples of 3° halved any number of times (`LeanKernel.rooted`, then quarter turns).
 It is `none` for any other angle, which has no exact value here. -/
 def cosSin (degrees : Rat) : Option (Surd × Surd) := do
   let quarters := (degrees / 90).floor

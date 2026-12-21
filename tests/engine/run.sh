@@ -38,6 +38,10 @@ if [ -z "${IDEIL_SUITE_TOOLCHAIN_DIR:-}" ]; then
 fi
 lake="$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake"
 
+# The numeric sketch fixture is a plain Lean client of a separate library.
+if [ -z "${ENGINE_LANE:-}" ]; then
+  "$lake" build sketch/SketchNumeric || { echo "numeric sketch build failed"; exit 1; }
+fi
 update=0; serial=0
 [ "${1:-}" = "--update" ] && update=1
 [ "${1:-}" = "--serial" ] && serial=1
@@ -1125,6 +1129,28 @@ if [ $rc -eq 2 ] && grep -q '^engine error: worker exited (exit code 139)' "$out
   sed 's/^/    /' "$out/plugin-crash.err" | head -5; fi
 rm -rf "$pp"
 fi  # plugins
+
+# The sketcher is not a bundled library. Compare its fallback in plain Lean alone, with
+# the sketch modules after both bundled libraries. The focused selector needs no worker.
+if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ]; then
+  sketch_path="$root/sketch/.lake/build/lib/lean"
+  plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
+  if [ ! -f "$sketch_path/SketchNumeric.olean" ]; then
+    echo "FAIL numeric sketch: build sketch/SketchNumeric first"
+    fail=$((fail+1))
+  elif (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
+      "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json NumericSketch.lean) \
+      >"$out/sketch.raw" 2>&1 && /usr/bin/jq -r \
+      '"\(.pos.line):\(.pos.column + 1) \(.severity): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' \
+      "$out/sketch.raw" >"$out/sketch.diags"; then
+    check "cad: the numeric sketch extrusion is approximate because it uses floating point" \
+      "$root/tests/fixtures/cad/NumericSketch.expected" "$out/sketch.diags"
+  else
+    echo "FAIL numeric sketch: plain Lean did not return diagnostics"
+    cat "$out/sketch.raw"
+    fail=$((fail+1))
+  fi
+fi
 
 if lane bundled; then  # the libraries that come with the app (tests/fixtures/bundled, Ideil.Project.Bundled)
 # The build of the suite stages them beside the engine (lean-libs: .lake/build/lean-libs, the plugin in

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Sketch.Plan
 import Sketch.Exact
@@ -84,6 +84,15 @@ def Values.round? (s : Sketch) (v : Values) (o : Nat) : Option (P2 × Surd) := d
   let c ← (← s.entity? o).centre?
   return (← v.point? c, ← v.radius? o)
 
+/-- Two circles in a tangency must differ in center or radius. This includes the whole
+supporting circle of each arc. -/
+def Constraint.distinctCircles (s : Sketch) (v : Values) : Constraint → Bool
+  | .tangent a b _ =>
+    match v.round? s a, v.round? s b with
+    | some (p, r), some (q, t) => !(Exact.same p q && r == t)
+    | _, _ => true
+  | _ => true
+
 /-- Whether a constraint holds on the values, exactly; `none` when a value it reads is missing or
 it cannot be decided exactly (an angle with no exact cosine and sine). -/
 def Constraint.holds (s : Sketch) (v : Values) : Constraint → Option Bool
@@ -128,7 +137,7 @@ def Constraint.holds (s : Sketch) (v : Values) : Constraint → Option Bool
       let (c, r) ← Values.round? s v a
       let (d, e) ← Values.round? s v b
       let w := if inner then r - e else r + e
-      return norm2 (sub d c) == w * w
+      return (Constraint.tangent a b inner).distinctCircles s v && norm2 (sub d c) == w * w
     let (l, o) := if s.isStraight a then (a, b) else (b, a)
     let (p, q) ← Values.ends? s v l
     let (c, r) ← Values.round? s v o
@@ -154,6 +163,38 @@ def Choice.sign (v : Values) : Choice → Option Int
   | .west p a => return -((← v.point? p).1 - (← v.point? a).1).sign
   | .north p a => return ((← v.point? p).2 - (← v.point? a).2).sign
   | .south p a => return -((← v.point? p).2 - (← v.point? a).2).sign
+
+/-- The low `n` bits record which choice indices occur in `moot`. Ignore unrelated indices
+before computing any power. -/
+def Choice.mask (n : Nat) (moot : List Nat) (acc : Nat := 0) : Nat :=
+  moot.foldl (fun bits j => if j < n then bits ||| 2 ^ j else bits) acc
+
+/-- Each in-range bit of a choice mask is set exactly for a listed index. -/
+def Choice.MaskSpec : Prop :=
+  ∀ (n : Nat) (moot : List Nat) (i : Nat), i < n →
+    ((mask n moot).testBit i = true ↔ i ∈ moot)
+
+private theorem Choice.mask_acc (n : Nat) (moot : List Nat) (i : Nat) (hi : i < n)
+    (acc : Nat) :
+    (mask n moot acc).testBit i = true ↔ acc.testBit i = true ∨ i ∈ moot := by
+  induction moot generalizing acc with
+  | nil => simp [mask]
+  | cons j js ih =>
+    change (mask n js (if j < n then acc ||| 2 ^ j else acc)).testBit i = true ↔ _
+    rw [ih]
+    by_cases hj : j < n
+    · simp [hj, Nat.testBit_or, Nat.testBit_two_pow, @eq_comm Nat j i, or_assoc]
+    · have ne : i ≠ j := fun h => hj (h ▸ hi)
+      simp [hj, ne]
+
+/-- For each `i < n`, bit `i` of the mask is set if and only if `i` occurs in the list. -/
+theorem Choice.mask_spec : MaskSpec := by
+  intro n moot i hi
+  simpa using mask_acc n moot i hi 0
+
+/-- The sign must be positive. A choice with its bit set may also have sign zero. -/
+def Choice.accepts (v : Values) (bits : Nat) (i : Nat) (c : Choice) : Bool :=
+  (c.sign v).any fun n => n > 0 || (n == 0 && bits.testBit i)
 
 /-- A cap on the size of the numbers the solver works with: the depth to which square roots nest
 (`LeanKernel.Surd.depth`) and the number of terms (each a rational times a product of square
@@ -194,9 +235,27 @@ def widest (x : Surd) : Nat := ((radicands x).2.map (·.parts.length)).foldl max
 steps: one more than a step may start from, for the root that a step adds to what it places. -/
 def Budget.checked (b : Budget) : Nat := b.roots + 1
 
-/-- Whether a number is within the budget's depth and terms: its roots nested at most `depth` deep,
-and at most `terms` terms in it and in each number under one of its roots (`Sketch.widest`). -/
-def Budget.admits (b : Budget) (x : Surd) : Bool := x.depth ≤ b.depth && widest x ≤ b.terms
+/-- Count terms without expanding the parts. Each coefficient uses the remaining allowance
+of its parent. A radicand gets a fresh allowance and must have smaller root depth.
+On any path in a checked form, the successive radicands strictly decrease in `Surd.before`,
+including in the two coefficients. Thus even a zero coefficient cannot hide a path longer
+than the comparison budget. -/
+private def Budget.width? (b : Budget) (path depth left : Nat) : Surd → Option Nat
+  | .flat x => do
+    let n := (x.terms.take (left + 1)).length
+    guard (n ≤ left)
+    return n
+  | .ext a c r => do
+    guard (path > 0 && depth > 0)
+    let _ ← b.width? (path - 1) (depth - 1) b.terms r
+    let i ← b.width? (path - 1) depth left a
+    let j ← b.width? (path - 1) depth (left - i) c
+    return i + j
+
+/-- Check root depth, path length and term counts before expanding any number.
+The separate root count also bounds independent roots across different paths. -/
+def Budget.admits (b : Budget) (x : Surd) : Bool :=
+  (b.width? b.checked b.depth b.terms x).isSome
 
 /-- The distinct numbers of a list, as they are written (not compared as numbers: that would need
 their exact comparison, which is what the budget is to bound). -/
@@ -603,37 +662,39 @@ def degenerate (s : Sketch) (v : Values) : Option Refusal :=
       | _, _ => none
     | _ => none
 
-end Solve
-
-open Solve in
-/-- The exact solution of a sketch, or why there is none. Every dimension is first checked against
-the budget. The plan's steps run in exact numbers, each within the budget, and the choices pick
-among the positions a step finds. Then the numbers that each check reads are counted against the
-budget, and every constraint and every choice is checked exactly on the values found. A
-constraint that no step used is extra and makes the sketch over-determined: the refusal says of each
-whether it repeats what the others fix or conflicts with it. A constraint a step used that breaks
-on the values found means that an extra one conflicts (a step may rest on a direction that an extra
-constraint gives), and is refused as over-determined; with no conflicting extra constraint it is a
-fault of the solver. -/
-def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
-  let p ← plan s
-  let cons := s.all
-  -- every dimension within the budget
-  for (c, k) in cons.zipIdx do
+/-- Check the size of each dimension before planning or taking any exact sign.
+A fixed coordinate may contain one more root than a construction step can read. -/
+def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
+  if s.entities.length > maxEntities || s.constraints.length > maxConstraints ||
+      s.choices.length > maxConstraints then
+    throw (refuse s .malformed (s.malformed.getD "too many entities, constraints or choices"))
+  for (c, k) in s.constraints.zipIdx do
     let dims := match c with
       | .fixed _ x y => [x, y]
       | .distance _ _ d | .radius _ d => [d]
       | _ => []
-    unless dims.all budget.admits do
-      throw (refuse s .tooLarge s!"a dimension is past the budget of {budget.terms} terms and \
-        square roots nested {budget.depth} deep" [k])
-    -- an angle of `a / 2^h` degrees has a cosine with roots nested `h` deep, or more
+    unless dims.all (fun d => budget.admits d && rootCount [d] ≤ budget.checked) do
+      throw {
+        kind := .tooLarge, constraints := [k],
+        message := s!"constraint {k}: a dimension is past the budget of {budget.terms} terms, \
+          depth {budget.depth} or {budget.checked} roots per path or comparison" }
+
+/-- Check support and depth before constructing exact cosines or sines. The planner
+can detect conflicting directions using rational angles alone. -/
+def angles (s : Sketch) (budget : Budget) : Except Refusal Unit := do
+  for (c, k) in s.constraints.zipIdx do
     if let .angle _ _ deg := c then
+      -- A reduced multiple of three halved repeatedly has a power of two as denominator.
+      unless deg.num % 3 == 0 && deg.den == 2 ^ deg.den.log2 do
+        throw (refuse s .notExact s!"the angle {deg}° has no exact cosine and sine" [k])
       if deg.den.log2 > budget.depth then
         throw (refuse s .tooLarge s!"the angle {deg}° needs square roots nested more than \
           {budget.depth} deep, past the budget" [k])
-  let (v, growth, moot, used) ←
-    steps s budget p.steps (Values.empty s.entities.length, [], [], [])
+
+/-- Check the combined size of each comparison before evaluation. Check angle depth with
+`angles` first. -/
+def comparisons (s : Sketch) (v : Values) (budget : Budget) : Except Refusal Unit := do
+  let cons := s.all
   -- every check within the budget, before it is computed: one root more than a step starts from,
   -- for the root that the step which placed a point added
   for (c, k) in cons.zipIdx do
@@ -657,6 +718,27 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
         throw (refuse s .tooLarge s!"checking that the ends of {s.nameOf i} are at two places \
           would read numbers written with {n} independent square roots, past the budget of \
           {budget.checked}: it combines numbers that are too large to compare exactly")
+
+end Solve
+
+open Solve in
+/-- The exact solution of a sketch, or why there is none. Every dimension is first checked against
+the budget. The plan's steps run in exact numbers, each within the budget, and the choices pick
+among the positions a step finds. Then the numbers that each check reads are counted against the
+budget, and every constraint and every choice is checked exactly on the values found. A
+constraint that no step used is extra and makes the sketch over-determined: the refusal says of each
+whether it repeats what the others fix or conflicts with it. A constraint a step used that breaks
+on the values found means that an extra one conflicts (a step may rest on a direction that an extra
+constraint gives), and is refused as over-determined; with no conflicting extra constraint it is a
+fault of the solver. -/
+def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
+  dimensions s budget
+  let p ← plan s
+  angles s budget
+  let cons := s.all
+  let (v, growth, moot, used) ←
+    steps s budget p.steps (Values.empty s.entities.length, [], [], [])
+  comparisons s v budget
   let extra := (List.range cons.length).filter (!used.contains ·)
   let verdicts := extra.map fun k => (k, cons[k]? >>= (·.holds s v))
   let conflicting := verdicts.any fun (_, h) => h == some false
@@ -676,6 +758,8 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
       throw { kind := .overDetermined, constraints := extra ++ broken.map (·.1),
               message := s!"over-determined: {"; ".intercalate says}; so the values found from \
                 the others break {"; ".intercalate (broken.map (s.describe ·.1))}" }
+    if (cons[k]?).any (fun c => !c.distinctCircles s v) then
+      throw (refuse s .inconsistent "one circle cannot be tangent to itself" [k])
     throw (refuse s .fault s!"the values found break a constraint a step used: a fault of the \
       solver" [k])
   if let some r := degenerate s v then throw r
@@ -684,9 +768,9 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
     throw { kind := .overDetermined, constraints := extra,
             message := s!"over-determined: {"; ".intercalate says}" }
   -- every choice holds, strictly unless a step found one position
+  let bits := Choice.mask s.choices.length moot
   for (c, j) in s.choices.zipIdx do
-    let sign := (c.sign v).getD 0
-    unless sign > 0 || (moot.contains j && sign == 0) do
+    unless c.accepts v bits j do
       throw { kind := .inconsistent,
               message := s!"the choice \"{c.describe s}\" does not hold on the values found" }
   return { sketch := s, plan := p, values := v, growth, moot, budget }

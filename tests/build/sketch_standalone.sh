@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The sketch package on its own (docs/design/sketcher.md): it builds with plain Lake in sketch/,
 # with leancad as its only dependency, and a file that imports it elaborates with plain `lean`.
 #   1. the sketch package's manifest and lakefile pin the leancad of the root's manifest, and
 #      require nothing else (no IDEiL module can be imported from it), checked before any build,
 #      so that a drifted pin never sends Lake to fetch;
-#   2. `lake build --wfail Sketch SketchSamples` in sketch/, with git limited to local transports
+#   2. `lake build --wfail Sketch SketchSamples SketchNumeric` in sketch/, with git limited to local transports
 #      (the leancad checkout is the root's, shared through `packagesDir`; nothing is cloned);
 #   3. a scratch file outside the checkout that imports `Sketch` and a sample sketch, solves it and
 #      checks the exact answer with `#guard`, elaborates with the toolchain's `lean` on the
 #      search path of the two packages' build folders, and a wrong answer in it fails.
+#   4. the exact sources do not use floating point or import the numeric library. Lean prints
+#      the standard axioms of both checker theorems, and rejects a changed point.
 #   bash tests/build/sketch_standalone.sh
 # Exit status: 0 when every check passes, 1 otherwise (each failure named).
 # Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package would.
@@ -45,12 +47,12 @@ ok "sketch/lake-manifest.json pins leancad alone, at the root's revision" pins
 [ $fail = 0 ] || { echo "sketch-standalone: FAIL (a pin differs; nothing built)"; exit 1; }
 
 echo "== the package builds alone"
-# build: the two libraries of sketch/ with warnings as errors; the log's end on a failure
+# build: the libraries of sketch/ with warnings as errors; the log's end on a failure
 build() {
-  (cd sketch && GIT_ALLOW_PROTOCOL=file "$tc/bin/lake" build --wfail Sketch SketchSamples) \
+  (cd sketch && GIT_ALLOW_PROTOCOL=file "$tc/bin/lake" build --wfail Sketch SketchSamples SketchNumeric) \
     >"$tmp/build.log" 2>&1 || { tail -20 "$tmp/build.log"; return 1; }
 }
-ok "lake build --wfail Sketch SketchSamples in sketch/" build
+ok "lake build --wfail Sketch SketchSamples SketchNumeric in sketch/" build
 
 echo "== a file that imports it elaborates with plain lean"
 lp="$root/sketch/.lake/build/lib/lean:$root/.lake/packages/leancad/.lake/build/lib/lean"
@@ -71,6 +73,40 @@ use() { (cd "$tmp" && LEAN_PATH="$lp" "$tc/bin/lean" Use.lean) >"$tmp/use.log" 2
 wrong() { ! (cd "$tmp" && LEAN_PATH="$lp" "$tc/bin/lean" Wrong.lean) >/dev/null 2>&1; }
 ok "a scratch file solves the sample triangle exactly" use
 ok "the same file with a wrong answer fails" wrong
+
+# exact: inspect elaborated declarations and their dependencies, including inferred types.
+exact() {
+  LEAN_PATH="$lp" "$tc/bin/lean" tests/build/SketchExact.lean
+}
+ok "the exact source stays independent of floating point" exact
+cat >"$tmp/Theorems.lean" <<'EOF'
+import SketchSamples.InKernel
+open SketchSamples
+#print axioms triangle_accepted
+#print axioms plate_accepted
+EOF
+# axioms: check both outputs in full, including the names of the theorems.
+axioms() {
+  (cd "$tmp" && LEAN_PATH="$lp" "$tc/bin/lean" Theorems.lean) >"$tmp/theorems.log" 2>&1 || return 1
+  cat "$tmp/theorems.log"
+  local n
+  for n in triangle plate; do
+    grep -Fxq "'SketchSamples.${n}_accepted' depends on axioms: [propext, Classical.choice, Quot.sound]"       "$tmp/theorems.log" || return 1
+  done
+}
+ok "the checker theorems use the standard axioms" axioms
+cat >"$tmp/Changed.lean" <<'EOF'
+import SketchSamples.InKernel
+open SketchSamples
+example : triangle.check (triangleValues.place 2 (3, 2)) triangle.proposal.2 = true := by
+  decide +kernel
+EOF
+# changed: the failure must be from the proof, not from an unavailable imported module.
+changed() {
+  (cd "$tmp" && LEAN_PATH="$lp" "$tc/bin/lean" Changed.lean) >"$tmp/changed.log" 2>&1 && return 1
+  grep -q 'Tactic .decide. failed' "$tmp/changed.log"
+}
+ok "the checker theorem fails with a changed coordinate" changed
 
 [ $fail = 0 ] && echo "sketch-standalone: PASS" || echo "sketch-standalone: FAIL"
 exit $fail

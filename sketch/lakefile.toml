@@ -1,5 +1,5 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The sketcher: 2D sketches as Lean values, a planner that turns a sketch into ruler-and-compass
 # construction steps, and an exact solver that runs them in leancad's exact numbers
 # (docs/design/sketcher.md). It depends on leancad only: no module of IDEiL, no Mathlib. IDEiL's
@@ -10,7 +10,7 @@
 # A TOML configuration runs no code when Lake loads it.
 name = "sketch"
 version = "0.1.0"
-defaultTargets = ["Sketch", "SketchSamples"]
+defaultTargets = ["Sketch", "SketchSamples", "SketchNumeric"]
 packagesDir = "../.lake/packages"
 
 [leanOptions]
@@ -25,6 +25,11 @@ rev = "a5bddfb9f405e1217450103b7aa75234f42b4417"
 # The sketcher: the model, the construction steps, the planner, the solver and the profiles.
 [[lean_lib]]
 name = "Sketch"
+leanOptions = { linter.missingDocs = true }
+
+# Floating-point previews and fallback. The exact solver does not import this library.
+[[lean_lib]]
+name = "SketchNumeric"
 leanOptions = { linter.missingDocs = true }
 
 # Sample sketches written as Lean source, one file each.
