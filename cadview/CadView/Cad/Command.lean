@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import LeanKernel
@@ -51,7 +51,7 @@ places in the source, so that every editor shows them:
 * a reason why the values are not exact as a warning at the smallest part of the term that holds
   the surfaces involved, at the use of a function that makes leancad's word unreliable
   (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
-* the theorems linked to the solid (`@[cad_proves t]`), with what their axioms rule out.
+* the statements of linked theorems (`@[cad_proves t]`), with what their axioms rule out.
 
 The label is "exact, not proved" only when leancad's word on the boundary is exact
 (`CadView.Cad.kernelWord`) and the scan of the term (`CadView.Cad.scan`) saw everything the term
@@ -770,12 +770,18 @@ def refusedText (ws : Array String) (proofs : Bool := true) : String :=
     value of the term, or crash." else ""
   s!"#cad does not evaluate this solid: {reasonsText ws}.{why}"
 
-/-- The text of the theorems `thms` linked to a solid, with what their axioms rule out. -/
-def linksText (thms : Array Name) : CoreM String := do
-  let names := ", ".intercalate (thms.map (·.toString)).toList
-  let mut lines := #[s!"Theorems linked to this solid: {names}. Whether each is proved is the \
-    mark beside it (IDEiL's re-check); this message is not that verdict."]
+/-- The statements of the linked theorems `thms`, with what their axioms rule out. Show up to
+256 characters of each statement as Lean prints it. Keep the notes outside that limit. -/
+def linksText (thms : Array Name) : MetaM String := do
+  let limit := 256
+  let mut lines := #["Theorems linked to this solid",
+    "A link means only that the statement mentions this solid. See the mark beside each theorem \
+      for IDEiL's re-check. This message gives no verdict."]
   for t in thms do
+    let statement := (← ppExpr (← getConstInfo t).type).pretty
+    let text := if statement.length ≤ limit then statement
+      else s!"{statement.take limit}… (first {limit} characters)"
+    lines := lines.push s!"{t} : {text}"
     if let some note := axiomNote? (← collectAxioms t) then
       lines := lines.push s!"{t}: {note}."
   return "\n".intercalate lines.toList

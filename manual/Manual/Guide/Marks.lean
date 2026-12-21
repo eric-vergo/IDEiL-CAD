@@ -157,6 +157,11 @@ tag := "marks-editor"
     constant that the declaration introduced went into the export. A declaration with a constant
     that did not go into the export has `∅` instead.
   * Anything about what its statement means, or about what it defines.
+* * A theorem under "Theorems linked to this solid" in a `#cad` message
+  * Its statement mentions the solid. The link check ignores an equality of the solid with
+    itself. Read the statement. If it is longer than 256 characters, the message shows the
+    first 256 and says so. See the mark beside the theorem for the result of the re-check.
+  * That the theorem proves the volume, the area or any other value that `#cad` shows.
 * * `∅` (dim) beside a declaration
   * con-leche accepted what the re-check gave it of this version. But this declaration holds
     something that con-leche never sees. This is one of these items: an `unsafe` declaration, the

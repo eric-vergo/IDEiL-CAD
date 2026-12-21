@@ -35,7 +35,6 @@ error at the term that names its type.
 - **Values.** One information message at the term:
 
   ```
-  leancad measured this solid:
   volume 4 - 1/16·π: exact, not proved (about 3.803650: approximate)
   area 22 + 1/4·π: exact, not proved (about 22.785398: approximate)
   boundary 6 plane faces, 2 cylinder faces, 16 edges, 8 vertices: exact, not proved
@@ -108,11 +107,11 @@ error at the term that names its type.
   kinds", "and 1 more reason of these kinds"). A use reached through a name bound in a `do` block
   (`do let t ← turnedPart; …`) has no part of its own in the elaborated term, so its warning is at
   the whole term.
-- **Linked theorems.** When theorems are linked to the term (below), the information message names
-  them and adds what their axioms rule out: "it uses sorry, so it is not proved", "it rests on
-  compiled code, so it is never shown as proved", "it rests on the axiom X, so it is never shown as
-  proved". It says that whether each is proved is the mark beside it, and that the message is not
-  that verdict.
+- **Linked theorems.** The information message shows each theorem's name and statement and
+  adds what its axioms rule out. The notes are "it uses sorry, so it is not proved", "it rests
+  on compiled code, so it is never shown as proved" and "it rests on the axiom X, so it is
+  never shown as proved". The message directs the reader to the mark beside the theorem for
+  IDEiL's verdict.
 
 The messages do not depend on the time a computation took, so the same file gives the same
 messages in every engine and in plain `lean`.
@@ -642,8 +641,14 @@ What the comparison shows, and what it does not:
 `@[cad_proves s] theorem t : …` links the theorem `t` to the solid `s`. The link check refuses the
 attribute when the declaration is not a theorem, when `s` is not a closed solid, or when the
 statement does not mention `s` (the elaborated `s` does not occur in it): "cad_proves: the
-statement of t does not mention plate, so it is not about that solid". A `#cad` whose term is the
-same as `s` names the linked theorems.
+statement of t does not mention plate, so it is not about that solid". Occurrences in an equality
+`s = s` do not count. For example, `other.holds p = true ∧ s = s` cannot link to `s`.
+
+The link check tests only for an occurrence. For example,
+`s.holds p = true ∨ True` qualifies, although it tells the reader nothing about `s`. A `#cad` whose
+term is the same as `s` shows each theorem's name and statement so the reader can judge it. For a
+statement longer than 256 characters as Lean prints it, the command shows the first 256 and
+marks the cut with "… (first 256 characters)". The limit does not apply to the axiom notes.
 
 A link is not a verdict. Whether a theorem is proved is what IDEiL's re-check says, shown by the
 mark beside the theorem with the rules of `docs/proved/MARKS.md`, and it goes stale with the text as
