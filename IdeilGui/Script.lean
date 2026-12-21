@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilGui.Backend
+import IdeilGui.Ndof.Replay
 import IdeilGui.Menu
 import IdeilGui.WebTest
 import Ideil.Rt.TestHooks
@@ -40,6 +41,7 @@ resize <cols> <rows>  resize the window to that many cells, and keep that grid (
                       sized again when a pane opens or closes) until a `resize … pt`
 resize <w> <h> pt     resize the window to w × h points
 shot <png>            save this frame as a PNG
+ndof <name>           queue a controller fixture from tests/fixtures/ndof/ for the next poll
 quit                  press the close button (a dirty buffer asks; the wrapper answers Discard)
 close                 press the close button once, and answer nothing (a quit question stays)
 expect [ms] <key…> <op> <pattern>   wait until probe <key> (IdeilGui.Probe) satisfies
@@ -90,6 +92,8 @@ inductive Step
   | resizePt (w h : Nat)
   /-- `shot <png>`: a PNG of the next frame without injected events. -/
   | shot (path : String)
+  /-- Replay a named controller fixture in the scripted backend. -/
+  | ndof (name : String)
   /-- `quit`: the close button, then the wrapper's confirmation (`wrap`). -/
   | quit
   /-- `close`: the close button once, with no confirmation after it. -/
@@ -248,6 +252,10 @@ def parseLine (line : String) : Except String (Option Step) := do
   let nat (s : String) : Except String Nat :=
     match s.toNat? with | some n => pure n | none => throw s!"not a number: '{s}'"
   match words with
+  | ["ndof", name] =>
+    if name.length ≤ 32 && name.toList.all (fun c => c.isAlpha || c == '-') then
+      return some (.ndof name)
+    throw "invalid controller fixture name"
   | ["wait", ms] => return some (.wait (← nat ms))
   | ["idle", ms] => return some (.idle (← nat ms))
   | ["key", k] =>
@@ -397,6 +405,15 @@ other dialog unanswered, and the app quits. Thus a `quit` step with a dialog ope
 def wrap (b : Backend) (steps : Array Step) (d : Driver := {})
     (shotEnv : Option (String × Nat) := none)
     (quitMs : Nat := 0) (confirmFrames : Nat := 5) : IO Backend := do
+  let reports ← IO.mkRef (#[] : Array Ndof.Input)
+  let b := if steps.any (· matches .ndof _) then
+      { b with
+        startNdof := IO.eprintln "controller replay started without native start"
+        stopNdof := do
+          reports.set #[]
+          IO.eprintln "controller replay stopped"
+        pollNdof := reports.modifyGet (fun xs => (xs, #[])) }
+    else b
   let frames ← IO.mkRef 0
   let t0 ← d.now
   let pc ← IO.mkRef 0
@@ -459,6 +476,14 @@ def wrap (b : Backend) (steps : Array Step) (d : Driver := {})
           ptr.set (some (c, r)); injected := true; pc.set (i + 1)
         | .resize c r => d.resize c r; pc.set (i + 1); break
         | .resizePt w h => d.resizePt w h; pc.set (i + 1); break
+        | .ndof name =>
+          let path : System.FilePath := "tests" / "fixtures" / "ndof" / (name ++ ".txt")
+          let some r ← Ndof.Replay.load path | throw (IO.userError "invalid controller recording")
+          let batch := Ndof.Replay.inputs r
+          if batch.size > 65 then throw (IO.userError "controller batch too large")
+          reports.set batch
+          pc.set (i + 1)
+          break
         | .shot p =>
           if injected then break
           takeShot p; pc.set (i + 1); break

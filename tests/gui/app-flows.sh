@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-controller search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1205,6 +1205,49 @@ PY
           "$out/cad_view_iso_preview.png" "$out/cad_view_iso.png" "$out/cad_view_top.png" || fail=1
         rm -rf "$w" "$w/part.run"
       fi ;;
+    cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
+      for path in gpu cpu; do
+        w="$(mktemp -d /tmp/ideil-app-controller.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+        printf '%s\n' "$w/part" > "$w/trust"
+        script=cad_controller; label=controller; fault=
+        if [ "$path" = cpu ]; then script=cad_controller_cpu; label=controller_cpu; fault=IDEIL_FAULT=cad-no-metal; fi
+        rm -f "$out/${label}_"*.png
+        if run "$script" "$w/part" "IDEIL_ENGINE=off $fault IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
+          python3 -I - "$w/part.run/gui.log" "$out/$label" "$path" <<'PY' || fail=1
+import re, runpy, sys
+"""The same camera and pixel checks on both paths, except for roll."""
+log, stem, path = sys.argv[1:]
+text = open(log).read()
+starts = text.count("controller replay started without native start")
+stops = text.count("controller replay stopped")
+if (starts, stops) != (2, 2):
+    sys.exit(f"controller: {starts} starts and {stops} stops")
+print(f"controller {path}: {starts} replay starts without native start, {stops} stops")
+cameras = re.findall(r"^probe camera\t(.+)$", text, re.M)
+if len(cameras) != 9:
+    sys.exit(f"controller: missing probes {cameras}")
+start, pan, zoom, fit, roll, turn, top, disabled, hidden = cameras
+if start != fit or not (start == top == disabled == hidden) or turn == top:
+    sys.exit(f"controller: button or focus mismatch {cameras}")
+if pan.split()[0] == start.split()[0] or zoom.split()[-1] == pan.split()[-1]:
+    sys.exit(f"controller: no pan or zoom {cameras}")
+if (roll == fit) != (path == "cpu"):
+    sys.exit(f"controller: rotation mismatch {cameras}")
+read = runpy.run_path("tests/gui/png_probe.py")["read_png"]
+def crop(name):
+    """Keep only pixels inside the CAD pane, away from controls and text."""
+    w, h, stride, rows = read(stem + "_" + name + ".png")
+    return b"".join(r[w*stride*65//100:w*stride*93//100] for r in rows[h//4:h//2])
+images = {k: crop(k) for k in ("start", "pan", "zoom", "fit", "roll", "turn")}
+for a, b in (("start", "pan"), ("pan", "zoom"), ("zoom", "fit"), ("fit", "turn")):
+    if images[a] == images[b]:
+        sys.exit(f"controller: drawing unchanged from {a} to {b}")
+if images["start"] != images["fit"] or (images["roll"] == images["fit"]) != (path == "cpu"):
+    sys.exit("controller: fitted or rolled pixels differ from the expected drawing")
+PY
+          rm -rf "$w" "$w/part.run"
+        fi
+      done ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
