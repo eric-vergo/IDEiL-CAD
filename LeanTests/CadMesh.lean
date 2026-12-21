@@ -985,6 +985,11 @@ def run (check : Check) : IO Unit := do
       ("a skew ellipsoid", Surf.egg o x (x + y) z)] do
     check s!"cad mesh: no chart for {what}"
       ((CadView.Cad.Mesh.Chart.of? surf true).toOption.isNone) ""
+  for outer in [false, true] do
+    let round := fun r => Surf.bead o (vec 2 0 0) y (vec 0 0 r) outer
+    for (r, good) in [(1 / 4, true), (1 / 2, true), (1 / 2 + 1 / 100000000000000000000, false), (1, false)] do
+      check "cad mesh: the rolling ball fits the tightest bend of the ellipse"
+        ((CadView.Cad.Mesh.Chart.of? (round r) true).toOption.isSome == good) s!"{good}"
   let offset := fun d => Surf.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true d
   for (d, good) in [(-359 / 1000, true), (-9 / 25, false), (-361 / 1000, false)] do
     check "cad mesh: the first meeting of inward normals is excluded exactly"

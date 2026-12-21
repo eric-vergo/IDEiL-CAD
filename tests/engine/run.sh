@@ -1537,8 +1537,12 @@ def part (s : Surf) := Solid.prim [(s, false)] (some ((Box.point o).grow 2))
 #cad part (.quad (vec 0 0 (-100000000)) z (-9999999999999997) 200000000 (-1))
 #cad part (.quad o z 3 0 (-1))
 #cad part (.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true (-9/25))
+#cad Solid.prim [(.bead o (vec 2 0 0) (vec 0 1 0) z false, false),
+    (.plane z (3/5), false), (.plane (-z) 0, false)] (some ((Box.point o).grow 10))
 LEAN
-cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1 scene:2
+cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1 scene:2 scene:3
+expect_line "cadworker: a rolling radius beyond the tightest bend has no triangles" \
+  "^scene .*meshed=false deviation=0\.000000 .*round wider than the ellipse allows" "$out/cadw-profiles.out"
 expect_line "cadworker: the exact inward offset limit has no triangles" \
   "^scene .*meshed=false deviation=0\.000000 .*ellipse offset where normals meet" "$out/cadw-profiles.out"
 for i in 1 2; do

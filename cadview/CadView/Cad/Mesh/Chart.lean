@@ -322,6 +322,8 @@ def of? (s : Surf) (out : Bool) (axis : F3 := ⟨0, 0, 1⟩) : Except String Cha
       (-len (P3.float u)) none)
   | .bead c u v a outer =>
     if !ortho u v a || !major u v then throw "a round without the required semi-axes"
+    if (a.dot a * u.dot u - v.dot v * v.dot v).sign > 0 then
+      throw "a round wider than the ellipse allows"
     return make c (Patch.parallel (P3.float u) (P3.float v) (P3.float a) 0 0 (some outer))
   | .plate c u v offset =>
     if !(u.dot v).isZero || !major u v then throw "a plate without the required semi-axes"
