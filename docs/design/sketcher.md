@@ -14,8 +14,9 @@ Numeric fits, drag previews and solids made from rounded fits remain approximate
 
 ## The package
 
-`sketch/` is a Lake package of its own, `sketch`, with the libraries `Sketch` (the sketcher) and
-`SketchSamples` (sample sketches) and `SketchNumeric` (floating-point previews). Its one dependency is leancad, at the revision the root's
+`sketch/` is a Lake package of its own, `sketch`, with the libraries `Sketch` (the exact solver),
+`SketchSamples` (sample sketches) and `SketchNumeric` (floating-point previews).
+Its one dependency is leancad, at the revision the root's
 manifest pins; it shares the root's package folder (`packagesDir = "../.lake/packages"`), so the
 same leancad checkout and build serve both. It imports no IDEiL module: its lakefile requires
 nothing else, so such an import cannot resolve. The root package requires it by path, which puts
@@ -68,7 +69,7 @@ holds when its sign is above zero. A choice about a point that its step finds in
 below zero, so that a choice written for a point that comes out on the boundary does not refuse the
 sketch.
 
-Before planning, `solve` checks the size of the dimensions before any exact sign.
+`solve` checks dimension sizes before planning or taking any exact sign.
 A malformed sketch (an entity naming a place that is not a point, a negative distance, a number not
 in leancad's checked form, a constraint on the wrong kind of entity) is refused; so is a sketch with more than 1024
 entities or 4096 constraints or choices.
@@ -263,7 +264,7 @@ the checker equation.
 coordinates per point, one radius per circle or arc and no values for straight entities.
 `Numeric.start` makes this array from an exact solution. Dense iteration accepts up to 128
 scalar unknowns and 384 scalar equations, including implied ones. Input dimensions have
-the exact solver's size limits. All inputs and final errors must be finite.
+the exact solver's size limits. All numeric inputs and final errors must be finite.
 
 The solver minimizes the sum of squared errors. At each of at most 48 trials it computes
 the Jacobian (the matrix of partial derivatives) by central differences. The step
