@@ -20,12 +20,11 @@ open System Lean Elab Term
 the prefix `tool/`. -/
 abbrev Pin := String × Nat × String
 
-private def modules := include_str "../../.lake/build/cad-modules.txt"
+private def inputs := include_str "../../.lake/build/cad-inputs.txt"
 
 private def collect (build tc : FilePath) : IO (Array Pin) := do
-  let mut names := #["tool/bin/lean", "tool/bin/lake", "bin/cad-measure",
-    "lib/libleancad_LeanKernel.dylib", "lib/libcadview_CadView.dylib"]
-  names := names ++ (modules.splitOn "\n").toArray
+  let mut names := #["tool/bin/lean", "tool/bin/lake", "bin/cad-measure"]
+  names := names ++ (inputs.splitOn "\n").toArray
   names := names.qsort (· < ·)
   let paths := names.map fun n =>
     if n.startsWith "tool/" then tc / (n.drop 5).toString else build / n
@@ -36,12 +35,18 @@ private def collect (build tc : FilePath) : IO (Array Pin) := do
     pins := pins.push (n, (← f.metadata).byteSize.toNat, h)
   return pins
 
-/-- Compute the protected file list in the toolchain that builds the host. -/
-elab "cad_host_files%" : term => do
-  let some dir := (FilePath.mk (← getFileName)).parent | throwError "missing source directory"
-  let some tc := (← IO.appPath).parent.bind (·.parent) | throwError "missing toolchain"
+/-- The protected file list as an array of distribution-relative paths and digests. -/
+syntax (name := cadHostFilesTerm) "cad_host_files%" : term
+
+private def buildFiles (file : String) : IO (Array Pin) := do
+  let some dir := (FilePath.mk file).parent | throw (IO.userError "missing source directory")
+  let some tc := (← IO.appPath).parent.bind (·.parent) | throw (IO.userError "missing toolchain")
   let build ← IO.FS.realPath (dir / ".." / ".." / ".lake" / "build")
-  return toExpr (← collect build tc)
+  collect build tc
+
+/-- Compute the protected file list in the toolchain that builds the host. -/
+@[term_elab cadHostFilesTerm] def elabCadHostFiles : TermElab := fun _ _ => do
+  return toExpr (← buildFiles (← getFileName))
 
 /-- The exact files of this build. No workspace path supplies a pin. -/
 def files : Array Pin := cad_host_files%

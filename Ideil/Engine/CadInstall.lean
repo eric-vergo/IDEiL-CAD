@@ -39,7 +39,7 @@ private def decode (s : String) : Option ByteArray := do
   guard (s.length == 64)
   let chars := s.toList.toArray
   let mut bytes := ByteArray.empty
-  for i in [:32] do
+  for i in [0:32] do
     let hi ← Ideil.Core.Hex.hexVal? chars[2*i]!
     let lo ← Ideil.Core.Hex.hexVal? chars[2*i+1]!
     bytes := bytes.push (16*hi + lo).toUInt8

@@ -742,11 +742,12 @@ target «lean-libs» pkg : System.FilePath := do
     if copy != program then
       IO.FS.writeBinFile tool program
       IO.setAccessRights tool { user := { read := true, execution := true, write := true } }
-    -- Derive the host's module list from the build graph, including the measurement pin.
+    -- Derive module and plugin paths from the graph, including the measurement pin.
     let modules := copies.map fun (_, dst) =>
       (dst.toString.drop (pkg.buildDir.toString.length + 1)).toString
-    let paths := "\n".intercalate modules.toList
-    let manifest := pkg.buildDir / "cad-modules.txt"
+    let images := libs.map fun lib => "lib/" ++ nameToSharedLib lib.libName
+    let paths := "\n".intercalate (modules ++ images).toList
+    let manifest := pkg.buildDir / "cad-inputs.txt"
     let previous ← if ← manifest.pathExists then IO.FS.readFile manifest else pure ""
     unless previous == paths do
       IO.FS.writeFile manifest paths
