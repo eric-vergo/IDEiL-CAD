@@ -1,15 +1,15 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
-
-Pixel sampling, shading and palette adapted from Rouan van der Ende's LeanKernel/Draw.lean
-(leancad, Apache 2.0). This version accepts an explicit camera and exposes the first hit.
 -/
 import LeanKernel.Draw
 import CadView.Scene.Basic
 
 /-!
 # Orthographic pictures and edge depths
+
+Pixel sampling, shading and palette adapted from Rouan van der Ende's LeanKernel/Draw.lean
+(leancad, Apache 2.0). This version accepts an explicit camera and exposes the first hit.
 
 The worker uses the kernel's rays, intersections, box pruning and PNG encoder. Keep the
 arithmetic in `Cast.pixel`, `Cast.png` and `Cast.colors` in step with `Solid.picture`.
