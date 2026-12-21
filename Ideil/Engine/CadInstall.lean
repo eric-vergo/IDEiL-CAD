@@ -30,6 +30,21 @@ structure Layout where
   /-- The folder of the measuring program. -/
   bin : FilePath
 
+/-- Resolve the application layout from the bundled library directory. The terminal
+editor has a library link into the application, and no adjacent private launcher. -/
+def Layout.ofApp (tool : FilePath) : IO Layout := do
+  let some bin := (← IO.appPath).parent | throw (IO.userError "missing program folder")
+  let parent := bin.parent.getD bin
+  let modules ← IO.FS.realPath <| match bin.fileName with
+    | some "MacOS" => parent / "Resources" / "lean-libs"
+    | some "bin" => parent / "lean-libs"
+    | _ => bin / "lean-libs"
+  let up := modules.parent.getD modules
+  let app := up.parent.getD up
+  let plugins := if up.fileName == some "Resources" then app / "Frameworks" else up / "lib"
+  let programs := if up.fileName == some "Resources" then app / "MacOS" else up / "bin"
+  return ⟨tool, modules, plugins, programs⟩
+
 /-- The two plugins in load order. -/
 def Layout.libraries (layout : Layout) : Array FilePath :=
   #["libleancad_LeanKernel.dylib", "libcadview_CadView.dylib"].map

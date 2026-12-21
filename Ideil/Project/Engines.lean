@@ -201,8 +201,10 @@ structure ProjectInfo where
   deriving Inhabited
 
 /-- Why a project result must not be published after a long check or worker request.
-Compare the complete settings used at setup and check that dependencies still exist. -/
-def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath) :
+Compare the settings used at setup, then check the engine's imported build products
+against the start of the import. Rebuilding a module need not change any settings. -/
+def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
+    (engine? : Option Engine.Engine := none) :
     IO (Option String) := do
   let now ← engineWorkspace? file
   if now != info.ws? then
@@ -216,7 +218,13 @@ def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath) :
     return some "the project settings changed during the check"
   let miss ← missingDeps ws
   if !miss.isEmpty then return some (missingDepsMessage ws miss)
-  return info.warning?
+  if let some why := info.warning? then return some why
+  let some eng := engine? | return none
+  match ← (eng.inputs .all).toBaseIO with
+  | .ok (.unchanged _) => return none
+  | .ok (.changed m) => return some s!"the imported module {m} changed during the check"
+  | .ok (.incomplete why) => return some s!"cannot confirm imported modules ({why})"
+  | .ok .untracked | .error _ => return some "cannot confirm imported modules"
 
 /-- The directory of `file`, made absolute. It is the current directory when `file` has no parent.
 -/

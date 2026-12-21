@@ -419,7 +419,7 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
   let settings ← IO.mkRef (pure none : IO (Option String))
   let start := fun permit => do
     let (eng, h, info) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
-    settings.set (info.settingsWarning? file)
+    settings.set (info.settingsWarning? file (some eng))
     return (eng, h)
   let s : Session := {
     id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)

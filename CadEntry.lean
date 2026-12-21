@@ -169,7 +169,7 @@ private def configuration (dir path : FilePath) (overrides : Bool) :
     IO (Option (String × String × Bool)) := do
   let cwd ← IO.currentDir
   let lean ← (dir / "lakefile.lean").pathExists
-  let .ok b ← Ideil.Rt.IO.readControl path (256 * 1024) | return none
+  let .ok b ← Ideil.Rt.IO.readControl path (1024 * 1024) | return none
   let some text := String.fromUTF8? b | return none
   let stable ← if path.extension == some "toml" && !lean && !overrides then do
       let .ok cfg ← (Lake.Toml.loadToml (Parser.mkInputContext text path.toString)).toBaseIO
@@ -230,13 +230,14 @@ private def current (d : Layout) (rows : Array Startup) : IO Bool := do
     if size > 64 * 1024 * 1024 || Ideil.Rt.sha256Bytes b != hash then return false
   return true
 
--- Consume a receipt before starting Lake. An interruption, overlap, unknown
--- configuration or partial build cannot offer its output under the same key again.
-private def claim (d : Layout) (slot tmp dir : FilePath) (text stamp : String) (stable : Bool) :
+-- A writer consumes the receipt before starting. A no-build job can only
+-- inspect it and must leave nothing behind if Lake exits directly on stale input.
+private def claim (d : Layout) (slot tmp dir : FilePath) (text stamp : String)
+    (stable noBuild : Bool) :
     IO (Option Receipt) := do
-  Ideil.Rt.IO.renameExclusive slot tmp
+  unless noBuild do Ideil.Rt.IO.renameExclusive slot tmp
   try
-    let receipt ← Ideil.Rt.IO.readControlText tmp (1024 * 1024)
+    let receipt ← Ideil.Rt.IO.readControlText (if noBuild then slot else tmp) (1024 * 1024)
     let .ok r := Json.parse receipt >>= fromJson? (α := Receipt) | return none
     let (saved, key, rows) := r
     if !stable && rows.any (·.used) then return none
@@ -244,7 +245,7 @@ private def claim (d : Layout) (slot tmp dir : FilePath) (text stamp : String) (
     unless saved == stamp && key == buildKey d.tool dir text salt && (← current d rows) do
       return none
     return some r
-  finally Ideil.Rt.IO.remove tmp
+  finally unless noBuild do Ideil.Rt.IO.remove tmp
 
 private def publish (d : Layout) (slot active : FilePath) (r : Receipt)
     (allowCad : Bool) : IO Unit := do
@@ -283,16 +284,19 @@ private def settingsKey? (tool dir trace : FilePath) (text : String) : IO (Optio
     if key == label then return some key
   return none
 
-private def settings (tool : FilePath) : CadEntry.Driver.Begin := fun dir path overrides => do
-  let some (text, _, _) ← configuration dir path overrides
-    | throw (IO.userError "missing project configuration")
+private def settings (tool : FilePath) : CadEntry.Driver.Begin := fun dir path overrides _ => do
+  let cfg := (← (configuration dir path overrides).toBaseIO).toOption.join
+  let err ← IO.getStderr
   let select : CadEntry.Driver.Select := fun file trace => do
     if !(← needsPrivateTrace file) then return none
+    let some (text, _, _) := cfg | do
+      err.putStrLn "cannot confirm private CAD input: unreadable project settings or over 1 MiB"
+      return none
     return (← (settingsKey? tool dir trace text).toBaseIO).toOption.join
   return (select, fun _ => pure ())
 
 private def beginBuild (layout : Layout) (managed : Bool) : CadEntry.Driver.Begin :=
-    fun dir path overrides => do
+    fun dir path overrides noBuild => do
   let some root := layout.bin.parent | throw (IO.userError "missing compiler root")
   let compiler := layout.bin / "lean"
   let pin ← Ideil.Rt.sha256File compiler.toString
@@ -308,8 +312,9 @@ private def beginBuild (layout : Layout) (managed : Bool) : CadEntry.Driver.Begi
   -- Sixteen bounded slots. A collision costs a compilation.
   let slot := base / ("replay-" ++ (config.take 1).toString)
   let tmp := base / ("claim-" ++ nonce)
-  let prior := (← (claim layout slot tmp dir text stamp stable).toBaseIO).toOption.join
+  let prior := (← (claim layout slot tmp dir text stamp stable noBuild).toBaseIO).toOption.join
   let (_, key, rows) := prior.getD (stamp, buildKey layout.tool dir text nonce, #[])
+  if noBuild then return (selectTrace key, fun _ => pure ())
   let active := base / ("active-" ++ key)
   let .ok _ ← (Ideil.Rt.IO.mkdir active 0o700).toBaseIO | return fresh
   let finish := fun rc : UInt32 => do

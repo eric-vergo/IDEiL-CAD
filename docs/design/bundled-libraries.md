@@ -138,10 +138,13 @@ The first plugin installs a single built-in elaborator before the shell imports 
 modules. A setup file is read from the checked snapshot.
 
 The private Lake entry links the pinned Lake library. It uses the toolchain parser,
-including options before and after the command. `lake env lean` uses the absolute
-private compiler. Other `env` commands, including child tools that invoke the pinned
-Lake, see the ordinary compiler identity. The launcher preserves program arguments.
-It requires content traces even if `--old` asks Lake to rely on timestamps.
+including options before and after the command. `lake env lean` and `lake env lake`
+use the absolute private entry points. Explicit paths and other delegated commands
+retain the stock toolchain environment. A program invoked by path has its own
+policy for reusing old output. The private entry requires content traces even if
+`--old` asks Lake to rely on timestamps. Build jobs keep the verified toolchain
+record for the sysroot, sources, archive tool and linker, replacing only the Lean
+frontend. The launcher preserves program arguments.
 
 `CadEntry.Driver` loads the workspace for `build`, `query`, `query-kind`, `setup-file`,
 `exe`, `exec`, `test`, `lint`, `lean`, `shake` and `samply`. It wraps the workspace's
@@ -170,7 +173,17 @@ Before reusing the trace key the launcher verifies the helper, repeats the prote
 root lookups on those paths and requires the original setup bytes. Lake still
 checks the build inputs. A compiler marks its startup record before the first
 CAD command uses the host. A missing or incomplete record, concurrent claim or
-failed check gets a fresh trace. A CAD target may need to rebuild.
+failed check gets a fresh trace. A CAD target may need to rebuild. No-build jobs
+inspect the same record without claiming it or allocating a compiler directory.
+Lake can exit directly when it would need to rebuild a dependency.
+
+The module setup jobs propagate any gap in the declared build graph. A CAD
+module can use the verified library roots and the dependencies Lake tracks.
+If any other import lacks a job, including through a wrapper, a fresh input
+prevents diagnostic replay. For example, a manually compiled module in the
+project library directory can change without any change to a Lake trace.
+An ordinary build can measure it afresh. A no-build request names the gap.
+This rule leaves an ordinary module's own trace unchanged.
 
 Only a successful standalone TOML build without dependencies, overrides or
 bootstrap can keep a record after a compiler used the CAD host. For dynamic
@@ -187,16 +200,23 @@ It asks Lake for each module's actual trace path, including in a custom build
 directory. A trace within the workspace can supply a random salt. The driver
 reconstructs the expected label from its distribution record, pinned toolchain,
 real workspace, configuration and salt. It accepts only a matching label.
-This lookup runs without builds or diagnostic replay. The label grants no
-authority to measure. Lake must accept the complete inputs of every dependency.
+The configuration limit is one MiB. An unreadable or larger configuration
+cannot validate a private label. Ordinary modules still get the normal lookup.
+This lookup runs without builds or diagnostic replay. The driver suppresses the
+job monitor's output even on strict failures, preserving the failure level and
+status. The label grants no authority to measure. Lake must accept the complete
+inputs of every dependency.
 The editor reads the resulting options and checks the document itself.
 
 A recognized project needs a successful setup for this file before the editor
 can import the CAD command, including through a compiled wrapper. An early engine
 using another file's settings waits for this check. Missing, invalid or stale
-settings keep the setup warning and withhold measurements. A settings change
-during a diagnostic query discards its answer. The CAD worker also checks settings
-before reuse and before giving its answer. It records geometry without running
+settings keep the setup warning and withhold measurements. The terminal editor
+resolves the same application through the link to the bundled libraries. A project
+change during a diagnostic query discards its answer. This includes a rebuild
+or removal of a module after import, even with identical project settings. The
+CAD worker checks settings and the engine's import baseline before reuse and
+before giving its answer. It records geometry without running
 the evaluator, including when the project disables evaluation. Loose files use
 their ordinary defaults.
 

@@ -964,11 +964,11 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 private def cadLookup? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (q : Lookup)
     (qos : Ideil.Rt.IO.SpawnQos) : IO (Option RunEnd) := do
-  let some bin := (← IO.appPath).parent | return none
-  let driver := bin / "cad-entry"
-  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do return none
   let some root ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString | return none
   let tool := System.FilePath.mk root
+  let .ok layout ← (Engine.CadInstall.Layout.ofApp tool).toBaseIO | return none
+  let driver := layout.bin / "cad-entry"
+  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do return none
   unless (← ConfigDir.realPath? lake.toString) == some (tool / "bin" / "lake").toString do
     return none
   Engine.CadInstall.verifyToolPrograms tool

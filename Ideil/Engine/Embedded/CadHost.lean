@@ -112,19 +112,6 @@ private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
       let fresh := trusted && now.docs.any (·.2.id == doc.id)
       f fresh (fresh && valid && !now.retired && now.eligible.contains key))
 
-private def layoutOfApp : IO Layout := do
-  let some bin := (← IO.appPath).parent | throw (IO.userError "missing program folder")
-  let parent := bin.parent.getD bin
-  let modules ← IO.FS.realPath <| match bin.fileName with
-    | some "MacOS" => parent / "Resources" / "lean-libs"
-    | some "bin" => parent / "lean-libs"
-    | _ => bin / "lean-libs"
-  let up := modules.parent.getD modules
-  let app := up.parent.getD up
-  let plugins := if up.fileName == some "Resources" then app / "Frameworks" else up / "lib"
-  let programs := if up.fileName == some "Resources" then app / "MacOS" else up / "bin"
-  return ⟨← Ideil.Rt.sysroot, modules, plugins, programs⟩
-
 private unsafe def installUnsafe (permit : Ideil.Rt.Permit .engine) (d : Layout)
     (shared : Bool) : IO Unit := do
   unless ← held permit do throw (IO.userError "CAD permission expired")
@@ -159,7 +146,7 @@ private def prepare (session : Session) (arts : NameMap ImportArtifacts)
   let state ← control.get
   if state.retired then return
   let shared ← hostsPlugins
-  let layout ← layoutOfApp
+  let layout ← Layout.ofApp (← Ideil.Rt.sysroot)
   unless ← layout.resolves (← searchPathRef.get) arts do
     throw (IO.userError "unverified CAD imports")
   if shared && !kernelOnly && !layout.libraries.all (plugins.contains ·) then
