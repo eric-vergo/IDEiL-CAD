@@ -5262,9 +5262,9 @@ file := "Configuration"
 
 : `cadview/lakefile.toml` (config)
 
-  The Lake configuration of the cadview package: its one library `CadView` (the `#cad` command and
-  the CAD scene format) and its one dependency, leancad at the root's revision. The root package
-  requires it by path.
+  The Lake configuration of the cadview package specifies the `CadView` library (the `#cad` command
+  and the CAD scene format), the `cad-measure` program and the dependency on leancad at the root's
+  revision. The root package requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.
