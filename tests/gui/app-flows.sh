@@ -1211,7 +1211,7 @@ PY
         printf '%s\n' "$w/part" > "$w/trust"
         script=cad_controller; label=controller; fault=
         if [ "$path" = cpu ]; then script=cad_controller_cpu; label=controller_cpu; fault=IDEIL_FAULT=cad-no-metal; fi
-        rm -f "$out/${label}_"*.png
+        rm -f "$out/${label}_"{held,start,pan,zoom,fit,roll,turn}.png
         if run "$script" "$w/part" "IDEIL_ENGINE=off $fault IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
           python3 -I - "$w/part.run/gui.log" "$out/$label" "$path" <<'PY' || fail=1
 import re, runpy, sys

@@ -104,16 +104,22 @@ private def activeTab (s : State) : Option Nat := do
     s.cur.cad.shownScene?.isSome && (RunCad.geom? (layout s) s.cur.cad).isSome)
   return s.cur.uid
 
-private def dispatch (s : State) (before after : Reader) (input : Input) : State := Id.run do
-  let .report slot .. := input | return s
-  let some d := after.currentDevice? | return s
-  if d.slot != slot || d.reading.status != .ready then return s
+private def clearMotion (r : Reader) : Reader :=
+  { r with devices := r.devices.map fun d => { d with stamps := Array.replicate 6 none } }
+
+-- Each standard view also fits. Only the last standard view (or a lone Fit) needs to
+-- project the scene, even when a batch contains many button presses and releases.
+private def pressed (before after : Reader) (input : Input)
+    (pending : Option RunCad.Action) : Option RunCad.Action := Id.run do
+  let .report slot .. := input | return pending
+  let some d := after.currentDevice? | return pending
+  if d.slot != slot || d.reading.status != .ready then return pending
   let old := ((before.devices.find? (·.slot == slot)).map (·.reading.buttons)).getD #[]
-  let mut s := s
+  let mut next := pending
   for (button, act) in mapping.2 do
     if d.reading.buttons.contains button && !old.contains button then
-      s := (s.cadAct act).1
-  return s
+      if act != .fit || next.isNone then next := some act
+  return next
 
 private def steer (s : State) (r : Reader) (elapsed : Nat) : State := Id.run do
   let some d := r.currentDevice? | return s
@@ -123,7 +129,7 @@ private def steer (s : State) (r : Reader) (elapsed : Nat) : State := Id.run do
   if axes.all (·.natAbs ≤ deadZone) then return s
   let p := s.cur.cad
   let some sc := p.shownScene? | return s
-  let extent := (Camera.fit {} sc.scene.box).half
+  let extent := (p.camera.fit sc.scene.box).half
   let c := move p.camera axes elapsed p.gpuWanted extent
   if c == p.camera then return s
   let pictureAfter := if p.gpuWanted || pictureWay c == p.way then p.pictureAfter
@@ -131,7 +137,7 @@ private def steer (s : State) (r : Reader) (elapsed : Nat) : State := Id.run do
   let pane := { p with camera := c, manualFrame := true, pictureAfter }
   return s.modifyDoc fun doc => { doc with cad := pane.refreshOverlay }
 
-/-- Read the current batch. Apply every button press and one frame of motion, then publish
+/-- Read the current batch. Give the view buttons priority over motion, then publish
 the status to all open views. Return true when the window needs a new frame. -/
 def Controller.poll (c : Controller) (b : Backend) (s : State) :
     IO (Controller × State × Bool) := do
@@ -140,16 +146,18 @@ def Controller.poll (c : Controller) (b : Backend) (s : State) :
   if !reader.running && !c.reader.running then return ({}, s, false)
   let tab := if reader.running then activeTab s else none
   let mut reader := reader
-  if tab != c.tab then
-    reader := { reader with devices := reader.devices.map fun d =>
-      { d with stamps := Array.replicate 6 none } }
-  let mut st := s
+  if tab != c.tab then reader := clearMotion reader
+  let mut pending := none
   for input in inputs do
     let before := reader
     reader := reader.feedAt (tab.map fun _ => s.nowMs) input
-    if tab.isSome then st := dispatch st before reader input
-  if tab.isSome then
-    st := steer st reader (if c.tab != tab then 0 else s.nowMs - c.last)
+    if tab.isSome then pending := pressed before reader input pending
+  let mut st := s
+  if let some act := pending then
+    reader := clearMotion reader
+    st := (s.cadAct act).1
+  else if tab.isSome && c.tab == tab then
+    st := steer s reader (s.nowMs - c.last)
   let status := reader.current.status
   let mut changed := tab.isSome && (st.cur.cad.camera != s.cur.cad.camera ||
     st.cur.cad.manualFrame != s.cur.cad.manualFrame)
