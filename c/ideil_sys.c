@@ -1,7 +1,6 @@
 /* Released under Apache 2.0 license as described in the file LICENSE.
  * Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
- * POSIX wrappers for Ideil/Rt/IO.lean. Any thread. Errors become IO.Error. Lean sets the policy
- * for buffers, text, timeouts and the environment. The runtime IO layer sets its own policy. */
+ * POSIX wrappers for Ideil/Rt/IO.lean. Any thread. Errors become IO.Error. Lean sets policy. */
 #include <lean/lean.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -24,22 +23,24 @@ extern char **environ;
 #define S(o) lean_string_cstr(o)
 #define RETRY(e) ({ long r_; do r_ = (e); while (r_ < 0 && errno == EINTR); r_; })
 /* open(2) close-on-exec; kind: 0 read, 1 write (create, truncate), 2 append (create), 3 as 1 but 0600 and never through a symlink,
- * 4 read without blocking (a FIFO opens at once) and never through a symlink, 5 read without blocking through links */
+ * 4 read nonblocking without links, 5 read nonblocking, 6 on Darwin try a directory lock (UINT64_MAX if busy) */
 LEAN_EXPORT lean_obj_res ideil_sys_open(b_lean_obj_arg p, uint32_t kind) {
   int f = kind == 4 ? O_RDONLY | O_NONBLOCK | O_NOFOLLOW : kind == 5 ? O_RDONLY | O_NONBLOCK
-        : kind == 0 ? O_RDONLY : O_WRONLY | O_CREAT | (kind == 2 ? O_APPEND : O_TRUNC) | (kind == 3 ? O_NOFOLLOW : 0);
-  return OKU(RETRY(open(S(p), f | O_CLOEXEC, kind == 3 ? 0600 : 0644)), p);
-}
+        : kind == 0 || kind == 6 ? O_RDONLY : O_WRONLY | O_CREAT | (kind == 2 ? O_APPEND : O_TRUNC) | (kind == 3 ? O_NOFOLLOW : 0);
+#ifdef __APPLE__
+  if (kind == 6) f = O_SEARCH | O_EXLOCK | O_NONBLOCK;
+#endif
+  int fd = RETRY(open(S(p), f | O_CLOEXEC, kind == 3 ? 0600 : 0644));
+  if (fd < 0 && kind == 6 && errno == EWOULDBLOCK) return OK(lean_box_uint64(UINT64_MAX));
+  return OKU(fd, p); }
 LEAN_EXPORT lean_obj_res ideil_sys_close(uint64_t fd) { return OKU(close((int)fd), NULL); }  /* close(2) of fd */
 LEAN_EXPORT lean_obj_res ideil_sys_read(uint64_t fd, uint64_t n) {  /* read(2) of up to n bytes, a fresh ByteArray */
   lean_object *a = lean_alloc_sarray(1, 0, n);
   long r = RETRY(read((int)fd, lean_sarray_cptr(a), n));
   if (r < 0) { lean_dec(a); return ERR(NULL); }
-  lean_to_sarray(a)->m_size = (size_t)r; return OK(a);
-}
+  lean_to_sarray(a)->m_size = (size_t)r; return OK(a); }
 LEAN_EXPORT lean_obj_res ideil_sys_write(uint64_t fd, b_lean_obj_arg a, uint64_t off) {  /* write(2) of a from byte off; the count */
-  return OKU(RETRY(write((int)fd, lean_sarray_cptr(a) + off, lean_sarray_size(a) - off)), NULL);
-}
+  return OKU(RETRY(write((int)fd, lean_sarray_cptr(a) + off, lean_sarray_size(a) - off)), NULL); }
 LEAN_EXPORT lean_obj_res ideil_sys_lseek(uint64_t fd, uint64_t off, uint32_t wh) {  /* whence 0 set, 1 cur, 2 end; the offset */
   return OKU(lseek((int)fd, (int64_t)off, wh == 0 ? SEEK_SET : wh == 1 ? SEEK_CUR : SEEK_END), NULL); }
 /* stat4: #[kind (0 file, 1 dir, 2 other, 3 symbolic link: lstat only), size in bytes, mtime s, mtime ns, device, inode,
@@ -82,8 +83,7 @@ LEAN_EXPORT lean_obj_res ideil_sys_list_dir_max(b_lean_obj_arg p, uint32_t max) 
 LEAN_EXPORT lean_obj_res ideil_sys_pipe(void) {
   int p[2]; if (pipe(p) < 0) return ERR(NULL);
   fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC);
-  return OK(lean_box_uint64(((uint64_t)p[0] << 32) | (uint32_t)p[1]));
-}
+  return OK(lean_box_uint64(((uint64_t)p[0] << 32) | (uint32_t)p[1])); }
 LEAN_EXPORT lean_obj_res ideil_sys_wait(uint64_t pid, uint8_t nohang) {  /* waitpid: 0 running, else 1 + status */
   int st = 0; long r = RETRY(waitpid((pid_t)pid, &st, nohang ? WNOHANG : 0));
   if (r <= 0) return r < 0 ? ERR(NULL) : OK(lean_box_uint64(0));

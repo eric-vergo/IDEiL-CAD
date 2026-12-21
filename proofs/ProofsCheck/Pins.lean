@@ -193,7 +193,7 @@ def metaFiles : Array (String × String) := #[
     "67fd6aa0ad5ae9c5ab1cd4e21c9e86a1f83f589319c21eb8165539e6e19512c1"),
   ("Ideil/Engine/RuntimePins.lean",
     "7c5b435f08426c2838832a7ed1bb069f7a7a238ed0856ad116b33cb4ce187907"),
-  ("EngineMain.lean", "7e4f189ee9d1586ca9fe8f201bddda92b580082ac757d01306802a399d530520")]
+  ("EngineMain.lean", "cd9f25f858ca6c4da8af5375a9048e7d747fa48ec3ab393dd6833af22eb046ed")]
 
 /-- How often each word of `ProofsCheck.countedWords` occurs in the code of each walked source
 file that is not pinned whole, as (path, word, count); a word not listed for a file must not

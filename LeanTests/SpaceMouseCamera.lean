@@ -26,6 +26,55 @@ private def replay (r : Stub.Rec) (name : String) : IO Unit := do
 private def buttons (r : Stub.Rec) (value : Nat) : IO Unit :=
   r.ndofRef.set #[.report 0 100 3 ⟨#[value.toUInt8, 0, 0, 0, 0, 0]⟩]
 
+-- A report can already be in the ring when the window returns, a palette closes or a tab
+-- changes. The batch still updates held buttons, but cannot steer the newly active view.
+private def transitions (check : Check) (sh : Shell) : IO Unit := do
+  let r ← Stub.new 100 60
+  let b := Stub.backend r
+  let st := sh.st.withUids
+  let blur := { st with pxGeom := st.pxGeom.map fun (g : PxGeom) => { g with focused := false } }
+  let palette := (cmd st .palette).1
+  let back := (update palette (.key .esc {})).1
+  let src : System.FilePath := "Second.lean"
+  let other := { st.cur with
+    uid := 0, kind := .cad src, cad := { st.cur.cad with src },
+    doc := { st.cur.doc with path := RunCad.viewPath src } }
+  let tabs := ({ st with docs := st.docs.push other } : State).withUids
+  let next := (cmd tabs .nextTab).1
+  check "controller: palette dismissal and switch to a second CAD view"
+    (palette.overlay.isSome && back.overlay.isNone && next.activeCadView? == some src &&
+      next.cur.uid != tabs.cur.uid) ""
+  for (what, away, here) in [("window", blur, st), ("palette", palette, back),
+      ("tab", tabs, next)] do
+    let cam := here.cur.cad.camera
+    let (c, _, _) ← ({} : Controller).poll b { away with nowMs := 240 }
+    replay r "pan"
+    let (p, moved, _) ← c.poll b { here with nowMs := 250 }
+    let (_, later, _) ← p.poll b { moved with nowMs := 260 }
+    check s!"controller: {what} ignores queued motion even on the next frame"
+      (moved.cur.cad.camera == cam && later.cur.cad.camera == cam &&
+        moved.cur.cad.controller == .ready) ""
+    replay r "pan"
+    r.ndofRef.modify (·.push (.report 0 11000 3 ⟨#[4, 0, 0, 0, 0, 0]⟩))
+    let (c, returned, _) ← c.poll b { here with nowMs := 250 }
+    let (c, still, _) ← c.poll b { returned with nowMs := 260 }
+    buttons r 4
+    let (c, held, _) ← c.poll b { still with nowMs := 270 }
+    check s!"controller: {what} remembers a held Top without taking the action"
+      (returned.cur.cad.camera == cam && still.cur.cad.camera == cam &&
+        held.cur.cad.camera == cam && c.reader.current.buttons == #[3]) ""
+    buttons r 0
+    let (c, released, _) ← c.poll b { held with nowMs := 280 }
+    buttons r 4
+    let (c, top, _) ← c.poll b { released with nowMs := 290 }
+    replay r "pan"
+    let (c, pan, _) ← c.poll b { top with nowMs := 300 }
+    check s!"controller: {what} takes a fresh press and movement"
+      (released.cur.cad.camera == cam &&
+        top.cur.cad.camera == (cmd here .cadTop).1.cur.cad.camera &&
+        !V.same pan.cur.cad.camera.target top.cur.cad.camera.target) ""
+    c.close b
+
 private def controls (check : Check) (sh : Shell) : IO Unit := do
   let r ← Stub.new 100 60
   let b := Stub.backend r
@@ -183,6 +232,7 @@ def run (check : Check) : IO Unit := CadView.withSceneFolder check do
   let w ← Worker.new
   let sh ← opened w
   controls check sh
+  transitions check sh
   pictures check w sh
   mesh check
 

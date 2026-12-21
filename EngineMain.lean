@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Engine
 import Ideil.Project.Engines
@@ -634,15 +634,38 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
   if a.verbose then
     let n := match ← eng.elabResult with | some r => s!"{r.commands.size}" | none => "?"
     eprintSafe s!"elaborated in {t1 - t0} ms, {n} commands"
+  -- Elaboration and verification can both outlive the settings used at setup.
+  let current : IO Bool := do
+    let now ← Ideil.Project.engineWorkspace? file
+    if now != info.ws? then
+      let tc := (now.bind (·.toolchain?)).getD "no toolchain"
+      eprintSafe s!"project: the project or its toolchain changed during the check ({tc})"
+      return false
+    if let some ws := now then
+      if let some why ← ws.toolchainProblem? then
+        eprintSafe s!"project: {why}"
+        return false
+      let scan ← Ideil.Project.settingsScan ws.root
+      if let some why := scan.gap? then
+        eprintSafe s!"project: cannot confirm the settings ({why})"
+        return false
+      unless info.setup?.any (·.stamp == scan.files) do
+        eprintSafe "project: the project settings changed during the check"
+        return false
+    return true
+  unless ← current do return ← finish (if a.check then 3 else 2)
   if a.exportOnly then
     let some r ← eng.elabResult
       | eprintSafe "engine produced no environment"; return ← finish 2
     let env := r.finalEnv
     let nd ← Ideil.Kernel.Verify.exportNdjson env (Ideil.Kernel.Verify.judgedConstants env)
+    -- Export can take long enough for the project settings to change.
+    unless ← current do return ← finish 2
     IO.print (jsonEscapeHigh nd)
     return ← finish 0
   let some v ← eng.verify text a.checker 30000
     | eprintSafe "engine produced no environment"; return ← finish 2
+  unless ← current do return ← finish 3
   printSafe v.toVerdict.line
   finish v.toVerdict.exitCode
 

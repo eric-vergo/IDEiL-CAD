@@ -275,9 +275,13 @@ project:
 : The first file of a project
 
   The full lookup ({name}`Ideil.Project.searchPath`). This is `lake --no-build setup-file` for the
-  file and, next to it, one `lake env printenv`. Its `LEAN_PATH` (the library directory of each
+  file and one `lake env printenv`. Its `LEAN_PATH` (the library directory of each
   package) and `LEAN_SRC_PATH` fill the record of the project
-  ({name}`Ideil.Project.ProjectRecord`). This does not make the lookup longer.
+  ({name}`Ideil.Project.ProjectRecord`). The commands can run in parallel once Lake has
+  written the manifest. If the manifest is missing, one request runs `lake env printenv`
+  to create it. IDEiL discards this first answer. It compares the settings after the write
+  with those when both commands end. A change prevents reuse of the answers. The wait
+  for the writer and all commands of the lookup share one time limit.
 
 : A later file of the same project
 
@@ -906,8 +910,10 @@ release. The workspace records where its toolchain came from
 the project names itself, and the build commands also run its `lake`.
 
 On the `beam` and `plain` routes, the server starts by full path in the project root. It gets the
-search paths of Lake (`LEAN_PATH`, `LEAN_SRC_PATH` from one `lake env printenv`), as `lake serve`
-gives them to the server in VS Code. Its file workers run `lake setup-file` themselves. Each start
+search paths of Lake (`LEAN_PATH`, `LEAN_SRC_PATH` from `lake env printenv`), as `lake serve`
+gives them to the server in VS Code. On the `own` route the server needs no extra paths. IDEiL
+runs the command there only to create a missing manifest. It waits for an active writer.
+The server's file workers can then run `lake setup-file` themselves. Each start
 goes through {name}`Ideil.Rt.Permit.spawn` (with the permit that its gate gives, and the crash-port
 reset of the children of IDEiL). It also goes through the single start path of the engine bridge.
 
