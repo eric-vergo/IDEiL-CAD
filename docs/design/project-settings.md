@@ -39,7 +39,8 @@ The requirements:
 
 ### The lookup
 
-`Setup.computeFull` runs two Lake processes in the workspace root, with the workspace
+After manifest preparation, `Setup.computeFull` runs two Lake processes in the workspace root,
+with the workspace
 toolchain's `lake` (`lakeFor`) and its toolchain environment:
 
 1. `lake --no-build setup-file <file>` (`runSetupFile`): the `.olean` files of the file's imports
@@ -58,26 +59,31 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
    fails, `LEAN_PATH` from this run stands in for its roots. The two can run side by side once the
    workspace has a manifest.
 
-Either lookup command or Build (F7) can create the first manifest. A second command can find
-an empty file before the first writes its contents. IDEiL coordinates these starts across processes
-with an advisory lock on the workspace directory (`tryLakeStart`). On macOS an open with
-`O_SEARCH` needs no listing permission. Its lock stays on the directory through a lakefile save
-or a change of permissions. The command that finds no
-manifest under the lock keeps it until the command ends. Other requests can proceed as soon as
-the bounded reader sees a complete JSON object, even during a long first build. Lake decides
-whether the object is valid. When no command holds the lock, an empty or malformed file goes
-directly to Lake and its error reaches the user. A lookup counts the wait against its deadline.
-A queued build waits on a background task and remains cancellable. Both check their trust permit
-while waiting. Before launch and before taking an answer they verify that the workspace,
-toolchain and permission still apply. The external engine prepares a missing manifest with
-`lake env printenv` before its server can run `lake setup-file` on its own. The lock does
-not control a Lake command started outside IDEiL.
+Build (F7) or one `lake env printenv` can create the first manifest. IDEiL coordinates
+these starts across processes with an advisory lock on the workspace directory
+(`tryLakeStart`). On macOS an open with `O_SEARCH` needs no listing permission. The lock
+stays on the directory through a lakefile save or a change of permissions. A queued build
+waits on a background task and remains cancellable. While a writer holds the lock, another
+build may proceed when the bounded reader sees a complete JSON object. A lookup that will
+compare file contents also waits for the final newline that Lake writes. If a writer uses
+a different format, its exit releases the lock. With no writer an empty or malformed file
+goes directly to Lake and its error reaches the user.
+
+Only a lookup that must create the manifest pays for a separate run of `lake env printenv`.
+IDEiL discards that run's answer. The manifest on disk can already have changed since Lake
+selected its environment. A check of the syntax alone cannot detect a different valid
+configuration. After publication, the two commands that supply the answer run side by side.
+They share one deadline with preparation, including any wait. A change during those commands
+invalidates the answer. No new attempt starts. Each start checks for missing dependencies
+and checks toolchain selection and permission. Every answer requires the same toolchain and
+a live permit. A server that needs only the manifest skips the path lookup. The lock does
+not control commands started outside IDEiL.
 
 `setup-file` lists only the roots of this file's imports, so the workspace's library directories
 are appended (`projectLibDirs`: the root's and every manifest package's `.lake/build/lib/lean` that
 exists). No Lake runs while dependencies are missing (`missingDeps`: `setup-file` and `lake env`
-would download them) or while the toolchain cannot be used. Every Lake run has a time limit
-(30 s) and runs through `runWithTimeout`, which says how it ended (`RunEnd.exited`, `timedOut`,
+would download them) or while the toolchain cannot be used. The lookup has a time limit
+(30 s). Each command runs through `runWithTimeout`, which says how it ended (`RunEnd.exited`, `timedOut`,
 `stopped why`); each ending has its own warning text (`lookupTimeoutMessage`,
 `lookupStoppedMessage`), never folded into one. The lookup's Lake runs get `LEAN_NUM_THREADS` =
 `lookupThreads` (4) unless the user set that variable, so a background lookup does not occupy every
@@ -103,9 +109,8 @@ asks Lake again. An answer with a warning is not cached. The number an engine is
 
 ### The project record
 
-A lookup compares these settings before and after asking Lake. An absent or empty root
-manifest can become a complete JSON object during the first write. Every other file must
-still agree. IDEiL stores the resulting settings with the answer. A change during a full
+A lookup reads these settings after any first write and compares them again after asking
+Lake. All files must still agree. IDEiL stores the settings with the answer. A change during a full
 lookup or a later file's own lookup prevents a stale result entering the cache.
 
 The first full lookup in a workspace also fills its `ProjectRecord`, kept per root in the app's
@@ -314,7 +319,8 @@ gained about 1 s.
 Tested:
 
 - `tests/pty/test_loose_file_offline.py` exercises competing first opens, F7, the external
-  server, broken manifests, atomic saves and changes to directory permissions, toolchains
+  server, partial writes, subsequent saves, launch counts, broken manifests, atomic saves,
+  changes to directory permissions, toolchains
   and project options while a request is queued or running.
 - the lookup and the record: `LeanTests/LakeReuse.lean` (the record's key and invalidation by each
   watched file, the late verdict, the restart), `LeanTests/LakeServerSetup.lean`,
