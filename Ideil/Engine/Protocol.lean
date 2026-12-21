@@ -121,9 +121,10 @@ inductive Req where
   at `version` fully elaborated, or the worker is not a CAD worker. -/
   | cadSolids (version : Nat)
   /-- Not an `Engine` field: the scene of the solid `decl` (`CadSolid.decl`) of the CAD worker's
-  document at `version`, written into the folder `dir`. The answer is `Resp.cadFile` (a file
+  document at `version`, written into `dir`. The deviation is one of `divisions` equal parts of
+  the longest side of the recipe box. The answer is `Resp.cadFile` (a file
   `<sha256>.scene`), or `Resp.error` as for `cadSolids`, or with why the solid has no scene. -/
-  | cadScene (version : Nat) (decl : Lean.Name) (dir : System.FilePath)
+  | cadScene (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (divisions : Nat)
   /-- Not an `Engine` field: leancad's picture of the solid `decl` of the CAD worker's document at
   `version`, seen along `way` (three integers) with `size` pixels each way, written into the
   folder `dir`. The answer is `Resp.cadFile` (a PNG file `<sha256>.png`, with its frame), or

@@ -761,13 +761,13 @@ and {name}`Ideil.Project.CadWorker.closeAll` closes every session when IDEiL qui
 {api}`Ideil.Project.CadScene` decodes a scene with the bounded decoder of the scene format. The
 design is in {file}`docs/design/cad-worker.md`.
 
-A scene states its deviation: a bound on the distance between its triangles and polylines and the
-solid, or no bound. The format is in {file}`docs/design/cad-scene-format.md`. The scene of the CAD
-worker has the edges only, and states no bound. The cadview package can also cut the faces of
-planes, spheres, cylinders, cones and tori into triangles with a stated bound (`CadView.Cad.Mesh`).
-The bound is not proved: its derivation assumes one step, at the edges of each face, and it is
-computed in floating point. The method and the derivation of the bound, with the step that it
-assumes, are in {file}`docs/design/cad-mesh.md`.
+The CAD worker requests triangles and polylines from `CadView.Cad.Mesh`. The requested
+deviation is the longest side of the recipe box divided by the resolution count. A positive
+scene deviation bounds the distance between the mesh and the boundary in both directions.
+The calculation uses floating point. Its derivation assumes one step at the edges of faces.
+Zero means that the scene states no bound. The worker identifies omitted faces and
+unsupported edges in the scene message. See {file}`docs/design/cad-scene-format.md` and
+{file}`docs/design/cad-mesh.md`.
 
 # Settings Files
 %%%

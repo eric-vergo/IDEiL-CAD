@@ -83,6 +83,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.checkRange}
 
+{apiDecl Ideil.Project.CadWorker.sceneDivisions}
+
 {apiDecl Ideil.Project.CadWorker.Answer.fileName}
 
 {apiDecl Ideil.Project.CadWorker.sessions}

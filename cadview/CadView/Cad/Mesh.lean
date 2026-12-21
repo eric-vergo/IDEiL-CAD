@@ -19,17 +19,17 @@ scene (`CadView.Scene`). The method, the bound and its derivation are in
 * Each edge is sampled once (`CadView.Cad.Mesh.Path.sample`); its polyline and the boundary of both
   faces along it use the same points, and the ends of edges that meet at a vertex of the boundary
   are the same point, so the triangles of the faces close up.
-* Each face of a plane, a sphere, a cylinder, a cone or a torus is cut into triangles in its chart
+* A face with a regular parameterization is cut into triangles in its chart
   (`CadView.Cad.Mesh.cutFace`, `CadView.Cad.Mesh.wholeGrid`), counter-clockwise seen from outside,
   each vertex with the surface's normal.
 * The budget: a chord is within `δ / 4` of its arc, a chord in a face's chart has a bound of at
   most `δ / 8`, and a triangle a bound of at most `δ / 4`. A face's bound is its largest triangle
   bound plus twice the largest of its edges' chord and chart bounds; it is at most `δ`.
-* A face of another kind gets no triangles, and the message names its kind; an edge of a curve that
-  is not sampled with a bound (a traced curve among them) is drawn from leancad's own points, and
+* A face without a chart gets no triangles. The message names its kind. An edge of a curve that
+  is not sampled with a bound (a traced curve among them) uses a fallback polyline, and
   the faces along it get no triangles. A scene with such a part states no bound (deviation 0).
-* A requested deviation that is not a finite number above 0 draws no faces, the edges from
-  leancad's own points, and the message says why.
+* A requested deviation that is not a finite number above 0 draws only fallback polylines.
+  The message says why. An unresolved arc is omitted.
 
 Every face and edge is labeled approximate: the triangles and points are computed in floating
 point, and the conversion receives a solid, not the term that made it, so nothing here can say
@@ -84,8 +84,7 @@ structure MeshEdge where
   /-- The points of the polyline, in the curve's direction, as indices into `Mesh.points`. -/
   points : Array Nat
   /-- The bound of a chord against the curve (with how far a vertex at an end lies from the
-  curve's end, where that is more than rounding), or why there is none (the edge is drawn from
-  leancad's own points). -/
+  curve's end, where that is more than rounding), or why there is none. -/
   chord : Except String Float
   /-- The largest bound of a chord in the charts of the edge's faces. -/
   seg : Float := 0
@@ -101,7 +100,7 @@ structure Mesh where
   edges : Array MeshEdge := #[]
   /-- The requested deviation. -/
   deviation : Float
-  /-- Why the mesh has no faces at all, when `Brep.faces` refuses. -/
+  /-- The reason for refusing the entire mesh. -/
   refusal : Option String := none
   deriving Inhabited
 
@@ -133,13 +132,29 @@ def sphereAxis (c : F3) (ps : Array F3) (more : Array F3) : F3 := Id.run do
       best := a
   return best
 
-/-- leancad's own points of the edge `e` for drawing, in its curve's direction. -/
+/-- Fallback points in the curve's direction. For an arc, use the same relative
+angle as the bounded path, including when the kernel has moved an endpoint.
+Omit an unresolved arc rather than drawing a full revolution. -/
 def trailOf (e : Edge) : Array F3 :=
-  ((({ edge := e, fwd := true } : Coedge).trail).filter fun p =>
-    p.x.isFinite && p.y.isFinite && p.z.isFinite).toArray
+  let ps := match e.curve, e.ends with
+    | .circle .., some _ | .ellipse .., some _ =>
+      match Path.of? { e with tips := none } with
+      | .ok p => (Array.range 97).map fun (i : Nat) => p.at_ (p.t₁ * (i.toFloat / 96))
+      | .error _ => #[]
+    | .beside c u v s, some (.turn x y, .turn x' y') =>
+      let arc : Except String (Array F3) := do
+        let (angle, atAngle) ← arcOf (x, y) (x', y')
+        let (c, u, v) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis v)
+        let d := len u * (← Patch.scalar s)
+        return (Array.range 97).map fun (i : Nat) =>
+          let (a, b) := atAngle (angle * (i.toFloat / 96))
+          let n := unit (u.smul (a / u.dot u) + v.smul (b / v.dot v))
+          c + u.smul a + v.smul b + n.smul d
+      arc.toOption.getD #[]
+    | _, _ => ({ edge := e, fwd := true } : Coedge).trail.toArray
+  ps.filter fun p => p.x.isFinite && p.y.isFinite && p.z.isFinite
 
-/-- The mesh of the boundary `b` with no faces, each edge drawn from leancad's own points, for the
-reason `why`. -/
+/-- The mesh of `b` with no faces, each edge drawn by `trailOf`, for the reason `why`. -/
 def edgesOnly (b : Brep) (δ : Float) (why : String) : Mesh := Id.run do
   let mut m : Mesh := { deviation := δ, refusal := some why }
   for (e, i) in b.edges.zipIdx do
@@ -152,41 +167,74 @@ def edgesOnly (b : Brep) (δ : Float) (why : String) : Mesh := Id.run do
 /-- Whether `δ` may be a requested deviation: a finite number above 0. -/
 def deviationValid (δ : Float) : Bool := δ.isFinite && δ > 0
 
-/-- The mesh of the boundary `b` for the requested deviation `δ` (see the module docstring). A
-deviation that is not a finite number above 0 gets no faces, the edges drawn from leancad's
-points, and the reason. -/
-def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
-  if !deviationValid δ then
-    return edgesOnly b 0 s!"the requested deviation {δ} is not a finite number above 0"
+/-- The kernel uses at most 97 points for an analytic trail. A traced arc
+takes two endpoints and at most one point per knot. -/
+def trailLimit (e : Edge) : Nat :=
+  match e.curve with
+  | .traced g => g.size + 3
+  | _ => 97
+
+/-- Reserve the fixed records and all whole grids, including only one vertex per
+pole and omitting the single collapsed triangle per cell next to a pole. -/
+def remaining (b : Brep) (δ : Float) (caps : Scene.Caps := {}) : Except String Scene.Caps := do
+  if b.edges.length > caps.edges || b.whole.length > caps.faces then throw budgetError
+  let faces := (faceSides b).length
+  let fixed := Scene.headerBytes + caps.messageBytes + faces * Scene.faceMinBytes +
+    b.edges.length * (Scene.edgeMinBytes - Scene.edgeMinPoints * Scene.pointBytes)
+  if faces > caps.faces || fixed > caps.fileBytes then throw budgetError
+  let mut room := { caps with fileBytes := caps.fileBytes - fixed }
+  let ss := b.surfs.toArray
+  for (i, side) in b.whole do
+    let some s := ss[i]? | continue
+    let .ok c := Chart.of? s side | continue
+    let poles := c.singularV.1.isSome && c.singularV.2.isSome
+    if !c.periodicU || (!poles && !c.periodicV) then continue
+    let .ok (nu, nv) := gridSize c (δ / 4) faceCap | throw budgetError
+    let n := nu * (if poles then nv - 1 else nv)
+    room ← spend room (if poles then n + 2 else n) (2 * n) 0
+  return room
+
+/-- Draw only the fallback trails if all of them fit. -/
+def fallback (b : Brep) (δ : Float) (why : String) (room : Scene.Caps) : Except String Mesh := do
+  let _ ← spend room 0 0 (b.edges.foldl (fun n e => n + trailLimit e) 0)
+  return edgesOnly b δ why
+
+/-- Sample edges and refine trimmed faces within the space left after reserving
+all fixed records and whole surfaces with `remaining`. -/
+def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except String Mesh := do
+  let mut room := available
   let edgeTol := δ / 4
   let segTol := δ / 8
   let triTol := δ / 4
   let faces ← match b.faces with
     | .ok fs => pure fs
-    | .error e => return edgesOnly b δ (toString e)
+    | .error e => return ← fallback b δ (toString e) room
   let sides := (faceSides b).toArray
   let faces := faces.toArray
   if sides.size != faces.size then
-    return edgesOnly b δ "the faces do not match the surfaces of the boundary"
+    return ← fallback b δ "the faces do not match the surfaces of the boundary" room
   -- The paths of the edges.
   let paths := b.edges.toArray.map Path.of?
   -- The charts of the faces.
   let mut charts : Array (Except String Chart) := #[]
   for k in [0:faces.size] do
     let f := faces[k]!
-    let axis := match f.surf with
-      | .sphere c _ =>
-        let c := P3.float c
+    let axis ← match f.surf with
+      | .sphere c _ => do
+        let c ← Patch.position c
         let ps := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match Path.of? ce.edge with
           | .ok p => acc ++ p.points 64
-          | .error _ => acc ++ trailOf ce.edge
+          | .error _ => acc
         let more := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match ce.edge.curve with
-          | .circle _ a _ _ _ => let a := P3.float a; acc ++ #[a, (frameOf (unit a)).1]
+          | .circle _ a _ _ _ =>
+            match Patch.direction a with
+            | .ok (_, v) => acc ++ #[v, (frameOf (unit v)).1]
+            | .error _ => acc
           | _ => acc
-        sphereAxis c ps more
-      | _ => ⟨0, 0, 1⟩
+        pure (sphereAxis c ps more)
+      | _ => pure (⟨0, 0, 1⟩ : F3)
     charts := charts.push (Chart.of? f.surf f.out axis)
   -- The faces along each edge, by index in `faces`.
   let mut along : Array (Array Nat) := b.edges.toArray.map fun _ => #[]
@@ -199,20 +247,22 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
   let mut points : Array F3 := #[]
   let mut endPoint : Std.HashMap Nat Nat := {}
   for (p, ends) in b.vertices faces.toList do
-    points := points.push (P3.float p)
+    points := points.push (← Patch.position p)
     for n in ends do endPoint := endPoint.insert n (points.size - 1)
   -- The edges, each sampled once.
   let mut edges : Array MeshEdge := #[]
   for i in [0:b.edges.length] do
     let e := b.edges[i]!
+    let limit := min room.points (room.fileBytes / Scene.pointBytes)
     let sampled : Except String (Array F3 × Float × Float) := do
       let p ← paths[i]!
       let cs := along[i]!.filterMap fun k => (charts[k]!).toOption
-      match p.sample cs edgeTol segTol with
+      match p.sample cs edgeTol segTol limit with
       | some r => pure r
       | none => throw "an edge that needs more than 65536 steps"
     match sampled with
     | .ok (ps, chord, seg) =>
+      room ← spend room 0 0 ps.size
       let mut ids : Array Nat := #[]
       -- How far a vertex that stands for an end lies from the curve's end, past rounding.
       let mut off := 0.0
@@ -232,7 +282,10 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
           ids := ids.push (points.size - 1)
       edges := edges.push { index := i, points := ids, chord := .ok (chord + off), seg }
     | .error why =>
+      if limit < 65537 && paths[i]!.toOption.isSome then throw budgetError
+      let _ ← spend room 0 0 (trailLimit e)
       let ps := trailOf e
+      room ← spend room 0 0 ps.size
       let ids := (Array.range ps.size).map (points.size + ·)
       points := points ++ ps
       edges := edges.push { index := i, points := ids, chord := .error why }
@@ -256,9 +309,25 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
             let ps := if ce.fwd then me.points else me.points.reverse
             ids := ids ++ ps.pop
           loops := loops.push ids
-        cutFace c points loops segTol triTol faceCap
+        if let .patch patch := c.shape then
+          let mut lo := 1 / (0 : Float)
+          let mut hi := -lo
+          for loop in loops do
+            for i in loop do
+              let p := points[i]!
+              let uv := c.param p
+              let drift := len (p - c.point uv)
+              if !(drift ≤ 1e-12 * (1 + len p)) then
+                throw "its trim is outside the chart"
+              if (f.surf matches .saddle ..) && max uv.u.abs uv.v.abs > 1 + 1e-12 then
+                throw "its trim is outside the saddle"
+              lo := min lo uv.v
+              hi := max hi uv.v
+          if !patch.valid lo hi then throw "its profile crosses a singularity"
+        cutFace c points loops segTol triTol faceCap room
     match sheet with
     | .ok s =>
+      if !f.loops.isEmpty then room ← spend room s.corners.size s.tris.size 0
       points := s.points
       let triBound := s.tris.foldl (fun m t => max m (s.triQuad t)) 0
       let edgeTerm := f.loops.foldl (init := 0) fun m l => l.foldl (init := m) fun m ce =>
@@ -270,8 +339,18 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
       out := out.push { surf, out := side, kind := f.surf.kind, sheet := .ok s, triBound,
                         bound := triBound + 2 * edgeTerm }
     | .error why =>
+      if why == budgetError then throw budgetError
       out := out.push { surf, out := side, kind := f.surf.kind, sheet := .error why }
   return { points, faces := out, edges, deviation := δ }
+
+/-- The mesh of the boundary `b` at the requested deviation `δ`. An invalid
+deviation gives only fallback trails. A scene over budget is refused. -/
+def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
+  if !deviationValid δ then
+    return edgesOnly b 0 s!"the requested deviation {δ} is not a finite number above 0"
+  match (remaining b δ).bind (tessellateWithin b δ) with
+  | .ok m => return m
+  | .error why => return { deviation := δ, refusal := some why }
 
 /-- The bound that `m` states for the whole when every face has triangles and every edge a bound,
 and `none` otherwise: the largest bound of a face or of a chord, or the requested deviation when
@@ -279,40 +358,65 @@ that is 0 (a boundary of planes and lines, drawn exactly but for rounding), sinc
 as no bound. It is always a finite number above 0, so the scene can carry it, and `none` when it
 would not be. -/
 def Mesh.bound? (m : Mesh) : Option Float := do
-  if m.refusal.isSome then none
+  if m.refusal.isSome || (m.faces.isEmpty && m.edges.isEmpty) then none
   let mut worst := 0.0
   for f in m.faces do
     match f.sheet with
-    | .ok _ => worst := max worst f.bound
+    | .ok s =>
+      if !f.bound.isFinite || !(s.tris.any fun (a, b, c) =>
+          let (i, j, k) := (s.corners[a]!.point, s.corners[b]!.point, s.corners[c]!.point)
+          i != j && j != k && k != i) then none
+      worst := max worst f.bound
     | .error _ => none
   for e in m.edges do
     match e.chord with
     | .ok c => worst := max worst c
     | .error _ => none
   let d := if worst > 0 then worst else m.deviation
-  if d.isFinite && d > 0 then return d else none
+  if d.isFinite && d > 0 && d ≤ m.deviation then return d else none
+
+/-- A positive finite binary64 number rounded up to six significant decimal digits.
+Convert the significand exactly before discarding any digits, including for subnormals. -/
+def upperDecimal (d : Float) : String :=
+  let bits := d.toBits.toNat
+  let e := bits / 2^52
+  let m := bits % 2^52 + (if e == 0 then 0 else 2^52)
+  let k := max e 1
+  let places : Nat := 1075 - k
+  let exactDigits := m * 2^(k - 1075) * 5^places
+  let digits := (toString exactDigits).length
+  let scale := 10^(digits - 6)
+  let rounded := ((exactDigits + scale - 1) / scale) * 10^(6 - digits)
+  let s := toString rounded
+  let exponent := (digits : Int) - places - 1 + (s.length - 6)
+  let fraction := ((s.drop 1).take 5).toString
+  let mantissa := (s.take 1).toString ++ "." ++ fraction
+  if exponent == 0 then mantissa else s!"{mantissa}e{exponent}"
 
 /-- The words of the message of the scene of `m`: the bound that the scene states
 (`Mesh.bound?`, the scene's deviation), or why it states none. -/
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
-    s!"Faces and edges drawn within {d} of the boundary, by a bound derived with one assumed \
-      step at the edges of faces and computed in floating point; every part is labeled \
-      approximate."
+    s!"Mesh bound derived with one assumed step (within {upperDecimal d}). \
+      This bounds the triangles and polylines against the boundary in both directions. \
+      The step is at the edges of faces. The calculation uses floating point. \
+      Every part is labeled approximate."
   | none =>
     let missing := m.faces.filterMap fun f => match f.sheet with
       | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"
       | .ok _ => none
     let rough := m.edges.filterMap fun e => match e.chord with
-      | .error why => some s!"edge {e.index} is drawn from leancad's own points: {why}"
+      | .error why =>
+        let note := if e.points.size < 2 then "is omitted" else "is drawn without a bound"
+        some s!"edge {e.index} {note}: {why}"
       | .ok _ => none
     let head := "No bound on this drawing is stated; every part is labeled approximate."
     let refused := match m.refusal with
       | some r => s!" The faces are not drawn: {r}."
       | none => ""
     let odd := if missing.isEmpty && rough.isEmpty && m.refusal.isNone then
-      #["the bound computed is not a finite number above 0"] else #[]
+      #["the drawing has no usable bound within the requested deviation"] else #[]
     let lines := (missing ++ rough ++ odd).toList.take 20
     let more := if missing.size + rough.size > 20 then
       s!" And {missing.size + rough.size - 20} more." else ""

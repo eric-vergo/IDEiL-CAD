@@ -78,16 +78,6 @@ def checkPicture (a : Answer) (size : Nat) : Except String Unit := do
 /-- The key of a picture in the picture store: its SHA-256 and `.png`. -/
 def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 
-/-- Decode the scene of `ans`. The GUI test for the 3D pass can substitute the bytes of a
-recorded mesh for a worker's scene. The same decoder checks them. -/
-def decodeScene (ans : Answer) : IO (Except String CadView.Scene) := do
-  if let some fault ← Ideil.Rt.TestHooks.get .fault then
-    if let some path := fault.dropPrefix? "cad-scene=" then
-      let .ok bytes ← Ideil.Rt.IO.readControl path.toString (64 * 1024) |
-        return .error "Cannot read the CAD scene fixture."
-      return { ans with bytes }.scene
-  return ans.scene
-
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
 answer. It runs in a task of its own. A failure says the session's or the worker's words; in a
 folder that trust refuses it says why and marks the view restricted. -/
@@ -106,12 +96,12 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       if v' != v then fail staleText else return .app (.cadListed src sid n v (ss.map solidOf))
     | .error e => fail e
   | .scene v d =>
-    match ← s.fetch (.scene d) with
+    match ← s.fetch (.scene d sceneDivisions) with
     | .error e => fail e
     | .ok ans =>
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
-        match ← decodeScene ans with
+        match ans.scene with
         | .ok sc => return .app (.cadSceneRead src sid n v d { scene := shapeOf sc })
         | .error e => fail e
       finally s.release ans

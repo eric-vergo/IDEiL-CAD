@@ -65,17 +65,27 @@ allowed replacements (`docs/design/proofs-package.md`): a change of that file mo
   columns of that text (`CadAnswer.positions`, one pass), which are the document's lines and
   columns also when it has CRLF line endings, and gives no range for an offset that does not fall on
   a character.
-- **Scene.** `View.sceneOf` draws each edge of leancad's boundary (`Brep.make`) as a polyline
-  through the points leancad gives for drawing it (`Coedge.trail`, floating point: 33 points for a
-  segment, 97 for a circle or ellipse), labeled approximate, with no source range. The scene has no
-  faces yet: the triangles of the faces come with a tessellation, and `Scene.faces` keeps their
-  place. The worker runs the folder's code and writes the file, so a label inside a scene is the
-  folder's word: a viewport shows every part of a scene as approximate, whatever its label says.
-  The scene's message says that it shows edges only, drawn approximately, and how many edges and
-  edgeless faces (a sphere's) it leaves out. The box is the smallest around the points. The
-  bytes are `CadView.Scene.encodeChecked`'s, so a scene past the format's caps is an error, never a
-  file. The plate with two holes of the samples gives 16 edges and its box `(0, 0, 0)`–`(4, 2,
-  1/2)`.
+- **Scene.** `View.sceneOf` tessellates leancad's boundary (`Brep.make`) at the requested
+  deviation as described in [the mesh design](cad-mesh.md). A request carries the number of
+  equal divisions of the longest side of the recipe box. The GUI requests 1,000. This makes
+  the drawing independent of model units. Without a box the scale is one model unit.
+  The scene's box tightly encloses its vertices and edge points. The viewport treats every
+  part as approximate regardless of the labels in the file. The sample plate has eight faces,
+  sixteen edges and a box from (0, 0, 0) to (4, 2, 1/2).
+- **Space.** Before sampling, `View.budget` reserves the fixed records and the maximum
+  message. For each whole chart it runs the same grid calculation as the triangulation.
+  A doubly periodic grid with `u × v` cells has `uv` vertices and `2uv` triangles.
+  With two poles there are `u(v−1)+2` vertices and `2u(v−1)` noncollapsed triangles.
+  Five concentric hollow spheres at 5,000 divisions need ten 512 × 256 grids, exceeding
+  the file, vertex and triangle limits. They are refused before any grid is allocated.
+  For trimmed faces the early estimate counts two vertices and two triangles for each
+  chord sample, plus 16 vertices and 32 triangles per division on a curved face.
+  The latter allowance reflects the quadratic dependence of error on step length.
+  This estimate can reject a drawing that would fit. If it undercounts, the remaining
+  space limits each sampling step, polygon and refinement round by count and by bytes.
+  Shared edges are charged once as polylines and corners again for each incident face.
+  The fallback reserves 97 points for an analytic curve or two ends and all knots of a
+  traced arc. The encoder checks the actual scene against the format limits.
 - **Picture.** `LeanKernel.Solid.picture` along a direction of three integers, 1 to 1024 pixels each
   way, a PNG that the image path reads (`Ideil.UI.Image.probe?`). leancad frames a picture by the
   box of the recipe, which can be larger than the solid, so the answer names the frame: thirteen
@@ -200,8 +210,9 @@ elaborates the document again after each edit while a viewport is open.
 
 The engine suite's lane `cadworker` (`tests/engine/run.sh`) runs `ideil-engine-hooks --cad-session`
 on the samples, with the shared-runtime worker as the app runs it: the list with the plate's range,
-the same range and scene for the plate with CRLF line endings, the scene decoded (16 edges, no
-faces, the box, the labels counted as decoded: 16 approximate edges, none exact), the picture read
+the same range and scene for the plate with CRLF line endings, the scene decoded (16 approximate edges,
+eight approximate faces with triangles, a bound and the box), an excessive resolution refused,
+a cut with unavailable triangles named in the scene, the picture read
 as a PNG of the asked size with its frame, an answer current until an edit, a constant that no
 `#cad` recorded refused; two solids that rest on `sorry` (a case that does not exist, a read far
 past the end of an array) listed, with `#cad`'s words instead of a scene or a picture of either,

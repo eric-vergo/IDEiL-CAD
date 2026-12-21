@@ -308,6 +308,15 @@ def labels (check : Check) (bytes : ByteArray) : IO Unit := do
       !ws.any fun t => has t "exact" || has t "Exact" || has t "proved" || has t "Proved") s!"{ws}"
   check "cad view gpu: the stated deviation is called derived with one assumed step"
     (ws.any (has · "derived with one assumed step")) s!"{ws}"
+  if let some p := pane? s then
+    let rows := fun w =>
+      let lines := (RunCad.infoLines p w).filter fun l => l.2 == 2
+      " ".intercalate (lines.toList.map Prod.fst)
+    let claim := "Mesh bound derived with one assumed step (within 2.40958e-2"
+    check "cad view gpu: the visible mesh bound never loses its assumption or a digit"
+      (has (rows 80) claim && (List.range 128).all fun w =>
+        let text := rows w
+        !has text "2." || has text claim) (rows 40)
   App.Cad.closeAll sh
 
 /-- A missing face must keep its warning, and a truncated scene must never reach the GPU. -/

@@ -212,7 +212,7 @@ if [ $FAILED -eq 0 ]; then
   # stage); then its plants (each must be reported), the trust checks removed one at a time (each must fail to
   # compile), the check, the theorem counts in README.md (counts --check); then the clock rule on every built test module (LeanTests/Reach/Clocks.lean), its plants
   # first
-  tstage reach 900 bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks ideil-native-test ideil-pass3d-test cad-entry cadview/cad-measure lean-libs LeanTests &&
+  tstage reach 900 bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks ideil-native-test ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs LeanTests &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --run tests/build/NativeSignatures.lean &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach plants && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach check &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach counts --check &&

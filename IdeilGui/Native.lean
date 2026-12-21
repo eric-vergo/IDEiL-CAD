@@ -20,6 +20,7 @@ import IdeilGui.NativeKeys
 import IdeilGui.FrameTrace
 import IdeilGui.Pace
 import IdeilGui.Pass3DNative
+import IdeilGui.Ndof.Native
 
 /-!
 # The native backend
@@ -694,6 +695,9 @@ def backend (font : String := "") (chrome : Bool := true) : Backend := Lower.wit
   drawDeco d := do let p ← paletteRef.get; store (·.deco (packDeco p d))
   buildMenu items := rlMenuBuild items
   pollMenu := rlMenuPoll
+  startNdof := discard (Ndof.native 1)
+  stopNdof := discard (Ndof.native 2)
+  pollNdof := Ndof.unpack <$> Ndof.native 0
   pass3d := Pass3DNative.rlPass3d
   pass3dReady := Pass3DNative.rlPass3dReady
   pass3dTarget := Caches.targetEnsure

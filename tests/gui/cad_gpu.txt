@@ -1,4 +1,4 @@
-# The plate of the sample in a trusted folder. The script uses a recorded mesh of that plate.
+# The plate of the sample in a trusted folder. The script uses the live mesh of that plate.
 # Its shot checks a point on a face, a point outside the plate and a point on a visible edge.
 resize 1300 800 pt
 wait 800
@@ -12,9 +12,84 @@ expect cad ~ picture=false
 expect cad ~ edges=0
 expect cad ~ stale=false
 expect cad ~ restricted=false
+expect cadtext ~ within 2.19427e-3
 expect cadtext ~ derived with one assumed step
+expect screen ~ Mesh bound
+expect screen ~ assumed
+expect screen ~ step
+expect screen ~ 2.19427e-3
 shot cad_gpu.png
 mouse click @text:[Top]
 expect cadtext ~ drawn by the GPU's 3D pass
 shot cad_gpu_top.png
+mouse click @text:[Iso]
+wait 400
+shot cad_gpu_iso.png
+# Check the painted cells as well as the full worker message.
+resize 900 800 pt
+wait 400
+expect screen ~ Mesh bound
+expect screen ~ assumed
+expect screen ~ step
+expect screen ~ 2.19427e-3
+shot cad_gpu_narrow.png
+resize 1300 800 pt
+wait 400
+# Double the length in the editor and wait for the new scene in the other group.
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+key C-g
+type 20:32
+key Enter
+expect cursor = 20:32
+key S-Right
+type 8
+expect line ~ (vec 8 2
+expect cad ~ stale=true
+key C-s
+expect 120000 cad ~ stale=false
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+expect cadtext ~ derived with one assumed step
+expect cadtext !~ within 2.19427e-3
+# The save notification must not cover the visible rows.
+key Esc
+expect 5000 targets !~ toast.close
+mouse click @text:[Fit]
+wait 500
+expect 60000 cad ~ stale=false
+expect screen ~ Mesh bound
+expect screen ~ assumed
+expect screen ~ step
+expect screen ~ 3.18257e-3
+shot cad_gpu_edited.png
+# Check the painted cells as well as the full worker message.
+resize 900 800 pt
+wait 400
+expect screen ~ Mesh bound
+expect screen ~ assumed
+expect screen ~ step
+expect screen ~ 3.18257e-3
+shot cad_gpu_edited_narrow.png
+# Keep the 3D pass available with a separate block. A tiny cut at the
+# cylinder's left edge must not draw its entire front wall beside that block.
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+key C-g
+type 28:6
+key Enter
+expect cursor = 28:6
+key S-End
+type (let t := (Surd.sqrtRat 2 - Surd.ofRat (mkRat 141421356237309504 (10^17))) / 5; cylinder (vec 0 0 0) (vec 0 0 1) 1 ∩ halfSpace (vec 1 0 0) (-(1-t*t)/(1+t*t))) ∪ block (vec 2 0 0) (vec 3 1 1)
+expect cad ~ stale=true
+key C-s
+expect 120000 cadtext ~ kind cylinder has no triangles
+expect cad ~ stale=false
+key Esc
+expect 5000 targets !~ toast.close
+mouse click @text:[Front]
+mouse click @text:[Fit]
+wait 500
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+expect cadtext ~ No bound on this drawing is stated
+shot cad_gpu_slice.png
 quit

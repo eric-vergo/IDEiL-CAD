@@ -328,6 +328,14 @@ file := "Test-only-native-code-C"
   License: Apache-2.0. The file defines `ideil_gui_trace_tag`, `ideil_gui_trace_presented`,
   `ideil_gpu_probe_init`, `ideil_gpu_probe_frame`, `ideil_gpu_probe_wait`.
 
+: `tests/build/ndof_ring.c` (code)
+
+  Check the bounds of the report queue without a device.
+
+  Why not Lean: The test calls the static C function that copies a report.
+
+  License: Apache-2.0. The file defines `main`.
+
 : `c/ideil_native_alone.c` (code)
 
   What ideil-native-test links in place of the GUI's parts that draw (the cell-run queue, the live
@@ -610,16 +618,28 @@ file := "GUI-shims-C"
   License: Apache-2.0. The file defines `rd`, `fl`, `run`, `ideil_gui_pass3d_run`,
   `ideil_gui_pass3d_ready`.
 
+: `c/ideil_gui_ndof.c` (code)
+
+  Read multi-axis devices on the main run loop. Keep four slots and the last 64 reports, then give
+  the changes and reports to Lean.
+
+  Why not Lean: The IOKit HID interface requires C callbacks.
+
+  License: Apache-2.0. The file defines `push`, `receive`, `removeDevice`, `attach`, `start`,
+  `ideil_ndof`.
+
 : `c/ideil_gui_testhooks.c` (code)
 
-  Test hooks of the C side, only in the test build. The first hook tells if a step script
-  (`IDEIL_GUI_SCRIPT`) controls the run. The second hook is the flood of the web queue by the step
-  script (`web <id> flood`). The flood is bulk lines, then a press and a jump in one call.
+  Test hooks of the C side, only in the test build. The multi-axis reader returns no bytes. The
+  first hook tells if a step script (`IDEIL_GUI_SCRIPT`) controls the run. The second hook is the
+  flood of the web queue by the step script (`web <id> flood`). The flood is bulk lines, then a
+  press and a jump in one call.
 
   Why not Lean: C: `c/ideil_gui_ninput.m` asks for the first hook from C. The second hook pushes
   onto the queue of `c/ideil_gui_webq.c`, whose lines are CoreFoundation strings.
 
-  License: Apache-2.0. The file defines `ideil_gui_scripted`, `ideil_gui_webview_flood`.
+  License: Apache-2.0. The file defines `ideil_gui_scripted`, `ideil_gui_webview_flood`,
+  `ideil_gui_ndof`.
 
 : `c/ideil_gui_refreshtest.c` (code)
 
@@ -637,16 +657,16 @@ file := "GUI-shims-C"
 
 : `c/ideil_gui_nohooks.c` (code)
 
-  The inert stand-ins of the product for the C test objects of the GUI. These objects are the
-  injected input, background instances, page queries, the queue flood, the size probe, the
-  step-script flag and the armed wait inside a tick of the display link. Thus IDEiL.app links none
-  of the test objects and reads none of their variables.
+  The product entry point for multi-axis input and the inert stand-ins for the C test objects of
+  the GUI. These objects are the injected input, background instances, page queries, the queue
+  flood, the size probe, the step-script flag and the armed wait inside a tick of the display link.
+  Thus IDEiL.app links none of the test objects and reads none of their variables.
 
   Why not Lean: C: the stand-ins replace C and Objective-C entry points at the link.
 
   License: Apache-2.0. The file defines `ideil_gui_inject_start`, `ideil_gui_wheel_inject_start`,
   `ideil_gui_background`, `ideil_gui_live_mark`, `ideil_gui_pace_between`, `ideil_gui_scripted`,
-  `ideil_gui_webview_query`, `ideil_gui_webview_flood`.
+  `ideil_gui_webview_query`, `ideil_gui_webview_flood`, `ideil_gui_ndof`.
 
 : `c/ideil_gui_main.c` (code)
 
@@ -3765,15 +3785,15 @@ file := "Test-suites-and-harness"
 
 : `tests/gui/app-flows.sh` (code)
 
-  Scripted GUI flows that assert on behavior. Each check is an `expect` step in the script. When a
-  check fails, the app exits 3 with the step and the value that it saw. Thus this runner only
-  prepares the files, runs `scripts/gui-drive.sh` and reports.
+  Scripted GUI flows. A failed `expect` exits 3 with the step and the value seen. The runner also
+  checks screenshots, including the changed drawing in both CAD renderers.
 
-  Why not Lean: Shell, not Lean: it is the suite runner that prepares fixture projects and runs the
-  built app from outside through gui-drive.sh.
+  Why not Lean: Shell prepares fixture projects and runs the built app through gui-drive.sh. Python
+  reads the screenshots with the suite's PNG reader.
 
-  License: Apache-2.0. The file defines `run`, `bpproj`, `bpenv`, `books_page`, `books_refused`,
-  `known_flow`, `stop_fakebp`, `flow_vbp`, `pilean_fixture`, `figures_site`, `rcopies`.
+  License: Apache-2.0. The file defines `cad_drawing_changed`, `run`, `bpproj`, `bpenv`,
+  `books_page`, `books_refused`, `known_flow`, `stop_fakebp`, `flow_vbp`, `pilean_fixture`,
+  `figures_site`, `rcopies`.
 
 : `tests/gui/nodeview_flow.py` (code)
 

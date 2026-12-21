@@ -1736,11 +1736,130 @@ cp "$root/samples/PlateWithHoles.lean" "$cw/trusted/"
 # cadrun NAME ARGS...: the session's lines in $out/cadw-NAME.out (the shared-runtime worker, as the app runs it)
 cadrun() { local n=$1; shift; env -u IDEIL_WORKER_RUNTIME "$hbin" --cad-session "$@" >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"; }
 plate="$cw/docs/PlateWithHoles.lean"
-cadrun plate "$plate" list scene:0 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
+cadrun plate "$plate" list scene:0 scene:0:100000000 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
 expect_line "cadworker: the list names the plate's solid at its range in the document" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-plate.out"
-expect_line "cadworker: the plate's scene decodes with its 16 edges, no faces, its box, every edge labeled approximate" \
-  "^scene v=0 edges=16 faces=0 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 edgeLabels=approximate:16,exact:0 faceLabels=approximate:0,exact:0 " "$out/cadw-plate.out"
+expect_line "cadworker: the plate's scene decodes with its 16 edges, eight meshed faces and a bound" \
+  "^scene v=0 edges=16 faces=8 box=0\.000000,0\.000000,0\.000000\.\.4\.000000,2\.000000,0\.500000 edgeLabels=approximate:16,exact:0 faceLabels=approximate:8,exact:0 triangles=[1-9][0-9]* meshed=true deviation=0\.00[1-4][0-9]* " "$out/cadw-plate.out"
+expect_line "cadworker: a requested mesh that exceeds the budget is refused" \
+  "^error: the requested deviation would exceed the scene budget" "$out/cadw-plate.out"
+cp "$root/samples/TracedCurve.lean" "$cw/docs/"
+cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
+expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
+  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*placed approximately" "$out/cadw-traced.out"
+printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$cw/docs/TwoSheets.lean"
+cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
+expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
+  "^scene .*meshed=false deviation=0\.000000 .*kind quadric has no triangles" "$out/cadw-sheets.out"
+# Two presentations of r² = 3 - z² must give the same poles after exact reduction.
+cat >"$cw/docs/Profiles.lean" <<'LEAN'
+import CadView
+open LeanKernel Solid
+def o := vec 0 0 0
+def z := vec 0 0 1
+def part (s : Surf) := Solid.prim [(s, false)] (some ((Box.point o).grow 2))
+#cad part (.quad (vec 0 0 (-100000000)) z (-9999999999999997) 200000000 (-1))
+#cad part (.quad o z 3 0 (-1))
+#cad part (.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true (-9/25))
+#cad Solid.prim [(.bead o (vec 2 0 0) (vec 0 1 0) z false, false),
+    (.plane z (3/5), false), (.plane (-z) 0, false)] (some ((Box.point o).grow 10))
+def shell (n : Int) := ball o (Surd.ofRat (mkRat n 100)) \
+  ball o (Surd.ofRat (mkRat (n - 1) 100))
+#cad shell 100 ∪ shell 98 ∪ shell 96 ∪ shell 94 ∪ shell 92
+LEAN
+cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1 scene:2 scene:3 scene:4:5000
+expect_line "cadworker: five shells exceed the grid budget before sampling" \
+  "^error: the requested deviation would exceed the scene budget" "$out/cadw-profiles.out"
+expect_line "cadworker: a rolling radius beyond the tightest bend has no triangles" \
+  "^scene .*meshed=false deviation=0\.000000 .*round wider than the ellipse allows" "$out/cadw-profiles.out"
+expect_line "cadworker: the exact inward offset limit has no triangles" \
+  "^scene .*meshed=false deviation=0\.000000 .*ellipse offset where normals meet" "$out/cadw-profiles.out"
+for i in 1 2; do
+  grep '^scene ' "$out/cadw-profiles.out" | sed -n "${i}p" >"$out/cadw-profile-$i.out"
+  expect_line "cadworker: a reduced sphere has the model radius" \
+    "^scene .*box=.*,-1\.732051\.\..*,1\.732051 .*meshed=true deviation=0\.000522 " "$out/cadw-profile-$i.out"
+done
+# Scaled heights must preserve the equator, the outer rim and the clipped cubic.
+cat >"$cw/docs/Scaled.lean" <<'LEAN'
+import CadView
+open LeanKernel Solid
+def o := vec 0 0 0
+def z := vec 0 0 1
+def a := Surd.ofRat (mkRat 25 (10^163))
+def k := Surd.ofRat (mkRat (-3) (10^308))
+def big := Surd.ofRat (mkRat (10^200) 1)
+def tiny := Surd.ofRat (mkRat 1 (10^200))
+def box := some ((Box.point o).grow 5)
+def part (r : Surf) := Solid.prim [(r, false)] box
+#cad part (.quad o (vec 0 0 a) 3 0 k)
+#cad part (.quad o z 3 0 (k / (a * a)))
+#cad part (.spun o (vec 0 0 tiny) ⟨1, 0, 1, 0, 0, -3⟩)
+#cad part (.spun o (vec 0 0 a) ⟨1, 0, 1, -6, 0, 8⟩)
+#cad part (.spun o (vec 0 0 big) ⟨1, 0, big * big, -6, 0, 8⟩)
+def cubic (m : Surd) := Solid.prim
+  [(.lathe o (vec 0 0 m) (2, 0) (-1, 0) (0, 1 / m) 1, false),
+    (.plane z 2, false), (.plane (-z) 2, false)] box
+#cad cubic tiny
+#cad cubic big
+def r := 10000000000000000 * Surd.sqrtRat 2 - 14142135623730949
+#cad part (.husk (vec r 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 2) true (1 / 10))
+#cad part (.husk o (vec r 0 0) (vec 0 r 0) (vec 0 0 3) true (1 / 10))
+LEAN
+cadrun scaled "$cw/docs/Scaled.lean" list scene:0:100 scene:1:100 scene:2:100 scene:3:100 \
+  scene:4:100 scene:5:100 scene:6:100 scene:7:100 scene:8:100
+for i in 1 2 3 4 5 6 7 8 9; do
+  grep '^scene ' "$out/cadw-scaled.out" | sed -n "${i}p" >"$out/cadw-scale-$i.out"
+  case "$i" in
+    1|2|3) extent='-1[.]732051,-1[.]732051,.*[.][.]1[.]732051,1[.]732051,' ;;
+    4|5) extent='-4[.]000000,-4[.]000000,.*[.][.]4[.]000000,4[.]000000,' ;;
+    6|7) extent='.*,-2[.]000000[.][.]2[.]000000,.*,2[.]000000 ' ;;
+    8) extent='0[.]288017,.*[.][.]2[.]688017,' ;;
+    9) extent='-1[.]788017,.*[.][.]1[.]788017,' ;;
+  esac
+  expect_line "cadworker: the scaled profile has its model dimensions" \
+    "^scene .*box=$extent.*meshed=true deviation=0[.][0-9]*[1-9]" "$out/cadw-scale-$i.out"
+done
+# Two distinct angular ends can round to the same absolute angle. Check the
+# emitted box even for a partial scene, which the viewer can still draw.
+cat >"$cw/docs/Arcs.lean" <<'LEAN'
+import CadView
+open LeanKernel Solid
+def o := vec 0 0 0
+def x := vec 1 0 0
+def z := vec 0 0 1
+def t := (Surd.sqrtRat 2 - Surd.ofRat (mkRat 141421356237309504 (10^17))) / 5
+def v := (1 - t*t) / (1 + t*t)
+def cyl := cylinder o z 1
+def oval := ellipticCylinder 2 1 0 1
+#cad cyl ∩ halfSpace x (-v)
+#cad cyl ∩ halfSpace (-x) (-v)
+#cad oval ∩ halfSpace x (-2*v)
+#cad oval ∩ halfSpace (-x) (-2*v)
+#cad cyl ∩ halfSpace (-x) v
+#cad oval ∩ halfSpace (-x) (2*v)
+#cad cyl ∩ halfSpace x (-999999/1000001)
+#cad cyl
+LEAN
+cadrun arcs "$cw/docs/Arcs.lean" list scene:0 scene:1:100 scene:2:100 scene:3:100 \
+  scene:4:100 scene:5:100 scene:6:100 scene:7:100
+for i in 1 2 3 4 5 6 7 8; do
+  grep '^scene ' "$out/cadw-arcs.out" | sed -n "${i}p" >"$out/cadw-arc-$i.out"
+done
+for i in 1 2 3 4; do
+  case "$i" in 1) radius=-1;; 2) radius=1;; 3) radius=-2;; 4) radius=2;; esac
+  end="${radius}[.]000000,-?0[.]000000"
+  expect_line "cadworker: a narrow slice has local edges and no cylindrical wall" \
+    "^scene .*edges=6 faces=4 box=$end,0[.]000000[.][.]$end,1[.]000000 .*triangles=0 meshed=false deviation=0[.]000000 .*cylinder has no triangles" "$out/cadw-arc-$i.out"
+done
+for i in 5 6; do
+  radius=$((i - 4))
+  expect_line "cadworker: the opposite cut keeps the long arc and its wall" \
+    "^scene .*box=-$radius[.]000000,-1[.]000000,.*[.][.]$radius[.]000000,1[.]000000,.*triangles=[1-9]" "$out/cadw-arc-$i.out"
+done
+expect_line "cadworker: a resolved slice keeps the small curved face" \
+  "^scene .*box=-1[.]000000,-0[.]002000,.*[.][.]-0[.]999998,0[.]002000,.*meshed=true" "$out/cadw-arc-7.out"
+expect_line "cadworker: a full cylinder has two closed edges and a mesh" \
+  "^scene .*edges=2 faces=3 box=-1[.]000000,-1[.]000000,.*[.][.]1[.]000000,1[.]000000,.*meshed=true" "$out/cadw-arc-8.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
@@ -1751,7 +1870,7 @@ expect_line "cadworker: the worker started once, on the first request" "^starts=
 cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
-expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=0 " "$out/cadw-crlf.out"
+expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=8 " "$out/cadw-crlf.out"
 # erased proofs: a solid from a case that does not exist (pick 5 sorry), one read far past the end of an
 # array (sizes[1000000]'sorry) and one from a case that does not exist in the body of a partial definition
 # whose name has macro scopes, which #cad refuses to evaluate: the worker lists them, draws no scene and no

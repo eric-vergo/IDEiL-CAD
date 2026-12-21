@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import CadView.Cad.Mesh
+import CadView.Cad.View
 import CadView.Scene.Decode
 import LeanTests.Support.Check
 import LeanTests.Support.Timing
@@ -41,9 +41,9 @@ in `docs/design/cad-mesh.md`.
   never reports a false violation).
 * **Edges**: the arcs of half a thin cylinder at a large deviation turn by at most 45° from chord
   to chord, the condition the derivation of the bound needs.
-* **What is not covered**: a face of a quadric gets no triangles, its edges are drawn, the message
-  names the kind, and the scene states no bound. A requested deviation of 0, below 0, NaN or
-  infinite draws no faces and states no bound, and the message says why.
+* **What is not covered**: a face of a two-sheeted quadric gets no triangles. Its edges are
+  drawn, the message names the kind, and the scene states no bound. A requested deviation of 0,
+  below 0, NaN or infinite draws no faces and states no bound, and the message says why.
 * **The scene**: it is written and read back; each face is the face of the boundary at its place,
   its identifier gives its surface's index and side, also for a whole face beside faces with
   edges; every part is labeled approximate, with no tag and no source range.
@@ -654,6 +654,274 @@ def sceneChecks (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit 
   check s!"cad mesh: the points of each edge of {what} are vertices of both its faces, bit for bit"
     (bad == 0) s!"{bad} points missing"
 
+/-- Closed solids with one curved face each and simple explicit profiles. -/
+private def parts : List (String × Solid) :=
+  let o := vec 0 0 0
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  let a := vec 2 0 0
+  let big := some ((Box.point o).grow 5)
+  let part := fun s => Solid.prim [(s, false)] big
+  let band := fun s l h => Solid.prim
+    [(s, false), (.plane z h, false), (.plane (-z) (-l), false)] big
+  let clip := block (vec (-1) (-1) (-2)) (vec 1 1 2)
+  [("spheroid", quadric 1 0 (-1 / 2) (-1) 1),
+   ("paraboloid", quadric 0 1 0 0 1),
+   ("hyperboloid", quadric 1 0 1 (-1) 1),
+   ("tube", Solid.ellipticCylinder 2 1 0 1),
+   ("trough", part (.trough o x y) ∩ clip),
+   ("wall", part (.wall o x y 1) ∩ block (vec (-1) (-3) 0) (vec 1 3 1)),
+   ("horn", band (.horn o x y (vec 1 0 1)) 0 1),
+   ("egg", part (.egg o a y z)),
+   ("husk", part (.husk o x y (vec 0 0 2) true (1 / 8))),
+   ("cylinder husk", band (.husk o a o y false (1 / 8)) 0 1),
+   ("plate", part (.plate o a y (1 / 8))),
+   ("eave", band (.eave o a y z) 0 (1 / 8)),
+   ("bead", band (.bead o a y (vec 0 0 (1 / 4)) false) 0 (3 / 20)),
+   ("spun", part (.spun o z ⟨1, 0, 1, -6, 0, 8⟩)),
+   ("lathe", band (.lathe o z (2, 0) (-1, 0) (0, 1) 1) (-2) 2),
+   ("saddle", part (.saddle o x y z) ∩ clip)]
+
+/-- A witness on each elementary test face in model coordinates. For surfaces of
+revolution the longitude comes from the test point. A distance to any witness on
+the trimmed face bounds the distance to the nearest point from above. -/
+private def surfaceWitness (name : String) (g h : Float) (p : F3) : F3 :=
+  let atRadius := fun (r z : Float) =>
+    let t := Float.atan2 p.y p.x
+    p3 (r * t.cos) (r * t.sin) z
+  let rolled := fun (d z : Float) =>
+    let a := Float.atan2 (2 * g.sin) g.cos
+    p3 (2 * g.cos + d * a.cos) (g.sin + d * a.sin) z
+  match name with
+  | "spheroid" => atRadius h.cos ((2 : Float).sqrt * h.sin)
+  | "paraboloid" => atRadius h (h * h)
+  | "hyperboloid" => atRadius (1 + h * h).sqrt h
+  | "tube" => rolled 0 h
+  | "trough" => p3 g (g * g) h
+  | "wall" => p3 (g * g) (g * (1 + g * g)) h
+  | "horn" => p3 (h * (1 + g.cos)) (h * g.sin) h
+  | "egg" => p3 (2 * g.cos * h.cos) (g.sin * h.cos) h.sin
+  | "husk" =>
+    let a := Float.atan2 h.sin (2 * h.cos)
+    atRadius (h.cos + a.cos / 4) (2 * h.sin + a.sin / 4)
+  | "cylinder husk" => rolled 0.25 h
+  | "plate" =>
+    if h.abs ≥ pi / 2 then p3 (2 * g.cos * h.sin.abs) (g.sin * h.sin.abs)
+      (if h > 0 then 0.25 else -0.25)
+    else let a := pi / 2 * h.sin; rolled (a.cos / 4) (a.sin / 4)
+  | "eave" => rolled (-2 * h) h
+  | "bead" => rolled ((h.cos - 1) / 4) (h.sin / 4)
+  | "spun" =>
+    let d := (p.x * p.x + p.y * p.y).sqrt - 3
+    let a := Float.atan2 p.z d
+    atRadius (3 + a.cos) a.sin
+  | "lathe" => atRadius (2 - h * h) (h * (1 + h * h))
+  | _ => p3 g h (g * h)
+
+/-- An interval with room on both sides of the point. For the small test solids the
+power-of-two scale is exact. A strict sign over the box witnesses positive distance. -/
+private def enclosure (x : Float) : Iv :=
+  let k := (x.abs * 1073741824).toUInt64.toNat
+  let i : Int := if x < 0 then -(k : Int) else k
+  ⟨mkRat (i - 2) 1073741824, mkRat (i + 2) 1073741824⟩
+
+/-- Test every triangle of the curved face at three interior barycentric points,
+using the independent witnesses, and require a nonzero error on every shape. -/
+private def patchChecks (check : Check) : IO Unit := do
+  for (name, part) in parts do
+    let d := 0.2
+    match meshOf part d with
+    | .error why => check s!"cad mesh: {name} has a boundary" false why
+    | .ok (brep, m) =>
+      closedChecks check name m d
+      check s!"cad mesh: {name} encloses positive oriented volume" (volume m > 0) s!"{volume m}"
+      let some f := m.faces.find? (·.kind != "plane") |
+        check s!"cad mesh: {name} has a curved face" false ""
+        continue
+      let mut worst := 0.0
+      let mut seen := 0
+      let mut separated := false
+      for ((a, b, c), (x, y, z)) in drawn f do
+        for (u, v) in [(0.2, 0.4), (0.4, 0.2), (0.4, 0.4)] do
+          let blend := fun (r s t : Float) => u * r + v * s + (1 - u - v) * t
+          let g := blend x.u y.u z.u * (if name == "wall" then -1 else 1)
+          let h := blend x.v y.v z.v
+          let p := m.points[a]!.smul u + m.points[b]!.smul v + m.points[c]!.smul (1 - u - v)
+          if !separated then
+            let box : V3 Iv := ⟨enclosure p.x, enclosure p.y, enclosure p.z⟩
+            separated := brep.surfs[f.surf]?.any fun s => (s.sideIv box).isSome
+          let dist := len (surfaceWitness name g h p - p)
+          if dist.isFinite then seen := seen + 1
+          worst := max worst dist
+      check s!"cad mesh: interior points on {name} stay within its triangle bound"
+        (seen > 0 && seen == 3 * (drawn f).size && worst ≤ f.triBound + slack)
+        s!"{worst} against {f.triBound}"
+      check s!"cad mesh: a bound from corners alone fails on {name}"
+        (separated && worst > slack) s!"{worst}, strict sign: {separated}"
+
+/-- Use midpoints to detect a wrong sweep even when both endpoints are correct.
+The exact sine selects the short or long side of the same chord. -/
+private def arcChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  let t := (Surd.sqrtRat 2 - Surd.ofRat (mkRat 141421356237309504 (10^17))) / 5
+  let u := 2 * t / (1 + t * t)
+  let v := (1 - t * t) / (1 + t * t)
+  let edge := fun (g : Curve) (a b : Turn) =>
+    ({ curve := g, ends := some (.turn a.1 a.2, .turn b.1 b.2), uses := [] } : Edge)
+  for (curve, k) in [(Curve.circle o z x y 1, (1 : Float)), (.ellipse o (vec 2 0 0) y, 2)] do
+    for (a, b, p) in [((u, v), (-u, v), (⟨0, 1, 0⟩ : F3)),
+        ((-v, u), (-v, -u), ⟨-k, 0, 0⟩), ((-u, -v), (u, -v), ⟨0, -1, 0⟩),
+        ((v, -u), (v, u), ⟨k, 0, 0⟩)] do
+      let e := edge curve a b
+      let good := match Path.of? e, Path.of? (edge curve b a) with
+        | .ok s, .ok l =>
+          0 < s.t₁ && s.t₁ < 1e-16 && l.t₁ > 6 && !s.closed && !l.closed &&
+          len (s.at_ (s.t₁ / 2) - p) < slack && len (l.at_ (l.t₁ / 2) + p) < slack
+        | _, _ => false
+      check "cad mesh: the two directions of a tiny chord select different arcs" good ""
+      let ps := CadView.Cad.Mesh.trailOf { e with tips := some (o, o) }
+      check "cad mesh: fallback arc stays near its actual endpoints"
+        (ps.size == 97 && ps.all fun q => len (q - p) < slack) ""
+    let half := edge curve (1, 0) (-1, 0)
+    let good := match Path.of? half, Path.of? { half with ends := none } with
+      | .ok h, .ok f =>
+        h.t₁ == pi && !h.closed && f.closed && f.t₁ == 2 * pi &&
+          (h.at_ (pi / 2)).y > 0.99 && (f.at_ pi).x < -0.99
+      | _, _ => false
+    check "cad mesh: opposite ends and genuine closure select a half and a full turn" good ""
+    let d := Surd.ofRat (mkRat 1 (10^400))
+    let b := ((1 - d*d) / (1 + d*d), 2*d / (1 + d*d))
+    let tiny := edge curve (1, 0) b
+    let long := Path.of? (edge curve b (1, 0))
+    check "cad mesh: an unresolved arc is omitted but its reverse is retained"
+      ((Path.of? tiny).toOption.isNone && (CadView.Cad.Mesh.trailOf tiny).isEmpty &&
+        long.toOption.any fun p => !p.closed && p.t₁ > 6) ""
+  let beside := edge (.beside o (vec 2 0 0) y (1 / 4)) (u, v) (-u, v)
+  let ps := CadView.Cad.Mesh.trailOf beside
+  check "cad mesh: a partial parallel never falls back to the whole ellipse"
+    (ps.size == 97 && ps.all fun p => p.x.abs < slack && (p.y - 1.5).abs < slack) ""
+  -- A scene without a bound can still reach the 3D pass. Test its actual extent.
+  for (base, r) in [(cylinder o z 1, (1 : Surd)), (Solid.ellipticCylinder 2 1 0 1, 2)] do
+    for sign in [(1 : Surd), -1] do
+      let keep := fun a => base ∩ halfSpace (x.smul sign) (a * r * v)
+      let decode := fun s => do
+        let b ← CadView.Cad.View.sceneBytesOf (.ok s) 100
+        (CadView.Scene.decode b).mapError fun _ => "scene decode failed"
+      let good := match decode (keep (-1)), decode (keep 1) with
+        | .ok s, .ok l =>
+          let p := Surd.float (-sign * r)
+          let near := fun (q : CadView.Scene.Vec3) => (q.x - p).abs < slack && q.y.abs < 1e-16
+          s.edges.size == 6 && near s.box.lo && near s.box.hi && s.deviation == 0 &&
+            s.faces.all (·.triangleCount == 0) && s.message.contains "has no triangles" &&
+            l.box.lo.x < -0.99 && l.box.hi.x > 0.99 && l.box.lo.y < -0.99 && l.box.hi.y > 0.99 &&
+            l.faces.any (·.triangleCount > 0)
+        | _, _ => false
+      check "cad mesh: the reflected sliver stays narrow and the opposite cut retains its wall"
+        good ""
+
+/-- The height units in a turned profile must not stretch its equator. Check
+the actual scene vertices and the tight box, including heights too small to print. -/
+private def axisChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let z := vec 0 0 1
+  for t in [Float.ofBits 1, 1e-200, 1e200, Float.ofBits 0x7fefffffffffffff] do
+    let n := CadView.Cad.Mesh.unit ⟨t, -t, t⟩
+    check "cad mesh: extreme components give an orthonormal frame without a reciprocal"
+      (CadView.Cad.Mesh.validFrame n && n.x > 0 && n.y == -n.x && n.z == n.x) ""
+  let a := Surd.ofRat (mkRat 25 (10^163))
+  let k := Surd.ofRat (mkRat (-3) (10^308))
+  let big := Surd.ofRat (mkRat (10^200) 1)
+  let tiny := Surd.ofRat (mkRat 1 (10^200))
+  let r := (3 : Float).sqrt
+  let scene := fun (s : Surf) (n : Nat) => do
+    let b := some ((Box.point o).grow 5)
+    let bytes ← CadView.Cad.View.sceneBytesOf (.ok (Solid.prim [(s, false)] b)) n
+    (CadView.Scene.decode bytes).mapError fun _ => "decode failed"
+  let close := fun (x y : Float) => (x / y - 1).abs < slack
+  let radii := fun (s : Surf) (n : Nat) (x h : Float) => do
+    match scene s n with
+    | .error e => check "cad mesh: scaled profile has a scene" false e
+    | .ok sc =>
+      let p := sc.box.hi
+      let q := sc.box.lo
+      check s!"cad mesh: scaled profile has both radii at {n} divisions"
+        (sc.deviation > 0 && close p.x x && close p.y x && close p.z h &&
+          close q.x (-x) && close q.y (-x) && close q.z (-h)) s!"{repr sc.box}"
+  for n in [100, 1000] do
+    radii (.quad o (vec 0 0 a) 3 0 k) n r 2.5e-8
+    radii (.quad o z 3 0 (k / (a * a))) n r 2.5e-8
+  for (m, h) in [(a, 2.5e-162), (tiny, 1e-200)] do
+    radii (.spun o (vec 0 0 m) ⟨1, 0, 1, 0, 0, -3⟩) 100 r (r * h)
+    radii (.spun o (vec 0 0 m) ⟨1, 0, 1, -6, 0, 8⟩) 100 4 h
+  for m in [tiny, big] do
+    radii (.quad o (vec 0 0 m) 3 0 (-(m * m))) 100 r r
+    radii (.spun o (vec 0 0 m) ⟨1, 0, m * m, -6, 0, 8⟩) 100 4 1
+    let axis := vec (3 * m) (4 * m) 0
+    match scene (.quad o axis 3 0 (-25 * m * m)) 100 with
+    | .error e => check "cad mesh: oblique sphere has a scene" false e
+    | .ok sc =>
+      let good := (Array.range sc.vertexCount).all fun i =>
+        let p := fun j => sc.vertices[6 * i + j]!
+        close (len ⟨p 0, p 1, p 2⟩) r && close (len ⟨p 3, p 4, p 5⟩) 1
+      check "cad mesh: the oblique sphere has the model radius and unit normals"
+        (sc.deviation > 0 && sc.vertexCount > 0 && good) sc.message
+    let s := Surf.lathe o axis (2, 0) (-1, 0) (0, 1 / m) 1
+    let good := match CadView.Cad.Mesh.Chart.of? s true with
+      | .error _ => false
+      | .ok chart =>
+        let p := chart.point ⟨0, 0.5⟩
+        let foot : F3 := ⟨3 * 0.625, 4 * 0.625, 0⟩
+        close (len (p - foot)) 1.75 && close (p.dot foot) (foot.dot foot)
+    check "cad mesh: the oblique cubic has its intended radius and height" good ""
+  -- Bracket the radical by squaring rational endpoints independently of conversion.
+  let base := 14142135623730949 * 10^15
+  let lower := base + 1488016887242096
+  check "cad mesh: integer squares bracket the center to fifteen places"
+    (lower^2 < 2 * 10^62 && 2 * 10^62 < (lower + 2)^2) ""
+  let d := 10000000000000000 * Surd.sqrtRat 2 - 14142135623730949
+  let value := 1.488016887242097
+  let husk := fun (x y h : Surd) =>
+    Surf.husk (vec x 0 0) (vec y 0 0) (vec 0 y 0) (vec 0 0 h) true (1 / 10)
+  for (s, x, y) in [(husk d 1 2, value, 1.2), (husk 0 d 3, 0, value + 0.3)] do
+    match scene s 100 with
+    | .error e => check "cad mesh: the radical offset has a scene" false e
+    | .ok sc =>
+      check "cad mesh: a difference of radicals preserves the center and both radii"
+        (sc.deviation > 0 && close sc.box.hi.x (x + y) && close sc.box.lo.x (x - y) &&
+          close sc.box.hi.y y) s!"{repr sc.box}"
+  let cap := Surf.spun o z ⟨1, 0, 10000000000000000, 19999999999999994, 0, -59999999999999991⟩
+  check "cad mesh: no chart for a cap with an unresolved peak radius"
+    ((CadView.Cad.Mesh.Chart.of? cap true).toOption.isNone) ""
+
+/-- An overrun predictable from ten whole spheres, and limits found only while
+sampling the edges and refining a trimmed surface. -/
+private def budgetChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let shell := fun n => Solid.ball o (Surd.ofRat (mkRat n 100)) \
+    Solid.ball o (Surd.ofRat (mkRat (n - 1) 100))
+  let s := shell 100 ∪ shell 98 ∪ shell 96 ∪ shell 94 ∪ shell 92
+  let .ok b := boundary s | check "cad mesh: five shells have a boundary" false ""
+  let fits := fun n =>
+    let δ := CadView.Cad.View.deviationOf s n
+    (CadView.Cad.View.checkBudget b n δ).toBool
+  check "cad mesh: grid doubling over ten whole spheres exceeds the file budget"
+    (b.whole.length == 10 && b.edges.isEmpty && fits 100 && !fits 5000) ""
+  let .ok b := boundary (cylinder o (vec 0 0 1) 1)
+    | check "cad mesh: the cylinder has a boundary" false ""
+  let refused := fun room =>
+    match CadView.Cad.Mesh.tessellateWithin b 0.02 room with
+    | .ok _ => false
+    | .error why => why == CadView.Cad.Mesh.budgetError
+  check "cad mesh: the total budget covers shared edges and adaptive refinement"
+    (refused { points := 10 } && refused { vertices := 100 } && refused { triangles := 128 } &&
+      refused { fileBytes := 4096 } && !refused {}) ""
+  check "cad mesh: the fallback counts the kernel trails before allocation"
+    ((CadView.Cad.Mesh.fallback b 0.02 "unsupported" { points := 32 }).toOption.isNone) ""
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   let δ := 0.02
@@ -844,8 +1112,86 @@ def run (check : Check) : IO Unit := do
             (CadView.Scene.encodeChecked sc).toBool &&
             (sc.message.splitOn "is not a finite number above 0").length > 1 &&
             sc.edges.size == b.edges.length) sc.message
-  -- What is not covered.
-  match meshOf (quadric 1 0 (-1 / 2) (-1) 1) δ with
+  -- At the apex, the order around the axis determines which way a triangle faces.
+  for d in ([0.1, 0.03] : List Float) do
+    let part := frustum o (vec 0 0 1) 1 0 ∩ halfSpace (vec 1 1 0) (1 / 10)
+    let name := s!"a cone cut near the apex at {d}"
+    match meshOf part d with
+    | .error e => check s!"cad mesh: {name} has a boundary" false e
+    | .ok (_, m) =>
+      closedChecks check name m d
+      check s!"cad mesh: {name} samples both tails at comparable scales"
+        (m.edges.all (·.points.size ≤ 257)) s!"{m.edges.map (·.points.size)}"
+      let rho := fun (p : F3) => (p.x * p.x + p.y * p.y).sqrt
+      csgChecks check name m
+        (fun p => max (sdHalf (p3 1 1 0) 0.1 p)
+          (max (-p.z) ((rho p + p.z - 1) / (2 : Float).sqrt)))
+        #[onPlane (p3 1 1 0) 0.1, onPlane (p3 0 0 1) 0, fun p => { p with z := 1 - rho p }]
+        (p3 (-1) (-1) 0) (p3 1 1 1)
+  if let .ok b := boundary (block o (vec 1 2 3)) then
+    -- 0.1 and 1e-9 both have binary64 values strictly above the named decimal.
+    for (d, text) in [(0.1, "1.00001e-1"), (1e-9, "1.00001e-9"), (0.5, "5.00000e-1"),
+        (1e300, "1.00001e300"), (Float.ofBits 1, "4.94066e-324"),
+        (Float.ofBits 0x3fefffffffffffff, "1.00000")] do
+      let sc := (tessellate b d).scene
+      check s!"cad mesh: the printed deviation rounds up to {text}"
+        (sc.deviation == d && sc.message.contains s!"within {text}).") sc.message
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  for (what, surf) in [("an empty conic", Surf.spun o z ⟨1, 0, 1, 0, 0, 1⟩),
+      ("a touching conic", Surf.spun o z ⟨1, 0, 1, -2, 0, 1⟩),
+      ("an axial line", Surf.spun o z ⟨1, 0, 0, 0, 0, 0⟩),
+      ("a cusped cubic", Surf.lathe o z (2, 0) (1, 0) (0, 1) 0),
+      ("an offset at the limit", Surf.husk o x y (vec 0 0 2) true (-1 / 4)),
+      ("a skew ellipsoid", Surf.egg o x (x + y) z)] do
+    check s!"cad mesh: no chart for {what}"
+      ((CadView.Cad.Mesh.Chart.of? surf true).toOption.isNone) ""
+  for outer in [false, true] do
+    let round := fun r => Surf.bead o (vec 2 0 0) y (vec 0 0 r) outer
+    for (r, good) in [(1 / 4, true), (1 / 2, true),
+        (1 / 2 + 1 / 100000000000000000000, false), (1, false)] do
+      check "cad mesh: the rolling ball fits the tightest bend of the ellipse"
+        ((CadView.Cad.Mesh.Chart.of? (round r) true).toOption.isSome == good) s!"{good}"
+  let offset := fun d => Surf.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true d
+  for (d, good) in [(-359 / 1000, true), (-9 / 25, false), (-361 / 1000, false)] do
+    check "cad mesh: the first meeting of inward normals is excluded exactly"
+      ((CadView.Cad.Mesh.Chart.of? (offset d) true).toOption.isSome == good) s!"{good}"
+  check "cad mesh: a cylindrical offset cannot use the longer axial convention"
+    ((CadView.Cad.Mesh.Chart.of? (.husk o (vec 2 0 0) o y true 0) true).toOption.isNone) ""
+  -- Large opposite shifts in the equation and the axis must cancel before rounding.
+  let shifted := vec 0 0 (-100000000)
+  let shell := fun s => Solid.prim [(s, false)] (some ((Box.point o).grow 2))
+  let scene := fun (s : Surf) => do
+    let bytes ← CadView.Cad.View.sceneBytesOf (.ok (shell s)) 100
+    (CadView.Scene.decode bytes).mapError fun _ => "decode failed"
+  for c in [Surf.quad shifted z (-9999999999999997) 200000000 (-1), .quad o z 3 0 (-1)] do
+    match scene c with
+    | .error e => check "cad mesh: a sphere as a quadric has a scene" false e
+    | .ok sc =>
+      let zs := (Array.range sc.vertexCount).map fun i => sc.vertices[6 * i + 2]!
+      let r := (3 : Float).sqrt
+      check "cad mesh: the poles of the reduced sphere have the model radius"
+        (sc.deviation > 0 && zs.any (fun v => (v - r).abs < slack) &&
+          zs.any (fun v => (v + r).abs < slack)) sc.message
+  for (what, s, t) in [
+      ("parabola", Surf.quad shifted z (-100000000) 1 0, Surf.quad o z 0 1 0),
+      ("hyperbola", .quad shifted z 10000000000000003 (-200000000) 1, .quad o z 3 0 1),
+      ("conic", .spun shifted z ⟨1, 0, 1, -6, -200000000, 10000000000000008⟩,
+        .spun o z ⟨1, 0, 1, -6, 0, 8⟩),
+      ("cubic", .lathe shifted z (2, 100000000) (-1, 0) (0, 1) 1,
+        .lathe o z (2, 0) (-1, 0) (0, 1) 1)] do
+    let good := match CadView.Cad.Mesh.Chart.of? s true, CadView.Cad.Mesh.Chart.of? t true with
+      | .ok a, .ok b => [0.1, 0.3, 0.9].all fun v =>
+        len (a.point ⟨0.7, v⟩ - b.point ⟨0.7, v⟩) < slack
+      | _, _ => false
+    check s!"cad mesh: the shifted {what} agrees after reduction" good ""
+  patchChecks check
+  budgetChecks check
+  axisChecks check
+  arcChecks check
+  -- Two sheets cannot share the height chart.
+  match meshOf (quadric (-1) 0 1 2 3) δ with
   | .error e => check "cad mesh: the quadric has a boundary" false e
   | .ok (b, m) =>
     let q := facesOf m "quadric"

@@ -8,8 +8,9 @@ the boundary. `CadView.Cad.Mesh.sceneOf` writes the result as a scene
 derived, not proved: one step of its derivation is assumed ("The strip", below), and it is computed
 in floating point. The modules import
 leancad and Lean's core library only (layer `Cad` of `scripts/layers.txt`); no program of IDEiL
-links them. The CAD worker's scene (`CadView.Cad.View.sceneOf`) still draws edges only and states
-no bound; the worker's answer with faces is a later change.
+links them. The CAD worker uses the library through the plugin
+loaded by the file's import of `CadView`. See [the worker design](cad-worker.md) for the space
+estimate and the conversion of relative resolution to absolute deviation.
 
 ## What is covered
 
@@ -21,6 +22,15 @@ no bound; the worker's answer with faces is a later change.
 | `cone c a k2` | angle about the axis, distance from the apex along the surface | the apex |
 | `torus c a R r`, ring (`r < R`) | angle about the axis, angle about the tube | none (both angles periodic) |
 | `torus`, apple (`r > R > 0`) or lemon (`R < 0`) | as the ring, the tube angle in `[-v₀, v₀]`, `cos v₀ = -R / r` | the two points on the axis |
+| `tube`, `trough`, `wall` | angle, linear or cubic parameter, and height along the extrusion | none |
+| `horn` | angle, scale from the tip | the tip |
+| `egg` | longitude, latitude | the two poles |
+| `quad` | longitude, latitude or radius or axial coordinate | poles of a spheroid or vertex of a paraboloid |
+| `spun`, `lathe` | longitude, conic or cubic parameter | ends of a positive arc of an ellipse |
+| `husk` | longitude and latitude, or ellipse angle and height | poles of a spheroidal offset |
+| `plate` | ellipse angle, parameter around the rim and across the caps | centres of the caps |
+| `eave`, `bead` | ellipse angle, height or angle on the circular section | none |
+| `saddle` | coordinates of the bilinear graph | none |
 
 Each chart is oriented so that `∂u × ∂v` points out of the face's solid; for a face whose solid is
 on the other side of its surface (a hole's wall), `u` runs the other way.
@@ -30,8 +40,9 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
 | `line p v` | `t` | 0 |
 | `circle`, `ellipse c u w` | the angle `θ` of `c + cos θ u + sin θ w` | the longer semi-axis (the square root of the larger eigenvalue of the Gram matrix of `u` and `w`) |
 | `bow c u w false` (parabola `c + t u + t² w`) | `t` | `2 |w|` |
-| `bow c u w true` (hyperbola `c + t u + w / t`, `t > 0`) | `t` | `2 |w| / t_min³` |
+| `bow c u w true` (hyperbola `c + t u + w / t`, `t > 0`) | `log t` | `t_max |u| + |w| / t_min` |
 | `cube c v w b` (`c + t² v + (t³ + b t) w`) | `t` | `2 |v| + 6 max |t| |w|` |
+| `beside` (a complete parallel to an ellipse) | the ellipse angle | `A + 3 (A/B)² |d|` with semi-axes `A ≥ B` and offset `d` |
 
 ## The method
 
@@ -42,6 +53,17 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    The two ends of an edge are the points of leancad's vertices (`Brep.vertices`), so edges that
    meet at a vertex share that point, bit for bit. The polyline of the edge and the boundary of
    both faces along it are these points.
+   For an arc from direction `(x, y)` to `(a, b)`, form the cosine `c = xa + yb` and sine
+   `s = xb − ya` of the relative angle in exact arithmetic. The sign of `s` selects
+   `atan2(|s|, c)` for a short arc or its complement in one turn for a long arc.
+   Rotate the first direction by this angle in equal steps. This works across the cut
+   at ±π and when two absolute angles would round to the same number. Opposite ends give
+   a half turn. Only a curve with both ends absent is closed. Coincident explicit ends
+   or a short angle that rounds to zero give no arc.
+   For a hyperbola write `t = exp x`. The second derivative with respect to `x` is
+   `exp x u + exp(-x) w`. This spaces points by ratio and keeps both tails comparable.
+   A unit cone cut at `x + y = 0.1` takes 32 steps across that edge at a deviation of
+   0.1 and 64 at 0.03.
 2. **Loops into the plane.** Each loop of a face is carried into the face's chart and unwrapped
    along its points (each step taken within half a turn of the last), which gives how many times
    it turns round the period. A point on a line that maps to one point (a pole, an apex) becomes a
@@ -57,8 +79,8 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    end to the nearest point of its upper end that crosses no loop at any shift of the period; the
    cut is sampled within `δ / 8` and its two sides share their points. Each hole belongs to the
    smallest band or patch that holds it at some shift of the period; a face whose holes no patch
-   holds, on a sphere or a spindle torus, is the whole surface less its holes, one band from pole
-   to pole.
+   holds, on a chart with two poles, is the whole surface less its holes, one band from pole to
+   pole.
 4. **Triangles.** Each region (a band or a patch with its holes) is joined into one polygon by
    bridges from each hole's rightmost point (Eberly's method) and cut into triangles by clipping
    ears; a corner between two on a line is clipped as a flat triangle only when no other ear is
@@ -67,8 +89,9 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    its longest side) is removed by flipping its longest side with the triangle beyond it, and the
    segments inside the region are flipped until the triangulation is a Delaunay one in the measure
    of the surface: the plane stretched, around each pair of triangles, by the lengths in space of
-   steps in `u` and `v` there (`Chart.scales`; the charts' first fundamental forms are
-   diagonal). A flip never makes a flat triangle, and a segment on the boundary of a region is
+   steps in `u` and `v` there (`Chart.scales`). For nonorthogonal charts these
+   scales approximate lengths and influence only the choice of diagonal. At a pole or apex, a diagonal that avoids a triangle facing
+   into the solid takes precedence over the Delaunay condition. A flip never makes a flat triangle, and a segment on the boundary of a region is
    never flipped. A flat triangle that no flip removes makes the face refused.
 6. **Refinement.** Round by round, each triangle whose bound is over `δ / 4`, or whose normal
    makes more than 90° with the surface's normal at its centre, is cut at the middle of its longest
@@ -84,13 +107,14 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    needs more than 300,000, when 64 rounds are not enough, or when, with no triangle over its
    bound, the triangles that face in are no fewer for eight rounds in a row; the message says
    which.
-7. **Whole faces.** A sphere, a torus, an apple or a lemon with no edge is a grid of `n_u` by
-   `n_v` cells, two triangles each, with the fewest cells (doubling each way in turn) that keep each
-   triangle within `δ / 4`.
+7. **Whole faces.** A closed chart with no edges, either doubly periodic or bounded by two poles,
+   uses a grid of `n_u` by `n_v` cells, two triangles each. The counts double in turn until each
+   triangle lies within `δ / 4`.
 
 A triangle whose corners stand for fewer than three points (two corners on a line that maps to
 one point) is flat; it takes part in the refinement and is left out of the drawing. Each vertex
-carries the surface's normal at it, out of the solid (along the axis at a pole or an apex).
+carries the surface's normal at it, out of the solid (along the axis at a circular cone's apex,
+from one generator at the tip of a horn).
 
 ## The bound
 
@@ -154,6 +178,11 @@ bound plus that distance of the arc.
 most `δ`, and the requested `δ` when that is 0 (planes and lines), since a scene reads 0 as no
 bound.
 
+The message names the mesh and the assumed step before the number. It rounds
+the stated bound up to six significant digits. From the binary
+significand and exponent, negative powers of two become powers of five over powers of ten.
+Integer division with upward rounding gives the printed digits even for a subnormal bound.
+
 **What the bound does not cover.**
 
 * Rounding: everything is computed in binary64, and the bound leaves out rounding, of the order of
@@ -171,18 +200,130 @@ bound.
 * The bound is against leancad's boundary (`Brep.make`), not against the recipe: a boundary that
   leancad found approximately (its mark `approximate`) is drawn within the bound of that boundary.
 
+## Bounds for parametric patches
+
+`Mesh.Surface` gives each patch its own map and inverse. Here `g,h` are the two parameters,
+`U,V,W` the three vectors of a surface, `E(g) = U cos g + V sin g`, and `H = max |h|`.
+Triples give the three bounds in the order of the table. Changes of origin, reflection of
+a parameter and rotations preserve them.
+
+* Extruding a curve along a fixed direction adds only a linear term in `h`. Differentiate
+  the curve twice. For `tube` the curve is `E`, giving `(|U| + |V|, 0, 0)`. For `trough`
+  it is `g U + g² V`, giving `(2 |V|, 0, 0)`. For `wall` it is `g² U + (g³ + b g) V`,
+  giving `(2 |U| + 6 max |g| |V|, 0, 0)`. The inverse recovers `g` as the second
+  coefficient divided by the first plus `b`. It requires `b > 0`.
+* For `saddle`, `g U + h V + gh W` has only a mixed second partial, giving
+  `(0, |W|, 0)` on `[-1,1]²`. For `horn`, `h (W + E)` gives
+  `(H K, K, 0)` for `K = |U| + |V|` on the positive side of the apex.
+* For `egg`, `E cos h + W sin h` gives `(A, A, max(A, |W|))` for
+  `A = max(|U|, |V|)`. The axes must be perpendicular. The first two derivatives
+  use an ellipse or its derivative of length at most `A` and the third uses the
+  length of the image of a unit vector by the three axes.
+
+**Surfaces of revolution.** For a profile of radius and height `(r(h), z(h))`, the
+triple is bounded by the maxima of `|r|, |r'|, |(r'', z'')|`. Differentiation in
+longitude rotates the radial unit vector through a right angle and kills the height.
+Let `A` be the largest absolute component of the axis. Divide the axis by
+`A` and multiply the height coordinate by `A` in exact arithmetic. Thus the
+linear and quadratic height coefficients of a quadric divide by `A` and
+`A²`. The turned conic uses the same substitution in its equation. Each
+height coefficient of the cubic multiplies by `A`. The rescaled axis length `L`
+is between 1 and √3. The following formulas use those units.
+
+The frame must have unit lengths and orthogonal pairs to within `10⁻¹²`.
+For floating-point directions, exponents outside −500 to 500 trigger
+componentwise division by the largest magnitude before squaring. This
+keeps the sum of squares in range even when the reciprocal would overflow.
+Squaring the original axis can give a nonzero, inaccurate length. For
+example, an axis of length `25 / 10¹⁶³` squares to the smallest positive
+binary64 number. Dividing by the square root of that rounded value stretches one equatorial
+radius of a spheroid from √3 to 1.948087.
+
+* For `quad`, `r² = p + q t + s t²` at height `L t`. For nonzero `s`, shift
+  the origin to `t = -q/(2s)` to get `r² = m + s h²` with `m = p - q²/(4s)`.
+  Require `m > 0`. Negative `s` gives an ellipsoid with axes `√m, √m, L √(-m/s)`.
+  Positive `s` gives a hyperboloid with maximum radius at an endpoint, `|r'| ≤ √s`
+  and `r'' = s m / r³ ≤ s / √m`. For zero `s` and nonzero `q`, use radius as
+  parameter on the paraboloid, giving `(H, 1, 2 L / |q|)`. A constant positive
+  squared radius gives the cylinder bound.
+* For `spun`, take the ellipse or parabola returned by `Surf.profile` in the
+  radius and rescaled height plane. Scaling height multiplies acceleration by at
+  most `max(1, L)`. For an ellipse, shift the phase so that radius is `c + R cos h`.
+  Use `c + R` and `R` for the first two bounds and the longer semi-axis times
+  that scale for the third. Keep the positive arc between the two poles if
+  `|c| < R`. Use the full ellipse if `c > R`. Check the difference `|c| − R`
+  against the exact difference of squares `c² − R²` divided by `|c| + R`.
+  Refuse a cap with `c + R < R / 64` to limit cancellation to six bits of
+  radial scale, even if the peak alone rounds accurately.
+  For a parabola `o + h U + h² V`,
+  bound radius and its derivative by summing the absolute radial terms evaluated
+  at `H`. Acceleration is twice the scaled length of `V`, or less.
+* For `lathe` use the cubic as for `wall`, in physical units in the meridian plane.
+  Bound the radial terms and their derivatives by absolute values as for a parabola.
+  The profile axes must be independent and `b > 0`. Check positive radius on the
+  whole trimmed interval for these cubics and the turned parabolas by testing
+  endpoints and interior minima.
+
+The height shifts of quadrics, turned conics and cubics are combined with the
+world origin in exact arithmetic. The reduced radius, the conic's relation to
+the axis and the cubic's determinant and derivative discriminant are computed
+before conversion. A rational enclosure must confirm each nonzero coefficient
+to relative error at most `10⁻¹⁵`. Use 160 fractional bits and try 1,200
+if a small radical needs more. This check also covers origins, semi-axes,
+edge parameters and shared endpoints. A sum of rounded terms can lose
+whole units in a difference of radicals. Physical axes used in products
+up to fourth powers must have lengths between `10⁻⁷⁰` and `10⁷⁰` to
+leave room for sums in the Gram matrix and its discriminant.
+
+For example, the sphere described
+by `r² = -9999999999999997 + 200000000 t − t²` around `z = −100000000`
+has poles at `±√3`. Rounding its constant first moves the poles to `±2`.
+
+**Offsets.** For an ellipse with perpendicular semi-axes of lengths `A ≥ B > 0`,
+the unit normal `N` is the normalization of `v = (cos g / A, sin g / B)`.
+Write `k = A/B`. The speed is at most `|v'| / |v| ≤ k`. Differentiating
+`N' = (v' - N (N · v')) / |v|` and using `v'' = -v` gives
+`|N''| ≤ 3 k²` (two terms from differentiating the projection, one from the
+denominator). The inverse bisects the normal condition `(p - E) · E' = 0`
+in the quadrant of the point for 54 steps. Stay strictly short of the first
+meeting of inward normals at distance `B²/A`. Compare the exact fraction
+`s` of a parallel offset using `s A² + B² > 0`. A round also requires a rolling
+radius `L` with `L² A² ≤ B⁴`, even if only a short arc of the round is used.
+
+* For an elliptic cylinder's `husk`, `eave` and `bead`, the map is
+  `E + D(h) N + Z(h) n` along a fixed unit axis `n`. This gives
+  `(A + 3 k² max |D|, k max |D'|, max |(D'', Z'')|)`. The first two surfaces
+  use a constant offset and `D = -A h` respectively, both with linear height.
+  The round uses `D = ±L (1 - cos h)`, `Z = L sin h` over the half circle
+  `|h| ≤ π/2`, so the last bound is `L`. A complete parallel edge (`beside`)
+  uses the first bound with its constant offset.
+* For a spheroid's `husk`, offset the meridian ellipse of radii `a,b` by `d`,
+  using the same normal bounds with the larger radius over the smaller. Turning
+  this curve gives `(a + |d|, a + k |d|, max(a,b) + 3 k² |d|)`.
+* The elliptic `plate` has a rim `E + d (N cos β + n sin β)` with
+  `β = (π/2) sin h` for `|h| ≤ π/2`, and caps `E |sin h| ± d n` out to
+  `h = ±π`. At the joins the first derivatives agree, with zero speed in `h`.
+  Thus the integral remainder in Lemma 1 can use the piecewise bounds even
+  across a join. With `j = π/2`, both derivatives of `β` are bounded by `j`.
+  Take `(A + 3 k² d, max(A, j k d), max(A, d (j + j²)))`.
+
 ## Parts without a bound
 
-The fallback is always the weaker one: no triangles, and the edge drawn from leancad's points.
+An edge without a bound gets a fallback polyline where possible. A circular or
+elliptical arc or a partial parallel of an ellipse uses 96 steps of the relative angle
+above, even when the vertices were moved. An unresolved arc is omitted. Other curves
+use leancad's drawing points (`Coedge.trail`).
 
-* A face of a kind that the table does not list (a quadric, an elliptic, parabolic or cubic
-  cylinder, an oblique cone, an ellipsoid, a saddle, an offset of an ellipse or an elliptic plate,
-  a slope round an ellipse, a round along an ellipse, a turned conic or cubic) gets no triangles;
-  its edges are drawn; the scene's message names its kind.
-* An edge of a curve that is not sampled with a bound (a curve beside an ellipse, an intersection
+* An improper surface or an unsupported profile gets no triangles. This includes two sheets or
+  a double cone in one height chart, a turned hyperbola, a turned conic that is empty, a line
+  or tangent to the axis, a cubic with a cusp or crossing, an offset at or past the limit of
+  its normals and ellipsoids or offsets without the required axes. The patch must reproduce
+  every sampled trim point to within `10⁻¹² (1 + |point|)`. Saddle trims outside
+  their square, and profiles outside the intervals above, are refused.
+* An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, an intersection
   curve of two quadrics, a traced curve) or whose ends leancad placed approximately
-  (`Edge.tips`, where vertices were moved to others by their distance) is drawn from leancad's own
-  points (`Coedge.trail`), and the faces along it get no triangles. A traced curve has no bound on
+  (`Edge.tips`, where vertices were moved to others by their distance) uses the fallback,
+  and the faces along it get no triangles. A traced curve has no bound on
   its error at all (leancad says so in its mark), and an edge whose ends were moved does not end at
   the points of its curve's parameters, so neither can carry the bound.
 * A face of a covered kind whose loops do not fit the method (a loop that turns round more than
@@ -191,9 +332,9 @@ The fallback is always the weaker one: no triangles, and the edge drawn from lea
   removes, more than 300,000 triangles, triangles that do not come to face out) gets no triangles,
   with the reason in the message.
 * If leancad does not give the faces (`Brep.faces` refuses), or its faces do not match the
-  surfaces they name, every edge is drawn from leancad's points, and the message gives the reason.
-* A requested deviation that is not a finite number above 0 draws no faces; the edges are drawn
-  from leancad's points, and the message says so.
+  surfaces they name, the drawing uses only fallback polylines and says why.
+* A requested deviation that is not a finite number above 0 draws only fallback polylines,
+  and the message says so.
 
 A scene with any of these states no bound (deviation 0) and says why in its message.
 
@@ -235,6 +376,18 @@ are measured both ways against a signed distance built from the parts' exact one
 union, the largest for an intersection), whose size is at most the distance to the boundary, so a
 reported violation is a true one; the points of the boundary include points near every edge.
 
+For the parametric patches, the tests use sixteen closed solids, including three
+types of quadric and both types of husk. On each curved triangle, take the three
+permutations of the barycentric weights `(0.2, 0.4, 0.4)`. Evaluate a point on
+the trimmed face directly in model coordinates using the elementary test profile.
+Where a surface of revolution allows it, use the longitude of the tested point.
+The distance to this witness is an upper bound on nearest distance, with the
+same floating-point allowance as the other tests. The test uses no iterative
+nearest-point approximation. Conversely, on every solid the kernel's interval
+sign test separates at least one interior point from the entire curved surface.
+The interval extends at least `2⁻³⁰` in each direction around that point. Thus
+the zero bound suggested by checking only corners fails on every kind.
+
 ## Planted faults
 
 Each of these, planted in the code, fails the unit:
@@ -258,6 +411,9 @@ remove them too, and `refine` refuses a face where one is left), and dropping th
 edge term of a face's bound (the measured deviations are 0.1 to 0.97 of the stated bound, and the
 strip step that the factor covers is not proved).
 
+Replacing the three second derivative bounds of every parametric patch by zero
+makes the interior distance test fail separately on all sixteen solids.
+
 ## Alternatives considered
 
 * **Leancad's drawing points** (`Coedge.trail`): 32 or 96 steps per edge whatever its size, with no
@@ -278,3 +434,29 @@ strip step that the factor covers is not proved).
 * **A constrained Delaunay triangulation from the start** (in place of ear clipping and flips):
   the flips reach a Delaunay triangulation of the same polygon in the measure of the surface, with
   less code.
+
+## Cost in the worker
+
+These are single elapsed measurements in milliseconds on an Apple silicon Mac.
+The probe loads the worker's native LeanKernel and CadView plugins. It times
+`CadView.Cad.View.sceneBytesOf` on the solids from `samples/` with
+`IO.monoNanosNow`, including construction of the boundary, the budget check,
+tessellation and encoding. The probe decodes the bytes to count the triangles
+outside the timed section. The figures exclude loading, elaboration, file I/O
+and drawing. A division count of 100 asks for 1% of the longest side of the
+recipe box, and 1,000 asks for 0.1%, the viewport setting.
+
+| Solid | Faces | 100 divisions, ms | Triangles | Bytes | 1,000 divisions, ms | Triangles | Bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plate with two holes | 8 | 11.8 | 148 | 11,953 | 81.7 | 4,632 | 187,201 |
+| Sponge, one step | 12 | 34.7 | 96 | 11,881 | 34.6 | 96 | 11,881 |
+| Sponge in a ball, one step | 13 | 64.8 | 2,058 | 108,891 | 638.0 | 24,318 | 993,195 |
+| Sponge in a ball, two steps | 31 | 1,788.8 | 2,912 | 247,755 | 1,845.6 | 13,474 | 680,979 |
+| Linked rings | 2 | 113.4 | 4,096 | 147,821 | 700.5 | 65,536 | 2,359,661 |
+| Ring with a traced cut | 2 | 230.4 | 0 | 25,212 | 226.9 | 0 | 25,212 |
+
+The two-step part has 1,020 shared edges, each used twice. The plain sponge
+has only planes and straight edges. Both resolutions draw the same triangles.
+The cut ring has approximate endpoints, and only its polylines are drawn.
+The refusal examples in `DegenerateParts.lean` and `RefusedPart.lean` have no
+scene to time.

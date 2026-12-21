@@ -182,7 +182,7 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Engine/Embedded/CadHost.lean",
     "200ffa040984d5ce6fd4de27086b48330fb4cea8bb586814c8f7854ba1a283cb"),
   ("Ideil/Engine/CadAnswer.lean",
-    "137693f5281d916bcd43a252ef43ff263cc4c5742475802a3cf193099c650d96"),
+    "464aaa3aad2a30f42fc3644fdaf8fd1565588ff03a2582f2d9e1eb7364ff79d2"),
   ("Ideil/Kernel/CheckerPins.lean",
     "3995c62e9524795bef56080698e8d1809965575679c3fded9fb4def0c70d204a"),
   ("Ideil/Kernel/BuildHash.lean",
@@ -264,6 +264,7 @@ def metaSites : Array (String × String × Nat) := #[
   ("IdeilGui/Caches.lean", "initialize", 1),
   ("IdeilGui/CadGpu.lean", "initialize", 1),
   ("IdeilGui/CacheNative.lean", "extern", 7),
+  ("IdeilGui/Ndof/Native.lean", "extern", 1),
   ("IdeilGui/Pass3DNative.lean", "extern", 2)]
 
 /-- The C bindings (`@[extern]` on an `opaque`) of the code outside the toolchain, as (declaration
@@ -405,6 +406,7 @@ def externs : Array (String × String) := #[
   ("IdeilGui.Native.rlWvQuery", "ideil_gui_webview_query"),
   ("IdeilGui.Native.rlWvShow", "ideil_gui_webview_show"),
   ("IdeilGui.Native.rlWvSnapshot", "ideil_gui_webview_snapshot"),
+  ("IdeilGui.Ndof.native", "ideil_gui_ndof"),
   ("IdeilGui.Pass3DNative.rlPass3d", "ideil_gui_pass3d_run"),
   ("IdeilGui.Pass3DNative.rlPass3dReady", "ideil_gui_pass3d_ready")]
 
@@ -721,6 +723,8 @@ def digests : Array (String × String) := #[
   ("IdeilGui.Native.rlWvShow", "e46b289286e84651e1bf49d23f2794a105b8787cadb22b6e2a8bdd228622f509"),
   ("IdeilGui.Native.rlWvSnapshot",
     "99f283ffaf6f4bf496d1e3e2696bf9bf8c094bc356456752c2c2fa9a7f4c9a9e"),
+  ("IdeilGui.Ndof.native",
+    "1a3500b88c9182249819bf8c384e4565874704cadfc62ff040dd9e687d0460c6"),
   ("IdeilGui.Pass3DNative.rlPass3d",
     "cd9a0cae77a010782f71e44de20bd378b285259d103c03e3c43249d327da4681"),
   ("IdeilGui.Pass3DNative.rlPass3dReady",
