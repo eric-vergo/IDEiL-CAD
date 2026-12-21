@@ -208,6 +208,9 @@ profile of segments only goes to `Solid.extrude` / `Solid.revolve` as a polygon;
 to `Solid.extrudePath` / `Solid.revolvePath` as lines and arcs. Lines and circles are construction
 entities and never edges. Holes are not handled: a profile is one outer loop.
 
+For either kind of extrusion the solver counts both heights against the solution budget.
+The joint root count must fit one comparison before the solver checks the signs of the heights.
+
 The budget bounds the solver and the profile check, not leancad's operations and measures after
 them. A triangle on the base of a strip and the strip's last corner, extruded, shows the difference
 (compiled): with a last corner of 8 terms, solving and the profile take 0.01 s, and leancad's solid
@@ -218,8 +221,7 @@ leancad reads a revolved profile as points `(ρ, z)` with `ρ ≥ 0` and does no
 that reaches `x < 0` gives a wrong volume there (three quarters of a disc revolved gave the volume of
 a quarter disc's revolution). So `Solution.revolve` refuses a corner with `x < 0` and an arc that
 passes its circle's leftmost point while that point has `x < 0`; an edge on the axis is allowed. An
-extrusion from `lo` to `hi` needs `lo < hi`. Both heights must fit the solution budget,
-including the joint root count, before any signs are taken. The stub suite builds each sample's solid and reads
+extrusion from `lo` to `hi` needs `lo < hi`. The stub suite builds each sample's solid and reads
 its exact volume from leancad's report (the plate with a rounded corner, extruded by 10:
 `7750 + 125/2·π`).
 
