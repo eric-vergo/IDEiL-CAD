@@ -185,6 +185,8 @@ structure ProjectInfo where
   check? : Option (Task (Except IO.Error SetupResult)) := none
   /-- The file `check?` is for (absolute). -/
   checkFile? : Option System.FilePath := none
+  /-- A file-specific import may need the confirmed lookup even if its options match. -/
+  provisional : Bool := false
   /-- The route of the external engine (`route`). It is `none` for the other engines and loose
   files. -/
   route? : Option Route := none
@@ -309,7 +311,7 @@ def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
   if !fast then return info
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) (checkFile permit ws file)
-  return { info with check? := some t, checkFile? := some file }
+  return { info with check? := some t, checkFile? := some file, provisional := true }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace. The answer of
 `file` itself is judged against the setup of the engine. This occurs immediately when the answer is
@@ -320,6 +322,7 @@ def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (
     (file : System.FilePath) : IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
   let file ← absolutize file
+  let info := { info with provisional := true }
   if let some r ← cached? ws file then
     return { info with check? := some (Task.pure (.ok r)), checkFile? := some file }
   if !(← missingDeps ws).isEmpty then return { info with check? := none, checkFile? := none }
@@ -352,6 +355,16 @@ def bundledFor (ws : Workspace) (r : SetupResult) : IO Bundled.Offer :=
   | some t => Bundled.offerFor (some ws) (all? := some (.toolchain t))
   | none => Bundled.offerFor (some ws) r.searchPath
 
+-- A record or a path fallback is useful for ordinary diagnostics. Neither can
+-- supply the evaluation and cost settings of another file. Keep the restriction
+-- across worker restarts and pass only a confirmed file to the import callback.
+private def projectOptions (file : System.FilePath) (r : SetupResult) (confirmed : Bool) :
+    IO Lean.LeanOptions := do
+  let opts : Lean.LeanOptions ← IO.ofExcept (Lean.Json.parse r.options >>= Lean.fromJson?)
+  let path ← if confirmed then (·.toString) <$> absolutize file else pure ""
+  let opts := if confirmed then opts else Engine.CadAnswer.workerOptions opts
+  return ⟨opts.values.insert `weak.ideilCadProjectFile (.ofString path)⟩
+
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
 its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. -/
 def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
@@ -379,7 +392,7 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       (searchPath := bundled.searchPathAfter r.searchPath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins)
       (rooted := bundled.plugins)
-      (options := ((Lean.Json.parse r.options >>= Lean.fromJson?).toOption).getD {})
+      (options := ← projectOptions file r (!fast && warning?.isNone))
       (importArts := Engine.Embedded.importArtsOf r.importArts)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
@@ -442,8 +455,11 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     return (Bundled.withNotes bundled.refused eng, h, { bundled })
   | some ws =>
     let hostsPlugins := cmd.shared
-    let (r, fast) ← startSetup permit ws file
-      (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
+    let (r, fast) ← if cad then do
+        let r ← computeSearchPath permit ws file
+        if let some why := r.warning? then throw (IO.userError why)
+        pure (r, false)
+      else startSetup permit ws file (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     let warning? := match ws.foreignToolchain? with
       | some t =>
@@ -453,9 +469,10 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     -- (the build products in Lake's artifact cache go to the worker's stdin, not its command line)
     let arts := Engine.Worker.importArtsLines r.importArts
     let bundled ← bundledFor ws r
+    let options := (Lean.toJson (← projectOptions file r (!fast && warning?.isNone))).compress
     let args : Engine.Worker.Args :=
       { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
-                  srcRoots, plugins := r.plugins, rooted := bundled.plugins, options := r.options,
+                  srcRoots, plugins := r.plugins, rooted := bundled.plugins, options,
                   importArts := arts.size }
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
       (writeDeadlineMs? := writeDeadlineMs?)

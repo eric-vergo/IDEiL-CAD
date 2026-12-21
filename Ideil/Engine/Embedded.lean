@@ -126,6 +126,10 @@ private def moduleImports (file : System.FilePath) : IO (Array Name) := do
   unsafe region.free
   return result
 
+/-- A project engine may have started on another file's options or a provisional path.
+The editor retries a withheld import after the file's own lookup succeeds. -/
+def cadSetupNeeded := "CadView needs this file's confirmed Lake settings"
+
 -- Resolve wrapper imports from the same compiled artifacts that Lean will open.
 -- The toolchain's own files cannot import a bundled library. A similarly named
 -- project file can, so skip by physical location only.
@@ -177,6 +181,15 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   importCount.modify (· + 1)
   onImport
   let imports ← pluginImports importArts (stx.imports.map (·.module))
+  -- Project metadata travels with the worker's options. Consume it before any
+  -- project initializer, or a local set_option could undo the refusal.
+  let key := `weak.ideilCadProjectFile
+  if opts.contains key && imports.any (·.getRoot == `CadView) then
+    let file := opts.get key ""
+    if file.isEmpty || file != (← read).fileName then
+      return .error { diagnostics := ← Language.diagnosticsOfHeaderError cadSetupNeeded,
+                      result? := none, metaSnap := default }
+  let opts := opts.erase key
   let plugins := pluginsFor plugins rooted imports
   if let some why ← pluginClash? plugins then
     return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
