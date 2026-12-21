@@ -548,6 +548,11 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   | .cadIso => some (s.cadAct (.view .iso))
   | .cadFit => some (s.cadAct .fit)
   | .cadRefresh => some (s.cadAct .refresh)
+  | .toggleSpaceMouse =>
+    let on := !(s.spaceMouseChoice.orElse fun _ => s.configSaved.spaceMouse).getD true
+    let choice := if on then "on" else "off"
+    let message := s!"SpaceMouse {choice}. Axes and buttons are not yet confirmed on a device."
+    some ({ s with spaceMouseChoice := some on, message }, #[.redraw])
   | _ => none
 
 end RunCad
