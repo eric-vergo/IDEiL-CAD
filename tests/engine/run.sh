@@ -1399,10 +1399,10 @@ cad_fixture ConstructorIndex "cad: the constructor index that Lean generates kee
 cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
 cad_fixture HeldCode "cad: a name under which a process can hold code of a part of Lean's toolchain or of a package of the app's programs is approximate, and so is one that an earlier #cad saw so"
 elif lane cadvalues; then
+# Keep positions and compare the original assertions verbatim. Only these ranges
+# contain the ordinary examples. The full fixtures run separately in the cad lane.
 ordinary_cad() {
-  # Keep positions and compare the original assertions verbatim. Only these ranges
-  # contain the ordinary examples. The full fixtures run separately in the cad lane.
-  local n=$1 ranges=$2
+  local n=$1 ranges=$2 rows=$3
   awk -v ranges="$ranges" '
     BEGIN {
       count = split(ranges, parts, " ")
@@ -1414,14 +1414,17 @@ ordinary_cad() {
     FNR==NR { print (FNR in keep ? $0 : ""); next }
     { split($0, position, ":"); if (position[1] in keep) print > expected }
   ' expected="$cd_/$n.expected" "$root/tests/fixtures/cad/$n.lean" "$root/tests/fixtures/cad/$n.expected" >"$cd_/$n.lean" || exit 1
-  test -s "$cd_/$n.expected" || exit 1
+  if ! test "$(wc -l <"$cd_/$n.expected")" -eq "$rows"; then
+    echo "FAIL cad: ordinary selection for $n must retain $rows diagnostic rows" >&2
+    exit 1
+  fi
   cad_fixture "$n" "cad: ordinary examples in $n" "$cd_/$n.expected"
 }
-ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909"
-ordinary_cad ConstructorIndex "1-129"
-ordinary_cad ErasedProofs "1-34 58-59 172-187"
-ordinary_cad KernelRecheck "1-23 75-75 148-157 160-165 214-218 251-259"
-ordinary_cad CompilerNames "1-22"
+ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909" 172
+ordinary_cad ConstructorIndex "1-129" 11
+ordinary_cad ErasedProofs "1-34 58-59 172-187" 1
+ordinary_cad KernelRecheck "1-23 75-75 148-157 160-165 214-218 251-259" 11
+ordinary_cad CompilerNames "1-22" 1
 fi
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
@@ -1725,6 +1728,26 @@ if lane census; then  # the symbols of the programs that run #cad (tests/fixture
 # and libraries are required; with CAD_CENSUS_ALL=1 (the gate's step engine-census) the editor's,
 # the terminal's and the shipped programs are required too, otherwise they are read when they are
 # built (the lane writes what it read to census-read.txt).
+# Require a successful read of every image, before sorting any names. Keep the
+# original diagnostic and the path even when the last image is readable.
+census_read() {
+  local dst=$1 image
+  shift
+  : >"$dst.raw" || return 1
+  for image in "$@"; do
+    if ! nm -gjU "$image" >>"$dst.raw"; then
+      echo "census: cannot read $image into $dst.raw" >&2
+      return 1
+    fi
+  done
+  LC_ALL=C sort -u "$dst.raw" >"$dst" || return 1
+}
+# Check every collected name with the same Lean program, including the negative control.
+census_check() {
+  (cd "$cs_" && CAD_HELD_SYMBOLS="$1" \
+    LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
+    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean)
+}
 progs=("$bin" "$root/.lake/build/bin/ideil-engine-rt" "$root/.lake/build/lib/libideil_engine.dylib"
   "$root/.lake/build/lib/libcadview_CadView.dylib" "$root/.lake/build/lib/libleancad_LeanKernel.dylib")
 others=(ideil ideil-gui ideil-product ideil-gui-product)
@@ -1744,29 +1767,10 @@ else
   printf '%s\n' "${progs[@]}" >"$out/census-read.txt"
   cs_="$(cd "$(mktemp -d /tmp/ideil-census.XXXXXX)" && pwd -P)"
   cp "$root/tests/fixtures/cad/held/Census.lean" "$cs_/"
-  # Require a successful read of every image, before sorting any names. Keep the
-  # original diagnostic and the path even when the last image is readable.
-  census_read() {
-    local dst=$1 image
-    shift
-    : >"$dst.raw" || return 1
-    for image in "$@"; do
-      if ! nm -gjU "$image" >>"$dst.raw"; then
-        echo "census: cannot read $image into $dst.raw" >&2
-        return 1
-      fi
-    done
-    LC_ALL=C sort -u "$dst.raw" >"$dst" || return 1
-  }
   if census_read "$cs_/invalid" "$root/lean-toolchain" "$bin" 2>"$out/census-invalid.err" ||
      ! grep -Fq "census: cannot read $root/lean-toolchain into " "$out/census-invalid.err"; then
     fail=$((fail+1)); echo "FAIL census: a non-object before a readable image must fail the census"
   else pass=$((pass+1)); fi
-  census_check() {
-    (cd "$cs_" && CAD_HELD_SYMBOLS="$1" \
-      LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
-      "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean)
-  }
   if ! census_read "$cs_/symbols.txt" "${progs[@]}"; then
     fail=$((fail+1)); echo "FAIL census: incomplete symbol list $cs_/symbols.txt"
   else
