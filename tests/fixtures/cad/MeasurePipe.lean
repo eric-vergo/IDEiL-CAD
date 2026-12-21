@@ -60,8 +60,8 @@ private def exchange (path : String) (bytes : ByteArray) (release : Bool) :
 private def build := ByteArray.mk (Array.replicate 32 17)
 
 private def trial (path name : String) (value : Res Solid) (result : Bool)
-    (check : Outcome → Bool) (angles : Array Rat := #[20, 90]) : IO Unit := do
-  let req : Request := ⟨build, 8, result, value, angles⟩
+    (check : Outcome → Bool) : IO Unit := do
+  let req : Request := ⟨build, 8, result, value, #[20, 90, 20]⟩
   let a : Attempt := ⟨1, 7, ((← IO.monoMsNow) + 60000).toUInt64⟩
   let some key := payload? req | throw (IO.userError "input")
   let some frame := requestFrame? a key | throw (IO.userError "frame")
@@ -69,7 +69,7 @@ private def trial (path name : String) (value : Res Solid) (result : Bool)
   unless code == 0 do throw (IO.userError s!"{name} exit {code}")
   let some reply := replyOf? a req bytes | throw (IO.userError s!"{name} reply")
   let some expected := replyFrame? a req (measure req) | throw (IO.userError "expected")
-  unless expected == bytes && check reply.outcome && reply.marks == #[.rounded, .exact] do
+  unless expected == bytes && check reply.outcome && reply.marks == #[.rounded, .exact, .rounded] do
     throw (IO.userError s!"{name} wrong answer")
   IO.println s!"{name} passed ({frame.size} input and {bytes.size} output bytes)"
 
@@ -112,6 +112,9 @@ def main (args : List String) : IO Unit := do
   let integral := ball (vec (1 / 2) 0 0) 1 ∩ axis
   let .ok sol := SketchSamples.slot.solve | throw (IO.userError "sketch")
   trial path "block" (.ok solid) false (measured "24" "52")
+  for i in [1, 2, 3, 4, 5] do
+    let enum := block o (vec (Surd.ofRat i) 1 1)
+    trial path s!"width {i}" (.ok enum) false (measured (toString i) (toString (4 * i + 2)))
   trial path "changed" (.ok (block o (vec 2 3 5))) true (measured "30" "62")
   trial path "sphere" (.ok (ball o 3)) false (measured "36·π" "36·π")
   let .ok slot := sol.extrude 0 2 | throw (IO.userError "extrusion")
@@ -143,7 +146,8 @@ def main (args : List String) : IO Unit := do
   trial path "negative" (.ok (.prim [(.sphere o 1, true)] none)) false fun
     | .contradicted (.negative .volume ..) => true
     | _ => false
-  trial path "outside" (.ok (.prim [(.sphere o 1, false)] (some ⟨(0, 0, 0), (1, 1, 1)⟩))) false fun
+  let tiny : Box := ⟨(0, 0, 0), (1, 1, 1)⟩
+  trial path "outside" (.ok (.prim [(.sphere o 1, false)] (some tiny))) false fun
     | .contradicted (.outside ..) => true
     | _ => false
   interrupted path integral

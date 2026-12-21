@@ -45,10 +45,23 @@ private inductive Shade where
 
 private def enumSize : Rat := if compare Shade.red Shade.blue == .lt then 2 else 1
 private def enumBlock : Solid := block origin (vec (Surd.ofRat enumSize) 1 1)
+private def eqBlock : Solid :=
+  block origin (vec (if Shade.red = Shade.green then 2 else 1) 1 1)
+private def beqBlock : Solid :=
+  block origin (vec (if Shade.red == Shade.green then 2 else 3) 1 1)
+private def indexBlock : Solid :=
+  block origin (vec (Surd.ofRat (Shade.blue.ctorIdx + 2)) 1 1)
+private def elseBlock : Solid :=
+  block origin (vec (if Shade.red = Shade.blue then 1 else 5) 1 1)
+private def listBlock : Solid :=
+  block origin (vec (Surd.ofRat (((List.range 3).length : Nat) : Rat)) 1 1)
 private def twenty : Rat := 20
 private def ninety : Rat := 90
 private def clipped : Solid :=
   block origin (vec 1 1 1) ∩ halfSpace (vec (-(degrees twenty).2) (degrees twenty).1 0) 0
+
+private def right : Solid :=
+  block origin (vec 1 1 1) ∩ halfSpace (vec (-(degrees ninety).2) (degrees ninety).1 0) 0
 
 -- Include all the surface fields and their orientation, with arbitrary data for quotation only.
 private def radical : Surd := .ext (.flat ⟨[(13, -7/11), (5, 2)]⟩) 2 (.ext 4 5 6)
@@ -108,7 +121,7 @@ private def limits (original : Res Solid) : CoreM Unit := do
 run_cmd Elab.Command.liftCoreM do
   limits (← proposal ``sample false)
   for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
-      ``awkward] do
+      ``awkward, ``right, ``eqBlock, ``beqBlock, ``indexBlock, ``elseBlock, ``listBlock] do
     check n (← proposal n false)
   for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)
   let original ← proposal ``sample false

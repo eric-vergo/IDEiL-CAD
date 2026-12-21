@@ -47,16 +47,23 @@ private def inputs : CoreM Unit := do
   -- The last four bytes are the empty recipe. Each single-byte angle takes nine bytes.
   let row := key.size - 4 - 18
   check "negative zero" ((request? (key.set! (row + 2) 1)).isNone)
+  let padded := (key.extract 0 (row + 5)).set! (row + 3) 2
+  let padded := padded.push 0 ++ key.extract (row + 5) key.size
+  check "redundant byte" ((request? padded).isNone)
   check "zero denominator" ((request? (key.set! (row + 8) 0)).isNone)
   check "unreduced" ((request? (key.set! (row + 17) 2)).isNone)
   check "duplicate index" ((request? (key.set! (row + 9) 0)).isNone)
   let deep := (List.range 256).foldl (fun a _ => Solid.diff a empty) empty
   check "nesting" ((payload? { req with value := .ok deep }).isNone)
+  let nested := (List.range 256).foldl (fun a _ => Surd.ext a 2 3) 1
+  let full := Solid.prim [(.sphere (vec 0 0 0) nested, false)] none
+  check "radical depth" ((payload? { req with value := .ok full }).isNone)
   let shared := (List.range 16).foldl (fun a _ => Solid.union a a) empty
   check "expanding tree" ((payload? { req with value := .ok shared }).isNone)
   check "text" ((payload? { req with value := .ok (.refused "line\nbreak") }).isNone)
   check "body cap" ((bodySize? (ByteArray.mk #[0, 0, 64, 0])).isNone)
-  check "reply cap" ((replyOf? attempt req (ByteArray.mk (Array.replicate (maxReply + 1) 0))).isNone)
+  let large := ByteArray.mk (Array.replicate (maxReply + 1) 0)
+  check "reply cap" ((replyOf? attempt req large).isNone)
 
 private def complete (b : BoundRequest) (o : Outcome) (mark : Exactness := .exact) :
     CoreM Completed := do
@@ -116,6 +123,12 @@ private def policy : CoreM Unit := do
   let .measured chosen _ _ := pick.outcome | throwError "clean result lost"
   check "entire report" (pick.differs && chosen.report.edges == 12 &&
     chosen.area.isSome && pick.otherBounds.isSome)
+  let near := Measured.of { m.report with
+    volume := m.report.volume - Val.ofSurd (Surd.ofRat (1 / 10^30)) }
+  let s := Measure.select (.measured near w bounds) strong paired
+  let .measured used _ _ := s.outcome | throwError "no selected value"
+  check "same decimal" (s.differs && near.volume.decimal == used.volume.decimal &&
+    near.volume.form != used.volume.form && used.volume.form == "24")
   let missing := Outcome.measured changed w (.undecided 0 24)
   let _ ← complete bound missing
   let negative := Enclosed.of (Val.ofSurd (-1))
@@ -128,6 +141,13 @@ private def policy : CoreM Unit := do
   let some invalid := replyFrame? attempt bound.request ⟨incorrect, #[.exact]⟩
     | throwError "invalid control"
   check "inconsistent mark" ((accept? bound attempt invalid).isNone)
+  let wrongText := Outcome.measured { m with volume.form := "23" } w bounds
+  check "inconsistent form" ((comparable? wrongText).isNone)
+  let unknown := Outcome.measured { m with report.faces := [("unknown", 6)] } w bounds
+  check "unknown face" ((comparable? unknown).isNone)
+  let repeatFace :=
+    Outcome.measured { m with report.faces := [("plane", 2), ("plane", 4)] } w bounds
+  check "duplicate face" ((comparable? repeatFace).isNone)
   let mismatch := Outcome.measured { m with report.volume := 9 } w bounds
   check "different enclosed volume" ((comparable? mismatch).isNone)
 

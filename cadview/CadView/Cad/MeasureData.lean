@@ -613,6 +613,14 @@ private def decimalOk (s : String) : Bool := Id.run do
   return !whole.isEmpty && (whole == "0" || !whole.startsWith "0") &&
     whole.all Char.isDigit && frac.length == places && frac.all Char.isDigit
 
+-- Check the simple closed forms directly. For general radicals even the choice of sign
+-- can require a kernel computation. The parent must never repeat it while reading the pipe.
+private def plainValue? (v : Val) : Option Rat :=
+  match v.terms with
+  | [] => some 0
+  | [(⟨0, [], []⟩, .flat ⟨[(1, q)]⟩)] => some q
+  | _ => none
+
 private def getEnclosed : Get Enclosed := do
   let v ← getVal 0
   let (lo, hi) ← getBounds
@@ -623,6 +631,8 @@ private def getEnclosed : Get Enclosed := do
   let form ← getText
   guard (!form.isEmpty && form.all (fun c : Char =>
     c.isDigit || " +-·√π^hacosθ²∫[]():./d".contains c))
+  if let some q := plainValue? v then
+    guard (lo ≤ q && q ≤ hi && form == Flat.showRat q)
   return ⟨v, iv, dec, form⟩
 
 private def putContradiction : Contradiction → Put Unit
@@ -637,11 +647,14 @@ private def putContradiction : Contradiction → Put Unit
 
 private def getContradiction : Get Contradiction := do
   match ← takeByte with
-  | 0 => return .negative .volume (← getEnclosed) (← getOpt getBounds)
-  | 1 => return .negative .area (← getEnclosed) (← getOpt getBounds)
+  | t@0 | t@1 =>
+    let v ← getEnclosed
+    guard (v.iv.lo < 0)
+    return .negative (if t == 0 then .volume else .area) v (← getOpt getBounds)
   | 2 =>
     let v ← getEnclosed
     let (lo, hi) ← getBounds
+    guard (v.iv.lo < lo || hi < v.iv.hi)
     return .outside v lo hi
   | _ => failure
 
@@ -670,13 +683,20 @@ private def putMeasured (m : Measured) (w : KernelWord) (check : BoundsCheck) : 
   putCheck check
   sameValues vol v.val area (a.map (·.val))
 
+-- Names that the pinned kernel writes for faces, in the order of the surface tags.
+private def faceKinds : List String :=
+  ["plane", "sphere", "cylinder", "cone", "torus", "quadric", "elliptic cylinder",
+    "parabolic cylinder", "cubic cylinder", "oblique cone", "ellipsoid",
+    "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse",
+    "round along an ellipse", "turned conic", "turned cubic", "saddle"]
+
 private def getMeasured : Get Outcome := do
   let v ← getEnclosed
   let a ← getOpt getEnclosed
   let faces ← getList (do return (← getText, ← getInt))
-  guard (faces.length ≤ 18 && (faces.map Prod.fst).eraseDups.length == faces.length)
+  guard (faces.length ≤ faceKinds.length && (faces.map Prod.fst).eraseDups.length == faces.length)
   for (k, n) in faces do
-    guard (n != 0 && !k.isEmpty && k.all fun c => c == ' ' || c.isLower)
+    guard (n != 0 && faceKinds.contains k)
   let edges ← getNat
   let vertices ← getNat
   let mark ← getMark

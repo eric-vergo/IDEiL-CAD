@@ -238,12 +238,15 @@ private def checkEq (b : Budget) (ty e q : Expr) (bad : Failure) : Check Unit :=
     type := mkApp3 (mkConst ``Eq [1]) ty e q
     value := mkApp2 (mkConst ``Eq.refl [1]) ty q }
   let remaining ← fuel b
-  match env.addDeclCore remaining 4000 decl cancelTk? with
-  | .error .interrupted => liftM (m := CoreM) (throw (.internal interruptExceptionId))
+  let verdict := env.addDeclCore remaining 4000 decl cancelTk?
+  if let .error .interrupted := verdict then
+    liftM (m := CoreM) (throw (.internal interruptExceptionId) : CoreM Unit)
+  discard <| fuel b
+  match verdict with
   | .error .deterministicTimeout | .error .excessiveMemory | .error .deepRecursion =>
     throwThe Failure .budget
   | .error _ => throwThe Failure bad
-  | .ok _ => discard <| fuel b
+  | .ok _ => pure ()
 
 /-- Data accepted by Lean's kernel for this invocation only. Do not cache this record. -/
 structure BoundRequest where
