@@ -121,6 +121,7 @@ command	cadRight	cad-view
 command	cadIso	cad-view
 command	cadFit	cad-view
 command	cadRefresh	cad-view
+command	toggleSpaceMouse	config-file
 command	splitEditor	split-editor
 command	joinEditors	split-editor
 command	focusGroup1	split-editor
