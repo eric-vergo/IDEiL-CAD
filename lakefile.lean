@@ -793,10 +793,18 @@ target «lean-libs» pkg : System.FilePath := do
       addTrace (.ofHash (← computeBinFileHash file) file.toString)
     return list
 
+/-- Record the manifest as a direct input after the library job has written it.
+Lake omits the children of the library job's trace in the trace of the module. -/
+target cadManifest pkg : System.FilePath := do
+  (← «lean-libs».fetch).mapM fun _ => do
+    let file := pkg.buildDir / "cad-inputs.txt"
+    setTrace (← BuildTrace.compute file)
+    return file
+
 /-- Only the host identity depends on the final programs and compiled CAD module files. -/
 lean_lib CadPins where
   roots := #[`Ideil.Engine.CadPins, `Ideil.Engine.RuntimePins]
-  needs := #[«lean-libs»]
+  needs := #[«lean-libs», cadManifest]
 
 /-- The private entry point of the compiler and Lake distribution. -/
 lean_exe «cad-entry» where
