@@ -14,6 +14,7 @@ process under test, and Python's pty/pexpect/pyte/unittest stack has no Lean equ
 repository.
 """
 
+import json
 import os
 import shutil
 import stat
@@ -138,6 +139,91 @@ class LooseOfflineTest(unittest.TestCase):
             a.wait_for(reason)
             self.assertNotIn("✓", a.text())
             a.close()
+
+    def fresh_project(self):
+        """A local project, without a manifest, and the worker that checks it."""
+        base = Path(self.tmp)
+        (base / "lakefile.toml").write_text('name = "Offline"\n')
+        (base / "lean-toolchain").write_text(os.environ["ELAN_TOOLCHAIN"] + "\n")
+        Path(self.path).write_text("theorem checked : True := trivial\n")
+        return [Path(BIN).with_name("ideil-engine"), "--check", self.path]
+
+    def test_manifest_creation(self):
+        """Two workers and F7 must not start Lake inside another request's first write."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        tc = Path(os.environ["IDEIL_SUITE_TOOLCHAIN_DIR"])
+        root = base / "toolchain"
+        (root / "bin").mkdir(parents=True)
+        (root / "lib").symlink_to(tc / "lib")
+        for name in ("lean", "con-leche", "leanexport"):
+            (root / "bin" / name).symlink_to(tc / "bin" / name)
+        # Hold the gap between creation and the first byte. Let the actual Lake create
+        # the manifest and supply every reply. A second start in the gap is a failure.
+        lake = root / "bin/lake"
+        lake.write_text("""#!/bin/sh
+echo "$1" >> starts
+if mkdir writer 2>/dev/null; then
+    : > lake-manifest.json
+    touch writing
+    i=0
+    while [ ! -f finish ]; do
+        i=$((i+1))
+        [ "$i" -lt 600 ] || exit 18
+        sleep 0.05
+    done
+    rm lake-manifest.json
+elif [ ! -s lake-manifest.json ]; then
+    echo "$1" >> overlap
+fi
+export LEAN_SYSROOT="$IDEIL_SUITE_TOOLCHAIN_DIR"
+exec "$LEAN_SYSROOT/bin/lake" "$@"
+""")
+        lake.chmod(0o755)
+        env = dict(LEAN_SYSROOT=str(root), GIT_ALLOW_PROTOCOL="file")
+        app = self.open("off", cols=160, **env)
+        child = dict(os.environ, **env)
+        with subprocess.Popen(worker, cwd=base, env=child, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) as first:
+            try:
+                app.wait_until(lambda _: (base / "writing").exists(), "first write", 10)
+                with subprocess.Popen(worker, cwd=base, env=child, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, text=True) as second:
+                    try:
+                        app.send_keys("<F7>")
+                        app.wait_for("Build: running")
+                        app.send_keys("<F1>Build: Cancel<Enter>")
+                        app.wait_for("Build: exit 130 ")
+                        app.send_keys("<F7>")
+                        app.wait_for("Build: running")
+                        self.assertEqual(len((base / "starts").read_text().splitlines()), 1)
+                    finally:
+                        (base / "finish").touch()
+                    for proc in (first, second):
+                        output, _ = proc.communicate(timeout=30)
+                        self.assertEqual(proc.returncode, 0, output)
+                        self.assertIn("con-leche: accepted", output)
+            finally:
+                (base / "finish").touch()
+        app.wait_for("Build: exit 0 ", 30)
+        self.assertFalse((base / "overlap").exists())
+        self.assertCountEqual((base / "starts").read_text().splitlines(),
+                              ["--no-build", "env"] * 2 + ["build"])
+        self.assertEqual(json.loads((base / "lake-manifest.json").read_text())["name"], "Offline")
+
+    def test_bad_manifest(self):
+        """A broken manifest stays broken. Lake's reason reaches the user without a verdict."""
+        worker = self.fresh_project()
+        manifest = Path(self.tmp) / "lake-manifest.json"
+        for bad in ("", '{"packages":'):
+            with self.subTest(bad=bad):
+                manifest.write_text(bad)
+                p = subprocess.run(worker, cwd=self.tmp, timeout=30, capture_output=True, text=True)
+                self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
+                self.assertIn("lake setup-file failed", p.stderr)
+                self.assertIn("invalid JSON", p.stderr)
+                self.assertNotIn("con-leche: accepted", p.stdout + p.stderr)
+                self.assertEqual(manifest.read_text(), bad)
 
     def test_project_build_toolchain(self):
         """F7 and the worker use the validated release. Foreign builds get their own root."""
