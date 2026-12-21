@@ -1720,19 +1720,50 @@ else
   printf '%s\n' "${progs[@]}" >"$out/census-read.txt"
   cs_="$(cd "$(mktemp -d /tmp/ideil-census.XXXXXX)" && pwd -P)"
   cp "$root/tests/fixtures/cad/held/Census.lean" "$cs_/"
-  for p in "${progs[@]}"; do nm -gU "$p" | awk '{print $3}'; done | LC_ALL=C sort -u >"$cs_/symbols.txt"
-  (cd "$cs_" && CAD_HELD_SYMBOLS="$cs_/symbols.txt" \
-    LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean) >"$out/census.out" 2>&1
-  expect_line "census: the census reads its planted symbols as it must" \
-    "^the census reads its [0-9]+ planted symbols as it must$" "$out/census.out"
-  expect_line "census: every symbol of code that the app's programs hold is one of the app's packages or a name that gives the weaker label" \
-    "^[0-9]+ names are compiled under symbols of code that these programs hold, and each that a file can declare gives the weaker label$" \
-    "$out/census.out"
-  if grep -q "error" "$out/census.out"; then
-    fail=$((fail+1)); echo "FAIL census: the census of held symbols reports an error"
-    sed 's/^/    /' "$out/census.out" | head -10
+  # Require a successful read of every image, before sorting any names. Keep the
+  # original diagnostic and the path even when the last image is readable.
+  census_read() {
+    local dst=$1 image
+    shift
+    : >"$dst.raw" || return 1
+    for image in "$@"; do
+      if ! nm -gjU "$image" >>"$dst.raw"; then
+        echo "census: cannot read $image into $dst.raw" >&2
+        return 1
+      fi
+    done
+    LC_ALL=C sort -u "$dst.raw" >"$dst" || return 1
+  }
+  if census_read "$cs_/invalid" "$root/lean-toolchain" "$bin" 2>"$out/census-invalid.err" ||
+     ! grep -Fq "census: cannot read $root/lean-toolchain into " "$out/census-invalid.err"; then
+    fail=$((fail+1)); echo "FAIL census: a non-object before a readable image must fail the census"
   else pass=$((pass+1)); fi
+  census_check() {
+    (cd "$cs_" && CAD_HELD_SYMBOLS="$1" \
+      LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
+      "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean)
+  }
+  if ! census_read "$cs_/symbols.txt" "${progs[@]}"; then
+    fail=$((fail+1)); echo "FAIL census: incomplete symbol list $cs_/symbols.txt"
+  else
+    if ! { cat "$cs_/symbols.txt" && echo _lp_mathlib_Foo_bar; } >"$cs_/unknown" ||
+       census_check "$cs_/unknown" >"$out/census-unknown.out" 2>&1 ||
+       ! grep -Fq '_lp_mathlib_Foo_bar: a symbol of a package' "$out/census-unknown.out"; then
+      fail=$((fail+1)); echo "FAIL census: a symbol of an unknown package must fail the census"
+    else pass=$((pass+1)); fi
+    if ! census_check "$cs_/symbols.txt" >"$out/census.out" 2>&1; then
+      fail=$((fail+1)); echo "FAIL census: could not verify $cs_/symbols.txt"
+    fi
+    expect_line "census: the census reads its planted symbols as it must" \
+      "^the census reads its [0-9]+ planted symbols as it must$" "$out/census.out"
+    expect_line "census: every symbol of code that the app's programs hold is one of the app's packages or a name that gives the weaker label" \
+      "^[0-9]+ names are compiled under symbols of code that these programs hold, and each that a file can declare gives the weaker label$" \
+      "$out/census.out"
+    if grep -q "error" "$out/census.out"; then
+      fail=$((fail+1)); echo "FAIL census: the census of held symbols reports an error"
+      sed 's/^/    /' "$out/census.out" | head -10
+    else pass=$((pass+1)); fi
+  fi
   rm -rf "$cs_"
 fi
 fi  # census
