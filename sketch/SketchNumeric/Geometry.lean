@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 import SketchNumeric.Iteration
 import Sketch
 import LeanKernel.Trace
+import LeanKernel.Interval
 
 /-!
 # Sketch equations in floating point
@@ -34,15 +35,44 @@ def layout (s : Sketch) : Layout :=
     let width := if e.isPoint then 2 else if e.centre?.isSome then 1 else 0
     ⟨l.offsets.push l.count, l.count + width⟩) ⟨#[], 0⟩
 
-/-- Convert a solved sketch to an approximate starting vector. -/
-def start (sol : Solution) : Vector := Id.run do
+/-- One model unit in multiples of the smallest positive binary64 number. -/
+private def scale : Nat := 2 ^ 1074
+
+/-- Read a finite binary64 value as an integer in units of `2⁻¹⁰⁷⁴`. The biased exponent
+of a normal value gives the shift of its 53-bit significand, plus one. Subnormals have
+no implicit leading bit and need no shift. -/
+private def units (x : Float) : Int :=
+  let bits := x.abs.toBits.toNat
+  let e := bits >>> 52
+  let n := if e == 0 then bits else ((bits % 2^52) + 2^52) <<< (e - 1)
+  if x < 0 then -(n : Int) else n
+
+/-- Convert only after combining the terms of a checked number. The entire enclosure
+must be within one hundredth of the fit tolerance of the represented value. -/
+private def convert (a : Surd) : Except String Float := do
+  for bits in [128, 512, 2048] do
+    let i := Iv.ofSurd a bits
+    let x := Rat.float ((i.lo + i.hi) / 2)
+    if x.isFinite then
+      let q := mkRat (units x) scale
+      let e : Rat := 1 / 10^10
+      if q - e ≤ i.lo && i.hi ≤ q + e then return x
+  throw "a dimension or solution value cannot be converted within the numeric tolerance"
+
+/-- Convert an exact solution to a starting vector. Refuse missing, oversized or invalid
+values and values that cannot be represented within the conversion tolerance. -/
+def start (sol : Solution) : Except String Vector := do
+  let v := sol.values
+  unless v.complete sol.sketch && v.small {} && v.valid do throw "invalid numeric start"
   let mut x := #[]
   for u in sol.sketch.unknowns do
     match u with
     | .point i =>
-      let p := (sol.values.point? i).getD (0, 0)
-      x := (x.push p.1.float).push p.2.float
-    | .radius i => x := x.push ((sol.values.radius? i).getD 0).float
+      let some p := v.point? i | throw "missing point"
+      x := (x.push (← convert p.1)).push (← convert p.2)
+    | .radius i =>
+      let some r := v.radius? i | throw "missing radius"
+      x := x.push (← convert r)
   return x
 
 /-- Read a point in a vector that matches the layout. -/
@@ -68,7 +98,7 @@ private def unit (v : Point) : Point :=
   (v.1 / n, v.2 / n)
 
 /-- Errors of one constraint in a well-formed sketch. -/
-def equations (s : Sketch) (l : Layout) (c : Constraint) : List Equation :=
+def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List Equation) := do
   let pt := fun x i => l.point x i
   let rad := fun (x : Vector) i => x.getD (l.offsets.getD i x.size) 0
   let center := fun i => ((s.entity? i).bind Entity.centre?).getD 0
@@ -80,49 +110,49 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : List Equation :=
     fun x => cross (unit (d x)) (sub (pt x p) (pt x a))
   match c with
   | .fixed p a b =>
-    let (u, v) := (a.float, b.float)
-    [(fun x => (pt x p).1 - u), (fun x => (pt x p).2 - v)]
+    let (u, v) := (← convert a, ← convert b)
+    return [(fun x => (pt x p).1 - u), (fun x => (pt x p).2 - v)]
   | .coincident p q =>
-    [(fun x => (pt x p).1 - (pt x q).1), (fun x => (pt x p).2 - (pt x q).2)]
+    return [(fun x => (pt x p).1 - (pt x q).1), (fun x => (pt x p).2 - (pt x q).2)]
   | .distance p q d =>
-    let t := d.float
-    if s.isPoint q then [fun x => norm (sub (pt x p) (pt x q)) - t]
+    let t ← convert d
+    if s.isPoint q then return [fun x => norm (sub (pt x p) (pt x q)) - t]
     else
       let f := dist q p
-      if t == 0 then [f] else [fun x => (f x).abs - t]
-  | .radius i r => let t := r.float; [fun x => rad x i - t]
+      if t == 0 then return [f] else return [fun x => (f x).abs - t]
+  | .radius i r => let t ← convert r; return [fun x => rad x i - t]
   | .angle a b deg =>
     let t := LeanKernel.Rat.float (deg - 180 * (deg / 180).floor) * 3.141592653589793 / 180
     let (co, si) := (t.cos, t.sin)
     let (f, g) := (dir a, dir b)
-    [fun x =>
+    return [fun x =>
       let (u, v) := unit (f x)
       cross (co * u - si * v, si * u + co * v) (unit (g x))]
   | .parallel a b | .perpendicular a b =>
     let (f, g) := (dir a, dir b)
     let op := match c with | .parallel .. => cross | _ => along
-    [fun x => op (unit (f x)) (unit (g x))]
-  | .horizontal a => let f := dir a; [fun x => (f x).2]
-  | .vertical a => let f := dir a; [fun x => (f x).1]
+    return [fun x => op (unit (f x)) (unit (g x))]
+  | .horizontal a => let f := dir a; return [fun x => (f x).2]
+  | .vertical a => let f := dir a; return [fun x => (f x).1]
   | .equal a b =>
-    if s.isRound a then [fun x => rad x a - rad x b]
+    if s.isRound a then return [fun x => rad x a - rad x b]
     else
       let (f, g) := (dir a, dir b)
-      [fun x => norm (f x) - norm (g x)]
+      return [fun x => norm (f x) - norm (g x)]
   | .onObject p i =>
-    if s.isStraight i then [dist i p]
+    if s.isStraight i then return [dist i p]
     else
       let a := center i
-      [fun x => norm (sub (pt x p) (pt x a)) - rad x i]
+      return [fun x => norm (sub (pt x p) (pt x a)) - rad x i]
   | .tangent a b inner =>
     if s.isRound a && s.isRound b then
       let (p, q) := (center a, center b)
-      [fun x => norm (sub (pt x p) (pt x q)) -
+      return [fun x => norm (sub (pt x p) (pt x q)) -
         (if inner then (rad x a - rad x b).abs else rad x a + rad x b)]
     else
       let (i, j) := if s.isStraight a then (a, b) else (b, a)
       let f := dist i (center j)
-      [fun x => (f x).abs - rad x j]
+      return [fun x => (f x).abs - rad x j]
 
 /-- Tolerance in model units for lengths and in signed sine for angles. -/
 def tolerance : Float := 1e-8

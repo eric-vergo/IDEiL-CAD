@@ -51,7 +51,7 @@ private def prepare (s : Sketch) (x : Vector) : Except String (Layout × Array E
     throw "sketch too large for dense numeric iteration"
   unless x.size == l.count && x.all Float.isFinite do
     throw "expected a finite starting value for each coordinate and radius"
-  return (l, (s.all.flatMap (equations s l)).toArray)
+  return (l, (← s.all.mapM (equations s l)).flatten.toArray)
 
 /-- Diagnose the original constraints, excluding any temporary drag equations. -/
 private def diagnose (s : Sketch) (l : Layout) (eqs : Array Equation) (x : Vector) :

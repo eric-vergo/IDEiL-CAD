@@ -26,7 +26,7 @@ private def close (a b : Vector) : Bool :=
 /-- Fit from a displaced start and drag one corner from the solution. -/
 private def sample (test : Check) (name : String) (s : Sketch) : IO Unit := do
   let .ok sol := release s | return ← test s!"{name} exact release" false "refused"
-  let y := start sol
+  let .ok y := start sol | return ← test s!"{name} start" false "refused"
   let x := (Array.range y.size).map fun i =>
     y[i]! + (if i % 2 == 0 then 0.3 else -0.2) / (i + 1).toFloat
   match Numeric.solve s x with
@@ -68,7 +68,7 @@ private def board (test : Check) : IO Unit := do
     touches p.k p.n (inner := true)
   let .ok sol := (SketchChecks.board fun _ => pure ()).solve
     | return ← test "sketch fit: fixed board" false "refused"
-  let x := start sol
+  let .ok x := start sol | return ← test "board start" false "refused"
   let .ok fit := Numeric.solve extra x
     | return ← test "sketch fit: redundant equations" false "refused"
   test "sketch fit: all twelve extra constraints hold on the fixed board"
@@ -90,7 +90,7 @@ private def conversion (test : Check) : IO Unit := do
   let y : Vector := #[1, -5, 5]
   test "sketch conversion: equivalent encodings give the same fit and start"
     (fits d && fits u && d == 5 && u == 1 && match s.solve, Numeric.solve s #[0, 0, 1] with
-      | .ok sol, .ok fit => fit.usable && close fit.values y && close (start sol) y
+      | .ok sol, .ok fit => fit.usable && close fit.values y && (start sol).toOption.any (close y)
       | _, _ => false) ""
   let x : Vector := #[0, 0, 3, 0, 0, 4]
   for dist in [d, (5 : Surd)] do
@@ -102,7 +102,8 @@ private def conversion (test : Check) : IO Unit := do
         | _, _ => false) ""
   let huge : Sketch := ⟨[.point "A"], [.fixed 0 9007199254740993 0], []⟩
   test "sketch conversion: refuse an unrepresentable fixed coordinate"
-    ((Numeric.solve huge #[9007199254740992, 0]).toOption.isNone) ""
+    ((Numeric.solve huge #[9007199254740992, 0]).toOption.isNone &&
+      huge.solve.toOption.any fun sol => (start sol).toOption.isNone) ""
 
 /-- Check the whole numeric extrusion contract, including the checks after rounding. -/
 private def fallback (test : Check) : IO Unit := do
@@ -213,7 +214,7 @@ def run (test : Check) : IO Unit := do
     (result.changes.isEmpty && result.uncertain == [0]) ""
   let edited := { triangle with constraints := triangle.constraints.set 2 (.distance 0 1 6) }
   let ok := match preview edited y, release edited with
-    | .ok p, .ok sol => p.visible.usable && close p.visible.values (start sol) &&
+    | .ok p, .ok sol => p.visible.usable && (start sol).toOption.any (close p.visible.values) &&
       sol.values.point? 1 == some (6, 0)
     | _, _ => false
   test "sketch drag: changing a dimension previews and releases the new exact position" ok ""
