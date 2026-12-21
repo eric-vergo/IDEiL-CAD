@@ -1310,10 +1310,11 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #   BorrowedRoots.lean, borrowed/  modules of a project under the first components of leancad and Lean;
 #   initialized/  constants of an imported module that an initialization sets (@[init], initialize).
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
-# (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
-# search path: the same messages at the same places. Memo leaves a computation running when the file
+# (the library's plugin loaded) and in the matching verified private compiler. Completed calculations
+# with the same imports, options and permissions have the same messages at the same places.
+# The stock control checks the approximate result and reason. Memo leaves a calculation running when the file
 # ends, which the command-line run of the embedded engine waits for as it exits, so it runs in the
-# worker and in plain `lean` only. The samples of samples/ run in the worker; DegenerateParts.lean
+# worker and in the private compiler only. The samples of samples/ run in the worker; DegenerateParts.lean
 # has leancad's refusals of degenerate shapes, each at the refused shape.
 bl="$root/.lake/build/lean-libs/libraries.txt"
 if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/null; then

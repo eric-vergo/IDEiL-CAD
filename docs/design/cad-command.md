@@ -115,8 +115,10 @@ error at the term that names its type.
   never shown as proved". The message directs the reader to the mark beside the theorem for
   IDEiL's verdict.
 
-The messages do not depend on the time a computation took, so the same file gives the same
-messages in every engine and in plain `lean`.
+For a completed calculation with the same imports, options and permissions, the embedded
+engine, the supervised worker and the matching verified private `lean` give the same messages.
+Stock Lean with the same libraries reports an approximate value and an origin warning when
+it cannot confirm an otherwise exact measurement.
 
 ## The labels
 
@@ -1287,7 +1289,7 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     on `sorry`, neither evaluated, with the lemma named;
   - `initialized/`: a project whose module has a definition with `@[init]` and a constant made by
     `initialize`, each set to two at import, and a definition that uses the first; a file that
-    imports it, in the embedded engine, the shared-runtime worker and plain `lean`: all three
+    imports it, in the embedded engine, the shared-runtime worker and private `lean`: all three
     sizes approximate, each with the constant named;
   - `Weaker.lean`, after leancad's list: `Lean.opaqueId`, approximate, a size under the type of
     the world of `IO` and one through `Std.Internal.idOpaque`, both exact, with a check that every
@@ -1299,8 +1301,9 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     while Lean's logic gives three, with the bound proved by `decide`, approximate with the
     constant named and evaluated (the element that compiled code reads, five);
   - each fixture in the embedded engine (interpreted) and the shared-runtime worker (the plugins
-    loaded, which its record says) against the same expected messages, and in plain `lean` (with the
-    app's libraries as its search path) against the worker's messages;
+    loaded, which its record says) against the same expected messages, and in the matching
+    verified private `lean` against the worker's messages. A separate stock compiler control
+    checks the weaker label and the reason;
   - the samples in `samples/`: the plate with holes and its linked theorem, the README's
     sponge, a refused part, two rings whose crossing leancad traces, a ring cut by a plane, whose
     traced edges leancad does not measure (with the surface of leancad's reason), and leancad's
