@@ -182,6 +182,44 @@ exec "$LEAN_SYSROOT/bin/lake" "$@"
         return dict(LEAN_SYSROOT=str(root), GIT_ALLOW_PROTOCOL="file",
                     ELAN_HOME=str(base / "manager"))
 
+    def test_pin_changes_during_elaboration(self):
+        """A file still elaborating when the pin changes cannot get a stale verdict."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        pin = base / "lean-toolchain"
+        active = base / "elaborating"
+        finish = base / "finish"
+        Path(self.path).write_text(f"""#eval do
+  IO.FS.writeFile {json.dumps(str(active), ensure_ascii=False)} ""
+  for _ in [0:500] do
+    if ← System.FilePath.pathExists {json.dumps(str(finish), ensure_ascii=False)} then break
+    IO.sleep 20
+
+theorem checked : True := trivial
+""")
+        for engine, mode in (("embedded", "--check"), ("supervised", "--check"),
+                             ("embedded", "--export")):
+            with self.subTest(engine=engine, mode=mode):
+                pin.write_text(os.environ["ELAN_TOOLCHAIN"] + "\n")
+                cmd = [worker[0], "--engine", engine, mode, self.path]
+                with subprocess.Popen(cmd, cwd=base, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, text=True) as proc:
+                    try:
+                        deadline = time.monotonic() + 10
+                        while not active.exists() and proc.poll() is None:
+                            self.assertLess(time.monotonic(), deadline)
+                            time.sleep(0.02)
+                        self.assertTrue(active.exists())
+                        pin.write_text("leanprover/lean4:v4.35.0\n")
+                    finally:
+                        finish.touch()
+                    output, _ = proc.communicate(timeout=30)
+                    self.assertEqual(proc.returncode, 3 if mode == "--check" else 2, output)
+                    self.assertIn("v4.35.0", output)
+                    self.assertNotIn("con-leche: accepted", output)
+                finish.unlink()
+                active.unlink()
+
     def test_pin_changes_during_build(self):
         """A changed toolchain invalidates a running F7 and queued check and build."""
         worker = self.fresh_project()

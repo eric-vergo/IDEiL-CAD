@@ -188,6 +188,10 @@ What each place then shows:
 | `ideil-engine` queries | the answer, two `project:` lines on standard error (`noProjectNote`), exit status 3 (`noProjectCode`) |
 | `ideil-engine --check`, `--export` | no verdict; `--check` exits 3, `--export` 2 |
 
+After elaboration and before publishing a verdict or export, the command line verifies that
+the file still belongs to the same project with the same usable toolchain. A change also
+withholds the result and gives the same exit codes.
+
 The state of a tab follows the text's generation: a progress line or another generation than the
 engine finished shows as checking or as changed since, before the no-project state applies
 (`TabCheck` for `noProject`). The gutter's tick, independently of this state, is shown only while
@@ -302,6 +306,9 @@ gained about 1 s.
 
 Tested:
 
+- `tests/pty/test_loose_file_offline.py` exercises competing first opens, F7, the external
+  server, broken manifests, directories without listing permission and toolchain changes
+  while a request is queued or running.
 - the lookup and the record: `LeanTests/LakeReuse.lean` (the record's key and invalidation by each
   watched file, the late verdict, the restart), `LeanTests/LakeServerSetup.lean`,
   `LeanTests/NotBuiltImports.lean` (the warning names the module and the command),
