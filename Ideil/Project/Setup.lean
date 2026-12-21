@@ -552,7 +552,8 @@ private def setupKey? (ws : Workspace) (lake file : System.FilePath) : IO (Optio
   let .ok b ← Ideil.Rt.IO.readControl file (256 * 1024) true | return none
   let some text := String.fromUTF8? b | return none
   for m in (← DefaultTarget.importsOf text file.toString).take 128 do
-    if (m.splitOn ".").any (·.isEmpty) || m.contains '/' || m.contains '\\' || m.contains '\x00' then
+    if (m.splitOn ".").any (·.isEmpty) || m.contains '/' || m.contains '\\' ||
+        m.contains '\x00' then
       continue
     let trace := (DefaultTarget.moduleFile lib m).withExtension "trace"
     unless (← ConfigDir.realPath? trace.toString) == some trace.toString do continue

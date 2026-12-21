@@ -39,9 +39,15 @@ tag := "api-Ideil.Engine.CadInstall-defs"
 
 {apiDecl Ideil.Engine.CadInstall.identity}
 
+{apiDecl Ideil.Engine.CadInstall.buildKey}
+
+{apiDecl Ideil.Engine.CadInstall.buildSalt?}
+
 {apiDecl Ideil.Engine.CadInstall.identityBytes}
 
 {apiDecl Ideil.Engine.CadInstall.measurePin}
+
+{apiDecl Ideil.Engine.CadInstall.verifyToolPrograms}
 
 {apiDecl Ideil.Engine.CadInstall.Layout.verifyTool}
 

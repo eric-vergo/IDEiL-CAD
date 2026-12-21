@@ -1054,7 +1054,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   -- set by `shutdown`: a stopped engine never states a finished check
   let down ← IO.mkRef false
   let st : State := {
-    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts noteImport rooted admit)
+    processor := ← IO.mkRef
+      (← mkProcessor `_root_ options plugins importArts noteImport rooted admit)
     importAt
     inputsBase := ← IO.mkRef none
     doc := ← IO.mkRef none

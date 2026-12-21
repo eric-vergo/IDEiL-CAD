@@ -182,7 +182,7 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Engine/CadPins.lean",
     "56660bd834ce7dadc63939fd522d3154b172408625295c70a9f717bd44f6cc88"),
   ("Ideil/Engine/Embedded.lean",
-    "facf68ed394773bdb80d1fe35e174e7321bf2347764b1bb7ebe689c3445f0178"),
+    "a025365f74c4dbce2b6cc568e93ce8206df9d013da3cddd72ea0f08cfe148d83"),
   ("Ideil/Engine/Embedded/CadHost.lean",
     "200ffa040984d5ce6fd4de27086b48330fb4cea8bb586814c8f7854ba1a283cb"),
   ("Ideil/Engine/CadAnswer.lean",

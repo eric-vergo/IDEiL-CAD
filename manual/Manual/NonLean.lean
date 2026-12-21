@@ -3113,15 +3113,16 @@ file := "Test-suites-and-harness"
 
 : `tests/engine/cad_hosts.py` (code)
 
-  Checks a private compiler, Lake builds with a precompiled dependency, cache replay, the engine
-  worker protocol and withdrawal of workspace trust.
+  Checks a private compiler, Lake builds and replay, project settings, wrapper imports, the engine
+  protocol and withdrawal of workspace trust.
 
   Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
   pipes as the supervisor.
 
   License: Apache-2.0. The file defines `run`, `exact`, `approx`, `snapshot`, `prepare`,
   `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `lake_options`, `lake_replay`,
-  `lake_programs`, `dynamic_configuration`, `compiler`, `worker`, `editor`, `main`.
+  `query_replay`, `lake_programs`, `mixed_project`, `dynamic_configuration`, `compiler`,
+  `wrap_imports`, `worker`, `editor`, `main`.
 
 : `tests/engine/run.sh` (code)
 

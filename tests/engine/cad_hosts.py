@@ -458,6 +458,7 @@ def mixed_project(project, suffix, lake, terminal):
     design = project / "Design.lean"
 
     def settings(implicit=False, stale=False):
+        """Read the editor diagnostics for a file whose implicit variable depends on Lake."""
         for mode in ("embedded", "supervised"):
             out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
                       "--diags", check, status=3 if stale else 0)
@@ -520,6 +521,7 @@ def compiler(work, stage, tc, terminal):
         assert run(work, lean, *args) == run(work, stock, *args)
     plain.write_text(DOC)
     exact(run(work, lean, plain))
+    approx(run(work, lean, plain, env={"IDEIL_CAD_STOCK": "1"}))
     approx(run(work, stock, plain, env={"LEAN_PATH": path}))
     run(work, lean, "--run", suite, "managed")
     run(work, stock, "--run", suite, env={"LEAN_PATH": path})
