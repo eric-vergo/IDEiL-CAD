@@ -460,7 +460,7 @@ def mixed_project(project, suffix, lake, terminal):
     def settings(implicit=False, stale=False):
         for mode in ("embedded", "supervised"):
             out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
-                      "--diags", check)
+                      "--diags", check, status=3 if stale else 0)
             if stale:
                 assert "imports not built: Plain" in out and "not applied" in out, out
             else:
@@ -590,13 +590,17 @@ def wrap_imports(work, stage, tc, build):
     shutil.copy(ROOT / "lean-toolchain", project)
     (project / "lakefile.toml").write_text('name = "wrappers"\n[leanOptions]\nautoImplicit = false\n'
                                           '[[lean_lib]]\nname = "Wrap"\n'
-                                          '[[lean_lib]]\nname = "Nested"\n')
+                                          '[[lean_lib]]\nname = "Nested"\n'
+                                          '[[lean_lib]]\nname = "Use"\n')
     (project / "Wrap.lean").write_text("import CadView\nopen LeanKernel Solid\n")
     (project / "Nested.lean").write_text("import Wrap\n")
     run(project, stage / "bin/lake", "build", "Nested")
     client = project / "Use.lean"
     client.write_text("import Nested\nopen LeanKernel Solid\n" + BLOCK.format(6))
     setup = json.loads(run(project, tc / "bin/lake", "--no-build", "setup-file", client))
+    assert setup["options"]["autoImplicit"] is False, setup
+    exact(run(project, stage / "bin/lake", "build", "Use"), 6)
+    setup = json.loads(run(project, stage / "bin/lake", "--no-build", "setup-file", client))
     assert setup["options"]["autoImplicit"] is False, setup
     for engine, rt in (("embedded", "builtin"), ("supervised", "builtin"), ("supervised", "shared")):
         out = run(project, build / "MacOS/ideil-engine", "--engine", engine, "--timeout", "150000",
