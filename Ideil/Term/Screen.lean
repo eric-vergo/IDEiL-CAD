@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Core.Invisible
 import Ideil.Term.Width
@@ -150,6 +150,9 @@ structure ImageDraw where
   scalePct : Nat := 0
   /-- True if `x y w h` are window points (the composed layout), not cells. -/
   pt : Bool := false
+  /-- For a cropped square picture, its left, top and side in window points before clipping.
+  The rectangle above gives the clip. -/
+  square? : Option (Int × Int × Nat) := none
 deriving Repr, BEq, Inhabited
 
 /-- GUI only: the native page of web tab `id` covers the cell rectangle `x y w h` in this frame (the

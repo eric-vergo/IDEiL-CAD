@@ -87,7 +87,9 @@ touches a window:
   stub can load a recording through {api}`IdeilGui.Ndof.Replay`. {api}`IdeilGui.Ndof.Descriptor`
   reads the layout. {api}`IdeilGui.Ndof.Bits` extracts signed or unsigned fields.
   {api}`IdeilGui.Ndof.Reader` keeps a separate reading for each device. {api}`Ideil.UI.Ndof`
-  defines the axes, buttons and connection status.
+  defines the axes, buttons and connection status. {api}`IdeilGui.Ndof.Camera` maps buttons
+  to view commands and integrates cap motion once per frame. It waits for 200 ms after the
+  last turn before requesting a CPU preview.
 
 : Waiting and live frames
 

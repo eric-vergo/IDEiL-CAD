@@ -80,8 +80,10 @@ infoWidthPt = 280
     as for `editor.smoothScrolling` in VS Code.
 * * `spaceMouse`
   * `on` or `off` for SpaceMouse input in a CAD view. The default is on. The axis and button
-    conventions are not yet confirmed on a device. IDEiL saves this setting. The CAD view does
-    not start the reader.
+    conventions are not yet confirmed on a device. Use *CAD: Toggle SpaceMouse* in the command
+    palette to change and save the setting. The first CAD tab starts the reader and the last
+    one closing stops it. Only the focused view moves. Metal allows free rotation. With a CPU
+    picture the view stays upright and shows the edges while you turn.
 * * `blueprintAutoRebuild`
   * `on` or `off` for {ref "blueprint-freshness"}[the rebuild of the blueprint on save]. The
     default is on.

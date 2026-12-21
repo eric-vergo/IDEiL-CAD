@@ -806,9 +806,6 @@ def theoremsNotRun : Array (String × String) := #[
   ("IdeilProofs.Gui.Lower.frame_balanced",
     "Store.frame is what the GUI's backend sends; balanced is the stated property and Valid the \
     stated invariant of its caches, which no program needs to compute"),
-  ("IdeilProofs.Gui.Ndof.Bits.round_trip",
-    "only tests use the controller field extractor. The GUI loop does not feed \
-    controller reports to the decoder"),
   ("IdeilProofs.Gui.Prim.balanced_append",
     "a lemma about the stated property balanced (the depth of the clip stack), which no program \
     needs to compute"),

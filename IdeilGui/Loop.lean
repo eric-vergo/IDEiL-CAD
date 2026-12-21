@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.App
 import Ideil.UI.KeyMap
@@ -10,6 +10,7 @@ import IdeilGui.Menu
 import IdeilGui.Keys
 import IdeilGui.WebSync
 import IdeilGui.CadGpu
+import IdeilGui.Ndof.Camera
 import Ideil.UI.PxChrome
 import IdeilGui.Palette
 import Ideil.UI.PxFrame
@@ -853,7 +854,8 @@ def appearanceEvents (b : Backend) (sh : Shell) (evs : Array Event) : IO (Array 
 
 /-- One frame: size, events (zoom keys taken), update, hooks, draw. `none` when the user
 quits. -/
-def step (b : Backend) (hooks : Hooks) (sh : Shell) (pollMs : Nat := 100) : IO (Option Shell) := do
+def step (b : Backend) (hooks : Hooks) (sh : Shell) (pollMs : Nat := 100)
+    (controller : Option (IO.Ref Ndof.Controller) := none) : IO (Option Shell) := do
   let pf := platformOf b
   -- The event poll first, so the input that woke the idle wait is read and drawn in this step;
   -- a window resize inside it draws the shown state live (`liveResize`).
@@ -880,7 +882,13 @@ def step (b : Backend) (hooks : Hooks) (sh : Shell) (pollMs : Nat := 100) : IO (
   let sh ← if evs.isEmpty then pure sh else do pure { sh with inputAt := ← IO.monoMsNow }
   let (sh, evs) ← zoomEvents pf sh evs
   let evs ← appearanceEvents b sh evs
-  let r ← tickOnce hooks pf (fun _ => pure evs) (presentTraced b) pollMs sh
+  let draw (sh : Shell) : IO Shell := do
+    let some ref := controller | return ← presentTraced b sh
+    let (c, st, changed) ← (← ref.get).poll b sh.st
+    ref.set c
+    let sh := if changed then { sh with st, needFrame := true, inputAt := st.nowMs } else sh
+    return ← presentTraced b sh
+  let r ← tickOnce hooks pf (fun _ => pure evs) draw pollMs sh
   -- a quit dialog that opens in this step (after a close request, the system's quit at a log-out,
   -- or a later write or save that the quit waited for): the window comes forward, as any macOS
   -- app with unsaved documents does (a background instance never activates:
@@ -909,15 +917,19 @@ def warmGlyphSet : String := Id.run do
 def loop (b : Backend) (hooks : Hooks) (sh : Shell) : IO Unit := do
   let mut sh := sh
   let mut first := true
-  repeat
-    match ← step b hooks sh with
-    | some sh' =>
-      sh := sh'
-      if first then
-        launchTrace "first frame"; first := false
-        b.warmGlyphs warmGlyphSet
-        launchTrace "glyphs warmed"
-    | none => break
+  let controller ← IO.mkRef ({} : Ndof.Controller)
+  try
+    repeat
+      match ← step b hooks sh (controller := some controller) with
+      | some sh' =>
+        sh := sh'
+        if first then
+          launchTrace "first frame"; first := false
+          b.warmGlyphs warmGlyphSet
+          launchTrace "glyphs warmed"
+      | none => break
+  finally
+    (← controller.get).close b
 
 /-- Runs the editor on `paths` in a window of `b` of `cols × rows` cells (0: 100 × 32), until the
 user quits. There is one tab for each path, and the first is active. `root?` is a folder argument.

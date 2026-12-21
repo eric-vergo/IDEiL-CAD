@@ -1,0 +1,81 @@
+# Exercise the controller on the live sample. The runner checks both drawing paths.
+resize 1300 800 pt
+wait 600
+expect tab = PlateWithHoles.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 120000 cadtext ~ within 2.19427e-3
+expect 120000 cadtext ~ drawn by the GPU
+expect screen !~ SpaceMouse
+ndof held
+expect screen ~ The 3Dconnexion driver
+expect screen ~ Quit
+expect screen ~ 3DconnexionHelper
+shot controller_held.png
+ndof neutral
+expect screen ~ SpaceMouse connected
+mouse click @text:[Top]
+wait 300
+expect camera ~ dir=0.000000,0.000000,-1.000000
+probe camera
+expect 120000 cadtext ~ drawn by the GPU
+shot controller_start.png
+ndof pan
+wait 250
+probe camera
+shot controller_pan.png
+ndof zoom
+wait 250
+probe camera
+shot controller_zoom.png
+ndof fit
+wait 100
+probe camera
+shot controller_fit.png
+ndof roll
+wait 250
+probe camera
+shot controller_roll.png
+mouse click @text:[Front]
+wait 100
+ndof turn
+wait 250
+expect cad ~ picture=false
+expect 120000 cadtext ~ drawn by the GPU
+probe camera
+shot controller_turn.png
+ndof top
+expect camera ~ dir=0.000000,0.000000,-1.000000
+wait 300
+probe camera
+key C-S-p
+type CAD: Toggle SpaceMouse
+expect overlay ~ Toggle SpaceMouse
+key Enter
+expect screen !~ SpaceMouse connected
+expect kind = cad
+ndof pan
+wait 300
+probe camera
+key C-S-p
+type CAD: Toggle SpaceMouse
+expect overlay ~ Toggle SpaceMouse
+key Enter
+expect message ~ not yet confirmed
+expect kind = cad
+wait 200
+expect screen !~ SpaceMouse connected
+probe camera
+ndof neutral
+expect screen ~ SpaceMouse connected
+mouse click @tab:2:PlateWithHoles.lean
+expect tab = PlateWithHoles.lean
+ndof pan
+wait 300
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+wait 200
+probe camera
+key Esc
+expect cad = none
+quit

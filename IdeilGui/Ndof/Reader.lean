@@ -32,6 +32,8 @@ structure Device where
   layouts : Array Layout
   /-- The latest readings. -/
   reading : Reading
+  /-- Window tick of the latest report for each axis when steering is enabled. -/
+  stamps : Array (Option Nat) := Array.replicate 6 none
   /-- Held buttons by report number. -/
   groups : Array (Nat × Array Nat) := #[]
 
@@ -45,10 +47,12 @@ def payload (layout : Layout) (bytes : ByteArray) : Option ByteArray :=
 
 /-- Decode a valid report, ignoring constants and unknown usages. A signed field uses the
 logical minimum. Both absolute and relative axes give the displacement of the cap. -/
-def Device.report (d : Device) (micros id : Nat) (bytes : ByteArray) : Option Device := do
+def Device.report (d : Device) (micros id : Nat) (bytes : ByteArray)
+    (tick : Option Nat := none) : Option Device := do
   guard (d.reading.status == .held || d.reading.status == .ready)
   let layout ← d.layouts.find? (·.id == id)
   let data := word (← payload layout bytes)
+  let mut stamps := d.stamps
   let mut axes := d.reading.axes
   let mut held := #[]
   let mut motion := false
@@ -56,6 +60,7 @@ def Device.report (d : Device) (micros id : Nat) (bytes : ByteArray) : Option De
   for f in layout.fields do
     if 0x10030 ≤ f.usage && f.usage ≤ 0x10035 then
       axes := axes.set! (f.usage - 0x10030) (bits data f.offset f.width f.signed)
+      stamps := stamps.set! (f.usage - 0x10030) tick
       motion := true
     else if f.usage / 65536 == 9 then
       buttons := true
@@ -69,7 +74,7 @@ def Device.report (d : Device) (micros id : Nat) (bytes : ByteArray) : Option De
     pressed := (groups.flatMap Prod.snd).toList.eraseDups.toArray
   let time := if motion || buttons then some micros else d.reading.micros
   let reading := { d.reading with status := .ready, axes, buttons := pressed, micros := time }
-  return { d with groups, reading }
+  return { d with groups, reading, stamps }
 
 /-- State of the session, including loss counters since start. -/
 structure Reader where
@@ -83,12 +88,15 @@ structure Reader where
   truncated : Nat := 0
 
 /-- The first ready device, else the first connection error or an empty reading. -/
+def Reader.currentDevice? (s : Reader) : Option Device :=
+  (s.devices.find? (·.reading.status == .ready)).orElse fun _ => s.devices[0]?
+
+/-- The selected reading, empty when no device is present. -/
 def Reader.current (s : Reader) : Reading :=
-  ((s.devices.find? (·.reading.status == .ready)).orElse fun _ =>
-    s.devices[0]?).map Device.reading |>.getD {}
+  (s.currentDevice?.map Device.reading).getD {}
 
 /-- Apply one change. A gap releases all controls and an unplug forgets the entire slot. -/
-def Reader.feed (s : Reader) : Input → Reader
+def Reader.feedAt (s : Reader) (tick : Option Nat) : Input → Reader
   | .device slot code name bytes =>
     let layouts := parse bytes
     let st := if code == 0 && layouts.isNone then .unsupported else status code
@@ -98,13 +106,17 @@ def Reader.feed (s : Reader) : Input → Reader
   | .removed slot => { s with devices := s.devices.filter (·.slot != slot) }
   | .report slot micros id bytes =>
     { s with devices := s.devices.map fun d =>
-        if d.slot == slot then (d.report micros id bytes).getD d else d }
+        if d.slot == slot then (d.report micros id bytes tick).getD d else d }
   | .loss dropped truncated =>
     { s with
       dropped := s.dropped + dropped, truncated := s.truncated + truncated,
       devices := s.devices.map fun d =>
         { d with
-          groups := #[], reading := { name := d.reading.name, status := d.reading.status } } }
+          stamps := Array.replicate 6 none, groups := #[],
+          reading := { name := d.reading.name, status := d.reading.status } } }
+
+/-- Decode an input without an editor clock. -/
+def Reader.feed (s : Reader) : Input → Reader := s.feedAt none
 
 /-- Start, poll or stop as directed by the open tabs and the switch. The caller folds the
 returned inputs with `Reader.feed` so that button edges within a frame are available too. -/

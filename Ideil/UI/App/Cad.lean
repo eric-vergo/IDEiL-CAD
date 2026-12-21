@@ -172,6 +172,8 @@ def sync (sh : Shell) : IO Shell := do
     if (← l.handed.get) != p.version then continue
     if ← l.updating.get then continue
     let some a := p.next? | continue
+    if a matches .picture .. then
+      if sh.st.nowMs < p.pictureAfter then continue
     let n := l.asks + 1
     lives := lives.map fun x => if x.src == src then { x with asks := n } else x
     let st := sh.st.modifyCad src fun q => { q with asking := some n }

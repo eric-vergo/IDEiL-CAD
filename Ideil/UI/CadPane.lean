@@ -1,8 +1,9 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadCamera
+import Ideil.UI.Ndof
 
 /-!
 # The state of a CAD view
@@ -294,6 +295,12 @@ structure Pane where
   listed : Option Nat := none
   /-- The solid shown. -/
   pick : Option Lean.Name := none
+  /-- The controller status shown with the label of this tab. -/
+  controller : Ndof.Status := .absent
+  /-- Wait for this tick in milliseconds before requesting another CPU picture. -/
+  pictureAfter : Nat := 0
+  /-- Use the chosen framing even when it crops the CPU picture. -/
+  manualFrame : Bool := false
   /-- The camera. -/
   camera : Camera := {}
   /-- True once the camera was fitted to a scene's box. -/
@@ -432,12 +439,13 @@ def waitingText? (p : Pane) : Option String :=
 
 /-- The square of the view in the plane of `basis`: its centre along `right` and `up` and half
 its side. It is the camera's square around its target, made larger when the shown picture does not
-fit in it, so that the picture is never cut. -/
+fit in it, except when the user moves the camera. -/
 def display (p : Pane) : Float × Float × Float :=
   let b := p.basis
   let cx := V.dot p.camera.target b.right
   let cy := V.dot p.camera.target b.up
   let h := p.camera.half
+  if p.manualFrame then (cx, cy, h) else
   match p.shownPicture? with
   | some pic =>
     let (fx, fy) := pic.centre
@@ -455,7 +463,7 @@ structure Geom where
   /-- Its side. -/
   side : Float := 0
   /-- The picture's square in whole points (left, top, side), when one is shown. -/
-  quad? : Option (Nat × Nat × Nat) := none
+  quad? : Option (Int × Int × Nat) := none
   /-- The map from the plane of the basis to points (`(u, v)` to `(x, y)`): `x = ax + bx · u`,
   `y = ay - by · v`, as the picture's square draws it when a picture is shown. -/
   ax : Float := 0
@@ -485,14 +493,17 @@ def geom (p : Pane) (x y w h : Nat) : Geom := Id.run do
     let qx := roundInt (sx + (fx - fh - cx + hh) * k)
     let qy := roundInt (sy + (cy + hh - (fy + fh)) * k)
     let qs := roundInt (fh * 2 * k)
-    if qx < 0 || qy < 0 || qs ≤ 0 || !(fh > 0) then return { sx, sy, side }
-    let (qx, qy, qs) := (qx.toNat, qy.toNat, qs.toNat)
+    -- Cull the invisible quad and keep the coordinates within the precision of Float32.
+    if qs ≤ 0 || qs > 8388608 || !(fh > 0) || qx + qs ≤ roundInt sx ||
+        qy + qs ≤ roundInt sy || qx ≥ roundInt (sx + side) || qy ≥ roundInt (sy + side) then
+      return { sx, sy, side, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k, by_ := k }
+    let qs := qs.toNat
     -- the texture's square, and the lines placed by it: pixel `i` of the picture is
     -- `[qx + i·qs/size, qx + (i+1)·qs/size]`, its centre at `fx - fh + (i + 1/2)·step`
     let kq := Float.ofNat qs / (2 * fh)
     return { sx, sy, side, quad? := some (qx, qy, qs),
-             ax := Float.ofNat qx - (fx - fh) * kq, bx := kq,
-             ay := Float.ofNat qy + (fy + fh) * kq, by_ := kq }
+             ax := Float.ofInt qx - (fx - fh) * kq, bx := kq,
+             ay := Float.ofInt qy + (fy + fh) * kq, by_ := kq }
   | none =>
     return { sx, sy, side, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k, by_ := k }
 

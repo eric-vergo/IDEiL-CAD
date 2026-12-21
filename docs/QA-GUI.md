@@ -521,6 +521,8 @@ move @<target> [by <dx> <dy>] pointer motion (hover; also what the pointer-shape
 menu <Menu> <Item>           a menu-bar item by its titles (`IdeilGui.Menu.menus`), e.g.
                              `menu View Command Palette…`: the event the macOS menu bar sends for a
                              mouse choice (`AppMsg.command`); unknown or native items are a parse error
+ndof <name>                  offer tests/fixtures/ndof/<name>.txt to the next controller poll
+                             (up to 32 letters or hyphens in the name, 65 inputs in the batch)
 resize <cols> <rows>         resize the window to that many cells (at the current cell size); the
                              window is sized again for that grid whenever a pane opens or closes,
                              until a `resize … pt`, so the script's cells keep their places
@@ -536,7 +538,10 @@ close                        press the close button once and answer nothing (a q
 The cell forms `mouse <kind> <col> <row>` and `move <col> <row>` parse, but no flow may use them:
 `scripts/gui-flow-check.py` refuses a step that aims at a window position (below).
 
-Frame rules: each frame runs steps until a `wait` that has not elapsed, or a `shot`, `resize` or `quit`
+A script containing `ndof` replaces the test reader with replay for the whole run.
+Use `probe camera` to read the active CAD camera. The test app has no native HID reader.
+
+Each frame runs steps until a `wait` that has not elapsed, or a `shot`, `resize`, `ndof` or `quit`
 (one of those per frame). `shot` is deferred to a frame in which no scripted event was injected, so the
 PNG shows the effect of every step before it. A parse error makes the app exit 1 with `step script
 <file>: line N: …` on stderr. `IDEIL_GUI_DEMO=1` runs the built-in script `Script.demo`.
