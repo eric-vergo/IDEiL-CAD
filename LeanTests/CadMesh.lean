@@ -844,6 +844,30 @@ def run (check : Check) : IO Unit := do
             (CadView.Scene.encodeChecked sc).toBool &&
             (sc.message.splitOn "is not a finite number above 0").length > 1 &&
             sc.edges.size == b.edges.length) sc.message
+  -- At the apex, the order around the axis determines which way a triangle faces.
+  for d in ([0.1, 0.03] : List Float) do
+    let part := frustum o (vec 0 0 1) 1 0 ∩ halfSpace (vec 1 1 0) (1 / 10)
+    let name := s!"a cone cut near the apex at {d}"
+    match meshOf part d with
+    | .error e => check s!"cad mesh: {name} has a boundary" false e
+    | .ok (_, m) =>
+      closedChecks check name m d
+      check s!"cad mesh: {name} samples both tails at comparable scales"
+        (m.edges.all (·.points.size ≤ 257)) s!"{m.edges.map (·.points.size)}"
+      let rho := fun (p : F3) => (p.x * p.x + p.y * p.y).sqrt
+      csgChecks check name m
+        (fun p => max (sdHalf (p3 1 1 0) 0.1 p)
+          (max (-p.z) ((rho p + p.z - 1) / (2 : Float).sqrt)))
+        #[onPlane (p3 1 1 0) 0.1, onPlane (p3 0 0 1) 0, fun p => { p with z := 1 - rho p }]
+        (p3 (-1) (-1) 0) (p3 1 1 1)
+  if let .ok b := boundary (block o (vec 1 2 3)) then
+    -- 0.1 and 1e-9 both have binary64 values strictly above the named decimal.
+    for (d, text) in [(0.1, "1.00001e-1"), (1e-9, "1.00001e-9"), (0.5, "5.00000e-1"),
+        (1e300, "1.00001e300"), (Float.ofBits 1, "4.94066e-324"),
+        (Float.ofBits 0x3fefffffffffffff, "1.00000")] do
+      let sc := (tessellate b d).scene
+      check s!"cad mesh: the printed deviation rounds up to {text}"
+        (sc.deviation == d && sc.message.contains s!"within {text} of the boundary") sc.message
   -- What is not covered.
   match meshOf (quadric 1 0 (-1 / 2) (-1) 1) δ with
   | .error e => check "cad mesh: the quadric has a boundary" false e

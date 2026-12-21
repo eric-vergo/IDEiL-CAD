@@ -113,6 +113,12 @@ def Sheet.facesIn (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
   let g := V3.smul (1 / 3) (x + y + z)
   V3.dot n (s.chart.normal (s.chart.param g)) ≤ 0
 
+/-- An inward triangle at a pole or apex. A change of longitude at that corner costs
+nothing in space. The two other corners determine the orientation there. -/
+def Sheet.foldedTip (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
+  let atTip := fun (i : Nat) => s.chart.singularTurned (s.chart.turned s.corners[i]!.at_).2
+  (atTip t.1 || atTip t.2.1 || atTip t.2.2) && s.facesIn t
+
 /-- The third corner of the triangle `t` that has the directed segment from `a` to `b` among
 its sides, or `none` when it has not. -/
 def thirdOf (t : Nat × Nat × Nat) (a b : Nat) : Option Nat :=
@@ -226,7 +232,14 @@ def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap 
     let (ni, nj) := ((a, d, c), (d, b, c))
     if s.flat ni || s.flat nj then continue
     let forced := (s.flat ti && s.longSide ti a b) || (s.flat tj && s.longSide tj b a)
-    let better := forced || s.delaunayFlip a b c d
+    -- Prefer a diagonal without a fold at a pole. Keep both the patch and its orientation
+    -- in parameter space, even if this leaves a fold for the refinement to remove.
+    let tip := s.chart.singularV
+    let better := forced || (if tip.1.isSome || tip.2.isSome then
+      let old := s.foldedTip ti || s.foldedTip tj
+      let new := s.foldedTip ni || s.foldedTip nj
+      if old != new then old else s.delaunayFlip a b c d
+      else s.delaunayFlip a b c d)
     if !better then continue
     tris := tris.set! i ni |>.set! j nj
     on := on.erase (a, b) |>.erase (b, a) |>.insert (a, d) i |>.insert (d, c) i

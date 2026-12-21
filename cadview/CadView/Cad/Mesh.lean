@@ -292,12 +292,30 @@ def Mesh.bound? (m : Mesh) : Option Float := do
   let d := if worst > 0 then worst else m.deviation
   if d.isFinite && d > 0 then return d else none
 
+/-- A positive finite binary64 number rounded up to six significant decimal digits.
+Convert the significand exactly before discarding any digits, including for subnormals. -/
+def upperDecimal (d : Float) : String :=
+  let bits := d.toBits.toNat
+  let e := bits / 2^52
+  let m := bits % 2^52 + (if e == 0 then 0 else 2^52)
+  let k := max e 1
+  let places : Nat := 1075 - k
+  let exactDigits := m * 2^(k - 1075) * 5^places
+  let digits := (toString exactDigits).length
+  let scale := 10^(digits - 6)
+  let rounded := ((exactDigits + scale - 1) / scale) * 10^(6 - digits)
+  let s := toString rounded
+  let exponent := (digits : Int) - places - 1 + (s.length - 6)
+  let fraction := ((s.drop 1).take 5).toString
+  let mantissa := (s.take 1).toString ++ "." ++ fraction
+  if exponent == 0 then mantissa else s!"{mantissa}e{exponent}"
+
 /-- The words of the message of the scene of `m`: the bound that the scene states
 (`Mesh.bound?`, the scene's deviation), or why it states none. -/
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
-    s!"Faces and edges drawn within {d} of the boundary, by a bound derived with one assumed \
+    s!"Faces and edges drawn within {upperDecimal d} of the boundary, by a bound derived with one assumed \
       step at the edges of faces and computed in floating point; every part is labeled \
       approximate."
   | none =>

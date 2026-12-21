@@ -105,9 +105,11 @@ def Path.of? (e : Edge) : Except String Path := do
     let (a, b) := (Surd.float a, Surd.float b)
     if back then
       if !(a > 0 && b > 0) then throw "a hyperbola's arc at a parameter that is not positive"
-      let m := min a b
-      return { at_ := fun t => c + V3.smul t u + V3.smul (1 / t) w, t₀ := a, t₁ := b,
-               bend := 2 * len w / (m * m * m), closed := false }
+      -- In log t the two tails have the same scale. The second derivative is γ - c,
+      -- bounded term by term over the parameter interval.
+      let bend := max a b * len u + len w / min a b
+      return { at_ := fun t => c + V3.smul t.exp u + V3.smul (-t).exp w,
+               t₀ := a.log, t₁ := b.log, bend, closed := false }
     return { at_ := fun t => c + V3.smul t u + V3.smul (t * t) w, t₀ := a, t₁ := b,
              bend := 2 * len w, closed := false }
   | .cube c v w k, some (.t a, .t b) =>

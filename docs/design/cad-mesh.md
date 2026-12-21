@@ -30,7 +30,7 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
 | `line p v` | `t` | 0 |
 | `circle`, `ellipse c u w` | the angle `θ` of `c + cos θ u + sin θ w` | the longer semi-axis (the square root of the larger eigenvalue of the Gram matrix of `u` and `w`) |
 | `bow c u w false` (parabola `c + t u + t² w`) | `t` | `2 |w|` |
-| `bow c u w true` (hyperbola `c + t u + w / t`, `t > 0`) | `t` | `2 |w| / t_min³` |
+| `bow c u w true` (hyperbola `c + t u + w / t`, `t > 0`) | `log t` | `t_max |u| + |w| / t_min` |
 | `cube c v w b` (`c + t² v + (t³ + b t) w`) | `t` | `2 |v| + 6 max |t| |w|` |
 
 ## The method
@@ -42,6 +42,10 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    The two ends of an edge are the points of leancad's vertices (`Brep.vertices`), so edges that
    meet at a vertex share that point, bit for bit. The polyline of the edge and the boundary of
    both faces along it are these points.
+   For a hyperbola write `t = exp x`. The second derivative with respect to `x` is
+   `exp x u + exp(-x) w`. This spaces points by ratio and keeps both tails comparable.
+   A unit cone cut at `x + y = 0.1` takes 32 steps across that edge at a deviation of
+   0.1 and 64 at 0.03.
 2. **Loops into the plane.** Each loop of a face is carried into the face's chart and unwrapped
    along its points (each step taken within half a turn of the last), which gives how many times
    it turns round the period. A point on a line that maps to one point (a pole, an apex) becomes a
@@ -68,7 +72,8 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    segments inside the region are flipped until the triangulation is a Delaunay one in the measure
    of the surface: the plane stretched, around each pair of triangles, by the lengths in space of
    steps in `u` and `v` there (`Chart.scales`; the charts' first fundamental forms are
-   diagonal). A flip never makes a flat triangle, and a segment on the boundary of a region is
+   diagonal). At a pole or apex, a diagonal that avoids a triangle facing
+   into the solid takes precedence over the Delaunay condition. A flip never makes a flat triangle, and a segment on the boundary of a region is
    never flipped. A flat triangle that no flip removes makes the face refused.
 6. **Refinement.** Round by round, each triangle whose bound is over `δ / 4`, or whose normal
    makes more than 90° with the surface's normal at its centre, is cut at the middle of its longest
@@ -153,6 +158,10 @@ bound plus that distance of the arc.
 δ / 4) = δ`. The mesh states the largest `B_F` and `δ_e` it found (`Mesh.bound?`), which is at
 most `δ`, and the requested `δ` when that is 0 (planes and lines), since a scene reads 0 as no
 bound.
+
+The message rounds the stated bound up to six significant digits. From the binary
+significand and exponent, negative powers of two become powers of five over powers of ten.
+Integer division with upward rounding gives the printed digits even for a subnormal bound.
 
 **What the bound does not cover.**
 
