@@ -21,6 +21,9 @@ shortTitle := "IdeilGui.Ndof.Bits"
 
 *Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:* {ref "arch-gui"}[The GUI Shell]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.Gui.Ndof.Bits"}[Signed and unsigned controller fields]: `round_trip`
+
 {apiModule IdeilGui.Ndof.Bits}
 
 # Definitions
@@ -29,7 +32,3 @@ tag := "api-IdeilGui.Ndof.Bits-defs"
 %%%
 
 {apiDecl IdeilGui.Ndof.bits}
-
-{apiDecl IdeilGui.Ndof.pack}
-
-{apiDecl IdeilGui.Ndof.RoundTrip}
