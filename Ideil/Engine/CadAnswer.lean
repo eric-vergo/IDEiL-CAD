@@ -188,39 +188,57 @@ def writeAnswer (dir : System.FilePath) (ext : String) (b : ByteArray) : IO Stri
 /-- Keep at most the last scene for the worker, keyed by version, solid and hash. -/
 abbrev Scenes := IO.Ref (Option (Nat × Name × String × ByteArray))
 
+/-- The division count the editor uses when requesting a scene. -/
+def viewDivisions : Nat := 1000
+
+/-- Encode a scene through the type-checked plugin entry point. -/
+def sceneBytes (env : Environment) (decl : Name) (divisions : Nat) : Except String ByteArray := do
+  let f ← evalEntry (Environment → Options → Name → Nat → Except String ByteArray) env
+    `CadView.Cad.View.scene sceneType
+  f env {} decl divisions
+
 /-- The answer to `Req.cadScene version decl dir divisions`. -/
 def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
     (dir : System.FilePath) (divisions : Nat) : IO Resp := do
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, _) =>
-    match evalEntry (Environment → Options → Name → Nat → Except String ByteArray) env
-        `CadView.Cad.View.scene sceneType with
+    match sceneBytes env decl divisions with
     | .error e => return .error e
-    | .ok f =>
-      match f env {} decl divisions with
-      | .error e => return .error e
-      | .ok b =>
-        let sha256 ← writeAnswer dir sceneExt b
-        cache.set (some (version, decl, sha256, b))
-        return .cadFile { version, sha256, bytes := b.size }
+    | .ok b =>
+      let sha256 ← writeAnswer dir sceneExt b
+      cache.set (some (version, decl, sha256, b))
+      return .cadFile { version, sha256, bytes := b.size }
+
+/-- Recover the exact scene after the supervisor has replaced an idle worker. The GUI
+still holds the previous worker's bytes. Recompute at the editor's deviation and compare
+their hash before using any point. A custom deviation needs a matching cached scene. -/
+def pictureScene (cache : Scenes) (env : Environment) (version : Nat) (decl : Name)
+    (hash : String) : IO (Except String ByteArray) := do
+  if hash.isEmpty then return .ok .empty
+  if let some (v, d, h, bytes) ← cache.get then
+    if v == version && d == decl && h == hash then return .ok bytes
+  if hash.utf8ByteSize != 64 then return .error "invalid scene hash"
+  match sceneBytes env decl viewDivisions with
+  | .error e => return .error e
+  | .ok b =>
+    if Ideil.Rt.sha256Bytes b != hash then return .error "the scene for this picture changed"
+    cache.set (some (version, decl, hash, b))
+    return .ok b
 
 /-- The answer to `Req.cadPicture`. A picture with edges requires the very scene
 the worker sent. Do not open any path supplied as a scene identifier. -/
 def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
     (dir : System.FilePath) (way : Array UInt64) (size : Nat) (sceneHash : String) : IO Resp := do
   if way.size != 6 then return .error "a picture needs a direction and an up vector"
-  let mut scene := ByteArray.empty
-  if !sceneHash.isEmpty then
-    let some (v, d, h, bytes) ← cache.get | return .error "no scene for this picture"
-    if v != version || d != decl || h != sceneHash then
-      return .error "the scene for this picture changed"
-    scene := bytes
   if size == 0 || size > maxPictureSize then
     return .error s!"a picture is 1 to {maxPictureSize} pixels each way"
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, _) =>
+    let scene ← match ← pictureScene cache env version decl sceneHash with
+      | .error e => return .error e
+      | .ok b => pure b
     match evalEntry (Environment → Options → Name → Array Float → Nat → ByteArray →
         Except String (ByteArray × Array Float × String)) env
           `CadView.Cad.View.picture pictureType with

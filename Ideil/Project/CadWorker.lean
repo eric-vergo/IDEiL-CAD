@@ -313,7 +313,7 @@ structure Running where
   startMs : Nat
 
 /-- The CAD view requests a deviation of one thousandth of the longest box side. -/
-def sceneDivisions : Nat := 1000
+def sceneDivisions : Nat := CadAnswer.viewDivisions
 
 /-- What a request asks for. -/
 inductive Kind where
