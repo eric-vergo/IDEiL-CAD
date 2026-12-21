@@ -1188,6 +1188,7 @@ rules_selftest() {
   printf 'ideil-seal 1\ncommit c0\nexported worktree staged-modified\nresult PASS\n' >"$T/fake/SEAL"
   # Test the header policy independently of the mandatory product files.
   (
+    # Accept only the two expected arguments in this stand-in for the product checks.
     verify_products() { [ "$#" = 2 ] && [ "$1" = "$T/fake" ] && [ "$2" = c0 ]; }
     if verify "$T/fake" --commit c0 --digest "$(sha "$T/fake/SEAL")" >/dev/null; then
       echo "rules selftest: a staged-modified seal passed verify"; exit 1

@@ -2381,9 +2381,10 @@ file := "Build-bundle-and-gate-scripts"
   `toolchain_dir`, `toolchain_files`, `toolchain_check`, `toolchain_pins`, `materialize`,
   `sealed_env`, `shown`, `run`, `checker_ok`, `check`, `texport`, `export_tree`, `tree_digest`,
   `pins_checked`, `resolve`, `rsp_args`, `sdk_place_ok`, `link_sdk`, `link_check`, `write_seal`,
-  `build`, `sealed_ok`, `verify`, `adopt`, `selftest`, `recheck`, `recheck_here`, `rules_selftest`,
-  `main`, `build_folders_fresh`, `toolchain_roots`, `searchpath_ok`, `root_named_sources`,
-  `sdk_version`, `sdk_id`, `figure_audit_identity`, `figure_audit`, `lean_lib_files`.
+  `build`, `sealed_ok`, `verify`, `verify_products`, `adopt`, `selftest`, `recheck`,
+  `recheck_here`, `rules_selftest`, `main`, `build_folders_fresh`, `toolchain_roots`,
+  `searchpath_ok`, `root_named_sources`, `sdk_version`, `sdk_id`, `figure_audit_identity`,
+  `figure_audit`, `lean_lib_files`.
 
 
 # GUI shims (C, CoreFoundation)
