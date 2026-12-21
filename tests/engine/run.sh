@@ -1523,6 +1523,10 @@ cp "$root/samples/TracedCurve.lean" "$cw/docs/"
 cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
 expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
   "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*placed approximately" "$out/cadw-traced.out"
+printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$cw/docs/TwoSheets.lean"
+cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
+expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
+  "^scene .*meshed=false deviation=0\.000000 .*kind quadric has no triangles" "$out/cadw-sheets.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"

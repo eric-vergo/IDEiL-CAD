@@ -20,7 +20,7 @@ number of steps is the smallest power of two for which:
   chord.
 
 The curves sampled are lines, circles, ellipses, parabolas, branches of hyperbolas and cubics,
-each with a closed form of `K`. An edge of another curve (a curve beside an ellipse, an
+and whole parallels of ellipses, with a closed form of `K`. An edge of another curve (an
 intersection curve of two quadrics, a traced curve) or with ends that leancad moved to a vertex
 nearby (`LeanKernel.Edge.tips`) has no bound: it is drawn from leancad's own points, and the
 faces along it get no triangles.
@@ -117,7 +117,14 @@ def Path.of? (e : Edge) : Except String Path := do
     let (a, b) := (Surd.float a, Surd.float b)
     return { at_ := fun t => c + V3.smul (t * t) v + V3.smul (t * (t * t + k)) w, t₀ := a, t₁ := b,
              bend := 2 * len v + 6 * max a.abs b.abs * len w, closed := false }
-  | .beside .., _ => throw "a curve beside an ellipse"
+  | .beside c u v s, none =>
+    if !(u.dot v).isZero || (u.dot u - v.dot v).sign < 0 || v.isZero then
+      throw "a parallel without the required semi-axes"
+    let (c, u, v, d) := (P3.float c, P3.float u, P3.float v, Surd.float s)
+    let (_, m) := Patch.normalBounds (len u / len v)
+    return { at_ := besideF c u v d, t₀ := 0, t₁ := turn,
+             bend := len u * (1 + m * d.abs), closed := true }
+  | .beside .., _ => throw "a partial curve beside an ellipse"
   | .crossed .., _ => throw "an intersection curve of two quadrics"
   | .traced _, _ => throw "a traced curve"
   | _, _ => throw "a curve without ends"

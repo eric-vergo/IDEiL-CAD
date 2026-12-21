@@ -784,7 +784,7 @@ def wholeGrid (c : Chart) (pts : Array F3) (tol : Float) (cap : Nat) : Except St
   let (vlo, vhi) := match c.singularV with
     | (some a, some b) => (a, b)
     | _ => (-pi, pi)
-  if !c.periodicU || (c.singularV.1.isNone && !c.periodicV) then
+  if !c.periodicU || ((c.singularV.1.isNone || c.singularV.2.isNone) && !c.periodicV) then
     throw "a whole face of a surface that is not closed"
   let worst := fun (nu nv : Nat) => Id.run do
     let du := turn / nu.toFloat

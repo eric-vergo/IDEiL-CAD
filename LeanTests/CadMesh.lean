@@ -41,9 +41,9 @@ in `docs/design/cad-mesh.md`.
   never reports a false violation).
 * **Edges**: the arcs of half a thin cylinder at a large deviation turn by at most 45° from chord
   to chord, the condition the derivation of the bound needs.
-* **What is not covered**: a face of a quadric gets no triangles, its edges are drawn, the message
-  names the kind, and the scene states no bound. A requested deviation of 0, below 0, NaN or
-  infinite draws no faces and states no bound, and the message says why.
+* **What is not covered**: a face of a two-sheeted quadric gets no triangles. Its edges are
+  drawn, the message names the kind, and the scene states no bound. A requested deviation of 0,
+  below 0, NaN or infinite draws no faces and states no bound, and the message says why.
 * **The scene**: it is written and read back; each face is the face of the boundary at its place,
   its identifier gives its surface's index and side, also for a whole face beside faces with
   edges; every part is labeled approximate, with no tag and no source range.
@@ -654,6 +654,112 @@ def sceneChecks (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit 
   check s!"cad mesh: the points of each edge of {what} are vertices of both its faces, bit for bit"
     (bad == 0) s!"{bad} points missing"
 
+/-- Closed solids with one curved face each and simple explicit profiles. -/
+private def parts : List (String × Solid) :=
+  let o := vec 0 0 0
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  let a := vec 2 0 0
+  let big := some ((Box.point o).grow 5)
+  let part := fun s => Solid.prim [(s, false)] big
+  let band := fun s l h => Solid.prim
+    [(s, false), (.plane z h, false), (.plane (-z) (-l), false)] big
+  let clip := block (vec (-1) (-1) (-2)) (vec 1 1 2)
+  [("spheroid", quadric 1 0 (-1 / 2) (-1) 1),
+   ("paraboloid", quadric 0 1 0 0 1),
+   ("hyperboloid", quadric 1 0 1 (-1) 1),
+   ("tube", Solid.ellipticCylinder 2 1 0 1),
+   ("trough", part (.trough o x y) ∩ clip),
+   ("wall", part (.wall o x y 1) ∩ block (vec (-1) (-3) 0) (vec 1 3 1)),
+   ("horn", band (.horn o x y (vec 1 0 1)) 0 1),
+   ("egg", part (.egg o a y z)),
+   ("husk", part (.husk o x y (vec 0 0 2) true (1 / 8))),
+   ("cylinder husk", band (.husk o a o y false (1 / 8)) 0 1),
+   ("plate", part (.plate o a y (1 / 8))),
+   ("eave", band (.eave o a y z) 0 (1 / 8)),
+   ("bead", band (.bead o a y (vec 0 0 (1 / 4)) false) 0 (3 / 20)),
+   ("spun", part (.spun o z ⟨1, 0, 1, -6, 0, 8⟩)),
+   ("lathe", band (.lathe o z (2, 0) (-1, 0) (0, 1) 1) (-2) 2),
+   ("saddle", part (.saddle o x y z) ∩ clip)]
+
+/-- A witness on each elementary test face in model coordinates. For surfaces of
+revolution the longitude comes from the test point. A distance to any witness on
+the trimmed face bounds the distance to the nearest point from above. -/
+private def surfaceWitness (name : String) (g h : Float) (p : F3) : F3 :=
+  let atRadius := fun (r z : Float) =>
+    let t := Float.atan2 p.y p.x
+    p3 (r * t.cos) (r * t.sin) z
+  let rolled := fun (d z : Float) =>
+    let a := Float.atan2 (2 * g.sin) g.cos
+    p3 (2 * g.cos + d * a.cos) (g.sin + d * a.sin) z
+  match name with
+  | "spheroid" => atRadius h.cos ((2 : Float).sqrt * h.sin)
+  | "paraboloid" => atRadius h (h * h)
+  | "hyperboloid" => atRadius (1 + h * h).sqrt h
+  | "tube" => rolled 0 h
+  | "trough" => p3 g (g * g) h
+  | "wall" => p3 (g * g) (g * (1 + g * g)) h
+  | "horn" => p3 (h * (1 + g.cos)) (h * g.sin) h
+  | "egg" => p3 (2 * g.cos * h.cos) (g.sin * h.cos) h.sin
+  | "husk" =>
+    let a := Float.atan2 h.sin (2 * h.cos)
+    atRadius (h.cos + a.cos / 4) (2 * h.sin + a.sin / 4)
+  | "cylinder husk" => rolled 0.25 h
+  | "plate" =>
+    if h.abs ≥ pi / 2 then p3 (2 * g.cos * h.sin.abs) (g.sin * h.sin.abs)
+      (if h > 0 then 0.25 else -0.25)
+    else let a := pi / 2 * h.sin; rolled (a.cos / 4) (a.sin / 4)
+  | "eave" => rolled (-2 * h) h
+  | "bead" => rolled ((h.cos - 1) / 4) (h.sin / 4)
+  | "spun" =>
+    let d := (p.x * p.x + p.y * p.y).sqrt - 3
+    let a := Float.atan2 p.z d
+    atRadius (3 + a.cos) a.sin
+  | "lathe" => atRadius (2 - h * h) (h * (1 + h * h))
+  | _ => p3 g h (g * h)
+
+/-- An interval with room on both sides of the point. For the small test solids the
+power-of-two scale is exact. A strict sign over the box witnesses positive distance. -/
+private def enclosure (x : Float) : Iv :=
+  let k := (x.abs * 1073741824).toUInt64.toNat
+  let i : Int := if x < 0 then -(k : Int) else k
+  ⟨mkRat (i - 2) 1073741824, mkRat (i + 2) 1073741824⟩
+
+/-- Test every triangle of the curved face at three interior barycentric points,
+using the independent witnesses, and require a nonzero error on every shape. -/
+private def patchChecks (check : Check) : IO Unit := do
+  for (name, part) in parts do
+    let d := 0.2
+    match meshOf part d with
+    | .error why => check s!"cad mesh: {name} has a boundary" false why
+    | .ok (brep, m) =>
+      closedChecks check name m d
+      check s!"cad mesh: {name} encloses positive oriented volume" (volume m > 0) s!"{volume m}"
+      let some f := m.faces.find? (·.kind != "plane") |
+        check s!"cad mesh: {name} has a curved face" false ""
+        continue
+      let mut worst := 0.0
+      let mut seen := 0
+      let mut separated := false
+      for ((a, b, c), (x, y, z)) in drawn f do
+        for (u, v) in [(0.2, 0.4), (0.4, 0.2), (0.4, 0.4)] do
+          let blend := fun (r s t : Float) => u * r + v * s + (1 - u - v) * t
+          let g := blend x.u y.u z.u * (if name == "wall" then -1 else 1)
+          let h := blend x.v y.v z.v
+          let p := m.points[a]!.smul u + m.points[b]!.smul v + m.points[c]!.smul (1 - u - v)
+          if !separated then
+            let box : V3 Iv := ⟨enclosure p.x, enclosure p.y, enclosure p.z⟩
+            separated := brep.surfs[f.surf]?.any fun s => (s.sideIv box).isSome
+          let dist := len (surfaceWitness name g h p - p)
+          if dist.isFinite then seen := seen + 1
+          worst := max worst dist
+      check s!"cad mesh: interior points on {name} stay within its triangle bound"
+        (seen > 0 && seen == 3 * (drawn f).size && worst ≤ f.triBound + slack)
+        s!"{worst} against {f.triBound}"
+      check s!"cad mesh: a bound from corners alone fails on {name}"
+        (separated && worst > slack) s!"{worst}, strict sign: {separated}"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   let δ := 0.02
@@ -868,8 +974,20 @@ def run (check : Check) : IO Unit := do
       let sc := (tessellate b d).scene
       check s!"cad mesh: the printed deviation rounds up to {text}"
         (sc.deviation == d && sc.message.contains s!"within {text} of the boundary") sc.message
-  -- What is not covered.
-  match meshOf (quadric 1 0 (-1 / 2) (-1) 1) δ with
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  for (what, surf) in [("an empty conic", Surf.spun o z ⟨1, 0, 1, 0, 0, 1⟩),
+      ("a touching conic", Surf.spun o z ⟨1, 0, 1, -2, 0, 1⟩),
+      ("an axial line", Surf.spun o z ⟨1, 0, 0, 0, 0, 0⟩),
+      ("a cusped cubic", Surf.lathe o z (2, 0) (1, 0) (0, 1) 0),
+      ("an offset at the limit", Surf.husk o x y (vec 0 0 2) true (-1 / 4)),
+      ("a skew ellipsoid", Surf.egg o x (x + y) z)] do
+    check s!"cad mesh: no chart for {what}"
+      ((CadView.Cad.Mesh.Chart.of? surf true).toOption.isNone) ""
+  patchChecks check
+  -- Two sheets cannot share the height chart.
+  match meshOf (quadric (-1) 0 1 2 3) δ with
   | .error e => check "cad mesh: the quadric has a boundary" false e
   | .ok (b, m) =>
     let q := facesOf m "quadric"

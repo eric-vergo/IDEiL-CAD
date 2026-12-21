@@ -19,13 +19,13 @@ scene (`CadView.Scene`). The method, the bound and its derivation are in
 * Each edge is sampled once (`CadView.Cad.Mesh.Path.sample`); its polyline and the boundary of both
   faces along it use the same points, and the ends of edges that meet at a vertex of the boundary
   are the same point, so the triangles of the faces close up.
-* Each face of a plane, a sphere, a cylinder, a cone or a torus is cut into triangles in its chart
+* A face with a regular parameterization is cut into triangles in its chart
   (`CadView.Cad.Mesh.cutFace`, `CadView.Cad.Mesh.wholeGrid`), counter-clockwise seen from outside,
   each vertex with the surface's normal.
 * The budget: a chord is within `δ / 4` of its arc, a chord in a face's chart has a bound of at
   most `δ / 8`, and a triangle a bound of at most `δ / 4`. A face's bound is its largest triangle
   bound plus twice the largest of its edges' chord and chart bounds; it is at most `δ`.
-* A face of another kind gets no triangles, and the message names its kind; an edge of a curve that
+* A face without a chart gets no triangles. The message names its kind. An edge of a curve that
   is not sampled with a bound (a traced curve among them) is drawn from leancad's own points, and
   the faces along it get no triangles. A scene with such a part states no bound (deviation 0).
 * A requested deviation that is not a finite number above 0 draws no faces, the edges from
@@ -256,6 +256,21 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
             let ps := if ce.fwd then me.points else me.points.reverse
             ids := ids ++ ps.pop
           loops := loops.push ids
+        if let .patch patch := c.shape then
+          let mut lo := 1 / (0 : Float)
+          let mut hi := -lo
+          for loop in loops do
+            for i in loop do
+              let p := points[i]!
+              let uv := c.param p
+              let drift := len (p - c.point uv)
+              if !(drift ≤ 1e-12 * (1 + len p + len c.o)) then
+                throw "its trim is outside the chart"
+              if (f.surf matches .saddle ..) && max uv.u.abs uv.v.abs > 1 + 1e-12 then
+                throw "its trim is outside the saddle"
+              lo := min lo uv.v
+              hi := max hi uv.v
+          if !patch.valid lo hi then throw "its profile crosses a singularity"
         cutFace c points loops segTol triTol faceCap
     match sheet with
     | .ok s =>
@@ -279,18 +294,22 @@ that is 0 (a boundary of planes and lines, drawn exactly but for rounding), sinc
 as no bound. It is always a finite number above 0, so the scene can carry it, and `none` when it
 would not be. -/
 def Mesh.bound? (m : Mesh) : Option Float := do
-  if m.refusal.isSome then none
+  if m.refusal.isSome || (m.faces.isEmpty && m.edges.isEmpty) then none
   let mut worst := 0.0
   for f in m.faces do
     match f.sheet with
-    | .ok _ => worst := max worst f.bound
+    | .ok s =>
+      if !f.bound.isFinite || !(s.tris.any fun (a, b, c) =>
+          let (i, j, k) := (s.corners[a]!.point, s.corners[b]!.point, s.corners[c]!.point)
+          i != j && j != k && k != i) then none
+      worst := max worst f.bound
     | .error _ => none
   for e in m.edges do
     match e.chord with
     | .ok c => worst := max worst c
     | .error _ => none
   let d := if worst > 0 then worst else m.deviation
-  if d.isFinite && d > 0 then return d else none
+  if d.isFinite && d > 0 && d ≤ m.deviation then return d else none
 
 /-- A positive finite binary64 number rounded up to six significant decimal digits.
 Convert the significand exactly before discarding any digits, including for subnormals. -/
@@ -315,9 +334,9 @@ def upperDecimal (d : Float) : String :=
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
-    s!"Faces and edges drawn within {upperDecimal d} of the boundary, by a bound derived with one assumed \
-      step at the edges of faces and computed in floating point; every part is labeled \
-      approximate."
+    s!"Faces and edges drawn within {upperDecimal d} of the boundary, by a bound derived with \
+      one assumed step at the edges of faces and computed in floating point; every part \
+      is labeled approximate."
   | none =>
     let missing := m.faces.filterMap fun f => match f.sheet with
       | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"
@@ -330,7 +349,7 @@ def Mesh.message (m : Mesh) : String :=
       | some r => s!" The faces are not drawn: {r}."
       | none => ""
     let odd := if missing.isEmpty && rough.isEmpty && m.refusal.isNone then
-      #["the bound computed is not a finite number above 0"] else #[]
+      #["the drawing has no usable bound within the requested deviation"] else #[]
     let lines := (missing ++ rough ++ odd).toList.take 20
     let more := if missing.size + rough.size > 20 then
       s!" And {missing.size + rough.size - 20} more." else ""
