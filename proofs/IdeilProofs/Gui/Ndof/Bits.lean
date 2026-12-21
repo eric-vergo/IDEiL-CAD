@@ -2,7 +2,6 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
-
 import IdeilGui.Ndof.Bits
 
 /-!
@@ -12,9 +11,13 @@ The extractor `IdeilGui.Ndof.bits` reads one field of an integer word. The field
 at any bit. The bits before it and after it can have any value. The signed range uses two's
 complement. The statement concerns the word after byte assembly. It does not cover the report
 descriptor or the order of the bytes.
+
+## Main statements
+
+* `IdeilProofs.Gui.Ndof.Bits.round_trip`: extraction after packing gives each value in range.
 -/
 
-namespace IdeilProofs.Gui.Ndof
+namespace IdeilProofs.Gui.Ndof.Bits
 
 open IdeilGui.Ndof (bits)
 
@@ -30,4 +33,4 @@ def RoundTrip : Prop :=
      else 0 ≤ value ∧ value < ((2 ^ width : Nat) : Int)) →
     bits (pack low high offset width value) offset width signed = value
 
-end IdeilProofs.Gui.Ndof
+end IdeilProofs.Gui.Ndof.Bits
