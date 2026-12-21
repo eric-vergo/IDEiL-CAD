@@ -322,7 +322,7 @@ def compiler(work, stage, tc):
     return plugin
 
 
-def worker(build, work, tc, shared, plugin, dynamic=False, cad=False):
+def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_first=False):
     """Use the worker protocol to edit, supersede and reopen documents in one process."""
     modules = build / "Resources/lean-libs"
     kernel = build / "Frameworks/libleancad_LeanKernel.dylib"
@@ -368,6 +368,25 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False):
             path = str(work / "Sample.lean")
             text = PROJECT if plugin else DOC
             offset = 0
+            if project_first:
+                extras = [str(tc / "lib/lean/libLake_shared.dylib"), str(plugin)]
+                ask(dict(openDoc=dict(path=path, text="import Dimensions\n")))
+                assert idle(1) == "" and ask("loadedLibs")["libs"]["paths"] == extras
+                other = str(work / "Other.lean")
+                ask(dict(openDoc=dict(path=other, text=text)))
+                for seq in (2, 3, 4):
+                    out = idle(seq)
+                    approx(out)
+                    assert "volume about 30.000000:" in out and "area about 62.000000:" in out, out
+                    assert ask("loadedLibs")["libs"]["paths"] == extras + [str(kernel), str(view)]
+                    if seq == 2:
+                        ask(dict(update=dict(version=1, text=text + "\n")))
+                    elif seq == 3:
+                        ask(dict(openDoc=dict(path=path, text=text)))
+                ask("shutdown")
+                assert child.wait(timeout=15) == 0
+                print("PASS project-first load retires authorization across edits and documents", flush=True)
+                return
             if cad:
                 ask(dict(openDoc=dict(path=path, text="import LeanKernel\n")))
                 assert idle(1) == ""
@@ -486,6 +505,7 @@ def main():
             worker(build, project, tc, shared, plugin)
             worker(build, loose, tc, shared, None, cad=True)
         worker(build, project, tc, True, plugin, dynamic=True)
+        worker(build, project, tc, True, plugin, project_first=True)
         editor(build, terminal, loose)
         assert snapshot(build) == before
         print("PASS unchanged installation through source-free launch and terminal links", flush=True)
