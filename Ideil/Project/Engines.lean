@@ -212,14 +212,7 @@ def lakeServerEnv {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (ws : Workspace) (timeoutMs : Nat := 30000) (own : Bool := false) :
     IO (Array (String × Option String)) := do
   let lake ← lakeFor ws
-  if own then
-    if let some release ← tryLakeStart ws (probe := true) then
-      let ready ← try Ideil.Rt.IO.fileExists ws.manifest finally release
-      if ready then
-        if let some why ← lakeRequestProblem? permit ws lake then throw (IO.userError why)
-        return #[]
-  let paths ← lakeEnv permit ws lake timeoutMs (server := true)
-  if own then return #[]
+  let paths ← lakeEnv permit ws lake timeoutMs (server := true) (own := own)
   let join (ps : Array System.FilePath) : String :=
     System.SearchPath.separator.toString.intercalate (ps.map (·.toString)).toList
   match paths with

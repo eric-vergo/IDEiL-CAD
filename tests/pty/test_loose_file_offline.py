@@ -289,7 +289,7 @@ lean_lib Loose where
         first = self.open("off", cols=180)
         second = self.open("off", cols=180)
         manifest = base / "lake-manifest.json"
-        for change in ("save", "permissions", "unchanged", "prefix"):
+        for change in ("save", "permissions", "unchanged", "prefix", "newline"):
             with self.subTest(change=change):
                 try:
                     manifest.unlink(missing_ok=True)
@@ -300,7 +300,8 @@ lean_lib Loose where
                     first.wait_until(lambda _: (base / "holding").exists(), "F7 target", 10)
                     # Model the interval before the first write finishes, while F7 owns the lock.
                     published = manifest.read_bytes()
-                    manifest.write_bytes(published[:12] if change == "prefix" else b"")
+                    length = {"prefix": 12, "newline": len(published) - 1}.get(change, 0)
+                    manifest.write_bytes(published[:length])
                     if change == "save":
                         new = base / "new.lean"
                         new.write_bytes(lakefile.read_bytes())
@@ -453,9 +454,30 @@ theorem checked (x : α) : x = x := rfl
                 (base / "finish").touch()
         app.wait_for("Build: exit 0 ", 30)
         self.assertFalse((base / "overlap").exists())
-        self.assertCountEqual((base / "starts").read_text().splitlines(),
-                              ["--no-build", "env"] * 2 + ["build"])
+        calls = (base / "starts").read_text().splitlines()
+        self.assertEqual(calls[0], "env")  # One writer prepares the manifest for both workers.
+        self.assertCountEqual(calls[1:], ["--no-build", "env"] * 2 + ["build"])
         self.assertEqual(json.loads((base / "lake-manifest.json").read_text())["name"], "Offline")
+
+    def test_manifest_open_counts(self):
+        """Exactly one creation run, then a pair per uncached file, also on a warm open."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        env = dict(os.environ, **self.hold_first_write())
+        (base / "finish").touch()
+        calls = base / "starts"
+        self.assertFalse((base / "lake-manifest.json").exists())
+        for fresh in (True, False):
+            with self.subTest(fresh=fresh):
+                result = subprocess.run(worker, cwd=base, env=env, capture_output=True,
+                                        text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("con-leche: accepted", result.stdout)
+                started = calls.read_text().splitlines()
+                if fresh:
+                    self.assertEqual(started.pop(0), "env")
+                self.assertCountEqual(started, ["--no-build", "env"])
+                calls.unlink()
 
     def external_project(self):
         """Use a project option with a visible error that loose-file setup would miss."""

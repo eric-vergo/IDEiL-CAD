@@ -26,7 +26,7 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    and the engines import it from them. `--no-build` makes it exit immediately (code 3) when an
    import is out of date. Thus a project that was never built reports "run build", and does not hang
    in a long build.
-2. One `lake env printenv` (`lakeEnv`). It can run beside `setup-file` once Lake has written the
+2. `lake env printenv` (`lakeEnv`) can run beside `setup-file` once Lake has written the
    manifest (`tryLakeStart`). This gives the `LEAN_PATH` of Lake (the library
    directory of each package: the project-wide roots) and `LEAN_SRC_PATH` (for go-to-definition,
    `SetupResult.srcPath`). When `setup-file` fails, `LEAN_PATH` replaces its roots.
@@ -62,8 +62,9 @@ server of Lean does. The Lake runs of the lookup use `lookupThreads` threads, un
 IDEiL caches answers for each (workspace root, file) and records for each root, in the process of
 the app only. It also keeps the stamps (modification time and size) of the `watchedFiles`:
 `lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain` in the root. A changed
-stamp runs Lake again. `invalidate` forgets a workspace after a build. Each subprocess has a
-timeout (`timeoutMs`). Call these functions from a background task, never from the UI thread.
+stamp runs Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
+(`timeoutMs`), including the wait for a writer or a separate run of `lake env printenv` to create
+the manifest. Call these functions from a background task, never from the UI thread.
 -/
 
 namespace Ideil.Project
@@ -450,8 +451,10 @@ def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 /-- Try to start a Lake command. The result is the action to run when it ends, or `none` if
 another command can still be writing the first manifest. On macOS the lock is always on the
 workspace directory, even when it cannot be listed or a save replaces the lakefile. Only
-background tasks set `probe` to read a manifest during a build. -/
-def tryLakeStart (ws : Workspace) (probe : Bool := false) : IO (Option (IO Unit)) := do
+background tasks set `probe` to read a manifest during a build. Set `snapshot` if the caller
+needs the final newline of the write for an exact comparison of the file. -/
+def tryLakeStart (ws : Workspace) (probe : Bool := false) (snapshot : Bool := false) :
+    IO (Option (IO Unit)) := do
   let dir := ws.root / "."
   let release? ← if System.Platform.isOSX then do
       -- Darwin open(2), kind 6: O_SEARCH | O_EXLOCK | O_NONBLOCK. A search-only descriptor
@@ -476,65 +479,8 @@ def tryLakeStart (ws : Workspace) (probe : Bool := false) : IO (Option (IO Unit)
   -- lets other commands through. Lake itself decides whether the contents are valid.
   unless probe do return none
   if let .ok bytes ← Ideil.Rt.IO.readControl ws.manifest manifestProbeBytes then
+    if snapshot && bytes[bytes.size - 1]? != some 10 then return none
     if let .ok (.obj _) := JsonCap.parseBytes bytes then return some (pure ())
-  return none
-
-/-- Count a wait for manifest creation against the lookup's deadline. A waiting request
-checks its permit again before it starts the process. -/
-private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) : IO RunEnd := do
-  let deadline := (← Ideil.Rt.IO.monoMs) + timeoutMs
-  let mut release? := none
-  let mut waited := false
-  repeat
-    if let some why ← p.stillHeld then return .stopped why
-    if (← Ideil.Rt.IO.monoMs) ≥ deadline then return .timedOut
-    release? ← try tryLakeStart ws (probe := waited) catch err =>
-      return .stopped s!"cannot lock Lake project {ws.root}: {err}"
-    if release?.isSome then break
-    if waited then IO.sleep 20
-    waited := true
-  let some release := release? | return .timedOut
-  try
-    if waited then
-      -- The first build can have written a dependency list while the request waited.
-      let miss ← missingDeps ws
-      if !miss.isEmpty then return .stopped (missingDepsMessage ws miss)
-    if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
-    let left := deadline - (← Ideil.Rt.IO.monoMs)
-    if left == 0 then return .timedOut
-    let result ← runWithTimeout p cfg left
-    if let .exited .. := result then
-      if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
-    return result
-  finally
-    release
-
-/-- The view of Lake of the full workspace, from one `lake env printenv`. It has `LEAN_PATH` and
-`LEAN_SRC_PATH`:
-
-* `LEAN_PATH`: the library directory of each package, built or not, without the `lib/lean` of the
-  toolchain itself;
-* `LEAN_SRC_PATH`: the source directories of the package and its dependencies, for
-  go-to-definition.
-
-The result is `none` when Lake fails. With `server`, propagate a refusal, timeout or
-failure to create the manifest. A language server would start another lookup on its own. -/
-def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) (server : Bool := false) :
-    IO (Option (Array System.FilePath × Array System.FilePath)) := do
-  let result ← runLakeLookup p ws
-      { cmd := lake.toString, args := #["env", "printenv"], cwd := some ws.root,
-        env := ← lakeRunEnv lake }
-      timeoutMs
-  match result with
-  | .exited 0 out _ => return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
-  | .exited code _ err =>
-    if server && !(← Ideil.Rt.IO.fileExists ws.manifest) then
-      throw (IO.userError s!"lake env failed ({code}): {lastLines err}")
-  | .stopped why => if server then throw (IO.userError why)
-  | .timedOut =>
-    if server then throw (IO.userError s!"lake env exceeded its {timeoutMs / 1000} s limit")
   return none
 
 /-- `<root>/.lake/build/lib/lean` and every manifest package's
@@ -635,30 +581,6 @@ def lookupStoppedMessage (why : String) : String := lookupStoppedLead ++ why
 
 /-- True if a project warning is that of `lookupStoppedMessage`. -/
 def isLookupStopped (w : String) : Bool := w.startsWith lookupStoppedLead
-
-/-- `lake --no-build setup-file <file>` alone. The result is the `.olean` roots of the imports of
-the file and the shared libraries that they use. Else it is a result that holds only a warning, each
-with its own text. The warnings are these: not built, failed, timed out, stopped by a refusal, and
-bad output. `qos` is the scheduling class that Lake runs at (`.utility`
-for the check behind a fast start). -/
-def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
-    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
-  let r ← runLakeLookup p ws
-    { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
-      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
-    timeoutMs
-  match r with
-  | .exited 0 out _ =>
-    match parseSetupFile out with
-    | .ok r => return r
-    | .error e => return { warning? := some s!"lake setup-file: bad output ({e})" }
-  | .exited 3 out err =>
-    return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err)) }
-  | .exited c out err =>
-    return { warning? := some s!"lake setup-file failed ({c}): {lastLines (out ++ err)}" }
-  | .timedOut => return { warning? := some (lookupTimeoutMessage timeoutMs) }
-  | .stopped why => return { warning? := some (lookupStoppedMessage why) }
 
 /-- True if `s` contains `sub`. -/
 private def hasSub (s sub : String) : Bool := (s.splitOn sub).length > 1
@@ -932,26 +854,136 @@ private def putCache (root file : System.FilePath) (r : SetupResult) : IO Unit :
   cache.modify fun c => (c.filter (fun e => !(e.root == root && e.file == file))).push
     { root, file, result := r }
 
-/-- The settings after Lake answered, if they still agree with the settings before the
-lookup. A first write may have published the root manifest while a lookup waited or ran.
-Only that file may have changed, and only from absent or empty to a complete JSON object. -/
-private def confirmedSettings? (ws : Workspace) (before : Array SettingsFile) :
-    IO (Option (Array SettingsFile)) := do
-  let after ← stampOf ws.root
-  if before == after then return some after
-  if before.size != after.size then return none
-  for old in before, cur in after do
-    if old == cur then continue
-    unless old.path == ws.manifest && old.path == cur.path do return none
-    if old.stamp.any (fun (_, _, n) => n != 0) || cur.stamp.isNone then return none
-    let .ok bytes ← Ideil.Rt.IO.readControl ws.manifest manifestProbeBytes | return none
-    let .ok (.obj _) := JsonCap.parseBytes bytes | return none
-    unless hash (Ideil.Rt.IO.decodeLossy bytes) == cur.text do return none
-  return some after
+/-! ## First publication -/
 
-/-- A changed setting invalidates the answer even when the toolchain and package name agree. -/
-private def settingsChanged (ws : Workspace) : SetupResult :=
-  { warning? := some s!"project settings changed in {ws.root} during Lake lookup" }
+/-- A change invalidates the answer even when the toolchain and package name agree. -/
+private def settingsChanged (ws : Workspace) : String :=
+  s!"project settings changed in {ws.root} during Lake lookup"
+
+/-- Dispatch under the original deadline. The manifest can name new dependencies after a
+wait or a first write. Check them and the selected project before each start. -/
+private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (deadline : Nat) : IO RunEnd := do
+  let miss ← missingDeps ws
+  if !miss.isEmpty then return .stopped (missingDepsMessage ws miss)
+  if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
+  let left := deadline - (← Ideil.Rt.IO.monoMs)
+  if left == 0 then return .timedOut
+  let result ← runWithTimeout p cfg left
+  if let .exited .. := result then
+    if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
+  return result
+
+private def runEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (deadline : Nat) : IO RunEnd := do
+  runLakeLookup p ws
+    { cmd := lake.toString, args := #["env", "printenv"], cwd := some ws.root,
+      env := ← lakeRunEnv lake }
+    deadline
+
+/-- The settings before any command whose answer we use. A project that writes no root
+manifest can already have an environment answer under unchanged settings. -/
+private structure Lookup where
+  stamp : Array SettingsFile
+  deadline : Nat
+  env? : Option String := none
+
+/-- Wait before taking the settings snapshot. If this request must create the manifest,
+discard the creating command's output. It cannot tell which version a second save replaced.
+Keep the lock through the commands when the project writes no root manifest. -/
+private def withLookup {α : Type} {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) (fail : String → IO α)
+    (use : Lookup → IO α) : IO α := do
+  let deadline := (← Ideil.Rt.IO.monoMs) + timeoutMs
+  let mut release? := none
+  let mut waited := false
+  repeat
+    if let some why ← p.stillHeld then return ← fail (lookupStoppedMessage why)
+    if (← Ideil.Rt.IO.monoMs) ≥ deadline then return ← fail (lookupTimeoutMessage timeoutMs)
+    release? ← try tryLakeStart ws (probe := waited) (snapshot := true) catch err =>
+      return ← fail s!"cannot lock Lake project {ws.root}: {err}"
+    if release?.isSome then break
+    if waited then IO.sleep 20
+    waited := true
+  let some release := release? | return ← fail (lookupTimeoutMessage timeoutMs)
+  try
+    let stamp ← stampOf ws.root
+    if stamp.any (fun f => f.path == ws.manifest && f.stamp.isSome) then
+      return ← use { stamp, deadline }
+    match ← runEnv p ws lake deadline with
+    | .timedOut => return ← fail (lookupTimeoutMessage timeoutMs)
+    | .stopped why => return ← fail (lookupStoppedMessage why)
+    | .exited 0 out _ =>
+      let after ← stampOf ws.root
+      if stamp == after then return ← use { stamp, deadline, env? := some out }
+      -- No answer survives creation. Refuse unrelated edits even in this preparation step.
+      for f in stamp do
+        if f.path != ws.manifest && !after.contains f then return ← fail (settingsChanged ws)
+      return ← use { stamp := after, deadline }
+    | .exited c out err =>
+      return ← fail s!"lake env failed ({c}): {lastLines (out ++ "\n" ++ err)}"
+  finally release
+
+private def envAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (q : Lookup) (server := false) :
+    IO (Option (Array System.FilePath × Array System.FilePath)) := do
+  let result ← match q.env? with
+    | some out => pure (RunEnd.exited 0 out "")
+    | none => runEnv p ws lake q.deadline
+  match result with
+  | .exited 0 out _ => return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
+  | .stopped why => if server then throw (IO.userError why)
+  | .timedOut => if server then throw (IO.userError "lake env exceeded its time limit")
+  | .exited .. => pure ()
+  return none
+
+/-- The library and source paths from `lake env printenv`, or `none` when Lake fails.
+With `server`, propagate a refusal, timeout or failure to prepare the manifest. The server of
+the editor's toolchain (`own`) only needs the manifest, so it skips the path lookup. -/
+def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) (server : Bool := false)
+    (own : Bool := false) : IO (Option (Array System.FilePath × Array System.FilePath)) := do
+  let fail := fun why => if server then throw (IO.userError why) else pure none
+  withLookup p ws lake timeoutMs fail fun q => do
+    let miss ← missingDeps ws
+    if !miss.isEmpty then return ← fail (missingDepsMessage ws miss)
+    if let some why ← lakeRequestProblem? p ws lake then return ← fail why
+    if own then return none
+    let paths ← envAt p ws lake q server
+    if (← stampOf ws.root) != q.stamp then return ← fail (settingsChanged ws)
+    return paths
+
+private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat) (q : Lookup)
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
+  let r ← runLakeLookup p ws
+    { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
+      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
+    q.deadline
+  match r with
+  | .exited 0 out _ =>
+    match parseSetupFile out with
+    | .ok r => return r
+    | .error e => return { warning? := some s!"lake setup-file: bad output ({e})" }
+  | .exited 3 out err =>
+    return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err)) }
+  | .exited c out err =>
+    return { warning? := some s!"lake setup-file failed ({c}): {lastLines (out ++ err)}" }
+  | .timedOut => return { warning? := some (lookupTimeoutMessage timeoutMs) }
+  | .stopped why => return { warning? := some (lookupStoppedMessage why) }
+
+/-- `lake --no-build setup-file <file>` after manifest preparation. The result has the
+`.olean` roots and shared libraries of the imports of the file, or a warning. The warnings
+are for missing builds, failures, timeouts, refusals, changed settings and bad output.
+`qos` is the scheduling class of Lake (`.utility` for the check behind a fast start). -/
+def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
+  withLookup p ws lake timeoutMs (fun w => pure { warning? := some w }) fun q => do
+    let r ← setupFileAt p ws lake file timeoutMs q qos
+    if r.warning?.isSome then return r
+    if (← stampOf ws.root) != q.stamp then return { warning? := some (settingsChanged ws) }
+    return { r with stamp := q.stamp }
 
 /-! ## Lookups -/
 
@@ -972,29 +1004,32 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if let some why ← ws.toolchainProblem? then return ({ warning? := some why }, none)
   let lake ← lakeFor ws
   let file ← absolutize file
-  let before ← stampOf ws.root
-  let env ← IO.asTask (prio := .dedicated) (lakeEnv p ws lake timeoutMs)
-  let r ← runSetupFile p ws lake file timeoutMs
-  let env? := match ← IO.wait env with
-    | .ok e => e
-    | .error _ => none
-  -- Either lookup may have finished before the other lost its permit or toolchain.
-  if let some why ← lakeRequestProblem? p ws lake then
-    return ({ warning? := some (lookupStoppedMessage why) }, none)
-  let libs ← projectLibDirs ws
-  let r : SetupResult := match r.warning?, env? with
-    | none, _ => r
-    | some w, some (lp, _) => { searchPath := lp, source := "printenv", warning? := some w }
-    | some w, none => { warning? := some w }
-  let srcPath := (env?.map (·.2)).getD #[]
-  let precompiled := !r.dynlibs.isEmpty || !r.plugins.isEmpty || (← workspacePrecompiles ws)
-  let cacheArts := !r.importArts.isEmpty || (← workspaceCaches ws)
-  let some stamp ← confirmedSettings? ws before
-    | return (if r.warning?.isSome then r else settingsChanged ws, none)
-  let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
-    { root := ws.root, stamp, leanPath := appendNew lp libs, srcPath := sp, precompiled,
-      cacheArts, options := r.options }
-  return ({ r with stamp, searchPath := appendNew r.searchPath libs, srcPath }, rec?)
+  let fail := fun w => pure ({ warning? := some w : SetupResult }, none)
+  withLookup p ws lake timeoutMs fail fun q => do
+    let env ← IO.asTask (prio := .dedicated) (envAt p ws lake q)
+    let r ← setupFileAt p ws lake file timeoutMs q
+    let env? := match ← IO.wait env with
+      | .ok e => e
+      | .error _ => none
+    -- Either lookup may have finished before the other lost its permit or toolchain.
+    if let some why ← lakeRequestProblem? p ws lake then
+      return ({ warning? := some (lookupStoppedMessage why) }, none)
+    let libs ← projectLibDirs ws
+    let r : SetupResult := match r.warning?, env? with
+      | none, _ => r
+      | some w, some (lp, _) => { searchPath := lp, source := "printenv", warning? := some w }
+      | some w, none => { warning? := some w }
+    let srcPath := (env?.map (·.2)).getD #[]
+    let precompiled := !r.dynlibs.isEmpty || !r.plugins.isEmpty || (← workspacePrecompiles ws)
+    let cacheArts := !r.importArts.isEmpty || (← workspaceCaches ws)
+    let stamp := q.stamp
+    if (← stampOf ws.root) != stamp then
+      let warning := r.warning?.getD (settingsChanged ws)
+      return ({ warning? := some warning }, none)
+    let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
+      { root := ws.root, stamp, leanPath := appendNew lp libs, srcPath := sp, precompiled,
+        cacheArts, options := r.options }
+    return ({ r with stamp, searchPath := appendNew r.searchPath libs, srcPath }, rec?)
 
 /-- The uncached full lookup's result (`computeFull`). -/
 def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
@@ -1042,12 +1077,12 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
     IO SetupResult := do
   let file ← absolutize file
-  let before ← stampOf ws.root
   let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility)
   if r.warning?.isSome then return r
   let rec? ← record? ws
-  let some stamp ← confirmedSettings? ws before | return settingsChanged ws
-  let r := { r with stamp, searchPath := appendNew r.searchPath (← projectLibDirs ws),
+  let libs ← projectLibDirs ws
+  if (← stampOf ws.root) != r.stamp then return { warning? := some (settingsChanged ws) }
+  let r := { r with searchPath := appendNew r.searchPath libs,
                     srcPath := (rec?.map (·.srcPath)).getD #[] }
   putCache ws.root file r
   if let some rec := rec? then putRecord (rec.merge r)
