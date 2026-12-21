@@ -114,8 +114,9 @@ the sketch is refused as over-determined. A step may rest on a left-over constra
 gives, while `l`'s own points may be placed by other constraints. So a used constraint that breaks
 is refused as over-determined, naming the conflicting left-over ones and the broken one; only with
 no conflicting left-over constraint is it a fault of the sketcher ("fault" is kept for that).
-Degenerate results (a segment, line or arc whose two ends come out at one place) are refused, and
-every choice is checked.
+The solver refuses a segment, line or arc whose ends coincide. A tangency between the
+same supporting circle twice is inconsistent, even when the squared distance equation holds.
+As an extra constraint, this contact conflicts with the solution. The solver checks every choice.
 
 ### Growth of exact numbers
 
@@ -144,10 +145,18 @@ that do not denest (compiled). So the budget (`Budget`) caps four things, by def
 
 - every dimension of the sketch, and every coordinate and radius found, at 32 terms and roots
   nested 4 deep. Terms are counted in the number and in each number under one of its roots
-  (`Sketch.widest`): a root `√R` is one term of the number, and `R` is counted on its own. An
-  angle of `a / 2^h` degrees whose cosine would nest roots more than 4 deep is refused before it is
-  computed. Each input dimension must also have at most 7 independent roots before the
-  planner checks signs, including signs under other roots.
+  (`Sketch.widest`). A root `√R` is one term of the number, and `R` is counted on its own.
+  The input check subtracts each coefficient's terms from a running allowance and stops
+  at depth 4 or 7 root expressions along any path, including coefficient paths. In a
+  checked form, the radicands decrease strictly along each path. The limit of 7 follows
+  from the comparison budget. These checks prevent expansion of a large shared expression
+  even when its coefficients are zero. The refusal names the constraint index and the
+  limits without printing the expression. Each input dimension must also have at most
+  7 independent roots before the planner checks signs, including signs under other roots.
+  The planner can detect direction conflicts using rational angles alone. Before constructing
+  any exact trigonometric value the solver checks the reduced angle for a numerator divisible
+  by three and a power-of-two denominator. A supported angle `a / 2^h` with `h > 4`
+  exceeds the default depth budget.
 - the numbers each step reads, before it computes anything, at 6 independent square roots
   (`Sketch.rootCount`: the rank of their flat radicands' square classes, and their distinct nested
   roots): the loci of a meeting, the lengths of a touching or of a radius found, and the points of
@@ -209,7 +218,8 @@ leancad reads a revolved profile as points `(ρ, z)` with `ρ ≥ 0` and does no
 that reaches `x < 0` gives a wrong volume there (three quarters of a disc revolved gave the volume of
 a quarter disc's revolution). So `Solution.revolve` refuses a corner with `x < 0` and an arc that
 passes its circle's leftmost point while that point has `x < 0`; an edge on the axis is allowed. An
-extrusion from `lo` to `hi` needs `lo < hi`. The stub suite builds each sample's solid and reads
+extrusion from `lo` to `hi` needs `lo < hi`. Both heights must fit the solution budget,
+including the joint root count, before any signs are taken. The stub suite builds each sample's solid and reads
 its exact volume from leancad's report (the plate with a rounded corner, extruded by 10:
 `7750 + 125/2·π`).
 
@@ -217,7 +227,9 @@ its exact volume from leancad's report (the plate with a rounded corner, extrude
 
 `Sketch.check s v moot` has no solver state. The caller supplies the values and lists the
 choice indices for which equality is permitted. The checker does not certify why the caller
-selected those exceptions. `Sketch.rejection` returns a diagnostic or `none`.
+selected those exceptions. `Sketch.rejection` returns a diagnostic or `none`. Both the
+solver and the checker index exceptions once, ignoring duplicates and unrelated indices.
+`Sketch.Choice.mask_spec` proves the membership rule at every valid choice index.
 
 1. Apply the default limits to the sketch and dimensions. Require two arrays indexed by
    entity, with entries exactly for each point and each radius in the corresponding array.
@@ -245,9 +257,9 @@ command that saves a computed answer as a literal. On solver refusal the proposa
 empty arrays, which fail the completeness test for a nonempty sketch. No numeric result
 enters these definitions.
 
-The kernel checked the equations including proposal calculation in 128 ms for the triangle,
-571 ms for the plate, 443 ms for the slot and 1436 ms for the tangent chain. A check with
-supplied rational values at the three list caps took 4414 ms. This sketch had 1024 points,
+The kernel checked the equations including proposal calculation in 135 ms for the triangle,
+599 ms for the plate, 497 ms for the slot and 1506 ms for the tangent chain. A check with
+supplied rational values at the three list caps took 5002 ms. This sketch had 1024 points,
 4096 repetitions of a fixed position and 4096 repetitions of one east choice. These are
 single runs of `#time example` with `decide +kernel`. The list caps do not bound the
 arithmetic cost.
@@ -262,9 +274,23 @@ the checker equation.
 
 `Sketch.Numeric.solve` takes a sketch and an array of floats. In entity order, give two
 coordinates per point, one radius per circle or arc and no values for straight entities.
-`Numeric.start` makes this array from an exact solution. Dense iteration accepts up to 128
-scalar unknowns and 384 scalar equations, including implied ones. Input dimensions have
-the exact solver's size limits. All numeric inputs and final errors must be finite.
+`Numeric.start` returns this array or a conversion error for an exact solution. Dense iteration
+accepts up to 128 scalar unknowns and 384 scalar equations, including implied ones. Exact
+coordinates, distances and radii have the default size limits. A numeric angle can be
+any rational number of degrees. All numeric inputs and final errors must be finite.
+
+Converting each term of a sum separately can lose a whole unit through cancellation.
+For each coordinate, length and radius, the solver encloses the sum with rational endpoints
+and tries the midpoint at 128, 512 and 2048 bits of fractional precision. It takes the first
+finite binary64 value within 10⁻¹⁰ of both endpoints, or refuses. The comparison reads the
+represented value in integer multiples of 2⁻¹⁰⁷⁴. The same conversion applies to starts.
+
+Lengths use a scaled norm. When lengths or projected displacements exceed 2¹⁷ model units,
+the residual uses integer multiples of 2⁻¹⁰⁷⁴ before subtracting long lengths. An integer
+square root rounds down by less than one such unit. For a projection the solver divides the
+squared cross product by the squared direction length before taking the square root.
+This preserves small residuals when a single floating-point operation can lose them.
+A nonfinite direction fails the geometry test.
 
 The solver minimizes the sum of squared errors. At each of at most 48 trials it computes
 the Jacobian (the matrix of partial derivatives) by central differences. The step
@@ -287,13 +313,16 @@ For a point drag, also pass its index and the target. The preview first tries to
 point. When that fit misses the tolerance, it projects from the target with the original
 equations. A negative sign at the target or result holds the last position and reports the
 opposite choice by index. A signed distance within tolerance of zero or a vanishing
-reference direction leaves the choice undecided and also holds the position. No choice
-is rewritten. `Numeric.release` solves the source sketch again and checks the result
+reference direction leaves the choice undecided and also holds the position. For either
+side of a line and for either direction along it, the solver computes the signed cross or
+dot product on the represented coordinates in integer units. It compares the square of the
+result to the squared tolerance times the squared direction length. A large exactly collinear
+cursor position stays on the boundary. No choice is rewritten. `Numeric.release` solves the source sketch again and checks the result
 independently. A free sketch can move numerically and still be refused on release.
 
 Compiled preview times across 15 cursor targets per sample, in milliseconds on an M2 Ultra,
-were 0.47 median and 0.55 maximum for the triangle, 3.35 and 3.52 for the plate, 6.63 and
-6.86 for the slot and 10.2 and 11.0 for the chain. These times include geometry and rank
+were 0.49 median and 0.61 maximum for the triangle, 3.51 and 4.36 for the plate, 6.81 and
+7.00 for the slot and 11.0 and 12.3 for the chain. These times include geometry and rank
 checks. They exclude drawing. The tests compare coordinates within 10⁻⁵ because a double
 root can have a small residual even when its coordinate error is larger.
 
