@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
-# Scripted GUI flows that assert on behaviour: every check is an
-# `expect` step in the script (the app exits 3 with the step and the value it saw when one fails), so this
-# runner only prepares the files, runs scripts/gui-drive.sh and reports. No GUI lock (background instances).
+# Scripted GUI flows. A failed `expect` exits 3 with the step and the value seen.
+# The runner also checks screenshots, including the changed drawing in both CAD renderers.
+# No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
 #        mailto infoview chrome image-reopen cad-view cad-gpu search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
