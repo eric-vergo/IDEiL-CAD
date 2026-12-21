@@ -318,12 +318,15 @@ def Args.leanOptions (a : Args) : Lean.LeanOptions :=
 /-- The main loop of the worker. It creates the embedded engine, says `hello` with `pid`, starts the
 50 ms poller, and serves requests from stdin until EOF or `shutdown`. Then it calls `exit 0`. A
 request that `extra` answers (`some`) runs on its own thread, as a query does. `extra` is the
-handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`). A CAD
-worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD requests itself
-(`CadAnswer.answer`), from the document version and text that it was last given. -/
+handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`). `serves`
+is the caller's too (`Embedded.create`), because the modules of the projects are above this one: it
+tells if the setup in `a` is that of the document. A CAD worker (`Args.cad`) elaborates with
+`CadAnswer.workerOptions` and answers the CAD requests itself (`CadAnswer.answer`), from the
+document version and text that it was last given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
-    (extra : Req → Option (IO Resp) := fun _ => none) : IO Unit := do
+    (extra : Req → Option (IO Resp) := fun _ => none)
+    (serves : SetupDoc → System.FilePath → IO Bool := fun _ _ => pure false) : IO Unit := do
   if (← Ideil.Rt.TestHooks.get .fault) == some "worker-hang-hello" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
   let (input, output) ← protocolFds a.cad
@@ -341,7 +344,7 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
   let options := if a.cad then CadAnswer.workerOptions a.leanOptions else a.leanOptions
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
     (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := options)
-    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted)
+    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted) (serves := serves)
   Embedded.interpDisplay.set a.interp
   let o : Out := {
     out := output

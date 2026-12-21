@@ -635,13 +635,14 @@ fi  # lakeproj
 if lane lookup; then
 # A file named on the command line is elaborated with the options its project sets, as `lean` run by
 # Lake elaborates it, in a folder no trust record covers (the suite's scratch home has none: the engine
-# program reads no test hook). Three projects made here:
+# program reads no test hook). Projects made here:
 #   slow   its lakefile keeps every Lake run busy for 1.2 s (a target that sleeps) and sets
 #          warn.sorry=false; Open.lean has a `sorry`. Lean under Lake reports nothing for it. An engine
 #          whose lookup was cut short elaborated it without the option and reported the warning.
 #   lost   autoImplicit=false; B.lean elaborates only with autoImplicit on. Built, the engine reports
 #          Lean's error. With its import A.lean edited and not rebuilt Lake gives no answer for B: the
 #          engine says so on standard error, exits 3, and --check gives no verdict.
+#   spell  (below) one file, each spelling of its path.
 #   roots  (below) the inputs a check lists.
 lk="$(cd "$(mktemp -d /tmp/ideil-lookup.XXXXXX)" && pwd -P)"
 mkdir -p "$lk/slow/Slow" "$lk/lost/Lost"
@@ -699,6 +700,31 @@ for e in embedded supervised; do
   "$bin" --engine "$e" --timeout 60000 --check "$lk/lost/Lost/B.lean" >"$o" 2>"$o.err"; rc=$?
   if [ $rc -eq 3 ] && [ ! -s "$o" ] && grep -q "^project: the project's settings" "$o.err"; then pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL lookup: an import edited and not rebuilt: --check gives no verdict, exit 3 [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
+done
+# spell   autoImplicit=false; Doc.lean imports the app's CAD library, which an engine gives only the settings
+#         that Lake confirmed for the open file. It has a block of the sides 2, 3 and 4, and a theorem that needs
+#         autoImplicit. The engine runs in the project's folder and is given the file by each spelling of its path
+#         (relative, with a dot, with two dots, through the system's link /tmp, through a link to the project, through
+#         a link to the file): each shows the exact sizes (24 and 52) and Lean's error, and nothing is said on
+#         standard error. Aside.lean is beside the project and is named through it: it is a loose file, without
+#         the project's options.
+mkdir -p "$lk/spell/sub"
+cp "$root/lean-toolchain" "$lk/spell/lean-toolchain"
+printf 'name = "spell"\n\n[leanOptions]\nautoImplicit = false\n\n[[lean_lib]]\nname = "Doc"\n' >"$lk/spell/lakefile.toml"
+printf 'import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\ntheorem free (x : α) : x = x := rfl\n' >"$lk/spell/Doc.lean"
+cp "$lk/spell/Doc.lean" "$lk/Aside.lean"
+ln -s Doc.lean "$lk/spell/Alias.lean"; ln -s spell "$lk/linked"
+for e in embedded supervised; do
+  n=0
+  for f in Doc.lean ./Doc.lean sub/../Doc.lean "${lk#/private}/spell/Doc.lean" ../linked/Doc.lean Alias.lean ../Aside.lean; do
+    n=$((n+1)); o="$out/lookup-spell.$n.$e"
+    (cd "$lk/spell" && "$bin" --engine "$e" --timeout 60000 --diags "$f" >"$o" 2>"$o.err"); rc=$?
+    want=1; [ "$f" = ../Aside.lean ] && want=0
+    if [ $rc -eq 0 ] && [ ! -s "$o.err" ] && [ "$(wc -l <"$o")" -eq $((1 + want)) ] &&
+       grep -q '^3:[0-9-]*:[0-9]* info: volume 24: exact, not proved .*⏎area 52: exact, not proved ' "$o" &&
+       [ "$(grep -c '^4:[0-9-]*:[0-9]* error: Unknown identifier `α`' "$o")" -eq $want ]; then pass=$((pass+1))
+    else fail=$((fail+1)); echo "FAIL lookup: a file has its own settings and sizes when it is named $f [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
+  done
 done
 # roots   the project's own modules named under a toolchain library's name (`Lean.`) and under the
 #         name of a package Mathlib depends on (`LeanSearchClient.`): the engine's answer about the
