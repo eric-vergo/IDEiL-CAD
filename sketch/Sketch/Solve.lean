@@ -84,6 +84,15 @@ def Values.round? (s : Sketch) (v : Values) (o : Nat) : Option (P2 × Surd) := d
   let c ← (← s.entity? o).centre?
   return (← v.point? c, ← v.radius? o)
 
+/-- Two circles in a tangency must differ in center or radius. This includes the whole
+supporting circle of each arc. -/
+def Constraint.distinctCircles (s : Sketch) (v : Values) : Constraint → Bool
+  | .tangent a b _ =>
+    match v.round? s a, v.round? s b with
+    | some (p, r), some (q, t) => !(Exact.same p q && r == t)
+    | _, _ => true
+  | _ => true
+
 /-- Whether a constraint holds on the values, exactly; `none` when a value it reads is missing or
 it cannot be decided exactly (an angle with no exact cosine and sine). -/
 def Constraint.holds (s : Sketch) (v : Values) : Constraint → Option Bool
@@ -128,7 +137,7 @@ def Constraint.holds (s : Sketch) (v : Values) : Constraint → Option Bool
       let (c, r) ← Values.round? s v a
       let (d, e) ← Values.round? s v b
       let w := if inner then r - e else r + e
-      return norm2 (sub d c) == w * w
+      return (Constraint.tangent a b inner).distinctCircles s v && norm2 (sub d c) == w * w
     let (l, o) := if s.isStraight a then (a, b) else (b, a)
     let (p, q) ← Values.ends? s v l
     let (c, r) ← Values.round? s v o
@@ -689,6 +698,8 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
       throw { kind := .overDetermined, constraints := extra ++ broken.map (·.1),
               message := s!"over-determined: {"; ".intercalate says}; so the values found from \
                 the others break {"; ".intercalate (broken.map (s.describe ·.1))}" }
+    if (cons[k]?).any (fun c => !c.distinctCircles s v) then
+      throw (refuse s .inconsistent "one circle cannot be tangent to itself" [k])
     throw (refuse s .fault s!"the values found break a constraint a step used: a fault of the \
       solver" [k])
   if let some r := degenerate s v then throw r

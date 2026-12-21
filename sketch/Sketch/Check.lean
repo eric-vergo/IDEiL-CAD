@@ -46,15 +46,6 @@ def Values.valid (v : Values) : Bool :=
   v.points.toList.all (fun p => p.all fun (x, y) => fits x && fits y) &&
     v.radii.toList.all (fun r => r.all fun x => fits x && x.sign > 0)
 
-/-- Two circles in a tangency must differ in center or radius. This includes the whole
-supporting circle of each arc. -/
-def Constraint.distinctCircles (s : Sketch) (v : Values) : Constraint → Bool
-  | .tangent a b _ =>
-    match v.round? s a, v.round? s b with
-    | some (p, r), some (q, t) => !(Exact.same p q && r == t)
-    | _, _ => true
-  | _ => true
-
 /-- The sign must be positive. A listed choice may also have sign zero. -/
 def Choice.accepts (v : Values) (moot : List Nat) (i : Nat) (c : Choice) : Bool :=
   (c.sign v).any fun n => n > 0 || (n == 0 && moot.contains i)
