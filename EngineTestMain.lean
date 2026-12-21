@@ -293,12 +293,12 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
 
 /-- `--cad-session [--late-ms N] [--reasks N] [--write-ms N] FILE STEP...`: opens a CAD session for
 `FILE` behind the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI
-does, runs the steps in order and prints one line for each result, then closes every session
-(`closeAll`). The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I`
-(`cadDeclOf`), and the same with `async-` in front, whose result `await` prints (after the time it
-waited); `edit:PATH` (the
-next version, with the text of `PATH`), and `async-edit:PATH`, which hands it over in a task of its
-own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be gone);
+does, runs the steps in order and prints one line for each result. It closes every session
+(`closeAll`) even if a step fails. The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for
+the solid `I` (`cadDeclOf`), and the same with `async-` in front, whose result `await` prints
+(after the time it waited); `edit:PATH` (the next version, with the text of `PATH`), and
+`async-edit:PATH`, which hands it over in a task of its own; `sleep:MS`; `pid`; `gone:MS` (waits at
+most `MS` for the ended workers to be gone);
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
 `withdraw:PATH` (remove trust before the session checks it), `shutdown` and `restart` (of the
 engine while the session stays open), `wait-picture:MS` (wait at most `MS` for a picture or
@@ -315,14 +315,15 @@ def cadSession (args : List String) : IO UInt32 := do
   let (cfg, rest) := opts {} args
   let file :: steps := rest | eprintSafe "usage: --cad-session [options] FILE STEP..."; return 1
   let file : System.FilePath := file
-  let s ← Session.openFor file 0 (← IO.FS.readFile file)
-    (Ideil.Rt.Permit.ask .engine file) cfg
-  let mut r : CadRun := { s }
-  for step in steps do
-    r ← cadStep r step
-    (← IO.getStdout).flush
-  closeAll
-  return 0
+  try
+    let s ← Session.openFor file 0 (← IO.FS.readFile file)
+      (Ideil.Rt.Permit.ask .engine file) cfg
+    let mut r : CadRun := { s }
+    for step in steps do
+      r ← cadStep r step
+      (← IO.getStdout).flush
+    return 0
+  finally closeAll
 
 /-- Install the test hooks, then run the engine program (or `--cad-session`). -/
 def main (args : List String) : IO UInt32 := do

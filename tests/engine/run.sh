@@ -1933,6 +1933,26 @@ for order in overlap cleanup; do
     cat "$log"; fail=$((fail+1))
   fi
 done
+# A failed edit must still close the session. Fetch a scene so the instance has a folder to remove.
+log="$out/cad-retire-missing.out"
+echo "$cr/trusted" >"$cr/missing.trust"
+missing="$cr/trusted/Missing.lean"
+scenes="$cr/missing/cad-scenes"
+if command -v timeout >/dev/null 2>&1; then bound=timeout; else bound=gtimeout; fi
+rc=0
+env -u IDEIL_WORKER_RUNTIME -u IDEIL_WORKER_RESPAWN_ON_HEADER IDEIL_TRUST="$cr/missing.trust" \
+  IDEIL_HOME="$cr/missing" "$bound" 30 "$hbin" --cad-session "$plate" list scene:0 pid \
+  "overlap:$missing:$plate" starts >"$log" 2>"$log.err" || rc=$?
+expect_line "cadretire: a missing edit follows a successful list" '^solids v=0 n=1$' "$log"
+expect_line "cadretire: a missing edit follows a current scene" '^scene v=0 .* current=true ' "$log"
+if [ "$rc" = 1 ] && grep -Fq "$missing: no such file or directory" "$log.err" &&
+  grep -Eq '^worker pid=[1-9][0-9]*$' "$log" && ! grep -q '^starts=' "$log" &&
+  [ -d "$scenes" ] && contents=$(ls -A "$scenes") && [ -z "$contents" ]; then
+  pass=$((pass+1))
+else
+  echo "FAIL cadretire: a missing edit reports the error and clears the session (exit $rc)"
+  cat "$log" "$log.err"; fail=$((fail+1))
+fi
 rm -rf "$cr"
 fi
 
