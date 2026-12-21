@@ -223,7 +223,8 @@ def boundaryText (r : Report) : String :=
 
 /-- The report `m` in words, each value with the label `l`. The first line gives the volume
 and its label so that a single-line view can show both. -/
-def reportText (l : Scene.Label) (m : Measured) : String :=
+def reportText (l : Scene.Label) (m : Measured) (compilation := false) : String :=
+  let atBuild := if compilation then " (at compilation)" else ""
   let area := match m.area with
     | some a => s!"area {valueText l a}"
     | none => "area: leancad does not measure it for this solid"
@@ -231,8 +232,11 @@ def reportText (l : Scene.Label) (m : Measured) : String :=
     | .exact => "Exact, not proved: closed forms from leancad's exact arithmetic. No proof \
         checks them."
     | .approximate => "Approximate: the warnings say why."
-  s!"volume {valueText l m.volume}\n{area}\n\
-    boundary {boundaryText m.report}: {labelWords l}\n{why}"
+  let replay := if compilation then
+    "\nLake replays the saved result. Stock Lake with --old can show it after inputs change."
+    else ""
+  s!"volume {valueText l m.volume}{atBuild}\n{area}{atBuild}\n\
+    boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{replay}"
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up
 when it is true, so that a lower bound is shown no larger and an upper bound no smaller than it

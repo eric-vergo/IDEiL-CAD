@@ -51,12 +51,16 @@ public abbrev Begin := FilePath → FilePath → Bool → Bool → IO (Select ×
 
 -- Keep the normal trace for ordinary modules. The private compiler consumes the
 -- weak option in the setup it actually receives. No trace or setup file is patched.
-private def selective (ws : Workspace) (select : Select) (noBuild : Bool) :
+private def selective (ws : Workspace) (select : Select) (noBuild explainGaps : Bool) :
     Lake.CliStateM Workspace := do
-  -- The ordinary dependency jobs precede this job. Record whether their inputs
-  -- include a search-path import outside the protected installation. A missing
-  -- job is itself a gap. Preserve all ordinary traces in either case.
-  let covered ← Std.Mutex.new ({} : Std.HashMap FilePath (Option Lean.Name))
+  -- The recursive fetch stack identifies the dependency jobs of a candidate.
+  -- A search-path import outside the checked installation has no job of its
+  -- own. Rebuild all intervening declarations, since even a tactic choosing
+  -- a literal can depend on the import. Unrelated jobs keep their traces.
+  let selected ← Std.Mutex.new ({} : Std.HashSet Lake.BuildKey)
+  -- A gap and (when present) the first dependency without a fresh job.
+  let covered ← Std.Mutex.new
+    ({} : Std.HashMap FilePath (Option Lean.Name × Option Lean.Name))
   let err ← IO.getStderr
   let some facet :=
       ws.facetConfigs.get? Lake.Module.presetupFacet >>= (·.toKind? Lake.Module.facetKind)
@@ -64,27 +68,53 @@ private def selective (ws : Workspace) (select : Select) (noBuild : Bool) :
   let wrapped : Lake.ModuleFacetConfig Lake.Module.presetupFacet :=
     Lake.mkFacetJobConfig (buildable := facet.buildable) (memoize := facet.memoize)
       fun (m : Lake.Module) => do
+        let stack : Lake.CallStack Lake.BuildKey ← Lake.getCallStack
+        let hint ← select m.leanFile m.traceFile
+        let requested ← selected.atomically do
+          if let some parent := stack.head? then
+            if hint.isSome then modify (·.insert parent)
+          let roots ← get
+          return stack.any (roots.contains ·)
         let job ← facet.run m
         job.mapM fun input => do
-          let gap ← covered.atomically do
+          let key ← if noBuild && input.srcFile == m.leanFile then pure hint
+            else select input.srcFile m.traceFile
+          let requireFresh := requested || key.isSome
+          let (gap, stale) ← covered.atomically do
             let deps ← get
-            let gap := input.directImports.findSome? fun imp =>
+            let mut gap := none
+            let mut stale := none
+            for imp in input.directImports do
               match imp.module? with
-              | some dep => deps.getD dep.traceFile (some imp.module)
-              | none => if #[`Init, `Lean, `Std, `LeanKernel, `CadView].contains imp.module.getRoot
-                  then none else some imp.module
-            set (deps.insert m.traceFile gap)
-            return gap
-          let key ← select input.srcFile m.traceFile
+              | some dep =>
+                let (unknown, old) := deps.getD dep.traceFile (some imp.module, some imp.module)
+                gap := gap <|> unknown
+                stale := stale <|> old
+              | none =>
+                unless #[`Init, `Lean, `Std, `LeanKernel, `CadView].contains imp.module.getRoot do
+                  gap := gap <|> some imp.module
+            -- A shared dependency may already have been fetched by an
+            -- ordinary target before the candidate requested it.
+            if gap.isSome && !requireFresh then stale := some m.name
+            set (deps.insert m.traceFile (gap, stale))
+            return (gap, stale)
           let mut trace := match key with
             | none => input.trace
             | some s => input.trace.mix (.ofHash (Lake.pureHash s) s)
-          if let (some _, some name) := (key, gap) then
-            if noBuild then err.putStrLn s!"cannot replay CAD output with untracked import {name}"
-            let nonce ← IO.getRandomBytes 32
-            trace := trace.mix (.ofHash (Lake.pureHash nonce) "untracked import")
+          if let some name := gap then
+            if noBuild && (requireFresh || explainGaps) then
+              err.putStrLn s!"cannot replay CAD output with untracked import {name}. \
+                Declare it in Lake and rebuild."
+            if requireFresh then
+              if !noBuild then
+                if let some mod := stale then
+                  error s!"cannot check {mod} against untracked import {name}. \
+                    Declare the import in Lake and rebuild."
+              let nonce ← IO.getRandomBytes 32
+              trace := trace.mix (.ofHash (Lake.pureHash nonce) "untracked import")
           let leanOptions := input.leanOptions ++
-            #[(⟨`weak.ideilCadTrace, .ofString (key.getD "")⟩ : Lean.LeanOption)]
+            #[(⟨`weak.ideilCadTrace, .ofString (key.getD "")⟩ : Lean.LeanOption),
+              ⟨`weak.cad.compilation, .ofBool true⟩]
           return { input with trace, leanOptions }
   return { ws with facetConfigs := ws.facetConfigs.insert wrapped.toFacetConfig }
 
@@ -200,7 +230,7 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
     Lake.exit (← Lake.Shake.run {o.shake with mods} ws.augmentedLeanSrcPath)
   | _ => error "unsupported Lake build command"
 
-private def dispatch (root tc : FilePath) (begin settings : Begin)
+private def dispatch (root tc : FilePath) (begin settings : Begin) (explainGaps : Bool)
     (finish : IO.Ref (UInt32 → IO Unit)) : Lake.CliM PUnit := do
   let stock ← Lake.LeanInstall.get tc (collocated := true)
   let original := Lake.LakeInstall.ofLean stock
@@ -234,14 +264,15 @@ private def dispatch (root tc : FilePath) (begin settings : Begin)
     let (select, close) ← begin config.wsDir (← Lake.realConfigFile config.configFile)
       (!opts.packageOverrides.isEmpty) opts.noBuild
     finish.set close
-    selective (← Lake.loadWorkspace config) select opts.noBuild
+    selective (← Lake.loadWorkspace config) select opts.noBuild explainGaps
   runBuild load cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/
-public def run (root tc : FilePath) (args : List String) (begin settings : Begin) : IO UInt32 := do
+public def run (root tc : FilePath) (args : List String) (begin settings : Begin)
+    (explainGaps := false) : IO UInt32 := do
   let finish ← IO.mkRef (fun _ : UInt32 => pure () : UInt32 → IO Unit)
-  let rc ← (dispatch root tc begin settings finish).run args
+  let rc ← (dispatch root tc begin settings explainGaps finish).run args
   (← finish.get) rc
   return rc
 

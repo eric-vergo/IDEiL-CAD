@@ -348,7 +348,9 @@ established by the tests above and documented in `docs/proved/VOCABULARY.md` and
 
 - An open tab whose import is edited later keeps its mark until its engine starts again; Lean would
   still import the old compiled file, so the mark keeps saying what Lean would say.
-- `ideil-engine … --then FILE2` answers for FILE2 with FILE's setup.
+- `ideil-engine … --then FILE2` resolves a new workspace before opening FILE2 in the
+  embedded and supervised engines. Within one workspace they can reuse the engine
+  when the settings apply. The external server keeps its initial workspace.
 - A file that starts from the project record shows the busy mark with ` [awaiting Lake]`, and no
   dash or tick, until its own answer arrives: in most projects a moment, at most the length of one
   Lake lookup.

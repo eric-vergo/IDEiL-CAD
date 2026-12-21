@@ -122,6 +122,9 @@ structure SetupResult where
   the server of Lean does, and import every other module by the search path, which leads to the
   files that Lake names. `#[]` for a project without the cache. -/
   importArts : Array (String × Array (Array System.FilePath)) := #[]
+  /-- Modules that Lake actually checked at their ordinary search-path locations.
+  An unlisted module found beside one of them need not be current. -/
+  pathModules : Array (String × System.FilePath) := #[]
   deriving Repr, Inhabited, BEq
 
 /-- How often (ms) a Lake lookup that runs asks again if its permit is still valid. -/
@@ -204,6 +207,7 @@ def parseSetupFile (out : String) : Except String SetupResult := do
   let j ← JsonCap.parse jsonLine
   let mut roots : Array System.FilePath := #[]
   let mut displaced : Array (String × Array (Array System.FilePath)) := #[]
+  let mut pathModules := #[]
   let add (roots : Array System.FilePath) (p : System.FilePath) :=
     if roots.contains p then roots else roots.push p
   let strs (fs : Array Json) : Array System.FilePath :=
@@ -216,7 +220,9 @@ def parseSetupFile (out : String) : Except String SetupResult := do
         | _ => #[]
       for f in groups.flatten do
         if f.toString.endsWith ".olean" then
-          if atModulePath name f then roots := add roots (oleanRoot name f)
+          if atModulePath name f then
+            roots := add roots (oleanRoot name f)
+            pathModules := pathModules.push (mod, f)
           else displaced := displaced.push (mod, groups)
   if let .ok paths := j.getObjVal? "paths" then
     if let .ok (.arr ps) := paths.getObjVal? "oleanPath" then
@@ -237,7 +243,7 @@ def parseSetupFile (out : String) : Except String SetupResult := do
       pure o.compress
     | .error _ => pure "{}"
   return { searchPath := roots, dynlibs, plugins, options, source := "setup-file",
-           importArts := displaced }
+           importArts := displaced, pathModules }
 
 private def lastLines (s : String) (n : Nat := 3) : String :=
   let ls := (s.splitOn "\n").filter (!·.trimAscii.isEmpty)
@@ -958,6 +964,10 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     if (← stampOf ws.root) != q.stamp then return ← fail (settingsChanged ws)
     return paths
 
+-- A diagnostic for stale imports, never evidence of a successful lookup.
+private def untracked? (err : String) : Option String :=
+  (err.splitOn "\n").find? (·.startsWith "cannot replay CAD output with untracked import ")
+
 -- Stock Lake can reject a dependency whose own build had an extra CAD input.
 -- Retry only its no-build check in the matching application driver. Keep the
 -- project's Lake as the checked tool for the entire lookup and its deadline.
@@ -978,6 +988,7 @@ private def cadLookup? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     q.deadline (some driver.toString)
   match result with
   | .exited 0 .. | .stopped .. | .timedOut => return some result
+  | .exited 3 _ err => return if (untracked? err).isSome then some result else none
   | _ => return none
 
 private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
@@ -997,6 +1008,7 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     | .ok r => return r
     | .error e => return { warning? := some s!"lake setup-file: bad output ({e})" }
   | .exited 3 out err =>
+    if let some why := untracked? err then return { warning? := some s!"imports not built: {why}" }
     return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err)) }
   | .exited c out err =>
     return { warning? := some s!"lake setup-file failed ({c}): {lastLines (out ++ err)}" }

@@ -144,6 +144,12 @@ retain the stock toolchain environment. A program invoked by path has its own
 policy for reusing old output. In particular, running the stock Lake executable
 by absolute path with `--old` can replay an earlier exact report after the
 library search order changes. That report describes the earlier compilation.
+The private driver sets `weak.cad.compilation` on compiler jobs. It qualifies
+the volume, area and boundary with “at compilation” and explains replay in
+the same saved message. This flag affects wording only and cannot authorize a
+calculation. A saved line cannot say who will print it later. Stock and private
+Lake can both print “Replayed”. A log saved before the qualification was added
+still has its original wording.
 Use the private entry to check the current project. It requires content traces even if
 `--old` asks Lake to rely on timestamps. Build jobs keep the verified toolchain
 record for the sysroot, sources, archive tool and linker, replacing only the Lean
@@ -158,7 +164,8 @@ The job examines the module source that Lake selected, up to eight MiB. When the
 editor lexer finds a possible `#cad` command outside a comment or string, the job
 mixes one extra input into this module's trace. Lake tracks all the usual inputs
 and dependencies. A private build of one target leaves the ordinary modules of the
-project compatible with each other, with pinned Lake and with editor setup.
+project compatible with each other, with pinned Lake and with editor setup
+when the imports have corresponding Lake jobs or use the verified libraries.
 Verified libraries stay on the module path for ordinary wrappers importing
 `CadView`. A private weak option in each module setup withdraws startup for
 ordinary jobs. If a macro generates a command the scan missed, or the source
@@ -182,11 +189,23 @@ Lake can exit directly when it would need to rebuild a dependency.
 
 The module setup jobs propagate any gap in the declared build graph. A CAD
 module can use the verified library roots and the dependencies Lake tracks.
-If any other import lacks a job, including through a wrapper, a fresh input
-prevents diagnostic replay. For example, a manually compiled module in the
-project library directory can change without any change to a Lake trace.
-An ordinary build can measure it afresh. A no-build request names the gap.
-This rule leaves an ordinary module's own trace unchanged.
+If any other import lacks a job, a manually compiled module in the project
+library directory can change without changing Lake's ordinary inputs.
+A wrapper's compiled definitions may depend on what its tactics read at
+elaboration. Rechecking only the client can measure an old definition.
+
+Within one workspace load, the driver marks the fetch keys of candidate
+jobs. The pinned Lake fetch stack identifies their dependency paths. Each
+module job records any gap and the first unresolved intermediary under its
+trace path. On a candidate path a gap mixes a fresh input into each affected
+job, including the wrappers. Unrelated jobs keep their ordinary traces.
+If an ordinary target has already fetched a shared wrapper, the CAD job
+cannot establish that the wrapper was recompiled. It names the gap and
+stops before measuring. A no-build request also names the missing input.
+Declare the import in Lake and rebuild to restore ordinary checks and reuse.
+Neither map survives the invocation. A compiler consuming a separately
+supplied binary cannot establish that the external build itself was
+consistent. Its declarations describe the supplied binary.
 
 Only a successful standalone TOML build without dependencies, overrides or
 bootstrap can keep a record after a compiler used the CAD host. For dynamic
@@ -211,15 +230,27 @@ status. The label grants no authority to measure. Lake must accept the complete
 inputs of every dependency.
 The editor reads the resulting options and checks the document itself.
 
+The editor sends the names and expected files of modules covered by Lake
+through the import artifact preamble. An empty first group marks an ordinary
+search-path module. The second group gives its expected path.
+The engine separates these entries before
+calling Lean. It checks the project's compiled import graph against the
+covered names and paths when the file reaches the CAD command. An untracked import
+such as an undeclared dependency of a wrapper stops the check with the name
+and a rebuild instruction. A successful stock lookup alone cannot certify
+what that wrapper read. Other Lean files retain their ordinary imports.
+
 A recognized project needs a successful setup for this file before the editor
 can import the CAD command, including through a compiled wrapper. An early engine
 using another file's settings waits for this check. Missing, invalid or stale
 settings keep the setup warning and withhold measurements. The terminal editor
 resolves the same application through the link to the bundled libraries. A project
-change during a diagnostic query discards its answer. This includes a rebuild
-or removal of a module after import, even with identical project settings. The
-CAD worker checks settings and the engine's import baseline before reuse and
-before giving its answer. It records geometry without running
+change during a diagnostic query discards its answer. This includes a new
+workspace for a loose file, a rebuild or removal of a module after import,
+even with identical project settings. The CAD worker checks settings before
+reuse. A pending edit can finish in its existing worker. The import baseline
+is checked when that version finishes, before asking for geometry and again
+before giving the answer. The worker records geometry without running
 the evaluator, including when the project disables evaluation. Loose files use
 their ordinary defaults.
 

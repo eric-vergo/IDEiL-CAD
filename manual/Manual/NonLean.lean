@@ -3120,13 +3120,14 @@ file := "Test-suites-and-harness"
   Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
   pipes as the supervisor.
 
-  License: Apache-2.0. The file defines `capture`, `run`, `exact`, `approx`, `snapshot`, `prepare`,
-  `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `lake_options`, `shadow_cad`,
-  `lake_replay`, `query_replay`, `lake_programs`, `mixed_project`, `selective_build`,
-  `check_implicit`, `fallback_import`, `settings_streams`, `nested_tools`, `clean_startups`,
-  `cross_project`, `delayed_dependency`, `large_configuration`, `project_settings`,
-  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`.
+  License: Apache-2.0. The file defines `capture`, `run`, `exact`, `approx`, `compilation`,
+  `snapshot`, `prepare`, `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`,
+  `lake_options`, `shadow_cad`, `lake_replay`, `query_replay`, `lake_programs`, `mixed_project`,
+  `selective_build`, `check_implicit`, `fallback_import`, `computed_wrapper`, `settings_streams`,
+  `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`, `loose_changes`,
+  `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`, `late_settings`,
+  `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`, `stage_terminal`,
+  `main`.
 
 : `tests/engine/run.sh` (code)
 

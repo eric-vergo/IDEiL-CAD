@@ -369,7 +369,9 @@ structure Session where
   gate : IO (Ideil.Rt.Permit .engine)
   /-- Starts a worker with the permit (`Project.createCadWorker` with the gate). -/
   start : Ideil.Rt.Permit .engine → IO (Engine × Supervised.Handle)
-  /-- Recheck the settings of the current worker before reuse and after a request. -/
+  /-- Recheck the workspace and options while the worker is still elaborating. -/
+  setupWarning? : IO (Option String) := pure none
+  /-- Recheck the settings and the inputs of the finished elaboration. -/
   settingsWarning? : IO (Option String) := pure none
   /-- The bounds. -/
   cfg : Config
@@ -426,15 +428,16 @@ def closedText : String := "the CAD view of this document is closed"
 `gate` is the engine gate of its folder, asked before each start and each text handed over. -/
 def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     (gate : IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) : IO Session := do
-  let settings ← IO.mkRef (pure none : IO (Option String))
+  let settings ← IO.mkRef (fun _ : Bool => (pure none : IO (Option String)))
   let start := fun permit => do
     let (eng, h, info) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
-    settings.set (info.settingsWarning? file (some eng))
+    settings.set fun finished => info.settingsWarning? file (if finished then some eng else none)
     return (eng, h)
   let s : Session := {
     id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)
     file, gate, start, cfg
-    settingsWarning? := settings.get >>= _root_.id
+    setupWarning? := do (← settings.get) false
+    settingsWarning? := do (← settings.get) true
     doc := ← IO.mkRef (version, text)
     running := ← IO.mkRef none
     lock := ← Std.Mutex.new ()
@@ -509,8 +512,14 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
     | .error e => return .error (toString e)
   if let some r ← s.running.get then
     if (← r.handle.ended?).isSome then s.endWorker "the CAD worker stopped"
-    else if let some why ← s.settingsWarning? then s.endWorker why
-    else return .ok r
+    else
+      -- Inputs are untracked during an edit. Wait for that version instead
+      -- of running the edited commands a second time in a new process.
+      let v ← r.given.get
+      let finished := (← r.eng.status).finished == some v
+      if let some why ← if finished then s.settingsWarning? else s.setupWarning? then
+        s.endWorker why
+      else return .ok r
   let t0 ← IO.monoMsNow
   let (eng, handle) ← match ← (s.start permit).toBaseIO with
     | .ok x => pure x
@@ -551,6 +560,9 @@ def Session.waitFinished (s : Session) (r : Running) : IO (Except String Nat) :=
     let v := (← s.doc.get).1
     let st ← r.eng.status
     if st.finished == some v && (← r.given.get) == v then
+      if let some why ← s.settingsWarning? then
+        s.endWorker why
+        return .error why
       if first then s.readyMs.modify (·.push ((← IO.monoMsNow) - r.startMs))
       return .ok v
     if let some why ← r.handle.ended? then

@@ -125,7 +125,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Command.lean",
     "d35d4703da62b60b266c867fa7d3f9d776fd91f521663efd945b4dc996a2a5cb"),
   ("cadview/CadView/Cad/Dispatch.lean",
-    "dd867749772455d4aab667a3927395c37a9e85d6baa9e9b48ef4c074c4aee1f2"),
+    "84ad518c1dbad0b78a5630cbb12ebe0ad0c453277900651a1971c67b2ecbb057"),
   ("cadview/CadView/Cad/Exactness.lean",
     "2cbe087f0c18f1cf8deb74757b675aa760f95b0128c9f53d7376d62e1650ad55"),
   ("cadview/CadView/Cad/Link.lean",
@@ -159,7 +159,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Record.lean",
     "a4271d2658335db2b2d28fc7051fee3001a2450b2e9cc64e5b187f5353a54453"),
   ("cadview/CadView/Cad/Report.lean",
-    "6ee6aefab3f33aae308bbf7b0f67390c1caf8d3fb8a2fb0c73130a6a6fe89813"),
+    "4b5fc3ae85bacef501418415b5849ef30da75e4b5d9d6454926a56ec61c1ab43"),
   ("cadview/CadView/Cad/View.lean",
     "06f597d06dd9ad37d26fa4e79a5038628fdc148efacd7151b74d5e7ce76c036e"),
   ("cadview/CadView/Cad/Weaker.lean",
@@ -177,14 +177,14 @@ def metaFiles : Array (String × String) := #[
   ("cadview/MeasureMain.lean",
     "0a96fb62c9f25341f141e8bacfdf12e7899d084c65faced73c2a31bc672c23e9"),
   ("CadEntry/Driver.lean",
-    "2d236518c94fa912f95bde93783987ab25a6813e2732d97982c1d8acff321931"),
+    "578538e200e42678bd3ede1fb907ead1e5f710e36140e933a8e44ad8de2fd2d5"),
   ("Ideil/Core/LineDiff.lean", "aee2cbfa6f88daace1430187700f38a8d0d77617b387c87de8cd2bea22413ab5"),
   ("Ideil/Project/AutoBlueprintCore.lean",
     "9b82fe4261a4d44d9cca5ce9358d2bbc49e8e69ad5cd8faf510d85e2b705df7b"),
   ("Ideil/Engine/CadPins.lean",
     "56660bd834ce7dadc63939fd522d3154b172408625295c70a9f717bd44f6cc88"),
   ("Ideil/Engine/Embedded.lean",
-    "52197d15d74dfa557b0ca284bce5678d300f79fa211d22c75640db8bf59d8a18"),
+    "32b2848d384246016d447b90fe6dd123a066e9fb87a7c6f54be3ee2a13873138"),
   ("Ideil/Engine/Embedded/CadHost.lean",
     "25181ddbbfae84b9359da33974e8358dfb8a4412bfb3cb8d276aa4975f2b41a2"),
   ("Ideil/Engine/CadAnswer.lean",
@@ -195,7 +195,7 @@ def metaFiles : Array (String × String) := #[
     "67fd6aa0ad5ae9c5ab1cd4e21c9e86a1f83f589319c21eb8165539e6e19512c1"),
   ("Ideil/Engine/RuntimePins.lean",
     "7c5b435f08426c2838832a7ed1bb069f7a7a238ed0856ad116b33cb4ce187907"),
-  ("EngineMain.lean", "089435a5baecc92383000818b00c154f2f9a622759c2e03907478952f052e81a")]
+  ("EngineMain.lean", "0d1440a76d6ce36bad4299709edd5189684188ed8e6265d217b4163895f77c77")]
 
 /-- How often each word of `ProofsCheck.countedWords` occurs in the code of each walked source
 file that is not pinned whole, as (path, word, count); a word not listed for a file must not
@@ -469,6 +469,8 @@ def cadInitializers : Array (String × String × String) := #[
     "51c8eafa9eca7aace1d5a7fac9838755f8174a759b1a100afeceb0305911b103"),
   ("CadView.Cad.Dispatch", "cad.evaluate",
     "57670724491dd5537d242d47df1a64140df2e3233e045858349b4dced0612dd1"),
+  ("CadView.Cad.Dispatch", "cad.compilation",
+    "98b2cd06c40d7ddbd7d655bdde6b95a2f1809506b9d87fb49d6dd1bfbc2be294"),
   ("CadView.Cad.Dispatch", "cad.boundsDepth",
     "6a8e442385d693504b0aea14c2dbb57f41b897cc44a801ee8a25d3ca0952cd2c"),
   ("CadView.Cad.Dispatch", "cad.timeout",

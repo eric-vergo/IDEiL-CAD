@@ -830,7 +830,7 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
       return if ok then 0 else 2
     if a.diags then
       let ds ← eng.diagnostics
-      if info.warning?.isNone && info.setup?.isSome then
+      if info.warning?.isNone && (a.engine != "external" || info.setup?.isSome) then
         let own := if a.engine == "external" then none else some eng
         if let some why ← info.settingsWarning? file own then
           eprintSafe s!"project: {why}"

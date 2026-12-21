@@ -405,7 +405,15 @@ private def sameCadSetup (permit : Ideil.Rt.Permit .engine) (ws : Workspace) (r 
     (file : System.FilePath) : IO Bool := do
   unless (← engineWorkspace? file) == some ws do return false
   let next ← runSetupFile permit ws (← lakeFor ws) file 30000
-  return next.warning?.isNone && next.stamp == r.stamp && (← judge r next) == .same
+  return next.warning?.isNone && next.stamp == r.stamp && next.pathModules == r.pathModules &&
+    (← judge r next) == .same
+
+-- The existing stdin preamble carries the imports covered by Lake without a
+-- command-line length limit. An empty first group marks an ordinary search
+-- path module. The following group contains the expected resolved path.
+private def importPreamble (r : SetupResult) :
+    Array (String × Array (Array System.FilePath)) :=
+  r.importArts ++ r.pathModules.map fun (m, p) => (m, #[#[], #[p]])
 
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
 its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. -/
@@ -436,7 +444,7 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       (rooted := bundled.plugins)
       (options := ← projectOptions file r (!fast && warning?.isNone))
       (sameSetup := sameCadSetup permit ws r)
-      (importArts := Engine.Embedded.importArtsOf r.importArts)
+      (importArts := Engine.Embedded.importArtsOf (importPreamble r))
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
         provisional := r.source == "cached" }
@@ -511,7 +519,7 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
       | none => r.warning?
     let srcRoots ← Engine.SrcPath.projectRoots ws.root r.srcPath
     -- (the build products in Lake's artifact cache go to the worker's stdin, not its command line)
-    let arts := Engine.Worker.importArtsLines r.importArts
+    let arts := Engine.Worker.importArtsLines (importPreamble r)
     let bundled ← bundledFor ws r
     let options := (Lean.toJson (← projectOptions file r (!fast && warning?.isNone))).compress
     let args : Engine.Worker.Args :=

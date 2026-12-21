@@ -74,6 +74,14 @@ def approx(text):
         raise AssertionError(text)
 
 
+def compilation(text):
+    """A log may outlive its inputs, even if another tool prints only the value."""
+    for item in ("volume ", "area ", "boundary "):
+        rows = [line for line in text.splitlines() if item in line]
+        assert len(rows) == 1 and rows[0].endswith("(at compilation)"), text
+    assert "Stock Lake with --old can show it after inputs change." in text, text
+
+
 def snapshot(build):
     """Detect changes to files or folders, including writes of identical bytes."""
     return {p: (p.stat().st_mode, p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).digest() if p.is_file() else None)
@@ -671,6 +679,120 @@ def fallback_import(work, stage, tc):
     print('PASS changed and missing compiled imports, direct and through a wrapper', flush=True)
 
 
+def computed_wrapper(work, stage, tc, terminal):
+    """Rebuild an intermediate numeral selected by a tactic when an undeclared input changes."""
+    lake = stage / 'bin/lake'
+    stock = tc / 'bin/lake'
+    for phase in ('clean', 'private', 'stock'):
+        project = work / ('computed-' + phase)
+        project.mkdir()
+        shutil.copy(ROOT / 'lean-toolchain', project)
+        config = project / 'lakefile.toml'
+        config.write_text('name="computed"\n[[lean_lib]]\nname="Sample"\n[[lean_lib]]\nname="Wrapper"\n')
+        source = project / 'Dimensions.lean'
+        dest = project / '.lake/build/lib/lean/Dimensions.olean'
+        dest.parent.mkdir(parents=True)
+        (project / 'Wrapper.lean').write_text(
+            'import Dimensions\ndef builtHeight : Nat := by\n  first\n'
+            '  | guard_expr height =~ 4\n    exact 4\n  | exact 5\n')
+        sample = project / 'Sample.lean'
+        sample.write_text(PROJECT.replace('import Dimensions', 'import Wrapper').replace('height', 'builtHeight'))
+        (project / 'Values.lean').write_text('import Wrapper\n#eval height\n#eval builtHeight\n')
+
+        def produce(height):
+            """Change only the independently compiled binary."""
+            source.write_text(f'def height : Nat := {height}\n')
+            run(project, tc / 'bin/lean', '-o', dest, source)
+            source.unlink()
+
+        def editors(status):
+            """The ordinary setup can succeed without covering the imported module."""
+            for mode in ('embedded', 'supervised'):
+                text = run(project, terminal / 'ideil-engine', '--engine', mode,
+                           '--timeout', '60000', '--diags', sample, status=status)
+                assert 'untracked import Dimensions' in text and 'rebuild' in text, text
+                assert 'volume' not in text and 'area' not in text, text
+
+        if phase != 'clean':
+            produce(4)
+            if phase == 'stock':
+                run(project, stock, 'build', 'Wrapper')
+                run(project, lake, '--no-build', 'build', 'Wrapper')
+            else:
+                exact(run(project, lake, 'build', 'Sample'))
+            assert run(project, lake, 'env', 'lean', 'Values.lean').split() == ['4', '4']
+        produce(5)
+        if phase != 'clean':
+            assert run(project, lake, 'env', 'lean', 'Values.lean').split() == ['5', '4']
+            if phase == 'stock':
+                raw = run(project, stock, '--no-build', 'setup-file', sample)
+                assert list(json.loads(raw)['importArts']) == ['Wrapper'], raw
+                editors(0)
+            else:
+                editors(3)
+            for action in ('build', 'query-kind'):
+                out = run(project, lake, '--no-build', action, 'Sample', status=3)
+                assert 'Dimensions' in out and 'volume' not in out and 'area' not in out, out
+            if phase == 'stock':
+                # An unrelated target fetched first can already have completed its job.
+                out = run(project, lake, 'build', 'Wrapper', 'Sample', status=1)
+                assert 'Wrapper' in out and 'untracked import Dimensions' in out, out
+                assert 'volume' not in out and 'area' not in out, out
+        for action in ('build', 'query-kind'):
+            out = run(project, lake, action, 'Sample')
+            assert 'Built Wrapper' in out and 'Built Sample' in out, out
+            exact(out, 5)
+            assert run(project, lake, 'env', 'lean', 'Values.lean').split() == ['5', '5']
+        editors(3)
+        config.write_text(config.read_text() + '[[lean_lib]]\nname="Dimensions"\n')
+        source.write_text('def height : Nat := 5\n')
+        exact(run(project, lake, 'build', 'Sample'), 5)
+        for mode in ('embedded', 'supervised'):
+            text = run(project, terminal / "ideil-engine", "--engine", mode,
+                       "--timeout", "60000", "--diags", sample)
+            exact(text, 5)
+            assert 'at compilation' not in text, text
+    print('PASS stock and private computed wrappers against an independent clean build', flush=True)
+
+
+def effective_path(work, stage, tc, terminal):
+    """A matching module name in a different search root does not confirm the import."""
+    project = work / 'effective-path'
+    extra = project / 'extra'
+    extra.mkdir(parents=True)
+    for folder in (project, extra):
+        shutil.copy(ROOT / 'lean-toolchain', folder)
+    (project / 'lakefile.toml').write_text(
+        'name="root"\n[[lean_lib]]\nname="A"\n[[lean_lib]]\nname="Sample"\n'
+        '[[require]]\nname="extra"\npath="extra"\n')
+    (extra / 'lakefile.toml').write_text('name="extra"\n[[lean_lib]]\nname="Dimensions"\n')
+    (project / 'A.lean').write_text('def aa := 3\n')
+    (extra / 'Dimensions.lean').write_text('def height : Nat := 5\n')
+    sample = project / 'Sample.lean'
+    sample.write_text('import A\n' + PROJECT)
+    lake = stage / 'bin/lake'
+    exact(run(project, lake, 'build', 'Sample'), 5)
+    artifact = Path('.lake/build/lib/lean/Dimensions.olean')
+    for duplicate in (False, True):
+        if duplicate:
+            source = project / 'Dimensions.lean'
+            source.write_text('def height : Nat := 4\n')
+            run(project, tc / 'bin/lean', '-o', project / artifact, source)
+            source.unlink()
+        setup = json.loads(run(project, tc / 'bin/lake', '--no-build', 'setup-file', sample))
+        assert Path(setup['importArts']['Dimensions'][0][0]).samefile(extra / artifact), setup
+        for mode in ('embedded', 'supervised'):
+            text = run(project, terminal / 'ideil-engine', '--engine', mode,
+                       '--timeout', '60000', '--diags', sample)
+            if duplicate:
+                assert 'untracked import Dimensions' in text and 'rebuild' in text, text
+                assert 'volume' not in text and 'area' not in text, text
+            else:
+                exact(text, 5)
+    exact(run(project, lake, 'build', 'Sample'), 5)
+    print('PASS actual search-path file compared with the declared path dependency', flush=True)
+
+
 def settings_streams(work, stage, tc):
     """Strict job failures must retain their status without replaying a measurement."""
     lake = stage / "bin/lake"
@@ -713,13 +835,21 @@ def nested_tools(work, stage, tc):
     (project / 'Sample.lean').write_text(DOC)
     (project / 'lakefile.toml').write_text('name="nested"\n[[lean_lib]]\nname="Sample"\n')
     lake = stage / 'bin/lake'
-    exact(run(project, lake, 'build', 'Sample'))
+    live = run(project, lake, 'build', 'Sample')
+    exact(live)
+    compilation(live)
+    assert 'Built Sample' in live, live
+    assert 'at compilation' not in run(project, lake, 'env', 'lean', 'Sample.lean')
+    target = ['--old', '--no-build', 'build', 'Sample']
+    replay = run(project, lake, *target)
+    assert 'Replayed Sample' in replay, replay
+    exact(replay)
+    compilation(replay)
     modules = project / '.lake/build/lib/lean'
     shadow_cad(stage, modules)
     shadow_cad(stage, modules, "leancad", "LeanKernel")
     evidence = [modules / f'Sample.{ext}' for ext in ('olean', 'trace')]
     before = [p.stat().st_mtime_ns for p in evidence]
-    target = ['--old', '--no-build', 'build', 'Sample']
     for route in ([], ['env', 'lake']):
         out = run(project, lake, *route, *target, status=3)
         assert 'volume' not in out and 'area' not in out, out
@@ -731,6 +861,7 @@ def nested_tools(work, stage, tc):
     # Explicit stock --old requests its timestamp-based replay of historical output.
     assert 'Replayed Sample' in direct.stdout and not direct.stderr, direct
     exact(direct.stdout)
+    compilation(direct.stdout)
     for prefix in ([stock], [lake, 'env', stock]):
         stale = run(project, *prefix, '--no-build', 'build', 'Sample', status=3)
         assert 'volume' not in stale and 'area' not in stale, stale
@@ -739,6 +870,30 @@ def nested_tools(work, stage, tc):
     approx(rebuilt)
     assert 'Built Sample' in rebuilt and 'warning:' in rebuilt, rebuilt
     assert before != [p.stat().st_mtime_ns for p in evidence]
+    nested = work / 'private-by-name'
+    nested.mkdir()
+    for name in ('Sample.lean', 'lakefile.toml', 'lean-toolchain'):
+        shutil.copy(project / name, nested)
+    command = [lake, 'env', 'lake']
+    live = run(nested, *command, 'build', 'Sample')
+    exact(live)
+    compilation(live)
+    warm = run(nested, *command, *target)
+    assert 'Replayed Sample' in warm, warm
+    exact(warm)
+    compilation(warm)
+    modules = nested / '.lake/build/lib/lean'
+    shadow_cad(stage, modules)
+    stale = run(nested, *command, *target, status=3)
+    assert 'volume' not in stale and 'area' not in stale, stale
+    changed = run(nested, *command, 'build', 'Sample')
+    approx(changed)
+    compilation(changed)
+    (modules / "CadView").rename(nested / "old-view")
+    (modules / "CadView.olean").rename(nested / "old-view.olean")
+    current = run(nested, *command, 'build', 'Sample')
+    exact(current)
+    compilation(current)
     print('PASS nested private Lake and explicit stock boundary', flush=True)
 
 
@@ -783,6 +938,95 @@ def cross_project(work, terminal):
     print('PASS project settings across loose and workspace tab switches', flush=True)
 
 
+def waiting_command(text, ready, release, before=''):
+    """Hold an ordinary elaboration at a marker after its imports have finished."""
+    return text.replace('#cad', f'run_cmd do\n{before}  IO.FS.writeFile "{ready}" ""\n'
+                       '  for _ in [0:3000] do\n'
+                       f'    if ← (System.FilePath.mk "{release}").pathExists then break\n'
+                       '    IO.sleep 10\n#cad')
+
+
+def loose_changes(work, terminal):
+    """A loose file can acquire a workspace after the import but before publication."""
+    for mode in ('embedded', 'supervised'):
+        for index, setting in enumerate((None, 'evaluate=false', 'evaluate=true', 'bad=[')):
+            project = work / f'loose-change-{mode}-{index}'
+            project.mkdir()
+            shutil.copy(ROOT / 'lean-toolchain', project)
+            config = project / 'lakefile.toml'
+            design = project / 'Design.lean'
+            ready, release = project / 'ready', project / 'release'
+            design.write_text(waiting_command(DOC, ready, release))
+            args = [terminal / 'ideil-engine', '--engine', mode, '--timeout', '60000', '--diags', design]
+            with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as child:
+                end = time.monotonic() + 60
+                while not ready.exists() and child.poll() is None and time.monotonic() < end:
+                    time.sleep(0.02)
+                if setting:
+                    config.write_text(f'name="created"\n[leanOptions]\nweak.cad.{setting}\n')
+                release.touch()
+                out, err = child.communicate(timeout=60)
+                assert ready.exists(), (out, err)
+                if not setting:
+                    assert child.returncode == 0 and not err and 'at compilation' not in out, (out, err)
+                    exact(out)
+                    continue
+                assert child.returncode == 3 and not out and 'changed during the check' in err, (out, err)
+                assert 'volume' not in err and 'area' not in err, err
+            text = run(project, *args, status=3 if setting == 'bad=[' else 0)
+            if setting == 'evaluate=true':
+                exact(text)
+                assert 'at compilation' not in text, text
+            elif setting == 'evaluate=false':
+                assert not text.strip(), text
+            else:
+                assert 'not applied' in text and 'volume' not in text and 'area' not in text, text
+    print('PASS unchanged loose file and new project during a check', flush=True)
+
+
+def pending_edit(project, session, build):
+    """One elaboration and one worker through a pending edit, no answer after an import change."""
+    for changed in (False, True):
+        build(4)
+        ready, release = project / 'edit-ready', project / 'edit-release'
+        meter = project / 'elaborations'
+        for path in (ready, release, meter):
+            path.unlink(missing_ok=True)
+        edited = project / 'Next.lean'
+        edited.write_text(waiting_command(PROJECT, ready, release,
+                          f'  IO.FS.withFile "{meter}" .append fun h => h.putStrLn "edit"\n'))
+        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list', 'pid', 'starts']
+        with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as child:
+            lines = []
+            for line in child.stdout:
+                lines.append(line)
+                if line.startswith('file '):
+                    break
+            try:
+                assert ready.exists() and 'file true\n' in lines, lines
+                if changed:
+                    build(5)
+                else:
+                    # Hold the worker busy after the new request has been queued.
+                    time.sleep(0.5)
+            finally:
+                release.touch()
+            out, err = child.communicate(timeout=60)
+            out = ''.join(lines) + out
+            assert child.returncode == 0 and 'solids v=0 n=1' in out, (out, err)
+            assert 'edit v=1' in out and 'starts=1 ' in out, out
+            assert meter.read_text().splitlines() == ['edit'], out
+            pids = re.findall(r'worker pid=(\d+)', out)
+            assert pids and int(pids[0]) > 1, out
+            if changed:
+                assert 'solids v=1' not in out and 'Dimensions changed' in out, out
+            else:
+                assert 'solids v=1 n=1' in out and pids == [pids[0]] * 2, out
+    print('PASS one elaboration while the next list waits, including rejected stale inputs', flush=True)
+
+
 def delayed_dependency(project, design, terminal, session, lake):
     """The actual module can change after import without any change to Lake's settings."""
     source = project / "Dimensions.lean"
@@ -799,10 +1043,7 @@ def delayed_dependency(project, design, terminal, session, lake):
 
     ready = project / "imported"
     finish = project / "release"
-    design.write_text(PROJECT.replace('#cad', f'run_cmd do\n  IO.FS.writeFile "{ready}" ""\n'
-                                     '  for _ in [0:3000] do\n'
-                                     f'    if ← (System.FilePath.mk "{finish}").pathExists then break\n'
-                                     '    IO.sleep 10\n#cad'))
+    design.write_text(waiting_command(PROJECT, ready, finish))
     for mode in ('embedded', 'supervised'):
         for extra in ([], ['--inputs', design]):
             for changed in (True, False):
@@ -830,6 +1071,7 @@ def delayed_dependency(project, design, terminal, session, lake):
                 exact(run(project, *args), 5)
     if len(sys.argv) == 1:
         design.write_text(PROJECT)
+        pending_edit(project, session, build)
         for changed in (True, False):
             build(4)
             finish.unlink(missing_ok=True)
@@ -868,7 +1110,7 @@ def large_configuration(work, stage, tc):
     (project / 'Client.lean').write_text('import Wrapped\n')
     lake = stage / 'bin/lake'
     stock = tc / 'bin/lake'
-    for size in (255, 257):
+    for size in (255, 257, 1025):
         config.write_text('name="large"\n[leanOptions]\nautoImplicit=false\n'
                           '[[lean_lib]]\nname="A"\n[[lean_lib]]\nname="Design"\n'
                           '[[lean_lib]]\nname="Wrapped"\n#' + 'x' * (size * 1024) + '\n')
@@ -878,6 +1120,11 @@ def large_configuration(work, stage, tc):
             text = run(project, tool, '--no-build', 'setup-file', 'Check.lean')
             assert json.loads(text)['options']['autoImplicit'] is False
         run(project, stock, '--no-build', 'setup-file', 'Client.lean', status=3)
+        if size > 1024:
+            cp = capture(project, lake, '--no-build', 'setup-file', 'Client.lean', status=3)
+            assert 'cannot confirm private CAD input' in cp.stderr and '1 MiB' in cp.stderr, cp
+            assert 'volume' not in cp.stdout + cp.stderr and 'area' not in cp.stdout + cp.stderr, cp
+            continue
         text = run(project, lake, '--no-build', 'setup-file', 'Client.lean')
         assert json.loads(text)['options']['autoImplicit'] is False
     print("PASS large valid project configurations and ordinary settings", flush=True)
@@ -1372,9 +1619,12 @@ def main():
         for ext in ("toml", "lean"):
             selective_build(project, stage, tc, terminal, ext)
         fallback_import(project, stage, tc)
+        computed_wrapper(project, stage, tc, terminal)
+        effective_path(project, stage, tc, terminal)
         settings_streams(project, stage, tc)
         large_configuration(project, stage, tc)
         cross_project(root, terminal)
+        loose_changes(root, terminal)
         nested_tools(project, stage, tc)
         project_settings(project, stage, terminal, build)
         clean_startups(stage)
