@@ -122,8 +122,12 @@ private def fallback (test : Check) : IO Unit := do
   test "sketch fallback: reject a wrong branch" (fails reversed x) ""
   test "sketch fallback: reject a collapsed rounded edge"
     (fails (iso (LeanKernel.Surd.ofRat (1 / 10000))) #[0, 0, 0.0001, 0, 0, 0.0001]) ""
-  test "sketch fallback: reject an out-of-range polygon"
-    (fails (iso 100000000000000) #[0, 0, 7e13, 0, 0, 7e13]) ""
+  let far := { s with
+    entities := s.entities ++ [Entity.point "P"]
+    constraints := s.constraints ++ [Constraint.fixed 6 10000000000000 0] }
+  let large := (x.push 1e13).push 0
+  test "sketch fallback: reject an out-of-range coordinate even in a usable fit"
+    ((Numeric.solve far large).toOption.any Fit.usable && fails far large) ""
   test "sketch fallback: reject descending heights" ((Numeric.extrude s x 1 0).toOption.isNone) ""
   let root := LeanKernel.root
   let lo := root 2 + root 3 + root 5 + root 7
