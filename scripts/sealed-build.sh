@@ -307,7 +307,8 @@ export_paths+=(cadview/lakefile.toml cadview/lake-manifest.json cadview/lean-too
 # PILean's audit program of the manual's figures, under src/.
 audit_program=.lake/packages/pilean/.lake/build/bin/pilean-audit
 # The program roots whose imports are walked (with every module of proofs/IdeilProofs).
-program_roots=(ProductMain Main EngineProductMain EngineTestMain IdeilGui.ProductMain IdeilGui.Main)
+program_roots=(ProductMain Main EngineProductMain EngineTestMain IdeilGui.ProductMain IdeilGui.Main
+  CadEntry MeasureMain CadView CadStartup)
 
 # texport DEST ARGS...: scripts/tree-export.py export --build-inputs into DEST from this checkout
 # (ARGS: --commit REV or --worktree, then the paths), with the system's Python: every exported path
@@ -850,7 +851,7 @@ build() {
   run cad-sign . /usr/bin/python3 -I -S "$here/cad-delivery.py" plugins product "$tc" || die "CAD signatures"
   run build proofs "$lake" build --wfail IdeilProofs || die "build"
   run programs proofs "$lake" build --wfail +IdeilGui.ProductMain +IdeilGui.Main +ProductMain +Main \
-    +EngineProductMain +EngineTestMain || die "programs"
+    +EngineProductMain +EngineTestMain +CadEntry +MeasureMain +CadView +CadStartup || die "programs"
   run product . "$lake" build --wfail "${product_targets[@]}" || die "product"
   (cd "$S/src" && sealed_env "$lake" env "$tc/bin/lean" --run "$here/CadInventory.lean") \
     >"$S/src/.lake/build/cad-records.txt" || die "compiled CAD identities"

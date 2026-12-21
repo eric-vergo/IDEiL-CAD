@@ -232,7 +232,8 @@ private def cadPermit (mode : String) (file : System.FilePath) (editing : Bool) 
       let (eng, handle, _) ← Ideil.Project.createSupervisedWith permit file (gate := ask)
       pure (eng, handle.pid?)
   try
-    let text ← IO.FS.readFile file
+    let .ok bytes ← Ideil.Rt.IO.readControl file | throw (IO.userError "missing CAD fixture")
+    let some text := String.fromUTF8? bytes | throw (IO.userError "invalid CAD fixture")
     engine.openDoc file text
     unless ← engine.waitIdle 90000 do throw (IO.userError "not idle")
     unless (← engine.diagnostics).any (·.message.contains "volume 24: exact, not proved") do

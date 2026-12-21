@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.Reach.CObjects
 
@@ -18,6 +18,18 @@ def classes : Array Class := #[
     prims := #[``IO.Process.spawn]
     syms := #["lean_io_process_spawn", "ideil_sys_spawn", "ideil_pty_spawn"]
     allow := #[
+      ⟨`CadEntry, `invoke, .inner, "the launcher waits for the selected tool"⟩,
+      ⟨`CadEntry, `compiler, .user, "the requested Lean invocation under the private launcher"⟩,
+      ⟨`CadEntry, `lake, .user, "the requested Lake invocation with the pinned toolchain"⟩,
+      ⟨`CadEntry, `fill, .own, "/bin/ln for the private toolchain links"⟩,
+      ⟨`CadEntry, `checkMode, .own, "/usr/bin/stat for the private prefix"⟩,
+      ⟨`CadView.Cad.MeasurePin, .str `CadView.Cad.Measure
+        ("_aux_CadView_Cad_MeasurePin___elabRules_CadView_Cad_Measure_" ++
+          "termCad_measure_identity%_1"), .build, "shasum for the fixed helper at build time"⟩,
+      ⟨`CadView.Cad.MeasureParent, `CadView.Cad.Measure.exchange, .inner,
+        "env -i starts the staged tool only under the live session guard"⟩,
+      ⟨`CadView.Cad.MeasureParent, `CadView.Cad.Measure.run, .own,
+        "the verified helper from the host lease, on one bound recipe over capped pipes"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.sysSpawn, .primitive,
         "the binding of posix_spawnp (c/ideil_spawn.c)"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.spawnUngated, .primitive,
@@ -78,6 +90,8 @@ def classes : Array Class := #[
     syms := #["lean_dynlib_load", "lean_dynlib_get", "lean_dynlib_symbol_run_as_init",
       "lean_load_dynlib", "lean_load_plugin"]
     allow := #[
+      ⟨`CadEntry, `prepare, .noEffect,
+        "decode plugin paths in the setup snapshot without loading them"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.setupImports, .inner,
         "the plugins handed to Lean's import of a file's header; called by mkProcessor"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.mkProcessor, .inner,
@@ -122,6 +136,12 @@ def classes : Array Class := #[
       `Lean.Server.Watchdog.watchdogMain]
     syms := #[]
     allow := #[
+      ⟨`CadView.Cad.Link, `CadView.Cad.initFn, .worker,
+        "the theorem link attribute in the compiler or a permitted engine"⟩,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.addSolidDecl, .worker,
+        "the compiler or a permitted engine compiles the candidate, part or angle"⟩,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.elabCadWith, .worker,
+        "the compiler or a permitted engine elaborates the argument of #cad"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.mkProcessor, .inner,
         "the built-in engine's processor; only Embedded.create, which takes the permit, makes one"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.startRun, .inner,
@@ -148,6 +168,16 @@ def classes : Array Class := #[
       `Lean.evalConstCheck, `Lean.Meta.evalExpr, `Lean.Meta.evalExpr']
     syms := #["lean_eval_const", "lean_eval_main"]
     allow := #[
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.elabCadWith, .worker,
+        "format Lean diagnostics in the compiler or a permitted engine"⟩,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.evalWithUnsafe, .inner,
+        "the compiled body of the command's candidate and scene evaluator"⟩,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.evalWith, .worker,
+        "a recorded solid in the compiler or a permitted engine, for a candidate or a scene"⟩,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.evalMarkUnsafe, .inner,
+        "the compiled body of the candidate angle evaluator"⟩,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.evalMark, .worker,
+        "a candidate angle in the compiler or a permitted engine"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.goalsAt, .inner,
         "the goals at a position, pretty-printed (reads a snapshot of the built-in engine)"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.tacticGoals, .inner,
@@ -252,6 +282,11 @@ def classes : Array Class := #[
       "ideil_sys_open_in_place"]
     cuts := #[``IO.FS.writeFile, ``IO.FS.writeBinFile]
     allow := #[
+      ⟨`CadEntry, `compiler, .write, "the private launch record locked through compiler exit"⟩,
+      ⟨`CadEntry, `prepare, .ownRules,
+        "ModuleSetup.load on the private copy of a setup read by readControl, at most 16 MiB"⟩,
+      ⟨`CadStartup, `acquire, .ownRules,
+        "at most 256 bytes of the private launch record for the compiler PID"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.sysOpen, .primitive, "the binding of open(2) (c/ideil_sys.c)"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.Fd.openRead, .primitive, "the wrapper of a blocking read open"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.Fd.openNoFollow, .inner, "the open readControl reads through"⟩,
@@ -342,6 +377,8 @@ def classes : Array Class := #[
     prims := #[``System.FilePath.readDir]
     syms := #["lean_io_read_dir", "ideil_sys_list_dir", "ideil_sys_list_dir_max"]
     allow := #[
+      ⟨`Ideil.Engine.CadInstall, `Ideil.Engine.CadInstall.Layout.verifyModules, .ownRules,
+        "listDirMax on each fixed installation folder with the compiled module count as bound"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.sysListDir, .primitive,
         "the binding of opendir and readdir for one folder (c/ideil_sys.c)"⟩,
       ⟨`Ideil.Rt.IO, `Ideil.Rt.IO.sysListDirMax, .primitive,

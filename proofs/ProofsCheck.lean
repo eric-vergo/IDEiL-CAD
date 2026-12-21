@@ -673,7 +673,10 @@ def scanVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
       why := why.insert s.module s!"code that may run while modules are built: line {u.line}: \
         {u.what}"
   for s in srcs do
-    if (reads.getD s.module {}).uses.any (·.need == .build) then
+    -- Importers can run the command and its initializer. Review their entire closure.
+    let plugin := #[`CadView, `CadStartup].contains s.module
+    if plugin then why := why.insert s.module "the compiler plugin"
+    if plugin || (reads.getD s.module {}).uses.any (·.need == .build) then
       for i in walkedClosure imports walked s.module do
         unless why.contains i do why := why.insert i s!"imported by {s.path}, which holds code \
           that may run while modules are built"
@@ -1183,6 +1186,14 @@ def allowedReplacements : Array Replacement :=
         permit before any project plugin is loaded",
       declDigest := Pins.digestOf "Ideil.Engine.Embedded.CadHost.install",
       implDigest := Pins.digestOf "Ideil.Engine.Embedded.CadHost.installUnsafe" },
+    { decl := "CadView.Cad.evalWith", impl := "CadView.Cad.evalWithUnsafe",
+      why := "evaluate the generated solid or result declaration in the compiler",
+      declDigest := Pins.digestOf "CadView.Cad.evalWith",
+      implDigest := Pins.digestOf "CadView.Cad.evalWithUnsafe" },
+    { decl := "CadView.Cad.evalMark", impl := "CadView.Cad.evalMarkUnsafe",
+      why := "evaluate the generated angle and its candidate mark in the compiler",
+      declDigest := Pins.digestOf "CadView.Cad.evalMark",
+      implDigest := Pins.digestOf "CadView.Cad.evalMarkUnsafe" },
     { decl := "Ideil.Engine.CadAnswer.evalEntry", impl := "Ideil.Engine.CadAnswer.evalEntryUnsafe",
       why := "an `opaque` to the kernel; run, `Lean.Environment.evalConst` of an entry point of \
         the CAD view library, after `entryRefusal` found it declared in that library's module with \
@@ -1473,6 +1484,11 @@ def namesOf (env : Environment) (n : Name) : Array Name :=
       (Compiler.getImplementedBy? env n).toArray ++ (getInitFnNameFor? env n).toArray ++
       (unsafeRecOf? env n).toArray
 
+/-- A pin for a compiler extension. Only the generated name scopes are omitted from
+the name. The digest covers the complete declaration that executes. -/
+def pluginPin (m n : Name) (ci : ConstantInfo) : String × String × String :=
+  (m.toString, (privateToUserName n).eraseMacroScopes.toString, Digest.declDigest ci)
+
 /-- The faults of compiled code in the modules of `env` that the toolchain does not ship
 (`tool`), except those for which `skip` holds (the theorems' own modules, which no program
 links). The attributes that tell the compiler what to run are read from each module's own
@@ -1496,8 +1512,8 @@ entries (where its own compiled code read them), not from the merged state:
   what can be read;
 * every `@[export]`: a symbol of the Lean side's own choosing, which could stand for a function
   of the toolchain at link time. -/
-def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Name → Bool) :
-    Array String := Id.run do
+def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Name → Bool)
+    (plugin := false) : Array String := Id.run do
   let mut out := #[]
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
@@ -1516,6 +1532,11 @@ def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Nam
       unless own n do out := out.push (foreign "export" n)
     for (n, init) in regularInitAttr.ext.getModuleEntries env i do
       if !own n then out := out.push (foreign "init" n)
+      else if plugin && (m.getRoot == `CadView || m == `CadStartup) then
+        let code := if init.isAnonymous then n else init
+        unless own code && (env.find? code).any
+            (fun ci => Pins.cadInitializers.contains (pluginPin m n ci)) do
+          out := out.push s!"{m}: unpinned CAD initializer for {n}"
       else if let some why := initFault? env m n (if init.isAnonymous then none else some init)
         then out := out.push why
     -- (a `builtin_initialize` runs when a program starts, never while an importer is built)
@@ -1534,7 +1555,8 @@ def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Nam
       if let some why := unsafeFault? env n ci then out := out.push why
       let writes := (namesOf env n).filter isEnvWriter
       if let some c := writes[0]? then
-        unless Pins.envWriterUsers.contains (privateToUserName n).toString do
+        unless Pins.envWriterUsers.contains (privateToUserName n).toString ||
+            (plugin && Pins.cadWriters.contains (pluginPin m n ci)) do
           out := out.push s!"{privateToUserName n}: names {c}, through which code writes an \
             environment, its extensions or the compiler's tables (a metaprogram at build time)"
       if let some (f, g) := csimpShape? ci.type then
@@ -3044,9 +3066,11 @@ def load (mods : Array Name) (allowed : Array Name) (root : System.FilePath) (cs
 
 /-- The roots of the programs IDEiL builds, each in its product and its test build: the terminal
 editor (`ProductMain`, `Main`), the engine (`EngineProductMain`, `EngineTestMain`) and the GUI
-(`guiRoots`). -/
+(`guiRoots`), then the private launcher, data-only program and compiler plugin. Each is
+inspected in a separate environment. The CAD roots supply no theorem subjects. -/
 def programRoots : Array Name :=
-  #[`ProductMain, `Main, `EngineProductMain, `EngineTestMain] ++ guiRoots
+  #[`ProductMain, `Main, `EngineProductMain, `EngineTestMain] ++ guiRoots ++
+    #[`CadEntry, `MeasureMain, `CadView, `CadStartup]
 
 /-- The faults of the programs' code: for each root of `programRoots`, its imports checked for
 compiled code outside the toolchain (`compiledFaults`) and for test modules (`testModuleFaults`),
@@ -3066,7 +3090,8 @@ def coverProduct (mods : Array Name) (cs : CSyms) : IO (Array String) := do
     let tool ← toolchainModules env
     let skip := done
     let mut faults :=
-      compiledFaults env tool cs (fun m => isProofsModule m || skip.contains m) ++
+      compiledFaults env tool cs (fun m => isProofsModule m || skip.contains m)
+          (root == `CadView || root == `CadStartup) ++
         testModuleFaults env #[`LeanTests]
     done := env.header.moduleNames.foldl (·.insert ·) done
     if gui then
@@ -3858,6 +3883,7 @@ def printPins : IO UInt32 := do
   let mut externs : Std.HashMap String String := {}
   let mut unsafes : Std.HashSet String := {}
   let mut writers : Std.HashSet String := {}
+  let mut pins : Std.HashSet String := {}
   let mut digests : Std.HashMap String String := {}
   for root in programRoots do
     let env ← importModules #[{ module := root }] {}
@@ -3865,6 +3891,10 @@ def printPins : IO UInt32 := do
     for i in [0:env.header.moduleNames.size] do
       let m := env.header.moduleNames[i]!
       if tool.contains m || isProofsModule m then continue
+      if m.getRoot == `CadView || m == `CadStartup then
+        for (n, init) in regularInitAttr.ext.getModuleEntries env i do
+          if let some ci := env.find? (if init.isAnonymous then n else init) then
+            pins := pins.insert s!"cadInitializers {repr (pluginPin m n ci)}"
       for (n, d) in externAttr.ext.getModuleEntries env i do
         let user := (privateToUserName n).toString
         for e in d.entries do
@@ -3881,7 +3911,11 @@ def printPins : IO UInt32 := do
           digests := digests.insert user (Digest.declDigest ci)
         if allowedReplacements.any (·.decl == user) then
           digests := digests.insert user (Digest.declDigest ci)
-        if (namesOf env n).any isEnvWriter then writers := writers.insert user
+        if (namesOf env n).any isEnvWriter then
+          if m.getRoot == `CadView || m == `CadStartup then
+            pins := pins.insert s!"cadWriters {repr (pluginPin m n ci)}"
+          else writers := writers.insert user
+  for row in pins.toArray.qsort (· < ·) do IO.println row
   let q (s : String) : String := (repr s).pretty
   IO.println "def externs : Array (String × String) := #["
   for (n, sym) in externs.toArray.qsort (·.1 < ·.1) do IO.println s!"  ({q n}, {q sym}),"

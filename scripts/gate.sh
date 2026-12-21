@@ -92,7 +92,7 @@ FRAME_UNITS="PixelHitPath.run,ThCompose.runAll,ThProv.runAll"
 # stub units that pin a recorded value another change can move (the Normal themes' digests)
 PINNED_UNITS="ThFixes.run"
 # the stages of `qa.sh --quick` this gate runs every time (step 3), by their qa.sh names
-STATIC_STAGES="purity local-headers sdk-link sealed-rules layer trust-suites toolchain-suites reach product-names merge-markers release-check gui-flows registry
+STATIC_STAGES="pass3d-build purity local-headers sdk-link sealed-rules layer trust-suites toolchain-suites reach product-names merge-markers release-check gui-flows registry
 gate-selftest brand-selftest brand app-identity crashdump-selftest home-guard-selftest qa-retry-selftest
 par-selftest docs-selftest accept-selftest style doc-check abbrev-sync casefold-sync codicon-sync theme-sync art-sync
 dmg-layout menu-check-guard feature-coverage api generator start-cost"
@@ -103,7 +103,7 @@ SUITE_STAGES="gui-<k>"
 STUB_SHARDS="${IDEIL_GUI_SHARDS:-4}"
 # the stages left to a full `qa.sh --quick` run (whole suites, slow or machine-wide checks)
 LEFT_STAGES="unit unit-timing gui-timing engine-unit auto-blueprint fuzz pty provenance pace
-dmg-build crashdump pass3d-build pass3d"
+dmg-build crashdump pass3d cad-delivery"
 # the test executables doc-check reads the modules of (their build output must be current), and the
 # umbrella modules that no executable imports
 DOC_TARGETS="ideil-test ideil-gui-test ideil-engine-test ideil-fuzz ideil-doc-check ideil-features ideil-reach
@@ -113,7 +113,7 @@ ideil-kernel-test ideil-rt-test ideil-interp-test ideil-product ideil-gui-produc
 # what the reach gate reads: every program of both builds and the native view's test program (their modules'
 # environments, every object of c/), and every test module (the clock rule on the built environment)
 REACH_TARGETS="ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks
-ideil-native-test LeanTests"
+ideil-native-test ideil-pass3d-test cad-entry cadview/cad-measure lean-libs LeanTests"
 
 # the runs of the step tmp-leak (tmp_leak): a test program of .lake/build/bin and the selector it ends on
 TMP_LEAK_RUNS=("ideil-gui-test IDEIL_TEST_UNITS=NoUnitOfThisName" "ideil-gui-test IDEIL_TEST_SHARD=0/0"
@@ -525,7 +525,9 @@ step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-en
   ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
 step product-names bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
   bash scripts/product-check.sh static --selftest &&
-  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine'
+  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine \
+    .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib \
+    .lake/build/lib/libleancad_LeanKernel.dylib'
 step merge-markers bash -c 'python3 -I scripts/merge-marker-check.py --selftest && python3 -I scripts/merge-marker-check.py'
 step release-check bash -c 'bash scripts/release-check.sh --selftest && bash scripts/release-check.sh --tracked'
 step gui-flows bash -c 'python3 -I scripts/gui-flow-check.py --selftest && python3 -I scripts/gui-flow-check.py'

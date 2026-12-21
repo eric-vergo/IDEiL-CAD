@@ -142,7 +142,7 @@ private def distribute (file destination tc : FilePath) : IO UInt32 := do
 
 private def lakeArgs (args : Array String) (compiler : FilePath) : Array String := Id.run do
   let mut value := false
-  for i in [:args.size] do
+  for i in [0:args.size] do
     let arg := args[i]!
     if value then
       value := false
@@ -175,7 +175,7 @@ private structure Compilation where
 private def parse (args : Array String) : Option Compilation := do
   let mut c : Compilation := {}
   let mut value := false
-  for i in [:args.size] do
+  for i in [0:args.size] do
     let a := args[i]!
     if value then
       value := false
