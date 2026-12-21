@@ -29,7 +29,8 @@ inductive Status where
 def Status.text : Status → String
   | .absent => ""
   | .ready => "SpaceMouse connected"
-  | .held => "The 3Dconnexion driver is using the SpaceMouse. Quit 3DconnexionHelper to use it here."
+  | .held =>
+    "The 3Dconnexion driver is using the SpaceMouse. Quit 3DconnexionHelper to use it here."
   | .denied => "macOS refused access to the SpaceMouse."
   | .unsupported => "Cannot read the SpaceMouse report layout."
 
