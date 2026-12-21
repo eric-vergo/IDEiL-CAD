@@ -1,15 +1,15 @@
 # The CAD view
 
 A CAD view is a read-only tab that shows one solid of a Lean document whose `#cad` commands make
-solids (`docs/design/cad-command.md`): leancad's picture of the solid, and the solid's edges drawn
-over it. The geometry comes from the document's CAD worker (`docs/design/cad-worker.md`), a second
+solids (`docs/design/cad-command.md`). The view draws triangles and edges on the GPU when possible.
+It can also show leancad's ray-cast picture with the solid's edges over it. The geometry comes from the document's CAD worker (`docs/design/cad-worker.md`), a second
 engine process that elaborates the same text. Everything the view shows is approximate.
 
 The modules: `Ideil/UI/CadCamera.lean` (the camera), `Ideil/UI/CadPane.lean` (the view's state and
 geometry), `Ideil/UI/RunCad.lean` (the reducer: open, follow, answers, keys, mouse),
 `Ideil/UI/PxCad.lean` (the lines in pixels), `View.drawCad` and `View.cadImages`
 (`Ideil/UI/View/Editor.lean`), and the shell's side, `Ideil/UI/App/Cad.lean` and
-`Ideil/UI/App/CadLive.lean`.
+`Ideil/UI/App/CadLive.lean`. The GUI uses `IdeilGui/CadGpu.lean` for scenes with triangles.
 
 ## The tab
 
@@ -62,13 +62,13 @@ session of a new view (behind the folder's engine gate), hands a new text to it 
 own (`Session.update` writes to the worker and can wait for it), and, when the session has the
 view's version and no request is under way, runs the view's next request in a task of its own
 (`IO.asTask (prio := .dedicated)`): the list of solids, then the scene of the solid shown, then
-its picture along the camera's direction (`Cad.Pane.next?`). The answer comes back as a message to
+its picture along the camera's direction for the CPU path only (`Cad.Pane.next?`). The answer comes back as a message to
 the reducer. Nothing of the worker runs on the GUI's thread. A request that failed is not asked
 again for the same version, solid and direction; **Refresh** asks again.
 
 The session of a closed view is closed, which ends its worker. A view that is open but not shown
 (another tab of its group in front) keeps its session and its worker, so that showing it again
-costs nothing: the cost of a view is that of its worker while the view is open.
+needs no worker restart. A mesh evicted while hidden uploads again when shown.
 
 ## The worker's answers are not trusted
 
@@ -94,6 +94,59 @@ Then the view's own checks (`App.Cad.answer`, `checkPicture`):
 A folder that workspace trust refuses gets no worker (the gate refuses before a start) and no
 picture; the view says that nothing in the folder is evaluated, and asks again on **Refresh**, for a
 folder trusted since.
+
+## The 3D pass
+
+Each visible CAD tab with triangles uses the Metal pass before the GUI composes the frame.
+The pass shades the faces, draws visible edges with depth testing and skips hidden edges
+(alpha zero). A second overlay would draw hidden edges over solid faces, so the CPU overlay
+stays empty. The background and edges use the editor background and text colors. The scene's
+message names kinds of faces without triangles. An edit leaves the old mesh on screen marked
+out of date, its colors halfway to the background, until the new scene replaces it.
+
+A mesh key pairs the tab number and a scene counter. The first draw converts the decoded arrays
+with `Mesh.ofTable` and sends one upload and one draw. A camera move sends one draw with new
+orthographic matrices. With the same camera, style and target the view can reuse the last draw.
+The camera requests no picture while the GPU draws, including in Top. A new scene frees the old
+mesh. Closing a tab or returning to the CPU path frees its mesh and target. The native close
+frees all GPU resources.
+
+The pass holds up to eight meshes, like the picture cache, up to 256 MiB total, 64 MiB per mesh
+(`pass3d.md`). The two visible editor groups fit together even at maximum size, with space for
+other open tabs. Hidden tabs can lose a mesh by least recent use. The view counts vertex,
+triangle, edge point and segment bytes before building an upload. If the mesh exceeds the
+limit, the view reports its size and the limit, sends nothing and requests a CPU picture.
+The decoder's current caps already bound one mesh to 64 MiB. The test reduces the upload
+limit to exercise the refusal.
+
+Each view needs one square RGBA8 target in the ordinary eight-picture store. Its side is
+the view's square in device pixels up to 4096 (64 MiB per target). A larger square scales
+the picture. The pass keeps up to four depth textures by size, each at most 64 MiB. Rendering
+at full size without a limit would let the window size dictate GPU allocations. The frame
+uses an ordinary image quad, keyed by tab, with a draw number to trigger a repaint. Resizing
+replaces the target and leaves the mesh in place.
+
+When there are no triangles, the CPU path applies directly. If the pass is unavailable,
+a target cannot be made or a draw or upload fails, the view gives the reason and uses the
+CPU path for that scene.
+
+### Measurements
+
+Offscreen Metal on an M2 Ultra, `ideil-pass3d-test --measure-cad`, with shaders compiled
+and a 1024 × 1024 target ready. Each solid uses the recipe from its sample. The first draw
+includes scene decoding, mesh construction, encoding, upload, drawing and waiting for the GPU.
+The turn column is the mean of 60 changes of camera, each through GPU completion. The times
+exclude worker evaluation, tessellation, window composition and display. Bytes count the mesh
+buffers plus 8,388,608 bytes for color and depth, without allocator overhead.
+
+| Sample | Requested deviation | Triangles | First draw (ms) | Turn (ms) | GPU bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PlateWithHoles | 0.01 | 276 | 1.764 | 0.398 | 8,401,072 |
+| PlateWithHoles | 0.001 | 16,416 | 6.215 | 0.385 | 8,803,792 |
+| Sponge, `spongeInBall 2` | 0.01 | 5,692 | 3.686 | 0.430 | 8,602,864 |
+| Sponge, `spongeInBall 2` | 0.001 | 42,490 | 13.799 | 0.384 | 9,561,536 |
+
+The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
 
 ## The picture
 
@@ -158,7 +211,9 @@ leancad's pictures: the view decides from the camera whether a picture fits it (
 
 Under the picture, the view's rows hold its label, its status, and the worker's words, each
 word-wrapped to the view's width on at most two rows (`RunCad.infoLines`), the label first. The
-label is "Approximate: a picture of the recipe,
+GPU label is "Approximate: triangles and edges drawn by the GPU in floating point".
+The worker's own row carries its message about deviation, a bound derived with one assumed
+step. On the CPU path the label is "Approximate: a picture of the recipe,
 ray-cast in floating point, and its edges, drawn approximately". The view never reads the label
 bytes of a scene's faces or edges: whatever a scene says, the view says approximate, and never
 exact, checked or proved (`docs/proved/VOCABULARY.md`, `docs/proved/MARKS.md`).
@@ -175,7 +230,7 @@ import Mathlib too (2 to 6 GB, as for the main worker; not measured with a view 
 
 The shell decodes scenes (`App.Cad`, through `Ideil.Project.CadScene`), so the editor's programs
 link the format's modules (the layer `Scene` of `scripts/layers.txt`). The view's state keeps only
-what it draws of a scene (`Cad.Shape`: the box, the edges' points and the message, no label), and
+what it draws of a scene (`Cad.Shape`: the box, vertices, triangle indices, edge points, deviation and message, no label), and
 the UI modules of the view import nothing of the format: the engine's programs link the editor's
 state (`Ideil.Project.CodeSite` reads it) and must link no module of the package.
 `scripts/product-check.sh static` admits exactly the format's modules in the editor's programs and
@@ -201,6 +256,15 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   the version check taken out, with the tab's version handed to the session, with the size check
   taken out, with the label taken from the scene's edges, or with the built-in engine's check of
   its texts taken out, a check fails.
+- `LeanTests/CadViewGpu.lean` opens the sample with the recorded plate from
+  `tests/fixtures/cadview/meshes/plate.scene` and checks uploads, camera changes, edits, close,
+  fallbacks and labels. To record the scene again, run the unit with
+  `IDEIL_RECORD_CAD_MESHES=1` and `IDEIL_TEST_UNITS=LeanTests.CadViewGpu.run`.
+- The hidden `cad-gpu` flow of `tests/gui/app-flows.sh` uses the test build's fault hook
+  (`cad-scene=<path>`) to substitute the recorded scene for the worker's answer before decoding.
+  It checks colors on a face, the background and an edge, then clicks Top and compares the pane
+  with `tests/gui/golden/cad_gpu_top.png`. To record that image from the flow's output folder,
+  use `python3 tests/gui/golden_cmp.py --half <output>/cad_gpu_top.png tests/gui/golden/cad_gpu_top.png`.
 - `LeanTests/CadFrame.lean` (stub suite, with leancad): the frame against the pixels of
   `pictureOf` for a block and a block cut by a half-space, along two directions off the axes, at 64
   pixels; a pixel width halved and `up` reversed both fail the comparison; a solid that leancad

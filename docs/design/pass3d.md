@@ -8,8 +8,7 @@ native code is `c/ideil_r_3d.h` (the interface), `c/ideil_r_metal_mesh.m` (the m
 `c/ideil_gui_pass3d.c` (the reader of Lean's commands). The Lean side is `IdeilGui.Pass3D` (the
 commands and their bytes), `IdeilGui.Pass3DCamera` (the matrices and the recentered mesh),
 `IdeilGui.Pass3DMeshes` (what the GPU holds) and `IdeilGui.Pass3DNative` (the two native calls).
-No view of the shipped programs draws through the pass yet: the CAD view still shows its picture
-from the CPU.
+The CAD view uses the pass when its scene has triangles (`cad-view.md`).
 
 ## The seam with the 2D frame
 

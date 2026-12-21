@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Manual.Figures.Arch
 import Manual.Figures.Legend
@@ -553,3 +553,9 @@ tag := "arch-gui-render-modules"
 
   The meshes that the GPU holds for the 3D pass (at most 8 and 256 MiB, the least recently used
   let go first, and a mesh that cannot be held not sent again), and the pass's native calls.
+
+: {api}`IdeilGui.CadGpu`
+
+  The CAD view uploads the mesh of a new scene once. A camera move sends only a draw with
+  new matrices. The view shows the result as a picture. If the pass cannot draw the mesh,
+  the view gives the reason and asks the CAD worker for a picture.
