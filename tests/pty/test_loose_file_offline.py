@@ -182,6 +182,78 @@ exec "$LEAN_SYSROOT/bin/lake" "$@"
         return dict(LEAN_SYSROOT=str(root), GIT_ALLOW_PROTOCOL="file",
                     ELAN_HOME=str(base / "manager"))
 
+    def held_lookup(self):
+        """A project target holds setup or the default build after Lake reads its options."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        (base / "lakefile.toml").unlink()
+        lakefile = base / "lakefile.lean"
+        lakefile.write_text("""import Lake
+open Lake DSL
+
+package Offline where
+  leanOptions := #[⟨`autoImplicit, true⟩]
+
+target hold : Unit := Job.async do
+  IO.FS.writeFile "holding" ""
+  for _ in [0:600] do
+    if ← System.FilePath.pathExists "release" then return
+    IO.sleep 20
+
+@[default_target]
+lean_lib Loose where
+  extraDepTargets := #[`hold]
+""")
+        return base, lakefile, worker[0]
+
+    def test_project_lock_survives_save(self):
+        """A fresh F7 keeps the same lock across a save or a change of listing permission."""
+        base, lakefile, worker = self.held_lookup()
+        first = self.open("off", cols=180)
+        second = self.open("off", cols=180)
+        manifest = base / "lake-manifest.json"
+        for change in ("save", "permissions", "unchanged"):
+            with self.subTest(change=change):
+                try:
+                    manifest.unlink(missing_ok=True)
+                    (base / "holding").unlink(missing_ok=True)
+                    (base / "release").unlink(missing_ok=True)
+                    base.chmod(0o300)
+                    first.send_keys("<F7>")
+                    first.wait_until(lambda _: (base / "holding").exists(), "F7 target", 10)
+                    # Model the interval before the first write finishes, while F7 owns the lock.
+                    published = manifest.read_bytes()
+                    manifest.write_bytes(b"")
+                    if change == "save":
+                        new = base / "new.lean"
+                        new.write_bytes(lakefile.read_bytes())
+                        new.replace(lakefile)
+                    if change == "permissions":
+                        base.chmod(0o700)
+                    with subprocess.Popen([worker, "--check", self.path], cwd=base,
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          text=True) as proc:
+                        try:
+                            second.send_keys("<F7>")
+                            second.wait_for("Build: running|Build: exit")
+                            try:
+                                proc.wait(timeout=0.5)
+                            except subprocess.TimeoutExpired:
+                                pass
+                            early = proc.poll() is not None or "invalid JSON" in second.text()
+                        finally:
+                            manifest.write_bytes(published)
+                            (base / "release").touch()
+                        out, _ = proc.communicate(timeout=30)
+                        first.wait_for("Build: exit 0 ", 30)
+                        self.assertFalse(early, out + second.text())
+                        self.assertEqual(proc.returncode, 0, out)
+                        self.assertIn("con-leche: accepted", out)
+                    second.wait_for("Build: exit 0 ", 30)
+                finally:
+                    base.chmod(0o700)
+                    (base / "release").touch()
+
     def test_pin_changes_during_elaboration(self):
         """A file still elaborating when the pin changes cannot get a stale verdict."""
         worker = self.fresh_project()

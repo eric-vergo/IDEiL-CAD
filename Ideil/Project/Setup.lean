@@ -430,23 +430,29 @@ def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   catch err => return some (toString err)
 
 /-- Try to start a Lake command. The result is the action to run when it ends, or `none` if
-another command can still be writing the first manifest. Lock the directory itself, or the
-lakefile if the directory cannot be listed. Both give a shared lock across processes and
-path aliases. Only background tasks set `probe` to read a manifest during a build. -/
+another command can still be writing the first manifest. On macOS the lock is always on the
+workspace directory, even when it cannot be listed or a save replaces the lakefile. Only
+background tasks set `probe` to read a manifest during a build. -/
 def tryLakeStart (ws : Workspace) (probe : Bool := false) : IO (Option (IO Unit)) := do
-  -- The final dot requires a directory. No lock file is created in the project.
-  let h ← try IO.FS.Handle.mk (ws.root / ".") .read catch err =>
-    let .permissionDenied .. := err | throw err
-    -- A searchable directory still allows opening the lakefile. Use a nonblocking open and
-    -- take the handle from the checked descriptor, so a special file cannot block the editor.
-    let fd ← Ideil.Rt.IO.Fd.openUser ws.lakefile
-    try
-      unless (← fd.stat).kind == .file do throw err
-      IO.FS.Handle.mk s!"/dev/fd/{fd.fd}" .read
-    finally fd.close
-  if ← h.tryLock then
-    if !(← Ideil.Rt.IO.fileExists ws.manifest) then return some h.unlock
-    h.unlock
+  let dir := ws.root / "."
+  let release? ← if System.Platform.isOSX then do
+      -- Darwin open(2), kind 6: O_SEARCH | O_EXLOCK | O_NONBLOCK. A search-only descriptor
+      -- holds the same lock as a readable one. Closing it releases the lock.
+      let fd ← Ideil.Rt.IO.sysOpen dir.toString 6
+      if fd == UInt64.ofNat (2 ^ 64 - 1) then pure none
+      else pure (some (Ideil.Rt.IO.Fd.close ⟨fd⟩))
+    else do
+      let h ← try IO.FS.Handle.mk dir .read catch err =>
+        let .permissionDenied .. := err | throw err
+        let fd ← Ideil.Rt.IO.Fd.openUser ws.lakefile
+        try
+          unless (← fd.stat).kind == .file do throw err
+          IO.FS.Handle.mk s!"/dev/fd/{fd.fd}" .read
+        finally fd.close
+      if ← h.tryLock then pure (some h.unlock) else pure none
+  if let some release := release? then
+    if !(← Ideil.Rt.IO.fileExists ws.manifest) then return some release
+    release
     return some (pure ())
   -- A first build can keep running long after it wrote the manifest. A complete object
   -- lets other commands through. Lake itself decides whether the contents are valid.

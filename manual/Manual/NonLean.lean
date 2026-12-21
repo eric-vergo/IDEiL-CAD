@@ -94,9 +94,10 @@ file := "Terminal-and-system-shims-C"
 
 : `c/ideil_sys.c` (code)
 
-  POSIX calls for files, directories, processes and clocks, for `Ideil/Rt/IO.lean`. Each wrapper
-  changes errno to IO.Error. A directory read error discards the partial list. Any thread can call
-  the wrappers. All policy (buffers, UTF-8, timeouts, env) is in Lean.
+  POSIX calls for files, directories, processes and clocks, including a search-only directory lock
+  on macOS, for `Ideil/Rt/IO.lean`. Each wrapper changes errno to IO.Error. A directory read error
+  discards the partial list. Any thread can call the wrappers. All policy (buffers, UTF-8,
+  timeouts, env) is in Lean.
 
   Why not Lean: C: the toolchain has `IO.FS` and `IO.Process`, but they are C++ of the runtime,
   with their own policy. The Rt layer (syscall-shim IO) keeps one syscall in each C wrapper and

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.Reach.Graph
 
@@ -69,11 +69,11 @@ it holds, so a stale name is seen): the bindings (`rtBindings`), `Rt.IO.sysOpen`
 moves to the Trash (`explorerChangers`). -/
 def changers : Array Name := rtBindings.push `Ideil.Rt.IO.sysOpen ++ explorerChangers
 
-/-- `Ideil.Rt.IO.sysOpen` (index of its kind argument: 1) and the kinds that only read (0, 4 and 5
-in `c/ideil_sys.c`: `O_RDONLY`, with `O_NONBLOCK` and `O_NOFOLLOW` or `O_NONBLOCK`). A call with
+/-- `Ideil.Rt.IO.sysOpen` (index of its kind argument: 1) and the kinds that only read
+or lock (0, 4, 5 and 6 in `c/ideil_sys.c`). A call with
 any other kind, or with a kind that is not a literal, opens the path to write
 (`O_WRONLY | O_CREAT` and `O_TRUNC` or `O_APPEND`). -/
-def sysOpenKinds : Name × Nat × Array Nat := (`Ideil.Rt.IO.sysOpen, 1, #[0, 4, 5])
+def sysOpenKinds : Name × Nat × Array Nat := (`Ideil.Rt.IO.sysOpen, 1, #[0, 4, 5, 6])
 
 /-- Whether `e` is the literal natural number `k` of a numeric type (`OfNat.ofNat _ k _`, or a raw
 literal). -/
