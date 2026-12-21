@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import LeanKernel
@@ -11,8 +11,8 @@ import LeanKernel
 `@[cad_proves s]` on a theorem links it to the solid `s`, a term of type `LeanKernel.Solid` or
 `LeanKernel.Res LeanKernel.Solid` (usually the name of a definition). The link check refuses the
 attribute unless the declaration is a theorem whose statement mentions `s`: the elaborated term
-`s` occurs in the statement as it is. A `#cad` command whose term is `s` names the theorems linked
-to it.
+`s` occurs outside equalities of the form `s = s`. A `#cad` command whose term is `s` shows the
+statements of the theorems linked to it.
 
 A link is not a verdict. Whether a linked theorem is proved is what IDEiL's re-check says about it,
 and the mark beside the theorem shows that. `#cad` never calls a value proved.
@@ -39,9 +39,14 @@ initialize linkExt : SimplePersistentEnvExtension (Name × Expr) (Array (Name ×
     addImportedFn := fun as => as.foldl (· ++ ·) #[]
   }
 
-/-- True if the statement `statement` mentions the solid `solid`: the term `solid` occurs in it. -/
+/-- True if `statement` contains the term `solid` outside equalities of the form `solid = solid`.
+This tests only the occurrence of the term. It does not test the meaning of the statement. -/
 def mentions (statement solid : Expr) : Bool :=
-  (statement.find? (· == solid)).isSome
+  (statement.findExt? fun e =>
+    if e == solid then .found
+    else if let some (_, lhs, rhs) := e.eq? then
+      if lhs.consumeMData == solid && rhs.consumeMData == solid then .done else .visit
+    else .visit).isSome
 
 /-- The theorems that `env` links to the solid `solid` (the same term), in the order of their
 links. -/
@@ -88,7 +93,7 @@ syntax (name := cad_proves) "cad_proves " term : attr
 /-- The attribute `cad_proves`: the link check, then the link. -/
 initialize registerBuiltinAttribute {
   name := `cad_proves
-  descr := "links a theorem to the solid that its statement is about"
+  descr := "links a theorem to a solid that its statement mentions"
   add := fun decl stx kind => do
     unless kind == .global do throwError "cad_proves: a link is global"
     let some (.thmInfo info) := (← getEnv).find? decl
@@ -103,6 +108,9 @@ initialize registerBuiltinAttribute {
         throwErrorAt stx[1] "cad_proves: {e} is not a closed term"
       return e
     unless mentions info.type solid do
+      if solid.occurs info.type then
+        throwError "cad_proves: the statement of {decl} mentions {solid} only in an equality \
+          of that solid with itself"
       throwError "cad_proves: the statement of {decl} does not mention {solid}, so it is not \
         about that solid"
     modifyEnv (linkExt.addEntry · (decl, solid))

@@ -1197,7 +1197,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 down), a failure of the boundary at the whole term, the result of an operation, a term
 #                 that is not a solid, theorems linked to the solid (one with sorry, one that rests on
 #                 compiled code), the link check refusing a theorem about something else and a
-#                 definition, and the record of each #cad;
+#                 definition, and the record of each #cad. A mention only in plate = plate is
+#                 refused. A disjunction with True is shown, and a long statement cut and marked;
 #   Labels.lean   (cont.) the label from leancad's mark, with the signs of floating point in a boundary
 #                 as the warnings' places (ends known approximately, with a warning on a part of the
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
@@ -1333,7 +1334,7 @@ for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engin
 expect_line "cad: the plate with holes is exact, not proved" \
   "^28:6-28:11 info: volume 4 - 1/16·π: exact, not proved " "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the plate names its linked theorem" \
-  "Theorems linked to this solid: plate_holds_centre\\." "$out/cad-PlateWithHoles-supervised.diags"
+  "Theorems linked to this solid⏎.*⏎plate_holds_centre : plate\.holds .* = true" "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the sponge in the ball is exact, not proved" \
   "^44:6-44:20 info: volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
 expect_line "cad: the refused part has the error at the refused cylinder" \

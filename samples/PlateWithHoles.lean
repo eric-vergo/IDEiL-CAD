@@ -9,8 +9,8 @@ import CadView
 
 A plate of 4 by 2 by 1/2 with two round holes of radius 1/4 through it. leancad measures it in
 closed form, and `#cad` labels the values "exact, not proved": the volume is `4 - 1/16·π` and the
-area `22 + 1/4·π`. The theorem below is linked to the plate (`cad_proves`); `#cad` names it, and
-the mark beside it says whether IDEiL's re-check accepted it.
+area `22 + 1/4·π`. The link (`cad_proves`) lets `#cad` show the theorem's statement. Only
+the mark beside the theorem says whether IDEiL's re-check accepted it.
 -/
 
 open LeanKernel Solid
