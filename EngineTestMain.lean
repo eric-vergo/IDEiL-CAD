@@ -122,7 +122,7 @@ def cadPrintFetch (r : CadRun) (res : Except String Answer) : IO CadRun := do
 private def cadCloseDuringEdit (s : Session) (textPath release : String) (late : Bool) :
     IO Unit := do
   let some w ← s.running.get | throw (.userError "missing worker")
-  let text ← IO.FS.readFile textPath
+  let text ← Ideil.Rt.IO.readFile textPath
   let editing ← IO.mkRef false
   let resumeEdit ← IO.mkRef false
   let updated ← IO.mkRef false
