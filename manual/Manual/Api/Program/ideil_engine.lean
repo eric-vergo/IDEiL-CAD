@@ -807,7 +807,7 @@ is given. Then `verify` runs in the worker. `--export` uses the environment here
 embedded.
 ```
 
-{apiSource "EngineMain.lean" 666}
+{apiSource "EngineMain.lean" 674}
 
 ```apiMarkdown
 **`rssMb?`** (def)
@@ -815,7 +815,7 @@ embedded.
 RSS of `pid` in MB (`ps -o rss=`). The result is `none` when `ps` fails or the process is gone.
 ```
 
-{apiSource "EngineMain.lean" 670}
+{apiSource "EngineMain.lean" 678}
 
 ```apiMarkdown
 **`labelPid?`** (def)
@@ -823,7 +823,7 @@ RSS of `pid` in MB (`ps -o rss=`). The result is `none` when `ps` fails or the p
 The worker pid in a supervised label (`supervised (pid 123) rss=80M`).
 ```
 
-{apiSource "EngineMain.lean" 676}
+{apiSource "EngineMain.lean" 684}
 
 ```apiMarkdown
 **`toggleImport`** (def)
@@ -831,7 +831,7 @@ The worker pid in a supervised label (`supervised (pid 123) rss=80M`).
 `text` with its first `import` line commented out (`-- `), or restored when it already is.
 ```
 
-{apiSource "EngineMain.lean" 685}
+{apiSource "EngineMain.lean" 693}
 
 ```apiMarkdown
 **`watch`** (def)
@@ -839,7 +839,7 @@ The worker pid in a supervised label (`supervised (pid 123) rss=80M`).
 `--watch N FILE [--then FILE2]`, the watchdog test of `tests/engine/run.sh`.
 ```
 
-{apiSource "EngineMain.lean" 721}
+{apiSource "EngineMain.lean" 729}
 
 ```apiMarkdown
 **`headerCycles`** (def)
@@ -849,7 +849,7 @@ again. The supervised engine does it in a new worker, so the RSS of the parent s
 when a cycle does not get to idle.
 ```
 
-{apiSource "EngineMain.lean" 742}
+{apiSource "EngineMain.lean" 750}
 
 ```apiMarkdown
 **`inputsLine`** (def)
@@ -859,7 +859,7 @@ check imported: `inputs: unchanged N` (`N` files, every one as it was), `inputs:
 `inputs: incomplete WHY` or `inputs: untracked`.
 ```
 
-{apiSource "EngineMain.lean" 749}
+{apiSource "EngineMain.lean" 757}
 
 ```apiMarkdown
 **`run`** (def)
@@ -867,7 +867,7 @@ check imported: `inputs: unchanged N` (`N` files, every one as it was), `inputs:
 Runs the query `a` against `file` and prints the answer. The result is the exit code.
 ```
 
-{apiSource "EngineMain.lean" 943}
+{apiSource "EngineMain.lean" 951}
 
 ```apiMarkdown
 **`autoBlueprintHandler`** (def)
@@ -880,7 +880,7 @@ shared-runtime worker). Thus the initializers and elaborators of the precompiled
 natively.
 ```
 
-{apiSource "EngineMain.lean" 959}
+{apiSource "EngineMain.lean" 967}
 
 ```apiMarkdown
 **`autoBlueprint`** (def)
@@ -888,7 +888,7 @@ natively.
 `--auto-blueprint DIR [--force] [--compat] [--dump FILE]` (see the module docstring).
 ```
 
-{apiSource "EngineMain.lean" 1006}
+{apiSource "EngineMain.lean" 1014}
 
 ```apiMarkdown
 **`codeSite`** (def)
@@ -900,7 +900,7 @@ of the project runs, a line on standard error says for whom it waits. Exit 0 whe
 generated, 3 when workspace trust refused it, else 2.
 ```
 
-{apiSource "EngineMain.lean" 1026}
+{apiSource "EngineMain.lean" 1034}
 
 ```apiMarkdown
 **`createBlueprint`** (def)
@@ -910,7 +910,7 @@ project (`Ideil.Project.Scaffold.create`). See the module docstring for the outp
 Workspace trust is checked first, as for the command.
 ```
 
-{apiSource "EngineMain.lean" 1048}
+{apiSource "EngineMain.lean" 1056}
 
 ```apiMarkdown
 **`serve`** (def)
@@ -923,7 +923,7 @@ threads run at the user-initiated priority, or at utility after the parent parks
 (`Ideil.Rt.Qos`).
 ```
 
-{apiSource "EngineMain.lean" 1071}
+{apiSource "EngineMain.lean" 1079}
 
 ```apiMarkdown
 **`runtimePins`** (def)
@@ -932,7 +932,7 @@ threads run at the user-initiated priority, or at utility after the parent parks
 <sha256>` line each (`SharedRuntime.buildPins`).
 ```
 
-{apiSource "EngineMain.lean" 1080}
+{apiSource "EngineMain.lean" 1088}
 
 ```apiMarkdown
 **`runtimeCheck`** (def)
@@ -944,7 +944,7 @@ as a supervisor does it (the second answered from the kept verdict). It prints
 when the libraries match, else 1.
 ```
 
-{apiSource "EngineMain.lean" 1099}
+{apiSource "EngineMain.lean" 1107}
 
 ```apiMarkdown
 **`checkExport`** (def)
@@ -955,7 +955,7 @@ by the rule of the re-check for the constants that `NAMES` lists (one printed na
 `--check`.
 ```
 
-{apiSource "EngineMain.lean" 1108}
+{apiSource "EngineMain.lean" 1116}
 
 ```apiMarkdown
 **`engineMain`** (def)

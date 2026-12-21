@@ -28,11 +28,11 @@ shortTitle := "Project.Setup"
 tag := "api-Ideil.Project.Setup-types"
 %%%
 
+{apiDecl Ideil.Project.SettingsFile}
+
 {apiDecl Ideil.Project.SetupResult}
 
 {apiDecl Ideil.Project.RunEnd}
-
-{apiDecl Ideil.Project.SettingsFile}
 
 {apiDecl Ideil.Project.SettingsScan}
 
@@ -44,6 +44,8 @@ tag := "api-Ideil.Project.Setup-types"
 %%%
 tag := "api-Ideil.Project.Setup-defs"
 %%%
+
+{apiDecl Ideil.Project.FileStamp}
 
 {apiDecl Ideil.Project.trustRecheckMs}
 
@@ -130,8 +132,6 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.lakefileCaches}
 
 {apiDecl Ideil.Project.workspaceCaches}
-
-{apiDecl Ideil.Project.FileStamp}
 
 {apiDecl Ideil.Project.watchedFiles}
 
