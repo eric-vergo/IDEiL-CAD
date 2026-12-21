@@ -9,7 +9,7 @@ import CadView.Cad.Recheck
 # Binding measurement inputs to the terms that Lean elaborated
 
 Read the very bytes sent to the measuring program. Quote those data at fixed constructor types.
-For the whole and each requested angle, ask Lean's kernel to check reflexivity at equality with
+For the whole and each requested angle, ask Lean's kernel to check equality with
 the original closed expression. Drop the resulting environment. This says nothing about the
 correctness of the measurement. No project instance, tactic or evaluation is used here.
 
@@ -229,14 +229,60 @@ private def fuel (b : Budget) : Check USize := do
   b.last.set n
   return left.toUSize
 
-private def checkEq (b : Budget) (ty e q : Expr) (bad : Failure) : Check Unit := do
-  if e.hasMVar || e.hasFVar || e.hasLooseBVars then throwThe Failure bad
+-- Well-founded recursion in leancad's arithmetic on nested radicals has opaque
+-- termination evidence. Expose a bounded number of steps, using the very same
+-- relation and its original proof at the limit. The argument of f is a proof.
+private def unroll {α β : Type} {r : α → α → Prop} (wf : WellFounded r)
+    (f : WellFounded r → β) : β :=
+  f ⟨Nat.rec (motive := fun _ => ∀ x, Acc r x) wf.apply
+    (fun _ ih x => Acc.intro x fun y _ => ih y) 32⟩
+
+private theorem unroll_eq {α β : Type} {r : α → α → Prop} (wf : WellFounded r)
+    (f : WellFounded r → β) : f wf = unroll wf f := rfl
+
+private abbrev Expansion := Std.HashMap Name (Option Expr)
+
+private def replaceDefs (e : Expr) (seen : Expansion) : Expr :=
+  e.replace fun x => if x.isConst then (seen[x.constName!]? |>.join) else none
+
+-- Only expand the definition of degrees and its dependencies in LeanKernel. Preserve
+-- sharing and leave unrelated definitions untouched. No project declaration is expanded.
+private def expand (env : Environment) : Nat → Name → StateM Expansion Unit
+  | 0, _ => pure ()
+  | n+1, key => do
+    if key.getRoot != `LeanKernel || (← get).contains key then return
+    let some (.defnInfo info) := env.find? key | return
+    unless info.levelParams.isEmpty do return
+    let refs := info.value.getUsedConstants
+    for ref in refs do expand env n ref
+    let seen ← get
+    let changed := refs.any fun ref => (seen[ref]? |>.join).isSome
+    modify (·.insert key (if changed then some (replaceDefs info.value seen) else none))
+
+-- A candidate proof of exactly the original equality. Its two sides must reduce to e
+-- and q in the same kernel environment. The binder stands only for termination evidence.
+private def angleProof? (env : Environment) (ty e : Expr) : Option Expr := do
+  guard (e.find? (·.isConstOf ``degrees)).isSome
+  let key := `LeanKernel.Surd.addIn._unary._proof_1
+  let some wf := env.find? key | none
+  guard (wf.type.isAppOfArity ``WellFounded 2)
+  let h := mkFVar ⟨`terminationEvidence⟩
+  let start : Expansion := ({} : Expansion).insert key (some h)
+  let start := start.insert `LeanKernel.Surd.mulOut._unary._proof_1 (some h)
+  let (_, seen) := (expand env 64 ``degrees).run start
+  let some body := seen[``degrees]? |>.join | none
+  let expanded := e.replace fun x => if x.isConstOf ``degrees then some body else none
+  let f := mkLambda `h .default wf.type (expanded.abstract #[h])
+  let #[α, r] := wf.type.getAppArgs | none
+  return mkApp5 (mkConst ``unroll_eq) α ty r (mkConst key) f
+
+private def accepts (b : Budget) (ty e q proof : Expr) (bad : Failure) : Check Bool := do
   let env := (← getEnv).toKernelEnv
   let cancelTk? := (← readThe Core.Context).cancelTk?
   let decl := Declaration.thmDecl {
     name := freshCheckName env, levelParams := []
     type := mkApp3 (mkConst ``Eq [1]) ty e q
-    value := mkApp2 (mkConst ``Eq.refl [1]) ty q }
+    value := proof }
   let remaining ← fuel b
   let verdict := env.addDeclCore remaining 4000 decl cancelTk?
   if let .error .interrupted := verdict then
@@ -245,8 +291,16 @@ private def checkEq (b : Budget) (ty e q : Expr) (bad : Failure) : Check Unit :=
   match verdict with
   | .error .deterministicTimeout | .error .excessiveMemory | .error .deepRecursion =>
     throwThe Failure .budget
+  | .error (.declTypeMismatch ..) => pure false
   | .error _ => throwThe Failure bad
-  | .ok _ => pure ()
+  | .ok _ => pure true
+
+private def checkEq (b : Budget) (ty e q : Expr) (bad : Failure) : Check Unit := do
+  if e.hasMVar || e.hasFVar || e.hasLooseBVars then throwThe Failure bad
+  if ← accepts b ty e q (mkApp2 (mkConst ``Eq.refl [1]) ty q) bad then return
+  let some proof := angleProof? (← getEnv) ty e | throwThe Failure bad
+  if ← accepts b ty e q proof bad then return
+  throwThe Failure bad
 
 /-- Data accepted by Lean's kernel for this invocation only. Do not cache this record. -/
 structure BoundRequest where

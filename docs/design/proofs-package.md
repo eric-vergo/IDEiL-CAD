@@ -95,7 +95,10 @@ Which definitions a theorem may be about is constrained in four ways:
     `autoBlueprintHandler`); and `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
     `evalEntryUnsafe`: `Lean.Environment.evalConst` of an entry point of the CAD view library in the CAD
     worker, after `entryRefusal` found it declared in that library's module `CadView.Cad.View` with exactly
-    the type the caller states.
+    the type the caller states. The separate compiler plugins evaluate the candidate
+    solid or result and its eligible angle marks (`CadView.Cad.evalWith` and
+    `CadView.Cad.evalMark`). The engine installs the callback with
+    `Ideil.Engine.Embedded.CadHost.install` before loading project plugins.
     No theorem may reach any of them (`replacedBy?`). `samePtr` keeps its deliberately different compiled
     value: nothing a theorem reaches may use it, and its pointer comparison is pinned;
   - every `unsafe` declaration other than the compiler's constructor index and a pinned replacement's
@@ -110,7 +113,7 @@ Which definitions a theorem may be about is constrained in four ways:
     the toolchain runtime's (named `lean_`, `l_`, `lp_` or `initialize_`, or exported by `libleanshared`,
     whose symbols the script lists with `nm`) (`externFault?`). So no binding can name `lean_st_ref_put`,
     `memcpy` or another function of the runtime or the system, and all C code that Lean code outside the
-    toolchain calls is under `c/`: 135 bindings today, each to a function of `c/`;
+    toolchain calls is under `c/`: 137 bindings today, each to a function of `c/`;
   - a constant `p._unsafe_rec`, which the compiler compiles in place of `p` whenever it exists, only in the
     elaborator's form (`Lean.Elab.addAndCompilePartialRec`): a definition of safety `partial`, never `unsafe`,
     of the module and type of `p`, whose value names no unsafe constant (the kernel's rule for a `partial`
@@ -122,11 +125,13 @@ Which definitions a theorem may be about is constrained in four ways:
     by its safety;
   - every `initialize` (a regular initializer, which runs when a program starts and also in every `lean`
     process that builds a module importing its module) only as `initialize r : IO.Ref T ← IO.mkRef e`
-    (`isMkRefInit`); start-up code of any other form is a `builtin_initialize`, which runs only when a
-    program starts (`initFault?`);
+    (`isMkRefInit`), except for the separate compiler plugins. Each regular initializer there
+    must match its module, name and body digest in `Pins.cadInitializers`. A
+    `builtin_initialize` runs only when a program starts (`initFault?`);
   - no declaration that names a constant through which code writes an environment, its extensions or the
     compiler's tables (`envWriters`: `addDecl`, `modifyEnv`, the extensions' `modifyState` and `addEntry`, the
-    LCNF and IR tables, `elabCommand`, and others), unless it is on `Pins.envWriterUsers` (empty today);
+    LCNF and IR tables, `elabCommand`, and others), unless it is on `Pins.envWriterUsers`
+    or matches a module, name and body digest on `Pins.cadWriters` in a compiler plugin;
   - no entry of the tables by which the compiler compiles a call from something other than the callee's value
     that is not the elaborator's (`tableFaults`, the planted case `ProofsPlanted.TableEntries`): the
     auxiliary-recursor tag (a `casesOn` becomes a case split) and the `noConfusion` table only on machinery of
@@ -214,7 +219,7 @@ their end, so bash has read all of each before any step runs.
    root Lake builds that name from. Then the **source scan before the build** (`--scan --lake-files
    --source-roots`, below) reads exactly those files. Only then are the library (warnings as errors),
    the roots of every program (`+IdeilGui.ProductMain +IdeilGui.Main +ProductMain +Main
-   +EngineProductMain +EngineTestMain`) and the product's executables (`ideil-gui-product`,
+   +EngineProductMain +EngineTestMain +CadEntry +MeasureMain +CadView +CadStartup`) and the product's executables (`ideil-gui-product`,
    `ideil-product`, `ideil-engine`, `ideil-engine-lib`, `ideil-engine-rt`) built there, LeAnTeX, PILean
    and the C objects of `c/` compiled from source: the build is where code of the walked modules first
    runs. The plants are not built there.
@@ -1206,7 +1211,9 @@ that is not pinned:
    pinned file, and is used either through its own syntax kind (not allowed in `F`) or, when it
    rewires a toolchain kind, only by files that must be pinned (`Read.openSyntax`). The
    toolchain's deriving handlers are the only ones `F` can name.
-4. A walked initializer that `F` imports is `IO.mkRef e` (or a `builtin_initialize`, which runs
+4. The CAD plugin sources and their importers are pinned. Their regular initializers
+   install the command, the import state and its permission checks. Each other walked
+   initializer that `F` imports is `IO.mkRef e` (or a `builtin_initialize`, which runs
    only when a program starts, not in `lean`), and `IO.mkRef` there is the toolchain's (no walked
    name ends in `mkRef`): it allocates a reference and evaluates the pure term `e`.
 5. The interpreter evaluates walked terms for `#guard` and for those `e`; the toolchain's
@@ -1833,7 +1840,14 @@ The guarantee rests on these, and on nothing else the check could read:
    AppKit, Metal, QuartzCore, IOSurface, ImageIO, CoreGraphics, CoreText, CoreServices, Foundation,
    UniformTypeIdentifiers, WebKit and Cocoa, and `-lobjc`); the sealed build checks every path of each
    product executable's link response file.
-6. **The pinned files**: the files on `Pins.metaFiles`, reviewed as code whose text is fixed by its digest:
+6. **The pinned files** include the CAD plugin and the kernel modules in its import graph.
+   Each program and plugin has its own import environment. The measurement program sees no
+   editor or project code. The command and startup plugin register compiler extensions.
+   Their initializers and declarations that modify an environment have separate pins.
+   The host pins the installed files and the measuring program. The checker trusts these
+   build inputs and the two replacements for evaluating candidates in the compiler,
+   `CadView.Cad.evalWith` and `CadView.Cad.evalMark`. It checks no geometric theorem.
+   The rest of the list covers the files on `Pins.metaFiles`, reviewed as code whose text is fixed by its digest:
    `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`, whose term elaborators run while their
    own modules are built (they read the toolchain's libraries and run `/usr/bin/shasum`, and write nothing to
    the environment), with `Ideil/Kernel/BuildHash.lean`, which they import; `Ideil/Core/LineDiff.lean`,
@@ -1896,7 +1910,7 @@ review, not by the lint.
      demand by the elaborator, which needs the elaborator's extensions loaded, and the verdict process loads
      none (without them Lean 4.36 made 5 of the product's 67 unfolding lemmas). A copy that computes another
      safe function than its definition is refused nowhere; it can hold no unsafe code;
-   - the six listed replacements (`allowedReplacements`, each with its reason above, both sides pinned by
+   - the listed replacements (`allowedReplacements`, each with its reason above, both sides pinned by
      digest) and the two listed unsafe declarations (`Pins.unsafeDecls`); no theorem reaches one;
    - C code bound by `extern` to an `opaque` (limit 2): every binding is on `Pins.externs` and names a function
      defined under `c/`; a statement over it holds for any function the C code computes, and that it computes

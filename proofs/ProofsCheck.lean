@@ -1174,12 +1174,12 @@ def allowedReplacements : Array Replacement :=
         project",
       declDigest := Pins.digestOf "Ideil.Engine.Embedded.initProcess.unsafe_impl_2",
       implDigest := Pins.digestOf "Ideil.Engine.Embedded.initProcess.unsafe_1" },
-    { decl := "Ideil.Engine.Embedded.setupImports.unsafe_impl_2",
-      impl := "Ideil.Engine.Embedded.setupImports.unsafe_1",
+    { decl := "Ideil.Engine.Embedded.setupImports.unsafe_impl_5",
+      impl := "Ideil.Engine.Embedded.setupImports.unsafe_4",
       why := "an `unsafe` block (`Lean.enableInitializersExecution`) before the engine imports a \
         project",
-      declDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_impl_2",
-      implDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_1" },
+      declDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_impl_5",
+      implDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_4" },
     { decl := "Ideil.Engine.Embedded.CadHost.install",
       impl := "Ideil.Engine.Embedded.CadHost.installUnsafe",
       why := "the verified CAD dispatch import and its checked installer, under an engine \
@@ -2628,11 +2628,11 @@ core Lean, and IDEiL trusts these implementations here. No theorem is about a co
 that compiled code replaces (`implemented_by`, `extern` on a definition, `csimp`, a `partial`
 definition). The gate refuses such a theorem. Outside the toolchain, the gate refuses each
 `csimp` lemma and each `export`, in IDEiL and in the packages that it uses. It also refuses each
-`implemented_by`, except the constructor index that the compiler makes and six replacements
+`implemented_by`, except the constructor index that the compiler makes and the replacements
 that the check lists with their reasons. The check pins the code of each of these replacements
 and of each `unsafe` declaration. An `extern` must bind an `opaque` to a C function that a file
 under `c/` defines, and the check keeps a closed list of these bindings. Thus IDEiL trusts the
-compiled code of the toolchain, the C code and the six
+compiled code of the toolchain, the C code and the
 listed replacements, and no theorem reaches one of these replacements. The compiler runs a
 recursive definition from a copy of its equations that Lean makes, and IDEiL trusts this copy as
 part of the toolchain. For code in C, the statement is about a Lean model of the C expression.
@@ -2670,8 +2670,9 @@ each run:
   that it keeps outside the tree.
 * Lake names the source file of each module that it builds. Before the build, the checker reads
   those files with the parser of the Lean toolchain. Each node of each command must have a kind on
-  a closed list. A file with a different node must be pinned by its digest. Each `initialize` must
-  make a reference and do nothing more. The stage fails when a name of a checked module is also
+  a closed list. A file with a different node must be pinned by its digest. Each regular initializer
+  must make a reference or match a pinned initializer of the CAD compiler plugin.
+  The stage fails when a name of a checked module is also
   in another source folder, or when a symbolic link is on the path to a checked file.
 * The package and the product programs are built in the sealed directory, with warnings as
   errors. The script then writes the SHA-256 of each built file into a seal manifest.
