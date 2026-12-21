@@ -252,6 +252,91 @@ def profiles(work, stage):
     print("PASS both result types, angles, refusals and data mismatches across compiler, setup and Lake", flush=True)
 
 
+def lake_options(work, stage, tc):
+    """Locate the actual compiler even when Lake supplies its own bin directory first."""
+    lake = stage / "bin/lake"
+    alternate = {"PATH": f"{tc}/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
+    probe = work / "Route.lean"
+    probe.write_text(DOC + "def main (args : List String) : IO Unit := do\n"
+                     "  IO.println (← IO.appPath)\n  IO.println args\n")
+    forward = ["--run", probe, "env", "lean", "--dir", "two words", "--", "-K"]
+    for before, after in (
+        (["--dir", "."], []), (["--file", "lakefile.toml"], []),
+        (["--log-level", "info"], []), (["--fail-level", "warning"], []),
+        (["--dir=.", "--file lakefile.toml"], ["--log-level=info"]),
+        (["-d.", "-flakefile.toml"], ["-K", "env"]),
+        (["-d=.", "-f lakefile.toml"], ["-Koption=env"]),
+        (["-v-d", ".", "-K=lean"], ["-H", "-R"]),
+        (["--rev", "env", "--max-revs", "4", "--package", "env",
+          "--toolchain", "lean", "--platform", "env", "--service", "lean",
+          "--scope", "env", "--repo", "env/lean"], []),
+        (["--packages", "lake-manifest.json", "--only", "env", "--add-downstream", "env",
+          "--linters", "env", "--lint-only", "lean", "--checks", "env"],
+         ["--config", "env", "--from-export", "lean", "--solution-from-export", "env",
+          "--challenge-from-export", "lean"]),
+        (["", "-o", "env", "--add-public-downstream", "lean"], ["", "--no-ansi"]),
+    ):
+        out = run(work, lake, *before, "env", *after, "lean", *forward, env=alternate)
+        assert str(stage.resolve() / "cad-compiler/bin/lean") in out.splitlines(), out
+        assert "[env, lean, --dir, two words, --, -K]" in out.splitlines(), out
+        exact(out)
+    assert run(work, lake, "env", "/bin/echo", "env", "lean", "--old", env=alternate).strip() == "env lean --old"
+    assert "lake env [<cmd>]" in run(work, lake, "help", "env", env=alternate)
+    print("PASS Lake option values, joining, grouping, actual compiler, CAD and forwarded arguments", flush=True)
+
+
+def lake_replay(work, stage):
+    """Require a fresh startup across either change of module origin or setup contents."""
+    lake = stage / "bin/lake"
+    modules = work / ".lake/build/lib/lean"
+    source = (work / "Sample.lean").read_bytes()
+    for item in ("CadView.olean", "CadView"):
+        original = stage / "lean-libs/cadview" / item
+        if original.is_dir():
+            shutil.copytree(original, modules / item)
+        else:
+            shutil.copyfile(original, modules / item)
+    for argv in (("env", "lean", "Sample.lean"), ("build", "--old", "Sample"), ("build", "Sample")):
+        out = run(work, lake, *argv)
+        approx(out)
+        assert "volume about 24.000000:" in out and "area about 52.000000:" in out, out
+    for item in ("CadView.olean", "CadView"):
+        (modules / item).rename(work / item)
+    exact(run(work, lake, "env", "lean", "Sample.lean"))
+    for expected in ("Built Sample", "Replayed Sample"):
+        out = run(work, lake, "build", "Sample")
+        exact(out)
+        assert expected in out, out
+    setup = work / ".lake/build/ir/Sample.setup.json"
+    options = json.loads(setup.read_text())
+    options["importArts"]["CadView"] = [[str(work / "CadView.olean")]]
+    setup.write_text(json.dumps(options))
+    approx(run(work, stage / "bin/lean", "--setup", setup, "Sample.lean"))
+    out = run(work, lake, "build", "Sample")
+    assert "Built Sample" in out and "CadView" not in json.loads(setup.read_text())["importArts"], out
+    exact(out)
+    replay = run(work, lake, "--dir", ".", "build", "Sample", "--file", "lakefile.toml", "--no-build")
+    assert "Replayed Sample" in replay, replay
+    exact(replay)
+    assert source == (work / "Sample.lean").read_bytes()
+    assert not list((stage / "cad-compiler").glob("active-*"))
+    print("PASS unchanged client across both root transitions and a changed setup", flush=True)
+
+
+def dynamic_configuration(work, stage):
+    """Do not reuse traces from a configuration whose path has to be computed."""
+    project = work / "dynamic"
+    project.mkdir()
+    shutil.copy(ROOT / "lean-toolchain", project)
+    (project / "lakefile.lean").write_text("import Lake\nopen Lake DSL\npackage dynamic\nlean_lib Sample\n")
+    (project / "Sample.lean").write_text(DOC)
+    for _ in range(2):
+        out = run(project, stage / "bin/lake", "build", "Sample", "--old")
+        assert "Built Sample" in out, out
+        exact(out)
+    print("PASS fresh trace for an executable Lake configuration", flush=True)
+
+
 def compiler(work, stage, tc):
     """Check stock and private entry points, a real setup, replay and invalidation."""
     lean, lake = stage / "bin/lean", stage / "bin/lake"
@@ -302,11 +387,14 @@ def compiler(work, stage, tc):
     exact(run(work, lean, "--setup", "setup.json", "Sample.lean"))
     exact(run(work, lake, "env", "lean", "Sample.lean"))
     exact(run(work, lake, "-d", ".", "env", "lean", "--json", "Sample.lean"))
+    lake_options(work, stage, tc)
     fresh = run(work, lake, "build", "Sample")
     replay = run(work, lake, "build", "Sample")
     assert "Built Sample" in fresh and "Replayed Sample" in replay, (fresh, replay)
     exact(fresh)
     exact(replay)
+    lake_replay(work, stage)
+    dynamic_configuration(work, stage)
     dim.write_text("def height : Nat := 5\n")
     changed = run(work, lake, "build", "Sample")
     assert "Built Sample" in changed, changed
