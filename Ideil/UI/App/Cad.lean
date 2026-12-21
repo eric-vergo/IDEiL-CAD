@@ -52,9 +52,10 @@ def solidOf (c : Ideil.Engine.Protocol.CadSolid) : Cad.Solid :=
 its faces (one array, in the order of the faces), the points of its edges, its stated deviation and
 its message, and no label (`Cad.Shape`). The work is linear in the scene, once, in the task that
 decoded it. -/
-def shapeOf (sc : CadView.Scene) : Cad.Shape :=
+def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
-  { box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
+  { sceneHash, points := sc.edges.foldl (fun n e => n + e.pointCount) 0,
+    box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
     tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,
     edges := sc.edges.map (·.points), message := sc.message }
 
@@ -102,11 +103,12 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
         match ans.scene with
-        | .ok sc => return .app (.cadSceneRead src sid n v d { scene := shapeOf sc })
+        | .ok sc => return .app (.cadSceneRead src sid n v d { scene := shapeOf sc ans.sha256 })
         | .error e => fail e
       finally s.release ans
-  | .picture v d w size =>
-    match ← s.fetch (.picture d w size) with
+  | .picture v d w size sceneHash points =>
+    let start ← IO.monoMsNow
+    match ← s.fetch (.picture d w size sceneHash points) with
     | .error e => fail e
     | .ok ans =>
       try
@@ -122,7 +124,8 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
             ks.extract (ks.size - min ks.size CadLive.keptKeys) ks.size
           ImageStore.put key 0 ans.bytes
           return .app (.cadPictured src sid n
-            { version := v, decl := d, way := w, size, key, frame := ans.frame })
+            { version := v, decl := d, way := w, size, key, frame := ans.frame,
+              sceneHash, marks := ans.marks, elapsedMs := (← IO.monoMsNow) - start })
       finally s.release ans
 
 /-- Keeps the sessions of the CAD workers in step with the open CAD views (see the module
