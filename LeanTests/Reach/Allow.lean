@@ -18,9 +18,18 @@ def classes : Array Class := #[
     prims := #[``IO.Process.spawn]
     syms := #["lean_io_process_spawn", "ideil_sys_spawn", "ideil_pty_spawn"]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "invoke the requested tool"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "start build jobs and the selected executable"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.lint, .inner,
+        "execute the configured lint driver"⟩,
       ⟨`CadEntry, `invoke, .inner, "the launcher waits for the selected tool"⟩,
       ⟨`CadEntry, `compiler, .user, "the requested Lean invocation under the private launcher"⟩,
-      ⟨`CadEntry, `lake, .user, "the requested Lake invocation with the pinned toolchain"⟩,
       ⟨`CadEntry, `fill, .own, "/bin/ln for the private toolchain links"⟩,
       ⟨`CadEntry, `checkMode, .own, "/usr/bin/stat for the private prefix"⟩,
       ⟨`CadView.Cad.MeasurePin, .str `CadView.Cad.Measure
@@ -90,6 +99,16 @@ def classes : Array Class := #[
     syms := #["lean_dynlib_load", "lean_dynlib_get", "lean_dynlib_symbol_run_as_init",
       "lean_load_dynlib", "lean_load_plugin"]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "load the selected Lake configuration"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "resolve plugins for the module setup"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.lint, .inner,
+        "load plugins of modules under lint"⟩,
       ⟨`CadEntry, `prepare, .noEffect,
         "decode plugin paths in the setup snapshot without loading them"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.setupImports, .inner,
@@ -109,6 +128,16 @@ def classes : Array Class := #[
     syms := #["lean_run_mod_init_core", "lean_run_init", "lean_run_init_attrs",
       "lean_read_module_data", "lean_read_module_data_parts"]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "import the Lake configuration"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "load modules of a shake or lint target"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.lint, .inner,
+        "import the package to lint"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.initProcess, .noEffect,
         "switches initializer execution on once per process; it imports nothing"⟩,
       ⟨`Ideil.Engine.Embedded, `Ideil.Engine.Embedded.moduleImports, .inner,
@@ -140,6 +169,14 @@ def classes : Array Class := #[
       `Lean.Server.Watchdog.watchdogMain]
     syms := #[]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "elaborate the project configuration"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "let Lake set up the configuration file"⟩,
       ⟨`CadView.Cad.Link, `CadView.Cad.initFn, .worker,
         "the theorem link attribute in the compiler or a permitted engine"⟩,
       ⟨`CadView.Cad.Dispatch, `CadView.Cad.addSolidDecl, .worker,
@@ -172,6 +209,16 @@ def classes : Array Class := #[
       `Lean.evalConstCheck, `Lean.Meta.evalExpr, `Lean.Meta.evalExpr']
     syms := #["lean_eval_const", "lean_eval_main"]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "evaluate the Lean project configuration"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "run Lake lint on the requested targets"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.lint, .inner,
+        "evaluate deferred checks in the package"⟩,
       ⟨`CadView.Cad.Dispatch, `CadView.Cad.elabCadWith, .worker,
         "format Lean diagnostics in the compiler or a permitted engine"⟩,
       ⟨`CadView.Cad.Dispatch, `CadView.Cad.evalWithUnsafe, .inner,
@@ -286,6 +333,18 @@ def classes : Array Class := #[
       "ideil_sys_open_in_place"]
     cuts := #[``IO.FS.writeFile, ``IO.FS.writeBinFile]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "read the workspace of the requested command"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "read the files of the requested build"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.lint, .inner,
+        "read lint exceptions of the package"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.targets, .inner,
+        "write Lake build output records"⟩,
       ⟨`CadEntry, `compiler, .write, "the private launch record locked through compiler exit"⟩,
       ⟨`CadEntry, `prepare, .ownRules,
         "ModuleSetup.load on the private copy of a setup read by readControl, at most 16 MiB"⟩,
@@ -383,6 +442,14 @@ def classes : Array Class := #[
     prims := #[``System.FilePath.readDir]
     syms := #["lean_io_read_dir", "ideil_sys_list_dir", "ideil_sys_list_dir_max"]
     allow := #[
+      ⟨`CadEntry, `main, .worker,
+        "standalone Lake command or no-build setup started under the project permit"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.run, .inner,
+        "enter the pinned Lake CLI with the selected workspace adapter"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.dispatch, .inner,
+        "enumerate files in Lake commands such as clean"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
+        "survey the temporary output of samply"⟩,
       ⟨`CadEntry, `publish, .ownRules,
         "listDirMax on this Lake invocation's private folder, refusing more than 128 records"⟩,
       ⟨`Ideil.Engine.CadInstall, `Ideil.Engine.CadInstall.Layout.verifyModules, .ownRules,
