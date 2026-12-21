@@ -364,6 +364,10 @@ if [ "$selftest" = 1 ]; then
   # earlier tree built it, and its step judges that tree
   main_text="$(awk '/^\[ -n "\$id" \]/ { m = 1 } m' "$0" | grep -v '^[[:space:]]*#')"
   built=" $(echo $(gate_targets "") $REACH_TARGETS $(echo "$main_text" | grep -oE 'bin/lake" build [a-z0-9 -]+' | sed 's/.*build //')) "
+  # The subpackage links the helper. lean-libs stages it in the app's bin directory.
+  case "$built" in *" cadview/cad-measure "*)
+    case "$built" in *" lean-libs "*) built="$built cad-measure " ;; esac
+  esac
   [ "$(echo "$main_text" | grep -c '\.lake/build/bin/ideil-gui-test')" -ge 1 ] ||
     { echo "selftest: the programs of the gate's main path were not read"; bad=1; }
   for p in $(echo "$main_text" | grep -oE '\.lake/build/bin/[a-z0-9-]+' | sed 's|.*/||') "${TMP_LEAK_RUNS[@]%% *}"; do
@@ -371,7 +375,7 @@ if [ "$selftest" = 1 ]; then
   done
   # NativeSignatures reads these binaries before the documentation and fuzz stages.
   qa_reach="$(sed -n '/^  tstage reach /s/.*build --wfail \(.*\) &&$/\1/p' scripts/qa.sh)"
-  for p in ideil-gui ideil-gui-product ideil-gui-test ideil-fuzz; do
+  for p in ideil-gui ideil-gui-product ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs; do
     case " $(echo $REACH_TARGETS) " in *" $p "*) ;; *) echo "selftest: gate reach must build $p"; bad=1 ;; esac
     case " $qa_reach " in *" $p "*) ;; *) echo "selftest: qa reach must build $p"; bad=1 ;; esac
   done

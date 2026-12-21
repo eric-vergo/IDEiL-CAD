@@ -12,10 +12,10 @@ t=$(mktemp -d "${TMPDIR:-/tmp}/cad-delivery.XXXXXX")
 trap 'rm -rf "$t"; ideil_home_done' EXIT
 # Use only local dependencies and the CAD and launcher inputs. Recreate the links in this copy.
 mkdir -p "$t/work/.lake" "$t/work/scripts" "$t/work/.lake/build/lib/lean" "$t/work/.lake/build/ir"
-cp -cR lakefile.lean lake-manifest.json lean-toolchain Ideil Ideil.lean CadEntry.lean cadview sketch c "$t/work/"
+cp -cR lakefile.lean lake-manifest.json lean-toolchain "Ideil" Ideil.lean CadEntry.lean cadview sketch c "$t/work/"
 cp -cR .lake/packages "$t/work/.lake/"
-cp -cR .lake/build/lib/lean/Ideil "$t/work/.lake/build/lib/lean/"
-cp -cR .lake/build/ir/Ideil "$t/work/.lake/build/ir/"
+cp -cR ".lake/build/lib/lean/Ideil" "$t/work/.lake/build/lib/lean/"
+cp -cR ".lake/build/ir/Ideil" "$t/work/.lake/build/ir/"
 mkdir "$t/work/generator"
 cp generator/lake-manifest.json "$t/work/generator/"
 cp scripts/{cad-delivery.py,CadInventory.lean,toolchain-pins.txt,release-data.py,build-manifest.py} "$t/work/scripts/"

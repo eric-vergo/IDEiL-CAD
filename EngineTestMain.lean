@@ -224,7 +224,7 @@ def cadSession (args : List String) : IO UInt32 := do
 private def cadPermit (mode : String) (file : System.FilePath) (editing : Bool) :
     IO UInt32 := do
   let some folder := file.parent | throw (IO.userError "missing trust folder")
-  unless (← IO.getEnv "IDEIL_TRUST") == some (folder / "folder.trust").toString do
+  unless (← Ideil.Rt.TestHooks.get .trust) == some (folder / "folder.trust").toString do
     throw (IO.userError "expected an isolated test trust store")
   let ask := Ideil.Rt.Permit.ask .engine file
   let permit ← ask

@@ -891,7 +891,7 @@ sealed_ok() {
 
 # verify SEALED --commit SHA [--digest D] [FILE...]: see the header.
 verify() {
-  local s="${1:-}" want="" digest="" f bad=0 modified=0; shift || usage
+  local s="${1:-}" want="" digest="" modified=0; shift || usage
   [ -d "$s" ] && [ -f "$s/SEAL" ] || { echo "sealed-build: no seal manifest in '$s'"; return 1; }
   local files=()
   while [ $# -gt 0 ]; do
@@ -907,7 +907,15 @@ verify() {
   /usr/bin/grep -qx "commit $want" "$s/SEAL" || { echo "sealed-build: $s was not sealed at the commit $want"; return 1; }
   /usr/bin/grep -qxE 'exported (commit|worktree) committed' "$s/SEAL" || [ $modified = 1 ] \
     || { echo "sealed-build: $s was sealed from modified files, not from the commit"; return 1; }
-  local kind p linked tcdir seen=" " parsed
+  verify_products "$s" "$want" "${files[@]+"${files[@]}"}"
+}
+
+# verify_products SEALED COMMIT [FILE...]: require every product and CAD record as well as
+# the caller's files. A valid seal header on its own never establishes delivery.
+verify_products() {
+  local s="$1" want="$2" f bad=0 kind p linked tcdir seen=" " parsed
+  shift 2
+  local files=("$@")
   tcdir="$(/usr/bin/awk '$1 == "toolchain" { print $3 }' "$s/SEAL")"
   for f in "${cad_records[@]}" "${product_rsps[@]}"; do sealed_ok "$s" "$f" || return 1; done
   (cd "$s/src" && /usr/bin/python3 -I -S "$here/cad-delivery.py" verify product "$tcdir") || return 1
@@ -1178,9 +1186,22 @@ rules_selftest() {
   # verify: a seal from modified files passes only with --allow-modified
   /bin/mkdir -p "$T/fake/src"
   printf 'ideil-seal 1\ncommit c0\nexported worktree staged-modified\nresult PASS\n' >"$T/fake/SEAL"
-  verify "$T/fake" --commit c0 --digest "$(sha "$T/fake/SEAL")" >/dev/null && { echo "rules selftest: a staged-modified seal passed verify"; bad=1; }
-  verify "$T/fake" --commit c0 --digest "$(sha "$T/fake/SEAL")" --allow-modified >/dev/null || { echo "rules selftest: --allow-modified refused a modified seal"; bad=1; }
-  verify "$T/fake" --commit c0 --digest 0 --allow-modified >/dev/null && { echo "rules selftest: a seal of another digest passed"; bad=1; }
+  # Test the header policy independently of the mandatory product files.
+  (
+    verify_products() { [ "$#" = 2 ] && [ "$1" = "$T/fake" ] && [ "$2" = c0 ]; }
+    if verify "$T/fake" --commit c0 --digest "$(sha "$T/fake/SEAL")" >/dev/null; then
+      echo "rules selftest: a staged-modified seal passed verify"; exit 1
+    fi
+    verify "$T/fake" --commit c0 --digest "$(sha "$T/fake/SEAL")" --allow-modified >/dev/null ||
+      { echo "rules selftest: --allow-modified refused a modified seal"; exit 1; }
+    if verify "$T/fake" --commit c0 --digest 0 --allow-modified >/dev/null; then
+      echo "rules selftest: a seal of another digest passed"; exit 1
+    fi
+  ) || bad=1
+  if verify "$T/fake" --commit c0 --digest "$(sha "$T/fake/SEAL")" --allow-modified >"$T/missing" ||
+      ! /usr/bin/grep -Fq "${cad_records[0]} is not in the seal manifest" "$T/missing"; then
+    echo "rules selftest: missing CAD inputs were not rejected by name"; bad=1
+  fi
   # the toolchain's roots on the search path: an honest path passes; a stand-in root in another
   # letter case before the toolchain, a folder named like a root and an entry outside are refused
   /bin/mkdir -p "$T/tcx/lib/lean/Init" "$T/tcx/lib/lean/Lean" "$T/src/a/lib/Ideil" "$T/src/b/Ideil"
