@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Sketch
 import SketchSamples.Triangle
@@ -11,10 +11,9 @@ import SketchSamples.FilletedPlate
 
 The planner and the solver are total, structurally recursive (or recursive on fuel) and free of
 floats, so Lean's kernel can run them: each `example` below has the kernel evaluate the plan or the
-solution of a sample sketch with `decide +kernel` and compare it with the exact answer. This keeps
-the solver within what a later exact checker can evaluate in the kernel: a change that made it
-`partial` or opaque to the kernel fails the build of this file. An example states what one run
-of the solver gives on one sketch; it is not a theorem about the solver.
+solution of a sample sketch with `decide +kernel` and compare it with the exact answer. A further pair of statements
+names the proposed values and the choices allowed to lie on their boundary. Each statement
+is about the result of the independent checker on those inputs.
 -/
 
 open LeanKernel
@@ -36,5 +35,17 @@ example : (match filletedPlate.solve with
       sol.values.radius? 8 == some 5
     | .error _ => false) = true := by
   decide +kernel
+
+/-- The proposed coordinates and radii of the triangle. -/
+def triangleValues : Sketch.Values := triangle.proposal.1
+
+/-- The proposed coordinates and radii of the plate. -/
+def plateValues : Sketch.Values := filletedPlate.proposal.1
+
+/-- The checker accepts the values of the triangle with the specified boundary exceptions. -/
+def triangleStatement : Prop := triangle.check triangleValues triangle.proposal.2 = true
+
+/-- The checker accepts the values of the plate with the specified boundary exceptions. -/
+def plateStatement : Prop := filletedPlate.check plateValues filletedPlate.proposal.2 = true
 
 end SketchSamples
