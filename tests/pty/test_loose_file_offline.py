@@ -251,6 +251,87 @@ exec "$LEAN_SYSROOT/bin/lake" "$@"
                               ["--no-build", "env"] * 2 + ["build"])
         self.assertEqual(json.loads((base / "lake-manifest.json").read_text())["name"], "Offline")
 
+    def external_project(self):
+        """Use a project option with a visible error that loose-file setup would miss."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        (base / "lakefile.toml").write_text(
+            'name = "Offline"\n[leanOptions]\nautoImplicit = false\n'
+            '[[lean_lib]]\nname = "Loose"\n')
+        Path(self.path).write_text("theorem projectOptions (x : α) : x = x := rfl\n")
+        return [worker[0], "--engine", "external", "--verbose", "--timeout", "12000",
+                "--diags", self.path]
+
+    def test_external_during_build(self):
+        """The server waits for F7 and reads project options in the first editor session."""
+        command = self.external_project()
+        base = Path(self.tmp)
+        env = self.hold_first_write()
+        app = self.open("off", cols=180, **env)
+        app.send_keys("<F7>")
+        app.wait_until(lambda _: (base / "writing").exists(), "F7 first write", 10)
+        with subprocess.Popen(command, cwd=base, env=dict(os.environ, **env),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
+            try:
+                editor = self.open("external", cols=180, **env)
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    proc.wait(timeout=1)
+                self.assertNotIn("fatal error", editor.text())
+                self.assertEqual((base / "starts").read_text(), "build\n")
+            finally:
+                (base / "finish").touch()
+            output, _ = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 0, output)
+            self.assertIn("Unknown identifier `α`", output)
+            self.assertIn("autoImplicit", output)
+            self.assertNotIn("invalid JSON", output)
+            self.assertNotIn("fatal error", output)
+        app.wait_for("Build: exit 0 ", 30)
+        editor.wait_for("external idle", 30)
+        editor.wait_until(lambda x: x.cell(0, 5).data == "E", "project diagnostic", 10)
+        self.assertFalse((base / "overlap").exists())
+
+    def test_build_during_external_setup(self):
+        """External first setup owns the first write until Lake answers. F7 stays cancellable."""
+        self.fresh_project()
+        base = Path(self.tmp)
+        env = self.hold_first_write()
+        app = self.open("off", cols=180, **env)
+        editor = self.open("external", cols=180, **env)
+        try:
+            app.wait_until(lambda _: (base / "writing").exists(), "server first write", 10)
+            app.send_keys("<F7>")
+            app.wait_for("Build: running")
+            app.send_keys("<F1>Build: Cancel<Enter>")
+            app.wait_for("Build: exit 130 ")
+            app.send_keys("<F7>")
+            app.wait_for("Build: running")
+            self.assertEqual((base / "starts").read_text(), "env\n")
+        finally:
+            (base / "finish").touch()
+        app.wait_for("Build: exit 0 ", 30)
+        editor.wait_for("external idle", 30)
+        self.assertNotIn("fatal error", editor.text())
+        # The server can run setup-file again after loading the newly built project.
+        calls = (base / "starts").read_text().splitlines()
+        self.assertIn("setup-file", calls)
+        self.assertEqual([c for c in calls if c != "setup-file"], ["env", "build"])
+        self.assertFalse((base / "overlap").exists())
+
+    def test_external_bad_manifest(self):
+        """The file worker reports Lake's real error. Repair permits a normal reopen."""
+        command = self.external_project()
+        manifest = Path(self.tmp) / "lake-manifest.json"
+        manifest.write_text('{"packages":')
+        p = subprocess.run(command, cwd=self.tmp, timeout=30, capture_output=True, text=True)
+        self.assertIn("invalid JSON", p.stdout + p.stderr)
+        self.assertEqual(manifest.read_text(), '{"packages":')
+        manifest.unlink()
+        p = subprocess.run(command, cwd=self.tmp, timeout=30, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("Unknown identifier `α`", p.stdout)
+        self.assertNotIn("fatal error", p.stdout + p.stderr)
+
     def test_searchable_project(self):
         """A project can be used and diagnosed even when its directory cannot be listed."""
         worker = self.fresh_project()

@@ -494,16 +494,24 @@ private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 * `LEAN_SRC_PATH`: the source directories of the package and its dependencies, for
   go-to-definition.
 
-The result is `none` when Lake fails. -/
+The result is `none` when Lake fails. With `server`, propagate a refusal, timeout or
+failure to create the manifest. A language server would start another lookup on its own. -/
 def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) :
+    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) (server : Bool := false) :
     IO (Option (Array System.FilePath × Array System.FilePath)) := do
-  let .exited 0 out _ ← runLakeLookup p ws
+  let result ← runLakeLookup p ws
       { cmd := lake.toString, args := #["env", "printenv"], cwd := some ws.root,
         env := ← lakeRunEnv lake }
       timeoutMs
-    | return none
-  return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
+  match result with
+  | .exited 0 out _ => return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
+  | .exited code _ err =>
+    if server && !(← Ideil.Rt.IO.fileExists ws.manifest) then
+      throw (IO.userError s!"lake env failed ({code}): {lastLines err}")
+  | .stopped why => if server then throw (IO.userError why)
+  | .timedOut =>
+    if server then throw (IO.userError s!"lake env exceeded its {timeoutMs / 1000} s limit")
+  return none
 
 /-- `<root>/.lake/build/lib/lean` and every manifest package's
 `.lake/build/lib/lean`, those that exist. -/

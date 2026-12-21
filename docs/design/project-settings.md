@@ -68,7 +68,9 @@ whether the object is valid. When no command holds the lock, an empty or malform
 directly to Lake and its error reaches the user. A lookup counts the wait against its deadline.
 A queued build waits on a background task and remains cancellable. Both check their trust permit
 while waiting. Before launch and before taking an answer they verify that the workspace,
-toolchain and permission still apply. The lock does not control a Lake command started outside IDEiL.
+toolchain and permission still apply. The external engine prepares a missing manifest with
+`lake env printenv` before its server can run `lake setup-file` on its own. The lock does
+not control a Lake command started outside IDEiL.
 
 `setup-file` lists only the roots of this file's imports, so the workspace's library directories
 are appended (`projectLibDirs`: the root's and every manifest package's `.lake/build/lib/lean` that
