@@ -36,7 +36,7 @@
 #        (.lake/build/bin/ideil-gui-product, ideil-product, ideil-engine)
 #   bash scripts/product-check.sh names [ROOT]
 #        the same rule on the sources, without a build: every "IDEIL_…" string literal of the product's Lean
-#        sources (Ideil/, IdeilGui/, cadview, the root *Main.lean files and CadEntry.lean, except
+#        sources (Ideil/, IdeilGui/, cadview, the root *Main.lean files and CadEntry.lean with CadEntry/, except
 #        Ideil/Rt/TestBuild.lean) and every
 #        getenv("IDEIL_…") of the product's C sources (c/, less the test objects' sources) is a variable the
 #        environment page documents, and none is a test hook's: a hook is read through Ideil.Rt.TestHooks and
