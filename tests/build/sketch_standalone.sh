@@ -74,11 +74,9 @@ wrong() { ! (cd "$tmp" && LEAN_PATH="$lp" "$tc/bin/lean" Wrong.lean) >/dev/null 
 ok "a scratch file solves the sample triangle exactly" use
 ok "the same file with a wrong answer fails" wrong
 
-# exact: the exact layer has no reference to the numeric layer or either floating-point type.
+# exact: inspect elaborated declarations and their dependencies, including inferred types.
 exact() {
-  local rc=0
-  grep -Enw 'SketchNumeric|Float|Float32' sketch/Sketch.lean sketch/Sketch/*.lean || rc=$?
-  [ "$rc" = 1 ]
+  LEAN_PATH="$lp" "$tc/bin/lean" tests/build/SketchExact.lean
 }
 ok "the exact source stays independent of floating point" exact
 cat >"$tmp/Theorems.lean" <<'EOF'
