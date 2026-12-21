@@ -1538,12 +1538,21 @@ for m in LeanKernel/Borrowed Lean/Borrowed; do
 done
 (cd "$cd_" && LEAN_PATH="$br:$root/.lake/build/lean-libs/cadview" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" BorrowedRoots.lean) \
   >"$out/cad-borrowed.out" 2>&1
-expect_line "cad: a module under leancad's first component that is not leancad's is looked into" \
-  "error: #cad does not evaluate this solid: kernelLikeSize uses the lemma kernelLikeSame_eq \(it can put Rat\.inv" "$out/cad-borrowed.out"
-expect_line "cad: a module under Lean's first component that is not Lean's is looked into" \
-  "error: #cad does not evaluate this solid: leanLikeSize uses the lemma leanLikeSame_eq \(it can put Rat\.inv" "$out/cad-borrowed.out"
-if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
-  fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"; sed 's/^/    /' "$out/cad-borrowed.out"
+# The same file through the private compiler, which gives the stock compiler's result while another
+# folder holds the root of one of the libraries that it verifies.
+(cd "$cd_" && LEAN_PATH="$br:$cad_dist/lean-libs/cadview" "$plain_lean" BorrowedRoots.lean) \
+  >"$out/cad-borrowed-private.out" 2>&1
+for o in "$out/cad-borrowed.out" "$out/cad-borrowed-private.out"; do
+  expect_line "cad: a module under leancad's first component that is not leancad's is looked into [$(basename "$o" .out)]" \
+    "error: #cad does not evaluate this solid: kernelLikeSize uses the lemma kernelLikeSame_eq \(it can put Rat\.inv" "$o"
+  expect_line "cad: a module under Lean's first component that is not Lean's is looked into [$(basename "$o" .out)]" \
+    "error: #cad does not evaluate this solid: leanLikeSize uses the lemma leanLikeSame_eq \(it can put Rat\.inv" "$o"
+done
+# Both solids are refused, so no number may appear under any label. The stock compiler never shows the
+# exact label, so a search for that label alone would accept a size that was evaluated.
+if grep -qE "exact, not proved|(volume|area) (about )?[0-9]" "$out/cad-borrowed.out" "$out/cad-borrowed-private.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"
+  sed 's/^/    /' "$out/cad-borrowed.out" "$out/cad-borrowed-private.out"
 else pass=$((pass+1)); fi
 rm -rf "$br"
 # modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
@@ -1690,12 +1699,18 @@ def four (n : UInt32)/' "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$k
   (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$v.lean") >"$out/cad-held-$v-plain.out" 2>&1
   (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" \
     --load-dynlib="$root/.lake/build/lib/libleancad_LeanKernel.dylib" "$v.lean") >"$out/cad-held-$v-loaded.out" 2>&1
-  for e in plain loaded; do
+  # The same through the private compiler, which gives the stock compiler's result while another folder
+  # holds leancad's root.
+  kq="$kc/olean:$cad_dist/lean-libs/cadview"
+  (cd "$hd_" && LEAN_PATH="$kq" "$plain_lean" "$v.lean") >"$out/cad-held-$v-private.out" 2>&1
+  (cd "$hd_" && LEAN_PATH="$kq" "$plain_lean" \
+    --load-dynlib="$cad_dist/plugins/libleancad_LeanKernel.dylib" "$v.lean") >"$out/cad-held-$v-private-loaded.out" 2>&1
+  for e in plain loaded private private-loaded; do
     expect_line "cad: a copy of leancad other than the app's is approximate [$v, $e]" \
       "warning: Not exact here, .*: LeanKernel\.Draw is a module of leancad that differs here from the one" \
       "$out/cad-held-$v-$e.out"
   done
-  if grep -q "exact, not proved" "$out/cad-held-$v-plain.out" "$out/cad-held-$v-loaded.out"; then
+  if grep -q "exact, not proved" "$out/cad-held-$v"-{plain,loaded,private,private-loaded}.out; then
     fail=$((fail+1)); echo "FAIL cad: no term over a copy of leancad other than the app's is exact [$v]"
   else pass=$((pass+1)); fi
 done
