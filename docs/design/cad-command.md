@@ -921,7 +921,7 @@ worker, which Restart Engine replaces.
 
 The command-line run of the embedded engine (`ideil-engine --engine embedded --diags`) waits, as it
 exits, for the computations still running, so a file that leaves one running ends that run only when
-the computation ends; the tests run such a file in the worker and in plain `lean`.
+the computation ends; the tests run such a file in the worker and in the verified private `lean`.
 
 ## State kept between commands
 
@@ -1203,18 +1203,19 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     without the rule), `ExporterName.lean` (`LeanExport.M.run`: 6 by `decide`, 5 without the
     rule) and a project named `ideil` whose module defines `String.displayWidth` (3 by `decide`, 2
     without the rule), each in the embedded engine, the shared-runtime worker, the built-in worker
-    and plain `lean`: approximate, with the reason; two copies of leancad's modules compiled in the
-    package `leancad`, one whose `LeanKernel.Draw.four` writes five bytes and one whose
-    `LeanKernel.Draw.adler` runs `crc` (`implemented_by`, the declarations as the app's), in plain
+    and the private `lean`: approximate, with the reason; two copies of leancad's modules compiled
+    in the package `leancad`, one whose `LeanKernel.Draw.four` writes five bytes and one whose
+    `LeanKernel.Draw.adler` runs `crc` (`implemented_by`, the declarations as the app's), in stock
     `lean` with and without the app's leancad library loaded: approximate, with the module named
-    (without the rule: "volume 1: exact, not proved" where the logic gives 2); a project in the
-    package `cadview_` whose module gives a definition, by a metaprogram, the name of CadView's
-    private `le32` without its first `_`, so the symbol of that function (3 by `decide`, 2 in
-    the shared-runtime worker and in plain `lean` with the app's libraries loaded without the
-    rule), in both engines, the built-in worker and plain `lean` with and without those
-    libraries: approximate, with the symbol named; and the census (`Census.lean`, the engine
-    suite's lane `census`, which every gate runs as its step `engine-census` with all the
-    programs below required), which reads every symbol of compiled Lean code (`l_`,
+    (stock `lean` gives the weaker label in any case, so it is the warning that names the module
+    that shows the rule acting); a project in the package `cadview_` whose module gives a
+    definition, by a metaprogram, the name of CadView's private `le32` without its first `_`, so the
+    symbol of that function (3 by `decide`, 2 in the shared-runtime worker and in the private `lean`
+    with the app's libraries loaded without the rule), in both engines, the built-in worker and the
+    private `lean` with and without those libraries: approximate, with the symbol named; and the
+    census (`Census.lean`, the engine suite's lane `census`, which every gate runs as its step
+    `engine-census` with all the programs below required), which reads every symbol of compiled Lean
+    code (`l_`,
     `lp_<package>_`, their boxed and initialization forms) in the engine's programs, the worker's
     program and library, the plugins of `CadView` and leancad, the toolchain's libraries, and the
     editor's, the terminal's and the shipped programs, and fails on a symbol of a package that
@@ -1224,13 +1225,14 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     leaves exact; it first reads planted symbols (`_foo` of `cadview`, the private `le32` of
     CadView, packages `ideil_extra` and `ideil-tools`, Lake's `zpad`: passed; packages
     `cadviewx` and `mathlib`, a symbol that does not read back, a free name: reported);
-  - `imported/`: modules of a project built by plain `lean`, with files that import them, in plain
-    `lean`: a bound admitted without the kernel's check, which the kernel checks again, so the term
-    that reads past the end on its strength is not evaluated while a true bound of the same module
-    keeps "exact, not proved"; a declaration under a name of the compiler's own code, which stops
-    every `#cad`; a false bound admitted without the kernel's check under a name of the compiled
-    code of Lean's library (`Std.DTreeMap.Raw.maxEntry?._boxed`, in a module that does not import
-    the library's module), which the kernel checks again, so the error names the kernel's refusal
+  - `imported/`: modules of a project built by stock `lean`, with files that import them, in the
+    verified private `lean`: a bound admitted without the kernel's check, which the kernel checks
+    again, so the term that reads past the end on its strength is not evaluated while a true bound
+    of the same module keeps "exact, not proved"; a declaration under a name of the compiler's own
+    code, which stops every `#cad`; a false bound admitted without the kernel's check under a name
+    of the compiled code of Lean's library (`Std.DTreeMap.Raw.maxEntry?._boxed`, in a module that
+    does not import the library's module), which the kernel checks again, so the error names the
+    kernel's refusal
     beside the compiler's name (trusted as the library's, the bound would give "volume 44: exact,
     not proved" for a block of length 300, once the refusal of compiler names were narrowed); a
     declaration that the kernel refused while its error was hidden, whose axiom the term rests on;
@@ -1239,8 +1241,10 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     written in the term approximate; a definition exported under the symbol of a function of Lean's
     own library, approximate in a size of the module, and a constant exported under the symbol of a
     definition of the importing file, which makes that definition approximate;
-  - `sketched/SketchedSlot.lean`: the slot of the sketcher's samples, solved and extruded, in plain
-    `lean` with the sketcher's modules: volume 600 + 50·π, exact, not proved;
+  - `sketched/SketchedSlot.lean`: the slot of the sketcher's samples, solved and extruded, in the
+    verified private `lean` with the sketcher's modules: volume 600 + 50·π, exact, not proved. Stock
+    `lean` with the same modules reports approximate values with the warning about the origin of the
+    command;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and

@@ -391,7 +391,7 @@ seen; it does not check the pages.
 | `Contents/MacOS/cad-entry`, `Contents/MacOS/cad-measure` | the CAD launcher and the separate measuring program |
 | `Contents/Frameworks/libleancad_LeanKernel.dylib`, `Contents/Frameworks/libcadview_CadView.dylib` | kernel and command plugins |
 | `Contents/Resources/lean-libs/`, `Contents/Resources/cad-inventory.json` | compiled modules, the library list and the verified CAD file identities |
-| `Contents/MacOS/IDEiL` | `lake build ideil-gui-product` (the test build: `ideil-gui`), renamed; the bundle's only executable (`CFBundleExecutable`). Its start-up Cocoa code is `c/ideil_gui_cocoa.m`. It links system frameworks only (AppKit, Metal, WebKit) |
+| `Contents/MacOS/IDEiL` | `lake build ideil-gui-product` (the test build: `ideil-gui`), renamed; the executable that `CFBundleExecutable` names, which macOS starts for the app (the other programs of this folder are its helpers). Its start-up Cocoa code is `c/ideil_gui_cocoa.m`. It links system frameworks only (AppKit, Metal, WebKit) |
 | `Contents/MacOS/ideil-engine` | the built-in engine worker (`ideil-engine --serve`), statically linked: the supervised engine's fallback |
 | `Contents/MacOS/ideil-engine-rt` | the shared-runtime worker's launcher (`c/ideil_engine_rt.c`, plain C, system libraries only, no rpath) |
 | `Contents/Frameworks/libideil_engine.dylib` | the engine library the launcher runs on the installed toolchain's shared runtime, after the supervisor checked that runtime against the hashes compiled into the app (`docs/design/engine-worker.md`) |
