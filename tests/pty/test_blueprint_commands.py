@@ -1,5 +1,5 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """Terminal test of the blueprint commands (build, cancel, serve, open, stop) against a fake
 toolchain.
 
@@ -7,8 +7,7 @@ The project comes from tests/fixtures/blueprint/mkproj.sh: a Lake project whose 
 resolves, through ELAN_HOME, to a fake `lake` that prints progress and an error line, sleeps on the
 first build and writes a site. Build and Serve serves the site inside the app (no server process);
 Blueprint: Open falls back to the browser because the harness sets IDEIL_VIEWER=off. The embedded
-engine is on (the build hooks live in the engine bridge) and the fake `lake setup-file` fails, so
-the engine runs without a search path.
+engine checks A.lean with the project's paths and file settings.
 
     python3 -m unittest discover -s tests/pty -p test_blueprint_commands.py -v
 
@@ -16,6 +15,7 @@ Python because it drives the real `ideil` binary through a pseudo-terminal (pexp
 outside the process under test; that stack has no Lean equivalent in this repository.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -25,9 +25,10 @@ import re
 import time
 import unittest
 import urllib.request
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness_py import App, ROOT  # noqa: E402
+from harness_py import App, BIN, ROOT  # noqa: E402
 
 MKPROJ = os.path.join(ROOT, "tests", "fixtures", "blueprint", "mkproj.sh")
 
@@ -67,6 +68,45 @@ class B1BlueprintTest(unittest.TestCase):
         for p in orphans(self.tag):
             subprocess.run(["kill", "-9", p])
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_project_lookup(self):
+        """The worker prepares a missing manifest once and refuses a failed preparation."""
+        project = Path(self.proj)
+        source = project / "A.lean"
+        manifest = project / "lake-manifest.json"
+        expected = manifest.read_bytes()
+        data = json.loads(expected)
+        self.assertEqual((data["name"], data["packages"]), ("bpproj", []))
+        manifest.unlink()
+        elan = Path(self.tmp) / "elan"
+        (tc,) = (elan / "toolchains").iterdir()
+        log = Path(self.tmp) / "lake.log"
+        env = dict(os.environ, ELAN_HOME=str(elan), LEAN_SYSROOT=str(tc), IDEIL_FAKE_LAKE_LOG=str(log))
+        worker = [Path(BIN).with_name("ideil-engine"), "--check", source]
+        for fresh in (True, False):
+            with self.subTest(fresh=fresh):
+                result = subprocess.run(worker, cwd=project, env=env, timeout=30, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("con-leche: accepted", result.stdout)
+                self.assertEqual(manifest.read_bytes(), expected)
+                calls = log.read_text().splitlines()
+                if fresh:
+                    self.assertEqual(calls.pop(0), "lake env printenv")
+                self.assertCountEqual(calls, ["lake env printenv", f"lake --no-build setup-file {source}"])
+                log.unlink()
+        paths = subprocess.run([tc / "bin/lake", "env", "printenv"], cwd=project,
+                               timeout=30, capture_output=True, text=True, check=True)
+        self.assertIn(f"LEAN_PATH={project}/.lake/build/lib/lean:{tc}/lib/lean", paths.stdout.splitlines())
+        self.assertIn(f"LEAN_SRC_PATH={project}:{project}/blueprint:{tc}/src/lean/lake", paths.stdout.splitlines())
+        manifest.unlink()
+        (project / "lakefile.toml").write_text("name = [")
+        result = subprocess.run(worker, cwd=project, env=env, timeout=30, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("lake env failed (1): unsupported blueprint project", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("con-leche: accepted", result.stderr)
+        self.assertFalse(manifest.exists())
+        self.assertEqual(log.read_text().splitlines(), ["lake env printenv"])
 
     def open(self, cols=160, rows=40):
         """Start the app on the project's A.lean at `cols` x `rows` cells, with the fake toolchain
