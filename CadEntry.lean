@@ -191,11 +191,17 @@ private def lakeArgs (args : Array String) (compiler : FilePath) :
     return (args, none)
   -- Timestamps alone cannot identify the compiler that issued a diagnostic.
   let argv := if s.old then s.tokens ++ rest.toArray ++ s.tail else args
-  let reuse := #["build", "setup-file", "query"].contains cmd
+  let reuse := #["build", "setup-file", "query", "exe", "exec", "test", "lint", "lean",
+    "shake", "samply"].contains cmd
   return (argv, if reuse then some s else none)
 
 -- Effective module path, setup file and digest of the snapshot passed to Lean.
-private abbrev Startup := String × String × String
+private structure Startup where
+  path : String
+  setup : String
+  hash : String
+  used : Bool
+  deriving ToJson, FromJson
 
 -- Installation and workspace stamp, Lake trace key and successful compiler startups.
 private abbrev Receipt := String × String × Array Startup
@@ -205,25 +211,28 @@ private def replayLimit := 128
 private def digest (fields : Array String) : String :=
   Ideil.Rt.sha256Bytes (toJson fields).compress.toUTF8
 
--- A declarative package with no dependencies has one stable workspace path.
--- Do not evaluate a configuration a second time to guess the next environment.
-private def configuration (args : LakeArgs) : IO (Option String) := do
+-- Only a standalone declarative package has a predictable search path. Other
+-- workspaces can share traces for unrelated builds without executing project code here.
+private def configuration (args : LakeArgs) : IO (Option (String × Bool)) := do
   let cwd ← IO.currentDir
   let mut root := cwd
-  let mut file := "lakefile.toml"
+  let mut file := none
+  let mut overrides := false
   for (opt, arg) in args.values do
     if opt == "-d" || opt == "--dir" then root := cwd / arg
-    if opt == "-f" || opt == "--file" then file := arg
-    if opt == "--packages" then return none
+    if opt == "-f" || opt == "--file" then file := some arg
+    if opt == "--packages" then overrides := true
   let dir ← IO.FS.realPath root
-  let path := dir / file
-  if path.extension != some "toml" || (← (dir / "lakefile.lean").pathExists) then return none
+  let lean ← (dir / "lakefile.lean").pathExists
+  let path := dir / file.getD (if lean then "lakefile.lean" else "lakefile.toml")
   let .ok b ← Ideil.Rt.IO.readControl path (256 * 1024) | return none
   let some text := String.fromUTF8? b | return none
-  let .ok cfg ← (Lake.Toml.loadToml (Parser.mkInputContext text path.toString)).toBaseIO
-    | return none
-  if cfg.contains `require || cfg.contains `bootstrap then return none
-  return some (digest #[cwd.toString, dir.toString, path.toString, text])
+  let stable ← if path.extension == some "toml" && !lean && !overrides then do
+      let .ok cfg ← (Lake.Toml.loadToml (Parser.mkInputContext text path.toString)).toBaseIO
+        | pure false
+      pure (!cfg.contains `require && !cfg.contains `bootstrap)
+    else pure false
+  return some (digest #[cwd.toString, dir.toString, path.toString, text, toString stable], stable)
 
 private def keyOk (key : String) : Bool :=
   key.length == 64 && key.toList.all (fun c => (Ideil.Core.Hex.hexVal? c).isSome)
@@ -239,16 +248,16 @@ private def beginStartup (base : FilePath) : IO (Option FilePath) := do
   Ideil.Rt.IO.writePrivate row ""
   return some row
 
-private def finishStartup (row : FilePath) (sp : Lean.SearchPath) (path copy : FilePath) :
-    IO Unit := do
+private def finishStartup (row : FilePath) (sp : Lean.SearchPath) (path copy : FilePath)
+    (used : Bool) : IO Unit := do
   let bytes ← readBytes copy (16 * 1024 * 1024)
-  let record : Startup := (sp.toString, path.toString, Ideil.Rt.sha256Bytes bytes)
+  let record : Startup := ⟨sp.toString, path.toString, Ideil.Rt.sha256Bytes bytes, used⟩
   Ideil.Rt.IO.writePrivate row (toJson record).compress
 
 private def current (d : Layout) (rows : Array Startup) : IO Bool := do
   if rows.isEmpty || rows.size > replayLimit then return false
   let mut size := 0
-  for (path, setup, hash) in rows do
+  for ⟨path, setup, hash, _⟩ in rows do
     unless ← d.resolves (System.SearchPath.parse path) {} do return false
     let .ok b ← Ideil.Rt.IO.readControl setup (16 * 1024 * 1024) | return false
     size := size + b.size
@@ -257,26 +266,30 @@ private def current (d : Layout) (rows : Array Startup) : IO Bool := do
 
 -- Consume a receipt before starting Lake. An interruption, overlap, unknown
 -- configuration or partial build cannot offer its output under the same key again.
-private def claim (d : Layout) (slot tmp : FilePath) (stamp : String) :
+private def claim (d : Layout) (slot tmp : FilePath) (stamp : String) (stable : Bool) :
     IO (Option Receipt) := do
   Ideil.Rt.IO.renameExclusive slot tmp
   try
     let text ← Ideil.Rt.IO.readControlText tmp (1024 * 1024)
     let .ok r := Json.parse text >>= fromJson? (α := Receipt) | return none
     let (saved, key, rows) := r
+    if !stable && rows.any (·.used) then return none
     unless saved == stamp && keyOk key && (← current d rows) do return none
     return some r
   finally Ideil.Rt.IO.remove tmp
 
-private def publish (d : Layout) (slot active : FilePath) (r : Receipt) : IO Unit := do
+private def publish (d : Layout) (slot active : FilePath) (r : Receipt)
+    (allowCad : Bool) : IO Unit := do
   let (names, more) ← Ideil.Rt.IO.listDirMax active replayLimit
   if more then return
   let (stamp, key, previous) := r
+  if !allowCad && previous.any (·.used) then return
   let mut rows := previous
   for name in names do
     let text ← Ideil.Rt.IO.readControlText (active / name) 8192
     let .ok row := Json.parse text >>= fromJson? (α := Startup) | return
-    rows := (rows.filter (·.2.1 != row.2.1)).push row
+    if !allowCad && row.used then return
+    rows := (rows.filter (·.setup != row.setup)).push row
   unless ← current d rows do return
   let text := (toJson (stamp, key, rows)).compress
   if text.utf8ByteSize > 1024 * 1024 then return
@@ -297,19 +310,21 @@ private def lake (layout : Layout) (args : Array String) (managed : Bool) : IO U
   let fresh := run (digest (fields.push nonce))
   let some parsed := opts | return ← fresh
   unless scope == "managed" do return ← fresh
-  let some config := (← (configuration parsed).toBaseIO).toOption.join | return ← fresh
+  let some (config, stable) := (← (configuration parsed).toBaseIO).toOption.join | return ← fresh
   let base := root / "cad-compiler"
   let stamp := digest (fields.push config)
   -- Sixteen bounded slots. A collision costs a compilation.
   let slot := base / ("replay-" ++ (config.take 1).toString)
   let tmp := base / ("claim-" ++ nonce)
-  let prior := (← (claim layout slot tmp stamp).toBaseIO).toOption.join
+  let prior := (← (claim layout slot tmp stamp stable).toBaseIO).toOption.join
   let (_, key, rows) := prior.getD (stamp, digest #[stamp, nonce], #[])
   let active := base / ("active-" ++ key)
   let .ok _ ← (Ideil.Rt.IO.mkdir active 0o700).toBaseIO | return ← fresh
   try
     let rc ← run key
-    if rc == 0 then discard (publish layout slot active (stamp, key, rows)).toBaseIO
+    -- A nonzero application exit need not invalidate a successful ordinary build.
+    -- A failed compiler still leaves an incomplete row, which prevents publication.
+    discard (publish layout slot active (stamp, key, rows) (stable && rc == 0)).toBaseIO
     return rc
   finally Ideil.Rt.IO.removeAll active
 
@@ -411,8 +426,9 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
       let status ← child.wait
       h.unlock
       if let (some file, some (_, _, path)) := (row, c.setup) then
-        if status == 0 && (← (target / "approved").pathExists) then
-          discard (finishStartup file sp path (dir / "setup.json")).toBaseIO
+        let used ← (target / "used").pathExists
+        if status == 0 && (used || (← (target / "approved").pathExists)) then
+          discard (finishStartup file sp path (dir / "setup.json") used).toBaseIO
       return status
     finally Ideil.Rt.IO.removeAll target
   try start finally Ideil.Rt.IO.removeAll dir

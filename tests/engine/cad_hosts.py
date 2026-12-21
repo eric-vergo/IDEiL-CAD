@@ -323,18 +323,76 @@ def lake_replay(work, stage):
     print("PASS unchanged client across both root transitions and a changed setup", flush=True)
 
 
+def lake_programs(work, stage, tc):
+    """Compare ordinary library and executable traces with the pinned Lake."""
+    for suffix, config in (
+        ("toml", 'name = "plain"\ntestDriver = "hello"\nlintDriver = "hello"\n'
+         '[[lean_lib]]\nname = "Plain"\n'
+         '[[lean_exe]]\nname = "hello"\nroot = "Demo"\n'),
+        ("lean", 'import Lake\nopen Lake DSL\npackage plain where\n'
+         '  testDriver := "hello"\n  lintDriver := "hello"\nlean_lib Plain\n'
+         'lean_exe hello where\n  root := `Demo\n'),
+    ):
+        for dist, prefix in (("stock", tc), ("private", stage)):
+            lake = prefix / "bin/lake"
+            project = work / f"{dist}-{suffix}"
+            project.mkdir()
+            shutil.copy(ROOT / "lean-toolchain", project)
+            (project / f"lakefile.{suffix}").write_text(config)
+            lib = project / "Plain.lean"
+            lib.write_text("def message := \"hello\"\n")
+            (project / "Demo.lean").write_text(
+                'import Plain\ndef main (args : List String) : IO UInt32 := do\n'
+                '  IO.println (message ++ toString args)\n'
+                '  return if args.contains "fail" then 7 else 0\n')
+            run(project, lake, "build", "Plain")
+            run(project, lake, "build", "Plain", "--no-build")
+            run(project, lake, "build", "hello")
+            build = project / ".lake/build"
+            files = [build / rel for rel in ("lib/lean/Plain.olean", "lib/lean/Demo.olean",
+                                              "ir/Demo.c.o.export", "bin/hello")]
+            times = [f.stat().st_mtime_ns for f in files]
+            args = ["--old", "--dir", "two words", "--", "", "-K"]
+            for command in ("exe", "exec"):
+                for flags in (["--no-build"], [], ["--old", "--no-build"]):
+                    out = run(project, lake, *flags, command, "hello", *args)
+                    assert "hello[--old, --dir, two words, --, , -K]" in out.splitlines(), out
+                run(project, lake, command, "--no-build", "hello", "fail", status=7)
+                run(project, lake, "build", "--no-build", "hello")
+                assert times == [f.stat().st_mtime_ns for f in files]
+            for command in ("test", "lint"):
+                out = run(project, lake, "--no-build", command, "--", *args)
+                assert "hello[--old, --dir, two words, --, , -K]" in out.splitlines(), out
+            run(project, lake, "--no-build", "query", "hello")
+            run(project, lake, "--no-build", "setup-file", "Demo.lean")
+            run(project, lake, "--no-build", "lean", "Demo.lean")
+            run(project, lake, "--no-build", "build", "hello")
+            assert times == [f.stat().st_mtime_ns for f in files]
+            lib.write_text("def message := \"changed\"\n")
+            run(project, lake, "--no-build", "exe", "hello", status=3)
+            out = run(project, lake, "exec", "hello", "ok")
+            assert "changed[ok]" in out.splitlines(), out
+            run(project, lake, "--no-build", "build", "hello")
+    print("PASS Lake library, exe, exec, arguments, exit, replay and edits in TOML and Lean", flush=True)
+
+
 def dynamic_configuration(work, stage):
     """Do not reuse traces from a configuration whose path has to be computed."""
     project = work / "dynamic"
     project.mkdir()
     shutil.copy(ROOT / "lean-toolchain", project)
     (project / "lakefile.lean").write_text("import Lake\nopen Lake DSL\npackage dynamic\nlean_lib Sample\n")
+    (project / "Sample.lean").write_text("def width := 3\n")
+    lake = stage / "bin/lake"
+    run(project, lake, "build", "Sample")
+    run(project, lake, "--no-build", "build", "Sample")
     (project / "Sample.lean").write_text(DOC)
     for _ in range(2):
         out = run(project, stage / "bin/lake", "build", "Sample", "--old")
         assert "Built Sample" in out, out
         exact(out)
-    print("PASS fresh trace for an executable Lake configuration", flush=True)
+        run(project, lake, "--no-build", "build", "Sample", status=3)
+    print("PASS dynamic Lake replay until a CAD command uses the host", flush=True)
 
 
 def compiler(work, stage, tc):
@@ -407,6 +465,7 @@ def compiler(work, stage, tc):
     assert not list((stage / "cad-compiler/launch").iterdir())
     print("PASS native dependency, setup, Lake env, build, replay, edit and missing helper", flush=True)
     profiles(work, stage)
+    lake_programs(work, stage, tc)
     return plugin
 
 

@@ -147,13 +147,19 @@ only on success after the startup plugin confirms installation of the command. T
 entry records the effective search path and a digest of the setup snapshot. Before
 reusing the trace key the launcher verifies the helper, repeats the protected root
 lookups on those paths and requires the original setup bytes. Lake still checks the
-build inputs. A successful build must pass the same checks to publish its record.
+build inputs. A compiler marks its startup record before the first CAD command
+uses the host. A missing or incomplete record, concurrent claim or failed check
+gets a fresh trace. This may rebuild dependencies or cause `--no-build` to fail.
 
-Only `build`, `query` and `setup-file` in a standalone TOML package with no
-dependencies, overrides or bootstrap can reuse a key. For a dynamic configuration
-the launcher cannot predict the new search path without executing project code.
-An unknown configuration, missing or incomplete record, concurrent claim or failed
-check gets a fresh trace. This may rebuild dependencies or cause `--no-build` to fail.
+The same checks apply to `build`, `query`, `setup-file`, `exe`, `exec`, `test`,
+`lint`, `lean`, `shake` and `samply`. The launcher passes program arguments through
+unchanged. An ordinary build can retain its record even if the program exits with
+a failure. A build that used the CAD host can retain it only on success in a
+standalone TOML package with no dependencies, overrides or bootstrap. For a
+dynamic configuration the launcher cannot predict the next search path without
+executing project code. It can reuse a key only when every recorded compiler
+completed without consulting the CAD host.
+
 Sixteen slots hold up to one MiB each with at most 128 setup records per build.
 Exceeding a limit or replacing a slot costs a rebuild.
 

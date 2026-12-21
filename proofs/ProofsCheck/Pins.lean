@@ -115,7 +115,7 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Val.lean",
     "91598b684549046717d63b9fb444dee399d41561acfa0cf23c06da10ede2e4a3"),
   ("cadview/CadStartup.lean",
-    "dc77b6d2c2873b5401d2120355c18fd3fcb937ed101627ad1cd0c7512f1d8de6"),
+    "ec76b1b418cb6bf619087e48abd9b782262d4a19a2278fd48679468a226df5f8"),
   ("cadview/CadView.lean",
     "ff2d4c5c85d8d1ccffbd22028916d0dd66f6b4c6ac39029383d74a195827cd4a"),
   ("cadview/CadView/Cad.lean",
@@ -476,7 +476,7 @@ def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Command", "CadView.Cad.initFn",
     "129f4cdda0309578810e81cbc7c4b811b0784b71dbe55c11ca8fcbe6521f74d3"),
   ("CadStartup", "initFn",
-    "eccbadead6dd320dcba33eaf3645ddfc479ddd90fb9c1aaff16baf2d01444788")]
+    "c6ed5a9e38fa531344e346a2e70f7f51ef7e4cafa522ae6cb3dd956c5b76c9c2")]
 
 /-- Declarations that use the environment in the compiler plugin. These register the
 attribute and import state, check declarations, read compiler data, compile candidate
