@@ -115,7 +115,7 @@ regular file, never through a link, without blocking, bounded, because this runs
 trusted). `engineWorkspace?` resolves a path package of an enclosing workspace to that workspace.
 
 **The lookup** (`Ideil.Project.computeFull`): `lake --no-build setup-file <file>` and one `lake env
-printenv`, side by side in the workspace root with the workspace toolchain's `lake`, each with a deadline
+printenv`, in parallel once the workspace has a manifest, each with a deadline
 and under the trust permit; no Lake runs while dependencies are missing or the toolchain cannot be used.
 What is asked, how the answer is read, cached and reused across a project's files (the project record),
 and what a file without an answer may show are described once, in `project-settings.md`.

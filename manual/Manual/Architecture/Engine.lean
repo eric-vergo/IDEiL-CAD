@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import VersoManual
 import Manual.Meta
@@ -275,9 +275,10 @@ project:
 : The first file of a project
 
   The full lookup ({name}`Ideil.Project.searchPath`). This is `lake --no-build setup-file` for the
-  file and, next to it, one `lake env printenv`. Its `LEAN_PATH` (the library directory of each
+  file and one `lake env printenv`. Its `LEAN_PATH` (the library directory of each
   package) and `LEAN_SRC_PATH` fill the record of the project
-  ({name}`Ideil.Project.ProjectRecord`). This does not make the lookup longer.
+  ({name}`Ideil.Project.ProjectRecord`). The commands can run in parallel once Lake has
+  written the manifest.
 
 : A later file of the same project
 

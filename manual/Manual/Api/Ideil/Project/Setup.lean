@@ -65,8 +65,6 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.lakeRunEnv}
 
-{apiDecl Ideil.Project.lakeEnv}
-
 {apiDecl Ideil.Project.lakePackageDirName}
 
 {apiDecl Ideil.Project.manifestEntryDirs}
@@ -86,6 +84,10 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.missingDeps}
 
 {apiDecl Ideil.Project.missingDepsMessage}
+
+{apiDecl Ideil.Project.tryLakeStart}
+
+{apiDecl Ideil.Project.lakeEnv}
 
 {apiDecl Ideil.Project.projectLibDirs}
 

@@ -119,8 +119,12 @@ process never stops the editor.
 
   * `lake --no-build setup-file`. With `--no-build`, it fails immediately when an import is out of
     date. Thus a project that was never built reports "run build" and does not start a long build.
-  * next to it, one `lake env printenv`. Its `LEAN_PATH` is the fallback when `setup-file` fails,
+  * One `lake env printenv`. Its `LEAN_PATH` is the fallback when `setup-file` fails,
     and its `LEAN_SRC_PATH` is for go to definition.
+
+  The two commands can run in parallel when the workspace has a manifest. While one command
+  creates the first {file}`lake-manifest.json`, other lookups and Build (F7) wait for it.
+  You can cancel a build during this wait.
 
   IDEiL appends the library directories of the project itself. Thus a worker started for a file
   that imports only Mathlib can still open the next file of the project. The same lookup fills the

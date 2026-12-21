@@ -39,7 +39,7 @@ The requirements:
 
 ### The lookup
 
-`Setup.computeFull` runs two Lake processes side by side in the workspace root, with the workspace
+`Setup.computeFull` runs two Lake processes in the workspace root, with the workspace
 toolchain's `lake` (`lakeFor`) and its toolchain environment:
 
 1. `lake --no-build setup-file <file>` (`runSetupFile`): the `.olean` files of the file's imports
@@ -55,8 +55,18 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
    targets of a lakefile", below).
 2. One `lake env printenv` (`lakeEnv`): Lake's `LEAN_PATH` (the project-wide roots) and
    `LEAN_SRC_PATH` (for go-to-definition), read from its output (`parseEnvDump`). When `setup-file`
-   fails, `LEAN_PATH` from this run stands in for its roots. The two run side by side, so the lookup
-   takes as long as the slower one.
+   fails, `LEAN_PATH` from this run stands in for its roots. The two can run side by side once the
+   workspace has a manifest.
+
+Either lookup command or Build (F7) can create the first manifest. A second command can find
+an empty file before the first writes its contents. IDEiL coordinates these starts across processes
+with an advisory lock on the workspace directory (`tryLakeStart`). The command that finds no
+manifest under the lock keeps it until the command ends. Other requests can proceed as soon as
+the bounded reader sees a complete JSON object, even during a long first build. Lake decides
+whether the object is valid. When no command holds the lock, an empty or malformed file goes
+directly to Lake and its error reaches the user. A lookup counts the wait against its deadline.
+A queued build waits on a background task and remains cancellable. Both check their trust permit
+while waiting. The lock does not control a Lake command started outside IDEiL.
 
 `setup-file` lists only the roots of this file's imports, so the workspace's library directories
 are appended (`projectLibDirs`: the root's and every manifest package's `.lake/build/lib/lean` that
