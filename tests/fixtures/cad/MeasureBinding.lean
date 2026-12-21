@@ -156,6 +156,7 @@ private def nestedAngle : CoreM Unit := do
 
 run_cmd Elab.Command.liftCoreM do
   nestedAngle
+  check ``clipped (← proposal ``nested false) (some .recipe)
 
 run_cmd Elab.Command.liftCoreM do
   limits (← proposal ``sample false)
@@ -164,7 +165,6 @@ run_cmd Elab.Command.liftCoreM do
     check n (← proposal n false)
   for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)
   let original ← proposal ``sample false
-  check ``clipped (← proposal ``nested false) (some .recipe)
   check ``changed original (some .recipe)
   check ``otherBox original (some .recipe)
   check ``hidden original (some .recipe)
