@@ -1539,8 +1539,13 @@ def part (s : Surf) := Solid.prim [(s, false)] (some ((Box.point o).grow 2))
 #cad part (.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true (-9/25))
 #cad Solid.prim [(.bead o (vec 2 0 0) (vec 0 1 0) z false, false),
     (.plane z (3/5), false), (.plane (-z) 0, false)] (some ((Box.point o).grow 10))
+def shell (n : Int) := ball o (Surd.ofRat (mkRat n 100)) \
+  ball o (Surd.ofRat (mkRat (n - 1) 100))
+#cad shell 100 ∪ shell 98 ∪ shell 96 ∪ shell 94 ∪ shell 92
 LEAN
-cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1 scene:2 scene:3
+cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1 scene:2 scene:3 scene:4:5000
+expect_line "cadworker: five shells exceed the grid budget before sampling" \
+  "^error: the requested deviation would exceed the scene budget" "$out/cadw-profiles.out"
 expect_line "cadworker: a rolling radius beyond the tightest bend has no triangles" \
   "^scene .*meshed=false deviation=0\.000000 .*round wider than the ellipse allows" "$out/cadw-profiles.out"
 expect_line "cadworker: the exact inward offset limit has no triangles" \

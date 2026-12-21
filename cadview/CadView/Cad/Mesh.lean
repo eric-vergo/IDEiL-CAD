@@ -152,22 +152,52 @@ def edgesOnly (b : Brep) (δ : Float) (why : String) : Mesh := Id.run do
 /-- Whether `δ` may be a requested deviation: a finite number above 0. -/
 def deviationValid (δ : Float) : Bool := δ.isFinite && δ > 0
 
-/-- The mesh of the boundary `b` for the requested deviation `δ` (see the module docstring). A
-deviation that is not a finite number above 0 gets no faces, the edges drawn from leancad's
-points, and the reason. -/
-def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
-  if !deviationValid δ then
-    return edgesOnly b 0 s!"the requested deviation {δ} is not a finite number above 0"
+/-- The kernel uses at most 97 points for an analytic trail. A traced arc
+takes two endpoints and at most one point per knot. -/
+def trailLimit (e : Edge) : Nat :=
+  match e.curve with
+  | .traced g => g.size + 3
+  | _ => 97
+
+/-- Reserve the fixed records and all whole grids, including only one vertex per
+pole and omitting the single collapsed triangle per cell next to a pole. -/
+def remaining (b : Brep) (δ : Float) (caps : Scene.Caps := {}) : Except String Scene.Caps := do
+  if b.edges.length > caps.edges || b.whole.length > caps.faces then throw budgetError
+  let faces := (faceSides b).length
+  let fixed := Scene.headerBytes + caps.messageBytes + faces * Scene.faceMinBytes +
+    b.edges.length * (Scene.edgeMinBytes - Scene.edgeMinPoints * Scene.pointBytes)
+  if faces > caps.faces || fixed > caps.fileBytes then throw budgetError
+  let mut room := { caps with fileBytes := caps.fileBytes - fixed }
+  let ss := b.surfs.toArray
+  for (i, side) in b.whole do
+    let some s := ss[i]? | continue
+    let .ok c := Chart.of? s side | continue
+    let poles := c.singularV.1.isSome && c.singularV.2.isSome
+    if !c.periodicU || (!poles && !c.periodicV) then continue
+    let .ok (nu, nv) := gridSize c (δ / 4) faceCap | throw budgetError
+    let n := nu * (if poles then nv - 1 else nv)
+    room ← spend room (if poles then n + 2 else n) (2 * n) 0
+  return room
+
+/-- Draw only the fallback trails if all of them fit. -/
+def fallback (b : Brep) (δ : Float) (why : String) (room : Scene.Caps) : Except String Mesh := do
+  let _ ← spend room 0 0 (b.edges.foldl (fun n e => n + trailLimit e) 0)
+  return edgesOnly b δ why
+
+/-- Sample edges and refine trimmed faces within the space left after reserving
+all fixed records and whole surfaces with `remaining`. -/
+def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except String Mesh := do
+  let mut room := available
   let edgeTol := δ / 4
   let segTol := δ / 8
   let triTol := δ / 4
   let faces ← match b.faces with
     | .ok fs => pure fs
-    | .error e => return edgesOnly b δ (toString e)
+    | .error e => return ← fallback b δ (toString e) room
   let sides := (faceSides b).toArray
   let faces := faces.toArray
   if sides.size != faces.size then
-    return edgesOnly b δ "the faces do not match the surfaces of the boundary"
+    return ← fallback b δ "the faces do not match the surfaces of the boundary" room
   -- The paths of the edges.
   let paths := b.edges.toArray.map Path.of?
   -- The charts of the faces.
@@ -180,7 +210,7 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
         let ps := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match Path.of? ce.edge with
           | .ok p => acc ++ p.points 64
-          | .error _ => acc ++ trailOf ce.edge
+          | .error _ => acc
         let more := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match ce.edge.curve with
           | .circle _ a _ _ _ => let a := P3.float a; acc ++ #[a, (frameOf (unit a)).1]
@@ -205,14 +235,16 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
   let mut edges : Array MeshEdge := #[]
   for i in [0:b.edges.length] do
     let e := b.edges[i]!
+    let limit := min room.points (room.fileBytes / Scene.pointBytes)
     let sampled : Except String (Array F3 × Float × Float) := do
       let p ← paths[i]!
       let cs := along[i]!.filterMap fun k => (charts[k]!).toOption
-      match p.sample cs edgeTol segTol with
+      match p.sample cs edgeTol segTol limit with
       | some r => pure r
       | none => throw "an edge that needs more than 65536 steps"
     match sampled with
     | .ok (ps, chord, seg) =>
+      room ← spend room 0 0 ps.size
       let mut ids : Array Nat := #[]
       -- How far a vertex that stands for an end lies from the curve's end, past rounding.
       let mut off := 0.0
@@ -232,7 +264,10 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
           ids := ids.push (points.size - 1)
       edges := edges.push { index := i, points := ids, chord := .ok (chord + off), seg }
     | .error why =>
+      if limit < 65537 && paths[i]!.toOption.isSome then throw budgetError
+      let _ ← spend room 0 0 (trailLimit e)
       let ps := trailOf e
+      room ← spend room 0 0 ps.size
       let ids := (Array.range ps.size).map (points.size + ·)
       points := points ++ ps
       edges := edges.push { index := i, points := ids, chord := .error why }
@@ -271,9 +306,10 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
               lo := min lo uv.v
               hi := max hi uv.v
           if !patch.valid lo hi then throw "its profile crosses a singularity"
-        cutFace c points loops segTol triTol faceCap
+        cutFace c points loops segTol triTol faceCap room
     match sheet with
     | .ok s =>
+      if !f.loops.isEmpty then room ← spend room s.corners.size s.tris.size 0
       points := s.points
       let triBound := s.tris.foldl (fun m t => max m (s.triQuad t)) 0
       let edgeTerm := f.loops.foldl (init := 0) fun m l => l.foldl (init := m) fun m ce =>
@@ -285,8 +321,18 @@ def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
       out := out.push { surf, out := side, kind := f.surf.kind, sheet := .ok s, triBound,
                         bound := triBound + 2 * edgeTerm }
     | .error why =>
+      if why == budgetError then throw budgetError
       out := out.push { surf, out := side, kind := f.surf.kind, sheet := .error why }
   return { points, faces := out, edges, deviation := δ }
+
+/-- The mesh of the boundary `b` at the requested deviation `δ`. An invalid
+deviation gives only fallback trails. A scene over budget is refused. -/
+def tessellate (b : Brep) (δ : Float) : Mesh := Id.run do
+  if !deviationValid δ then
+    return edgesOnly b 0 s!"the requested deviation {δ} is not a finite number above 0"
+  match (remaining b δ).bind (tessellateWithin b δ) with
+  | .ok m => return m
+  | .error why => return { deviation := δ, refusal := some why }
 
 /-- The bound that `m` states for the whole when every face has triangles and every edge a bound,
 and `none` otherwise: the largest bound of a face or of a chord, or the requested deviation when

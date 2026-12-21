@@ -760,6 +760,31 @@ private def patchChecks (check : Check) : IO Unit := do
       check s!"cad mesh: a bound from corners alone fails on {name}"
         (separated && worst > slack) s!"{worst}, strict sign: {separated}"
 
+/-- An overrun predictable from ten whole spheres, and limits found only while
+sampling the edges and refining a trimmed surface. -/
+private def budgetChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let shell := fun n => Solid.ball o (Surd.ofRat (mkRat n 100)) \
+    Solid.ball o (Surd.ofRat (mkRat (n - 1) 100))
+  let s := shell 100 ∪ shell 98 ∪ shell 96 ∪ shell 94 ∪ shell 92
+  let .ok b := boundary s | check "cad mesh: five shells have a boundary" false ""
+  let fits := fun n =>
+    let δ := CadView.Cad.View.deviationOf s n
+    (CadView.Cad.View.checkBudget b n δ).toBool
+  check "cad mesh: grid doubling over ten whole spheres exceeds the file budget"
+    (b.whole.length == 10 && b.edges.isEmpty && fits 100 && !fits 5000) ""
+  let .ok b := boundary (cylinder o (vec 0 0 1) 1)
+    | check "cad mesh: the cylinder has a boundary" false ""
+  let refused := fun room =>
+    match CadView.Cad.Mesh.tessellateWithin b 0.02 room with
+    | .ok _ => false
+    | .error why => why == CadView.Cad.Mesh.budgetError
+  check "cad mesh: the total budget covers shared edges and adaptive refinement"
+    (refused { points := 10 } && refused { vertices := 100 } && refused { triangles := 128 } &&
+      refused { fileBytes := 4096 } && !refused {}) ""
+  check "cad mesh: the fallback counts the kernel trails before allocation"
+    ((CadView.Cad.Mesh.fallback b 0.02 "unsupported" { points := 32 }).toOption.isNone) ""
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   let δ := 0.02
@@ -1024,6 +1049,7 @@ def run (check : Check) : IO Unit := do
       | _, _ => false
     check s!"cad mesh: the shifted {what} agrees after reduction" good ""
   patchChecks check
+  budgetChecks check
   -- Two sheets cannot share the height chart.
   match meshOf (quadric (-1) 0 1 2 3) δ with
   | .error e => check "cad mesh: the quadric has a boundary" false e

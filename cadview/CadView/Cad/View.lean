@@ -81,37 +81,35 @@ def deviationOf (s : Solid) (divisions : Nat) : Float :=
       Rat.float (max (u - x) (max (v - y) (w - z)))
   span / divisions.toFloat
 
-/-- Estimate whether a drawing can fit the scene format before sampling any curve.
-Reserve an allowance proportional to the resolution on curved faces and use each
-curve's chord bound for its minimum number of steps. The encoder checks actual sizes. -/
-def checkBudget (b : Brep) (divisions : Nat) (δ : Float) : Except String Unit := do
-  let reason := "the requested deviation would exceed the scene budget"
-  let edges := b.edges.length
-  if edges > Scene.maxEdges || b.whole.length > Scene.maxFaces then throw reason
-  let faces := Mesh.faceSides b
-  if faces.length > Scene.maxFaces then throw reason
+/-- Reserve the fixed records and whole grids. Before adaptive refinement, also
+check the chord counts and an estimate for the faces they bound. -/
+def budget (b : Brep) (divisions : Nat) (δ : Float) : Except String Scene.Caps := do
+  let room ← Mesh.remaining b δ
   let surfs := b.surfs.toArray
-  let curved := faces.filter fun (i, _) => match surfs[i]! with
+  let sides := Mesh.faceSides b
+  let trimmed := sides.take (sides.length - (b.whole.filter (·.1 < surfs.size)).length)
+  let curved := trimmed.filter fun (i, _) => match surfs[i]! with
     | .plane .. => false
     | _ => true
   let mut points := 0
   for edge in b.edges do
     match Mesh.Path.of? edge with
-    | .error _ => points := points + 97
+    | .error _ => points := points + Mesh.trailLimit edge
     | .ok p =>
       let mut n := if p.closed then 8 else 1
       for _ in [0:17] do
         if p.chord n ≤ δ / 4 then break
         n := 2 * n
-      if n > 65536 then throw reason
+      if n > 65536 then throw Mesh.budgetError
       points := points + n + 1
   let triangles := 2 * points + 32 * divisions * curved.length
   let vertices := 2 * points + 16 * divisions * curved.length
-  let bytes := Scene.headerBytes + Scene.maxMessageBytes + faces.length * Scene.faceMinBytes +
-    edges * Scene.edgeMinBytes + points * Scene.pointBytes + vertices * Scene.vertexBytes +
-    triangles * Scene.triangleBytes
-  if points > Scene.maxPoints || triangles > Scene.maxTriangles || vertices > Scene.maxVertices ||
-      bytes > Scene.maxFileBytes then throw reason
+  let _ ← Mesh.spend room vertices triangles points
+  return room
+
+/-- Check the proposed resolution without allocating any mesh points. -/
+def checkBudget (b : Brep) (divisions : Nat) (δ : Float) : Except String Unit := do
+  discard <| budget b divisions δ
 
 /-- The encoded scene of the solid of `r` at the requested resolution or the reason for refusal. -/
 def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := do
@@ -119,8 +117,9 @@ def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := 
   let b ← (Brep.make s).mapError toString
   let δ := deviationOf s divisions
   if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
-  checkBudget b divisions δ
-  match Scene.encodeChecked (sceneOf b δ) with
+  let room ← budget b divisions δ
+  let m ← Mesh.tessellateWithin b δ room
+  match Scene.encodeChecked m.scene with
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
 
