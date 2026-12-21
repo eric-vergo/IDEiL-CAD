@@ -795,8 +795,9 @@ calculates a solid only when its supervisor asks for it.
 
 * {name}`Ideil.Engine.Protocol.Req.cadSolids`: the list of the solids of the document, each with the
   range of its term in the document.
-* {name}`Ideil.Engine.Protocol.Req.cadScene`: the scene of one solid. The scene has the edges of the
-  solid as polylines, labeled approximate, and no faces.
+* {name}`Ideil.Engine.Protocol.Req.cadScene` requests one solid at a specified resolution.
+  The worker returns polylines for edges and triangles for supported faces. Each part is labeled
+  approximate. The message identifies missing geometry.
 * {name}`Ideil.Engine.Protocol.Req.cadPicture`: the picture of one solid from the ray caster of
   leancad, a PNG, with the frame of the picture.
 

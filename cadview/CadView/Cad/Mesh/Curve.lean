@@ -154,7 +154,7 @@ def gentle (ps : Array F3) : Bool :=
 /-- The points of the curve `p` for a chord bound of at most `edgeTol` and, in each chart of
 `charts`, a bound of each chord of at most `segTol`: the smallest power of two of steps that
 gives both and turns gently (see the module docstring), with the bound of its chords and the
-largest bound of a chord in the charts; or `none` past `2^16` steps. -/
+largest bound in the charts. Return `none` past `2^16` steps or `limit` points. -/
 def Path.sample (p : Path) (charts : Array Chart) (edgeTol segTol : Float)
     (limit : Nat := 65537) :
     Option (Array F3 × Float × Float) := Id.run do

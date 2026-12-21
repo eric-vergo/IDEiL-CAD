@@ -28,7 +28,7 @@ it turns round the chart's period (its winding):
   pairs of a lower and an upper loop in turn, closed where needed by a line of the chart that maps
   to one point (a pole or an apex). A band is opened along a cut from its lower to its upper end
   that crosses no loop; the two sides of the cut share their points, so the surface stays closed.
-* A face whose holes no loop holds, on a sphere or a spindle torus, is the whole surface less its
+* A face whose holes no loop holds, on a chart with two poles, is the whole surface less its
   holes: a band from pole to pole.
 
 Each region (a band or a patch with its holes) is cut into triangles by clipping ears
@@ -49,7 +49,7 @@ cap, or triangles that the refinement does not bring to face out of the solid.
 * `CadView.Cad.Mesh.Corner`, `CadView.Cad.Mesh.Sheet`: a face cut into triangles.
 * `CadView.Cad.Mesh.flipAround`, `CadView.Cad.Mesh.refine`: flips and refinement.
 * `CadView.Cad.Mesh.cutFace`: the triangles of a face.
-* `CadView.Cad.Mesh.wholeGrid`: the triangles of a whole sphere or torus.
+* `CadView.Cad.Mesh.wholeGrid`: the triangles of a closed surface with no trims.
 
 ## Tags
 
@@ -217,8 +217,9 @@ segment from `c` to `d` only where neither new triangle is flat in the plane (`S
 that the triangles still cover the same region without overlap, and where the flip
 
 * removes a flat triangle (`Sheet.flat`) whose longest side is the segment, or else
-* makes the two triangles those of a Delaunay triangulation in the measure of the surface there
-  (`Sheet.delaunayFlip`), which keeps triangles from being thin in space.
+* avoids an inward fold at a pole or tip that the current diagonal creates, or else
+* when neither diagonal improves the folds, satisfies the local Delaunay test
+  (`Sheet.delaunayFlip`) to keep the triangles from being thin in space.
 
 `fuel` bounds the number of segments looked at. After a flip, the four outer sides of the two
 triangles are looked at again. -/

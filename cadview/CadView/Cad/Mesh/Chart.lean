@@ -15,8 +15,8 @@ covers, in floating point, with:
 * the point and the outward normal at a parameter, and the parameter of a point on the surface;
 * bounds on the second derivatives of the chart over a box of parameters, from which
   `CadView.Cad.Mesh.Chart.quad` bounds how far a flat triangle lies from the surface;
-* where the chart is periodic and where a line of parameters maps to one point (the poles of a
-  sphere and of a spindle torus, the apex of a cone).
+* where the chart is periodic and where a line of parameters maps to one point (for example, the
+  poles of a sphere or the apex of a cone).
 
 A chart is oriented so that `∂u × ∂v` points out of the face's solid: for a face whose solid lies
 on the other side of its surface (`out` false in leancad's terms), the chart runs `u` the other
@@ -121,8 +121,8 @@ def normalTurned (c : Chart) (g h : Float) : F3 :=
   | .cone s k => V3.smul k (c.radial g) - V3.smul s c.e3
 
 /-- The unit normal at `p` that points out of the face's solid: the surface's own normal, turned
-round when the chart is flipped. On a line of parameters that maps to one point, where the normal
-depends on `u`, the normal along the axis. -/
+round when the chart is flipped. At the apex of a circular cone or an end of a spindle
+torus, use the axis. At the tip of a horn, use the normal for the given generator. -/
 def normal (c : Chart) (p : P2) : F3 :=
   let (g, h) := c.turned p
   let n := match c.shape with
@@ -167,8 +167,8 @@ def scales (c : Chart) (p : P2) : Float × Float :=
 `swap`. -/
 def param (c : Chart) (x : F3) : P2 := let (g, h) := c.paramTurned x; c.ofTurned g h
 
-/-- Whether the turned parameter `h` lies on a line that the chart maps to one point: a pole of a
-sphere or of an apple or a lemon, or the apex of a cone. -/
+/-- Whether all first parameters at this height give one point. This includes
+the poles of a closed patch, the centers of the plate caps and cone or horn tips. -/
 def singularTurned (c : Chart) (h : Float) : Bool :=
   match c.shape with
   | .patch p => p.poles.1.any (fun a => (h - a).abs ≤ 1e-12) ||

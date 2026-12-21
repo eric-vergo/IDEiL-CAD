@@ -73,8 +73,8 @@ def cadDeclOf (r : CadRun) (i : String) : Option Lean.Name :=
     let c ← r.solids[← i.toNat?]?
     return c.decl
 
-/-- The request of a step `scene:I` or `picture:I:X,Y,Z:SIZE` (`I` as `cadDeclOf` reads it), or
-`none`. -/
+/-- Read `scene:I`, `scene:I:N` or `picture:I:X,Y,Z:SIZE` with `I` as in `cadDeclOf`.
+For a scene, `N` overrides the default number of divisions. Return `none` for other steps. -/
 def cadKindOf (r : CadRun) (step : String) : Option Kind :=
   match step.splitOn ":" with
   | ["scene", i] => return .scene (← cadDeclOf r i) sceneDivisions

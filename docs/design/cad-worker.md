@@ -72,15 +72,20 @@ allowed replacements (`docs/design/proofs-package.md`): a change of that file mo
   The scene's box tightly encloses its vertices and edge points. The viewport treats every
   part as approximate regardless of the labels in the file. The sample plate has eight faces,
   sixteen edges and a box from (0, 0, 0) to (4, 2, 1/2).
-- **Space.** Before sampling, `View.checkBudget` counts faces and edges. For each curve it
-  counts steps by the chord test or reserves 97 points for a fallback curve. Reserve two
-  vertices and two triangles per point for adjacent faces, plus 16 vertices and 32 triangles
-  per division on each curved face. A patch with two angular parameters needs steps proportional
-  to the square root of the resolution along each direction by the quadratic error estimate.
-  Their product grows linearly. The allowance models a sphere with comparable diameter,
-  including rounding up to powers of two. The estimate includes record sizes and room for
-  the maximum message. It can refuse a drawing that would fit, and refinement or long curves
-  can cost more. The encoder enforces the actual format limits before a file is written.
+- **Space.** Before sampling, `View.budget` reserves the fixed records and the maximum
+  message. For each whole chart it runs the same grid calculation as the triangulation.
+  A doubly periodic grid with `u × v` cells has `uv` vertices and `2uv` triangles.
+  With two poles there are `u(v−1)+2` vertices and `2u(v−1)` noncollapsed triangles.
+  Five concentric hollow spheres at 5,000 divisions need ten 512 × 256 grids, exceeding
+  the file, vertex and triangle limits. They are refused before any grid is allocated.
+  For trimmed faces the early estimate counts two vertices and two triangles for each
+  chord sample, plus 16 vertices and 32 triangles per division on a curved face.
+  The latter allowance reflects the quadratic dependence of error on step length.
+  This estimate can reject a drawing that would fit. If it undercounts, the remaining
+  space limits each sampling step, polygon and refinement round by count and by bytes.
+  Shared edges are charged once as polylines and corners again for each incident face.
+  The fallback reserves 97 points for an analytic curve or two ends and all knots of a
+  traced arc. The encoder checks the actual scene against the format limits.
 - **Picture.** `LeanKernel.Solid.picture` along a direction of three integers, 1 to 1024 pixels each
   way, a PNG that the image path reads (`Ideil.UI.Image.probe?`). leancad frames a picture by the
   box of the recipe, which can be larger than the solid, so the answer names the frame: thirteen

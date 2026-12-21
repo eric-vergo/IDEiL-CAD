@@ -72,8 +72,8 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    end to the nearest point of its upper end that crosses no loop at any shift of the period; the
    cut is sampled within `δ / 8` and its two sides share their points. Each hole belongs to the
    smallest band or patch that holds it at some shift of the period; a face whose holes no patch
-   holds, on a sphere or a spindle torus, is the whole surface less its holes, one band from pole
-   to pole.
+   holds, on a chart with two poles, is the whole surface less its holes, one band from pole to
+   pole.
 4. **Triangles.** Each region (a band or a patch with its holes) is joined into one polygon by
    bridges from each hole's rightmost point (Eberly's method) and cut into triangles by clipping
    ears; a corner between two on a line is clipped as a flat triangle only when no other ear is
@@ -100,13 +100,14 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    needs more than 300,000, when 64 rounds are not enough, or when, with no triangle over its
    bound, the triangles that face in are no fewer for eight rounds in a row; the message says
    which.
-7. **Whole faces.** A sphere, a torus, an apple or a lemon with no edge is a grid of `n_u` by
-   `n_v` cells, two triangles each, with the fewest cells (doubling each way in turn) that keep each
-   triangle within `δ / 4`.
+7. **Whole faces.** A closed chart with no edges, either doubly periodic or bounded by two poles,
+   uses a grid of `n_u` by `n_v` cells, two triangles each. The counts double in turn until each
+   triangle lies within `δ / 4`.
 
 A triangle whose corners stand for fewer than three points (two corners on a line that maps to
 one point) is flat; it takes part in the refinement and is left out of the drawing. Each vertex
-carries the surface's normal at it, out of the solid (along the axis at a pole or an apex).
+carries the surface's normal at it, out of the solid (along the axis at a circular cone's apex,
+from one generator at the tip of a horn).
 
 ## The bound
 
@@ -170,7 +171,8 @@ bound plus that distance of the arc.
 most `δ`, and the requested `δ` when that is 0 (planes and lines), since a scene reads 0 as no
 bound.
 
-The message rounds the stated bound up to six significant digits. From the binary
+The message names the mesh and the assumed step before the number. It rounds
+the stated bound up to six significant digits. From the binary
 significand and exponent, negative powers of two become powers of five over powers of ten.
 Integer division with upward rounding gives the printed digits even for a subnormal bound.
 
@@ -237,6 +239,14 @@ Write `L` for the length of the given axis vector.
   whole trimmed interval for these cubics and the turned parabolas by testing
   endpoints and interior minima.
 
+The height shifts of quadrics, turned conics and cubics are combined with the
+world origin in exact arithmetic. The reduced radius, the conic's relation to
+the axis and the cubic's determinant and derivative discriminant are computed
+before conversion. A 160-bit rational enclosure must confirm each nonzero reduced
+coefficient to relative error at most `10⁻¹⁵`. For example, the sphere described
+by `r² = -9999999999999997 + 200000000 t − t²` around `z = −100000000`
+has poles at `±√3`. Rounding its constant first moves the poles to `±2`.
+
 **Offsets.** For an ellipse with perpendicular semi-axes of lengths `A ≥ B > 0`,
 the unit normal `N` is the normalization of `v = (cos g / A, sin g / B)`.
 Write `k = A/B`. The speed is at most `|v'| / |v| ≤ k`. Differentiating
@@ -244,7 +254,9 @@ Write `k = A/B`. The speed is at most `|v'| / |v| ≤ k`. Differentiating
 `|N''| ≤ 3 k²` (two terms from differentiating the projection, one from the
 denominator). The inverse bisects the normal condition `(p - E) · E' = 0`
 in the quadrant of the point for 54 steps. Stay strictly short of the first
-meeting of inward normals at distance `B²/A`.
+meeting of inward normals at distance `B²/A`. Compare the exact fraction
+`s` of a parallel offset using `s A² + B² > 0`. A round also requires a rolling
+radius `L` with `L² A² ≤ B⁴`, even if only a short arc of the round is used.
 
 * For an elliptic cylinder's `husk`, `eave` and `bead`, the map is
   `E + D(h) N + Z(h) n` along a fixed unit axis `n`. This gives
@@ -271,7 +283,7 @@ The fallback is always the weaker one: no triangles, and the edge drawn from lea
   a double cone in one height chart, a turned hyperbola, a turned conic that is empty, a line
   or tangent to the axis, a cubic with a cusp or crossing, an offset at or past the limit of
   its normals and ellipsoids or offsets without the required axes. The patch must reproduce
-  every sampled trim point to within `10⁻¹² (1 + |point| + |origin|)`. Saddle trims outside
+  every sampled trim point to within `10⁻¹² (1 + |point|)`. Saddle trims outside
   their square, and profiles outside the intervals above, are refused.
 * An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, an intersection
   curve of two quadrics, a traced curve) or whose ends leancad placed approximately
@@ -401,12 +413,12 @@ recipe box, and 1,000 asks for 0.1%, the viewport setting.
 
 | Solid | Faces | 100 divisions, ms | Triangles | Bytes | 1,000 divisions, ms | Triangles | Bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Plate with two holes | 8 | 11.7 | 148 | 11,890 | 79.9 | 4,632 | 187,138 |
-| Sponge, one step | 12 | 31.5 | 96 | 11,818 | 30.3 | 96 | 11,818 |
-| Sponge in a ball, one step | 13 | 58.8 | 2,058 | 108,828 | 652.6 | 24,318 | 993,132 |
-| Sponge in a ball, two steps | 31 | 1,260.5 | 2,912 | 247,692 | 1,372.9 | 13,472 | 680,844 |
-| Linked rings | 2 | 114.3 | 4,096 | 147,758 | 708.6 | 65,536 | 2,359,598 |
-| Ring with a traced cut | 2 | 222.4 | 0 | 25,232 | 223.8 | 0 | 25,232 |
+| Plate with two holes | 8 | 11.8 | 148 | 11,953 | 80.0 | 4,632 | 187,201 |
+| Sponge, one step | 12 | 32.2 | 96 | 11,881 | 31.9 | 96 | 11,881 |
+| Sponge in a ball, one step | 13 | 56.8 | 2,058 | 108,891 | 634.9 | 24,318 | 993,195 |
+| Sponge in a ball, two steps | 31 | 1,205.0 | 2,912 | 247,755 | 1,364.7 | 13,472 | 680,907 |
+| Linked rings | 2 | 112.9 | 4,096 | 147,821 | 713.8 | 65,536 | 2,359,661 |
+| Ring with a traced cut | 2 | 220.4 | 0 | 25,232 | 226.5 | 0 | 25,232 |
 
 The two-step part has 1,020 shared edges, each used twice. The plain sponge
 has only planes and straight edges. Both resolutions draw the same triangles.
