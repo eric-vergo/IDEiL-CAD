@@ -29,7 +29,17 @@ rev = "a5bddfb9f405e1217450103b7aa75234f42b4417"
 name = "CadView"
 leanOptions = { linter.missingDocs = true }
 
+# Resolve the pin before the general library. The program itself never imports this module.
+[[lean_lib]]
+name = "MeasurePin"
+roots = ["CadView.Cad.MeasurePin"]
+needs = ["cad-measure"]
+
 # The data-only measuring program has no dependency on a command or an editor.
 [[lean_exe]]
 name = "cad-measure"
 root = "MeasureMain"
+
+# The compiler launcher initializes this module before project options.
+[[lean_lib]]
+name = "CadStartup"

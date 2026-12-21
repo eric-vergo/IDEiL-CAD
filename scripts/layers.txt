@@ -21,7 +21,7 @@ source Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean Engi
 # another, Lean's own library and leancad's kernel; the scene format's modules (layer Scene below)
 # are a pure layer, as the UI core is: Lean's core library and Std, nothing of Lean's elaborator
 # and nothing of leancad.
-package cadview CadView.lean CadView/ MeasureMain.lean
+package cadview CadView.lean CadView/ MeasureMain.lean CadStartup.lean
 isolated cadview : CadView Lean Std LeanKernel
 
 # The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
@@ -82,6 +82,7 @@ module EngineTestMain   App
 module CadView          Cad
 module CadView.Cad      Cad
 module CadView.Cad.*    Cad
+module CadStartup       Cad
 module MeasureMain      Cad
 module CadView.Scene    Scene
 module CadView.Scene.*  Scene

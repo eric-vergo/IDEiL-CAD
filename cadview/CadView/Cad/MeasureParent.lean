@@ -40,7 +40,7 @@ structure Lease where
   /-- Identity of the verified installation, including its measuring program. -/
   build : ByteArray
   /-- Absent if the verified measuring program is unavailable. -/
-  tool : Option Tool
+  tool : Option (IO (Tool × IO Unit))
   /-- Run the action exactly once under the host's guard against revocation and edits.
   The access level must never increase during this lease. The first argument is true only
   for publication to the command message log. -/
@@ -145,19 +145,22 @@ private def exchange (s : Session) (tool : Tool) (dir : FilePath) (deadline : Na
 
 private def run (s : Session) (bound : BoundRequest) (a : Attempt) :
     IO (Except Failure Completed) := do
-  let some tool := s.lease.tool | return .error .unavailable
-  unless tool.executable.isAbsolute && tool.scratch.isAbsolute do return .error .unavailable
-  let some bytes := requestFrame? a bound.bytes | return .error .data
-  let dir := tool.scratch / s!"measure-{a.id}"
-  IO.FS.createDir dir
+  let some stage := s.lease.tool | return .error .unavailable
+  let (tool, cleanup) ← stage
   try
-    match ← exchange s tool dir a.deadline.toNat bytes with
-    | .error why => return .error why
-    | .ok response =>
-      let some done := accept? bound a response | return .error .reply
-      return .ok done
-  finally
-    IO.FS.removeDir dir
+    unless tool.executable.isAbsolute && tool.scratch.isAbsolute do return .error .unavailable
+    let some bytes := requestFrame? a bound.bytes | return .error .data
+    let dir := tool.scratch / s!"measure-{a.id}"
+    IO.FS.createDir dir
+    try
+      match ← exchange s tool dir a.deadline.toNat bytes with
+      | .error why => return .error why
+      | .ok response =>
+        let some done := accept? bound a response | return .error .reply
+        return .ok done
+    finally
+      IO.FS.removeDir dir
+  finally cleanup
 
 /-- One lock for reservations and short cache updates. Never wait for a task under it. -/
 private initialize stateLock : Std.BaseMutex ← Std.BaseMutex.new

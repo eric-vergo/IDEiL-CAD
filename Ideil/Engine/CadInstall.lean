@@ -1,0 +1,124 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+-/
+import Lean.Setup
+import Ideil.Core.Hex
+import Ideil.Engine.CadPins
+import Ideil.Engine.RuntimePins
+import Ideil.Rt.SharedRuntime
+
+/-!
+# The installed CAD command and its dependencies
+
+The private compiler entry and the engines compare the distribution with the hashes
+compiled into them. Neither uses a program or a plugin selected by a workspace.
+-/
+
+namespace Ideil.Engine.CadInstall
+
+open System Lean
+
+/-- Fixed locations inside an independently trusted installation. -/
+structure Layout where
+  /-- The toolchain of this installation. -/
+  tool : FilePath
+  /-- The folder of the bundled compiled modules. -/
+  modules : FilePath
+  /-- The folder of the two plugins. -/
+  plugins : FilePath
+  /-- The folder of the measuring program. -/
+  bin : FilePath
+
+/-- The two plugins in load order. -/
+def Layout.libraries (layout : Layout) : Array FilePath :=
+  #["libleancad_LeanKernel.dylib", "libcadview_CadView.dylib"].map (fun n : String => layout.plugins / n)
+
+private def decode (s : String) : Option ByteArray := do
+  guard (s.length == 64)
+  let chars := s.toList.toArray
+  let mut bytes := ByteArray.empty
+  for i in [:32] do
+    let hi ← Ideil.Core.Hex.hexVal? chars[2*i]!
+    let lo ← Ideil.Core.Hex.hexVal? chars[2*i+1]!
+    bytes := bytes.push (16*hi + lo).toUInt8
+  return bytes
+
+/-- The SHA-256 of the ordered file list of this command, with the runtime files. -/
+def identity : String :=
+  let rt := SharedRuntime.buildPins.map fun p => (p.name, p.bytes, p.sha256)
+  Ideil.Rt.sha256Bytes (toJson (CadPins.files ++ rt)).compress.toUTF8
+
+/-- The 32 bytes for the measurement protocol. A missing digest cannot identify a build. -/
+def identityBytes : ByteArray := (decode identity).getD {}
+
+/-- The expected size and digest of the measuring program. -/
+def measurePin : Nat × String :=
+  ((CadPins.files.find? (·.1 == "bin/cad-measure")).map Prod.snd).getD (0, "")
+
+private def contents (p : FilePath) (pin : Nat × String) : IO ByteArray := do
+  unless pin.1 > 0 && pin.1 ≤ 512 * 1024 * 1024 && pin.2.length == 64 do
+    throw (IO.userError "invalid distribution record")
+  let .ok b ← Ideil.Rt.IO.readControl p pin.1 | throw (IO.userError s!"missing {p}")
+  unless b.size == pin.1 && Ideil.Rt.sha256Bytes b == pin.2 do
+    throw (IO.userError s!"different file at {p}")
+  return b
+
+/-- Check the protected modules and programs before any project plugins load.
+The caller owns the private installation for the lifetime of its children. -/
+def Layout.verify (d : Layout) (shared : Bool) : IO Unit := do
+  unless identityBytes.size == 32 && measurePin.1 > 0 do
+    throw (IO.userError "missing CAD identity")
+  if (← Ideil.Rt.IO.environ).any (·.1.startsWith "DYLD_") then
+    throw (IO.userError "unverified loader environment")
+  if shared then
+    unless SharedRuntime.buildPins.size == SharedRuntime.libNames.size do
+      throw (IO.userError "missing runtime identity")
+    for lib in SharedRuntime.buildPins do
+      discard <| contents (d.tool / "lib" / "lean" / lib.name) (lib.bytes, lib.sha256)
+  for (n, pin) in CadPins.files do
+    if n.startsWith "lean-libs/" then
+      let path := d.modules / (n.drop 10).toString
+      discard <| contents path pin
+      for ext in #["ir.sig", "ir", "olean.server", "olean.private"] do
+        if ← (path.withExtension ext).pathExists then
+          throw (IO.userError s!"unexpected module file for {n}")
+    else if n.startsWith "lib/" && shared then
+      discard <| contents (d.plugins / (n.drop 4).toString) pin
+    else if n.startsWith "tool/" then
+      discard <| contents (d.tool / (n.drop 5).toString) pin
+
+/-- Check that the compiler has the required size and digest. -/
+def verifyCompiler (file : FilePath) : IO Unit := do
+  let some (_, pin) := CadPins.files.find? (·.1 == "tool/bin/lean")
+    | throw (IO.userError "missing compiler identity")
+  discard <| contents file pin
+
+/-- A private executable copy from the same buffer that passed the byte check. -/
+def Layout.stage (d : Layout) (dir : FilePath) : IO FilePath := do
+  let bytes ← contents (d.bin / "cad-measure") measurePin
+  let path := dir / "cad-measure"
+  Ideil.Rt.IO.withFd (Ideil.Rt.IO.Fd.openPrivate path) (·.writeAll bytes)
+  IO.setAccessRights path { user := { read := true, execution := true } }
+  return path
+
+/-- The only roots that may supply the control code and its imported definitions. -/
+def Layout.roots (d : Layout) : Array (Name × FilePath) :=
+  let standard := d.tool / "lib" / "lean"
+  #[ (`CadView, d.modules / "cadview"), (`LeanKernel, d.modules / "leancad"),
+    (`Lean, standard), (`Init, standard), (`Std, standard) ]
+
+/-- No explicit artifact or search root may redirect a protected import.
+An artifact record for a project module remains unchanged. -/
+def Layout.resolves (d : Layout) (sp : Lean.SearchPath) (arts : NameMap ImportArtifacts) :
+    IO Bool := do
+  for (root, dir) in d.roots do
+    let some found ← sp.findRootWithExt "olean" root | return false
+    unless (← IO.FS.realPath found) == (← IO.FS.realPath dir) do return false
+  for (name, files) in arts do
+    let some (_, dir) := d.roots.find? (·.1 == name.getRoot) | continue
+    let expected := modToFilePath dir name "olean"
+    unless files.toArrays == #[#[expected]] do return false
+  return true
+
+end Ideil.Engine.CadInstall

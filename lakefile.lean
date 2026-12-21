@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lake
 
@@ -695,15 +695,35 @@ target «lean-libs» pkg : System.FilePath := do
   let mut oleans : Array (Job System.FilePath) := #[]
   let mut plugins : Array (Job Dynlib) := #[]
   for lib in libs do
-    let mods ← (← lib.modules.fetch).await
+    let mut mods ← (← lib.modules.fetch).await
+    if lib.name == `CadView then
+      let some pin := ws.findLeanLib? `MeasurePin | error "missing measurement identity"
+      for m in ← (← pin.modules.fetch).await do
+        unless mods.any (·.name == m.name) do mods := mods.push m
     let dir := stage / lib.pkg.prettyName
     for m in mods do
       oleans := oleans.push (← m.olean.fetch)
       copies := copies.push (m.oleanFile, Lean.modToFilePath dir m.name "olean")
-    let objs ← mods.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
+    let mut native := mods
+    if lib.name == `CadView then
+      let some startup := ws.findLeanLib? `CadStartup | error "missing compiler initializer"
+      native := native ++ (← (← startup.modules.fetch).await)
+    let objs ← native.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
     let file := nameToSharedLib lib.libName
-    plugins := plugins.push (← buildLeanSharedLib lib.libName (pkg.sharedLibDir / file) objs #[]
-      (traceArgs := bundledLinkArgs file) (plugin := true))
+    let output := pkg.sharedLibDir / file
+    if System.Platform.isOSX then
+      let tool ← getLeanInstall
+      let flags := #["-fuse-ld=lld", "-nostdlib", "-target", System.Platform.target,
+        s!"-L{tool.sysroot}/lib/libc", s!"--sysroot={tool.sysroot}", s!"-L{tool.sysroot}/lib",
+        s!"-L{tool.leanLibDir}", s!"-Wl,-map,{output}.map"]
+      let args := bundledLinkArgs file ++ #["-Wl,-undefined,error", "-Wl,-dead_strip",
+        "-lleanshared", "-lSystem"]
+      let links := if lib.name == `CadView then plugins else #[]
+      plugins := plugins.push (← buildSharedLib lib.libName output objs links flags args
+        (← getLeanCc).toString (plugin := true) (linkDeps := true))
+    else
+      plugins := plugins.push (← buildLeanSharedLib lib.libName output objs #[]
+        (traceArgs := bundledLinkArgs file) (plugin := true))
     let deps ← (← lib.pkg.transDeps.fetch).await
     let needed := libs.filter (fun o => deps.any (·.baseName == o.pkg.baseName))
     let roots := mods.foldl (init := #[]) fun rs m =>
@@ -712,13 +732,23 @@ target «lean-libs» pkg : System.FilePath := do
     lines := lines.push (bundledLine lib.pkg.prettyName file roots (needed.map (·.pkg.prettyName)))
   let text := "\n".intercalate lines.toList ++ "\n"
   let list := stage / "libraries.txt"
-  ((Job.collectArray oleans).mix (Job.collectArray plugins)).mapM fun _ => do
+  let some helper := ws.findLeanExe? `«cad-measure» | error "missing measurement program"
+  let built := (Job.collectArray oleans).mix (Job.collectArray plugins)
+  (built.mix (← helper.exe.fetch)).mapM fun _ => do
+    let tool := pkg.binDir / "cad-measure"
+    let program ← IO.FS.readBinFile helper.file
+    IO.FS.createDirAll pkg.binDir
+    let copy ← if ← tool.pathExists then IO.FS.readBinFile tool else pure ByteArray.empty
+    if copy != program then
+      IO.FS.writeBinFile tool program
+      IO.setAccessRights tool { user := { read := true, execution := true, write := true } }
     -- a copy that is missing, or whose size is not that of its module, is made again with the rest
     let stale ← copies.anyM fun (src, dst) => do
       if !(← dst.pathExists) then return true
-      return (← dst.metadata).byteSize != (← src.metadata).byteSize
+      return (← IO.FS.readBinFile dst) != (← IO.FS.readBinFile src)
     if stale && (← list.pathExists) then IO.FS.removeFile list
     addPureTrace text "libraries"
+    let inputs ← getTrace
     buildFileUnlessUpToDate' list (text := true) do
       -- the modules of an earlier build that this one does not make (a library taken off the list)
       let keep := copies.map (·.2)
@@ -730,7 +760,17 @@ target «lean-libs» pkg : System.FilePath := do
         if let some d := dst.parent then IO.FS.createDirAll d
         IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
       IO.FS.writeFile list text
+    addTrace inputs
     return list
+
+/-- Only the host identity depends on the final programs and compiled CAD module files. -/
+lean_lib CadPins where
+  roots := #[`Ideil.Engine.CadPins]
+  needs := #[«lean-libs»]
+
+/-- The private entry point of the compiler and Lake distribution. -/
+lean_exe «cad-entry» where
+  root := `CadEntry
 
 /-- The unit tests of the pure editor, UI, terminal and project modules. -/
 lean_exe «ideil-test» where

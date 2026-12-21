@@ -12,6 +12,7 @@ import CadView.Cad.Report
 import CadView.Cad.Record
 import CadView.Cad.Link
 import CadView.Cad.MeasureMemo
+import CadView.Cad.MeasurePin
 
 /-!
 # The `#cad` command
@@ -1002,16 +1003,18 @@ def installCadHost (host : Measure.Host) : IO Unit := do
 /-- Startup type for a host that does not link the CAD library. The host supplies the
 generation, build identity, optional verified executable and scratch paths, and an action
 that serializes each access check. Its two answers are currency and authorization. -/
-abbrev HostBridge := Environment → Core.Context → BaseIO
-  (UInt64 × ByteArray × Option (System.FilePath × System.FilePath) ×
+abbrev HostBridge := Nat × String → Environment → Core.Context → BaseIO
+  (UInt64 × ByteArray × Option (IO (System.FilePath × System.FilePath × IO Unit)) ×
     (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
 
 /-- Install a callback from the verified startup environment before the first user import.
 The bridge lets a host use the same guard in a runtime that interprets this module. -/
 def installCadBridge (bridge : HostBridge) : IO Unit :=
   installCadHost fun env ctx => do
-    let (generation, build, paths, guardAccess) ← bridge env ctx
-    let tool := paths.map fun (file, dir) => Measure.Tool.mk file dir
+    let (generation, build, paths, guardAccess) ← bridge Measure.programIdentity env ctx
+    let tool := paths.map fun stage => do
+      let (file, dir, cleanup) ← stage
+      return (Measure.Tool.mk file dir, cleanup)
     return ⟨generation, build, tool, fun publishing f =>
       guardAccess publishing fun current verified =>
         f (if !current then .stale else if verified then .live else .ordinary)⟩
