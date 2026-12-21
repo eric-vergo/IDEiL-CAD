@@ -45,7 +45,7 @@ private def layouts (check : Check) : IO Unit := do
   check "ndof: exact field limit" ((parse (bytes (over ++ many ++ "95048102c0"))).isSome) ""
   check "ndof: signed minimum at a byte crossing"
     (bits (word (bytes "ff00c0")) 7 16 true == -32767 &&
-      bits (pack 127 19 7 16 (-32768)) 7 16 true == -32768) ""
+      bits (word (bytes "7f00c009")) 7 16 true == -32768) ""
   let desc := bytes "05010908a1018501a405091901290275109502851c8100851d8100b47508950109308102c0"
   let s := ({} : Reader).feed (.device 0 0 "" desc)
   let s := s.feed (.report 0 1 28 (bytes "07000800"))
