@@ -792,6 +792,7 @@ def delayed_dependency(project, design, terminal, session, lake):
     stamp = config.stat().st_mtime_ns
 
     def build(height):
+        """Rebuild only the imported module, keeping the configuration timestamp fixed."""
         source.write_text(f'def height : Nat := {height}\n')
         run(project, lake, "build", "Dimensions")
         assert config.stat().st_mtime_ns == stamp
