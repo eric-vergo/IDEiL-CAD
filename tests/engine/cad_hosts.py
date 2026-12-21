@@ -106,7 +106,10 @@ def check_copy(build, stage, tc):
     expected[stage / "cad-compiler/bin/lean"] = tc / "bin/lean"
     for name in ("LICENSE", "LICENSES"):
         expected[stage / "cad-compiler" / name] = tc / name
-    assert (stage / "licenses/Lake-adaptations.txt").is_file()
+    notice = "Lake-adaptations.txt"
+    assert (stage / "licenses" / notice).read_bytes() == (ROOT / "vendor/licenses" / notice).read_bytes()
+    assert f"(licenses/{notice})" in (ROOT / "manual/Manual/Licences.lean").read_text()
+    assert f"`{notice}`" in (ROOT / "vendor/licenses/README.md").read_text()
     for path in (stage / "licenses").iterdir():
         expected[path] = res / "licenses" / path.name
     for path, original in expected.items():

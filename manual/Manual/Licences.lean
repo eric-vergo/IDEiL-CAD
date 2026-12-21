@@ -24,6 +24,8 @@ the source repository of IDEiL tells where each component comes from and what ID
 
 * [`IDEiL-Apache-2.0.txt`](licenses/IDEiL-Apache-2.0.txt): IDEiL.
 * [`Lean-4-Apache-2.0.txt`](licenses/Lean-4-Apache-2.0.txt): Lean 4 runtime and libraries.
+* [`Lake-adaptations.txt`](licenses/Lake-adaptations.txt) credits the Lake commands used
+  by the private compiler entry.
 * [`Lean-4-bundled-LICENSES.txt`](licenses/Lean-4-bundled-LICENSES.txt): what the Lean toolchain
   bundles, among it GMP's GNU LGPL v3.
 * [`GNU-GPL-3.0.txt`](licenses/GNU-GPL-3.0.txt): the GNU GPL v3, which the LGPL v3 (GMP) refers
