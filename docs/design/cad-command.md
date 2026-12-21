@@ -35,7 +35,6 @@ error at the term that names its type.
 - **Values.** One information message at the term:
 
   ```
-  leancad measured this solid:
   volume 4 - 1/16·π: exact, not proved (about 3.803650: approximate)
   area 22 + 1/4·π: exact, not proved (about 22.785398: approximate)
   boundary 6 plane faces, 2 cylinder faces, 16 edges, 8 vertices: exact, not proved

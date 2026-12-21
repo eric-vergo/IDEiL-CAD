@@ -1331,15 +1331,15 @@ check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" 
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
 for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engine_cad supervised $n; done
 expect_line "cad: the plate with holes is exact, not proved" \
-  "^28:6-28:11 info: leancad measured this solid:⏎volume 4 - 1/16·π: exact, not proved " "$out/cad-PlateWithHoles-supervised.diags"
+  "^28:6-28:11 info: volume 4 - 1/16·π: exact, not proved " "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the plate names its linked theorem" \
   "Theorems linked to this solid: plate_holds_centre\\." "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the sponge in the ball is exact, not proved" \
-  "^44:6-44:20 info: leancad measured this solid:⏎volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
+  "^44:6-44:20 info: volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
 expect_line "cad: the refused part has the error at the refused cylinder" \
   "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
-  "^22:6-22:11 info: leancad measured this solid:⏎volume about 19\\.739209: approximate" "$out/cad-TracedCurve-supervised.diags"
+  "^22:6-22:11 info: volume about 19\\.739209: approximate" "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
@@ -1381,7 +1381,7 @@ expect_line "cad: a size compiled under a sorry lemma of a rebuilt module, impor
   "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ error: #cad does not evaluate this solid: bentSize uses the lemma same_eq_inv \(it can put Rat\.inv in the place of same in compiled code\), which rests on sorry" "$out/cad-reimport.diags"
 expect_line "cad: the same through a function of the rebuilt module" \
   "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ error: #cad does not evaluate this solid: bentSame uses the lemma same_eq_inv \(it can put Rat\.inv in the place of same in compiled code\), which rests on sorry" "$out/cad-reimport.diags"
-if grep -q "leancad measured this solid:⏎volume about [12]\.500000" "$out/cad-reimport.diags"; then
+if grep -q "volume about [12]\.500000" "$out/cad-reimport.diags"; then
   fail=$((fail+1)); echo "FAIL cad: no size compiled under the rebuilt module's lemma is measured"; sed 's/^/    /' "$out/cad-reimport.diags"
 else pass=$((pass+1)); fi
 if grep -q "exact, not proved" "$out/cad-reimport.diags"; then
