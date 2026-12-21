@@ -30,4 +30,17 @@ def RoundTrip : Prop :=
      else 0 ≤ value ∧ value < ((2 ^ width : Nat) : Int)) →
     bits (pack low high offset width value) offset width signed = value
 
+/-- Reading the field of a packed word gives the original value throughout its range. -/
+theorem round_trip : RoundTrip := by
+  intro low high offset width signed value h
+  have hp : 0 < 2 ^ offset := Nat.pow_pos (by decide)
+  have hn : 0 < 2 ^ width := Nat.pow_pos (by decide)
+  dsimp only [bits, pack]
+  rw [Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt (Nat.mod_lt _ hp),
+    Nat.zero_add, Nat.add_mul_mod_self_left]
+  cases signed <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;>
+    split <;> rw [Nat.mod_eq_of_lt (by omega)] <;>
+    simp only [Bool.false_and, Bool.true_and, Bool.false_eq_true, decide_eq_true_eq,
+      ↓reduceIte] <;> (try split) <;> omega
+
 end IdeilGui.Ndof
