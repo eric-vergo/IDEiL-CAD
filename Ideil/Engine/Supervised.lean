@@ -156,6 +156,10 @@ structure State where
   /-- The current worker. It is `none` before the first spawn, after a kill and after a failed
   spawn. -/
   conn : IO.Ref (Option Conn)
+  /-- Whether shutdown is being observed and the `Conn.pid` references, newest first. Keep
+  only this start (even after detachment) until observation begins, then also any replacements
+  until shutdown. A late `hello` from an older worker updates only its own reference. -/
+  spawnPids : IO.Ref (Bool × List (Option (IO.Ref Nat)))
   /-- The ids (from 1, and mutations also use them), the pending requests, the write lock, the
   generations and the stderr tail. -/
   client : Client.Client Nat Resp
@@ -397,6 +401,8 @@ mutual
 with its waiter, reader and stderr tasks. Throws when the process cannot be started. -/
 partial def spawn (st : State) : IO Unit := do
   kill st
+  -- Reserve a place before the gate. A refused start has no id of its own.
+  st.spawnPids.modify fun (closing, ids) => (closing, none :: if closing then ids else [])
   let permit ← st.gate
   let gen ← st.client.nextGen
   st.client.stderrTail.set #[]
@@ -424,6 +430,7 @@ partial def spawn (st : State) : IO Unit := do
   -- follows under the same lock; a reader of the status in between sees no finished check)
   st.finished.set none
   st.busy.set true
+  st.spawnPids.modify fun (closing, ids) => (closing, some c.pid :: ids.drop 1)
   st.conn.set (some c)
   st.progressLine.set none
   st.workerError.set none
@@ -829,6 +836,11 @@ structure Handle where
   kill : String → IO Unit
   /-- The process id of the current worker (`Conn.pid`), `none` when there is none. -/
   pid? : IO (Option Nat)
+  /-- Begin observing shutdown once, before the signal. Returns this start's process id (even
+  after detachment) and an action to run once after `Engine.shutdown` for the ids of this start
+  and all intervening starts in order. A failed start has no id. Never use these observations
+  to send signals or infer liveness. -/
+  observeShutdown : IO (Option Nat × IO (List (Option Nat))) := pure (none, pure [none])
   /-- Why the current worker ended by itself, once that is known: its exit code as soon as the
   waiter of the process has it (also while another process still holds the output of the worker),
   else `State.lastError` (its exit, a failed write, or a write that waited past
@@ -872,6 +884,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     switching := ← IO.mkRef false, relaunch := ← IO.mkRef none
     respawnOnHeader := (← IO.getEnv "IDEIL_WORKER_RESPAWN_ON_HEADER") != some "0"
     conn := ← IO.mkRef none
+    spawnPids := ← IO.mkRef (false, [])
     client := ← Client.Client.new 1
     mutLock := ← Std.Mutex.new ()
     parked := ← IO.mkRef false
@@ -1131,6 +1144,18 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       match ← st.conn.get with
       | some c => return some (← c.pid.get)
       | none => return none
+    observeShutdown := do
+      let readPid := fun (pid? : Option (IO.Ref Nat)) => do
+        let some pid := pid? | return none
+        let p ← pid.get
+        return if p == 0 || p > Ideil.Rt.IO.maxPid then none else some p
+      -- Atomically start retaining replacements and select this start. No mutation lock
+      -- on the caller's thread. After serialized shutdown `stopped` prevents further starts.
+      let first ← st.spawnPids.modifyGet fun (_, ids) => (ids.head?.join, (true, ids))
+      let finish := do
+        let (_, ids) ← st.spawnPids.swap (false, [])
+        ids.reverse.mapM readPid
+      return (← readPid first, finish)
     ended? := do
       -- an end in the launch can still be the switch to the fallback, which starts the next worker
       if (← st.switching.get) || (← st.relaunch.get).isSome then return none

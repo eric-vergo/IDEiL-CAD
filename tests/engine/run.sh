@@ -13,6 +13,7 @@
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
 # status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cadhosts, cad, census, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
+# (including a separate cadretire lane for the CAD worker shutdown order)
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
 # The parent prints every lane's lines in lane order and the summed `engine tests: N passed, M failed`.
@@ -82,6 +83,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(cad)  # the #cad command of the library that comes with the app
   lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
   lanes+=(cadworker)  # the CAD worker and its supervisor
+  lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
   lanes+=(lookup)  # a command-line run's Lake lookup runs to its end; no verdict without the project's options
   for l in "${lanes[@]}"; do printf '%s\tENGINE_LANE=%s bash %q\n' "${l/:/_}" "$l" "$here/run.sh" >>"$jobs"; done
@@ -2184,6 +2186,116 @@ expect_line "cadworker: a worker that ended while idle is replaced by the next r
 fi
 rm -rf "$cw"
 fi  # cadworker
+
+# Also exercise the shutdown order in the ordinary geometry selection.
+if lane cadretire || [ "${ENGINE_LANE:-}" = cadgeometry ]; then
+cr="$(mktemp -d /tmp/ideil-cad-retire.XXXXXX)" || exit 1
+cr="$(cd "$cr" && pwd -P)" || exit 1
+mkdir "$cr/trusted"
+plate="$cr/trusted/PlateWithHoles.lean"
+cp "$root/samples/PlateWithHoles.lean" "$plate"
+{ echo 'import Std'; cat "$plate"; } >"$cr/edited.lean"
+# Each run opens a new trust store. Compare the exact process ids with the ones the session
+# reports gone. A change of imports replaces the process inside the same supervised engine.
+for order in detached pending stale refused; do
+  log="$out/cad-retire-$order.out"
+  store="$cr/$order.trust"
+  echo "$cr/trusted" >"$store"
+  before=(); after=(); starts=1; workers=1
+  case "$order" in
+    detached)
+      workers=2
+      before=(edit:"$cr/edited.lean" list scene:0 pid withdraw:"$cr/trusted" shutdown pid) ;;
+    pending)
+      before=(async-picture:0:1,-2,1:512 wait-picture:5000)
+      after=(await) ;;
+    stale)
+      workers=2; starts=2
+      before=(async-picture:0:1,-2,1:512 wait-picture:5000 edit:"$cr/edited.lean" await list scene:0 pid) ;;
+    refused)
+      before=(withdraw:"$cr/trusted" restart pid) ;;
+  esac
+  if ! env -u IDEIL_WORKER_RUNTIME -u IDEIL_WORKER_RESPAWN_ON_HEADER IDEIL_TRUST="$store" IDEIL_SPAWN_LOG="$cr/$order.starts" \
+    IDEIL_HOME="$cr/$order" "$hbin" --cad-session "$plate" list scene:0 current pid "${before[@]}" \
+    revoke:"$cr/trusted" gone:5000 current ${after[@]+"${after[@]}"} list scene:0 pid starts >"$log" 2>"$log.err"; then
+    echo "FAIL cadretire: $order session"; cat "$log.err"; fail=$((fail+1)); continue
+  fi
+  expect_line "cadretire: $order begins with current geometry" '^current=true$' "$log"
+  expect_line "cadretire: $order closes the session" '^revoked=true closed=1$' "$log"
+  expect_line "cadretire: $order invalidates the scene" '^current=false$' "$log"
+  expect_line "cadretire: $order session starts" "^starts=$starts " "$log"
+  if [ "$workers" = 2 ]; then
+    expect_line "cadretire: $order recovers after edit" '^scene v=1 .* current=true ' "$log"
+  fi
+  case "$order" in
+    pending|stale) expect_line "cadretire: $order has a picture in flight" '^pending=true$' "$log" ;;
+    detached)
+      expect_line "cadretire: withdraw trust before shutdown" '^withdrawn=true$' "$log"
+      expect_line "cadretire: engine shutdown precedes session close" '^engine shutdown$' "$log" ;;
+    refused)
+      expect_line "cadretire: withdraw trust before restart" '^withdrawn=true$' "$log"
+      expect_line "cadretire: a refused restart has no process id" '^ended pid=unknown gone=false ' "$log" ;;
+  esac
+  if [ "$order" = stale ]; then
+    expect_line "cadretire: edit refuses the pending picture" '^error: the document changed while' "$log"
+  fi
+  if [ "$(grep -c 'ideil-engine' "$cr/$order.starts")" = "$workers" ] &&
+    awk -v mode="$order" -v count="$workers" '
+      /^worker pid=[1-9][0-9]*$/ { pid[++n] = substr($2,5); if (closed) bad=1 }
+      /^worker none$/ { if (closed) stopped=1; else detached=1 }
+      /^revoked=/ { closed=1 }
+      /^picture / || (closed && /^(scene |solids |current=true)/) { bad=1 }
+      closed && /^error:/ { refused++ }
+      /^ended / {
+        ends++
+        if (mode!="refused" && ($2!="pid=" pid[mode=="stale" ? ends : n] || $3!="gone=true")) bad=1
+      }
+      END {
+        if (mode=="detached" || mode=="refused") { if (!detached) bad=1 }
+        if (n!=count || (n==2 && pid[1]==pid[2]) || ends!=(mode=="stale" ? 2 : 1)) bad=1
+        exit (bad || !stopped || refused!=(mode=="pending" ? 3 : 2))
+      }' "$log"; then
+    pass=$((pass+1))
+  else
+    echo "FAIL cadretire: $order retirement, no restart or stale answer"
+    cat "$log"; fail=$((fail+1))
+  fi
+done
+# A real edit replaces the process either before the signal or during asynchronous cleanup.
+# Keep the parent alive until both exit probes have finished. The plate also releases the edit.
+for order in overlap cleanup; do
+  log="$out/cad-retire-$order.out"
+  store="$cr/$order.trust"
+  echo "$cr/trusted" >"$store"
+  if ! env -u IDEIL_WORKER_RUNTIME -u IDEIL_WORKER_RESPAWN_ON_HEADER IDEIL_TRUST="$store" IDEIL_SPAWN_LOG="$cr/$order.starts" \
+    IDEIL_HOME="$cr/$order" "$hbin" --cad-session "$plate" list scene:0 current pid \
+    "$order:$cr/edited.lean:$plate" gone:5000 current pid list scene:0 starts >"$log" 2>"$log.err"; then
+    echo "FAIL cadretire: $order session"; cat "$log.err"; fail=$((fail+1)); continue
+  fi
+  expect_line "cadretire: $order starts with a current scene" '^current=true$' "$log"
+  expect_line "cadretire: $order invalidates the scene" '^current=false$' "$log"
+  expect_line "cadretire: $order detaches the live worker" '^worker none$' "$log"
+  expect_line "cadretire: $order has one session start" '^starts=1 ' "$log"
+  if [ "$(grep -c 'ideil-engine' "$cr/$order.starts")" = 2 ] &&
+    awk -F= '
+      /^worker pid=[1-9][0-9]*$/ { old=$2 }
+      /^observed-before=.* live-before-(signal|shutdown)=[1-9][0-9]*$/ { replacement=$3 }
+      /^ended / { ids[++n]=$2 }
+      replacement && /^(scene |solids |picture |current=true|worker pid=)/ { bad=1 }
+      /^error: the CAD view of this document is closed$/ { errors++ }
+      END {
+        if (!old || !replacement || old==replacement || n!=2 || errors!=2) bad=1
+        exit (bad || ids[1]!=old " gone" || ids[2]!=replacement " gone")
+      }' "$log" &&
+    [ "$(grep -cE '^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$' "$log")" = 2 ]; then
+    pass=$((pass+1))
+  else
+    echo "FAIL cadretire: $order close checks both processes and refuses publication"
+    cat "$log"; fail=$((fail+1))
+  fi
+done
+rm -rf "$cr"
+fi
 
 if lane runtime; then  # the runtime check against stand-in toolchain folders
 # A stand-in toolchain is a folder of links to the suite's toolchain (which is only read), with one runtime

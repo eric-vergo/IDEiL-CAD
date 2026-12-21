@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.Reach.Rules
 
@@ -327,7 +327,8 @@ def compile : List (String × String × String × String) := [
    "  let (eng, info) ← match cfg.spawn? with"),
   ("the worker's gate removed from its start, a local named gate left",
    "Ideil/Engine/Supervised.lean",
-   "  kill st\n  let permit ← st.gate\n", "  kill st\n  let gate := st.gate\n"),
+   "  let permit ← st.gate\n  let gen ← st.client.nextGen\n",
+   "  let gate := st.gate\n  let gen ← st.client.nextGen\n"),
   ("the server's gate removed from its start",
    "Ideil/Engine/External.lean",
    "  kill st\n  let permit ← st.cfg.gate\n", "  kill st\n"),
