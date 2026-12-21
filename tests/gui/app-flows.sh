@@ -1209,11 +1209,16 @@ PY
       for path in gpu cpu; do
         w="$(mktemp -d /tmp/ideil-app-controller.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
         printf '%s\n' "$w/part" > "$w/trust"
-        script=cad_controller; label=controller; fault=
-        if [ "$path" = cpu ]; then script=cad_controller_cpu; label=controller_cpu; fault=IDEIL_FAULT=cad-no-metal; fi
+        label=controller
+        if [ "$path" = cpu ]; then label=controller_cpu; fi
         rm -f "$out/${label}_"{held,start,pan,zoom,fit,roll,turn}.png
-        if run "$script" "$w/part" "IDEIL_ENGINE=off $fault IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
-          python3 -I - "$w/part.run/gui.log" "$out/$label" "$path" <<'PY' || fail=1
+        cfg="IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+        if [ "$path" = cpu ]; then
+          run cad_controller_cpu "$w/part" "$cfg IDEIL_FAULT=cad-no-metal" samples/PlateWithHoles.lean || continue
+        else
+          run cad_controller "$w/part" "$cfg" samples/PlateWithHoles.lean || continue
+        fi
+        python3 -I - "$w/part.run/gui.log" "$out/$label" "$path" <<'PY' || fail=1
 import re, runpy, sys
 """The same camera and pixel checks on both paths, except for roll."""
 log, stem, path = sys.argv[1:]
@@ -1245,8 +1250,7 @@ for a, b in (("start", "pan"), ("pan", "zoom"), ("zoom", "fit"), ("fit", "turn")
 if images["start"] != images["fit"] or (images["roll"] == images["fit"]) != (path == "cpu"):
     sys.exit("controller: fitted or rolled pixels differ from the expected drawing")
 PY
-          rm -rf "$w" "$w/part.run"
-        fi
+        rm -rf "$w" "$w/part.run"
       done ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
