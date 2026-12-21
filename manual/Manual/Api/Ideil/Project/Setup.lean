@@ -95,8 +95,6 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.tryLakeStart}
 
-{apiDecl Ideil.Project.lakeEnv}
-
 {apiDecl Ideil.Project.projectLibDirs}
 
 {apiDecl Ideil.Project.appendNew}
@@ -122,8 +120,6 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.lookupStoppedMessage}
 
 {apiDecl Ideil.Project.isLookupStopped}
-
-{apiDecl Ideil.Project.runSetupFile}
 
 {apiDecl Ideil.Project.lakefilePrecompiles}
 
@@ -160,6 +156,10 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.putRecord}
 
 {apiDecl Ideil.Project.cached?}
+
+{apiDecl Ideil.Project.lakeEnv}
+
+{apiDecl Ideil.Project.runSetupFile}
 
 {apiDecl Ideil.Project.computeFull}
 
