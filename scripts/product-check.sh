@@ -36,7 +36,7 @@
 #        (.lake/build/bin/ideil-gui-product, ideil-product, ideil-engine)
 #   bash scripts/product-check.sh names [ROOT]
 #        the same rule on the sources, without a build: every "IDEIL_…" string literal of the product's Lean
-#        sources (Ideil/, IdeilGui/, cadview, the root *Main.lean files and CadEntry.lean, except
+#        sources (Ideil/, IdeilGui/, cadview, the root *Main.lean files and CadEntry.lean with CadEntry/, except
 #        Ideil/Rt/TestBuild.lean) and every
 #        getenv("IDEIL_…") of the product's C sources (c/, less the test objects' sources) is a variable the
 #        environment page documents, and none is a test hook's: a hook is read through Ideil.Rt.TestHooks and
@@ -95,7 +95,7 @@ documented_names() {
 source_names() {
   local r="${1:-.}" f
   ( cd "$r" || exit 0
-    for f in $(/usr/bin/find Ideil/ IdeilGui/ cadview/CadView/ -name '*.lean' 2>/dev/null | /usr/bin/sed 's|//|/|' | LC_ALL=C /usr/bin/sort) ./*Main.lean CadEntry.lean cadview/CadStartup.lean cadview/MeasureMain.lean cadview/CadView.lean; do
+    for f in $(/usr/bin/find Ideil/ IdeilGui/ CadEntry/ cadview/CadView/ -name '*.lean' 2>/dev/null | /usr/bin/sed 's|//|/|' | LC_ALL=C /usr/bin/sort) ./*Main.lean CadEntry.lean cadview/CadStartup.lean cadview/MeasureMain.lean cadview/CadView.lean; do
       [ -f "$f" ] || continue
       [ "$f" = Ideil/Rt/TestBuild.lean ] && continue
       /usr/bin/grep -oE '"IDEIL_[A-Z0-9_]+"' "$f" | /usr/bin/tr -d '"' | LC_ALL=C /usr/bin/sort -u \

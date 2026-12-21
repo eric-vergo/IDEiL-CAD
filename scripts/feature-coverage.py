@@ -100,7 +100,7 @@ def load_registry(dump_text):
             for fn in fs:
                 if fn.endswith((".lean", ".c", ".m", ".h")):
                     env.update(re.findall(r'"(IDEIL_[A-Z0-9_]+)"', read(os.path.join(dp, fn))))
-    for fn in ["Main.lean", "EngineMain.lean", "CadEntry.lean"]:
+    for fn in ["Main.lean", "EngineMain.lean", "CadEntry.lean", "CadEntry/Driver.lean"]:
         p = os.path.join(ROOT, fn)
         if os.path.exists(p):
             env.update(re.findall(r'"(IDEIL_[A-Z0-9_]+)"', read(p)))

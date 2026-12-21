@@ -94,9 +94,10 @@ file := "Terminal-and-system-shims-C"
 
 : `c/ideil_sys.c` (code)
 
-  POSIX calls for files, directories, processes and clocks, for `Ideil/Rt/IO.lean`. Each wrapper
-  changes errno to IO.Error. A directory read error discards the partial list. Any thread can call
-  the wrappers. All policy (buffers, UTF-8, timeouts, env) is in Lean.
+  POSIX calls for files, directories, processes and clocks, including a search-only directory lock
+  on macOS, for `Ideil/Rt/IO.lean`. Each wrapper changes errno to IO.Error. A directory read error
+  discards the partial list. Any thread can call the wrappers. All policy (buffers, UTF-8,
+  timeouts, env) is in Lean.
 
   Why not Lean: C: the toolchain has `IO.FS` and `IO.Process`, but they are C++ of the runtime,
   with their own policy. The Rt layer (syscall-shim IO) keeps one syscall in each C wrapper and
@@ -3119,10 +3120,14 @@ file := "Test-suites-and-harness"
   Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
   pipes as the supervisor.
 
-  License: Apache-2.0. The file defines `run`, `exact`, `approx`, `snapshot`, `prepare`,
-  `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `lake_options`, `lake_replay`,
-  `query_replay`, `lake_programs`, `mixed_project`, `dynamic_configuration`, `compiler`,
-  `wrap_imports`, `worker`, `editor`, `main`.
+  License: Apache-2.0. The file defines `capture`, `run`, `exact`, `approx`, `compilation`,
+  `snapshot`, `prepare`, `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`,
+  `lake_options`, `shadow_cad`, `lake_replay`, `query_replay`, `lake_programs`, `mixed_project`,
+  `selective_build`, `check_implicit`, `fallback_import`, `computed_wrapper`, `effective_path`,
+  `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
+  `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
+  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
+  `stage_terminal`, `main`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3414,11 +3419,14 @@ file := "Test-suites-and-harness"
   of the root's manifest; and a scratch file outside the checkout that imports `Sketch` and a
   sample sketch elaborates with the toolchain's `lean` on the search path of the two packages'
   build folders, its `#guard` on the exact answer passing, and failing when the answer is changed.
+  It checks the separation from floating point, the axioms of two theorems and the failure of a
+  proof with a changed coordinate.
 
   Why not Lean: Shell, not Lean: it runs Lake and `lean` from outside, as a user of the package
   would.
 
-  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`.
+  License: Apache-2.0. The file defines `ok`, `build`, `pins`, `use`, `wrong`, `exact`, `axioms`,
+  `changed`.
 
 : `tests/build/par_groups.sh` (code)
 
@@ -4577,7 +4585,8 @@ file := "Test-suites-and-harness"
 : `tests/pty/test_loose_file_offline.py` (code)
 
   Terminal tests that a loose file elaborates under each engine when `lean` and `elan` on PATH
-  never answer. They also make sure that the editor names a missing toolchain in a few seconds.
+  never answer. They also check missing toolchains, simultaneous Lake lookups and the first build
+  in a new project.
 
   Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
   from outside the process under test. In this repository, Lean has no replacement for the
@@ -5374,10 +5383,10 @@ file := "Configuration"
 
 : `sketch/lakefile.toml` (config)
 
-  The Lake configuration of the sketch package: its two libraries (the sketcher `Sketch` and the
-  sample sketches `SketchSamples`), its one dependency (leancad, at the revision that the root's
-  manifest pins), and the shared folder of packages `../.lake/packages`. The root package requires
-  it by path.
+  The Lake configuration of the sketch package: its libraries (the exact sketcher `Sketch`, numeric
+  previews `SketchNumeric` and samples `SketchSamples`), its one dependency (leancad, at the
+  revision that the root's manifest pins), and the shared folder of packages `../.lake/packages`.
+  The root package requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.

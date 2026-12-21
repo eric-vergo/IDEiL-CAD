@@ -805,9 +805,14 @@ lean_lib CadPins where
   roots := #[`Ideil.Engine.CadPins, `Ideil.Engine.RuntimePins]
   needs := #[«lean-libs», cadManifest]
 
+/-- The adapter for the pinned Lake command parser and build workspace. -/
+lean_lib CadLake where
+  roots := #[`CadEntry.Driver]
+
 /-- The private entry point of the compiler and Lake distribution. -/
 lean_exe «cad-entry» where
   root := `CadEntry
+  supportInterpreter := true
 
 /-- The unit tests of the pure editor, UI, terminal and project modules. -/
 lean_exe «ideil-test» where

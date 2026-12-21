@@ -1,0 +1,9 @@
+The private compiler entry adapts command handlers from Lean v4.36.0,
+src/lean/lake/Lake/CLI/Main.lean and src/lean/lake/Lake/CLI/Serve.lean.
+Copyright (c) 2021 Mac Malone. All rights reserved.
+Copyright (c) 2022 Mac Malone. All rights reserved.
+Released under Apache 2.0 license. See Lean-4-Apache-2.0.txt.
+Authors: Mac Malone
+
+IDEiL supplies a workspace with a per-module CAD input to the pinned
+Lake jobs. The adapted code is in CadEntry/Driver.lean.

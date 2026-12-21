@@ -117,6 +117,58 @@ def cadPrintFetch (r : CadRun) (res : Except String Answer) : IO CadRun := do
     printSafe s!"error: {e}"
     return r
 
+-- A header edit has passed its session gate. Resume it just before the signal or after
+-- the cleanup task kills the first worker. The engine still checks its own gate on each start.
+private def cadCloseDuringEdit (s : Session) (textPath release : String) (late : Bool) :
+    IO Unit := do
+  let some w ← s.running.get | throw (.userError "missing worker")
+  let text ← Ideil.Rt.IO.readFile textPath
+  let editing ← IO.mkRef false
+  let resumeEdit ← IO.mkRef false
+  let updated ← IO.mkRef false
+  let resumeCleanup ← IO.mkRef false
+  let killed ← IO.mkRef false
+  let waitFor := fun (condition : IO Bool) => do
+    let started ← IO.monoMsNow
+    while !(← condition) do
+      if (← IO.monoMsNow) - started > 5000 then throw (.userError "test barrier")
+      IO.sleep 1
+  let delayedGate := do
+    let permit ← s.gate
+    editing.set true
+    waitFor resumeEdit.get
+    return permit
+  let before ← w.handle.pid?
+  let replace := do
+    resumeEdit.set true
+    waitFor updated.get
+    let some pid ← w.handle.pid? | throw (.userError "no replacement")
+    let phase := if late then "shutdown" else "signal"
+    printSafe s!"observed-before={before} live-before-{phase}={pid}"
+    (← IO.getStdout).flush
+    waitFor (System.FilePath.pathExists release)
+  let signal := do
+    if !late then replace
+    w.handle.signal
+  let kill := fun why => do
+    w.handle.kill why
+    if late then
+      killed.set true
+      waitFor resumeCleanup.get
+  s.running.set (some { w with handle := { w.handle with signal, kill } })
+  let during := { s with gate := delayedGate }
+  discard <| IO.asTask (prio := .dedicated) do
+    during.update 1 text
+    updated.set true
+  waitFor editing.get
+  s.close
+  if late then
+    -- The session must close without waiting for the cleanup task.
+    try
+      waitFor killed.get
+      replace
+    finally resumeCleanup.set true
+
 /-- One step of `--cad-session` (see `cadSession`). -/
 def cadStep (r : CadRun) (step : String) : IO CadRun := do
   let s := r.s
@@ -148,6 +200,11 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     if let some a := r.last then printSafe s!"current={← s.isCurrent a}"
     else printSafe "current=none"
     return r
+  if step == "shutdown" || step == "restart" then
+    let some w ← s.running.get | printSafe "error: no worker"; return r
+    if step == "restart" then w.eng.restart else w.eng.shutdown
+    printSafe s!"engine {step}"
+    return r
   if step == "close" then
     let t0 ← IO.monoMsNow
     s.close
@@ -167,6 +224,15 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text)
     printSafe s!"edit v={v + 1} started"
     return r
+  | ["overlap", textPath, release] | ["cleanup", textPath, release] =>
+    cadCloseDuringEdit s textPath release (step.startsWith "cleanup:")
+    return r
+  | ["wait-picture", ms] =>
+    let t0 ← IO.monoMsNow
+    while (← s.inFlight.get).isNone && (← IO.monoMsNow) - t0 < ms.toNat?.getD 0 do
+      IO.sleep 1
+    printSafe s!"pending={(← s.inFlight.get).isSome}"
+    return r
   | ["wait-file", path, ms] =>
     let t0 ← IO.monoMsNow
     while !(← System.FilePath.pathExists path) && (← IO.monoMsNow) - t0 < ms.toNat?.getD 0 do
@@ -184,18 +250,31 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     return r
   | ["gone", ms] =>
     let t0 ← IO.monoMsNow
-    let ended ← s.ended.get
-    if ended.isEmpty then printSafe "ended none"; return r
+    let records ← s.ended.get
+    if records.isEmpty then printSafe "ended none"; return r
     repeat
-      let alive ← ended.filterM fun (p, _) => do
-        if p == 0 then return false
+      let mut ended := #[]
+      let mut complete := true
+      for record in records do
+        match ← record.completed.get with
+        | some ids => for pid in ids do ended := ended.push (pid, record.why)
+        | none =>
+          complete := false
+          ended := ended.push (record.initial, record.why)
+      let alive ← ended.filterM fun (pid?, _) => do
+        let some p := pid? | return false
         return (← Ideil.Rt.IO.probeProcess p) != .gone
-      if alive.isEmpty || (← IO.monoMsNow) - t0 > ms.toNat?.getD 0 then
-        for (p, why) in ended do
-          printSafe s!"ended pid={p} gone={!alive.any (·.1 == p)} why={why}"
+      if (complete && alive.isEmpty) || (← IO.monoMsNow) - t0 > ms.toNat?.getD 0 then
+        unless complete do printSafe "ended pid=unknown gone=false why=shutdown incomplete"
+        for (pid?, why) in ended do
+          let some p := pid? | printSafe s!"ended pid=unknown gone=false why={why}"; continue
+          printSafe s!"ended pid={p} gone={!alive.any (·.1 == pid?)} why={why}"
         printSafe s!"waited ms={(← IO.monoMsNow) - t0}"
         break
       IO.sleep 10
+    return r
+  | ["withdraw", path] =>
+    printSafe s!"withdrawn={← Ideil.Project.Trust.revoke path}"
     return r
   | ["revoke", path] =>
     let ok ← Ideil.Project.Trust.revoke path
@@ -214,14 +293,18 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
 
 /-- `--cad-session [--late-ms N] [--reasks N] [--write-ms N] FILE STEP...`: opens a CAD session for
 `FILE` behind the engine gate of the process's trust decision (`Ideil.Rt.Permit.ask`), as the GUI
-does, runs the steps in order and prints one line for each result, then closes every session
-(`closeAll`). The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for the solid `I`
-(`cadDeclOf`), and the same with `async-` in front, whose result `await` prints (after the time it
-waited); `edit:PATH` (the
-next version, with the text of `PATH`), and `async-edit:PATH`, which hands it over in a task of its
-own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to be gone);
+does, runs the steps in order and prints one line for each result. It closes every session
+(`closeAll`) even if a step fails. The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for
+the solid `I` (`cadDeclOf`), and the same with `async-` in front, whose result `await` prints
+(after the time it waited); `edit:PATH` (the next version, with the text of `PATH`), and
+`async-edit:PATH`, which hands it over in a task of its own; `sleep:MS`; `pid`; `gone:MS` (waits at
+most `MS` for the ended workers to be gone);
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
-`current`; `close`; `read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
+`withdraw:PATH` (remove trust before the session checks it), `shutdown` and `restart` (of the
+engine while the session stays open), `wait-picture:MS` (wait at most `MS` for a picture or
+scene request in flight), `current`; `close`; `overlap:PATH:RELEASE` and `cleanup:PATH:RELEASE`
+(resume a header edit during close and wait for the file `RELEASE` before the signal or shutdown),
+`read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
 `wait-file:PATH:MS` (waits at most `MS` for `PATH` to exist). -/
 def cadSession (args : List String) : IO UInt32 := do
   let rec opts (cfg : Config) : List String → Config × List String
@@ -232,14 +315,15 @@ def cadSession (args : List String) : IO UInt32 := do
   let (cfg, rest) := opts {} args
   let file :: steps := rest | eprintSafe "usage: --cad-session [options] FILE STEP..."; return 1
   let file : System.FilePath := file
-  let s ← Session.openFor file 0 (← IO.FS.readFile file)
-    (Ideil.Rt.Permit.ask .engine file) cfg
-  let mut r : CadRun := { s }
-  for step in steps do
-    r ← cadStep r step
-    (← IO.getStdout).flush
-  closeAll
-  return 0
+  try
+    let s ← Session.openFor file 0 (← IO.FS.readFile file)
+      (Ideil.Rt.Permit.ask .engine file) cfg
+    let mut r : CadRun := { s }
+    for step in steps do
+      r ← cadStep r step
+      (← IO.getStdout).flush
+    return 0
+  finally closeAll
 
 -- Use the same permit and trust store as the editor. Revocation must hide both a cached
 -- result and any later answer from a run that was still in progress.

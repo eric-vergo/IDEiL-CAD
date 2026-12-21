@@ -18,7 +18,9 @@ a frame. `Reader.current` selects the first ready device or the first connection
 A hidden tab keeps the reader running. Only the active CAD tab can move, with a scene,
 room for its view, a trusted folder and focus in both the editor and the window. An overlay
 or a mode other than normal suspends steering. The loop keeps draining reports. On a change
-of focus or tab it discards pending motion, so returning to a tab needs a fresh movement.
+of focus or tab, including dismissal of an overlay, the first poll updates the connection
+and held buttons only. Movement needs a fresh report. A held button must be released and
+pressed again before it acts.
 
 `Ideil.UI.Ndof.Reading` gives the device name, current displacements in the order X, Y, Z,
 Rx, Ry, Rz, held button usage numbers and the time of the latest control report in monotonic
@@ -119,9 +121,11 @@ displacements for both relative and absolute flags. Button usages give a bit set
 report. A vendor-defined format is ignored.
 
 `Replay.load` reads a single regular file of up to 1 MiB and 16384 lines. `Replay.write`
-produces bytes in the same format. The first line is `# ndof-reports 1`. Headers include
-`# device product="…"`, `# descriptor` with lower-case hex and `# open-device` with a
-32-bit hex result. Extra keys are ignored. Each report gives `r`, seconds with six fractional
+produces bytes in the same format. The first line is `# ndof-reports 1`. The required headers
+are `# descriptor` with lower-case hex and `# open-device` with a 32-bit hex result.
+The optional `# device product="…"` gives a quoted name. The reader ignores incomplete
+names and extra keys. The writer omits the row for an empty name so that a recording at
+either limit still fits. Each report gives `r`, seconds with six fractional
 digits, report number, length and lower-case hex bytes, separated by spaces. A nonzero
 `status=0x…` preserves a failed callback without applying it. Require nondecreasing times
 and the declared length. Drop a leading byte only if it equals the report number and the

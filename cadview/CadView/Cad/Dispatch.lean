@@ -118,6 +118,13 @@ register_option cad.evaluate : Bool := {
     records the solid, for a tool that evaluates it on request (IDEiL's CAD worker sets it)"
 }
 
+/-- Identify the compilation context in reports that Lake can save for replay.
+This option affects presentation only. -/
+register_option cad.compilation : Bool := {
+  defValue := false
+  descr := "identify a #cad report saved at compilation for later replay by Lake"
+}
+
 /-- How deep `#cad` computes the bounds on the volume that it compares the reported volume with. -/
 register_option cad.boundsDepth : Nat := {
   defValue := 8
@@ -823,7 +830,7 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
     let angles ← finalScan env e s forms budget p sel.marks
     let allows := angles.scan.complete && angles.scan.hits.isEmpty
     let l := (sel.label? allows).getD .approximate
-    let mut text := reportText l m
+    let mut text := reportText l m (cad.compilation.get (← getOptions))
     let links := linksTo env e
     unless links.isEmpty do text := text ++ "\n" ++ (← linksText links)
     logInfoAt t text

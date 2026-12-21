@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Std.Sync.Mutex
 import Ideil.Engine.Embedded
@@ -26,10 +26,11 @@ gives these to its import and to its elaboration. `--rooted-plugin R L` is a plu
 import loads only when the header imports a module under one of the roots `R` (parted by commas):
 the plugin of a library that comes with the app (`Embedded.RootedPlugin`).
 
-`--import-arts N` says that the first `N` lines on stdin, before any request, are JSON objects of
-what `setup-file` reports under `importArts` for the modules outside the search path (Lake's
-artifact cache, `importArtsLines`): the import reads those files for those modules. They can be
-far longer than a command line allows.
+`--import-arts N` means that the first `N` lines on stdin carry the modules in Lake's
+`importArts` (`importArtsLines`). For a module in the artifact cache the import reads the
+supplied files. For a module on the search path the first group is empty and the second
+names the expected file. The embedded engine checks the latter when resolving a CAD import.
+The preamble can be far longer than a command line allows.
 
 Requests come in on fd 0, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). Mutations (`openDoc`,
 `update`) run inline on the reader thread, in order. Queries run in dedicated tasks, so a slow
@@ -92,7 +93,7 @@ structure Args where
   interp : Bool := false
   /-- The embedded engine's goal timeout, in ms (`--goal-timeout`). -/
   goalTimeoutMs : Nat := 5000
-  /-- The number of lines of build products in Lake's artifact cache that come first on stdin
+  /-- The number of lines of build products and expected paths that come first on stdin
   (`--import-arts`, `importArtsLines`). -/
   importArts : Nat := 0
   /-- A CAD worker (`--cad`): `#cad` records its solids without evaluating them, and the worker
@@ -169,7 +170,7 @@ def readImportArts (lines : Array String) : Except String (Lean.NameMap Lean.Imp
     out := m.foldl (init := out) fun acc k v => acc.insert k v
   return out
 
-/-- Reads the `n` lines of build products in Lake's artifact cache that come first on stdin
+/-- Reads the `n` lines of build products and expected paths that come first on stdin
 (`--import-arts`, `readImportArts`) from `rd`. The error is the message the worker prints before it
 exits with code 1: the input ended before `n` lines, a line was longer than the reader takes whole
 (`Ideil.Rt.IO.maxLineBytes`), or a line is not such a JSON object. -/

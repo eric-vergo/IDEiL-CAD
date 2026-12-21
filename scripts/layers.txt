@@ -16,7 +16,7 @@
 # A module may import its own layer and the layers its layer lists. The decision behind this table
 # is docs/design/view-models.md; the chapter that states it is manual/Manual/Architecture/Overview.lean.
 
-source CadEntry.lean Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
+source CadEntry.lean CadEntry/ Ideil.lean Ideil/ IdeilGui.lean IdeilGui/ Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean EngineTestMain.lean
 # The cadview package builds alone with leancad as its one dependency: its modules import one
 # another, Lean's own library and leancad's kernel; the scene format's modules (layer Scene below)
 # are a pure layer, as the UI core is: Lean's core library and Std, nothing of Lean's elaborator
@@ -26,7 +26,8 @@ isolated cadview : CadView Lean Std LeanKernel
 
 # The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
 # (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
-isolated sketch : Sketch SketchSamples LeanKernel
+# SketchNumeric uses floating point for previews. Sketch itself imports only Sketch and LeanKernel.
+isolated sketch : Sketch SketchSamples SketchNumeric LeanKernel
 
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.
@@ -75,6 +76,7 @@ module IdeilGui.Entry   App
 module IdeilGui.ProductMain App
 module Ideil.Cli        App
 module CadEntry         App
+module CadEntry.Driver  App
 module Main             App
 module ProductMain      App
 module EngineMain       App

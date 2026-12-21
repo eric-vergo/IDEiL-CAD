@@ -477,7 +477,8 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   `ideil-engine` contain the Lean 4 v4.36.0 runtime, `Init`, `Std` and `Lean` (the elaborator and the
   embedded engine run in-process), linked statically from `~/.elan/toolchains/leanprover--lean4---v4.36.0/lib`.
   The optional private compiler uses a local copy of the pinned toolchain's unmodified
-  `bin/lean`, `LICENSE` and `LICENSES`. Lake and the shared runtime stay in the toolchain.
+  `bin/lean`, `LICENSE` and `LICENSES`. The original Lake executable and the shared runtime stay in
+  the toolchain. The private entry links the pinned Lake library.
 - Source: <https://github.com/leanprover/lean4>, release v4.36.0.
 - Copyright: Microsoft Corporation, Lean FRO LLC and contributors. Licence: Apache License 2.0 (text
   above; the toolchain's `LICENSE`).
@@ -497,6 +498,16 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     the toolchain's files; `vendor/licenses/` has them from the projects' repositories
     (2026-11-12; the exact versions the toolchain links are not pinned there).
 - Modifications: none. Ships in: both executables.
+
+## Lake command handlers
+
+`CadEntry/Driver.lean` adapts parts of
+[`Lake/CLI/Main.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/lake/Lake/CLI/Main.lean)
+and [`Lake/CLI/Serve.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/lake/Lake/CLI/Serve.lean)
+to supply a workspace with a per-module CAD input. Mac Malone wrote the originals
+(© 2021 and 2022 respectively). Both carry the Apache 2.0 licence in Lean v4.36.0.
+The application and private compiler include `vendor/licenses/Lake-adaptations.txt`
+and `vendor/licenses/Lean-4-Apache-2.0.txt`.
 
 ## Lean 4 constructor indices
 

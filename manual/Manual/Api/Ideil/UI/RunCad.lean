@@ -101,6 +101,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.pickFor}
 
+{apiDecl Ideil.UI.Cad.Pane.withoutWorker}
+
 {apiDecl Ideil.UI.State.modifyCad}
 
 {apiDecl Ideil.UI.State.cadViewOpen}

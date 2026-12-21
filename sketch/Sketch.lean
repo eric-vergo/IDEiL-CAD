@@ -1,12 +1,13 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Sketch.Model
 import Sketch.Build
 import Sketch.Exact
 import Sketch.Plan
 import Sketch.Solve
+import Sketch.Check
 import Sketch.Profile
 
 /-!
@@ -21,5 +22,6 @@ in leancad's exact numbers, then turned into solids by leancad. The design is in
 * `Sketch.Exact`: the construction steps in exact numbers.
 * `Sketch.Plan`: the planner.
 * `Sketch.Solve`: the exact solver and its checks.
+* `Sketch.Check`: independent checks of proposed values.
 * `Sketch.Profile`: the closed profile and the solids.
 -/

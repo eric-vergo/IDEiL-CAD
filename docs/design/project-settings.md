@@ -39,7 +39,8 @@ The requirements:
 
 ### The lookup
 
-`Setup.computeFull` runs two Lake processes side by side in the workspace root, with the workspace
+After manifest preparation, `Setup.computeFull` runs two Lake processes in the workspace root,
+with the workspace
 toolchain's `lake` (`lakeFor`) and its toolchain environment:
 
 1. `lake --no-build setup-file <file>` (`runSetupFile`): the `.olean` files of the file's imports
@@ -55,14 +56,34 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
    targets of a lakefile", below).
 2. One `lake env printenv` (`lakeEnv`): Lake's `LEAN_PATH` (the project-wide roots) and
    `LEAN_SRC_PATH` (for go-to-definition), read from its output (`parseEnvDump`). When `setup-file`
-   fails, `LEAN_PATH` from this run stands in for its roots. The two run side by side, so the lookup
-   takes as long as the slower one.
+   fails, `LEAN_PATH` from this run stands in for its roots. The two can run side by side once the
+   workspace has a manifest.
+
+Build (F7) or one `lake env printenv` can create the first manifest. IDEiL coordinates
+these starts across processes with an advisory lock on the workspace directory
+(`tryLakeStart`). On macOS an open with `O_SEARCH` needs no listing permission. The lock
+stays on the directory through a lakefile save or a change of permissions. A queued build
+waits on a background task and remains cancellable. While a writer holds the lock, another
+build may proceed when the bounded reader sees a complete JSON object. A lookup that will
+compare file contents also waits for the final newline that Lake writes. If a writer uses
+a different format, its exit releases the lock. With no writer an empty or malformed file
+goes directly to Lake and its error reaches the user.
+
+Only a lookup that must create the manifest pays for a separate run of `lake env printenv`.
+IDEiL discards that run's answer. The manifest on disk can already have changed since Lake
+selected its environment. A check of the syntax alone cannot detect a different valid
+configuration. After publication, the two commands that supply the answer run side by side.
+They share one deadline with preparation, including any wait. A change during those commands
+invalidates the answer. No new attempt starts. Each start checks for missing dependencies
+and checks toolchain selection and permission. Every answer requires the same toolchain and
+a live permit. A server that needs only the manifest skips the path lookup. The lock does
+not control commands started outside IDEiL.
 
 `setup-file` lists only the roots of this file's imports, so the workspace's library directories
 are appended (`projectLibDirs`: the root's and every manifest package's `.lake/build/lib/lean` that
 exists). No Lake runs while dependencies are missing (`missingDeps`: `setup-file` and `lake env`
-would download them) or while the toolchain cannot be used. Every Lake run has a time limit
-(30 s) and runs through `runWithTimeout`, which says how it ended (`RunEnd.exited`, `timedOut`,
+would download them) or while the toolchain cannot be used. The lookup has a time limit
+(30 s). Each command runs through `runWithTimeout`, which says how it ended (`RunEnd.exited`, `timedOut`,
 `stopped why`); each ending has its own warning text (`lookupTimeoutMessage`,
 `lookupStoppedMessage`), never folded into one. The lookup's Lake runs get `LEAN_NUM_THREADS` =
 `lookupThreads` (4) unless the user set that variable, so a background lookup does not occupy every
@@ -87,6 +108,10 @@ asks Lake again. An answer with a warning is not cached. The number an engine is
 (`settingsToken`, `proved-and-marks.md`) reads the same list.
 
 ### The project record
+
+A lookup reads these settings after any first write and compares them again after asking
+Lake. All files must still agree. IDEiL stores the settings with the answer. A change during a full
+lookup or a later file's own lookup prevents a stale result entering the cache.
 
 The first full lookup in a workspace also fills its `ProjectRecord`, kept per root in the app's
 process (never on disk) and valid while the workspace's settings keep their stamps and texts: the project-wide roots
@@ -173,6 +198,11 @@ What each place then shows:
 | Message line | Lake's reason, once (`project: …`) |
 | `ideil-engine` queries | the answer, two `project:` lines on standard error (`noProjectNote`), exit status 3 (`noProjectCode`) |
 | `ideil-engine --check`, `--export` | no verdict; `--check` exits 3, `--export` 2 |
+
+After elaboration and before publishing a verdict or export, the command line verifies that
+the file still belongs to the same project with the same usable toolchain. A complete settings
+scan must match the one kept with the setup. A change or an incomplete scan withholds the
+result and gives the same exit codes.
 
 The state of a tab follows the text's generation: a progress line or another generation than the
 engine finished shows as checking or as changed since, before the no-project state applies
@@ -288,6 +318,10 @@ gained about 1 s.
 
 Tested:
 
+- `tests/pty/test_loose_file_offline.py` exercises competing first opens, F7, the external
+  server, partial writes, subsequent saves, launch counts, broken manifests, atomic saves,
+  changes to directory permissions, toolchains
+  and project options while a request is queued or running.
 - the lookup and the record: `LeanTests/LakeReuse.lean` (the record's key and invalidation by each
   watched file, the late verdict, the restart), `LeanTests/LakeServerSetup.lean`,
   `LeanTests/NotBuiltImports.lean` (the warning names the module and the command),
@@ -314,7 +348,9 @@ established by the tests above and documented in `docs/proved/VOCABULARY.md` and
 
 - An open tab whose import is edited later keeps its mark until its engine starts again; Lean would
   still import the old compiled file, so the mark keeps saying what Lean would say.
-- `ideil-engine … --then FILE2` answers for FILE2 with FILE's setup.
+- `ideil-engine … --then FILE2` resolves a new workspace before opening FILE2 in the
+  embedded and supervised engines. Within one workspace they can reuse the engine
+  when the settings apply. The external server keeps its initial workspace.
 - A file that starts from the project record shows the busy mark with ` [awaiting Lake]`, and no
   dash or tick, until its own answer arrives: in most projects a moment, at most the length of one
   Lake lookup.

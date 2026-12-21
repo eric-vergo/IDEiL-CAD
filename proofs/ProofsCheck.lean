@@ -602,55 +602,90 @@ partial def walkedClosure (imports : Std.HashMap Name (Array Name)) (walked : Na
       todo := ((imports.getD x #[]).filter walked.contains).toList ++ todo
   return out
 
-/-- The walked sources in import order: every module after the walked modules it imports. -/
-partial def importOrder (imports : Std.HashMap Name (Array Name)) (srcs : Array Src) :
-    Array Src := Id.run do
-  let byName : Std.HashMap Name Src := srcs.foldl (fun m s => m.insert s.module s) {}
-  let mut done : NameSet := {}
+-- In ordinary sources Lean visits every import, including private ones, in header order.
+-- As in `importModulesCore`, emit a module once, after its dependencies.
+private partial def importPostorder (deps : Name → Array Name) (roots : Array Name) :
+    Array Name := Id.run do
+  let mut seen : NameSet := {}
   let mut out := #[]
-  for s in srcs do
-    let mut stack : List (Name × Bool) := [(s.module, false)]
+  for root in roots do
+    let mut stack : List (Name × Bool) := [(root, false)]
     while true do
       match stack with
       | [] => break
       | (m, expanded) :: rest =>
         stack := rest
-        if done.contains m then continue
         if expanded then
-          done := done.insert m
-          if let some x := byName[m]? then out := out.push x
-        else
+          out := out.push m
+        else if !seen.contains m then
+          seen := seen.insert m
           stack := (m, true) :: rest
-          for i in imports.getD m #[] do
-            if byName.contains i && !done.contains i then stack := (i, false) :: stack
+          for i in (deps m).reverse do
+            if !seen.contains i then stack := (i, false) :: stack
   return out
 
+/-- The walked sources in import order: every module after the walked modules it imports. -/
+def importOrder (imports : Std.HashMap Name (Array Name)) (srcs : Array Src) : Array Src :=
+  let byName : Std.HashMap Name Src := srcs.foldl (fun m s => m.insert s.module s) {}
+  (importPostorder (imports.getD · #[]) (srcs.map (·.module))).filterMap (byName[·]?)
+
+-- Follow each walked edge where it occurs, including when it leads back into the toolchain.
+-- Only modules with no parser entries can drop out of the cache key.
+private def parserOrder (pe : Parse.ParseEnv) (mu : Parse.Mutation) (walked : NameSet)
+    (imports : Std.HashMap Name (Array Name)) (reads : Std.HashMap Name Parse.Read)
+    (roots : Array Name) : Array (Name × Array Parse.AtomSyntax) × Array String := Id.run do
+  let deps (m : Name) :=
+    if walked.contains m then imports.getD m #[] else pe.imports.getD m #[]
+  let mut order := #[]
+  let mut missing := #[]
+  for m in importPostorder deps roots do
+    if walked.contains m then
+      let some r := reads[m]? | do
+        missing := missing.push s!"{m} has no reading for its importer"
+        continue
+      let atoms := r.syntaxes
+      if !mu.noImportedSyntax && !atoms.isEmpty then order := order.push (m, atoms)
+    else if let some i := pe.index[m]? then
+      unless pe.entries[i]!.isEmpty do order := order.push (m, #[])
+    else
+      missing := missing.push s!"{m} is neither walked nor the toolchain's"
+  return (order, missing)
+
 /-- Reads every walked source of `srcs` (`Parse.read`, with mutation `mu`) in import order, each
-with the toolchain's parser tables of its import closure (`Parse.ParseEnv.envFor`, one per set of
-toolchain modules, from `pe`) and the atom-only syntax of the walked files it imports. Returns
+with the toolchain's parser tables of its import closure (`Parse.ParseEnv.envFor`, one per
+ordered sequence of entries) and the atom-only syntax of the walked files it imports. Returns
 each module's reading. A module that `srcs` import but that is neither walked nor in `pe` is
-reported. -/
+reported. The one module-system source also requires its whole-source pin, canonical name and
+location and exact graph of toolchain imports before parsing with its own tables. -/
 def readAll (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
-    (imports : Std.HashMap Name (Array Name)) :
+    (imports : Std.HashMap Name (Array Name)) (pins : Array (String × String)) :
     IO (Std.HashMap Name Parse.Read × Array String) := do
   let walked : NameSet := srcs.foldl (·.insert ·.module) {}
   let mut reads : Std.HashMap Name Parse.Read := {}
   let mut missing := #[]
   for s in importOrder imports srcs do
-    let closure := walkedClosure imports walked s.module
-    let mut tool : NameSet := {}
-    for m in closure.push s.module do
-      for i in imports.getD m #[] do
-        unless walked.contains i do
-          if pe.index.contains i then tool := tool.insert i
-          else missing := missing.push s!"{m}: imports {i}, which is neither walked nor the \
-            toolchain's"
-    let (env, scopedEs) ← pe.envFor tool.toArray
-    let mut env := env
-    unless mu.noImportedSyntax do
-      for p in closure do
-        for x in (reads.getD p {}).syntaxes do env ← Parse.addAtomSyntax env x
-    reads := reads.insert s.module (← Parse.read mu env scopedEs s.path s.text)
+    if s.module == `CadEntry.Driver || s.path == "CadEntry/Driver.lean" then
+      unless s.module == `CadEntry.Driver && s.path == "CadEntry/Driver.lean" &&
+          (pins.filter (·.1 == s.path)) == #[(s.path, Digest.sha256 s.text.toUTF8)] do
+        missing := missing.push s!"{s.path}: expected the uniquely pinned Lake driver"
+        continue
+      let graph := imports.getD s.module #[]
+      unless graph == Parse.driverImports.map (·.module) &&
+          graph.all (fun m => !walked.contains m && pe.index.contains m) do
+        missing := missing.push s!"{s.path}: unexpected Lake driver imports"
+        continue
+      let (env, scopedEs) ← pe.driverTables
+      let r ← Parse.read mu env scopedEs s.path s.text (driver := true)
+      if r.openSyntax || !r.syntaxes.isEmpty then
+        missing := missing.push s!"{s.path}: unexpected syntax in the Lake driver"
+      reads := reads.insert s.module r
+      continue
+    let roots := imports.getD s.module #[]
+    let (order, errors) := parserOrder pe mu walked imports reads roots
+    for e in errors do missing := missing.push s!"{s.path}: {e}"
+    let (env, scopedEs) ← pe.envFor order
+    let r ← Parse.read mu env scopedEs s.path s.text (imports? := some roots)
+    reads := reads.insert s.module r
   return (reads, missing.toList.eraseDups.toArray)
 
 /-- The verdict of the source scan on the walked sources `srcs` with their import graph
@@ -661,7 +696,7 @@ def scanVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
     (imports : Std.HashMap Name (Array Name)) (files : Array (String × String))
     (sites : Array (String × String × Nat)) (cs : CSyms) :
     IO (Array String × Array (Src × String)) := do
-  let (reads, missing) ← readAll pe mu srcs imports
+  let (reads, missing) ← readAll pe mu srcs imports files
   let walked : NameSet := srcs.foldl (·.insert ·.module) {}
   let byName : Std.HashMap Name Src := srcs.foldl (fun m s => m.insert s.module s) {}
   let mut out := missing
@@ -788,7 +823,7 @@ def scanMain (roots : Array Name) (lakeFiles srcRoots : System.FilePath) (cs : C
   let faults := missing ++ resolution ++ bad ++ faults
   if print then
     let q (s : String) : String := (repr s).pretty
-    let (reads, _) ← readAll pe {} srcs imports
+    let (reads, _) ← readAll pe {} srcs imports Pins.metaFiles
     IO.println "def metaFiles / metaSites as the sources have them:"
     for (s, w) in pinned do
       IO.println s!"  entry ({q s.path}, {q (Digest.sha256 s.text.toUTF8)}),  -- {w}"
@@ -3489,13 +3524,195 @@ def plantFaults (pe : Parse.ParseEnv) (mu : Parse.Mutation) (cs : CSyms)
   let (faults, _) ← scanVerdict pe mu srcs imports files #[] cs
   return faults
 
+open Lean.Parser in
+-- Equality of the complete sequence, including each parser's first tokens, implies equality
+-- of the ordered declaration and priority lists for each token, including equal priorities.
+private def sameEntry (a b : ParserExtension.Entry) : Bool :=
+  match a, b with
+  | .token x, .token y => x == y
+  | .kind x, .kind y => x == y
+  | .category c d x, .category c' d' y => c == c' && d == d' && x == y
+  | .parser c d lead p prio, .parser c' d' lead' p' prio' =>
+    c == c' && d == d' && lead == lead' && prio == prio' &&
+      match p.info.firstTokens, p'.info.firstTokens with
+      | .epsilon, .epsilon | .unknown, .unknown => true
+      | .tokens ts, .tokens us | .optTokens ts, .optTokens us => ts == us
+      | _, _ => false
+  | _, _ => false
+
+private def sameEntries (xs ys : Array Parser.ParserExtension.Entry) : Bool :=
+  xs.size == ys.size && (xs.zip ys).all fun (x, y) => sameEntry x y
+
+private def commandTrees (env : Environment) (s : Src) : IO (Array Syntax) := do
+  let ctx := Parser.mkInputContext s.text s.path
+  let (_, start, _) ← Parser.parseHeader ctx
+  let mut st := start
+  let mut trees := #[]
+  repeat
+    let (cmd, next, msgs) := Parser.parseCommand ctx { env, options := {} } st {}
+    unless msgs.toList.isEmpty do throw <| IO.userError s!"{s.path}: command did not parse"
+    if cmd.getKind == ``Lean.Parser.Command.eoi then break
+    trees := trees.push cmd
+    st := next
+  return trees
+
+open Lean.Parser in
+-- Reference for the self-test only. Read the actual imports as compiled data, with extensions
+-- off. Decode toolchain entries only in a toolchain environment. The two project parsers are
+-- single term atoms. Check their compiled form, then construct them without evaluating them.
+private def checkTables (s : Src) (base compiled actual : Environment)
+    (observed : Array ParserExtension.Entry) : IO Bool := do
+  let tool ← toolchainModules compiled
+  let mut entries := #[]
+  let mut atoms : Std.HashMap Name String := {}
+  for i in [:compiled.header.moduleNames.size] do
+    let m := compiled.header.moduleNames[i]!
+    let es := parserExtension.ext.getModuleEntries compiled i
+    unless tool.contains m || es.isEmpty do
+      let #[.global (.token tk), .global (.kind k), .global (.parser `term n 1000)] := es
+        | throw <| IO.userError s!"unexpected parser entries in {m}"
+      unless n == k && !base.contains n && !atoms.contains n do
+        throw <| IO.userError s!"unexpected atom parser in {m}"
+      atoms := atoms.insert n tk
+    entries := entries.push es
+  let expected ← IO.mkRef #[]
+  let d := parserExtension.descr
+  let descr := { d with ofOLeanEntry := fun st e => do
+    let entry ← match e with
+      | .parser cat n prio =>
+        if let some tk := atoms[n]? then do
+          let p ← compileParserDescr st.categories (.node n maxPrec (.symbol tk))
+          pure (ParserExtension.Entry.parser cat n true p prio)
+        else d.ofOLeanEntry st e
+      | _ => d.ofOLeanEntry st e
+    expected.modify (·.push entry)
+    return entry }
+  let stack ← (ScopedEnvExtension.addImportedFn descr entries).run { env := base, opts := {} }
+  let ref := parserExtension.ext.modifyState (log := .unlogged) base fun _ => stack
+  let scopes := (parserExtension.ext.getState actual).scopedEntries.map
+  let wantScopes := stack.scopedEntries.map
+  let sameScopes := scopes.toList.length == wantScopes.toList.length &&
+    wantScopes.toList.all fun (ns, es) =>
+      (scopes.find? ns).any fun got => sameEntries got.toArray es.toArray
+  let trees ← commandTrees ref s
+  let pass := atoms.size == (if s.module == `CadEntry then 2 else 0) && !trees.isEmpty &&
+    trees == (← commandTrees actual s) && sameScopes && sameEntries observed (← expected.get)
+  IO.println s!"{if pass then "ok  " else "FAIL"} {s.module}: {observed.size} ordered entries, \
+    {scopes.toList.length} scopes, {trees.size} command trees"
+  return pass
+
+-- Compare the ordinary importer to the real compiled imports, with an unrelated root loaded
+-- first and a cache warmed by the same imports in a different order.
+private def importerSelftest (lake : Std.HashMap Name System.FilePath) : IO Bool := do
+  let (files, deps, missing) ← sourceClosure (lake[·]?) #[`CadEntry] isToolchainModule
+  let (srcs, bad) ← loadSrcs (← IO.FS.realPath "..") files
+  let some s := srcs.find? (·.module == `CadEntry) | return false
+  let pe ← Parse.ParseEnv.load (#[`Lake] ++ toolImports srcs deps)
+  let (reads, errors) ← readAll pe {} srcs deps Pins.metaFiles
+  let walked : NameSet := srcs.foldl (·.insert ·.module) {}
+  let roots := deps.getD s.module #[]
+  let (order, faults) := parserOrder pe {} walked deps reads roots
+  let (other, _) := parserOrder pe {} walked deps reads roots.reverse
+  unless (missing ++ bad ++ errors ++ faults).isEmpty && order != other &&
+      (← pe.cache.get).contains order do
+    IO.println "FAIL CadEntry parser inputs"
+    return false
+  pe.cache.set {}
+  discard <| pe.envFor other
+  let trace ← IO.mkRef #[]
+  let (actual, es) ← pe.envFor order trace
+  let changed ← Parse.read {} actual es s.path s.text (imports? := some roots.reverse)
+  let short := { pe with index := pe.index.erase `Init.Prelude }
+  let (_, absent) := parserOrder short {} walked deps reads roots
+  let rejected := changed.faults == #["imports differ from the ordered graph"] &&
+    absent == #["Init.Prelude is neither walked nor the toolchain's"]
+  IO.println s!"{if rejected then "ok  " else "FAIL"} reordered or missing importer dependency"
+  let (imps, _, msgs) ← Lean.Elab.parseImports s.text s.path
+  let compiled ← importModules imps {} (loadExts := false) (level := .private)
+  unless msgs.toList.isEmpty && imps.map (·.module) == roots &&
+      !compiled.header.moduleNames.contains `Lake do
+    IO.println "FAIL CadEntry must have the same imports and omit the unrelated Lake root"
+    return false
+  let pass ← checkTables s pe.env compiled actual (← trace.get)
+  return pass && rejected
+
+/-- Check the one module-system file against its real pin and toolchain. Vary the identity,
+digest and import graph independently. Check visibility and the header reader, then the body
+both directly and through the verdict with a matching pin for each test. -/
+def driverSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool := do
+  let some path := lake[`CadEntry.Driver]? | IO.println "FAIL missing Lake driver"; return false
+  let root ← IO.FS.realPath ".."
+  let s : Src := ⟨`CadEntry.Driver, repoPath root path, ← IO.FS.readFile path⟩
+  let pins := Pins.metaFiles.filter (·.1 == s.path)
+  let graph := (← Lean.parseImports' s.text s.path).imports.map (·.module)
+  let pe ← Parse.ParseEnv.load graph
+  let judge (src : Src) (files : Array (String × String)) (deps : Array Name) := do
+    let imports := ({} : Std.HashMap Name (Array Name)).insert src.module deps
+    let (faults, _) ← scanVerdict pe {} #[src] imports files #[] cs
+    return faults
+  let faults ← judge s pins graph
+  let mut ok := faults.isEmpty
+  IO.println s!"{if ok then "ok  " else "FAIL"} pinned Lake driver {faults}"
+  for (label, src, files, deps) in #[
+      ("wrong module", { s with module := `Other }, pins, graph),
+      ("wrong path", { s with path := "Other.lean" },
+        #[("Other.lean", Digest.sha256 s.text.toUTF8)], graph),
+      ("missing pin", s, #[], graph), ("duplicate pin", s, pins ++ pins, graph),
+      ("changed text", { s with text := s.text ++ "\n" }, pins, graph),
+      ("missing import", s, pins, graph.pop), ("extra import", s, pins, graph.push `Init)] do
+    let refused := !(← judge src files deps).isEmpty
+    IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
+    ok := ok && refused
+  let trace ← IO.mkRef #[]
+  let (env, scopedEs) ← pe.driverTables trace
+  let (imps, _, msgs) ← Lean.Elab.parseImports s.text s.path
+  let reference ← importModules imps {} (loadExts := false) (level := .exported)
+  let flags (e : Environment) :=
+    e.header.modules.map fun m => (m.toImport, m.irPhases, m.hasData)
+  let visible := msgs.toList.isEmpty && env.header.isModule && env.header.imports == imps &&
+    imps == Parse.driverImports && flags env == flags reference &&
+    (env.header.modules.filter (·.importAll)).map (·.module) == #[`Lake.CLI.Main]
+  IO.println s!"{if visible then "ok  " else "FAIL"} Lake driver, effective import visibility"
+  ok := ok && visible
+  ok := (← checkTables s reference reference env (← trace.get)) && ok
+  for (label, fromText, toText) in #[
+      ("module mode", "module\nimport all", "import all"),
+      ("import all", "import all Lake.CLI.Main", "import Lake.CLI.Main"),
+      ("visibility", "import Lake.DSL", "public import Lake.DSL"),
+      ("meta", "import Lake.DSL", "meta import Lake.DSL"),
+      ("order", "import Lake.DSL\nimport Lake.Build.Module",
+        "import Lake.Build.Module\nimport Lake.DSL")] do
+    let changed := s.text.replace fromText toText
+    let r ← Parse.read {} env scopedEs s.path changed (driver := true)
+    let refused := changed != s.text && !r.faults.isEmpty
+    IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
+    ok := ok && refused
+  for (label, body, openSyntax, atom) in #[
+      ("definition", "public def trial := 1", false, false),
+      ("scope", "open Lake", true, false),
+      ("scoped opening", "open scoped Lake", true, false),
+      ("command", "#check Nat", true, false),
+      ("parse failure", "def", true, false),
+      ("atom syntax", "syntax (name := trialTerm) \"trial%\" : term", false, true)] do
+    let src := { s with text := s.text ++ "\n" ++ body ++ "\n" }
+    let r ← Parse.read {} env scopedEs src.path src.text (driver := true)
+    let reader := r.faults.isEmpty && r.openSyntax == openSyntax && r.syntaxes.isEmpty == !atom
+    let got ← judge src #[(src.path, Digest.sha256 src.text.toUTF8)] graph
+    let want := if openSyntax || atom then #[s!"{s.path}: unexpected syntax in the Lake driver"]
+      else #[]
+    let pass := reader && got == want
+    IO.println s!"{if pass then "ok  " else "FAIL"} Lake driver, {label}: {got}"
+    ok := ok && pass
+  return ok
+
 /-- The self-test of the parse-based source scan: every entry form in every position is refused,
 every planted source gets its verdict, each mutation of `scanMutations` lets some refused plant
 pass, and the change that broke the textual scan (an `#eval` after `open Lean in` in
 `IdeilGui/Native.lean`, applied to a copy of its text in memory, with its real imports) is
 refused. -/
 def scanSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool := do
-  let mut ok := true
+  let mut ok ← driverSelftest cs lake
+  ok := (← importerSelftest lake) && ok
   let pe ← Parse.ParseEnv.load #[`Init, `Lean]
   let mut refused : Array (String × List (String × String) × List String) := #[]
   let mut nEntry := 0
@@ -3520,7 +3737,8 @@ def scanSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Boo
     ok := ok && pass
     unless want.isEmpty do refused := refused.push (name, mods, pins)
   -- a scoped parser indexed by a token class is tried at every token of that class
-  let (env0, _) ← pe.envFor #[`Init]
+  let (order, _) := parserOrder pe {} {} {} {} #[`Init]
+  let (env0, _) ← pe.envFor order
   let toks := (Parser.parserExtension.getState env0).tokens
   for (cls, p, text) in [("ident", Parser.ident, "def zzI := zzJ"),
       ("num", Parser.numLit, "def zzN := 42")] do

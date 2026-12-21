@@ -1,11 +1,12 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Project.Setup
 import Ideil.Project.Trust
 import Ideil.UI.EngineBridge
 import LeanTests.Support.Check
+import LeanTests.Support.Permits
 import LeanTests.Support.TempDir
 
 /-!
@@ -69,6 +70,26 @@ def run (check : Check) : IO Unit :=
           20 s sleep" ms2 (Span.ofMs 5000) (strict := true)
       check "lookup permit: that permit no longer stands, and says the refusal"
         ((← asked.stillHeld) == some refusal) s!"{← asked.stillHeld}"
+      -- An in-progress first write blocks another Lake start. A command that slips through
+      -- would get bad output from echo, distinguishable from both a refusal and a timeout.
+      let ws : Workspace :=
+        { root := proj, name := "test", lakefile := proj / "lakefile.toml", toolchain? := none }
+      let some release ← tryLakeStart ws | throw (IO.userError "cannot start first lookup")
+      try
+        IO.FS.writeFile ws.manifest ""
+        let file := proj / "Main.lean"
+        let denied ← runSetupFile asked ws "/bin/echo" file 1000
+        check "lookup permit: a queued lookup respects revoked trust"
+          (denied.warning? == some (lookupStoppedMessage refusal)) s!"{denied.warning?}"
+        let t ← runSetupFile (← LeanTests.Support.permit .engine) ws "/bin/echo" file 100
+        check "lookup permit: the manifest wait counts against the deadline"
+          (t.warning? == some (lookupTimeoutMessage 100)) s!"{t.warning?}"
+        IO.FS.writeFile ws.manifest "{\"packages\": []}"
+        let ready ← tryLakeStart ws (probe := true)
+        check "lookup permit: a complete object lets a lookup pass a running build"
+          ready.isSome ""
+        if let some done := ready then done
+      finally release
       -- a permit of the process's own invocation, in a folder no record covers
       let own ← Ideil.Rt.Permit.ofInvocation .engine "a file named on the command line"
       let (r3, ms3) ← sleepUnder own proj "0.8" 20000

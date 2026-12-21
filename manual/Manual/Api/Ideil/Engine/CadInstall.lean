@@ -35,6 +35,8 @@ tag := "api-Ideil.Engine.CadInstall-types"
 tag := "api-Ideil.Engine.CadInstall-defs"
 %%%
 
+{apiDecl Ideil.Engine.CadInstall.Layout.ofApp}
+
 {apiDecl Ideil.Engine.CadInstall.Layout.libraries}
 
 {apiDecl Ideil.Engine.CadInstall.identity}

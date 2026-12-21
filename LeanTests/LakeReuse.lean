@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Project.Document
 import Ideil.Project.Engines
@@ -196,7 +196,8 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## The stand-in `lake` -/
 
-/-- A logging stand-in `lake` in `dir`: every run appends `start …` and `end …` lines to
+/-- A logging stand-in `lake` in `dir`. With `dir/publish`, an `env` run without a manifest writes
+one, logs `publish` and returns different paths. Other runs append `start …` and `end …` lines to
 `dir/lake.log`; `env printenv` prints `LEAN_PATH` (`leanPath` and the toolchain's `lib/lean`) and
 `LEAN_SRC_PATH`, and turns each `dir/hold-<name>` into `dir/release-<name>` after its `start env`
 line (a file held until a `lake env` has started); `setup-file F` waits (at most 20 s) for
@@ -212,6 +213,12 @@ def standIn (dir : System.FilePath) (leanPath : Array System.FilePath) : IO Syst
   IO.FS.writeFile lake s!"#!/bin/sh
 case \"$1 $2\" in
   'env printenv')
+    if [ -f '{dir}/publish' ] && [ ! -e lake-manifest.json ]; then
+      echo 'publish' >> '{log}'
+      echo '\{\"packages\":[]}' > lake-manifest.json
+      printf 'LEAN_PATH={dir}/early\\nLEAN_SRC_PATH={dir}/early\\n'
+      exit 0
+    fi
     echo 'start env' >> '{log}'
     for h in '{dir}'/hold-*; do [ -e \"$h\" ] && mv \"$h\" \"{dir}/release-$\{h##*/hold-}\"; done
     printf 'HOME=/h\\nLEAN_PATH={lp}\\nLEAN_SRC_PATH={dir}\\n'
@@ -260,6 +267,33 @@ def idx (ls : Array String) (l : String) : Nat := (ls.findIdx? (· == l)).getD l
 
 /-! ## 2. The fast start -/
 
+/-- The command that writes the first manifest reports other paths. Neither the cache nor
+the project record may use them. A second open of the file starts no command. -/
+private def publishedPaths (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let ws := wsAt (tmp / "proj")
+  let file := ws.root / "A.lean"
+  let lib := tmp / "lib"
+  IO.FS.createDirAll lib
+  project ws.root #[("A.lean", "def a := 1\n")]
+  let lake ← standIn tmp #[lib]
+  withLake lake do
+    IO.FS.writeFile (tmp / "publish") ""
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    let p ← LeanTests.Support.permit .engine
+    let first ← searchPath p ws file
+    let calls ← logLines tmp
+    let again ← searchPath p ws file
+    let rec? ← record? ws
+    check "first manifest: one writer, then both lookups and no launch on a cache hit"
+      (calls.size == 5 && calls[0]? == some "publish" && calls.contains "start env" &&
+       calls.contains "start setup-file A.lean" && (← logLines tmp) == calls) s!"{calls}"
+    check "first manifest: the file and the project record use the confirmed environment"
+      (first.warning?.isNone && first == again && first.srcPath == #[tmp] &&
+       rec?.any (fun r => r.leanPath == #[lib] && r.srcPath == #[tmp] && r.stamp == first.stamp))
+      s!"{repr first} {repr rec?}"
+  invalidate ws.root
+
 /-- First file: the full lookup fills the record; second file: its engine before its
 `setup-file` returns, which still runs; third file through `recheck`. -/
 def fastStart (check : Check) : IO Unit := withTempDir fun tmp => do
@@ -271,6 +305,8 @@ def fastStart (check : Check) : IO Unit := withTempDir fun tmp => do
   let lake ← standIn tmp #[lib]
   let ws := wsAt root
   withLake lake do
+    -- A complete manifest permits parallel lookups even on the first file the editor opens.
+    IO.FS.writeFile ws.manifest "{\"packages\": []}"
     -- A's setup-file is held until a `lake env` has started: the two run side by side only when
     -- the lookup starts them so, whatever the scheduling
     IO.FS.writeFile (tmp / "hold-A.lean") ""
@@ -518,6 +554,7 @@ def trust (check : Check) : IO Unit := withTempDir fun tmp => do
 def run (check : Check) : IO Unit := do
   record check
   cacheSecond check
+  publishedPaths check
   fastStart check
   restart check
   restartCheck check

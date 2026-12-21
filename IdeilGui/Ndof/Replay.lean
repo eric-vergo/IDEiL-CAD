@@ -110,8 +110,11 @@ def read (bytes : ByteArray) : Option Recording := do
         desc := some b
       | "device" =>
         guard (!trailer)
-        if let [_, product] := val.splitOn "product=\"" then
-          name := safeName (product.takeWhile (· != '"')).toString
+        let marker := "product=\""
+        if let lead :: _ :: _ := val.splitOn marker then
+          -- A name can itself end in "product=". Read up to the first closing quote.
+          let product := val.drop (lead.length + marker.length)
+          if product.contains '"' then name := safeName (product.takeWhile (· != '"')).toString
       | "devices" => guard (val == "1")
       | "open-device" =>
         guard (!trailer && code.isNone)
@@ -134,9 +137,11 @@ private def hexBytes (b : ByteArray) : String :=
 /-- Write version one with six fractional digits. Refuse a recording outside the reader's
 limits, including a name that would not round trip. -/
 def write (r : Recording) : Option ByteArray := do
-  guard (r.descriptor.size ≤ descriptorLimit && r.reports.size + 4 ≤ lineLimit)
+  let headers := if r.name.isEmpty then 3 else 4
+  guard (r.descriptor.size ≤ descriptorLimit && r.reports.size + headers ≤ lineLimit)
   guard (r.code < 2^32 && r.name == safeName r.name)
-  let mut text := s!"# ndof-reports 1\n# device product=\"{r.name}\"\n" ++
+  let device := if r.name.isEmpty then "" else s!"# device product=\"{r.name}\"\n"
+  let mut text := "# ndof-reports 1\n" ++ device ++
     s!"# descriptor {hexBytes r.descriptor}\n# open-device 0x{hexLower r.code 8}\n"
   for report in r.reports do
     guard (report.bytes.size ≤ payloadLimit + 1 && report.micros < 10^18 &&

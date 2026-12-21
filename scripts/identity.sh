@@ -79,7 +79,7 @@ G=(/usr/bin/env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_NO_LAZY_FE
    GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null
    /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c advice.graftFileDeprecated=false)
 # The shipped source's pathspecs (see the header).
-SPECS=(CadEntry.lean 'cadview/*.lean' 'cadview/CadView/**.lean' cadview/lakefile.toml
+SPECS=(CadEntry.lean 'CadEntry/*.lean' 'cadview/*.lean' 'cadview/CadView/**.lean' cadview/lakefile.toml
   cadview/lean-toolchain cadview/lake-manifest.json Ideil.lean IdeilGui.lean Main.lean ProductMain.lean EngineMain.lean EngineProductMain.lean lakefile.lean
   lean-toolchain lake-manifest.json LICENSE 'Ideil/**.lean' 'IdeilGui/**.lean' 'IdeilArt/**.lean' 'c/*.c' 'c/*.m'
   'c/*.h' 'mac/*.c' 'mac/*.m' 'mac/*.h' 'proofs/*.lean' 'proofs/**.lean' proofs/lean-toolchain

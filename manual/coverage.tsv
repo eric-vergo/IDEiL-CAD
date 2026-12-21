@@ -705,6 +705,8 @@ behaviour	A page's own navigation to an address a tab may not show	web-tabs
 behaviour	The lines IDEiL prints to its standard output and error	arch-term-ansi
 behaviour	Find in Files counts beyond its 20,000-row preview	find-in-files
 behaviour	The app opens without elan and runs nothing	requirements
+behaviour	A sketch checker theorem	marks
+behaviour	A numeric sketch preview	marks
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project
 behaviour	The exact label needs a verified host	arch-engine-cad-measurement

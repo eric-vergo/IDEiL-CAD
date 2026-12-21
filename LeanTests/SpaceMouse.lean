@@ -56,6 +56,31 @@ private def layouts (check : Check) : IO Unit := do
   check "ndof: pop restores page and id, one array clears independently"
     (s.current.buttons == #[5] && s.current.axes[0]? == some 255) ""
 
+private def limits (check : Check) : IO Unit := do
+  let header := "# ndof-reports 1\n# descriptor 05010908a10185017508950109308102c0\n" ++
+    "# open-device 0x00000000\n"
+  let row := "r 0.000000 1 1 01\n"
+  let lines := header ++ repeatHex row (Replay.lineLimit - 4)
+  for (field, expected) in [("product=\"Pad\"", "Pad"), ("product=\"Pad", ""),
+      ("product=\"product=\"", "product=")] do
+    let result := Replay.read (header ++ "# device " ++ field ++ "\n" ++ row).toUTF8
+    check "ndof: only complete quoted names enter the recording"
+      (result.any (·.name == expected) && (result.bind Replay.write).bind Replay.read == result)
+      field
+  let wide := "r 0.000000 1 38 " ++ repeatHex "01" 38 ++ "\n"
+  let body := header.replace "9501" "9526" ++ repeatHex wide 11273
+  let data := body ++ wide.replace "0." "10000."
+  check "ndof: the byte fixture fills the file" (data.utf8ByteSize == Replay.fileLimit) ""
+  for (unit, under, full, over) in
+      [("lines", lines, lines ++ row, lines ++ row ++ row),
+       ("bytes", body ++ wide.replace "0." "1000.", data, body ++ wide.replace "0." "100000.")] do
+    for input in [under, full] do
+      let result := Replay.read input.toUTF8
+      check s!"ndof: accepted recording near the {unit} limit round trips"
+        (result.isSome && ((result.bind Replay.write).bind Replay.read == result))
+        s!"{input.utf8ByteSize} bytes"
+    check s!"ndof: one too many {unit}" (Replay.read over.toUTF8).isNone ""
+
 private def recordings (check : Check) : IO Unit := do
   let header := "# ndof-reports 1\n# descriptor 05010908a10185017508950109308102c0\n" ++
     "# unknown optional\n# open-device 0x00000000\n"
@@ -131,6 +156,7 @@ private def sessions (check : Check) : IO Unit := do
 def run (check : Check) : IO Unit := do
   layouts check
   recordings check
+  limits check
   sessions check
   let mut b := ByteArray.mk (Array.replicate 34880 0)
   b := b.set! 0 2

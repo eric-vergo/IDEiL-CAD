@@ -1190,9 +1190,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       if loc.noEngine then
         -- (no engine may start for it as things are now: the next poll says so)
         return inputUps.push { path := some loc.path, message := some s!"Checking again: {why}",
-                               declStatus := some forgotStatuses }
+                               declStatus := some forgotStatuses, diagnostics := some #[] }
       out := { out with message := some s!"Checking again: {why}",
-                        declStatus := some forgotStatuses }
+                        declStatus := some forgotStatuses, diagnostics := some #[] }
       -- (the reason stays where the check state is described while that check runs)
       loc := { loc with recheckWhy := why }
   -- too many imports in this process; move this tab to the external engine
@@ -1213,6 +1213,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     if let some m := (poolKey loc.kind key none).bind (← br.sh.pool.get).find? then
       if m.state.stale then
         if let some r := m.state.root then Project.invalidate r
+        out := { out with diagnostics := some #[] }
         closeMember br m.key
     let pool ← br.sh.pool.get
     let kept? := (poolKey loc.kind key none).bind pool.find?
@@ -1300,7 +1301,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- whenever the user asked for the restart, the file is looked up again: a new engine (a
       -- pooled one replaces the document's member, which is shut down)
       let relookup := asked || (← br.sh.project.get).any (·.warning?.isSome)
-      if relookup then loc := { loc with projectShown := false, projectWarning := false }
+      if relookup then
+        out := { out with diagnostics := some #[] }
+        loc := { loc with projectShown := false, projectWarning := false, lastDiags := #[] }
       runOp br fun eng? => do
         let text ← later
         match eng? with
@@ -1338,7 +1341,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
           out := { out with message := some s!"project: {why}" }
           let epoch ← br.sh.opEpoch.get
           let fresh := forgetCheck loc
-          out := { out with declStatus := some forgotStatuses }
+          out := { out with declStatus := some forgotStatuses, diagnostics := some #[] }
           loc := { fresh with pending := false, version := 0, switchEpoch := epoch + 1,
                               sentLines := s.buf.lines, sentGen := some s.cur.editGen,
                               runSeen := none }
@@ -1601,6 +1604,13 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     -- a replaced worker's document keeps its last diagnostics until the new worker is idle
     if due && !loc.staleUntilIdle then
       let ds ← eng.diagnostics
+      -- A provisional or re-used project engine cannot import CadView on the
+      -- strength of another file's settings. Even equal late options need a
+      -- fresh import for this document. A failed lookup keeps its warning.
+      if !awaiting && projectWhy?.isNone && !switching && !busy &&
+          project?.any (·.provisional) &&
+          ds.any (·.message == Engine.Embedded.cadSetupNeeded) then
+        loc := { loc with reopen? := some Engine.Embedded.cadSetupNeeded }
       loc := { loc with lastDiagPollMs := now }
       if finished || ds != loc.lastDiags then
         loc := { loc with lastDiags := ds }

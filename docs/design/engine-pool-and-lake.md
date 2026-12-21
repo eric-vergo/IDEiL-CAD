@@ -115,8 +115,9 @@ regular file, never through a link, without blocking, bounded, because this runs
 trusted). `engineWorkspace?` resolves a path package of an enclosing workspace to that workspace.
 
 **The lookup** (`Ideil.Project.computeFull`): `lake --no-build setup-file <file>` and one `lake env
-printenv`, side by side in the workspace root with the workspace toolchain's `lake`, each with a deadline
-and under the trust permit; no Lake runs while dependencies are missing or the toolchain cannot be used.
+printenv`, in parallel once the workspace has a manifest. Only the first writer needs an extra
+`lake env printenv` to create that file. All commands of the lookup share a deadline and run under
+the trust permit. No Lake runs while dependencies are missing or the toolchain cannot be used.
 What is asked, how the answer is read, cached and reused across a project's files (the project record),
 and what a file without an answer may show are described once, in `project-settings.md`.
 
@@ -186,7 +187,7 @@ dependency is missing (`serverCwd`); otherwise in `/`. Every server and Lake pro
 `toolchainEnv`: `LEAN_SYSROOT` set to the toolchain's root, and `LEAN_WORKER_PATH`, `LAKE`, `LAKE_HOME`,
 `LAKE_OVERRIDE_LEAN`, `LEAN`, `LEAN_GITHASH`, `LEAN_PATH`, `LEAN_SRC_PATH` unset, so nothing inherited
 from IDEiL's environment points it at another toolchain. On `beam` and `plain` the server also gets
-Lake's `LEAN_PATH` and `LEAN_SRC_PATH` from one `lake env printenv`, as `lake serve` gives them to the
+Lake's `LEAN_PATH` and `LEAN_SRC_PATH` from `lake env printenv`, as `lake serve` gives them to the
 server under VS Code. The server and Lake run by absolute path. For IDEiL's release, project
 setup and builds (including F7) use the same validated root as the engine. A different release
 uses `$ELAN_HOME/toolchains/<name with / → -- and : → --->` (`toolchainDir?`), always one path

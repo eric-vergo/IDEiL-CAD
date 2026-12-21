@@ -1,5 +1,5 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """Terminal test of the blueprint viewer, with a fake viewer binary.
 
 `IDEIL_VIEWER=force` (tests only) skips the window-server checks and `IDEIL_GUI_BIN` names a fake
@@ -88,9 +88,7 @@ class B8ViewerTest(unittest.TestCase):
         a = App(os.path.join(self.proj, "A.lean"), 160, 40, env=env)
         self.apps.append(a)
         a.wait_start(r"Ln 1, Col 1")
-        # the start's own messages first: the engine's (here `lake setup-file failed`, shown before
-        # it checks the file) come before its check; on a loaded machine one that came after the
-        # command below replaced the viewer's message before the test read it
+        # Let startup and the first check finish before reading the viewer's own messages.
         a.wait_for(r"\| blueprint", timeout=15)
         a.wait_until(lambda x: re.search(r"embedded idle .*check: \S+ ✓", x.row(39)) is not None,
                      "the engine idle and the file checked", timeout=30)

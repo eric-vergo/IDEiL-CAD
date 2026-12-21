@@ -399,9 +399,9 @@ their end, so bash has read all of each before any step runs.
          check (`ProofsCheck.Closed`): every declaration other than theorems (the kernel checks that a
          theorem's type is a proposition, and compiled code erases it), constructors and recursors (the kernel
          makes those only with their inductive type, which is listed) is on the list, by its name without the
-         private prefix, and every listed name is declared there. The state's list (168 names) holds each
+         private prefix, and every listed name is declared there. The state's list (174 names) holds each
          type's fingerprint (`typePrint`: its structural hash mixed with the 64-bit hash of its printed form),
-         so a changed type is a fault as well; the reference's list (30 names) holds names only, because every
+         so a changed type is a fault as well; the reference's list (33 names) holds names only, because every
          declaration there is held by rules 3, 4, 8, 10 and 11, and the reference's initializer is found from
          its attribute and pinned by rule 2. Generated declarations (`casesOn`, `noConfusion`, `match_1`,
          `_proof_1`) are listed like the others, so a declaration named like one of them is no escape.
@@ -1086,8 +1086,9 @@ while the modules are built**.
 **What is walked.** The modules the program roots and the theorems import, found from the
 sources' headers by Lake's own header reader (`Lean.parseImports'`, whose imports Lake hands to
 `lean`), without the toolchain's: IDEiL's own modules and the modules of the packages it requires
-(LeAnTeX and PILean), in the sealed directory (583 files today, 114 of them the dependencies': 102
-of LeAnTeX, 12 of PILean). The proofs package shares the root's package folders (`packagesDir :=
+(LeAnTeX, PILean and leancad), in the sealed directory. The `proofs scan` line in the sealed
+build's `logs/scan.log` gives the number of sources walked and the number pinned whole.
+The proofs package shares the root's package folders (`packagesDir :=
 "../.lake/packages"` in `proofs/lakefile.lean`), so the scan, the build, the verdict and the
 product's link read one tree of sources and build outputs.
 
@@ -1118,10 +1119,12 @@ Lake builds the module, and the syntax trees are judged, not the text:
   without extensions: no initializer and no extension of any module runs) and, for each file,
   builds exactly the toolchain's part of those tables: the parser entries of every toolchain
   module in the file's import closure, added with the toolchain's own import function
-  (`ScopedEnvExtension.addImportedFn`). No walked module is imported. To that come the syntax
-  declarations of the pinned files the file imports, in the one form the scan reads exactly
-  (below). What else `lean` would have can differ only in ways the scan proves harmless, or
-  refuses:
+  (`ScopedEnvExtension.addImportedFn`). For an ordinary source the scan follows imports in
+  header order through walked and toolchain modules alike. It adds each module's entries once,
+  after the entries of its imports. A walked module contributes only the atom syntax described
+  below. The cache key preserves the order of contributing modules and the atom declarations.
+  No walked module is imported during the scan. What else `lean` would have can differ only in
+  ways the scan proves harmless, or refuses:
   - the scoped syntax of the toolchain, which an `open` or a `namespace` makes active (which
     namespace an `open` reaches depends on the walked namespaces, which the scan does not know):
     the entries of every toolchain namespace the file may make active (`mayActivate`: one of its
@@ -1135,8 +1138,20 @@ Lake builds the module, and the syntax trees are judged, not the text:
     only where it occurs, so the file parses the same whether `lean` activates them or not;
   - the options and the open namespaces: the parser reads them only in quotations and in the
     resolution of parser names there (Lean 4.36's `Lean.Parser`), and quotations are not allowed;
-  - the header: Lake's header reader and the frontend's must find the same imports; a file of
-    the module system or with a `#lang` line is refused.
+  - Lake's header reader and the frontend must find the same imports. A `#lang` line is refused.
+    The only supported module-system source is `CadEntry.Driver` at `CadEntry/Driver.lean`.
+    The driver needs `import all Lake.CLI.Main` to use the pinned toolchain's private option
+    parser. It exports its interface with `public`. The scan requires a unique whole-file hash
+    in `Pins.metaFiles` and checks the graph against `Parse.driverImports`. Both header readers
+    and the parsed header must agree with that ordered list, including the two implicit `Init`
+    imports, meta status, visibility and `import all`. Lean selects the visible parser entries
+    for those imports at the frontend's non-server level (`.exported`). Every module must
+    resolve in the toolchain library. The checker loads no extensions and builds the parser
+    tables from those entries in import order. It walks the body as usual. The `public`
+    modifier requires a pin and leaves parser tables unchanged. Syntax declarations or any
+    uncertainty about the driver's effect on parser tables cause refusal. The driver names
+    Lake declarations explicitly so opening the namespace does not activate scoped syntax.
+    The compiled checks and the sealed source resolution checks apply unchanged.
 - *Syntax from walked files.* No allowed form adds a parser entry, so only a pinned file can.
   A pinned file whose only build-time forms are global `syntax` declarations of atoms
   (`syntax (name := k) "a%" : term`) and elaborator attributes for those kinds is read exactly:
@@ -1437,9 +1452,10 @@ installation with the committed pins.
   `::`, `×`, `if`, `[…]`) is defined by `syntax` and `notation` in `Init` and is not builtin, so every
   file failed to parse. Taken instead: the toolchain's parser tables of the modules each file imports,
   added from the modules' data with the toolchain's import function, without loading any extension.
-- **One environment for all files** (the union of the toolchain modules the walked files import). 580 of
-  the 583 files parsed with it, but a file would be parsed with tables it does not import. Rejected for one
-  set of tables per set of toolchain imports (cached), exact by construction.
+- **One environment for all files** (the union of the toolchain modules the walked files import).
+  A file would see entries it does not import. Even filtering this union by membership can put
+  parsers with the same priority in the wrong order. The scan caches tables by the sequence
+  of modules that supply entries and the syntax declarations it reads from source.
 - **Loading the toolchain's extensions with `importModules (loadExts := true)`**. Lean 4.36 requires
   initializers to be enabled for it, and the checker refuses to run with them. Not needed: the parser's
   entries are read from the modules' data and added with the toolchain's own `addImportedFn`.

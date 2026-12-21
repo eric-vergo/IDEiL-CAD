@@ -40,6 +40,8 @@ tag := "api-Ideil.Project.CadWorker-types"
 
 {apiDecl Ideil.Project.CadWorker.Answer}
 
+{apiDecl Ideil.Project.CadWorker.WorkerEnd}
+
 {apiDecl Ideil.Project.CadWorker.Session}
 
 # Definitions

@@ -301,6 +301,14 @@ def pickFor (p : Cad.Pane) : Option Lean.Name :=
 
 end RunCad
 
+/-- Discard the answers and pending request of a closed or refused worker. Keep the scene
+counter so that a new mesh cannot reuse the key of the discarded one. -/
+def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
+  { p with
+    solids := #[], listed := none, pick := none, failed := #[], asking := none,
+    scene := none, picture := none, overlay := {}, gpu := none, pictureAfter := 0,
+    fitted := false, manualFrame := false }
+
 namespace State
 
 /-- `s` with `f` applied to the CAD view of `src` (in either editor group). -/
@@ -443,7 +451,7 @@ folder is not trusted, and the view asks for nothing more until Refresh. -/
 def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
     (restricted : Bool) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
-    if restricted then { p with restricted := some why } else
+    if restricted then { p.withoutWorker with restricted := some why } else
     if p.next? != some ask then p else
     let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0 }
     match ask with
@@ -459,6 +467,7 @@ def cadGpuNoted (s : State) (src : System.FilePath) (note : Cad.GpuNote) : State
 /-- The action `a` on the active CAD view. -/
 def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
   if !s.cur.kind.isCad then s.say "Not a CAD view" else
+  if s.cur.cad.restricted.isSome && a != .refresh then (s, #[]) else
   (s.modifyDoc fun d =>
     let p := d.cad
     let box := p.shownScene?.map (·.scene.box)

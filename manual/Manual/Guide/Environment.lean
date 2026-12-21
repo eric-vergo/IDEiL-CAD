@@ -50,13 +50,20 @@ The same holds for the runtime libraries that the worker of the supervised engin
 folder. They must be the libraries of the build. Otherwise IDEiL uses the worker that carries its
 own runtime.
 
+When you use the private Lake executable to build a file with `#cad`, each
+measurement says “at compilation”. Lake can print that saved message later.
+Both the private and stock executables can say `Replayed`. Stock Lake with
+`--old` can repeat a saved result even after an input changes. Use the private
+executable to check the current build. It checks the inputs of the job even
+with `--old`. If it reports an untracked import, declare that module in the
+project and rebuild. Opening a file in the editor checks the document itself.
+
 :::table +header
 * * Variable
   * Effect
 * * {env}`IDEIL_CAD_STOCK`
-  * The private Lake launcher sets this for ordinary builds so the editor and the toolchain's
-    Lake can reuse their files. Leave it unset. Its presence makes the private compiler
-    use ordinary Lean without authorizing an exact CAD report.
+  * Leave this unset. Its presence makes the private compiler use ordinary Lean
+    without authorizing an exact CAD report.
 * * {env}`IDEIL_ENGINE`
   * `supervised` (default), `embedded`, `external` or `off`. This sets the engine that checks Lean
     files ({ref "engines"}[Engines and Toolchains]). `off` opens files without Lean. An unknown

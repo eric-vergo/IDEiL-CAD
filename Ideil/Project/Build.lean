@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Rt.Permit
-import Ideil.Project.Workspace
+import Ideil.Project.Setup
 import Ideil.Rt.IO
 import Ideil.Project.BlueprintCache
 
@@ -230,8 +230,10 @@ structure Run where
   startMs : Nat
   /-- `Rt.IO.monoMs` at the end (0 until the run has finished). -/
   endMs : IO.Ref Nat
-  /-- The `lake` child (`none` when the start failed or the run is synthetic). -/
+  /-- The immediate `lake` child. A queued build keeps its child in `deferred?`. -/
   child? : Option Ideil.Rt.IO.Child := none
+  /-- For a build queued behind manifest creation, the child to cancel once it starts. -/
+  deferred? : Option (IO.Ref (Option Ideil.Rt.IO.Child)) := none
   /-- The `Preview URL` after it is printed. -/
   url : IO.Ref (Option String)
   /-- True if `cancel` was called (the waiter reports exit 130 and `cancelled`). -/
@@ -271,9 +273,13 @@ private def sigCont : UInt32 := if System.Platform.isOSX then 19 else 18
 
 The waiter task then reports exit 130 and adds `cancelled`. -/
 def cancel (r : Run) : IO Unit := do
-  let some c := r.child? | return
   if (← r.exitCode.get).isSome then return
   r.cancelled.set true
+  -- Take a deferred child only once, even if cancellation races with its publication.
+  let child? ← match r.deferred? with
+    | some slot => slot.modifyGet fun c => (c, none)
+    | none => pure r.child?
+  let some c := child? | return
   try c.kill sigStop catch _ => pure ()
   let kids ← try Ideil.Rt.IO.descendants c.pid.toNat catch _ => pure #[]
   if (← IO.getEnv "IDEIL_BUILD_TRACE").isSome then  -- what the cancel found (stderr)
@@ -342,6 +348,64 @@ def replayRecordEnv : IO (Array (String × Option String)) := do
   let file := (← BlueprintCache.dir).map (· / replayRecordName)
   return #[(replayRecordVar, some ((file.map (·.toString)).getD ""))] ++ (← replayCheckerEnv)
 
+/-- End `r` with `code` (and `line`, if any) unless it already ended. -/
+private def finishRun (r : Run) (code : UInt32) (line? : Option String := none) : IO Unit := do
+  if (← r.exitCode.get).isSome then return
+  if let some l := line? then r.lines.modify (·.push l)
+  let cancelled ← r.cancelled.get
+  if cancelled then r.lines.modify (·.push "cancelled")
+  r.endMs.set (← Ideil.Rt.IO.monoMs)
+  r.exitCode.set (some (if cancelled then 130 else code))
+
+/-- Start a build with permission to use the manifest, and release it when Lake exits. -/
+private def launchBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
+    (ws : Workspace) (r : Run) (cfg : Ideil.Rt.IO.SpawnArgs) (release : IO Unit) :
+    IO Run := do
+  if r.kind == .lake then
+    if let some why ← lakeRequestProblem? permit ws cfg.cmd (build := true) then
+      release
+      finishRun r 1 (some why)
+      return r
+    if ← r.cancelled.get then
+      release
+      finishRun r 130
+      return r
+  let child ← try permit.spawn cfg catch err =>
+    release
+    finishRun r 127 (some s!"cannot run {cfg.cmd}: {err}")
+    return r
+  if let some slot := r.deferred? then
+    slot.set (some child)
+    if ← r.cancelled.get then r.cancel
+  let outT ← IO.asTask (prio := .dedicated) (pumpFd child.stdout? r.lines r.url)
+  let errT ← IO.asTask (prio := .dedicated) (pumpFd child.stderr? r.lines r.url)
+  let _ ← IO.asTask (prio := .dedicated) do
+    let code ← try child.wait catch _ => pure 255
+    release
+    -- Drain the pipes before reporting the end.
+    let _ ← IO.wait outT
+    let _ ← IO.wait errT
+    if r.kind == .lake && code == 0 then
+      if let some why ← lakeRequestProblem? permit ws cfg.cmd (build := true) then
+        return ← finishRun r 1 (some why)
+    finishRun r code
+  return { r with child? := some child }
+
+/-- Wait off the UI thread while another Lake command creates the first manifest.
+The user can cancel the request or remove trust before it starts. -/
+private def queuedBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
+    (ws : Workspace) (r : Run) (cfg : Ideil.Rt.IO.SpawnArgs) : IO Unit := do
+  try
+    repeat
+      if ← r.cancelled.get then return ← finishRun r 130
+      if let some why ← permit.stillHeld then return ← finishRun r 1 (some why)
+      if let some release ← tryLakeStart ws (probe := true) then
+        discard <| launchBuild permit ws r cfg release
+        return
+      IO.sleep 20
+  catch err =>
+    finishRun r 1 (some (toString err))
+
 /-- Start `<binDir>/lake <sub>` in the workspace root as a run of `kind`, at `buildQos byHand`, in
 a process group that ends with the editor (`Ideil.Rt.IO.SpawnArgs.ownGroup`). The environment
 selects the project toolchain. A blueprint build also gets `replayRecordEnv`. -/
@@ -361,30 +425,18 @@ def startWith {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
   let startMs ← Ideil.Rt.IO.monoMs
   let extra ← if kind == .lake then pure #[] else replayRecordEnv
   let env := toolchainEnvFor lake ++ extra
-  let child? ← try
-      some <$> permit.spawn {
-        cmd := lake.toString, args := sub, cwd := some ws.root, env
-        stdin := .null, stdout := .piped, stderr := .piped, qos := buildQos byHand,
-        ownGroup := true }
-    catch e =>
-      lines.modify (·.push s!"cannot run {lake}: {e}")
-      endMs.set (← Ideil.Rt.IO.monoMs)
-      exitCode.set (some 127)
-      pure none
-  let r : Run :=
-    { root := ws.root, kind, lines, exitCode, startMs, endMs, child?, url, cancelled }
-  if let some child := child? then
-    let outT ← IO.asTask (prio := .dedicated) (pumpFd child.stdout? lines url)
-    let errT ← IO.asTask (prio := .dedicated) (pumpFd child.stderr? lines url)
-    let _ ← IO.asTask (prio := .dedicated) do
-      let code ← try child.wait catch _ => pure 255
-      -- drain the pipes before reporting the end
-      let _ ← IO.wait outT
-      let _ ← IO.wait errT
-      let wasCancelled ← cancelled.get
-      if wasCancelled then lines.modify (·.push "cancelled")
-      endMs.set (← Ideil.Rt.IO.monoMs)
-      exitCode.set (some (if wasCancelled then 130 else code))
+  let r : Run := { root := ws.root, kind, lines, exitCode, startMs, endMs, url, cancelled }
+  let cfg : Ideil.Rt.IO.SpawnArgs :=
+    { cmd := lake.toString, args := sub, cwd := some ws.root, env
+      stdin := .null, stdout := .piped, stderr := .piped, qos := buildQos byHand,
+      ownGroup := true }
+  if kind != .lake then return ← launchBuild permit ws r cfg (pure ())
+  let release? ← try tryLakeStart ws catch err =>
+    finishRun r 1 (some (toString err))
+    return r
+  if let some release := release? then return ← launchBuild permit ws r cfg release
+  let r := { r with deferred? := some (← IO.mkRef none) }
+  let _ ← IO.asTask (prio := .dedicated) (queuedBuild permit ws r cfg)
   return r
 
 /-- Start `lake build` (extra `args` appended) in the workspace root, at the normal priority
@@ -510,15 +562,6 @@ private def requestRun (root : System.FilePath) (first : String)
   return { root, kind := .blueprint, lines := ← IO.mkRef #[first], exitCode := ← IO.mkRef none,
            startMs := ← Ideil.Rt.IO.monoMs, endMs := ← IO.mkRef 0, child?, url := ← IO.mkRef none,
            cancelled := ← IO.mkRef false }
-
-/-- End `r` with `code` (and `line`, if any) unless it already ended. -/
-private def finishRun (r : Run) (code : UInt32) (line? : Option String := none) : IO Unit := do
-  if (← r.exitCode.get).isSome then return
-  if let some l := line? then r.lines.modify (·.push l)
-  let cancelled ← r.cancelled.get
-  if cancelled then r.lines.modify (·.push "cancelled")
-  r.endMs.set (← Ideil.Rt.IO.monoMs)
-  r.exitCode.set (some (if cancelled then 130 else code))
 
 /-- One line of the output of the session goes to the current run. A `done` line ends that run. -/
 private def residentLine (s : ResidentSession) (raw : String) : IO Unit := do

@@ -1,5 +1,5 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """A file is shown as checked only when it was checked with the options its project sets.
 
 The real `ideil` under the pty harness, on Lake projects made here:
@@ -21,7 +21,9 @@ Python because the tests drive the app from outside as a black box through a pse
 (harness_py.py); Lean has no pty test stack here.
 """
 
+import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -105,6 +107,61 @@ class ProjectSettingsTest(unittest.TestCase):
         self.app = App(paths, 160, 30, env=e)
         self.app.wait_start(r"IDEiL")
         return self.app
+
+    def test_private_dependency_through_terminal_links(self):
+        """Only the application has cad-entry. Follow the editor's library link."""
+        root = Path(__file__).resolve().parents[2]
+        sys.path.insert(0, str(root / 'tests/engine'))
+        try:
+            import cad_hosts as cad
+        finally:
+            sys.path.pop(0)
+        work = Path(self.tmp)
+        stage = work / 'dist'
+        source = work / 'application'
+        terminal = work / 'terminal'
+        cad.run(root, 'bash', 'scripts/cad-distribution.sh', stage, source)
+        build = source / 'Contents'
+        cad.stage_terminal(terminal, build)
+        shutil.copy(cad.BUILD / "bin/ideil", terminal)
+        project = work / "terminal-settings"
+        project.mkdir()
+        shutil.copy(root / "lean-toolchain", project)
+        (project / 'lakefile.toml').write_text(
+            'name="terminal"\n[leanOptions]\nautoImplicit=false\n'
+            '[[lean_lib]]\nname="Design"\n[[lean_lib]]\nname="Wrapped"\n')
+        design = project / "Design.lean"
+        design.write_text(cad.DOC)
+        (project / 'Wrapped.lean').write_text('import Design\n')
+        check = project / 'Check.lean'
+        check.write_text('import Wrapped\ntheorem check (x : α) : x = x := rfl\n')
+        private = stage / 'bin/lake'
+        cad.exact(cad.run(project, private, 'build', 'Wrapped'))
+        args = ['--no-build', 'setup-file', check]
+        cad.run(project, LAKE, *args, status=3)
+        setup = json.loads(cad.run(project, private, *args))
+        self.assertIs(setup['options']['autoImplicit'], False)
+        for stale in (False, True):
+            if stale:
+                design.write_text(cad.DOC + '-- source changed\n')
+                cad.run(project, private, *args, status=3)
+            for mode in ('embedded', 'supervised'):
+                with self.subTest(stale=stale, mode=mode):
+                    home = work / f'home-{mode}-{stale}'
+                    env = {'IDEIL_ENGINE': mode, 'IDEIL_HOME': str(home)}
+                    app = App([str(check), str(design)], 160, 30, env=env, binary=str(terminal / 'ideil'))
+                    try:
+                        app.wait_start(r'IDEiL')
+                        if stale:
+                            app.wait_for(r'idle \[no project settings\]', timeout=120)
+                            self.assertNotIn('✓', app.text())
+                        else:
+                            app.wait_for(r'2 Etheorem check', timeout=120)
+                            app.wait_for(f'{mode} idle', timeout=120)
+                            self.assertNotIn('[no project settings]', app.text())
+                            self.assertNotIn('Eimport Wrapped', app.text())
+                    finally:
+                        app.close()
 
     def test_no_tick_without_the_projects_options(self):
         """An import edited and not rebuilt: no positive mark anywhere; built again, Lean's error."""

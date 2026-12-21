@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # A fake Lake project with a blueprint and a fake elan toolchain for the blueprint tests.
 # Usage: bash tests/fixtures/blueprint/mkproj.sh <dir>
-#   <dir>/proj: lakefile.toml, lean-toolchain (v4.36.0), BlueprintMain.lean, blueprint/, A.lean, `.slow`
+#   <dir>/proj: lakefile.toml, lake-manifest.json, lean-toolchain (v4.36.0), BlueprintMain.lean, blueprint/, A.lean, `.slow`
 #               (the first `vbp build` sleeps until cancelled; see fake-lake.sh)
 #   <dir>/elan/toolchains/leanprover--lean4---v4.36.0/bin/{lean,lake}: `lake` is fake-lake.sh; `lib` and the
 #               other programs of `bin` are those of the suite's toolchain (scripts/env.sh); without one, `lib` has
@@ -31,6 +31,18 @@ cp "$here/A.lean" "$dir/proj/A.lean"
 cp "$here/fake-lake.sh" "$dir/elan/toolchains/leanprover--lean4---v4.36.0/bin/lake"
 printf '#!/bin/sh\nexit 1\n' > "$dir/elan/toolchains/leanprover--lean4---v4.36.0/bin/lean"
 tc="$dir/elan/toolchains/leanprover--lean4---v4.36.0"
+# Keep the exact workspace that the fake Lake understands outside the project. A built site
+# must postdate its inputs, including the manifest. Tests of first lookup remove the latter.
+cp "$dir/proj/lakefile.toml" "$tc/fixture.toml"
+cat > "$tc/fixture.json" <<'JSON'
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages": [],
+ "name": "bpproj",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}
+JSON
+cp "$tc/fixture.json" "$dir/proj/lake-manifest.json"
 rm -rf "$tc/lib"
 if [ -f "${IDEIL_SUITE_TOOLCHAIN_DIR:-/nonexistent}/lib/lean/Init.olean" ]; then
   ln -s "$IDEIL_SUITE_TOOLCHAIN_DIR/lib" "$tc/lib"
