@@ -60,6 +60,19 @@ comparison is at most 16. These caps limit the data. They give no hard limit on 
 
 ## Lifetime and use of results
 
+A verified host installs the command through `installCadBridge` in `Dispatch.lean` during
+startup, before reading the project. For each command it identifies the current import and
+generation and supplies a guard against edits and revocation. The guard covers publication
+of the final messages. A stale generation gets no result. Loss of verification allows only
+an ordinary diagnostic. Importing `Command.lean` on its own supplies no authorization.
+
+`MeasureParent.lean` starts the program by its absolute path with a fresh environment and
+a private working directory. One calculation at a time can hold the process slot. The
+command checks for cancellation while waiting for the slot and while using the pipes.
+The supervising task reaps the program and joins the pipe tasks before releasing the slot.
+`MeasureMemo.lean` shares 32 MiB per import among the keys and data of ordinary evaluations,
+angle results and verified replies. Each kind has at most 64 entries.
+
 The sender must retain its write handle until it has drained the response to EOF and seen a
 successful exit. The program watches for loss of the pipe or an extra byte while measuring.
 A separate watchdog limits the whole process after entry to 600,000 milliseconds. The

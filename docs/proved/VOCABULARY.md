@@ -302,7 +302,11 @@ of any word above.
   theorem's tab and in the gutter (`MARKS.md`). It never appears in a message of `#cad`, a scene
   file or the CAD view.
 - **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
-  checks. The command gives it only when leancad's word on the boundary is exact
+  checks. It requires live authorization from a verified host. Lean's kernel must accept
+  the complete recipe and eligible angle arguments for this term. A separate measuring
+  program supplies the report. A memo hit requires the same checks. An ordinary import
+  without verified startup can show only approximate measurements, with a warning.
+  The command gives this label only when both boundary reports are exact
   (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: leancad's own mark on the boundary,
   `LeanKernel.Brep.exactness`, is `exact`, and the boundary shows no traced curve and no end known
   only approximately) and the term uses no function of the weakening list
@@ -325,11 +329,12 @@ of any word above.
   other code, a `partial` definition, or one compiled from the value it was declared with;
   `opaqueCode`, `opaqueBelow`), as a complete scan of the term shows. A call of `LeanKernel.degrees`
   written in the term, with a closed angle that reaches nothing outside leancad and Lean's own
-  library and that leancad marks exact (`LeanKernel.degreesExactness`), does not count as a use of
-  the list, unless a `@[csimp]` lemma in force, declared outside leancad and Lean's library and
-  whatever its proof, puts other code in the place of `degreesExactness` or of a function that the
-  term names (`angleBlockers`). Where it appears: the information message of `#cad` (in the editor's
-  diagnostics, the Infoview's messages and hover, and in plain `lean`'s output); in the scene
+  library, needs a checked argument and two exact marks (`LeanKernel.degreesExactness`).
+  Such a call does not count as a use of the list unless a `@[csimp]` lemma in force,
+  declared outside leancad and Lean's library and whatever its proof, puts other code in
+  the place of `degreesExactness` or of a function that the term names (`angleBlockers`).
+  Where it appears: the information message of `#cad` (in the editor's
+  diagnostics, the Infoview's messages and hover, and in a verified compiler's output); in the scene
   format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels").
   The CAD view reads no label from a scene: it shows every part of a scene as approximate, and never
   says "exact" (`docs/design/cad-view.md`, "Labels").
@@ -357,10 +362,9 @@ declaration that the term relies on outside leancad and Lean's own library
 does not accept now, unsafe code (which the kernel checks without the rules that keep a proof
 true), or more declarations than `cad.kernelBudget`, is not evaluated either, with an error at the
 whole term that names the declaration or the count. "Exact, not proved" so rests on proofs that the
-kernel accepted for this `#cad`, never on the absence of an axiom alone, and on compiled code that
-Lean made from those declarations: a metaprogram of the file or of its project that runs while
-Lean elaborates can break that (`docs/design/cad-command.md`, "What is not detected"). A term is
-not evaluated either while the environment holds a declaration outside leancad and Lean's own
+kernel accepted for this `#cad` and a new check of the proposed inputs. A metaprogram
+that replaces the command, alters its state or writes its own messages can bypass the command
+(`docs/design/cad-command.md`, "What is not detected"). A term is not evaluated either while the environment holds a declaration outside leancad and Lean's own
 library under a name of the form that Lean's compiler gives to the code it makes for a definition
 (`compilerNamedDecls`): compiled code is found by name, so `#cad` cannot tell which code runs. The
 CAD view draws none of these: the CAD worker gives the words of the error instead of a scene or a
