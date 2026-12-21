@@ -760,6 +760,69 @@ private def patchChecks (check : Check) : IO Unit := do
       check s!"cad mesh: a bound from corners alone fails on {name}"
         (separated && worst > slack) s!"{worst}, strict sign: {separated}"
 
+/-- Use midpoints to detect a wrong sweep even when both endpoints are correct.
+The exact sine selects the short or long side of the same chord. -/
+private def arcChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  let t := (Surd.sqrtRat 2 - Surd.ofRat (mkRat 141421356237309504 (10^17))) / 5
+  let u := 2 * t / (1 + t * t)
+  let v := (1 - t * t) / (1 + t * t)
+  let edge := fun (g : Curve) (a b : Turn) =>
+    ({ curve := g, ends := some (.turn a.1 a.2, .turn b.1 b.2), uses := [] } : Edge)
+  for (curve, k) in [(Curve.circle o z x y 1, (1 : Float)), (.ellipse o (vec 2 0 0) y, 2)] do
+    for (a, b, p) in [((u, v), (-u, v), (⟨0, 1, 0⟩ : F3)),
+        ((-v, u), (-v, -u), ⟨-k, 0, 0⟩), ((-u, -v), (u, -v), ⟨0, -1, 0⟩),
+        ((v, -u), (v, u), ⟨k, 0, 0⟩)] do
+      let e := edge curve a b
+      let good := match Path.of? e, Path.of? (edge curve b a) with
+        | .ok s, .ok l =>
+          0 < s.t₁ && s.t₁ < 1e-16 && l.t₁ > 6 && !s.closed && !l.closed &&
+          len (s.at_ (s.t₁ / 2) - p) < slack && len (l.at_ (l.t₁ / 2) + p) < slack
+        | _, _ => false
+      check "cad mesh: the two directions of a tiny chord select different arcs" good ""
+      let ps := CadView.Cad.Mesh.trailOf { e with tips := some (o, o) }
+      check "cad mesh: fallback arc stays near its actual endpoints"
+        (ps.size == 97 && ps.all fun q => len (q - p) < slack) ""
+    let half := edge curve (1, 0) (-1, 0)
+    let good := match Path.of? half, Path.of? { half with ends := none } with
+      | .ok h, .ok f =>
+        h.t₁ == pi && !h.closed && f.closed && f.t₁ == 2 * pi &&
+          (h.at_ (pi / 2)).y > 0.99 && (f.at_ pi).x < -0.99
+      | _, _ => false
+    check "cad mesh: opposite ends and genuine closure select a half and a full turn" good ""
+    let d := Surd.ofRat (mkRat 1 (10^400))
+    let b := ((1 - d*d) / (1 + d*d), 2*d / (1 + d*d))
+    let tiny := edge curve (1, 0) b
+    let long := Path.of? (edge curve b (1, 0))
+    check "cad mesh: an unresolved arc is omitted but its reverse is retained"
+      ((Path.of? tiny).toOption.isNone && (CadView.Cad.Mesh.trailOf tiny).isEmpty &&
+        long.toOption.any fun p => !p.closed && p.t₁ > 6) ""
+  let beside := edge (.beside o (vec 2 0 0) y (1 / 4)) (u, v) (-u, v)
+  let ps := CadView.Cad.Mesh.trailOf beside
+  check "cad mesh: a partial parallel never falls back to the whole ellipse"
+    (ps.size == 97 && ps.all fun p => p.x.abs < slack && (p.y - 1.5).abs < slack) ""
+  -- A scene without a bound can still reach the 3D pass. Test its actual extent.
+  for (base, r) in [(cylinder o z 1, (1 : Surd)), (Solid.ellipticCylinder 2 1 0 1, 2)] do
+    for sign in [(1 : Surd), -1] do
+      let keep := fun a => base ∩ halfSpace (x.smul sign) (a * r * v)
+      let decode := fun s => do
+        let b ← CadView.Cad.View.sceneBytesOf (.ok s) 100
+        (CadView.Scene.decode b).mapError fun _ => "scene decode failed"
+      let good := match decode (keep (-1)), decode (keep 1) with
+        | .ok s, .ok l =>
+          let p := Surd.float (-sign * r)
+          let near := fun (q : CadView.Scene.Vec3) => (q.x - p).abs < slack && q.y.abs < 1e-16
+          s.edges.size == 6 && near s.box.lo && near s.box.hi && s.deviation == 0 &&
+            s.faces.all (·.triangleCount == 0) && s.message.contains "has no triangles" &&
+            l.box.lo.x < -0.99 && l.box.hi.x > 0.99 && l.box.lo.y < -0.99 && l.box.hi.y > 0.99 &&
+            l.faces.any (·.triangleCount > 0)
+        | _, _ => false
+      check "cad mesh: the reflected sliver stays narrow and the opposite cut retains its wall"
+        good ""
+
 /-- The height units in a turned profile must not stretch its equator. Check
 the actual scene vertices and the tight box, including heights too small to print. -/
 private def axisChecks (check : Check) : IO Unit := do
@@ -1126,6 +1189,7 @@ def run (check : Check) : IO Unit := do
   patchChecks check
   budgetChecks check
   axisChecks check
+  arcChecks check
   -- Two sheets cannot share the height chart.
   match meshOf (quadric (-1) 0 1 2 3) δ with
   | .error e => check "cad mesh: the quadric has a boundary" false e

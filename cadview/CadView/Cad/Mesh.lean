@@ -26,10 +26,10 @@ scene (`CadView.Scene`). The method, the bound and its derivation are in
   most `δ / 8`, and a triangle a bound of at most `δ / 4`. A face's bound is its largest triangle
   bound plus twice the largest of its edges' chord and chart bounds; it is at most `δ`.
 * A face without a chart gets no triangles. The message names its kind. An edge of a curve that
-  is not sampled with a bound (a traced curve among them) is drawn from leancad's own points, and
+  is not sampled with a bound (a traced curve among them) uses a fallback polyline, and
   the faces along it get no triangles. A scene with such a part states no bound (deviation 0).
-* A requested deviation that is not a finite number above 0 draws no faces, the edges from
-  leancad's own points, and the message says why.
+* A requested deviation that is not a finite number above 0 draws only fallback polylines.
+  The message says why. An unresolved arc is omitted.
 
 Every face and edge is labeled approximate: the triangles and points are computed in floating
 point, and the conversion receives a solid, not the term that made it, so nothing here can say
@@ -84,8 +84,7 @@ structure MeshEdge where
   /-- The points of the polyline, in the curve's direction, as indices into `Mesh.points`. -/
   points : Array Nat
   /-- The bound of a chord against the curve (with how far a vertex at an end lies from the
-  curve's end, where that is more than rounding), or why there is none (the edge is drawn from
-  leancad's own points). -/
+  curve's end, where that is more than rounding), or why there is none. -/
   chord : Except String Float
   /-- The largest bound of a chord in the charts of the edge's faces. -/
   seg : Float := 0
@@ -133,13 +132,29 @@ def sphereAxis (c : F3) (ps : Array F3) (more : Array F3) : F3 := Id.run do
       best := a
   return best
 
-/-- leancad's own points of the edge `e` for drawing, in its curve's direction. -/
+/-- Fallback points in the curve's direction. For an arc, use the same relative
+angle as the bounded path, including when the kernel has moved an endpoint.
+Omit an unresolved arc rather than drawing a full revolution. -/
 def trailOf (e : Edge) : Array F3 :=
-  ((({ edge := e, fwd := true } : Coedge).trail).filter fun p =>
-    p.x.isFinite && p.y.isFinite && p.z.isFinite).toArray
+  let ps := match e.curve, e.ends with
+    | .circle .., some _ | .ellipse .., some _ =>
+      match Path.of? { e with tips := none } with
+      | .ok p => (Array.range 97).map fun (i : Nat) => p.at_ (p.t₁ * (i.toFloat / 96))
+      | .error _ => #[]
+    | .beside c u v s, some (.turn x y, .turn x' y') =>
+      let arc : Except String (Array F3) := do
+        let (angle, atAngle) ← arcOf (x, y) (x', y')
+        let (c, u, v) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis v)
+        let d := len u * (← Patch.scalar s)
+        return (Array.range 97).map fun (i : Nat) =>
+          let (a, b) := atAngle (angle * (i.toFloat / 96))
+          let n := unit (u.smul (a / u.dot u) + v.smul (b / v.dot v))
+          c + u.smul a + v.smul b + n.smul d
+      arc.toOption.getD #[]
+    | _, _ => ({ edge := e, fwd := true } : Coedge).trail.toArray
+  ps.filter fun p => p.x.isFinite && p.y.isFinite && p.z.isFinite
 
-/-- The mesh of the boundary `b` with no faces, each edge drawn from leancad's own points, for the
-reason `why`. -/
+/-- The mesh of `b` with no faces, each edge drawn by `trailOf`, for the reason `why`. -/
 def edgesOnly (b : Brep) (δ : Float) (why : String) : Mesh := Id.run do
   let mut m : Mesh := { deviation := δ, refusal := some why }
   for (e, i) in b.edges.zipIdx do
@@ -392,7 +407,9 @@ def Mesh.message (m : Mesh) : String :=
       | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"
       | .ok _ => none
     let rough := m.edges.filterMap fun e => match e.chord with
-      | .error why => some s!"edge {e.index} is drawn from leancad's own points: {why}"
+      | .error why =>
+        let note := if e.points.size < 2 then "is omitted" else "is drawn without a bound"
+        some s!"edge {e.index} {note}: {why}"
       | .ok _ => none
     let head := "No bound on this drawing is stated; every part is labeled approximate."
     let refused := match m.refusal with

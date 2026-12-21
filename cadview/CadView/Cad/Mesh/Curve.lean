@@ -22,8 +22,8 @@ number of steps is the smallest power of two for which:
 The curves sampled are lines, circles, ellipses, parabolas, branches of hyperbolas and cubics,
 and whole parallels of ellipses, with a closed form of `K`. An edge of another curve (an
 intersection curve of two quadrics, a traced curve) or with ends that leancad moved to a vertex
-nearby (`LeanKernel.Edge.tips`) has no bound: it is drawn from leancad's own points, and the
-faces along it get no triangles.
+nearby (`LeanKernel.Edge.tips`) has no bound. Its faces get no triangles. An arc in a fallback
+polyline uses the same sweep as a bounded arc.
 
 ## Main definitions
 
@@ -71,9 +71,32 @@ structure Path where
   /-- Whether the curve is closed (a whole circle or ellipse, with no ends). -/
   closed : Bool
 
-/-- The angle of the cosine and sine `(x, y)`. -/
-def angleOf (x y : Surd) : Except String Float := do
-  return Float.atan2 (← Patch.scalar y) (← Patch.scalar x)
+/-- Round a component of a unit direction. Below the normal range, require
+an absolute error of at most one subnormal step. The exact sign selects the arc. -/
+private def component (x : Surd) : Except String Float := do
+  if let some v := Patch.coefficient x then return v
+  let i := Iv.ofSurd x 1200
+  let v := Rat.float ((i.lo + i.hi) / 2)
+  let e := mkRat 1 (2^1074)
+  if v.isFinite && floatRat v - e ≤ i.lo && i.hi ≤ floatRat v + e then return v
+  throw "an unresolved angular component"
+
+/-- An arc in the frame of its first endpoint. Compute the relative sine and
+cosine exactly so a rounded tie between absolute angles cannot add a turn. -/
+def arcOf (a b : Turn) : Except String (Float × (Float → Float × Float)) := do
+  let (c, s) := turnFrom a b
+  let side := s.sign
+  let sweep ← if side == 0 then do
+      if c.sign ≥ 0 then throw "an arc with coincident ends"
+      pure pi
+    else do
+      let short := Float.atan2 (← component s.abs) (← component c)
+      pure (if side < 0 then turn - short else short)
+  if !(sweep > 0) then throw "an arc too short to resolve"
+  let (x, y) := (← component a.1, ← component a.2)
+  let last := (← component b.1, ← component b.2)
+  return (sweep, fun t => if t == sweep then last else
+    (x * t.cos - y * t.sin, y * t.cos + x * t.sin))
 
 /-- The largest semi-axis of the ellipse `cos θ u + sin θ w`: the square root of the larger
 eigenvalue of the Gram matrix of `u` and `w`. -/
@@ -92,14 +115,15 @@ def Path.of? (e : Edge) : Except String Path := do
              bend := 0, closed := false }
   | .circle c _ u w _, ends | .ellipse c u w, ends =>
     let (c, u, w) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis w)
-    let at_ := fun (t : Float) => c + V3.smul t.cos u + V3.smul t.sin w
+    let point := fun (p : Float × Float) => c + V3.smul p.1 u + V3.smul p.2 w
     match ends with
-    | none => return { at_, t₀ := 0, t₁ := turn, bend := ellipseBend u w, closed := true }
+    | none =>
+      return { at_ := fun t => point (t.cos, t.sin), t₀ := 0, t₁ := turn,
+               bend := ellipseBend u w, closed := true }
     | some (.turn x y, .turn x' y') =>
-      let a ← angleOf x y
-      let b ← angleOf x' y'
-      return { at_, t₀ := a, t₁ := if b > a then b else b + turn, bend := ellipseBend u w,
-               closed := false }
+      let (sweep, atAngle) ← arcOf (x, y) (x', y')
+      return { at_ := point ∘ atAngle, t₀ := 0, t₁ := sweep,
+               bend := ellipseBend u w, closed := false }
     | _ => throw "an arc whose ends are not angles"
   | .bow c u w back, some (.t a, .t b) =>
     let (c, u, w) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis w)
