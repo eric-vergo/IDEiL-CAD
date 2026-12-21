@@ -359,7 +359,17 @@ private def finishRun (r : Run) (code : UInt32) (line? : Option String := none) 
 
 /-- Start a build with permission to use the manifest, and release it when Lake exits. -/
 private def launchBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
-    (r : Run) (cfg : Ideil.Rt.IO.SpawnArgs) (release : IO Unit) : IO Run := do
+    (ws : Workspace) (r : Run) (cfg : Ideil.Rt.IO.SpawnArgs) (release : IO Unit) :
+    IO Run := do
+  if r.kind == .lake then
+    if let some why ← lakeRequestProblem? permit ws cfg.cmd (build := true) then
+      release
+      finishRun r 1 (some why)
+      return r
+    if ← r.cancelled.get then
+      release
+      finishRun r 130
+      return r
   let child ← try permit.spawn cfg catch err =>
     release
     finishRun r 127 (some s!"cannot run {cfg.cmd}: {err}")
@@ -375,6 +385,9 @@ private def launchBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     -- Drain the pipes before reporting the end.
     let _ ← IO.wait outT
     let _ ← IO.wait errT
+    if r.kind == .lake && code == 0 then
+      if let some why ← lakeRequestProblem? permit ws cfg.cmd (build := true) then
+        return ← finishRun r 1 (some why)
     finishRun r code
   return { r with child? := some child }
 
@@ -387,13 +400,7 @@ private def queuedBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
       if ← r.cancelled.get then return ← finishRun r 130
       if let some why ← permit.stillHeld then return ← finishRun r 1 (some why)
       if let some release ← tryLakeStart ws (probe := true) then
-        if let some why ← permit.stillHeld then
-          release
-          return ← finishRun r 1 (some why)
-        if ← r.cancelled.get then
-          release
-          return ← finishRun r 130
-        discard <| launchBuild permit r cfg release
+        discard <| launchBuild permit ws r cfg release
         return
       IO.sleep 20
   catch err =>
@@ -423,11 +430,11 @@ def startWith {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     { cmd := lake.toString, args := sub, cwd := some ws.root, env
       stdin := .null, stdout := .piped, stderr := .piped, qos := buildQos byHand,
       ownGroup := true }
-  if kind != .lake then return ← launchBuild permit r cfg (pure ())
+  if kind != .lake then return ← launchBuild permit ws r cfg (pure ())
   let release? ← try tryLakeStart ws catch err =>
     finishRun r 1 (some (toString err))
     return r
-  if let some release := release? then return ← launchBuild permit r cfg release
+  if let some release := release? then return ← launchBuild permit ws r cfg release
   let r := { r with deferred? := some (← IO.mkRef none) }
   let _ ← IO.asTask (prio := .dedicated) (queuedBuild permit ws r cfg)
   return r

@@ -399,6 +399,36 @@ def missingDepsMessage (ws : Workspace) (miss : Array String) : String :=
   s!"dependencies not downloaded in {ws.root.fileName.getD ws.root.toString} ({shown}): \
     Build (F7) fetches them"
 
+/-- The `lake` that the lookups run instead of that of the workspace toolchain (`none`: the
+`bin/lake` of the toolchain). Only tests set it, to put a stand-in there that logs. -/
+builtin_initialize lakeOverride : IO.Ref (Option System.FilePath) ← IO.mkRef none
+
+/-- The `lake` that answers for `ws`: `lakeOverride`, else that of the workspace toolchain
+(`binDir`, never the default channel of elan). Throws the message of `Workspace.toolchainProblem?`
+when the toolchain of the workspace cannot be used. Lake never runs under a toolchain other than
+that of the project, because it rebuilds the project, and its packages, with that Lean. -/
+def lakeFor (ws : Workspace) : IO System.FilePath := do
+  if let some why ← ws.toolchainProblem? then throw (IO.userError why)
+  if let some l ← lakeOverride.get then return l
+  return (← binDir (some ws)) / "lake"
+
+/-- Why a request selected for `ws` and executable `lake` can no longer run or supply an
+answer. Re-read the project, including elan's choice when the project has no pin. Check the
+permission to run last, after the file lookups. -/
+def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (build : Bool := false) :
+    IO (Option String) := do
+  try
+    let changed := some s!"Lake project changed in {ws.root}"
+    let some now ← find? ws.root | return changed
+    if now.root != ws.root || now.lakefile != ws.lakefile then return changed
+    if let some why ← now.toolchainProblem? then return some why
+    let exe ← if build then pure ((← binDir (some now)) / "lake") else lakeFor now
+    if now.toolchain? != ws.toolchain? || now.origin != ws.origin || exe != lake then
+      return some s!"project toolchain changed in {ws.root} to {now.toolchain?.getD ""}"
+    p.stillHeld
+  catch err => return some (toString err)
+
 /-- Try to start a Lake command. The result is the action to run when it ends, or `none` if
 another command can still be writing the first manifest. The lock is on the directory itself,
 so different processes and different paths to that directory use the same lock. Only background
@@ -435,10 +465,13 @@ private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
       -- The first build can have written a dependency list while the request waited.
       let miss ← missingDeps ws
       if !miss.isEmpty then return .stopped (missingDepsMessage ws miss)
-      if let some why ← p.stillHeld then return .stopped why
+    if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
     let left := deadline - (← Ideil.Rt.IO.monoMs)
     if left == 0 then return .timedOut
-    return ← runWithTimeout p cfg left
+    let result ← runWithTimeout p cfg left
+    if let .exited .. := result then
+      if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
+    return result
   finally
     release
 
@@ -474,19 +507,6 @@ def appendNew (ps extra : Array System.FilePath) : Array System.FilePath :=
   extra.foldl (init := ps) fun acc p => if acc.contains p then acc else acc.push p
 
 /-! ## Running Lake -/
-
-/-- The `lake` that the lookups run instead of that of the workspace toolchain (`none`: the
-`bin/lake` of the toolchain). Only tests set it, to put a stand-in there that logs. -/
-builtin_initialize lakeOverride : IO.Ref (Option System.FilePath) ← IO.mkRef none
-
-/-- The `lake` that answers for `ws`: `lakeOverride`, else that of the workspace toolchain
-(`binDir`, never the default channel of elan). Throws the message of `Workspace.toolchainProblem?`
-when the toolchain of the workspace cannot be used. Lake never runs under a toolchain other than
-that of the project, because it rebuilds the project, and its packages, with that Lean. -/
-def lakeFor (ws : Workspace) : IO System.FilePath := do
-  if let some why ← ws.toolchainProblem? then throw (IO.userError why)
-  if let some l ← lakeOverride.get then return l
-  return (← binDir (some ws)) / "lake"
 
 /-- The warning when `setup-file` reports imports that are not built (its exit code 3) and the
 module cannot be named. -/
@@ -909,6 +929,9 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   let env? := match ← IO.wait env with
     | .ok e => e
     | .error _ => none
+  -- Either lookup may have finished before the other lost its permit or toolchain.
+  if let some why ← lakeRequestProblem? p ws lake then
+    return ({ warning? := some (lookupStoppedMessage why) }, none)
   let libs ← projectLibDirs ws
   let r : SetupResult := match r.warning?, env? with
     | none, _ => r

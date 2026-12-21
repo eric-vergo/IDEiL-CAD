@@ -148,9 +148,8 @@ class LooseOfflineTest(unittest.TestCase):
         Path(self.path).write_text("theorem checked : True := trivial\n")
         return [Path(BIN).with_name("ideil-engine"), "--check", self.path]
 
-    def test_manifest_creation(self):
-        """Two workers and F7 must not start Lake inside another request's first write."""
-        worker = self.fresh_project()
+    def hold_first_write(self):
+        """A local toolchain that holds the first command until the test releases it."""
         base = Path(self.tmp)
         tc = Path(os.environ["IDEIL_SUITE_TOOLCHAIN_DIR"])
         root = base / "toolchain"
@@ -180,7 +179,47 @@ export LEAN_SYSROOT="$IDEIL_SUITE_TOOLCHAIN_DIR"
 exec "$LEAN_SYSROOT/bin/lake" "$@"
 """)
         lake.chmod(0o755)
-        env = dict(LEAN_SYSROOT=str(root), GIT_ALLOW_PROTOCOL="file")
+        return dict(LEAN_SYSROOT=str(root), GIT_ALLOW_PROTOCOL="file",
+                    ELAN_HOME=str(base / "manager"))
+
+    def test_pin_changes_during_build(self):
+        """A changed toolchain invalidates a running F7 and queued check and build."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        env = self.hold_first_write()
+        first = self.open("off", cols=180, **env)
+        second = self.open("off", cols=180, **env)
+        first.send_keys("<F7>")
+        first.wait_until(lambda _: (base / "writing").exists(), "F7 first write", 10)
+        with subprocess.Popen(worker, cwd=base, env=dict(os.environ, **env),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
+            try:
+                second.send_keys("<F7>")
+                second.wait_for("Build: running")
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    proc.wait(timeout=0.5)
+                self.assertEqual((base / "starts").read_text(), "build\n")
+                (base / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+            finally:
+                (base / "finish").touch()
+            output, _ = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 3, output)
+            self.assertIn("v4.35.0", output)
+            self.assertNotIn("con-leche: accepted", output)
+        for app in (first, second):
+            app.wait_for("Build: exit 1 ", 30)
+            app.wait_for("not installed")
+        self.assertEqual((base / "starts").read_text(), "build\n")
+        (base / "lean-toolchain").write_text(os.environ["ELAN_TOOLCHAIN"] + "\n")
+        second.send_keys("<F7>")
+        second.wait_for("Build: exit 0 ", 30)
+        self.assertEqual((base / "starts").read_text(), "build\nbuild\n")
+
+    def test_manifest_creation(self):
+        """Two workers and F7 must not start Lake inside another request's first write."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        env = self.hold_first_write()
         app = self.open("off", cols=160, **env)
         child = dict(os.environ, **env)
         with subprocess.Popen(worker, cwd=base, env=child, stdout=subprocess.PIPE,
