@@ -83,14 +83,15 @@ def rowsEach : Nat := 2
 def area (l : Layout) : Rect := ⟨l.gutter.x, l.text.y, l.gutter.w + l.text.w, l.text.h⟩
 
 /-- The cells of the picture: the text columns between the top rows and the info rows. -/
-def pictureRect (l : Layout) : Rect :=
+def pictureRect (l : Layout) (extra : Nat := 0) : Rect :=
+  let infoRows := infoRows + extra
   if l.text.h < topRows + infoRows + 1 || l.text.w == 0 then {}
   else ⟨l.text.x, l.text.y + topRows, l.text.w, l.text.h - topRows - infoRows⟩
 
 /-- The points of the picture's cells (`pictureRect`) with pixel chrome, `none` without it. -/
-def picturePt? (l : Layout) : Option PxRect := do
+def picturePt? (l : Layout) (extra : Nat := 0) : Option PxRect := do
   let px ← l.px
-  let r := pictureRect l
+  let r := pictureRect l extra
   if r.w == 0 || r.h == 0 then none
   let (x, y) := px.cellPt px.tiles r.x r.y
   let (x1, y1) := px.cellPt px.tiles (r.x + r.w - 1) (r.y + r.h - 1)
@@ -98,10 +99,14 @@ def picturePt? (l : Layout) : Option PxRect := do
   if x1 ≤ x || y1 ≤ y then none
   some ⟨x, y, x1 - x, y1 - y⟩
 
+/-- Space for the controller line only when a device is present. -/
+def deviceRows (p : Cad.Pane) : Nat :=
+  if p.controller == .absent then 0 else if p.controller == .held then 3 else 1
+
 /-- Where the CAD view of `p` draws in the layout `l` with pixel chrome (`Cad.Pane.geom` in the
 points of the picture's cells), `none` without it. -/
 def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
-  (picturePt? l).map fun r => p.geom r.x r.y r.w r.h
+  (picturePt? l (deviceRows p)).map fun r => p.geom r.x r.y r.w r.h
 
 /-- The view's square of `g` in whole points (left, top, side): where the 3D pass's target is
 shown. -/
@@ -212,7 +217,10 @@ def statusText (p : Cad.Pane) : String :=
       s!"{solidPlace p sd}: "
     | none => ""
   let body := match p.waitingText? with
-    | some w => s!"{who}{w}"
+    | some w =>
+      if p.pictureAfter > 0 && !p.gpuWanted && p.shownPicture?.isNone then
+        "Picture out of date. Waiting for the new view."
+      else s!"{who}{w}"
     | none =>
       if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
       else
@@ -250,21 +258,25 @@ def workerText? (p : Cad.Pane) : Option String :=
   | ws => some s!"CAD worker: {shownWords ("; ".intercalate ws)}"
 
 /-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
-label, 1: its status, 2: the worker's words): each text word-wrapped to `w` on at most `rowsEach`
-rows, its last row ending in `…` when the text is longer, at most `infoRows` rows in all. The
+label, 1: status or controller, 2: the worker's words). Each text wraps to `w` columns in at
+most `rowsEach` rows, plus `deviceRows` for the controller. Longer texts end in `…`. The
 label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   let w := max w 2
-  let texts := #[(labelText p, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray
+  let extra := deviceRows p
+  let texts := #[(labelText p, 0), (statusText p, 1)] ++
+    ((workerText? p).map (·, 2)).toArray ++
+    (if extra == 0 then #[] else #[(p.controller.text, 3)])
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
     let ls := ls.map fun l => if l.length ≤ w then l else (l.take w).copy
+    let rowsEach := if k == 3 then extra else rowsEach
     let shown := ls.extract 0 rowsEach
     let shown := if ls.size ≤ rowsEach then shown else
       shown.modify (rowsEach - 1) fun l => (l.take (w - 1)).copy ++ "…"
-    for l in shown do out := out.push (l, k)
-  return out.extract 0 infoRows
+    for l in shown do out := out.push (l, if k == 3 then 1 else k)
+  return out.extract 0 (infoRows + extra)
 
 /-- The solid of the `#cad` command on the line `l` of `p`'s text: the solid whose term starts on
 that line, else the first whose term starts after it with no other `#cad` command between (a
@@ -414,7 +426,7 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let id := p.scenes + 1
     let p := { p with scene := some { id, version, decl, scene := sc }, scenes := id }
     let p := if !p.fitted && p.pick == some decl then
-        { p with camera := p.camera.fit sc.box, fitted := true } else p
+        { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
 
 /-- A picture of the document at `version` (`AppMsg.cadPictured`). -/
@@ -424,7 +436,7 @@ def cadPicturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (pic : Cad.
     let expected := Cad.Ask.picture pic.version pic.decl pic.way pic.size pic.sceneHash
       pic.marks.utf8ByteSize
     if p.next? != some expected || pic.frame.size != 13 then p else
-    ({ p with picture := some pic } : Cad.Pane).refreshOverlay
+    ({ p with picture := some pic, pictureAfter := 0 } : Cad.Pane).refreshOverlay
 
 /-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the
 folder is not trusted, and the view asks for nothing more until Refresh. -/
@@ -433,7 +445,7 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
   s.cadAnswer src sid n fun p =>
     if restricted then { p with restricted := some why } else
     if p.next? != some ask then p else
-    let p := { p with failed := p.failed.push (ask, why) }
+    let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0 }
     match ask with
     | .scene .. => ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
     | _ => p
@@ -453,6 +465,8 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
     let fit (c : Cad.Camera) : Cad.Camera := match box with
       | some b => c.fit b
       | none => c
+    let manualFrame := p.manualFrame && a == RunCad.Action.refresh
+    let p := { p with pictureAfter := 0, manualFrame }
     let p : Cad.Pane := match a with
       | .view v => { p with camera := fit (p.camera.standard v) }
       | .fit => { p with camera := fit p.camera }
