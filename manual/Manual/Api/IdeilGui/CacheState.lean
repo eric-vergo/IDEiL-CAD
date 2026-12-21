@@ -76,6 +76,10 @@ tag := "api-IdeilGui.CacheState-defs"
 
 {apiDecl IdeilGui.CacheState.State.picturePut}
 
+{apiDecl IdeilGui.CacheState.State.targetPut}
+
+{apiDecl IdeilGui.CacheState.State.pictureDrop}
+
 {apiDecl IdeilGui.CacheState.State.maskPut}
 
 {apiDecl IdeilGui.CacheState.rasterReq}
