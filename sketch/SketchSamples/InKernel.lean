@@ -43,9 +43,12 @@ def triangleValues : Sketch.Values := triangle.proposal.1
 def plateValues : Sketch.Values := filletedPlate.proposal.1
 
 /-- The checker accepts the values of the triangle with the specified boundary exceptions. -/
-def triangleStatement : Prop := triangle.check triangleValues triangle.proposal.2 = true
+theorem triangle_accepted : triangle.check triangleValues triangle.proposal.2 = true := by
+  decide +kernel
 
+set_option maxRecDepth 100000 in
 /-- The checker accepts the values of the plate with the specified boundary exceptions. -/
-def plateStatement : Prop := filletedPlate.check plateValues filletedPlate.proposal.2 = true
+theorem plate_accepted : filletedPlate.check plateValues filletedPlate.proposal.2 = true := by
+  decide +kernel
 
 end SketchSamples
