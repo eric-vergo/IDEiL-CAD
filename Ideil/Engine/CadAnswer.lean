@@ -84,12 +84,12 @@ def sceneType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
     arrowT (tc ``Nat) <| exceptT (tc ``ByteArray)
 
-/-- The type of `CadView.Cad.View.picture`: `Lean.Environment → Lean.Options → Lean.Name → Int →
-Int → Int → Nat → Except String (ByteArray × Array Float)`. -/
+/-- The type of `CadView.Cad.View.picture`. The arguments after the declaration give
+the viewing and up directions, pixel count and scene bytes. -/
 def pictureType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
-    arrowT (tc ``Int) <| arrowT (tc ``Int) <| arrowT (tc ``Int) <| arrowT (tc ``Nat) <|
-      exceptT (prodT (tc ``ByteArray) (arrayT (tc ``Float)))
+    arrowT (arrayT (tc ``Float)) <| arrowT (tc ``Nat) <| arrowT (tc ``ByteArray) <|
+      exceptT (prodT (tc ``ByteArray) (prodT (arrayT (tc ``Float)) (tc ``String)))
 
 /-- Why the constant `n` of `env` is not an entry point of type `ty`, or `none` when it is one: it
 must be declared in `viewModule`, with exactly the type `ty` (binder names aside). -/
@@ -185,9 +185,12 @@ def writeAnswer (dir : System.FilePath) (ext : String) (b : ByteArray) : IO Stri
   discard <| Ideil.Rt.IO.writeDurable (dir / s!"{sha}.{ext}") b
   return sha
 
+/-- Keep at most the last scene for the worker, keyed by version, solid and hash. -/
+abbrev Scenes := IO.Ref (Option (Nat × Name × String × ByteArray))
+
 /-- The answer to `Req.cadScene version decl dir divisions`. -/
-def sceneAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath)
-    (divisions : Nat) : IO Resp := do
+def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
+    (dir : System.FilePath) (divisions : Nat) : IO Resp := do
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, _) =>
@@ -198,32 +201,43 @@ def sceneAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : Syst
       match f env {} decl divisions with
       | .error e => return .error e
       | .ok b =>
-        return .cadFile { version, sha256 := ← writeAnswer dir sceneExt b, bytes := b.size }
+        let sha256 ← writeAnswer dir sceneExt b
+        cache.set (some (version, decl, sha256, b))
+        return .cadFile { version, sha256, bytes := b.size }
 
-/-- The answer to `Req.cadPicture version decl dir way size`. -/
-def pictureAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : System.FilePath)
-    (way : Array Int) (size : Nat) : IO Resp := do
-  let #[x, y, z] := way | return .error "a picture's direction is three integers"
+/-- The answer to `Req.cadPicture`. A picture with edges requires the very scene
+the worker sent. Do not open any path supplied as a scene identifier. -/
+def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
+    (dir : System.FilePath) (way : Array UInt64) (size : Nat) (sceneHash : String) : IO Resp := do
+  if way.size != 6 then return .error "a picture needs a direction and an up vector"
+  let mut scene := ByteArray.empty
+  if !sceneHash.isEmpty then
+    let some (v, d, h, bytes) ← cache.get | return .error "no scene for this picture"
+    if v != version || d != decl || h != sceneHash then
+      return .error "the scene for this picture changed"
+    scene := bytes
   if size == 0 || size > maxPictureSize then
     return .error s!"a picture is 1 to {maxPictureSize} pixels each way"
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, _) =>
-    match evalEntry (Environment → Options → Name → Int → Int → Int → Nat →
-        Except String (ByteArray × Array Float)) env `CadView.Cad.View.picture pictureType with
+    match evalEntry (Environment → Options → Name → Array Float → Nat → ByteArray →
+        Except String (ByteArray × Array Float × String)) env
+          `CadView.Cad.View.picture pictureType with
     | .error e => return .error e
     | .ok f =>
-      match f env {} decl x y z size with
+      match f env {} decl (way.map Float.ofBits) size scene with
       | .error e => return .error e
-      | .ok (b, frame) =>
+      | .ok (b, frame, marks) =>
         return .cadFile
-          { version, sha256 := ← writeAnswer dir pictureExt b, bytes := b.size, frame }
+          { version, sha256 := ← writeAnswer dir pictureExt b, bytes := b.size,
+            frame := frame.map Float.toBits, sceneHash, marks }
 
 /-- The handler of the CAD requests (`Worker.serve`'s `extra`), `none` for any other request. -/
-def answer (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
+def answer (cache : Scenes) (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
   | .cadSolids v => some (solidsAt eng doc v)
-  | .cadScene v decl dir n => some (sceneAt eng doc v decl dir n)
-  | .cadPicture v decl dir way size => some (pictureAt eng doc v decl dir way size)
+  | .cadScene v decl dir n => some (sceneAt cache eng doc v decl dir n)
+  | .cadPicture v decl dir way size h => some (pictureAt cache eng doc v decl dir way size h)
   | _ => none
 
 end Ideil.Engine.CadAnswer

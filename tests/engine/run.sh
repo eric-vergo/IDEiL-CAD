@@ -1637,7 +1637,17 @@ expect_line "cadworker: a resolved slice keeps the small curved face" \
 expect_line "cadworker: a full cylinder has two closed edges and a mesh" \
   "^scene .*edges=2 faces=3 box=-1[.]000000,-1[.]000000,.*[.][.]1[.]000000,1[.]000000,.*meshed=true" "$out/cadw-arc-8.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
-  "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
+  "^picture v=0 png=64x64 frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-plate.out"
+cadrun axes "$plate" list scene:0 picture:0:0,0,-1:48 scene:0 picture:0:0,1,0,1,0,0:56 \
+  picture:0:0,0,1,0,0,1:32 picture:0:1,0:32
+for side in 48 56; do
+  expect_line "cadworker: a top or rolled picture has a camera frame and edge marks" \
+    "^picture v=0 png=${side}x${side} frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-axes.out"
+done
+expect_line "cadworker: parallel camera axes are refused" \
+  "^error: invalid picture size or camera axes" "$out/cadw-axes.out"
+expect_line "cadworker: a short camera is refused" \
+  "^error: a picture needs a direction and an up vector" "$out/cadw-axes.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is not current after an edit" "^current=false$" "$out/cadw-plate.out"
 expect_line "cadworker: a constant that no #cad recorded is not evaluated" \
