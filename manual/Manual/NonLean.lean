@@ -1655,6 +1655,16 @@ file := "Build-bundle-and-gate-scripts"
   `kill_group`, `kill_due`, `wait_group`, `end_group`, `cmd_run`, `take_abort`, `cmd_take`,
   `cmd_free`, `cmd_status`, `cmd_break`, `selftest`.
 
+: `scripts/cad-distribution.sh` (code)
+
+  Stages a private compiler and Lake in a new directory. Checks both plugin link maps, imported
+  libraries and symbols against the local build.
+
+  Why not Lean: Shell runs the system object and image tools and stages the programs before the
+  compiler entry can start.
+
+  License: Apache-2.0. The file defines `check_plugin`.
+
 : `scripts/cad-worktree.sh` (code)
 
   Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
@@ -3066,6 +3076,17 @@ file := "Test-suites-and-harness"
   `wrong_icon_position`, `missing_picture`, `missing_volume_icon`, `custom_icon_bit_cleared`,
   `extra_item`, `read_write_form`, `failure_detaches`, `scratch_outside_tmp`, `main`,
   `attachments`, `MountWatch`.
+
+: `tests/engine/cad_hosts.py` (code)
+
+  Checks a private compiler, Lake builds with a precompiled dependency, cache replay, the engine
+  worker protocol and withdrawal of workspace trust.
+
+  Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
+  pipes as the supervisor.
+
+  License: Apache-2.0. The file defines `run`, `exact`, `approx`, `compiler`, `worker`, `editor`,
+  `main`.
 
 : `tests/engine/run.sh` (code)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # Engine acceptance tests: runs `ideil-engine` in all three engine modes against
 # tests/engine/fixtures, diffs against *.expected (whitespace-normalised) and
 # diffs embedded vs supervised/external output directly (supervised is the
@@ -47,7 +47,7 @@ update=0; serial=0
 # (a lane run by hand builds nothing: it refuses an engine library older than its sources, the
 # check of the terminal harness, made offline; the lanes the parent starts take its build)
 if [ -z "${ENGINE_LANE:-}" ]; then
-  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs; exit 1; }
+  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs cad-entry >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs cad-entry; exit 1; }
   export ENGINE_SUITE_BUILT=1
 elif [ -z "${ENGINE_SUITE_BUILT:-}" ]; then
   if ! why=$(python3 -I scripts/home_isolate.py engine-lib); then
@@ -74,6 +74,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(elandefault oldtcstop)  # no lean-toolchain (elan's choice); a worker that stops
   lanes+=(plugins runtime)  # Lake's plugins in the shared-runtime worker; its check and fallback
   lanes+=(bundled)  # the libraries that come with the app
+  lanes+=(cadhosts)  # private compiler, Lake and both worker programs
   lanes+=(cad)  # the #cad command of the library that comes with the app
   lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
   lanes+=(cadworker)  # the CAD worker and its supervisor
@@ -1188,6 +1189,14 @@ done
 rm -rf "$bd"
 fi
 fi  # bundled
+
+if lane cadhosts; then
+  if python3 -I tests/engine/cad_hosts.py; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadhosts: private compiler or engine worker"
+  fi
+fi
 
 if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
 # Each fixture is a loose file that imports CadView, in a folder of its own outside this repository, as
