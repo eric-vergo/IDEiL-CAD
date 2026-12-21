@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.App
 import Ideil.UI.EngineBridge.Config
@@ -119,10 +119,11 @@ def pollOff (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   return if d?.isSome || bp?.isSome then #[{ build := d?, blueprint := bp?, message := msg? }] else
     #[]
 
-/-- The `Hooks` for `IDEIL_ENGINE=off`: `pollOff`, the Lake and blueprint builds, the quit. IDEiL
-never creates an engine. -/
+/-- The hooks without a document engine. The CAD workers, builds and served sites still
+stop when the user withdraws trust. -/
 def offHooks (br : Bridge) : Hooks where
   poll := pollOff br
+  onRestart := fun _ => stopRefused br
   onBuild := onBuild br
   onBlueprint := onBlueprint br
   onQuit := onQuit br

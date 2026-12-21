@@ -91,9 +91,13 @@ Then the view's own checks (`App.Cad.answer`, `checkPicture`):
   refusal or of a scene's message, are written on a row of their own after `CAD worker:`, cut to 300
   characters and made visible-safe: never in the place of the view's own label.
 
-A folder that workspace trust refuses gets no worker (the gate refuses before a start) and no
-picture; the view says that nothing in the folder is evaluated, and asks again on **Refresh**, for a
-folder trusted since.
+**Stop Trusting** closes the affected CAD sessions even when the document engine is off.
+On replacement the view drops the old worker's solids, scene, picture and projected edges,
+including in a hidden tab. The next frame releases the mesh and target. The new session asks
+for the list in a background task even if the old drawing was complete. A refusal at any
+stage clears the drawing and disables navigation. The view shows Restricted Mode and waits
+for **Refresh** after trust is granted. An answer from the closed session cannot restore
+the drawing because it carries the old session number.
 
 ## The 3D pass
 
@@ -321,7 +325,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   its texts taken out, a check fails.
 - `LeanTests/CadViewGpu.lean` opens the sample with the recorded plate from
   `tests/fixtures/cadview/meshes/plate.scene` and checks uploads, camera changes, edits, close,
-  fallbacks and labels. To record the scene again, run the unit with
+  fallbacks and labels. It replaces idle and busy sessions on both drawing paths and checks
+  resource release, late answers and recovery. To record the scene again, run the unit with
   `IDEIL_RECORD_CAD_MESHES=1` and `IDEIL_TEST_UNITS=LeanTests.CadViewGpu.run`.
 - The hidden `cad-gpu` flow of `tests/gui/app-flows.sh` uses the live worker's mesh.
   It doubles the length of the plate in the editor and waits for a new drawing and bound.
@@ -338,6 +343,7 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   folder, the view opened from the View menu, the live picture and edges shown with
   Metal unavailable (the test setting `cad-no-metal`). The flow checks the visible and hidden lines
   and the bore in the screenshots, turns the camera during refinement and edits a dimension.
+  Both live flows withdraw trust, check the empty view, grant trust and refresh the drawing.
 - `scripts/product-check.sh static --selftest`: the admission of the scene format's modules and the
   refusals around it.
 

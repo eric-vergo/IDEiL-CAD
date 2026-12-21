@@ -341,6 +341,124 @@ def incomplete (check : Check) (bytes : ByteArray) : IO Unit := do
     s!"{words s}"
   App.Cad.closeAll sh
 
+-- Hold an actual answer outside the reducer while the session is replaced. The CPU refines
+-- a preview. Metal keeps drawing its old mesh while an edit asks for the next scene.
+private def pendingAnswer (sh : Shell) (metal : Bool) : IO (Shell × Event) := do
+  let mut sh := sh
+  if metal then
+    let text := (← sampleText) ++ "\n-- edit\n"
+    let s := sh.st.swapped.modifyDoc (·.withText (Buffer.ofString text)) |>.swapped
+    sh := { sh with st := settle (evs s [.tick 1000, .tick 1400]).1 }
+  else
+    sh ← pump { sh with st := (cmd sh.st .cadTop).1 } true
+  for _ in [0:1000] do
+    sh ← App.Cad.sync sh
+    if let some job := sh.jobs[0]? then
+      let .ok e ← IO.wait job | throw (IO.userError "CAD answer missing")
+      sh := { sh with jobs := #[] }
+      match e with
+      | .app (.cadListed ..) => sh := { sh with st := settle (update sh.st e).1 }
+      | .app (.cadSceneRead ..) => if metal then return (sh, e)
+      | .app (.cadPictured _ _ _ pic) => if pic.size > Cad.previewSize then return (sh, e)
+      | _ => break
+    else IO.sleep 2
+  throw (IO.userError "Expected a pending CAD answer")
+
+private def blank (s : State) : Bool :=
+  let p := s.cur.cad
+  let scr := frame s
+  p.scene.isNone && p.picture.isNone && p.gpu.isNone && p.overlay.lines.isEmpty &&
+    scr.images.isEmpty && (edgeLines scr).isEmpty && (edgeLines scr PxCad.staleAlpha).isEmpty
+
+private def replacement (check : Check) (bytes : ByteArray) (metal busy : Bool) : IO Unit := do
+  let name := s!"CAD replacement (Metal {metal}, busy {busy})"
+  let w ← Worker.new
+  if metal then w.scene?.set (some bytes)
+  let sh ← opened w
+  let r ← newStub
+  let (st, held, sent) ← gpuFrame r {} sh.st
+  let sh := { sh with st }
+  let (sh, late) ← if busy then do
+      let (sh, e) ← pendingAnswer sh metal
+      pure (sh, some e)
+    else pure (sh, none)
+  let before := sh.st.cur.cad
+  check (name ++ " starts populated") ((frame sh.st).images.size == 1 &&
+    before.asking.isSome == busy && before.gpuShown?.isSome == metal) ""
+  -- A refusal during a request also invalidates the drawing, even without a session change.
+  if let some n := before.asking then
+    if let some ask := before.next? then
+      let e := Event.app (.cadFailed before.src before.sid n ask "restricted" true)
+      check (name ++ " request refused") (blank (update sh.st e).1) ""
+  App.Cad.closeAll sh
+  let denied ← Worker.new
+  let sh ← App.Cad.sync { sh with cadOpen? := some (LeanTests.CadView.opener denied true) }
+  let (s, held, release) ← gpuFrame r held sh.st
+  check (name ++ " clears the first replacement frame and releases resources")
+    (s.cur.cad.sid != before.sid && blank s && frees release == uploads sent &&
+      (draws release).isEmpty && held.views.isEmpty && (← r.gpuRef.get).meshes.isEmpty &&
+      (← r.targetRef.get).isEmpty) ""
+  let sh ← pump { sh with st := s }
+  let sh ← syncImageProbes sh
+  if let some pic := before.picture then
+    check (name ++ " drops the cached picture") (← ImageStore.find? pic.key).isNone ""
+  let s := late.elim sh.st fun e => settle (update sh.st e).1
+  let p := s.cur.cad
+  check (name ++ " no geometry or navigation after refusal or a late answer")
+    (p.restricted.isSome && (← denied.starts.get) == 0 && p.next?.isNone &&
+      shows (frame s) "Restricted Mode" && blank s &&
+      (cmd s .cadRight).1.cur.cad.camera == p.camera) ""
+  App.Cad.closeAll sh
+  let sh ← pump { sh with
+    st := (cmd s .cadRefresh).1, cadOpen? := some (LeanTests.CadView.opener w) }
+  let (s, _, _) ← gpuFrame r held sh.st
+  check (name ++ " Refresh recovers under trust") (s.cur.cad.restricted.isNone &&
+    s.cur.cad.gpuShown?.isSome == metal && (frame s).images.size == 1) ""
+  App.Cad.closeAll sh
+
+-- Close only the refused session through Stop Trusting, with another CAD view in front.
+private def trustChange (check : Check) : IO Unit := do
+  let denied ← IO.mkRef false
+  let first ← Worker.new
+  let second ← Worker.new
+  let sample := LeanTests.CadView.samplePath
+  let other : System.FilePath := "Allowed/Part.lean"
+  let openFor : App.CadOpener := fun src v text => do
+    let gate := do
+      if src == sample && (← denied.get) then throw (IO.userError "Restricted Mode")
+      LeanTests.Support.permit .engine
+    let session ← Ideil.Project.CadWorker.Session.openFor src v text gate
+    let w := if src == sample then first else second
+    return { session with start := fun _ => w.start }
+  let initial := LeanTests.CadView.start (← sampleText)
+  let part := { initial.cur with uid := 0, doc := { initial.cur.doc with path := other } }
+  let initial := ({ initial with docs := initial.docs.push part } : State).withUids
+  let st := settle (cmd initial .cadViewSide).1
+  let sh ← pump { st, cadOpen? := some openFor }
+  let otherDoc := (cmd sh.st.swapped .nextTab).1
+  let sh ← pump { sh with st := settle (cmd otherDoc .cadViewSide).1 }
+  let sid := sh.st.cur.cad.sid
+  check "cad view: two populated sessions"
+    (sh.st.activeCadView? == some other && sh.cadLive.size == 2 &&
+      (sh.st.allDocs.filter (·.cad.picture.isSome)).size == 2) ""
+  denied.set true
+  let closed ← Ideil.Project.CadWorker.stopRefused
+  let sh ← pump sh
+  let still := sh.st.cur.cad
+  check "cad view: Stop Trusting leaves the other view live"
+    (closed == 1 && still.sid == sid && still.picture.isSome && still.restricted.isNone &&
+      (← second.starts.get) == 1 && (frame sh.st).images.size == 1) ""
+  let s := settle (cmd sh.st .nextTab).1
+  check "cad view: a hidden view also loses its drawing when trust ends"
+    (s.activeCadView? == some sample && s.cur.cad.restricted.isSome && blank s &&
+      (← first.starts.get) == 1) ""
+  denied.set false
+  let sh ← pump { sh with st := (cmd s .cadRefresh).1 }
+  check "cad view: Refresh after granting trust starts the replacement worker"
+    (sh.st.cur.cad.restricted.isNone && (frame sh.st).images.size == 1 &&
+      (← first.starts.get) == 2 && (← second.starts.get) == 1) ""
+  App.Cad.closeAll sh
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   if (← IO.getEnv "IDEIL_RECORD_CAD_MESHES") == some "1" then
@@ -352,6 +470,9 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   if bytes.size == 0 then return
   recorded check bytes
   drawn check bytes
+  trustChange check
+  for metal in [false, true] do
+    for busy in [false, true] do replacement check bytes metal busy
   fallbacks check bytes
   labels check bytes
   incomplete check bytes

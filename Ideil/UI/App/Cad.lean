@@ -154,11 +154,16 @@ def sync (sh : Shell) : IO Shell := do
         let keys ← IO.mkRef #[]
         let l : CadLive := { src, session, handed, updating, keys }
         lives := lives.push l
-        let st := sh.st.modifyCad src fun q => { q with sid := session.id, asking := none }
+        -- Even an idle replacement must ask for the list behind the new gate. The old
+        -- geometry disappears before the task runs, including in a hidden tab.
+        let st := sh.st.modifyCad src fun q =>
+          let q := if q.sid == 0 then q else q.withoutWorker
+          { q with sid := session.id, asking := none }
         sh := { sh with st, needFrame := true }
         pure l
     let p := ((sh.st.allDocs.find? (·.kind == .cad src)).map (·.cad)).getD p
     if p.sid != l.session.id then continue
+    if p.restricted.isSome && !(← l.keys.get).isEmpty then l.keys.set #[]
     -- the view's new text, in a task (it can wait for the worker)
     if (← l.handed.get) < p.version && !(← l.updating.get) then
       l.updating.set true
