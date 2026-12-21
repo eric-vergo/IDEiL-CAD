@@ -50,6 +50,22 @@ def identity : String :=
   let rt := SharedRuntime.buildPins.map fun p => (p.name, p.bytes, p.sha256)
   Ideil.Rt.sha256Bytes (toJson (CadPins.files ++ rt)).compress.toUTF8
 
+/-- The trace identity of one private Lake build. The random salt separates invocations.
+The editor can reconstruct the identity for a settings lookup in the same project with
+the same compiler. It grants no permission to replay a report. -/
+def buildKey (tool root : FilePath) (config salt : String) : String :=
+  let fields := #[identity, Lean.githash, tool.toString, root.toString, config, salt]
+  "ideil-cad-" ++ salt ++ "-" ++ Ideil.Rt.sha256Bytes (toJson fields).compress.toUTF8
+
+/-- Extract only the fixed-width random salt. The remaining bytes are checked against
+the actual project, distribution and toolchain by reconstructing `buildKey`. -/
+def buildSalt? (key : String) : Option String := do
+  guard (key.utf8ByteSize == 139)
+  let ["ideil", "cad", salt, hash] := key.splitOn "-" | none
+  for field in [salt, hash] do
+    guard (field.length == 64 && field.toList.all (fun c => (Ideil.Core.Hex.hexVal? c).isSome))
+  return salt
+
 /-- The 32 bytes for the measurement protocol. A missing digest cannot identify a build. -/
 def identityBytes : ByteArray := (decode identity).getD {}
 
@@ -65,6 +81,11 @@ private def contents (p : FilePath) (pin : Nat × String) : IO ByteArray := do
     throw (IO.userError s!"different file at {p}")
   return b
 
+/-- Check the Lean and Lake executables against the distribution's own record. -/
+def verifyToolPrograms (tool : FilePath) : IO Unit := do
+  for (n, pin) in CadPins.files do
+    if n.startsWith "tool/" then discard <| contents (tool / (n.drop 5).toString) pin
+
 /-- Check the protected modules and programs before any project plugins load.
 The caller owns the private installation for the lifetime of its children. -/
 def Layout.verifyTool (d : Layout) (shared : Bool) (privateCompiler := false) : IO Unit := do
@@ -78,8 +99,7 @@ def Layout.verifyTool (d : Layout) (shared : Bool) (privateCompiler := false) : 
       throw (IO.userError "missing runtime identity")
     for lib in SharedRuntime.buildPins do
       discard <| contents (d.tool / "lib" / "lean" / lib.name) (lib.bytes, lib.sha256)
-  for (n, pin) in CadPins.files do
-    if n.startsWith "tool/" then discard <| contents (d.tool / (n.drop 5).toString) pin
+  verifyToolPrograms d.tool
 
 /-- Check the module set separately so that a missing plugin permits ordinary imports. -/
 def Layout.verifyModules (d : Layout) : IO Unit := do

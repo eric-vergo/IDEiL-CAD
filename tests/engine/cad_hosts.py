@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -254,6 +255,17 @@ def profiles(work, stage):
 
 def lake_options(work, stage, tc):
     """Locate the actual compiler even when Lake supplies its own bin directory first."""
+    # Check even undocumented commands and aliases. A new dispatch or option
+    # handler needs a decision on build access and argument consumption.
+    main = (tc / "src/lean/lake/Lake/CLI/Main.lean").read_text()
+    table = main.split("def lakeCli :", 1)[1].split("| cmd", 1)[0]
+    commands = re.findall(r'"([\w-]+)"', table)
+    assert commands == ("new init build check-build query query-kind update upgrade resolve-deps "
+                        "pack unpack upload cache setup-file test check-test lint check-lint clean "
+                        "shake comparator check script scripts run serve env exe exec samply lean "
+                        "translate-config reservoir-config version-tags self-check help").split(), commands
+    grammar = main.split("def lakeShortOption :", 1)[1].split("/-! ## Actions", 1)[0]
+    assert hashlib.sha256(grammar.encode()).hexdigest() == "bc4cfecc8ab2ca86b48b50e7752dfa762d252a1b0fea300bb37f6b93b89a68b0"
     lake = stage / "bin/lake"
     alternate = {"PATH": f"{tc}/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
     probe = work / "Route.lean"
@@ -323,14 +335,54 @@ def lake_replay(work, stage):
     print("PASS unchanged client across both root transitions and a changed setup", flush=True)
 
 
-def lake_programs(work, stage, tc):
+def query_replay(work, stage):
+    """A trailing timestamp request must not revive either of two obsolete results."""
+    project = work / "query"
+    project.mkdir()
+    shutil.copy(ROOT / "lean-toolchain", project)
+    (project / "lakefile.toml").write_text('name = "query"\n[[lean_lib]]\nname = "Client"\n')
+    client = project / "Client.lean"
+    source = BASE + BLOCK.format(6)
+    client.write_text(source)
+    lake = stage / "bin/lake"
+    exact(run(project, lake, "build", "Client"), 6)
+    modules = project / ".lake/build/lib/lean"
+    for root, package in (("CadView", "cadview"), ("LeanKernel", "leancad")):
+        for target in ("Client", "+Client:olean"):
+            for item in (root, root + ".olean"):
+                original = stage / "lean-libs" / package / item
+                if original.is_dir():
+                    shutil.copytree(original, modules / item)
+                else:
+                    shutil.copyfile(original, modules / item)
+            for argv in (("env", "lean", client), ("query-kind", target, "--old")):
+                out = run(project, lake, *argv)
+                approx(out)
+                assert "volume about 36.000000:" in out and "area about 72.000000:" in out, out
+                assert "Replayed Client" not in out, out
+            for item in (root, root + ".olean"):
+                (modules / item).rename(project / (item + target))
+            exact(run(project, lake, "env", "lean", client), 6)
+            out = run(work, lake, "query-kind", target, "--dir", "query", "--old")
+            exact(out, 6)
+            assert "Replayed Client" not in out, out
+            out = run(work, lake, "-dquery", "--no-build", "query-kind", "--old", target)
+            exact(out, 6)
+            assert "Replayed Client" in out, out
+    assert client.read_text() == source
+    print("PASS both query-kind targets and both changes of each protected root", flush=True)
+
+
+def lake_programs(work, stage, tc, terminal):
     """Compare ordinary library and executable traces with the pinned Lake."""
     for suffix, config in (
         ("toml", 'name = "plain"\ntestDriver = "hello"\nlintDriver = "hello"\n'
+         '[leanOptions]\nautoImplicit = false\n'
          '[[lean_lib]]\nname = "Plain"\n'
          '[[lean_exe]]\nname = "hello"\nroot = "Demo"\n'),
         ("lean", 'import Lake\nopen Lake DSL\npackage plain where\n'
-         '  testDriver := "hello"\n  lintDriver := "hello"\nlean_lib Plain\n'
+         '  testDriver := "hello"\n  lintDriver := "hello"\n'
+         '  leanOptions := #[⟨`autoImplicit, false⟩]\nlean_lib Plain\n'
          'lean_exe hello where\n  root := `Demo\n'),
     ):
         for dist, prefix in (("stock", tc), ("private", stage)):
@@ -340,7 +392,9 @@ def lake_programs(work, stage, tc):
             shutil.copy(ROOT / "lean-toolchain", project)
             (project / f"lakefile.{suffix}").write_text(config)
             lib = project / "Plain.lean"
-            lib.write_text("def message := \"hello\"\n")
+            lib.write_text('/- Example /- #cad -/ #cad -/\n'
+                           'def sampleCommand := "#cad" -- #cad\n'
+                           'def message := "hello"\n')
             (project / "Demo.lean").write_text(
                 'import Plain\ndef main (args : List String) : IO UInt32 := do\n'
                 '  IO.println (message ++ toString args)\n'
@@ -352,6 +406,23 @@ def lake_programs(work, stage, tc):
             files = [build / rel for rel in ("lib/lean/Plain.olean", "lib/lean/Demo.olean",
                                               "ir/Demo.c.o.export", "bin/hello")]
             times = [f.stat().st_mtime_ns for f in files]
+            check = project / "Check.lean"
+            check.write_text("import Plain\ntheorem checkList (xs : List α) : xs.length = xs.length := rfl\n")
+            for tool in (lake, (stage if prefix == tc else tc) / "bin/lake"):
+                for target, kind in (("Plain", "unit"), ("hello", "filepath"), ("+Plain:olean", "filepath")):
+                    out = run(project, tool, "--no-build", "query-kind", target, "--old")
+                    assert kind in out.lower(), out
+                    run(work, tool, "query-kind", target, "-d", project, "--no-build")
+                run(project, tool, "build", "hello", "--no-build")
+                setup = json.loads(run(project, tool, "--no-build", "setup-file", check))
+                assert setup["options"]["autoImplicit"] is False, setup
+                out = run(project, tool, "--no-build", "lean", check, status=1)
+                assert "Unknown identifier" in out and "α" in out, out
+            for mode in ("embedded", "supervised"):
+                out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                          "--diags", check)
+                assert "project:" not in out and "Unknown identifier" in out and "α" in out, out
+            assert times == [f.stat().st_mtime_ns for f in files]
             args = ["--old", "--dir", "two words", "--", "", "-K"]
             for command in ("exe", "exec"):
                 for flags in (["--no-build"], [], ["--old", "--no-build"]):
@@ -373,7 +444,49 @@ def lake_programs(work, stage, tc):
             out = run(project, lake, "exec", "hello", "ok")
             assert "changed[ok]" in out.splitlines(), out
             run(project, lake, "--no-build", "build", "hello")
+            if dist == "private":
+                mixed_project(project, suffix, lake, terminal)
     print("PASS Lake library, exe, exec, arguments, exit, replay and edits in TOML and Lean", flush=True)
+
+
+def mixed_project(project, suffix, lake, terminal):
+    """A command in another file must not change settings or make obsolete imports usable."""
+    config = project / f"lakefile.{suffix}"
+    declaration = '\n[[lean_lib]]\nname = "Design"\n' if suffix == "toml" else '\nlean_lib Design\n'
+    config.write_text(config.read_text() + declaration)
+    check = project / "Check.lean"
+    design = project / "Design.lean"
+
+    def settings(implicit=False, stale=False):
+        for mode in ("embedded", "supervised"):
+            out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                      "--diags", check)
+            if stale:
+                assert "imports not built: Plain" in out and "not applied" in out, out
+            else:
+                assert "project:" not in out, out
+                assert ("Unknown identifier" in out) != implicit, out
+                if not implicit:
+                    assert "α" in out and "autoImplicit" in out, out
+            assert "volume " not in out and "area " not in out, out
+
+    run(project, lake, "build", "Plain")
+    settings()
+    design.write_text("import Plain\n" + DOC)
+    settings()
+    exact(run(project, lake, "build", "Design"))
+    settings()
+    for mode in ("embedded", "supervised"):
+        out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                  "--diags", design)
+        exact(out)
+        assert "project:" not in out and "could not confirm" not in out, out
+    (project / "Plain.lean").write_text('def message := "stale"\n')
+    settings(stale=True)
+    config.write_text(config.read_text().replace("false", "true"))
+    exact(run(project, lake, "build", "Design"))
+    settings(implicit=True)
+    print(f"PASS mixed {suffix} settings, edited option, stale module and independent CAD report", flush=True)
 
 
 def dynamic_configuration(work, stage):
@@ -395,7 +508,7 @@ def dynamic_configuration(work, stage):
     print("PASS dynamic Lake replay until a CAD command uses the host", flush=True)
 
 
-def compiler(work, stage, tc):
+def compiler(work, stage, tc, terminal):
     """Check stock and private entry points, a real setup, replay and invalidation."""
     lean, lake = stage / "bin/lean", stage / "bin/lake"
     stock = tc / "bin/lean"
@@ -452,6 +565,7 @@ def compiler(work, stage, tc):
     exact(fresh)
     exact(replay)
     lake_replay(work, stage)
+    query_replay(work, stage)
     dynamic_configuration(work, stage)
     dim.write_text("def height : Nat := 5\n")
     changed = run(work, lake, "build", "Sample")
@@ -465,11 +579,43 @@ def compiler(work, stage, tc):
     assert not list((stage / "cad-compiler/launch").iterdir())
     print("PASS native dependency, setup, Lake env, build, replay, edit and missing helper", flush=True)
     profiles(work, stage)
-    lake_programs(work, stage, tc)
+    lake_programs(work, stage, tc, terminal)
     return plugin
 
 
-def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_first=False):
+def wrap_imports(work, stage, tc, build):
+    """Compose the same authentic command through two layers of a project library."""
+    project = work / "wrappers"
+    project.mkdir()
+    shutil.copy(ROOT / "lean-toolchain", project)
+    (project / "lakefile.toml").write_text('name = "wrappers"\n[leanOptions]\nautoImplicit = false\n'
+                                          '[[lean_lib]]\nname = "Wrap"\n'
+                                          '[[lean_lib]]\nname = "Nested"\n')
+    (project / "Wrap.lean").write_text("import CadView\nopen LeanKernel Solid\n")
+    (project / "Nested.lean").write_text("import Wrap\n")
+    run(project, stage / "bin/lake", "build", "Nested")
+    client = project / "Use.lean"
+    client.write_text("import Nested\nopen LeanKernel Solid\n" + BLOCK.format(6))
+    setup = json.loads(run(project, tc / "bin/lake", "--no-build", "setup-file", client))
+    assert setup["options"]["autoImplicit"] is False, setup
+    for engine, rt in (("embedded", "builtin"), ("supervised", "builtin"), ("supervised", "shared")):
+        out = run(project, build / "MacOS/ideil-engine", "--engine", engine, "--timeout", "150000",
+                  "--loaded-libs", "--diags", client, env={"IDEIL_WORKER_RUNTIME": rt})
+        exact(out, 6)
+        assert "project:" not in out and "could not confirm" not in out, out
+        assert ("libcadview_CadView.dylib" in out) == (rt == "shared"), out
+    # Leave only compiled imports for the worker.
+    for mod in ("Wrap", "Nested"):
+        (project / f"{mod}.lean").rename(project / f"{mod}.saved")
+    for shared in (False, True):
+        for first, measure in (("import Wrap\n", False), ("import Nested\n", True),
+                               ("import CadView\n", False), ("import CadView\n", True)):
+            worker(build, project, tc, shared, None, first=first, measure=measure)
+    print("PASS repeated direct and nested project imports without source in both runtimes", flush=True)
+
+
+def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_first=False,
+           first=None, measure=False):
     """Use the worker protocol to edit, supersede and reopen documents in one process."""
     modules = build / "Resources/lean-libs"
     kernel = build / "Frameworks/libleancad_LeanKernel.dylib"
@@ -482,6 +628,8 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_fi
     if plugin:
         argv += ["--search-path", work / ".lake/build/lib/lean", "--plugin", tc / "lib/lean/libLake_shared.dylib",
                  "--dynlib" if dynamic else "--plugin", plugin]
+    if first:
+        argv += ["--search-path", work / ".lake/build/lib/lean"]
     if cad:
         argv += ["--cad"]
     with subprocess.Popen(argv, cwd=work, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
@@ -513,6 +661,32 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_fi
                 return "\n".join(d["message"] for d in ds["ds"])
 
             path = str(work / "Sample.lean")
+            if first:
+                expected = [str(kernel), str(view)] if shared else []
+                start = first + ("open LeanKernel Solid\n" + BLOCK.format(5) if measure else "")
+                ask(dict(openDoc=dict(path=path, text=start)))
+                out = idle(1)
+                if measure:
+                    exact(out, 5)
+                    assert "could not confirm" not in out and "volume about" not in out, out
+                else:
+                    assert out == "", last
+                assert ask("loadedLibs")["libs"]["paths"] == expected, last
+                other = "import Nested\n" if first == "import CadView\n" else "import CadView\n"
+                headers = (other, first, "import CadView\nimport Wrap\n", "import Nested\n", other)
+                for i, header in enumerate(headers):
+                    src = header + "open LeanKernel Solid\n"
+                    ask(dict(openDoc=dict(path=str(work / f"Check{i}.lean"), text=src + BLOCK.format(6))))
+                    for j, height in enumerate((6, 7)):
+                        if j:
+                            ask(dict(update=dict(version=1, text=src + BLOCK.format(height))))
+                        out = idle(2 + i * 2 + j)
+                        exact(out, height)
+                        assert "could not confirm" not in out and "volume about" not in out and "area about" not in out, out
+                        assert ask("loadedLibs")["libs"]["paths"] == expected, last
+                ask("shutdown")
+                assert child.wait(timeout=15) == 0
+                return
             text = PROJECT if plugin else DOC
             offset = 0
             if project_first:
@@ -647,7 +821,8 @@ def main():
         owner_loss(project, stage)
         aliases(project, stage, tc)
         lifetime(project, stage)
-        plugin = compiler(project, stage, tc)
+        plugin = compiler(project, stage, tc, terminal)
+        wrap_imports(project, stage, tc, build)
         for shared in (True, False):
             worker(build, project, tc, shared, plugin)
             worker(build, loose, tc, shared, None, cad=True)
