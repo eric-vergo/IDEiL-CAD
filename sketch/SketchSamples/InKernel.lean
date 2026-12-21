@@ -11,8 +11,9 @@ import SketchSamples.FilletedPlate
 
 The planner and the solver are total, structurally recursive (or recursive on fuel) and free of
 floats, so Lean's kernel can run them: each `example` below has the kernel evaluate the plan or the
-solution of a sample sketch with `decide +kernel` and compare it with the exact answer. A further pair of statements
-names the proposed values and the choices allowed to lie on their boundary. Each statement
+solution of a sample sketch with `decide +kernel` and compare it with the exact answer.
+A further pair of statements names the proposed values and the choices allowed to lie on their boundary.
+Each statement
 is about the result of the independent checker on those inputs.
 -/
 

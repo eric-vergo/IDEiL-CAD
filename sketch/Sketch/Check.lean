@@ -32,19 +32,19 @@ def proposal (s : Sketch) : Values × List Nat :=
 of the corresponding kind. -/
 def Values.complete (s : Sketch) (v : Values) : Bool :=
   v.points.size == s.entities.length && v.radii.size == s.entities.length &&
-    s.entities.zipIdx.all fun (e, i) =>
-      (v.point? i).isSome == e.isPoint && (v.radius? i).isSome == e.centre?.isSome
+    (s.entities.zip (v.points.toList.zip v.radii.toList)).all fun (e, p, r) =>
+      p.isSome == e.isPoint && r.isSome == e.centre?.isSome
 
 /-- Each coordinate and radius is within the budget for one comparison. No signs are read. -/
 def Values.small (b : Budget) (v : Values) : Bool :=
   let ok := fun (x : Surd) => b.admits x && rootCount [x] ≤ b.checked
-  v.points.all (fun p => p.all fun (x, y) => ok x && ok y) &&
-    v.radii.all (fun r => r.all ok)
+  v.points.toList.all (fun p => p.all fun (x, y) => ok x && ok y) &&
+    v.radii.toList.all (fun r => r.all ok)
 
 /-- Every supplied number has the checked form, and each radius is positive. -/
 def Values.valid (v : Values) : Bool :=
-  v.points.all (fun p => p.all fun (x, y) => fits x && fits y) &&
-    v.radii.all (fun r => r.all fun x => fits x && x.sign > 0)
+  v.points.toList.all (fun p => p.all fun (x, y) => fits x && fits y) &&
+    v.radii.toList.all (fun r => r.all fun x => fits x && x.sign > 0)
 
 /-- Two circles in a tangency must differ in center or radius. This includes the whole
 supporting circle of each arc. -/
