@@ -251,6 +251,36 @@ exec "$LEAN_SYSROOT/bin/lake" "$@"
                               ["--no-build", "env"] * 2 + ["build"])
         self.assertEqual(json.loads((base / "lake-manifest.json").read_text())["name"], "Offline")
 
+    def test_searchable_project(self):
+        """A project can be used and diagnosed even when its directory cannot be listed."""
+        worker = self.fresh_project()
+        base = Path(self.tmp)
+        manifest = base / "lake-manifest.json"
+        app = self.open("off", cols=180)
+        try:
+            base.chmod(0o300)
+            for state in ("absent", "valid", "malformed"):
+                with self.subTest(manifest=state):
+                    if state == "malformed":
+                        manifest.write_text('{"packages":')
+                    p = subprocess.run(worker, cwd=base, timeout=30, capture_output=True, text=True)
+                    output = p.stdout + p.stderr
+                    if state == "malformed":
+                        self.assertEqual(p.returncode, 3, output)
+                        self.assertIn("invalid JSON", output)
+                        self.assertNotIn("con-leche: accepted", output)
+                        self.assertEqual(manifest.read_text(), '{"packages":')
+                    else:
+                        self.assertEqual(p.returncode, 0, output)
+                        self.assertIn("con-leche: accepted", output)
+                        self.assertEqual(json.loads(manifest.read_text())["name"], "Offline")
+            manifest.unlink()
+            app.send_keys("<F7>")
+            app.wait_for("Build: exit 0 ", 30)
+            self.assertEqual(json.loads(manifest.read_text())["name"], "Offline")
+        finally:
+            base.chmod(0o700)
+
     def test_bad_manifest(self):
         """A broken manifest stays broken. Lake's reason reaches the user without a verdict."""
         worker = self.fresh_project()

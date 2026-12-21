@@ -294,7 +294,7 @@ def classes : Array Class := #[
         "a save's open of the user's file for writing in place, checked by its descriptor; \
         nothing is read"⟩,
       ⟨`Ideil.Project.Setup, `Ideil.Project.tryLakeStart, .noEffect,
-        "the workspace directory opened only to lock it during manifest creation, nothing read"⟩,
+        "the directory or regular lakefile opened only to lock it, nothing read"⟩,
       ⟨`Ideil.Project.CodeSite, `Ideil.Project.CodeSite.withGenerationLock, .write,
         "an append open of IDEiL's own lock file"⟩,
       ⟨`Ideil.Project.Recovery, `Ideil.Project.Recovery.withIdLock, .noEffect,

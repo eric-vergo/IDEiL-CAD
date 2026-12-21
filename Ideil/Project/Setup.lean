@@ -430,12 +430,20 @@ def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   catch err => return some (toString err)
 
 /-- Try to start a Lake command. The result is the action to run when it ends, or `none` if
-another command can still be writing the first manifest. The lock is on the directory itself,
-so different processes and different paths to that directory use the same lock. Only background
-tasks set `probe` to read the manifest while a build still holds the lock. -/
+another command can still be writing the first manifest. Lock the directory itself, or the
+lakefile if the directory cannot be listed. Both give a shared lock across processes and
+path aliases. Only background tasks set `probe` to read a manifest during a build. -/
 def tryLakeStart (ws : Workspace) (probe : Bool := false) : IO (Option (IO Unit)) := do
   -- The final dot requires a directory. No lock file is created in the project.
-  let h ← IO.FS.Handle.mk (ws.root / ".") .read
+  let h ← try IO.FS.Handle.mk (ws.root / ".") .read catch err =>
+    let .permissionDenied .. := err | throw err
+    -- A searchable directory still allows opening the lakefile. Use a nonblocking open and
+    -- take the handle from the checked descriptor, so a special file cannot block the editor.
+    let fd ← Ideil.Rt.IO.Fd.openUser ws.lakefile
+    try
+      unless (← fd.stat).kind == .file do throw err
+      IO.FS.Handle.mk s!"/dev/fd/{fd.fd}" .read
+    finally fd.close
   if ← h.tryLock then
     if !(← Ideil.Rt.IO.fileExists ws.manifest) then return some h.unlock
     h.unlock
@@ -452,13 +460,16 @@ checks its permit again before it starts the process. -/
 private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) : IO RunEnd := do
   let deadline := (← Ideil.Rt.IO.monoMs) + timeoutMs
-  let mut release? ← tryLakeStart ws
-  let waited := release?.isNone
-  while release?.isNone do
+  let mut release? := none
+  let mut waited := false
+  repeat
     if let some why ← p.stillHeld then return .stopped why
     if (← Ideil.Rt.IO.monoMs) ≥ deadline then return .timedOut
-    release? ← tryLakeStart ws (probe := true)
-    if release?.isNone then IO.sleep 20
+    release? ← try tryLakeStart ws (probe := waited) catch err =>
+      return .stopped s!"cannot lock Lake project {ws.root}: {err}"
+    if release?.isSome then break
+    if waited then IO.sleep 20
+    waited := true
   let some release := release? | return .timedOut
   try
     if waited then

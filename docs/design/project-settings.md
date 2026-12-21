@@ -60,7 +60,8 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
 
 Either lookup command or Build (F7) can create the first manifest. A second command can find
 an empty file before the first writes its contents. IDEiL coordinates these starts across processes
-with an advisory lock on the workspace directory (`tryLakeStart`). The command that finds no
+with an advisory lock on the workspace directory (`tryLakeStart`). When the user can search
+the directory but cannot list it, IDEiL locks the readable lakefile. The command that finds no
 manifest under the lock keeps it until the command ends. Other requests can proceed as soon as
 the bounded reader sees a complete JSON object, even during a long first build. Lake decides
 whether the object is valid. When no command holds the lock, an empty or malformed file goes
