@@ -195,7 +195,10 @@ A wrapper's compiled definitions may depend on what its tactics read at
 elaboration. Rechecking only the client can measure an old definition.
 
 Within one workspace load, the driver marks the fetch keys of candidate
-jobs. The pinned Lake fetch stack identifies their dependency paths. Each
+jobs. The pinned Lake fetch stack identifies their dependency paths.
+For `lean` and `setup-file` the client can be a file outside the named
+targets. The driver checks that file as well, since Lake can build its
+dependencies without fetching a module job for the file itself. Each
 module job records any gap and the first unresolved intermediary under its
 trace path. On a candidate path a gap mixes a fresh input into each affected
 job, including the wrappers. Unrelated jobs keep their ordinary traces.

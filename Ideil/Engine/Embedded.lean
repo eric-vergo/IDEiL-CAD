@@ -182,6 +182,12 @@ private def pluginImports (arts : NameMap ImportArtifacts) (imports : Array Name
         todo := todo.push dep
   return (roots, gap)
 
+private def cadImportProblem? (file current : String) (gap : Option Name)
+    (sameSetup : System.FilePath → IO Bool) : IO (Option String) := do
+  if file.isEmpty || (file != current && !(← sameSetup current)) then return some cadSetupNeeded
+  return gap.map fun name =>
+    s!"CadView cannot verify untracked import {name}. Check its declaration in Lake and rebuild."
+
 /-- The header callback. It imports directly from the header, without `lake setup-file`. It counts
 the import in `importCount` and runs `onImport` (the engine records when the import started:
 `inputs`). `plugins` are the plugin libraries of the project (the `plugins` of Lake), and
@@ -208,12 +214,7 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   if opts.contains key && imports.any (·.getRoot == `CadView) then
     let file := opts.get key ""
     let current := (← read).fileName
-    if file.isEmpty || (file != current && !(← sameSetup current)) then
-      return .error { diagnostics := ← Language.diagnosticsOfHeaderError cadSetupNeeded,
-                      result? := none, metaSnap := default }
-    if let some name := gap then
-      let why := s!"CadView cannot verify untracked import {name}. \
-        Check its declaration in Lake and rebuild."
+    if let some why ← cadImportProblem? file current gap sameSetup then
       return .error { diagnostics := ← Language.diagnosticsOfHeaderError why,
                       result? := none, metaSnap := default }
   let opts := opts.erase key

@@ -51,7 +51,7 @@ public abbrev Begin := FilePath → FilePath → Bool → Bool → IO (Select ×
 
 -- Keep the normal trace for ordinary modules. The private compiler consumes the
 -- weak option in the setup it actually receives. No trace or setup file is patched.
-private def selective (ws : Workspace) (select : Select) (noBuild explainGaps : Bool) :
+private def selective (ws : Workspace) (select : Select) (noBuild explainGaps fileJob : Bool) :
     Lake.CliStateM Workspace := do
   -- The recursive fetch stack identifies the dependency jobs of a candidate.
   -- A search-path import outside the checked installation has no job of its
@@ -74,7 +74,7 @@ private def selective (ws : Workspace) (select : Select) (noBuild explainGaps : 
           if let some parent := stack.head? then
             if hint.isSome then modify (·.insert parent)
           let roots ← get
-          return stack.any (roots.contains ·)
+          return fileJob || stack.any (roots.contains ·)
         let job ← facet.run m
         job.mapM fun input => do
           let key ← if noBuild && input.srcFile == m.leanFile then pure hint
@@ -230,7 +230,8 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
     Lake.exit (← Lake.Shake.run {o.shake with mods} ws.augmentedLeanSrcPath)
   | _ => error "unsupported Lake build command"
 
-private def dispatch (root tc : FilePath) (begin settings : Begin) (explainGaps : Bool)
+private def dispatch (root tc : FilePath) (begin settings : Begin)
+    (candidate : FilePath → IO Bool) (explainGaps : Bool)
     (finish : IO.Ref (UInt32 → IO Unit)) : Lake.CliM PUnit := do
   let stock ← Lake.LeanInstall.get tc (collocated := true)
   let original := Lake.LakeInstall.ofLean stock
@@ -259,20 +260,30 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (explainGaps 
   let opts := { (← getThe LakeOptions) with leanInstall? := some lean, oldMode := false }
   let lookup := cmd == "setup-file" && opts.noBuild
   let begin := if lookup then settings else begin
+  -- A file outside the declared targets can fetch its dependencies without
+  -- a module job of its own. Use the file left by the CLI option parser.
+  let args ← getArgs
+  let file? := if cmd == "lean" || cmd == "setup-file" then args.head? else none
   let config ← opts.mkLoadConfig
   let load : Lake.CliStateM Workspace := do
     let (select, close) ← begin config.wsDir (← Lake.realConfigFile config.configFile)
       (!opts.packageOverrides.isEmpty) opts.noBuild
     finish.set close
-    selective (← Lake.loadWorkspace config) select opts.noBuild explainGaps
+    let ws ← Lake.loadWorkspace config
+    let fileJob ← match file? with
+      | some file => do
+        let some path ← Lake.resolvePath? file | pure false
+        candidate path
+      | none => pure false
+    selective ws select opts.noBuild explainGaps fileJob
   runBuild load cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/
 public def run (root tc : FilePath) (args : List String) (begin settings : Begin)
-    (explainGaps := false) : IO UInt32 := do
+    (candidate : FilePath → IO Bool) (explainGaps := false) : IO UInt32 := do
   let finish ← IO.mkRef (fun _ : UInt32 => pure () : UInt32 → IO Unit)
-  let rc ← (dispatch root tc begin settings explainGaps finish).run args
+  let rc ← (dispatch root tc begin settings candidate explainGaps finish).run args
   (← finish.get) rc
   return rc
 

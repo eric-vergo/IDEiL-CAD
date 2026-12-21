@@ -444,7 +444,8 @@ def main (args : List String) : IO UInt32 := do
       let tool ← IO.FS.realPath root
       verifyToolPrograms tool
       return ← CadEntry.Driver.run tool tool
-        ["--no-build", "setup-file", source] (settings tool) (settings tool) (explainGaps := true)
+        ["--no-build", "setup-file", source] (settings tool) (settings tool) needsPrivateTrace
+        (explainGaps := true)
     let ["--prepare", root, tool] := args
       | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN")
     return ← distribute file root tool
@@ -463,4 +464,5 @@ def main (args : List String) : IO UInt32 := do
   let managed := modules && (← check.toBaseIO).isOk
   if file.fileName == some "lake" then
     CadEntry.Driver.run root layout.tool args (beginBuild layout managed) (settings layout.tool)
+      needsPrivateTrace
   else compiler layout args.toArray modules managed

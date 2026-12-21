@@ -738,6 +738,19 @@ def computed_wrapper(work, stage, tc, terminal):
                 out = run(project, lake, 'build', 'Wrapper', 'Sample', status=1)
                 assert 'Wrapper' in out and 'untracked import Dimensions' in out, out
                 assert 'volume' not in out and 'area' not in out, out
+                outside = project / 'Outside.lean'
+                outside.write_text(sample.read_text())
+                env = {'TMPDIR': str(project)}
+                for file in (sample, outside):
+                    for action in ('lean', 'setup-file'):
+                        result = capture(project, lake, '--no-build', action, file, env=env, status=3)
+                        text = result.stdout + result.stderr
+                        assert 'untracked import Dimensions' in text and 'rebuild' in text, text
+                        assert 'volume' not in text and 'area' not in text, text
+                out = run(project, lake, 'lean', outside, env=env)
+                assert 'Built Wrapper' in out, out
+                exact(out, 5)
+                assert run(project, lake, 'env', 'lean', 'Values.lean').split() == ['5', '5']
         for action in ('build', 'query-kind'):
             out = run(project, lake, action, 'Sample')
             assert 'Built Wrapper' in out and 'Built Sample' in out, out
