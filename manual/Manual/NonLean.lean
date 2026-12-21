@@ -3122,8 +3122,9 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `run`, `exact`, `approx`, `snapshot`, `prepare`,
   `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `lake_options`, `lake_replay`,
-  `query_replay`, `lake_programs`, `mixed_project`, `dynamic_configuration`, `compiler`,
-  `wrap_imports`, `worker`, `editor`, `main`.
+  `query_replay`, `lake_programs`, `mixed_project`, `selective_build`, `check_implicit`,
+  `project_settings`, `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`,
+  `worker`, `editor`, `main`.
 
 : `tests/engine/run.sh` (code)
 

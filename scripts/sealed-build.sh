@@ -282,7 +282,7 @@ lean_lib_files() {
 }
 
 # The exported paths (see the header).
-export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' Ideil/ IdeilGui/ c/
+export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' CadEntry/ Ideil/ IdeilGui/ c/
   generator/lake-manifest.json proofs/ sketch/lakefile.toml sketch/lake-manifest.json
   sketch/lean-toolchain scripts/c-symbols.txt scripts/dependency-pins.txt scripts/toolchain-pins.txt)
 # The product executables, as Lake names them, and the files they are, under src/; with the libraries

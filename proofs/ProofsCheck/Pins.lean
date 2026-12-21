@@ -182,7 +182,7 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Engine/CadPins.lean",
     "56660bd834ce7dadc63939fd522d3154b172408625295c70a9f717bd44f6cc88"),
   ("Ideil/Engine/Embedded.lean",
-    "a025365f74c4dbce2b6cc568e93ce8206df9d013da3cddd72ea0f08cfe148d83"),
+    "52197d15d74dfa557b0ca284bce5678d300f79fa211d22c75640db8bf59d8a18"),
   ("Ideil/Engine/Embedded/CadHost.lean",
     "200ffa040984d5ce6fd4de27086b48330fb4cea8bb586814c8f7854ba1a283cb"),
   ("Ideil/Engine/CadAnswer.lean",
@@ -193,7 +193,7 @@ def metaFiles : Array (String × String) := #[
     "67fd6aa0ad5ae9c5ab1cd4e21c9e86a1f83f589319c21eb8165539e6e19512c1"),
   ("Ideil/Engine/RuntimePins.lean",
     "7c5b435f08426c2838832a7ed1bb069f7a7a238ed0856ad116b33cb4ce187907"),
-  ("EngineMain.lean", "cd9f25f858ca6c4da8af5375a9048e7d747fa48ec3ab393dd6833af22eb046ed")]
+  ("EngineMain.lean", "912f81414e9b8c8dadaa6f323d97c7fcccd58d31e8f13f348d642908007b40b5")]
 
 /-- How often each word of `ProofsCheck.countedWords` occurs in the code of each walked source
 file that is not pinned whole, as (path, word, count); a word not listed for a file must not

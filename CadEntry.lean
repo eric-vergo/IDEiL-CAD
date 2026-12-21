@@ -3,10 +3,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Engine.CadInstall
+import Ideil.Core.Path
 import Ideil.Lang.Lex
-import Ideil.Project.Tree
+import CadEntry.Driver
+import Ideil.Project.JsonCap
 import Lake.Toml.Load
-import Lake.Util.Cli
 
 /-!
 # Private compiler and Lake entries
@@ -43,7 +44,7 @@ private def links (root tc : FilePath) : Array (FilePath × FilePath) :=
 
 private def notices := #["IDEiL-Apache-2.0.txt", "Lean-4-Apache-2.0.txt",
   "Lean-4-bundled-LICENSES.txt", "GNU-GPL-3.0.txt", "mimalloc-MIT.txt", "libuv-MIT.txt",
-  "leancad-Apache-2.0.txt", "leancad-MIT.txt"]
+  "leancad-Apache-2.0.txt", "leancad-MIT.txt", "Lake-adaptations.txt"]
 
 private def checkMode (paths : Array FilePath) (mode : String) : IO Unit := do
   for path in paths do
@@ -68,7 +69,9 @@ private def checkPrefix (root : FilePath) : IO Layout := do
   checkMode aliases "500"
   let hash ← Ideil.Rt.IO.readControlText (root / "launcher.sha256") 64
   for alias in aliases do
-    unless Ideil.Rt.sha256Bytes (← readBytes alias) == hash do
+    let stat ← Ideil.Rt.IO.stat alias
+    unless stat.kind == .file && stat.size ≤ 512 * 1024 * 1024 &&
+        (← Ideil.Rt.sha256File alias.toString) == hash do
       throw (IO.userError s!"unverified alias {alias}")
   let d : Layout := ⟨tc, root / "lean-libs", root / "plugins", bin⟩
   d.verifyTool true true
@@ -144,72 +147,6 @@ private def distribute (file destination tc : FilePath) : IO UInt32 := do
     Ideil.Rt.IO.removeAll root
     throw e
 
--- Reuse the pinned parser's splitting and short-option rules on both sides of the
--- subcommand. Calling Lake's handlers here would open files or change option state.
-private structure LakeArgs where
-  tokens : Array String := #[]
-  values : Array (String × String) := #[]
-  old : Bool := false
-  tail : Array String := #[]
-
-private abbrev Walk := Lake.ArgsT (StateM LakeArgs)
-
-private def walkOption (opt : String) : Walk PUnit := do
-  if opt == "--" then
-    let tail := #["--"] ++ (← Lake.takeArgs).toArray
-    modifyThe LakeArgs fun s => { s with tail }
-    return
-  if opt == "--old" then
-    modifyThe LakeArgs fun s => { s with old := true }
-    return
-  modifyThe LakeArgs fun s => { s with tokens := s.tokens.push opt }
-  if #["-d", "-f", "-o", "-K", "--dir", "--file", "--packages", "--package", "--platform",
-      "--toolchain", "--service", "--scope", "--repo", "--rev", "--max-revs", "--log-level",
-      "--fail-level", "--linters", "--lint-only", "--checks", "--only", "--add-downstream",
-      "--add-public-downstream", "--config", "--from-export", "--challenge-from-export",
-      "--solution-from-export"].contains opt then
-    let some arg ← Lake.takeArg? | return
-    modifyThe LakeArgs fun s =>
-      { s with tokens := s.tokens.push arg, values := s.values.push (opt, arg) }
-
--- Lake processes all options for a build, but exe and exec stop at the target.
--- Keep one dispatch for timestamp handling and receipt checks. The CLI comparison
--- in cad_hosts checks Lake's command table and option handlers at the pinned version.
-private inductive Route where
-  | build
-  | program
-  | other
-  deriving BEq
-
-private def route : String → Route
-  | "build" | "query" | "query-kind" | "setup-file" | "lean" | "lint" | "test"
-  | "shake" | "check" | "samply" => .build
-  | "exe" | "exec" => .program
-  | _ => .other
-
-private def walkLake : Walk (String × List String) := do
-  let short := fun c : Char => walkOption ("-" ++ String.singleton c)
-  let option := Lake.option {
-    short, long := walkOption, longShort := Lake.shortOptionWithArg short }
-  Lake.processLeadingOptions option
-  let cmd ← Lake.takeArgD ""
-  modifyThe LakeArgs fun s => { s with tokens := s.tokens.push cmd }
-  Lake.processLeadingOptions option
-  if route cmd == .build then Lake.processOptions option
-  return (cmd, ← Lake.getArgs)
-
-private def lakeArgs (args : Array String) (compiler : FilePath) :
-    Array String × Option LakeArgs := Id.run do
-  let ((cmd, rest), s) := (Lake.ArgsT.run' args.toList walkLake).run {}
-  if cmd == "env" then
-    if let "lean" :: tail := rest then
-      return (s.tokens.push compiler.toString ++ tail.toArray, none)
-    return (args, none)
-  if route cmd == .other then return (args, none)
-  -- Timestamps alone cannot identify the compiler that issued a diagnostic.
-  let argv := if s.old then s.tokens ++ rest.toArray ++ s.tail else args
-  return (argv, some s)
-
 -- Effective module path, setup file and digest of the snapshot passed to Lean.
 private structure Startup where
   path : String
@@ -228,19 +165,10 @@ private def digest (fields : Array String) : String :=
 
 -- Only a standalone declarative package has a predictable search path. Other
 -- workspaces can share traces for unrelated builds without executing project code here.
-private def configuration (args : LakeArgs) :
-    IO (Option (FilePath × String × String × Bool)) := do
+private def configuration (dir path : FilePath) (overrides : Bool) :
+    IO (Option (String × String × Bool)) := do
   let cwd ← IO.currentDir
-  let mut root := cwd
-  let mut file := none
-  let mut overrides := false
-  for (opt, arg) in args.values do
-    if opt == "-d" || opt == "--dir" then root := cwd / arg
-    if opt == "-f" || opt == "--file" then file := some arg
-    if opt == "--packages" then overrides := true
-  let dir ← IO.FS.realPath root
   let lean ← (dir / "lakefile.lean").pathExists
-  let path := dir / file.getD (if lean then "lakefile.lean" else "lakefile.toml")
   let .ok b ← Ideil.Rt.IO.readControl path (256 * 1024) | return none
   let some text := String.fromUTF8? b | return none
   let stable ← if path.extension == some "toml" && !lean && !overrides then do
@@ -249,7 +177,7 @@ private def configuration (args : LakeArgs) :
       pure (!cfg.contains `require && !cfg.contains `bootstrap)
     else pure false
   let stamp := digest #[cwd.toString, dir.toString, path.toString, text, toString stable]
-  return some (dir, text, stamp, stable)
+  return some (text, stamp, stable)
 
 -- Ignore quoted examples and nested comments. A hash following another token
 -- (e.g. in a local option scope) is a symbol in the editor's lexer.
@@ -268,28 +196,17 @@ private def hasCommand (text : String) : Bool := Id.run do
           !(chars[i+4]?.any Lean.isIdRest) then return true
   return false
 
--- Lake has one compiler trace identity per invocation. Reserve a private identity
--- for workspaces that can contain CAD reports. This is a routing hint only: the
--- ordinary route always uses the toolchain's compiler, which receives no grant.
-private def needsPrivateTrace (dir : FilePath) : IO Bool := do
-  let (files, incomplete) ← Ideil.Project.Tree.walkWith dir {
-    skipName := (· == ".lake")
-    keepFile := (·.endsWith ".lean") }
-  if incomplete then return true
-  let mut budget := 128 * 1024 * 1024
-  for file in files do
-    let .ok b ← Ideil.Rt.IO.readControl (dir / file) (min budget (8 * 1024 * 1024))
-      | return true
-    budget := budget - b.size
-    if (Ideil.Rt.bytesFind b "#cad".toUTF8 0).toNat < b.size then
-      let some text := String.fromUTF8? b | return true
-      if hasCommand text then return true
-  return false
+-- This hint only selects a trace. Every ordinary setup actively withdraws
+-- authorization. A generated command missed here gets an unconfirmed result.
+private def needsPrivateTrace (file : FilePath) : IO Bool := do
+  let .ok b ← Ideil.Rt.IO.readControl file (8 * 1024 * 1024) | return false
+  if (Ideil.Rt.bytesFind b "#cad".toUTF8 0).toNat >= b.size then return false
+  let some text := String.fromUTF8? b | return false
+  return hasCommand text
 
 -- The compiler leaves an incomplete row before it even attempts startup. Only a
 -- successful startup can supply the effective search path and private setup digest.
-private def beginStartup (base : FilePath) : IO (Option FilePath) := do
-  let some key ← IO.getEnv "LEAN_GITHASH" | return none
+private def beginStartup (base : FilePath) (key : String) : IO (Option FilePath) := do
   unless (buildSalt? key).isSome && (← Ideil.Rt.IO.isRealDir base) do return none
   let dir := base / ("active-" ++ key)
   unless ← Ideil.Rt.IO.isRealDir dir do return none
@@ -347,25 +264,45 @@ private def publish (d : Layout) (slot active : FilePath) (r : Receipt)
   Ideil.Rt.IO.writePrivate (active / "receipt") text
   Ideil.Rt.IO.renameExclusive (active / "receipt") slot
 
-private def lake (layout : Layout) (args : Array String) (managed : Bool) : IO UInt32 := do
+private def selectTrace (key : String) : CadEntry.Driver.Select := fun file _ => do
+  return if (← (needsPrivateTrace file).toBaseIO).toOption == some true then some key else none
+
+-- An editor setup never replays a measurement or starts a private compiler.
+-- Read just the extra input for this module, within the current project. Lake
+-- must still find the complete input trace up to date, for every dependency.
+private def settingsKey? (tool dir trace : FilePath) (text : String) : IO (Option String) := do
+  let real ← IO.FS.realPath trace
+  unless Ideil.Core.Path.within dir.toString real.toString do return none
+  let .ok bytes ← Ideil.Rt.IO.readControl real (4 * 1024 * 1024) | return none
+  let .ok j := Ideil.Project.JsonCap.parsePruned bytes (· == "inputs") | return none
+  let .ok rows := j.getObjVal? "inputs" >>= Json.getArr? | return none
+  for row in rows do
+    let .arr #[.str label, _] := row | continue
+    let some salt := buildSalt? label | continue
+    let key := buildKey tool dir text salt
+    if key == label then return some key
+  return none
+
+private def settings (tool : FilePath) : CadEntry.Driver.Begin := fun dir path overrides => do
+  let some (text, _, _) ← configuration dir path overrides
+    | throw (IO.userError "missing project configuration")
+  let select : CadEntry.Driver.Select := fun file trace => do
+    if !(← needsPrivateTrace file) then return none
+    return (← (settingsKey? tool dir trace text).toBaseIO).toOption.join
+  return (select, fun _ => pure ())
+
+private def beginBuild (layout : Layout) (managed : Bool) : CadEntry.Driver.Begin :=
+    fun dir path overrides => do
   let some root := layout.bin.parent | throw (IO.userError "missing compiler root")
   let compiler := layout.bin / "lean"
-  let (argv, opts) := lakeArgs args compiler
-  let run (key : String) := invoke (layout.tool / "bin" / "lake") argv
-    #[("DYLD_LIBRARY_PATH", none), ("LEAN_SYSROOT", some root.toString),
-      ("LAKE_OVERRIDE_LEAN", some "true"), ("LEAN_GITHASH", some key),
-      ("IDEIL_CAD_STOCK", if key == Lean.githash then some "1" else none)]
   let pin ← Ideil.Rt.sha256File compiler.toString
   let scope := if managed && (← layout.canReplay) then "managed" else "ordinary"
   let fields := #[identity, pin, scope, root.toString, (← IO.getEnv "LEAN_PATH").getD ""]
   let nonce := Ideil.Rt.sha256Bytes (← IO.getRandomBytes 32)
-  let fresh := run (digest (fields.push nonce))
-  let some parsed := opts | return ← fresh
-  let some (dir, text, config, stable) := (← (configuration parsed).toBaseIO).toOption.join
-    | return ← fresh
-  if (← (needsPrivateTrace dir).toBaseIO).toOption == some false then
-    return ← run Lean.githash
-  unless scope == "managed" do return ← fresh
+  let fresh := (selectTrace (digest (fields.push nonce)), fun _ : UInt32 => (pure () : IO Unit))
+  let some (text, config, stable) :=
+      (← (configuration dir path overrides).toBaseIO).toOption.join | return fresh
+  unless scope == "managed" && (← IO.getEnv "IDEIL_CAD_STOCK").isNone do return fresh
   let base := root / "cad-compiler"
   let stamp := digest (fields.push config)
   -- Sixteen bounded slots. A collision costs a compilation.
@@ -374,14 +311,12 @@ private def lake (layout : Layout) (args : Array String) (managed : Bool) : IO U
   let prior := (← (claim layout slot tmp dir text stamp stable).toBaseIO).toOption.join
   let (_, key, rows) := prior.getD (stamp, buildKey layout.tool dir text nonce, #[])
   let active := base / ("active-" ++ key)
-  let .ok _ ← (Ideil.Rt.IO.mkdir active 0o700).toBaseIO | return ← fresh
-  try
-    let rc ← run key
-    -- A nonzero application exit need not invalidate a successful ordinary build.
-    -- A failed compiler still leaves an incomplete row, which prevents publication.
-    discard (publish layout slot active (stamp, key, rows) (stable && rc == 0)).toBaseIO
-    return rc
-  finally Ideil.Rt.IO.removeAll active
+  let .ok _ ← (Ideil.Rt.IO.mkdir active 0o700).toBaseIO | return fresh
+  let finish := fun rc : UInt32 => do
+    try
+      discard (publish layout slot active (stamp, key, rows) (stable && rc == 0)).toBaseIO
+    finally Ideil.Rt.IO.removeAll active
+  return (selectTrace key, finish)
 
 private structure Compilation where
   setup : Option (Nat × String × FilePath) := none
@@ -423,8 +358,10 @@ private def parse (args : Array String) : Option Compilation := do
   return c
 
 private def prepare (layout : Layout) (sp : Lean.SearchPath) (args : Array String)
-    (c : Compilation) (dir : FilePath) : IO (Option (Array String)) := do
+    (c : Compilation) (dir : FilePath) :
+    IO (Option (Array String × Option FilePath)) := do
   let mut arts := {}
+  let mut row := none
   let mut argv := args
   if let some (i, head, path) := c.setup then
     let .ok b ← Ideil.Rt.IO.readControl path (16*1024*1024) | return none
@@ -432,20 +369,23 @@ private def prepare (layout : Layout) (sp : Lean.SearchPath) (args : Array Strin
     Ideil.Rt.IO.withFd (Ideil.Rt.IO.Fd.openPrivate file) (·.writeAll b)
     IO.setAccessRights file { user := { read := true } }
     let setup ← ModuleSetup.load file
+    if let some key := setup.options.values.get? `weak.ideilCadTrace then
+      let .ofString key := key | return none
+      if key.isEmpty then return none
+      let some root := layout.bin.parent | return none
+      row ← beginStartup (root / "cad-compiler") key
     arts := setup.importArts
     argv := args.set! i (head ++ file.toString)
   unless ← layout.resolves sp arts do return none
   let libs := layout.libraries
   if libs.any (·.toString.contains '=') then return none
   return some (#[s!"--plugin={libs[0]!}",
-    s!"--plugin={libs[1]!}=initialize_cadview_CadStartup"] ++ argv)
+    s!"--plugin={libs[1]!}=initialize_cadview_CadStartup"] ++ argv, row)
 
 private def compiler (layout : Layout) (args : Array String) (modules managed : Bool) :
     IO UInt32 := do
   let some root := layout.bin.parent | throw (IO.userError "missing compiler root")
   let base := root / "cad-compiler"
-  -- Lake probes the compiler identity without compiling a module.
-  let row ← if args == #["--githash"] then pure none else beginStartup base
   let roots := if modules then [layout.modules / "cadview", layout.modules / "leancad"] else []
   let sp ← Lean.addSearchPathFromEnv (roots ++ [layout.tool / "lib" / "lean"])
   let env := #[("DYLD_LIBRARY_PATH", none), ("LEAN_SYSROOT", none), ("LEAN_PATH", some sp.toString)]
@@ -462,7 +402,7 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
   let .ok _ ← (Ideil.Rt.IO.mkdir dir 0o700).toBaseIO | return ← ordinary
   let start : IO UInt32 := do
     let result ← (prepare layout sp args c dir).toBaseIO
-    let some argv := result.toOption.join | return ← ordinary
+    let some (argv, row) := result.toOption.join | return ← ordinary
     let .ok _ ← (layout.stage dir).toBaseIO | return ← ordinary
     let p := dir / "grant"
     let h ← IO.FS.Handle.mk p .write
@@ -495,6 +435,11 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
 def main (args : List String) : IO UInt32 := do
   let file ← IO.appPath
   if file.fileName == some "cad-entry" then
+    if let ["--settings", root, source] := args then
+      let tool ← IO.FS.realPath root
+      verifyToolPrograms tool
+      return ← CadEntry.Driver.run tool tool
+        ["--no-build", "setup-file", source] (settings tool) (settings tool)
     let ["--prepare", root, tool] := args
       | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN")
     return ← distribute file root tool
@@ -511,5 +456,6 @@ def main (args : List String) : IO UInt32 := do
     checkMode #[driver] "500"
     layout.verifyPlugins
   let managed := modules && (← check.toBaseIO).isOk
-  if file.fileName == some "lake" then lake layout args.toArray managed
+  if file.fileName == some "lake" then
+    CadEntry.Driver.run root layout.tool args (beginBuild layout managed) (settings layout.tool)
   else compiler layout args.toArray modules managed

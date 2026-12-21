@@ -95,7 +95,7 @@ documented_names() {
 source_names() {
   local r="${1:-.}" f
   ( cd "$r" || exit 0
-    for f in $(/usr/bin/find Ideil/ IdeilGui/ cadview/CadView/ -name '*.lean' 2>/dev/null | /usr/bin/sed 's|//|/|' | LC_ALL=C /usr/bin/sort) ./*Main.lean CadEntry.lean cadview/CadStartup.lean cadview/MeasureMain.lean cadview/CadView.lean; do
+    for f in $(/usr/bin/find Ideil/ IdeilGui/ CadEntry/ cadview/CadView/ -name '*.lean' 2>/dev/null | /usr/bin/sed 's|//|/|' | LC_ALL=C /usr/bin/sort) ./*Main.lean CadEntry.lean cadview/CadStartup.lean cadview/MeasureMain.lean cadview/CadView.lean; do
       [ -f "$f" ] || continue
       [ "$f" = Ideil/Rt/TestBuild.lean ] && continue
       /usr/bin/grep -oE '"IDEIL_[A-Z0-9_]+"' "$f" | /usr/bin/tr -d '"' | LC_ALL=C /usr/bin/sort -u \

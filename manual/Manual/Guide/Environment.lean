@@ -54,9 +54,8 @@ own runtime.
 * * Variable
   * Effect
 * * {env}`IDEIL_CAD_STOCK`
-  * The private Lake launcher sets this for ordinary builds so the editor and the toolchain's
-    Lake can reuse their files. Leave it unset. Its presence makes the private compiler
-    use ordinary Lean without authorizing an exact CAD report.
+  * Leave this unset. Its presence makes the private compiler use ordinary Lean
+    without authorizing an exact CAD report.
 * * {env}`IDEIL_ENGINE`
   * `supervised` (default), `embedded`, `external` or `off`. This sets the engine that checks Lean
     files ({ref "engines"}[Engines and Toolchains]). `off` opens files without Lean. An unknown

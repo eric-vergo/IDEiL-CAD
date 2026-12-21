@@ -636,22 +636,9 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
     eprintSafe s!"elaborated in {t1 - t0} ms, {n} commands"
   -- Elaboration and verification can both outlive the settings used at setup.
   let current : IO Bool := do
-    let now ← Ideil.Project.engineWorkspace? file
-    if now != info.ws? then
-      let tc := (now.bind (·.toolchain?)).getD "no toolchain"
-      eprintSafe s!"project: the project or its toolchain changed during the check ({tc})"
+    if let some why ← info.settingsWarning? file then
+      eprintSafe s!"project: {why}"
       return false
-    if let some ws := now then
-      if let some why ← ws.toolchainProblem? then
-        eprintSafe s!"project: {why}"
-        return false
-      let scan ← Ideil.Project.settingsScan ws.root
-      if let some why := scan.gap? then
-        eprintSafe s!"project: cannot confirm the settings ({why})"
-        return false
-      unless info.setup?.any (·.stamp == scan.files) do
-        eprintSafe "project: the project settings changed during the check"
-        return false
     return true
   unless ← current do return ← finish (if a.check then 3 else 2)
   if a.exportOnly then
@@ -814,13 +801,37 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
           return 2
         pure f2
       | _, _ => pure file
+    -- A new supervised worker normally reuses the first document's settings.
+    -- As in the editor, retry a withheld import with this file's own lookup.
+    let (eng, info) ← if a.engine == "supervised" && a.then?.isSome &&
+        (← eng.diagnostics).any (·.message == Ideil.Engine.Embedded.cadSetupNeeded) then do
+      eng.shutdown
+      if let some ws := info.ws? then Ideil.Project.invalidate ws.root
+      let (next, current) ← Ideil.Project.createSupervised (← cliPermit file) file
+        (goalTimeoutMs := a.timeoutMs) (interp := false)
+      if let some why := current.warning? then
+        eprintSafe s!"project: {why}"
+        eprintSafe noProjectNote
+      next.openDoc file (← IO.FS.readFile file)
+      unless ← next.waitIdle a.timeoutMs do
+        eprintSafe s!"engine timeout after {a.timeoutMs} ms (project lookup)"
+        next.shutdown
+        return 2
+      pure (next, current)
+    else pure (eng, info)
     if let some n := a.headerCycles? then return ← headerCycles eng a n text
     if a.scenario then
       let ok ← scenario eng a text
       eng.shutdown
       return if ok then 0 else 2
     if a.diags then
-      for d in ← eng.diagnostics do
+      let ds ← eng.diagnostics
+      if info.warning?.isNone && info.setup?.isSome then
+        if let some why ← info.settingsWarning? file then
+          eprintSafe s!"project: {why}"
+          eng.shutdown
+          return 3
+      for d in ds do
         printSafe (fmtDiag d)
     if a.inputs then printSafe (inputsLine (← eng.inputs .all))
     if a.loadedLibs then

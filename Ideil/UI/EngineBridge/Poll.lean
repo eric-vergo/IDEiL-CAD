@@ -1190,7 +1190,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       if loc.noEngine then
         -- (no engine may start for it as things are now: the next poll says so)
         return inputUps.push { path := some loc.path, message := some s!"Checking again: {why}",
-                               declStatus := some forgotStatuses }
+                               declStatus := some forgotStatuses, diagnostics := some #[] }
       out := { out with message := some s!"Checking again: {why}",
                         declStatus := some forgotStatuses, diagnostics := some #[] }
       -- (the reason stays where the check state is described while that check runs)
@@ -1213,6 +1213,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     if let some m := (poolKey loc.kind key none).bind (← br.sh.pool.get).find? then
       if m.state.stale then
         if let some r := m.state.root then Project.invalidate r
+        out := { out with diagnostics := some #[] }
         closeMember br m.key
     let pool ← br.sh.pool.get
     let kept? := (poolKey loc.kind key none).bind pool.find?
@@ -1300,7 +1301,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- whenever the user asked for the restart, the file is looked up again: a new engine (a
       -- pooled one replaces the document's member, which is shut down)
       let relookup := asked || (← br.sh.project.get).any (·.warning?.isSome)
-      if relookup then loc := { loc with projectShown := false, projectWarning := false }
+      if relookup then
+        out := { out with diagnostics := some #[] }
+        loc := { loc with projectShown := false, projectWarning := false, lastDiags := #[] }
       runOp br fun eng? => do
         let text ← later
         match eng? with

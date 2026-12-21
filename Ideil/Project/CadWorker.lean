@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Std.Data.HashMap
 import Std.Sync.Mutex
@@ -338,6 +338,8 @@ structure Answer where
   frame : Array Float
   /-- The visibility of the edge points. Empty for a scene. -/
   marks : String := ""
+  /-- An answer cannot cross a change of worker and hence of project setup. -/
+  worker : Nat := 0
   deriving Inhabited
 
 /-- The name of an answer's file. -/
@@ -357,6 +359,8 @@ structure Session where
   gate : IO (Ideil.Rt.Permit .engine)
   /-- Starts a worker with the permit (`Project.createCadWorker` with the gate). -/
   start : Ideil.Rt.Permit .engine → IO (Engine × Supervised.Handle)
+  /-- Recheck the settings of the current worker before reuse and after a request. -/
+  settingsWarning? : IO (Option String) := pure none
   /-- The bounds. -/
   cfg : Config
   /-- The newest version of the document and its text. -/
@@ -412,12 +416,15 @@ def closedText : String := "the CAD view of this document is closed"
 `gate` is the engine gate of its folder, asked before each start and each text handed over. -/
 def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     (gate : IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) : IO Session := do
+  let settings ← IO.mkRef (pure none : IO (Option String))
   let start := fun permit => do
-    let (eng, h, _) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
+    let (eng, h, info) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
+    settings.set (info.settingsWarning? file)
     return (eng, h)
   let s : Session := {
     id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)
     file, gate, start, cfg
+    settingsWarning? := settings.get >>= _root_.id
     doc := ← IO.mkRef (version, text)
     running := ← IO.mkRef none
     lock := ← Std.Mutex.new ()
@@ -484,12 +491,13 @@ def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
 nothing), then the worker with the newest text. -/
 def Session.ensure (s : Session) : IO (Except String Running) := do
   if ← s.closed.get then return .error closedText
-  if let some r ← s.running.get then
-    let some _ ← r.handle.ended? | return .ok r
-    s.endWorker "the CAD worker stopped"
   let permit ← match ← s.gate.toBaseIO with
     | .ok p => pure p
     | .error e => return .error (toString e)
+  if let some r ← s.running.get then
+    if (← r.handle.ended?).isSome then s.endWorker "the CAD worker stopped"
+    else if let some why ← s.settingsWarning? then s.endWorker why
+    else return .ok r
   let t0 ← IO.monoMsNow
   let (eng, handle) ← match ← (s.start permit).toBaseIO with
     | .ok x => pure x
@@ -581,6 +589,7 @@ def Session.solids (s : Session) : IO (Except String (Nat × Array CadSolid)) :=
   | .ok (.cadSolids v' ss) =>
     if v' != v then return .error staleText
     if let some why ← s.refusal then return .error why
+    if let some why ← s.settingsWarning? then return .error why
     let (dv, text) ← s.doc.get
     if dv != v then return .error staleText
     return .ok (v, ss.map (checkRange text))
@@ -637,11 +646,15 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
         if let some why ← s.refusal then
           dropFile name
           return .error why
+        if let some why ← s.settingsWarning? then
+          dropFile name
+          return .error why
         if (← s.doc.get).1 != v then
           dropFile name
           return .error staleText
         let a : Answer :=
-          { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks }
+          { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks,
+            worker := ← s.starts.get }
         use a.fileName
         s.held.modify (·.push a.fileName)
         -- a close since the check above released the files that it found, but not this one
@@ -657,7 +670,8 @@ open, and trust still permits its folder: what a viewport checks before it shows
 def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
   if ← s.closed.get then return false
   if (← s.doc.get).1 != a.version then return false
-  return (← s.refusal).isNone
+  if (← s.refusal).isSome || (← s.starts.get) != a.worker then return false
+  return (← s.settingsWarning?).isNone
 
 /-- Closes the session: its worker ends, its files are released, and it leaves the open sessions. -/
 def Session.close (s : Session) (why : String := "the CAD view closed") : IO Unit := do

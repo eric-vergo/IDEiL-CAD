@@ -106,6 +106,7 @@ def check_copy(build, stage, tc):
     expected[stage / "cad-compiler/bin/lean"] = tc / "bin/lean"
     for name in ("LICENSE", "LICENSES"):
         expected[stage / "cad-compiler" / name] = tc / name
+    assert (stage / "licenses/Lake-adaptations.txt").is_file()
     for path in (stage / "licenses").iterdir():
         expected[path] = res / "licenses" / path.name
     for path, original in expected.items():
@@ -266,6 +267,12 @@ def lake_options(work, stage, tc):
                         "translate-config reservoir-config version-tags self-check help").split(), commands
     grammar = main.split("def lakeShortOption :", 1)[1].split("/-! ## Actions", 1)[0]
     assert hashlib.sha256(grammar.encode()).hexdigest() == "bc4cfecc8ab2ca86b48b50e7752dfa762d252a1b0fea300bb37f6b93b89a68b0"
+    for path, digest in (
+        ("CLI/Main", "318d2dc0d75dc1fdf07f392defc9a4768b97db2fc5588729fa5af39f9937c173"),
+        ("CLI/Serve", "013ee743584ca9d0f19ce886aa795cdb93f59e3c389965667626d09912e0d600"),
+        ("Build/Module", "5bdf258922fb5b630e7342f0b67add3093219a8ab7b42f1b52d971a0ecfa25fc"),
+    ):
+        assert hashlib.sha256((tc / f"src/lean/lake/Lake/{path}.lean").read_bytes()).hexdigest() == digest
     lake = stage / "bin/lake"
     alternate = {"PATH": f"{tc}/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
     probe = work / "Route.lean"
@@ -488,6 +495,233 @@ def mixed_project(project, suffix, lake, terminal):
     exact(run(project, lake, "build", "Design"))
     settings(implicit=True)
     print(f"PASS mixed {suffix} settings, edited option, stale module and independent CAD report", flush=True)
+
+
+def selective_build(work, stage, tc, terminal, ext):
+    """A partial CAD build cannot invalidate the rest of a package, even with a custom root."""
+    project = work / ("partial " + ext)
+    project.mkdir()
+    shutil.copy(ROOT / "lean-toolchain", project)
+    private, stock = stage / "bin/lake", tc / "bin/lake"
+    dep = project / "local"
+    dep.mkdir()
+    (dep / "lakefile.toml").write_text('name = "local"\n[[lean_lib]]\nname = "Dimension"\n')
+    (dep / "Dimension.lean").write_text("def dimLocal := 3\n")
+    names = ("A", "B", "Design", "Wrapped", "Alias", "Indirect")
+    if ext == "toml":
+        cfg = ('name = "plain"\nbuildDir = "out"\n[leanOptions]\nautoImplicit = false\n'
+               '[[require]]\nname = "local"\npath = "local"\n')
+        cfg += "".join(f'[[lean_lib]]\nname = "{name}"\n' for name in names)
+    else:
+        cfg = ('import Lake\nopen Lake DSL\npackage plain where\n  buildDir := "out"\n'
+               '  leanOptions := #[⟨`autoImplicit, false⟩]\nrequire «local» from "local"\n')
+        cfg += "".join(f'lean_lib {name}\n' for name in names)
+    (project / f"lakefile.{ext}").write_text(cfg)
+    (project / "A.lean").write_text("import Dimension\ndef dimA := dimLocal\n")
+    (project / "B.lean").write_text("module\npublic def dimB := 4\n")
+    check = project / "Check.lean"
+    design = project / "Design.lean"
+    wrapped = project / "Wrapped.lean"
+    header = "import A\nimport B\n"
+    theorem = "theorem check (x : α) : x = x := rfl\n"
+    run(project, private, "build", "A", "B")
+    files = [project / "out/lib/lean" / f"{name}.olean" for name in ("A", "B")]
+    times = [f.stat().st_mtime_ns for f in files]
+    pinned = run(project, stock, "env", "/usr/bin/printenv", "LEAN_GITHASH")
+    for lake in (private, stock):
+        assert run(project, lake, "env", "/usr/bin/printenv", "LEAN_GITHASH") == pinned
+        run(project, lake, "env", stock, "--no-build", "build", "A")
+        run(project, lake, "shake", "B")
+        run(project, lake, "samply", "missingTarget", status=1)
+        run(project, lake, "check", "--help")
+    design.write_text("import A\n" + DOC)
+    wrapped.write_text("import Design\ndef dimW := dimA\n")
+    exact(run(project, private, "build", "Design"))
+    for imports, after in ((header, True), ("import B\nimport A\n", False)):
+        base = imports + theorem if after else ""
+        pad = "/-" + " " * (262143 - len(base.encode()) - 2)
+        check.write_text(base + pad + "α-/\n" + ("" if after else imports + theorem))
+        for lake in (private, stock):
+            setup = json.loads(run(project, lake, "--no-build", "setup-file", check))
+            assert setup["options"]["autoImplicit"] is False, setup
+            run(project, lake, "--no-build", "build", "B", "A")
+        check_implicit(project, terminal, check)
+    run(project, private, "build", "B", "Wrapped")
+    check.write_text("import Wrapped\n" + theorem)
+    setup = json.loads(run(project, private, "--no-build", "setup-file", check))
+    assert setup["options"]["autoImplicit"] is False, setup
+    check_implicit(project, terminal, check)
+    assert times == [f.stat().st_mtime_ns for f in files]
+    (project / "A.lean").write_text("import Dimension\ndef dimA := dimLocal + 1\n")
+    run(project, private, "--no-build", "setup-file", check, status=3)
+    check_implicit(project, terminal, check, stale=True)
+    exact(run(project, private, "build", "Wrapped"))
+    check_implicit(project, terminal, check)
+    design.write_text("import A\n")
+    run(project, private, "build", "Wrapped")
+    run(project, stock, "--no-build", "setup-file", check)
+    check_implicit(project, terminal, check)
+    if ext == "toml":
+        (project / "Alias.lean").write_text(
+            BASE + 'macro "#part" : command => `(#cad block (vec 0 0 0) (vec 2 3 4))\n')
+        (project / "Indirect.lean").write_text("import Alias\n#part\n")
+        approx(run(project, private, "build", "Indirect"))
+        approx(run(project, private, "build", "Indirect"))
+    print(f"PASS partial {ext}, nested Lake, path dependency, UTF-8 and CAD import chain", flush=True)
+
+
+def check_implicit(project, terminal, check, stale=False):
+    """Check disabled implicit variables, or the reason a stale project cannot apply that setting."""
+    for mode in ("embedded", "supervised"):
+        out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                  "--diags", check, status=3 if stale else 0)
+        if stale:
+            assert "not applied" in out and "imports not built" in out, out
+        else:
+            assert all(s in out for s in ("Unknown identifier", "α", "autoImplicit")), out
+            assert "project:" not in out, out
+        assert "volume " not in out and "area " not in out, out
+
+
+def project_settings(work, stage, terminal, build):
+    """Read real settings. Never substitute a successful measurement for a failed lookup."""
+    project = work / "settings"
+    project.mkdir()
+    shutil.copy(ROOT / "lean-toolchain", project)
+    lake = stage / "bin/lake"
+    config = project / "lakefile.toml"
+    module = project / "A.lean"
+    design = project / "Design.lean"
+    check = project / "Check.lean"
+    module.write_text("def dimA := 3\n")
+    design.write_text("import A\n" + DOC)
+    check.write_text("import A\ntheorem check (x : α) : x = x := rfl\n")
+    session = [build / "MacOS/ideil-engine-hooks", "--cad-session", design]
+
+    def configure(option):
+        """Apply one real option without changing the custom output directory."""
+        config.write_text('name = "settings"\nbuildDir = "out"\n[leanOptions]\nautoImplicit = false\n'
+                          f'weak.cad.{option}\n[[lean_lib]]\nname = "A"\n[[lean_lib]]\nname = "Design"\n')
+
+    def diagnostics(expected, stale=False, ordinary=False):
+        """Check success, refusal, stale, and invalid setup in actual editor engines."""
+        for mode in ("embedded", "supervised"):
+            out = run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                      "--diags", check if ordinary else design, status=3 if stale else 0)
+            if expected == "exact":
+                exact(out)
+            else:
+                assert not any(s in out for s in ("volume 24", "area 52", "exact, not proved",
+                                                  ": approximate")), out
+                assert expected in out, out
+            if stale:
+                assert "project:" in out and "not applied" in out, out
+            else:
+                assert "project:" not in out, out
+                if not expected:
+                    assert not out.strip(), out
+
+    for option, expected in (("evaluate = false", ""), ("evaluate = true", "exact"),
+                             ("boundsDepth = 17", "cad.boundsDepth is 17"),
+                             ("scanBudget = 0", "0 constants")):
+        configure(option)
+        run(project, lake, "build", "A")
+        diagnostics(expected)
+        if len(sys.argv) == 1:
+            out = run(project, *session, "list", "scene:0")
+            if "scanBudget" in option:
+                assert "scene v=0" not in out and "0 constants" in out, out
+            else:
+                assert "scene v=0" in out and "result=false" in out, out
+        module.write_text(module.read_text() + "-- new dependency\n")
+        diagnostics("confirmed Lake settings", stale=True)
+        if len(sys.argv) == 1:
+            out = run(project, *session, "list")
+            assert "worker did not start" in out and "solids v=" not in out, out
+        run(project, lake, "build", "A")
+        diagnostics(expected)
+    configure("evaluate = false")
+    run(project, lake, "build", "Design")
+    diagnostics("")
+    config.write_text("invalid configuration\n")
+    diagnostics("confirmed Lake settings", stale=True)
+    diagnostics("", stale=True, ordinary=True)
+    configure("evaluate = true")
+    run(project, lake, "build", "A")
+    diagnostics("exact")
+    check_implicit(project, terminal, check)
+    for mode in ("embedded", "supervised"):
+        exact(run(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                  "--diags", check, "--then", design))
+    late_settings(project, design, terminal, session, configure)
+    configure("evaluate = true")
+    design.write_text("import A\n" + DOC)
+    # Losing an unbuilt path dependency leaves the rest of the package intact.
+    # Keep both the workspace manifest and every build product where Lake wrote them.
+    extra = project / "extra"
+    extra.mkdir()
+    (extra / "lakefile.toml").write_text('name = "extra"\n')
+    config.write_text(config.read_text() + '[[require]]\nname = "extra"\npath = "extra"\n')
+    run(project, lake, "update", "extra")
+    run(project, lake, "build", "A")
+    diagnostics("exact")
+    assert not list(extra.rglob("*.olean"))
+    absent = project / "absent"
+    extra.rename(absent)
+    try:
+        diagnostics("confirmed Lake settings", stale=True)
+        if len(sys.argv) == 1:
+            out = run(project, *session, "list")
+            assert "worker did not start" in out and "solids v=" not in out, out
+    finally:
+        absent.rename(extra)
+    diagnostics("exact")
+    print("PASS CAD options and recovery after stale imports, invalid configuration and late changes", flush=True)
+
+
+def late_settings(project, design, terminal, session, configure):
+    """Change settings after elaboration starts or a scene is held in a real session."""
+    ready = project / "started"
+    finish = project / "continue"
+    for mode in ("embedded", "supervised"):
+        configure("evaluate = true")
+        ready.unlink(missing_ok=True)
+        finish.unlink(missing_ok=True)
+        design.write_text("import A\n" + BASE +
+                          f'run_cmd do\n  IO.FS.writeFile "{ready}" ""\n'
+                          '  for _ in [0:1000] do\n'
+                          f'    if ← (System.FilePath.mk "{finish}").pathExists then break\n'
+                          '    IO.sleep 10\n' + BLOCK.format(4))
+        cmd = [terminal / "ideil-engine", "--engine", mode, "--timeout", "60000", "--diags", design]
+        with subprocess.Popen(cmd, cwd=project, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as child:
+            until = time.monotonic() + 60
+            while not ready.exists() and child.poll() is None and time.monotonic() < until:
+                time.sleep(0.02)
+            configure("evaluate = false")
+            finish.touch()
+            out, err = child.communicate(timeout=60)
+            assert ready.exists() and child.returncode == 3 and not out, (out, err)
+            assert "settings changed" in err, err
+    if len(sys.argv) > 1:
+        return
+    design.write_text("import A\n" + DOC)
+    configure("evaluate = true")
+    finish.unlink()
+    steps = ["list", "scene:0", f"wait-file:{finish}:30000", "current", "list", "starts"]
+    with subprocess.Popen([*session, *steps], cwd=project, text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as child:
+        prefix = []
+        for line in child.stdout:
+            prefix.append(line)
+            if line.startswith("scene v=0"):
+                break
+        configure("scanBudget = 0")
+        finish.touch()
+        out, err = child.communicate(timeout=90)
+        assert child.returncode == 0 and "current=false" in out, (prefix, out, err)
+        assert "starts=2 " in out or "worker did not start" in out, out
+        assert "scene v=0" not in out, out
 
 
 def dynamic_configuration(work, stage):
@@ -828,6 +1062,9 @@ def main():
         aliases(project, stage, tc)
         lifetime(project, stage)
         plugin = compiler(project, stage, tc, terminal)
+        for ext in ("toml", "lean"):
+            selective_build(project, stage, tc, terminal, ext)
+        project_settings(project, stage, terminal, build)
         wrap_imports(project, stage, tc, build)
         for shared in (True, False):
             worker(build, project, tc, shared, plugin)

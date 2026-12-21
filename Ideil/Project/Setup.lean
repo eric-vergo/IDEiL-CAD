@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean.Data.Json
+import Ideil.Engine.CadInstall
 import Ideil.Project.Workspace
 import Ideil.Project.ConfigDir
 import Ideil.Project.DefaultTarget
@@ -106,7 +107,7 @@ structure SetupResult where
   package and library), as a compact JSON object (`{}`: none). The engines elaborate with them, as
   the server of Lean does (`--options` for the worker). -/
   options : String := "{}"
-  /-- `setup-file` / `printenv` / `project` (the project record) / `none`. -/
+  /-- `setup-file`, `cached`, `printenv`, `project` (the project record), or `none`. -/
   source : String := "none"
   /-- Problem for the user (for example "imports not built: A.B; run build (F7)"). -/
   warning? : Option String := none
@@ -230,9 +231,11 @@ def parseSetupFile (out : String) : Except String SetupResult := do
       | .str s => some s
       | p => (p.getObjValAs? String "path").toOption.map (·: String → System.FilePath)
     | _ => #[]
-  let options := match j.getObjVal? "options" with
-    | .ok o@(.obj _) => o.compress
-    | _ => "{}"
+  let options ← match j.getObjVal? "options" with
+    | .ok o => do
+      let _ ← fromJson? (α := Lean.LeanOptions) o
+      pure o.compress
+    | .error _ => pure "{}"
   return { searchPath := roots, dynlibs, plugins, options, source := "setup-file",
            importArts := displaced }
 
@@ -863,13 +866,15 @@ private def settingsChanged (ws : Workspace) : String :=
 /-- Dispatch under the original deadline. The manifest can name new dependencies after a
 wait or a first write. Check them and the selected project before each start. -/
 private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (deadline : Nat) : IO RunEnd := do
+    (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (deadline : Nat)
+    (settingsDriver? : Option String := none) : IO RunEnd := do
   let miss ← missingDeps ws
   if !miss.isEmpty then return .stopped (missingDepsMessage ws miss)
   if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
   let left := deadline - (← Ideil.Rt.IO.monoMs)
   if left == 0 then return .timedOut
-  let result ← runWithTimeout p cfg left
+  let cmd := settingsDriver?.getD cfg.cmd
+  let result ← runWithTimeout p { cfg with cmd } left
   if let .exited .. := result then
     if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
   return result
@@ -953,6 +958,27 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     if (← stampOf ws.root) != q.stamp then return ← fail (settingsChanged ws)
     return paths
 
+-- Stock Lake can reject a dependency whose own build had an extra CAD input.
+-- Retry only its no-build check in the matching application driver. Keep the
+-- project's Lake as the checked tool for the entire lookup and its deadline.
+private def cadLookup? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake file : System.FilePath) (q : Lookup)
+    (qos : Ideil.Rt.IO.SpawnQos) : IO (Option RunEnd) := do
+  let some bin := (← IO.appPath).parent | return none
+  let driver := bin / "cad-entry"
+  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do return none
+  let tool ← IO.FS.realPath (← Ideil.Rt.sysroot)
+  unless (← ConfigDir.realPath? lake.toString) == some (tool / "bin" / "lake").toString do
+    return none
+  Engine.CadInstall.verifyToolPrograms tool
+  let result ← runLakeLookup p ws
+    { cmd := lake.toString, args := #["--settings", tool.toString, file.toString],
+      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
+    q.deadline (some driver.toString)
+  match result with
+  | .exited 0 .. | .stopped .. | .timedOut => return some result
+  | _ => return none
+
 private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat) (q : Lookup)
     (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
@@ -960,6 +986,10 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
       cwd := some ws.root, qos, env := ← lakeRunEnv lake }
     q.deadline
+  let r ← match r with
+    | .exited 3 .. =>
+      pure ((← (cadLookup? p ws lake file q qos).toBaseIO).toOption.join.getD r)
+    | _ => pure r
   match r with
   | .exited 0 out _ =>
     match parseSetupFile out with
@@ -1063,7 +1093,7 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
     (servePrecompiled : Bool := false) : IO (SetupResult × Bool) := do
   let file ← absolutize file
-  if let some r ← cached? ws file then return (r, false)
+  if let some r ← cached? ws file then return ({ r with source := "cached" }, false)
   if let some rec ← record? ws then
     if rec.serves ws.root rec.stamp file servePrecompiled && (← missingDeps ws).isEmpty then
       return (rec.setup, true)

@@ -1130,26 +1130,30 @@ if [ $rc -eq 2 ] && grep -q '^engine error: worker exited (exit code 139)' "$out
 rm -rf "$pp"
 fi  # plugins
 
-# The sketcher is not a bundled library. Compare its fallback in plain Lean alone, with
-# the sketch modules after both bundled libraries. The focused selector needs no worker.
-if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ]; then
+# Compare the sketcher in the matching private compiler with the development
+# sketch modules after the bundled libraries. The focused selector needs no worker.
+if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ] || [ "${ENGINE_LANE:-}" = cadvalues ]; then
   sketch_path="$root/sketch/.lake/build/lib/lean"
-  plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
+  sketch_stage=$(mktemp -d /tmp/ideil-sketch-cad.XXXXXXXX) || exit 1
+  sketch_dist="$sketch_stage/compiler"
+  plain_path="$sketch_dist/lean-libs/leancad:$sketch_dist/lean-libs/cadview"
   if [ ! -f "$sketch_path/SketchNumeric.olean" ]; then
     echo "FAIL numeric sketch: build sketch/SketchNumeric first"
     fail=$((fail+1))
-  elif (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
-      "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json NumericSketch.lean) \
+  elif (cd "$root" && bash scripts/cad-distribution.sh "$sketch_dist") >"$out/sketch-build" 2>&1 &&
+      (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
+      "$sketch_dist/bin/lean" --json NumericSketch.lean) \
       >"$out/sketch.raw" 2>&1 && /usr/bin/jq -r \
       '"\(.pos.line):\(.pos.column + 1) \(.severity): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' \
       "$out/sketch.raw" >"$out/sketch.diags"; then
     check "cad: the numeric sketch extrusion is approximate because it uses floating point" \
       "$root/tests/fixtures/cad/NumericSketch.expected" "$out/sketch.diags"
   else
-    echo "FAIL numeric sketch: plain Lean did not return diagnostics"
-    cat "$out/sketch.raw"
+    echo "FAIL numeric sketch: private Lean did not return diagnostics"
+    cat "$out/sketch-build" "$out/sketch.raw"
     fail=$((fail+1))
   fi
+  rm -rf "$sketch_stage"
 fi
 
 if lane bundled; then  # the libraries that come with the app (tests/fixtures/bundled, Ideil.Project.Bundled)

@@ -722,7 +722,7 @@ and the command row says whether the behaviour is tested.
 | `IDEIL_COMMAND_BAR` | env | none | `MenusMouse: barPrefs: the terminal gets the bar at 100+ columns whatever IDEIL_CHROME says`; `MenusMouse: pty: the scenario runs at the defaults (unenv IDEIL_COMMAND_BAR) and reads the ≡ row` | `94_tui_menus`; `64_boundaries` | none | none |
 | `IDEIL_HOME` | env | none | `ConfigDirectory: settings dir: IDEIL_HOME wins over IDEIL_CONFIG; off is none` | `test_settings_directory.py::SettingsDirTest.test_ideil_home_moves_every_file` | none | none |
 | `IDEIL_CONFIG` | env | none | `ThemeDesignerRegressions: config failure names IDEIL_CONFIG's path` | `82_palette_mru`; `config_panes` | `palette_mru_mouse` | none |
-| `IDEIL_CAD_STOCK` | env | none | none | none | none | Internal to the private Lake launcher. The cadhosts engine tests check the ordinary compiler and project settings. |
+| `IDEIL_CAD_STOCK` | env | none | none | none | none | Withdraws the private compiler's CAD authorization. The cadhosts engine tests check the ordinary compiler and project settings. |
 | `IDEIL_DEBOUNCE_MS` | env | none | none | `test_engine_ui.py::test_type_error_then_fix` | none | test hook (the pty harness sets it) |
 | `IDEIL_DOCS_BASE` | env | none | `MathlibDocs: docsBase (IDEIL_DOCS_BASE) replaces the site` | none | `open_docs_mouse` | test hook, the test build only |
 | `IDEIL_ELAB_ASYNC` | env | n.a. (tuning knob of the engine workers: its default runs in every engine test, changing it is a measurement, not a feature) | n.a. | n.a. | n.a. | none |

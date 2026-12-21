@@ -172,7 +172,8 @@ The import loads them as the language server does when this process can host the
 (`Ideil.Engine.Embedded.Plugins`). -/
 def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
     (rooted : Array RootedPlugin) (importArts : NameMap ImportArtifacts) (onImport : IO Unit)
-    (admit : Array Name → Array System.FilePath → IO Unit) (stx : Elab.HeaderSyntax) :
+    (admit : Array Name → Array System.FilePath → IO Unit)
+    (sameSetup : System.FilePath → IO Bool) (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
   -- `importModules` (via `withImporting`) resets the initializer flag when it
@@ -186,7 +187,8 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   let key := `weak.ideilCadProjectFile
   if opts.contains key && imports.any (·.getRoot == `CadView) then
     let file := opts.get key ""
-    if file.isEmpty || file != (← read).fileName then
+    let current := (← read).fileName
+    if file.isEmpty || (file != current && !(← sameSetup current)) then
       return .error { diagnostics := ← Language.diagnosticsOfHeaderError cadSetupNeeded,
                       result? := none, metaSnap := default }
   let opts := opts.erase key
@@ -212,9 +214,10 @@ products in Lake's artifact cache of the project (`create`). `onImport` runs whe
 def mkProcessor (mod : Name) (project : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
     (onImport : IO Unit := pure ()) (rooted : Array RootedPlugin := #[])
-    (admit : Array Name → Array System.FilePath → IO Unit := fun _ _ => pure ()) : IO Proc := do
+    (admit : Array Name → Array System.FilePath → IO Unit := fun _ _ => pure ())
+    (sameSetup : System.FilePath → IO Bool := fun _ => pure false) : IO Proc := do
   let opts ← elabOpts project
-  let setup := setupImports mod opts plugins rooted importArts onImport admit
+  let setup := setupImports mod opts plugins rooted importArts onImport admit sameSetup
   return { process := Language.Lean.process setup
            old := ← IO.mkRef none }
 
@@ -1038,6 +1041,7 @@ def initProcess : IO Unit := do
   (`Ideil.Engine.SrcPath.projectRoots`). `LEAN_SRC_PATH` and the `src/lean{/lake,}` of the sysroot
   are added around them.
 * `options`: the options of the project from Lake (`elabOpts`).
+* `sameSetup`: confirm that a new document importing CadView can use this setup.
 * `plugins`: its plugin libraries (`setupImports`).
 * `rooted`: the plugins that an import gets only when its header imports one of their roots (the
   libraries that come with the app, `pluginsFor`).
@@ -1051,7 +1055,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (searchPath : Array System.FilePath := #[]) (dynlibs : Array System.FilePath := #[])
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
-    (rooted : Array RootedPlugin := #[]) :
+    (rooted : Array RootedPlugin := #[])
+    (sameSetup : System.FilePath → IO Bool := fun _ => pure false) :
     IO Engine := do
   initProcess
   unless searchPath.isEmpty do
@@ -1068,7 +1073,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   let down ← IO.mkRef false
   let st : State := {
     processor := ← IO.mkRef
-      (← mkProcessor `_root_ options plugins importArts noteImport rooted admit)
+      (← mkProcessor `_root_ options plugins importArts noteImport rooted admit sameSetup)
     importAt
     inputsBase := ← IO.mkRef none
     doc := ← IO.mkRef none
@@ -1125,7 +1130,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       -- a fresh processor does not know the old snapshots: cancel them
       if let some d ← st.doc.get then cancelDoc d
       let mod ← moduleFromDocumentUri (← pathToUri path)
-      st.processor.set (← mkProcessor mod options plugins importArts noteImport rooted admit)
+      st.processor.set
+        (← mkProcessor mod options plugins importArts noteImport rooted admit sameSetup)
     | .refresh =>
       -- every command afresh: the old commands' elaboration is not needed
       if let some d ← st.doc.get then cancelDoc d

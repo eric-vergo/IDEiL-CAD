@@ -200,6 +200,24 @@ structure ProjectInfo where
   bundled : Bundled.Offer := {}
   deriving Inhabited
 
+/-- Why a project result must not be published after a long check or worker request.
+Compare the complete settings used at setup and check that dependencies still exist. -/
+def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath) :
+    IO (Option String) := do
+  let now ← engineWorkspace? file
+  if now != info.ws? then
+    let tc := (now.bind (·.toolchain?)).getD "no toolchain"
+    return some s!"the project or its toolchain changed during the check ({tc})"
+  let some ws := now | return none
+  if let some why ← ws.toolchainProblem? then return some why
+  let scan ← settingsScan ws.root
+  if let some why := scan.gap? then return some s!"cannot confirm the settings ({why})"
+  unless info.setup?.any (·.stamp == scan.files) do
+    return some "the project settings changed during the check"
+  let miss ← missingDeps ws
+  if !miss.isEmpty then return some (missingDepsMessage ws miss)
+  return info.warning?
+
 /-- The directory of `file`, made absolute. It is the current directory when `file` has no parent.
 -/
 def fileDir (file : System.FilePath) : IO System.FilePath := do
@@ -368,9 +386,18 @@ def bundledFor (ws : Workspace) (r : SetupResult) : IO Bundled.Offer :=
 private def projectOptions (file : System.FilePath) (r : SetupResult) (confirmed : Bool) :
     IO Lean.LeanOptions := do
   let opts : Lean.LeanOptions ← IO.ofExcept (Lean.Json.parse r.options >>= Lean.fromJson?)
+  let confirmed := confirmed && r.source == "setup-file"
   let path ← if confirmed then (·.toString) <$> absolutize file else pure ""
   let opts := if confirmed then opts else Engine.CadAnswer.workerOptions opts
   return ⟨opts.values.insert `weak.ideilCadProjectFile (.ofString path)⟩
+
+-- An editor may keep the embedded engine while moving to another file. Require
+-- the new file's complete setup before importing the command on its behalf.
+private def sameCadSetup (permit : Ideil.Rt.Permit .engine) (ws : Workspace) (r : SetupResult)
+    (file : System.FilePath) : IO Bool := do
+  unless (← engineWorkspace? file) == some ws do return false
+  let next ← runSetupFile permit ws (← lakeFor ws) file 30000
+  return next.warning?.isNone && next.stamp == r.stamp && (← judge r next) == .same
 
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
 its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. -/
@@ -400,9 +427,11 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins)
       (rooted := bundled.plugins)
       (options := ← projectOptions file r (!fast && warning?.isNone))
+      (sameSetup := sameCadSetup permit ws r)
       (importArts := Engine.Embedded.importArtsOf r.importArts)
     let info : ProjectInfo :=
-      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
+      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
+        provisional := r.source == "cached" }
     return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
@@ -484,7 +513,8 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
       (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=
-      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
+      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
+        provisional := r.source == "cached" }
     return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file fast)
 
 /-- `createSupervisedWith` without the handle of the worker. -/
