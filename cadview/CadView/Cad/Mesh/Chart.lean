@@ -257,52 +257,65 @@ def of? (s : Surf) (out : Bool) (axis : F3 := ⟨0, 0, 1⟩) : Except String Cha
     (x.dot y).isZero && (x.dot z).isZero && (y.dot z).isZero
   let major := fun (x y : P3) => (x.dot x - y.dot y).sign ≥ 0
   let flip := !out
-  let make := fun (o : P3) (patch : Patch) =>
-    { shape := .patch patch, o := P3.float o, e1 := ⟨1, 0, 0⟩, e2 := ⟨0, 1, 0⟩,
+  let make := fun (o : F3) (patch : Patch) =>
+    { shape := .patch patch, o, e1 := ⟨1, 0, 0⟩, e2 := ⟨0, 1, 0⟩,
       e3 := ⟨0, 0, 1⟩, flip := flip != patch.reverse : Chart }
   match s with
   | .plane n d =>
-    let n := P3.float n
+    let (m, n) ← Patch.direction n
     let l := len n
     let e3 := V3.smul (1 / l) n
     let (e1, e2) := frameOf e3
-    return { shape := .plane, o := V3.smul (Surd.float d / l) e3, e1, e2, e3, flip }
+    return { shape := .plane, o := e3.smul ((← Patch.scalar (d / m)) / l), e1, e2, e3, flip }
   | .sphere c r2 =>
+    if !validFrame axis then throw "an unresolved sphere frame"
     let (e1, e2) := frameOf axis
-    return { shape := .sphere (Surd.float r2).sqrt, o := P3.float c, e1, e2, e3 := axis, flip }
+    return { shape := .sphere (← Patch.scalar r2).sqrt,
+             o := ← Patch.position c, e1, e2, e3 := axis, flip }
   | .cyl c a r2 =>
-    let e3 := unit (P3.float a)
+    let e3 := unit (← Patch.direction a).2
     let (e1, e2) := frameOf e3
-    return { shape := .cylinder (Surd.float r2).sqrt, o := P3.float c, e1, e2, e3, flip }
+    return { shape := .cylinder (← Patch.scalar r2).sqrt,
+             o := ← Patch.position c, e1, e2, e3, flip }
   | .cone c a k2 =>
-    let e3 := unit (P3.float a)
+    let e3 := unit (← Patch.direction a).2
     let (e1, e2) := frameOf e3
-    let k2 := Surd.float k2
+    let k2 ← Patch.scalar k2
     let cs := 1 / (1 + k2).sqrt
-    return { shape := .cone (k2.sqrt * cs) cs, o := P3.float c, e1, e2, e3, flip }
+    return { shape := .cone (k2.sqrt * cs) cs, o := ← Patch.position c, e1, e2, e3, flip }
   | .torus c a R r =>
-    let e3 := unit (P3.float a)
+    let e3 := unit (← Patch.direction a).2
     let (e1, e2) := frameOf e3
-    return { shape := .torus (Surd.float R) (Surd.float r), o := P3.float c, e1, e2, e3, flip }
+    return { shape := .torus (← Patch.scalar R) (← Patch.scalar r),
+             o := ← Patch.position c, e1, e2, e3, flip }
   | .tube c u v | .trough c u v =>
-    return make c (Patch.extrusion (P3.float u) (P3.float v) none (s matches .tube ..))
+    return make (← Patch.position c)
+      (Patch.extrusion (← Patch.semiAxis u) (← Patch.semiAxis v) none (s matches .tube ..))
   | .wall c u v b =>
     if b.sign ≤ 0 then throw "a cubic cylinder with a cusp or crossing"
-    return make c (Patch.extrusion (P3.float u) (P3.float v) (some (Surd.float b)) false)
-  | .horn c u v w => return make c (Patch.horn (P3.float u) (P3.float v) (P3.float w))
-  | .saddle c u v w => return make c (Patch.saddle (P3.float u) (P3.float v) (P3.float w))
+    return make (← Patch.position c)
+      (Patch.extrusion (← Patch.semiAxis u) (← Patch.semiAxis v) (some (← Patch.scalar b)) false)
+  | .horn c u v w =>
+    return make (← Patch.position c)
+      (Patch.horn (← Patch.semiAxis u) (← Patch.semiAxis v) (← Patch.semiAxis w))
+  | .saddle c u v w =>
+    return make (← Patch.position c)
+      (Patch.saddle (← Patch.semiAxis u) (← Patch.semiAxis v) (← Patch.semiAxis w))
   | .egg c u v w =>
     if !ortho u v w then throw "an ellipsoid without perpendicular axes"
-    return make c (Patch.egg (P3.float u) (P3.float v) (P3.float w))
+    return make (← Patch.position c)
+      (Patch.egg (← Patch.semiAxis u) (← Patch.semiAxis v) (← Patch.semiAxis w))
   | .quad c a .. | .lathe c a .. | .spun c a .. =>
-    let some axis := Patch.vector a | throw "an unresolved axis"
+    -- Changing height from t to m*t keeps the physical profile fixed, even
+    -- when the original axis or its squared length cannot fit in a Float.
+    let (m, axis) ← Patch.direction a
     let some (z, patch) := (match s with
-      | .quad _ _ p q k => Patch.quad axis p q k
-      | .lathe _ _ o v w b => (Patch.lathe axis o.1 v w b).map (o.2, ·)
-      | .spun _ _ q => Patch.spun axis q
-      | _ => none) | throw "a profile without a regular connected chart"
-    let some centre := Patch.vector (c + a.smul z) | throw "an unresolved profile origin"
-    return { make c patch with o := centre }
+      | .quad _ _ p q k => Patch.quad axis p (q / m) (k / (m * m))
+      | .lathe _ _ o v w b =>
+        (Patch.lathe axis o.1 (v.1, m * v.2) (w.1, m * w.2) b).map (m * o.2, ·)
+      | .spun _ _ q => Patch.spun axis (q.along m.inv 0)
+      | _ => none) | throw "an unresolved or disconnected profile"
+    return make (← Patch.position (c + a.smul (z / m))) patch
   | .husk c u v w long offset =>
     if !ortho u v w || (if v.isZero then long || !major u w else
         !(u.dot u - v.dot v).isZero || !(if long then major w u else major u w)) then
@@ -310,26 +323,32 @@ def of? (s : Surf) (out : Bool) (axis : F3 := ⟨0, 0, 1⟩) : Except String Cha
     let (big, small) := if long then (w.dot w, u.dot u) else (u.dot u, w.dot w)
     if (offset * big + small).sign ≤ 0 then throw "an ellipse offset where normals meet"
     let some ratio := Patch.coefficient offset | throw "an unresolved ellipse offset"
-    let (x, y, z) := (P3.float u, P3.float v, P3.float w)
+    let (x, z) := (← Patch.semiAxis u, ← Patch.semiAxis w)
+    let y ← if v.isZero then pure (⟨0, 0, 0⟩ : F3) else Patch.semiAxis v
     let (a, b) := (max (len x) (len z), min (len x) (len z))
     let d := a * ratio
+    if !d.isFinite || (d == 0 && !offset.isZero) then throw "an unresolved ellipse offset"
     if d ≤ -(b * b / a) then throw "an ellipse offset where normals meet"
-    if v.isZero then return make c (Patch.parallel x z (unit (V3.cross x z)) d 0 none)
-    return make c (Patch.spheroid x y z d)
+    if v.isZero then
+      return make (← Patch.position c) (Patch.parallel x z (unit (V3.cross x z)) d 0 none)
+    return make (← Patch.position c) (Patch.spheroid x y z d)
   | .eave c u v a =>
     if !ortho u v a || !major u v then throw "a slope without the required semi-axes"
-    return make c (Patch.parallel (P3.float u) (P3.float v) (P3.float a) 0
-      (-len (P3.float u)) none)
+    let x ← Patch.semiAxis u
+    let slope := Patch.parallel x (← Patch.semiAxis v) (← Patch.semiAxis a) 0 (-len x) none
+    return make (← Patch.position c) slope
   | .bead c u v a outer =>
     if !ortho u v a || !major u v then throw "a round without the required semi-axes"
     if (a.dot a * u.dot u - v.dot v * v.dot v).sign > 0 then
       throw "a round wider than the ellipse allows"
-    return make c (Patch.parallel (P3.float u) (P3.float v) (P3.float a) 0 0 (some outer))
+    let (x, y, z) := (← Patch.semiAxis u, ← Patch.semiAxis v, ← Patch.semiAxis a)
+    return make (← Patch.position c) (Patch.parallel x y z 0 0 (some outer))
   | .plate c u v offset =>
     if !(u.dot v).isZero || !major u v then throw "a plate without the required semi-axes"
-    let d := len (P3.float u) * Surd.float offset
-    if d ≤ 0 then throw "an elliptic plate without thickness"
-    return make c (Patch.plate (P3.float u) (P3.float v) d)
+    let x ← Patch.semiAxis u
+    let d := len x * (← Patch.scalar offset)
+    if !d.isFinite || d ≤ 0 then throw "an elliptic plate without thickness"
+    return make (← Patch.position c) (Patch.plate x (← Patch.semiAxis v) d)
 
 end Chart
 

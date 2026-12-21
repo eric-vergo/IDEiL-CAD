@@ -204,19 +204,22 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
   let mut charts : Array (Except String Chart) := #[]
   for k in [0:faces.size] do
     let f := faces[k]!
-    let axis := match f.surf with
-      | .sphere c _ =>
-        let c := P3.float c
+    let axis ← match f.surf with
+      | .sphere c _ => do
+        let c ← Patch.position c
         let ps := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match Path.of? ce.edge with
           | .ok p => acc ++ p.points 64
           | .error _ => acc
         let more := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match ce.edge.curve with
-          | .circle _ a _ _ _ => let a := P3.float a; acc ++ #[a, (frameOf (unit a)).1]
+          | .circle _ a _ _ _ =>
+            match Patch.direction a with
+            | .ok (_, v) => acc ++ #[v, (frameOf (unit v)).1]
+            | .error _ => acc
           | _ => acc
-        sphereAxis c ps more
-      | _ => ⟨0, 0, 1⟩
+        pure (sphereAxis c ps more)
+      | _ => pure (⟨0, 0, 1⟩ : F3)
     charts := charts.push (Chart.of? f.surf f.out axis)
   -- The faces along each edge, by index in `faces`.
   let mut along : Array (Array Nat) := b.edges.toArray.map fun _ => #[]
@@ -229,7 +232,7 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
   let mut points : Array F3 := #[]
   let mut endPoint : Std.HashMap Nat Nat := {}
   for (p, ends) in b.vertices faces.toList do
-    points := points.push (P3.float p)
+    points := points.push (← Patch.position p)
     for n in ends do endPoint := endPoint.insert n (points.size - 1)
   -- The edges, each sampled once.
   let mut edges : Array MeshEdge := #[]

@@ -760,6 +760,80 @@ private def patchChecks (check : Check) : IO Unit := do
       check s!"cad mesh: a bound from corners alone fails on {name}"
         (separated && worst > slack) s!"{worst}, strict sign: {separated}"
 
+/-- The height units in a turned profile must not stretch its equator. Check
+the actual scene vertices and the tight box, including heights too small to print. -/
+private def axisChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let z := vec 0 0 1
+  for t in [Float.ofBits 1, 1e-200, 1e200, Float.ofBits 0x7fefffffffffffff] do
+    let n := CadView.Cad.Mesh.unit ⟨t, -t, t⟩
+    check "cad mesh: extreme components give an orthonormal frame without a reciprocal"
+      (CadView.Cad.Mesh.validFrame n && n.x > 0 && n.y == -n.x && n.z == n.x) ""
+  let a := Surd.ofRat (mkRat 25 (10^163))
+  let k := Surd.ofRat (mkRat (-3) (10^308))
+  let big := Surd.ofRat (mkRat (10^200) 1)
+  let tiny := Surd.ofRat (mkRat 1 (10^200))
+  let r := (3 : Float).sqrt
+  let scene := fun (s : Surf) (n : Nat) => do
+    let b := some ((Box.point o).grow 5)
+    let bytes ← CadView.Cad.View.sceneBytesOf (.ok (Solid.prim [(s, false)] b)) n
+    (CadView.Scene.decode bytes).mapError fun _ => "decode failed"
+  let close := fun (x y : Float) => (x / y - 1).abs < slack
+  let radii := fun (s : Surf) (n : Nat) (x h : Float) => do
+    match scene s n with
+    | .error e => check "cad mesh: scaled profile has a scene" false e
+    | .ok sc =>
+      let p := sc.box.hi
+      let q := sc.box.lo
+      check s!"cad mesh: scaled profile has both radii at {n} divisions"
+        (sc.deviation > 0 && close p.x x && close p.y x && close p.z h &&
+          close q.x (-x) && close q.y (-x) && close q.z (-h)) s!"{repr sc.box}"
+  for n in [100, 1000] do
+    radii (.quad o (vec 0 0 a) 3 0 k) n r 2.5e-8
+    radii (.quad o z 3 0 (k / (a * a))) n r 2.5e-8
+  for (m, h) in [(a, 2.5e-162), (tiny, 1e-200)] do
+    radii (.spun o (vec 0 0 m) ⟨1, 0, 1, 0, 0, -3⟩) 100 r (r * h)
+    radii (.spun o (vec 0 0 m) ⟨1, 0, 1, -6, 0, 8⟩) 100 4 h
+  for m in [tiny, big] do
+    radii (.quad o (vec 0 0 m) 3 0 (-(m * m))) 100 r r
+    radii (.spun o (vec 0 0 m) ⟨1, 0, m * m, -6, 0, 8⟩) 100 4 1
+    let axis := vec (3 * m) (4 * m) 0
+    match scene (.quad o axis 3 0 (-25 * m * m)) 100 with
+    | .error e => check "cad mesh: oblique sphere has a scene" false e
+    | .ok sc =>
+      let good := (Array.range sc.vertexCount).all fun i =>
+        let p := fun j => sc.vertices[6 * i + j]!
+        close (len ⟨p 0, p 1, p 2⟩) r && close (len ⟨p 3, p 4, p 5⟩) 1
+      check "cad mesh: the oblique sphere has the model radius and unit normals"
+        (sc.deviation > 0 && sc.vertexCount > 0 && good) sc.message
+    let s := Surf.lathe o axis (2, 0) (-1, 0) (0, 1 / m) 1
+    let good := match CadView.Cad.Mesh.Chart.of? s true with
+      | .error _ => false
+      | .ok chart =>
+        let p := chart.point ⟨0, 0.5⟩
+        let foot : F3 := ⟨3 * 0.625, 4 * 0.625, 0⟩
+        close (len (p - foot)) 1.75 && close (p.dot foot) (foot.dot foot)
+    check "cad mesh: the oblique cubic has its intended radius and height" good ""
+  -- Bracket the radical by squaring rational endpoints independently of conversion.
+  let base := 14142135623730949 * 10^15
+  let lower := base + 1488016887242096
+  check "cad mesh: integer squares bracket the center to fifteen places"
+    (lower^2 < 2 * 10^62 && 2 * 10^62 < (lower + 2)^2) ""
+  let d := 10000000000000000 * Surd.sqrtRat 2 - 14142135623730949
+  let value := 1.488016887242097
+  let husk := fun (x y h : Surd) =>
+    Surf.husk (vec x 0 0) (vec y 0 0) (vec 0 y 0) (vec 0 0 h) true (1 / 10)
+  for (s, x, y) in [(husk d 1 2, value, 1.2), (husk 0 d 3, 0, value + 0.3)] do
+    match scene s 100 with
+    | .error e => check "cad mesh: the radical offset has a scene" false e
+    | .ok sc =>
+      check "cad mesh: a difference of radicals preserves the center and both radii"
+        (sc.deviation > 0 && close sc.box.hi.x (x + y) && close sc.box.lo.x (x - y) &&
+          close sc.box.hi.y y) s!"{repr sc.box}"
+  let cap := Surf.spun o z ⟨1, 0, 10000000000000000, 19999999999999994, 0, -59999999999999991⟩
+  check "cad mesh: no chart for a cap with an unresolved peak radius"
+    ((CadView.Cad.Mesh.Chart.of? cap true).toOption.isNone) ""
+
 /-- An overrun predictable from ten whole spheres, and limits found only while
 sampling the edges and refining a trimmed surface. -/
 private def budgetChecks (check : Check) : IO Unit := do
@@ -1051,6 +1125,7 @@ def run (check : Check) : IO Unit := do
     check s!"cad mesh: the shifted {what} agrees after reduction" good ""
   patchChecks check
   budgetChecks check
+  axisChecks check
   -- Two sheets cannot share the height chart.
   match meshOf (quadric (-1) 0 1 2 3) δ with
   | .error e => check "cad mesh: the quadric has a boundary" false e

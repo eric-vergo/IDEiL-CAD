@@ -72,7 +72,8 @@ structure Path where
   closed : Bool
 
 /-- The angle of the cosine and sine `(x, y)`. -/
-def angleOf (x y : Surd) : Float := Float.atan2 (Surd.float y) (Surd.float x)
+def angleOf (x y : Surd) : Except String Float := do
+  return Float.atan2 (← Patch.scalar y) (← Patch.scalar x)
 
 /-- The largest semi-axis of the ellipse `cos θ u + sin θ w`: the square root of the larger
 eigenvalue of the Gram matrix of `u` and `w`. -/
@@ -86,23 +87,23 @@ def Path.of? (e : Edge) : Except String Path := do
   if e.tips.isSome then throw "an edge whose ends leancad placed approximately"
   match e.curve, e.ends with
   | .line p v, some (.t a, .t b) =>
-    let (p, v) := (P3.float p, P3.float v)
-    return { at_ := fun t => p + V3.smul t v, t₀ := Surd.float a, t₁ := Surd.float b, bend := 0,
-             closed := false }
+    let (p, v) := (← Patch.position p, ← Patch.position v)
+    return { at_ := fun t => p + V3.smul t v, t₀ := ← Patch.scalar a, t₁ := ← Patch.scalar b,
+             bend := 0, closed := false }
   | .circle c _ u w _, ends | .ellipse c u w, ends =>
-    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
+    let (c, u, w) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis w)
     let at_ := fun (t : Float) => c + V3.smul t.cos u + V3.smul t.sin w
     match ends with
     | none => return { at_, t₀ := 0, t₁ := turn, bend := ellipseBend u w, closed := true }
     | some (.turn x y, .turn x' y') =>
-      let a := angleOf x y
-      let b := angleOf x' y'
+      let a ← angleOf x y
+      let b ← angleOf x' y'
       return { at_, t₀ := a, t₁ := if b > a then b else b + turn, bend := ellipseBend u w,
                closed := false }
     | _ => throw "an arc whose ends are not angles"
   | .bow c u w back, some (.t a, .t b) =>
-    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
-    let (a, b) := (Surd.float a, Surd.float b)
+    let (c, u, w) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis w)
+    let (a, b) := (← Patch.scalar a, ← Patch.scalar b)
     if back then
       if !(a > 0 && b > 0) then throw "a hyperbola's arc at a parameter that is not positive"
       -- In log t the two tails have the same scale. The second derivative is γ - c,
@@ -113,8 +114,9 @@ def Path.of? (e : Edge) : Except String Path := do
     return { at_ := fun t => c + V3.smul t u + V3.smul (t * t) w, t₀ := a, t₁ := b,
              bend := 2 * len w, closed := false }
   | .cube c v w k, some (.t a, .t b) =>
-    let (c, v, w, k) := (P3.float c, P3.float v, P3.float w, Surd.float k)
-    let (a, b) := (Surd.float a, Surd.float b)
+    let (c, v, w) := (← Patch.position c, ← Patch.semiAxis v, ← Patch.semiAxis w)
+    let k ← Patch.scalar k
+    let (a, b) := (← Patch.scalar a, ← Patch.scalar b)
     return { at_ := fun t => c + V3.smul (t * t) v + V3.smul (t * (t * t + k)) w, t₀ := a, t₁ := b,
              bend := 2 * len v + 6 * max a.abs b.abs * len w, closed := false }
   | .beside c u v s, none =>
@@ -122,7 +124,7 @@ def Path.of? (e : Edge) : Except String Path := do
       throw "a parallel without the required semi-axes"
     if (s * u.dot u + v.dot v).sign ≤ 0 then throw "a parallel where normals meet"
     let some d := Patch.coefficient s | throw "an unresolved parallel offset"
-    let (c, u, v) := (P3.float c, P3.float u, P3.float v)
+    let (c, u, v) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis v)
     let (_, m) := Patch.normalBounds (len u / len v)
     return { at_ := besideF c u v d, t₀ := 0, t₁ := turn,
              bend := len u * (1 + m * d.abs), closed := true }

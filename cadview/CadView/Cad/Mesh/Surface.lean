@@ -35,11 +35,25 @@ def wrapAngle (x : Float) : Float :=
   let y := x - k * turn
   if y ≤ -pi then y + turn else if y > pi then y - turn else y
 
-/-- The length of `a`. -/
-def len (a : F3) : Float := F3.len a
+/-- Rescale extreme components before squaring. Division component by component
+also works when the reciprocal of the largest component would overflow. -/
+private def scaled (a : F3) : F3 × Float :=
+  let m := max a.x.abs (max a.y.abs a.z.abs)
+  -- Exponents outside [-500, 500] leave little room for sums of squares.
+  let e := m.toBits >>> 52
+  if m > 0 && (e < 523 || e > 1523) then (⟨a.x / m, a.y / m, a.z / m⟩, m)
+  else (a, 1)
+
+/-- The length of `a`, with scaling to protect the sum of squares. -/
+def len (a : F3) : Float :=
+  let (v, m) := scaled a
+  F3.len v * m
 
 /-- `a` scaled to length 1, or `a` when it is zero. -/
-def unit (a : F3) : F3 := let l := len a; if l > 0 then V3.smul (1 / l) a else a
+def unit (a : F3) : F3 :=
+  let v := (scaled a).1
+  let l := F3.len v
+  if l > 0 then V3.smul (1 / l) v else a
 
 /-- Two unit vectors that make, with the unit vector `e3`, a right-handed frame
 `(e1, e2, e3)`. -/
@@ -48,6 +62,14 @@ def frameOf (e3 : F3) : F3 × F3 :=
     else if e3.y.abs ≤ e3.z.abs then ⟨0, 1, 0⟩ else ⟨0, 0, 1⟩
   let e1 := unit (V3.cross e3 h)
   (e1, V3.cross e3 e1)
+
+/-- Whether a direction generates an orthonormal frame to within the mesh's
+rounding allowance. A failed or nonfinite normalization cannot pass. -/
+def validFrame (n : F3) : Bool :=
+  let (u, v) := frameOf n
+  let close := fun (a : Float) => a.abs ≤ 1e-12
+  close (n.dot n - 1) && close (u.dot u - 1) && close (v.dot v - 1) &&
+    close (u.dot v) && close (v.dot n) && close (n.dot u)
 
 /-- A surface patch with an inverse on its image and bounds on its second partials.
 The two length scales are for the triangulation heuristic only. -/
@@ -77,7 +99,9 @@ structure Patch where
 namespace Patch
 
 /-- The coefficient of an orthogonal projection onto a nonzero vector. -/
-def coord (x a : F3) : Float := V3.dot x a / V3.dot a a
+def coord (x a : F3) : Float :=
+  let (v, m) := scaled a
+  (V3.dot x v / V3.dot v v) / m
 
 /-- The two coefficients of a vector in a plane with independent axes. -/
 def coeff (u v d : F3) : Float × Float :=
@@ -148,7 +172,7 @@ def egg (u v w : F3) : Patch :=
       let (x, y) := (coord d u, coord d v)
       (Float.atan2 y x, Float.atan2 (coord d w) (x * x + y * y).sqrt)
     norm := fun g h =>
-      let f := fun (a : F3) (x : Float) => a.smul (x / V3.dot a a)
+      let f := fun (a : F3) (x : Float) => (unit a).smul (x / len a)
       let n := unit (f u (g.cos * h.cos) + f v (g.sin * h.cos) + f w h.sin)
       if rev then n.smul (-1) else n
     second := fun _ _ _ _ => (k, k, max k (len w))
@@ -168,21 +192,18 @@ def turnProfile (axis : F3) (profile tangent : Float → Float × Float)
       (ellipse u v g).smul r + axis.smul z
     inv := fun d =>
       let (x, y) := (V3.dot d u, V3.dot d v)
-      (Float.atan2 y x, inverse (x * x + y * y).sqrt (V3.dot d axis))
+      (Float.atan2 y x, inverse (len ⟨x, y, 0⟩) (V3.dot d axis))
     norm := fun g h =>
       let (dr, dz) := tangent h
       unit ((ellipse u v g).smul dz - axis.smul dr)
     second := fun _ _ => bounds
     scale := fun _ h =>
       let (dr, dz) := tangent h
-      ((profile h).1.abs, (dr * dr + dz * dz).sqrt)
+      ((profile h).1.abs, len ⟨dr, dz, 0⟩)
     reverse }
 
-/-- Convert a reduced coefficient only when a rational enclosure confirms its scale.
-This avoids subtracting rounded terms of a radical with nearly equal components. -/
-def coefficient (x : Surd) : Option Float := do
-  if x.isZero then return 0
-  let i := Iv.ofSurd x 160
+/-- Check a rounded nonzero value against both ends of its rational enclosure. -/
+private def enclosed (i : Iv) : Option Float := do
   let f := Rat.float ((i.lo + i.hi) / 2)
   guard (f.isFinite && f != 0)
   let q := floatRat f
@@ -190,9 +211,45 @@ def coefficient (x : Surd) : Option Float := do
   guard (q - e ≤ i.lo && i.hi ≤ q + e)
   return f
 
+/-- Convert a reduced coefficient only when a rational enclosure confirms its scale.
+The second precision covers tiny radicals down to the binary64 exponent limit. -/
+def coefficient (x : Surd) : Option Float :=
+  if x.isZero then some 0
+  else enclosed (Iv.ofSurd x 160) <|> enclosed (Iv.ofSurd x 1200)
+
 /-- Convert the components of a reduced profile vector. -/
 def vector (v : P3) : Option F3 := do
   return ⟨← coefficient v.x, ← coefficient v.y, ← coefficient v.z⟩
+
+/-- A checked scalar for a chart or one of its boundary curves. -/
+def scalar (x : Surd) : Except String Float :=
+  match coefficient x with
+  | some f => .ok f
+  | none => .error "an unresolved geometric coefficient"
+
+/-- A checked origin or direction. -/
+def position (v : P3) : Except String F3 :=
+  match vector v with
+  | some p => .ok p
+  | none => .error "an unresolved geometric vector"
+
+/-- A physical axis used in products up to the fourth power, with room for
+the sums in the Gram matrix and its discriminant. -/
+def semiAxis (a : P3) : Except String F3 := do
+  let v ← position a
+  let l := len v
+  if !(1e-70 ≤ l && l ≤ 1e70) then throw "an unresolved semi-axis length"
+  return v
+
+/-- Extract the exact change in height units and a direction whose largest
+component has magnitude one. The caller changes the profile in the same units. -/
+def direction (a : P3) : Except String (Surd × F3) := do
+  let larger := fun (x y : Surd) => if (x - y).sign < 0 then y else x
+  let m := larger a.x.abs (larger a.y.abs a.z.abs)
+  if m.isZero then throw "a zero axis"
+  let v ← position (a.smul m.inv)
+  if !validFrame (unit v) then throw "an unresolved axis frame"
+  return (m, v)
 
 /-- Reduce the equation exactly before rounding. The second result is centered
 at the vertex, equator or waist. The first is its displacement along the axis. -/
@@ -218,6 +275,7 @@ def quad (a : F3) (p q s : Surd) : Option (Surd × Patch) := do
   if s.sign < 0 then
     let (u, v) := frameOf n
     let h := (← coefficient (-m / s)).sqrt
+    guard (h > 0 && (l * h).isFinite && (radius.sqrt > 0))
     return (z, egg (u.smul radius.sqrt) (v.smul radius.sqrt) (a.smul h))
   let k ← coefficient s
   let r := fun (t : Float) => (radius + k * t * t).sqrt
@@ -235,7 +293,8 @@ def lathe (a : F3) (r : Surd) (v w : Surd × Surd) (b : Surd) : Option Patch := 
   let (u, t) := (← coefficient w.1, l * (← coefficient w.2))
   let (r, b) := (← coefficient r, ← coefficient b)
   let det := l * (← coefficient det)
-  guard (det.isFinite && det != 0)
+  guard (det.isFinite && det != 0 && y.isFinite && t.isFinite)
+  guard ((y == 0) == v.2.isZero && (t == 0) == w.2.isZero)
   let profile := fun (h : Float) =>
     let k := h * (h * h + b)
     (r + x * h * h + u * k, y * h * h + t * k)
@@ -244,7 +303,7 @@ def lathe (a : F3) (r : Surd) (v w : Surd × Surd) (b : Surd) : Option Patch := 
     (2 * x * h + u * k, 2 * y * h + t * k)
   let bounds := fun (lo hi : Float) =>
     let m := max lo.abs hi.abs
-    let last := 2 * (x * x + y * y).sqrt + 6 * m * (u * u + t * t).sqrt
+    let last := 2 * len ⟨x, y, 0⟩ + 6 * m * len ⟨u, t, 0⟩
     (r.abs + x.abs * m * m + u.abs * m * (m * m + b),
       2 * x.abs * m + u.abs * (3 * m * m + b), last)
   let patch := turnProfile (unit a) profile tangent
@@ -267,21 +326,35 @@ def spun (a : F3) (q : Conic) : Option (Surd × Patch) := do
   let z := c.z
   let equal := c.x * c.x - (u.x * u.x + w.x * w.x)
   if oval then guard (!equal.isZero && (c.x.sign > 0 || equal.sign < 0))
+  let gap ← if oval then coefficient equal else some 0
   let (c, u, w) := (← vector { c with z := 0 }, ← vector u, ← vector w)
   let l := len a
   let project := fun (v : F3) => (v.x, l * v.z)
-  let inv := fun (r z : Float) => coeff u w ((⟨r, 0, z / l⟩ : F3) - c)
+  let size := max (len u) (len w)
+  guard (len u > 0 && len w > 0 && (max 1 l * size).isFinite)
+  -- The kernel has already made these axes perpendicular.
+  let inv := fun (r z : Float) =>
+    let d := (⟨r, 0, z / l⟩ : F3) - c
+    (coord d u, coord d w)
   if oval then
-    let R := (u.x * u.x + w.x * w.x).sqrt
-    guard (R > 0 && c.x + R > 0 && c.x != R)
+    let R := len ⟨u.x, w.x, 0⟩
+    guard (R > 0 && c.x + R > 0 && (c.x + R).isFinite)
+    -- The inner extreme controls both the peak of a small cap and the
+    -- angle at an axis crossing. Check it by rationalizing the difference.
+    -- Keep at least all but six bits of the radial scale through the
+    -- subtraction, even when the peak happens to be represented exactly.
+    guard (c.x + R ≥ R / 64)
+    let near := gap / (c.x.abs + R)
+    guard (near != 0 && (c.x.abs - R - near).abs ≤ near.abs * 1e-15)
     let phase := Float.atan2 w.x u.x
     let patch := turnProfile (unit a) (fun t => project (c + ellipse u w (t + phase)))
       (fun t => project (ellipse w (u.smul (-1)) (t + phase)))
       (fun r z => let (x, y) := inv r z; wrapAngle (Float.atan2 y x - phase))
-      (fun _ _ => (c.x + R, R, max 1 l * max (len u) (len w))) rev
+      (fun _ _ => (c.x + R, R, max 1 l * size)) rev
     guard ((c.x > R) == (equal.sign > 0))
     if c.x > R then return (z, { patch with ring := true })
     let stop := Float.acos (-c.x / R)
+    guard (0 < stop && stop < pi)
     return (z, { patch with poles := (some (-stop), some stop) })
   let profile := fun (t : Float) => project (c + u.smul t + w.smul (t * t))
   let patch := turnProfile (unit a) profile (fun t => project (u + w.smul (2 * t)))
