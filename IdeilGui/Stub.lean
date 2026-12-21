@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import IdeilGui.Backend
+import IdeilGui.Ndof.Replay
 import IdeilGui.MaskStore
 import IdeilGui.Pass3D
 import Ideil.Core.Hex
@@ -65,6 +66,8 @@ structure Rec where
   /-- Menu ids that `pollMenu` returns (as if chosen in the menu bar). `buildMenu` logs `menu build
   N` (N entries). -/
   menuRef : IO.Ref (Array Nat)
+  /-- The reports and device changes for the next poll. -/
+  ndofRef : IO.Ref (Array Ndof.Input)
   /-- What the Open Folder or Open File panel answers (`none`: canceled). `pickPath` logs
   `pick folder <dir>` or `pick file <dir>`. The stub has no dialogs unless a test sets
   `hasDialogs := pure true` on the backend. -/
@@ -153,9 +156,15 @@ def new (cols rows : Nat) : IO Rec := do
            dpiRef := ← IO.mkRef 100, pixRef := ← IO.mkRef (cols * 8, rows * 15),
            pointerRef := ← IO.mkRef none, menuRef := ← IO.mkRef #[], pickRef := ← IO.mkRef none,
            openRef := ← IO.mkRef #[], wvRef := ← IO.mkRef #[], ptRef := ← IO.mkRef none,
-           bandRef := ← IO.mkRef 0,
+           bandRef := ← IO.mkRef 0, ndofRef := ← IO.mkRef #[],
            palRef := ← IO.mkRef #[], memRef := ← IO.mkRef {}, gpuRef := ← IO.mkRef {},
            targetRef := ← IO.mkRef #[] }
+
+/-- Load a recording for the next poll. A refused recording clears the queue. -/
+def replayNdof (r : Rec) (path : System.FilePath) : IO Bool := do
+  let recording ← Ndof.Replay.load path
+  r.ndofRef.set ((recording.map Ndof.Replay.inputs).getD #[])
+  return recording.isSome
 
 /-- The bytes `b` as hex digits, two a byte, in order (the `3d` lines of the log). -/
 def hexBytes (b : ByteArray) : String :=
@@ -218,6 +227,13 @@ def backend (r : Rec) : Backend where
   drawDeco d := r.log.modify (·.push (decoStr d))
   buildMenu items := r.log.modify (·.push s!"menu build {items.size}")
   pollMenu := r.menuRef.modifyGet fun ms => (ms, #[])
+  startNdof := r.log.modify (·.push "ndof start")
+  stopNdof := do
+    r.log.modify (·.push "ndof stop")
+    r.ndofRef.set #[]
+  pollNdof := do
+    r.log.modify (·.push "ndof poll")
+    r.ndofRef.modifyGet fun inputs => (inputs, #[])
   pickPath folder dir := do
     r.log.modify (·.push s!"pick {if folder then "folder" else "file"} {dir}")
     r.pickRef.get
