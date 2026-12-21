@@ -119,11 +119,13 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Val.lean",
     "91598b684549046717d63b9fb444dee399d41561acfa0cf23c06da10ede2e4a3"),
   ("cadview/CadStartup.lean",
-    "cbb26433bc885270aa206155782cdcccefe51c0a42de6c3b76e5babb4878fd67"),
+    "dc77b6d2c2873b5401d2120355c18fd3fcb937ed101627ad1cd0c7512f1d8de6"),
   ("cadview/CadView.lean",
     "ff2d4c5c85d8d1ccffbd22028916d0dd66f6b4c6ac39029383d74a195827cd4a"),
   ("cadview/CadView/Cad.lean",
     "5d3a8ecc741540af9666955489aeac67ce3780cc1b00bf6ae72384c0b71b11bb"),
+  ("cadview/CadView/Cad/Cast.lean",
+    "51b68b68d711db9ac1005e050e0fade73f990585468aed82daead568779a0711"),
   ("cadview/CadView/Cad/Command.lean",
     "d35d4703da62b60b266c867fa7d3f9d776fd91f521663efd945b4dc996a2a5cb"),
   ("cadview/CadView/Cad/Dispatch.lean",
@@ -133,7 +135,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Link.lean",
     "d4f36c0b038e42b612daf129359ba66fdc5be5baf9c81ea8e5bffa8ccb2fef3d"),
   ("cadview/CadView/Cad/MeasureBind.lean",
-    "9fbb28e5e5d0bfcaa051790f1668ecb85561f614b7155a08c99ffea6acda3a9e"),
+    "be631ab42d7851f61db6b66959f36ac8f980e543d61a1349efce0ce15016b7dc"),
   ("cadview/CadView/Cad/MeasureData.lean",
     "cc71aaced3ba1db440c737b73181b889c964426cc8ce7fe0040f071a6ef2e0e4"),
   ("cadview/CadView/Cad/MeasureMemo.lean",
@@ -163,9 +165,9 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Report.lean",
     "6ee6aefab3f33aae308bbf7b0f67390c1caf8d3fb8a2fb0c73130a6a6fe89813"),
   ("cadview/CadView/Cad/View.lean",
-    "f754114129869b638bae4a287b9559376ff1697e63273887c466713613b4b6d4"),
+    "40525241a99c0cfdb15ceab8feb8cd472f634acb7cf5c9210b4c05a3d1fc4a0b"),
   ("cadview/CadView/Cad/Weaker.lean",
-    "516d9dcc272e592e0648992afa220ce4b38ced66fd9b71a3f8d5ba0ac31c24dd"),
+    "39d8ee03490688b219e5748cdf19b9fdf909f0e6b308b80ff35e443feb95b29f"),
   ("cadview/CadView/Scene.lean",
     "2f09289bbe0b40db9c0d48690bb8ab1cc170885fb0544d0342a234996b98731d"),
   ("cadview/CadView/Scene/Basic.lean",
@@ -188,7 +190,7 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Engine/Embedded/CadHost.lean",
     "200ffa040984d5ce6fd4de27086b48330fb4cea8bb586814c8f7854ba1a283cb"),
   ("Ideil/Engine/CadAnswer.lean",
-    "464aaa3aad2a30f42fc3644fdaf8fd1565588ff03a2582f2d9e1eb7364ff79d2"),
+    "203b407f8509ec7838081dfc2972bef5ab12476d5c4621c0c7da30185e2c8656"),
   ("Ideil/Kernel/CheckerPins.lean",
     "3995c62e9524795bef56080698e8d1809965575679c3fded9fb4def0c70d204a"),
   ("Ideil/Kernel/BuildHash.lean",
@@ -478,7 +480,7 @@ def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Command", "CadView.Cad.initFn",
     "129f4cdda0309578810e81cbc7c4b811b0784b71dbe55c11ca8fcbe6521f74d3"),
   ("CadStartup", "initFn",
-    "b449a45a56c1b058983597f7b4e0a7551b2a0a1b69949f1048d80a8cbfe0ad1d")]
+    "eccbadead6dd320dcba33eaf3645ddfc479ddd90fb9c1aaff16baf2d01444788")]
 
 /-- Declarations that use the environment in the compiler plugin. These register the
 attribute and import state, check declarations, read compiler data, compile candidate

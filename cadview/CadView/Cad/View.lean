@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean
 import LeanKernel
+import CadView.Cad.Cast
 import CadView.Cad.Mesh
 import CadView.Scene.Basic
 import CadView.Scene.Decode
@@ -22,8 +23,8 @@ brings them, so the arguments and results of the entry points are of types of Le
 
 * `CadView.Cad.View.solids`: the records of the file's `#cad` commands (`CadView.Cad.records`);
 * `CadView.Cad.View.scene`: the scene of one solid, in the binary form of `CadView.Scene.encode`;
-* `CadView.Cad.View.picture`: leancad's picture of one solid (`LeanKernel.Solid.picture`), a PNG,
-  with the frame that says what the place of a pixel means in the space of the solid.
+* `CadView.Cad.View.picture`: the ray-cast picture of one solid as a PNG,
+  with its frame and the visibility of each point of the scene.
 
 Each of the last two evaluates only a definition that a `#cad` command of the file recorded, and
 not one that `#cad` refuses to evaluate: a term that `#cad` does not evaluate, for any of the
@@ -40,7 +41,7 @@ names the omissions. The box in the scene encloses the drawing.
 ## The frame of a picture
 
 leancad frames a picture by the box of the recipe (`LeanKernel.Solid.extent`), which can be larger
-than the solid. The frame (`CadView.Cad.View.frameOf`) is computed from the same values in the same
+than the solid. The frame (`CadView.Cad.Cast.frame`) is computed from the same values in the same
 way as `LeanKernel.Solid.picture` computes them, as thirteen numbers:
 
 * `right`, `up` and `view` (three numbers each): the directions of the picture's columns, of its
@@ -55,7 +56,7 @@ step)`.
 ## Main definitions
 
 * `CadView.Cad.View.sceneOf`: the scene of a boundary.
-* `CadView.Cad.View.frameOf`: the frame of a picture.
+* `CadView.Cad.Cast.frame`: the frame of a picture.
 * `CadView.Cad.View.solids`, `CadView.Cad.View.scene`, `CadView.Cad.View.picture`: the entry points.
 
 ## Tags
@@ -123,27 +124,17 @@ def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := 
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
 
-/-- The frame of the picture of `s` along `way` with `size` pixels each way, as thirteen numbers
-(see the module docstring), or why there is no picture. -/
-def frameOf (s : Solid) (way : P3) (size : Nat) : Except String (Array Float) := do
-  let some box := s.extent | throw "a solid that tells no box is not drawn"
-  let d := F3.unit (P3.float way)
-  let right := F3.unit (d.cross ⟨0, 0, 1⟩)
-  let up := right.cross d
-  let frame := Draw.Frame.of right up box
-  let half := max frame.wide frame.high
-  let step := 2 * half / size.real
-  return #[right.x, right.y, right.z, up.x, up.y, up.z, d.x, d.y, d.z, frame.x, frame.y, half, step]
-
-/-- leancad's picture of the solid of `r` along `way` with `size` pixels each way, a PNG, with its
-frame (`frameOf`), or why there is none. A solid that leancad refuses (`Solid.no`, such as a
-block of no thickness or a cut that leaves nothing of it) has no picture, with leancad's reason, as
-it has no scene (`sceneBytesOf`). -/
-def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
-    Except String (ByteArray × Array Float) := do
+/-- Make the picture of `r`, with its frame and one mark per point of the supplied
+scene. An empty byte array requests a picture without a scene. -/
+def pictureOf (r : Res Solid) (way : Array Float) (size : Nat) (scene : ByteArray := .empty) :
+    Except String (ByteArray × Array Float × String) := do
   let s ← r.mapError toString
-  let (png, _) ← (s.picture way size).mapError toString
-  return (png, ← frameOf s way size)
+  let #[x, y, z, u, v, w] := way | throw "invalid camera"
+  let c ← Cast.make s ⟨x, y, z⟩ ⟨u, v, w⟩ size
+  let edges ← if scene.isEmpty then pure #[] else do
+    let sc ← (Scene.decode scene).mapError (·.text)
+    pure sc.edges
+  return (c.png, c.frame, c.marks edges)
 
 /-- The record of the definition `decl` among the records of the file that `env` elaborates, or
 the refusal: only the definition of a `#cad` command of that file is evaluated, only when it is
@@ -174,13 +165,12 @@ def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
   let out ← evalWith env opts decl r.result (sceneBytesOf · divisions)
   out
 
-/-- leancad's picture of the solid of the `#cad` command whose definition is `decl`, seen along
-`(x, y, z)` with `size` pixels each way, with its frame (`pictureOf`), or why there is none. -/
-def picture (env : Environment) (opts : Options) (decl : Name) (x y z : Int) (size : Nat) :
-    Except String (ByteArray × Array Float) := do
+/-- Draw the solid of the recorded command with the camera axes, pixel count
+and scene bytes of the worker request. -/
+def picture (env : Environment) (opts : Options) (decl : Name) (way : Array Float) (size : Nat)
+    (scene : ByteArray) : Except String (ByteArray × Array Float × String) := do
   let r ← recordOf env decl
-  let way := vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
-  let out ← evalWith env opts decl r.result fun s => pictureOf s way size
+  let out ← evalWith env opts decl r.result fun s => pictureOf s way size scene
   out
 
 end CadView.Cad.View

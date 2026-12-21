@@ -437,6 +437,9 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   IDEiL uses it under the Apache License 2.0: `vendor/licenses/leancad-Apache-2.0.txt` is leancad's
   `LICENSE-APACHE`, and `vendor/licenses/leancad-MIT.txt` is its `LICENSE-MIT` with the copyright
   line, both byte for byte at the pinned revision (`scripts/docs-build.sh` compares them).
+- `cadview/CadView/Cad/Cast.lean` adapts the pixel sampling, shading and palette
+  of `LeanKernel/Draw.lean` under the same Apache 2.0 license. It uses explicit camera
+  axes, exposes the depth and surface and omits volume accumulation.
 - Modifications: the pinned revision, `61b2cc3`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a

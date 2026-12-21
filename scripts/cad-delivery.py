@@ -49,11 +49,13 @@ KERNEL_MODULES = """Surd Interval Integral Val Surf Refusal Tol Trace Alg Along 
 Brep Crossing Measure Tags Ops Fit Step Skin Edit Knit Net Sweep Roll Touch Blend Carry Around Lofted
 Closed Loft Mould Thread Offset Ellipsoid Follow Round Plainer Bodies Pipe Cast Carried Spin Slide Draw"""
 KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split()]
+# CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly.
+CAD_KERNEL_IMPORTS = ["LeanKernel", "LeanKernel/Draw"]
 DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exactness",
                                         "Cad/Report", "Cad/MeasureData")]
 CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Scene/Encode",
                           "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
-Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Dispatch Command View
+Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Dispatch Command Cast View
 Mesh/Chart Mesh/Curve Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin""".split()]
 MODULES = {f"{pkg}/{n}.olean": root / "lib/lean" / (n + ".olean")
            for pkg, root, names in [("leancad", KERNEL, KERNEL_NAMES), ("cadview", CAD, CAD_NAMES)]
@@ -169,10 +171,15 @@ def plugin(file, index):
     allowed = ["libSystem", "libleanshared"] + (["libleancad_LeanKernel"] if index else [])
     require(imports and all(line.endswith(tuple(f"(from {n})" for n in allowed)) for line in imports),
             f"unbound reference {file}")
+    required = {"_initialize_leancad_" + n.replace("/", "_") for n in CAD_KERNEL_IMPORTS}
     if index:
         require(any(line.endswith("(from libleancad_LeanKernel)") for line in imports), "no kernel imports")
+        actual = {word for line in imports if line.endswith("(from libleancad_LeanKernel)")
+                  for word in line.split() if word.startswith("_initialize_leancad_")}
+        require(actual == required, f"kernel initializer imports of {file}")
     symbols = exports(file)
-    needed = {b"_initialize_leancad_LeanKernel"} if not index else {
+    needed = {n.encode() for n in required} if not index else {
+        b"_initialize_cadview_CadView_Cad_Cast",
         b"_initialize_cadview_CadStartup", b"_initialize_cadview_CadView",
         b"_initialize_cadview_CadView_Cad_Dispatch", b"_initialize_cadview_CadView_Cad_MeasurePin"}
     require(needed <= symbols, f"missing initializer in {file}")
@@ -198,8 +205,8 @@ def initializers(name):
     cad = CAD_NAMES + ["CadStartup"] if name == PLUGINS[1] else []
     if name == HELPER:
         cad = DATA_NAMES + ["MeasureMain"]
-    # nm also lists the CAD plugin's single import of the kernel initializer.
-    kernel = KERNEL_NAMES if name in (HELPER, PLUGINS[0]) else (["LeanKernel"] if name == PLUGINS[1] else [])
+    # The product check reads both definitions and imported initializers.
+    kernel = KERNEL_NAMES if name in (HELPER, PLUGINS[0]) else (CAD_KERNEL_IMPORTS if name == PLUGINS[1] else [])
     return {f"_initialize_{pkg}_" + n.replace("/", "_")
             for pkg, names in [("cadview", cad), ("leancad", kernel)] for n in names}
 

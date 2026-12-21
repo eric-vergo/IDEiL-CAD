@@ -238,6 +238,26 @@ positive. -/
 def frameOk (fr : Array Float) : Bool :=
   fr.size == 13 && fr.all (fun x => !x.isNaN && !x.isInf) && fr[11]! > 0 && fr[12]! > 0
 
+/-- Check the right-handed screen axes, the requested directions and pixel spacing.
+The frame uses binary64 words, so the step calculation can be compared without rounding. -/
+def matchesCamera (fr : Array Float) (way : Array UInt64) (size : Nat) : Bool := Id.run do
+  if !frameOk fr || size == 0 || size > 1024 then return false
+  let #[x, y, z, u, v, w] := way.map Float.ofBits | return false
+  let close (a b : Float) := (a - b).abs ≤ 1e-10
+  return fr[6]! == x && fr[7]! == y && fr[8]! == z &&
+    close (x * x + y * y + z * z) 1 && close (u * u + v * v + w * w) 1 &&
+    close (x * u + y * v + z * w) 0 &&
+    close fr[3]! u && close fr[4]! v && close fr[5]! w &&
+    close fr[0]! (y * w - z * v) && close fr[1]! (z * u - x * w) && close fr[2]! (x * v - y * u) &&
+    (2 : Float) * fr[11]! / size.toFloat == fr[12]!
+
+/-- Only a checked scene can have marks, one binary digit per edge point.
+The point limit is the scene decoder's limit. -/
+def marksOk (hash : String) (points : Nat) (f : CadFile) : Bool :=
+  f.sceneHash == hash && (if hash.isEmpty then points == 0 else isHash hash) &&
+    points ≤ 1048576 && f.marks.utf8ByteSize == points &&
+    f.marks.all (fun m => m == '0' || m == '1')
+
 /-- True if `p` is a place of the text whose lines are `lines`: one of its lines, and a column at
 most the length of that line in characters. -/
 def posIn (lines : Array String) (p : Pos) : Bool :=
@@ -293,14 +313,15 @@ structure Running where
   startMs : Nat
 
 /-- The CAD view requests a deviation of one thousandth of the longest box side. -/
-def sceneDivisions : Nat := 1000
+def sceneDivisions : Nat := CadAnswer.viewDivisions
 
 /-- What a request asks for. -/
 inductive Kind where
   /-- The scene of `decl` at the given number of divisions of the longest box side. -/
   | scene (decl : Lean.Name) (divisions : Nat)
-  /-- The picture of the solid `decl` along `way` (three integers) with `size` pixels each way. -/
-  | picture (decl : Lean.Name) (way : Array Int) (size : Nat)
+  /-- The picture of the solid `decl` with camera axes `way` and the named scene. -/
+  | picture (decl : Lean.Name) (way : Array UInt64) (size : Nat) (hash : String)
+      (points : Nat)
   deriving BEq, Repr, Inhabited
 
 /-- An answer: the bytes of a scene or a picture of one version of the document. -/
@@ -315,6 +336,8 @@ structure Answer where
   bytes : ByteArray
   /-- The frame of a picture (`Protocol.CadFile.frame`); empty for a scene. -/
   frame : Array Float
+  /-- The visibility of the edge points. Empty for a scene. -/
+  marks : String := ""
   deriving Inhabited
 
 /-- The name of an answer's file. -/
@@ -584,8 +607,8 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
   let (req, ext, max, what) := match k with
     | .scene decl n =>
       (Req.cadScene v decl f.path n, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
-    | .picture decl way size =>
-      (Req.cadPicture v decl f.path way size, CadAnswer.pictureExt, s.cfg.pictureMaxBytes,
+    | .picture decl way size hash _ =>
+      (Req.cadPicture v decl f.path way size hash, CadAnswer.pictureExt, s.cfg.pictureMaxBytes,
         "picture")
   let mut asked := 0
   repeat
@@ -593,25 +616,32 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
     match ← s.ask r v req s.cfg.lateMs what true with
     | .error e => return .error e
     | .ok (.cadFile cf) =>
-      if cf.version != v then return .error staleText
       let name := s!"{cf.sha256}.{ext}"
+      if cf.version != v then
+        if isHash cf.sha256 then dropFile name
+        return .error staleText
       match ← readFile f cf.sha256 ext max with
       | .refused why =>
         if isHash cf.sha256 then dropFile name
         return .error why
       | .missing => if asked > s.cfg.reasks then return .error (missingText asked)
       | .ok bytes =>
-        if let .picture .. := k then
-          unless frameOk cf.frame do
+        let frame := if cf.frame.size == 13 then cf.frame.map Float.ofBits else #[]
+        if let .picture _ way size hash points := k then
+          unless matchesCamera frame way size do
             dropFile name
             return .error "the CAD worker's picture has no valid frame, so it is not shown"
+          unless marksOk hash points cf do
+            dropFile name
+            return .error "the CAD worker's edge marks do not match the scene"
         if let some why ← s.refusal then
           dropFile name
           return .error why
         if (← s.doc.get).1 != v then
           dropFile name
           return .error staleText
-        let a : Answer := { kind := k, version := v, sha256 := cf.sha256, bytes, frame := cf.frame }
+        let a : Answer :=
+          { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks }
         use a.fileName
         s.held.modify (·.push a.fileName)
         -- a close since the check above released the files that it found, but not this one

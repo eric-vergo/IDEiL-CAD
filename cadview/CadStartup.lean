@@ -27,7 +27,7 @@ private def acquire : IO (Option (System.FilePath × ByteArray × IO Bool)) := d
     IO.sleep 2
   unless ← path.pathExists do return none
   let h ← IO.FS.Handle.mk path .read
-  IO.FS.removeFile path
+  IO.FS.rename path (dir / "taken")
   let bytes ← h.read 256
   let id := s!"{pid} {Measure.programIdentity.1} {Measure.programIdentity.2} ".toUTF8
   unless bytes.size == id.size + 32 && bytes.extract 0 id.size == id do return none
@@ -53,3 +53,5 @@ initialize
     let entries := (← commandElabAttribute.tableRef.get).findD `CadView.Cad.cad []
     unless entries.length == 1 && entries.all (·.isBuiltin) do
       throw (IO.userError "CAD startup failed")
+    -- A replay requires evidence that the private plugin installed the callback.
+    IO.FS.rename (dir / "taken") (dir / "approved")

@@ -3120,8 +3120,8 @@ file := "Test-suites-and-harness"
   pipes as the supervisor.
 
   License: Apache-2.0. The file defines `run`, `exact`, `approx`, `snapshot`, `prepare`,
-  `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `compiler`, `worker`, `editor`,
-  `main`.
+  `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `lake_options`, `lake_replay`,
+  `dynamic_configuration`, `compiler`, `worker`, `editor`, `main`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3137,7 +3137,8 @@ file := "Test-suites-and-harness"
   License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
   `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
   `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`, `gcrun`.
+  `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`,
+  `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 

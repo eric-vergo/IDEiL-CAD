@@ -1376,7 +1376,7 @@ cad_fixture() {
   local n=$1 e
   for e in embedded supervised builtin; do
     engine_cad $e $n
-    check "$2 [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
+    check "$2 [$e]" "${3:-$root/tests/fixtures/cad/$n.expected}" "$out/cad-$n-$e.diags"
   done
   expect_line "cad: the shared-runtime worker loaded the plugin of CadView [$n.lean]" \
     "^loaded: .*/lib/libcadview_CadView\\.dylib\$" "$out/cad-$n-supervised.raw"
@@ -1398,6 +1398,33 @@ cad_fixture CompilerNames "cad: no term is evaluated while the environment holds
 cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate or not evaluated"
 cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
 cad_fixture HeldCode "cad: a name under which a process can hold code of a part of Lean's toolchain or of a package of the app's programs is approximate, and so is one that an earlier #cad saw so"
+elif lane cadvalues; then
+# Keep positions and compare the original assertions verbatim. Only these ranges
+# contain the ordinary examples. The full fixtures run separately in the cad lane.
+ordinary_cad() {
+  local n=$1 ranges=$2 rows=$3
+  awk -v ranges="$ranges" '
+    BEGIN {
+      count = split(ranges, parts, " ")
+      for (i=1; i<=count; i++) {
+        split(parts[i], interval, "-")
+        for (j=interval[1]; j<=interval[2]; j++) keep[j] = 1
+      }
+    }
+    FNR==NR { print (FNR in keep ? $0 : ""); next }
+    { split($0, position, ":"); if (position[1] in keep) print > expected }
+  ' expected="$cd_/$n.expected" "$root/tests/fixtures/cad/$n.lean" "$root/tests/fixtures/cad/$n.expected" >"$cd_/$n.lean" || exit 1
+  if ! test "$(wc -l <"$cd_/$n.expected")" -eq "$rows"; then
+    echo "FAIL cad: ordinary selection for $n must retain $rows diagnostic rows" >&2
+    exit 1
+  fi
+  cad_fixture "$n" "cad: ordinary examples in $n" "$cd_/$n.expected"
+}
+ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909" 172
+ordinary_cad ConstructorIndex "1-129" 11
+ordinary_cad ErasedProofs "1-34 58-59 172-187" 1
+ordinary_cad KernelRecheck "1-23 75-75 148-157 160-165 214-218 251-259" 11
+ordinary_cad CompilerNames "1-22" 1
 fi
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
@@ -1704,6 +1731,26 @@ if lane census; then  # the symbols of the programs that run #cad (tests/fixture
 # and libraries are required; with CAD_CENSUS_ALL=1 (the gate's step engine-census) the editor's,
 # the terminal's and the shipped programs are required too, otherwise they are read when they are
 # built (the lane writes what it read to census-read.txt).
+# Require a successful read of every image, before sorting any names. Keep the
+# original diagnostic and the path even when the last image is readable.
+census_read() {
+  local dst=$1 image
+  shift
+  : >"$dst.raw" || return 1
+  for image in "$@"; do
+    if ! nm -gjU "$image" >>"$dst.raw"; then
+      echo "census: cannot read $image into $dst.raw" >&2
+      return 1
+    fi
+  done
+  LC_ALL=C sort -u "$dst.raw" >"$dst" || return 1
+}
+# Check every collected name with the same Lean program, including the negative control.
+census_check() {
+  (cd "$cs_" && CAD_HELD_SYMBOLS="$1" \
+    LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
+    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean)
+}
 progs=("$bin" "$root/.lake/build/bin/ideil-engine-rt" "$root/.lake/build/lib/libideil_engine.dylib"
   "$root/.lake/build/lib/libcadview_CadView.dylib" "$root/.lake/build/lib/libleancad_LeanKernel.dylib")
 others=(ideil ideil-gui ideil-product ideil-gui-product)
@@ -1723,19 +1770,31 @@ else
   printf '%s\n' "${progs[@]}" >"$out/census-read.txt"
   cs_="$(cd "$(mktemp -d /tmp/ideil-census.XXXXXX)" && pwd -P)"
   cp "$root/tests/fixtures/cad/held/Census.lean" "$cs_/"
-  for p in "${progs[@]}"; do nm -gU "$p" | awk '{print $3}'; done | LC_ALL=C sort -u >"$cs_/symbols.txt"
-  (cd "$cs_" && CAD_HELD_SYMBOLS="$cs_/symbols.txt" \
-    LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean) >"$out/census.out" 2>&1
-  expect_line "census: the census reads its planted symbols as it must" \
-    "^the census reads its [0-9]+ planted symbols as it must$" "$out/census.out"
-  expect_line "census: every symbol of code that the app's programs hold is one of the app's packages or a name that gives the weaker label" \
-    "^[0-9]+ names are compiled under symbols of code that these programs hold, and each that a file can declare gives the weaker label$" \
-    "$out/census.out"
-  if grep -q "error" "$out/census.out"; then
-    fail=$((fail+1)); echo "FAIL census: the census of held symbols reports an error"
-    sed 's/^/    /' "$out/census.out" | head -10
+  if census_read "$cs_/invalid" "$root/lean-toolchain" "$bin" 2>"$out/census-invalid.err" ||
+     ! grep -Fq "census: cannot read $root/lean-toolchain into " "$out/census-invalid.err"; then
+    fail=$((fail+1)); echo "FAIL census: a non-object before a readable image must fail the census"
   else pass=$((pass+1)); fi
+  if ! census_read "$cs_/symbols.txt" "${progs[@]}"; then
+    fail=$((fail+1)); echo "FAIL census: incomplete symbol list $cs_/symbols.txt"
+  else
+    if ! { cat "$cs_/symbols.txt" && echo _lp_mathlib_Foo_bar; } >"$cs_/unknown" ||
+       census_check "$cs_/unknown" >"$out/census-unknown.out" 2>&1 ||
+       ! grep -Fq '_lp_mathlib_Foo_bar: a symbol of a package' "$out/census-unknown.out"; then
+      fail=$((fail+1)); echo "FAIL census: a symbol of an unknown package must fail the census"
+    else pass=$((pass+1)); fi
+    if ! census_check "$cs_/symbols.txt" >"$out/census.out" 2>&1; then
+      fail=$((fail+1)); echo "FAIL census: could not verify $cs_/symbols.txt"
+    fi
+    expect_line "census: the census reads its planted symbols as it must" \
+      "^the census reads its [0-9]+ planted symbols as it must$" "$out/census.out"
+    expect_line "census: every symbol of code that the app's programs hold is one of the app's packages or a name that gives the weaker label" \
+      "^[0-9]+ names are compiled under symbols of code that these programs hold, and each that a file can declare gives the weaker label$" \
+      "$out/census.out"
+    if grep -q "error" "$out/census.out"; then
+      fail=$((fail+1)); echo "FAIL census: the census of held symbols reports an error"
+      sed 's/^/    /' "$out/census.out" | head -10
+    else pass=$((pass+1)); fi
+  fi
   rm -rf "$cs_"
 fi
 fi  # census
@@ -1794,7 +1853,7 @@ cadrun slant "$cw/docs/TracedCurve.lean" list scene:2
 expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
   "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*traced curve.*placed approximately" "$out/cadw-slant.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad halfSpace (vec 1 0 0) 0\n' >"$cw/docs/Endless.lean"
-cadrun endless "$cw/docs/Endless.lean" list picture:0:1,-2,1:64
+cadrun endless "$cw/docs/Endless.lean" list picture:0:0,0,-1,0,1,0:64
 expect_line "cadworker: a picture of an open part is refused" \
   "^error: .*not shown to have an end" "$out/cadw-endless.out"
 cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
@@ -1917,7 +1976,17 @@ expect_line "cadworker: a resolved slice keeps the small curved face" \
 expect_line "cadworker: a full cylinder has two closed edges and a mesh" \
   "^scene .*edges=2 faces=3 box=-1[.]000000,-1[.]000000,.*[.][.]1[.]000000,1[.]000000,.*meshed=true" "$out/cadw-arc-8.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
-  "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
+  "^picture v=0 png=64x64 frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-plate.out"
+cadrun axes "$plate" list scene:0 picture:0:0,0,-1:48 scene:0 picture:0:0,1,0,1,0,0:56 \
+  picture:0:0,0,1,0,0,1:32 picture:0:1,0:32
+for side in 48 56; do
+  expect_line "cadworker: a top or rolled picture has a camera frame and edge marks" \
+    "^picture v=0 png=${side}x${side} frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-axes.out"
+done
+expect_line "cadworker: parallel camera axes are refused" \
+  "^error: invalid picture size or camera axes" "$out/cadw-axes.out"
+expect_line "cadworker: a short camera is refused" \
+  "^error: a picture needs a direction and an up vector" "$out/cadw-axes.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is not current after an edit" "^current=false$" "$out/cadw-plate.out"
 expect_line "cadworker: a constant that no #cad recorded is not evaluated" \
@@ -2083,7 +2152,14 @@ $(cat "$plate")
     discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["-c", s!"sleep 2; kill -9 {pid}"],
       stdin := .null, stdout := .null, stderr := .null }
 EOF
-cadrun idle "$cw/docs/IdleKill.lean" list sleep:4500 list starts
+cadrun idle "$cw/docs/IdleKill.lean" list scene:0 sleep:4500 list picture:0:0,0,-1:48 starts
+expect_line "cadworker: the new worker can mark the old scene of the same document" \
+  "^picture v=0 png=48x48 frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-idle.out"
+# With the same declaration but a different tessellation the regenerated hash must disagree.
+rm -f "$cw/idlekill.mark"
+cadrun idlecustom "$cw/docs/IdleKill.lean" list scene:0:100 sleep:4500 list picture:0:0,0,-1:48
+expect_line "cadworker: a replacement worker refuses a different tessellation" \
+  "^error: the scene for this picture changed$" "$out/cadw-idlecustom.out"
 n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
 if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
 expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"

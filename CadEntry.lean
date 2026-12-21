@@ -3,6 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Engine.CadInstall
+import Lake.Toml.Load
+import Lake.Util.Cli
 
 /-!
 # Private compiler and Lake entries
@@ -140,32 +142,176 @@ private def distribute (file destination tc : FilePath) : IO UInt32 := do
     Ideil.Rt.IO.removeAll root
     throw e
 
-private def lakeArgs (args : Array String) (compiler : FilePath) : Array String := Id.run do
-  let mut value := false
-  for i in [0:args.size] do
-    let arg := args[i]!
-    if value then
-      value := false
-    else if arg.startsWith "-" then
-      value := #["-d", "-f", "-o", "-K", "--package", "--platform", "--toolchain",
-        "--service", "--scope", "--repo", "--only", "--config", "--from-export",
-        "--challenge-from-export", "--solution-from-export"].contains arg
-    else
-      if arg == "env" && args[i+1]? == some "lean" then
-        return args.set! (i+1) compiler.toString
-      break
-  return args
+-- Reuse the pinned parser's splitting and short-option rules on both sides of the
+-- subcommand. Calling Lake's handlers here would open files or change option state.
+private structure LakeArgs where
+  tokens : Array String := #[]
+  values : Array (String × String) := #[]
+  old : Bool := false
+  tail : Array String := #[]
+
+private abbrev Walk := Lake.ArgsT (StateM LakeArgs)
+
+private def walkOption (opt : String) : Walk PUnit := do
+  if opt == "--" then
+    let tail := #["--"] ++ (← Lake.takeArgs).toArray
+    modifyThe LakeArgs fun s => { s with tail }
+    return
+  if opt == "--old" then
+    modifyThe LakeArgs fun s => { s with old := true }
+    return
+  modifyThe LakeArgs fun s => { s with tokens := s.tokens.push opt }
+  if #["-d", "-f", "-o", "-K", "--dir", "--file", "--packages", "--package", "--platform",
+      "--toolchain", "--service", "--scope", "--repo", "--rev", "--max-revs", "--log-level",
+      "--fail-level", "--linters", "--lint-only", "--checks", "--only", "--add-downstream",
+      "--add-public-downstream", "--config", "--from-export", "--challenge-from-export",
+      "--solution-from-export"].contains opt then
+    let some arg ← Lake.takeArg? | return
+    modifyThe LakeArgs fun s =>
+      { s with tokens := s.tokens.push arg, values := s.values.push (opt, arg) }
+
+private def walkLake : Walk (String × List String) := do
+  let short := fun c : Char => walkOption ("-" ++ String.singleton c)
+  let option := Lake.option {
+    short, long := walkOption, longShort := Lake.shortOptionWithArg short }
+  Lake.processLeadingOptions option
+  let cmd ← Lake.takeArgD ""
+  modifyThe LakeArgs fun s => { s with tokens := s.tokens.push cmd }
+  Lake.processLeadingOptions option
+  if #["build", "query", "setup-file", "lean", "lint", "test", "serve", "shake", "check",
+      "comparator", "samply"].contains cmd then Lake.processOptions option
+  return (cmd, ← Lake.getArgs)
+
+private def lakeArgs (args : Array String) (compiler : FilePath) :
+    Array String × Option LakeArgs := Id.run do
+  let ((cmd, rest), s) := (Lake.ArgsT.run' args.toList walkLake).run {}
+  if cmd == "env" then
+    if let "lean" :: tail := rest then
+      return (s.tokens.push compiler.toString ++ tail.toArray, none)
+    return (args, none)
+  -- Timestamps alone cannot identify the compiler that issued a diagnostic.
+  let argv := if s.old then s.tokens ++ rest.toArray ++ s.tail else args
+  let reuse := #["build", "setup-file", "query"].contains cmd
+  return (argv, if reuse then some s else none)
+
+-- Effective module path, setup file and digest of the snapshot passed to Lean.
+private abbrev Startup := String × String × String
+
+-- Installation and workspace stamp, Lake trace key and successful compiler startups.
+private abbrev Receipt := String × String × Array Startup
+
+private def replayLimit := 128
+
+private def digest (fields : Array String) : String :=
+  Ideil.Rt.sha256Bytes (toJson fields).compress.toUTF8
+
+-- A declarative package with no dependencies has one stable workspace path.
+-- Do not evaluate a configuration a second time to guess the next environment.
+private def configuration (args : LakeArgs) : IO (Option String) := do
+  let cwd ← IO.currentDir
+  let mut root := cwd
+  let mut file := "lakefile.toml"
+  for (opt, arg) in args.values do
+    if opt == "-d" || opt == "--dir" then root := cwd / arg
+    if opt == "-f" || opt == "--file" then file := arg
+    if opt == "--packages" then return none
+  let dir ← IO.FS.realPath root
+  let path := dir / file
+  if path.extension != some "toml" || (← (dir / "lakefile.lean").pathExists) then return none
+  let .ok b ← Ideil.Rt.IO.readControl path (256 * 1024) | return none
+  let some text := String.fromUTF8? b | return none
+  let .ok cfg ← (Lake.Toml.loadToml (Parser.mkInputContext text path.toString)).toBaseIO
+    | return none
+  if cfg.contains `require || cfg.contains `bootstrap then return none
+  return some (digest #[cwd.toString, dir.toString, path.toString, text])
+
+private def keyOk (key : String) : Bool :=
+  key.length == 64 && key.toList.all (fun c => (Ideil.Core.Hex.hexVal? c).isSome)
+
+-- The compiler leaves an incomplete row before it even attempts startup. Only a
+-- successful startup can supply the effective search path and private setup digest.
+private def beginStartup (base : FilePath) : IO (Option FilePath) := do
+  let some key ← IO.getEnv "LEAN_GITHASH" | return none
+  unless keyOk key && (← Ideil.Rt.IO.isRealDir base) do return none
+  let dir := base / ("active-" ++ key)
+  unless ← Ideil.Rt.IO.isRealDir dir do return none
+  let row := dir / Ideil.Rt.sha256Bytes (← IO.getRandomBytes 32)
+  Ideil.Rt.IO.writePrivate row ""
+  return some row
+
+private def finishStartup (row : FilePath) (sp : Lean.SearchPath) (path copy : FilePath) :
+    IO Unit := do
+  let bytes ← readBytes copy (16 * 1024 * 1024)
+  let record : Startup := (sp.toString, path.toString, Ideil.Rt.sha256Bytes bytes)
+  Ideil.Rt.IO.writePrivate row (toJson record).compress
+
+private def current (d : Layout) (rows : Array Startup) : IO Bool := do
+  if rows.isEmpty || rows.size > replayLimit then return false
+  let mut size := 0
+  for (path, setup, hash) in rows do
+    unless ← d.resolves (System.SearchPath.parse path) {} do return false
+    let .ok b ← Ideil.Rt.IO.readControl setup (16 * 1024 * 1024) | return false
+    size := size + b.size
+    if size > 64 * 1024 * 1024 || Ideil.Rt.sha256Bytes b != hash then return false
+  return true
+
+-- Consume a receipt before starting Lake. An interruption, overlap, unknown
+-- configuration or partial build cannot offer its output under the same key again.
+private def claim (d : Layout) (slot tmp : FilePath) (stamp : String) :
+    IO (Option Receipt) := do
+  Ideil.Rt.IO.renameExclusive slot tmp
+  try
+    let text ← Ideil.Rt.IO.readControlText tmp (1024 * 1024)
+    let .ok r := Json.parse text >>= fromJson? (α := Receipt) | return none
+    let (saved, key, rows) := r
+    unless saved == stamp && keyOk key && (← current d rows) do return none
+    return some r
+  finally Ideil.Rt.IO.remove tmp
+
+private def publish (d : Layout) (slot active : FilePath) (r : Receipt) : IO Unit := do
+  let (names, more) ← Ideil.Rt.IO.listDirMax active replayLimit
+  if more then return
+  let (stamp, key, previous) := r
+  let mut rows := previous
+  for name in names do
+    let text ← Ideil.Rt.IO.readControlText (active / name) 8192
+    let .ok row := Json.parse text >>= fromJson? (α := Startup) | return
+    rows := (rows.filter (·.2.1 != row.2.1)).push row
+  unless ← current d rows do return
+  let text := (toJson (stamp, key, rows)).compress
+  if text.utf8ByteSize > 1024 * 1024 then return
+  Ideil.Rt.IO.writePrivate (active / "receipt") text
+  Ideil.Rt.IO.renameExclusive (active / "receipt") slot
 
 private def lake (layout : Layout) (args : Array String) (managed : Bool) : IO UInt32 := do
   let some root := layout.bin.parent | throw (IO.userError "missing compiler root")
   let compiler := layout.bin / "lean"
+  let (argv, opts) := lakeArgs args compiler
+  let run (key : String) := invoke (layout.tool / "bin" / "lake") argv
+    #[("DYLD_LIBRARY_PATH", none), ("LEAN_SYSROOT", some root.toString),
+      ("LAKE_OVERRIDE_LEAN", some "true"), ("LEAN_GITHASH", some key)]
   let pin ← Ideil.Rt.sha256File compiler.toString
   let scope := if managed && (← layout.canReplay) then "managed" else "ordinary"
   let fields := #[identity, pin, scope, root.toString, (← IO.getEnv "LEAN_PATH").getD ""]
-  let privateBuild := Ideil.Rt.sha256Bytes (toJson fields).compress.toUTF8
-  let env := #[("DYLD_LIBRARY_PATH", none), ("LEAN_SYSROOT", some root.toString),
-    ("LAKE_OVERRIDE_LEAN", some "true"), ("LEAN_GITHASH", some privateBuild)]
-  invoke (layout.tool / "bin" / "lake") (lakeArgs args compiler) env
+  let nonce := Ideil.Rt.sha256Bytes (← IO.getRandomBytes 32)
+  let fresh := run (digest (fields.push nonce))
+  let some parsed := opts | return ← fresh
+  unless scope == "managed" do return ← fresh
+  let some config := (← (configuration parsed).toBaseIO).toOption.join | return ← fresh
+  let base := root / "cad-compiler"
+  let stamp := digest (fields.push config)
+  -- Sixteen bounded slots. A collision costs a compilation.
+  let slot := base / ("replay-" ++ (config.take 1).toString)
+  let tmp := base / ("claim-" ++ nonce)
+  let prior := (← (claim layout slot tmp stamp).toBaseIO).toOption.join
+  let (_, key, rows) := prior.getD (stamp, digest #[stamp, nonce], #[])
+  let active := base / ("active-" ++ key)
+  let .ok _ ← (Ideil.Rt.IO.mkdir active 0o700).toBaseIO | return ← fresh
+  try
+    let rc ← run key
+    if rc == 0 then discard (publish layout slot active (stamp, key, rows)).toBaseIO
+    return rc
+  finally Ideil.Rt.IO.removeAll active
 
 private structure Compilation where
   setup : Option (Nat × String × FilePath) := none
@@ -227,13 +373,15 @@ private def prepare (layout : Layout) (sp : Lean.SearchPath) (args : Array Strin
 private def compiler (layout : Layout) (args : Array String) (modules managed : Bool) :
     IO UInt32 := do
   let some root := layout.bin.parent | throw (IO.userError "missing compiler root")
+  let base := root / "cad-compiler"
+  -- Lake probes the compiler identity without compiling a module.
+  let row ← if args == #["--githash"] then pure none else beginStartup base
   let roots := if modules then [layout.modules / "cadview", layout.modules / "leancad"] else []
   let sp ← Lean.addSearchPathFromEnv (roots ++ [layout.tool / "lib" / "lean"])
   let env := #[("DYLD_LIBRARY_PATH", none), ("LEAN_SYSROOT", none), ("LEAN_PATH", some sp.toString)]
   let ordinary := invoke (layout.tool / "bin" / "lean") args env
   unless managed do return ← ordinary
   let some c := parse args | return ← ordinary
-  let base := root / "cad-compiler"
   let driver := base / "bin" / "lean"
   let parent := base / "launch"
   unless ← Ideil.Rt.IO.isRealDir parent do return ← ordinary
@@ -262,6 +410,9 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
         Ideil.Rt.IO.rename p (target / "ready")
       let status ← child.wait
       h.unlock
+      if let (some file, some (_, _, path)) := (row, c.setup) then
+        if status == 0 && (← (target / "approved").pathExists) then
+          discard (finishStartup file sp path (dir / "setup.json")).toBaseIO
       return status
     finally Ideil.Rt.IO.removeAll target
   try start finally Ideil.Rt.IO.removeAll dir

@@ -62,7 +62,15 @@ tag := "api-Ideil.Engine.CadAnswer-defs"
 
 {apiDecl Ideil.Engine.CadAnswer.writeAnswer}
 
+{apiDecl Ideil.Engine.CadAnswer.Scenes}
+
+{apiDecl Ideil.Engine.CadAnswer.viewDivisions}
+
+{apiDecl Ideil.Engine.CadAnswer.sceneBytes}
+
 {apiDecl Ideil.Engine.CadAnswer.sceneAt}
+
+{apiDecl Ideil.Engine.CadAnswer.pictureScene}
 
 {apiDecl Ideil.Engine.CadAnswer.pictureAt}
 

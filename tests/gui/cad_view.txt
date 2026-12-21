@@ -1,6 +1,6 @@
 # The CAD view of a sample part (tests/gui/app-flows.sh flow cad-view): samples/PlateWithHoles.lean in a trusted
 # folder, CAD: Open CAD View to the Side from the View menu. The CAD worker lists the
-# solid, writes its scene and leancad's picture, and the view shows the picture and the twelve-plus edges of the
+# solid, writes its scene and the worker's picture, and the view shows the picture and the twelve-plus edges of the
 # plate, current (not out of date), with its label on screen.
 resize 1300 800 pt
 wait 800
@@ -8,7 +8,11 @@ expect tab = PlateWithHoles.lean
 menu View CAD: Open CAD View to the Side
 expect kind = cad
 expect tab = CAD: PlateWithHoles.lean
-expect 240000 cad ~ picture=true
+expect 240000 cad ~ pixels=96
+expect cadtext ~ preview
+shot cad_view_preview.png
+expect 120000 cad ~ refined=true
+expect cad ~ picture=true
 expect cad ~ solids=1
 expect cad ~ stale=false
 expect cad !~ edges=0
@@ -22,6 +26,22 @@ expect screen ~ assumed
 expect screen ~ step
 expect screen ~ 2.19427e-3
 shot cad_view.png
+mouse click @text:[Iso]
+expect 120000 cad ~ pixels=96
+shot cad_view_iso_preview.png
+expect 120000 cad ~ refined=true
+shot cad_view_iso.png
+mouse click @text:[Top]
+expect 120000 cad ~ refined=true
+expect cadtext ~ the picture and its edges
+shot cad_view_top.png
+# Turn again while the isometric refinement is still outstanding.
+mouse click @text:[Iso]
+expect 120000 cad ~ pixels=96
+mouse click @text:[Front]
+expect cad ~ pixels=0
+expect 120000 cad ~ pixels=96
+expect 120000 cad ~ refined=true
 # Check the painted cells as well as the full worker message.
 resize 900 800 pt
 wait 400
@@ -45,7 +65,7 @@ expect line ~ (vec 8 2
 expect cad ~ stale=true
 key C-s
 expect 120000 cad ~ stale=false
-expect 120000 cad ~ picture=true
+expect 120000 cad ~ refined=true
 expect cadtext ~ derived with one assumed step
 expect cadtext !~ within 2.19427e-3
 # The save notification must not cover the visible rows.
@@ -86,7 +106,7 @@ expect 5000 targets !~ toast.close
 mouse click @text:[Front]
 mouse click @text:[Fit]
 wait 500
-expect 120000 cad ~ picture=true
+expect 120000 cad ~ refined=true
 expect cadtext ~ No bound on this drawing is stated
 shot cad_view_slice.png
 quit

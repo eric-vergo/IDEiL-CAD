@@ -6,6 +6,7 @@ import EngineMain
 import Ideil.Rt.TestBuild
 import Ideil.Project.CadScene
 import Ideil.Project.Trust
+import Ideil.UI.CadCamera
 
 /-!
 # `ideil-engine-hooks`, the engine program's test build
@@ -63,7 +64,8 @@ def cadAnswerLine (s : Session) (a : Answer) : IO String := do
     | .error e => return s!"scene error: {e}"
   | .picture .. =>
     match a.pictureSize with
-    | .ok (w, h) => return s!"picture v={a.version} png={w}x{h} frame={a.frame.size} current={cur}"
+    | .ok (w, h) => return s!"picture v={a.version} png={w}x{h} frame={a.frame.size} \
+        current={cur} marks={a.marks.length} hidden={a.marks.toList.count '0'}"
     | .error e => return s!"picture error: {e}"
 
 /-- The solid of a step: `I`, the index of a solid of the last list, or `@NAME`, a constant named
@@ -73,6 +75,19 @@ def cadDeclOf (r : CadRun) (i : String) : Option Lean.Name :=
     let c ← r.solids[← i.toNat?]?
     return c.decl
 
+/-- The camera words for a direction, with a default up or two explicit axes.
+Use six raw components to test the worker's rejection of malformed axes. -/
+def cadAxes (xs : List Int) : Array UInt64 :=
+  let a := xs.toArray.map Float.ofInt
+  let axes := Id.run do
+    let #[x, y, z] := a | return a
+    let d := Ideil.UI.Cad.V.unit ⟨x, y, z⟩
+    let up := if x == 0 && y == 0 then (⟨0, 1, 0⟩ : Ideil.UI.Cad.Vec3) else ⟨0, 0, 1⟩
+    let right := Ideil.UI.Cad.V.unit (Ideil.UI.Cad.V.cross d up)
+    let u := Ideil.UI.Cad.V.cross right d
+    return #[d.x, d.y, d.z, u.x, u.y, u.z]
+  axes.map Float.toBits
+
 /-- Read `scene:I`, `scene:I:N` or `picture:I:X,Y,Z:SIZE` with `I` as in `cadDeclOf`.
 For a scene, `N` overrides the default number of divisions. Return `none` for other steps. -/
 def cadKindOf (r : CadRun) (step : String) : Option Kind :=
@@ -81,7 +96,14 @@ def cadKindOf (r : CadRun) (step : String) : Option Kind :=
   | ["scene", i, n] => return .scene (← cadDeclOf r i) (← n.toNat?)
   | ["picture", i, way, size] => do
     let w ← (way.splitOn ",").mapM String.toInt?
-    return .picture (← cadDeclOf r i) w.toArray (← size.toNat?)
+    let decl ← cadDeclOf r i
+    let (hash, n) := (do
+      let a ← r.last
+      let .scene d _ := a.kind | none
+      guard (d == decl)
+      let sc ← a.scene.toOption
+      return (a.sha256, sc.edges.foldl (fun n e => n + e.pointCount) 0) : Option _).getD ("", 0)
+    return .picture decl (cadAxes w) (← size.toNat?) hash n
   | _ => none
 
 /-- Prints the result of a request. -/

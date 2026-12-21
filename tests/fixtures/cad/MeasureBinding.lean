@@ -36,6 +36,20 @@ private def badPart : Solid := sample ∪ ball origin 0
 private opaque height : Surd := 4
 private def hidden : Solid := block origin (vec 2 3 height)
 
+-- Four is fixed by a proof. The equal candidate still needs the right box.
+private opaque fixed : {x : Rat // x = 4} := ⟨4, rfl⟩
+private opaque width : {x : Rat // x = 2} := ⟨2, rfl⟩
+private def paired := block origin (vec (Surd.ofRat width.1) 3 (Surd.ofRat fixed.1))
+private def constrained := block origin (vec 2 3 (Surd.ofRat fixed.1))
+private def fromList : Nat := match ([4, 5] : List Nat).iter.step with
+  | ⟨.yield _ x, _⟩ => x
+  | _ => 0
+private def fromEmpty : Nat := match ([] : List Nat).iter.step with
+  | ⟨.done, _⟩ => 4
+  | _ => 0
+private def emptyStep := block origin (vec 2 3 (Surd.ofRat (fromEmpty : Rat)))
+private def iterated := block origin (vec 2 3 (Surd.ofRat (fromList : Rat)))
+
 private def slotSolid : Solid :=
   match SketchSamples.slot.solve with
   | .ok sol =>
@@ -168,6 +182,20 @@ run_cmd Elab.Command.liftCoreM do
   check ``changed original (some .recipe)
   check ``otherBox original (some .recipe)
   check ``hidden original (some .recipe)
+  check ``constrained original
+  check ``paired original
+  check ``paired (← proposal ``changed false) (some .recipe)
+  check ``constrained (← proposal ``otherBox false) (some .recipe)
+  check ``constrained (← proposal ``changed false) (some .recipe)
+  check ``constrained original (some .budget) (cap := 0)
+  for target in [``iterated, ``emptyStep] do
+    let some (.defnInfo iter) := (← getEnv).find? target | throwError "missing iterator"
+    for n in [``sample, ``otherBox, ``changed] do
+      let some bs := payload? ⟨build, 8, false, ← proposal n false, #[]⟩ | throwError "iterator"
+      let r ← (bindRequest (← Budget.start) build 8 false iter.value #[] bs).run
+      unless r.toOption.isSome == (n == ``sample) do throwError "iterator binding {n}"
+      if let .error why := r then
+        unless why == .recipe do throwError "iterator failure {n}"
   check ``failureResult original (some .recipe) true
   check ``success (← proposal ``changed false) (some .recipe) true
   check ``sample original (some (.angle 0)) (angles := #[90, 20])

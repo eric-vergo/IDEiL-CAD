@@ -63,6 +63,8 @@ and the named targets.
   different tab.
 * `cad`: the first CAD view of either group: `v<version> solids=<n> picture=<bool> edges=<n>
   stale=<bool> restricted=<bool> failed=<n>`, or `none` without one.
+  The `pixels`, `refined` and `ms` fields give the CPU picture side, whether that picture
+  supersedes a preview, and the editor clock.
 * `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`,
   `RunCad.workerText?`), joined by ` / `, or `none` without one.
 * `imagesource`: the lines under the picture of the active image tab, as it draws them
@@ -314,7 +316,9 @@ def value (s : State) (scr : Screen) (key : String) : String :=
       let p := d.cad
       s!"v{p.version} solids={p.solids.size} picture={b2s p.shownPicture?.isSome} \
         edges={p.overlay.lines.size} stale={b2s p.outOfDate} \
-        restricted={b2s p.restricted.isSome} failed={p.failed.size}"
+        restricted={b2s p.restricted.isSome} failed={p.failed.size} \
+        pixels={(p.shownPicture?.map (·.size)).getD 0} \
+        refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} ms={s.nowMs}"
   | ["cadtext"] =>
     match (s.allDocs.filter (·.kind.isCad))[0]? with
     | none => "none"

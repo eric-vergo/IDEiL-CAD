@@ -381,7 +381,8 @@ tag := "arch-ui-workspace-modules"
 : {api}`Ideil.UI.CadCamera`, {api}`Ideil.UI.CadPane`, {api}`Ideil.UI.RunCad`
 
   The orthographic camera of a CAD view, its standard views and its fit. The state of a CAD view:
-  its versions, its solids, the picture and the edges projected once per scene. The CAD view tabs.
+  its versions, its solids, the preview and the refined picture. The view projects edges once
+  per scene and basis and skips segments with a hidden endpoint. The CAD view tabs.
   The design is in {file}`docs/design/cad-view.md`.
 
 : {api}`Ideil.UI.Welcome`, {api}`Ideil.UI.RunWorkspace`, {api}`Ideil.UI.RunHelp`

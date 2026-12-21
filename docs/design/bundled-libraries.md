@@ -133,9 +133,29 @@ gets its own locked launch record under `cad-compiler/launch` in the private dir
 The launcher removes the record and the private working files when the child exits.
 The first plugin installs a single built-in elaborator before the shell imports project
 modules. A setup file is read from the checked snapshot.
-Lake uses the absolute private compiler for both builds and `lake env lean`. Its trace
-includes the compiler, installation and command identities and whether the helper was
-available. A replay reuses the output of that earlier build.
+
+Lake uses the absolute private compiler for both builds and `lake env lean`. The
+launcher follows the pinned Lake parser before and after `env`, including joined
+options and separate values, and passes the compiler's remaining arguments unchanged.
+It requires content traces even if `--old` asks Lake to rely on timestamps.
+
+A build can replay an earlier diagnostic only with evidence from the compilers that
+produced the build. The launcher claims a record in the private directory before
+starting Lake. The record identifies the installation, command, compiler, inherited
+search path and workspace. Each compiler starts an incomplete entry and completes it
+only on success after the startup plugin confirms installation of the command. The
+entry records the effective search path and a digest of the setup snapshot. Before
+reusing the trace key the launcher verifies the helper, repeats the protected root
+lookups on those paths and requires the original setup bytes. Lake still checks the
+build inputs. A successful build must pass the same checks to publish its record.
+
+Only `build`, `query` and `setup-file` in a standalone TOML package with no
+dependencies, overrides or bootstrap can reuse a key. For a dynamic configuration
+the launcher cannot predict the new search path without executing project code.
+An unknown configuration, missing or incomplete record, concurrent claim or failed
+check gets a fresh trace. This may rebuild dependencies or cause `--no-build` to fail.
+Sixteen slots hold up to one MiB each with at most 128 setup records per build.
+Exceeding a limit or replacing a slot costs a rebuild.
 
 In the engine, `Embedded.CadHost` checks the effective imports and starts the same installer
 on demand. The shared worker loads the verified command before any project code. A previous
