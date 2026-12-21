@@ -1,7 +1,10 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import CadView.Cad.Mesh
+import CadView.Scene.Decode
+import CadView.Scene.Encode
 import IdeilGui.CacheNative
 import IdeilGui.Pass3DMeshes
 import IdeilGui.Pass3DNative
@@ -30,7 +33,12 @@ no input is sent. The checks:
   crash.
 
 With `--measure` it prints the times of the upload and of a frame for meshes of about `10 ^ 4` and
-`10 ^ 6` triangles instead. It is not run by the stub suite: it needs macOS and a Metal device.
+`10 ^ 6` triangles instead. With `--measure-cad` it prints, for the scenes that the tessellator
+makes of two sample parts (the plate of `samples/PlateWithHoles.lean` and `spongeInBall 2` of
+`samples/Sponge.lean`) at two requested deviations, the time from a new scene's bytes to its first
+drawn frame, the frame time while the camera turns, and the GPU memory that the view holds, as the
+CAD view draws them (`IdeilGui.CadGpu`). It is not run by the stub suite: it needs macOS and a
+Metal device.
 -/
 
 namespace LeanTests.Pass3DGpu
@@ -305,16 +313,118 @@ def measure : IO Unit := do
     IO.println s!"measure: {m.tris.size} triangles, {m.byteSize} bytes: mesh made {tm} ms, \
       encoded {te} ms, uploaded {tu} ms (answer {a}); frame {tf / 20} ms"
 
+section
+open LeanKernel Solid
+
+/-- The plate of `samples/PlateWithHoles.lean`. -/
+def plate : Solid :=
+  cuts (block (vec 0 0 0) (vec 4 2 (1 / 2)))
+    [cylinder (vec 1 1 (-1)) (vec 1 1 1) (1 / 4), cylinder (vec 3 1 (-1)) (vec 3 1 1) (1 / 4)]
+
+/-- The cube of side 3 about the origin, of `samples/Sponge.lean`. -/
+def cube : Solid := block (vec (-3 / 2) (-3 / 2) (-3 / 2)) (vec (3 / 2) (3 / 2) (3 / 2))
+
+/-- The square bars that step `n` of the sponge takes out, as `samples/Sponge.lean` has them. -/
+def bars (n : Nat) : List Solid :=
+  let w : Rat := 3 / (3 ^ n : Nat)
+  let starts := (List.range (3 ^ (n - 1))).map fun (i : Nat) => (-3 / 2 + w + 3 * w * i : Rat)
+  starts.flatMap fun a => starts.flatMap fun b =>
+    let (a, b, c, d) := (Surd.ofRat a, Surd.ofRat b, Surd.ofRat (a + w), Surd.ofRat (b + w))
+    [block (vec a b (-2)) (vec c d 2), block (vec a (-2) b) (vec c 2 d),
+      block (vec (-2) a b) (vec 2 c d)]
+
+/-- The sponge after `n` steps. -/
+def sponge : Nat → Solid
+  | 0 => cube
+  | n + 1 => cuts (sponge n) (bars (n + 1))
+
+/-- The part of the sponge after `n` steps inside the ball of radius 2. -/
+def spongeInBall (n : Nat) : Solid := sponge n ∩ ball (vec 0 0 0) 2
+
+end
+
+/-- The side of the CAD view's 3D target in the measures, in pixels: a view's square of 512 points
+at 200 percent. -/
+def cadSide : Nat := 1024
+
+/-- The id of the CAD view's 3D target in the measures. -/
+def cadTarget : UInt32 := 30
+
+/-- The camera of the CAD view after Fit on the box `b`, turned `a` radians about the vertical
+from the isometric direction. -/
+def cadCam (b : Bounds) (a : Float) : Camera :=
+  let d : Vec3 := ⟨-(a + 0.785398).cos, -(a + 0.785398).sin, -0.57735⟩
+  { target := b.center, dir := d, up := ⟨0, 0, 1⟩, scale := b.radius * 1.05 }
+
+/-- For each sample part and requested deviation: the scene the tessellator makes, then the time
+from its bytes to the first frame drawn on the GPU (decoded, its mesh made as the CAD view makes it,
+encoded, uploaded, drawn, finished), the mean frame time over 60 frames of a turning camera, and
+the bytes the GPU holds for the view (the mesh, the RGBA8 target and its Depth32Float depth). -/
+def measureCad : IO Unit := do
+  let _ ← CacheNative.rlTexRun
+    (TexCmd.Cmds.target {} cadTarget cadSide.toUInt32 cadSide.toUInt32).bytes
+  unless ← Pass3DNative.rlPass3dReady do
+    throw (IO.userError "measure: the 3D pass is unavailable")
+  let mut id : UInt32 := 40
+  for (name, part) in [("PlateWithHoles plate", plate), ("Sponge spongeInBall 2", spongeInBall 2)] do
+    let t0 ← IO.monoNanosNow
+    let .ok b := LeanKernel.Brep.make part |
+      throw (IO.userError s!"measure: {name} has no boundary")
+    let tb ← msSince t0
+    for δ in [0.01, 0.001] do
+      let t1 ← IO.monoNanosNow
+      let bytes := CadView.Scene.encode (CadView.Cad.Mesh.sceneOf b δ)
+      let tt ← msSince t1
+      -- the view's side: from the scene's bytes to its first frame
+      let t2 ← IO.monoNanosNow
+      let .ok sc := CadView.Scene.decode bytes |
+        throw (IO.userError s!"measure: {name} does not decode")
+      let lo := sc.box.lo
+      let hi := sc.box.hi
+      let box : Bounds := ⟨⟨lo.x, lo.y, lo.z⟩, ⟨hi.x, hi.y, hi.z⟩⟩
+      let tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[]
+      let m := Mesh.ofTable box.center sc.vertices tris (sc.edges.map (·.points))
+      let st : Style :=
+        { clear := 0x1E1E1EFF, face := 0xB4C3D2FF, edge := 0xCCCCCCFF, hidden := 0,
+          width := (2 : Float).toFloat32.toBits }
+      let draw (a : Float) : Cmd :=
+        let (clip, normal) := (cadCam box a).matrices box cadSide cadSide
+        .draw { mesh := id, target := cadTarget, clip, normal, style := st }
+      let ans ← Pass3DNative.rlPass3d (encode #[.upload id m, draw 0])
+      unless answers 2 ans == #[.done, .done] do
+        throw (IO.userError s!"measure: upload or first draw failed: {ans}")
+      probeWait
+      let tf ← msSince t2
+      let t3 ← IO.monoNanosNow
+      for k in [0:60] do
+        let code ← Pass3DNative.rlPass3d (encode #[draw (k.toFloat * 0.05)])
+        unless answers 1 code == #[.done] do throw (IO.userError "measure: draw failed")
+        probeWait
+      let tc ← msSince t3
+      let _ ← Pass3DNative.rlPass3d (encode #[.free id])
+      let held := m.byteSize + 8 * cadSide * cadSide
+      IO.println s!"measure-cad: {name}, deviation {δ}: {sc.faces.size} faces, \
+        {tris.size / 3} triangles, {sc.edges.size} edges, scene {bytes.size} bytes, \
+        stated deviation {sc.deviation}; boundary {tb} ms, tessellated and encoded {tt} ms; \
+        scene to first frame {tf} ms (answers {ans}); frame while turning {tc / 60} ms; \
+        GPU memory held {m.byteSize} bytes of mesh + {8 * cadSide * cadSide} bytes of target and \
+        depth = {held} bytes"
+      id := id + 1
+
 end LeanTests.Pass3DGpu
 
 open LeanTests.Pass3DGpu LeanTests.Support in
-/-- The checks, or the timings under `--measure`; the scratch folder that `disableHomeFiles` makes
+/-- The checks, or the timings under `--measure` or `--measure-cad`. The scratch folder of
+`disableHomeFiles`
 (its trust file) is removed at the end (`withScratch`). -/
 def main (args : List String) : IO UInt32 := withScratch do
   disableHomeFiles
   probeInit
   if args.contains "--measure" then
     measure
+    return 0
+  if args.contains "--measure-cad" then
+    measureCad
     return 0
   let failed ← checks
   if failed == 0 then IO.println "ideil-pass3d-test: all checks passed"
