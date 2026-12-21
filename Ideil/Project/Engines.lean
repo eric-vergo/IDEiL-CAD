@@ -54,8 +54,9 @@ both resolve the imports of a Lake package in the same way:
 
   On the `beam` and `plain` routes, the server gets the search paths of Lake (`LEAN_PATH`,
   `LEAN_SRC_PATH`), from one `lake env printenv` (`lakeEnv`). This is how `lake serve` gives them
-  to the server under VS Code. Its file workers run `lake setup-file` themselves. On each route, the
-  engine answers the navigation requests that the server of Lean has
+  to the server under VS Code. On `own`, IDEiL needs this command only to create a missing
+  manifest or wait for its writer. Its file workers run `lake setup-file` themselves. On each route,
+  the engine answers the navigation requests that the server of Lean has
   (`Ideil.Engine.External.Nav`). On `beam`, it also answers those of lean-beam
   (`Ideil.Engine.Beam.extend`).
 * **embedded**: `Ideil.Project.startSetup` (a Lake subprocess, cached) gives the `.olean` roots,
@@ -203,15 +204,18 @@ def fileDir (file : System.FilePath) : IO System.FilePath := do
   let abs ← absolutize file
   return abs.parent.getD (← IO.currentDir)
 
-/-- The search paths of Lake for the server of `ws` (`LEAN_PATH`, `LEAN_SRC_PATH`), from one
-`lake env printenv` of the `lake` of the workspace toolchain. The result is none when Lake fails
-or times out. -/
+/-- Prepare the manifest before the server can launch its own `lake setup-file`. On `own`, the
+server needs no search paths, so skip `lake env printenv` when the manifest is ready. Otherwise
+run it through the same guard as a file lookup. Other project routes also use its `LEAN_PATH`
+and `LEAN_SRC_PATH`. -/
 def lakeServerEnv {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
-    (ws : Workspace) (timeoutMs : Nat := 30000) :
+    (ws : Workspace) (timeoutMs : Nat := 30000) (own : Bool := false) :
     IO (Array (String × Option String)) := do
+  let lake ← lakeFor ws
+  let paths ← lakeEnv permit ws lake timeoutMs (server := true) (own := own)
   let join (ps : Array System.FilePath) : String :=
     System.SearchPath.separator.toString.intercalate (ps.map (·.toString)).toList
-  match ← lakeEnv permit ws (← lakeFor ws) timeoutMs with
+  match paths with
   | some (lp, sp) => return #[("LEAN_PATH", some (join lp)), ("LEAN_SRC_PATH", some (join sp))]
   | none => return #[]
 
@@ -278,9 +282,12 @@ def createExternal (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       | .missing _, _ | _, true => warning?
       | _, false => some (missingDepsMessage ws miss)
     -- Lake's search paths, as `lake serve` gives them to the server (the project's own toolchain)
-    let lakeEnv ← match r with
-      | .beam .. | .plain _ => if miss.isEmpty then lakeServerEnv permit ws else pure #[]
-      | _ => pure #[]
+    let lakeEnv ← if cwd == ws.root && miss.isEmpty then
+        match r with
+        | .own => lakeServerEnv permit ws (own := true)
+        | .beam .. | .plain _ => lakeServerEnv permit ws
+        | _ => pure #[]
+      else pure #[]
     -- the messages about the server and its workers name the Lean that runs: IDEiL's own on
     -- route `missing` (the status bar's tag still names the project's toolchain)
     let serverTc := match r with
