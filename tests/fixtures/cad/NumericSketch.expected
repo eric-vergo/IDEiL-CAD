@@ -1,0 +1,2 @@
+39:6 information: volume about 6.251648: approximate⏎area about 24.575955: approximate⏎boundary 5 plane faces, 9 edges, 6 vertices: approximate⏎Approximate: the warnings say why.
+39:6 warning: Not exact here, so the values of this solid are approximate: nearby uses Float, which works in floating point, which rounds, and leancad reports what is made from it as exact.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # Engine acceptance tests: runs `ideil-engine` in all three engine modes against
 # tests/engine/fixtures, diffs against *.expected (whitespace-normalised) and
 # diffs embedded vs supervised/external output directly (supervised is the
@@ -47,7 +47,7 @@ update=0; serial=0
 # (a lane run by hand builds nothing: it refuses an engine library older than its sources, the
 # check of the terminal harness, made offline; the lanes the parent starts take its build)
 if [ -z "${ENGINE_LANE:-}" ]; then
-  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs; exit 1; }
+  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs sketch/SketchNumeric >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs sketch/SketchNumeric; exit 1; }
   export ENGINE_SUITE_BUILT=1
 elif [ -z "${ENGINE_SUITE_BUILT:-}" ]; then
   if ! why=$(python3 -I scripts/home_isolate.py engine-lib); then
@@ -1187,6 +1187,28 @@ done
 rm -rf "$bd"
 fi
 fi  # bundled
+
+# The sketcher is not a bundled library. Compare its fallback in plain Lean alone, with
+# the sketch modules after both bundled libraries. The focused selector needs no worker.
+if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ]; then
+  sketch_path="$root/sketch/.lake/build/lib/lean"
+  plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
+  if [ ! -f "$sketch_path/SketchNumeric.olean" ]; then
+    echo "FAIL numeric sketch: build sketch/SketchNumeric first"
+    fail=$((fail+1))
+  elif (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
+      "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json NumericSketch.lean) \
+      >"$out/sketch.raw" 2>&1 && /usr/bin/jq -r \
+      '"\(.pos.line):\(.pos.column + 1) \(.severity): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' \
+      "$out/sketch.raw" >"$out/sketch.diags"; then
+    check "cad: the numeric sketch extrusion is approximate because it uses floating point" \
+      "$root/tests/fixtures/cad/NumericSketch.expected" "$out/sketch.diags"
+  else
+    echo "FAIL numeric sketch: plain Lean did not return diagnostics"
+    cat "$out/sketch.raw"
+    fail=$((fail+1))
+  fi
+fi
 
 if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
 # Each fixture is a loose file that imports CadView, in a folder of its own outside this repository, as

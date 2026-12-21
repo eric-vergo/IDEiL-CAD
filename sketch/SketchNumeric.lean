@@ -128,16 +128,21 @@ def release (s : Sketch) : Except Sketch.Refusal Solution := do
   return sol
 
 /-- Round a coordinate to a thousandth of a model unit. -/
-private def rounded (x : Float) : Surd := Surd.ofRat (floatRat (x * 1000).round / 1000)
+private def rounded (x : Float) : Surd :=
+  let magnitude := Surd.ofRat (mkRat (x.abs * 1000).round.toUInt64.toNat 1000)
+  if x < 0 then -magnitude else magnitude
 
 /-- An approximate solid from a nearby polygon. Require a usable fit and a refusal of the
 exact planner as not constructible. Recheck the rounded polygon for simplicity before extrusion.
 Refuse arcs because rounding their ends independently can change their radii. -/
 def extrude (s : Sketch) (x : Vector) (lo hi : Surd) : Except String Solid := do
   let fit ← solve s x
-  unless fit.usable && fit.values.all (fun t => (t * 1000).isFinite) do
+  -- Keep the rounded integer within the consecutive integers representable by a float.
+  unless fit.usable && fit.values.all (fun t => t.abs * 1000 < 9007199254740992) do
     throw "no usable approximate fit"
-  let outside : Bool := match s.plan with | .error r => r.kind == .notConstructible | _ => false
+  let outside : Bool := match s.plan with
+    | .error { kind := .notConstructible, .. } => true
+    | _ => false
   unless outside do
     throw "numeric fallback requires a sketch outside the construction steps"
   let l := layout s
