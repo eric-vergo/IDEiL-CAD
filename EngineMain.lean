@@ -659,9 +659,9 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
       | eprintSafe "engine produced no environment"; return ← finish 2
     let env := r.finalEnv
     let nd ← Ideil.Kernel.Verify.exportNdjson env (Ideil.Kernel.Verify.judgedConstants env)
-    let out := jsonEscapeHigh nd
+    -- Export can take long enough for the project settings to change.
     unless ← current do return ← finish 2
-    IO.print out
+    IO.print (jsonEscapeHigh nd)
     return ← finish 0
   let some v ← eng.verify text a.checker 30000
     | eprintSafe "engine produced no environment"; return ← finish 2
