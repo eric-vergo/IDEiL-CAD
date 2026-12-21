@@ -1,6 +1,6 @@
 #!/bin/sh
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # A fake `lake` for the blueprint tests (tests/pty/test_blueprint_commands.py, tests/gui/blueprint_build_mouse.txt
 # through scripts/gui-smoke.sh). Installed by mkproj.sh as $ELAN_HOME/toolchains/<toolchain>/bin/lake, which
 # `Ideil.Project.binDir` resolves for a project whose `lean-toolchain` names that toolchain.
@@ -14,7 +14,8 @@
 #     - else: the site is written and the build exits 0.
 #   lake build                               one line, exit 0.
 #   lake --no-build setup-file <file>        Lake's answer for a file without imports of the project or options.
-#   anything else (`env printenv`): exit 1.
+#   lake env printenv                       prepares the project and prints the two Lean paths.
+#   anything else: exit 1.
 # Every invocation is appended to $IDEIL_FAKE_LAKE_LOG when set (`lake <args>`: "no vbp ran" is
 # asserted on it); a `.sleep` file in the project root makes `vbp build` sleep that many seconds first (a build
 # long enough to see `rebuilding`); a `.change` file names a site page (`Two/index.html`) the build rewrites with
@@ -84,13 +85,29 @@ case "$1" in
     esac
     exit 0 ;;
   build) echo "Build completed successfully."; exit 0 ;;
-  --no-build)
-    # `lake --no-build setup-file <file>`: Lake's answer for a file that imports nothing of the project
-    # and sets no options, so the editor checks the fixture's files as a project's (a failed lookup
-    # leaves a file "checked without the project's settings", which is not what these tests are about)
-    case "${2:-}" in
-      setup-file) echo '{"dynlibs":[],"importArts":{},"isModule":false,"name":"A","options":{},"package":"p","plugins":[]}'; exit 0 ;;
-      *) exit 1 ;;
-    esac ;;
+  env|--no-build)
+    # Only mkproj's dependency-free workspace has these answers. Some viewer flows borrow
+    # the toolchain for a build in a copy of another project. Never prepare that project.
+    tc=$(cd "$(dirname "$0")/.." && pwd -P) || exit 1
+    [ . -ef "$tc/../../../proj" ] && cmp -s lakefile.toml "$tc/fixture.toml" || {
+      echo "unsupported blueprint project" >&2; exit 1
+    }
+    case "$1" in
+      env) [ "$#" = 2 ] && [ "$2" = printenv ] || exit 1 ;;
+      --no-build) [ "$#" = 3 ] && [ "$2" = setup-file ] || exit 1 ;;
+    esac
+    if [ "$1" = env ] && [ ! -e lake-manifest.json ]; then
+      [ ! -L lake-manifest.json ] && (set -C; cat "$tc/fixture.json" >lake-manifest.json) || exit 1
+    fi
+    [ -f lake-manifest.json ] && cmp -s lake-manifest.json "$tc/fixture.json" || {
+      echo "unexpected lake-manifest.json" >&2; exit 1
+    }
+    if [ "$1" = env ]; then
+      root=$(pwd -P) || exit 1
+      printf 'LEAN_PATH=%s/.lake/build/lib/lean:%s/lib/lean\n' "$root" "$tc"
+      printf 'LEAN_SRC_PATH=%s:%s/blueprint:%s/src/lean/lake\n' "$root" "$root" "$tc"
+      exit 0
+    fi
+    echo '{"dynlibs":[],"importArts":{},"isModule":false,"name":"A","options":{},"package":"bpproj","plugins":[]}' ;;
   *) exit 1 ;;
 esac
