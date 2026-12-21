@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Sketch
 import SketchSamples.Triangle
@@ -135,6 +135,25 @@ def run (check : Check) : IO Unit := do
       onLine q axis
       west q o
       fix t 0 2) up "meet at (-3/5, 4/5)"
+  -- Both corners of the arc are strictly to the right of the axis.
+  let cap := fun (y : Surd) => sketch do
+    let o ← point "O"
+    let a ← point "A"
+    let b ← point "B"
+    let c ← point "C"
+    let axis ← line "axis" o a
+    let _ ← arc "arc" o a b
+    let _ ← segment "BC" b c
+    let _ ← segment "CA" c a
+    fix o 1 0
+    fix a 1 2
+    onLine b axis
+    south b o
+    fix c y 3
+  refusedProfile check "a left semicircle crossed by a chord extension" (cap (-2)) up
+    "two of its edges meet"
+  refusedProfile check "an arc past the axis with positive end radii" (cap 3)
+    Solution.revolve "the arc about (1, 0) passes where x is below zero"
   refusedProfile check "an extrusion from z = 1 down to z = 0" SketchSamples.triangle
     (·.extrude 1 0) "not upwards"
   -- the budget a sketch was solved within bounds its profile: each edge reads one root, the

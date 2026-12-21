@@ -155,8 +155,11 @@ deriving Inhabited, Repr
 /-- Measure the signed distance for each choice, keeping a band of uncertainty around zero. -/
 def branch (s : Sketch) (l : Layout) (x : Vector) : Branch := Id.run do
   let delta := fun p a => sub (l.point x p) (l.point x a)
-  let side := fun p a b => cross (unit (delta b a)) (delta p a)
-  let forward := fun p a b => along (unit (delta b a)) (delta p a)
+  let project := fun (op : Point → Point → Float) p a b =>
+    let u := delta b a
+    if norm u ≤ tolerance then 0 else op (unit u) (delta p a)
+  let side := project cross
+  let forward := project along
   let mut report : Branch := {}
   for (c, i) in s.choices.zipIdx do
     let (d, other) : Float × Choice := match c with
