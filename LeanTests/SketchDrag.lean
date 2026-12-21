@@ -74,9 +74,126 @@ private def board (test : Check) : IO Unit := do
   test "sketch fit: all twelve extra constraints hold on the fixed board"
     (fit.usable && fit.redundant == List.range' SketchChecks.extraAt 12) ""
 
+/-- A triangle with no first meeting after the origin. -/
+private def iso (d : LeanKernel.Surd) : Sketch :=
+  ⟨[.point "A", .point "B", .point "C", .segment "AB" 0 1,
+    .segment "AC" 0 2, .segment "BC" 1 2],
+   [.fixed 0 0 0, .horizontal 3, .vertical 4, .distance 1 2 d, .equal 3 4],
+   [.east 1 0, .north 2 0]⟩
+
+open LeanKernel in
+/-- Compare with exact reference values even when rounding the summands loses a unit. -/
+private def conversion (test : Check) : IO Unit := do
+  let d : Surd := .ext 10000000000000005 (-1) (10000000000000000 * 10000000000000000)
+  let u : Surd := .ext 10000000000000000 (-1) (9999999999999999 * 9999999999999999)
+  let s : Sketch := ⟨[.point "A", .circle "K" 0], [.fixed 0 u (-d), .radius 1 d], []⟩
+  let y : Vector := #[1, -5, 5]
+  test "sketch conversion: equivalent encodings give the same fit and start"
+    (fits d && fits u && d == 5 && u == 1 && match s.solve, Numeric.solve s #[0, 0, 1] with
+      | .ok sol, .ok fit => fit.usable && close fit.values y && close (start sol) y
+      | _, _ => false) ""
+  let x : Vector := #[0, 0, 3, 0, 0, 4]
+  for dist in [d, (5 : Surd)] do
+    let side := (25 / 2 : Float).sqrt
+    test "sketch conversion: a hypotenuse of five gives the same legs and rounded volume"
+      (match Numeric.solve (iso dist) x, Numeric.extrude (iso dist) x 0 1 with
+        | .ok fit, .ok solid => fit.usable && close fit.values #[0, 0, side, 0, 0, side] &&
+          (solid.report.toOption.any fun r => toString r.volume == "97682/15625")
+        | _, _ => false) ""
+  let huge : Sketch := ⟨[.point "A"], [.fixed 0 9007199254740993 0], []⟩
+  test "sketch conversion: refuse an unrepresentable fixed coordinate"
+    ((Numeric.solve huge #[9007199254740992, 0]).toOption.isNone) ""
+
+/-- Check the whole numeric extrusion contract, including the checks after rounding. -/
+private def fallback (test : Check) : IO Unit := do
+  let x : Vector := #[0, 0, 3, 0, 0, 4]
+  let s := iso 5
+  let free := { s with constraints := s.constraints.dropLast }
+  let round := { s with
+    entities := s.entities ++ [Entity.circle "K" 0],
+    constraints := s.constraints ++ [Constraint.radius 6 2] }
+  let reversed := { s with choices := [.west 1 0] }
+  let fails := fun s v => (Numeric.extrude s v 0 1).toOption.isNone
+  test "sketch fallback: reject a constructible triangle"
+    (fails triangle #[0, 0, 5, 0, 3.2, 2.4]) ""
+  test "sketch fallback: reject a free triangle" (fails free x) ""
+  test "sketch fallback: reject a circle" (fails round (x.push 2)) ""
+  test "sketch fallback: reject a wrong branch" (fails reversed x) ""
+  test "sketch fallback: reject a collapsed rounded edge"
+    (fails (iso (LeanKernel.Surd.ofRat (1 / 10000))) #[0, 0, 0.0001, 0, 0, 0.0001]) ""
+  test "sketch fallback: reject an out-of-range polygon"
+    (fails (iso 100000000000000) #[0, 0, 7e13, 0, 0, 7e13]) ""
+  test "sketch fallback: reject descending heights" ((Numeric.extrude s x 1 0).toOption.isNone) ""
+  let root := LeanKernel.root
+  let lo := root 2 + root 3 + root 5 + root 7
+  let hi := root 11 + root 13 + root 17 + root 19
+  test "sketch fallback: reject excessive height comparisons"
+    ((Numeric.extrude s x 0 (1 + lo + hi)).toOption.isNone &&
+      (Numeric.extrude s x lo hi).toOption.isNone) ""
+
+/-- Extreme finite directions must retain their length and orientation. -/
+private def extremes (test : Check) : IO Unit := do
+  let s : Sketch :=
+    ⟨[.point "A", .point "B", .point "C", .line "AB" 0 1, .line "AC" 0 2], [], []⟩
+  let fit := fun c v => Numeric.solve { s with constraints := [c] } v
+  let held := fun c v => (fit c v).toOption.any Fit.usable
+  let x : Vector := #[0, 0, 1e200, 0, 1e200, 0]
+  let y : Vector := #[0, 0, 1e200, 0, 0, 1e200]
+  let one : Vector := #[0, 0, 1e200, 0, 1, 0]
+  test "sketch scale: east is not perpendicular to east"
+    (!held (.perpendicular 3 4) one) ""
+  test "sketch scale: parallel, perpendicular and angle at extreme lengths"
+    (held (.parallel 3 4) x && held (.perpendicular 3 4) y && held (.angle 3 4 90) y &&
+      !held (.parallel 3 4) y && !held (.perpendicular 3 4) x && !held (.angle 3 4 90) x) ""
+  test "sketch scale: distances use unit directions and scaled lengths"
+    (held (.distance 2 3 2) #[0, 0, 1e200, 0, 0, 2] && held (.equal 3 4) y &&
+      !held (.onObject 2 3) y) ""
+  let overflow : Vector := #[-1e308, 0, 1e308, 0, 0, 2]
+  test "sketch scale: finite inputs do not excuse a nonfinite displacement"
+    (!regular s (layout s) overflow && !(Numeric.solve s overflow).toOption.any Fit.usable) ""
+  let a := 0.01 * 3.141592653589793 / 180
+  test "sketch angles: numeric fits accept an angle outside the exact family"
+    ((Numeric.solve (SketchSolve.atAngle (1/100)) #[0, 0, 1, 0, a.cos, a.sin]).toOption.any
+      Fit.usable) ""
+
+/-- A large exact multiple or a perpendicular vector has no preferred side. -/
+private def projections (test : Check) : IO Unit := do
+  let s : Sketch := ⟨[.point "A", .point "B", .point "C"], [], [.left 2 0 1]⟩
+  let x : Vector := #[0, 0, 3, 4, 300000006, 400000009]
+  test "sketch drag: an exactly collinear cursor is uncertain"
+    (match preview s x (some (2, 300000006, 400000008)) with
+      | .ok f => f.visible.values == x && f.blocked.any fun b =>
+          b.changes.isEmpty && b.uncertain == [0]
+      | _ => false) ""
+  let cases : List (Choice × Choice × Float × Float) :=
+    [(.left 2 0 1, .right 2 0 1, 300000006, 400000008),
+     (.ahead 2 0 1, .behind 2 0 1, -400000008, 300000006)]
+  for (pos, neg, a, b) in cases do
+    let ys := fun h => (x.set! 4 a).set! 5 (b + h)
+    let fit := fun c h => (Numeric.solve { s with choices := [c] } (ys h)).toOption
+    let uncertain := fun c => (fit c 0).any fun r =>
+      !r.usable && r.branch.uncertain == [0] && r.branch.changes.isEmpty
+    test s!"sketch projection: undecided boundary of {repr pos} and its opposite"
+      (uncertain pos && uncertain neg) ""
+    test s!"sketch projection: clear signs on both sides of {repr pos}"
+      ((fit pos 1).any Fit.usable && (fit neg (-1)).any Fit.usable &&
+        (fit pos (-1)).any fun r => r.branch.changes == [(0, neg)]) ""
+  let edit : Sketch := ⟨[.point "A", .point "B"], [.fixed 0 0 0, .fixed 1 1 (-3)],
+    [.north 1 0]⟩
+  let old : Vector := #[0, 0, 1, 2]
+  test "sketch drag: a dimension edit that crosses after fitting holds the last pose"
+    (match preview edit old with
+      | .ok f => f.visible.values == old &&
+        f.blocked.any fun b => b.changes == [(0, .south 1 0)]
+      | _ => false) ""
+
 /-- Check a release, branch suggestions and the numeric diagnostics. -/
 def run (test : Check) : IO Unit := do
   board test
+  conversion test
+  fallback test
+  extremes test
+  projections test
   sample test "triangle" triangle
   sample test "plate" filletedPlate
   sample test "slot" slot

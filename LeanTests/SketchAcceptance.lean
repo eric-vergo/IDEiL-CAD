@@ -6,6 +6,7 @@ import LeanTests.SketchSolve
 import LeanTests.SketchRefusals
 import LeanTests.Support.Timing
 import LeanKernel.Trace
+import SketchNumeric
 
 /-!
 # Independent checks of proposed sketch values
@@ -131,6 +132,84 @@ private def angles (test : Check) : IO Unit := do
     (((SketchSolve.atAngle 1).rejection (SketchSolve.atAngle 45).proposal.1 []).any
       (·.contains "no exact cosine and sine")) ""
 
+  for a in ([1/100, 19/31, -1/128] : List Rat) do
+    let s := SketchSolve.atAngle a
+    test s!"sketch angles: {a} has no exact cosine and sine"
+      ((s.rejection (SketchSolve.atAngle 45).proposal.1 []).any
+        (·.contains "no exact cosine and sine") && match s.solve with
+          | .error r => r.kind == .notExact
+          | _ => false) ""
+  test "sketch angles: supported but deeply nested roots"
+    (((SketchSolve.atAngle (3/32)).rejection (SketchSolve.atAngle 45).proposal.1 []).any
+      (·.contains "nested more than 4 deep")) ""
+
+/-- An internal contact of identical circles must fail also in direct solving. -/
+private def contact (test : Check) : IO Unit := do
+  let s : Sketch :=
+    ⟨[.point "A", .point "B", .point "C", .line "axis" 0 1, .circle "K" 0, .circle "L" 2],
+      [.fixed 0 0 0, .fixed 1 1 0, .radius 4 2, .radius 5 2, .onObject 2 3, .tangent 4 5 true],
+      []⟩
+  let v := (((((Values.empty 6).place 0 (0, 0)).place 1 (1, 0)).place 2 (0, 0)).size 4 2).size 5 2
+  test "sketch solver: coincident circles have no contact or proposal"
+    (!s.check v [] && s.proposal.1.points.isEmpty && match s.solve, Numeric.release s with
+      | .error r, .error q => r.kind == .inconsistent && q.kind == r.kind &&
+        r.message.contains "one circle cannot be tangent to itself"
+      | _, _ => false) ""
+  let extra := { s with constraints := s.constraints.set 4 (.fixed 2 0 0) }
+  SketchRefusals.refused test "extra contact between identical circles" extra .overDetermined
+    (·.message.contains "conflicts")
+  let arc := { s with
+    entities := s.entities.set 5 (.arc "L" 2 1 6 true) ++ [Entity.point "D"]
+    constraints := [.tangent 4 5 true] }
+  let z := { v with points := (v.points.push (some (0, 2))).set! 1 (some (2, 0)),
+                    radii := v.radii.push none }
+  test "sketch checker: the supporting circle of an arc cannot touch itself"
+    (!arc.check z [] && ({ arc with constraints := [] } : Sketch).check z []) ""
+  let ok := { s with constraints := s.constraints.set 3 (.radius 5 1), choices := [.east 2 0] }
+  test "sketch solver: different radii allow internal contact"
+    (match ok.solve, Numeric.release ok with
+      | .ok sol, .ok _ => ok.check sol.values sol.moot && sol.values.point? 2 == some (1, 0)
+      | _, _ => false) ""
+
+/-- Three references to the same subtree at each level. -/
+private def many : Nat → Surd
+  | 0 => 1
+  | n + 1 => let x := many n; .ext x x x
+
+/-- A coefficient tree has no nested roots, and zero leaves have no terms. -/
+private def repeated : Nat → Surd
+  | 0 => 0
+  | n + 1 => let x := repeated n; .ext x x 1
+
+/-- Check that oversized input is never copied into the refusal. -/
+private def shared (test : Check) : IO Unit := do
+  let p : Sketch := ⟨[.point "A"], [], []⟩
+  let bad := { p with constraints := [.fixed 0 (many 9) 0] }
+  test "sketch limits: a shared dimension has a short refusal with its index"
+    (match bad.solve with
+      | .error r => r.kind == .tooLarge && r.constraints == [0] && r.message.length < 200
+      | _ => false) ""
+  for x in [many 12, repeated 10] do
+    let v := (Values.empty 1).place 0 (x, 0)
+    let (why, elapsed) ← timeOfPure fun _ => p.rejection v []
+    test "sketch limits: reject a deep shared tree before checking form"
+      (why.any (·.contains "budget")) ""
+    say note!"sketch shared input in microseconds {elapsed.usText}"
+
+/-- Bound each height and their joint comparison, also for an exact profile. -/
+private def heights (test : Check) : IO Unit := do
+  let .ok sol := SketchSamples.triangle.solve | return ← test "sketch triangle" false ""
+  let lo := root 2 + root 3 + root 5 + root 7
+  let hi := root 11 + root 13 + root 17 + root 19
+  let over := fun a b => match sol.extrude a b with
+    | .error r => r.kind == .tooLarge && r.message.length < 200
+    | _ => false
+  test "sketch limits: heights share a comparison budget"
+    (over lo hi && over 0 (1 + lo + hi) && over (many 5) 10) ""
+  test "sketch limits: refuse invalid heights and keep signed upward extrusion"
+    ((sol.extrude (.ext 0 1 (-2)) 0).toOption.isNone &&
+      (sol.extrude (-lo) 0).toOption.isSome) ""
+
 /-- Check malformed, incomplete, degenerate and otherwise invalid proposals. -/
 def run (test : Check) : IO Unit := do
   let s : Sketch := ⟨[.point "A", .point "B"], [], [.north 1 0]⟩
@@ -142,7 +221,17 @@ def run (test : Check) : IO Unit := do
       !s.check (v.place 1 (.ext 0 1 (-1), 1)) []) ""
   test "sketch checker: reject a malformed sketch"
     (!({ s with choices := [.east 0 0] } : Sketch).check v [0]) ""
+  let padded := { s with choices := List.replicate 128 (.north 1 0) }
+  let ids := List.replicate 100000 999 ++ List.range 128
+  let (accepted, took) ← timeOfPure fun _ => padded.check v ids
+  test "sketch checker: ignore irrelevant exceptions and duplicates without losing a zero"
+    (accepted && !padded.check v (1 :: 999 :: (List.range 128).drop 1)) ""
+  say note!"sketch padded exceptions in microseconds {took.usText}"
+
   costs test
+  shared test
+  heights test
+  contact test
   collapsed test
   radii test
   angles test
