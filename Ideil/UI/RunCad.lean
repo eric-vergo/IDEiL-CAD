@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
@@ -169,34 +169,13 @@ def approxText : String :=
   "Approximate: a picture of the recipe, ray-cast in floating point, and its edges, drawn \
   approximately"
 
-/-- `x` written with at most four significant digits, for a length the view states (a stated
-deviation): `0.05`, `0.001234`, `12.5`. A number that is not finite and above 0 is written as Lean
-writes it. -/
-def lengthText (x : Float) : String := Id.run do
-  if !(x > 0) || !x.isFinite then return toString x
-  let e := x.log10.floor
-  let places := if e ≥ 3 then 0 else (3 - e).toUInt64.toNat
-  let n := (x * (10 : Float) ^ places.toFloat + 0.5).floor.toUInt64.toNat
-  if places == 0 then return toString n
-  let ds := toString n
-  let ds := "".pushn '0' (places + 1 - min (places + 1) ds.length) ++ ds
-  let i := (ds.take (ds.length - places)).toString
-  let f := String.ofList ((ds.drop (ds.length - places)).toString.toList.reverse.dropWhile
-    (· == '0')).reverse
-  return if f.isEmpty then i else s!"{i}.{f}"
-
-/-- The view's own label while the GUI's 3D pass draws the scene: the triangles and edges are
-approximate, and the deviation that the scene states (when it states one) is a claim of its writer,
-bounded by a derivation with one assumed step. -/
-def gpuText (p : Cad.Pane) : String :=
-  let dev := (p.shownScene?.map (·.scene.deviation)).getD 0
-  let bound := if dev > 0 && dev.isFinite then s!", the triangles stated to lie within     {lengthText dev} of the faces (a bound derived with one assumed step)" else ""
-  s!"Approximate: the solid's triangles and edges, drawn by the GPU in floating point{bound}"
+/-- The label for a mesh. The worker's claim about deviation stays in its own message. -/
+def gpuText : String := "Approximate: triangles and edges drawn by the GPU in floating point"
 
 /-- The label of the view `p`: `gpuText` while the 3D pass draws the scene shown, else
 `approxText`. Both say "approximate"; neither reads a label of the scene. -/
 def labelText (p : Cad.Pane) : String :=
-  if p.gpuShown?.isSome then gpuText p else approxText
+  if p.gpuShown?.isSome then gpuText else approxText
 
 /-- What a view in a folder that trust refuses says. -/
 def restrictedText : String :=
@@ -240,7 +219,7 @@ def statusText (p : Cad.Pane) : String :=
       if p.gpuShown?.isSome then s!"{who}its triangles and edges, drawn by the GPU's 3D pass." else
       if p.gpuWanted then s!"{who}waiting for the GPU's 3D pass…" else
       let gpu := match p.gpuRefused? with
-        | some why => s!"{why}; "
+        | some why => s!"{why}. "
         | none => ""
       let who := who ++ gpu
       match p.way with

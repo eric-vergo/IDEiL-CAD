@@ -366,7 +366,8 @@ def measureCad : IO Unit := do
   unless ← Pass3DNative.rlPass3dReady do
     throw (IO.userError "measure: the 3D pass is unavailable")
   let mut id : UInt32 := 40
-  for (name, part) in [("PlateWithHoles plate", plate), ("Sponge spongeInBall 2", spongeInBall 2)] do
+  let parts := [("PlateWithHoles plate", plate), ("Sponge spongeInBall 2", spongeInBall 2)]
+  for (name, part) in parts do
     let t0 ← IO.monoNanosNow
     let .ok b := LeanKernel.Brep.make part |
       throw (IO.userError s!"measure: {name} has no boundary")

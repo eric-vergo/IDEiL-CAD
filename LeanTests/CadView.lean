@@ -86,11 +86,15 @@ structure Worker where
   versions : IO.Ref (Array Nat)
   /-- How many times it was started. -/
   starts : IO.Ref Nat
+  /-- The bytes of the scene it answers, when not the block's (`blockScene`). -/
+  scene? : IO.Ref (Option ByteArray)
+  /-- How many pictures it was asked for. -/
+  pictures : IO.Ref Nat
 
 /-- A new stand-in worker with `fault`. -/
 def Worker.new (fault : Fault := .none) : IO Worker :=
   return { fault, given := ← IO.mkRef (0, ""), versions := ← IO.mkRef #[],
-           starts := ← IO.mkRef 0 }
+           starts := ← IO.mkRef 0, scene? := ← IO.mkRef none, pictures := ← IO.mkRef 0 }
 
 /-- The solids that `text` names: one for each line `#cad <name>`, at that line. -/
 def solidsOf (text : String) : Array CadSolid :=
@@ -180,8 +184,10 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
     | .cadSolids v => return .ok (.cadSolids v (if v == gv then solidsOf text else #[]))
     | .cadScene v _ dir =>
       let label := if w.fault == .exactLabels then .exact else .approximate
-      answerFile w dir v "scene" (CadView.Scene.encode (blockScene label)) #[]
+      let bytes := (← w.scene?.get).getD (CadView.Scene.encode (blockScene label))
+      answerFile w dir v "scene" bytes #[]
     | .cadPicture v _ dir way size =>
+      w.pictures.modify (· + 1)
       let fr := blockFrame way size
       let fr := if w.fault == .badFrame then fr.pop else fr
       answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr

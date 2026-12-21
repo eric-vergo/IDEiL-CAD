@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilGui.Backend
 import IdeilGui.Pass3DMeshes
@@ -29,10 +29,11 @@ does this; `Held` is what it keeps from frame to frame.
   `Backend.pass3dTarget`), at most `maxSide` pixels a side, made again when the square's size
   changes; the frame shows it as a picture of that key.
 * **The caps.** `Pass3DMeshes` holds at most `Pass3D.maxMeshes` meshes and `Pass3D.capBytes` bytes,
-  each mesh at most `meshMax` bytes (`Pass3D.meshMaxBytes`). A frame draws at most two views (one
-  for each editor group), whose meshes fit the caps together, so the views of one frame never evict
-  each other's meshes. A scene past the cap of one mesh is never sent: the view shows the picture of
-  the CPU and says how large the scene is (`overCapText`).
+  each mesh at most `Pass3D.meshMaxBytes` bytes. A frame draws at most two views (one for each
+  editor group), whose meshes fit the caps together, so the views of one frame never evict each
+  other's meshes. A scene past the cap of one mesh (`Ideil.UI.Cad.Shape.meshBytes`, counted before
+  any mesh is made) is never sent: the view shows the picture of the CPU and says how large the
+  scene is (`overCapText`).
 * **The fallbacks.** The pass not available (no Metal device, or its shaders did not compile), a
   target that cannot be made, or an upload or a draw that the C side refused: the view shows the
   picture of the CPU, with the reason (`unavailableText`, `targetText`, `refusedText`), and the pass
@@ -64,9 +65,6 @@ def targetKey (uid : Nat) : String := s!"cad 3d view {uid}"
 /-- The largest side of a 3D target, in pixels: a view's square on the largest screens, at 64 MiB
 for the target and as much for its depth. A larger square shows the target scaled up. -/
 def maxSide : Nat := 4096
-
-/-- The largest mesh of a CAD view, in bytes (`Pass3D.meshMaxBytes`). -/
-def meshMax : Nat := meshMaxBytes
 
 /-- The color of the faces, shaded by the pass. -/
 def faceColor : UInt32 := 0xB4C3D2FF
@@ -168,7 +166,9 @@ def releaseStale (b : Backend) (held : Held) (live : Array (Nat × Option String
         meshes := m
     match now with
     | none => b.pass3dTargetFree (targetKey v.uid)
-    | some (_, k?) => views := views.push (if k? == v.key then v else { v with key := none })
+    | some (_, none) => b.pass3dTargetFree (targetKey v.uid)
+    | some (_, some k) =>
+      views := views.push (if some k == v.key then v else { v with key := none, last := none })
   let (m, _) ← send b meshes frees
   return { meshes := m, views }
 
@@ -178,6 +178,10 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
     IO (Cad.GpuNote × Held) := do
   let note (why : String) : Cad.GpuNote := { scene := v.scene.id, why }
   let key := meshKey v.uid v.scene.id
+  if held.meshes.needsMesh key then
+    let cap := held.meshes.store.maxOne
+    let bytes := v.scene.scene.meshBytes
+    if bytes > cap then return (note (overCapText bytes cap), held)
   let tkey := targetKey v.uid
   let side := min maxSide (v.side * dpi / 100)
   let (tid, fresh) ← b.pass3dTarget tkey side side
@@ -204,9 +208,7 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
     let (m, ans) ← send b m cmds
     meshes := m
     if let some a := meshes.failure? key then
-      why := if a == .unavailable then unavailableText
-        else if v.scene.scene.meshBytes > meshMax then overCapText v.scene.scene.meshBytes meshMax
-        else refusedText
+      why := if a == .unavailable then unavailableText else refusedText
       last := none
       break
     let drew := (cmds.zip ans).find? fun (c, _) => match c with | .draw _ => true | _ => false
@@ -233,7 +235,8 @@ def step (b : Backend) (held : Held) (st : State) (l : Layout) : IO (State × He
   if views.isEmpty && held.views.isEmpty then return (st, held)
   let live := st.allDocs.filterMap fun d =>
     if d.kind.isCad && d.uid != 0 then
-      some (d.uid, d.cad.meshScene?.map (meshKey d.uid ·.id))
+      let key := if d.cad.gpuWanted then d.cad.meshScene?.map (meshKey d.uid ·.id) else none
+      some (d.uid, key)
     else none
   let mut held ← releaseStale b held live
   if views.isEmpty then return (st, held)
