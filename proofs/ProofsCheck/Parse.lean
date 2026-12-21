@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 
@@ -241,7 +241,8 @@ structure Use where
   /-- Whether the file alone or the file with its imports must be pinned. -/
   need : Need
   /-- Whether the use leaves the parser tables of importers as `Read.syntaxes` says: an
-  atom-only `syntax` declaration, or an elaborator attribute naming one of the file's. -/
+  atom-only `syntax` declaration, an elaborator attribute naming one of the file's, or the
+  `public` visibility modifier in the pinned driver. -/
   parseSafe : Bool := false
   deriving Inhabited
 
@@ -405,7 +406,7 @@ nearest node with a position. `declared`: `stx` is inside a declared or aliased 
 `mkRef` ending the rule of declared names judges (so the identifier rule judges only names that
 are used). -/
 partial def walk (mu : Mutation) (fm : FileMap) (line : Nat) (stx : Syntax)
-    (declared : Bool := false) : StateM Read Unit := do
+    (declared : Bool := false) (driver := false) : StateM Read Unit := do
   match stx with
   | .ident _ _ v _ =>
     if !mu.noIdents then
@@ -427,7 +428,8 @@ partial def walk (mu : Mutation) (fm : FileMap) (line : Nat) (stx : Syntax)
     if let some need := judgeKind mu k then
       -- a use of the file's own atom-only syntax runs the elaborator the file attaches to it
       let own := (← get).syntaxes.any (·.kind == k)
-      addUse line s!"a node of kind `{k}`" need (parseSafe := own)
+      let visibility := driver && k == ``Lean.Parser.Command.public
+      addUse line s!"a node of kind `{k}`" need (parseSafe := own || visibility)
     if k == ``Lean.Parser.Attr.simple && !mu.anyAttr then
       let n := args[0]!.getId.eraseMacroScopes
       if ownAttrs.contains n then addUse line s!"the attribute `{n}`" .own
@@ -472,7 +474,7 @@ partial def walk (mu : Mutation) (fm : FileMap) (line : Nat) (stx : Syntax)
       modify fun r => { r with opens := r.opens ++ pre }
     if mu.noTerms && isTermKind k then return
     let args := if mu.noIn && k == ``Lean.Parser.Command.in then args.extract 0 2 else args
-    for a in args do walk mu fm line a (declared || declNode)
+    for a in args do walk mu fm line a (declared || declNode) driver
   | _ => pure ()
 
 /-- Tracks the namespace across a top-level command (`namespace`, `section`, `end`), as the
@@ -531,6 +533,41 @@ partial def ParseEnv.closure (pe : ParseEnv) (roots : Array Name) : Std.HashSet 
       todo := pe.imports[i]!.toList ++ todo
   return seen
 
+private def installParsers (base : Environment)
+    (entries : Array (Array (ScopedEnvExtension.Entry ParserExtension.OLeanEntry))) :
+    IO (Environment × Array (Name × Array ParserExtension.Entry)) := do
+  let stack ← (ScopedEnvExtension.addImportedFn parserExtension.descr entries).run
+    { env := base, opts := {} }
+  let env := parserExtension.ext.modifyState (log := .unlogged) base fun _ => stack
+  let scopedEs := stack.scopedEntries.map.toList.toArray.map fun (n, bs) => (n, bs.toArray)
+  return (env, scopedEs)
+
+/-- The precise pinned CLI imports. The two implicit imports of `Init` differ in meta status.
+Only the CLI main module provides its private declarations. -/
+def driverImports : Array Import :=
+  #[{ module := `Init }, { module := `Init, isMeta := true },
+    { module := `Lake.CLI.Main, isExported := false, importAll := true }] ++
+  #[`Lake.DSL, `Lake.Build.Module, `Lake.Build.Run, `Lake.Build.Target.Fetch, `Lake.CLI.Build,
+    `Lake.CLI.Actions, `Lake.CLI.Samply, `Lake.CLI.Serve, `Lake.CLI.Help, `Lake.Load.Package,
+    `Lake.Load.Workspace, `Lake.Util.MainM, `Lake.Util.Cli, `Lake.Util.IO].map fun m =>
+      { module := m, isExported := false }
+
+/-- The driver uses the module system. Import the exact sequence at the frontend's non-server
+level so Lean selects the visible parser entries, including those of `import all`. Check the
+entire resulting import closure against both the toolchain's library and the walked graph's
+toolchain environment. No module initializer runs. -/
+def ParseEnv.driverTables (pe : ParseEnv) :
+    IO (Environment × Array (Name × Array ParserExtension.Entry)) := do
+  let env ← importModules driverImports {} (loadExts := false) (level := .exported)
+  let lib ← IO.FS.realPath ((← findSysroot) / "lib" / "lean")
+  for m in env.header.moduleNames do
+    let p ← IO.FS.realPath (← findOLean m)
+    unless pe.index.contains m && p.toString.startsWith (lib.toString ++ "/") do
+      throw <| IO.userError s!"CadEntry.Driver: {m} is outside the pinned toolchain"
+  let entries := (Array.range env.header.moduleNames.size).map fun i =>
+    parserExtension.ext.getModuleEntries env i
+  installParsers env entries
+
 /-- The environment whose parser tables are exactly those of the toolchain modules `roots` and
 their imports (global entries added, scoped entries kept for activation), built with the
 toolchain's own import function, and the scoped entries by namespace. -/
@@ -540,10 +577,7 @@ def ParseEnv.envFor (pe : ParseEnv) (roots : Array Name) :
   if let some e := (← pe.cache.get)[key]? then return e
   let keep := pe.closure roots
   let as := pe.entries.mapIdx fun i a => if keep.contains i then a else #[]
-  let stack ← (ScopedEnvExtension.addImportedFn parserExtension.descr as).run
-    { env := pe.env, opts := {} }
-  let env := parserExtension.ext.modifyState (log := .unlogged) pe.env fun _ => stack
-  let scopedEs := stack.scopedEntries.map.toList.toArray.map fun (n, bs) => (n, bs.toArray)
+  let (env, scopedEs) ← installParsers pe.env as
   pe.cache.modify (·.insert key (env, scopedEs))
   return (env, scopedEs)
 
@@ -613,21 +647,30 @@ def mayActivate (opens : Array Name) (ns : Name) : Bool :=
 /-- Reads the source `text` (file `path`): the header with both of Lean's header readers, then
 every command with the toolchain's parser in `env` (the toolchain's tables for this file, with
 the pinned syntax it imports), walking each tree, with the toolchain's scoped entries
-for this file (`scopedEs`). Returns what was read. -/
+for this file (`scopedEs`). The pinned driver has separate tables and an exact module header.
+Returns what was read. -/
 def read (mu : Mutation) (env : Environment)
-    (scopedEs : Array (Name × Array ParserExtension.Entry)) (path text : String) : IO Read := do
+    (scopedEs : Array (Name × Array ParserExtension.Entry)) (path text : String)
+    (driver := false) : IO Read := do
   let mut r : Read := {}
   if text.startsWith "#lang" then
     return { r with faults := #["a `#lang` line, which the scan does not read"] }
   let ictx := mkInputContext text path
   let (hdr, st, msgs) ← parseHeader ictx
-  if hdr.raw[0].getNumArgs > 0 then
+  if !driver && hdr.raw[0].getNumArgs > 0 then
     return { r with faults := #["a module of the module system, which the scan does not read"] }
   let fast ← (Lean.parseImports' text path).toBaseIO
-  let (full, _, _) ← Lean.Elab.parseImports text path
+  let (full, _, headerMsgs) ← Lean.Elab.parseImports text path
   match fast with
   | .error e => r := { r with faults := r.faults.push s!"Lake cannot read the header: {e}" }
   | .ok h =>
+    if driver then
+      unless h.isModule && Lean.Elab.HeaderSyntax.isModule hdr && msgs.toList.isEmpty &&
+          headerMsgs.toList.isEmpty && h.imports == driverImports && full == driverImports &&
+          Lean.Elab.headerToImports hdr == driverImports do
+        return { r with faults := #["unexpected Lake driver header"] }
+      let u : Use := { line := 1, need := .own, what := "the pinned Lake driver module" }
+      r := { r with uses := r.uses.push u }
     let a := (h.imports.map (·.module)).qsort Name.lt
     let b := (full.map (·.module)).qsort Name.lt
     unless a.toList.eraseDups == b.toList.eraseDups do
@@ -653,7 +696,7 @@ def read (mu : Mutation) (env : Environment)
     seen := msgs.toList.length
     if stx.getKind == ``Lean.Parser.Command.eoi then break
     let before := r.syntaxes.size
-    let ((), r') := (walk mu ictx.fileMap 1 stx *> track stx).run r
+    let ((), r') := (walk mu ictx.fileMap 1 stx (driver := driver) *> track stx).run r
     r := r'
     for s in r.syntaxes.extract before r.syntaxes.size do
       env ← addAtomSyntax env s

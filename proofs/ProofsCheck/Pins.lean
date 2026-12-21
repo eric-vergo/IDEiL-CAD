@@ -176,6 +176,8 @@ def metaFiles : Array (String × String) := #[
     "4c2b41045ac096b364d8ffc254523b9e3ca351e531b1cfb69ef7568e73e386ef"),
   ("cadview/MeasureMain.lean",
     "0a96fb62c9f25341f141e8bacfdf12e7899d084c65faced73c2a31bc672c23e9"),
+  ("CadEntry/Driver.lean",
+    "f71274efa20fcc8aa162a7d762a7be844afcafe6a8b0656635418eccf9075349"),
   ("Ideil/Core/LineDiff.lean", "aee2cbfa6f88daace1430187700f38a8d0d77617b387c87de8cd2bea22413ab5"),
   ("Ideil/Project/AutoBlueprintCore.lean",
     "9b82fe4261a4d44d9cca5ce9358d2bbc49e8e69ad5cd8faf510d85e2b705df7b"),

@@ -629,14 +629,31 @@ partial def importOrder (imports : Std.HashMap Name (Array Name)) (srcs : Array 
 with the toolchain's parser tables of its import closure (`Parse.ParseEnv.envFor`, one per set of
 toolchain modules, from `pe`) and the atom-only syntax of the walked files it imports. Returns
 each module's reading. A module that `srcs` import but that is neither walked nor in `pe` is
-reported. -/
+reported. The one module-system source also requires its whole-source pin, canonical name and
+location and exact graph of toolchain imports before parsing with its own tables. -/
 def readAll (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
-    (imports : Std.HashMap Name (Array Name)) :
+    (imports : Std.HashMap Name (Array Name)) (pins : Array (String × String)) :
     IO (Std.HashMap Name Parse.Read × Array String) := do
   let walked : NameSet := srcs.foldl (·.insert ·.module) {}
   let mut reads : Std.HashMap Name Parse.Read := {}
   let mut missing := #[]
   for s in importOrder imports srcs do
+    if s.module == `CadEntry.Driver || s.path == "CadEntry/Driver.lean" then
+      unless s.module == `CadEntry.Driver && s.path == "CadEntry/Driver.lean" &&
+          (pins.filter (·.1 == s.path)) == #[(s.path, Digest.sha256 s.text.toUTF8)] do
+        missing := missing.push s!"{s.path}: expected the uniquely pinned Lake driver"
+        continue
+      let graph := imports.getD s.module #[]
+      unless graph == Parse.driverImports.map (·.module) &&
+          graph.all (fun m => !walked.contains m && pe.index.contains m) do
+        missing := missing.push s!"{s.path}: unexpected Lake driver imports"
+        continue
+      let (env, scopedEs) ← pe.driverTables
+      let r ← Parse.read mu env scopedEs s.path s.text (driver := true)
+      if r.openSyntax || !r.syntaxes.isEmpty then
+        missing := missing.push s!"{s.path}: unexpected syntax in the Lake driver"
+      reads := reads.insert s.module r
+      continue
     let closure := walkedClosure imports walked s.module
     let mut tool : NameSet := {}
     for m in closure.push s.module do
@@ -661,7 +678,7 @@ def scanVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
     (imports : Std.HashMap Name (Array Name)) (files : Array (String × String))
     (sites : Array (String × String × Nat)) (cs : CSyms) :
     IO (Array String × Array (Src × String)) := do
-  let (reads, missing) ← readAll pe mu srcs imports
+  let (reads, missing) ← readAll pe mu srcs imports files
   let walked : NameSet := srcs.foldl (·.insert ·.module) {}
   let byName : Std.HashMap Name Src := srcs.foldl (fun m s => m.insert s.module s) {}
   let mut out := missing
@@ -788,7 +805,7 @@ def scanMain (roots : Array Name) (lakeFiles srcRoots : System.FilePath) (cs : C
   let faults := missing ++ resolution ++ bad ++ faults
   if print then
     let q (s : String) : String := (repr s).pretty
-    let (reads, _) ← readAll pe {} srcs imports
+    let (reads, _) ← readAll pe {} srcs imports Pins.metaFiles
     IO.println "def metaFiles / metaSites as the sources have them:"
     for (s, w) in pinned do
       IO.println s!"  entry ({q s.path}, {q (Digest.sha256 s.text.toUTF8)}),  -- {w}"
@@ -3489,13 +3506,61 @@ def plantFaults (pe : Parse.ParseEnv) (mu : Parse.Mutation) (cs : CSyms)
   let (faults, _) ← scanVerdict pe mu srcs imports files #[] cs
   return faults
 
+/-- Check the one module-system file against its real pin and toolchain. Vary the identity,
+digest and import graph independently, then check the header and command reader directly so a
+digest mismatch cannot mask a missing check. -/
+def driverSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool := do
+  let some path := lake[`CadEntry.Driver]? | IO.println "FAIL missing Lake driver"; return false
+  let root ← IO.FS.realPath ".."
+  let s : Src := ⟨`CadEntry.Driver, repoPath root path, ← IO.FS.readFile path⟩
+  let pins := Pins.metaFiles.filter (·.1 == s.path)
+  let graph := (← Lean.parseImports' s.text s.path).imports.map (·.module)
+  let pe ← Parse.ParseEnv.load graph
+  let judge (src : Src) (files : Array (String × String)) (deps : Array Name) := do
+    let imports := ({} : Std.HashMap Name (Array Name)).insert src.module deps
+    let (faults, _) ← scanVerdict pe {} #[src] imports files #[] cs
+    return faults
+  let faults ← judge s pins graph
+  let mut ok := faults.isEmpty
+  IO.println s!"{if ok then "ok  " else "FAIL"} pinned Lake driver {faults}"
+  for (label, src, files, deps) in #[
+      ("wrong module", { s with module := `Other }, pins, graph),
+      ("wrong path", { s with path := "Other.lean" },
+        #[("Other.lean", Digest.sha256 s.text.toUTF8)], graph),
+      ("missing pin", s, #[], graph), ("duplicate pin", s, pins ++ pins, graph),
+      ("changed text", { s with text := s.text ++ "\n" }, pins, graph),
+      ("missing import", s, pins, graph.pop), ("extra import", s, pins, graph.push `Init)] do
+    let refused := !(← judge src files deps).isEmpty
+    IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
+    ok := ok && refused
+  let (env, scopedEs) ← pe.driverTables
+  for (label, fromText, toText) in #[
+      ("module mode", "module\nimport all", "import all"),
+      ("import all", "import all Lake.CLI.Main", "import Lake.CLI.Main"),
+      ("visibility", "import Lake.DSL", "public import Lake.DSL"),
+      ("meta", "import Lake.DSL", "meta import Lake.DSL"),
+      ("order", "import Lake.DSL\nimport Lake.Build.Module",
+        "import Lake.Build.Module\nimport Lake.DSL")] do
+    let changed := s.text.replace fromText toText
+    let r ← Parse.read {} env scopedEs s.path changed (driver := true)
+    let refused := changed != s.text && !r.faults.isEmpty
+    IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
+    ok := ok && refused
+  for (label, body) in #[("scope", "open Lake"), ("command", "#check Nat"),
+      ("parse failure", "def")] do
+    let r ← Parse.read {} env scopedEs s.path (s.text ++ "\n" ++ body) (driver := true)
+    let refused := r.faults.isEmpty && r.openSyntax
+    IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
+    ok := ok && refused
+  return ok
+
 /-- The self-test of the parse-based source scan: every entry form in every position is refused,
 every planted source gets its verdict, each mutation of `scanMutations` lets some refused plant
 pass, and the change that broke the textual scan (an `#eval` after `open Lean in` in
 `IdeilGui/Native.lean`, applied to a copy of its text in memory, with its real imports) is
 refused. -/
 def scanSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool := do
-  let mut ok := true
+  let mut ok ← driverSelftest cs lake
   let pe ← Parse.ParseEnv.load #[`Init, `Lean]
   let mut refused : Array (String × List (String × String) × List String) := #[]
   let mut nEntry := 0

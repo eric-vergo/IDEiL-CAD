@@ -1135,8 +1135,20 @@ Lake builds the module, and the syntax trees are judged, not the text:
     only where it occurs, so the file parses the same whether `lean` activates them or not;
   - the options and the open namespaces: the parser reads them only in quotations and in the
     resolution of parser names there (Lean 4.36's `Lean.Parser`), and quotations are not allowed;
-  - the header: Lake's header reader and the frontend's must find the same imports; a file of
-    the module system or with a `#lang` line is refused.
+  - Lake's header reader and the frontend must find the same imports. A `#lang` line is refused.
+    The only supported module-system source is `CadEntry.Driver` at `CadEntry/Driver.lean`.
+    The driver needs `import all Lake.CLI.Main` to use the pinned toolchain's private option
+    parser. It exports its interface with `public`. The scan requires a unique whole-file hash
+    in `Pins.metaFiles` and checks the graph against `Parse.driverImports`. Both header readers
+    and the parsed header must agree with that ordered list, including the two implicit `Init`
+    imports, meta status, visibility and `import all`. Lean selects the visible parser entries
+    for those imports at the frontend's non-server level (`.exported`). Every module must
+    resolve in the toolchain library. The checker loads no extensions and builds the parser
+    tables from those entries in import order. It walks the body as usual. The `public`
+    modifier requires a pin and leaves parser tables unchanged. Syntax declarations or any
+    uncertainty about the driver's effect on parser tables cause refusal. The driver names
+    Lake declarations explicitly so opening the namespace does not activate scoped syntax.
+    The compiled checks and the sealed source resolution checks apply unchanged.
 - *Syntax from walked files.* No allowed form adds a parser entry, so only a pinned file can.
   A pinned file whose only build-time forms are global `syntax` declarations of atoms
   (`syntax (name := k) "a%" : term`) and elaborator attributes for those kinds is read exactly:
