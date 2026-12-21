@@ -750,7 +750,9 @@ worker ({name}`Ideil.Project.CadWorker.Session.ensure`), and
 * The worker writes its files into a folder of this instance in the cache folder (mode 0700), which
   the session holds open. The session takes only the hash from an answer. It reads the file relative
   to the held folder: a regular file, no link, with a size limit. It takes the bytes only when their
-  SHA-256 is the hash. It also checks the frame of a picture and the range of a solid. It asks again
+  SHA-256 is the hash. It checks the range of a solid and the frame of a picture, including its
+  axes and pixel spacing. Visibility marks must match the requested scene hash and contain
+  one binary digit per edge point, at most 1,048,576. It asks again
   for a file that does not come, three times at most.
 * {name}`Ideil.Project.CadWorker.Session.solids`, {name}`Ideil.Project.CadWorker.Session.fetch` and
   {name}`Ideil.Project.CadWorker.Session.update` can wait for the worker. Thus a caller runs them on

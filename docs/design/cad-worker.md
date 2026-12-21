@@ -86,14 +86,21 @@ allowed replacements (`docs/design/proofs-package.md`): a change of that file mo
   Shared edges are charged once as polylines and corners again for each incident face.
   The fallback reserves 97 points for an analytic curve or two ends and all knots of a
   traced arc. The encoder checks the actual scene against the format limits.
-- **Picture.** `LeanKernel.Solid.picture` along a direction of three integers, 1 to 1024 pixels each
-  way, a PNG that the image path reads (`Ideil.UI.Image.probe?`). leancad frames a picture by the
-  box of the recipe, which can be larger than the solid, so the answer names the frame: thirteen
-  numbers computed as `Solid.picture` computes them (`View.frameOf`), the directions `right`, `up`
+- **Picture.** `CadView.Cad.Cast` uses leancad's ray tracing with explicit view and up directions.
+  The worker checks the two unit vectors and their orthogonality and accepts 1 to 1024 pixels per
+  side. The answer gives the PNG and its own frame of thirteen binary64 words. The picture uses
+  the box of the recipe, which may be larger than the solid. The frame gives the axes `right`, `up`
   and `view`, the centre `x`, `y` along `right` and `up`, half the picture's width `half` and the
   pixel width `step`. The pixel in column `i`, row `j` (from the top left, from 0) shows the line of
   sight along `view` through `right * (x - half + (i + 1/2) * step) + up * (y + half - (j + 1/2) *
-  step)`.
+  step)`. The worker keeps one encoded scene (at most 64 MiB). A picture request naming its
+  SHA-256 must match its version and declaration too. The supervisor may replace an idle worker.
+  On a cache miss the replacement regenerates the scene at the editor's default deviation and
+  checks the hash. A mismatch refuses the picture. The plugin decodes the matching bytes and returns
+  a visibility digit per point, at most 2²⁰ digits on the 16 MiB answer line. A request without
+  a scene takes no marks. The supervisor checks the answer's version, scene hash, digit alphabet
+  and count, frame finiteness, unit axes, handedness, requested camera and pixel spacing.
+  See `docs/design/cad-view.md` for projection and depth.
 
 The worker writes a scene or a picture into the folder that the request names, as
 `<sha256>.scene` or `<sha256>.png` (`Ideil.Rt.IO.writeDurable`: a temporary name created

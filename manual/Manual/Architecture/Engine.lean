@@ -798,8 +798,11 @@ calculates a solid only when its supervisor asks for it.
 * {name}`Ideil.Engine.Protocol.Req.cadScene` requests one solid at a specified resolution.
   The worker returns polylines for edges and triangles for supported faces. Each part is labeled
   approximate. The message identifies missing geometry.
-* {name}`Ideil.Engine.Protocol.Req.cadPicture`: the picture of one solid from the ray caster of
-  leancad, a PNG, with the frame of the picture.
+* {name}`Ideil.Engine.Protocol.Req.cadPicture`: a PNG of one solid from the requested direction,
+  with the requested up vector. The worker uses leancad's ray tracing and returns the frame of
+  the picture. For a request naming a scene by hash, version and solid, it also reports
+  which edge points are visible. A replacement worker can regenerate a scene and check the
+  hash before classifying its points.
 
 The worker gives an answer only for a version that its engine states as finished. It evaluates only
 the entry points of the cadview package that have the types that it expects, and only for a solid

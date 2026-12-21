@@ -57,6 +57,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.lineHasCad}
 
+{apiDecl Ideil.UI.Cad.previewSize}
+
 {apiDecl Ideil.UI.Cad.pictureSize}
 
 {apiDecl Ideil.UI.Cad.maxSegments}
@@ -78,16 +80,6 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.Overlay.of}
 
 {apiDecl Ideil.UI.Cad.roundInt}
-
-{apiDecl Ideil.UI.Cad.wayScale}
-
-{apiDecl Ideil.UI.Cad.wayOf}
-
-{apiDecl Ideil.UI.Cad.rollTolerance}
-
-{apiDecl Ideil.UI.Cad.straightText}
-
-{apiDecl Ideil.UI.Cad.rolledText}
 
 {apiDecl Ideil.UI.Cad.pictureWay}
 
