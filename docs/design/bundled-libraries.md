@@ -141,7 +141,10 @@ The private Lake entry links the pinned Lake library. It uses the toolchain pars
 including options before and after the command. `lake env lean` and `lake env lake`
 use the absolute private entry points. Explicit paths and other delegated commands
 retain the stock toolchain environment. A program invoked by path has its own
-policy for reusing old output. The private entry requires content traces even if
+policy for reusing old output. In particular, running the stock Lake executable
+by absolute path with `--old` can replay an earlier exact report after the
+library search order changes. That report describes the earlier compilation.
+Use the private entry to check the current project. It requires content traces even if
 `--old` asks Lake to rely on timestamps. Build jobs keep the verified toolchain
 record for the sysroot, sources, archive tool and linker, replacing only the Lean
 frontend. The launcher preserves program arguments.

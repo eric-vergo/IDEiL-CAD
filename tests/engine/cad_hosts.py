@@ -50,7 +50,7 @@ def capture(cwd, *args, env=None, status=0):
     """Collect diagnostic text and require the original exit status."""
     result = subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             env=dict(os.environ, **(env or {})), timeout=180)
-    if status is not None and result.returncode != status:
+    if result.returncode != status:
         raise RuntimeError(f"{args}: exit {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result
 
@@ -313,10 +313,10 @@ def lake_options(work, stage, tc):
     print("PASS Lake option values, joining, grouping, actual compiler, CAD and forwarded arguments", flush=True)
 
 
-def shadow_cad(stage, modules):
+def shadow_cad(stage, modules, package="cadview", root="CadView"):
     """Put a copy of the verified modules at the project's own import origin."""
-    for item in ("CadView.olean", "CadView"):
-        original = stage / "lean-libs/cadview" / item
+    for item in (root + ".olean", root):
+        original = stage / "lean-libs" / package / item
         if original.is_dir():
             shutil.copytree(original, modules / item)
         else:
@@ -716,15 +716,29 @@ def nested_tools(work, stage, tc):
     exact(run(project, lake, 'build', 'Sample'))
     modules = project / '.lake/build/lib/lean'
     shadow_cad(stage, modules)
+    shadow_cad(stage, modules, "leancad", "LeanKernel")
+    evidence = [modules / f'Sample.{ext}' for ext in ('olean', 'trace')]
+    before = [p.stat().st_mtime_ns for p in evidence]
     target = ['--old', '--no-build', 'build', 'Sample']
     for route in ([], ['env', 'lake']):
         out = run(project, lake, *route, *target, status=3)
         assert 'volume' not in out and 'area' not in out, out
     stock = tc / 'bin/lake'
-    direct = capture(project, stock, *target, status=None)
+    direct = capture(project, stock, *target)
     nested = capture(project, lake, 'env', stock, *target, status=direct.returncode)
     for channel in ('stdout', 'stderr'):
         assert getattr(direct, channel) == getattr(nested, channel), (direct, nested)
+    # Explicit stock --old requests its timestamp-based replay of historical output.
+    assert 'Replayed Sample' in direct.stdout and not direct.stderr, direct
+    exact(direct.stdout)
+    for prefix in ([stock], [lake, 'env', stock]):
+        stale = run(project, *prefix, '--no-build', 'build', 'Sample', status=3)
+        assert 'volume' not in stale and 'area' not in stale, stale
+    assert before == [p.stat().st_mtime_ns for p in evidence]
+    rebuilt = run(project, stock, 'build', 'Sample')
+    approx(rebuilt)
+    assert 'Built Sample' in rebuilt and 'warning:' in rebuilt, rebuilt
+    assert before != [p.stat().st_mtime_ns for p in evidence]
     print('PASS nested private Lake and explicit stock boundary', flush=True)
 
 

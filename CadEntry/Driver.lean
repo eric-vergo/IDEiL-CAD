@@ -158,13 +158,14 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
     if config.toString.isEmpty || config == path || (← IO.getEnv invalidConfigEnvVar).isSome then
       Lake.exit (← Lake.setupFile cfg file header? jobConfig)
     let ws ← load
-    let setup ← try
-        ws.runBuild (Lake.setupServerModule file path header?) jobConfig
-      catch e =>
-        if o.noBuild then
+    let action := ws.runBuild (Lake.setupServerModule file path header?) jobConfig
+    let setup ← if o.noBuild then
+        match ← action.toBaseIO with
+        | .ok setup => pure setup
+        | .error e =>
           let level := (Lean.toJson o.failLv).compress
           error s!"setup-file failed for {file} at failure level {level}: {e}"
-        throw e
+      else action
     IO.println (Lean.toJson setup).compress
   | "build" | "query" | "query-kind" => targets (← load) o cmd
   | "exe" | "exec" | "samply" =>
