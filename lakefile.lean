@@ -681,7 +681,7 @@ def bundledLine (pkgName pluginFile : String) (roots deps : Array String) : Stri
 /-- The libraries of `bundledLibs` built for the app (see the heading above). The compiled modules
 are copied, so that the folder holds the modules of the listed libraries only (a module that an
 earlier build copied and this one does not is removed, and a copy that is missing or has another
-size than its module is made again); the plugin of each is linked from the same objects as
+contents than its module is made again); the plugin of each is linked from the same objects as
 Lake's own `shared` facet, with `bundledLinkArgs`. The result is the path of `libraries.txt`. -/
 target «lean-libs» pkg : System.FilePath := do
   let ws ← getWorkspace
@@ -742,7 +742,16 @@ target «lean-libs» pkg : System.FilePath := do
     if copy != program then
       IO.FS.writeBinFile tool program
       IO.setAccessRights tool { user := { read := true, execution := true, write := true } }
-    -- a copy that is missing, or whose size is not that of its module, is made again with the rest
+    -- Derive the host's module list from the build graph, including the measurement pin.
+    let modules := copies.map fun (_, dst) =>
+      (dst.toString.drop (pkg.buildDir.toString.length + 1)).toString
+    let paths := "\n".intercalate modules.toList
+    let manifest := pkg.buildDir / "cad-modules.txt"
+    let previous ← if ← manifest.pathExists then IO.FS.readFile manifest else pure ""
+    unless previous == paths do
+      IO.FS.writeFile manifest paths
+    addPureTrace paths "protected modules"
+    -- A missing or changed copy is made again with the rest.
     let stale ← copies.anyM fun (src, dst) => do
       if !(← dst.pathExists) then return true
       return (← IO.FS.readBinFile dst) != (← IO.FS.readBinFile src)

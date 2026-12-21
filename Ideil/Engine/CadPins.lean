@@ -20,14 +20,12 @@ open System Lean Elab Term
 the prefix `tool/`. -/
 abbrev Pin := String × Nat × String
 
+private def modules := include_str "../../.lake/build/cad-modules.txt"
+
 private def collect (build tc : FilePath) : IO (Array Pin) := do
   let mut names := #["tool/bin/lean", "tool/bin/lake", "bin/cad-measure",
     "lib/libleancad_LeanKernel.dylib", "lib/libcadview_CadView.dylib"]
-  for pkg in #["cadview", "leancad"] do
-    let root := build / "lean-libs" / pkg
-    for path in ← root.walkDir do
-      if path.extension == some "olean" then
-        names := names.push (path.toString.drop (build.toString.length + 1)).toString
+  names := names ++ (modules.splitOn "\n").toArray
   names := names.qsort (· < ·)
   let paths := names.map fun n =>
     if n.startsWith "tool/" then tc / (n.drop 5).toString else build / n
