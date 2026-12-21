@@ -46,10 +46,6 @@ def Values.valid (v : Values) : Bool :=
   v.points.toList.all (fun p => p.all fun (x, y) => fits x && fits y) &&
     v.radii.toList.all (fun r => r.all fun x => fits x && x.sign > 0)
 
-/-- The sign must be positive. A listed choice may also have sign zero. -/
-def Choice.accepts (v : Values) (moot : List Nat) (i : Nat) (c : Choice) : Bool :=
-  (c.sign v).any fun n => n > 0 || (n == 0 && moot.contains i)
-
 /-- The first reason to reject the proposed values, or none if the checker accepts them. -/
 def rejection (s : Sketch) (v : Values) (moot : List Nat) : Option String := Id.run do
   let b : Budget := {}
@@ -66,8 +62,9 @@ def rejection (s : Sketch) (v : Values) (moot : List Nat) : Option String := Id.
     | none => return some s!"{c.describe s} has no exact cosine and sine"
     | some false => return some s!"{c.describe s} does not hold"
     | some true => pure ()
+  let bits := Choice.mask s.choices.length moot
   for (c, i) in s.choices.zipIdx do
-    unless c.accepts v moot i do return some s!"{c.describe s} does not hold"
+    unless c.accepts v bits i do return some s!"{c.describe s} does not hold"
   return none
 
 /-- Accept exactly the well-formed sketches with complete values within the default size and

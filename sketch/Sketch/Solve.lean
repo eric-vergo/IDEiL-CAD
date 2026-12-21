@@ -164,6 +164,20 @@ def Choice.sign (v : Values) : Choice → Option Int
   | .north p a => return ((← v.point? p).2 - (← v.point? a).2).sign
   | .south p a => return -((← v.point? p).2 - (← v.point? a).2).sign
 
+/-- The low `n` bits record which choice indices occur in `moot`. Ignore unrelated indices
+before computing any power. -/
+def Choice.mask (n : Nat) (moot : List Nat) (acc : Nat := 0) : Nat :=
+  moot.foldl (fun bits j => if j < n then bits ||| 2 ^ j else bits) acc
+
+/-- Each in-range bit of a choice mask is set exactly for a listed index. -/
+def Choice.MaskSpec : Prop :=
+  ∀ (n : Nat) (moot : List Nat) (i : Nat), i < n →
+    ((mask n moot).testBit i = true ↔ i ∈ moot)
+
+/-- The sign must be positive. A choice with its bit set may also have sign zero. -/
+def Choice.accepts (v : Values) (bits : Nat) (i : Nat) (c : Choice) : Bool :=
+  (c.sign v).any fun n => n > 0 || (n == 0 && bits.testBit i)
+
 /-- A cap on the size of the numbers the solver works with: the depth to which square roots nest
 (`LeanKernel.Surd.depth`) and the number of terms (each a rational times a product of square
 roots, `LeanKernel.Surd.parts`) in a dimension of the sketch and in each coordinate and radius
@@ -733,9 +747,9 @@ def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
     throw { kind := .overDetermined, constraints := extra,
             message := s!"over-determined: {"; ".intercalate says}" }
   -- every choice holds, strictly unless a step found one position
+  let bits := Choice.mask s.choices.length moot
   for (c, j) in s.choices.zipIdx do
-    let sign := (c.sign v).getD 0
-    unless sign > 0 || (moot.contains j && sign == 0) do
+    unless c.accepts v bits j do
       throw { kind := .inconsistent,
               message := s!"the choice \"{c.describe s}\" does not hold on the values found" }
   return { sketch := s, plan := p, values := v, growth, moot, budget }
