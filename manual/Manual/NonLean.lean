@@ -4530,7 +4530,8 @@ file := "Test-suites-and-harness"
 : `tests/pty/test_loose_file_offline.py` (code)
 
   Terminal tests that a loose file elaborates under each engine when `lean` and `elan` on PATH
-  never answer. They also make sure that the editor names a missing toolchain in a few seconds.
+  never answer. They also check missing toolchains, simultaneous Lake lookups and the first build
+  in a new project.
 
   Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
   from outside the process under test. In this repository, Lean has no replacement for the
