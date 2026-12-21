@@ -29,6 +29,7 @@ use of a mask or a picture (`State.touch`) changes the order of eviction only, n
 * `State.glyphs`: rasterized glyphs put in the atlas (`addRasters`); `State.clearAtlas`.
 * `State.maskPut`, `State.picturePut`: a mask or a picture put, and the textures that its store
   dropped freed (`State.freeDropped`).
+* `State.targetPut`, `State.pictureDrop`: a 3D target put among the pictures, and a picture let go.
 * `State.metricsPut`, `State.setMono`, `State.setIcons`: the text metrics and the fonts in the view.
 * `State.touch`, `State.touchAll`, `State.maskHas`, `State.pictureHas`, `State.maskNoBytes`:
   changes of the stores that leave the view as it is.
@@ -169,6 +170,25 @@ def State.picturePut (s : State) (key : String) (img : ByteArray) (filter : UInt
       id
   ({ s with view := s.view.bump fun v => { v with pictures := v.pictures.insert key (id, w, h) } },
     cmds)
+
+/-- `s` with a 3D target of `w × h` texels put among the pictures under `key`, the commands that
+make it (`TexCmd.Cmds.target`), and its texture id (0 when the store refused the key or no id was
+free). The 3D pass draws into it (`IdeilGui.Pass3D.Draw.target`), and a frame shows it as any
+picture of the store, by its key. A target held under `key` already is let go first, with its
+texture. -/
+def State.targetPut (s : State) (key : String) (w h : Nat) : State × Cmds × UInt32 :=
+  let (id?, ids) := s.ids.take
+  let id := id?.getD 0
+  let pictures := s.pictures.put key 0 (id != 0 && w > 0 && h > 0) id
+  if pictures.refused != s.pictures.refused then ({ s with pictures }, {}, 0) else
+  let (s, cmds) := State.freeDropped { s with pictures, ids } {}
+  ({ s with view := s.view.bump fun v => { v with pictures := v.pictures.insert key (id, w, h) } },
+    cmds.target id w.toUInt32 h.toUInt32, id)
+
+/-- `s` with the picture `key` let go (a 3D target whose view closed), its texture freed, and the
+commands. Nothing changes when the store does not hold `key`. -/
+def State.pictureDrop (s : State) (key : String) : State × Cmds :=
+  State.freeDropped { s with pictures := s.pictures.drop key } {}
 
 /-- `s` with the RGBA pixels `px` (`w × h`) put as the mask `key` (`MaskStore.Store.put`), the
 commands, and the texture id of the mask (0 when the store refused it). -/
@@ -319,6 +339,11 @@ inductive OpGet : Type → Type where
   /-- `State.maskPut`: the pixels `px` (`w × h`) put as the mask `key`; the commands and the
   texture id. -/
   | maskPut (key : String) (px : ByteArray) (w h : Nat) : OpGet (Cmds × UInt32)
+  /-- `State.targetPut`: a 3D target of `w × h` texels put under `key`; the commands and the
+  texture id. -/
+  | targetPut (key : String) (w h : Nat) : OpGet (Cmds × UInt32)
+  /-- `State.pictureDrop`: the picture `key` let go; the commands. -/
+  | pictureDrop (key : String) : OpGet Cmds
   /-- `State.maskHas`: whether the mask store holds `key`, the use noted. -/
   | maskHas (key : String) : OpGet Bool
   /-- `State.pictureHas`: whether the picture store holds `key`, the use noted. -/
@@ -346,6 +371,8 @@ def runGet {α : Type} : OpGet α → State → α × State
   | .freeDropped cmds, s => let (s, cmds) := s.freeDropped cmds; (cmds, s)
   | .picturePut key img filter, s => let (s, cmds) := s.picturePut key img filter; (cmds, s)
   | .maskPut key px w h, s => let (s, cmds, id) := s.maskPut key px w h; ((cmds, id), s)
+  | .targetPut key w h, s => let (s, cmds, id) := s.targetPut key w h; ((cmds, id), s)
+  | .pictureDrop key, s => let (s, cmds) := s.pictureDrop key; (cmds, s)
   | .maskHas key, s => s.maskHas key
   | .pictureHas key, s => s.pictureHas key
 

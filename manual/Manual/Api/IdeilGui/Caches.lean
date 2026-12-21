@@ -73,4 +73,8 @@ tag := "api-IdeilGui.Caches-defs"
 
 {apiDecl IdeilGui.Caches.picturePutBytes}
 
+{apiDecl IdeilGui.Caches.targetEnsure}
+
+{apiDecl IdeilGui.Caches.targetDrop}
+
 {apiDecl IdeilGui.Caches.pictureFilter}

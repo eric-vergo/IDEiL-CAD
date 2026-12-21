@@ -327,6 +327,7 @@ IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	ma
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	maskNoBytes_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	maskPut_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	metricsPut_view
+IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	pictureDrop_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	pictureHas_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	picturePut_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	runGet_view
@@ -334,6 +335,7 @@ IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	ru
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	run_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	setIcons_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	setMono_view
+IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	targetPut_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	touchAll_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	touch_view
 IdeilGui.CacheState	IdeilProofs.Gui.Caches	The generation of the caches' view	valid_of_change

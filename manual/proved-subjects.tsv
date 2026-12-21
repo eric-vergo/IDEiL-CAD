@@ -129,6 +129,7 @@ IdeilProofs.Gui.Caches.maskHas_view	IdeilGui.CacheState.State.maskHas
 IdeilProofs.Gui.Caches.maskNoBytes_view	IdeilGui.CacheState.State.maskNoBytes
 IdeilProofs.Gui.Caches.maskPut_view	IdeilGui.CacheState.State.maskPut
 IdeilProofs.Gui.Caches.metricsPut_view	IdeilGui.CacheState.State.metricsPut
+IdeilProofs.Gui.Caches.pictureDrop_view	IdeilGui.CacheState.State.pictureDrop
 IdeilProofs.Gui.Caches.pictureHas_view	IdeilGui.CacheState.State.pictureHas
 IdeilProofs.Gui.Caches.picturePut_view	IdeilGui.CacheState.State.picturePut
 IdeilProofs.Gui.Caches.runGet_view	IdeilGui.CacheState.runGet
@@ -136,6 +137,7 @@ IdeilProofs.Gui.Caches.run_touchAll_view	IdeilGui.CacheState.run
 IdeilProofs.Gui.Caches.run_view	IdeilGui.CacheState.run
 IdeilProofs.Gui.Caches.setIcons_view	IdeilGui.CacheState.State.setIcons
 IdeilProofs.Gui.Caches.setMono_view	IdeilGui.CacheState.State.setMono
+IdeilProofs.Gui.Caches.targetPut_view	IdeilGui.CacheState.State.targetPut
 IdeilProofs.Gui.Caches.touchAll_view	IdeilGui.CacheState.State.touchAll
 IdeilProofs.Gui.Caches.touch_view	IdeilGui.CacheState.State.touch
 IdeilProofs.Gui.Caches.valid_of_change	IdeilProofs.Gui.Lower.Valid

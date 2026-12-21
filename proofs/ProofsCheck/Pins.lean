@@ -106,6 +106,7 @@ def metaSites : Array (String × String × Nat) := #[
   ("IdeilGui/Native.lean", "initialize", 15),
   ("IdeilGui/Native.lean", "extern", 57),
   ("IdeilGui/Caches.lean", "initialize", 1),
+  ("IdeilGui/CadGpu.lean", "initialize", 1),
   ("IdeilGui/CacheNative.lean", "extern", 7),
   ("IdeilGui/Pass3DNative.lean", "extern", 2)]
 

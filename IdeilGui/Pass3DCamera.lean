@@ -38,7 +38,8 @@ the normal matrix:
 
 * `Vec3`, `Bounds`, `Camera`: the plain fields.
 * `Camera.matrices`: the clip matrix and the normal matrix as words.
-* `vertexAt`, `pointAt`, `Pass3D.Mesh.ofFloats`: a mesh recentered and in 32-bit floats.
+* `vertexAt`, `pointAt`, `Pass3D.Mesh.ofFloats`, `Pass3D.Mesh.ofTable`: a mesh recentered and in
+  32-bit floats.
 -/
 
 namespace IdeilGui.Pass3DCamera
@@ -187,7 +188,9 @@ def pointAt (c p : Vec3) : Point :=
   ⟨q.x.toFloat32.toBits, q.y.toFloat32.toBits, q.z.toFloat32.toBits⟩
 
 /-- The point of the three floats of `a` from `i` (0 where `a` ends). -/
-def vecAt (a : Array Float) (i : Nat) : Vec3 := ⟨a.getD i 0, a.getD (i + 1) 0, a.getD (i + 2) 0⟩
+def vecAt (a : FloatArray) (i : Nat) : Vec3 :=
+  let at_ (j : Nat) : Float := if h : j < a.size then a[j] else 0
+  ⟨at_ i, at_ (i + 1), at_ (i + 2)⟩
 
 end IdeilGui.Pass3DCamera
 
@@ -195,12 +198,13 @@ namespace IdeilGui.Pass3D.Mesh
 
 open IdeilGui.Pass3DCamera
 
-/-- The mesh of a scene, recentered on `c` (the center of the scene's box): `vs` holds six floats a
-vertex (its position, then its normal; a last incomplete vertex is dropped), `tris` three vertex
-indices a triangle (a last incomplete triangle is dropped), and `lines` the polylines of the
-edges, three floats a point. A polyline of `k` points gives `k - 1` segments. The work is linear in
-the size of the scene, and is done once, for the upload. -/
-def ofFloats (c : Vec3) (vs : Array Float) (tris : Array UInt32) (lines : Array (Array Float)) :
+/-- The mesh of a scene from its unboxed arrays (as `CadView.Scene` holds them), recentered on `c`
+(the center of the scene's box): the vertex table `vs`, six floats a vertex (its position, then its
+normal; a last incomplete vertex is dropped), the triangles `tris`, three vertex indices each (a
+last incomplete triangle is dropped), and the polylines of the edges `lines`, three floats a point.
+A polyline of `k` points gives `k - 1` segments. The work is linear in the size of the scene, and
+is done once, for the upload. -/
+def ofTable (c : Vec3) (vs : FloatArray) (tris : Array UInt32) (lines : Array FloatArray) :
     Mesh := Id.run do
   let verts := (Array.range (vs.size / 6)).map fun i =>
     vertexAt c (vecAt vs (6 * i)) (vecAt vs (6 * i + 3))
@@ -215,5 +219,11 @@ def ofFloats (c : Vec3) (vs : Array Float) (tris : Array UInt32) (lines : Array 
       points := points.push (pointAt c (vecAt line (3 * j)))
       if j + 1 < k then segs := segs.push (base + j).toUInt32
   return { verts, tris := ts, points, segs }
+
+/-- `ofTable` over boxed arrays of the same layout: `vs` six floats a vertex, `tris` three vertex
+indices a triangle, `lines` the polylines, three floats a point; recentered on `c`. -/
+def ofFloats (c : Vec3) (vs : Array Float) (tris : Array UInt32) (lines : Array (Array Float)) :
+    Mesh :=
+  ofTable c ⟨vs⟩ tris (lines.map (⟨·⟩))
 
 end IdeilGui.Pass3D.Mesh

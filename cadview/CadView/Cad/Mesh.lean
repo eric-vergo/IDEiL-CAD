@@ -297,9 +297,9 @@ def Mesh.bound? (m : Mesh) : Option Float := do
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
-    s!"Faces and edges drawn within {d} of the boundary, by a bound that is not proved: it is \
-      computed in floating point, and its derivation assumes one step at the edges of faces; \
-      every part is labeled approximate."
+    s!"Faces and edges drawn within {d} of the boundary, by a bound derived with one assumed \
+      step at the edges of faces and computed in floating point; every part is labeled \
+      approximate."
   | none =>
     let missing := m.faces.filterMap fun f => match f.sheet with
       | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"

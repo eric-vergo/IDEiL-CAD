@@ -9,6 +9,7 @@ import IdeilGui.Mouse
 import IdeilGui.Menu
 import IdeilGui.Keys
 import IdeilGui.WebSync
+import IdeilGui.CadGpu
 import Ideil.UI.PxChrome
 import IdeilGui.Palette
 import Ideil.UI.PxFrame
@@ -700,6 +701,9 @@ def present (b : Backend) (sh : Shell) : IO Shell := do
     if shape.code.toNat != sh.pointerShape then
       b.setCursorShape shape
       sh := { sh with pointerShape := shape.code.toNat }
+  -- the CAD views that the 3D pass draws, drawn before the frame that shows them, and what the
+  -- pass did noted in their state (`IdeilGui.CadGpu`)
+  sh := { sh with st := ← CadGpu.run b sh.st h.l }
   let mut scr := screenOf sh.st h.l  -- the same frame a live frame draws
   -- formulas with characters KaTeX's faces lack: their advances measured in the font that draws
   -- them, the formulas laid out again before the frame (once per character)

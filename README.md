@@ -118,13 +118,13 @@ build. The suites run under a scratch home folder and do not read or write your 
 *Proved Properties*.
 
 <!-- Theorem counts: written by `lake exe ideil-reach counts --update`; the gate checks them -->
-- There are 315 theorems: the public theorems of `proofs/` that the manual's chapter lists,
+- There are 317 theorems: the public theorems of `proofs/` that the manual's chapter lists,
   one row each in `manual/proved-subjects.tsv`, which `bash scripts/proofs-check.sh --update`
   writes (the lemmas the proofs share and private lemmas are checked the same way and are not
   counted). "Proved" here means only this: `bash scripts/proofs-check.sh`, described below,
   passes on the commit in question; the gate runs that check every time. The theorems fall into
   three groups, by the definitions their statements mention:
-  - 267 are about functions a shipped program runs (the text buffer's edits, undo, the
+  - 269 are about functions a shipped program runs (the text buffer's edits, undo, the
     wheel's bookkeeping, the parsing of a `lean-toolchain` file, the buttons the Library offers,
     and more): the statement mentions a definition that the code of the terminal program, the app
     or the engine refers to, and every other IDEiL definition it mentions is one written only to

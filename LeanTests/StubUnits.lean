@@ -20,6 +20,7 @@ import LeanTests.CadKernel
 import LeanTests.CadMesh
 import LeanTests.CadScene
 import LeanTests.CadView
+import LeanTests.CadViewGpu
 import LeanTests.CellLayout
 import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
@@ -555,6 +556,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadScene.run ck  -- the CAD scene format: round trips, golden files, each refusal
   LeanTests.Pass3D.run ck  -- the 3D pass on the stub: commands read back, residency, matrices
   LeanTests.CadView.run ck  -- the CAD view: picture, edges, versions, refusals, labels
+  LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
   LeanTests.SketchSteps.run ck  -- the sketcher's construction steps in exact numbers

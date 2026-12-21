@@ -221,8 +221,8 @@ def boundaryText (r : Report) : String :=
   let faces := r.faces.map fun (k, n) => count n s!"{k} face" s!"{k} faces"
   ", ".intercalate (faces ++ [count r.edges "edge" "edges", count r.vertices "vertex" "vertices"])
 
-/-- The report `m` in words, each value with the label `l`. The message says what leancad
-computed and the label of each value, and never shows a bare number. -/
+/-- The report `m` in words, each value with the label `l`. The first line gives the volume
+and its label so that a single-line view can show both. -/
 def reportText (l : Scene.Label) (m : Measured) : String :=
   let area := match m.area with
     | some a => s!"area {valueText l a}"
@@ -231,7 +231,7 @@ def reportText (l : Scene.Label) (m : Measured) : String :=
     | .exact => "Exact, not proved: closed forms from leancad's exact arithmetic. No proof \
         checks them."
     | .approximate => "Approximate: the warnings say why."
-  s!"leancad measured this solid:\nvolume {valueText l m.volume}\n{area}\n\
+  s!"volume {valueText l m.volume}\n{area}\n\
     boundary {boundaryText m.report}: {labelWords l}\n{why}"
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up

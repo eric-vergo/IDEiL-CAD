@@ -296,10 +296,11 @@ of any word above.
 
 - **proved.** Only a Lean theorem has it, under the rules above: the theorem's mark (a tick) after
   IDEiL's re-check accepted its current text. A theorem is linked to a solid by the attribute
-  `@[cad_proves s]`, whose check refuses a statement that does not mention `s`
-  (`cadview/CadView/Cad/Link.lean` `mentions`). The link names the theorem beside the values; it is
-  not a verdict, and `#cad` never says "proved" of anything. Where it appears: the theorem's tab and
-  gutter marks (`MARKS.md`); never in a message of `#cad`, a scene file or the CAD view.
+  `@[cad_proves s]`, whose check requires an occurrence of `s` outside equalities `s = s`
+  (`cadview/CadView/Cad/Link.lean` `mentions`). The link shows the theorem's name and statement
+  beside the values. It gives no verdict on the theorem or the values. The tick appears on the
+  theorem's tab and in the gutter (`MARKS.md`). It never appears in a message of `#cad`, a scene
+  file or the CAD view.
 - **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
   checks. The command gives it only when leancad's word on the boundary is exact
   (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: leancad's own mark on the boundary,

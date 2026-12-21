@@ -501,11 +501,16 @@ At the pin, one machine (M2 Ultra) with other work running.
 | `lake build pilean-audit` from nothing, `LEAN_NUM_THREADS=8` | 33.0 s wall, 443 Lake jobs |
 | The program | 113,127,872 bytes |
 | One run of the audit on the manual (25 figures, 7 with a theorem) | 7.3 s to 10.8 s wall; peak memory 4.0 GB |
-| `figure-audit.sh folders` (the copies, APFS clones) | 23 s to 26 s |
+| `figure-audit.sh folders` (the copies, APFS clones) | 3.00 s for 2,337 headers and 2,939 copied files in a developer build |
 | `release-data.py take` of the copies (2,229,613,002 bytes in 2,508 entries) | 5.3 s |
 | `release-data.py audit-libs` on a sealed build and them | 8.4 s |
 | `release-data.py figures` on the manual's site (619 pages, 1,147 files, 122 MB), with the reading of every page as tags and of the scripts' data | 8.9 s |
 | `release-data.py site-assets` on that site | 5.2 s |
+
+For the copies, one process per source folder reads the binary headers. The shell groups the
+files by destination folder for `cp -c`. A separate pipeline for each header and a separate
+copy command for each file cost 34.13 s on the same build folders, including 8.37 s for the header
+pipelines alone. The two runs gave identical files and lists of folders.
 
 ## When the PILean pin moves
 

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView
 
@@ -123,3 +123,35 @@ def markedExact : Brep where
 
 open CadView.Cad in
 #eval (kernelWord markedExact).exact
+
+-- Only an occurrence outside plate = plate counts. Read the statement even when a link passes.
+/-- A plate with a corner at the origin. -/
+def plate : Solid := block (vec 0 0 0) (vec 4 2 1)
+
+/-- A different solid that contains the origin. -/
+def other : Solid := ball (vec 0 0 0) 1
+
+@[cad_proves plate]
+theorem plate_is_plate : plate = plate := rfl
+
+@[cad_proves plate]
+theorem plate_or_true : plate.holds (vec 100 100 100) = true ∨ True := .inr trivial
+
+@[cad_proves plate]
+theorem about_other : other.holds (vec 0 0 0) = true ∧ plate = plate := by
+  exact ⟨by decide +kernel, rfl⟩
+
+@[cad_proves plate]
+theorem plate_corner : plate = plate ∧ plate.holds (vec 0 0 0) = true :=
+  ⟨rfl, by decide +kernel⟩
+
+@[cad_proves plate]
+theorem plate_points :
+    plate.holds (vec 0 0 0) = true ∨ plate.holds (vec 1 0 0) = true ∨
+    plate.holds (vec 2 0 0) = true ∨ plate.holds (vec 3 0 0) = true ∨
+    plate.holds (vec 4 0 0) = true ∨ plate.holds (vec 4 1 0) = true ∨
+    plate.holds (vec 4 2 0) = true ∨ plate.holds (vec 4 2 1) = true ∨
+    plate.holds (vec 3 2 1) = true ∨ plate.holds (vec 2 2 1) = true :=
+  .inl (by decide +kernel)
+
+#cad plate

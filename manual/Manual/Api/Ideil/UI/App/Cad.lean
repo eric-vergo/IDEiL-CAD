@@ -43,6 +43,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.pictureKey}
 
+{apiDecl Ideil.UI.App.Cad.decodeScene}
+
 {apiDecl Ideil.UI.App.Cad.answer}
 
 {apiDecl Ideil.UI.App.Cad.sync}

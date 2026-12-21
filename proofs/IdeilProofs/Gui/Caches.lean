@@ -31,8 +31,8 @@ caches are the bytes of its parts lowered from the new view.
 * `IdeilProofs.Gui.Caches.run_view`, `runGet_view`: every operation leaves the view as it is or
   makes its generation larger.
 * `IdeilProofs.Gui.Caches.glyphs_view`, `clearAtlas_view`, `freeDropped_view`, `picturePut_view`,
-  `maskPut_view`, `metricsPut_view`, `setMono_view`, `setIcons_view`: the lemmas of the operations
-  that can change the view.
+  `maskPut_view`, `targetPut_view`, `pictureDrop_view`, `metricsPut_view`, `setMono_view`,
+  `setIcons_view`: the lemmas of the operations that can change the view.
 * `IdeilProofs.Gui.Caches.touch_view`, `touchAll_view`, `maskNoBytes_view`, `maskHas_view`,
   `pictureHas_view`: the other operations leave the view as it is.
 * `IdeilProofs.Gui.Caches.run_touchAll_view`: the one write of the caches between the frame's read
@@ -114,6 +114,23 @@ theorem maskPut_view (s : State) (key : String) (px : ByteArray) (w h : Nat) :
   · refine change_trans ?_ (Or.inr (Nat.lt_succ_self _))
     exact freeDropped_view _ _
 
+/-- For every state `s`, key `key` and size `w`, `h`, `(s.targetPut key w h).1.view = s.view` or
+`s.view.gen < (s.targetPut key w h).1.view.gen`. -/
+theorem targetPut_view (s : State) (key : String) (w h : Nat) :
+    (s.targetPut key w h).1.view = s.view ∨ s.view.gen < (s.targetPut key w h).1.view.gen := by
+  unfold State.targetPut
+  dsimp only
+  split
+  · exact Or.inl rfl
+  · refine change_trans ?_ (Or.inr (Nat.lt_succ_self _))
+    exact freeDropped_view _ _
+
+/-- For every state `s` and key `key`, `(s.pictureDrop key).1.view = s.view` or
+`s.view.gen < (s.pictureDrop key).1.view.gen`. -/
+theorem pictureDrop_view (s : State) (key : String) :
+    (s.pictureDrop key).1.view = s.view ∨ s.view.gen < (s.pictureDrop key).1.view.gen :=
+  freeDropped_view _ _
+
 /-- For every state `s`, pairs `ks` and metrics `out`, `(s.metricsPut ks out).view = s.view` or
 `s.view.gen < (s.metricsPut ks out).view.gen`. -/
 theorem metricsPut_view (s : State) (ks : Array (Nat × Nat)) (out : ByteArray) :
@@ -184,6 +201,8 @@ theorem runGet_view {α : Type} (op : OpGet α) (s : State) :
   | freeDropped cmds => exact freeDropped_view s cmds
   | picturePut key img filter => exact picturePut_view s key img filter
   | maskPut key px w h => exact maskPut_view s key px w h
+  | targetPut key w h => exact targetPut_view s key w h
+  | pictureDrop key => exact pictureDrop_view s key
   | maskHas key => exact Or.inl (maskHas_view s key)
   | pictureHas key => exact Or.inl (pictureHas_view s key)
 

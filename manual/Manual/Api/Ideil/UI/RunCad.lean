@@ -57,6 +57,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.geom?}
 
+{apiDecl Ideil.UI.RunCad.squarePt}
+
 {apiDecl Ideil.UI.RunCad.buttonAt}
 
 {apiDecl Ideil.UI.RunCad.solidsLead}
@@ -72,6 +74,10 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.RunCad.solidAt}
 
 {apiDecl Ideil.UI.RunCad.approxText}
+
+{apiDecl Ideil.UI.RunCad.gpuText}
+
+{apiDecl Ideil.UI.RunCad.labelText}
 
 {apiDecl Ideil.UI.RunCad.restrictedText}
 
@@ -114,6 +120,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.State.cadPicturedMsg}
 
 {apiDecl Ideil.UI.State.cadFailedMsg}
+
+{apiDecl Ideil.UI.State.cadGpuNoted}
 
 {apiDecl Ideil.UI.State.cadAct}
 
