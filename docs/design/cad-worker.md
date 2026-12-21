@@ -148,11 +148,15 @@ version.
   requests of the session behind it, until it ends; the close, Stop Trusting and the quit still
   return, and the worker itself is ended.
 - **Shutdown record.** The session records the process id of each worker it ends. A connection
-  can be detached before the session closes. The supervisor retains only that connection's
-  process id reference for the record. It identifies the child at launch and the worker after
-  its `hello`. A new start clears the reference before the trust check and supplies its own
-  reference on success. Thus a late message cannot change the id of the replacement. A missing
-  id cannot confirm an exit. Only the live connection is used to signal the worker.
+  can be detached before the session closes. The supervisor keeps its process id reference,
+  which identifies the child at launch and the worker after its `hello`. Each start reserves
+  its own place before the trust check and supplies its own reference on success. A late
+  message can only update its own reference. Normally only the latest start is kept.
+  Before the signal, `Supervised.Handle.observeShutdown` selects that start and begins keeping
+  all replacements as well, in one atomic operation. An edit already underway can change the
+  imports and replace the worker even during cleanup. Once engine shutdown prevents further
+  starts, the cleanup task records all the ids in order and releases the references.
+  A missing id cannot confirm an exit. Only the live connection is used to signal the worker.
 - **Closed while it starts.** A close, also the one of **Stop Trusting**, can come after the session
   asked for a start and before it holds the worker. The session reads `closed` again once it holds
   the worker, and the close and the start each take the worker from `running` before they end it,
@@ -256,8 +260,11 @@ of an idle worker.
 
 The `cadretire` lane compares each shutdown record with the process id seen while the worker
 was connected. It changes an import to replace the process, shuts the engine down before
-closing the session, and checks a restart refused after trust withdrawal. It also withdraws
-trust or edits the document during a picture request. The old picture must never appear.
+closing the session, and checks a restart refused after trust withdrawal. It resumes an import
+edit just before the signal and, separately, between the cleanup task's kill and engine shutdown.
+In each case the original process and the replacement must both be gone. The test waits for
+cleanup up to its bound, reporting incomplete evidence if cleanup is still pending. It also
+withdraws trust or edits the document during a picture request. The old picture must never appear.
 After the edit a new worker must return a current scene.
 
 ## Alternatives not taken

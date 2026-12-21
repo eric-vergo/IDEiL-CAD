@@ -346,6 +346,16 @@ def Answer.fileName (a : Answer) : String :=
   | .scene .. => s!"{a.sha256}.{CadAnswer.sceneExt}"
   | .picture .. => s!"{a.sha256}.{CadAnswer.pictureExt}"
 
+/-- The observation of one shutdown, shared with the cleanup task. -/
+structure WorkerEnd where
+  /-- Why the session ended the worker. -/
+  why : String
+  /-- The process id observed before the signal, if already known. -/
+  initial : Option Nat
+  /-- After engine shutdown, the process ids from the observed start through any replacements,
+  in order. A failed start has no id. The outer `none` means cleanup is still pending. -/
+  completed : IO.Ref (Option (List (Option Nat)))
+
 /-- The session of one document's CAD worker (see the module docstring). -/
 structure Session where
   /-- The session's number in this process. -/
@@ -373,8 +383,8 @@ structure Session where
   inFlight : IO.Ref (Option Nat)
   /-- The workers started so far. -/
   starts : IO.Ref Nat
-  /-- The process id, if known, and reason for each worker shutdown. -/
-  ended : IO.Ref (Array (Option Nat × String))
+  /-- The process ids and reason for each worker shutdown. -/
+  ended : IO.Ref (Array WorkerEnd)
   /-- For each worker started: the milliseconds from its start to its first finished elaboration. -/
   readyMs : IO.Ref (Array Nat)
   /-- Set by `close`. -/
@@ -438,19 +448,21 @@ def Session.refusal (s : Session) : IO (Option String) := do
   try discard s.gate; return none catch e => return some (toString e)
 
 /-- Ends the worker, if one runs: `SIGKILL` at once (`Supervised.Handle.signal`), and a record of
-its process id if known and `why`. The rest of the end (`Supervised.Handle.kill`, which fails
-the requests of the worker with `why`, then the shutdown of the engine) runs in a task of its own.
+its process id if known and `why`. A task of its own fails the worker's requests with `why`
+(`Supervised.Handle.kill`), shuts down the engine and records any intervening replacements.
 That part waits for a write to the worker that is under way, and such a write can wait while another
 process holds the input of the worker. Thus, a close, Stop Trusting and the quit do not wait
 for it. -/
 def Session.endWorker (s : Session) (why : String) : IO Unit := do
   let some r ← s.running.modifyGet (fun r => (r, none)) | return
-  let pid ← r.handle.recordedPid?
+  let (initial, finish) ← r.handle.observeShutdown
   r.handle.signal
-  s.ended.modify (·.push (pid, why))
+  let completed ← IO.mkRef none
+  s.ended.modify (·.push { why, initial, completed })
   discard <| IO.asTask (prio := .dedicated) do
     r.handle.kill why
     r.eng.shutdown
+    completed.set (some (← finish))
 
 /-- Hands the newest text to the worker `r` when it has an older one, after the gate; a refusal
 ends the worker. -/
