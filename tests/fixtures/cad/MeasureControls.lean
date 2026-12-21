@@ -18,6 +18,9 @@ open Lean LeanKernel Solid CadView.Cad CadView.Cad.Measure
 
 private def sample : Solid := block (vec 0 0 0) (vec 2 3 4)
 
+private def taller : Solid := block (vec 0 0 0) (vec 2 3 5)
+private def sameVolume : Solid := block (vec 0 0 0) (vec 1 4 6)
+
 @[cad_proves sample]
 private theorem corner : sample.holds (vec 0 0 0) = true := by decide +kernel
 
@@ -101,6 +104,20 @@ private def policy : CoreM Unit := do
     let weak := Measure.select c.outcome strong (.error why)
     check "unconfirmed" (weak.label? true == some .approximate && weak.failure == some why &&
       !why.words.isEmpty && weak.marks == #[none])
+  -- Keep the complete ordinary report and the confirmation warning, even if
+  -- another reason already forces the approximate label or the volumes agree.
+  for name in [``taller, ``sameVolume] do
+    let .error why ← (bindRequest (← Budget.start) build 8 false (mkConst name)
+      #[mkConst ``angle] key).run | throwError "accepted different solid"
+    let weak := Measure.select c.outcome strong (.error why)
+    let .measured report _ _ := weak.outcome | throwError "lost ordinary report"
+    let some label := weak.label? false | throwError "missing ordinary label"
+    check "different recipe" (why == .recipe && weak.label? true == some .approximate &&
+      label == .approximate && weak.failure.map Failure.words ==
+        some "Lean could not confirm that this recipe is the value of the term.")
+    check "approximate text" (reportText label report ==
+      "volume about 24.000000: approximate\narea about 52.000000: approximate\n\
+      boundary 6 plane faces, 12 edges, 8 vertices: approximate\nApproximate: the warnings say why.")
   let some altered := proposed? build 7 false c #[angle] | throwError "alternate"
   let .ok another ← (bindRequest b build 7 false term #[mkConst ``angle] altered).run
     | throwError "other binding"
