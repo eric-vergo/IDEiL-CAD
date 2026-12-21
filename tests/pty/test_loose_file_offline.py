@@ -236,6 +236,52 @@ lean_lib Loose where
                 self.assertEqual(out, "")
                 self.assertIn("settings changed", err)
 
+    def test_first_manifest_replaced(self):
+        """A first open cannot attribute a pending check or export to a second manifest."""
+        for engine, mode in (("embedded", "--check"), ("supervised", "--check"),
+                             ("embedded", "--export")):
+            for valid in (False, True):
+                with self.subTest(engine=engine, mode=mode, valid=valid):
+                    base = Path(self.tmp) / (engine + mode + str(valid))
+                    base.mkdir()
+                    _, worker = self.held_lookup(base)
+                    manifest = base / "lake-manifest.json"
+                    cmd = [worker, "--engine", engine, mode, base / "Loose.lean"]
+                    with subprocess.Popen(cmd, cwd=base, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, text=True) as proc:
+                        try:
+                            deadline = time.monotonic() + 10
+                            while not (base / "holding").exists() and proc.poll() is None:
+                                self.assertLess(time.monotonic(), deadline)
+                                time.sleep(0.02)
+                            self.assertTrue((base / "holding").exists())
+                            original = manifest.read_bytes()
+                            self.assertEqual(json.loads(original)["name"], "Offline")
+                            stamp = manifest.stat()
+                            if valid:
+                                # Change the dependency directory, keeping size and mtime.
+                                updated = original.replace(b".lake/packages", b".lake/archives")
+                                self.assertNotEqual(updated, original)
+                                manifest.write_bytes(updated)
+                                os.utime(manifest, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                                self.assertEqual(manifest.stat().st_size, stamp.st_size)
+                            else:
+                                manifest.write_text("{}")
+                        finally:
+                            (base / "release").touch()
+                        out, err = proc.communicate(timeout=30)
+                    self.assertEqual(proc.returncode, 3 if mode == "--check" else 2, err)
+                    self.assertEqual(out, "")
+                    self.assertIn("settings changed", err)
+                    fresh = subprocess.run(cmd, cwd=base, capture_output=True, text=True, timeout=30)
+                    if valid:
+                        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+                        self.assertTrue(fresh.stdout)
+                    else:
+                        self.assertEqual(fresh.returncode, proc.returncode)
+                        self.assertEqual(fresh.stdout, "")
+                        self.assertIn("schemaVersion", fresh.stderr)
+
     def test_project_lock_survives_save(self):
         """A fresh F7 keeps the same lock across a save or a change of listing permission."""
         base = Path(self.tmp)
@@ -243,7 +289,7 @@ lean_lib Loose where
         first = self.open("off", cols=180)
         second = self.open("off", cols=180)
         manifest = base / "lake-manifest.json"
-        for change in ("save", "permissions", "unchanged"):
+        for change in ("save", "permissions", "unchanged", "prefix"):
             with self.subTest(change=change):
                 try:
                     manifest.unlink(missing_ok=True)
@@ -254,7 +300,7 @@ lean_lib Loose where
                     first.wait_until(lambda _: (base / "holding").exists(), "F7 target", 10)
                     # Model the interval before the first write finishes, while F7 owns the lock.
                     published = manifest.read_bytes()
-                    manifest.write_bytes(b"")
+                    manifest.write_bytes(published[:12] if change == "prefix" else b"")
                     if change == "save":
                         new = base / "new.lean"
                         new.write_bytes(lakefile.read_bytes())
