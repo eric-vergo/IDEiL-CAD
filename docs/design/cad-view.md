@@ -245,8 +245,9 @@ them once for each scene and basis (`Cad.Overlay`): each point `p` becomes `(p·
 the shown picture's own `right` and `up` (from its frame) so that an edge lies on the pixels that
 show it, else on the camera's. Drawing then only places the points by an affine map
 (`Cad.Pane.geom`): the view's square is the largest square centred in the picture's cells, around
-the camera's target, half its side the camera's `half` (made larger when the picture would not fit,
-so that a picture is never cut); the picture's square is rounded to whole points, as the GUI places
+the camera's target, half its side the camera's `half`. A fitted view expands
+to contain the picture. With [SpaceMouse motion](spacemouse.md) the view instead clips
+the picture and edges together. The picture's square is rounded to whole points, as the GUI places
 a texture, and the lines are placed by that same square. Each segment is cut to the view's square
 (Liang–Barsky) and drawn as a line of one point (`ChromeOp.line`), one run of segments for each edge
 in the scene's order. At most 65 536 segments are drawn in each view, and the status row says

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilGui.Backend
 import IdeilGui.Keys
@@ -720,7 +720,7 @@ def backend (font : String := "") (chrome : Bool := true) : Backend := Lower.wit
       (if d.scalePct % 32768 ≥ 300 then TexCmd.point else TexCmd.bilinear)
     store fun s => s.setImages (s.images.push
       { key := d.key, x := d.x, y := d.y, w := d.w, h := d.h,
-        scale := d.scalePct % 32768 ||| if d.pt then 0x8000 else 0 })
+        square? := d.square?, scale := d.scalePct % 32768 ||| if d.pt then 0x8000 else 0 })
   mathFonts := mathFontsDir
   webViewShow i url x y w h := do
     webTrace s!"show\t{i}\t{url}\t{x} {y} {w} {h}"

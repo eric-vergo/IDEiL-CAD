@@ -21,7 +21,7 @@ dark theme of Verso uses (`html[data-theme="dark"]`, and `prefers-color-scheme: 
 also controls these colors.
 
 The brand colors come from the logo (`IdeilArt.Brand`, drawn by PILean): a tile from teal to navy
-with a gold turnstile.
+with a solid gold turnstile.
 
 ## The manual's language
 

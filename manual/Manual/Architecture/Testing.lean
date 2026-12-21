@@ -522,12 +522,19 @@ tag := "arch-testing-gates"
 
   * The SHA-256 of each picture is equal to the value in {file}`tests/art/hashes.txt`, which
     `ideil-art check --record` writes.
+  * The mark does not change pixels on or outside the rim of the tile at any size.
+  * The front, top and side of each bar have the specified colors at sample points in the
+    256-pixel and 1024-pixel icons.
+  * The 16-pixel and 32-pixel icons have the specified depth in rows and columns of whole
+    pixels. No pixel inside the tile mixes colors from two surfaces.
   * Black and white label text both reach 4.5 to 1 on the label plates of the disk image.
   * The plates are at the label rows.
   * Each letter that the art needs has a drawn glyph.
 
   `ideil-art check --selftest` plants a changed pixel, a changed recorded hash, a missing picture
-  and a text without glyphs. It expects to find each of them.
+  and a text without glyphs. It puts marks on and outside the rim, exchanges the two color
+  fractions, removes a top row and mixes two colors in one pixel. Each test must find its
+  error.
 
 : `dmg-layout`, `dmg-build`
 

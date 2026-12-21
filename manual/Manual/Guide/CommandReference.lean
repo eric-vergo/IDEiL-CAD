@@ -1034,6 +1034,24 @@ tag := "commands-themes"
   * {ref "theme-vscode"}[VS Code Themes]
 :::
 
+# Settings and Files
+%%%
+tag := "commands-settings"
+%%%
+
+:::table +header
+* * Command
+  * Menu
+  * App
+  * Terminal
+  * See
+* * {cmd}[CAD: Toggle SpaceMouse]
+  * —
+  * —
+  * app only
+  * {ref "config-file"}[The Settings File]
+:::
+
 # The Terminal Editor
 %%%
 tag := "commands-tui"

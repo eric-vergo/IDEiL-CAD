@@ -288,7 +288,9 @@ if [ $FAILED -eq 0 ]; then
   tstage codicon-sync 30 bash -c 'python3 -I scripts/gen-codicons.py vendor/codicons/codicon.css | cmp - Ideil/UI/Codicon.lean'  # Ideil/UI/Codicon.lean against vendor/codicons
   tstage theme-sync 60 python3 -I scripts/gen-theme-vscode.py --check --self-test  # against vendor/vscode-theme, no installed VS Code needed
   # the pictures ideil-art draws with PILean (icon, Welcome mark, disk-image art, file icons) against
-  # tests/art/hashes.txt, label plates >= 4.5:1, glyph coverage; its self-test plants changes
+  # tests/art/hashes.txt, label plate positions and contrast >= 4.5:1, glyphs, icon rim, face
+  # colours and pixel depth. Plants change a pixel and hash, omit a picture and glyph, paint on
+  # and beyond the rim, swap tone fractions, remove a top row and blend a pixel.
   tstage art-sync 600 bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-art && .lake/build/bin/ideil-art check --selftest && .lake/build/bin/ideil-art check'
   # the disk image's window layout (writer read back by its independent reader; a scratch HFS+ image
   # under /tmp) and the designed image built around a small stand-in app by scripts/dmg-build.sh, with planted
