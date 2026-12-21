@@ -1382,6 +1382,19 @@ file := "Build-bundle-and-gate-scripts"
   License: Apache-2.0. The file defines `usage`, `dirty`, `identity_of`, `link_ref`, `source_url`,
   `copy_source`, `entries`.
 
+: `scripts/cad-delivery.py` (code)
+
+  Signs the CAD measurement program and plugins in dependency order. Checks their inputs, the
+  compiled pins in the command and hosts, and the installed files against the build records.
+
+  Why not Lean: Python drives the system tools and reads Mach-O files and link responses between
+  Lake builds. No program under inspection has to run.
+
+  License: Apache-2.0. The file defines `release`, `require`, `regular`, `pin`, `encoded`, `write`,
+  `profile`, `signature`, `derivative`, `libraries`, `exports`, `plugin`, `response`, `objects`,
+  `initializers`, `evidence`, `helper_link`, `plugin_link`, `check_modules`, `tools`, `records`,
+  `hosts`, `host_link`, `finalize`, `installed`, `main`.
+
 : `scripts/build-manifest.py` (code)
 
   The build manifests of a bundle. BUILD-INPUTS.json lists the flavour, the selected components,
@@ -1853,15 +1866,15 @@ file := "Build-bundle-and-gate-scripts"
   binary for four types of names. These are the name of a hook variable, a symbol of
   Ideil.Rt.TestBuild, a symbol that only the C test objects define, and the initializer of a module
   of a library that comes with the app (lakefile.lean's `bundledLibs`), which the app offers as a
-  plugin; the editor's programs may link exactly the modules of the CAD scene format (the layer
-  `Scene` of `scripts/layers.txt`), whose sources must declare no initializer, option, syntax
-  category, environment extension, attribute, export or extern. The names of the hook variables
-  come from `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the
-  names that the compiled test objects hold; those names and the symbols are read from
-  `scripts/c-symbols.txt` (not from a build folder). It must find none (with a self-test on the
-  test build and on a planted object). `--source ROOT` reads the names from the release checkout.
-  `names` compares each `IDEIL_*` variable that the sources of the product name with the
-  environment page of the manual.
+  plugin; the plugins and the separate measuring program each have an exact initializer list, and
+  the editor's programs may link exactly the modules of the CAD scene format (the layer `Scene` of
+  `scripts/layers.txt`), whose sources must declare no initializer, option, syntax category,
+  environment extension, attribute, export or extern. The names of the hook variables come from
+  `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the names that
+  the compiled test objects hold; those names and the symbols are read from `scripts/c-symbols.txt`
+  (not from a build folder). It must find none (with a self-test on the test build and on a planted
+  object). `--source ROOT` reads the names from the release checkout. `names` compares each
+  `IDEIL_*` variable that the sources of the product name with the environment page of the manual.
 
   Each variable must be documented and must not be a test hook, and `names` does the same check on
   the strings of the binaries. `launch` starts the product once under the GUI lock with each hook
@@ -3169,6 +3182,15 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `fixture`, `flip`, `ok`, `run`, `runAs`, `runIn`, `ref`,
   `variant`, `says`, `slotat`, `sigat`.
+
+: `tests/build/cad_delivery.sh` (code)
+
+  Checks that an edit or a change to ad hoc signing rebuilds the affected CAD pins and launcher,
+  that an unchanged build replays, and that stale inputs fail.
+
+  Why not Lean: Shell runs Lake and the verifier in a private copy, varying one input at a time.
+
+  License: Apache-2.0. The file defines `delivery`, `build`, `trial`, `changes`, `refused`.
 
 : `tests/build/rebuild-compare.sh` (code)
 

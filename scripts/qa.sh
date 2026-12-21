@@ -217,6 +217,8 @@ if [ $FAILED -eq 0 ]; then
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach plants && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach check &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach counts --check &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks-selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks'
+  # Exercise the signed CAD handoffs and incremental build in an isolated copy.
+  tstage cad-delivery 1800 bash tests/build/cad_delivery.sh
   # the product honours no test hook, and every IDEIL_ variable it reads is a documented one: on the sources (a
   # new raw read fails until it is documented or made a hook) and on the three product programs just built
   # (its limit guards against a hang: the work is about a quarter of a minute of one core, and a loaded

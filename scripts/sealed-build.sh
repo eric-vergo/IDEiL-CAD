@@ -288,9 +288,18 @@ export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' I
 # The product executables, as Lake names them, and the files they are, under src/; with the libraries
 # that come with the app (lean-libs: their compiled modules and list under .lake/build/lean-libs, each
 # plugin that the list names a file of .lake/build/lib, given its normalised digest as a program is).
-product_targets=(ideil-gui-product ideil-product ideil-engine ideil-engine-lib ideil-engine-rt lean-libs)
+product_targets=(ideil-gui-product ideil-product ideil-engine ideil-engine-lib ideil-engine-rt lean-libs cadview/cad-measure cad-entry)
 product_files=(.lake/build/bin/ideil-gui-product .lake/build/bin/ideil-product .lake/build/bin/ideil-engine
-  .lake/build/lib/libideil_engine.dylib .lake/build/bin/ideil-engine-rt)
+  .lake/build/lib/libideil_engine.dylib .lake/build/bin/ideil-engine-rt .lake/build/bin/cad-entry
+  cadview/.lake/build/bin/cad-measure cadview/.lake/build/cad-final/cad-measure .lake/build/bin/cad-measure)
+cad_plugins=(libleancad_LeanKernel.dylib libcadview_CadView.dylib)
+cad_records=(cadview/CadView/Cad/helper.receipt cadview/.lake/build/ir/MeasureMain.setup.json
+  .lake/build/cad-inputs.txt .lake/build/cad-policy.json .lake/build/cad-records.txt
+  .lake/build/cad-inventory.json .lake/build/cad-links.json .lake/build/cad-final/plugins.receipt)
+for plugin in "${cad_plugins[@]}"; do
+  product_files+=(".lake/build/cad-final/$plugin")
+  cad_records+=(".lake/build/lib/$plugin.map")
+done
 # The cadview package's configuration and the sources of its library, exported with the paths above
 # (see the header).
 export_paths+=(cadview/lakefile.toml cadview/lake-manifest.json cadview/lean-toolchain
@@ -561,7 +570,12 @@ import re, sys
 WL = {"-dead_strip", "-no_fixup_chains", "-export_dynamic"}
 FLAGS = {"-rdynamic", "-fuse-ld=lld", "-shared", "-dynamiclib", "-pthread", "-fPIC"}
 args, out = [], []
-for n, line in enumerate(open(sys.argv[1], encoding="utf-8").read().split("\n")[:-1], 1):
+file = sys.argv[1]
+plugin = file.endswith(("/lib/libleancad_LeanKernel.dylib.rsp", "/lib/libcadview_CadView.dylib.rsp"))
+data = open(file, encoding="utf-8").read()
+if not data.endswith("\n"):
+    out.append("fault no complete final argument")
+for n, line in enumerate(data.split("\n")[:-1], 1):
     m = re.fullmatch(r'"((?:[^"\\]|\\.)*)"', line)
     if not m:
         out.append(f"fault line {n} is not one quoted argument")
@@ -578,6 +592,16 @@ def path(p, what):
 while i < len(args):
     a = args[i]
     nxt = args[i + 1] if i + 1 < len(args) else None
+    if plugin and a in ("-nostdlib", "-Wl,-undefined,error"):
+        i += 1
+        continue
+    if plugin and a == "-target" and nxt == "arm64-apple-darwin24.6.0":
+        i += 2
+        continue
+    if plugin and a == "-Wl,-map," + file[:-4] + ".map":
+        path(file[:-4] + ".map", "link map")
+        i += 1
+        continue
     if a in ("-L", "-F", "--sysroot", "-o"):
         if nxt is None:
             out.append(f"fault {a} without its argument")
@@ -600,7 +624,7 @@ while i < len(args):
             pass
         elif len(parts) == 2 and parts[0] == "-e" and re.fullmatch(r"_[A-Za-z0-9_]+", parts[1]):
             pass
-        elif parts == ["-undefined", "dynamic_lookup"]:
+        elif not plugin and parts == ["-undefined", "dynamic_lookup"]:
             pass
         elif len(parts) == 2 and parts[0] == "-install_name" and re.fullmatch(r"@rpath/[A-Za-z0-9_.+-]+", parts[1]):
             pass
@@ -619,6 +643,8 @@ PY
 # their link read).
 product_rsps=(.lake/build/bin/ideil-gui-product.rsp .lake/build/bin/ideil-product.rsp
   .lake/build/bin/ideil-engine.rsp .lake/build/bin/ideil-engine-rt.rsp .lake/build/lib/libideil_engine.dylib.rsp
+  .lake/build/bin/cad-entry.rsp cadview/.lake/build/bin/cad-measure.rsp
+  .lake/build/lib/libleancad_LeanKernel.dylib.rsp .lake/build/lib/libcadview_CadView.dylib.rsp
   "$audit_program.rsp")
 
 # The SDK folders of the system: the Command Line Tools', and that of Xcode in the Applications
@@ -676,11 +702,12 @@ link_sdk() {
 # the SDK of the GUI's link (link_sdk), and no argument is a fault (a path with a `.` or `..`
 # component is one, and is refused here again); the inputs listed in logs/link-inputs.txt.
 link_check() {
-  local rsp kind p bad=0 sdk
+  local rsp kind p bad=0 sdk parsed
   sdk="$(link_sdk)" || return 1
   : >"$S/logs/link-inputs.txt"
   for rsp in "${product_rsps[@]}"; do
     [ -f "$S/src/$rsp" ] || { echo "sealed-build: no link response file $rsp"; bad=1; continue; }
+    parsed="$(rsp_args "$S/src/$rsp")" || { echo "sealed-build: cannot parse $rsp"; bad=1; continue; }
     while IFS=' ' read -r kind p; do
       [ -n "$kind" ] || continue
       if [ "$kind" != input ]; then echo "sealed-build: $(/usr/bin/basename "$rsp" .rsp): $p"; bad=1; continue; fi
@@ -689,7 +716,7 @@ link_check() {
       case "$p" in "$S/src/"*|"$tc"|"$tc/"*|"$sdk/"*) ;;
         *) echo "sealed-build: $(/usr/bin/basename "$rsp" .rsp) links $p, outside the sealed directory, the toolchain and the SDK"; bad=1 ;;
       esac
-    done < <(rsp_args "$S/src/$rsp")
+    done <<<"$parsed"
   done
   [ $bad = 0 ]
 }
@@ -719,10 +746,10 @@ write_seal() {
     echo "scan $(/usr/bin/grep '^proofs scan:' "$S/logs/scan.log" 2>/dev/null | /usr/bin/tail -1)"
     echo "verdict $(/usr/bin/grep '^proofs:' "$S/logs/check.log" 2>/dev/null | /usr/bin/tail -1)"
     echo "result $result"
-    (cd "$S/src" && /usr/bin/find .lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
+    (cd "$S/src" && /usr/bin/find .lake/build cadview/.lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
         -o -name '*.olean.*' -o -name '*.ilean' -o -name '*.ir' -o -name '*.c' -o -name '*.o' -o -name '*.o.export' \
         -o -name '*.o.noexport' -o -name '*.a' -o -name '*.dylib' -o -path .lake/build/lean-libs/libraries.txt \) -print0 2>/dev/null; \
-      printf '%s\0' "${product_files[@]}" "$audit_program") | /usr/bin/sort -zu | (cd "$S/src" && /usr/bin/xargs -0 /usr/bin/shasum -a 256 2>/dev/null) \
+      printf '%s\0' "${product_files[@]}" "${product_rsps[@]}" "${cad_records[@]}" "$audit_program") | /usr/bin/sort -zu | (cd "$S/src" && /usr/bin/xargs -0 /usr/bin/shasum -a 256 2>/dev/null) \
       | /usr/bin/sed 's/^/file /'
     for f in "${product_files[@]}" $(lean_lib_files); do
       [ -f "$S/src/$f" ] && echo "normal $(/usr/bin/python3 -I -S "$here/build-manifest.py" normal "$S/src/$f")  $f"
@@ -815,10 +842,19 @@ build() {
   if [ $rc != 0 ]; then write_seal FAIL >/dev/null; /bin/chmod -R a-w "$S"; die "scan; see $S/logs/scan.log"; fi
   # 4. the build
   t1=$(/bin/date +%s)
+  # The first import of the command needs the signed helper. Hosts need both signed plugins.
+  run cad-profile . /usr/bin/python3 -I -S "$here/cad-delivery.py" profile product "$tc" || die "CAD profile"
+  run measure-link . "$lake" build --wfail cadview/cad-measure || die "measurement link"
+  run measure-sign . /usr/bin/python3 -I -S "$here/cad-delivery.py" helper product "$tc" || die "measurement signature"
+  run cad-link . "$lake" build --wfail lean-libs || die "CAD links"
+  run cad-sign . /usr/bin/python3 -I -S "$here/cad-delivery.py" plugins product "$tc" || die "CAD signatures"
   run build proofs "$lake" build --wfail IdeilProofs || die "build"
   run programs proofs "$lake" build --wfail +IdeilGui.ProductMain +IdeilGui.Main +ProductMain +Main \
     +EngineProductMain +EngineTestMain || die "programs"
   run product . "$lake" build --wfail "${product_targets[@]}" || die "product"
+  (cd "$S/src" && sealed_env "$lake" env "$tc/bin/lean" --run "$here/CadInventory.lean") \
+    >"$S/src/.lake/build/cad-records.txt" || die "compiled CAD identities"
+  run cad-audit . /usr/bin/python3 -I -S "$here/cad-delivery.py" audit product "$tc" || die "CAD inventory"
   run audit . "$lake" build --wfail pilean/pilean-audit || die "the audit of the figures"
   audit_id="$(figure_audit_identity)" || die "the audit of the figures: $audit_id"
   say "the audit of the figures: identity $audit_id, as pinned"
@@ -870,16 +906,34 @@ verify() {
   /usr/bin/grep -qx "commit $want" "$s/SEAL" || { echo "sealed-build: $s was not sealed at the commit $want"; return 1; }
   /usr/bin/grep -qxE 'exported (commit|worktree) committed' "$s/SEAL" || [ $modified = 1 ] \
     || { echo "sealed-build: $s was sealed from modified files, not from the commit"; return 1; }
-  local kind p
-  for f in ${files[@]+"${files[@]}"}; do
+  local kind p linked tcdir seen=" " parsed
+  tcdir="$(/usr/bin/awk '$1 == "toolchain" { print $3 }' "$s/SEAL")"
+  for f in "${cad_records[@]}" "${product_rsps[@]}"; do sealed_ok "$s" "$f" || return 1; done
+  (cd "$s/src" && /usr/bin/python3 -I -S "$here/cad-delivery.py" verify product "$tcdir") || return 1
+  files+=("${product_files[@]}" .lake/build/lib/libleancad_LeanKernel.dylib .lake/build/lib/libcadview_CadView.dylib)
+  for f in "${files[@]}"; do
+    case "$seen" in *$'\n'"$f"$'\n'*) continue ;; esac
+    seen="$seen"$'\n'"$f"$'\n'
     if ! sealed_ok "$s" "$f"; then bad=1; continue; fi
-    case "$f" in .lake/build/bin/*|.lake/build/lib/*.dylib|"$audit_program")
+    # Signed derivatives and the staged helper have no second link.
+    linked="$f"
+    case "$f" in
+      .lake/build/bin/cad-measure|cadview/.lake/build/cad-final/cad-measure) linked=cadview/.lake/build/bin/cad-measure ;;
+      .lake/build/cad-final/*.dylib) linked=".lake/build/lib/${f##*/}" ;;
+    esac
+    if [ "$f" != "$linked" ]; then
+      # Each link is also in the mandatory file list. Check the common inputs there.
+      case " ${files[*]} " in *" $linked "*) continue ;; esac
+      echo "sealed-build: $f has no linked input $linked"; bad=1; continue
+    fi
+    case "$f" in .lake/build/bin/*|cadview/.lake/build/bin/cad-measure|.lake/build/lib/*.dylib|"$audit_program")
       [ -f "$s/src/$f.rsp" ] || { echo "sealed-build: no link response file for $f"; bad=1; continue; }
+      parsed="$(rsp_args "$s/src/$f.rsp")" || { echo "sealed-build: cannot parse $f.rsp"; bad=1; continue; }
       while IFS=' ' read -r kind p; do
         [ -n "$kind" ] || continue
         [ "$kind" = input ] || { echo "sealed-build: $f.rsp: $p"; bad=1; continue; }
         case "$p" in "$s/src/"*) [ -d "$p" ] || sealed_ok "$s" "${p#"$s/src/"}" || bad=1 ;; esac
-      done < <(rsp_args "$s/src/$f.rsp")
+      done <<<"$parsed"
       ;;
     esac
   done
@@ -1052,7 +1106,7 @@ rules_selftest() {
   # folder: an honest link passes; an SDK or an input reached through `..` or `.`, and an input
   # outside the SDK, the sources and the toolchain, are refused
   ( S="$T/ls"; tc="$T/ls/tc"; sdk_folders="$T/ls/sdks"; lbad=0
-    /bin/mkdir -p "$S/src/.lake/build/bin" "$S/src/.lake/build/lib" "$S/src/${audit_program%/*}" "$S/logs" "$tc/lib" "$T/ls/sdks/MacOSX26.5.sdk/usr/lib" \
+    /bin/mkdir -p "$S/src/.lake/build/bin" "$S/src/.lake/build/lib" "$S/src/cadview/.lake/build/bin" "$S/src/${audit_program%/*}" "$S/logs" "$tc/lib" "$T/ls/sdks/MacOSX26.5.sdk/usr/lib" \
       "$T/ls/sdks/MacOSX27.0.sdk/usr/lib" "$T/ls/evil" "$T/ls/other/MacOSX26.5.sdk"
     printf '{"Version": "26.5"}\n' >"$T/ls/sdks/MacOSX26.5.sdk/SDKSettings.json"
     printf '{"Version": "27.0"}\n' >"$T/ls/sdks/MacOSX27.0.sdk/SDKSettings.json"

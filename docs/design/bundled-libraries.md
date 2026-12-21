@@ -22,8 +22,9 @@ def bundledLibs : Array Lean.Name := #[
 
 The package that holds a library must be a `require` of the lakefile. Everything else is derived
 from Lake: the package, the modules, the plugin's file name and the other listed libraries that a
-library needs (those whose package is among its package's transitive dependencies). Adding a
-library is one line in this list; no script, test list or check names a library.
+library needs (those whose package is among its package's transitive dependencies). The delivery verifier
+in `scripts/cad-delivery.py` also has an independent list of allowed modules and native objects.
+A change to either list requires a review of both.
 
 ## The build and the files
 
@@ -41,10 +42,9 @@ library is one line in this list; no script, test list or check names a library.
 Lean's `.ilean` files and the sources are not shipped: an import reads only `.olean` files, and
 go-to-definition into the library has no source to show.
 
-In the app the folder is `Contents/Resources/lean-libs` and each plugin is in
-`Contents/Frameworks`. For leancad this adds 128,269,688 bytes of compiled modules (46 files) and
-13,942,032 bytes of plugin, uncompressed; for cadview, 5,988,360 bytes of compiled modules (13
-files) and 521,280 bytes of plugin.
+The app carries 47 kernel and 27 command modules in `Contents/Resources/lean-libs`,
+the plugins in `Contents/Frameworks`, and `cad-measure` and `cad-entry` in `Contents/MacOS`.
+The CAD plugin also links the startup object, which has no module in the installed set.
 
 ## Where the app finds them
 
@@ -189,18 +189,29 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
 
 ## The release and its checks
 
-- The sealed build builds `lean-libs` with the product programs; its seal lists the digest of every
-  compiled module, of the list and of each plugin, and the normalised digest of each plugin
-  (`scripts/sealed-build.sh`).
-- The assembly copies the list, every compiled module and each plugin that the list names into the
-  bundle, each compared with the seal as it is copied (`take_libs` in `scripts/release-build.sh`); a
-  test bundle takes them from the test build of phase A.
-- The final verification requires the list, compares each file of `Contents/Resources/lean-libs` with
-  the seal, requires every sealed module and every plugin the list names to be there, and compares
-  each plugin as a program, signed as a library (`scripts/release-data.py final`).
-- `scripts/product-check.sh static` refuses a program of the app that links a listed library (a
-  module initializer under a listed library's name): a library is offered as compiled modules and a
-  plugin. One exception: the editor's programs (the app's `IDEiL`, `ideil-gui-product`,
+The product uses the sealed build. The test flavour uses the private sandbox of phase A.
+Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing.
+
+1. Choose the signing policy. Build the helper alone and check its exact module and object
+   lists. Keep the link and sign a private copy. Its receipt supplies the input to
+   `CadView.Cad.MeasurePin`. In development with no receipt the pin identifies the original link.
+2. Build `lean-libs` with the helper pin. Check both link maps, the install names and the
+   kernel dependency. Sign separate copies in `.lake/build/cad-final` and publish the plugin
+   receipt. None of these three signed files is changed in assembly.
+3. Build the hosts. `Ideil.Engine.CadPins` identifies the staged helper, modules, list,
+   plugins and both tools. `Ideil.Engine.RuntimePins` adds the five runtime libraries.
+   `scripts/CadInventory.lean` reads the compiled records. The verifier compares the entire
+   ordered records with the actual files and checks the input objects of every host.
+   The shared-runtime launcher contains only system code and loads the checked library.
+4. The seal or the test manifest records the link evidence and the inventory. Assembly
+   copies the inventory to `Contents/Resources/cad-inventory.json`. After signing the app,
+   verification compares the protected bytes again, checks each host against its link
+   with the signature and stamp removed, then checks the signature and stamp separately.
+   It follows the terminal editor's relative links into the same installation.
+
+- `scripts/product-check.sh static` checks the test hooks in every program and plugin and
+  the exact initializer list of the helper and each plugin. Among the other programs only
+  the editor's programs (the app's `IDEiL`, `ideil-gui-product`,
   `ideil-product`, and the terminal editor `ideil` that a release copies from `ideil-product`)
   link the modules of the CAD scene format, exactly those that `scripts/layers.txt` puts in the
   layer `Scene`, matched by whole components of the name (Lean writes a `_` inside a

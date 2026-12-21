@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The second-folder rebuild (docs/design/build-manifests.md): every binary IDEiL's bundle
-# ships (the two programs, the engine worker, its launcher, the engine library and the blueprint site
+# ships (the two programs, the engine worker, its launcher, the engine library, CAD programs and plugins, and the blueprint site
 # generator's library), built from this checkout's commit in another folder under a scratch home,
 # compared with this checkout's own build after the normalisation of BUILD-OUTPUTS.json
 # (scripts/build-manifest.py normal: the code signature cut off, the identity slot reset). Identical
@@ -27,8 +27,10 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$root" || exit 1
 # The binaries the bundle ships (scripts/bundle-app.sh, the product flavour), relative to a checkout, and the targets that build those of the main package.
 GENLIB=generator/.lake/build/lib/libideil_vbp.dylib
 PROGRAMS=(.lake/build/bin/ideil-gui-product .lake/build/bin/ideil-product .lake/build/bin/ideil-engine
-  .lake/build/bin/ideil-engine-rt .lake/build/lib/libideil_engine.dylib "$GENLIB")
-TARGETS=(ideil-gui-product ideil-product ideil-engine ideil-engine-rt ideil-engine-lib)
+  .lake/build/bin/ideil-engine-rt .lake/build/lib/libideil_engine.dylib
+  .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib
+  .lake/build/lib/libleancad_LeanKernel.dylib "$GENLIB")
+TARGETS=(ideil-gui-product ideil-product ideil-engine ideil-engine-rt ideil-engine-lib cad-entry lean-libs)
 
 # compare A B: one line per shipped binary of the checkouts A and B; status 1 when one differs
 compare() {
@@ -69,7 +71,7 @@ git clone --quiet --no-hardlinks "$root" "$src" && git -C "$src" checkout --quie
 mkdir -p "$src/.lake" && cp -c -R .lake/packages "$src/.lake/packages" || exit 1
 for p in "$src"/.lake/packages/*; do rm -rf "$p/.lake/build"; done
 source scripts/env.sh
-[ "$gen" = 1 ] || PROGRAMS=("${PROGRAMS[@]:0:5}")
+[ "$gen" = 1 ] || PROGRAMS=("${PROGRAMS[@]:0:${#PROGRAMS[@]}-1}")
 echo "== build here: ${TARGETS[*]}"
 LEAN_NUM_THREADS="${LEAN_NUM_THREADS:-8}" lake build "${TARGETS[@]}" 2>&1 | tail -1
 if [ "$gen" = 1 ]; then

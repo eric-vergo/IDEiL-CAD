@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The product build honours no test hook (SECURITY S-12, docs/design/product-build.md): the
 # checks of a product bundle or binary.
 #
@@ -10,7 +10,8 @@
 #        name that the compiled C test objects hold, in whatever form the source gave it), no symbol
 #        of the Lean module Ideil.Rt.TestBuild, no module of a library that comes with the app (the
 #        initializer of a module under a name of lakefile.lean's bundledLibs: such a library is
-#        offered to the user's files as compiled modules and a plugin), except in the editor's
+#        offered to the user's files as compiled modules and a plugin). The measuring program and
+#        both plugins have separate exact initializer lists. The only other exception is in the editor's
 #        programs (IDEiL, ideil-gui-product, ideil-product, and ideil, the name under which a release
 #        ships ideil-product) the modules of the CAD scene format,
 #        those that scripts/layers.txt puts in the layer Scene (their names decoded from the
@@ -21,7 +22,8 @@
 #        objects' names and symbols are read from scripts/c-symbols.txt, the reviewed record of every
 #        C object's symbols and names that the reach gate holds to the built objects; no build folder
 #        of the checkout is read, so a checkout with no or a hostile .lake changes nothing). For an app: Contents/MacOS/IDEiL, Contents/MacOS/ideil-engine, the shared-runtime
-#        worker's Contents/MacOS/ideil-engine-rt and Contents/Frameworks/libideil_engine.dylib, and the
+#        worker's Contents/MacOS/ideil-engine-rt and Contents/Frameworks/libideil_engine.dylib,
+#        both CAD programs, the command and kernel plugins, and the
 #        blueprint site generator's Contents/Frameworks/libideil_vbp.dylib when the bundle has it.
 #        Also: every IDEIL_ name in the binaries' strings is one the manual's environment page documents
 #        (manual/Manual/Guide/Environment.lean), so a variable the product reads is never an unlisted one.
@@ -34,7 +36,8 @@
 #        (.lake/build/bin/ideil-gui-product, ideil-product, ideil-engine)
 #   bash scripts/product-check.sh names [ROOT]
 #        the same rule on the sources, without a build: every "IDEIL_…" string literal of the product's Lean
-#        sources (Ideil/, IdeilGui/, the root *Main.lean files; not Ideil/Rt/TestBuild.lean) and every
+#        sources (Ideil/, IdeilGui/, cadview, the root *Main.lean files and CadEntry.lean, except
+#        Ideil/Rt/TestBuild.lean) and every
 #        getenv("IDEIL_…") of the product's C sources (c/, less the test objects' sources) is a variable the
 #        environment page documents, and none is a test hook's: a hook is read through Ideil.Rt.TestHooks and
 #        named in Ideil/Rt/TestBuild.lean only. A new raw read of an IDEIL_ variable fails until it is
@@ -92,7 +95,7 @@ documented_names() {
 source_names() {
   local r="${1:-.}" f
   ( cd "$r" || exit 0
-    for f in $(/usr/bin/find Ideil/ IdeilGui/ -name '*.lean' 2>/dev/null | /usr/bin/sed 's|//|/|' | LC_ALL=C /usr/bin/sort) ./*Main.lean; do
+    for f in $(/usr/bin/find Ideil/ IdeilGui/ cadview/CadView/ -name '*.lean' 2>/dev/null | /usr/bin/sed 's|//|/|' | LC_ALL=C /usr/bin/sort) ./*Main.lean CadEntry.lean cadview/CadStartup.lean cadview/MeasureMain.lean cadview/CadView.lean; do
       [ -f "$f" ] || continue
       [ "$f" = Ideil/Rt/TestBuild.lean ] && continue
       /usr/bin/grep -oE '"IDEIL_[A-Z0-9_]+"' "$f" | /usr/bin/tr -d '"' | LC_ALL=C /usr/bin/sort -u \
@@ -127,7 +130,7 @@ names_check() {
 # names_selftest: a scratch tree with the environment page, the hook table, the lakefile and two planted reads.
 names_selftest() {
   local t ok=1; t="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}"/product-check.XXXXXX)"
-  /bin/mkdir -p "$t/manual/Manual/Guide" "$t/Ideil/Rt" "$t/c"
+  /bin/mkdir -p "$t/manual/Manual/Guide" "$t/Ideil/Rt" "$t/c" "$t/cadview/CadView"
   /bin/cp manual/Manual/Guide/Environment.lean "$t/manual/Manual/Guide/"; /bin/cp Ideil/Rt/TestBuild.lean "$t/Ideil/Rt/"; /bin/cp lakefile.lean "$t/"
   /bin/mkdir -p "$t/scripts"; /bin/cp scripts/c-symbols.txt "$t/scripts/"
   for i in 1 2 3 4 5 6 7 8 9 10; do echo "def v$i := IO.getEnv \"$(documented_names | /usr/bin/grep -Fxv -f <(hook_names) | /usr/bin/sed -n "${i}p")\""; done >"$t/Ideil/Ok.lean"
@@ -189,8 +192,17 @@ check_binary() {
   # editor's programs may hold the scene format's modules of the cadview package (admitted_module)
   local editor=0
   case "$(/usr/bin/basename "$b")" in IDEiL|ideil-gui-product|ideil-product|ideil) editor=1 ;; esac
+  # Only these three images implement the bundled libraries. Compare their exact sets.
+  : >"$t/allowed"
+  case "${b##*/}" in
+    cad-measure|libcadview_CadView.dylib|libleancad_LeanKernel.dylib)
+      /usr/bin/python3 -I -S "$here/cad-delivery.py" initializers "${b##*/}" >"$t/allowed" \
+        && /usr/bin/grep -E '^_initialize_(cadview|leancad)_' "$t/syms" | /usr/bin/cmp -s "$t/allowed" - \
+        || echo "$b: different CAD initializer list" ;;
+  esac
   bundled_roots | while read -r n; do
     LC_ALL=C /usr/bin/grep -E "^_initialize_[A-Za-z0-9_]*_${n}(_|\$)" "$t/syms" | while read -r s; do
+      /usr/bin/grep -Fxq "$s" "$t/allowed" && continue
       m="$(module_of "$s")"
       [ "$editor" = 1 ] && [ "$n" = CadView ] && admitted_module "$m" && continue
       printf '%s: links the module %s of the library %s, which comes with the app as a plugin\n' \
@@ -269,6 +281,8 @@ binaries_of() {
     *.app|*.app/)
       printf '%s\n' "${1%/}/Contents/MacOS/IDEiL" "${1%/}/Contents/MacOS/ideil-engine"
       printf '%s\n' "${1%/}/Contents/MacOS/ideil-engine-rt" "${1%/}/Contents/Frameworks/libideil_engine.dylib"
+      printf '%s\n' "${1%/}/Contents/MacOS/cad-entry" "${1%/}/Contents/MacOS/cad-measure"
+      printf '%s\n' "${1%/}/Contents/Frameworks/libleancad_LeanKernel.dylib" "${1%/}/Contents/Frameworks/libcadview_CadView.dylib"
       # the blueprint site generator, when the bundle has it (bundle-app.sh --no-generator leaves it out)
       [ ! -f "${1%/}/Contents/Frameworks/libideil_vbp.dylib" ] || echo "${1%/}/Contents/Frameworks/libideil_vbp.dylib" ;;
     *) printf '%s\n' "$1" ;;
@@ -286,7 +300,7 @@ static_check() {
   out="$out$(scene_source_check)"
   out="$(printf '%s' "$out" | /usr/bin/sed '/^$/d')"
   if [ -n "$out" ]; then printf '%s\n' "$out" | /usr/bin/sed 's/^/  /'; echo "product-check: static FAIL"; return 1; fi
-  echo "product-check: static PASS ($# path(s); $nn hook names, $(hook_symbols | /usr/bin/wc -l | /usr/bin/tr -d ' ') test-object symbols, the module Ideil.Rt.TestBuild, the libraries that come with the app ($(bundled_roots | /usr/bin/wc -l | /usr/bin/tr -d ' ')): none present but the scene format's modules in the editor's programs, whose $(scene_sources | /usr/bin/wc -l | /usr/bin/tr -d ' ') sources declare no initializer)"
+  echo "product-check: static PASS ($# path(s); $nn hook names, $(hook_symbols | /usr/bin/wc -l | /usr/bin/tr -d ' ') test-object symbols, the module Ideil.Rt.TestBuild, the libraries that come with the app ($(bundled_roots | /usr/bin/wc -l | /usr/bin/tr -d ' ')): only the specified CAD modules in each plugin and measuring program, and the scene format's modules in the editor's programs, whose $(scene_sources | /usr/bin/wc -l | /usr/bin/tr -d ' ') sources declare no initializer)"
 }
 
 # static_selftest: the check must find the hooks in the test build and in a planted file, and pass the

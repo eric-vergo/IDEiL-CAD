@@ -385,6 +385,9 @@ seen; it does not check the pages.
 
 | Path | What it is |
 |---|---|
+| `Contents/MacOS/cad-entry`, `Contents/MacOS/cad-measure` | the CAD launcher and the separate measuring program |
+| `Contents/Frameworks/libleancad_LeanKernel.dylib`, `Contents/Frameworks/libcadview_CadView.dylib` | kernel and command plugins |
+| `Contents/Resources/lean-libs/`, `Contents/Resources/cad-inventory.json` | compiled modules, the library list and the verified CAD file identities |
 | `Contents/MacOS/IDEiL` | `lake build ideil-gui-product` (the test build: `ideil-gui`), renamed; the bundle's only executable (`CFBundleExecutable`). Its start-up Cocoa code is `c/ideil_gui_cocoa.m`. It links system frameworks only (AppKit, Metal, WebKit) |
 | `Contents/MacOS/ideil-engine` | the built-in engine worker (`ideil-engine --serve`), statically linked: the supervised engine's fallback |
 | `Contents/MacOS/ideil-engine-rt` | the shared-runtime worker's launcher (`c/ideil_engine_rt.c`, plain C, system libraries only, no rpath) |
@@ -402,7 +405,7 @@ seen; it does not check the pages.
 | `Contents/Info.plist` | `mac/Info.plist` with the version from `Ideil/Core/Version.lean` and the build identity; declares the `.lean` document type and folders, so the app appears under Open With |
 | `Contents/Resources/BUILD-INPUTS.json`, `BUILD-OUTPUTS.json` | `scripts/build-manifest.py` (`docs/design/build-manifests.md`): what went into the build and the hash of every file that came out (programs with the signature cut off and the identity slot reset); `bundle-app.sh` checks the signed bundle against both and refuses a binary holding a `/Users/` path other than the Lean toolchain's own. Verify This Build checks the app against them |
 
-The app is signed ad hoc (`CODESIGN_IDENTITY` or `IDEIL_SIGN_IDENTITY` for a real identity). It runs
+The app is signed ad hoc (named signing overrides are refused). It runs
 on the Mac that built it; a copy downloaded or built on another Mac is not notarized, so Gatekeeper
 refuses its first launch: on recent macOS versions the user allows it in System Settings ▸ Privacy &
 Security ▸ Open Anyway, on older ones with a right click and Open (`spctl -a` rejects the bundle either
@@ -419,9 +422,10 @@ engine checks its shared runtime against the hashes the build recorded. The seco
 the recorded `con-leche` program.
 
 The terminal editor. `bundle-app.sh` writes it beside the app (`dist/ideil`, the product build of the
-terminal editor, stamped with the same identity), not into it. Beside it are three relative symbolic
+terminal editor, stamped with the same identity), not into it. Beside it are four relative symbolic
 links into the bundle: `dist/ideil-engine` to `IDEiL-CAD.app/Contents/MacOS/ideil-engine`,
-`dist/ideil-engine-rt` to the launcher and `dist/libideil_engine.dylib` to the engine library
+`dist/ideil-engine-rt` to the launcher, `dist/libideil_engine.dylib` to the engine library and
+`dist/lean-libs` to `Contents/Resources/lean-libs`
 (`scripts/build-manifest.py beside`). So `dist/ideil` finds the app's worker beside its own executable and
 runs the supervised engine with the same worker as the app: one binary, one signature, no second copy.
 Links rather than copies: a copy would be a second binary to stamp, sign and keep the same. The links are
@@ -430,7 +434,7 @@ checks the signature of the file a link leads to when it starts it. A copy of th
 the Finder) keeps them. The disk image holds only the app, not the terminal editor. The provenance step of
 the bundle (`--provenance-only`, run after every build) checks that each link is relative and leads to the
 bundle's own file. Help ▸ Verify This Build checks the program files (`dist/ideil` among them), not
-the three links beside it: the links are checked when the bundle is built. When `dist/ideil` is moved away from the app (alone, or with links that then lead
+the four links beside it: the links are checked when the bundle is built. When `dist/ideil` is moved away from the app (alone, or with links that then lead
 nowhere), it finds no worker: it checks files with the embedded engine, in its own process, and says so once
 on the message line when it starts ("Supervised engine unavailable (ideil-engine (the engine worker) not
 found beside this program): using the embedded engine. Lean runs inside the editor's own process: one file
@@ -567,12 +571,10 @@ System Settings ▸ Privacy & Security ▸ Files and Folders lists the grant aft
 covered by the same identity, so a project under `~/Documents` can stall the worker too: the status bar
 then says `supervised ○ (worker not responding: …)` after `IDEIL_WORKER_HELLO_MS` (10 s).
 
-The grant belongs to the code signature. `bundle-app.sh` signs ad hoc (`codesign --sign -`), and every
-build has a new cdhash, so every reinstall asks again. To keep the grant across rebuilds, sign with a
-stable identity: create a code-signing certificate (Keychain Access ▸ Certificate Assistant ▸ Create a
-Certificate…, type Code Signing, e.g. `IDEiL Dev`) and build with `IDEIL_SIGN_IDENTITY="IDEiL Dev" bash
-scripts/bundle-app.sh`. `security find-identity -v -p codesigning` lists the identities. Keeping projects
-outside the protected folders (e.g. `~/src`) avoids the prompt altogether.
+The grant belongs to the code signature. The local ad hoc signature can change after a
+rebuild, so macOS can prompt again. The CAD bundle requires ad hoc signing. Leave
+`CODESIGN_IDENTITY` and `IDEIL_SIGN_IDENTITY` unset. Keeping projects outside protected
+folders (for example, under `~/src`) avoids this prompt.
 
 ## Settings, state and caches
 
