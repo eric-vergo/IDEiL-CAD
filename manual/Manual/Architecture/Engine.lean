@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import VersoManual
 import Manual.Meta
@@ -779,6 +779,27 @@ A kept tab always shows the results of its own text. The pool keeps this with th
   `startNav` takes the lines of the text and `busy` from `poll`.
 * The external member of the innermost project that covers a document holds that document
   ({name}`Ideil.Engine.Pool.coversIn`). This includes nested projects.
+
+## How the Engine Checks CAD Measurements
+%%%
+tag := "arch-engine-cad-measurement"
+%%%
+
+A process that starts the command checks its installation before the first CAD import.
+{api}`Ideil.Engine.CadPins` records the files and their digests at build time.
+{api}`Ideil.Engine.CadInstall` checks the installed programs, modules and libraries.
+The private compiler starts the command with a plugin. In the editor,
+{api}`Ideil.Engine.Embedded.CadHost` gives the command permission for one version of one
+document. The shared worker loads the command before project plugins. An engine that
+interprets it loses this permission if it tries to load native code. An edit or a change
+of trust ends the run. Workspace trust alone never authorizes an exact label.
+
+The project supplies a candidate recipe. Lean's kernel checks it against the term, including
+each eligible angle. A separate program, `cad-measure`, takes data on a pipe and measures
+the recipe without loading the project. A cached measurement needs the same checks. A
+disagreement has a warning. A refusal or contradiction suppresses the values. Without
+confirmation a completed ordinary calculation can give only approximate measurements.
+See {ref "marks"}[the labels] and {file}`docs/design/cad-measurement.md`.
 
 ## The CAD Worker
 %%%

@@ -45,8 +45,8 @@ search path, plugins and options as the main worker gets them. Two things differ
   otherwise it answers an error, and the supervisor never takes an answer for another version.
 
 What the worker evaluates comes from the `cadview` package, in the user's environment: the three
-entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`). IDEiL links neither leancad nor
-`cadview`; the file's own import of `CadView` brings them, so their arguments and results are of
+entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`). The engine executable loads the CAD
+libraries for the file's import of `CadView`. Their entry points use arguments and results of
 types of Lean's core library. The worker evaluates an entry point only when it is declared in the
 module `CadView.Cad.View` with exactly the type that `CadAnswer` states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a

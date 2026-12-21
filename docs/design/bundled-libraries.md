@@ -42,7 +42,7 @@ A change to either list requires a review of both.
 Lean's `.ilean` files and the sources are not shipped: an import reads only `.olean` files, and
 go-to-definition into the library has no source to show.
 
-The app carries 47 kernel and 27 command modules in `Contents/Resources/lean-libs`,
+The app carries 47 kernel and 28 command modules in `Contents/Resources/lean-libs`,
 the plugins in `Contents/Frameworks`, and `cad-measure` and `cad-entry` in `Contents/MacOS`.
 The CAD plugin also links the startup object, which has no module in the installed set.
 
@@ -201,6 +201,22 @@ the plugin is loaded by the same import path as Lake's plugins, inside the engin
 restricted folder starts no engine, so nothing of the app's libraries is read or loaded for it. The
 folder and the plugins are found from the running program's own location only; the project
 decides only whether IDEiL offers its copy, never where IDEiL's copy is read from.
+
+## The private compiler and Lake
+
+To use the command outside the editor, start with a trusted app, its matching toolchain
+and a new directory in a private folder. Give absolute paths for all three. Keep the
+installation and toolchain unchanged while they are in use.
+
+```sh
+"$app/Contents/MacOS/cad-entry" --prepare "$new" "$toolchain"
+LEAN_PATH="$new/lean-libs/leancad:$new/lean-libs/cadview" "$new/bin/lean" Example.lean
+"$new/bin/lake" build
+```
+
+The launcher checks the files and prepares two private entry points outside the app.
+The project for the last command must provide its imports. Stock Lean remains available.
+With an ordinary import it can report only approximate measurements.
 
 ## The release and its checks
 
