@@ -117,6 +117,58 @@ def cadPrintFetch (r : CadRun) (res : Except String Answer) : IO CadRun := do
     printSafe s!"error: {e}"
     return r
 
+-- A header edit has passed its session gate. Resume it just before the signal or after
+-- the cleanup task kills the first worker. The engine still checks its own gate on each start.
+private def cadCloseDuringEdit (s : Session) (textPath release : String) (late : Bool) :
+    IO Unit := do
+  let some w ← s.running.get | throw (.userError "missing worker")
+  let text ← IO.FS.readFile textPath
+  let editing ← IO.mkRef false
+  let resumeEdit ← IO.mkRef false
+  let updated ← IO.mkRef false
+  let resumeCleanup ← IO.mkRef false
+  let killed ← IO.mkRef false
+  let waitFor := fun (condition : IO Bool) => do
+    let started ← IO.monoMsNow
+    while !(← condition) do
+      if (← IO.monoMsNow) - started > 5000 then throw (.userError "test barrier")
+      IO.sleep 1
+  let delayedGate := do
+    let permit ← s.gate
+    editing.set true
+    waitFor resumeEdit.get
+    return permit
+  let before ← w.handle.pid?
+  let replace := do
+    resumeEdit.set true
+    waitFor updated.get
+    let some pid ← w.handle.pid? | throw (.userError "no replacement")
+    let phase := if late then "shutdown" else "signal"
+    printSafe s!"observed-before={before} live-before-{phase}={pid}"
+    (← IO.getStdout).flush
+    waitFor (System.FilePath.pathExists release)
+  let signal := do
+    if !late then replace
+    w.handle.signal
+  let kill := fun why => do
+    w.handle.kill why
+    if late then
+      killed.set true
+      waitFor resumeCleanup.get
+  s.running.set (some { w with handle := { w.handle with signal, kill } })
+  let during := { s with gate := delayedGate }
+  discard <| IO.asTask (prio := .dedicated) do
+    during.update 1 text
+    updated.set true
+  waitFor editing.get
+  s.close
+  if late then
+    -- The session must close without waiting for the cleanup task.
+    try
+      waitFor killed.get
+      replace
+    finally resumeCleanup.set true
+
 /-- One step of `--cad-session` (see `cadSession`). -/
 def cadStep (r : CadRun) (step : String) : IO CadRun := do
   let s := r.s
@@ -171,6 +223,9 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     let text ← IO.FS.readFile path
     discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text)
     printSafe s!"edit v={v + 1} started"
+    return r
+  | ["overlap", textPath, release] | ["cleanup", textPath, release] =>
+    cadCloseDuringEdit s textPath release (step.startsWith "cleanup:")
     return r
   | ["wait-picture", ms] =>
     let t0 ← IO.monoMsNow
@@ -238,7 +293,8 @@ own; `sleep:MS`; `pid`; `gone:MS` (waits at most `MS` for the ended workers to b
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
 `withdraw:PATH` (remove trust before the session checks it), `shutdown` and `restart` (of the
 engine while the session stays open), `wait-picture:MS` (wait at most `MS` for a picture or
-scene request in flight), `current`; `close`;
+scene request in flight), `current`; `close`; `overlap:PATH:RELEASE` and `cleanup:PATH:RELEASE`
+(resume a header edit during close and wait for the file `RELEASE` before the signal or shutdown),
 `read:NAME` (`readFile` of the scene file `NAME` in the folder of the files);
 `wait-file:PATH:MS` (waits at most `MS` for `PATH` to exist). -/
 def cadSession (args : List String) : IO UInt32 := do

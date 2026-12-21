@@ -1900,6 +1900,39 @@ for order in detached pending stale refused; do
     cat "$log"; fail=$((fail+1))
   fi
 done
+# A real edit replaces the process either before the signal or during asynchronous cleanup.
+# Keep the parent alive until both exit probes have finished. The plate also releases the edit.
+for order in overlap cleanup; do
+  log="$out/cad-retire-$order.out"
+  store="$cr/$order.trust"
+  echo "$cr/trusted" >"$store"
+  if ! env -u IDEIL_WORKER_RUNTIME -u IDEIL_WORKER_RESPAWN_ON_HEADER IDEIL_TRUST="$store" IDEIL_SPAWN_LOG="$cr/$order.starts" \
+    IDEIL_HOME="$cr/$order" "$hbin" --cad-session "$plate" list scene:0 current pid \
+    "$order:$cr/edited.lean:$plate" gone:5000 current pid list scene:0 starts >"$log" 2>"$log.err"; then
+    echo "FAIL cadretire: $order session"; cat "$log.err"; fail=$((fail+1)); continue
+  fi
+  expect_line "cadretire: $order starts with a current scene" '^current=true$' "$log"
+  expect_line "cadretire: $order invalidates the scene" '^current=false$' "$log"
+  expect_line "cadretire: $order detaches the live worker" '^worker none$' "$log"
+  expect_line "cadretire: $order has one session start" '^starts=1 ' "$log"
+  if [ "$(grep -c 'ideil-engine' "$cr/$order.starts")" = 2 ] &&
+    awk -F= '
+      /^worker pid=[1-9][0-9]*$/ { old=$2 }
+      /^observed-before=.* live-before-(signal|shutdown)=[1-9][0-9]*$/ { replacement=$3 }
+      /^ended / { ids[++n]=$2 }
+      replacement && /^(scene |solids |picture |current=true|worker pid=)/ { bad=1 }
+      /^error: the CAD view of this document is closed$/ { errors++ }
+      END {
+        if (!old || !replacement || old==replacement || n!=2 || errors!=2) bad=1
+        exit (bad || ids[1]!=old " gone" || ids[2]!=replacement " gone")
+      }' "$log" &&
+    [ "$(grep -cE '^ended pid=[1-9][0-9]* gone=true why=the CAD view closed$' "$log")" = 2 ]; then
+    pass=$((pass+1))
+  else
+    echo "FAIL cadretire: $order close checks both processes and refuses publication"
+    cat "$log"; fail=$((fail+1))
+  fi
+done
 rm -rf "$cr"
 fi
 
