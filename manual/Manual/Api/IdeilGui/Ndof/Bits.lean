@@ -19,7 +19,7 @@ tag := "api-IdeilGui.Ndof.Bits"
 shortTitle := "IdeilGui.Ndof.Bits"
 %%%
 
-*Layer:* {ref "api-layer-gui"}[Gui]
+*Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:* {ref "arch-gui"}[The GUI Shell]
 
 {apiModule IdeilGui.Ndof.Bits}
 

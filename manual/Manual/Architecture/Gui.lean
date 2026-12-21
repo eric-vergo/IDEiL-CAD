@@ -80,6 +80,15 @@ touches a window:
   views: show, hide, holes, load, navigate, detach, dock, snapshot, run a script, and their events.
   The directory of the fonts of KaTeX in which formulas are drawn, and the palette.
 
+: Multi-axis input
+
+  {api}`IdeilGui.Ndof.Input` defines the input messages and the rule to start or stop the reader.
+  {api}`IdeilGui.Ndof.Native` binds the product reader. The test app links an empty reader. The
+  stub can load a recording through {api}`IdeilGui.Ndof.Replay`. {api}`IdeilGui.Ndof.Descriptor`
+  reads the layout. {api}`IdeilGui.Ndof.Bits` extracts signed or unsigned fields.
+  {api}`IdeilGui.Ndof.Reader` keeps a separate reading for each device. {api}`Ideil.UI.Ndof`
+  defines the axes, buttons and connection status.
+
 : Waiting and live frames
 
   * `frameWanted`
