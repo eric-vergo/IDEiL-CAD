@@ -67,7 +67,7 @@ private def contents (p : FilePath) (pin : Nat × String) : IO ByteArray := do
 
 /-- Check the protected modules and programs before any project plugins load.
 The caller owns the private installation for the lifetime of its children. -/
-def Layout.verify (d : Layout) (shared : Bool) (privateCompiler := false) : IO Unit := do
+def Layout.verifyTool (d : Layout) (shared : Bool) (privateCompiler := false) : IO Unit := do
   unless identityBytes.size == 32 && measurePin.1 > 0 do
     throw (IO.userError "missing CAD identity")
   if (← Ideil.Rt.IO.environ).any (fun (n, _) => n.startsWith "DYLD_" &&
@@ -79,16 +79,43 @@ def Layout.verify (d : Layout) (shared : Bool) (privateCompiler := false) : IO U
     for lib in SharedRuntime.buildPins do
       discard <| contents (d.tool / "lib" / "lean" / lib.name) (lib.bytes, lib.sha256)
   for (n, pin) in CadPins.files do
+    if n.startsWith "tool/" then discard <| contents (d.tool / (n.drop 5).toString) pin
+
+/-- Check the module set separately so that a missing plugin permits ordinary imports. -/
+def Layout.verifyModules (d : Layout) : IO Unit := do
+  let mut folders := #[d.modules]
+  let mut modules : Array FilePath := #[]
+  for (n, pin) in CadPins.files do
     if n.startsWith "lean-libs/" then
       let path := d.modules / (n.drop 10).toString
       discard <| contents path pin
-      for ext in #["ir.sig", "ir", "olean.server", "olean.private"] do
-        if ← (path.withExtension ext).pathExists then
-          throw (IO.userError s!"unexpected module file for {n}")
-    else if n.startsWith "lib/" && shared then
-      discard <| contents (d.plugins / (n.drop 4).toString) pin
-    else if n.startsWith "tool/" then
-      discard <| contents (d.tool / (n.drop 5).toString) pin
+      modules := modules.push path
+      let mut parent := path.parent
+      for _ in [0:path.components.length] do
+        let some dir := parent | break
+        if folders.contains dir then break
+        folders := folders.push dir
+        parent := dir.parent
+  for dir in folders do
+    unless ← Ideil.Rt.IO.isRealDir dir do throw (IO.userError s!"invalid module directory {dir}")
+    let (names, more) ← Ideil.Rt.IO.listDirMax dir (folders.size + modules.size + 2)
+    if more then throw (IO.userError s!"unexpected module files in {dir}")
+    for entry in names do
+      if dir == d.modules && #["libraries.txt.hash", "libraries.txt.trace"].contains entry
+          then continue
+      unless folders.contains (dir / entry) || modules.contains (dir / entry) do
+        throw (IO.userError s!"unexpected module file {dir / entry}")
+
+/-- Check each native image before the first compilation with CAD support. -/
+def Layout.verifyPlugins (d : Layout) : IO Unit := do
+  for (n, pin) in CadPins.files do
+    if n.startsWith "lib/" then discard <| contents (d.plugins / (n.drop 4).toString) pin
+
+/-- Verify all files that an engine of this kind may load. -/
+def Layout.verify (d : Layout) (shared : Bool) (privateCompiler := false) : IO Unit := do
+  d.verifyTool shared privateCompiler
+  d.verifyModules
+  if shared then d.verifyPlugins
 
 /-- Check that the compiler has the required size and digest. -/
 def verifyCompiler (file : FilePath) : IO Unit := do

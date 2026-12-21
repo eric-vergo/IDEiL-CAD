@@ -4,9 +4,14 @@
 """Exercise the private compiler, Lake and both worker programs on an ordinary local project.
 
 Run with python3 -I tests/engine/cad_hosts.py from a build of the engine, hooks, shared engine,
-runtime launcher and cad-entry. No package download, installation or change to a toolchain.
+runtime launcher and cad-entry. After the builder verifies the test application and terminal
+links, pass --installed APP TERMINAL_EXECUTABLE to use their files. The installed mode skips
+the development-only staging failures and tests requiring the unbundled hook program.
+No package download, installation or change to a toolchain.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -48,6 +54,190 @@ def approx(text):
     """An ordinary result needs both the weaker mark and the reason."""
     if "could not confirm the origin" not in text or ": approximate" not in text or "exact, not proved" in text:
         raise AssertionError(text)
+
+
+def snapshot(build):
+    """Detect changes to files or folders, including writes of identical bytes."""
+    return {p: (p.stat().st_mode, p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).digest() if p.is_file() else None)
+            for p in build.rglob("*")}
+
+
+def prepare(work, build, tc):
+    """Exercise failures in the development mirror before and during copying."""
+    cmd = [build / "MacOS/cad-entry", "--prepare"]
+    target = work / "new prefix"
+    marker = work / "marker"
+    marker.write_text("unchanged")
+    run(work, *cmd, work, tc, status=1)
+    assert marker.read_text() == "unchanged"
+    inventory = build / "Resources/cad-inventory.json"
+    original = inventory.read_bytes()
+    stale = json.loads(original)
+    stale["measure"][0] += 1
+    inventory.write_text(json.dumps(stale))
+    failure = run(work, *cmd, target, tc, status=1)
+    assert "differ from the compiled records" in failure and not target.exists(), failure
+    inventory.write_bytes(original)
+    notice = build / "Resources/licenses/Lean-4-Apache-2.0.txt"
+    notice.rename(work / "held")
+    run(work, *cmd, target, tc, status=1)
+    assert not target.exists()
+    (work / "held").rename(notice)
+    print("PASS existing destination, stale records and incomplete copy cleanup", flush=True)
+
+
+def check_copy(build, stage, tc):
+    """Compare the prefix to the installed records independently of its preparer."""
+    res = build / "Resources"
+    doc = json.loads((res / "cad-inventory.json").read_text())
+    expected = {stage / "bin" / n: build / "MacOS/cad-entry" for n in ("lean", "lake")}
+    expected[stage / "cad-compiler/bin/lean"] = tc / "bin/lean"
+    for name in ("LICENSE", "LICENSES"):
+        expected[stage / "cad-compiler" / name] = tc / name
+    for path in (stage / "licenses").iterdir():
+        expected[path] = res / "licenses" / path.name
+    for path, original in expected.items():
+        assert path.is_file() and not path.is_symlink() and path.read_bytes() == original.read_bytes(), path
+    for name, (size, digest) in doc["files"]:
+        if name.startswith(("lean-libs/", "lib/", "bin/")):
+            path = stage / name.replace("lib/", "plugins/", 1)
+            assert not path.is_symlink() and path.stat().st_size == size, path
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path
+    assert (stage / "toolchain").resolve() == tc.resolve()
+    assert stage.stat().st_mode & 0o777 == 0o700
+    print("PASS private compiler, aliases, plugins, libraries and notices match source records", flush=True)
+
+
+def owner_loss(work, stage):
+    """A short-lived parent exits with the request pipe still open partway through a frame."""
+    code = """
+import os, subprocess, sys
+child = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, env={"LEAN_NUM_THREADS": "4"})
+print(child.pid, flush=True)
+child.stdin.write(b'000')
+child.stdin.flush()
+os._exit(0)
+"""
+    out = run(work, sys.executable, "-I", "-c", code, stage / "bin/cad-measure")
+    # The parent did not close the writer. EOF on our pipe also requires the grandchild
+    # to close both inherited streams. Check the PID independently after it exits.
+    pid = int(out.strip())
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            print("PASS real helper exit on loss of the parent process", flush=True)
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"orphaned helper {pid}")
+
+
+def aliases(work, stage, tc):
+    """Check both names and ordinary CLI behavior, including loss of CAD support."""
+    lean, lake = stage / "bin/lean", stage / "bin/lake"
+    stock = tc / "bin/lean"
+    plain = work / "Args.lean"
+    plain.write_text("def main (args : List String) : IO Unit := do\n  IO.println (← IO.currentDir)\n  IO.println args\n")
+    for args in (["--print-prefix"], ["--run", plain, "--setup", "two words", "-D"], ["--help"]):
+        assert run(work, lean, *args) == run(work, stock, *args)
+    plain.write_text("#check undeclaredName\n")
+    assert run(work, lean, plain, status=1) == run(work, stock, plain, status=1)
+    plain.write_text(DOC)
+    alias = work / "alias"
+    alias.symlink_to(lean)
+    exact(run(work, alias, plain))
+    alias.unlink()
+    alias.symlink_to(lake)
+    assert run(work, alias, "--version") == run(work, tc / "bin/lake", "--version")
+    record = stage / "launcher.sha256"
+    saved = record.read_bytes()
+    record.write_bytes(b"0" * 64)
+    for entry in (lean, lake):
+        assert "unverified alias" in run(work, entry, "--version", status=1)
+    record.write_bytes(saved)
+    link = stage / "include"
+    target = os.readlink(link)
+    link.unlink()
+    link.symlink_to(tc / "lib")
+    assert "unverified compiler link" in run(work, lean, "--version", status=1)
+    link.unlink()
+    link.symlink_to(target)
+    for item in ("plugins/libcadview_CadView.dylib", "cad-compiler/bin/lean", "cad-compiler/launch"):
+        path = stage / item
+        path.rename(work / "held")
+        approx(run(work, lean, plain))
+        (work / "held").rename(path)
+    args = ["--incr-load=absent", plain]
+    assert run(work, lean, *args, status=1) == run(work, stock, *args, status=1)
+    other = work / "Other.lean"
+    other.write_text(BASE + BLOCK.format(5))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(run, work, lean, file) for file in [plain, other]]
+        exact(jobs[0].result())
+        exact(jobs[1].result(), 5)
+    assert not list((stage / "cad-compiler/launch").iterdir())
+    print("PASS aliases, CLI, partial CAD, snapshots, simultaneous compilers and cleanup", flush=True)
+
+
+def lifetime(work, stage):
+    """Bounded synthetic pipe failures followed by a real calculation in the same slot."""
+    root = work / "pipes"
+    root.mkdir()
+    (root / "scratch").mkdir()
+    (root / "measure").symlink_to(stage / "bin/cad-measure")
+    for name, command in (("blocked", "/bin/cat"), ("cancel", "/bin/cat"),
+                          ("large", "/usr/bin/yes"), ("stderr", "/usr/bin/yes >&2")):
+        file = root / name
+        file.write_text(f'#!/bin/sh\necho $$ >"../../{name}.pid"\nexec {command}\n')
+        file.chmod(0o500)
+    test = ROOT / "tests/engine/MeasureLifetime.lean"
+    out = run(work, stage / "bin/lean", test, env={"IDEIL_TEST_PIPE_DIR": str(root)})
+    assert "CAD lifetime controls passed" in out, out
+    markers = list(root.glob("*.pid"))
+    assert len(markers) == 4
+    for marker in markers:
+        pid = int(marker.read_text())
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            continue
+        raise AssertionError(f"{marker} child {pid} not reaped")
+    print("PASS blocked pipes, output limits, cancellation, publication, reaping and slot reuse", flush=True)
+
+
+def profiles(work, stage):
+    """Compare direct and Lake-driven commands over the same text and data-only controls."""
+    lean, lake = stage / "bin/lean", stage / "bin/lake"
+    with (work / "lakefile.toml").open("a") as file:
+        for name in ("Angles", "Denied", "Controls"):
+            file.write(f'[[lean_lib]]\nname = "{name}"\n')
+    clip = "#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees {0}).2) (degrees {0}).1 0) 0\n"
+    angles = BASE + BLOCK.format(4) + "set_option cad.timeout 0 in\n" + BLOCK.format(4)
+    angles += "#cad (Except.ok (block (vec 0 0 0) (vec 2 3 5)) : Res Solid)\n" + clip.format(20) + clip.format(90)
+    (work / "Angles.lean").write_text(angles)
+    (work / "Denied.lean").write_text(BASE + "#cad block (vec 0 0 0) (vec 3 2 1) ∪ ball (vec 0 0 0) 0\n")
+    shutil.copy(ROOT / "tests/fixtures/cad/MeasureControls.lean", work / "Controls.lean")
+    for name in ("Angles", "Controls", "Denied"):
+        file = name + ".lean"
+        setup = work / f"{name}.json"
+        setup.write_text(run(work, lake, "setup-file", file))
+        commands = [[lean, file], [lean, "--setup", setup, file], [lake, "env", "lean", file], [lake, "build", name]]
+        if name != "Denied":
+            commands.append(commands[-1])
+        for i, command in enumerate(commands):
+            out = run(work, *command, status=int(name == "Denied"))
+            if i == 4:
+                assert "Replayed " + name in out, out
+            if name == "Angles":
+                assert out.count("volume 24: exact, not proved") == 2, out
+                exact(out, 5)
+                assert "volume 1: exact, not proved" in out and "marks the angle 20" in out, out
+                assert "volume about 0.181985: approximate" in out and "has not finished" not in out, out
+            elif name == "Controls":
+                assert "CAD measurement controls passed" in out, out
+            else:
+                assert "leancad refused this part" in out and "exact, not proved" not in out, out
+    print("PASS both result types, angles, refusals and data mismatches across compiler, setup and Lake", flush=True)
 
 
 def compiler(work, stage, tc):
@@ -89,6 +279,15 @@ def compiler(work, stage, tc):
         exact(run(work, lean, option, plugin, "Sample.lean",
                   env={"LEAN_PATH": str(work / ".lake/build/lib/lean")}))
     exact(run(work, lean, "--setup=setup.json", "Sample.lean"))
+    alternate = work / "another"
+    shutil.copytree(stage / "lean-libs/cadview", alternate)
+    options = json.loads(setup)
+    options["importArts"]["CadView"] = [[str(alternate / "CadView.olean")]]
+    (work / "alternate.json").write_text(json.dumps(options))
+    approx(run(work, lean, "--setup", "alternate.json", "Sample.lean"))
+    plain.write_text(DOC)
+    approx(run(work, lean, plain, env={"LEAN_PATH": str(alternate)}))
+    exact(run(work, lean, "--setup", "setup.json", "Sample.lean"))
     exact(run(work, lake, "env", "lean", "Sample.lean"))
     exact(run(work, lake, "-d", ".", "env", "lean", "--json", "Sample.lean"))
     fresh = run(work, lake, "build", "Sample")
@@ -107,17 +306,18 @@ def compiler(work, stage, tc):
     exact(run(work, lake, "build", "Sample"), 5)
     assert not list((stage / "cad-compiler/launch").iterdir())
     print("PASS native dependency, setup, Lake env, build, replay, edit and missing helper", flush=True)
+    profiles(work, stage)
     return plugin
 
 
 def worker(build, work, tc, shared, plugin, dynamic=False, cad=False):
     """Use the worker protocol to edit, supersede and reopen documents in one process."""
-    modules = build / "lean-libs"
-    kernel = build / "lib/libleancad_LeanKernel.dylib"
-    view = build / "lib/libcadview_CadView.dylib"
-    argv = [build / "bin/ideil-engine"]
+    modules = build / "Resources/lean-libs"
+    kernel = build / "Frameworks/libleancad_LeanKernel.dylib"
+    view = build / "Frameworks/libcadview_CadView.dylib"
+    argv = [build / "MacOS/ideil-engine"]
     if shared:
-        argv = [build / "bin/ideil-engine-rt", tc / "lib/lean", build / "lib/libideil_engine.dylib"]
+        argv = [build / "MacOS/ideil-engine-rt", tc / "lib/lean", build / "Frameworks/libideil_engine.dylib"]
     argv += ["--serve", "--search-path", modules / "leancad", "--search-path", modules / "cadview",
              "--rooted-plugin", "LeanKernel,CadView", kernel, "--rooted-plugin", "CadView", view]
     if plugin:
@@ -189,16 +389,27 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False):
     print(f"PASS reused worker shared={shared} project plugin={bool(plugin)} dynamic={dynamic} cad={cad}", flush=True)
 
 
-def editor(build, work):
+def editor(build, terminal, work):
     """Run both engine routes and the CAD session, including edit and live trust withdrawal."""
     sample = work / "Loose.lean"
     sample.write_text(DOC)
     for engine, rt in (("embedded", "builtin"), ("supervised", "builtin"), ("supervised", "shared")):
-        out = run(work, build / "bin/ideil-engine", "--engine", engine, "--timeout", "150000", "--loaded-libs", "--diags",
+        out = run(work, terminal / "ideil-engine", "--engine", engine, "--timeout", "150000", "--loaded-libs", "--diags",
                   sample, env={"IDEIL_WORKER_RUNTIME": rt})
         exact(out)
         assert ("libcadview_CadView.dylib" in out) == (rt == "shared"), out
-    hooks = build / "bin/ideil-engine-hooks"
+    if len(sys.argv) > 1:
+        print("PASS installed engine and both worker routes", flush=True)
+        return
+    hooks = build / "MacOS/ideil-engine-hooks"
+    trust = work / "folder.trust"
+    for mode, rt in (("embedded", "builtin"), ("supervised", "builtin"), ("supervised", "shared")):
+        for state in ("cached", "editing"):
+            trust.write_text(str(work) + "\n")
+            out = run(work, hooks, "--cad-permit", mode, sample, state,
+                      env={"IDEIL_TRUST": str(trust), "IDEIL_WORKER_RUNTIME": rt})
+            assert "retired permit" in out, out
+    print("PASS cached and pending diagnostics retired after permission loss in all three engines", flush=True)
     sample = work / "PlateWithHoles.lean"
     shutil.copy(ROOT / "samples/PlateWithHoles.lean", sample)
     session = [hooks, "--cad-session", sample]
@@ -207,7 +418,6 @@ def editor(build, work):
     for phrase in ("result=false", "edgeLabels=approximate:16,exact:0", "png=64x64", "current=true",
                    "current=false", "starts=1 "):
         assert phrase in out, out
-    trust = work / "folder.trust"
     trust.write_text(str(work) + "\n")
     out = run(work, *session, "list", "pid", f"revoke:{work}", "gone:2000", "list", "pid",
               env={"IDEIL_TRUST": str(trust)})
@@ -228,20 +438,41 @@ def main():
         stage, project, loose = root / "dist", root / "project", root / "loose"
         project.mkdir()
         loose.mkdir()
-        run(ROOT, "bash", "scripts/cad-distribution.sh", stage)
+        if len(sys.argv) == 1:
+            source = root / "installation"
+            run(ROOT, "bash", "scripts/cad-distribution.sh", stage, source)
+            build = source / "Contents"
+            terminal = root / "terminal"
+            terminal.mkdir()
+            for name in ("ideil-engine", "ideil-engine-rt", "ideil-engine-hooks"):
+                shutil.copy(BUILD / "bin" / name, build / "MacOS")
+            shutil.copy(BUILD / "lib/libideil_engine.dylib", build / "Frameworks")
+            for name in ("MacOS/ideil-engine", "MacOS/ideil-engine-rt", "Frameworks/libideil_engine.dylib",
+                         "Resources/lean-libs"):
+                (terminal / Path(name).name).symlink_to(os.path.relpath(build / name, terminal))
+            assert not list(build.rglob("*.lean"))
+            prepare(project, build, tc)
+            before = snapshot(build)
+        elif len(sys.argv) == 4 and sys.argv[1] == "--installed":
+            build = Path(sys.argv[2]).resolve() / "Contents"
+            terminal = Path(sys.argv[3]).resolve().parent
+            before = snapshot(build)
+            run(project, build / "MacOS/cad-entry", "--prepare", stage, tc)
+        else:
+            raise SystemExit("usage: cad_hosts.py [--installed APP TERMINAL_EXECUTABLE]")
+        assert not list(stage.rglob("*.lean"))
+        check_copy(build, stage, tc)
+        owner_loss(project, stage)
+        aliases(project, stage, tc)
+        lifetime(project, stage)
         plugin = compiler(project, stage, tc)
-        build = root / "engine"
-        (build / "bin").mkdir(parents=True)
-        shutil.copytree(stage / "plugins", build / "lib")
-        shutil.copytree(stage / "lean-libs", build / "lean-libs")
-        for name in ("ideil-engine", "ideil-engine-rt", "ideil-engine-hooks", "cad-measure"):
-            shutil.copy(BUILD / "bin" / name, build / "bin")
-        shutil.copy(BUILD / "lib/libideil_engine.dylib", build / "lib")
         for shared in (True, False):
             worker(build, project, tc, shared, plugin)
             worker(build, loose, tc, shared, None, cad=True)
         worker(build, project, tc, True, plugin, dynamic=True)
-        editor(build, loose)
+        editor(build, terminal, loose)
+        assert snapshot(build) == before
+        print("PASS unchanged installation through source-free launch and terminal links", flush=True)
 
 
 if __name__ == "__main__":

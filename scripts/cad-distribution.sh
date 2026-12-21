@@ -8,13 +8,23 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 source scripts/env.sh
-[ "$#" -eq 1 ] && [[ "$1" = /* ]] || { echo "usage: $0 NEW_ABSOLUTE_DIRECTORY" >&2; exit 2; }
-mkdir "$1"
-dst=$(cd "$1" && pwd -P)
+[[ $# -ge 1 && $# -le 2 && $1 = /* ]] || {
+  echo "usage: $0 NEW_ABSOLUTE_DIRECTORY [NEW_SOURCE_DIRECTORY]" >&2
+  exit 2
+}
+dst=$1
+if [ "$#" -eq 2 ]; then
+  temp=$2
+  [[ "$temp" = /* ]]
+  mkdir "$temp"
+else
+  temp=$(mktemp -d /tmp/ideil-cad-source.XXXXXX)
+  trap 'rm -rf "$temp"' EXIT
+fi
 tc=$IDEIL_SUITE_TOOLCHAIN_DIR
 b=$PWD/.lake/build
-mkdir "$dst/check"
-scratch=$dst/check
+mkdir "$temp/check"
+scratch=$temp/check
 kernel=libleancad_LeanKernel.dylib
 cad=libcadview_CadView.dylib
 
@@ -63,16 +73,24 @@ for exe in "$b/bin/ideil-engine" "$b/lib/libideil_engine.dylib" "$tc/bin/lean" \
 done
 /usr/bin/otool -L "$b/bin/ideil-engine" | awk 'NR>1 {print $1}' >"$scratch/static"
 printf '%s\n' /usr/lib/libc++.dylib /usr/lib/libSystem.B.dylib | diff -u "$scratch/static" -
-rm -r "$scratch"
-mkdir -p "$dst/bin" "$dst/cad-compiler/bin" "$dst/cad-compiler/launch" "$dst/plugins" "$dst/lean-libs"
-ln -s "$tc" "$dst/toolchain"
-for dir in include lib; do ln -s "$tc/$dir" "$dst/$dir"; done
-ln -s "$tc/lib" "$dst/cad-compiler/lib"
-for tool in clang ld64.lld leanc leanir llvm-ar; do ln -s "$tc/bin/$tool" "$dst/bin/$tool"; done
-cp "$tc/bin/lean" "$dst/cad-compiler/bin/"
-cp "$tc/LICENSE" "$tc/LICENSES" "$dst/cad-compiler/"
-cp "$b/lib/$kernel" "$b/lib/$cad" "$dst/plugins/"
-cp -R "$b/lean-libs/"{cadview,leancad,libraries.txt} "$dst/lean-libs/"
-cp "$b/bin/cad-measure" "$dst/bin/"
-for tool in lean lake; do cp "$b/bin/cad-entry" "$dst/bin/$tool"; done
+# Mirror the installed paths from the current development build. The launcher sees
+# only the two compiled records and the copies, as in the application.
+contents=$temp/Contents
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources/lean-libs"
+res=$contents/Resources
+cp -c "$b/bin/cad-measure" "$b/bin/cad-entry" "$contents/MacOS/"
+cp -c "$b/lib/$kernel" "$b/lib/$cad" "$contents/Frameworks/"
+cp -cR "$b/lean-libs/"{cadview,leancad,libraries.txt} "$res/lean-libs/"
+cp -cR vendor/licenses "$res/licenses"
+"$tc/bin/lake" env "$tc/bin/lean" --run scripts/CadInventory.lean >"$scratch/pins"
+python3 -I - "$scratch/pins" >"$res/cad-inventory.json" <<'PYTHON'
+import hashlib
+import json
+import sys
+with open(sys.argv[1]) as f:
+    measure, files = f.read().splitlines()
+print(json.dumps(dict(files=json.loads(files), measure=json.loads(measure),
+                      identity=hashlib.sha256(files.encode()).hexdigest())))
+PYTHON
+"$contents/MacOS/cad-entry" --prepare "$dst" "$tc"
 "$dst/bin/lean" --version

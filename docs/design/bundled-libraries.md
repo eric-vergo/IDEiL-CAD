@@ -113,12 +113,26 @@ and the embedded engine leave them out and run the library interpreted, which gi
 for a library written in Lean (leancad has no `@[extern]` or `implemented_by`). Not loading a plugin
 is always sound: the library then runs interpreted.
 
-The private local distribution (`scripts/cad-distribution.sh`) keeps the pinned compiler,
-Lake and both plugins together with the `lean-libs` modules. The launcher and engines assume
-an independently trusted installation and toolchain that remain stable while in use.
-`CadPins` identifies these inputs and the measurement executable. Each compiler invocation
-gets its own locked launch record. The first plugin installs a single built-in elaborator
-before the shell imports project modules. A setup file is read from the checked snapshot.
+To prepare a private compiler from an independently verified application, run
+`Contents/MacOS/cad-entry --prepare NEW_DIRECTORY TOOLCHAIN` with two absolute paths.
+Choose a new directory outside the application, the project and the pinned toolchain.
+Its parent must exist. Use the resulting `bin/lean` and `bin/lake` directly. Preparation
+checks the application inventory against the compiled records and copies the matching
+compiler, plugins, measuring program, modules and notices. It links the shared runtime
+and companion tools from the existing toolchain. Neither installation changes.
+`scripts/cad-distribution.sh` uses the same entry on a development build.
+
+The launcher and engines assume independently trusted, stable installations. A broken
+alias, compiler link or required runtime stops the launcher. A failure confined to CAD
+leaves ordinary compilation available. Without confirmation, the command can report
+at most approximate values and gives the reason. Unrecognized compiler options and
+incremental snapshots use the ordinary compiler without a CAD authorization.
+
+`CadPins` identifies these inputs and the measurement executable. Each managed invocation
+gets its own locked launch record under `cad-compiler/launch` in the private directory.
+The launcher removes the record and the private working files when the child exits.
+The first plugin installs a single built-in elaborator before the shell imports project
+modules. A setup file is read from the checked snapshot.
 Lake uses the absolute private compiler for both builds and `lake env lean`. Its trace
 includes the compiler, installation and command identities and whether the helper was
 available. A replay reuses the output of that earlier build.
@@ -129,7 +143,8 @@ unclassified native import retires eligibility. The built-in worker interprets t
 modules and retires eligibility before any extra dynamic library load. A command can report
 an exact measurement only while its document generation and engine permit are live. The
 supervisor checks the permit of the current worker while waiting and before returning
-diagnostics for its current version. The app never retries elaboration on a different
+diagnostics for its current version. A revoked engine or worker cannot show cached
+results again when trust returns. The app never retries elaboration on a different
 runtime to obtain a measurement.
 
 A plugin given to an import is in the process's record of loaded libraries with its stamp

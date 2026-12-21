@@ -1050,6 +1050,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     let mode := if mode == .refresh && fresh then .update else mode
     -- a run afresh is the truth of its text (against the imports it reads now)
     if mode != .update then sideResult.set none
+    else if let some (p, t, _) ← sideResult.get then
+      if p != path || t != text.crlfToLf then sideResult.set none
     match mode with
     | .start =>
       -- a fresh processor does not know the old snapshots: cancel them
@@ -1112,7 +1114,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
     -- finished one
     diagnostics := do
-      if (← down.get) || (← permit.stillHeld).isSome then return #[]
+      if (← down.get) || !(← cad.allowed) then return #[]
       match ← sideResult.get, ← current.get with
       | some (p, t, ds), some (cp, _, ct) =>
         if p == cp && t == ct.crlfToLf then return ds

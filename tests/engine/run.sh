@@ -1319,7 +1319,16 @@ if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/n
 else
 cd_="$(cd "$(mktemp -d /tmp/ideil-cad.XXXXXX)" && pwd -P)"
 cp "$root"/tests/fixtures/cad/*.lean "$root"/samples/*.lean "$cd_/"
-plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
+# Compare with the compiler of the matching distribution. Deliberately different
+# roots below, and the independent symbol census, still use the stock toolchain.
+cad_dist="$cd_/compiler"
+if ! (cd "$root" && bash scripts/cad-distribution.sh "$cad_dist") >"$out/cad-distribution.log" 2>&1; then
+  cat "$out/cad-distribution.log" >&2
+  rm -rf "$cd_"
+  exit 1
+fi
+plain_lean="$cad_dist/bin/lean"
+plain_path="$cad_dist/lean-libs/leancad:$cad_dist/lean-libs/cadview"
 # engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
 engine_cad() {
   local e=$1 n=$2
@@ -1336,7 +1345,7 @@ engine_cad() {
 # ⏎, sorted; the engine's file the same way.
 plain_cad() {
   local n=$1
-  (cd "$cd_" && LEAN_PATH="$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json "$n.lean") \
+  (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json "$n.lean") \
     >"$out/cad-$n-plain.raw" 2>&1
   /usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
     else .severity end): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' "$out/cad-$n-plain.raw" \
@@ -1468,7 +1477,7 @@ for m in UncheckedBound CodeNamed LibraryCodeNamed RefusedHidden GeneratedIndex 
     >>"$out/cad-imported-build.log" 2>&1
 done
 for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed UsesRefusedHidden UsesGeneratedIndex UsesExportedCode; do
-  (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
+  (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$plain_lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
 expect_line "cad: a theorem of an imported module that the kernel did not check is checked again" \
@@ -1533,7 +1542,7 @@ for n in LakeName ExporterName project/Use; do
   IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$hd_/$n.lean" \
     >"$o-builtin.out" 2>&1
   (cd "$(dirname "$hd_/$n.lean")" && LEAN_PATH="$hd_/project/.lake/build/lib/lean:$plain_path" \
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$(basename "$n").lean") >"$o-plain.out" 2>&1
+    "$plain_lean" "$(basename "$n").lean") >"$o-plain.out" 2>&1
 done
 for e in embedded supervised builtin plain; do
   expect_line "cad: a definition named as a function of Lake is approximate [$e]" \
@@ -1557,10 +1566,10 @@ env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags 
 IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$hd_/aliased/Use.lean" \
   >"$o-builtin.out" 2>&1
 (cd "$hd_/aliased" && LEAN_PATH="$hd_/aliased/.lake/build/lib/lean:$plain_path" \
-  "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Use.lean) >"$o-plain.out" 2>&1
+  "$plain_lean" Use.lean) >"$o-plain.out" 2>&1
 (cd "$hd_/aliased" && LEAN_PATH="$hd_/aliased/.lake/build/lib/lean:$plain_path" \
-  "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --load-dynlib="$root/.lake/build/lib/libleancad_LeanKernel.dylib" \
-  --load-dynlib="$root/.lake/build/lib/libcadview_CadView.dylib" Use.lean) >"$o-loaded.out" 2>&1
+  "$plain_lean" --load-dynlib="$cad_dist/plugins/libleancad_LeanKernel.dylib" \
+  --load-dynlib="$cad_dist/plugins/libcadview_CadView.dylib" Use.lean) >"$o-loaded.out" 2>&1
 for e in embedded supervised builtin plain loaded; do
   expect_line "cad: a module of a package whose symbols begin with those of cadview is approximate [$e]" \
     "warning: Not exact here, .*: probeSize uses private\.CadView\.Scene\.Decode\.0\.CadView\.Scene\.le32, which is compiled under the symbol lp_cadview___private_CadView_Scene_Decode_0__CadView_Scene_le32, under which" \
@@ -1613,7 +1622,7 @@ sk="$root/sketch/.lake/build/lib/lean"
 if [ ! -f "$sk/SketchSamples/Slot.olean" ]; then
   fail=$((fail+1)); echo "FAIL cad: the sketcher's modules are not built ($sk; lake build sketch/SketchSamples)"
 else
-  (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" SketchedSlot.lean) \
+  (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedSlot.lean) \
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
@@ -1628,7 +1637,7 @@ cp "$root"/tests/fixtures/cad/initialized/* "$ip/"
 "$bin" --engine embedded --timeout 300000 --diags "$ip/Initialized.lean" >"$out/cad-init-embedded.out" 2>"$out/cad-init-embedded.err"
 env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$ip/Initialized.lean" \
   >"$out/cad-init-supervised.out" 2>"$out/cad-init-supervised.err"
-(cd "$ip" && LEAN_PATH="$ip/.lake/build/lib/lean:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Initialized.lean) \
+(cd "$ip" && LEAN_PATH="$ip/.lake/build/lib/lean:$plain_path" "$plain_lean" Initialized.lean) \
   >"$out/cad-init-plain.out" 2>&1
 for w in embedded supervised plain; do
   expect_line "cad: a definition that an init attribute gives its compiled value is approximate [$w]" \

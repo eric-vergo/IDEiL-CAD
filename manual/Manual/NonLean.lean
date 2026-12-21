@@ -3098,7 +3098,8 @@ file := "Test-suites-and-harness"
   Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
   pipes as the supervisor.
 
-  License: Apache-2.0. The file defines `run`, `exact`, `approx`, `compiler`, `worker`, `editor`,
+  License: Apache-2.0. The file defines `run`, `exact`, `approx`, `snapshot`, `prepare`,
+  `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`, `compiler`, `worker`, `editor`,
   `main`.
 
 : `tests/engine/run.sh` (code)

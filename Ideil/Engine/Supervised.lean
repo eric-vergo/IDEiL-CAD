@@ -93,6 +93,8 @@ stderr), and the child and its stdin. Also what the supervisor records for each 
 structure Conn extends Client.Link where
   /-- The authority for this generation, including its later output. -/
   permit : Ideil.Rt.Permit .engine
+  /-- Once a refusal is observed it applies to this worker until it exits. -/
+  revoked : IO.Ref (Option String)
   /-- The worker process. -/
   child : Child
   /-- The worker's stdin, where requests are written (under the client's write lock). -/
@@ -114,6 +116,11 @@ structure Conn extends Client.Link where
   that `hello` reports. They are different when the worker of a test (`findWorker`) is a wrapper
   that starts the worker as its own child. The watchdog must sample the worker, not the wrapper. -/
   pid : IO.Ref Nat
+
+private def Conn.refusal (c : Conn) : IO (Option String) := do
+  if let some why ← c.revoked.get then return some why
+  if let some why ← c.permit.stillHeld then c.revoked.set (some why)
+  c.revoked.get
 
 /-- The worker to start instead when the current one cannot start. A shared-runtime worker whose
 launcher exits with `code` before the worker said `hello` is replaced by `exe` with `args`.
@@ -312,7 +319,7 @@ def handleMsg (st : State) (c : Conn) : Msg → IO Unit
     st.finished.set
       (if s.finished.isSome && s.finished == version? then s.finished.map (·, c.gen) else none)
   | .notify (.diagnostics seq ds) => do
-    if (← c.permit.stillHeld).isSome then return
+    if (← c.refusal).isSome then return
     if seq != (← c.seq.get) || !(← isCurrent st c) then return
     st.diags.set (c.gen, seq, ds)
   | .notify (.hello pid) => do
@@ -408,7 +415,8 @@ partial def spawn (st : State) : IO Unit := do
   let (some stdin, some stdout, some stderr) := (child.stdin?, child.stdout?, child.stderr?)
     | throw <| .userError "worker spawn: missing pipe"
   let c : Conn := { toLink := ← Client.Link.new gen, permit, child, stdin, seq := ← IO.mkRef 0,
-                    hasDoc := ← IO.mkRef false, spawnedMs := ← IO.monoMsNow,
+                    revoked := ← IO.mkRef none, hasDoc := ← IO.mkRef false,
+                    spawnedMs := ← IO.monoMsNow,
                     baseline := ← IO.mkRef none, idleRef := ← IO.mkRef none,
                     hello := ← IO.mkRef false, pid := ← IO.mkRef child.pid.toNat }
   st.helloWarned.set false
@@ -889,7 +897,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       IO.sleep 100
       if ← st.stopped.get then break
       let some c ← st.conn.get | continue
-      let some why ← c.permit.stillHeld | continue
+      let some why ← c.refusal | continue
       st.mutLock.atomically (m := IO) do
         if ← isCurrent st c then
           kill st why
@@ -970,7 +978,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     diagnostics := do
       let some c ← st.conn.get | return #[]
       let (gen, seq, ds) ← st.diags.get
-      if gen != c.gen || (← c.permit.stillHeld).isSome then return #[]
+      if gen != c.gen || (← c.refusal).isSome then return #[]
       if seq != (← c.seq.get) || !(← isCurrent st c) then return #[]
       return ds
     goalsAt := fun pos => do

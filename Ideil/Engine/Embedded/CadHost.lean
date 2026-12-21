@@ -27,7 +27,7 @@ private abbrev Bridge := Nat × String → Environment → Core.Context → Base
   (UInt64 × ByteArray × Option Stage × (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
 
 private structure Document where
-  permit : Ideil.Rt.Permit .engine
+  allowed : BaseIO Bool
   path : String
   source : String
   id : Nat
@@ -37,6 +37,7 @@ structure Session where
   private mk ::
   private permit : Ideil.Rt.Permit .engine
   private key : Nat
+  private revoked : IO.Ref Bool
 
 private structure Control where
   layout : Option Layout := none
@@ -56,12 +57,19 @@ private def locked {α : Type} (act : BaseIO α) : BaseIO α := do
 
 /-- Allocate an engine identity. The caller retains its current workspace permit. -/
 def create (permit : Ideil.Rt.Permit .engine) : BaseIO Session := locked do
-  control.modifyGet fun s => (⟨permit, s.next⟩, { s with next := s.next + 1 })
+  let revoked ← IO.mkRef false
+  control.modifyGet fun s => (⟨permit, s.next, revoked⟩, { s with next := s.next + 1 })
+
+/-- Restoring trust requires a new engine. It never revives old results. -/
+def Session.allowed (session : Session) : BaseIO Bool := do
+  if ← session.revoked.get then return false
+  if (← session.permit.stillHeld.toBaseIO).toOption != some none then session.revoked.set true
+  return !(← session.revoked.get)
 
 /-- Invalidate all leases for the earlier generation before starting the new run. -/
 def Session.beginRun (session : Session) (path source : String) : BaseIO Unit := locked do
   control.modify fun s =>
-    let doc : Document := ⟨session.permit, path, source, s.next⟩
+    let doc : Document := ⟨session.allowed, path, source, s.next⟩
     { s with
       next := s.next + 1
       docs := (s.docs.filter (·.1 != session.key)).push (session.key, doc) }
@@ -95,9 +103,10 @@ private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
     env.allImportedModuleNames[i.toNat]?
   let valid := !s.retired && matchesDoc.size == 1 && s.eligible.contains key &&
     pin == measurePin && home == some `CadView.Cad.Dispatch && doc.id < UInt64.size
+  let valid := valid && (← doc.allowed) && (← layout.canReplay.toBaseIO).toOption == some true
   let paths := if valid then some (stage layout) else none
   return (doc.id.toUInt64, identityBytes, paths, fun _ f => do
-    let trusted ← held doc.permit
+    let trusted ← doc.allowed
     locked do
       let now ← control.get
       let fresh := trusted && now.docs.any (·.2.id == doc.id)
@@ -176,7 +185,7 @@ the header requests it. A failed check never recovers by importing another heade
 def Session.admit (session : Session) (arts : NameMap ImportArtifacts)
     (imports : Array Name) (plugins dynlibs : Array FilePath) : IO Unit := do
   let check : IO Unit := do
-    unless ← held session.permit do throw (IO.userError "workspace permission expired")
+    unless ← session.allowed do throw (IO.userError "workspace permission expired")
     let shared ← hostsPlugins
     if !shared && !dynlibs.isEmpty then retire
     if imports.any (·.getRoot == `CadView) then
@@ -188,7 +197,7 @@ def Session.admit (session : Session) (arts : NameMap ImportArtifacts)
       if shared && !plugins.isEmpty then
         try prepare session arts plugins (kernelOnly := true) catch _ => retire
     for d in dynlibs do
-      unless ← held session.permit do throw (IO.userError "workspace permission expired")
+      unless ← session.allowed do throw (IO.userError "workspace permission expired")
       let stamp ← fileStamp d
       try session.permit.loadDynlib d; noteLoaded d stamp catch _ => pure ()
   startup.lock

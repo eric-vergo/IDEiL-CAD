@@ -420,8 +420,9 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   library for the imports of the user's files (`docs/design/bundled-libraries.md`): the compiled
   modules in `Contents/Resources/lean-libs/leancad/` and the library compiled as a plugin,
   `Contents/Frameworks/libleancad_LeanKernel.dylib`, which the supervised engine's worker loads for
-  a file that imports the library. No
-  program of the app links it (`scripts/product-check.sh static`); the stub suite's test program
+  a file that imports the library. The separate measuring program links the kernel
+  statically. The private compiler copies the compiled modules, plugin, measuring program
+  and both leancad licence texts from the application. The stub suite's test program
   `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library, its
   programs and its `proofs/` package, which carry material from other projects, are not built or
   shipped.
@@ -465,6 +466,8 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - What: every Lean executable links the toolchain's runtime and the libraries it uses; `IDEiL` and
   `ideil-engine` contain the Lean 4 v4.36.0 runtime, `Init`, `Std` and `Lean` (the elaborator and the
   embedded engine run in-process), linked statically from `~/.elan/toolchains/leanprover--lean4---v4.36.0/lib`.
+  The optional private compiler uses a local copy of the pinned toolchain's unmodified
+  `bin/lean`, `LICENSE` and `LICENSES`. Lake and the shared runtime stay in the toolchain.
 - Source: <https://github.com/leanprover/lean4>, release v4.36.0.
 - Copyright: Microsoft Corporation, Lean FRO LLC and contributors. Licence: Apache License 2.0 (text
   above; the toolchain's `LICENSE`).
