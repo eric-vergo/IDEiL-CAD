@@ -891,8 +891,8 @@ the project names itself, and the build commands also run its `lake`.
 On the `beam` and `plain` routes, the server starts by full path in the project root. It gets the
 search paths of Lake (`LEAN_PATH`, `LEAN_SRC_PATH` from `lake env printenv`), as `lake serve`
 gives them to the server in VS Code. On the `own` route the server needs no extra paths. IDEiL
-runs the command there only to create a missing manifest. It waits for an active writer. The server's
-file workers can then run `lake setup-file` themselves. Each start
+runs the command there only to create a missing manifest. It waits for an active writer.
+The server's file workers can then run `lake setup-file` themselves. Each start
 goes through {name}`Ideil.Rt.Permit.spawn` (with the permit that its gate gives, and the crash-port
 reset of the children of IDEiL). It also goes through the single start path of the engine bridge.
 
