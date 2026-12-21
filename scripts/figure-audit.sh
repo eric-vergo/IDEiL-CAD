@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # Prepares the compiled files of the manual's figures for PILean's audit (`pilean-audit`; the
 # document TRUST.md of PILean, "Establish a label yourself"), for the manual's build and for a reader who
 # establishes the labels of the figures of proved statements from a new clone.
@@ -73,35 +73,68 @@ header() { head -c 80 "$1" | xxd -p | tr -d '\n'; }
 # files) and OUT/other-lean.txt (the number of files of another Lean); it fails (status 1) when a
 # folder cannot be listed in full
 copy_folders() {
-  local base="$1" out="$2" ref="$3" i=0 src dst f b prev p mark other=0
+  # copy_batch DIR FILE...: clone one group of files into DIR, or copy when cloning fails.
+  copy_batch() {
+    local target="$1"; shift
+    if [ "$#" -gt 0 ]; then cp -c "$@" "$target" 2>/dev/null || cp "$@" "$target"; fi
+  }
+  local base="$1" out="$2" ref="$3" i=0 src dst f b prev p mark other=0 dir
   mkdir -p "$out/seen"; : >"$out/left-out.txt"
   for src in $SOURCES; do
     [ -d "$base/$src" ] || continue
     i=$((i+1)); dst="$out/f$i/lib/lean"; mkdir -p "$dst"
-    # the compiled files go through a file of OUT, not a process substitution: a sandbox that
-    # refuses the shell's /dev/fd would leave the list empty (scripts/docs-build.sh, audit_libs);
-    # a find that fails (a folder it cannot read) fails the copy, so no part list is taken as whole
-    if ! (set -o pipefail; cd "$base/$src" && find . -name '*.olean' | LC_ALL=C sort) >"$out/seen/.list"; then
+    # A failed find must fail the copy. The lists are files because a sandbox can refuse /dev/fd.
+    if ! (cd "$base/$src" && find . -name '*.olean' -print0) >"$out/seen/.list"; then
       echo "figure-audit: cannot list the compiled files of $base/$src" >&2
       return 1
     fi
-    while IFS= read -r f; do
-      if [ "$(header "$base/$src/$f")" != "$ref" ]; then other=$((other+1)); continue; fi
+    # The headers contain zero bytes that shell variables cannot hold. Read them in one pass
+    # with the same isolated interpreter as manifest_folders. Sort by bytes for the report.
+    if ! python3 -I -S - "$base/$src" "$ref" "$out/seen/.list" >"$out/seen/.keep" <<'PY'
+import os, sys
+os.chdir(sys.argv[1])
+ref = bytes.fromhex(sys.argv[2])
+other = 0
+with open(sys.argv[3], "rb") as listing:
+    for name in sorted(listing.read().split(b"\0")[:-1]):
+        try:
+            with open(name, "rb") as f:
+                header = f.read(80)
+        except OSError:
+            header = None
+        if header == ref:
+            sys.stdout.buffer.write(name + b"\0")
+        else:
+            other += 1
+sys.stdout.buffer.write(str(other).encode() + b"\0")
+PY
+    then return 1; fi
+    # Collect the paths of one destination folder in "$@". Bound the size of a cp command
+    # even when many modules have long names. The last entry is the count, never a path.
+    dir=""; set --
+    while IFS= read -r -d '' f; do
+      case "$f" in ./*) ;; *) other=$((other+f)); break ;; esac
       b="${f%.olean}"; mark="$out/seen/$b.where"
       if [ -f "$mark" ]; then
         # the module is in an earlier folder: the same bytes stay once; different files both go
-        prev="$(cat "$mark")"
+        IFS= read -r prev <"$mark"
         if [ "$prev" != "-" ] && ! cmp -s "$base/$src/$f" "$prev/$f"; then
-          for p in "$b.olean" "$b.olean.server" "$b.olean.private" "$b.ir"; do rm -f "$prev/$p"; done
+          rm -f "$prev/$b.olean" "$prev/$b.olean.server" "$prev/$b.olean.private" "$prev/$b.ir"
           printf '%s\n' "$b" >>"$out/left-out.txt"; printf '%s\n' "-" >"$mark"
         fi
         continue
       fi
-      mkdir -p "$(dirname "$mark")" "$dst/$(dirname "$f")"; printf '%s\n' "$dst" >"$mark"
+      if [ "$dir" != "$dst/${f%/*}" ] || [ "$#" -ge 120 ]; then
+        copy_batch "$dir" "$@" || return 1
+        dir="$dst/${f%/*}"; set --
+        mkdir -p "${mark%/*}" "$dir" || return 1
+      fi
+      printf '%s\n' "$dst" >"$mark"
       for p in "$b.olean" "$b.olean.server" "$b.olean.private" "$b.ir"; do
-        if [ -f "$base/$src/$p" ]; then cp -c "$base/$src/$p" "$dst/$p" 2>/dev/null || cp "$base/$src/$p" "$dst/$p"; fi
+        if [ -f "$base/$src/$p" ]; then set -- "$@" "$base/$src/$p"; fi
       done
-    done <"$out/seen/.list"
+    done <"$out/seen/.keep"
+    copy_batch "$dir" "$@" || return 1
     if [ -n "$(find "$dst" -name '*.olean' -print -quit)" ]; then printf '%s\n' "$dst"; fi
   done
   rm -rf "$out/seen"
@@ -190,6 +223,28 @@ selftest() {
   else
     echo "  --   the copies in a sandbox without /dev/fd: not run (this run is in a sandbox, or has no sandbox-exec)"
   fi
+  # More than one cp command in one folder. A collision in another source must remove all
+  # companions of the module. A third occurrence must not bring it back.
+  local many="$d/many/.lake/build/lib/lean/With spaces" k
+  mkdir -p "$many" "$d/many/proofs/.lake/build/lib/lean/With spaces" \
+    "$d/many/manual/.lake/build/lib/lean/With spaces"
+  for ((k=0; k<320; k++)); do
+    printf 'this-lean%071d %s' 0 "$k" >"$many/Part $k.olean"
+    printf 'server %s' "$k" >"$many/Part $k.olean.server"
+    printf 'private %s' "$k" >"$many/Part $k.olean.private"
+    printf 'ir %s' "$k" >"$many/Part $k.ir"
+  done
+  printf 'this-lean%071d different' 0 >"$d/many/proofs/.lake/build/lib/lean/With spaces/Part 30.olean"
+  printf 'this-lean%071d 30' 0 >"$d/many/manual/.lake/build/lib/lean/With spaces/Part 30.olean"
+  printf 'short' >"$many/Old.olean"
+  local copies="$d/out-many/f1/lib/lean"
+  got="$(copy_folders "$d/many" "$d/out-many" "$ref")" || return 1
+  check "large folder, with companions, a short header and a module in three sources" \
+    '[ "$got" = "$copies" ] && [ "$(cat "$d/out-many/left-out.txt")" = "./With spaces/Part 30" ] &&
+     [ "$(cat "$d/out-many/other-lean.txt")" = 1 ] &&
+     [ "$(find "$copies" -type f | wc -l)" -eq $((319*4)) ] &&
+     [ -z "$(find "$d/out-many" -name "Part 30.*")" ] &&
+     cmp -s "$many/Part 319.olean.private" "$copies/With spaces/Part 319.olean.private"'
   rm -rf "$d"
   # the list against the manual's packages: a package whose folder is missing from SOURCES makes
   # the audit refuse every figure whose module reaches it ("unknown module prefix")
