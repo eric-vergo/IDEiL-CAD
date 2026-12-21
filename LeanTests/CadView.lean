@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel
 import Ideil.UI.App.Cad
@@ -25,13 +25,14 @@ writer) and a scene built with `CadView.Scene.encode` (the block of 4 by 2 by 1/
 plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
 
 * the picture's quad and one run of lines for each edge at the positions worked out by hand for the
-  front and the isometric views, and the word "approximate" on screen;
+  front, isometric and top views, and the word "approximate" on screen. Top shows the preview
+  and replaces it with the refinement. A late answer for another camera is dropped.
 * an edit: the view takes the text under its own next version, keeps the picture marked out of
   date, drops an answer for the older version, and shows the new one when it comes;
 * a tab closed and opened again with another text and the same edit generation (the tab's version
   repeats): the view's version still grows, and the worker lists the new text's solid;
 * each refusal: a file that does not match its hash, a name that is not a hash, a picture over the
-  session's cap, a frame that `frameOk` refuses, a file missing after the re-asks, a picture whose
+  session's cap, mismatched frame or visibility marks, a file missing after the re-asks, a PNG whose
   header is not the size asked for (refused before anything decodes it), a folder that trust
   refuses (no worker, no picture);
 * labels: a scene whose edges say `exact` still shows only "approximate";
@@ -70,6 +71,24 @@ inductive Fault where
   | missing
   /-- A picture's frame of twelve numbers. -/
   | badFrame
+  /-- A non-finite coordinate. -/
+  | notFinite
+  /-- A different roll around the requested axis. -/
+  | otherUp
+  /-- A frame of another camera. -/
+  | otherCamera
+  /-- A valid basis with the pixel spacing of another size. -/
+  | otherStep
+  /-- One mark missing. -/
+  | shortMarks
+  /-- One extra mark. -/
+  | longMarks
+  /-- A mark outside the alphabet. -/
+  | badMarks
+  /-- The hash of another scene. -/
+  | otherScene
+  /-- Marks from another text. -/
+  | otherVersion
   /-- A picture of 256 pixels each way, whatever the size asked. -/
   | wrongSize
   /-- A scene whose edges are labelled exact. -/
@@ -128,12 +147,12 @@ def blockScene (label : CadView.Scene.Label) : CadView.Scene :=
   { s with box := s.tightBox }
 
 /-- The frame of leancad's picture of the block along `way` with `size` pixels, as
-`CadView.Cad.View.frameOf` computes it (the box's middle and half extents along `right` and
+`CadView.Cad.Cast.frame` computes it (the box's middle and half extents along `right` and
 `up`). -/
-def blockFrame (way : Array Int) (size : Nat) : Array Float :=
-  let w : Cad.Vec3 := ⟨Float.ofInt way[0]!, Float.ofInt way[1]!, Float.ofInt way[2]!⟩
-  let d := Cad.V.unit w
-  let r := Cad.V.unit (Cad.V.cross d ⟨0, 0, 1⟩)
+def blockFrame (way : Array UInt64) (size : Nat) : Array Float :=
+  let a := way.map Float.ofBits
+  let d : Cad.Vec3 := ⟨a[0]!, a[1]!, a[2]!⟩
+  let r := Cad.V.unit (Cad.V.cross d ⟨a[3]!, a[4]!, a[5]!⟩)
   let u := Cad.V.cross r d
   let mid : Cad.Vec3 := ⟨2, 1, 0.25⟩
   let reach (v : Cad.Vec3) : Float := 2 * v.x.abs + 1 * v.y.abs + 0.25 * v.z.abs
@@ -147,19 +166,17 @@ def png (n : Nat) : ByteArray :=
 
 /-- Writes `b` as `<sha>.<ext>` in `dir`, and gives the answer of the stand-in for it. -/
 def answerFile (w : Worker) (dir : System.FilePath) (v : Nat) (ext : String) (b : ByteArray)
-    (frame : Array Float) : IO (Except String Resp) := do
+    (fr : Array Float) (sceneHash : String := "") (marks : String := "") :
+    IO (Except String Resp) := do
   let sha := Ideil.Rt.sha256Bytes b
-  match w.fault, ext with
-  | .nonHash, "png" =>
-    return .ok (.cadFile { version := v, sha256 := "../picture", bytes := b.size, frame })
-  | .missing, "png" =>
-    return .ok (.cadFile { version := v, sha256 := sha, bytes := b.size, frame })
-  | .hashMismatch, "png" =>
-    IO.FS.writeBinFile (dir / s!"{sha}.{ext}") (b.push 0)
-    return .ok (.cadFile { version := v, sha256 := sha, bytes := b.size, frame })
-  | _, _ =>
-    IO.FS.writeBinFile (dir / s!"{sha}.{ext}") b
-    return .ok (.cadFile { version := v, sha256 := sha, bytes := b.size, frame })
+  let fault := if ext == "png" then w.fault else .none
+  if fault != .missing && fault != .nonHash then
+    IO.FS.writeBinFile (dir / s!"{sha}.{ext}") (if fault == .hashMismatch then b.push 0 else b)
+  -- The stale version case writes the same bytes as the missing case. The session must
+  -- release the stale file even when its version was refused before the read.
+  let sha256 := if fault == .nonHash then "../picture" else sha
+  let frame := fr.map Float.toBits
+  return .ok (.cadFile { version := v, sha256, bytes := b.size, frame, sceneHash, marks })
 
 /-- The stand-in's engine (it finishes every version at once) and its handle, which answers the
 CAD requests from the text it was given. -/
@@ -186,11 +203,27 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
       let label := if w.fault == .exactLabels then .exact else .approximate
       let bytes := (← w.scene?.get).getD (CadView.Scene.encode (blockScene label))
       answerFile w dir v "scene" bytes #[]
-    | .cadPicture v _ dir way size =>
+    | .cadPicture v _ dir way size hash =>
       w.pictures.modify (· + 1)
       let fr := blockFrame way size
-      let fr := if w.fault == .badFrame then fr.pop else fr
-      answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr
+      let fr := match w.fault with
+        | .badFrame => fr.pop
+        | .notFinite => fr.set! 9 (0 / 0)
+        | .otherUp => blockFrame (Cad.pictureWay { up := ⟨1, 0, 0⟩ }) size
+        | .otherCamera => blockFrame (Cad.pictureWay (({} : Cad.Camera).standard .top)) size
+        | .otherStep => fr.set! 12 (fr[12]! / 2)
+        | _ => fr
+      let n := ((← w.scene?.get).bind fun b => (CadView.Scene.decode b).toOption).map fun sc =>
+        sc.edges.foldl (fun a e => a + e.pointCount) 0
+      let n := if hash.isEmpty then 0 else n.getD 24
+      let marks := match w.fault with
+        | .shortMarks => "".pushn '1' (n - 1)
+        | .longMarks => "".pushn '1' (n + 1)
+        | .badMarks => "".pushn 'x' n
+        | _ => "".pushn '1' n
+      let hash := if w.fault == .otherScene then "".pushn 'f' 64 else hash
+      let v := if w.fault == .otherVersion then v + 1 else v
+      answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr hash marks
     | _ => return .error "the stand-in answers only CAD requests"
   let h : Ideil.Engine.Supervised.Handle := {
     call, signal := pure (), kill := fun _ => pure (), pid? := pure none, ended? := pure none }
@@ -242,7 +275,7 @@ def pane? (s : State) : Option Cad.Pane := (s.allDocs.find? (·.kind.isCad)).map
 
 /-- The shell's ticks until the view waits for nothing: the bridge's sync, then each answer through
 the reducer. -/
-def pump (sh : Shell) : IO Shell := do
+def pump (sh : Shell) (preview := false) : IO Shell := do
   let mut sh := sh
   for _ in [0:3000] do
     sh ← App.Cad.sync sh
@@ -250,6 +283,7 @@ def pump (sh : Shell) : IO Shell := do
     sh := { sh with jobs := #[] }
     for t in jobs do
       if let .ok e ← IO.wait t then sh := { sh with st := settle (update sh.st e).1 }
+    if preview && (pane? sh.st).any (·.shownPicture?.isSome) then break
     let busy ← sh.cadLive.anyM fun l => do
       return (← l.updating.get) || (← l.handed.get) != ((pane? sh.st).map (·.version)).getD 0
     let idle := (pane? sh.st).all fun p => p.asking.isNone && p.next?.isNone
@@ -355,11 +389,28 @@ def drawn (check : Check) : IO Unit := do
   let (r2, r6) := (Float.sqrt 2, Float.sqrt 6)
   checkDrawn check "isometric" sh.st (fun (x, y, z) => ((x + y) / r2, (-x + y + 2 * z) / r6))
     (3 / r2) (-0.5 / r6) (3 / r2)
-  -- top: leancad draws no picture straight from above; the edges alone, with the reason
-  let sh ← pump { sh with st := settle (cmd sh.st .cadTop).1 }
-  let scr := frame sh.st
-  check "cad view: top: no picture, the edges alone, and why"
-    (scr.images.isEmpty && (edgeLines scr).size == 12 && shows scr "straight from above") ""
+  let top := settle (cmd sh.st .cadTop).1
+  let some old := sh.st.cur.cad.picture | check "cad view: isometric picture" false ""
+  let turned := top.modifyCad samplePath fun p => { p with asking := some 99 }
+  let late := (evs turned [.app (.cadPictured samplePath top.cur.cad.sid 99 old)]).1
+  check "cad view: an answer from another camera leaves the new request pending"
+    (late.cur.cad.shownPicture?.isNone && late.cur.cad.next?.isSome &&
+      (frame late).images.isEmpty) ""
+  let sh ← pump { sh with st := late } true
+  let first := sh.st.cur.cad.shownPicture?
+  check "cad view: top shows a preview with its edges"
+    (first.any (·.size == Cad.previewSize) && (frame sh.st).images.size == 1 &&
+      (edgeLines (frame sh.st)).size == 12) ""
+  let slow := { sh.st.cur.cad with picture := first.map (fun (p : Cad.Picture) =>
+    { p with elapsedMs := 1201 }) }
+  check "cad view: a slow preview gets a smaller refinement"
+    (match slow.next? with | some (.picture _ _ _ 160 ..) => true | _ => false) ""
+  let sh ← pump sh
+  check "cad view: the full picture replaces the preview"
+    (sh.st.cur.cad.shownPicture?.any fun p =>
+      p.size == Cad.pictureSize && first.any (·.key != p.key) &&
+        (frame sh.st).images.any (·.key == p.key)) ""
+  checkDrawn check "top" sh.st (fun (x, y, _) => (x, y)) 2 1 2
   -- right and front turn the camera and keep its size; fit frames the box again
   let along (s : State) (x y z : Float) : Bool := (pane? s).any fun p =>
     p.camera.dir.x == x && p.camera.dir.y == y && p.camera.dir.z == z
@@ -410,8 +461,8 @@ def versions (check : Check) : IO Unit := do
       dim={(edgeLines scr PxCad.staleAlpha).size} words={shows scr "Out of date"}"
   -- an answer for the older version is not taken as current
   let old : Cad.Picture :=
-    { version := 1, decl := `plate, way := #[0, 1, 0], size := 512,
-      key := "0".pushn '0' 63 ++ ".png", frame := blockFrame #[0, 1, 0] 512 }
+    { version := 1, decl := `plate, way := Cad.pictureWay {}, size := 512,
+      key := "0".pushn '0' 63 ++ ".png", frame := blockFrame (Cad.pictureWay {}) 512 }
   let s' := (evs s [.app (.cadPictured samplePath p2.sid 99 old),
     .app (.cadListed samplePath p2.sid 99 1 #[{ decl := `other }])]).1
   check "cad view: an answer for the older version is dropped"
@@ -420,6 +471,12 @@ def versions (check : Check) : IO Unit := do
   let sh ← pump { sh with st := s }
   check "cad view: the answer for the new version replaces it, current"
     ((pane? sh.st).any fun p => p.picture.any (·.version == 2) && !p.outOfDate) ""
+  let some latest := (pane? sh.st).bind (·.picture) | check "cad view: second frame" false ""
+  let asking := sh.st.modifyCad samplePath fun p => { p with asking := some 100, picture := none }
+  let stale := { latest with version := 1, size := Cad.previewSize }
+  let got := (evs asking [.app (.cadPictured samplePath p2.sid 100 stale)]).1
+  check "cad view: an older picture with the same scene and request number is dropped"
+    ((pane? got).any fun p => p.picture.isNone && p.next?.isSome) ""
   -- the sample's tab closed and opened again with another text: the same edit generation
   let text3 := "open LeanKernel Solid\n\n#cad other\n"
   let s := sh.st.swapped
@@ -457,8 +514,17 @@ def refusals (check : Check) : IO Unit := do
     ("a name that is not a hash", .nonHash, {}, "something other than a hash"),
     ("a picture over the cap", .none, { pictureMaxBytes := 1000 }, "too large"),
     ("a frame that frameOk refuses", .badFrame, {}, "no valid frame"),
+    ("a non-finite coordinate", .notFinite, {}, "no valid frame"),
+    ("another roll", .otherUp, {}, "no valid frame"),
+    ("another camera", .otherCamera, {}, "no valid frame"),
+    ("another pixel size", .otherStep, {}, "no valid frame"),
+    ("a missing mark", .shortMarks, {}, "edge marks"),
+    ("an extra mark", .longMarks, {}, "edge marks"),
+    ("an invalid mark", .badMarks, {}, "edge marks"),
+    ("marks of another scene", .otherScene, {}, "edge marks"),
+    ("marks of another version", .otherVersion, {}, staleText),
     ("a file missing after the re-asks", .missing, {}, missingText 4),
-    ("a header of another size than asked", .wrongSize, {}, App.Cad.sizeText 256 256 512)]
+    ("another header size", .wrongSize, {}, App.Cad.sizeText 256 256 Cad.previewSize)]
   for (what, f, cfg, words) in cases do
     let w ← Worker.new f
     let before ← ImageStore.keys
@@ -478,8 +544,9 @@ def refusals (check : Check) : IO Unit := do
   let mut big := png 512
   while big.size ≤ ImageSource.maxInput do big := big ++ chunk
   let ans : Ideil.Project.CadWorker.Answer :=
-    { kind := .picture `plate #[0, 1, 0] 512, version := 1, sha256 := "", bytes := big,
-      frame := blockFrame #[0, 1, 0] 512 }
+    { kind := .picture `plate (Cad.pictureWay {}) 512 "" 0, version := 1, sha256 := "",
+      bytes := big,
+      frame := blockFrame (Cad.pictureWay {}) 512 }
   check "cad view: a picture over the picture store's bound is refused, in the view's words"
     (match App.Cad.checkPicture ans 512, App.Cad.checkPicture { ans with bytes := png 512 } 512 with
       | .error e, .ok () => e == App.Cad.tooLargeText
@@ -490,7 +557,7 @@ def refusals (check : Check) : IO Unit := do
   let s := (cmd sh.st .cadRefresh).1
   check "cad view: Refresh View forgets the failures and asks the worker again"
     ((pane? sh.st).any (·.failed.size > 0) &&
-      (pane? s).any fun p => p.failed.isEmpty && p.next?.isSome) ""
+      (pane? s).any fun p => p.failed.isEmpty && (p.next? matches some (.scene ..))) ""
   App.Cad.closeAll sh
   -- a folder that trust refuses: no worker, no picture, and the view says why
   let w ← Worker.new
@@ -532,7 +599,8 @@ def words (check : Check) : IO Unit := do
   let p : Cad.Pane :=
     { version := 1, listed := some 1, solids := #[{ decl := `h, line? := some 5 }], pick := some `h,
       scene := some { id := 1, version := 1, decl := `h, scene := { message := "a half-space" } },
-      failed := #[(.picture 1 `h #[0, 1, 0] 512, "a solid that tells no box is not drawn")] }
+      failed := #[(.picture 1 `h (Cad.pictureWay {}) Cad.previewSize "" 0,
+         "a solid that tells no box is not drawn")] }
   let p := p.refreshOverlay
   check "cad view: a solid with no edges and no picture says that nothing is drawn"
     ((RunCad.statusText p).endsWith "no picture and no edges." &&
@@ -551,15 +619,14 @@ def words (check : Check) : IO Unit := do
       ((RunCad.statusText q).splitOn "proved").length == 1 &&
       (RunCad.solidName { decl := long }).length == RunCad.nameMax)
     s!"{RunCad.statusText q}"
-  -- a camera turned about its direction: the edges alone, with why
+  -- a camera turned about its direction
   let c := ({} : Cad.Camera).standard .front
   let r : Cad.Pane :=
     { version := 1, listed := some 1, solids := #[{ decl := `a }], pick := some `a,
       camera := { c with up := ⟨1, 0, 0⟩ },
       scene := some { id := 1, version := 1, decl := `a, scene := {} } }
-  check "cad view: a rolled camera gets no picture, and the view says why"
-    ((match r.way with | .error e => e == Cad.rolledText | .ok _ => false) &&
-      r.next?.isNone && (RunCad.statusText r) == s!"solid 1: no picture: {Cad.rolledText}.")
+  check "cad view: a rolled camera sends its up direction"
+    (r.way == (#[0, 1, 0, 1, 0, 0] : Array Float).map Float.toBits && r.next?.isSome)
     (RunCad.statusText r)
   -- the lines of `#cad` commands, and the solid of a command whose term starts on a later line
   check "cad view: a #cad command is a token at the start of a line"
