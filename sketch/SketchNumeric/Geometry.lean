@@ -83,8 +83,12 @@ def Layout.point (l : Layout) (x : Vector) (i : Nat) : Point :=
 /-- Displacement from the second point to the first. -/
 private def sub (p q : Point) : Point := (p.1 - q.1, p.2 - q.2)
 
-/-- Euclidean length. -/
-private def norm (v : Point) : Float := (v.1 * v.1 + v.2 * v.2).sqrt
+/-- Scale by the larger component before squaring. -/
+private def norm (v : Point) : Float :=
+  let n := max v.1.abs v.2.abs
+  if n == 0 then 0 else
+    let (x, y) := (v.1 / n, v.2 / n)
+    n * (x * x + y * y).sqrt
 
 /-- Signed area of the parallelogram. -/
 private def cross (u v : Point) : Float := u.1 * v.2 - u.2 * v.1
@@ -92,10 +96,54 @@ private def cross (u v : Point) : Float := u.1 * v.2 - u.2 * v.1
 /-- Scalar product. -/
 private def along (u v : Point) : Float := u.1 * v.1 + u.2 * v.2
 
-/-- Unit direction away from degeneracy. A zero direction fails the final geometry test. -/
+/-- A zero direction fails the geometry test. Never turn overflow into a zero direction. -/
 private def unit (v : Point) : Point :=
-  let n := max 1e-12 (norm v)
-  (v.1 / n, v.2 / n)
+  let n := norm v
+  if !n.isFinite then (0 / 0, 0 / 0) else
+    let d := max 1e-12 n
+    (v.1 / d, v.2 / d)
+
+/-- Difference in binary units without rounding the subtraction. -/
+private def delta (p q : Point) : Int × Int := (units p.1 - units q.1, units p.2 - units q.2)
+
+/-- Squared length in binary units. -/
+private def square (v : Int × Int) : Int := v.1 * v.1 + v.2 * v.2
+
+/-- Length rounded down by less than one binary unit. -/
+private def length (p q : Point) : Int := (square (delta p q)).toNat.sqrt
+
+/-- At this magnitude a few hundred rounding steps can exceed the fit tolerance. For
+large operands, subtract lengths in binary units before converting the difference. -/
+private def large (x : Float) : Bool := x.abs > 131072
+
+/-- Error in a length, with a target given by one dimension or a sum or difference of radii. -/
+private def lengthError (p q : Point) (a : Float) (b : Float := 0) (inner := false) : Float :=
+  let d := norm (sub p q)
+  if !d.isFinite then d else
+  if large d || large a || large b then
+    let target : Int := if inner then (units a - units b).natAbs else units a + units b
+    Rat.float (mkRat (length p q - target) scale)
+  else d - (if inner then (a - b).abs else a + b)
+
+/-- Difference of two lengths, including nearly equal long edges. -/
+private def difference (p q r s : Point) : Float :=
+  let (a, b) := (norm (sub p q), norm (sub r s))
+  if a.isFinite && b.isFinite && (large a || large b) then
+    Rat.float (mkRat (length p q - length r s) scale)
+  else a - b
+
+/-- Distance from a line minus its target, signed for incidence. In a long projection
+compute the square of the distance as a quotient before taking the integer square root. -/
+private def lineError (a b p : Point) (t : Float) : Float :=
+  let (u, v) := (sub b a, sub p a)
+  let d := cross (unit u) v
+  if !d.isFinite then d else
+  if (large v.1 || large v.2 || large t) && norm u > 0 then
+    let (r, s) := (delta b a, delta p a)
+    let k := r.1 * s.2 - r.2 * s.1
+    let m : Int := ((k * k / square r).toNat).sqrt
+    Rat.float (mkRat (if t == 0 && k < 0 then -m else m - units t) scale)
+  else if t == 0 then d else d.abs - t
 
 /-- Errors of one constraint in a well-formed sketch. -/
 def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List Equation) := do
@@ -104,10 +152,9 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
   let center := fun i => ((s.entity? i).bind Entity.centre?).getD 0
   let ends := fun i => ((s.entity? i).bind Entity.ends?).getD (0, 0)
   let dir := fun i => let (a, b) := ends i; fun x => sub (pt x b) (pt x a)
-  let dist := fun i p =>
-    let a := (ends i).1
-    let d := dir i
-    fun x => cross (unit (d x)) (sub (pt x p) (pt x a))
+  let dist : Nat → Nat → Vector → Float → Float := fun i p =>
+    let (a, b) := ends i
+    fun x => lineError (pt x a) (pt x b) (pt x p)
   match c with
   | .fixed p a b =>
     let (u, v) := (← convert a, ← convert b)
@@ -116,10 +163,10 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
     return [(fun x => (pt x p).1 - (pt x q).1), (fun x => (pt x p).2 - (pt x q).2)]
   | .distance p q d =>
     let t ← convert d
-    if s.isPoint q then return [fun x => norm (sub (pt x p) (pt x q)) - t]
+    if s.isPoint q then return [fun x => lengthError (pt x p) (pt x q) t]
     else
       let f := dist q p
-      if t == 0 then return [f] else return [fun x => (f x).abs - t]
+      return [fun x => f x t]
   | .radius i r => let t ← convert r; return [fun x => rad x i - t]
   | .angle a b deg =>
     let t := LeanKernel.Rat.float (deg - 180 * (deg / 180).floor) * 3.141592653589793 / 180
@@ -137,22 +184,21 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
   | .equal a b =>
     if s.isRound a then return [fun x => rad x a - rad x b]
     else
-      let (f, g) := (dir a, dir b)
-      return [fun x => norm (f x) - norm (g x)]
+      let ((p, q), (r, t)) := (ends a, ends b)
+      return [fun x => difference (pt x p) (pt x q) (pt x r) (pt x t)]
   | .onObject p i =>
-    if s.isStraight i then return [dist i p]
+    if s.isStraight i then return [fun x => dist i p x 0]
     else
       let a := center i
-      return [fun x => norm (sub (pt x p) (pt x a)) - rad x i]
+      return [fun x => lengthError (pt x p) (pt x a) (rad x i)]
   | .tangent a b inner =>
     if s.isRound a && s.isRound b then
       let (p, q) := (center a, center b)
-      return [fun x => norm (sub (pt x p) (pt x q)) -
-        (if inner then (rad x a - rad x b).abs else rad x a + rad x b)]
+      return [fun x => lengthError (pt x p) (pt x q) (rad x a) (rad x b) inner]
     else
       let (i, j) := if s.isStraight a then (a, b) else (b, a)
       let f := dist i (center j)
-      return [fun x => (f x).abs - rad x j]
+      return [fun x => f x (rad x j)]
 
 /-- Tolerance in model units for lengths and in signed sine for angles. -/
 def tolerance : Float := 1e-8
@@ -160,7 +206,9 @@ def tolerance : Float := 1e-8
 /-- Finite values, positive radii, distinct ends and distinct centers at circle tangencies.
 Use the tolerance as a safety margin. -/
 def regular (s : Sketch) (l : Layout) (x : Vector) : Bool :=
-  let apart := fun a b => norm (sub (l.point x a) (l.point x b)) > tolerance
+  let apart := fun a b =>
+    let d := norm (sub (l.point x a) (l.point x b))
+    d.isFinite && d > tolerance
   x.size == l.count && x.all Float.isFinite &&
     (s.entities.zipIdx.all fun (e, i) =>
       (!e.centre?.isSome || x[l.offsets[i]!]! > tolerance) &&

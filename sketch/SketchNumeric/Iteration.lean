@@ -38,6 +38,9 @@ def independent (j : Array Vector) : Array Nat := Id.run do
   let mut basis : Array Vector := #[]
   for i in [0:j.size] do
     let row := j[i]!
+    -- Scale large rows to avoid overflow in the norm. Their original length exceeds one.
+    let k := row.foldl (fun m x => max m x.abs) 1
+    let row := if k > 1 then row.map (· / k) else row
     let mut v := row
     for u in basis do
       let a := dot u v
@@ -58,8 +61,10 @@ private def step (j : Array Vector) (r : Vector) (n : Nat) (damping : Float) :
     let row := (Array.range n).map fun k =>
       dot u cols[k]! + (if i == k then damping else 0)
     row.push (-dot u r)
+  guard (a.all (·.all Float.isFinite))
   for i in [0:n] do
     let pivot := a[i]!
+    guard (pivot.all Float.isFinite)
     guard (pivot[i]! > 0)
     for k in [i+1:n] do
       let f := a[k]![i]! / pivot[i]!

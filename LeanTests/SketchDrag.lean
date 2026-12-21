@@ -149,6 +149,13 @@ private def extremes (test : Check) : IO Unit := do
   test "sketch scale: distances use unit directions and scaled lengths"
     (held (.distance 2 3 2) #[0, 0, 1e200, 0, 0, 2] && held (.equal 3 4) y &&
       !held (.onObject 2 3) y) ""
+  let error := fun c v =>
+    match equations s (layout s) c with
+    | .ok [f] => (f v).abs
+    | _ => 0 / 0
+  test "sketch scale: a unit difference between long edges survives cancellation"
+    (error (.equal 3 4) #[1e200, 0, 1, 0, 0, 0] == 1 &&
+      error (.onObject 2 3) #[0, 0, 3, 4, 300000006, 400000008] == 0) ""
   let overflow : Vector := #[-1e308, 0, 1e308, 0, 0, 2]
   test "sketch scale: finite inputs do not excuse a nonfinite displacement"
     (!regular s (layout s) overflow && !(Numeric.solve s overflow).toOption.any Fit.usable) ""
