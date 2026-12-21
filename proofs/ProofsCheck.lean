@@ -3507,8 +3507,8 @@ def plantFaults (pe : Parse.ParseEnv) (mu : Parse.Mutation) (cs : CSyms)
   return faults
 
 /-- Check the one module-system file against its real pin and toolchain. Vary the identity,
-digest and import graph independently, then check the header and command reader directly so a
-digest mismatch cannot mask a missing check. -/
+digest and import graph independently. Check visibility and the header reader, then the body
+both directly and through the verdict with a matching pin for each test. -/
 def driverSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool := do
   let some path := lake[`CadEntry.Driver]? | IO.println "FAIL missing Lake driver"; return false
   let root ← IO.FS.realPath ".."
@@ -3534,6 +3534,15 @@ def driverSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO B
     IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
     ok := ok && refused
   let (env, scopedEs) ← pe.driverTables
+  let (imps, _, msgs) ← Lean.Elab.parseImports s.text s.path
+  let reference ← importModules imps {} (loadExts := false) (level := .exported)
+  let flags (e : Environment) :=
+    e.header.modules.map fun m => (m.toImport, m.irPhases, m.hasData)
+  let visible := msgs.toList.isEmpty && env.header.isModule && env.header.imports == imps &&
+    imps == Parse.driverImports && flags env == flags reference &&
+    (env.header.modules.filter (·.importAll)).map (·.module) == #[`Lake.CLI.Main]
+  IO.println s!"{if visible then "ok  " else "FAIL"} Lake driver, effective import visibility"
+  ok := ok && visible
   for (label, fromText, toText) in #[
       ("module mode", "module\nimport all", "import all"),
       ("import all", "import all Lake.CLI.Main", "import Lake.CLI.Main"),
@@ -3546,12 +3555,22 @@ def driverSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO B
     let refused := changed != s.text && !r.faults.isEmpty
     IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
     ok := ok && refused
-  for (label, body) in #[("scope", "open Lake"), ("command", "#check Nat"),
-      ("parse failure", "def")] do
-    let r ← Parse.read {} env scopedEs s.path (s.text ++ "\n" ++ body) (driver := true)
-    let refused := r.faults.isEmpty && r.openSyntax
-    IO.println s!"{if refused then "ok  " else "FAIL"} Lake driver, {label}"
-    ok := ok && refused
+  for (label, body, openSyntax, atom) in #[
+      ("definition", "public def trial := 1", false, false),
+      ("scope", "open Lake", true, false),
+      ("scoped opening", "open scoped Lake", true, false),
+      ("command", "#check Nat", true, false),
+      ("parse failure", "def", true, false),
+      ("atom syntax", "syntax (name := trialTerm) \"trial%\" : term", false, true)] do
+    let src := { s with text := s.text ++ "\n" ++ body ++ "\n" }
+    let r ← Parse.read {} env scopedEs src.path src.text (driver := true)
+    let reader := r.faults.isEmpty && r.openSyntax == openSyntax && r.syntaxes.isEmpty == !atom
+    let got ← judge src #[(src.path, Digest.sha256 src.text.toUTF8)] graph
+    let want := if openSyntax || atom then #[s!"{s.path}: unexpected syntax in the Lake driver"]
+      else #[]
+    let pass := reader && got == want
+    IO.println s!"{if pass then "ok  " else "FAIL"} Lake driver, {label}: {got}"
+    ok := ok && pass
   return ok
 
 /-- The self-test of the parse-based source scan: every entry form in every position is refused,
