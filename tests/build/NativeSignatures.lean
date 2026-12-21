@@ -113,8 +113,8 @@ private def mutations (dir : FilePath) (file text : String) (flags : Array Strin
 /-- Exercise the bounded copy without IOKit. Verify which GUI links the device reader. -/
 private def controller (dir build : FilePath) : IO Unit := do
   let path := (dir / "ring").toString
-  let _ ← IO.Process.run { cmd := "cc",
-    args := #["-Werror", "tests/build/ndof_ring.c", "-o", path] }
+  let _ ← IO.Process.run {
+    cmd := "cc", args := #["-Werror", "tests/build/ndof_ring.c", "-o", path] }
   let _ ← IO.Process.run { cmd := path }
   for name in ["ideil-gui", "ideil-gui-product", "ideil-gui-test", "ideil-fuzz"] do
     let binary := (build / "bin" / name).toString
