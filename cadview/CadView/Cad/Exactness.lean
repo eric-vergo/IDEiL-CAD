@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel
 
@@ -35,7 +35,7 @@ distinguish disconnected patches. These rules do not assert that the kernel used
 
 ## Main definitions
 
-* `CadView.Cad.Inexact`: one sign of floating point in a boundary, with the surfaces involved.
+* `CadView.Cad.Inexact`: one reason to withhold an exact label, with the surfaces involved.
 * `CadView.Cad.boundaryInexact`: the signs of one boundary.
 * `CadView.Cad.KernelWord`, `CadView.Cad.kernelWord`: leancad's word on a boundary.
 
@@ -48,7 +48,7 @@ namespace CadView.Cad
 
 open LeanKernel
 
-/-- One sign of floating point in a boundary that leancad built, with the surfaces involved. -/
+/-- One reason to withhold an exact label, with the surfaces involved. -/
 inductive Inexact where
   /-- An edge lies on a curve that leancad traced in floating point where `a` and `b` meet. -/
   | traced (a b : Surf)
@@ -97,8 +97,8 @@ end Inexact
 
 /-- True if the crossing of `a` and `b` belongs to the exact label’s classes of lines,
 circles or ellipses (`LeanKernel.crossings`), or in the crossing of a circular cylinder and a
-quadric, or of a cone and a sphere (`LeanKernel.Surf.crossed`). The tube parameterization and the tracer
-are considered separately. -/
+quadric, or of a cone and a sphere (`LeanKernel.Surf.crossed`). Tube curves and tracing are
+considered separately. -/
 def meetExactly (a b : Surf) : Bool :=
   match crossings a b with
   | .ok (some _) => true
@@ -112,8 +112,7 @@ def edgeSurfs (b : Brep) (e : Edge) : List Surf :=
 def onCount (surfs : List Surf) (p : P3) : Nat :=
   (surfs.filter fun s => s.side p == 0).length
 
-/-- Every sign of floating point that the boundary `b` shows (see the module docstring), at most
-one for each pair of surfaces and each edge. -/
+/-- Reasons to withhold an exact label for the boundary `b` (see the module docstring). -/
 def boundaryInexact (b : Brep) : Array Inexact := Id.run do
   let mut out : Array Inexact := #[]
   for e in b.edges do
@@ -143,8 +142,7 @@ def Inexact.certain : Inexact → Bool
 structure KernelWord where
   /-- leancad's mark on the boundary (`LeanKernel.Brep.exactness`). -/
   mark : Exactness
-  /-- The signs of floating point that the boundary shows (`boundaryInexact`), which say where
-  floating point came in when the values are not exact. -/
+  /-- Reasons the label may be approximate, with the surfaces involved. -/
   inexact : Array Inexact
   /-- True when leancad marks the boundary exact and no reason independently excludes the
   exact label (`Inexact.certain`). -/

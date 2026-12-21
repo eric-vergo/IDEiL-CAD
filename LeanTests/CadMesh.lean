@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.View
 import CadView.Scene.Decode
@@ -46,7 +46,8 @@ in `docs/design/cad-mesh.md`.
   below 0, NaN or infinite draws no faces and states no bound, and the message says why.
 * **The scene**: it is written and read back; each face is the face of the boundary at its place,
   its identifier gives its surface's index and side, also for a whole face beside faces with
-  edges; every part is labeled approximate, with no tag and no source range.
+  edges. Every part is labeled approximate. A named solid passes the names on to its faces
+  and edges. Unnamed parts have empty tags. Source ranges are empty.
 * **Time** (`LeanTests.CadMesh.timing`, a timing unit): a ball cut close to its pole at a deviation
   of 0.003, some 40,000 triangles, in at most 10 s of CPU time.
 -/
