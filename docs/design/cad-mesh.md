@@ -216,7 +216,21 @@ a parameter and rotations preserve them.
 **Surfaces of revolution.** For a profile of radius and height `(r(h), z(h))`, the
 triple is bounded by the maxima of `|r|, |r'|, |(r'', z'')|`. Differentiation in
 longitude rotates the radial unit vector through a right angle and kills the height.
-Write `L` for the length of the given axis vector.
+Let `A` be the largest absolute component of the axis. Divide the axis by
+`A` and multiply the height coordinate by `A` in exact arithmetic. Thus the
+linear and quadratic height coefficients of a quadric divide by `A` and
+`A²`. The turned conic uses the same substitution in its equation. Each
+height coefficient of the cubic multiplies by `A`. The rescaled axis length `L`
+is between 1 and √3. The following formulas use those units.
+
+The frame must have unit lengths and orthogonal pairs to within `10⁻¹²`.
+For floating-point directions, exponents outside −500 to 500 trigger
+componentwise division by the largest magnitude before squaring. This
+keeps the sum of squares in range even when the reciprocal would overflow.
+Squaring the original axis can give a nonzero, inaccurate length. For
+example, an axis of length `25 / 10¹⁶³` squares to the smallest positive
+binary64 number. Dividing by the square root of that rounded value stretches one equatorial
+radius of a spheroid from √3 to 1.948087.
 
 * For `quad`, `r² = p + q t + s t²` at height `L t`. For nonzero `s`, shift
   the origin to `t = -q/(2s)` to get `r² = m + s h²` with `m = p - q²/(4s)`.
@@ -226,11 +240,15 @@ Write `L` for the length of the given axis vector.
   parameter on the paraboloid, giving `(H, 1, 2 L / |q|)`. A constant positive
   squared radius gives the cylinder bound.
 * For `spun`, take the ellipse or parabola returned by `Surf.profile` in the
-  radius and unscaled height plane. Scaling height multiplies acceleration by at
+  radius and rescaled height plane. Scaling height multiplies acceleration by at
   most `max(1, L)`. For an ellipse, shift the phase so that radius is `c + R cos h`.
   Use `c + R` and `R` for the first two bounds and the longer semi-axis times
   that scale for the third. Keep the positive arc between the two poles if
-  `|c| < R`. Use the full ellipse if `c > R`. For a parabola `o + h U + h² V`,
+  `|c| < R`. Use the full ellipse if `c > R`. Check the difference `|c| − R`
+  against the exact difference of squares `c² − R²` divided by `|c| + R`.
+  Refuse a cap with `c + R < R / 64` to limit cancellation to six bits of
+  radial scale, even if the peak alone rounds accurately.
+  For a parabola `o + h U + h² V`,
   bound radius and its derivative by summing the absolute radial terms evaluated
   at `H`. Acceleration is twice the scaled length of `V`, or less.
 * For `lathe` use the cubic as for `wall`, in physical units in the meridian plane.
@@ -242,8 +260,15 @@ Write `L` for the length of the given axis vector.
 The height shifts of quadrics, turned conics and cubics are combined with the
 world origin in exact arithmetic. The reduced radius, the conic's relation to
 the axis and the cubic's determinant and derivative discriminant are computed
-before conversion. A 160-bit rational enclosure must confirm each nonzero reduced
-coefficient to relative error at most `10⁻¹⁵`. For example, the sphere described
+before conversion. A rational enclosure must confirm each nonzero coefficient
+to relative error at most `10⁻¹⁵`. Use 160 fractional bits and try 1,200
+if a small radical needs more. This check also covers origins, semi-axes,
+edge parameters and shared endpoints. A sum of rounded terms can lose
+whole units in a difference of radicals. Physical axes used in products
+up to fourth powers must have lengths between `10⁻⁷⁰` and `10⁷⁰` to
+leave room for sums in the Gram matrix and its discriminant.
+
+For example, the sphere described
 by `r² = -9999999999999997 + 200000000 t − t²` around `z = −100000000`
 has poles at `±√3`. Rounding its constant first moves the poles to `±2`.
 
@@ -413,12 +438,12 @@ recipe box, and 1,000 asks for 0.1%, the viewport setting.
 
 | Solid | Faces | 100 divisions, ms | Triangles | Bytes | 1,000 divisions, ms | Triangles | Bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Plate with two holes | 8 | 11.8 | 148 | 11,953 | 80.0 | 4,632 | 187,201 |
-| Sponge, one step | 12 | 32.2 | 96 | 11,881 | 31.9 | 96 | 11,881 |
-| Sponge in a ball, one step | 13 | 56.8 | 2,058 | 108,891 | 634.9 | 24,318 | 993,195 |
-| Sponge in a ball, two steps | 31 | 1,205.0 | 2,912 | 247,755 | 1,364.7 | 13,472 | 680,907 |
-| Linked rings | 2 | 112.9 | 4,096 | 147,821 | 713.8 | 65,536 | 2,359,661 |
-| Ring with a traced cut | 2 | 220.4 | 0 | 25,232 | 226.5 | 0 | 25,232 |
+| Plate with two holes | 8 | 14.1 | 148 | 11,953 | 79.6 | 4,632 | 187,201 |
+| Sponge, one step | 12 | 31.7 | 96 | 11,881 | 30.4 | 96 | 11,881 |
+| Sponge in a ball, one step | 13 | 60.1 | 2,058 | 108,891 | 567.7 | 24,318 | 993,195 |
+| Sponge in a ball, two steps | 31 | 1,504.2 | 2,912 | 247,755 | 1,653.0 | 13,472 | 680,907 |
+| Linked rings | 2 | 112.4 | 4,096 | 147,821 | 679.7 | 65,536 | 2,359,661 |
+| Ring with a traced cut | 2 | 220.8 | 0 | 25,232 | 216.6 | 0 | 25,232 |
 
 The two-step part has 1,020 shared edges, each used twice. The plain sponge
 has only planes and straight edges. Both resolutions draw the same triangles.

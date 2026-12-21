@@ -1555,6 +1555,46 @@ for i in 1 2; do
   expect_line "cadworker: a reduced sphere has the model radius" \
     "^scene .*box=.*,-1\.732051\.\..*,1\.732051 .*meshed=true deviation=0\.000522 " "$out/cadw-profile-$i.out"
 done
+# Scaled heights must preserve the equator, the outer rim and the clipped cubic.
+cat >"$cw/docs/Scaled.lean" <<'LEAN'
+import CadView
+open LeanKernel Solid
+def o := vec 0 0 0
+def z := vec 0 0 1
+def a := Surd.ofRat (mkRat 25 (10^163))
+def k := Surd.ofRat (mkRat (-3) (10^308))
+def big := Surd.ofRat (mkRat (10^200) 1)
+def tiny := Surd.ofRat (mkRat 1 (10^200))
+def box := some ((Box.point o).grow 5)
+def part (r : Surf) := Solid.prim [(r, false)] box
+#cad part (.quad o (vec 0 0 a) 3 0 k)
+#cad part (.quad o z 3 0 (k / (a * a)))
+#cad part (.spun o (vec 0 0 tiny) ⟨1, 0, 1, 0, 0, -3⟩)
+#cad part (.spun o (vec 0 0 a) ⟨1, 0, 1, -6, 0, 8⟩)
+#cad part (.spun o (vec 0 0 big) ⟨1, 0, big * big, -6, 0, 8⟩)
+def cubic (m : Surd) := Solid.prim
+  [(.lathe o (vec 0 0 m) (2, 0) (-1, 0) (0, 1 / m) 1, false),
+    (.plane z 2, false), (.plane (-z) 2, false)] box
+#cad cubic tiny
+#cad cubic big
+def r := 10000000000000000 * Surd.sqrtRat 2 - 14142135623730949
+#cad part (.husk (vec r 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 2) true (1 / 10))
+#cad part (.husk o (vec r 0 0) (vec 0 r 0) (vec 0 0 3) true (1 / 10))
+LEAN
+cadrun scaled "$cw/docs/Scaled.lean" list scene:0:100 scene:1:100 scene:2:100 scene:3:100 \
+  scene:4:100 scene:5:100 scene:6:100 scene:7:100 scene:8:100
+for i in 1 2 3 4 5 6 7 8 9; do
+  grep '^scene ' "$out/cadw-scaled.out" | sed -n "${i}p" >"$out/cadw-scale-$i.out"
+  case "$i" in
+    1|2|3) extent='-1[.]732051,-1[.]732051,.*[.][.]1[.]732051,1[.]732051,' ;;
+    4|5) extent='-4[.]000000,-4[.]000000,.*[.][.]4[.]000000,4[.]000000,' ;;
+    6|7) extent='.*,-2[.]000000[.][.]2[.]000000,.*,2[.]000000 ' ;;
+    8) extent='0[.]288017,.*[.][.]2[.]688017,' ;;
+    9) extent='-1[.]788017,.*[.][.]1[.]788017,' ;;
+  esac
+  expect_line "cadworker: the scaled profile has its model dimensions" \
+    "^scene .*box=$extent.*meshed=true deviation=0[.][0-9]*[1-9]" "$out/cadw-scale-$i.out"
+done
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
   "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
