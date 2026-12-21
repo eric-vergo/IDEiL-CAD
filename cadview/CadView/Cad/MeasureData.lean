@@ -742,6 +742,9 @@ def comparable? (o : Outcome) : Option ByteArray := do
   let _ ← decode maxReply b getOutcome
   return b
 
+/-- Read only complete ordinary outcomes from the import cache. -/
+def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
+
 private def header := "CADM".toUTF8.push 1 ++ kernelRevision.toUTF8
 
 private def putHeader (r : Request) : Put Unit := do

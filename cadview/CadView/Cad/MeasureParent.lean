@@ -42,14 +42,15 @@ structure Lease where
   /-- Absent if the verified measuring program is unavailable. -/
   tool : Option Tool
   /-- Run the action exactly once under the host's guard against revocation and edits.
-  The access level must never increase during this lease. -/
-  guardAccess : (Access → BaseIO Unit) → BaseIO Unit
+  The access level must never increase during this lease. The first argument is true only
+  for publication to the command message log. -/
+  guardAccess : Bool → (Access → BaseIO Unit) → BaseIO Unit
 
 /-- Match the current elaboration to its host permission, before any computation starts. -/
 abbrev Host := Environment → Core.Context → BaseIO Lease
 
 /-- An ordinary import has no permission to start a program or issue an exact label. -/
-def ordinary : Lease := ⟨0, {}, none, fun f => f .ordinary⟩
+def ordinary : Lease := ⟨0, {}, none, fun _ f => f .ordinary⟩
 
 /-- The host lease and the cancellation token of the command. -/
 structure Session where
@@ -67,8 +68,9 @@ def beginSession (host : Host) : CoreM Session := do
   return ⟨lease, ctx.cancelTk?, ← IO.mkRef .live⟩
 
 /-- Commit a short action at the current access level. Do no blocking work in the action. -/
-def Session.commit (s : Session) (f : Access → BaseIO Unit) : BaseIO Unit :=
-  s.lease.guardAccess fun level => do
+def Session.commit (s : Session) (f : Access → BaseIO Unit) (publishing := false) :
+    BaseIO Unit :=
+  s.lease.guardAccess publishing fun level => do
     let canceled ← match s.cancel with
       | some tk => tk.isSet
       | none => pure false
@@ -137,9 +139,9 @@ private def exchange (s : Session) (tool : Tool) (dir : FilePath) (deadline : Na
         try child.kill catch _ => pure ()
         discard child.wait
     finally
-      IO.wait writer >>= fun _ => pure ()
-      IO.wait out >>= fun _ => pure ()
-      IO.wait err >>= fun _ => pure ()
+      discard <| IO.wait writer
+      discard <| IO.wait out
+      discard <| IO.wait err
 
 private def run (s : Session) (bound : BoundRequest) (a : Attempt) :
     IO (Except Failure Completed) := do
@@ -158,7 +160,7 @@ private def run (s : Session) (bound : BoundRequest) (a : Attempt) :
     IO.FS.removeDir dir
 
 /-- One lock for reservations and short cache updates. Never wait for a task under it. -/
-initialize stateLock : Std.BaseMutex ← Std.BaseMutex.new
+private initialize stateLock : Std.BaseMutex ← Std.BaseMutex.new
 
 /-- Protect a short update of reservation or cache state. -/
 def locked {α : Type} (act : BaseIO α) : BaseIO α := do
@@ -182,7 +184,7 @@ private def ownChild (s : Session) (bound : BoundRequest) (a : Attempt) :
   finally
     locked <| slot.modify fun (n, _) => (n, false)
 
-/-- Start one clean calculation. A cancelled waiter leaves teardown to the owner task.
+/-- Start one clean calculation. Wait through teardown even if the generation expires.
 An expired request, even one that eventually succeeds, cannot supply a result. -/
 def calculate (s : Session) (bound : BoundRequest) (deadline : Nat) :
     ExceptT Failure CoreM Completed := do
@@ -194,12 +196,11 @@ def calculate (s : Session) (bound : BoundRequest) (deadline : Nat) :
     if let some id ← reserve then
       let a := Attempt.mk id s.lease.generation deadline.toUInt64
       let task ← BaseIO.asTask (prio := .dedicated) (ownChild s bound a)
-      repeat
-        Core.checkInterrupted
-        unless (← s.status) == .live do throwThe Failure .origin
-        if (← IO.monoMsNow) ≥ deadline then throwThe Failure .timeout
-        if ← IO.hasFinished task then return ← ExceptT.mk (pure task.get)
-        IO.sleep 2
+      let result ← IO.wait task
+      Core.checkInterrupted
+      unless (← s.status) == .live do throwThe Failure .origin
+      if (← IO.monoMsNow) ≥ deadline then throwThe Failure .timeout
+      return ← ExceptT.mk (pure result)
     IO.sleep 2
   throwThe Failure .timeout
 

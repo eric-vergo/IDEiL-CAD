@@ -1,0 +1,1002 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
+-/
+import Lean
+import LeanKernel
+import CadView.Scene.Basic
+import CadView.Cad.Exactness
+import CadView.Cad.Weaker
+import CadView.Cad.Recheck
+import CadView.Cad.Report
+import CadView.Cad.Record
+import CadView.Cad.Link
+import CadView.Cad.MeasureMemo
+
+/-!
+# The `#cad` command
+
+`#cad t`, for a term `t` of type `LeanKernel.Solid` or `LeanKernel.Res LeanKernel.Solid`, evaluates
+the solid while the file is elaborated and reports what leancad computes, as ordinary messages at
+places in the source, so that every editor shows them:
+
+* the values (volume, area, the counts of the boundary) as information at the term, each with its
+  label: "exact, not proved" or "approximate" (`CadView.Cad.reportText`);
+* a refusal as an error at the smallest part of the term whose own value leancad refuses. Each part
+  of the term that is a solid is evaluated on its own, from the outside in. When that part is a
+  definition, its body is looked at one level down, and the message names the refused part of it.
+  A failure of the boundary, which belongs to no single part, is an error at the whole term, with
+  leancad's reason in words;
+* a reported volume that contradicts the bounds that leancad computes for the recipe at the depth
+  `cad.boundsDepth` (outside them, or a negative volume or area) as an error at the term, with the
+  numbers and none of the values (`CadView.Cad.compareWithBounds`,
+  `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
+  decide, or leancad has no box of the whole recipe that holds a point) as a warning beside the
+  values (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at
+  the term, before anything is computed;
+* a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
+  `Quot.sound`, through a proof in it or in a definition that it reaches, or through a `@[csimp]`
+  lemma that can act on its code, as an error at each smallest part that brings the proof in, which
+  names the constant and its axioms, and no values: compiled code relies on proofs, and the
+  compiler on such lemmas, without checking them, so the term is not evaluated
+  (`CadView.Cad.unprovedProofs`), as `#eval` does not evaluate a term that uses `sorry`; and a
+  term whose scan stopped at its budget (`cad.scanBudget`), which has not seen every such proof, as
+  an error at the whole term, not evaluated either; the same for a term that relies on a declaration
+  outside leancad and Lean's own library that Lean's kernel does not accept when it checks it again
+  (`CadView.Cad.recheck`: a theorem admitted while `debug.skipKernelTC` was set, or added by a
+  metaprogram without the kernel's check), on a declaration whose kernel's version is not the one
+  that Lean elaborated and compiled, on unsafe code other than the body of a `partial` definition
+  or of a definition by recursion, or on more declarations than `cad.kernelBudget`, and for every
+  term while the environment holds a declaration under a name of the compiler's own code
+  (`CadView.Cad.compilerNamedDecls`);
+* a reason why the values are not exact as a warning at the smallest part of the term that holds
+  the surfaces involved, at the use of a function that makes leancad's word unreliable
+  (`CadView.Cad.weakerList`), or at a part that gives a box by hand (`CadView.Cad.handBoxUses`);
+* the statements of linked theorems (`@[cad_proves t]`), with what their axioms rule out.
+
+The label is "exact, not proved" only under the live host lease, after Lean's kernel checks
+the proposed data against the closed term, and a fresh measuring program supplies the report.
+Both boundary marks must permit it. The complete scan must have no remaining reason for a
+weaker label. Only a visible angle with two exact marks and a checked value can leave the scan.
+A measurement has no proof. An ordinary import gets approximate values with an explanation.
+
+## Cost
+
+The ordinary computation runs in its own task and cannot be stopped. A timeout leaves that
+task running. One wait deadline covers the whole, angles and helper. The binding has a separate
+heartbeat limit. The import caches only completed data (`CadView.Cad.MeasureMemo`).
+Before any of this, the axioms of the constants that the scan met and of the whole term are looked
+up in one search that looks at each constant once (`CadView.Cad.unprovedProofs`,
+`CadView.Cad.axiomsOf`), which reads the table of axioms that Lean keeps for each imported module;
+a term that rests on `sorry` or another axiom, or whose scan stopped, is refused at each
+elaboration and never kept in the memo. Then Lean's kernel checks again the declarations that the
+term relies on (`CadView.Cad.recheck`); what it accepted is kept for the import and the state of
+the file, so that a declaration is checked once while nothing below it changes.
+
+## The record
+
+Each `#cad` adds a definition that holds its term and a record of it
+(`CadView.Cad.Record`, `CadView.Cad.records`): its source range as byte offsets of the UTF-8 text
+that Lean reads (the file's text with its line endings made LF), the name of that definition, and
+whether the term is a `Res`, and the words of the error when `#cad` refuses to evaluate it
+(`CadView.Cad.Record.refused?`), which it decides also with `cad.evaluate` false. A tool such as
+IDEiL's CAD worker lists the solids of a file from the records and evaluates one with `evalConst`,
+but not one that `#cad` refuses (`CadView.Cad.View.recordOf`).
+
+## Main definitions
+
+* `CadView.Cad.cad`: the command.
+* `CadView.Cad.Measure.Selection.label?`: the label of a report.
+* `CadView.Cad.locate`: the smallest refused part.
+
+## Tags
+
+CAD, command, diagnostics, label
+-/
+
+/-- How many constants `#cad` looks through for a function whose use makes its label weaker. -/
+register_option cad.scanBudget : Nat := {
+  defValue := CadView.Cad.scanBudget
+  descr := "how many constants #cad looks through, in the term and the definitions it uses, for a \
+    function of leancad that makes its label weaker; a term that reaches more gets the label \
+    approximate"
+}
+
+/-- How many declarations `#cad` has Lean's kernel check again before it evaluates its solid. -/
+register_option cad.kernelBudget : Nat := {
+  defValue := CadView.Cad.kernelBudget
+  descr := "how many declarations outside leancad and Lean's own library, in the reach of the term \
+    of #cad (its definitions, theorems and proofs, and what they use), #cad has Lean's kernel \
+    check again before it evaluates the term; a term that relies on more is not evaluated"
+}
+
+/-- Whether `#cad` evaluates its solid. -/
+register_option cad.evaluate : Bool := {
+  defValue := true
+  descr := "whether #cad evaluates its solid and reports leancad's values; when false, #cad only \
+    records the solid, for a tool that evaluates it on request (IDEiL's CAD worker sets it)"
+}
+
+/-- How deep `#cad` computes the bounds on the volume that it compares the reported volume with. -/
+register_option cad.boundsDepth : Nat := {
+  defValue := 8
+  descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
+    leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until \
+    each leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a \
+    cost that multiplies with each step (CadView.Cad.maxBoundsDepth is the largest depth accepted)"
+}
+
+/-- How long `#cad` waits for leancad, in milliseconds. -/
+register_option cad.timeout : Nat := {
+  defValue := 15000
+  descr := "how long #cad waits for leancad, in milliseconds, before it shows the solid as still \
+    being computed (leancad's computation cannot be stopped, and goes on)"
+}
+
+namespace CadView.Cad
+
+open Lean Elab Command Term Meta LeanKernel
+
+/-! ### Evaluation -/
+
+/-- `f` of the value of the definition `decl` of `env`, a solid (`result` false) or the result of
+an operation (`result` true). -/
+unsafe def evalWithUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
+    (result : Bool) (f : Res Solid → α) : Except String α := do
+  if result then return f (← env.evalConst (Res Solid) opts decl)
+  else return f (.ok (← env.evalConst Solid opts decl))
+
+/-- `f` of the value of the definition `decl` of `env`, a solid (`result` false) or the result of
+an operation (`result` true), or the error of the evaluation. -/
+@[implemented_by evalWithUnsafe]
+opaque evalWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (f : Res Solid → α) : Except String α
+
+/-- `f` of the value of `decl` (`evalWith`), computed in a task of its own. -/
+def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (f : Res Solid → α) : Task (Except String α) :=
+  Task.spawn (prio := .dedicated) fun _ => evalWith env opts decl result f
+
+/-- The value of the task `t` when it ends within `ms` milliseconds, else `none`. The wait stops
+early, with an exception, when the elaboration is cancelled; the task goes on either way. -/
+def awaitFor {α : Type} (t : Task α) (ms : Nat) (session : Option Measure.Session := none) :
+    CoreM (Option α) := do
+  let start ← IO.monoMsNow
+  repeat
+    Core.checkInterrupted
+    if let some s := session then
+      if (← s.status) == .stale then return none
+    if ← IO.hasFinished t then return some t.get
+    if (← IO.monoMsNow) - start ≥ ms then return none
+    IO.sleep 5
+  return none
+
+/-- The name `base_i` with the least index `i` such that `env` holds neither it nor its twin
+`Compiler.mkUnsafeRecName (base_i)`: the compiler runs the value of a twin in the place of a
+definition that has one, so a twin that a file declared in advance would replace the code of the
+definition that `#cad` adds. -/
+def freshName (env : Environment) (base : Name) : Name := Id.run do
+  let taken (n : Name) := env.contains n || env.contains (Compiler.mkUnsafeRecName n)
+  let mut i := 1
+  while taken (base.appendIndexAfter i) do i := i + 1
+  return base.appendIndexAfter i
+
+/-- Add the definition `n : ty := e` and compile it. -/
+def addSolidDecl (n : Name) (ty e : Expr) : CoreM Unit :=
+  addAndCompile <| .defnDecl {
+    name := n, levelParams := [], type := ty, value := e, hints := .opaque, safety := .safe }
+
+/-- All diagnostic parts share the deadline of the solid. -/
+structure Window where
+  /-- Authorization and cancellation of the current command. -/
+  session : Measure.Session
+  /-- Absolute monotonic deadline in milliseconds. -/
+  deadline : Nat
+
+/-- Evaluate a diagnostic part while the request remains current. Drop its temporary
+definition and wait only until the command deadline. -/
+def evalPart {α : Type} (e ty : Expr) (result : Bool) (w : Window) (f : Res Solid → α) :
+    CoreM (Option (Except String α)) := do
+  if (← IO.monoMsNow) ≥ w.deadline || (← w.session.status) == .stale then return none
+  let t ← withoutModifyingEnv do
+    let n := freshName (← getEnv) `_cadPart
+    addSolidDecl n ty e
+    return spawnWith (← getEnv) (← getOptions) n result f
+  awaitFor t (w.deadline - (← IO.monoMsNow)) (some w.session)
+
+/-! ### The parts of a term -/
+
+/-- A part of the term of a `#cad` command that is a solid. -/
+structure Piece where
+  /-- Its syntax. -/
+  stx : Syntax
+  /-- Its range in the file. -/
+  range : Syntax.Range
+  /-- Its elaborated term, closed. -/
+  expr : Expr
+  /-- Its type: the type of the result of an operation when true, `LeanKernel.Solid` when false. -/
+  result : Bool
+  deriving Inhabited
+
+/-- The term information of the tree `t`, at any depth, except that of a term that compiled code
+erases (`CadView.Cad.erased`: a proof, a type or a function that makes types) and of everything
+inside it, which builds no part of the solid. -/
+partial def keptTermInfos : InfoTree → MetaM (Array TermInfo)
+  | .context _ t => keptTermInfos t
+  | .node (.ofTermInfo ti) cs => do
+    if ← withLCtx ti.lctx {} do erased (← instantiateMVars ti.expr) then return #[]
+    cs.foldlM (init := #[ti]) fun acc c => return acc ++ (← keptTermInfos c)
+  | .node _ cs => cs.foldlM (init := #[]) fun acc c => return acc ++ (← keptTermInfos c)
+  | .hole _ => return #[]
+
+/-- True if the range `a` lies inside the range `b`, ends included. -/
+def Piece.within (a b : Syntax.Range) : Bool :=
+  b.start ≤ a.start && a.stop ≤ b.stop
+
+/-- True if the ranges `a` and `b` are the same. -/
+def Piece.sameRange (a b : Syntax.Range) : Bool :=
+  a.start == b.start && a.stop == b.stop
+
+/-- The parts of the term `whole` that are solids, from the term information of `trees`: each
+part with a range in the source, a closed elaborated term and a type of solids, one for each
+range, outside the proofs and types of the term (`keptTermInfos`). `whole` itself comes first. -/
+def piecesOf (whole : Piece) (trees : Array InfoTree) : TermElabM (Array Piece) := do
+  let mut out := #[whole]
+  for t in trees do
+    for ti in ← keptTermInfos t do
+      let some r := ti.stx.getRange? (canonicalOnly := true) | continue
+      unless Piece.within r whole.range do continue
+      if out.any (Piece.sameRange ·.range r) then continue
+      let e ← instantiateMVars ti.expr
+      if e.hasMVar || e.hasFVar || e.hasLooseBVars || e.hasSyntheticSorry then continue
+      let kind ← try solidKind? (← inferType e) catch _ => pure none
+      let some result := kind | continue
+      out := out.push { stx := ti.stx, range := r, expr := e, result }
+  return out
+
+/-- The parts of `all` directly inside `p`: inside it and inside no other part that is inside
+it, in the order of the source. -/
+def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
+  let inner := all.filter fun q => Piece.within q.range p.range && !Piece.sameRange q.range p.range
+  let direct := inner.filter fun q => !inner.any fun r =>
+    Piece.within q.range r.range && !Piece.sameRange q.range r.range
+  direct.qsort (·.range.start < ·.range.start)
+
+/-- The type of a solid, or of the result of an operation when `result` is true. -/
+def solidType (result : Bool) : Expr :=
+  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
+  else .const ``Solid []
+
+/-- Why leancad refuses the value of `e` (of the type `solidType result`), if it does; `none`
+also when the evaluation fails or exceeds the command deadline. -/
+def refusalOf (e : Expr) (result : Bool) (win : Window) : TermElabM (Option Refusal) := do
+  let r ← evalPart e (solidType result) result win fun
+    | .ok s => s.no
+    | .error why => some why
+  match r with
+  | some (.ok why?) => return why?
+  | _ => return none
+
+/-- The smallest part of the refused part `p` whose own value leancad refuses, with the reason:
+the first refused part directly inside `p`, searched again, or `p` itself with `why` when no part
+directly inside it is refused. -/
+partial def locate (all : Array Piece) (p : Piece) (why : Refusal) (win : Window) :
+    TermElabM (Piece × Refusal) := do
+  for k in kidsOf all p do
+    if let some w ← refusalOf k.expr k.result win then
+      return ← locate all k w win
+  return (p, why)
+
+/-- The largest closed parts of `e` that are solids, not under a binder and outside the parts that
+compiled code erases (`CadView.Cad.erased`), in order. -/
+partial def exprKids (e : Expr) : MetaM (Array (Expr × Bool)) := do
+  let mut out := #[]
+  for a in e.getAppArgs do
+    if a.hasLooseBVars || a.hasFVar || a.hasMVar then continue
+    if ← erased a then continue
+    match ← (try solidKind? (← inferType a) catch _ => pure none) with
+    | some result => out := out.push (a, result)
+    | none => out := out ++ (← exprKids a)
+  return out
+
+/-- The smallest refused part of the closed term `e`, searched in its terms as `locate` searches
+in the source. -/
+partial def locateExpr (e : Expr) (why : Refusal) (win : Window) : TermElabM (Expr × Refusal) := do
+  for (k, result) in ← exprKids e do
+    if let some w ← refusalOf k result win then
+      return ← locateExpr k w win
+  return (e, why)
+
+/-- The refusal of the part `p` in words, with leancad's own sentence. When `p` is a use of a
+definition outside leancad, its body is searched one level down (`locateExpr`), and the message
+names the refused part of it. -/
+def refusalText (p : Piece) (why : Refusal) (win : Window) : TermElabM String := do
+  let plain := s!"leancad refused this part: {why.why}"
+  let some c := p.expr.getAppFn.constName? | return plain
+  if (moduleOf? (← getEnv) c).any fun m => isKernel m || isLeanLibrary m then return plain
+  let some body ← (try unfoldDefinition? p.expr catch _ => pure none) | return plain
+  let body := body.headBeta
+  let (part, w) ← locateExpr body why win
+  if part == body then return plain
+  let line := match ← findDeclarationRanges? c with
+    | some r => s!" (line {r.range.pos.line})"
+    | none => ""
+  return s!"leancad refused a part of {c}{line}, {← ppExpr part}: {w.why}"
+
+/-! ### The angles of `LeanKernel.degrees` -/
+
+/-- The angle and the mark of the temporary definition `decl`. -/
+unsafe def evalMarkUnsafe (env : Environment) (opts : Options) (decl : Name) :
+    Except String (Rat × Exactness) :=
+  env.evalConst (Rat × Exactness) opts decl
+
+/-- The proposed angle and its ordinary mark, or the error of evaluation. -/
+@[implemented_by evalMarkUnsafe]
+opaque evalMark (env : Environment) (opts : Options) (decl : Name) :
+    Except String (Rat × Exactness)
+
+/-- Evaluate the argument and its ordinary mark together. Neither clears a scan hit. -/
+def spawnMark (a : Expr) : CoreM (Task (Except String (Rat × Exactness))) := do
+  try
+    withoutModifyingEnv do
+      let n := freshName (← getEnv) `_cadAngle
+      let rat := Lean.mkConst ``Rat
+      let mark := Lean.mkConst ``Exactness
+      let ty := mkApp2 (Lean.mkConst ``Prod [0, 0]) rat mark
+      let pair := mkApp4 (Lean.mkConst ``Prod.mk [0, 0]) rat mark (.bvar 0)
+        (mkApp (Lean.mkConst ``degreesExactness) (.bvar 0))
+      addSolidDecl n ty (.letE `angle rat a pair false)
+      let env ← getEnv
+      let opts ← getOptions
+      return Task.spawn (prio := .dedicated) fun _ => evalMark env opts n
+  catch e => return .pure (.error (← e.toMessageData.toString))
+
+/-- The scan of the term `e` (`CadView.Cad.scan` with `budget`, the angles `exact` that leancad
+marks exact and the lemmas of the form of a `@[csimp]` lemma `forms`), with a hit for each lemma
+of its replacements that rests on an axiom other than the three standard ones (`unprovedHits`). -/
+def scanTerm (env : Environment) (e : Expr) (budget : Nat) (forms : CsimpForms)
+    (exact : Array Expr := #[]) : MetaM Scan := do
+  let s ← scan env e budget exact forms
+  return { s with hits := sortHits (s.hits ++ (← unprovedHits s)) }
+
+/-- What `#cad` knows of the calls of `LeanKernel.degrees` in its term. -/
+structure Angles where
+  /-- The scan of the term, with the calls taken out whose angle leancad marks exact. -/
+  scan : Scan
+  /-- The angles of the other visible calls, each with leancad's mark (`none` when it was not
+  computed in time). -/
+  marks : Array (Expr × Option Exactness) := #[]
+  /-- The lemmas that can put other code in the place of a constant that the code computing the
+  solid or leancad's mark names (`angleBlockers`). When there is one, no angle is asked about. -/
+  replaced : Array Name := #[]
+  deriving Inhabited
+
+private structure Proposals where
+  args : Array Expr := #[]
+  values : Array Rat := #[]
+  marks : Array (Option Exactness) := #[]
+  replaced : Array Name := #[]
+  failure : Option Measure.Failure := none
+
+private def angleProposal (session : Measure.Session) (key : MemoKey) (deadline : Nat) :
+    CoreM (Option (Rat × Exactness)) := do
+  repeat
+    Core.checkInterrupted
+    if (← session.status) == .stale then return none
+    if let some task ← Measure.angleTask? session key (spawnMark key.term) then
+      return (← awaitFor task (deadline - (← IO.monoMsNow)) (some session)).bind Except.toOption
+    if (← IO.monoMsNow) ≥ deadline then return none
+    IO.sleep 2
+  return none
+
+-- Find every eligible expression before starting any task. degreesArgs deduplicates by
+-- expression, and warningsFor retains every source occurrence of a rounded argument.
+private def anglesOf (session : Measure.Session) (env : Environment) (e : Expr) (s : Scan)
+    (forms : CsimpForms) (budget deadline : Nat) : MetaM Proposals := do
+  unless s.hits.any (·.1.name == ``degrees) do return {}
+  let replaced := angleBlockers env s
+  unless replaced.isEmpty do return { replaced }
+  let mut keys := #[]
+  for a in ← degreesArgs e do
+    let sa ← scan env a budget (forms := forms)
+    unless angleAskable sa do continue
+    if keys.size ≥ Measure.maxAngles then return { failure := some .data }
+    keys := keys.push (memoKey env a sa 0)
+  let mut p : Proposals := {}
+  for k in keys do
+    let answer ← if p.failure.isSome then pure none else angleProposal session k deadline
+    p := { p with args := p.args.push k.term, marks := p.marks.push (answer.map Prod.snd) }
+    match answer with
+    | some (r, _) => p := { p with values := p.values.push r }
+    | none =>
+      let why := if (← IO.monoMsNow) ≥ deadline then Measure.Failure.timeout else .data
+      p := { p with failure := some why }
+  return p
+
+private def finalScan (env : Environment) (e : Expr) (s : Scan) (forms : CsimpForms)
+    (budget : Nat) (p : Proposals) (marks : Array (Option Exactness)) : MetaM Angles := do
+  let rows := p.args.zip marks
+  let exact := rows.filterMap fun (a, m) => if m == some .exact then some a else none
+  let cleared ← if exact.isEmpty then pure s else scanTerm env e budget forms exact
+  return ⟨cleared, rows.filter (·.2 != some .exact), p.replaced⟩
+
+/-! ### Labels and warnings -/
+
+/-- The surfaces of each part of `all`, evaluated (an empty list for a part whose evaluation fails,
+is refused or exceeds the command deadline). -/
+def surfsOfPieces (all : Array Piece) (win : Window) : TermElabM (Array (List Surf)) :=
+  all.mapM fun p => do
+    let r ← evalPart p.expr (solidType p.result) p.result win fun
+      | .ok s => s.surfsOf
+      | .error _ => []
+    return match r with
+      | some (.ok l) => l
+      | _ => []
+
+/-- True if every surface of `want` is one of `have_`, as leancad tells two surfaces apart
+(`LeanKernel.Surf.same`). -/
+def holdsAll (have_ want : List Surf) : Bool :=
+  want.all fun s => have_.any fun t => (t.same s).isSome
+
+/-- The index in `all` of the smallest part that satisfies `ok`, or `0` (the whole term). -/
+def smallest (all : Array Piece) (ok : Nat → Bool) : Nat := Id.run do
+  let mut best := 0
+  for i in [0:all.size] do
+    if ok i then
+      let a := all[i]!.range
+      let b := all[best]!.range
+      if a.stop.byteIdx - a.start.byteIdx < b.stop.byteIdx - b.start.byteIdx then best := i
+  return best
+
+/-- The indices in `all` of the smallest parts that satisfy `ok`: each such part with no other such
+part inside it. The whole term (index `0`) when no part satisfies `ok`. -/
+def smallestEach (all : Array Piece) (ok : Nat → Bool) : Array Nat :=
+  let hits := (List.range all.size).filter ok
+  let least := hits.filter fun i => !hits.any fun j =>
+    Piece.within all[j]!.range all[i]!.range && !Piece.sameRange all[j]!.range all[i]!.range
+  if least.isEmpty then #[0] else least.toArray
+
+/-- The warning for the angle `a` of a call of `LeanKernel.degrees` that leancad does not mark
+exact, with leancad's mark `m` (`none` when it was not computed). -/
+def angleText (a : Expr) (m : Option Exactness) : MetaM String := do
+  let what := s!"the angle {← ppExpr a} of LeanKernel.degrees"
+  return match m with
+    | some .rounded => s!"leancad marks {what} rounded (LeanKernel.degreesExactness): degrees \
+        gives the cosine and sine of a nearby angle, so the values are exact only for a solid near \
+        this one"
+    | some k => s!"leancad marks {what} {k} (LeanKernel.degreesExactness)"
+    | none => s!"leancad's mark for {what} (LeanKernel.degreesExactness) could not be confirmed"
+
+/-- The reason why no angle of `LeanKernel.degrees` was asked about: the lemmas `thms`
+(`angleBlockers`). -/
+def replacedText (thms : Array Name) : String :=
+  let names := ", ".intercalate (thms.map (·.eraseMacroScopes.toString)).toList
+  let (lemmas, can) := if thms.size == 1 then ("lemma", "can") else ("lemmas", "can each")
+  s!"#cad does not ask leancad whether degrees rounds an angle, because the {lemmas} {names}, of \
+    the form of a @[csimp] lemma, {can} put other code in the place of a function that the \
+    compiled code of this term or of leancad's mark names"
+
+/-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
+when leancad's word on the boundary is not exact, each sign of floating point at the smallest part
+of the term that holds its surfaces (or leancad's mark at the whole term when the boundary shows
+no sign); each angle of `a.marks` at every smallest part that holds its call of
+`LeanKernel.degrees`; and each function of the scan `a.scan` at every smallest part that uses it
+(a function used in two places has a warning at each), with the reason why no angle was asked
+about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad` evaluates no
+term whose scan stopped. -/
+def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles)
+    (surfs : Array (List Surf)) (other : Option KernelWord := none) :
+    TermElabM (Array (Nat × Array String)) := do
+  let s := a.scan
+  let mut out : Array (Nat × Array String) := #[]
+  let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
+    match out.findIdx? (·.1 == i) with
+    | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
+    | none => out.push (i, #[w])
+  for w in #[word] ++ other.toArray do
+    if w.exact then continue
+    if w.inexact.isEmpty then
+      out := add out 0 s!"leancad marks the boundary of this solid {w.mark}: floating point \
+        decided a part of it"
+    else
+      for r in w.inexact do
+        let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
+        out := add out i r.words
+  for (angle, m) in a.marks do
+    let text ← angleText angle m
+    let call (t : Expr) : Bool := t.isAppOfArity ``degrees 1 && t.appArg! == angle
+    for i in smallestEach all fun j => (all[j]!.expr.find? call).isSome do
+      out := add out i text
+  let env ← getEnv
+  -- what compiled code keeps of each part: a warning goes only where the part runs what it names
+  let kept ← all.mapM fun p => keptParts p.expr
+  for (w, origin) in s.hits do
+    let what := if origin == w.name then s!"{userName w.name} {w.why}"
+      else s!"{userName origin} uses {userName w.name}, which {w.why}"
+    -- a box given by hand in the term itself goes at the parts that give it, not at every use of
+    -- the function of leancad that takes it
+    let at_ (j : Nat) : Bool :=
+      if w.name == origin && takesBox env origin then kept[j]!.byHand.contains origin
+      else kept[j]!.consts.contains origin
+    for i in smallestEach all at_ do
+      out := add out i what
+      if w.name == ``degrees && !a.replaced.isEmpty then out := add out i (replacedText a.replaced)
+  return out
+
+/-- How an axiom is named in a message: `sorry` for `sorryAx`, a proof by compiled code for an
+axiom that stands for one (`isCompiledAxiom`, as `native_decide` adds), else "the axiom" and its
+name as the user wrote it. -/
+def axiomWords (a : Name) : String :=
+  if a == ``sorryAx then "sorry"
+  else if isCompiledAxiom a then "a proof by compiled code (native_decide)"
+  else s!"the axiom {(privateToUserName? a).getD a}"
+
+/-- The axioms `axs` as a list in words (`axiomWords`). -/
+def axiomsText (axs : Array Name) : String :=
+  ", ".intercalate (axs.map axiomWords).toList
+
+/-- The name `n` (as the user wrote it, `userName`) cut before its first internal component, with
+that component's text: `(n, none)` for a name with none. A name that Lean makes for a declaration
+of its own has the name of the declaration it was made for before such a component: `d._proof_1`
+for a proof in the definition `d`, `d._unsafe_rec` for the body of the `partial` definition `d`. -/
+def splitInternal (n : Name) : Name × Option String :=
+  let cs := (userName n).components
+  match cs.findIdx? (·.isInternal) with
+  | some i =>
+    let k := match cs[i]! with
+      | .str _ s => s
+      | c => toString c
+    ((cs.take i).foldl (· ++ ·) .anonymous, some k)
+  | none => (userName n, none)
+
+/-- How a constant `c` is named in a message about the term whose definition is `decl`
+(`addSolidDecl`): as the user wrote it; for a name that Lean made, by what it was made for: "a
+proof in this part" for a proof that Lean put in a declaration of its own when it elaborated the
+term or added `decl`, "the body of `d`" for the twin `Compiler.mkUnsafeRecName d` that the compiler
+runs in the place of `d` (the body of a `partial` or recursive definition, also one that a macro
+made), "a proof in `d`" for a proof in the declaration `d`, and "code that Lean made for `d`" for
+any other; a name of the form that Lean's compiler gives to its own code (`compilerNamed`) as it is
+written, as Lean makes no declaration under such a name. -/
+def constWords (decl c : Name) : String :=
+  if decl.isPrefixOf c && c != decl then "a proof in this part"
+  else if let some d := Compiler.isUnsafeRecName? c then s!"the body of {userName d}"
+  else if compilerNamed c then toString (userName c)
+  else match splitInternal c with
+    | (n, none) => toString n
+    | (d, some k) =>
+      -- a lemma that Lean made while it elaborated the term, outside any declaration
+      let whose := if d.isAnonymous then "this part" else toString d
+      if k == "_unsafe_rec" then s!"the body of {whose}"
+      else if k.startsWith "_proof" then s!"a proof in {whose}"
+      else s!"code that Lean made for {whose}"
+
+/-- How the constant `c` is named in a reason why a term is not evaluated (`constWords`, with the
+term's definition `decl`), with what it does in compiled code when it is the lemma of one of the
+replacements `replaced` (`CadView.Cad.Scan.replaced`): the compiler relies on the equation of
+such a lemma as on a proof. -/
+def proofWords (decl : Name) (replaced : Array Replacement) (c : Name) : String :=
+  match replaced.find? (·.thm == c) with
+  | some r =>
+    let how := if r.inForce then "puts" else "can put"
+    s!"the lemma {userName c} (it {how} {userName r.target} in the place of \
+      {userName r.source} in compiled code)"
+  | none => constWords decl c
+
+/-- The reason why a term is not evaluated: the constant `c` rests on the axioms `axs` (`c` itself
+when `axs` is `#[c]`), and the term, whose definition is `decl`, reaches it through its constant
+`origin`. A constant that Lean made for `origin` itself (a proof in it, its body) is named as part
+of `origin` (`constWords`), and the lemma of a replacement of `replaced` by what it puts in place
+(`proofWords`). -/
+def unprovedText (decl c : Name) (axs : Array Name) (origin : Name)
+    (replaced : Array Replacement := #[]) : String :=
+  let own := axs == #[c]
+  if c == origin || (splitInternal c).1 == userName origin then
+    if own then s!"this part uses {axiomWords c}"
+    else s!"{proofWords decl replaced c} rests on {axiomsText axs}"
+  else if own then s!"{constWords decl origin} uses {axiomWords c}"
+  else s!"{constWords decl origin} uses {proofWords decl replaced c}, which rests on \
+    {axiomsText axs}"
+
+/-- The reason `u` of `recheck` in words, for the term whose definition is `decl`: the term itself
+is "this term", any other declaration is named as `constWords` names it. -/
+def uncheckedText (decl : Name) (u : Unchecked) : String :=
+  let w (c : Name) : String := if c == decl then "this term" else constWords decl c
+  match u with
+  | .rejected c why => s!"Lean's kernel does not accept {w c}: {why}"
+  | .unfinished c why => s!"Lean's kernel did not finish its check of {w c}: {why} (each \
+      declaration is checked within the maxHeartbeats and maxRecDepth of the command)"
+  | .cycle c d => s!"{w c} uses {w d}, which leads back to {w c}: a declaration defined through \
+      itself, which Lean's kernel does not accept"
+  | .missing c d => s!"{w c} uses {userName d}, which the environment does not hold, which \
+      Lean's kernel does not accept"
+  | .overBudget size budget more =>
+    s!"the term relies on {if more then "more than " else ""}{size} \
+      {if size == 1 && !more then "declaration" else "declarations"} outside leancad and Lean's \
+      own library, more than #cad has Lean's kernel check again ({budget}), so none of them was \
+      checked (to check more: set_option cad.kernelBudget <declarations> in #cad …)"
+  | .twoDeclarations c => s!"the environment holds two declarations of {w c}: the one that Lean's \
+      kernel holds is not the one that Lean elaborated and compiled, as after Lean's kernel \
+      refused a declaration whose error was not shown, or a metaprogram added one without the \
+      kernel's check, under a name that is taken"
+  | .unsafeCode c => s!"{w c} is unsafe code, which Lean's kernel checks without the rules that \
+      keep a proof true, so a proof in it can be false without sorry or an axiom"
+
+/-- Why `#cad` evaluates no term whose scan stopped at the budget `budget`. -/
+def unscannedText (budget : Nat) : String :=
+  s!"the term reaches more definitions than #cad looks through ({budget} \
+    {if budget == 1 then "constant" else "constants"}), so it cannot rule out a proof that the \
+    compiled code relies on and that rests on sorry or another axiom (to look through more: \
+    set_option cad.scanBudget <constants> in #cad …)"
+
+/-- The reasons for a term that rests on an axiom other than the three standard ones, each with the
+constant of the term at whose uses it is given: for each constant of `unproved`
+(`unprovedProofs`), one for each constant of the term through which the term reaches it, except
+the reason of that constant itself, or of an axiom alone, when another constant reached through it
+rests on the same axioms and says more. The term's definition is `decl` and its replacements are
+`replaced` (`unprovedText`). -/
+def unprovedReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name))
+    (replaced : Array Replacement := #[]) : Array (Name × String) := Id.run do
+  let mut out := #[]
+  for (c, axs, origins) in unproved do
+    for o in origins do
+      let others := unproved.filter fun (c', _, os) => c' != c && c' != o && os.contains o
+      if (c == o || axs == #[c]) && axs.all (fun a => others.any (·.2.1.contains a)) then continue
+      out := out.push (o, unprovedText decl c axs o replaced)
+  return out
+
+/-- The errors for a term that rests on an axiom other than the three standard ones, or whose
+scan did not see every proof, grouped by part, as (part, sentences): each reason of
+`unprovedReasons` at every smallest part of `all` that uses its constant of the term, the axioms
+`rest` of the whole term (found when `unproved` is empty) at the whole term, and, when the scan
+stopped at its budget `budget` (`complete` false), that reason at the whole term. The lemmas of the
+replacements `replaced` are named by what they put in place (`proofWords`). -/
+def proofRefusals (decl : Name) (all : Array Piece)
+    (unproved : Array (Name × Array Name × Array Name)) (rest : Array Name) (complete : Bool)
+    (budget : Nat) (replaced : Array Replacement := #[]) (whole : Array String := #[]) :
+    Array (Nat × Array String) := Id.run do
+  let mut out : Array (Nat × Array String) := #[]
+  let add := fun (out : Array (Nat × Array String)) (i : Nat) (w : String) =>
+    match out.findIdx? (·.1 == i) with
+    | some j => if out[j]!.2.contains w then out else out.modify j fun (i, ws) => (i, ws.push w)
+    | none => out.push (i, #[w])
+  for (o, w) in unprovedReasons decl unproved replaced do
+    for i in smallestEach all fun j => (all[j]!.expr.find? (·.isConstOf o)).isSome do
+      out := add out i w
+  unless rest.isEmpty do out := add out 0 s!"the term rests on {axiomsText rest}"
+  unless complete do out := add out 0 (unscannedText budget)
+  for w in whole do out := add out 0 w
+  return out
+
+/-- Every reason of `proofRefusals`, each once, in its order, without the parts: what the CAD worker
+shows for a scene or a picture of the term (`CadView.Cad.Record.refused?`). -/
+def proofReasons (decl : Name) (unproved : Array (Name × Array Name × Array Name))
+    (rest : Array Name) (complete : Bool) (budget : Nat) (replaced : Array Replacement := #[])
+    (whole : Array String := #[]) : Array String := Id.run do
+  let mut out : Array String := #[]
+  for (_, w) in unprovedReasons decl unproved replaced do
+    unless out.contains w do out := out.push w
+  unless rest.isEmpty do out := out.push s!"the term rests on {axiomsText rest}"
+  unless complete do out := out.push (unscannedText budget)
+  for w in whole do unless out.contains w do out := out.push w
+  return out
+
+/-- The most reasons that one warning gives in full. -/
+def reasonsShown : Nat := 4
+
+/-- The reasons `ws` of one warning as one text: the first `reasonsShown` of them, and how many
+more there are. -/
+def reasonsText (ws : Array String) : String :=
+  let shown := "; ".intercalate (ws.extract 0 reasonsShown).toList
+  if ws.size ≤ reasonsShown then shown
+  else
+    let more := ws.size - reasonsShown
+    s!"{shown}; and {more} more {if more == 1 then "reason" else "reasons"} of these kinds"
+
+/-- Why `#cad` evaluates no term while the environment holds the declarations `ns` (not empty),
+whose names have the form that Lean's compiler gives to the code that it makes for a definition
+(`compilerNamedDecls`): the first `reasonsShown` of them by name, and how many more there are. -/
+def compilerNamedText (ns : Array Name) : String :=
+  let names := (ns.map (toString <| userName ·)).qsort (· < ·)
+  let shown := ", ".intercalate (names.extract 0 reasonsShown).toList
+  let more := names.size - reasonsShown
+  let list := if names.size ≤ reasonsShown then shown else s!"{shown} and {more} more"
+  let (whose, has) := if names.size == 1 then ("whose name", "has") else ("whose names", "have")
+  s!"the environment holds {list}, {whose} {has} the form that Lean's compiler gives to the code \
+    that it makes for a definition; compiled code is found by its name, so #cad cannot tell which \
+    code runs for this term"
+
+/-- The error of a term that `#cad` does not evaluate, with its reasons `ws` (`reasonsText`), and,
+when `proofs` is true (a reason is about a proof), why a proof matters to compiled code. -/
+def refusedText (ws : Array String) (proofs : Bool := true) : String :=
+  let why := if proofs then " Compiled code relies on proofs without checking them: with a false \
+    proof it can read outside an array or take a case that cannot happen, compute what is not the \
+    value of the term, or crash." else ""
+  s!"#cad does not evaluate this solid: {reasonsText ws}.{why}"
+
+/-- The statements of the linked theorems `thms`, with what their axioms rule out. Show up to
+256 characters of each statement as Lean prints it. Keep the notes outside that limit. -/
+def linksText (thms : Array Name) : MetaM String := do
+  let limit := 256
+  let mut lines := #["Theorems linked to this solid",
+    "A link means only that the statement mentions this solid. See the mark beside each theorem \
+      for IDEiL's re-check. This message gives no verdict."]
+  for t in thms do
+    let statement := (← ppExpr (← getConstInfo t).type).pretty
+    let text := if statement.length ≤ limit then statement
+      else s!"{statement.take limit}… (first {limit} characters)"
+    lines := lines.push s!"{t} : {text}"
+    if let some note := axiomNote? (← collectAxioms t) then
+      lines := lines.push s!"{t}: {note}."
+  return "\n".intercalate lines.toList
+
+/-! ### The command -/
+
+/-- `#cad t` reports leancad's values for the solid `t` (a `LeanKernel.Solid` or a
+`LeanKernel.Res LeanKernel.Solid`) with their labels, its refusals at the refused part, and the
+theorems linked to it (see the module docstring of `CadView.Cad.Command`). -/
+syntax (name := cad) "#cad " term : command
+
+private def bindWhole (session : Measure.Session) (fuel : Measure.Budget) (whole : Piece)
+    (depth deadline : Nat) (c : Measure.Candidate) (p : Proposals) :
+    ExceptT Measure.Failure CoreM (Measure.BoundRequest × Measure.Completed) := do
+  unless (← session.status) == .live do throwThe Measure.Failure .origin
+  if let some why := p.failure then throwThe Measure.Failure why
+  let build := session.lease.build
+  let some bytes := Measure.proposed? build depth whole.result c p.values
+    | throwThe Measure.Failure .data
+  let b ← Measure.bindRequest fuel build depth whole.result whole.expr p.args bytes
+  return (b, ← Measure.confirm session b deadline)
+
+-- Never trust a diagnostic part to move a clean warning unless its own recipe checks.
+private def checkedSurfs (session : Measure.Session) (fuel : Measure.Budget) (p : Piece)
+    (depth deadline : Nat) : CoreM (List Surf) := do
+  if (← IO.monoMsNow) ≥ deadline || (← session.status) != .live then return []
+  let build := session.lease.build
+  let answer ← evalPart p.expr (solidType p.result) p.result ⟨session, deadline⟩
+    fun v => Measure.payload? ⟨build, depth, p.result, v, #[]⟩
+  let some (.ok (some bytes)) := answer | return []
+  let .ok bound ← (Measure.bindRequest fuel build depth p.result p.expr #[] bytes).run | return []
+  let .ok solid := bound.request.value | return []
+  return solid.surfsOf
+
+private def needsSurfs (w : KernelWord) : Bool := !w.exact && !w.inexact.isEmpty
+
+-- Keep all kernel calls on one task. The extended kernel environments never leave the task.
+private def choose (session : Measure.Session) (all : Array Piece) (depth deadline : Nat)
+    (c : Measure.Candidate) (p : Proposals) :
+    CoreM (Measure.Selection × Array (List Surf)) := do
+  let fuel ← Measure.Budget.start
+  let confirmation ← (bindWhole session fuel all[0]! depth deadline c p).run
+  let sel := Measure.select c.outcome p.marks confirmation
+  let localize := match sel.outcome with
+    | .failed why => !why.surfs.isEmpty
+    | .measured _ w _ => needsSurfs w || sel.otherWord.any needsSurfs
+    | _ => false
+  let mut surfaces := Array.replicate all.size []
+  if localize && sel.failure.isNone then
+    for i in [1:all.size] do
+      try
+        surfaces := surfaces.set! i (← checkedSurfs session fuel all[i]! depth deadline)
+      catch _ => pure ()
+  return (sel, surfaces)
+
+-- Publish the accumulated messages while the host still holds the current generation.
+-- When authorization alone lapses, retry publication with the ordinary approximate text.
+private def publish (session : Measure.Session) (prior : MessageLog) (verified : Bool) :
+    CoreM Bool := fun _ state => do
+  let next := (← state.get).messages
+  state.modify fun s => { s with messages := prior }
+  let retry ← IO.mkRef false
+  session.commit (publishing := true) fun access => do
+    if access == .stale then return
+    if verified && access != .live then retry.set true
+    else state.modify fun s => { s with messages := next }
+  retry.get
+
+private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
+    (surfs : Array (List Surf)) : TermElabM Unit := do
+  let about := if why.surfs.isEmpty then "" else
+    s!"{if why.why.endsWith "." then "" else "."} It is about {Inexact.surfsWords why.surfs}."
+  logErrorAt whole.stx m!"leancad did not build or measure the boundary of this solid: \
+    {why.why}{about}"
+  unless why.surfs.isEmpty do
+    let i := smallest all fun j => holdsAll (surfs[j]!) why.surfs
+    if i != 0 then
+      logErrorAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
+        at surfaces of this part: {Inexact.surfsWords why.surfs}"
+
+private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
+    (forms : CsimpForms) (budget : Nat) (p : Proposals) (sel : Measure.Selection)
+    (surfs : Array (List Surf)) : TermElabM Unit := do
+  let whole := all[0]!
+  let t := whole.stx
+  let e := whole.expr
+  let env ← getEnv
+  match sel.outcome with
+  | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
+  | .failed why => reportFailure whole why all surfs
+  | .contradicted c => logErrorAt t (contradictionText c depth s.byHand)
+  | .measured m word check =>
+    let angles ← finalScan env e s forms budget p sel.marks
+    let allows := angles.scan.complete && angles.scan.hits.isEmpty
+    let l := (sel.label? allows).getD .approximate
+    let mut text := reportText l m
+    let links := linksTo env e
+    unless links.isEmpty do text := text ++ "\n" ++ (← linksText links)
+    logInfoAt t text
+    let warning := boundsWarning? check depth
+    if let some w := warning then logWarningAt t w
+    if let some w := sel.otherBounds.bind (boundsWarning? · depth) then
+      if some w != warning then logWarningAt t w
+    if let some failure := sel.failure then logWarningAt t failure.words
+    if sel.differs then
+      logWarningAt t "The ordinary CAD result differs from the independent measurement. \
+        The values shown are from the independent measurement."
+    if l == .approximate then
+      for (i, ws) in ← warningsFor all word angles surfs sel.otherWord do
+        logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
+          approximate: {reasonsText ws}."
+
+private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s : Scan)
+    (forms : CsimpForms) (budget depth deadline : Nat) (c : Measure.Candidate) :
+    TermElabM Unit := do
+  let p ← anglesOf session (← getEnv) all[0]!.expr s forms budget deadline
+  if (← session.status) == .stale then return
+  let ctx ← readThe Core.Context
+  let action := choose session all depth deadline c p
+  let task ← EIO.asTask (prio := .dedicated)
+    ((withCurrHeartbeats action).run' ctx (← getThe Core.State))
+  let (sel, surfaces) ← match ← IO.wait task with
+    | .ok r => pure r
+    | .error ex => throw ex
+  Core.checkInterrupted
+  let prior ← Core.getMessageLog
+  let mut surfs := surfaces
+  if sel.failure.isSome then
+    if let .measured _ w _ := c.outcome then
+      if needsSurfs w then surfs ← surfsOfPieces all ⟨session, deadline⟩
+  let committed ← IO.mkRef false
+  let retry ← try
+    reportSelection all depth s forms budget p sel surfs
+    let again ← publish session prior (sel.failure.isNone && sel.outcome matches .measured ..)
+    committed.set true
+    pure again
+  finally
+    unless ← committed.get do Core.setMessageLog prior
+  if retry then
+    let weak := Measure.select c.outcome p.marks (.error .origin)
+    reportSelection all depth s forms budget p weak surfaces
+    discard <| publish session prior false
+  Core.checkInterrupted
+
+private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTermElabM do
+  let t := stx[1]
+  let ms := cad.timeout.get (← getOptions)
+  let budget := cad.scanBudget.get (← getOptions)
+  let depth := cad.boundsDepth.get (← getOptions)
+  let n0 := (← getInfoState).trees.size
+  let e ← withEnableInfoTree true do
+    let e ← elabTerm t none
+    synthesizeSyntheticMVarsNoPostponing
+    instantiateMVars e
+  if e.hasSyntheticSorry then return
+  let ty ← inferType e
+  let some result ← solidKind? ty
+    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), \
+        not a term of type{indentExpr ty}"
+  if e.hasMVar || e.hasFVar then
+    throwErrorAt t "#cad needs a closed term: this one depends on variables or holes"
+  let some range := t.getRange? | throwErrorAt t "#cad needs a term with a place in the source"
+  -- the definition that holds the term
+  let decl := freshName (← getEnv) ((← getEnv).mainModule ++ `_cad)
+  addSolidDecl decl (solidType result) e
+  -- a term that rests on `sorry` or another axiom is not evaluated: its compiled code relies on
+  -- proofs that need not hold; the axioms of the whole term too, for what the scan did not see;
+  -- and a term whose scan stopped at its budget is not, since the scan did not see every proof.
+  -- This holds in every process, the CAD worker's (`cad.evaluate` false) too, through the record.
+  let env ← getEnv
+  let forms ← csimpForms
+  let s ← scanTerm env e budget forms
+  let unproved ← unprovedProofs s
+  let rest ← if unproved.isEmpty && s.complete then pure (nonstandard (← collectAxioms decl))
+    else pure #[]
+  -- Lean's kernel checks again every declaration that the term relies on, and no term is evaluated
+  -- while the environment holds a declaration under a name of the compiler's own code
+  let unchecked ← if s.complete then
+      recheck (recheckRoots decl s) (cad.kernelBudget.get (← getOptions))
+    else pure #[]
+  let named ← compilerNamedDecls
+  let wholeWhy := unchecked.map (uncheckedText decl) ++
+    (if named.isEmpty then #[] else #[compilerNamedText named])
+  let proofs := !unproved.isEmpty || !rest.isEmpty || !s.complete || !unchecked.isEmpty
+  let refused := proofs || !named.isEmpty
+  let record : Record :=
+    { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
+      refused? := if refused then
+        some (refusedText (proofReasons decl unproved rest s.complete budget s.replaced wholeWhy)
+          proofs)
+      else none }
+  modifyEnv (recordExt.addEntry · record)
+  unless cad.evaluate.get (← getOptions) do return
+  let entries := commandElabAttribute.getEntries (← getEnv) `CadView.Cad.cad
+  let unique := entries.length == 1 && entries.all (·.isBuiltin)
+  let session ← Measure.beginSession (if unique then host else fun _ _ => pure Measure.ordinary)
+  if (← session.status) == .stale then return
+  let prior ← Core.getMessageLog
+  if depth > maxBoundsDepth then
+    logErrorAt t m!"#cad compares the volume of a solid with bounds at a depth of at most \
+      {maxBoundsDepth}, and cad.boundsDepth is {depth}: the cost of the bounds multiplies with \
+      each step of the depth, and leancad's computation cannot be stopped. No value of this solid \
+      is shown. To compare at a depth that #cad accepts: \
+      set_option cad.boundsDepth <depth> in #cad …"
+    discard <| publish session prior false
+    return
+  let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
+  let whole : Piece := { stx := t, range, expr := e, result }
+  if refused then
+    let all ← piecesOf whole trees
+    for (i, ws) in proofRefusals decl all unproved rest s.complete budget s.replaced wholeWhy do
+      logErrorAt all[i]!.stx (refusedText ws proofs)
+    discard <| publish session prior false
+    return
+  let start : CoreM (Task (Except String Measure.Candidate)) := do
+    return spawnWith env (← getOptions) decl result (Measure.capture depth result)
+  let task ← Measure.candidateTask session (memoKey env e s depth) start
+  let began ← IO.monoMsNow
+  let deadline := began + min ms 600000
+  let answer ← awaitFor task ms (some session)
+  if (← session.status) == .stale then return
+  match answer with
+  | none =>
+    logWarningAt t m!"leancad has not finished this solid after {ms} ms, so no value is shown. \
+      leancad cannot be stopped: its computation goes on, and this command shows the result when \
+      it is elaborated again after the computation has ended. To wait longer: \
+      set_option cad.timeout <milliseconds> in #cad …"
+  | some (.error err) => logErrorAt t m!"#cad could not evaluate this solid: {err}"
+  | some (.ok c) =>
+    let win := Window.mk session deadline
+    match c.outcome with
+    | .refused why =>
+      let all ← piecesOf whole trees
+      let (p, w) ← locate all whole why win
+      logErrorAt p.stx (← refusalText p w win)
+    | .failed why =>
+      let all ← piecesOf whole trees
+      let surfaces ← if why.surfs.isEmpty then pure #[] else surfsOfPieces all win
+      reportFailure whole why all surfaces
+    | .contradicted why => logErrorAt t (contradictionText why depth s.byHand)
+    | .measured .. =>
+      confirmAndReport session (← piecesOf whole trees) s forms budget depth deadline c
+      return
+  discard <| publish session prior false
+
+/-- The ordinary elaborator has no host permission. -/
+def elabCad : CommandElab := elabCadWith fun _ _ => pure Measure.ordinary
+
+/-- Register the trusted host closure once during protected initialization, before project
+options and imports. Startup must authenticate both the host and this compiled closure.
+An already installed command or a call after initialization is an error. -/
+def installCadHost (host : Measure.Host) : IO Unit := do
+  unless ← Lean.initializing do throw (IO.userError "CAD startup has finished")
+  let entries := (← commandElabAttribute.tableRef.get).findD `CadView.Cad.cad []
+  unless entries.isEmpty do throw (IO.userError "Duplicate CAD startup")
+  commandElabAttribute.addBuiltin `CadView.Cad.cad `CadView.Cad.elabCad (elabCadWith host)
+
+/-- Startup type for a host that does not link the CAD library. The host supplies the
+generation, build identity, optional verified executable and scratch paths, and an action
+that serializes each access check. Its two answers are currency and authorization. -/
+abbrev HostBridge := Environment → Core.Context → BaseIO
+  (UInt64 × ByteArray × Option (System.FilePath × System.FilePath) ×
+    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
+
+/-- Install a callback from the verified startup environment before the first user import.
+The bridge lets a host use the same guard in a runtime that interprets this module. -/
+def installCadBridge (bridge : HostBridge) : IO Unit :=
+  installCadHost fun env ctx => do
+    let (generation, build, paths, guardAccess) ← bridge env ctx
+    let tool := paths.map fun (file, dir) => Measure.Tool.mk file dir
+    return ⟨generation, build, tool, fun publishing f =>
+      guardAccess publishing fun current verified =>
+        f (if !current then .stale else if verified then .live else .ordinary)⟩
+
+end CadView.Cad
