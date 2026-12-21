@@ -762,7 +762,10 @@ private def getRequest : Get Request := do
     | _ => failure
   return ⟨build, depth, result, value, angles⟩
 
-private def envelopeBytes : Nat := 4 + 3 * 8
+/-- Size of the fixed attempt information that precedes each payload or reply. -/
+def attemptSize : Nat := 3 * 8
+
+private def envelopeBytes : Nat := 4 + attemptSize
 
 /-- The cache key. One byte sequence describes one ordered set of inputs in a specific build. -/
 def payload? (r : Request) : Option ByteArray :=
@@ -781,14 +784,20 @@ private def frame? (limit : Nat) (a : Attempt) (bytes : ByteArray) : Option Byte
     putFixed 8 a.deadline.toNat
     appendBytes bytes
 
+/-- Read a deadline as soon as the attempt information arrives, before the input body. -/
+def readAttempt? (b : ByteArray) : Option Attempt :=
+  decode attemptSize b do
+    let id := (← getFixed 8).toUInt64
+    let generation := (← getFixed 8).toUInt64
+    let deadline := (← getFixed 8).toUInt64
+    return ⟨id, generation, deadline⟩
+
 private def unframe? (limit : Nat) (b : ByteArray) : Option (Attempt × ByteArray) :=
   decode limit b do
     let n ← getFixed 4
     guard (n + 4 == b.size && envelopeBytes ≤ b.size)
-    let id := (← getFixed 8).toUInt64
-    let generation := (← getFixed 8).toUInt64
-    let deadline := (← getFixed 8).toUInt64
-    return (⟨id, generation, deadline⟩, ← takeBytes (b.size - envelopeBytes))
+    let some a := readAttempt? (← takeBytes attemptSize) | failure
+    return (a, ← takeBytes (b.size - envelopeBytes))
 
 /-- Read the length before allocating the input body. -/
 def bodySize? (bytes : ByteArray) : Option Nat := do

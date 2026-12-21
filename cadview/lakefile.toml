@@ -1,5 +1,5 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The CAD view library: the `#cad` command, which reports leancad's values for a solid with their
 # labels (docs/design/cad-command.md), and the neutral scene format that carries the geometry of a
 # solid from the CAD worker to the viewport (docs/design/cad-scene-format.md). It depends on leancad
@@ -28,3 +28,8 @@ rev = "a5bddfb9f405e1217450103b7aa75234f42b4417"
 [[lean_lib]]
 name = "CadView"
 leanOptions = { linter.missingDocs = true }
+
+# The data-only measuring program has no dependency on a command or an editor.
+[[lean_exe]]
+name = "cad-measure"
+root = "MeasureMain"
