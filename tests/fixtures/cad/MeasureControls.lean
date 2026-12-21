@@ -43,7 +43,13 @@ private def inputs : CoreM Unit := do
   check "trailing" ((request? (key.push 0)).isNone)
   check "incomplete" ((request? (key.extract 0 (key.size - 1))).isNone)
   check "unknown constructor" ((request? (key.set! (key.size - 3) 255)).isNone)
-  check "version" ((request? (key.set! 4 2)).isNone)
+  check "version" ((request? (key.set! 4 3)).isNone)
+  check "different schema" ((request? (key.set! 4 1)).isNone)
+  let noted := Solid.note ⟨.rounded, []⟩ empty
+  let some k := payload? { req with value := .ok noted } | throwError "note encoding"
+  check "unknown mark" ((request? (k.set! (k.size - 5) 3)).isNone)
+  let bad := Solid.note ⟨.exact, ["line\nbreak"]⟩ empty
+  check "tag text" ((payload? { req with value := .ok bad }).isNone)
   -- The last four bytes are the empty recipe. Each single-byte angle takes nine bytes.
   let row := key.size - 4 - 18
   check "negative zero" ((request? (key.set! (row + 2) 1)).isNone)

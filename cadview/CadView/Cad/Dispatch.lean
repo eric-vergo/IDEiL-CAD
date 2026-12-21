@@ -496,9 +496,11 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles)
     | none => out.push (i, #[w])
   for w in #[word] ++ other.toArray do
     if w.exact then continue
+    if w.mark == .rounded then
+      out := add out 0 "leancad marks an input of this recipe as rounded"
     if w.inexact.isEmpty then
-      out := add out 0 s!"leancad marks the boundary of this solid {w.mark}: floating point \
-        decided a part of it"
+      if w.mark == .approximate then
+        out := add out 0 "leancad marks this recipe or its boundary as approximate"
     else
       for r in w.inexact do
         let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs

@@ -21,9 +21,10 @@
 100:6-100:13 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured. It is about a torus (about (0, 0, 0) along (0, 0, 1/4), 2 and 1/2).
 102:6-103:69 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured. It is about a torus (about (0, 0, 0) along (0, 0, 1/2), 2 and 1/2).
 103:4-103:42 error: leancad did not build or measure the boundary of the whole term at surfaces of this part: a torus (about (0, 0, 0) along (0, 0, 1/2), 2 and 1/2)
-106:1-106:6 info: ["traced", "traced", "tracer"]
+106:1-106:6 info: ["vertex", "vertex", "tube"]
 113:6-113:17 error: #cad does not evaluate this solid: the term reaches more definitions than #cad looks through (3 constants), so it cannot rule out a proof that the compiled code relies on and that rests on sorry or another axiom (to look through more: set_option cad.scanBudget <constants> in #cad …). Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
 125:1-125:6 info: false
 134:3-134:19 error: cad_proves: the statement of plate_is_plate mentions plate only in an equality of that solid with itself
 140:3-140:19 error: cad_proves: the statement of about_other mentions plate only in an equality of that solid with itself
 157:6-157:11 info: volume 8: exact, not proved (about 8.000000: approximate)⏎area 28: exact, not proved (about 28.000000: approximate)⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.⏎Theorems linked to this solid⏎A link means only that the statement mentions this solid. See the mark beside each theorem for IDEiL's re-check. This message gives no verdict.⏎plate_or_true : plate.holds (vec 100 100 100) = true ∨ True⏎plate_corner : plate = plate ∧ plate.holds (vec 0 0 0) = true⏎plate_points : plate.holds (vec 0 0 0) = true ∨⏎  plate.holds (vec 1 0 0) = true ∨⏎    plate.holds (vec 2 0 0) = true ∨⏎      plate.holds (vec 3 0 0) = true ∨⏎        plate.holds (vec 4 0 0) = true ∨⏎          plate.holds (vec 4 1 0) = true ∨⏎            plate.holds (vec… (first 256 characters)
+161:1-161:6 info: (true, true, true)

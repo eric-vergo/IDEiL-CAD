@@ -90,7 +90,8 @@ def refusedProfile (check : Check) (what : String) (s : Sketch)
   | .error r => check name false s!"sketch refused: {r.message}"
   | .ok sol =>
     match make sol with
-    | .error r => check name ((r.message.splitOn why).length > 1) r.message
+    | .error r => check name (r.kind == .malformed && r.message.startsWith "sketch profile: " &&
+        (r.message.splitOn why).length > 1) r.message
     | .ok _ => check name false "built"
 
 /-- Runs the checks of this module, reporting each through `check`. -/

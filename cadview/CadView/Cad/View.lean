@@ -119,7 +119,7 @@ def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := 
   if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
   let room ← budget b divisions δ
   let m ← Mesh.tessellateWithin b δ room
-  match Scene.encodeChecked m.scene with
+  match Scene.encodeChecked (← m.namedScene b s) with
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
 
@@ -142,8 +142,6 @@ it has no scene (`sceneBytesOf`). -/
 def pictureOf (r : Res Solid) (way : P3) (size : Nat) :
     Except String (ByteArray × Array Float) := do
   let s ← r.mapError toString
-  -- the refusal that the scene and `#cad` give for this solid
-  if let some why := s.no then throw (toString why)
   let (png, _) ← (s.picture way size).mapError toString
   return (png, ← frameOf s way size)
 

@@ -198,11 +198,11 @@ them. A triangle on the base of a strip and the strip's last corner, extruded, s
 and its measure 0.6 s; with a last corner of 16 terms, solving and the profile take 0.05 s,
 leancad's solid 0.3 s and its measure (`Brep.measure`, which the report runs) 183 s.
 
-leancad reads a revolved profile as points `(ρ, z)` with `ρ ≥ 0` and does not check it; a profile
-that reaches `x < 0` gives a wrong volume there (three quarters of a disc revolved gave the volume of
-a quarter disc's revolution). So `Solution.revolve` refuses a corner with `x < 0` and an arc that
-passes its circle's leftmost point while that point has `x < 0`; an edge on the axis is allowed. An
-extrusion from `lo` to `hi` needs `lo < hi`. The stub suite builds each sample's solid and reads
+Both the sketcher and leancad check a revolved profile for crossings of the axis. The sketcher
+first checks for a simple loop. `Solution.revolve` refuses a corner with `x < 0` and an arc that
+passes its circle's leftmost point while that point has `x < 0`. An edge on the axis is allowed.
+A refusal here starts with “sketch profile”. A refusal from `revolvePath` says “leancad refuses it”.
+An extrusion from `lo` to `hi` needs `lo < hi`. The stub suite builds each sample's solid and reads
 its exact volume from leancad's report (the plate with a rounded corner, extruded by 10:
 `7750 + 125/2·π`).
 

@@ -100,6 +100,45 @@ private def measured (volume area : String) : Outcome → Bool
     word.exact && m.volume.form == volume && (m.area.map (·.form)) == some area
   | _ => false
 
+/-- Compare refusal kinds from the real tool with the examples in BoundaryChecks. -/
+private def boundaries (path : String) : IO Unit := do
+  let o := vec 0 0 0
+  let x := vec 1 0 0
+  let y := vec 0 1 0
+  let z := vec 0 0 1
+  let octant := prim [(.plane (-x) 0, false), (.plane (-y) 0, false), (.plane (-z) 0, false)] none
+  let flat := prim [(.plane y 0, false), (.plane (-y) 0, false), (.plane (-x) 0, false),
+    (.plane (-z) 0, false), (.plane (vec 1 0 1) 1, false)] (some ⟨(0, 0, 0), (1, 0, 1)⟩)
+  let edited := (block (vec (-2) (-2) (-2)) (vec 2 2 2) \ ball o 1).edited fun s =>
+    match s with
+    | .plane .. => .ok none
+    | _ => .ok (some s)
+  let expect := fun name r result kind => trial path name r result fun
+    | .refused why | .failed why => why.kind == kind
+    | _ => false
+  expect "half-space" (.ok (halfSpace x 0)) false .unclosed
+  expect "slide" (octant.slid (vec 1 1 1)) true .unclosed
+  expect "spin" (octant.spin (vec 10 0 0) z) true .unclosed
+  expect "turn" (octant.turn (vec 10 0 0) z (1, 0) (0, 1)) true .unclosed
+  expect "flat" (flat.turn o z (1, 0) (0, 1)) true .invalid
+  expect "bow tie" (.ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1)) false .invalid
+  expect "axis" (.ok (revolve [(-1, 0), (1, 0), (1, 1), (-1, 1)])) false .invalid
+  expect "conic" (.ok (prim [(.spun o z ⟨0, 0, 0, 0, 0, 1⟩, false)] none)) false .invalid
+  expect "conic axis" (revolvePath (0, -1) [.bend (2, 0) (1/4) (0, 1), .to (0, -1)])
+    true .unsupported
+  expect "hull" (.ok (hull [o, z])) false .invalid
+  expect "union" (.ok (halfSpace x 0 ∪ ball o 1)) false .unclosed
+  expect "edit" edited true .unclosed
+  let cyl := fun r => cylinder (vec 0 0 (-2)) (vec 0 0 2) r
+  let rings := cyl (ratio 1 3) ∪ (cyl 1 \ cyl (ratio 2 3))
+  let above := prim [(.saddle o x y z, true)] none
+  trial path "circular saddle" (.ok (rings.sector 0 1 ∩ above)) false fun
+    | .measured _ w _ => !w.exact && w.inexact.any (· matches .saddle ..)
+    | _ => false
+  trial path "ring without cut edges" (.ok (block o (vec 2 2 2) ∪ ring o z 4 1)) false fun
+    | .measured _ w _ => !w.exact && w.inexact.any (· matches .tube ..)
+    | _ => false
+
 /-- Check exact, approximate, refused, unsupported and contradictory outcomes on the real tool. -/
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "path")
@@ -114,11 +153,17 @@ def main (args : List String) : IO Unit := do
   let axis := cylinder (vec 0 0 (-3)) (vec 0 0 3) 1
   let integral := ball (vec (1 / 2) 0 0) 1 ∩ axis
   let .ok sol := SketchSamples.slot.solve | throw (IO.userError "sketch")
+  boundaries path
   trial path "block" (.ok solid) false (measured "24" "52")
   for i in [1, 2, 3, 4, 5] do
     let enum := block o (vec (Surd.ofRat i) 1 1)
     trial path s!"width {i}" (.ok enum) false (measured (toString i) (toString (4 * i + 2)))
   trial path "changed" (.ok (block o (vec 2 3 5))) true (measured "30" "62")
+  for mark in [Exactness.exact, .rounded, .approximate] do
+    trial path "recipe mark" (.ok (.note ⟨mark, ["a", "b"]⟩ solid)) false fun
+      | .measured m w _ =>
+        m.volume.form == "24" && w.mark == mark && w.exact == (mark == .exact)
+      | _ => false
   trial path "sphere" (.ok (ball o 3)) false (measured "36·π" "36·π")
   let .ok slot := sol.extrude 0 2 | throw (IO.userError "extrusion")
   trial path "slot" (.ok slot) true (measured "600 + 50·π" "720 + 70·π")
@@ -135,7 +180,7 @@ def main (args : List String) : IO Unit := do
     | .measured _ w _ => !w.exact && !w.inexact.isEmpty
     | _ => false
   trial path "refused result" (.error "No solid") true fun
-    | .refused why => why.why == "No solid"
+    | .refused why => why.kind == .unclassified && (why.why matches "No solid")
     | _ => false
   trial path "refused part" (.ok (solid ∪ ball o 0)) false fun
     | .refused why => why.why.contains "no radius"
@@ -146,7 +191,11 @@ def main (args : List String) : IO Unit := do
   trial path "missing bounds" (.ok (.prim [(.sphere o 1, false)] none)) false fun
     | .measured _ _ .noBounds => true
     | _ => false
-  trial path "negative" (.ok (.prim [(.sphere o 1, true)] none)) false fun
+  trial path "unbounded" (.ok (.prim [(.sphere o 1, true)] none)) false fun
+    | .failed why => why.kind == .unclosed
+    | _ => false
+  let box : Box := ⟨(-2, -2, -2), (2, 2, 2)⟩
+  trial path "negative" (.ok (.prim [(.sphere o 1, true)] (some box))) false fun
     | .contradicted (.negative .volume ..) => true
     | _ => false
   let tiny : Box := ⟨(0, 0, 0), (1, 1, 1)⟩

@@ -57,9 +57,27 @@ long as the surface keeps its index, and gives back the index (`id / 2`) and the
 (`id % 2`). -/
 def faceId (surf : Nat) (out : Bool) : Nat := 2 * surf + (if out then 0 else 1)
 
-/-- The lasting name of the face `id`: the one place where tags will be read. There are no lasting
-names yet, so it is empty. -/
-def tagOf (_id : Nat) : String := ""
+-- Preserve the ordered names, including empty ones. Lengths count UTF-8 bytes.
+private def appendNames (start : String) (names : List String) : Except String String := do
+  let mut text := start
+  for name in names do
+    if name.utf8ByteSize > Scene.maxTagBytes || !name.all (Scene.textCharOk false) then
+      throw "invalid name on a CAD surface"
+    text := text ++ s!"{name.utf8ByteSize}:{name}"
+    if text.utf8ByteSize > Scene.maxTagBytes then throw "the CAD tag is too long"
+  return text
+
+/-- Encode each face name and its byte count in the order of the kernel's tags.
+An unnamed face has the empty tag. -/
+def tagOf (f : FaceTags) : Except String String := appendNames "" f.tags
+
+private def edgeTag (e : EdgeTags) : Except String String := do
+  if e.faces.all (·.tags.isEmpty) then return ""
+  let mut tag := s!"{e.nth}"
+  for f in e.faces do
+    tag ← appendNames (tag ++ s!"|{faceId f.surf f.out}/") f.tags
+    if tag.utf8ByteSize > Scene.maxTagBytes then throw "the CAD tag is too long"
+  return tag
 
 /-- A face of the mesh. -/
 structure MeshFace where
@@ -111,10 +129,7 @@ def faceCap : Nat := 300000
 edges, each side that has edges, then the whole faces whose index names a surface (`Brep.faces`
 drops the others). -/
 def faceSides (b : Brep) : List (Nat × Bool) :=
-  let made := (List.range b.surfs.length).flatMap fun i => [(i, true), (i, false)]
-  let used := made.filter fun (i, out) => b.edges.any fun e => e.uses.any fun u =>
-    u.surf == i && u.out == out
-  used ++ b.whole.filter fun (i, _) => i < b.surfs.length
+  b.faceSides
 
 /-- The axis of a sphere's chart for a face whose edges pass through the points `ps`: the
 candidate whose poles lie furthest from every point (in angle about the centre `c`). The
@@ -137,6 +152,7 @@ angle as the bounded path, including when the kernel has moved an endpoint.
 Omit an unresolved arc rather than drawing a full revolution. -/
 def trailOf (e : Edge) : Array F3 :=
   let ps := match e.curve, e.ends with
+    | .tubed .., _ => ({ edge := e, fwd := true } : Coedge).trail.toArray
     | .circle .., some _ | .ellipse .., some _ =>
       match Path.of? { e with tips := none } with
       | .ok p => (Array.range 97).map fun (i : Nat) => p.at_ (p.t₁ * (i.toFloat / 96))
@@ -172,6 +188,7 @@ takes two endpoints and at most one point per knot. -/
 def trailLimit (e : Edge) : Nat :=
   match e.curve with
   | .traced g => g.size + 3
+  | .tubed .. => 33
   | _ => 97
 
 /-- Reserve the fixed records and all whole grids, including only one vertex per
@@ -449,7 +466,7 @@ def Mesh.scene (m : Mesh) : Scene := Id.run do
         let (pa, pb, pc) := (s.corners[a]!.point, s.corners[b]!.point, s.corners[c]!.point)
         if pa != pb && pb != pc && pc != pa then
           tris := tris ++ #[index[a]!.toUInt32, index[b]!.toUInt32, index[c]!.toUInt32]
-    faces := faces.push { id := id.toUInt32, tag := tagOf id, triangles := tris }
+    faces := faces.push { id := id.toUInt32, triangles := tris }
   let edges := m.edges.filterMap fun e =>
     if e.points.size < 2 then none else
     some { id := e.index.toUInt32
@@ -458,6 +475,23 @@ def Mesh.scene (m : Mesh) : Scene := Id.run do
   let s : Scene := { vertices := ⟨vertices⟩, faces, edges, deviation := (m.bound?).getD 0,
                      message := m.message }
   return { s with box := s.tightBox }
+
+/-- Attach the names of the recipe's faces and edges by identifier. The edge's position
+among the edges with the same faces is part of its name. Reject invalid or oversized tags. -/
+def Mesh.namedScene (m : Mesh) (b : Brep) (s : Solid) : Except String Scene := do
+  let scene := m.scene
+  if s.surfTags.all (·.2.isEmpty) then return scene
+  let mut names : Std.HashMap Nat String := {}
+  for f in b.faceTags s do
+    names := names.insert (faceId f.surf f.out) (← tagOf f)
+  let faces ← scene.faces.mapM fun f => do
+    let some tag := names[f.id.toNat]? | throw "missing CAD face"
+    return { f with tag }
+  let tags := (b.edgeTags s).toArray
+  let edges ← scene.edges.mapM fun e => do
+    let some te := tags[e.id.toNat]? | throw "missing CAD edge"
+    return { e with tag := ← edgeTag te }
+  return { scene with faces, edges }
 
 /-- The scene of the boundary `b` for the requested deviation `δ` (`tessellate`, then
 `Mesh.scene`). -/

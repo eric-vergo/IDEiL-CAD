@@ -45,13 +45,14 @@ def exact (check : Check) (what : String) (s : Solid) (volume area : String) : I
   | .error why => check s!"cad kernel: {what} has volume {volume} and area {area}" false
       s!"refused: {why.why}"
 
-/-- One check that the kernel refuses `s` with the sentence `why` and the kind `kind`, named
-`what`. -/
-def refused (check : Check) (what : String) (s : Solid) (kind : Refusal.Kind) (why : String) :
+/-- The kernel keeps both endpoints and the radius of the flat cylinder under a union. -/
+def refused (check : Check) (what : String) (s : Solid) :
     IO Unit :=
   match measured s with
   | .ok (v, a) => check s!"cad kernel: {what} is refused" false s!"volume {v}, area {a}"
-  | .error e => check s!"cad kernel: {what} is refused" (e.why == why && e.kind == kind)
+  | .error e => check s!"cad kernel: {what} is refused"
+      (e.kind == .invalid && e.operands == [.point (vec 0 0 0), .point (vec 0 0 0), .number 1] &&
+        e.why matches "a cylinder with no radius or no length")
       s!"{repr e.kind}: {e.why}"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
@@ -65,8 +66,7 @@ def run (check : Check) : IO Unit := do
     "1 + 7/6·π" "6 + 11/4·π"
   exact check "the block less a cylinder through it"
     (box \ cylinder (vec 1 1 (-1)) (vec 1 1 5) (1 / 2)) "24 - π" "52 + 7/2·π"
-  let why := "a cylinder with no radius or no length"
-  refused check "a cylinder of length zero" flat .invalid why
-  refused check "a union with a cylinder of length zero" (box ∪ flat) .invalid why
+  refused check "a cylinder of length zero" flat
+  refused check "a union with a cylinder of length zero" (box ∪ flat)
 
 end LeanTests.CadKernel

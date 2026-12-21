@@ -45,8 +45,8 @@ TARGET = "arm64-apple-darwin24.6.0"
 SYSTEM = ["/usr/lib/libc++.dylib", "/usr/lib/libSystem.B.dylib"]
 RUNTIME = ["libleanshared.dylib", "libleanshared_1.dylib", "libleanshared_2.dylib",
            "libInit_shared.dylib", "libLake_shared.dylib"]
-KERNEL_MODULES = """Surd Interval Integral Val Surf Refusal Tol Trace Alg Along Curve Solid Bounds
-Brep Crossing Measure Ops Fit Step Skin Edit Knit Net Sweep Roll Touch Blend Carry Around Lofted
+KERNEL_MODULES = """Surd Interval Integral Val Surf Refusal Tol Trace Alg Along Tubed Curve Solid Bounds
+Brep Crossing Measure Tags Ops Fit Step Skin Edit Knit Net Sweep Roll Touch Blend Carry Around Lofted
 Closed Loft Mould Thread Offset Ellipsoid Follow Round Plainer Bodies Pipe Cast Carried Spin Slide Draw"""
 KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split()]
 DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exactness",

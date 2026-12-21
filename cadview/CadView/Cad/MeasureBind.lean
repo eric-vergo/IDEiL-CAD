@@ -161,6 +161,14 @@ private def boxQ : Option Box → Expr
     let q := mkApp2 (mkConst ``Box.mk) (cornerQ b.lo) (cornerQ b.hi)
     mkApp2 (mkConst ``Option.some [0]) (mkConst ``Box) q
 
+private def noteQ (note : LeanKernel.Note) : Expr :=
+  let ⟨mark, tags⟩ := note
+  let m := match mark with
+    | .exact => mkConst ``Exactness.exact
+    | .rounded => mkConst ``Exactness.rounded
+    | .approximate => mkConst ``Exactness.approximate
+  mkApp2 (mkConst ``LeanKernel.Note.mk) m (listQ (mkConst ``String) mkStrLit tags)
+
 private def solidQ : Solid → Expr
   | .prim ss box =>
     let s := mkConst ``Surf
@@ -171,6 +179,7 @@ private def solidQ : Solid → Expr
   | .inter x y => mkApp2 (mkConst ``Solid.inter) (solidQ x) (solidQ y)
   | .diff x y => mkApp2 (mkConst ``Solid.diff) (solidQ x) (solidQ y)
   | .refused r => mkApp (mkConst ``Solid.refused) (refusalQ r)
+  | .note n s => mkApp2 (mkConst ``Solid.note) (noteQ n) (solidQ s)
 
 private def valueQ (r : Request) : Option (Expr × Expr) := do
   let s := mkConst ``Solid

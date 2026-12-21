@@ -437,7 +437,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   IDEiL uses it under the Apache License 2.0: `vendor/licenses/leancad-Apache-2.0.txt` is leancad's
   `LICENSE-APACHE`, and `vendor/licenses/leancad-MIT.txt` is its `LICENSE-MIT` with the copyright
   line, both byte for byte at the pinned revision (`scripts/docs-build.sh` compares them).
-- Modifications: the pinned revision, `a5bddfb`, is upstream's `b919883` with these changes:
+- Modifications: the pinned revision, `61b2cc3`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
@@ -455,8 +455,15 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   - a refusal that is a structure (`Refusal`: a kind, the sentence, and the surfaces, numbers,
     points and measures it is about) in the place of a sentence;
   - the exact cosine and sine of every halved angle of a multiple of 3°, negative ones included
-    (`rooted`), which gave some of them the values of another angle.
-  The revision also holds new statements and proofs in its `proofs/` package, a change to one of its
+    (`rooted`),
+  - algebraic sums, products, opposites and reciprocals, and exact curves where a ring torus
+    meets a plane or certain surfaces of revolution about parallel axes,
+  - a reusable cache for surface intersections, recipe marks on operations and angles,
+    names for faces and edges from tags in the recipe, and a mark for each measurement,
+  - checks on surface frames, outlines, turned profiles, hulls, bounds, edits, offsets, sweeps,
+    turns, Boolean combinations and pictures, with repairs to rolled corners, disconnected
+    faces, boxes on parts without end and the placement of cavities in STEP files.
+  The revision also holds new statements and proofs in its `proofs/` package, changes to its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of
   expected test failures, `known-failures.txt`; IDEiL neither builds nor ships them. The changes are
   under leancad's own terms (MIT or Apache 2.0).

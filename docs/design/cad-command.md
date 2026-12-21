@@ -145,15 +145,19 @@ Two further conditions apply to the label. Both reports must pass the first one.
    vertices moved to others by their distance). The label follows that mark. `Exactness.lean` also
    reads the boundary for the signs of floating point that it can see, with the surfaces involved:
    an edge on a traced curve, an edge whose ends are known only approximately, a pair of surfaces of
-   the recipe whose crossing is no curve that leancad writes exactly, and an end of an edge on fewer
+   the recipe whose crossing leancad traces, and an end of an edge on fewer
    than three surfaces of the recipe. These signs place the warnings; they never make a value exact.
    Two of them are certain (a traced edge, ends known approximately), and a boundary that shows one
    is taken as approximate whatever its mark says, so that no label is stronger than the boundary
    shows. The other two can also show where leancad worked exactly: a curve split at exact points on
    two surfaces, as where a ball meets a cylinder, is exact by leancad's mark, and so are its values.
-   This is the one place that turns the mark into a word. At the pinned leancad, a solid with an edge
-   on a traced curve is not measured (its edges lie on a ring), so that sign shows on the boundary
-   only.
+   Two further pair checks exclude an exact label. A pair that requires the kernel’s torus tube
+   parameterization stays approximate even if the intersection leaves no edge. A saddle and a
+   circular cylinder stay approximate because a circular cut can count separate patches as one.
+   These checks are conservative even for disjoint pairs. A recipe marked rounded or approximate
+   carries that restriction into the report.
+   This is the one place that turns the mark into a word. A cylinder crossing a ring obliquely
+   still needs the tracer. The boundary records those edges even where measurement fails.
 2. The term uses no function of the weakening list (`weakerList`) and nothing that works in
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
    and, transitively, the values of the definitions and opaque constants it uses (the bodies of
@@ -419,9 +423,9 @@ Two further conditions apply to the label. Both reports must pass the first one.
    each smallest part that gives the box, or that uses the definition that does:
    "LeanKernel.Solid.prim gives a part of the recipe a box by hand, and leancad measures that part
    by its box without checking that the box holds it", "plate uses handBall, which gives a part of
-   the recipe a box by hand (LeanKernel.Solid.prim), …". A box that leancad computes can miss its
-   part as well: at the pinned leancad, `Solid.boxed` gives a part without end the box of its
-   boundary, and `boxed` is on the list above.
+   the recipe a box by hand (LeanKernel.Solid.prim), …". The command also keeps `Solid.boxed` on
+   the list. It can build its box from an approximate boundary. An open cylinder made with
+   `boxed` receives no box of its own.
 
    What the scan finds depends only on the set of constants that the term names, never on the
    order in which it meets them: it walks the constants with the kind of code that names each (the
@@ -432,8 +436,8 @@ Two further conditions apply to the label. Both reports must pass the first one.
 
    The rule for the list: it holds the functions whose result stands for an exact quantity that they
    only approximate without saying so in the result (an angle in degrees, a sine, a number in
-   floating point), and the operations whose result leancad calls exact although it rests on such a
-   quantity or on a boundary found in floating point. The list, with each reason:
+   floating point), and operations that can depend on such a quantity or on a boundary
+   found in floating point. The list, with each reason:
    - functions that round their input: `degrees` (an angle whose cosine and sine are not square
      roots becomes a nearby rational rotation), `acosDeg` (an angle to about thirty places),
      `sinCos` (a sine and a cosine from a series cut at forty places) and `floatRat` (a
@@ -461,8 +465,8 @@ Two further conditions apply to the label. Both reports must pass the first one.
      LeanKernel.degrees rounded (LeanKernel.degreesExactness): …"); so does a call whose mark was not
      computed in time. Every other use of `degrees` (a variable angle, a call in a definition, the
      function passed on) weakens the label;
-   - operations that read the boundary of the solid they are given and take it as exact even when
-     leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
+   - operations that read the boundary of the solid they are given, even when the kernel records
+     an exact mark for that operation. These include the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
      (`drafted`), the edits of single faces (`edited`), shells (`shell`, `hollowed`, `wrapped`),
      the offsets (`sharply`, `grown`, `grownRod`, `shrunk`, `Sheet.thickened`), and `boxed` and
@@ -471,8 +475,8 @@ Two further conditions apply to the label. Both reports must pass the first one.
      in floating point: `filletedOnce`, `near`, `slab` (with `slab.turned` and `slab.limit`),
      `flatLoop`, and `Corner.apply`, `Corner.run` and `Corner.between`; and `Brep.make`, which
      builds such a boundary. A term that builds a boundary and rounds it,
-     `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, is reported exact by leancad
-     with a closed form that differs from the same round made from solids.
+     `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
+     approximate label even if the report has a closed form.
 
    `uncoveredReaders` lists the functions of leancad that return a solid, are covered by no entry,
    and either work in floating point at any depth or take a boundary, a face, an edge, a coedge or
@@ -737,11 +741,10 @@ What the comparison shows, and what it does not:
   outside [2208.34, 3007.54] at depth 8;
 - it rests on a theorem whose conditions `#cad` does not check: where a box of the recipe misses its
   part, the report and the bounds both go by that box, and a wrong volume can lie within the bounds.
-  A box given by hand gets the weaker label (above); a box that leancad's `Solid.boxed` computes for
-  a part without end does too, through the list: a cylinder with one end made with `boxed` and cut
-  with a block reports 0 for 10π, within the bounds [0, 0];
-- it sees no wrong volume that is not negative in a recipe without a box: a bare half-space
-  reports 0.
+  A box given by hand gets the weaker label. A cylinder with one end made with `boxed` and
+  capped by a block reports about 31.415927 for 10π, approximate through the list.
+- Without a box, only a negative volume or area triggers a contradiction. A bare half-space
+  fails earlier, when the kernel checks that the part has an end.
 
 ## Linked theorems
 

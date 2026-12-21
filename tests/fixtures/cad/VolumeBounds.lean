@@ -39,7 +39,7 @@ set_option cad.boundsDepth 4 in
 set_option cad.timeout 600000 in
 #cad roof ∩ corner
 
--- a negative volume of a recipe that gives no box
+-- the outside of a ball has no end and the kernel refuses it before measuring
 #cad prim [(.sphere (vec 0 0 0) 1, true)] none
 
 -- a ball whose box, given by hand, misses most of it: an error that says to check that box first
@@ -263,3 +263,13 @@ set_option cad.boundsDepth 16 in
 -- a greater depth is refused before anything is computed
 set_option cad.boundsDepth 17 in
 #cad unitBlock
+
+-- Exercise the negative-volume comparison without a supplied box. The kernel refuses
+-- the exterior before measuring it. Supply the negated report of the interior here.
+#eval match (ball (vec 0 0 0) 1).report with
+  | .error e => e.why
+  | .ok r =>
+    let exterior := prim [(.sphere (vec 0 0 0) 1, true)] none
+    match compareWithBounds exterior (Measured.of { r with volume := -r.volume }) 8 with
+    | .error (.negative .volume v none) => contradictionText (.negative .volume v none) 8 #[]
+    | _ => "expected a negative volume with no bounds"

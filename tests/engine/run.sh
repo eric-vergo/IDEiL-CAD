@@ -1404,6 +1404,9 @@ check "cad: the memo shows a result again at once; a solid not computed in time 
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
 plain_cad Memo
 check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
+engine_cad supervised BoundaryChecks
+check "cad: open solids, flat turns and invalid outlines have specific refusals" \
+  "$root/tests/fixtures/cad/BoundaryChecks.expected" "$out/cad-BoundaryChecks-supervised.diags"
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
 for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engine_cad supervised $n; done
 expect_line "cad: the plate with holes is exact, not proved" \
@@ -1419,7 +1422,7 @@ expect_line "cad: the traced curve is approximate" \
 expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
-expect_line "cad: the ring with traced edges has leancad's reason as an error, with the surface it names" \
+expect_line "cad: the ring with tube crossings has leancad's reason as an error, with the surface it names" \
   "^29:6-29:13 error: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\. It is about a torus \\(about \\(0, 0, 0\\) along \\(0, 0, 1/4\\), 2 and 1/2\\)\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: a rib of no thickness is refused at the rib" \
@@ -1787,9 +1790,16 @@ expect_line "cadworker: the plate's scene decodes with its 16 edges, eight meshe
 expect_line "cadworker: a requested mesh that exceeds the budget is refused" \
   "^error: the requested deviation would exceed the scene budget" "$out/cadw-plate.out"
 cp "$root/samples/TracedCurve.lean" "$cw/docs/"
-cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
+cadrun slant "$cw/docs/TracedCurve.lean" list scene:2
 expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
-  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*placed approximately" "$out/cadw-traced.out"
+  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*traced curve.*placed approximately" "$out/cadw-slant.out"
+printf 'import CadView\nopen LeanKernel Solid\n#cad halfSpace (vec 1 0 0) 0\n' >"$cw/docs/Endless.lean"
+cadrun endless "$cw/docs/Endless.lean" list picture:0:1,-2,1:64
+expect_line "cadworker: a picture of an open part is refused" \
+  "^error: .*not shown to have an end" "$out/cadw-endless.out"
+cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
+expect_line "cadworker: a tube cut names the face that has no triangles and states no bound" \
+  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*torus tube" "$out/cadw-traced.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$cw/docs/TwoSheets.lean"
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
@@ -1836,7 +1846,7 @@ def box := some ((Box.point o).grow 5)
 def part (r : Surf) := Solid.prim [(r, false)] box
 #cad part (.quad o (vec 0 0 a) 3 0 k)
 #cad part (.quad o z 3 0 (k / (a * a)))
-#cad part (.spun o (vec 0 0 tiny) ⟨1, 0, 1, 0, 0, -3⟩)
+#cad part (.spun o (vec 0 0 tiny) ⟨9, 0, 1, -12 * Surd.sqrtRat 3, 0, 9⟩)
 #cad part (.spun o (vec 0 0 a) ⟨1, 0, 1, -6, 0, 8⟩)
 #cad part (.spun o (vec 0 0 big) ⟨1, 0, big * big, -6, 0, 8⟩)
 def cubic (m : Surd) := Solid.prim
@@ -1847,9 +1857,12 @@ def cubic (m : Surd) := Solid.prim
 def r := 10000000000000000 * Surd.sqrtRat 2 - 14142135623730949
 #cad part (.husk (vec r 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 2) true (1 / 10))
 #cad part (.husk o (vec r 0 0) (vec 0 r 0) (vec 0 0 3) true (1 / 10))
+#cad part (.spun o (vec 0 0 tiny) ⟨1, 0, 1, 0, 0, -3⟩)
 LEAN
 cadrun scaled "$cw/docs/Scaled.lean" list scene:0:100 scene:1:100 scene:2:100 scene:3:100 \
-  scene:4:100 scene:5:100 scene:6:100 scene:7:100 scene:8:100
+  scene:4:100 scene:5:100 scene:6:100 scene:7:100 scene:8:100 scene:9:100
+expect_line "cadworker: a conic equal to its reflection is refused" \
+  "^error: .*turned conic whose numbers are not those of a surface of its kind" "$out/cadw-scaled.out"
 for i in 1 2 3 4 5 6 7 8 9; do
   grep '^scene ' "$out/cadw-scaled.out" | sed -n "${i}p" >"$out/cadw-scale-$i.out"
   case "$i" in

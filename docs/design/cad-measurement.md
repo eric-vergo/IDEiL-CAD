@@ -38,7 +38,7 @@ least significant byte first. Both frames start with the size in bytes of the re
 (four bytes), then an attempt number, a document generation and a monotonic deadline in
 milliseconds (eight bytes each). The payload excludes those 28 bytes.
 
-* Each payload starts with ASCII `CADM`, version byte 1, the 40 ASCII characters of the pinned
+* Each payload starts with ASCII `CADM`, version byte 2, the 40 ASCII characters of the pinned
   kernel revision, a 32-byte build identity, depth (one byte), result kind (one byte) and number
   of angles (two bytes). The program echoes the build identity. Authentication is independent.
 * Angle rows give the zero-based index (two bytes) and the rational value. The reply adds the
@@ -50,7 +50,9 @@ milliseconds (eight bytes each). The payload excludes those 28 bytes.
   A rational has a signed numerator and a positive denominator in lowest terms. Text has a
   two-byte length and strict UTF-8 with the single-line character rules of the CAD scene.
 * The input after the angle table is an operation result. A plain solid uses the success
-  branch. Solids and radicals have a preorder encoding with no references. The response
+  branch. A note has constructor byte 5, the exactness mark, the ordered list of names
+  (including duplicates) and one child. Each field participates in the kernel equality check.
+  Solids and radicals have a preorder encoding with no references. The response
   after its rows is a refusal, a failed boundary, a contradiction or a complete measurement.
   The latter includes the exact value trees, enclosures, display forms, optional decimals,
   optional area, counts, marks, signs of floating point and comparison with bounds. A

@@ -9,23 +9,23 @@ import CadView.Cad.Link
 /-!
 # Where leancad's own word is not enough
 
-Some functions of leancad give a result that its report calls exact, although it is not:
+These functions can introduce approximations. The command keeps a conservative label for each:
 
 * a function that rounds its input: `LeanKernel.degrees` turns an angle whose cosine and sine are
   not square roots into a nearby rational rotation, `LeanKernel.acosDeg` gives an angle to about
   thirty places, `LeanKernel.sinCos` gives a sine and a cosine from a series cut at forty places,
   and `LeanKernel.floatRat` turns a floating-point number into a rational;
 * an operation that reads the boundary of the solid it is given (chamfers, rounds, drafts, shells,
-  offsets, the edits of single faces, and the functions built on them): it takes that boundary as
-  exact even when leancad found it in floating point, and the solid it makes is then reported exact;
+  offsets, the edits of single faces, and the functions built on them), even where the recipe
+  records a mark for the operation;
 * a function that is given a boundary, or a part of one, and computes the solid it makes from it in
   floating point (`LeanKernel.Solid.filletedOnce`, `LeanKernel.Solid.slab` and others), and
   `LeanKernel.Brep.make`, which builds the boundary that such a function is given.
 
 The rule for the list: it holds the functions whose result stands for an exact quantity that they
 only approximate, without saying so in their result (an angle in degrees, a sine, a number in
-floating point), and the operations whose result leancad calls exact although it rests on such a
-quantity or on a boundary found in floating point. A function whose name and contract say that it
+floating point), and operations that can depend on such a quantity or on a boundary
+found in floating point. A function whose name and contract say that it
 gives a bound or an approximation as a rational (`LeanKernel.Iv.sqrtLo`, `LeanKernel.Iv.sqrtHi`,
 `LeanKernel.Iv.pi`, `LeanKernel.Iv.piTo` and the other ends of enclosures, `LeanKernel.Alg.rat`,
 `LeanKernel.simplest`, `LeanKernel.amid`) is not on it: the solid made from that rational is the
@@ -216,14 +216,14 @@ def roundsWhy (what : String) : String :=
 
 /-- The reason of an operation that reads the boundary of the solid it is given. -/
 def readsWhy (what : String) : String :=
-  s!"{what} from the boundary that leancad found for the solid it is given, and leancad reports \
-    the result as exact even when that boundary is approximate"
+  s!"{what} from the boundary that leancad found for the solid it is given, so the command keeps \
+    the weaker label even if the recipe is marked exact"
 
 /-- The reason of a function that is given a boundary, or a part of one, and computes from it in
 floating point. -/
 def givenWhy (what : String) : String :=
-  s!"{what} from a boundary that it is given, in floating point, and leancad reports the result \
-    as exact"
+  s!"{what} from a boundary that it is given, in floating point, so the command keeps the \
+    weaker label even if the recipe is marked exact"
 
 /-- The functions of leancad whose use makes the label approximate, each with its reason (see the
 module docstring). An entry is taken off when leancad closes its gap. -/
