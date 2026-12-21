@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The sealed build: the proofs check and the product's build in one fresh, private directory, so
 # that the build the check reads and the build that ships are the same bytes
 # (docs/design/proofs-package.md, "The sealed build").
@@ -33,7 +33,7 @@
 #         untracked .lean file of this checkout (outside every .lake folder) where a search path
 #         over the checkout finds it;
 #   src/cadview/  the cadview package's lakefile.toml, lake-manifest.json and lean-toolchain, and the
-#         sources of its library (CadView.lean, CadView/), written the same way: the root requires
+#         sources of its library, measurement program and compiler plugin. The root requires
 #         the package by path, so Lake reads its configuration (TOML, read as data), its
 #         lean-toolchain must name the root's toolchain, and the app carries its library among the
 #         libraries that come with the app (lean-libs);
@@ -294,7 +294,7 @@ product_files=(.lake/build/bin/ideil-gui-product .lake/build/bin/ideil-product .
 # The cadview package's configuration and the sources of its library, exported with the paths above
 # (see the header).
 export_paths+=(cadview/lakefile.toml cadview/lake-manifest.json cadview/lean-toolchain
-  cadview/CadView.lean cadview/CadView/)
+  cadview/CadView.lean cadview/CadView/ cadview/CadStartup.lean cadview/MeasureMain.lean)
 # PILean's audit program of the manual's figures, under src/.
 audit_program=.lake/packages/pilean/.lake/build/bin/pilean-audit
 # The program roots whose imports are walked (with every module of proofs/IdeilProofs).
