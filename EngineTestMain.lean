@@ -198,12 +198,13 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     let ended ← s.ended.get
     if ended.isEmpty then printSafe "ended none"; return r
     repeat
-      let alive ← ended.filterM fun (p, _) => do
-        if p == 0 then return false
+      let alive ← ended.filterM fun (pid?, _) => do
+        let some p := pid? | return false
         return (← Ideil.Rt.IO.probeProcess p) != .gone
       if alive.isEmpty || (← IO.monoMsNow) - t0 > ms.toNat?.getD 0 then
-        for (p, why) in ended do
-          printSafe s!"ended pid={p} gone={!alive.any (·.1 == p)} why={why}"
+        for (pid?, why) in ended do
+          let some p := pid? | printSafe s!"ended pid=unknown gone=false why={why}"; continue
+          printSafe s!"ended pid={p} gone={!alive.any (·.1 == pid?)} why={why}"
         printSafe s!"waited ms={(← IO.monoMsNow) - t0}"
         break
       IO.sleep 10

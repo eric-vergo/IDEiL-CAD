@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Std.Data.HashMap
 import Std.Sync.Mutex
@@ -373,8 +373,8 @@ structure Session where
   inFlight : IO.Ref (Option Nat)
   /-- The workers started so far. -/
   starts : IO.Ref Nat
-  /-- For each worker that the supervisor ended: its process id and why. -/
-  ended : IO.Ref (Array (Nat × String))
+  /-- The process id, if known, and reason for each worker shutdown. -/
+  ended : IO.Ref (Array (Option Nat × String))
   /-- For each worker started: the milliseconds from its start to its first finished elaboration. -/
   readyMs : IO.Ref (Array Nat)
   /-- Set by `close`. -/
@@ -438,15 +438,16 @@ def Session.refusal (s : Session) : IO (Option String) := do
   try discard s.gate; return none catch e => return some (toString e)
 
 /-- Ends the worker, if one runs: `SIGKILL` at once (`Supervised.Handle.signal`), and a record of
-its process id and `why`. The rest of the end (`Supervised.Handle.kill`, which fails the requests of
-the worker with `why`, then the shutdown of the engine) runs in a task of its own. That part waits
-for a write to the worker that is under way, and such a write can wait while another process holds
-the input of the worker. Thus, a close, Stop Trusting and the quit do not wait for it. -/
+its process id if known and `why`. The rest of the end (`Supervised.Handle.kill`, which fails
+the requests of the worker with `why`, then the shutdown of the engine) runs in a task of its own.
+That part waits for a write to the worker that is under way, and such a write can wait while another
+process holds the input of the worker. Thus, a close, Stop Trusting and the quit do not wait
+for it. -/
 def Session.endWorker (s : Session) (why : String) : IO Unit := do
   let some r ← s.running.modifyGet (fun r => (r, none)) | return
-  let pid ← r.handle.pid?
+  let pid ← r.handle.recordedPid?
   r.handle.signal
-  s.ended.modify (·.push (pid.getD 0, why))
+  s.ended.modify (·.push (pid, why))
   discard <| IO.asTask (prio := .dedicated) do
     r.handle.kill why
     r.eng.shutdown

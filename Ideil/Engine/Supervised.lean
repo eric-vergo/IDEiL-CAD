@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Std.Sync.Mutex
 import Std.Data.HashMap
@@ -147,6 +147,9 @@ structure State where
   /-- The current worker. It is `none` before the first spawn, after a kill and after a failed
   spawn. -/
   conn : IO.Ref (Option Conn)
+  /-- The `Conn.pid` of this start, even after detachment. A new start clears the reference
+  before it can fail. A late `hello` from an older worker updates only its own reference. -/
+  spawnPid : IO.Ref (Option (IO.Ref Nat))
   /-- The ids (from 1, and mutations also use them), the pending requests, the write lock, the
   generations and the stderr tail. -/
   client : Client.Client Nat Resp
@@ -387,6 +390,7 @@ mutual
 with its waiter, reader and stderr tasks. Throws when the process cannot be started. -/
 partial def spawn (st : State) : IO Unit := do
   kill st
+  st.spawnPid.set none
   let permit ← st.gate
   let gen ← st.client.nextGen
   st.client.stderrTail.set #[]
@@ -412,6 +416,7 @@ partial def spawn (st : State) : IO Unit := do
   -- follows under the same lock; a reader of the status in between sees no finished check)
   st.finished.set none
   st.busy.set true
+  st.spawnPid.set (some c.pid)
   st.conn.set (some c)
   st.progressLine.set none
   st.workerError.set none
@@ -817,6 +822,9 @@ structure Handle where
   kill : String → IO Unit
   /-- The process id of the current worker (`Conn.pid`), `none` when there is none. -/
   pid? : IO (Option Nat)
+  /-- The process id for the shutdown record, even after detachment. It is `none` if the
+  start failed before it got an id. Never use this id to send signals or to infer liveness. -/
+  recordedPid? : IO (Option Nat) := pure none
   /-- Why the current worker ended by itself, once that is known: its exit code as soon as the
   waiter of the process has it (also while another process still holds the output of the worker),
   else `State.lastError` (its exit, a failed write, or a write that waited past
@@ -860,6 +868,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     switching := ← IO.mkRef false, relaunch := ← IO.mkRef none
     respawnOnHeader := (← IO.getEnv "IDEIL_WORKER_RESPAWN_ON_HEADER") != some "0"
     conn := ← IO.mkRef none
+    spawnPid := ← IO.mkRef none
     client := ← Client.Client.new 1
     mutLock := ← Std.Mutex.new ()
     parked := ← IO.mkRef false
@@ -1102,6 +1111,10 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       match ← st.conn.get with
       | some c => return some (← c.pid.get)
       | none => return none
+    recordedPid? := do
+      let some pid ← st.spawnPid.get | return none
+      let p ← pid.get
+      return if p == 0 || p > Ideil.Rt.IO.maxPid then none else some p
     ended? := do
       -- an end in the launch can still be the switch to the fallback, which starts the next worker
       if (← st.switching.get) || (← st.relaunch.get).isSome then return none
