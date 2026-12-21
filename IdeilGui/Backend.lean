@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import IdeilGui.Ndof.Input
 import Ideil.Term.Screen
 import Ideil.Term.Input
 import Ideil.UI.Event
@@ -121,6 +122,12 @@ structure Backend where
   buildMenu : Array String → IO Unit := fun _ => pure ()
   /-- The ids (`IdeilGui.Menu.flat` indices) of the menu items chosen after the last call. -/
   pollMenu : IO (Array Nat) := pure #[]
+  /-- Start listening for multi-axis devices. Only the product can open devices. -/
+  startNdof : IO Unit := pure ()
+  /-- Stop listening and discard queued reports. -/
+  stopNdof : IO Unit := pure ()
+  /-- Read device changes and input since the last call. -/
+  pollNdof : IO (Array Ndof.Input) := pure #[]
   /-- Runs the commands of the 3D pass `cmds` (`IdeilGui.Pass3D.encode`) on the main thread, in
   order, before the frame whose quad shows their target is composed. The result has one code for
   each command that the native side read (`IdeilGui.Pass3D.answers`: 0 done, 1 refused,
