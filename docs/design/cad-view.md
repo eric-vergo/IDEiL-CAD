@@ -212,8 +212,9 @@ leancad's pictures: the view decides from the camera whether a picture fits it (
 Under the picture, the view's rows hold its label, its status, and the worker's words, each
 word-wrapped to the view's width on at most two rows (`RunCad.infoLines`), the label first. The
 GPU label is "Approximate: triangles and edges drawn by the GPU in floating point".
-The worker's own row carries its message about deviation, a bound derived with one assumed
-step. On the CPU path the label is "Approximate: a picture of the recipe,
+The worker's row identifies the mesh and says that the bound is derived with one
+assumed step before giving the number. The number describes the triangles and
+polylines of the scene. It does not measure the ray-cast picture. On the CPU path the label is "Approximate: a picture of the recipe,
 ray-cast in floating point, and its edges, drawn approximately". The view never reads the label
 bytes of a scene's faces or edges: whatever a scene says, the view says approximate, and never
 exact, checked or proved (`docs/proved/VOCABULARY.md`, `docs/proved/MARKS.md`).

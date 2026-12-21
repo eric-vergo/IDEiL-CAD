@@ -101,7 +101,7 @@ structure Mesh where
   edges : Array MeshEdge := #[]
   /-- The requested deviation. -/
   deviation : Float
-  /-- Why the mesh has no faces at all, when `Brep.faces` refuses. -/
+  /-- The reason for refusing the entire mesh. -/
   refusal : Option String := none
   deriving Inhabited
 
@@ -380,9 +380,10 @@ def upperDecimal (d : Float) : String :=
 def Mesh.message (m : Mesh) : String :=
   match m.bound? with
   | some d =>
-    s!"Faces and edges drawn within {upperDecimal d} of the boundary, by a bound derived with \
-      one assumed step at the edges of faces and computed in floating point; every part \
-      is labeled approximate."
+    s!"Mesh bound derived with one assumed step (within {upperDecimal d}). \
+      This bounds the triangles and polylines against the boundary in both directions. \
+      The step is at the edges of faces. The calculation uses floating point. \
+      Every part is labeled approximate."
   | none =>
     let missing := m.faces.filterMap fun f => match f.sheet with
       | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"

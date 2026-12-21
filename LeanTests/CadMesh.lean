@@ -998,7 +998,7 @@ def run (check : Check) : IO Unit := do
         (Float.ofBits 0x3fefffffffffffff, "1.00000")] do
       let sc := (tessellate b d).scene
       check s!"cad mesh: the printed deviation rounds up to {text}"
-        (sc.deviation == d && sc.message.contains s!"within {text} of the boundary") sc.message
+        (sc.deviation == d && sc.message.contains s!"within {text}).") sc.message
   let x := vec 1 0 0
   let y := vec 0 1 0
   let z := vec 0 0 1
@@ -1012,7 +1012,8 @@ def run (check : Check) : IO Unit := do
       ((CadView.Cad.Mesh.Chart.of? surf true).toOption.isNone) ""
   for outer in [false, true] do
     let round := fun r => Surf.bead o (vec 2 0 0) y (vec 0 0 r) outer
-    for (r, good) in [(1 / 4, true), (1 / 2, true), (1 / 2 + 1 / 100000000000000000000, false), (1, false)] do
+    for (r, good) in [(1 / 4, true), (1 / 2, true),
+        (1 / 2 + 1 / 100000000000000000000, false), (1, false)] do
       check "cad mesh: the rolling ball fits the tightest bend of the ellipse"
         ((CadView.Cad.Mesh.Chart.of? (round r) true).toOption.isSome == good) s!"{good}"
   let offset := fun d => Surf.husk o (vec 3 0 0) (vec 0 3 0) (vec 0 0 5) true d
