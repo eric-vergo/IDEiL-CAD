@@ -6,6 +6,7 @@ import CadView.Cad.Mesh
 import IdeilGui.CadGpu
 import IdeilGui.Stub
 import LeanTests.CadView
+import LeanTests.Support.CadParts
 import LeanTests.Pass3D
 
 /-!
@@ -52,15 +53,7 @@ open LeanTests.Support (Check cmd evs)
 
 /-! ## The recorded scene -/
 
-section
-open LeanKernel Solid
-
-/-- The plate of `samples/PlateWithHoles.lean`: a block with two cylinders taken out of it. -/
-def plate : Solid :=
-  cuts (block (vec 0 0 0) (vec 4 2 (1 / 2)))
-    [cylinder (vec 1 1 (-1)) (vec 1 1 1) (1 / 4), cylinder (vec 3 1 (-1)) (vec 3 1 1) (1 / 4)]
-
-end
+open LeanTests.Support.CadParts (plate)
 
 /-- The deviation requested of the tessellator for the recorded scene. -/
 def plateDeviation : Float := 0.05

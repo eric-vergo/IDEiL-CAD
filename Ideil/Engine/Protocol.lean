@@ -125,12 +125,12 @@ inductive Req where
   the longest side of the recipe box. The answer is `Resp.cadFile` (a file
   `<sha256>.scene`), or `Resp.error` as for `cadSolids`, or with why the solid has no scene. -/
   | cadScene (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (divisions : Nat)
-  /-- Not an `Engine` field: leancad's picture of the solid `decl` of the CAD worker's document at
-  `version`, seen along `way` (three integers) with `size` pixels each way, written into the
-  folder `dir`. The answer is `Resp.cadFile` (a PNG file `<sha256>.png`, with its frame), or
-  `Resp.error` as for `cadScene`. -/
-  | cadPicture (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (way : Array Int)
-      (size : Nat)
+  /-- The picture of `decl` in the CAD document at `version`. The six words of `way` give
+  the viewing and up directions as binary64 bits. Write a square PNG in `dir` and return
+  its frame and visibility marks for the scene with hash `sceneHash` (empty for no scene).
+  The answer is `Resp.cadFile` or `Resp.error` as for `cadScene`. -/
+  | cadPicture (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (way : Array UInt64)
+      (size : Nat) (sceneHash : String)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -157,9 +157,13 @@ structure CadFile where
   sha256 : String
   /-- The number of bytes that the worker wrote. -/
   bytes : Nat
-  /-- The frame of a picture, thirteen numbers (`CadView.Cad.View.frameOf`): the directions
+  /-- The frame of a picture, thirteen binary64 words: the directions
   `right`, `up` and `view`, the centre `x` and `y`, `half` and `step`. Empty for a scene. -/
-  frame : Array Float := #[]
+  frame : Array UInt64 := #[]
+  /-- The hash of the scene whose points the picture classifies. Empty without a scene. -/
+  sceneHash : String := ""
+  /-- One ASCII digit per edge point in scene order. A one means visible. -/
+  marks : String := ""
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- Semantic tokens flattened to `[line, col, len, kindIdx]*` (a `Token` object per entry is

@@ -79,6 +79,10 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.frameOk}
 
+{apiDecl Ideil.Project.CadWorker.matchesCamera}
+
+{apiDecl Ideil.Project.CadWorker.marksOk}
+
 {apiDecl Ideil.Project.CadWorker.posIn}
 
 {apiDecl Ideil.Project.CadWorker.checkRange}

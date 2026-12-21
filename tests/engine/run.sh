@@ -1904,7 +1904,17 @@ expect_line "cadworker: a resolved slice keeps the small curved face" \
 expect_line "cadworker: a full cylinder has two closed edges and a mesh" \
   "^scene .*edges=2 faces=3 box=-1[.]000000,-1[.]000000,.*[.][.]1[.]000000,1[.]000000,.*meshed=true" "$out/cadw-arc-8.out"
 expect_line "cadworker: the plate's picture reads as a PNG of 64 by 64 pixels, with its frame" \
-  "^picture v=0 png=64x64 frame=13 current=true$" "$out/cadw-plate.out"
+  "^picture v=0 png=64x64 frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-plate.out"
+cadrun axes "$plate" list scene:0 picture:0:0,0,-1:48 scene:0 picture:0:0,1,0,1,0,0:56 \
+  picture:0:0,0,1,0,0,1:32 picture:0:1,0:32
+for side in 48 56; do
+  expect_line "cadworker: a top or rolled picture has a camera frame and edge marks" \
+    "^picture v=0 png=${side}x${side} frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-axes.out"
+done
+expect_line "cadworker: parallel camera axes are refused" \
+  "^error: invalid picture size or camera axes" "$out/cadw-axes.out"
+expect_line "cadworker: a short camera is refused" \
+  "^error: a picture needs a direction and an up vector" "$out/cadw-axes.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is not current after an edit" "^current=false$" "$out/cadw-plate.out"
 expect_line "cadworker: a constant that no #cad recorded is not evaluated" \
@@ -2070,7 +2080,14 @@ $(cat "$plate")
     discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["-c", s!"sleep 2; kill -9 {pid}"],
       stdin := .null, stdout := .null, stderr := .null }
 EOF
-cadrun idle "$cw/docs/IdleKill.lean" list sleep:4500 list starts
+cadrun idle "$cw/docs/IdleKill.lean" list scene:0 sleep:4500 list picture:0:0,0,-1:48 starts
+expect_line "cadworker: the new worker can mark the old scene of the same document" \
+  "^picture v=0 png=48x48 frame=13 current=true marks=[1-9][0-9]* hidden=[1-9][0-9]*$" "$out/cadw-idle.out"
+# With the same declaration but a different tessellation the regenerated hash must disagree.
+rm -f "$cw/idlekill.mark"
+cadrun idlecustom "$cw/docs/IdleKill.lean" list scene:0:100 sleep:4500 list picture:0:0,0,-1:48
+expect_line "cadworker: a replacement worker refuses a different tessellation" \
+  "^error: the scene for this picture changed$" "$out/cadw-idlecustom.out"
 n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
 if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
 expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"

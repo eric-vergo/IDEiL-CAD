@@ -222,18 +222,15 @@ def statusText (p : Cad.Pane) : String :=
         | some why => s!"{why}. "
         | none => ""
       let who := who ++ gpu
-      match p.way with
-      | .error why => s!"{who}no picture: {why}."
-      | .ok _ =>
-        let pic := p.shownPicture?.isSome
-        let edges := !p.overlay.lines.isEmpty
-        let what := if pic && edges then "the picture and its edges"
-          else if pic then "the picture, without edges"
-          else if edges then "no picture; the edges are drawn alone"
-          else "no picture and no edges"
-        let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
-          edges are drawn." else ""
-        s!"{who}{what}.{cut}"
+      let pic := p.shownPicture?.isSome
+      let edges := !p.overlay.lines.isEmpty
+      let what := if pic && edges then "the picture and its edges"
+        else if pic then "the picture, without edges"
+        else if edges then "no picture; the edges are drawn alone"
+        else "no picture and no edges"
+      let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
+        edges are drawn." else ""
+      s!"{who}{what}.{cut}"
   lead ++ body
 
 /-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
@@ -242,7 +239,8 @@ after `CAD worker:`. -/
 def workerText? (p : Cad.Pane) : Option String :=
   let mine := p.failed.filter fun (a, _) => a.version == p.version && match a with
     | .list _ => true
-    | .scene _ d | .picture _ d .. => p.pick == some d
+    | .scene _ d => p.pick == some d
+    | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let note := match p.shownScene? with
     | some sc => if sc.scene.message.isEmpty then [] else [sc.scene.message]
@@ -395,8 +393,7 @@ request is no longer waited for, and an answer of another session than the view'
 def cadAnswer (s : State) (src : System.FilePath) (sid n : Nat) (f : Cad.Pane → Cad.Pane) :
     State × Array Cmd :=
   (s.modifyCad src fun p =>
-    if sid != p.sid then p else
-    f (if p.asking == some n then { p with asking := none } else p), #[.redraw])
+    if sid != p.sid || p.asking != some n then p else f { p with asking := none }, #[.redraw])
 
 /-- The solids of the document at `version` (`AppMsg.cadListed`), for the view of `src`. -/
 def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
@@ -413,7 +410,7 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   let sc := msg.scene
   s.cadAnswer src sid n fun p =>
-    if version != p.version then p else
+    if version != p.version || p.pick != some decl then p else
     let id := p.scenes + 1
     let p := { p with scene := some { id, version, decl, scene := sc }, scenes := id }
     let p := if !p.fitted && p.pick == some decl then
@@ -424,7 +421,9 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
 def cadPicturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture) :
     State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
-    if pic.version != p.version || pic.frame.size != 13 then p else
+    let expected := Cad.Ask.picture pic.version pic.decl pic.way pic.size pic.sceneHash
+      pic.marks.utf8ByteSize
+    if p.next? != some expected || pic.frame.size != 13 then p else
     ({ p with picture := some pic } : Cad.Pane).refreshOverlay
 
 /-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the
@@ -433,8 +432,11 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     (restricted : Bool) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if restricted then { p with restricted := some why } else
-    if ask.version != p.version || p.failed.any (·.1 == ask) then p else
-    { p with failed := p.failed.push (ask, why) }
+    if p.next? != some ask then p else
+    let p := { p with failed := p.failed.push (ask, why) }
+    match ask with
+    | .scene .. => ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+    | _ => p
 
 /-- The 3D pass's report `note` of the CAD view of `src` (from the GUI shell, before the frame that
 shows it): the view takes it, and its overlay follows (the edges are drawn over the picture of the
@@ -454,7 +456,9 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
     let p : Cad.Pane := match a with
       | .view v => { p with camera := fit (p.camera.standard v) }
       | .fit => { p with camera := fit p.camera }
-      | .refresh => { p with failed := #[], restricted := none }
+      | .refresh =>
+        -- Refill the worker's scene cache as well after a timeout or restart.
+        { p with failed := #[], restricted := none, scene := none, picture := none }
     { d with cad := p.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `i` of the active CAD view's list. -/
@@ -465,8 +469,9 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
   | some sd =>
     (s.modifyDoc fun d =>
       if d.cad.pick == some sd.decl then d else
-      { d with cad := ({ d.cad with pick := some sd.decl, pickLine := none, fitted := false } :
-        Cad.Pane).refreshOverlay }, #[.redraw])
+      let p := { d.cad with
+        pick := some sd.decl, pickLine := none, fitted := false, scene := none, picture := none }
+      { d with cad := p.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. -/
 def cadPickStep (s : State) (k : Int) : State × Array Cmd :=

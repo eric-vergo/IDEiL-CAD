@@ -360,8 +360,9 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
       catch e => IO.eprintln s!"worker: status poll: {e}"
   -- the version and text of the document, set before the engine gets them (`CadAnswer.envAt`)
   let doc ← IO.mkRef ((0 : Nat), "")
+  let scenes ← IO.mkRef none
   let cad : Req → Option (IO Resp) :=
-    if a.cad then CadAnswer.answer eng doc.get else fun _ => none
+    if a.cad then CadAnswer.answer scenes eng doc.get else fun _ => none
   let mutation (id : Nat) (k : IO Unit) : IO Unit := do
     let r ← try k; pure Resp.unit catch e => pure (.error (toString e))
     o.seq.modify (· + 1)

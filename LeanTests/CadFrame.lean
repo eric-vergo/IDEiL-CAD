@@ -1,17 +1,19 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel
 import CadView.Cad.View
 import LeanTests.Support.Check
+import LeanTests.Support.CadParts
+import LeanTests.Support.Timing
 
 /-!
 # The frame of a CAD picture against its pixels
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadFrame.run`). The CAD
 worker gives leancad's picture of a solid (`CadView.Cad.View.pictureOf`) with a frame of thirteen
-numbers that `cadview` computes again from leancad's framing (`CadView.Cad.View.frameOf`): the
+numbers from the caster itself (`CadView.Cad.Cast.frame`): the
 picture's `right`, `up` and `view`, its centre along `right` and `up`, half its side and the
 width of a pixel. A CAD view places the solid's edges over the picture by that frame
 (`docs/design/cad-view.md`). These checks hold the frame to the picture's own pixels.
@@ -30,7 +32,7 @@ has no scene.
 namespace LeanTests.CadFrame
 
 open LeanKernel Solid
-open LeanTests.Support (Check)
+open LeanTests.Support LeanTests.Support.CadParts
 
 /-- The pixels of a PNG as leancad writes it: one palette index for each pixel, the rows stored
 uncompressed (`LeanKernel.png`). The result is the width, the height and the indices row by row,
@@ -155,13 +157,19 @@ def edgePoints (s : Solid) : Except String FloatArray := do
   let sc := CadView.Cad.View.sceneOf b (CadView.Cad.View.deviationOf s 1000)
   return sc.edges.foldl (fun a e => e.points.foldl (·.push ·) a) .empty
 
+/-- The same direction and vertical as the kernel uses. -/
+def axes (way : P3) : Array Float :=
+  let d := F3.unit (P3.float way)
+  let u := (F3.unit (d.cross ⟨0, 0, 1⟩)).cross d
+  #[d.x, d.y, d.z, u.x, u.y, u.z]
+
 /-- The comparison for the solid `s` named `what` along `way` at 64 pixels: the frame agrees with
 the pixels, and each planted frame does not. -/
 def compare (check : Check) (what : String) (s : Solid) (way : P3) (wayText : String) :
     IO Unit := do
   let name := s!"cad frame: {what} along {wayText}"
-  match CadView.Cad.View.pictureOf (.ok s) way 64, edgePoints s with
-  | .ok (png, fr), .ok pts =>
+  match CadView.Cad.View.pictureOf (.ok s) (axes way) 64, edgePoints s with
+  | .ok (png, fr, _), .ok pts =>
     match disagree png fr pts .none with
     | .ok (bad, ins, outs) =>
       check s!"{name}: every pixel well inside the outline is opaque, every pixel well outside it \
@@ -174,17 +182,76 @@ def compare (check : Check) (what : String) (s : Solid) (way : P3) (wayText : St
   | .error e, _ => check s!"{name}: a picture" false e
   | _, .error e => check s!"{name}: a boundary" false e
 
+/-- Compare entire PNG files, including every pixel, both ramps and transparency. -/
+def samePicture (check : Check) (s : Solid) (name : String) (way : P3) : IO Unit := do
+  let (kernel, _, before) ← timedPure fun _ => s.picture way 32
+  let (worker, _, after) ← timedPure fun _ => CadView.Cad.View.pictureOf (.ok s) (axes way) 32
+  say note!"{name} at 32 pixels, kernel {before.msFloatText} ms, worker {after.msFloatText} ms"
+  check s!"cad frame: {name} has the kernel's pixels"
+    (match kernel, worker with
+    | .ok (a, _), .ok (b, _, _) => a == b
+    | _, _ => false) "different PNGs or refusal"
+
+/-- The three edges incident to (0,1,0) are at the back. No other edge is hidden.
+The six face indices are in block constructor order: +x, +y, +z, -x, -y, -z. -/
+def depthChecks : Except String Unit := do
+  let box := block (vec 0 0 0) (vec 1 1 1)
+  let b ← (Brep.make box).mapError toString
+  let sc := CadView.Cad.View.sceneOf b 0.001
+  let d := F3.unit ⟨-1, 1, -1⟩
+  let c ← CadView.Cad.Cast.make box d ((F3.unit (d.cross ⟨0, 0, 1⟩)).cross d) 65
+  let mut hidden := 0
+  for e in sc.edges do
+    let a := e.points
+    let p : F3 := ⟨a.get! 0, a.get! 1, a.get! 2⟩
+    let q : F3 := ⟨a.get! 3, a.get! 4, a.get! 5⟩
+    let back : F3 := ⟨0, 1, 0⟩
+    let rear := p == back || q == back
+    if rear then hidden := hidden + 1
+    let expected := if rear then (if p == back then "01" else "10") else "11"
+    unless c.marks #[e] == expected && c.visible ((p + q).smul 0.5) == !rear do
+      throw s!"edge {e.id}: {c.marks #[e]}, expected {expected}"
+  unless sc.edges.size == 12 && hidden == 3 do throw "wrong edge count"
+  let x : F3 := ⟨1, 0, 0⟩
+  let y : F3 := ⟨0, 1, 0⟩
+  let z : F3 := ⟨0, 0, 1⟩
+  for (dir, up, id) in [(x, z, 3), (x.smul (-1), z, 0), (y, z, 4), (y.smul (-1), x, 1),
+      (z, y, 5), (z.smul (-1), y, 2)] do
+    let cast ← CadView.Cad.Cast.make box dir up 65
+    unless cast.hit 32 32 == some (-0.5, some id) &&
+        sc.faces.any (fun f => f.id.toNat == CadView.Cad.Mesh.faceId id true) do
+      throw s!"wrong depth, surface or face for {id}"
+  -- Looking down the bore misses its center, but the upper rim must be visible.
+  let top ← CadView.Cad.Cast.make plate (z.smul (-1)) y 64
+  unless (top.hit 15 31).isNone && (top.hit 5 31).isSome &&
+      top.visible ⟨1, 1.25, 0.5⟩ && !top.visible ⟨1.5, 1, 0⟩ do
+    throw "hole or rim lost"
+  let rolled ← CadView.Cad.Cast.make plate y x 64
+  unless (pixels rolled.png).any (fun (_, _, p) => p.data.any (· != 0)) do
+    throw "empty rolled picture"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   let box := block (vec 0 0 0) (vec 2 3 4)
-  let cut := block (vec 0 0 0) (vec 2 2 2) ∩ halfSpace (vec 1 1 1) 3
+  let cut := block (vec 0 0 0) (vec 2 2 2) ∩ halfSpace (vec 1 1 1) 1
   for (way, t) in [(vec (-1) 2 (-1), "(-1, 2, -1)"), (vec 3 1 (-2), "(3, 1, -2)")] do
     compare check "a block of 2 by 3 by 4" box way t
-    compare check "a cube of 2 cut by x + y + z ≤ 3" cut way t
+    compare check "a cube of 2 cut by x + y + z ≤ 1" cut way t
+  match depthChecks with
+  | .ok _ => check "cad frame: visible edges, depths, faces, bore and roll" true ""
+  | .error e => check "cad frame: visible edges, depths, faces, bore and roll" false e
+  let ringA := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2)
+  let ringB := ring (vec 2 0 0) (vec 0 1 0) 2 (1 / 2)
+  let small := block (vec 0 0 0) (vec 2 2 2) ∩ halfSpace (vec 1 0 0) (1 / 2)
+  for (name, part) in [("plate", plate), ("sponge", sponge 1), ("in ball", spongeInBall 1),
+      ("two steps", spongeInBall 2), ("linked rings", ringA ∪ ringB),
+      ("traced cut", ringA ∩ halfSpace (vec 1 0 1) 0), ("small cut", small)] do
+    samePicture check part (name ++ " front") (vec 0 1 0)
+    samePicture check part (name ++ " oblique") (vec (-1) 2 (-1))
   -- a solid that leancad refuses has no picture, with leancad's reason
   let bad := block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec 0 0 0) 0
   let why := (bad.no.map toString).getD ""
-  match CadView.Cad.View.pictureOf (.ok bad) (vec 0 1 0) 64 with
+  match CadView.Cad.View.pictureOf (.ok bad) (axes (vec 0 1 0)) 64 with
   | .ok _ => check "cad frame: a cut by a half-space of no normal has no picture" false "a picture"
   | .error e =>
     check "cad frame: a cut by a half-space of no normal has no picture, with leancad's reason"

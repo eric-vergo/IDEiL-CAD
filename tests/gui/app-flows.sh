@@ -71,6 +71,26 @@ def foreground(left, right):
 edge, gap, block = foreground(1236, 1250), foreground(1250, 1625), foreground(1660, 1750)
 if edge < 100 or gap != 0 or block < 9000:
     sys.exit(f"cad: FAIL (slice, gap, block foreground: {edge}, {gap}, {block})")
+if len(sys.argv) > 7:
+    # At x=1802 the plate's visible front edges cross y=723 and 811.
+    # The rear bottom edge projects to y=637, behind the top face.
+    iso = []
+    for path in sys.argv[7:9]:
+        _, _, stride, rows = read_png(path)
+        lines = [y for y in range(520, 860) if min(rows[y][1802*stride:1802*stride+3]) > 148]
+        if any(625 < y < 649 for y in lines) or not all(
+                any(abs(y - y0) <= 3 for y in lines) for y0 in (549, 723, 811)):
+            sys.exit(f"cad: FAIL (edge visibility in {path}: {lines})")
+        iso.append(rows[600:700])
+    if all(a[1880*stride:2020*stride] == b[1880*stride:2020*stride]
+           for a, b in zip(*iso)):
+        sys.exit("cad: FAIL (preview and full picture have identical hole pixels)")
+    # Top shows a hole through the plate and the two sides of its rim.
+    _, _, stride, rows = read_png(sys.argv[9])
+    rim = [y for y in range(690, 840) if min(rows[y][1860*stride:1860*stride+3]) > 148]
+    if max(rows[768][1860*stride:1860*stride+3]) > 40 or not all(
+            any(abs(y - y0) <= 3 for y in rim) for y0 in (712, 821)):
+        sys.exit(f"cad: FAIL (hole and rim in Top: {rim})")
 PY
 }
 # run <name> <work dir> <env> <args…>: tests/gui/<name>.txt in gui-drive; PASS = exit 0, which gui-drive gives
@@ -1181,7 +1201,8 @@ PY
       printf '%s\n' "$w/part" > "$w/trust"  # gui-drive copies the sample into the folder
       rm -f "$out/cad_view.png" "$out/cad_view_slice.png" "$out/cad_view_edited.png"
       if run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_FAULT=cad-no-metal IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
-        cad_drawing_changed "$out/cad_view.png" "$out/cad_view_edited.png" 126 160 196 "$out/cad_view_slice.png" || fail=1
+        cad_drawing_changed "$out/cad_view.png" "$out/cad_view_edited.png" 126 160 196 "$out/cad_view_slice.png" \
+          "$out/cad_view_iso_preview.png" "$out/cad_view_iso.png" "$out/cad_view_top.png" || fail=1
         rm -rf "$w" "$w/part.run"
       fi ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
