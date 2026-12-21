@@ -114,7 +114,7 @@ structure Picture where
   sceneHash : String := ""
   /-- One visibility mark per edge point in scene order. -/
   marks : String := ""
-  /-- Round trip for this picture. Used to limit refinement cost. -/
+  /-- Round trip for this picture, which limits the cost of refinement. -/
   elapsedMs : Nat := 0
   /-- Its pixels each way. -/
   size : Nat

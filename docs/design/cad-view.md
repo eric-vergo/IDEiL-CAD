@@ -184,7 +184,7 @@ The GUI asks from a background task. The view keeps one outstanding request and 
 next one from the latest camera when the answer arrives. Another camera can therefore wait for
 the rest of the current request, up to its deadline, before its preview starts. An edit moves
 the worker to a new version and can interrupt that wait. A picture must match the outstanding
-request, session, version, solid, camera axes, size and scene. Previously displayed geometry
+request, session, version, solid, camera axes, size and scene. Geometry from the last version
 can remain dimmed and explicitly out of date during an edit. Changing camera removes a picture
 with the old axes immediately. After an idle worker is replaced, its successor can regenerate
 the matching scene before casting. **Refresh** explicitly requests a fresh scene.
