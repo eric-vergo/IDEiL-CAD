@@ -85,6 +85,12 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.missingDepsMessage}
 
+{apiDecl Ideil.Project.lakeOverride}
+
+{apiDecl Ideil.Project.lakeFor}
+
+{apiDecl Ideil.Project.lakeRequestProblem?}
+
 {apiDecl Ideil.Project.tryLakeStart}
 
 {apiDecl Ideil.Project.lakeEnv}
@@ -92,10 +98,6 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.projectLibDirs}
 
 {apiDecl Ideil.Project.appendNew}
-
-{apiDecl Ideil.Project.lakeOverride}
-
-{apiDecl Ideil.Project.lakeFor}
 
 {apiDecl Ideil.Project.notBuiltWarning}
 
