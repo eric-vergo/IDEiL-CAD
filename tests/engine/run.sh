@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, census, cadworker, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cadhosts, cad, census, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
@@ -1198,7 +1198,9 @@ if lane cadhosts; then
   fi
 fi
 
-if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
+# ENGINE_LANE=cadvalues runs the ordinary CAD examples and data checks independently.
+# The complete cad lane includes these same checks and the compiler-specific cases.
+if lane cad || lane cadvalues; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
 # Each fixture is a loose file that imports CadView, in a folder of its own outside this repository, as
 # a user opens it; the expected messages are in tests/fixtures/cad/<name>.expected:
 #   Labels.lean   values with the label "exact, not proved" (the cube and the ball), "approximate" with
@@ -1331,12 +1333,19 @@ plain_lean="$cad_dist/bin/lean"
 plain_path="$cad_dist/lean-libs/leancad:$cad_dist/lean-libs/cadview"
 # engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
 engine_cad() {
-  local e=$1 n=$2
-  if [ "$e" = supervised ]; then
+  local e=$1 n=$2 rc
+  if [ "$e" = builtin ]; then
+    IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$cd_/$n.lean" \
+      >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
+  elif [ "$e" = supervised ]; then
     env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$cd_/$n.lean" \
       >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
   else
     "$bin" --engine "$e" --timeout 300000 --diags "$cd_/$n.lean" >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
+  fi
+  rc=$?
+  if [ "$rc" != 0 ]; then
+    fail=$((fail+1)); echo "FAIL cad: $n [$e] exit $rc"; cat "$out/cad-$n-$e.err"
   fi
   grep -v '^loaded: ' "$out/cad-$n-$e.raw" >"$out/cad-$n-$e.diags"
 }
@@ -1344,12 +1353,20 @@ engine_cad() {
 # jq) in the form of the engine's, start only (line, 1-based column), the lines of a message joined by
 # ⏎, sorted; the engine's file the same way.
 plain_cad() {
-  local n=$1
+  local n=$1 rc expected=0
   (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json "$n.lean") \
     >"$out/cad-$n-plain.raw" 2>&1
-  /usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
+  rc=$?
+  if grep -q ' error: ' "$out/cad-$n-supervised.diags"; then expected=1; fi
+  if [ "$rc" != "$expected" ]; then
+    fail=$((fail+1)); echo "FAIL cad: $n [plain] exit $rc, expected $expected"
+  fi
+  if ! /usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
     else .severity end): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' "$out/cad-$n-plain.raw" \
-    | LC_ALL=C sort >"$out/cad-$n-plain.diags"
+    >"$out/cad-$n-plain.unsorted"; then
+    fail=$((fail+1)); echo "FAIL cad: $n [plain] invalid diagnostics"
+  fi
+  LC_ALL=C sort "$out/cad-$n-plain.unsorted" >"$out/cad-$n-plain.diags"
   sed -E 's/^([0-9]+:[0-9]+)-[0-9]+:[0-9]+ /\1 /; s/⏎*$//' "$out/cad-$n-supervised.diags" | LC_ALL=C sort \
     >"$out/cad-$n-supervised.starts"
 }
@@ -1357,7 +1374,7 @@ plain_cad() {
 # plain `lean` against the worker; the checks are named by WHAT.
 cad_fixture() {
   local n=$1 e
-  for e in embedded supervised; do
+  for e in embedded supervised builtin; do
     engine_cad $e $n
     check "$2 [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
   done
@@ -1367,15 +1384,21 @@ cad_fixture() {
   check "$2, the same in plain lean" "$out/cad-$n-supervised.starts" "$out/cad-$n-plain.diags"
 }
 cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
+if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
+fi
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
+if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
+fi
 cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
+if lane cad; then
 cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
 cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
 cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate or not evaluated"
 cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
 cad_fixture HeldCode "cad: a name under which a process can hold code of a part of Lean's toolchain or of a package of the app's programs is approximate, and so is one that an earlier #cad saw so"
+fi
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
@@ -1406,6 +1429,7 @@ expect_line "cad: a ring whose disc does not reach its axis is refused at the ri
   "$out/cad-DegenerateParts-supervised.diags"
 expect_line "cad: an outline of three points on a line is refused at the outline" \
   "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero\$" "$out/cad-DegenerateParts-supervised.diags"
+if lane cad; then
 # two documents of one project in one embedded engine, with the project's module rebuilt between
 # them (tests/fixtures/cad/reimport): the first fills the memo and collects the imported theorems of
 # its import, then puts the rebuilt module in place; the second, a new import of the same module
@@ -1616,6 +1640,7 @@ def four (n : UInt32)/' "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$k
   else pass=$((pass+1)); fi
 done
 rm -rf "$hd_"
+fi
 # a solid that the sketcher makes (tests/fixtures/cad/sketched), in plain lean with the sketcher's
 # modules on the search path, which #cad looks into as a project's own: exact, not proved.
 sk="$root/sketch/.lake/build/lib/lean"
@@ -1626,7 +1651,18 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
+  for test in MeasureBinding MeasurePipe; do
+    args=("$test.lean")
+    if [ "$test" = MeasurePipe ]; then args=(--run "$test.lean" "$cad_dist/bin/cad-measure"); fi
+    if ! (cd "$cd_" && LEAN_PATH="$sk:$plain_path" "$plain_lean" "${args[@]}") \
+      >"$out/cad-$test.out" 2>&1; then
+      fail=$((fail+1)); echo "FAIL cad: $test"; cat "$out/cad-$test.out"
+    fi
+  done
+  expect_line "cad: the binding checks every candidate" "^CAD measurement bindings passed$" "$out/cad-MeasureBinding.out"
+  expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
 fi
+if lane cad; then
 # constants of an imported module of a project whose compiled values an initialization gives at
 # import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the
 # shared-runtime worker and plain lean: each label is approximate, with a warning that names the
@@ -1651,6 +1687,7 @@ for w in embedded supervised plain; do
   else pass=$((pass+1)); fi
 done
 rm -rf "$ip"
+fi
 rm -rf "$cd_"
 fi
 fi  # cad
@@ -1700,7 +1737,8 @@ else
 fi
 fi  # census
 
-if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
+# ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.
+if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
 # The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
 # EngineTestMain.lean), behind the trust decision of the process; the samples of samples/ are files a user
 # opens, in a folder of its own outside this repository:
@@ -1871,6 +1909,7 @@ cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
 expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=8 " "$out/cadw-crlf.out"
+if lane cadworker; then
 # erased proofs: a solid from a case that does not exist (pick 5 sorry), one read far past the end of an
 # array (sizes[1000000]'sorry) and one from a case that does not exist in the body of a partial definition
 # whose name has macro scopes, which #cad refuses to evaluate: the worker lists them, draws no scene and no
@@ -1897,6 +1936,7 @@ expect_line "cadworker: the worker runs on after the refusals, with one start" "
 if grep -q '^scene \|^picture ' "$out/cadw-erased.out"; then
   fail=$((fail+1)); echo "FAIL cadworker: no scene or picture of a solid that rests on sorry"; sed 's/^/    /' "$out/cadw-erased.out"
 else pass=$((pass+1)); fi
+fi
 # stale: the picture of the sponge in a ball (seconds), the document edited 1.5 s after the request
 cadrun stale "$cw/docs/Sponge.lean" list async-picture:2:1,-2,1:512 sleep:1500 edit:"$cw/Sponge2.lean" gone:2000 await list starts
 expect_line "cadworker: an edit while a picture is computed ends the worker at once" \
@@ -1928,6 +1968,7 @@ expect_line "cadworker: Stop Trusting ends the running worker" "^ended pid=[1-9]
 expect_line "cadworker: after Stop Trusting no worker runs" "^worker none$" "$out/cadw-revoke.out"
 n=$(grep -c 'ideil-engine' "$cw/revoke.starts" 2>/dev/null); n=${n:-0}
 if [ "$n" = 1 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: one worker start before Stop Trusting and none after ($n)"; fi
+if lane cadworker; then
 # files: the test faults of the reading (Ideil.Project.CadWorker.readFile)
 IDEIL_FAULT=cad-file-alter cadrun alter "$plate" list scene:0 picture:0:1,-2,1:64
 n=$(grep -c "^error: the CAD worker's file does not match its hash, so it is not shown$" "$out/cadw-alter.out")
@@ -2028,6 +2069,7 @@ cadrun idle "$cw/docs/IdleKill.lean" list sleep:4500 list starts
 n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
 if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
 expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"
+fi
 rm -rf "$cw"
 fi  # cadworker
 

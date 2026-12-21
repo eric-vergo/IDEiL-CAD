@@ -31,6 +31,17 @@ BUILD = ROOT / ".lake/build"
 BASE = "import CadView\nopen LeanKernel Solid\n"
 BLOCK = "#cad block (vec 0 0 0) (vec 2 3 {})\n"
 DOC = BASE + BLOCK.format(4)
+ENUM = BASE + """inductive Shade where
+  | red | green | blue
+  deriving DecidableEq, BEq, Ord
+
+def height : Rat :=
+  if Shade.red = Shade.green then 1
+  else if Shade.green == Shade.blue then 2
+  else if compare Shade.red Shade.blue == .lt then Shade.blue.ctorIdx + 6 else 3
+
+#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat height))
+"""
 PROJECT = BASE.replace("open", "import Dimensions\nopen") + BLOCK.format("(Surd.ofRat (height : Rat))")
 
 
@@ -214,7 +225,7 @@ def profiles(work, stage):
     clip = "#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec (-(degrees {0}).2) (degrees {0}).1 0) 0\n"
     angles = BASE + BLOCK.format(4) + "set_option cad.timeout 0 in\n" + BLOCK.format(4)
     angles += "#cad (Except.ok (block (vec 0 0 0) (vec 2 3 5)) : Res Solid)\n" + clip.format(20) + clip.format(90)
-    (work / "Angles.lean").write_text(angles)
+    (work / "Angles.lean").write_text(angles + ENUM.removeprefix(BASE))
     (work / "Denied.lean").write_text(BASE + "#cad block (vec 0 0 0) (vec 3 2 1) ∪ ball (vec 0 0 0) 0\n")
     shutil.copy(ROOT / "tests/fixtures/cad/MeasureControls.lean", work / "Controls.lean")
     for name in ("Angles", "Controls", "Denied"):
@@ -231,6 +242,7 @@ def profiles(work, stage):
             if name == "Angles":
                 assert out.count("volume 24: exact, not proved") == 2, out
                 exact(out, 5)
+                exact(out, 8)
                 assert "volume 1: exact, not proved" in out and "marks the angle 20" in out, out
                 assert "volume about 0.181985: approximate" in out and "has not finished" not in out, out
             elif name == "Controls":
@@ -393,11 +405,15 @@ def editor(build, terminal, work):
     """Run both engine routes and the CAD session, including edit and live trust withdrawal."""
     sample = work / "Loose.lean"
     sample.write_text(DOC)
+    enumeration = work / "Shade.lean"
+    enumeration.write_text(ENUM)
     for engine, rt in (("embedded", "builtin"), ("supervised", "builtin"), ("supervised", "shared")):
         out = run(work, terminal / "ideil-engine", "--engine", engine, "--timeout", "150000", "--loaded-libs", "--diags",
                   sample, env={"IDEIL_WORKER_RUNTIME": rt})
         exact(out)
         assert ("libcadview_CadView.dylib" in out) == (rt == "shared"), out
+        exact(run(work, terminal / "ideil-engine", "--engine", engine, "--timeout", "150000", "--diags",
+                  enumeration, env={"IDEIL_WORKER_RUNTIME": rt}), 8)
     if len(sys.argv) > 1:
         print("PASS installed engine and both worker routes", flush=True)
         return

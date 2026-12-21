@@ -1030,13 +1030,25 @@ every import, also when a process imports again after a module was rebuilt.
     differs, which `#cad` does not do. This is code of the file or its project that runs while Lean
     elaborates (item 4), as is compiled code that a metaprogram writes into the compiler's tables
     itself: the trust in the folder covers it, not the label.
-14. A symbol of native code that a project loads (a module of its own built as native code, a
-    shared library of its own) under the name of the compiled code of a declaration (`@[export]`,
-    a C function): which code runs for that name is then the loader's choice, not the
-    declaration's. Such code runs when it is loaded, and the trust rules of the editor cover it, as
-    in item 4.
+14. The loader can choose code from another package or an exported symbol. This can
+    affect an imported definition, a helper that the compiler makes, the generated
+    definition of the solid or the ordinary mark of an angle. The scan cannot identify
+    every such choice. The label requires a binding of the candidate data against the
+    original expression and each eligible angle, even for an ordinary project dependency.
+    A separate program recomputes the report and angle marks without loading any project
+    code. The engine's workspace trust decision controls permission to run the project.
 
 ## Tests
+
+The engine suite also has focused commands. `ENGINE_LANE=cadvalues bash tests/engine/run.sh`
+runs the ordinary diagnostics, samples, sketch and data checks of `cad` independently. The
+embedded engine, both supervised workers and the matching private compiler read the same
+examples. The compiler reports JSON, so the comparison checks its status, parses that output
+and compares each diagnostic at its start. `ENGINE_LANE=cadhosts bash tests/engine/run.sh`
+also checks the warning with stock Lean, the private compiler and Lake, repeated imports,
+updates and permission changes in the workers. The complete `cad` lane includes additional
+checks of how the compiler handles declarations. `ENGINE_LANE=cadgeometry bash tests/engine/run.sh`
+runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
 
 - `tests/engine/run.sh`, lane `cad` (fixtures `tests/fixtures/cad/`, each run from a folder of its
   own outside the repository as a loose file):

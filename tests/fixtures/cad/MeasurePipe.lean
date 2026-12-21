@@ -24,8 +24,9 @@ private def drain (h : IO.FS.Handle) (cap : Nat) : IO ByteArray := do
   throw (IO.userError "read limit")
 
 private def exchange (path : String) (bytes : ByteArray) (release : Bool) :
-    IO (UInt32 × ByteArray) :=
-  IO.FS.withTempDir fun dir => do
+    IO (UInt32 × ByteArray) := do
+  let dir ← IO.FS.createTempDir
+  try
     let args := #["-i", s!"HOME={dir}", s!"CFFIXED_USER_HOME={dir}", s!"TMPDIR={dir}",
       "LEAN_NUM_THREADS=4", path]
     let (input, child) ← (← IO.Process.spawn {
@@ -56,6 +57,8 @@ private def exchange (path : String) (bytes : ByteArray) (release : Bool) :
     unless (← IO.ofExcept stderr).isEmpty do throw (IO.userError "diagnostic on stderr")
     unless (← dir.readDir).isEmpty do throw (IO.userError "unexpected file")
     return (status, output)
+  finally
+    IO.FS.removeDir dir
 
 private def build := ByteArray.mk (Array.replicate 32 17)
 
