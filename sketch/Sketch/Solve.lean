@@ -203,9 +203,27 @@ def widest (x : Surd) : Nat := ((radicands x).2.map (·.parts.length)).foldl max
 steps: one more than a step may start from, for the root that a step adds to what it places. -/
 def Budget.checked (b : Budget) : Nat := b.roots + 1
 
-/-- Whether a number is within the budget's depth and terms: its roots nested at most `depth` deep,
-and at most `terms` terms in it and in each number under one of its roots (`Sketch.widest`). -/
-def Budget.admits (b : Budget) (x : Surd) : Bool := x.depth ≤ b.depth && widest x ≤ b.terms
+/-- Count terms without expanding the parts. Each coefficient uses the remaining allowance
+of its parent. A radicand gets a fresh allowance and must have smaller root depth.
+On any path in a checked form, the successive radicands strictly decrease in `Surd.before`,
+including in the two coefficients. Thus even a zero coefficient cannot hide a path longer
+than the comparison budget. -/
+private def Budget.width? (b : Budget) (path depth left : Nat) : Surd → Option Nat
+  | .flat x => do
+    let n := (x.terms.take (left + 1)).length
+    guard (n ≤ left)
+    return n
+  | .ext a c r => do
+    guard (path > 0 && depth > 0)
+    let _ ← b.width? (path - 1) (depth - 1) b.terms r
+    let i ← b.width? (path - 1) depth left a
+    let j ← b.width? (path - 1) depth (left - i) c
+    return i + j
+
+/-- Check root depth, path length and term counts before expanding any number.
+The separate root count also bounds independent roots across different paths. -/
+def Budget.admits (b : Budget) (x : Surd) : Bool :=
+  (b.width? b.checked b.depth b.terms x).isSome
 
 /-- The distinct numbers of a list, as they are written (not compared as numbers: that would need
 their exact comparison, which is what the budget is to bound). -/
@@ -624,8 +642,10 @@ def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
       | .distance _ _ d | .radius _ d => [d]
       | _ => []
     unless dims.all (fun d => budget.admits d && rootCount [d] ≤ budget.checked) do
-      throw (refuse s .tooLarge s!"a dimension is past the budget of {budget.terms} terms and \
-        square roots nested {budget.depth} deep or {budget.checked} independent roots" [k])
+      throw {
+        kind := .tooLarge, constraints := [k],
+        message := s!"constraint {k}: a dimension is past the budget of {budget.terms} terms, \
+          depth {budget.depth} or {budget.checked} roots per path or comparison" }
     -- an angle of `a / 2^h` degrees has a cosine with roots nested `h` deep, or more
     if let .angle _ _ deg := c then
       if deg.den.log2 > budget.depth then
