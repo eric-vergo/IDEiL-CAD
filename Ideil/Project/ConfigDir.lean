@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.AppIdentity
+import Ideil.Rt.CheckedWrite
 import Ideil.Rt.IO
 import Std.Sync.Mutex
 
@@ -157,26 +158,13 @@ exist). -/
 def canonical (p : String) : IO String := do
   return (← realPath? p).getD p
 
-/-- The canonical spelling of a path that possibly does not exist yet. It is absolute (a relative
-`p` is taken from the current directory). Each symbolic link is resolved (`realpath(3)`), so
-`/tmp/x` and `/private/tmp/x` are one path. A path that does not exist (a new file not saved) gets
-the real path of its nearest existing ancestor, followed by the rest. Thus the spelling
-of a folder is a prefix of that of its new files, independent of which spelling named them. This
-is the one spelling for the trust records (`Ideil.Project.Trust.canonical`). -/
-def canonicalPath (p : System.FilePath) : IO String := do
-  -- (the current directory is asked for only by a relative path, and a path that leads somewhere
-  -- is resolved in one call: this runs for every open tab several times a second)
-  let abs ← if p.isAbsolute then pure p else pure ((← IO.currentDir) / p)
-  if let some r ← realPath? abs.toString then return r
-  let mut d := abs
-  let mut rest : List String := []
-  for _ in [0:64] do
-    if ← d.pathExists then break
-    match d.parent, d.fileName with
-    | some up, some name => if up == d then break else rest := name :: rest; d := up
-    | _, _ => break
-  let base ← canonical d.toString
-  return rest.foldl (fun (acc n : String) => (System.FilePath.mk acc / n).toString) base
+/-- The canonical spelling of a path that possibly does not exist yet: its physical path
+(`Ideil.Rt.IO.physicalPath`). A path that does not exist (a new file not saved) gets the real path
+of its nearest existing ancestor, followed by the rest. Thus the spelling of a folder is a prefix of
+that of its new files, independent of which spelling named them. This is the one spelling for the
+trust records (`Ideil.Project.Trust.canonical`). -/
+def canonicalPath (p : System.FilePath) : IO String :=
+  return (← Ideil.Rt.IO.physicalPath p).toString
 
 /-! ### Reading -/
 

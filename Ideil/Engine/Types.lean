@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Lean.Data.Lsp
 import Lean.Server.Utils
 import Ideil.Kernel.Types
+import Ideil.Rt.CheckedWrite
 
 /-!
 # Engine interface
@@ -1062,9 +1063,10 @@ def waitTimeout {α : Type} (t : Task α) (timeoutMs : Nat) : IO (Option α) := 
     sleep := min 20 (sleep * 2)
   return none
 
-/-- File URI for a path, made absolute first. -/
-def pathToUri (path : System.FilePath) : IO Lsp.DocumentUri := do
-  let abs ← IO.FS.realPath path <|> pure path
-  return System.Uri.pathToUri abs
+/-- The `file://` URI of the document at `path`: that of its physical path
+(`Ideil.Rt.IO.physicalPath`). Thus a document has one URI for each spelling of its path, and keeps
+it when the first save makes its file. -/
+def pathToUri (path : System.FilePath) : IO Lsp.DocumentUri :=
+  return System.Uri.pathToUri (← Ideil.Rt.IO.physicalPath path)
 
 end Ideil.Engine
