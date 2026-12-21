@@ -147,6 +147,12 @@ version.
   a child the protocol's descriptors on purpose. That child can hold a write to the worker, and the
   requests of the session behind it, until it ends; the close, Stop Trusting and the quit still
   return, and the worker itself is ended.
+- **Shutdown record.** The session records the process id of each worker it ends. A connection
+  can be detached before the session closes. The supervisor retains only that connection's
+  process id reference for the record. It identifies the child at launch and the worker after
+  its `hello`. A new start clears the reference before the trust check and supplies its own
+  reference on success. Thus a late message cannot change the id of the replacement. A missing
+  id cannot confirm an exit. Only the live connection is used to signal the worker.
 - **Closed while it starts.** A close, also the one of **Stop Trusting**, can come after the session
   asked for a start and before it holds the worker. The session reads `closed` again once it holds
   the worker, and the close and the start each take the worker from `running` before they end it,
@@ -247,6 +253,12 @@ checks fails with its mechanism taken out: the stale end, the late end, the hash
 name check, the second read of `closed`, the signal before the lock, the write bound, the check of a
 worker that ended, the exit code, the end in a task of its own, the move of the pipes and the check
 of an idle worker.
+
+The `cadretire` lane compares each shutdown record with the process id seen while the worker
+was connected. It changes an import to replace the process, shuts the engine down before
+closing the session, and checks a restart refused after trust withdrawal. It also withdraws
+trust or edits the document during a picture request. The old picture must never appear.
+After the edit a new worker must return a current scene.
 
 ## Alternatives not taken
 

@@ -13,6 +13,7 @@
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
 # status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
+# (including a separate cadretire lane for the CAD worker shutdown order)
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
 # .lake/engine-test-out (logs in its par/); then the lane `post` (checks that read other lanes' outputs).
 # The parent prints every lane's lines in lane order and the summed `engine tests: N passed, M failed`.
@@ -1853,7 +1854,7 @@ for order in detached pending stale refused; do
     refused)
       before=(withdraw:"$cr/trusted" restart pid) ;;
   esac
-  if ! env -u IDEIL_WORKER_RUNTIME IDEIL_TRUST="$store" IDEIL_SPAWN_LOG="$cr/$order.starts" \
+  if ! env -u IDEIL_WORKER_RUNTIME -u IDEIL_WORKER_RESPAWN_ON_HEADER IDEIL_TRUST="$store" IDEIL_SPAWN_LOG="$cr/$order.starts" \
     IDEIL_HOME="$cr/$order" "$hbin" --cad-session "$plate" list scene:0 current pid "${before[@]}" \
     revoke:"$cr/trusted" gone:5000 current ${after[@]+"${after[@]}"} list scene:0 pid starts >"$log" 2>"$log.err"; then
     echo "FAIL cadretire: $order session"; cat "$log.err"; fail=$((fail+1)); continue
@@ -1867,7 +1868,12 @@ for order in detached pending stale refused; do
   fi
   case "$order" in
     pending|stale) expect_line "cadretire: $order has a picture in flight" '^pending=true$' "$log" ;;
-    *) expect_line "cadretire: $order withdraws trust first" '^withdrawn=true$' "$log" ;;
+    detached)
+      expect_line "cadretire: withdraw trust before shutdown" '^withdrawn=true$' "$log"
+      expect_line "cadretire: engine shutdown precedes session close" '^engine shutdown$' "$log" ;;
+    refused)
+      expect_line "cadretire: withdraw trust before restart" '^withdrawn=true$' "$log"
+      expect_line "cadretire: a refused restart has no process id" '^ended pid=unknown gone=false ' "$log" ;;
   esac
   if [ "$order" = stale ]; then
     expect_line "cadretire: edit refuses the pending picture" '^error: the document changed while' "$log"
@@ -1881,11 +1887,7 @@ for order in detached pending stale refused; do
       closed && /^error:/ { refused++ }
       /^ended / {
         ends++
-        if (mode=="refused") {
-          if ($2!="pid=unknown" || $3!="gone=false") bad=1
-        } else {
-          if ($2!="pid=" pid[mode=="stale" ? ends : n] || $3!="gone=true") bad=1
-        }
+        if (mode!="refused" && ($2!="pid=" pid[mode=="stale" ? ends : n] || $3!="gone=true")) bad=1
       }
       END {
         if (mode=="detached" || mode=="refused") { if (!detached) bad=1 }
