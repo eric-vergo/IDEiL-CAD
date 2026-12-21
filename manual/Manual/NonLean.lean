@@ -3741,15 +3741,15 @@ file := "Test-suites-and-harness"
 
 : `tests/gui/app-flows.sh` (code)
 
-  Scripted GUI flows that assert on behavior. Each check is an `expect` step in the script. When a
-  check fails, the app exits 3 with the step and the value that it saw. Thus this runner only
-  prepares the files, runs `scripts/gui-drive.sh` and reports.
+  Scripted GUI flows. A failed `expect` exits 3 with the step and the value seen. The runner also
+  checks screenshots, including the changed drawing in both CAD renderers.
 
-  Why not Lean: Shell, not Lean: it is the suite runner that prepares fixture projects and runs the
-  built app from outside through gui-drive.sh.
+  Why not Lean: Shell prepares fixture projects and runs the built app through gui-drive.sh. Python
+  reads the screenshots with the suite's PNG reader.
 
-  License: Apache-2.0. The file defines `run`, `bpproj`, `bpenv`, `books_page`, `books_refused`,
-  `known_flow`, `stop_fakebp`, `flow_vbp`, `pilean_fixture`, `figures_site`, `rcopies`.
+  License: Apache-2.0. The file defines `cad_drawing_changed`, `run`, `bpproj`, `bpenv`,
+  `books_page`, `books_refused`, `known_flow`, `stop_fakebp`, `flow_vbp`, `pilean_fixture`,
+  `figures_site`, `rcopies`.
 
 : `tests/gui/nodeview_flow.py` (code)
 

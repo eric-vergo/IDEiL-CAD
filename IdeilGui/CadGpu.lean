@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Rt.TestHooks
 import IdeilGui.Backend
 import IdeilGui.Pass3DMeshes
 import IdeilGui.Palette
@@ -241,7 +242,7 @@ def step (b : Backend) (held : Held) (st : State) (l : Layout) : IO (State × He
   let mut held ← releaseStale b held live
   if views.isEmpty then return (st, held)
   let mut st := st
-  if !(← b.pass3dReady) then
+  if !(← b.pass3dReady) || (← Ideil.Rt.TestHooks.get .fault) == some "cad-no-metal" then
     for v in views do
       st := st.cadGpuNoted v.src { scene := v.scene.id, why := unavailableText }
     return (st, held)

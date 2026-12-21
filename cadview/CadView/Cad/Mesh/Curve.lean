@@ -20,10 +20,10 @@ number of steps is the smallest power of two for which:
   chord.
 
 The curves sampled are lines, circles, ellipses, parabolas, branches of hyperbolas and cubics,
-each with a closed form of `K`. An edge of another curve (a curve beside an ellipse, an
+and whole parallels of ellipses, with a closed form of `K`. An edge of another curve (an
 intersection curve of two quadrics, a traced curve) or with ends that leancad moved to a vertex
-nearby (`LeanKernel.Edge.tips`) has no bound: it is drawn from leancad's own points, and the
-faces along it get no triangles.
+nearby (`LeanKernel.Edge.tips`) has no bound. Its faces get no triangles. An arc in a fallback
+polyline uses the same sweep as a bounded arc.
 
 ## Main definitions
 
@@ -71,8 +71,32 @@ structure Path where
   /-- Whether the curve is closed (a whole circle or ellipse, with no ends). -/
   closed : Bool
 
-/-- The angle of the cosine and sine `(x, y)`. -/
-def angleOf (x y : Surd) : Float := Float.atan2 (Surd.float y) (Surd.float x)
+/-- Round a component of a unit direction. Below the normal range, require
+an absolute error of at most one subnormal step. The exact sign selects the arc. -/
+private def component (x : Surd) : Except String Float := do
+  if let some v := Patch.coefficient x then return v
+  let i := Iv.ofSurd x 1200
+  let v := Rat.float ((i.lo + i.hi) / 2)
+  let e := mkRat 1 (2^1074)
+  if v.isFinite && floatRat v - e ≤ i.lo && i.hi ≤ floatRat v + e then return v
+  throw "an unresolved angular component"
+
+/-- An arc in the frame of its first endpoint. Compute the relative sine and
+cosine exactly so a rounded tie between absolute angles cannot add a turn. -/
+def arcOf (a b : Turn) : Except String (Float × (Float → Float × Float)) := do
+  let (c, s) := turnFrom a b
+  let side := s.sign
+  let sweep ← if side == 0 then do
+      if c.sign ≥ 0 then throw "an arc with coincident ends"
+      pure pi
+    else do
+      let short := Float.atan2 (← component s.abs) (← component c)
+      pure (if side < 0 then turn - short else short)
+  if !(sweep > 0) then throw "an arc too short to resolve"
+  let (x, y) := (← component a.1, ← component a.2)
+  let last := (← component b.1, ← component b.2)
+  return (sweep, fun t => if t == sweep then last else
+    (x * t.cos - y * t.sin, y * t.cos + x * t.sin))
 
 /-- The largest semi-axis of the ellipse `cos θ u + sin θ w`: the square root of the larger
 eigenvalue of the Gram matrix of `u` and `w`. -/
@@ -86,36 +110,49 @@ def Path.of? (e : Edge) : Except String Path := do
   if e.tips.isSome then throw "an edge whose ends leancad placed approximately"
   match e.curve, e.ends with
   | .line p v, some (.t a, .t b) =>
-    let (p, v) := (P3.float p, P3.float v)
-    return { at_ := fun t => p + V3.smul t v, t₀ := Surd.float a, t₁ := Surd.float b, bend := 0,
-             closed := false }
+    let (p, v) := (← Patch.position p, ← Patch.position v)
+    return { at_ := fun t => p + V3.smul t v, t₀ := ← Patch.scalar a, t₁ := ← Patch.scalar b,
+             bend := 0, closed := false }
   | .circle c _ u w _, ends | .ellipse c u w, ends =>
-    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
-    let at_ := fun (t : Float) => c + V3.smul t.cos u + V3.smul t.sin w
+    let (c, u, w) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis w)
+    let point := fun (p : Float × Float) => c + V3.smul p.1 u + V3.smul p.2 w
     match ends with
-    | none => return { at_, t₀ := 0, t₁ := turn, bend := ellipseBend u w, closed := true }
+    | none =>
+      return { at_ := fun t => point (t.cos, t.sin), t₀ := 0, t₁ := turn,
+               bend := ellipseBend u w, closed := true }
     | some (.turn x y, .turn x' y') =>
-      let a := angleOf x y
-      let b := angleOf x' y'
-      return { at_, t₀ := a, t₁ := if b > a then b else b + turn, bend := ellipseBend u w,
-               closed := false }
+      let (sweep, atAngle) ← arcOf (x, y) (x', y')
+      return { at_ := point ∘ atAngle, t₀ := 0, t₁ := sweep,
+               bend := ellipseBend u w, closed := false }
     | _ => throw "an arc whose ends are not angles"
   | .bow c u w back, some (.t a, .t b) =>
-    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
-    let (a, b) := (Surd.float a, Surd.float b)
+    let (c, u, w) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis w)
+    let (a, b) := (← Patch.scalar a, ← Patch.scalar b)
     if back then
       if !(a > 0 && b > 0) then throw "a hyperbola's arc at a parameter that is not positive"
-      let m := min a b
-      return { at_ := fun t => c + V3.smul t u + V3.smul (1 / t) w, t₀ := a, t₁ := b,
-               bend := 2 * len w / (m * m * m), closed := false }
+      -- In log t the two tails have the same scale. The second derivative is γ - c,
+      -- bounded term by term over the parameter interval.
+      let bend := max a b * len u + len w / min a b
+      return { at_ := fun t => c + V3.smul t.exp u + V3.smul (-t).exp w,
+               t₀ := a.log, t₁ := b.log, bend, closed := false }
     return { at_ := fun t => c + V3.smul t u + V3.smul (t * t) w, t₀ := a, t₁ := b,
              bend := 2 * len w, closed := false }
   | .cube c v w k, some (.t a, .t b) =>
-    let (c, v, w, k) := (P3.float c, P3.float v, P3.float w, Surd.float k)
-    let (a, b) := (Surd.float a, Surd.float b)
+    let (c, v, w) := (← Patch.position c, ← Patch.semiAxis v, ← Patch.semiAxis w)
+    let k ← Patch.scalar k
+    let (a, b) := (← Patch.scalar a, ← Patch.scalar b)
     return { at_ := fun t => c + V3.smul (t * t) v + V3.smul (t * (t * t + k)) w, t₀ := a, t₁ := b,
              bend := 2 * len v + 6 * max a.abs b.abs * len w, closed := false }
-  | .beside .., _ => throw "a curve beside an ellipse"
+  | .beside c u v s, none =>
+    if !(u.dot v).isZero || (u.dot u - v.dot v).sign < 0 || v.isZero then
+      throw "a parallel without the required semi-axes"
+    if (s * u.dot u + v.dot v).sign ≤ 0 then throw "a parallel where normals meet"
+    let some d := Patch.coefficient s | throw "an unresolved parallel offset"
+    let (c, u, v) := (← Patch.position c, ← Patch.semiAxis u, ← Patch.semiAxis v)
+    let (_, m) := Patch.normalBounds (len u / len v)
+    return { at_ := besideF c u v d, t₀ := 0, t₁ := turn,
+             bend := len u * (1 + m * d.abs), closed := true }
+  | .beside .., _ => throw "a partial curve beside an ellipse"
   | .crossed .., _ => throw "an intersection curve of two quadrics"
   | .traced _, _ => throw "a traced curve"
   | _, _ => throw "a curve without ends"
@@ -143,11 +180,12 @@ def gentle (ps : Array F3) : Bool :=
 /-- The points of the curve `p` for a chord bound of at most `edgeTol` and, in each chart of
 `charts`, a bound of each chord of at most `segTol`: the smallest power of two of steps that
 gives both and turns gently (see the module docstring), with the bound of its chords and the
-largest bound of a chord in the charts; or `none` past `2^16` steps. -/
-def Path.sample (p : Path) (charts : Array Chart) (edgeTol segTol : Float) :
+largest bound in the charts. Return `none` past `2^16` steps or `limit` points. -/
+def Path.sample (p : Path) (charts : Array Chart) (edgeTol segTol : Float)
+    (limit : Nat := 65537) :
     Option (Array F3 × Float × Float) := Id.run do
   let mut n := if p.closed then 8 else 1
-  while n ≤ 65536 do
+  while n ≤ 65536 && n + 1 ≤ limit do
     let ok := p.chord n ≤ edgeTol
     if ok then
       let ps := p.points n

@@ -24,7 +24,7 @@ namespace Ideil.Project.CadWorker
 the decoder refuses its bytes. -/
 def Answer.scene (a : Answer) : Except String CadView.Scene :=
   match a.kind with
-  | .scene _ =>
+  | .scene .. =>
     match CadView.Scene.decode a.bytes with
     | .ok s => .ok s
     | .error e => .error s!"the CAD worker's scene is refused: {e.text}"

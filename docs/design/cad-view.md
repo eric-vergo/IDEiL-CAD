@@ -212,8 +212,9 @@ leancad's pictures: the view decides from the camera whether a picture fits it (
 Under the picture, the view's rows hold its label, its status, and the worker's words, each
 word-wrapped to the view's width on at most two rows (`RunCad.infoLines`), the label first. The
 GPU label is "Approximate: triangles and edges drawn by the GPU in floating point".
-The worker's own row carries its message about deviation, a bound derived with one assumed
-step. On the CPU path the label is "Approximate: a picture of the recipe,
+The worker's row identifies the mesh and says that the bound is derived with one
+assumed step before giving the number. The number describes the triangles and
+polylines of the scene. It does not measure the ray-cast picture. On the CPU path the label is "Approximate: a picture of the recipe,
 ray-cast in floating point, and its edges, drawn approximately". The view never reads the label
 bytes of a scene's faces or edges: whatever a scene says, the view says approximate, and never
 exact, checked or proved (`docs/proved/VOCABULARY.md`, `docs/proved/MARKS.md`).
@@ -260,8 +261,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   `tests/fixtures/cadview/meshes/plate.scene` and checks uploads, camera changes, edits, close,
   fallbacks and labels. To record the scene again, run the unit with
   `IDEIL_RECORD_CAD_MESHES=1` and `IDEIL_TEST_UNITS=LeanTests.CadViewGpu.run`.
-- The hidden `cad-gpu` flow of `tests/gui/app-flows.sh` uses the test build's fault hook
-  (`cad-scene=<path>`) to substitute the recorded scene for the worker's answer before decoding.
+- The hidden `cad-gpu` flow of `tests/gui/app-flows.sh` uses the live worker's mesh.
+  It doubles the length of the plate in the editor and waits for a new drawing and bound.
   It checks colors on a face, the background and an edge, then clicks Top and compares the pane
   with `tests/gui/golden/cad_gpu_top.png`. To record that image from the flow's output folder,
   use `python3 tests/gui/golden_cmp.py --half <output>/cad_gpu_top.png tests/gui/golden/cad_gpu_top.png`.
@@ -270,7 +271,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   pixels; a pixel width halved and `up` reversed both fail the comparison; a solid that leancad
   refuses has no picture, with leancad's reason.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted
-  folder, the view opened from the View menu, the real CAD worker's picture and edges shown, current.
+  folder, the view opened from the View menu, the live picture and edges shown with
+  Metal unavailable (the test setting `cad-no-metal`). This also checks the dimension edit.
 - `scripts/product-check.sh static --selftest`: the admission of the scene format's modules and the
   refusals around it.
 

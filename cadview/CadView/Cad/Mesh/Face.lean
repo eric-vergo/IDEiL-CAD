@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView.Cad.Mesh.Curve
+import CadView.Scene.Format
 import CadView.Cad.Mesh.Polygon
 import Std.Data.HashMap
 
@@ -27,7 +28,7 @@ it turns round the chart's period (its winding):
   pairs of a lower and an upper loop in turn, closed where needed by a line of the chart that maps
   to one point (a pole or an apex). A band is opened along a cut from its lower to its upper end
   that crosses no loop; the two sides of the cut share their points, so the surface stays closed.
-* A face whose holes no loop holds, on a sphere or a spindle torus, is the whole surface less its
+* A face whose holes no loop holds, on a chart with two poles, is the whole surface less its
   holes: a band from pole to pole.
 
 Each region (a band or a patch with its holes) is cut into triangles by clipping ears
@@ -48,7 +49,7 @@ cap, or triangles that the refinement does not bring to face out of the solid.
 * `CadView.Cad.Mesh.Corner`, `CadView.Cad.Mesh.Sheet`: a face cut into triangles.
 * `CadView.Cad.Mesh.flipAround`, `CadView.Cad.Mesh.refine`: flips and refinement.
 * `CadView.Cad.Mesh.cutFace`: the triangles of a face.
-* `CadView.Cad.Mesh.wholeGrid`: the triangles of a whole sphere or torus.
+* `CadView.Cad.Mesh.wholeGrid`: the triangles of a closed surface with no trims.
 
 ## Tags
 
@@ -58,6 +59,17 @@ CAD, tessellation, triangulation, face, refinement
 namespace CadView.Cad.Mesh
 
 open LeanKernel
+
+/-- Refusal for a drawing that cannot fit in one scene. -/
+def budgetError : String := "the requested deviation would exceed the scene budget"
+
+/-- Subtract the storage of a patch or polyline, checking both counts and file length. -/
+def spend (room : Scene.Caps) (v t p : Nat) : Except String Scene.Caps := do
+  let bytes := v * Scene.vertexBytes + t * Scene.triangleBytes + p * Scene.pointBytes
+  if room.vertices < v || room.triangles < t || room.points < p || room.fileBytes < bytes then
+    throw budgetError
+  return { room with vertices := room.vertices - v, triangles := room.triangles - t,
+                     points := room.points - p, fileBytes := room.fileBytes - bytes }
 
 /-- A corner of a face's triangles: its place in the plane of parameters and the index of the point
 of space it stands for. Two corners stand for one point where a cut opens a band, or along a line
@@ -112,6 +124,12 @@ def Sheet.facesIn (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
   let n := V3.cross (y - x) (z - x)
   let g := V3.smul (1 / 3) (x + y + z)
   V3.dot n (s.chart.normal (s.chart.param g)) ≤ 0
+
+/-- An inward triangle at a pole or apex. A change of longitude at that corner costs
+nothing in space. The two other corners determine the orientation there. -/
+def Sheet.foldedTip (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
+  let atTip := fun (i : Nat) => s.chart.singularTurned (s.chart.turned s.corners[i]!.at_).2
+  (atTip t.1 || atTip t.2.1 || atTip t.2.2) && s.facesIn t
 
 /-- The third corner of the triangle `t` that has the directed segment from `a` to `b` among
 its sides, or `none` when it has not. -/
@@ -199,8 +217,9 @@ segment from `c` to `d` only where neither new triangle is flat in the plane (`S
 that the triangles still cover the same region without overlap, and where the flip
 
 * removes a flat triangle (`Sheet.flat`) whose longest side is the segment, or else
-* makes the two triangles those of a Delaunay triangulation in the measure of the surface there
-  (`Sheet.delaunayFlip`), which keeps triangles from being thin in space.
+* avoids an inward fold at a pole or tip that the current diagonal creates, or else
+* when neither diagonal improves the folds, satisfies the local Delaunay test
+  (`Sheet.delaunayFlip`) to keep the triangles from being thin in space.
 
 `fuel` bounds the number of segments looked at. After a flip, the four outer sides of the two
 triangles are looked at again. -/
@@ -226,7 +245,14 @@ def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap 
     let (ni, nj) := ((a, d, c), (d, b, c))
     if s.flat ni || s.flat nj then continue
     let forced := (s.flat ti && s.longSide ti a b) || (s.flat tj && s.longSide tj b a)
-    let better := forced || s.delaunayFlip a b c d
+    -- Prefer a diagonal without a fold at a pole. Keep both the patch and its orientation
+    -- in parameter space, even if this leaves a fold for the refinement to remove.
+    let tip := s.chart.singularV
+    let better := forced || (if tip.1.isSome || tip.2.isSome then
+      let old := s.foldedTip ti || s.foldedTip tj
+      let new := s.foldedTip ni || s.foldedTip nj
+      if old != new then old else s.delaunayFlip a b c d
+      else s.delaunayFlip a b c d)
     if !better then continue
     tris := tris.set! i ni |>.set! j nj
     on := on.erase (a, b) |>.erase (b, a) |>.insert (a, d) i |>.insert (d, c) i
@@ -287,7 +313,9 @@ are bisected along their longest sides. The flips run again around the new trian
 on the boundary of the region (an edge of the face, a side of a cut, a stretch of a line that
 maps to one point) is never cut, so the sampling of the edges is kept. Only the triangles that
 changed are looked at again. -/
-def refine (s : Sheet) (tol : Float) (cap : Nat) : Except String Sheet := do
+def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
+    Except String Sheet := do
+  let _ ← spend room s.corners.size s.tris.size 0
   let mut s := s
   let mut tris := s.tris
   let mut on := segIndex tris
@@ -333,6 +361,7 @@ def refine (s : Sheet) (tol : Float) (cap : Nat) : Except String Sheet := do
       | some (x, y) =>
         let k := edgeKey x y
         if !mids.contains k then
+          let _ ← spend room (s.corners.size + 1) (tris.size + 2 * (mids.size + 1)) 0
           let (s', j) := s.middle x y
           s := s'
           mids := mids.insert k j
@@ -347,13 +376,18 @@ def refine (s : Sheet) (tol : Float) (cap : Nat) : Except String Sheet := do
         let (a, b, _) := s.longestFirst tris[i]!
         let k := edgeKey a b
         if on.contains (b, a) && !mids.contains k then
+          let _ ← spend room (s.corners.size + 1) (tris.size + 2 * (mids.size + 1)) 0
           let (s', j) := s.middle a b
           s := s'
           mids := mids.insert k j
           queue := queue.push k
+    -- A split of an interior edge or insertion of a center adds two triangles.
+    let count := tris.size + 2 * (mids.size + centres.size)
+    let _ ← spend room (s.corners.size + centres.size) count 0
+    if count > cap then throw s!"it needs more than {cap} triangles"
     -- The new triangles.
-    let mut next : Array (Nat × Nat × Nat) := Array.mkEmpty (tris.size + 3 * mids.size)
-    let mut nextGood : Array Bool := Array.mkEmpty (tris.size + 3 * mids.size)
+    let mut next : Array (Nat × Nat × Nat) := Array.mkEmpty count
+    let mut nextGood : Array Bool := Array.mkEmpty count
     let mut fresh : Array Nat := #[]
     for i in [0:tris.size] do
       let t := tris[i]!
@@ -505,8 +539,8 @@ def turnShifts : Array Float := #[-2 * turn, -turn, 0, turn, 2 * turn]
 segments `others` (each shift of a period tried), as corners added to `s` and their indices,
 or the reason why none is found. The lower loop runs forward in `u` and turns once, the upper
 one back. -/
-def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2)) (tol : Float) :
-    Except String (Sheet × Array Nat) := do
+def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2))
+    (tol : Float) (room : Scene.Caps) : Except String (Sheet × Array Nat) := do
   let c := s.chart
   -- The candidate cuts: from a corner of the lower end (index `ib`) to a corner of the upper
   -- end (index `it`), the upper corner moved by whole turns to lie near the lower one.
@@ -537,6 +571,8 @@ def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2)) (tol :
   let some (a, b, _, ib, it) := cands.find? (fun (a, b, _) => !cutCrosses a b others turnShifts)
     | throw "no cut of a band crosses none of its loops"
   let steps := cutSteps c a b tol
+  let width := fun | BandEnd.loop r => r.corners.size + 1 | .line .. => 33
+  let _ ← spend room (s.corners.size + width lo + width hi + 2 * steps.size) 0 0
   -- The cut's own points are made once; both sides of the cut share them.
   let mut s := s
   let mut cutIds : Array Nat := #[]
@@ -621,10 +657,11 @@ def Sheet.linePoint (s : Sheet) (rings : Array Ring) (v : Float) : Sheet × Nat 
 
 /-- The triangles of the region of the outer polygon `outer` and the holes `holes` (indices of
 corners of `s`), or why not. -/
-def Sheet.fill (s : Sheet) (outer : Array Nat) (holes : Array (Array Nat)) :
-    Except String Sheet := do
+def Sheet.fill (s : Sheet) (outer : Array Nat) (holes : Array (Array Nat))
+    (room : Scene.Caps) : Except String Sheet := do
   let pts := s.corners.map (·.at_)
   let some poly := bridge pts outer holes | throw "a hole is not joined to its outer loop"
+  let _ ← spend room s.corners.size (s.tris.size + poly.size - 2) 0
   let us := poly.map fun i => pts[i]!.u
   let vs := poly.map fun i => pts[i]!.v
   let w := (us.foldl max (-1e308) - us.foldl min 1e308) +
@@ -637,7 +674,8 @@ def Sheet.fill (s : Sheet) (outer : Array Nat) (holes : Array (Array Nat)) :
 the face on its left) in the chart `chart`, each within `triTol`, the cuts of bands sampled within
 `segTol`, with at most `cap` triangles (see the module docstring), or the reason why not. -/
 def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol triTol : Float)
-    (cap : Nat) : Except String Sheet := do
+    (cap : Nat) (room : Scene.Caps) : Except String Sheet := do
+  let _ ← spend room (loops.foldl (fun n l => n + l.size) 0) 0 0
   let mut c := chart
   let mut rings ← loops.mapM (ringOf c pts)
   if rings.any (fun r => r.wu.natAbs > 1 || r.wv.natAbs > 1) then
@@ -706,7 +744,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
     match t with
     | .loop r => if r.wu > 0 then throw "a band's upper loop runs forwards"
     | _ => pure ()
-    let (s', poly) ← bandPolygon s b t others segTol
+    let (s', poly) ← bandPolygon s b t others segTol room
     s := s'
     bands := bands.push poly
   -- The containers of the loops of winding 0.
@@ -716,6 +754,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
   let mut bandHoles : Array (Array (Array Nat)) := bands.map fun _ => #[]
   let mut flatIds : Array (Array Nat) := #[]
   for r in flat do
+    let _ ← spend room (s.corners.size + r.corners.size) 0 0
     let (s', ids) := s.addRing r 0 0
     s := s'
     flatIds := flatIds.push ids
@@ -748,30 +787,30 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
       match best with
       | none => throw "a hole lies in no loop"
       | some (_, .inl j, du, dv) =>
+        let _ ← spend room (s.corners.size + r.corners.size) 0 0
         let (s', ids) := s.addRing r du dv
         s := s'
         bandHoles := bandHoles.modify j (·.push ids)
       | some (_, .inr j, du, dv) =>
         if flat[j]!.area2 < 0 then throw "a hole lies inside a hole"
+        let _ ← spend room (s.corners.size + r.corners.size) 0 0
         let (s', ids) := s.addRing r du dv
         s := s'
         patchHoles := patchHoles.modify j (·.push ids)
   for j in [0:bands.size] do
-    s ← s.fill bands[j]! bandHoles[j]!
+    s ← s.fill bands[j]! bandHoles[j]! room
   for (outer, _) in patches do
     let some k := flatIds.findIdx? (· == outer) | continue
-    s ← s.fill outer patchHoles[k]!
-  refine s triTol cap
+    s ← s.fill outer patchHoles[k]! room
+  refine s triTol cap room
 
-/-- The triangles of a whole sphere, spindle torus or ring torus in the chart `c`: a grid of
-`nu` by `nv` cells, each cell two triangles, with the fewest cells (doubling each way in turn)
-that keep each triangle within `tol`, or the reason why not. On a line that maps to one point, a
-cell's triangle with two corners there is flat, and left out of the drawing. -/
-def wholeGrid (c : Chart) (pts : Array F3) (tol : Float) (cap : Nat) : Except String Sheet := do
+/-- The grid resolution of a closed chart, before allocating any points. The same
+doubling rule is used for the scene budget and the tessellation. -/
+def gridSize (c : Chart) (tol : Float) (cap : Nat) : Except String (Nat × Nat) := do
   let (vlo, vhi) := match c.singularV with
     | (some a, some b) => (a, b)
     | _ => (-pi, pi)
-  if !c.periodicU || (c.singularV.1.isNone && !c.periodicV) then
+  if !c.periodicU || ((c.singularV.1.isNone || c.singularV.2.isNone) && !c.periodicV) then
     throw "a whole face of a surface that is not closed"
   let worst := fun (nu nv : Nat) => Id.run do
     let du := turn / nu.toFloat
@@ -785,6 +824,15 @@ def wholeGrid (c : Chart) (pts : Array F3) (tol : Float) (cap : Nat) : Except St
   while worst nu nv > tol do
     if 2 * nu * nv * 2 > cap then throw s!"it needs more than {cap} triangles"
     if worst (2 * nu) nv ≤ worst nu (2 * nv) then nu := 2 * nu else nv := 2 * nv
+  return (nu, nv)
+
+/-- Triangulate a closed chart with two periodic angles or two poles. At a pole
+one triangle per cell collapses to a segment and is omitted from the drawing. -/
+def wholeGrid (c : Chart) (pts : Array F3) (tol : Float) (cap : Nat) : Except String Sheet := do
+  let (nu, nv) ← gridSize c tol cap
+  let (vlo, vhi) := match c.singularV with
+    | (some a, some b) => (a, b)
+    | _ => (-pi, pi)
   let mut s : Sheet := { chart := c, points := pts }
   let poles := c.singularV.1.isSome
   -- The points of the grid: one per pole, one per other place, the last column and row sharing

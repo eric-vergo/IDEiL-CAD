@@ -152,7 +152,7 @@ def disagree (png : ByteArray) (fr : Array Float) (pts : FloatArray) (plant : Pl
 them (`View.sceneOf`). -/
 def edgePoints (s : Solid) : Except String FloatArray := do
   let b ← (Brep.make s).mapError toString
-  let sc := CadView.Cad.View.sceneOf b
+  let sc := CadView.Cad.View.sceneOf b (CadView.Cad.View.deviationOf s 1000)
   return sc.edges.foldl (fun a e => e.points.foldl (·.push ·) a) .empty
 
 /-- The comparison for the solid `s` named `what` along `way` at 64 pixels: the frame agrees with
