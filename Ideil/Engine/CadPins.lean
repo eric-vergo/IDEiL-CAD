@@ -26,8 +26,11 @@ private def collect (build tc : FilePath) : IO (Array Pin) := do
   let mut names := #["tool/bin/lean", "tool/bin/lake", "bin/cad-measure"]
   names := names ++ (inputs.splitOn "\n").toArray
   names := names.qsort (· < ·)
+  let signed ← (build / "cad-final" / "plugins.receipt").pathExists
   let paths := names.map fun n =>
-    if n.startsWith "tool/" then tc / (n.drop 5).toString else build / n
+    if n.startsWith "tool/" then tc / (n.drop 5).toString
+    else if signed && n.startsWith "lib/" then build / "cad-final" / (n.drop 4).toString
+    else build / n
   let some sums ← Ideil.Kernel.BuildHash.sha256Files paths
     | throw <| IO.userError "missing CAD build hashes"
   let mut pins := #[]

@@ -733,10 +733,14 @@ target «lean-libs» pkg : System.FilePath := do
   let text := "\n".intercalate lines.toList ++ "\n"
   let list := stage / "libraries.txt"
   let some helper := ws.findLeanExe? `«cad-measure» | error "missing measurement program"
+  let tc ← getLeanInstall
   let built := (Job.collectArray oleans).mix (Job.collectArray plugins)
   (built.mix (← helper.exe.fetch)).mapM fun _ => do
     let tool := pkg.binDir / "cad-measure"
-    let program ← IO.FS.readBinFile helper.file
+    let receipt := helper.pkg.dir / "CadView" / "Cad" / "helper.receipt"
+    let signed ← receipt.pathExists
+    let program ← IO.FS.readBinFile (if signed then
+      helper.pkg.buildDir / "cad-final" / "cad-measure" else helper.file)
     IO.FS.createDirAll pkg.binDir
     let copy ← if ← tool.pathExists then IO.FS.readBinFile tool else pure ByteArray.empty
     if copy != program then
@@ -746,7 +750,7 @@ target «lean-libs» pkg : System.FilePath := do
     let modules := copies.map fun (_, dst) =>
       (dst.toString.drop (pkg.buildDir.toString.length + 1)).toString
     let images := libs.map fun lib => "lib/" ++ nameToSharedLib lib.libName
-    let paths := "\n".intercalate (modules ++ images).toList
+    let paths := "\n".intercalate (modules ++ images ++ #["lean-libs/libraries.txt"]).toList
     let manifest := pkg.buildDir / "cad-inputs.txt"
     let previous ← if ← manifest.pathExists then IO.FS.readFile manifest else pure ""
     unless previous == paths do
@@ -771,11 +775,26 @@ target «lean-libs» pkg : System.FilePath := do
         IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
       IO.FS.writeFile list text
     addTrace inputs
+    -- Measure the actual inputs here. A cached sidecar of the link cannot identify a signed copy.
+    let final := pkg.buildDir / "cad-final"
+    let sealedPlugins ← (final / "plugins.receipt").pathExists
+    let mut files := #[list, tool, tc.sysroot / "bin" / "lean", tc.sysroot / "bin" / "lake"]
+    if signed then files := files.push receipt
+    if sealedPlugins then files := files.push (final / "plugins.receipt")
+    for lib in libs do
+      files := files.push ((if sealedPlugins then final else pkg.sharedLibDir) /
+        nameToSharedLib lib.libName)
+    for name in #["libleanshared", "libleanshared_1", "libleanshared_2", "libInit_shared",
+        "libLake_shared"] do
+      let f := tc.leanLibDir / (name ++ ".dylib")
+      if ← f.pathExists then files := files.push f
+    for file in files ++ copies.map (·.2) do
+      addTrace (.ofHash (← computeBinFileHash file) file.toString)
     return list
 
 /-- Only the host identity depends on the final programs and compiled CAD module files. -/
 lean_lib CadPins where
-  roots := #[`Ideil.Engine.CadPins]
+  roots := #[`Ideil.Engine.CadPins, `Ideil.Engine.RuntimePins]
   needs := #[«lean-libs»]
 
 /-- The private entry point of the compiler and Lake distribution. -/

@@ -1,10 +1,11 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Rt.SharedRuntime
 import Ideil.Rt.Sysroot
 import Ideil.Engine.RuntimePins
+import Ideil.Engine.CadPins
 import Ideil.Engine.Supervised
 import Ideil.Engine.Embedded.Plugins
 

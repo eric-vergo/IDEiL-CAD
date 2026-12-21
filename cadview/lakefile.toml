@@ -33,7 +33,14 @@ leanOptions = { linter.missingDocs = true }
 [[lean_lib]]
 name = "MeasurePin"
 roots = ["CadView.Cad.MeasurePin"]
-needs = ["cad-measure"]
+needs = ["cad-measure", "MeasureReceipt"]
+
+# Only private delivery builds publish this receipt, which includes the signed file digest.
+[[input_dir]]
+name = "MeasureReceipt"
+path = "CadView/Cad"
+text = false
+filter = { fileName = ["helper.receipt"] }
 
 # The data-only measuring program has no dependency on a command or an editor.
 [[lean_exe]]

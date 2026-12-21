@@ -19,7 +19,8 @@ open Lean Elab Term
 elab "cad_measure_identity%" : term => do
   let some dir := (System.FilePath.mk (← getFileName)).parent | throwError "no CAD source"
   let root := dir / ".." / ".."
-  let file ← IO.FS.realPath (root / ".lake" / "build" / "bin" / "cad-measure")
+  let subdir := if ← (dir / "helper.receipt").pathExists then "cad-final" else "bin"
+  let file ← IO.FS.realPath (root / ".lake" / "build" / subdir / "cad-measure")
   let bytes := (← file.metadata).byteSize.toNat
   unless bytes > 0 && bytes ≤ 64 * 1024 * 1024 do throwError "invalid CAD program size"
   let out ← IO.Process.output {
