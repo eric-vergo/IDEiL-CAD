@@ -105,13 +105,32 @@ supervised engine (external engine).
 Each offered library's plugin is given to the engine apart from Lake's plugins, with the roots whose
 import needs it (`Embedded.RootedPlugin`: the library's own roots and those of every offered library
 that needs it). An import gets it only when its header imports a module under one of those roots
-(`Embedded.pluginsFor`), after the project's plugins and after the plugins of the libraries it
-needs. A file that does not import the library does not load its native code, and a plugin that
+(`Embedded.pluginsFor`). A verified CAD import starts the kernel and command before the
+project's plugins. Other imports keep the project order. A file that does not import the library does not load its native code, and a plugin that
 cannot be loaded affects only the files that import its library. Only a process that can host plugins
 loads them (`Embedded.takePlugins`: the shared-runtime worker `ideil-engine-rt`); the built-in worker
 and the embedded engine leave them out and run the library interpreted, which gives the same results
 for a library written in Lean (leancad has no `@[extern]` or `implemented_by`). Not loading a plugin
 is always sound: the library then runs interpreted.
+
+The private local distribution (`scripts/cad-distribution.sh`) keeps the pinned compiler,
+Lake and both plugins together with the `lean-libs` modules. The launcher and engines assume
+an independently trusted installation and toolchain that remain stable while in use.
+`CadPins` identifies these inputs and the measurement executable. Each compiler invocation
+gets its own locked launch record. The first plugin installs a single built-in elaborator
+before the shell imports project modules. A setup file is read from the checked snapshot.
+Lake uses the absolute private compiler for both builds and `lake env lean`. Its trace
+includes the compiler, installation and command identities and whether the helper was
+available. A replay reuses the output of that earlier build.
+
+In the engine, `Embedded.CadHost` checks the effective imports and starts the same installer
+on demand. The shared worker loads the verified command before any project code. A previous
+unclassified native import retires eligibility. The built-in worker interprets the protected
+modules and retires eligibility before any extra dynamic library load. A command can report
+an exact measurement only while its document generation and engine permit are live. The
+supervisor checks the permit of the current worker while waiting and before returning
+diagnostics for its current version. The app never retries elaboration on a different
+runtime to obtain a measurement.
 
 A plugin given to an import is in the process's record of loaded libraries with its stamp
 (`Embedded.loadedLibs`): `Engine.inputs` reports a plugin replaced on disk, and

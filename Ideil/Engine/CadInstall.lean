@@ -32,7 +32,8 @@ structure Layout where
 
 /-- The two plugins in load order. -/
 def Layout.libraries (layout : Layout) : Array FilePath :=
-  #["libleancad_LeanKernel.dylib", "libcadview_CadView.dylib"].map (fun n : String => layout.plugins / n)
+  #["libleancad_LeanKernel.dylib", "libcadview_CadView.dylib"].map
+    (fun n : String => layout.plugins / n)
 
 private def decode (s : String) : Option ByteArray := do
   guard (s.length == 64)
@@ -66,10 +67,11 @@ private def contents (p : FilePath) (pin : Nat × String) : IO ByteArray := do
 
 /-- Check the protected modules and programs before any project plugins load.
 The caller owns the private installation for the lifetime of its children. -/
-def Layout.verify (d : Layout) (shared : Bool) : IO Unit := do
+def Layout.verify (d : Layout) (shared : Bool) (privateCompiler := false) : IO Unit := do
   unless identityBytes.size == 32 && measurePin.1 > 0 do
     throw (IO.userError "missing CAD identity")
-  if (← Ideil.Rt.IO.environ).any (·.1.startsWith "DYLD_") then
+  if (← Ideil.Rt.IO.environ).any (fun (n, _) => n.startsWith "DYLD_" &&
+      !(privateCompiler && n == "DYLD_LIBRARY_PATH")) then
     throw (IO.userError "unverified loader environment")
   if shared then
     unless SharedRuntime.buildPins.size == SharedRuntime.libNames.size do
@@ -93,6 +95,10 @@ def verifyCompiler (file : FilePath) : IO Unit := do
   let some (_, pin) := CadPins.files.find? (·.1 == "tool/bin/lean")
     | throw (IO.userError "missing compiler identity")
   discard <| contents file pin
+
+/-- Check the measuring program before allowing a replay of a managed build. -/
+def Layout.canReplay (d : Layout) : IO Bool := do
+  return (← (contents (d.bin / "cad-measure") measurePin).toBaseIO).isOk
 
 /-- A private executable copy from the same buffer that passed the byte check. -/
 def Layout.stage (d : Layout) (dir : FilePath) : IO FilePath := do

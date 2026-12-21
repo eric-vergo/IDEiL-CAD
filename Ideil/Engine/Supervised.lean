@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Std.Sync.Mutex
 import Std.Data.HashMap
@@ -91,6 +91,8 @@ open Ideil.Engine.Protocol Ideil.Rt.IO
 /-- The connection to one worker: its `Client.Link` (generation, liveness, exit code, end of
 stderr), and the child and its stdin. Also what the supervisor records for each worker. -/
 structure Conn extends Client.Link where
+  /-- The authority for this generation, including its later output. -/
+  permit : Ideil.Rt.Permit .engine
   /-- The worker process. -/
   child : Child
   /-- The worker's stdin, where requests are written (under the client's write lock). -/
@@ -172,7 +174,7 @@ structure State where
   /-- The worker's own `lastError` (from `Notify.status`). -/
   workerError : IO.Ref (Option String)
   /-- The worker's diagnostics, from its latest current push (`Engine.diagnostics`). -/
-  diags : IO.Ref (Array Diagnostic)
+  diags : IO.Ref (Nat × Nat × Array Diagnostic)
   /-- A failure at the level of the supervisor (the worker stopped, or the spawn failed). -/
   lastError : IO.Ref (Option String)
   /-- The one-shot note for `EngineStatus.note?` (why the worker was replaced). -/
@@ -310,8 +312,9 @@ def handleMsg (st : State) (c : Conn) : Msg → IO Unit
     st.finished.set
       (if s.finished.isSome && s.finished == version? then s.finished.map (·, c.gen) else none)
   | .notify (.diagnostics seq ds) => do
-    if seq < (← c.seq.get) then return
-    st.diags.set ds
+    if (← c.permit.stillHeld).isSome then return
+    if seq != (← c.seq.get) || !(← isCurrent st c) then return
+    st.diags.set (c.gen, seq, ds)
   | .notify (.hello pid) => do
     c.pid.set pid
     c.hello.set true
@@ -400,10 +403,11 @@ partial def spawn (st : State) : IO Unit := do
     stdout := .piped
     stderr := .piped
   }
+  if let some why ← permit.stillHeld then throw (IO.userError why)
   let child ← permit.spawn sa
   let (some stdin, some stdout, some stderr) := (child.stdin?, child.stdout?, child.stderr?)
     | throw <| .userError "worker spawn: missing pipe"
-  let c : Conn := { toLink := ← Client.Link.new gen, child, stdin, seq := ← IO.mkRef 0,
+  let c : Conn := { toLink := ← Client.Link.new gen, permit, child, stdin, seq := ← IO.mkRef 0,
                     hasDoc := ← IO.mkRef false, spawnedMs := ← IO.monoMsNow,
                     baseline := ← IO.mkRef none, idleRef := ← IO.mkRef none,
                     hello := ← IO.mkRef false, pid := ← IO.mkRef child.pid.toNat }
@@ -415,7 +419,7 @@ partial def spawn (st : State) : IO Unit := do
   st.conn.set (some c)
   st.progressLine.set none
   st.workerError.set none
-  st.diags.set #[]
+  st.diags.set (gen, 0, #[])
   st.rssMb.set none
   st.updateSentMs.set none
   c.watchExit child.wait
@@ -498,7 +502,7 @@ partial def readerLoop (st : State) (c : Conn) (rd : LineReader) (fd : Fd) : IO 
           | .ok m => try handleMsg st c m catch e => st.client.pushTail s!"bad message: {e}"
           | .error _ =>
             if line.endsWith (truncationMarker rd.maxLine) then
-              st.diags.set #[lostMessagesDiag]
+              st.diags.set (c.gen, ← c.seq.get, #[lostMessagesDiag])
               st.busy.set false
               st.progressLine.set none
             st.client.pushTail (line.take 200).copy)
@@ -869,7 +873,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     finished := ← IO.mkRef none
     progressLine := ← IO.mkRef none
     workerError := ← IO.mkRef none
-    diags := ← IO.mkRef #[]
+    diags := ← IO.mkRef (0, 0, #[])
     lastError := ← IO.mkRef none
     note := ← IO.mkRef note?
     rssMb := ← IO.mkRef none
@@ -879,6 +883,18 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     sawOverflow := ← IO.mkRef false
   }
   spawn st
+  -- Trust can change even while a worker is silent and the memory watchdog is off.
+  Client.background do
+    repeat
+      IO.sleep 100
+      if ← st.stopped.get then break
+      let some c ← st.conn.get | continue
+      let some why ← c.permit.stillHeld | continue
+      st.mutLock.atomically (m := IO) do
+        if ← isCurrent st c then
+          kill st why
+          st.lastError.set (some why)
+          st.busy.set false
   let pollMs ← envNat "IDEIL_WORKER_RSS_POLL_MS" 3000
   if pollMs > 0 then
     let cfg : WatchCfg := {
@@ -951,7 +967,12 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       match ← call st .loadedLibs q with
       | some (.libs ps) => return ps.map System.FilePath.mk
       | _ => throw (IO.userError "the worker gave no answer about its libraries")
-    diagnostics := st.diags.get
+    diagnostics := do
+      let some c ← st.conn.get | return #[]
+      let (gen, seq, ds) ← st.diags.get
+      if gen != c.gen || (← c.permit.stillHeld).isSome then return #[]
+      if seq != (← c.seq.get) || !(← isCurrent st c) then return #[]
+      return ds
     goalsAt := fun pos => do
       match ← call st (.goalsAt pos) q with
       | some (.goals g) => return g

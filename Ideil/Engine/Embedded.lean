@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import Lean.Server.FileWorker.RequestHandling
@@ -14,6 +14,7 @@ import Ideil.Engine.Embedded.Tokens
 import Ideil.Engine.Embedded.Completion
 import Ideil.Engine.Embedded.Status
 import Ideil.Engine.Embedded.Plugins
+import Ideil.Engine.Embedded.CadHost
 import Ideil.Engine.SrcPath
 import Ideil.Rt.Interp.Env
 import Ideil.Rt.Interp.Value
@@ -110,19 +111,20 @@ The import loads them as the language server does when this process can host the
 (`Ideil.Engine.Embedded.Plugins`). -/
 def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
     (rooted : Array RootedPlugin) (importArts : NameMap ImportArtifacts) (onImport : IO Unit)
-    (stx : Elab.HeaderSyntax) :
+    (admit : Array Name → Array System.FilePath → IO Unit) (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
   -- `importModules` (via `withImporting`) resets the initializer flag when it
   -- finishes, so a second import in this process (header change, restart)
   -- needs it set again, as `Lean.Elab.runFrontend` sets it.
-  unsafe Lean.enableInitializersExecution
   importCount.modify (· + 1)
   onImport
   let plugins := pluginsFor plugins rooted (stx.imports.map (·.module))
   if let some why ← pluginClash? plugins then
     return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
                     metaSnap := default }
+  admit (stx.imports.map (·.module)) plugins
+  unsafe Lean.enableInitializersExecution
   let plugins ← takePlugins plugins
   return .ok {
     mainModuleName := mod
@@ -138,9 +140,10 @@ products in Lake's artifact cache of the project (`create`). `onImport` runs whe
 (`setupImports`). -/
 def mkProcessor (mod : Name) (project : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
-    (onImport : IO Unit := pure ()) (rooted : Array RootedPlugin := #[]) : IO Proc := do
+    (onImport : IO Unit := pure ()) (rooted : Array RootedPlugin := #[])
+    (admit : Array Name → Array System.FilePath → IO Unit := fun _ _ => pure ()) : IO Proc := do
   let opts ← elabOpts project
-  let setup := setupImports mod opts plugins rooted importArts onImport
+  let setup := setupImports mod opts plugins rooted importArts onImport admit
   return { process := Language.Lean.process setup
            old := ← IO.mkRef none }
 
@@ -316,7 +319,7 @@ processor, and a run of theirs must not start from this run's snapshots (nor thi
 a run reading the processor when it starts, behind an import, took the snapshots of the run queued
 before it into the new processor. -/
 def startRun (st : State) (path : System.FilePath) (version : Nat) (text : String)
-    (cut : Bool := false) : IO Unit := do
+    (cut : Bool := false) (cad? : Option CadHost.Session := none) : IO Unit := do
   let gen ← st.genCounter.modifyGet fun g => (g + 1, g + 1)
   st.report.set { gen, done := false }
   -- superseded requests end with `requestCancelled` instead of burning CPU
@@ -326,6 +329,7 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
   let mod ← moduleFromDocumentUri uri
   let dm : DocumentMeta := {
     uri, mod, version, text := text.toFileMap, dependencyBuildMode := .never }
+  if let some cad := cad? then cad.beginRun dm.mkInputContext.fileName dm.text.source
   let prev ← st.lastRun.get
   let prevImport ← st.lastImport.get
   let proc ← st.processor.get
@@ -986,15 +990,17 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   initProcess
   unless searchPath.isEmpty do
     Lean.initSearchPath (← Ideil.Rt.sysroot) searchPath.toList
-  for d in dynlibs do
-    let stamp ← fileStamp d
-    try permit.loadDynlib d; noteLoaded d stamp catch _ => pure ()
+  let cad ← CadHost.create permit
+  let pending ← IO.mkRef dynlibs
+  let admit (imports : Array Name) (ps : Array System.FilePath) : IO Unit := do
+    cad.admit importArts imports ps (← pending.swap #[])
   let importAt ← IO.mkRef 0
   let noteImport : IO Unit := do importAt.set (← nowNs)
   -- set by `shutdown`: a stopped engine never states a finished check
   let down ← IO.mkRef false
   let st : State := {
-    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts (rooted := rooted))
+    processor := ← IO.mkRef (← mkProcessor `_root_ options plugins importArts (rooted := rooted)
+      (admit := admit))
     importAt
     inputsBase := ← IO.mkRef none
     doc := ← IO.mkRef none
@@ -1049,13 +1055,13 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       -- a fresh processor does not know the old snapshots: cancel them
       if let some d ← st.doc.get then cancelDoc d
       let mod ← moduleFromDocumentUri (← pathToUri path)
-      st.processor.set (← mkProcessor mod options plugins importArts noteImport rooted)
+      st.processor.set (← mkProcessor mod options plugins importArts noteImport rooted admit)
     | .refresh =>
       -- every command afresh: the old commands' elaboration is not needed
       if let some d ← st.doc.get then cancelDoc d
     | .update => pure ()
     current.set (some (path, version, text))
-    startRun st path version text (cut := mode == .refresh)
+    startRun st path version text (cut := mode == .refresh) (cad? := some cad)
     -- (`startRun` takes the run's generation before it returns)
     let gen ← st.genCounter.get
     freshGen.set (if mode != .update || again then some gen else none)
@@ -1106,6 +1112,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
     -- finished one
     diagnostics := do
+      if (← down.get) || (← permit.stillHeld).isSome then return #[]
       match ← sideResult.get, ← current.get with
       | some (p, t, ds), some (cp, _, ct) =>
         if p == cp && t == ct.crlfToLf then return ds
@@ -1119,6 +1126,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         run path version text .start
     shutdown := do
       down.set true
+      cad.close
       supersede
       if let some d ← st.doc.get then cancelDoc d
       st.genCounter.modify (· + 1)

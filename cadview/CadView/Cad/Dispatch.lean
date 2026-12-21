@@ -1007,9 +1007,12 @@ abbrev HostBridge := Nat × String → Environment → Core.Context → BaseIO
   (UInt64 × ByteArray × Option (IO (System.FilePath × System.FilePath × IO Unit)) ×
     (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
 
+/-- Entry type for a host that resolves the installer in a private environment. -/
+abbrev Installer := HostBridge → IO Unit
+
 /-- Install a callback from the verified startup environment before the first user import.
 The bridge lets a host use the same guard in a runtime that interprets this module. -/
-def installCadBridge (bridge : HostBridge) : IO Unit :=
+def installCadBridge : Installer := fun bridge =>
   installCadHost fun env ctx => do
     let (generation, build, paths, guardAccess) ← bridge Measure.programIdentity env ctx
     let tool := paths.map fun stage => do

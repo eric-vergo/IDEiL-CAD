@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 
 /-!
@@ -23,8 +23,12 @@ def metaFiles : Array (String × String) := #[
   ("Ideil/Core/LineDiff.lean", "aee2cbfa6f88daace1430187700f38a8d0d77617b387c87de8cd2bea22413ab5"),
   ("Ideil/Project/AutoBlueprintCore.lean",
     "9b82fe4261a4d44d9cca5ce9358d2bbc49e8e69ad5cd8faf510d85e2b705df7b"),
+  ("Ideil/Engine/CadPins.lean",
+    "b88faa984d2b37a086c5bec9a396fb3cba1b5ea7a2617ccbcc3f01014320ab8e"),
   ("Ideil/Engine/Embedded.lean",
-    "9a486e64fc3225cf1906c8de38370bbef78f36f835549475fab2e9b80f2697bc"),
+    "eaaeef4d0c36511da59b3e9d7636cc614de5c70e3f7c720ea2cde170e3192dff"),
+  ("Ideil/Engine/Embedded/CadHost.lean",
+    "e02c1d0291fcbb3221894c6cd6242a646f4d08f2d538c7823b2be2bb48bc3b2f"),
   ("Ideil/Engine/CadAnswer.lean",
     "137693f5281d916bcd43a252ef43ff263cc4c5742475802a3cf193099c650d96"),
   ("Ideil/Kernel/CheckerPins.lean",
@@ -276,6 +280,10 @@ def digests : Array (String × String) := #[
     "b58922c266ccf60dfa9dc7b33dfad68b3774c4f73b1bc0bd674961ef750d4c14"),
   ("Ideil.Engine.CadAnswer.evalEntryUnsafe",
     "8539b77bf469ddaa3c74d2c2e94cb458c7b209706d4f82ae0cb5ace115e56203"),
+  ("Ideil.Engine.Embedded.CadHost.install",
+    "dcf4a4bf22f3912754bdbb97deb28c89657f28d1f122743e3b8d5162b84ce411"),
+  ("Ideil.Engine.Embedded.CadHost.installUnsafe",
+    "d11d64b3a7b8087817f7b39a6587d47b67b35d91509f67c60d527efcf7e859ca"),
   ("Ideil.Engine.Embedded.initProcess.unsafe_1",
     "e75ee3e29bd4d8be9cc422793818fe13cd2b08f7f68864b0211b1cbe025dc80b"),
   ("Ideil.Engine.Embedded.initProcess.unsafe_impl_2",

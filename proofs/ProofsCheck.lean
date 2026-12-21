@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import ProofsCheck.Digest
@@ -1177,6 +1177,12 @@ def allowedReplacements : Array Replacement :=
         project",
       declDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_impl_2",
       implDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_1" },
+    { decl := "Ideil.Engine.Embedded.CadHost.install",
+      impl := "Ideil.Engine.Embedded.CadHost.installUnsafe",
+      why := "the verified CAD dispatch import and its checked installer, under an engine \
+        permit before any project plugin is loaded",
+      declDigest := Pins.digestOf "Ideil.Engine.Embedded.CadHost.install",
+      implDigest := Pins.digestOf "Ideil.Engine.Embedded.CadHost.installUnsafe" },
     { decl := "Ideil.Engine.CadAnswer.evalEntry", impl := "Ideil.Engine.CadAnswer.evalEntryUnsafe",
       why := "an `opaque` to the kernel; run, `Lean.Environment.evalConst` of an entry point of \
         the CAD view library, after `entryRefusal` found it declared in that library's module with \
