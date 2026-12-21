@@ -78,6 +78,10 @@ infoWidthPt = 280
 * * `smoothScrolling`
   * `on` or `off` for {ref "smooth-scrolling"}[smooth scrolling] in the app. The default is off,
     as for `editor.smoothScrolling` in VS Code.
+* * `spaceMouse`
+  * `on` or `off` for SpaceMouse input in a CAD view. The default is on. The axis and button
+    conventions are not yet confirmed on a device. IDEiL saves this setting. The CAD view does
+    not start the reader.
 * * `blueprintAutoRebuild`
   * `on` or `off` for {ref "blueprint-freshness"}[the rebuild of the blueprint on save]. The
     default is on.

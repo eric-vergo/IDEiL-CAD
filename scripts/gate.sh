@@ -108,9 +108,9 @@ ideil-kernel-test ideil-rt-test ideil-interp-test ideil-product ideil-gui-produc
 +Ideil.UI.Layout +IdeilGui +LeanTests.Support"
 
 # what the reach gate reads: every program of both builds and the native view's test program (their modules'
-# environments, every object of c/), and every test module (the clock rule on the built environment)
+# environments, every object of c/), the binaries for NativeSignatures, and every test module (the clock rule on the built environment)
 REACH_TARGETS="ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks
-ideil-native-test LeanTests"
+ideil-native-test ideil-gui-test ideil-fuzz LeanTests"
 
 # the runs of the step tmp-leak (tmp_leak): a test program of .lake/build/bin and the selector it ends on
 TMP_LEAK_RUNS=("ideil-gui-test IDEIL_TEST_UNITS=NoUnitOfThisName" "ideil-gui-test IDEIL_TEST_SHARD=0/0"
@@ -365,6 +365,12 @@ if [ "$selftest" = 1 ]; then
     { echo "selftest: the programs of the gate's main path were not read"; bad=1; }
   for p in $(echo "$main_text" | grep -oE '\.lake/build/bin/[a-z0-9-]+' | sed 's|.*/||') "${TMP_LEAK_RUNS[@]%% *}"; do
     case "$built" in *" $p "*) ;; *) echo "selftest: the gate runs $p and a gate without --targets does not build it"; bad=1 ;; esac
+  done
+  # NativeSignatures reads these binaries before the documentation and fuzz stages.
+  qa_reach="$(sed -n '/^  tstage reach /s/.*build --wfail \(.*\) &&$/\1/p' scripts/qa.sh)"
+  for p in ideil-gui ideil-gui-product ideil-gui-test ideil-fuzz; do
+    case " $(echo $REACH_TARGETS) " in *" $p "*) ;; *) echo "selftest: gate reach must build $p"; bad=1 ;; esac
+    case " $qa_reach " in *" $p "*) ;; *) echo "selftest: qa reach must build $p"; bad=1 ;; esac
   done
   # a program Lake would build again is named, a built one is not (a stand-in for lake that refuses ideil-test)
   lake="$logs/lake"; printf '%s\n' '#!/usr/bin/env bash' '[ "$3" = ideil-test ] && exit 3; exit 0' >"$lake"; chmod +x "$lake"

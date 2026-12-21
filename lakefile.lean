@@ -178,7 +178,7 @@ def macMinVersion : Nat × Nat := (26, 0)
 /-- The frameworks that the GUI links, in link order. Each one is a framework of the macOS SDK. -/
 def guiFrameworks : Array String :=
   #["Cocoa", "Metal", "QuartzCore", "IOSurface", "ImageIO", "CoreGraphics", "CoreText",
-    "CoreServices", "Foundation", "AppKit", "UniformTypeIdentifiers", "WebKit"]
+    "CoreServices", "Foundation", "AppKit", "UniformTypeIdentifiers", "WebKit", "IOKit"]
 
 /-- The architecture names of a stub target that the `ld64.lld` of Lean 4.36 reads. -/
 def stubArchs : List String :=
@@ -259,6 +259,7 @@ def macSdkStubs : Array String :=
     "System/Library/Frameworks/CoreText.framework/Versions/A/CoreText.tbd",
     "System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo.tbd",
     "System/Library/Frameworks/Foundation.framework/Versions/C/Foundation.tbd",
+    "System/Library/Frameworks/IOKit.framework/IOKit.tbd",
     "System/Library/Frameworks/IOSurface.framework/IOSurface.tbd",
     "System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO.tbd",
     "System/Library/Frameworks/Metal.framework/Metal.tbd",
@@ -817,6 +818,8 @@ c_objects leanInc
   | ideil_gui_refreshtest_o "ideil_gui_refreshtest.c"
   -- the product's inert stand-ins for the test objects of `ideil_gui_hooks_a`
   | ideil_gui_nohooks_o "ideil_gui_nohooks.c"
+  -- Only the product may open a multi-axis device.
+  | ideil_gui_ndof_o "ideil_gui_ndof.c"
 
 -- The drawing interface `c/ideil_r.h` over Metal (`docs/design/native-view.md`, "The Metal
 -- backend"):
@@ -1055,6 +1058,7 @@ lean_exe «ideil-gui-product» where
     ideil_gui_scale_o,
     ideil_gui_raster_o, ideil_gui_monotext_o, ideil_gui_ct_o,
     ideil_gui_titlebar_o,
+    ideil_gui_ndof_o,
     ideil_gui_extra_a, ideil_gui_nohooks_o, ideil_native_a, ideil_r_metal_a]
   moreLinkArgs := guiLinkArgs
 

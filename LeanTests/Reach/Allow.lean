@@ -634,6 +634,8 @@ def specificationDefs : Array (String × String) := #[
   ("IdeilProofs.Gui.Mouse.header",
     "a mouse event's header word as the C layer packs it, as a formula: the decoder, which runs, \
     is proved to read it back"),
+  ("IdeilProofs.Gui.Ndof.Bits.pack",
+    "the reference word with arbitrary bits on both sides of the controller field that bits reads"),
   ("IdeilGui.Compose.eraseWord",
     "the input method's erase message as the native view's text input packs it (bits 31 and 29 \
     and a count), as a formula: the decoder, which runs, is proved to read it back"),
@@ -802,6 +804,9 @@ def theoremsNotRun : Array (String × String) := #[
   ("IdeilProofs.Gui.Lower.frame_balanced",
     "Store.frame is what the GUI's backend sends; balanced is the stated property and Valid the \
     stated invariant of its caches, which no program needs to compute"),
+  ("IdeilProofs.Gui.Ndof.Bits.round_trip",
+    "only tests use the controller field extractor. The GUI loop does not feed \
+    controller reports to the decoder"),
   ("IdeilProofs.Gui.Prim.balanced_append",
     "a lemma about the stated property balanced (the depth of the clip stack), which no program \
     needs to compute"),

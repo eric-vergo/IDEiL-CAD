@@ -1,0 +1,7 @@
+# ndof-reports 1
+# source Synthetic combined layout from published facts, reports made for tests
+# device product="Combined"
+# descriptor 05010908a101850116a2fe265e0119302935751095068102a4050985031500250119012902750195028102950e8103b4c0
+# open-device 0x00000000
+r 0.010000 1 12 0100feff0300fcff0500faff
+r 0.015000 3 2 02ff

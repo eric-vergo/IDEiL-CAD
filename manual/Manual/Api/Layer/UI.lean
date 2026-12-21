@@ -65,6 +65,7 @@ import Manual.Api.Ideil.UI.MarkdownState
 import Manual.Api.Ideil.UI.MathView
 import Manual.Api.Ideil.UI.MenuTree
 import Manual.Api.Ideil.UI.Nav
+import Manual.Api.Ideil.UI.Ndof
 import Manual.Api.Ideil.UI.Outline
 import Manual.Api.Ideil.UI.OutlineLean
 import Manual.Api.Ideil.UI.Paint.Decode
@@ -333,6 +334,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.MathView"}[`Ideil.UI.MathView`] — Rendered math: hovers, targets and counts
 * {ref "api-Ideil.UI.MenuTree"}[`Ideil.UI.MenuTree`] — The menu tree
 * {ref "api-Ideil.UI.Nav"}[`Ideil.UI.Nav`] — Navigation stack and navigation answers
+* {ref "api-Ideil.UI.Ndof"}[`Ideil.UI.Ndof`] — State of a multi-axis controller
 * {ref "api-Ideil.UI.Outline"}[`Ideil.UI.Outline`] — Outline of a file without an engine
 * {ref "api-Ideil.UI.OutlineLean"}[`Ideil.UI.OutlineLean`] — Syntactic Lean outline
 * {ref "api-Ideil.UI.Paint.Decode"}[`Ideil.UI.Paint.Decode`] — Paint provenance: the decode
@@ -682,6 +684,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.MenuTree}
 
 {include 1 Manual.Api.Ideil.UI.Nav}
+
+{include 1 Manual.Api.Ideil.UI.Ndof}
 
 {include 1 Manual.Api.Ideil.UI.Outline}
 

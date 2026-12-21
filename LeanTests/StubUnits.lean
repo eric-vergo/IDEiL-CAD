@@ -166,6 +166,7 @@ import LeanTests.SketchSteps
 import LeanTests.SmartCase
 import LeanTests.SmoothScroll
 import LeanTests.SorryTracker
+import LeanTests.SpaceMouse
 import LeanTests.SplitEditor
 import LeanTests.SplitView
 import LeanTests.StatusBarHidden
@@ -414,6 +415,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   PixelScroll.run ck  -- pixel scrolling in the editor
   PaneScroll.run ck  -- pixel scrolling in the panes, the lists and the other tab kinds
   SmoothScrollTests.run ck  -- the smooth-scrolling setting and its eases
+  LeanTests.SpaceMouse.run ck  -- controller sessions and recordings
   ViewConsistency.run ck  -- a changed view drawn in its normal form, presses on it
   TargetsFile.run ck  -- the named-targets file: written for a scripted run only
   IdleFrames.run ck  -- an idle window: a background frame showing what is shown is not drawn

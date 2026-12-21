@@ -31,4 +31,8 @@ LEAN_EXPORT lean_obj_res ideil_gui_webview_flood(uint32_t id, uint32_t n, b_lean
   if (l) CFRelease(l);
   return lean_io_result_mk_ok(lean_box(0));
 }
+/* No HID reader in test builds, even when the app is in front. */
+LEAN_EXPORT lean_obj_res ideil_gui_ndof(uint8_t op) {
+  return lean_io_result_mk_ok(lean_alloc_sarray(1, 0, 0));
+}
 #endif

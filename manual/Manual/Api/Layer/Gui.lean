@@ -23,6 +23,12 @@ import Manual.Api.IdeilGui.Mouse
 import Manual.Api.IdeilGui.Native
 import Manual.Api.IdeilGui.NativeKeys
 import Manual.Api.IdeilGui.NativeView
+import Manual.Api.IdeilGui.Ndof.Bits
+import Manual.Api.IdeilGui.Ndof.Descriptor
+import Manual.Api.IdeilGui.Ndof.Input
+import Manual.Api.IdeilGui.Ndof.Native
+import Manual.Api.IdeilGui.Ndof.Reader
+import Manual.Api.IdeilGui.Ndof.Replay
 import Manual.Api.IdeilGui.Pace
 import Manual.Api.IdeilGui.Palette
 import Manual.Api.IdeilGui.Pass3D
@@ -73,6 +79,13 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 * {ref "api-IdeilGui.Native"}[`IdeilGui.Native`] — The native backend
 * {ref "api-IdeilGui.NativeKeys"}[`IdeilGui.NativeKeys`] — The key codes of the native view
 * {ref "api-IdeilGui.NativeView"}[`IdeilGui.NativeView`] — The native view
+* {ref "api-IdeilGui.Ndof.Bits"}[`IdeilGui.Ndof.Bits`] — Fields of a multi-axis controller
+* {ref "api-IdeilGui.Ndof.Descriptor"}[`IdeilGui.Ndof.Descriptor`] — HID report descriptors
+* {ref "api-IdeilGui.Ndof.Input"}[`IdeilGui.Ndof.Input`] — Multi-axis controller input
+* {ref "api-IdeilGui.Ndof.Native"}[`IdeilGui.Ndof.Native`] — The multi-axis reader of the native
+  backend
+* {ref "api-IdeilGui.Ndof.Reader"}[`IdeilGui.Ndof.Reader`] — From reports to a controller reading
+* {ref "api-IdeilGui.Ndof.Replay"}[`IdeilGui.Ndof.Replay`] — Recordings of controller reports
 * {ref "api-IdeilGui.Pace"}[`IdeilGui.Pace`] — The rules of the display link's pace
 * {ref "api-IdeilGui.Palette"}[`IdeilGui.Palette`] — The GUI's palette from the theme
 * {ref "api-IdeilGui.Pass3D"}[`IdeilGui.Pass3D`] — The commands of the 3D pass
@@ -128,6 +141,18 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 {include 1 Manual.Api.IdeilGui.NativeKeys}
 
 {include 1 Manual.Api.IdeilGui.NativeView}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Bits}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Descriptor}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Input}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Native}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Reader}
+
+{include 1 Manual.Api.IdeilGui.Ndof.Replay}
 
 {include 1 Manual.Api.IdeilGui.Pace}
 

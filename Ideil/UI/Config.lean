@@ -160,6 +160,9 @@ structure UIConfig where
   `editor.smoothScrolling` of VS Code. It is written only when it is different from the saved
   value. -/
   smoothScrolling : Option Bool := none
+  /-- Enable SpaceMouse input in CAD views. The default is on. The axis and button conventions
+  still need confirmation on a device. -/
+  spaceMouse : Option Bool := none
   /-- True if a quit asks to save unsaved buffers, as before hot exit (`askToSaveOnQuit = on`).
   `none` means false, the default: a quit keeps them as recovery copies, and the next start restores
   them. It is written back as it was read. -/
@@ -206,6 +209,7 @@ def toLines (c : UIConfig) : Array String :=
   (c.blueprintAutoRebuild.map fun b => #[s!"blueprintAutoRebuild = {boolStr b}"]).getD #[] ++
   (c.mathPreview.map fun b => #[s!"mathPreview = {boolStr b}"]).getD #[] ++
   (c.smoothScrolling.map fun b => #[s!"smoothScrolling = {boolStr b}"]).getD #[] ++
+  (c.spaceMouse.map fun b => #[s!"spaceMouse = {boolStr b}"]).getD #[] ++
   (c.askToSaveOnQuit.map fun b => #[s!"askToSaveOnQuit = {boolStr b}"]).getD #[] ++
   (c.autoDetectColorScheme.map fun b => #[s!"autoDetectColorScheme = {boolStr b}"]).getD #[] ++
   (c.preferredDarkColorTheme.map fun n => #[s!"preferredDarkColorTheme = {n}"]).getD #[] ++
@@ -243,6 +247,7 @@ def ofLines (ls : Array String) (base : UIConfig := {}) : UIConfig :=
       | "mathPreview" => { c with mathPreview := (parseBool? v).orElse fun _ => c.mathPreview }
       | "smoothScrolling" =>
         { c with smoothScrolling := (parseBool? v).orElse fun _ => c.smoothScrolling }
+      | "spaceMouse" => { c with spaceMouse := (parseBool? v).orElse fun _ => c.spaceMouse }
       | "askToSaveOnQuit" =>
         { c with askToSaveOnQuit := (parseBool? v).orElse fun _ => c.askToSaveOnQuit }
       | "statusBarVisible" =>

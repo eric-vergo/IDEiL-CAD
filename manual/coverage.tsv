@@ -197,6 +197,7 @@ setting	chrome	config-file
 setting	splitWidth	config-file
 setting	blueprintAutoRebuild	config-file
 setting	mathPreview	config-file
+setting	spaceMouse	config-file
 setting	askToSaveOnQuit	quitting
 setting	sidebarWidthPt	config-file
 setting	infoWidthPt	config-file
