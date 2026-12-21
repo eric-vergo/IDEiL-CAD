@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.App.Files
 import Ideil.UI.EngineBridge.Config
@@ -48,11 +48,15 @@ def openSession : CadOpener := fun src version text =>
 def solidOf (c : Ideil.Engine.Protocol.CadSolid) : Cad.Solid :=
   { decl := c.decl, line? := c.range?.map (·.start.line) }
 
-/-- What the view keeps of the decoded scene `sc`: its box, the points of its edges and its message,
-and no label (`Cad.Shape`). -/
+/-- What the view keeps of the decoded scene `sc`: its box, its vertex table and the triangles of
+its faces (one array, in the order of the faces), the points of its edges, its stated deviation and
+its message, and no label (`Cad.Shape`). The work is linear in the scene, once, in the task that
+decoded it. -/
 def shapeOf (sc : CadView.Scene) : Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
-  { box := ⟨v sc.box.lo, v sc.box.hi⟩, edges := sc.edges.map (·.points), message := sc.message }
+  { box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
+    tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,
+    edges := sc.edges.map (·.points), message := sc.message }
 
 /-- Why a picture of `w × h` pixels is refused when `size × size` was asked. -/
 def sizeText (w h size : Nat) : String :=
@@ -73,6 +77,16 @@ def checkPicture (a : Answer) (size : Nat) : Except String Unit := do
 
 /-- The key of a picture in the picture store: its SHA-256 and `.png`. -/
 def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
+
+/-- Decode the scene of `ans`. The GUI test for the 3D pass can substitute the bytes of a
+recorded mesh for a worker's scene. The same decoder checks them. -/
+def decodeScene (ans : Answer) : IO (Except String CadView.Scene) := do
+  if let some fault ← Ideil.Rt.TestHooks.get .fault then
+    if let some path := fault.dropPrefix? "cad-scene=" then
+      let .ok bytes ← Ideil.Rt.IO.readControl path.toString (64 * 1024) |
+        return .error "Cannot read the CAD scene fixture."
+      return { ans with bytes }.scene
+  return ans.scene
 
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
 answer. It runs in a task of its own. A failure says the session's or the worker's words; in a
@@ -97,7 +111,7 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .ok ans =>
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
-        match ans.scene with
+        match ← decodeScene ans with
         | .ok sc => return .app (.cadSceneRead src sid n v d { scene := shapeOf sc })
         | .error e => fail e
       finally s.release ans

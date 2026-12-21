@@ -1,0 +1,20 @@
+# The plate of the sample in a trusted folder. The script uses a recorded mesh of that plate.
+# Its shot checks a point on a face, a point outside the plate and a point on a visible edge.
+resize 1300 800 pt
+wait 800
+expect tab = PlateWithHoles.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect tab = CAD: PlateWithHoles.lean
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+expect cad ~ solids=1
+expect cad ~ picture=false
+expect cad ~ edges=0
+expect cad ~ stale=false
+expect cad ~ restricted=false
+expect cadtext ~ derived with one assumed step
+shot cad_gpu.png
+mouse click @text:[Top]
+expect cadtext ~ drawn by the GPU's 3D pass
+shot cad_gpu_top.png
+quit

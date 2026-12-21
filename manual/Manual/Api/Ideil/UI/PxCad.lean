@@ -24,6 +24,13 @@ shortTitle := "UI.PxCad"
 
 {apiModule Ideil.UI.PxCad}
 
+# Types
+%%%
+tag := "api-Ideil.UI.PxCad-types"
+%%%
+
+{apiDecl Ideil.UI.PxCad.GpuView}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.PxCad-defs"
@@ -38,3 +45,7 @@ tag := "api-Ideil.UI.PxCad-defs"
 {apiDecl Ideil.UI.PxCad.groupOps}
 
 {apiDecl Ideil.UI.PxCad.ops}
+
+{apiDecl Ideil.UI.PxCad.gpuGroup}
+
+{apiDecl Ideil.UI.PxCad.gpuViews}

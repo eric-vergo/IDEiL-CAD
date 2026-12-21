@@ -44,6 +44,8 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Overlay}
 
+{apiDecl Ideil.UI.Cad.GpuNote}
+
 {apiDecl Ideil.UI.Cad.Pane}
 
 {apiDecl Ideil.UI.Cad.Pane.Geom}
@@ -69,6 +71,10 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Picture.half}
 
+{apiDecl Ideil.UI.Cad.Shape.hasTriangles}
+
+{apiDecl Ideil.UI.Cad.Shape.meshBytes}
+
 {apiDecl Ideil.UI.Cad.Overlay.of}
 
 {apiDecl Ideil.UI.Cad.roundInt}
@@ -89,9 +95,17 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.failure?}
 
-{apiDecl Ideil.UI.Cad.Pane.shownPicture?}
-
 {apiDecl Ideil.UI.Cad.Pane.shownScene?}
+
+{apiDecl Ideil.UI.Cad.Pane.meshScene?}
+
+{apiDecl Ideil.UI.Cad.Pane.gpuRefused?}
+
+{apiDecl Ideil.UI.Cad.Pane.gpuWanted}
+
+{apiDecl Ideil.UI.Cad.Pane.gpuShown?}
+
+{apiDecl Ideil.UI.Cad.Pane.shownPicture?}
 
 {apiDecl Ideil.UI.Cad.Pane.outOfDate}
 

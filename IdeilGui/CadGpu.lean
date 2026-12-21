@@ -1,0 +1,265 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
+-/
+import IdeilGui.Backend
+import IdeilGui.Pass3DMeshes
+import IdeilGui.Palette
+import Ideil.UI.PxCad
+
+/-!
+# The CAD views drawn by the 3D pass
+
+Before each frame, the GUI shell gives the 3D pass the CAD views that it is to draw
+(`Ideil.UI.PxCad.gpuViews`: the active CAD view of each editor group whose scene has triangles),
+and tells each view what the pass did (`Ideil.UI.State.cadGpuNoted`), so that the frame shows the
+pass's target or, when the pass refused the scene, the picture of the CPU with the reason. `step`
+does this; `Held` is what it keeps from frame to frame.
+
+* **One mesh a scene, uploaded once.** A view's scene is held on the GPU under the key of the view's
+  tab and the scene (`meshKey`), through `IdeilGui.Pass3DMeshes`: the first frame of a scene uploads
+  its mesh, made from the scene only then (`meshOf`); each later frame sends one draw, with the
+  camera's matrices. A frame whose draw would be the view's last draw again, into a target that
+  holds it, sends nothing. A camera change thus costs one draw and asks the CAD worker for nothing.
+* **Freed when no view shows it.** The mesh of a view's earlier scene is let go when the view takes
+  a newer one (an edit, another solid), and every mesh and the 3D target of a view are let go when
+  its tab closes. Until the newer scene comes, the older one is drawn, dimmed, and the view says it
+  is out of date (`Ideil.UI.Cad.Pane.outOfDate`).
+* **The target.** Each view draws into a 3D target of its square's pixels (`targetKey`,
+  `Backend.pass3dTarget`), at most `maxSide` pixels a side, made again when the square's size
+  changes; the frame shows it as a picture of that key.
+* **The caps.** `Pass3DMeshes` holds at most `Pass3D.maxMeshes` meshes and `Pass3D.capBytes` bytes,
+  each mesh at most `Pass3D.meshMaxBytes` bytes. A frame draws at most two views (one for each
+  editor group), whose meshes fit the caps together, so the views of one frame never evict each
+  other's meshes. A scene past the cap of one mesh (`Ideil.UI.Cad.Shape.meshBytes`, counted before
+  any mesh is made) is never sent: the view shows the picture of the CPU and says how large the
+  scene is (`overCapText`).
+* **The fallbacks.** The pass not available (no Metal device, or its shaders did not compile), a
+  target that cannot be made, or an upload or a draw that the C side refused: the view shows the
+  picture of the CPU, with the reason (`unavailableText`, `targetText`, `refusedText`), and the pass
+  is not tried again for that scene.
+
+## Main definitions
+
+* `Held`, `step`, `run`.
+* `meshKey`, `targetKey`, `meshOf`, `styleOf`.
+
+## References
+
+* `docs/design/cad-view.md`: the CAD view, "The 3D pass".
+* `docs/design/pass3d.md`: the 3D pass.
+-/
+
+namespace IdeilGui.CadGpu
+
+open Ideil.UI IdeilGui.Pass3D IdeilGui.Pass3DCamera IdeilGui.Pass3DMeshes
+
+/-- The key of the mesh of the scene `scene` (`Ideil.UI.Cad.SceneData.id`) of the CAD view whose tab
+is `uid` (`EditorDoc.uid`): a tab closed and opened again is another tab, so a view never takes
+another view's mesh. -/
+def meshKey (uid scene : Nat) : String := s!"cad {uid} scene {scene}"
+
+/-- The picture key of the 3D target of the CAD view whose tab is `uid`. -/
+def targetKey (uid : Nat) : String := s!"cad 3d view {uid}"
+
+/-- The largest side of a 3D target, in pixels: a view's square on the largest screens, at 64 MiB
+for the target and as much for its depth. A larger square shows the target scaled up. -/
+def maxSide : Nat := 4096
+
+/-- The color of the faces, shaded by the pass. -/
+def faceColor : UInt32 := 0xB4C3D2FF
+
+/-- The color of the edges behind a face: alpha 0, so they are not drawn, as CAD views draw a
+shaded solid. -/
+def hiddenColor : UInt32 := 0
+
+/-- `c` halfway to `to`, each channel, its alpha kept: the colors of a scene that is out of date. -/
+def dim (c to : UInt32) : UInt32 :=
+  let ch (w : UInt32) (s : UInt32) : UInt32 := (w >>> s) &&& 0xFF
+  let mix (s : UInt32) : UInt32 := ((ch c s + ch to s) / 2) <<< s
+  mix 24 ||| mix 16 ||| mix 8 ||| (c &&& 0xFF)
+
+/-- The style of a draw of the view `v` with the palette `pal` at `dpi` percent: the editor's
+background as the clear color, `faceColor` for the faces, the editor's text color for the edges,
+one point wide, and no hidden edges; the faces and the edges halfway to the background while the
+scene is out of date. -/
+def styleOf (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) : Style :=
+  let clear := ThemePalette.wordIn pal v.clear ThemePalette.defaultBg
+  let edge := ThemePalette.wordIn pal v.edge ThemePalette.defaultFg
+  let (face, edge) := if v.stale then (dim faceColor clear, dim edge clear) else (faceColor, edge)
+  { clear := clear ||| 0xFF, face, edge := edge ||| 0xFF, hidden := hiddenColor,
+    width := (Float.ofNat (max dpi 100) / 100).toFloat32.toBits }
+
+/-- The mesh of the scene `s`, recentered on the center of its box (`Pass3D.Mesh.ofTable`). The work
+is linear in the scene; `Pass3DMeshes` makes it once, at the upload. -/
+def meshOf (s : Cad.Shape) : Mesh :=
+  Mesh.ofTable (Bounds.center (boundsOf s.box)) s.verts s.tris s.edges
+where
+  /-- The box of `b` in the camera's numbers. -/
+  boundsOf (b : Cad.Box) : Bounds := ⟨⟨b.lo.x, b.lo.y, b.lo.z⟩, ⟨b.hi.x, b.hi.y, b.hi.z⟩⟩
+
+/-- The camera of the 3D pass for the view's camera `c` (orthographic; its `half` is half the
+side of its square, the target's). -/
+def cameraOf (c : Cad.Camera) : Camera :=
+  { target := ⟨c.target.x, c.target.y, c.target.z⟩, dir := ⟨c.dir.x, c.dir.y, c.dir.z⟩,
+    up := ⟨c.up.x, c.up.y, c.up.z⟩, scale := c.half }
+
+/-- Why the view shows the picture of the CPU when the pass is not available. -/
+def unavailableText : String :=
+  "the GPU's 3D pass is not available here (no Metal device, or its shaders did not compile)"
+
+/-- Why the view shows the picture of the CPU when its 3D target could not be made. -/
+def targetText : String := "the GPU could not make the view's 3D target"
+
+/-- Why the view shows the picture of the CPU when the C side refused the scene. -/
+def refusedText : String := "the GPU's 3D pass refused the scene's triangles"
+
+/-- Why the view shows the picture of the CPU for a scene of `bytes` bytes, past the cap of one
+mesh `cap`. -/
+def overCapText (bytes cap : Nat) : String :=
+  s!"the scene's triangles and edges take {(bytes + 1048575) / 1048576} MiB, more than the \
+  {cap / 1048576} MiB that the GPU holds for one view"
+
+/-- What the GUI keeps of one CAD view that the pass drew: its tab, the key of its mesh, its last
+draw and the number of its draws. -/
+structure ViewHeld where
+  /-- The view's tab (`EditorDoc.uid`). -/
+  uid : Nat
+  /-- The key of the mesh of its scene, while it has one. -/
+  key : Option String := none
+  /-- Its last draw sent, while its target holds it. -/
+  last : Option Draw := none
+  /-- The number of its draws. -/
+  draws : Nat := 0
+deriving Inhabited
+
+/-- What the GUI keeps for the 3D pass of the CAD views from frame to frame. -/
+structure Held where
+  /-- The meshes that the GPU holds (`Pass3DMeshes`). -/
+  meshes : Meshes := {}
+  /-- The views that the pass drew, while their tabs are open. -/
+  views : Array ViewHeld := #[]
+deriving Inhabited
+
+/-- The commands `cmds` carried out by `b`, and `meshes` after the C side's answers. -/
+def send (b : Backend) (meshes : Meshes) (cmds : Array Pass3D.Cmd) :
+    IO (Meshes × Array Answer) := do
+  if cmds.isEmpty then return (meshes, #[])
+  let codes ← b.pass3d (Pass3D.encode cmds)
+  let ans := answers cmds.size codes
+  return (meshes.answer cmds ans, ans)
+
+/-- The meshes of the views of `held` that no view shows let go, with their frees sent, and the 3D
+targets of the views whose tabs closed: a view whose tab is no longer among `live` (the tabs of the
+open CAD views, with the mesh key of the scene each would draw) loses its mesh and its target; a
+view whose scene changed loses the mesh of the older one. -/
+def releaseStale (b : Backend) (held : Held) (live : Array (Nat × Option String)) : IO Held := do
+  let mut meshes := held.meshes
+  let mut views := #[]
+  let mut frees : Array Pass3D.Cmd := #[]
+  for v in held.views do
+    let now := live.find? (·.1 == v.uid)
+    if let some k := v.key then
+      if now.all (·.2 != some k) then
+        let (c, m) := meshes.release k
+        frees := frees ++ c
+        meshes := m
+    match now with
+    | none => b.pass3dTargetFree (targetKey v.uid)
+    | some (_, none) => b.pass3dTargetFree (targetKey v.uid)
+    | some (_, some k) =>
+      views := views.push (if some k == v.key then v else { v with key := none, last := none })
+  let (m, _) ← send b meshes frees
+  return { meshes := m, views }
+
+/-- One view's frame: its target made or kept, its commands sent, the answers read; the report for
+the view and what is kept after it. -/
+def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) :
+    IO (Cad.GpuNote × Held) := do
+  let note (why : String) : Cad.GpuNote := { scene := v.scene.id, why }
+  let key := meshKey v.uid v.scene.id
+  if held.meshes.needsMesh key then
+    let cap := held.meshes.store.maxOne
+    let bytes := v.scene.scene.meshBytes
+    if bytes > cap then return (note (overCapText bytes cap), held)
+  let tkey := targetKey v.uid
+  let side := min maxSide (v.side * dpi / 100)
+  let (tid, fresh) ← b.pass3dTarget tkey side side
+  if tid == 0 then return (note targetText, held)
+  let vh := (held.views.find? (·.uid == v.uid)).getD { uid := v.uid }
+  let cam := cameraOf v.camera
+  let b3 : Bounds :=
+    ⟨⟨v.scene.scene.box.lo.x, v.scene.scene.box.lo.y, v.scene.scene.box.lo.z⟩,
+      ⟨v.scene.scene.box.hi.x, v.scene.scene.box.hi.y, v.scene.scene.box.hi.z⟩⟩
+  let style := styleOf v pal dpi
+  let mut meshes := held.meshes
+  let mut last := vh.last
+  let mut draws := vh.draws
+  let mut why := ""
+  -- twice at most: a draw refused for a mesh that the C side no longer holds uploads it again
+  for _ in [0:2] do
+    let (cmds, m) := meshes.frame key (fun _ => meshOf v.scene.scene) cam b3 tid side side style
+    let same := match cmds with
+      | #[.draw d] => !fresh && last == some d
+      | _ => false
+    if same then
+      meshes := m
+      break
+    let (m, ans) ← send b m cmds
+    meshes := m
+    if let some a := meshes.failure? key then
+      why := if a == .unavailable then unavailableText else refusedText
+      last := none
+      break
+    let drew := (cmds.zip ans).find? fun (c, _) => match c with | .draw _ => true | _ => false
+    match drew with
+    | some (.draw d, .done) =>
+      last := some d
+      draws := draws + 1
+      break
+    | _ => last := none
+  let vh := { vh with key := some key, last, draws }
+  let views := (held.views.filter (·.uid != v.uid)).push vh
+  let held := { held with meshes, views }
+  if !why.isEmpty then return (note why, held)
+  if last.isNone then return (note refusedText, held)
+  return ({ scene := v.scene.id, target := tkey, draws }, held)
+
+/-- The 3D pass's part of the frame of `st` in the layout `l`, on the backend `b`: the meshes and
+targets that no view shows let go, then each view of `PxCad.gpuViews` drawn and its report noted in
+the state (`State.cadGpuNoted`). Nothing is done, and nothing is asked of `b`, while no CAD view
+was drawn and none is to be drawn. The work of a frame is constant for each view, except at the
+upload of a new scene. -/
+def step (b : Backend) (held : Held) (st : State) (l : Layout) : IO (State × Held) := do
+  let views := PxCad.gpuViews st l
+  if views.isEmpty && held.views.isEmpty then return (st, held)
+  let live := st.allDocs.filterMap fun d =>
+    if d.kind.isCad && d.uid != 0 then
+      let key := if d.cad.gpuWanted then d.cad.meshScene?.map (meshKey d.uid ·.id) else none
+      some (d.uid, key)
+    else none
+  let mut held ← releaseStale b held live
+  if views.isEmpty then return (st, held)
+  let mut st := st
+  if !(← b.pass3dReady) then
+    for v in views do
+      st := st.cadGpuNoted v.src { scene := v.scene.id, why := unavailableText }
+    return (st, held)
+  let pal := Palette.ofTheme st.theme
+  let dpi := max (← b.dpiScale) 1
+  for v in views do
+    let (n, h) ← drawView b held v pal dpi
+    held := h
+    st := st.cadGpuNoted v.src n
+  return (st, held)
+
+/-- What the window's GUI shell keeps for the 3D pass from frame to frame. -/
+initialize heldRef : IO.Ref Held ← IO.mkRef {}
+
+/-- `step` with what the window's GUI shell keeps (`heldRef`). -/
+def run (b : Backend) (st : State) (l : Layout) : IO State := do
+  let (st, h) ← step b (← heldRef.get) st l
+  heldRef.set h
+  return st
+
+end IdeilGui.CadGpu

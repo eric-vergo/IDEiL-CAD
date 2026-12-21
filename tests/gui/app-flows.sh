@@ -5,7 +5,7 @@
 # `expect` step in the script (the app exits 3 with the step and the value it saw when one fails), so this
 # runner only prepares the files, runs scripts/gui-drive.sh and reports. No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1149,6 +1149,30 @@ PY
       printf '%s\n' "$w/part" > "$w/trust"  # gui-drive copies the sample into the folder
       run cad_view "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean \
         && rm -rf "$w" "$w/part.run" ;;
+    cad-gpu)  # a recorded triangle mesh of the sample plate through the CAD view and the Metal pass
+      w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      mesh="$root/tests/fixtures/cadview/meshes/plate.scene"
+      rm -f "$out/cad_gpu.png" "$out/cad_gpu_top.png"
+      if run cad_gpu "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home IDEIL_FAULT=cad-scene=$mesh" samples/PlateWithHoles.lean; then
+        # The front at 2x. The side of the fitted plate starts at x=1652 in the shot.
+        python3 -I - "$out/cad_gpu.png" <<'PY' || fail=1
+import runpy, sys
+"""The color of the front face, the editor background above it and the visible left edge."""
+width, height, stride, rows = runpy.run_path("tests/gui/png_probe.py")["read_png"](sys.argv[1])
+if (width, height) != (2600, 1600):
+    sys.exit(f"cad-gpu: FAIL (shot is {width} by {height})")
+for name, x, y, rgb in [("face", 2106, 780, (180, 195, 210)), ("background", 2106, 620, (18, 19, 20)),
+                        ("left edge", 1652, 780, (187, 190, 191))]:
+    color = tuple(rows[y][x*stride:x*stride+3])
+    if any(abs(a-b) > 2 for a, b in zip(color, rgb)):
+        sys.exit(f"cad-gpu: FAIL ({name} at {x},{y} has {color}, expected {rgb})")
+PY
+        # Only the CAD view's square is compared. The rest of the window can change independently.
+        python3 -I tests/gui/golden_cmp.py tests/gui/golden/cad_gpu_top.png "$out/cad_gpu_top.png" \
+          "$out/cad_gpu_top.diff.png" 0,0,815,800 815,0,485,146 815,622,485,178 1291,146,9,476 || fail=1
+        rm -rf "$w"
+      fi ;;
     image-reopen)  # an image tab draws the bytes its verdict is about: a PNG opened and closed, the file replaced by
       # the figure the folder's manifest lists, opened again; the second shot must show that figure (mostly white,
       # probed in the picture's area), not the first picture's texture, under "matches its manifest"; the first PNG

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
@@ -103,6 +103,11 @@ points of the picture's cells), `none` without it. -/
 def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
   (picturePt? l).map fun r => p.geom r.x r.y r.w r.h
 
+/-- The view's square of `g` in whole points (left, top, side): where the 3D pass's target is
+shown. -/
+def squarePt (g : Cad.Pane.Geom) : Nat × Nat × Nat :=
+  ((Cad.roundInt g.sx).toNat, (Cad.roundInt g.sy).toNat, (Cad.roundInt g.side).toNat)
+
 /-- The toolbar button under a cell. -/
 def buttonAt (l : Layout) (col row : Nat) : Option Action :=
   if row != l.text.y || col < l.text.x || l.text.h == 0 then none else
@@ -164,6 +169,14 @@ def approxText : String :=
   "Approximate: a picture of the recipe, ray-cast in floating point, and its edges, drawn \
   approximately"
 
+/-- The label for a mesh. The worker's claim about deviation stays in its own message. -/
+def gpuText : String := "Approximate: triangles and edges drawn by the GPU in floating point"
+
+/-- The label of the view `p`: `gpuText` while the 3D pass draws the scene shown, else
+`approxText`. Both say "approximate"; neither reads a label of the scene. -/
+def labelText (p : Cad.Pane) : String :=
+  if p.gpuShown?.isSome then gpuText else approxText
+
 /-- What a view in a folder that trust refuses says. -/
 def restrictedText : String :=
   "Restricted Mode: nothing in this folder is evaluated, so the CAD view shows no geometry \
@@ -203,6 +216,12 @@ def statusText (p : Cad.Pane) : String :=
     | none =>
       if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
       else
+      if p.gpuShown?.isSome then s!"{who}its triangles and edges, drawn by the GPU's 3D pass." else
+      if p.gpuWanted then s!"{who}waiting for the GPU's 3D pass…" else
+      let gpu := match p.gpuRefused? with
+        | some why => s!"{why}. "
+        | none => ""
+      let who := who ++ gpu
       match p.way with
       | .error why => s!"{who}no picture: {why}."
       | .ok _ =>
@@ -238,7 +257,7 @@ rows, its last row ending in `…` when the text is longer, at most `infoRows` r
 label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   let w := max w 2
-  let texts := #[(approxText, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray
+  let texts := #[(labelText p, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
@@ -416,6 +435,12 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     if restricted then { p with restricted := some why } else
     if ask.version != p.version || p.failed.any (·.1 == ask) then p else
     { p with failed := p.failed.push (ask, why) }
+
+/-- The 3D pass's report `note` of the CAD view of `src` (from the GUI shell, before the frame that
+shows it): the view takes it, and its overlay follows (the edges are drawn over the picture of the
+CPU only when the pass does not draw the scene). -/
+def cadGpuNoted (s : State) (src : System.FilePath) (note : Cad.GpuNote) : State :=
+  s.modifyCad src fun p => ({ p with gpu := some note } : Cad.Pane).refreshOverlay
 
 /-- The action `a` on the active CAD view. -/
 def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=

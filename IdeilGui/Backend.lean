@@ -132,6 +132,13 @@ structure Backend where
   done, and the CAD view shows its picture of the CPU instead. The default is false, beside the
   default `pass3d`, which answers nothing (every command read as refused). -/
   pass3dReady : IO Bool := pure false
+  /-- The texture id of the 3D target `key` of `w × h` pixels, and whether this call made it (its
+  pixels are then undefined until a draw of `pass3d` fills them): the target held under `key` at
+  that size, else a new one in its place. A frame shows it as a picture of the key `key`
+  (`drawImage`). `(0, false)` when none can be made; the default makes none. -/
+  pass3dTarget : (key : String) → (w h : Nat) → IO (UInt32 × Bool) := fun _ _ _ => pure (0, false)
+  /-- The 3D target `key` let go, with its texture (nothing when there is none). -/
+  pass3dTargetFree : (key : String) → IO Unit := fun _ => pure ()
   /-- `false` lets the loop skip a frame in which nothing changed (the native backend). The stub
   and a running script say `true`, so each tick is a frame. -/
   frameWanted : IO Bool := pure true

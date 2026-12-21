@@ -9,6 +9,7 @@ import Manual.Api.IdeilGui.Backend
 import Manual.Api.IdeilGui.CacheNative
 import Manual.Api.IdeilGui.CacheState
 import Manual.Api.IdeilGui.Caches
+import Manual.Api.IdeilGui.CadGpu
 import Manual.Api.IdeilGui.Compose
 import Manual.Api.IdeilGui.FileIconStore
 import Manual.Api.IdeilGui.FrameTrace
@@ -57,6 +58,7 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 * {ref "api-IdeilGui.CacheNative"}[`IdeilGui.CacheNative`] — The native calls of the texture caches
 * {ref "api-IdeilGui.CacheState"}[`IdeilGui.CacheState`] — The texture caches' state
 * {ref "api-IdeilGui.Caches"}[`IdeilGui.Caches`] — The texture caches of the window
+* {ref "api-IdeilGui.CadGpu"}[`IdeilGui.CadGpu`] — The CAD views drawn by the 3D pass
 * {ref "api-IdeilGui.Compose"}[`IdeilGui.Compose`] — The input method's messages among the key words
 * {ref "api-IdeilGui.FileIconStore"}[`IdeilGui.FileIconStore`] — The drawn file icons in the mask
   store
@@ -98,6 +100,8 @@ The Gui layer: the macOS shell. Its modules, with the title of each module's doc
 {include 1 Manual.Api.IdeilGui.CacheState}
 
 {include 1 Manual.Api.IdeilGui.Caches}
+
+{include 1 Manual.Api.IdeilGui.CadGpu}
 
 {include 1 Manual.Api.IdeilGui.Compose}
 

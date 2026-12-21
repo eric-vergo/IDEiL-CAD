@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Manual.Figures.Legend
 import VersoManual
@@ -908,11 +908,14 @@ the {menu}[View] menu, and in the editor's context menu of a Lean file with a `#
 the cursor on the line of a `#cad` command, the view shows that command's solid first. The terminal
 editor draws no picture, so the commands are in the app only.
 
-The view shows a picture of the solid, ray-cast from its recipe, with the solid's edges drawn over
-it. Everything in the view is approximate: the picture is computed in floating point, and the edges
-are drawn approximately. The view never says that anything is exact or proved; the row under the
-picture says so. The second row lists the solids of the file by the line of their command; a press
-on one shows it, and the keys `[` and `]` step through them.
+The row under the picture says how the view draws the solid. If the scene has triangles,
+the graphics processor (GPU) draws the faces and the visible edges. A note from the CAD worker
+can name faces that have no triangles. If there are no triangles, or if the GPU cannot draw the
+scene, the view asks the worker for a picture and draws the edges over it. The worker casts
+rays through the solid to make that picture. Both pictures are approximate.
+
+The second row lists the solids of the file by the line of their command. Press a solid to
+show it, or use the keys `[` and `]` to step through the solids.
 
 The buttons above the picture, and their commands, turn the view:
 
@@ -921,8 +924,8 @@ The buttons above the picture, and their commands, turn the view:
 * {cmd}[CAD: Fit View] (also {kbd}[f]) frames the whole solid
 * {cmd}[CAD: Refresh View] asks again for what failed.
 
-The picture is drawn only along a view with `z` up: from straight above (the top view), the view
-draws the edges alone and says why. The view follows its file: after an edit it keeps the last
+The GPU can draw the top view. The worker makes pictures only with `z` up, so in the top view
+without the GPU you see only the edges. The view follows its file: after an edit it keeps the last
 picture, says that it is out of date, and replaces it when the new one comes. If you close the
 tab of the file, the view keeps the last text and says so. A separate Lean
 process, the file's CAD worker, computes the geometry; it runs only while the view is open, also

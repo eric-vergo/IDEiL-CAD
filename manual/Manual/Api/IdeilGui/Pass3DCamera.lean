@@ -74,4 +74,6 @@ tag := "api-IdeilGui.Pass3DCamera-defs"
 
 {apiDecl IdeilGui.Pass3DCamera.vecAt}
 
+{apiDecl IdeilGui.Pass3D.Mesh.ofTable}
+
 {apiDecl IdeilGui.Pass3D.Mesh.ofFloats}

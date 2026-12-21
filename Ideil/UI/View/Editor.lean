@@ -653,10 +653,18 @@ def drawImage (scr : Screen) (s : State) (l : Layout) (info : ImageInfo) : Scree
   scr := scr.putStr (by_ + 2) bx (line "└" "─" "┘") st
   return scr
 
-/-- The picture of a CAD view: its texture on the picture's square in points (`Cad.Pane.geom`),
-when a picture of the solid shown along the camera's direction is there, with pixel chrome. -/
+/-- The picture of a CAD view, with pixel chrome: the 3D pass's target on the view's square in
+points (`RunCad.squarePt`) when the pass drew the scene shown (its path names the draw, so a new
+draw makes a new frame), else the texture of the CPU's picture on the picture's square
+(`Cad.Pane.geom`) when a picture of the solid shown along the camera's direction is there. -/
 def cadImages (s : State) (l : Layout) : Array ImageDraw := Id.run do
   let p := s.cur.cad
+  if let some n := p.gpuShown? then
+    let some g := RunCad.geom? l p | return #[]
+    let (x, y, side) := RunCad.squarePt g
+    if side == 0 then return #[]
+    return #[{ path := s!"{n.target} {n.draws}", key := n.target, x, y, w := side, h := side,
+               pt := true }]
   let some pic := p.shownPicture? | return #[]
   let some g := RunCad.geom? l p | return #[]
   let some (x, y, side) := g.quad? | return #[]

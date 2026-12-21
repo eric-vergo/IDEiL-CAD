@@ -30,6 +30,7 @@ Each frame notes the masks and pictures that it draws as uses, in their order of
 * `uiMeasure`, `uiAdvances`, `glyphAdvance`, `warm`: text measured from the atlas.
 * `memPut`, `memHas`, `memStats`: the mask store of `Backend`.
 * `pictureHas`, `picturePutBytes`: the pictures of the image tabs.
+* `targetEnsure`, `targetDrop`: the 3D targets of the CAD views, held among the pictures.
 
 ## Implementation notes
 
@@ -216,6 +217,28 @@ def picturePutBytes (key ext : String) (bytes : ByteArray) : IO Unit := do
   if bytes.size == 0 || bytes.size > 67108864 then return
   let img ← rlImageDecode ext bytes
   exec (← state.modifyGet (runGet (.picturePut key img bilinear)))
+
+/-- The texture id of the 3D target `key` of `w × h` texels, and whether this call made it (its
+texels are then undefined until the 3D pass draws into it): the target that the picture store holds
+under `key` at that size, its use noted, else a new one in its place. `(0, false)` when none can
+be made: the store refused the key, no texture id was free, or the native side could not make it
+(the key is then let go). A frame shows the target as a picture, by its key. -/
+def targetEnsure (key : String) (w h : Nat) : IO (UInt32 × Bool) := do
+  if let some (id, w', h') := (← state.get).view.pictures[key]? then
+    if id != 0 && w' == w && h' == h then
+      discard <| state.modifyGet (runGet (.pictureHas key))
+      return (id, false)
+  let (cmds, id) ← state.modifyGet (runGet (.targetPut key w h))
+  let failed ← rlTexRun cmds.bytes
+  if id == 0 then return (0, false)
+  if failed.contains id then
+    exec (← state.modifyGet (runGet (.pictureDrop key)))
+    return (0, false)
+  return (id, true)
+
+/-- The 3D target `key` let go, with its texture (nothing when the store does not hold it). -/
+def targetDrop (key : String) : IO Unit := do
+  exec (← state.modifyGet (runGet (.pictureDrop key)))
 
 /-- The sampling of the picture `key` of an image tab set to `filter` (`TexCmd.point` from 300 %,
 else `TexCmd.bilinear`), as VS Code pixelates a picture from that scale. -/
