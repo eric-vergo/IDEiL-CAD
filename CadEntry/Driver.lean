@@ -2,15 +2,6 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
-
-/-
-Command adapters for a workspace with a selective module input. Adapted from
-Lake/CLI/Main.lean and Lake/CLI/Serve.lean in Lean 4.36.0.
-Copyright (c) 2021 Mac Malone. All rights reserved.
-Copyright (c) 2022 Mac Malone. All rights reserved.
-Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mac Malone
--/
 module
 import all Lake.CLI.Main
 import Lake.DSL
@@ -35,6 +26,15 @@ The pinned CLI loads its workspace inside each command. Use its parser and jobs,
 installing a wrapper around the workspace's existing module setup job. Keep all
 access to the version-specific command machinery here. No new workspace is loaded
 on unrelated routes, in particular before the sandbox of `lake check`.
+-/
+
+/-
+Command adapters for a workspace with a selective module input. Adapted from
+Lake/CLI/Main.lean and Lake/CLI/Serve.lean in Lean 4.36.0.
+Copyright (c) 2021 Mac Malone. All rights reserved.
+Copyright (c) 2022 Mac Malone. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Mac Malone
 -/
 
 namespace CadEntry.Driver
