@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.CadViewGpu
 import IdeilGui.Ndof.Camera
+import IdeilGui.Script
 
 /-!
 # Steering the sample plate in a CAD tab
@@ -174,6 +175,11 @@ private def mesh (check : Check) : IO Unit := do
 
 /-- Use the same sample, shell sessions and backend operations as both drawing paths. -/
 def run (check : Check) : IO Unit := CadView.withSceneFolder check do
+  check "controller: fixture names cannot escape the recording folder"
+    (["../held", "/held", "held.txt", String.ofList (List.replicate 33 'a')].all fun name =>
+      match IdeilGui.Script.parseLine ("ndof " ++ name) with
+      | .error _ => true
+      | .ok _ => false) ""
   let w ← Worker.new
   let sh ← opened w
   controls check sh

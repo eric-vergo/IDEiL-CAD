@@ -1224,10 +1224,10 @@ if (starts, stops) != (2, 2):
     sys.exit(f"controller: {starts} starts and {stops} stops")
 print(f"controller {path}: {starts} replay starts without native start, {stops} stops")
 cameras = re.findall(r"^probe camera\t(.+)$", text, re.M)
-if len(cameras) != 9:
+if len(cameras) != 10:
     sys.exit(f"controller: missing probes {cameras}")
-start, pan, zoom, fit, roll, turn, top, disabled, hidden = cameras
-if start != fit or not (start == top == disabled == hidden) or turn == top:
+start, pan, zoom, fit, roll, turn, top, disabled, enabled, hidden = cameras
+if start != fit or not (start == top == disabled == enabled == hidden) or turn == top:
     sys.exit(f"controller: button or focus mismatch {cameras}")
 if pan.split()[0] == start.split()[0] or zoom.split()[-1] == pan.split()[-1]:
     sys.exit(f"controller: no pan or zoom {cameras}")

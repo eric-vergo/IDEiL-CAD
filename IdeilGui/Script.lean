@@ -408,7 +408,10 @@ def wrap (b : Backend) (steps : Array Step) (d : Driver := {})
   let reports ← IO.mkRef (#[] : Array Ndof.Input)
   let b := if steps.any (· matches .ndof _) then
       { b with
-        startNdof := IO.eprintln "controller replay started without native start"
+        startNdof := do
+          -- Reports offered while the reader was off do not belong to the new session.
+          reports.set #[]
+          IO.eprintln "controller replay started without native start"
         stopNdof := do
           reports.set #[]
           IO.eprintln "controller replay stopped"

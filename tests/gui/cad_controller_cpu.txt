@@ -63,6 +63,9 @@ expect overlay ~ Toggle SpaceMouse
 key Enter
 expect message ~ not yet confirmed
 expect kind = cad
+wait 200
+expect screen !~ SpaceMouse connected
+probe camera
 ndof neutral
 expect screen ~ SpaceMouse connected
 mouse click @tab:2:PlateWithHoles.lean
