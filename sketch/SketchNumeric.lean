@@ -44,7 +44,7 @@ def Fit.usable (f : Fit) : Bool :=
 
 /-- Refuse malformed data and limit dense work to 128 scalar unknowns and 384 equations. -/
 private def prepare (s : Sketch) (x : Vector) : Except String (Layout × Array Equation) := do
-  if let .error r := Solve.dimensions s {} (exactAngles := false) then throw r.message
+  if let .error r := Solve.dimensions s {} then throw r.message
   if let some why := s.malformed then throw why
   let l := layout s
   if l.count > 128 || (s.all.map Constraint.equations).sum > 384 then

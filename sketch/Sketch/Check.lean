@@ -50,6 +50,7 @@ def Values.valid (v : Values) : Bool :=
 def rejection (s : Sketch) (v : Values) (moot : List Nat) : Option String := Id.run do
   let b : Budget := {}
   if let .error r := Solve.dimensions s b then return some r.message
+  if let .error r := Solve.angles s b then return some r.message
   unless v.complete s do return some "missing or misplaced sketch values"
   unless v.small b do return some "a coordinate or radius exceeds the budget"
   if let .error r := Solve.comparisons s v b then return some r.message

@@ -663,10 +663,8 @@ def degenerate (s : Sketch) (v : Values) : Option Refusal :=
     | _ => none
 
 /-- Check the size of each dimension before planning or taking any exact sign.
-A fixed coordinate may contain one more root than a construction step can read.
-Only the exact path constructs cosines and sines as nested roots. -/
-def dimensions (s : Sketch) (budget : Budget) (exactAngles : Bool := true) :
-    Except Refusal Unit := do
+A fixed coordinate may contain one more root than a construction step can read. -/
+def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
   if s.entities.length > maxEntities || s.constraints.length > maxConstraints ||
       s.choices.length > maxConstraints then
     throw (refuse s .malformed (s.malformed.getD "too many entities, constraints or choices"))
@@ -680,7 +678,11 @@ def dimensions (s : Sketch) (budget : Budget) (exactAngles : Bool := true) :
         kind := .tooLarge, constraints := [k],
         message := s!"constraint {k}: a dimension is past the budget of {budget.terms} terms, \
           depth {budget.depth} or {budget.checked} roots per path or comparison" }
-    if !exactAngles then continue
+
+/-- Check support and depth before constructing exact cosines or sines. The planner
+can detect conflicting directions using rational angles alone. -/
+def angles (s : Sketch) (budget : Budget) : Except Refusal Unit := do
+  for (c, k) in s.constraints.zipIdx do
     if let .angle _ _ deg := c then
       -- A reduced multiple of three halved repeatedly has a power of two as denominator.
       unless deg.num % 3 == 0 && deg.den == 2 ^ deg.den.log2 do
@@ -690,7 +692,7 @@ def dimensions (s : Sketch) (budget : Budget) (exactAngles : Bool := true) :
           {budget.depth} deep, past the budget" [k])
 
 /-- Check the combined size of each comparison before evaluation. Check angle depth with
-`dimensions` first. -/
+`angles` first. -/
 def comparisons (s : Sketch) (v : Values) (budget : Budget) : Except Refusal Unit := do
   let cons := s.all
   -- every check within the budget, before it is computed: one root more than a step starts from,
@@ -732,6 +734,7 @@ fault of the solver. -/
 def solve (s : Sketch) (budget : Budget := {}) : Except Refusal Solution := do
   dimensions s budget
   let p ← plan s
+  angles s budget
   let cons := s.all
   let (v, growth, moot, used) ←
     steps s budget p.steps (Values.empty s.entities.length, [], [], [])
