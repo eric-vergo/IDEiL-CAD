@@ -121,9 +121,11 @@ displacements for both relative and absolute flags. Button usages give a bit set
 report. A vendor-defined format is ignored.
 
 `Replay.load` reads a single regular file of up to 1 MiB and 16384 lines. `Replay.write`
-produces bytes in the same format. The first line is `# ndof-reports 1`. Headers include
-`# device product="…"`, `# descriptor` with lower-case hex and `# open-device` with a
-32-bit hex result. Extra keys are ignored. Each report gives `r`, seconds with six fractional
+produces bytes in the same format. The first line is `# ndof-reports 1`. The required headers
+are `# descriptor` with lower-case hex and `# open-device` with a 32-bit hex result.
+The optional `# device product="…"` gives a quoted name. The reader ignores incomplete
+names and extra keys. The writer omits the row for an empty name so that a recording at
+either limit still fits. Each report gives `r`, seconds with six fractional
 digits, report number, length and lower-case hex bytes, separated by spaces. A nonzero
 `status=0x…` preserves a failed callback without applying it. Require nondecreasing times
 and the declared length. Drop a leading byte only if it equals the report number and the
