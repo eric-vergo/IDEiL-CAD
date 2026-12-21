@@ -230,26 +230,38 @@ structure Branch where
   uncertain : List Nat := []
 deriving Inhabited, Repr
 
-/-- Measure the signed distance for each choice, keeping a band of uncertainty around zero. -/
+/-- Measure each sign on the represented coordinates in binary units. Compare the square
+of the projection numerator with the squared tolerance times the squared reference length.
+No normalization or rounding can move a choice across the boundary. -/
 def branch (s : Sketch) (l : Layout) (x : Vector) : Branch := Id.run do
-  let delta := fun p a => sub (l.point x p) (l.point x a)
-  let project := fun (op : Point → Point → Float) p a b =>
-    let u := delta b a
-    if norm u ≤ tolerance then 0 else op (unit u) (delta p a)
-  let side := project cross
-  let forward := project along
+  if x.size != l.count || !x.all Float.isFinite then
+    return { uncertain := List.range s.choices.length }
+  let point := l.point x
+  let eps := units tolerance
+  let axis := fun (vertical : Bool) p a =>
+    let component := fun (q : Point) => if vertical then q.2 else q.1
+    let (u, v) := (component (point p), component (point a))
+    let k := units u - units v
+    if !(u - v).isFinite || k.natAbs ≤ eps.natAbs then 0 else k
+  let project := fun (side : Bool) p a b =>
+    let (o, q, t) := (point a, point b, point p)
+    if !(norm (sub q o)).isFinite || !(norm (sub t o)).isFinite then 0 else
+    let (u, v) := (delta q o, delta t o)
+    let k := if side then u.1 * v.2 - u.2 * v.1 else u.1 * v.1 + u.2 * v.2
+    let n := square u
+    if n ≤ eps * eps || k * k ≤ eps * eps * n then 0 else k
   let mut report : Branch := {}
   for (c, i) in s.choices.zipIdx do
-    let (d, other) : Float × Choice := match c with
-      | .left p a b => (side p a b, .right p a b)
-      | .right p a b => (-side p a b, .left p a b)
-      | .ahead p a b => (forward p a b, .behind p a b)
-      | .behind p a b => (-forward p a b, .ahead p a b)
-      | .east p a => ((delta p a).1, .west p a)
-      | .west p a => (-(delta p a).1, .east p a)
-      | .north p a => ((delta p a).2, .south p a)
-      | .south p a => (-(delta p a).2, .north p a)
-    if !d.isFinite || d.abs ≤ tolerance then
+    let (d, other) : Int × Choice := match c with
+      | .left p a b => (project true p a b, .right p a b)
+      | .right p a b => (-project true p a b, .left p a b)
+      | .ahead p a b => (project false p a b, .behind p a b)
+      | .behind p a b => (-project false p a b, .ahead p a b)
+      | .east p a => (axis false p a, .west p a)
+      | .west p a => (-axis false p a, .east p a)
+      | .north p a => (axis true p a, .south p a)
+      | .south p a => (-axis true p a, .north p a)
+    if d == 0 then
       report := { report with uncertain := i :: report.uncertain }
     else if d < 0 then
       report := { report with changes := (i, other) :: report.changes }

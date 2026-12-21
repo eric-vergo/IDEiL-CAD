@@ -186,6 +186,12 @@ private def projections (test : Check) : IO Unit := do
     test s!"sketch projection: clear signs on both sides of {repr pos}"
       ((fit pos 1).any Fit.usable && (fit neg (-1)).any Fit.usable &&
         (fit pos (-1)).any fun r => r.branch.changes == [(0, neg)]) ""
+  let both := { s with choices := [.left 2 0 1, .ahead 2 0 1] }
+  for v in [#[0, 0, 1e200, 0, 1e-10, -1e-10], #[-1e308, 0, 1e308, 0, 0, 1],
+      #[0, 0, 1, 0, 0 / 0, -1]] do
+    let b := branch both (layout both) v
+    test "sketch projection: overflow, nonfinite or near-zero data stay uncertain"
+      (b.uncertain.length == 2 && b.changes.isEmpty) ""
   let edit : Sketch := ⟨[.point "A", .point "B"], [.fixed 0 0 0, .fixed 1 1 (-3)],
     [.north 1 0]⟩
   let old : Vector := #[0, 0, 1, 2]
