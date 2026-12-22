@@ -323,12 +323,12 @@ class App:
         # than the pty buffer while a test waits on something else (processes, files, sleeps)
         # never blocks on its stdout flush (the runaway-eval restart test would stall).
         self._lock = threading.Lock()
-        # `read_nonblocking` asks if the process still runs, in the reader thread, while a test asks
-        # too. Of two questions at the end of the process one finds no child any more and raises, so
-        # one is asked at a time.
         asked, turn = self.proc.ptyproc.isalive, threading.Lock()
 
         def isalive():
+            """Whether the process still runs, asked by one thread at a time: `read_nonblocking` asks
+            in the reader thread while a test asks too, and of two questions at the end of the process
+            one finds no child any more and raises."""
             with turn:
                 return asked()
         self.proc.ptyproc.isalive = isalive
