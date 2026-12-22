@@ -458,6 +458,10 @@ Without an answer in that time, the tab shows `L?`, and {cmd}[Lean: Restart Engi
 The trust of the folder can also be removed while a lookup runs. That lookup stops and tells you
 the reason. The file is in the same state in the two cases.
 
+At most two of these questions to Lake run at a time, and one for a file. The file in front comes
+first. When you edit the `import` lines, close the tab or restart the engine, the question that
+nobody needs now ends.
+
 :::callout "tip"
 For a project that depends on Mathlib, download the Mathlib build. Do not compile Mathlib. Before
 the first build, run `lake exe cache get` one time in the project (for example, in the Terminal
