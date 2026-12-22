@@ -248,6 +248,35 @@ def auditTests (check : Check) : IO Unit := do
     let back := (now (some .busy)).applyEngineUpdate { board := some audited.board }
     check s!"Comparator: the pass is back when {name} is checked over the same imports" (whole back)
       back.message
+  -- a file whose tab was left before its re-check ended: the audit does not rest on that check
+  let some first := audited.docs.find? (·.doc.path.toString == "/p/Challenge.lean") | return
+  let recheckOwed (finished : Option Nat) : IO (DocVerdict × Option String × Option String) := do
+    let engine : Ideil.Engine.Engine := {
+      openDoc := fun _ _ => pure (), update := fun _ _ => pure (), diagnostics := pure #[],
+      status := pure { busy := false, label := "embedded", progressLine := none,
+                       lastError := none, finished },
+      goalsAt := fun _ => pure none, waitIdle := fun _ => pure true, restart := pure (),
+      shutdown := pure () }
+    let verdict : DocVerdict :=
+      { engine := some (.ready, first.editGen), check := some (.pending, first.editGen) }
+    let run := (← engine.status).run
+    EngineBridge.liveVerdict engine
+      { uid := first.uid, verdict, run, version := some 0, lines := first.buf.lines } true
+      first.buf.lines
+  let shown (v : DocVerdict) : State := audited.applyEngineUpdate {
+    board := some <| Board.ofRows <| audited.docs.filterMap fun d =>
+      if d.kind.isDiff then none
+      else some { path := d.doc.path.toString, uid := d.uid,
+                  verdict := if d.uid == first.uid then v.notFollowed
+                    else { engine := some (.ready, d.editGen) } } }
+  let (owed, _, back?) ← recheckOwed (some 0)
+  let (other, _, otherBack?) ← recheckOwed (some 1)
+  check "Comparator: the pass stands while only the re-check of the other file did not end"
+    (whole (shown owed) && back?.isNone &&
+      owed.engine == some (.unconfirmed EngineBridge.pendingWhy, first.editGen) &&
+      words s!"Challenge.lean: {EngineBridge.notStatedWhy}" (shown other) &&
+      otherBack? == some EngineBridge.notStatedWhy)
+    s!"{(shown owed).message} {repr owed} {(shown other).message} {repr other}"
   -- an audit that ends when the engine of its first file is gone has no `✓`
   let late := run (saying pairState none (some .ready)) chal chal
   check "Comparator: a pass without an engine for the Challenge says so at once"

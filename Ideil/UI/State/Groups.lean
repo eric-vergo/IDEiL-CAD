@@ -245,7 +245,9 @@ tab `d` now, or `none` if it stands. It stands exactly when all of these are tru
 
 * the engine finished the present text of the tab against confirmed inputs, by the same verdict
   that the mark of the tab is made of (`verdictOf`). For the followed tab this is `ready`, for a
-  different tab `seen`. Thus the folder is trusted, and an engine is kept for the tab;
+  different tab `seen`, or a check that lacks only the end of the re-check
+  (`DocVerdict.onlyRecheck`), on which the audit does not rest. Thus the folder is trusted, and an
+  engine is kept for the tab;
 * that engine lists the files of its import, and they and the settings of the project are those of
   the audit (`EditorDoc.importStamp?`). Thus Lake's answer for the audit is the one for the engine
   now, and the engine can tell of a change.
@@ -254,7 +256,10 @@ The engines of the two tabs are asked about their inputs while a result is shown
 of the pair is followed (`EngineBridge.askInputs`). -/
 def auditUnheld? (s : State) (e : AuditCacheEntry) (d : EditorDoc) : Option String :=
   let name := d.tabName
-  match (s.verdictOf d).engine with
+  let v := s.verdictOf d
+  let engine := if v.onlyRecheck then v.engine.map fun (_, gen) => (EngineRun.seen, gen)
+    else v.engine
+  match engine with
   | some (.ready, gen) | some (.seen, gen) =>
     if gen != d.editGen then some s!"{name} is being checked"
     else match e.importStamp?, d.importStamp? with

@@ -2599,7 +2599,8 @@ class VerdictGroundTest(unittest.TestCase):
             self.write("lakefile.toml", head + roots % '"Challenge", "Solution"')
             self.lake_build()
         app = self.start([challenge, solution], cols=250, env={
-            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
+            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file",
+            "IDEIL_EMBEDDED_MAX_IMPORTS": "12"})
 
         open_solution = lambda: quick_open(app, "Solution.lean")
         verdict = lambda: self.audit_verdict(app)
@@ -2873,15 +2874,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"Solution\.lean L\?", timeout=120)
         with open(a, "w") as f:
             f.write(before)
-        said = verdict()
-        if engine == "supervised" and "its second check had not ended" in said:
-            # (the re-check starts with the answer of Lake, as the audit does, and can be the slower
-            # one. The pass is a pass again when the tab was shown until its re-check ended)
-            show()
-            app.wait_for(r"Solution\.lean ✓✓", timeout=120)
-            app.wait_for(r"✓ Printed statements match", timeout=20)
-        else:
-            self.assert_audit_passed(said, engine)
+        self.assert_audit_passed(verdict(), engine)
 
     def test_audit_after_a_source_is_put_back_supervised(self):
         """The supervised engine."""
