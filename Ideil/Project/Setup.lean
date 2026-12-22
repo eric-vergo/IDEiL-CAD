@@ -391,20 +391,23 @@ def splitPathList (v : String) : Array System.FilePath :=
 /-- `LEAN_PATH` and `LEAN_SRC_PATH` from the output of `printenv` without arguments (one
 `NAME=value` on each line). Lake adds the library of its own toolchain to `LEAN_PATH`. This library
 (`LEAN_SYSROOT`) and `sysLib` (the `lib/lean` of IDEiL's toolchain) are not in the result: each
-engine finds the core modules in the toolchain that it runs, also in a project on another one. The
-result is `none` when the output has no `LEAN_PATH` line. -/
+engine finds the core modules in the toolchain that it runs, also in a project on another one. A
+folder is one of these two by its physical path: Lake names the library by it, and a link can lead
+to the toolchain. The result is `none` when the output has no `LEAN_PATH` line. -/
 def parseEnvDump (out : String) (sysLib : System.FilePath) :
-    Option (Array System.FilePath × Array System.FilePath) :=
+    IO (Option (Array System.FilePath × Array System.FilePath)) := do
   let lines := out.splitOn "\n"
   let val (k : String) : Option String :=
     (lines.find? (·.startsWith (k ++ "="))).map fun l => (l.drop (k.length + 1)).toString
   match val "LEAN_PATH" with
-  | none => none
+  | none => return none
   | some lp =>
     let lakeLib? : Option System.FilePath :=
       (val "LEAN_SYSROOT").map fun (d : System.FilePath) => d / "lib" / "lean"
-    some ((splitPathList lp).filter (fun d => d != sysLib && some d != lakeLib?),
-      ((val "LEAN_SRC_PATH").map splitPathList).getD #[])
+    let libs ← (#[sysLib] ++ lakeLib?.toArray).mapM Ideil.Rt.IO.physicalPath
+    let own ← (splitPathList lp).filterM fun d =>
+      return !libs.contains (← Ideil.Rt.IO.physicalPath d)
+    return some (own, ((val "LEAN_SRC_PATH").map splitPathList).getD #[])
 
 /-- The threads that the lookups of Lake run with (`LEAN_NUM_THREADS`), unless the user set that
 variable. With one thread for each core, the up-to-date check of Lake on a large import graph
@@ -1376,7 +1379,7 @@ private def envAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     | some out => pure (RunEnd.exited 0 out "")
     | none => runEnv p ws lake q.deadline
   match result with
-  | .exited 0 out _ => return parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
+  | .exited 0 out _ => return ← parseEnvDump out ((← Ideil.Rt.sysroot) / "lib" / "lean")
   | .stopped why => if server then throw (IO.userError why)
   | .timedOut => if server then throw (IO.userError "lake env exceeded its time limit")
   | .exited .. => pure ()

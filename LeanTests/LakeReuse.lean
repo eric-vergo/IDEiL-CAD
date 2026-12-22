@@ -206,12 +206,22 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
      ((back.toOption.bind (·.find? `M299)).bind (·.olean?)) == some "/k/299.olean") ""
   let sys : System.FilePath := "/tc/lib/lean"
   check "parseEnvDump: LEAN_PATH without the toolchain's, and LEAN_SRC_PATH"
-    (parseEnvDump "HOME=/h\nLEAN_PATH=/p/a:/tc/lib/lean:/p/b\nLEAN_SRC_PATH=/p/s\n" sys ==
+    ((← parseEnvDump "HOME=/h\nLEAN_PATH=/p/a:/tc/lib/lean:/p/b\nLEAN_SRC_PATH=/p/s\n" sys) ==
       some ((fps #["/p/a", "/p/b"]), (fps #["/p/s"]))) ""
   check "parseEnvDump: LEAN_PATH without the library of the toolchain that Lake is of"
-    (parseEnvDump "LEAN_SYSROOT=/rc\nLEAN_PATH=/p/a:/rc/lib/lean:/tc/lib/lean\n" sys ==
+    ((← parseEnvDump "LEAN_SYSROOT=/rc\nLEAN_PATH=/p/a:/rc/lib/lean:/tc/lib/lean\n" sys) ==
       some ((fps #["/p/a"]), #[])) ""
-  check "parseEnvDump: no LEAN_PATH: none" (parseEnvDump "HOME=/h\n" sys == none) ""
+  -- a link leads to the toolchain, and Lake names the library by its physical path
+  withTempDir fun tmp => do
+    let tmp ← IO.FS.realPath tmp
+    IO.FS.createDirAll (tmp / "disk" / "tc" / "lib" / "lean")
+    let r ← IO.Process.output { cmd := "/bin/ln", args := #["-s", (tmp / "disk" / "tc").toString,
+      (tmp / "tc").toString] }
+    let got ← parseEnvDump s!"LEAN_SYSROOT={tmp}/tc\nLEAN_PATH=/p/a:{tmp}/disk/tc/lib/lean\n"
+      (tmp / "tc" / "lib" / "lean")
+    check "parseEnvDump: LEAN_PATH without the toolchain's, when a link leads to the toolchain"
+      (r.exitCode == 0 && got == some (fps #["/p/a"], #[])) s!"{repr got}"
+  check "parseEnvDump: no LEAN_PATH: none" ((← parseEnvDump "HOME=/h\n" sys) == none) ""
   check "lakefilePrecompiles: on, off, commented, extern_lib"
     (lakefilePrecompiles "package x where\n  precompileModules := true\n" &&
      !lakefilePrecompiles "precompileModules = false # We would like true\n" &&

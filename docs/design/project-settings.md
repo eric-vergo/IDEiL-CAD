@@ -56,7 +56,9 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
    What a plain `lake build` builds is read from the lakefile, never by a run of it ("The default
    targets of a lakefile", below).
 2. One `lake env printenv` (`lakeEnv`): Lake's `LEAN_PATH` (the project-wide roots) and
-   `LEAN_SRC_PATH` (for go-to-definition), read from its output (`parseEnvDump`). When `setup-file`
+   `LEAN_SRC_PATH` (for go-to-definition), read from its output (`parseEnvDump`). The library of the
+   toolchain is not among the roots. It is told by its physical path, which is what Lake names when a
+   link leads to the toolchain (`Embedded.inToolchainLib` does the same for the files of an import). When `setup-file`
    fails, `LEAN_PATH` from this run stands in for its roots. The two can run side by side once the
    workspace has a manifest.
 
