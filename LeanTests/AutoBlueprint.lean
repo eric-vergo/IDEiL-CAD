@@ -1184,8 +1184,10 @@ def outOfDate (check : Check) : IO Unit := do
   unless ← exe.pathExists do
     IO.println "skipped: autobp out of date (IDEiL's toolchain is not under elan)"
     return
-  -- only the import is built again; the importer keeps the axioms of the earlier proof
+  -- only the import is built again; the importer keeps the axioms of the earlier proof. A file with
+  -- a `module` header keeps none, and the extraction finds the `sorry` itself
   small fun p kind => do
+    let weaker := if p.header then "depends-on-sorry" else "unverified"
     p.lakefile p.root "p" (libText "P")
     p.base p.root "P/A.lean" "omega"
     p.top "P.A"
@@ -1197,8 +1199,8 @@ def outOfDate (check : Check) : IO Unit := do
     let (t2, _, o2, _) ← p.ask
     ck check s!"autobp out of date ({kind}): an importer that was not built is not proved, also \
         from the cache"
-      (built && alone && t0 == "proved" && t1 == "unverified" && f1 == "proved" &&
-        t2 == "unverified" && (o2.splitOn "route: cache").length == 2) s!"{t0} {t1} {t2}\n{o0}{o1}"
+      (built && alone && t0 == "proved" && t1 == weaker && f1 == "proved" &&
+        t2 == weaker && (o2.splitOn "route: cache").length == 2) s!"{t0} {t1} {t2}\n{o0}{o1}"
     ck check s!"autobp out of date ({kind}): the message names the module and the command"
       ((o1.splitOn "P.B (run lake build P.B)").length == 2) o1
     let whole ← p.lake #["build", "P"]
@@ -1238,6 +1240,9 @@ def outOfDate (check : Check) : IO Unit := do
       for m in (j.getObjValAs? (Array Lean.Json) "skipped").toOption.getD #[] do
         out := out.push s!"left out {(m.getObjValAs? String "module").toOption.getD ""}"
       return out
+    -- (a `module` file declares its theorems private: `_private.P.B.0.top`)
+    let has (lines : Array String) (l : String) : Bool :=
+      lines.any fun x => x == l || (x.startsWith "_private." && x.endsWith ("." ++ l))
     let first ← site
     let fresh ← CodeSite.check p.root (some folder) (gen? := some gen)
     p.base p.dep "D/Base.lean" "sorry"
@@ -1248,8 +1253,8 @@ def outOfDate (check : Check) : IO Unit := do
       (built && t1 == "unverified" && f1 == "proved" &&
         (o1.splitOn "run lake build P.B").length == 2) s!"{t1} {f1}\n{o1}"
     ck check s!"autobp out of date ({kind}): a package by path edited and not built, in the site"
-      (first.contains "top proved" && fresh.isNone && edited == some .inputsChanged &&
-        second.contains "top unverified" && second.contains "fine proved" &&
+      (has first "top proved" && fresh.isNone && edited == some .inputsChanged &&
+        has second "top unverified" && has second "fine proved" &&
         second.contains "left out P.B" && (second[0]!.splitOn "lake build P.B").length == 2)
       s!"{first} {repr fresh} {repr edited} {second}"
     -- the edit taken back: Lake finds the build up to date, and so does the next answer
