@@ -1087,10 +1087,10 @@ every import, also when a process imports again after a module was rebuilt.
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
 9. A box or a surface given by hand that `#cad` cannot see: one made by code that runs while the
    file is elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
-   A surface that a term takes out of a solid that leancad made, with a `match`, and puts into a
-   part of its own (`prim [s] none`) keeps the label whatever its kind: the scan looks for the
-   surfaces that a term writes, so there the label is right only as far as leancad measures that
-   kind of surface right in its new place.
+   A surface that a term takes out of a solid that leancad made, with a `match` or with a function
+   of leancad that lists them (`Solid.surfsOf`), and puts into a part of its own (`prim [s] none`)
+   keeps the label whatever its kind: the scan looks for the surfaces that a term writes, so there
+   the label is right only as far as leancad measures that kind of surface right in its new place.
 10. A proof inside leancad or Lean's own library that Lean's kernel did not check: `#cad` has the
     kernel check again every declaration that the term relies on outside them (section
     "Declarations that Lean's kernel checks again"), and trusts their modules as they were built
