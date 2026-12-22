@@ -180,7 +180,8 @@ def run (check : Check) : IO Unit :=
     stamp ← stampOf root
     let ws : Workspace :=
       { root, lakefile := root / "lakefile.toml", name := "p", toolchain? := some ideilToolchain }
-    putRecord { root, stamp, leanPath := #["/l/a"], srcPath := #[], precompiled := false }
+    putRecord { root, realRoot := ws.realRoot, stamp, leanPath := #["/l/a"], srcPath := #[],
+                precompiled := false }
     let served ← record? ws
     let kept ← rewriteKeepingTime (root / "sub" / "lakefile.toml")
       "name = \"sub\"\n# option = false\n"

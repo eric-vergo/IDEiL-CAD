@@ -772,8 +772,11 @@ def stampOf (root : System.FilePath) : IO (Array SettingsFile) :=
 it for each workspace root in the process of the app (never on disk). It is valid when the
 settings of the workspace (`settingsScan`) are what they were, text included (`stampOf`). -/
 structure ProjectRecord where
-  /-- The workspace root (the key). -/
+  /-- The workspace root (the key, with `realRoot`). -/
   root : System.FilePath
+  /-- The physical path of `root` when Lake answered (`Workspace.realRoot`). A symbolic link that
+  leads to another project since then does not get the record. -/
+  realRoot : System.FilePath
   /-- The settings confirmed when Lake answered, including any initial manifest. -/
   stamp : Array SettingsFile
   /-- The project-wide `.olean` roots: Lake's `LEAN_PATH` (every package's library directory)
@@ -831,6 +834,9 @@ end ProjectRecord
 private structure CacheEntry where
   root : System.FilePath
   file : System.FilePath
+  /-- The physical paths of `root` and `file` when Lake was asked. A symbolic link that leads to
+  another project or file since then does not get the answer. -/
+  real : System.FilePath × System.FilePath
   result : SetupResult
 
 private builtin_initialize cache : IO.Ref (Array CacheEntry) ← IO.mkRef #[]
@@ -840,13 +846,15 @@ private builtin_initialize records : IO.Ref (Array ProjectRecord) ← IO.mkRef #
 /-- The record for `ws`, when its settings are what they were, text included (else `none`). -/
 def record? (ws : Workspace) : IO (Option ProjectRecord) := do
   let stamp ← stampOf ws.root
-  return (← records.get).find? fun r => r.root == ws.root && r.stamp == stamp
+  return (← records.get).find? fun r =>
+    r.root == ws.root && r.realRoot == ws.realRoot && r.stamp == stamp
 
 /-- Keeps `r` as the record of its workspace, and replaces the previous one. A project seen one time
 as precompiled stays so when the settings do not change. -/
 def putRecord (r : ProjectRecord) : IO Unit :=
   records.modify fun rs =>
-    let old? := rs.find? fun o => o.root == r.root && o.stamp == r.stamp
+    let old? := rs.find? fun o =>
+      o.root == r.root && o.realRoot == r.realRoot && o.stamp == r.stamp
     let r := { r with precompiled := r.precompiled || (old?.map (·.precompiled)).getD false,
                       cacheArts := r.cacheArts || (old?.map (·.cacheArts)).getD false }
     (rs.filter (·.root != r.root)).push r
@@ -855,13 +863,15 @@ def putRecord (r : ProjectRecord) : IO Unit :=
 (`file` absolute). -/
 def cached? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
   let stamp ← stampOf ws.root
+  let real := (ws.realRoot, ← Ideil.Rt.IO.physicalPath file)
   let e? := (← cache.get).find? fun e =>
-    e.root == ws.root && e.file == file && e.result.stamp == stamp
+    e.root == ws.root && e.file == file && e.real == real && e.result.stamp == stamp
   return e?.map (·.result)
 
-private def putCache (root file : System.FilePath) (r : SetupResult) : IO Unit :=
-  cache.modify fun c => (c.filter (fun e => !(e.root == root && e.file == file))).push
-    { root, file, result := r }
+-- `real`: the physical path of `file` before Lake was asked.
+private def putCache (ws : Workspace) (file real : System.FilePath) (r : SetupResult) : IO Unit :=
+  cache.modify fun c => (c.filter (fun e => !(e.root == ws.root && e.file == file))).push
+    { root := ws.root, file, real := (ws.realRoot, real), result := r }
 
 /-! ## First publication -/
 
@@ -1070,8 +1080,8 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
       let warning := r.warning?.getD (settingsChanged ws)
       return ({ warning? := some warning }, none)
     let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
-      { root := ws.root, stamp, leanPath := appendNew lp libs, srcPath := sp, precompiled,
-        cacheArts, options := r.options }
+      { root := ws.root, realRoot := ws.realRoot, stamp, leanPath := appendNew lp libs,
+        srcPath := sp, precompiled, cacheArts, options := r.options }
     return ({ r with stamp, searchPath := appendNew r.searchPath libs, srcPath }, rec?)
 
 /-- The uncached full lookup's result (`computeFull`). -/
@@ -1089,9 +1099,10 @@ def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     IO SetupResult := do
   let file ← absolutize file
   if let some r ← cached? ws file then return r
+  let real ← Ideil.Rt.IO.physicalPath file
   let (r, rec?) ← computeFull p ws file timeoutMs
   if let some rec := rec? then putRecord rec
-  if r.warning?.isNone then putCache ws.root file r
+  if r.warning?.isNone then putCache ws file real r
   return r
 
 /-- The setup that an engine for `file` starts with, and if it came from the project record. `true`
@@ -1120,6 +1131,7 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
     IO SetupResult := do
   let file ← absolutize file
+  let real ← Ideil.Rt.IO.physicalPath file
   let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility)
   if r.warning?.isSome then return r
   let rec? ← record? ws
@@ -1127,7 +1139,7 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if (← stampOf ws.root) != r.stamp then return { warning? := some (settingsChanged ws) }
   let r := { r with searchPath := appendNew r.searchPath libs,
                     srcPath := (rec?.map (·.srcPath)).getD #[] }
-  putCache ws.root file r
+  putCache ws file real r
   if let some rec := rec? then putRecord (rec.merge r)
   return r
 
@@ -1190,10 +1202,11 @@ def judge (started late : SetupResult) : IO LateVerdict := do
                     plugins := ← canon r.plugins }
   return lateVerdict (← c started) (← c late)
 
-/-- Forget the cached answers and the record of the workspace at `root` (after a build, the next
-lookup asks Lake again). -/
+/-- Forget the cached answers and the record of the workspace at `root`, for each spelling of its
+folder (after a build, the next lookup asks Lake again). -/
 def invalidate (root : System.FilePath) : IO Unit := do
-  cache.modify (·.filter (·.root != root))
-  records.modify (·.filter (·.root != root))
+  let real ← Ideil.Rt.IO.physicalPath root
+  cache.modify (·.filter fun e => e.root != root && e.real.1 != real)
+  records.modify (·.filter fun r => r.root != root && r.realRoot != real)
 
 end Ideil.Project

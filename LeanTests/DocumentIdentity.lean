@@ -29,8 +29,11 @@ these checks open files that import it, in the embedded engine and in the superv
 5. **Changes** (`changes`): the settings change, a loose file becomes part of a project, and a link
    to the file or to the project moves, while the file is open. The next import is refused, and a
    new engine shows the file with its new settings.
+6. **Kept answers** (`answers`): the answers of Lake that IDEiL keeps for a path do not serve the
+   project or the file that a moved link in the path leads to.
 
-The projects are asked for with the real `lake`. They have no dependency and nothing to build.
+The projects are asked for with the real `lake`. They have no dependency, and only the last one has
+a module to build.
 -/
 
 namespace LeanTests.DocumentIdentity
@@ -406,6 +409,52 @@ def changes (check : Check) : IO Unit := do
         (tmp / "link" / "Doc.lean") false false move
         (warns := some s!"the project or its toolchain changed during the check ({ideilToolchain})")
 
+/-! ## 6. Kept answers -/
+
+/-- An answer of Lake that is kept for a path does not serve the project or the file that a symbolic
+link in this path leads to later, also when the settings files are equal with their times. -/
+def answers (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  project (tmp / "one") #[("Doc", false), ("Other", false), ("Helper", false)]
+    #[("Doc.lean", "import Helper\n"), ("Other.lean", ""), ("Helper.lean", "def one := 1\n")]
+  let some ws ← engineWorkspace? (tmp / "one" / "Doc.lean")
+    | throw (IO.userError "no workspace found")
+  let run (cmd : String) (args : Array String) : IO Unit := do
+    let r ← IO.Process.output { cmd, args, cwd := some (tmp / "one") }
+    unless r.exitCode == 0 do throw (IO.userError s!"{cmd} {args}: {r.stderr}")
+  run (← lakeFor ws).toString #["build", "Helper"]
+  linkTo "Doc.lean" (tmp / "one" / "Link.lean")
+  run "cp" #["-Rp", (tmp / "one").toString, (tmp / "two").toString]
+  linkTo "one" (tmp / "link")
+  -- where an engine's setup comes from, and which of the two projects its paths name
+  let ask (p : String) : IO (String × Array String) := do
+    let some ws ← engineWorkspace? (tmp / p) | throw (IO.userError s!"no workspace for {p}")
+    let (r, _) ← startSetup (← permit .engine) ws (tmp / p)
+    let paths := r.searchPath ++ r.pathModules.map (·.2)
+    return (r.source, #["one", "two"].filter fun q =>
+      paths.any fun f => f.toString.startsWith s!"{tmp / q}/")
+  let first ← ask "link/Doc.lean"
+  check "kept answer: a second engine for the file starts from it"
+    (first == ("setup-file", #["one"]) && (← ask "link/Doc.lean") == ("cached", #["one"]))
+    s!"{first}"
+  linkTo "two" (tmp / "link")
+  let other ← ask "link/Other.lean"
+  check "kept record: that of a project does not serve the one that a moved link leads to"
+    (other.1 == "setup-file" && !other.2.contains "one") s!"{other}"
+  let moved ← ask "link/Doc.lean"
+  check "kept answer: it does not serve the same file of that project"
+    (moved.1 != "cached" && !moved.2.contains "one") s!"{moved}"
+  linkTo "two" (tmp / "door")
+  invalidate (tmp / "door")
+  let fresh ← ask "link/Doc.lean"
+  check "kept answers: they are forgotten for each spelling of the project's folder"
+    (fresh == ("setup-file", #["two"])) s!"{fresh}"
+  discard <| ask "one/Link.lean"
+  linkTo "Other.lean" (tmp / "one" / "Link.lean")
+  let link ← ask "one/Link.lean"
+  check "kept answer: it does not serve another file that a moved link leads to"
+    (link.1 != "cached") s!"{link}"
+
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   paths check
@@ -413,5 +462,6 @@ def run (check : Check) : IO Unit := do
   spellings check
   neighbours check
   changes check
+  answers check
 
 end LeanTests.DocumentIdentity
