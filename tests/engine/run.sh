@@ -2535,7 +2535,7 @@ rm -rf "$cr"
 fi
 
 # ENGINE_LANE=cadends limits the lane cadworker to these cases: a CAD worker that ends by itself, and its streams.
-if lane cadworker || [ "${ENGINE_LANE:-}" = cadends ]; then
+if lane cadworker || lane cadends; then
 #   overflow   a document whose code overflows the stack: the request fails with that reason, not with a bare code;
 #   exit       a document whose code ends the worker while it elaborates: the request fails with why, and long before
 #              the elaboration bound (300 s);
