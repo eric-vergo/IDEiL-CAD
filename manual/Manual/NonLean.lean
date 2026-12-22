@@ -1734,7 +1734,9 @@ file := "Build-bundle-and-gate-scripts"
   made for them is left, and those private folders hold no temporary folder and no file of one
   process; the shared per-user temporary folder is not read, because another checkout's run can
   write there at the same time. It runs each fast static and documentation check of
-  `qa.sh --quick`, and the proofs (in a sealed build) each time.
+  `qa.sh --quick`, and the proofs (in a sealed build) each time; the source scan of the proofs
+  comes first, before any build, and a fault of it ends the gate. A gate that is told to stop ends
+  each program of its steps by its id, and no other.
 
   On request, it runs the guards of the digests and the manual build. The summary names the
   `qa.sh --quick` stages that did not run, and has one PASS or FAIL line. A self-test makes sure
@@ -1744,7 +1746,7 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `step`, `cover`, `gate_targets`, `stale_programs`,
   `stub_suite`, `tmp_left`, `left_after`, `tmp_leak`, `qa_stages`, `not_run`, `summary`,
-  `main_branch`, `claim_logs`, `beside`, `joined`, `stop_beside`.
+  `main_branch`, `claim_logs`, `start`, `beside`, `joined`, `under`, `stop_steps`.
 
 : `scripts/merge-marker-check.py` (code)
 
@@ -1899,7 +1901,8 @@ file := "Build-bundle-and-gate-scripts"
   `IDEIL_*` variable that the sources of the product name with the environment page of the manual.
 
   Each variable must be documented and must not be a test hook, and `names` does the same check on
-  the strings of the binaries. `launch` starts the product once under the GUI lock with each hook
+  the strings of the binaries. `built` runs the self-tests and both checks on the programs and
+  libraries of this checkout. `launch` starts the product once under the GUI lock with each hook
   set. It expects that the product obeys none, and quits it by its pid. `--control` does the same
   on a test bundle, hidden, and expects that the bundle obeys them.
 
@@ -1909,8 +1912,8 @@ file := "Build-bundle-and-gate-scripts"
   License: Apache-2.0. The file defines `hook_names`, `documented_names`, `source_names`,
   `names_check`, `names_selftest`, `hook_sources`, `hook_symbols`, `bundled_roots`, `module_of`,
   `scene_patterns`, `admitted_module`, `scene_sources`, `scene_source_check`, `check_binary`,
-  `binaries_of`, `static_check`, `static_selftest`, `launch_probe`, `launch_isolate`,
-  `launch_mode`.
+  `binaries_of`, `static_check`, `static_selftest`, `built_check`, `launch_probe`,
+  `launch_isolate`, `launch_mode`.
 
 : `scripts/c-symbols.txt` (data)
 

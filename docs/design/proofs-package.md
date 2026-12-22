@@ -201,9 +201,10 @@ never what the check reads.
 
 For a change that is not yet built, `bash scripts/sealed-build.sh scan [--commit REV]` runs the first part
 alone (the dependencies' configuration, the checker, the source scan), prints every fault of the scan and
-removes its directory. It builds nothing of IDEiL and says nothing about compiled code, so the gate has
-no step for it: the gate's `proofs` step does the same first, and shows every fault of its scan and of
-its verdict.
+removes its directory. It builds nothing of IDEiL and says nothing about compiled code. It is the check to
+run on a branch before it is handed over, and the gate's first step (`source-scan`), which ends the gate at
+once when it finds a fault: the gate's `proofs` step does the same first, but only after every build. That
+step shows every fault of its scan and of its verdict.
 
 The steps run in this order (the process layout): inside the sealed directory, the dependencies'
 configuration checked, the checker built and copied out of the build folders, the source files Lake

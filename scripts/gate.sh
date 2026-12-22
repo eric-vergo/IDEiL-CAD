@@ -20,6 +20,10 @@
 #    (`lake build --no-build <program>` fails). That asks Lake's trace, which compares the hashes of
 #    the program's inputs with those recorded at its build; it does not read the program file, so
 #    a file put in its place by other means is not seen.
+#    Before it, every time, the source scan of the proofs' sealed build (step source-scan,
+#    `scripts/sealed-build.sh scan`), which needs no build of IDEiL. When it finds a fault (a pin that is
+#    missing, a construct that the scan refuses) the gate ends there: the proofs step would fail on the same
+#    fault, after everything else.
 # 2. The change's own tests: --units runs those stub-suite units by name (IDEIL_TEST_UNITS, under a
 #    scratch home; a timing unit too), with the units that pin recorded values across themes
 #    (PINNED_UNITS) always added. Every time, also the whole stub suite (step stub-suite): its
@@ -43,7 +47,8 @@
 #    step, its `census` lane (step engine-census): every symbol of compiled Lean code in the programs
 #    that run `#cad` and the libraries they load is one that the rule of `#cad` weakens or that no
 #    file can declare; and its `cadscan` lane (step engine-cadscan): each rule by which the scan of
-#    `#cad` gives the weaker label or refuses a term, and each field of the memo's key, by data alone.
+#    `#cad` gives the weaker label or refuses a term, each field of the memo's key, and each place of a number
+#    that leancad's exact arithmetic does not cover, by data alone.
 # 3. Every fast static and documentation check of `qa.sh --quick`, every time (STATIC_STAGES: the
 #    checks and their self-tests, the syncs, doc-check with the builds it reads, feature-coverage,
 #    the API pages, docs-coverage). The proofs (scripts/proofs-check.sh: the sealed build, the
@@ -61,7 +66,7 @@
 #    without building when none is free after 40 waits; then the manual's step of a release in
 #    phase A's sandbox (tests/build/phase_a_manual.sh), in the same place.
 #
-# Every step runs; the summary lists each with ok or FAIL and the log under /tmp/<ID>-gate/ (a folder that a gate
+# After a source scan that passed every step runs; the summary lists each with ok or FAIL and the log under /tmp/<ID>-gate/ (a folder that a gate
 # still running owns is refused; one left by an earlier run is moved aside to /tmp/<ID>-gate.old-<date-time>), then the
 # `qa.sh --quick` stages this run did not cover (`not run: ...`), and the
 # last line is `GATE PASS` (exit 0) or `GATE FAIL` (exit 1). A gate that is told to stop (a signal INT, TERM or
@@ -484,7 +489,8 @@ if [ "$selftest" = 1 ]; then
   esac
   [ "$(echo "$main_text" | grep -c '\.lake/build/bin/ideil-gui-test')" -ge 1 ] ||
     { echo "selftest: the programs of the gate's main path were not read"; bad=1; }
-  for p in $(echo "$main_text" | grep -oE '\.lake/build/bin/[a-z0-9-]+' | sed 's|.*/||') "${TMP_LEAK_RUNS[@]%% *}"; do
+  for p in $({ echo "$main_text"; sed -n '/^built_check()/,/^}/p' scripts/product-check.sh; } |
+      grep -oE '\.lake/build/bin/[a-z0-9-]+' | sed 's|.*/||') "${TMP_LEAK_RUNS[@]%% *}"; do
     case "$built" in *" $p "*) ;; *) echo "selftest: the gate runs $p and a gate without --targets does not build it"; bad=1 ;; esac
   done
   # NativeSignatures reads these binaries before the documentation and fuzz stages.
@@ -499,12 +505,14 @@ if [ "$selftest" = 1 ]; then
     { echo "selftest: the programs Lake would build again are not named exactly: $(stale_programs ideil-gui-test ideil-test)"; bad=1; }
   # the main path itself, in a copy of this script in a scratch tree whose scripts/env.sh names a stand-in toolchain
   # (its lake answers `build --no-build <program>` with 3 for the programs in GATE_STALE, `all` for every one) and
-  # stops the gate at its first step (`step: <name> <command>`): the build step builds gate_targets' programs;
+  # stops the gate at its first step after the source scan (`step: <name> <command>`): the build step builds gate_targets' programs;
   # with --no-build, every program of the build's list that Lake would build again is named and the gate exits 2
   # before any step, and a gate whose programs are built starts its first step
   tree="$logs/tree"
   mkdir -p "$tree/scripts" "$tree/tc/bin" && cp "$0" "$tree/scripts/gate.sh"
-  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" 'step() { echo "step: $*"; exit 0; }' >"$tree/scripts/env.sh"
+  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" \
+    'step() { echo "step: $*"; [ "$1" = source-scan ] || exit 0; }' >"$tree/scripts/env.sh"
+  scan="step: source-scan bash scripts/sealed-build.sh scan"
   printf '%s\n' '#!/usr/bin/env bash' '[ "$2" = --no-build ] || exit 0' '[ "${GATE_STALE:-}" = all ] && exit 3' \
     'case " ${GATE_STALE:-} " in *" $3 "*) exit 3 ;; esac; exit 0' >"$tree/tc/bin/lake"
   chmod +x "$tree/tc/bin/lake"
@@ -518,7 +526,7 @@ if [ "$selftest" = 1 ]; then
   refused() { sed -n 's/^gate: --no-build, and Lake would build these programs again: \([^;]*\);.*/\1/p'; }
   for t in "" "ideil-engine-test ideil-fuzz"; do
     out="$(entry build --targets "$t")"
-    want="step: build $tree/tc/bin/lake build --wfail $(echo $(gate_targets "$t"))"
+    want="$scan"$'\n'"step: build $tree/tc/bin/lake build --wfail $(echo $(gate_targets "$t"))"
     [ "$(echo "$out" | grep '^step: ')" = "$want" ] ||
       { echo "selftest: the build step of a gate with --targets '$t' is not: $want ($out)"; bad=1; }
     out="$(GATE_STALE=all entry stale --no-build --targets "$t")"; st=$?
@@ -529,8 +537,15 @@ if [ "$selftest" = 1 ]; then
   [ "$st" = 2 ] && [ "$(echo "$out" | refused)" = ideil-fuzz ] ||
     { echo "selftest: --no-build did not name exactly the one stale program of --targets: $out"; bad=1; }
   out="$(GATE_STALE= entry fresh --no-build)"; st=$?
-  [ "$st" = 0 ] && [ "$(echo "$out" | grep '^step: ' | cut -d' ' -f2)" = stub-units ] ||
+  [ "$st" = 0 ] && [ "$(echo "$out" | grep '^step: ' | cut -d' ' -f2 | tr '\n' ' ')" = "source-scan stub-units " ] ||
     { echo "selftest: --no-build with every program built did not start its first step: $out"; bad=1; }
+  # a source scan that finds a fault ends the gate before the build, as a failed gate
+  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" >"$tree/scripts/env.sh"
+  printf '%s\n' 'echo "FAIL a planted fault"; exit 1' >"$tree/scripts/sealed-build.sh"
+  out="$(entry scan)"; st=$?
+  [ "$st" = 1 ] && [ "$(echo "$out" | tail -1)" = "GATE FAIL" ] && echo "$out" | grep -q 'a planted fault' &&
+    ! echo "$out" | grep -q '^gate: build' || { echo "selftest: a fault of the source scan did not end the gate: $out"; bad=1; }
+  echo 'exit 0' >"$tree/scripts/sealed-build.sh"
   # a gate that is stopped by a signal to its own process ends every program of its steps, of the one that it waits
   # for and of the one beside it, and no other: in the same copy, whose scripts/env.sh starts the program `long`
   # beside the steps and whose lake is `long` too. `long` has a child, a program under a child, and one in a session
@@ -614,6 +629,11 @@ if [ "$build" = 0 ]; then
     exit 2
   fi
 fi
+step source-scan bash scripts/sealed-build.sh scan
+if [ "${results[0]:-ok}" != ok ]; then
+  echo "gate: the source scan found a fault, which the proofs step would find too; nothing else was run"
+  summary; exit 1
+fi
 if [ "$build" = 1 ]; then
   # shellcheck disable=SC2086
   step build "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail $targets
@@ -676,8 +696,9 @@ step reach bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail && "$IDE
 # that #cad's rule does not list and on a name that a file can declare and the rule leaves exact
 step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-engine ideil-engine-lib ideil-engine-rt lean-libs \
   ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
-# the rules of #cad's scan and the key of its memo, every time (the engine suite's `cadscan` lane): no #cad command
-# runs and no term is evaluated, and a rule that is gone or that finds nothing fails its entry
+# the rules of #cad's scan, the key of its memo and the numbers that it refuses, every time (the engine suite's
+# `cadscan` lane): no #cad command runs and no term is evaluated, and a rule, a field or a place of a number that is
+# no longer looked at fails its entry
 step engine-cadscan bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build lean-libs >/dev/null && ENGINE_LANE=cadscan bash tests/engine/run.sh'
 # From here two steps run beside the rest: the proofs, every time (scripts/proofs-check.sh works in a sealed
 # directory of its own and reads no build folder of this checkout; $proofs is kept for the callers that still
@@ -696,13 +717,8 @@ beside selftests bash -c 'bash scripts/gate.sh --selftest && python3 -I scripts/
   bash tests/gui/menu_check_guard.sh && bash tests/gui/flicker_check.sh --selftest &&
   python3 -I tests/gui/front_requests.py selftest &&
   bash tests/build/home_isolate_test.sh && bash tests/gui/pace_check.sh --selftest'
-# (the terminal program also under the name that a release gives it, ideil, by which the check knows it)
-step product-names bash -c 'd="$(mktemp -d "${TMPDIR:-/tmp}/gate-names.XXXXXX")" && trap "rm -rf \"$d\"" EXIT &&
-  cp -c .lake/build/bin/ideil-product "$d/ideil" && bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
-  bash scripts/product-check.sh static --selftest &&
-  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine \
-    .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib \
-    .lake/build/lib/libleancad_LeanKernel.dylib "$d/ideil"'
+# (also the stage of this name of scripts/qa.sh: one list of programs, built_check)
+step product-names bash scripts/product-check.sh built
 step merge-markers bash -c 'python3 -I scripts/merge-marker-check.py --selftest && python3 -I scripts/merge-marker-check.py'
 step release-check bash -c 'bash scripts/release-check.sh --selftest && bash scripts/release-check.sh --tracked'
 step gui-flows bash -c 'python3 -I scripts/gui-flow-check.py --selftest && python3 -I scripts/gui-flow-check.py'
