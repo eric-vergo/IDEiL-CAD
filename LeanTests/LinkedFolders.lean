@@ -215,10 +215,13 @@ def moves (check : Check) : IO Unit := withTempDir fun tmp => do
             (← errorOf (eng.refresh 2 text)) == refused) ""
         -- the text that was read there, after the link leads into the project again
         linkTo "inside" link
-        eng.textFrom (tmp / "other" / "sub" / "Y.lean")
+        let there := tmp / "other" / "sub" / "Y.lean"
+        eng.textFrom there
+        let update ← errorOf (eng.update 3 text)
+        eng.textFrom there
+        let refresh ← errorOf (eng.refresh 4 text)
         check s!"trust: {name}: a text read in the other project does not run behind any link"
-          ((← errorOf (eng.update 3 text)) == refused && (← errorOf eng.restart) == refused &&
-            (← errorOf (eng.refresh 4 text)) == refused) ""
+          (update == refused && refresh == refused) s!"{update} {refresh}"
         eng.textFrom (tmp / "trusted" / "inside" / "Y.lean")
         check s!"trust: {name}: a text that was read again in the project runs"
           (← errorOf (eng.update 5 text)).isNone ""

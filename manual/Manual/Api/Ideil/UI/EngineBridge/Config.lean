@@ -33,6 +33,10 @@ tag := "api-Ideil.UI.EngineBridge.Config-types"
 
 {apiDecl Ideil.UI.EngineBridge.Config}
 
+{apiDecl Ideil.UI.EngineBridge.HeldText}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts}
+
 {apiDecl Ideil.UI.EngineBridge.PartCosts}
 
 # Definitions
@@ -65,6 +69,20 @@ tag := "api-Ideil.UI.EngineBridge.Config-defs"
 {apiDecl Ideil.UI.EngineBridge.engineAllowed}
 
 {apiDecl Ideil.UI.EngineBridge.engineGate}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.keyOf}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.gate}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.ask}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.opening}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.giving}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.current}
+
+{apiDecl Ideil.UI.EngineBridge.HeldTexts.allowed}
 
 {apiDecl Ideil.UI.EngineBridge.embeddedRefusal?}
 
