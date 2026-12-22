@@ -33,14 +33,15 @@ user sees. They run in the embedded engine and in the supervised one:
    imported again without a question. The check of the saved text runs beside the document. It
    imports no library of its own, and what it finds over an earlier import does not reach the
    document.
-7. **The end of a question** (`limit`, `slow`, `closed`, `untrusted`): its limit, the end of the
-   engine, the end of trust, and an edit. No `lake` stays behind.
+7. **The end of a question** (`limit`, `slow`, `behind`, `closed`, `untrusted`): its limit, the end
+   of the engine, the end of trust, and an edit. No `lake` stays behind.
 8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
    shows an old number beside a new one.
 9. **The CAD view** (`view`): its own worker shows no old scene, and gives the reason.
 
 The checks with an embedded engine run in processes of their own (`LeanTests.Support.runParts`).
-`rebuilt` belongs to `old` and `editorUnbuilt` to `editor`, each as a part of its own.
+`rebuilt` belongs to `old` and `editorUnbuilt` to `editor`, each as a part of its own. `behind` and
+`natives` are parts too, so that each can run alone.
 -/
 
 namespace LeanTests.FreshImports
@@ -771,18 +772,20 @@ def limit (check : Check) : IO Unit := withTempDir fun tmp => do
     (match r with | .refused why => why.endsWith "nobody waits" | _ => false) s!"{repr r}"
   check "limit: so does its Lake" (← gone pid) ""
 
-/-- Lake's answers take more than half a minute, as with all of Mathlib on a busy machine: the one
-that the engine is made with, and the one before an import. -/
+/-- Holds the run of Lake after the first `n` for more than half a minute, as with all of Mathlib on
+a busy machine. Then it lets Lake answer. -/
+def holdLake (root : System.FilePath) (n : Nat) : IO Unit := do
+  discard <| nextRun root n
+  IO.sleep 31000
+  IO.FS.removeFile (root / "pause")
+
+/-- Two answers of Lake take long: the one that the engine is made with, and the one before an
+import. -/
 def slow (check : Check) : IO Unit := eachKind fun kind make root => do
   let file := root / "Client.lean"
-  -- holds the run of Lake after the first `n` for a while, then lets it answer
-  let hold (n : Nat) : IO Unit := do
-    discard <| nextRun root n
-    IO.sleep 31000
-    IO.FS.removeFile (root / "pause")
   let n := (← runs root).size
   IO.FS.writeFile (root / "pause") ""
-  let held ← IO.asTask (prio := .dedicated) (hold n)
+  let held ← IO.asTask (prio := .dedicated) (holdLake root n)
   withEngine make file fun eng _ => do
     IO.ofExcept (← IO.wait held)
     eng.openDoc file client
@@ -792,10 +795,30 @@ def slow (check : Check) : IO Unit := eachKind fun kind make root => do
     let n := (← runs root).size
     IO.FS.writeFile (root / "pause") ""
     eng.restart
-    hold n
+    holdLake root n
     let ms ← settled eng
     check s!"slow: {kind}: the numbers, when the answer before an import takes long" (shows "24" ms)
       s!"{ms}"
+
+/-- The answer that the marks of a file with the CAD library wait for takes long. Lake is asked for
+it behind the engine (`ProjectInfo.recheck`), so the check needs no engine. -/
+def behind (check : Check) : IO Unit := withTempDir fun tmp => do
+  let root := (← IO.FS.realPath tmp) / "p"
+  dims root
+  build root
+  let file := root / "Client.lean"
+  let some ws ← engineWorkspace? file | throw (IO.userError "no workspace found")
+  let permit ← permit .engine
+  let setup ← searchPath permit ws file (cad := true)
+  check "behind: Lake answers for the file" setup.warning?.isNone s!"{setup.warning?}"
+  let n := (← runs root).size
+  IO.FS.writeFile (root / "pause") ""
+  let info ← ({ ws? := some ws, setup? := some setup } : ProjectInfo).recheck permit file
+  let some answer := info.check? | throw (IO.userError "Lake was not asked")
+  holdLake root n
+  let late ← IO.ofExcept (← IO.wait answer)
+  check "behind: the marks have Lake's answer, when it takes long"
+    (late.warning?.isNone && late.source == "setup-file") s!"{late.source}: {late.warning?}"
 
 /-- The engine closes, or another header replaces the one that was asked about, while Lake is
 asked. An edit below the header changes nothing about the question. -/
@@ -1147,14 +1170,13 @@ def run (check : Check) : IO Unit := do
     ("meanwhile", meanwhile false [none, some "olean", none]),
     ("meanwhile, module 1", meanwhile true [some "olean.server", some "olean.private", none]),
     ("meanwhile, module 2", meanwhile true [some "ir.sig", some "ir", none]),
-    ("setups", setups), ("answers", answers), ("rules", rules), ("slow", slow),
-    ("compiled", compiled), ("copies", copies), ("hidden", hidden), ("typed", typed),
-    ("unsaved", unsaved), ("quiet", quiet), ("beside", beside), ("outlived", outlived),
-    ("undone", undone), ("closed", closed), ("untrusted", untrusted), ("editor", editor),
-    ("editor, unbuilt", editorUnbuilt)]
+    ("setups", setups), ("answers", answers), ("rules", rules), ("natives", natives),
+    ("slow", slow), ("behind", behind), ("compiled", compiled), ("copies", copies),
+    ("hidden", hidden), ("typed", typed), ("unsaved", unsaved), ("quiet", quiet),
+    ("beside", beside), ("outlived", outlived), ("undone", undone), ("closed", closed),
+    ("untrusted", untrusted), ("editor", editor), ("editor, unbuilt", editorUnbuilt)]
   died check
   compared check
-  natives check
   limit check
   retries check
   view check
