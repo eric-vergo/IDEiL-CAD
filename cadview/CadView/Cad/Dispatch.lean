@@ -392,6 +392,8 @@ structure Angles where
   /-- The lemmas that can put other code in the place of a constant that the code computing the
   solid or leancad's mark names (`angleBlockers`). When there is one, no angle is asked about. -/
   replaced : Array Name := #[]
+  /-- The angles that leancad marks exact, whose calls `scan` takes for the angle alone. -/
+  exact : Array Expr := #[]
   deriving Inhabited
 
 private structure Proposals where
@@ -441,7 +443,7 @@ private def finalScan (env : Environment) (e : Expr) (s : Scan) (forms : CsimpFo
   let rows := p.args.zip marks
   let exact := rows.filterMap fun (a, m) => if m == some .exact then some a else none
   let cleared ← if exact.isEmpty then pure s else scanTerm env e budget forms exact
-  return ⟨cleared, rows.filter (·.2 != some .exact), p.replaced⟩
+  return ⟨cleared, rows.filter (·.2 != some .exact), p.replaced, exact⟩
 
 /-! ### Labels and warnings -/
 
@@ -502,8 +504,8 @@ def replacedText (thms : Array Name) : String :=
 /-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
 when leancad's word on the boundary is not exact, each sign of floating point at the smallest part
 of the term that holds its surfaces (or leancad's mark at the whole term when the boundary shows
-no sign); each angle of `a.marks` at every smallest part that holds its call of
-`LeanKernel.degrees`; and each function of the scan `a.scan` at every smallest part that uses it
+no sign); each angle of `a.marks` at every smallest part whose compiled code calls
+`LeanKernel.degrees` with it; and each function of the scan `a.scan` at every smallest part that uses it
 (a function used in two places has a warning at each), with the reason why no angle was asked
 about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad` evaluates no
 term whose scan stopped. -/
@@ -525,14 +527,13 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles)
       for r in w.inexact do
         let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
         out := add out i r.words
-  for (angle, m) in a.marks do
-    let text ← angleText angle m
-    let call (t : Expr) : Bool := t.isAppOfArity ``degrees 1 && t.appArg! == angle
-    for i in smallestEach all fun j => (all[j]!.expr.find? call).isSome do
-      out := add out i text
   let env ← getEnv
   -- what compiled code keeps of each part: a warning goes only where the part runs what it names
-  let kept ← all.mapM fun p => keptParts p.expr
+  let kept ← all.mapM fun p => keptParts p.expr a.exact
+  for (angle, m) in a.marks do
+    let text ← angleText angle m
+    for i in smallestEach all fun j => kept[j]!.angles.contains angle do
+      out := add out i text
   for (w, origin) in s.hits do
     let what := if origin == w.name then s!"{userName w.name} {w.why}"
       else s!"{userName origin} uses {userName w.name}, which {w.why}"

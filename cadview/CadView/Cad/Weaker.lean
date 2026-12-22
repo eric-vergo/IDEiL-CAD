@@ -1430,10 +1430,11 @@ structure Scan where
   Lean's own library whose compiled code is other code (`compiledOther?`), each constant of Lean's
   own library that code outside leancad and that library names and whose value rests on an opaque
   constant run as other code (`opaqueBelow`, `opaqueWeaker`), each place that gives a part a box
-  by hand (`byHand`) or the recipe a surface by hand (`surfaces`), and the first by name of the
-  constants that work in floating point (`floatWeaker`), each with every constant of the term
-  through which the term reaches it (`sortHits`); a constant of leancad through which the term
-  itself gives a box or a surface by hand is its own constant of the term. -/
+  by hand (`byHand`) or the recipe a surface by hand (`surfaces`), each with every constant of the
+  term through which the term reaches it (`sortHits`), and, for each constant of the term through
+  which the term reaches constants that work in floating point, the first of those by name
+  (`floatWeaker`); a constant of leancad through which the term itself gives a box or a surface by
+  hand is its own constant of the term. -/
   hits : Array (Weaker × Name) := #[]
   /-- The constants outside leancad and Lean's own library that the term reaches outside proofs and
   types (`keptParts`), sorted by name: what its value depends on besides leancad and Lean. -/
@@ -1694,8 +1695,12 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           {userName d} is exported (export), so compiled code can run the code of {userName d} in \
           its place, which need not compute its value"⟩
         hits := hits ++ (originsOf (reachOf.getD c 0)).map (w, ·)
-  if let some f := floats[0]? then
-    hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
+  -- floating point: one constant is enough at each constant of the term
+  let mut floated := 0
+  for f in floats do
+    let m := reachOf.getD f 0
+    hits := hits ++ (originsOf (m ^^^ (m &&& floated))).map (floatWeaker f, ·)
+    floated := floated ||| m
   -- the constants of Lean's own library that code outside leancad and that library names, each
   -- with the constants of the term that reach it there, and the opaque constants they rest on
   let mut libraryNamed : Std.HashMap Name Nat := {}
