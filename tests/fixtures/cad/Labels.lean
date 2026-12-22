@@ -169,3 +169,64 @@ theorem plate_points :
   cylinder (vec (1 / 2) (1 / 2) (-3)) (vec (1 / 2) (1 / 2) 3) (1 / 2)
 
 #cad frustum (vec 0 0 0) (vec 0 0 2) 2 1 ∩ halfSpace (vec 1 0 0) (1 / 2)
+
+/-!
+A number with the root of a number that is not above zero is not of the form that leancad's exact
+arithmetic covers. A recipe with such a number is refused, with an error at the term and one at the
+smallest part that has the surface. The number `√-1`, for one, is written `Surd.ext 0 1 (-1)`.
+-/
+
+-- in the term
+#cad cylinder (vec 0 0 0) (vec 0 0 1) (Surd.ext 2 1 (-1))
+
+/-- The number 2 with the root of -1. -/
+def rawRadius : Surd := .ext 2 1 (-1)
+
+-- by a definition: in a part of a union, and in a solid that leancad moved
+#cad block (vec 5 5 5) (vec 6 6 6) ∪ ball (vec 0 0 0) rawRadius
+#cad (ball (vec 0 0 0) rawRadius).moved (vec 1 0 0)
+
+/-- The number 2 with the root of `1 - √2`, which `Surd.bare` writes whatever its sign is. -/
+def bareRadius : Surd := 2 + ((1 - Surd.sqrtRat 2).bare).getD 0
+
+#cad ball (vec 0 0 0) bareRadius
+
+-- the root of 0 in a flat sum, and two roots that are not in leancad's order
+#cad block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec 1 0 0) (.flat ⟨[(0, 1), (1, 1 / 2)]⟩)
+#cad block (vec 0 0 0) (vec 4 1 1) ∩ halfSpace (vec 1 0 0) (.ext (.ext 0 1 3) 1 2)
+
+-- a number written in the same way keeps the label when it is of the form
+#cad cylinder (vec 0 0 0) (vec 0 0 1) (Surd.ext 2 1 (1 + Surd.sqrtRat 2))
+
+/-- True if leancad's exact arithmetic covers the number `x`. -/
+def covered (x : Surd) : Bool := (CadView.Cad.formFault? x).isNone
+
+-- the numbers that leancad makes are of the form: sines and cosines, roots, and what comes of them
+#eval (List.range 1440).all fun k => covered (degrees (k / 4)).1 && covered (degrees (k / 4)).2
+#eval
+  let flat := [-1, 0, 2].flatMap fun a => [-1, 1 / 2, 3].flatMap fun b => [2, 3].map fun d =>
+    Surd.ofRat a + Surd.ofRat b * Surd.sqrtRat d
+  let roots := fun (l : List Surd) => l.filterMap Surd.sqrt? ++ l.filterMap Surd.root?
+  let mixed := (roots flat).flatMap fun x => flat.flatMap fun y => [x + y, x - y, x * y, y / x]
+  let all := flat ++ roots flat ++ mixed ++ roots mixed
+  (all.length, all.all covered)
+
+-- each number of each kind of surface is looked at: every kind is here, with the numbers from 101 on,
+-- and the text that Lean derives for a surface shows them all
+open Lean in
+#eval show CoreM Unit from do
+  let n := fun (k : Nat) => Surd.ofRat (100 + k)
+  let p := fun (k : Nat) => vec (n k) (n (k + 1)) (n (k + 2))
+  let all : List Surf := [.plane (p 1) (n 4), .sphere (p 1) (n 4), .cyl (p 1) (p 4) (n 7),
+    .cone (p 1) (p 4) (n 7), .torus (p 1) (p 4) (n 7) (n 8), .quad (p 1) (p 4) (n 7) (n 8) (n 9),
+    .tube (p 1) (p 4) (p 7), .trough (p 1) (p 4) (p 7), .wall (p 1) (p 4) (p 7) (n 10),
+    .horn (p 1) (p 4) (p 7) (p 10), .egg (p 1) (p 4) (p 7) (p 10),
+    .husk (p 1) (p 4) (p 7) (p 10) true (n 13), .plate (p 1) (p 4) (p 7) (n 10),
+    .eave (p 1) (p 4) (p 7) (p 10), .bead (p 1) (p 4) (p 7) (p 10) true,
+    .spun (p 1) (p 4) ⟨n 7, n 8, n 9, n 10, n 11, n 12⟩,
+    .lathe (p 1) (p 4) (n 7, n 8) (n 9, n 10) (n 11, n 12) (n 13), .saddle (p 1) (p 4) (p 7) (p 10)]
+  let kinds := (← getConstInfoInduct ``Surf).ctors.length
+  let good := all.filter fun s =>
+    let held := (List.range 20).filter fun k => (toString (repr s)).contains (toString (101 + k))
+    CadView.Cad.numbersOf s == held.map (n <| · + 1) && held.length ≥ 4
+  IO.println s!"{kinds} kinds, {all.eraseDups.length} here, {good.length} with every number"

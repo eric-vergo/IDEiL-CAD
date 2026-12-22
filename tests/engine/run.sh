@@ -1313,6 +1313,10 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 that the file declares for a definition (c._unsafe_rec) makes the label approximate,
 #                 and a twin declared for the next definition that #cad adds, or for the one of
 #                 leancad's mark of an angle, changes nothing;
+#   Labels.lean   (cont.) numbers that leancad's exact arithmetic does not cover (the root of a negative
+#                 number or of 0, roots out of order), in the term, by a definition, in a part, in a moved
+#                 solid: an error at the term and at the part that names the number, no value; the numbers
+#                 that leancad makes are covered, and each number of each kind of surface is looked at;
 #   VolumeBounds.lean  a reported volume against the bounds that leancad computes for its recipe
 #                 (cad.boundsDepth): outside them, or a negative volume, is an error with the numbers and
 #                 no value; the same solid at a lower depth shows its values (the depth is part of the
@@ -1951,6 +1955,12 @@ printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$c
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
   "^scene .*meshed=false deviation=0\.000000 .*kind quadric has no triangles" "$out/cadw-sheets.out"
+# A number written as leancad's data that is no number: the root of -1 beside 2, as a radius.
+printf 'import CadView\nopen LeanKernel Solid\n#cad cylinder (vec 0 0 0) (vec 0 0 1) (.ext 2 1 (-1))\n' \
+  >"$cw/docs/RootOfNegative.lean"
+cadrun number "$cw/docs/RootOfNegative.lean" list scene:0 picture:0:1,-2,1:64
+grep -c "^error: the recipe has the number .* because it takes the root of -1" "$out/cadw-number.out" >"$out/cadw-number-refused.out"
+expect_line "cadworker: a radius with the root of a negative number has no scene and no picture" "^2$" "$out/cadw-number-refused.out"
 # Two presentations of r² = 3 - z² must give the same poles after exact reduction.
 cat >"$cw/docs/Profiles.lean" <<'LEAN'
 import CadView

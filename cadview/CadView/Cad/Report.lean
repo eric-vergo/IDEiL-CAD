@@ -6,6 +6,7 @@ import LeanKernel
 import CadView.Scene.Basic
 import CadView.Cad.ClosedForm
 import CadView.Cad.Exactness
+import CadView.Cad.NumberForm
 
 /-!
 # leancad's report of a solid, with its labels
@@ -179,7 +180,9 @@ inductive Outcome where
   reason. -/
   | refused (why : Refusal)
   /-- leancad did not build or measure the boundary, with leancad's reason, which names the
-  surfaces it is about where leancad has them at hand. No single part of the recipe is to blame. -/
+  surfaces it is about where leancad has them at hand. No single part of the recipe is to blame.
+  For a recipe with a number that leancad's exact arithmetic does not cover, the reason is that of
+  `badNumber?`, and leancad was not asked. -/
   | failed (why : Refusal)
   /-- The report of the boundary that leancad built, with leancad's word on its exactness and how
   its volume stands against the bounds that leancad computes for the recipe (`compareWithBounds`),
@@ -189,14 +192,14 @@ inductive Outcome where
   the recipe (`compareWithBounds`). It holds no report, so that none of its values is shown. -/
   | contradicted (c : Contradiction)
 
-/-- What leancad gives for the solid `s`: its refusal, the failure of its boundary, or the report
-of the boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
+/-- What leancad gives for the solid `s`: its refusal, the failure of its boundary (`boundary?`), or
+the report of the boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
 (`compareWithBounds`), or the contradiction that the comparison found. -/
 def measureSolid (depth : Nat) (s : Solid) : Outcome :=
   match s.no with
   | some why => .refused why
   | none =>
-    match Brep.make s with
+    match boundary? s with
     | .error why => .failed why
     | .ok b =>
       match b.measure with

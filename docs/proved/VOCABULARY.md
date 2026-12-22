@@ -357,6 +357,12 @@ of any word above.
 No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
 being computed have no values and no label.
 
+A recipe that holds a number for which leancad's exact arithmetic is not right, as `Surd.ext 2 1 (-1)`
+for 2 + √-1, has no values and no label either: `#cad` looks at each number of the recipe before
+anything is measured (`cadview/CadView/Cad/NumberForm.lean` `badNumber?`) and shows an error at the
+term, and one at the smallest part with that surface, that names the number and what is wrong with
+it. The CAD view shows the same words instead of a scene or a picture.
+
 A term that rests on `sorry` or on an axiom other than the three standard ones (an axiom of the
 file, a proof by compiled code such as `native_decide`), through a proof that it or a definition
 outside leancad and Lean's own library holds, or a `@[csimp]` lemma declared there that can act on
@@ -422,8 +428,8 @@ stronger, and no word of it says that a value is proved, checked or exact:
   recipe gives a surface by hand (NAMES): check first that its numbers are those of a surface of its
   kind." The numbers are decimals (the bounds rounded outward). The bounds are never called proved:
   they are computed by compiled code, and leancad's theorem that makes them bounds
-  (`Solid.volumeBetween_spec`) holds for recipes whose numbers are well formed (`Fit`) and whose
-  boxes hold their parts (`Boxed`), which `#cad` does not establish. A depth above 16 is refused
+  (`Solid.volumeBetween_spec`) holds for recipes whose numbers are well formed (`Fit`, which `#cad`
+  checks) and whose boxes hold their parts (`Boxed`, which it does not). A depth above 16 is refused
   with an error at the term, and no value.
 - **Not compared.** A comparison that does not decide at its depth, and a recipe for which leancad
   has no box that holds the whole of it (a part of a union, both parts of an intersection, or the
