@@ -59,8 +59,8 @@ def message (check : Check) : IO Unit := do
       notBuiltMessage (some "A.B:c.o") d ==
         "imports not built: A.B:c.o; run lake build +A.B:c.o") ""
   check "notBuiltMessage: a job of a facet of a library is asked for as it is named"
-    (notBuiltMessage (some "Ab:shared") none == "imports not built: Ab:shared; run lake build Ab:shared")
-    ""
+    (notBuiltMessage (some "Ab:shared") none ==
+      "imports not built: Ab:shared; run lake build Ab:shared") ""
   check "notBuiltMessage: what the stock Lake cannot do gets the private command, or why not"
     (notBuiltMessage (some "A.B") (some true) (some (.ok "cmd")) ==
        "imports not built: A.B; run in a terminal: cmd" &&
