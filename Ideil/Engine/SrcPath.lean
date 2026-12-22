@@ -22,10 +22,10 @@ each toolchain target is lost. Thus, `resolve?` searches roots that IDEiL select
 
 `roots` puts the roots in that order. `IO.appDir` is never used.
 
-A `Finder` tells which folders of a search path hold the compiled file of a module. Lake keeps the
-old file when a module moves to another package or is taken away. An import by the search path reads
-the file of the first folder that has the first component of the module's name, whichever file Lake
-means.
+A `Finder` tells which folders of a search path hold the compiled file of a module, or Lake's record
+of its build. Lake keeps the old ones when a module moves to another package or is taken away. An
+import by the search path reads the file of the first folder that has the first component of the
+module's name, whichever file Lake means.
 -/
 
 namespace Ideil.Engine.SrcPath
@@ -97,7 +97,8 @@ structure Finder where
   /-- The physical path of each folder, in the order of the search path. A folder in two spellings
   is there one time. -/
   dirs : Array FilePath
-  /-- The folders that hold a package, by the first component of a module (`holders`). -/
+  /-- The folders that hold a package, by the first component of a module and the extension of the
+  files (`holders`). -/
   held : IO.Ref (Lean.NameMap (Array FilePath))
   /-- The physical path of each folder that was asked about, by its spelling. -/
   real : IO.Ref (Array (FilePath × FilePath))
@@ -124,12 +125,13 @@ def physical (f : Finder) (dir : FilePath) : IO FilePath := do
 (`Lean.SearchPath.findRootWithExt`). -/
 def holders (f : Finder) (mod : Lean.Name) (ext : String := "olean") : IO (Array FilePath) := do
   let root := mod.getRoot
-  if let some ds := (← f.held.get).find? root then return ds
+  let key := root.str ext
+  if let some ds := (← f.held.get).find? key then return ds
   let pkg := root.toString (escape := false)
   let ds ← f.dirs.filterM fun d => do
     if ← (d / pkg).isDir then return true
     ((d / pkg).addExtension ext).pathExists
-  f.held.modify (·.insert root ds)
+  f.held.modify (·.insert key ds)
   return ds
 
 /-- True if the search path leads to the file of `mod` that is in the folder `dir`. -/
@@ -149,10 +151,30 @@ def another (f : Finder) (mod : Lean.Name) (dir : FilePath) : IO Bool := do
 def hasSource (f : Finder) (mod : Lean.Name) : IO Bool := do
   (← f.holders mod "lean").anyM fun d => (Lean.modToFilePath d mod "lean").pathExists
 
+/-- The files of `mod` with the extension `ext` in all folders, in their order. -/
+def files (f : Finder) (mod : Lean.Name) (ext : String) : IO (Array FilePath) := do
+  ((← f.holders mod ext).map (Lean.modToFilePath · mod ext)).filterM (·.pathExists)
+
 end Finder
+
+/-- Where Lake writes the compiled files of a package by default, in the folder of the package. -/
+def buildFolder : String := "/.lake/build/lib/lean"
 
 /-- True if `dir` is the folder where Lake writes the compiled files of a package by default. -/
 def isBuildFolder (dir : FilePath) : Bool :=
-  dir.toString.endsWith "/.lake/build/lib/lean"
+  dir.toString.endsWith buildFolder
+
+/-- The folder of `builds` where Lake writes the compiled file of `mod`, by where the source of `mod`
+is: of the packages in whose folder the source is, the innermost one. `sources` has the folders of
+the sources of the project. The result is `none` when that does not tell: when no folder or more
+than one has the source, or when the build folder is not the default one (`isBuildFolder`). -/
+def ownFolder? (sources builds : Finder) (mod : Lean.Name) : IO (Option FilePath) := do
+  let held ← sources.dirs.filterM fun d => (Lean.modToFilePath d mod "lean").pathExists
+  let #[source] := held | return none
+  let package (dir : FilePath) : String := (dir.toString.dropEnd buildFolder.length).toString
+  let around := (builds.dirs.filter isBuildFolder).filter fun d =>
+    (source.toString ++ "/").startsWith (package d ++ "/")
+  return around.foldl (init := none) fun best? d =>
+    if best?.all fun b => b.toString.length < d.toString.length then some d else best?
 
 end Ideil.Engine.SrcPath
