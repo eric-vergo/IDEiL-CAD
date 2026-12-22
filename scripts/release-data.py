@@ -2437,7 +2437,7 @@ BASE_ROOTS = frozenset("init std lean lake lakemain leanc leanchecker leanexport
                        "pileanleantexbuild leantex leantexembed leantexfonts".split())
 AUDIT_PACKAGES = ("pilean", "leantex")
 LIB = "lib/lean/"
-SEALED_LIBS = re.compile(r"((?:(?:cadview|sketch|proofs)/)?\.lake/build/|\.lake/packages/([A-Za-z0-9._-]+)/\.lake/build/)"
+SEALED_LIBS = re.compile(r"((?:(?:cadview|proofs)/)?\.lake/build/|\.lake/packages/([A-Za-z0-9._-]+)/\.lake/build/)"
                          r"lib/lean/(.+)\Z")
 TAKEN_ENTRY = re.compile(r"f[1-9][0-9]?(/lib(/lean(/.+)?)?)?\Z")
 
@@ -3802,10 +3802,10 @@ def audit_libs(sealed, taken, taken_manifest, dest, dest_manifest):
     dest, and their manifest (take's form) written to the new file dest_manifest. Returns the
     output lines.
     - From the sealed build at sealed: every compiled file (COMPILED) that SEAL lists under
-      `lib/lean` of the root's build folder, of those of the packages of this repository (the CAD
-      view, the sketcher, the proofs) and of each package's but the
+      `lib/lean` of the root's build folder, of those of the packages of this repository that it builds (the
+      CAD view, the proofs) and of each package's but the
       audit's own (AUDIT_PACKAGES: PILean and LeAnTeX), read without following a link and compared with SEAL's digest
-      as it is copied, into dest/s<i>/lib/lean (the root, the CAD view, the sketcher, the
+      as it is copied, into dest/s<i>/lib/lean (the root, the CAD view, the
       proofs package, then the packages by name). A module that two of these folders hold stays once when its files are the same
       bytes, and is left out of both, and named, when they differ.
     - From phase A's copies at taken, which must be exactly what taken_manifest lists (each file
@@ -5029,16 +5029,17 @@ def figures_selftest(t, expect):
            and "not used: 1 of phase A's files, which the sealed build also made, 1 of them with other bytes" in lines[0]
            and lines[1:] == [f"lib {x}/lib/lean" for x in ("s1", "s2", "a1", "a3", "a5")]
            and compare(held and scan(os.path.join(r, "libs")), load_manifest(os.path.join(r, "libs.manifest"))) == [])
-    # the CAD view and the sketcher, which the root requires by path, are taken from the sealed build
-    own = {"cadview/" + lib + "CadView/Scene.olean": b"scene", "sketch/" + lib + "Sketch.olean": b"sketch"}
+    # the CAD view, which the root requires by path, is taken from the sealed build; the sketcher, of which the
+    # sealed build has only the configuration, from phase A
+    own = {"cadview/" + lib + "CadView/Scene.olean": b"scene"}
     lines, r = libs("path-packages", dict(sealed_files, **own),
                     dict(copies, **{"f6/lib/lean/CadView/Scene.olean": b"sCene", "f7/lib/lean/Sketch.olean": b"sketch"}))
     held = scan(os.path.join(r, "libs"))["files"]
-    expect("audit-libs: the CAD view's and the sketcher's files come from the sealed build",
+    expect("audit-libs: the CAD view's files come from the sealed build, the sketcher's from phase A",
            {p: held[p]["sha256"] for p in held if "CadView" in p or "Sketch" in p}
            == {f"{at}/lib/lean/{name}": hashlib.sha256(text).hexdigest()
-               for at, name, text in (("s2", "CadView/Scene.olean", b"scene"), ("s3", "Sketch.olean", b"sketch"))}
-           and "not used: 3 of phase A's files, which the sealed build also made, 2 of them with other bytes" in lines[0])
+               for at, name, text in (("s2", "CadView/Scene.olean", b"scene"), ("a7", "Sketch.olean", b"sketch"))}
+           and "not used: 2 of phase A's files, which the sealed build also made, 2 of them with other bytes" in lines[0])
     lines, r = libs("two-sealed", dict(sealed_files, **{"proofs/" + lib + "Main.olean": b"other"}), copies)
     expect("audit-libs: a module that two sealed folders hold with different files is in neither, and is named",
            "left-out Main" in lines and not any(p.endswith("Main.olean") for p in scan(os.path.join(r, "libs"))["files"]))
