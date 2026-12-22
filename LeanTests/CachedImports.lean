@@ -43,7 +43,9 @@ one. These checks have such a module, whose proof became `sorry` with the move:
    kept for its file, or that goes on with the setup that it has, gets Lake's word behind it.
 10. **The account of an import** (`accounted`, `account`): Lake's answer counts only when it names
    each module that the import loaded, with the file that was loaded.
-11. **An answer that took too long** (`tooLate`): the file gets no mark, and the next answer counts.
+11. **A module with the name of one of the toolchain** (`sameName`): Lake names the project's own
+   one, which was not built when the engine imported the other.
+12. **An answer that took too long** (`tooLate`): the file gets no mark, and the next answer counts.
 
 `records` holds the rule that compares Lake's record of a build with the files of an import.
 -/
@@ -145,6 +147,17 @@ def unnamed (v? : Option LateVerdict) (m : String) : Bool :=
   match v? with
   | some (.warn why) => why.startsWith s!"Lake does not name the imported module {m},"
   | _ => false
+
+/-- Which times say that a file can have been written since the import started. -/
+def times (check : Check) : IO Unit := do
+  let s := 1000000000
+  let start := 100 * s + 400000000
+  for (what, mtime, ctime, since) in [("before", 99 * s + 1, 100 * s + 1, false),
+      ("at the start", start, 1, true), ("moved in, with an old time", 1, start + 1, true),
+      ("a volume of whole seconds, in the same second", 100 * s, 100 * s, true),
+      ("a volume of whole seconds, two seconds before", 98 * s, 98 * s, false),
+      ("an old time of whole seconds, moved in before", 7 * s, 99 * s + 1, false)] do
+    check s!"times: {what}" (Embedded.writtenSince start mtime ctime == since) ""
 
 /-- A file that is closed and opened again, also when an engine of another file takes it. -/
 def reopened (check : Check) : IO Unit := eachKind true false fun c => do
@@ -526,6 +539,7 @@ def account (check : Check) : IO Unit := withTempDir fun tmp => do
     importArts := #[("Kept", #[#[b / "0f.olean"], #[b / "0f.ir.sig"]])] }
   let full : LoadedModules := {
     importAt := 1
+    imported := true
     folders := #[(link, #["One", "Part.X"])]
     files := #[("Kept", b / "0f.olean")] }
   check "account: the files that Lake names, in another spelling"
@@ -533,7 +547,9 @@ def account (check : Check) : IO Unit := withTempDir fun tmp => do
   let own (m : String) : LoadedModules := { full with app := #[(m, a / "One.olean")] }
   check "account: a module of the app that Lake does not name, or names with the file of the app"
     ((← r.unaccounted? (own "Two")).isNone && (← r.unaccounted? (own "One")).isNone) ""
-  check "account: an import that loaded nothing" ((← r.unaccounted? { importAt := 1 }).isNone) ""
+  check "account: a header that did not load" ((← r.unaccounted? { importAt := 1 }).isNone) ""
+  check "account: an import of the toolchain alone, and Lake names nothing"
+    ((← SetupResult.unaccounted? {} { importAt := 1, imported := true }).isNone) ""
   for (what, loaded) in [
       ("another folder", { full with folders := #[(b, #["One"])] }),
       ("a module that is not named", { full with folders := #[(a, #["Two"])] }),
@@ -541,6 +557,7 @@ def account (check : Check) : IO Unit := withTempDir fun tmp => do
       ("a file elsewhere that is not named", { full with files := #[("Other", b / "0f.olean")] }),
       ("a module of the app that Lake finds in the project",
         { full with app := #[("One", b / "One.olean")] }),
+      ("a module that Lake names and that came from the toolchain", { full with files := #[] }),
       ("a module without a file", { full with files := #[("One", "")] })] do
     let v ← r.unaccounted? loaded
     check s!"account: {what}" v.isSome s!"{repr v}"
@@ -681,9 +698,32 @@ def tooLate (check : Check) : IO Unit := eachKind false false fun c => do
     let v ← c.answered eng { late with warning? := some why } main
     check s!"{c.kind}: asked again after that, Lake's answer counts" (v == some .same) s!"{repr v}"
 
+/-- The project has a module of its own with the name of one of the toolchain. It is built only
+after the engine imported the one of the toolchain. -/
+def sameName (check : Check) : IO Unit := eachKind false false fun c => do
+  let root := c.file.parent.getD ""
+  let lakefile ← IO.FS.readFile (root / "lakefile.toml")
+  IO.FS.writeFile (root / "lakefile.toml")
+    (lakefile ++ "\n[[lean_lib]]\nname = \"Own\"\nroots = [\"Lake\"]\n")
+  IO.FS.writeFile (root / "Lake.lean") "theorem top : 1 = 1 := sorry\n"
+  c.build true
+  c.opened fun eng info _ => do
+    let text := "import Lake\n" ++ main
+    eng.update 1 text
+    let ms ← settled eng
+    let r ← IO.Process.output {
+      cmd := (← lakeIn (root.parent.getD "")).toString, args := #["build", "+Lake"]
+      cwd := some root }
+    let v ← c.answered eng info text
+    check s!"{c.kind}: a module of the project has the name of one of the toolchain"
+      (r.exitCode == 0 && sound ms && match v with
+        | some (.warn why) => why.startsWith "the module Lake was not imported from "
+        | v => v matches some (.restart _)) s!"{repr v} {ms}"
+
 /-- All checks of the module. -/
 def run (check : Check) : IO Unit := do
   records check
+  times check
   reopened check
   earlier check
   putBack check
@@ -701,5 +741,6 @@ def run (check : Check) : IO Unit := do
   folders check
   notBuilt check
   tooLate check
+  sameName check
 
 end LeanTests.CachedImports

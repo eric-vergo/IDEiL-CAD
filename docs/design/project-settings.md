@@ -197,7 +197,9 @@ source was taken away or whose library was dropped. So an answer counts only whe
 that the import loaded. The engine tells which modules these are and from which `.olean` each came
 (`Engine.loadedModules`), with the number of the import. It leaves out those of the toolchain, by the real path
 of the file. `SetupResult.unaccounted?` compares the rest with the answer: each must be named, with the same file
-by its real path. Only a module from the app's own libraries (also by the real path) needs no name. Whatever is missing is the reason of a warning
+by its real path. Only a module from the app's own libraries (also by the real path) needs no name. The comparison goes the other
+way too: a module that Lake names and that the import took from the toolchain, because the project's own module of
+that name was not built yet, is a reason. Whatever is missing is the reason of a warning
 (`Account.missing`), and the tab shows `L?`. An answer about another import than the engine has now is none
 (`Account.void`): the new import gets its own question.
 
@@ -212,8 +214,10 @@ it finds a module that is only there. A build after the question changes the fil
 
 **When the files are looked at.** The embedded engine lists the files of an import, with their times and sizes,
 when the import is over (`noteInputs`), and the marks compare with this list. A change during the import is
-seen by the time of the file, and by the identity of each folder of the search path, before and after. One case
-is left: a file with an older time that takes the place of another inside such a folder, during the import.
+seen by the modification time and the change time of the file (a file with an older time that takes the place of
+another has a new change time), and by the identity of each folder of the search path, before and after. A volume
+that keeps whole seconds gives a time from before the write, so such a time counts for two seconds more
+(`writtenSince`).
 
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a

@@ -118,6 +118,14 @@ def fileTimes (p : System.FilePath) : IO (Option (Nat × Nat × Nat)) := do
     return some (ns s.mtimeSec s.mtimeNsec, s.size, ns s.ctimeSec s.ctimeNsec)
   catch _ => return none
 
+/-- True if a file with these times (`fileTimes`) can have been written, or put in its place, at
+`since` or later. A volume that keeps whole seconds only (Mac OS Extended, or every second one of
+them on FAT) gives a time from before the write. So a time without a fraction of a second counts for
+the two seconds after it. -/
+def writtenSince (since mtimeNs ctimeNs : Nat) : Bool :=
+  let last := max mtimeNs ctimeNs
+  last ≥ since || (last % 1000000000 == 0 && last + 2000000000 > since)
+
 /-- The modification time (ns after the Unix epoch) and the size of a file. The result is `none`
 when it cannot be read. -/
 def fileStamp (p : System.FilePath) : IO (Option (Nat × Nat)) :=

@@ -1099,7 +1099,8 @@ def listLookedFor (d : DocState) (msgs : List String) (lib : ToolchainLib) (impo
       if ← inToolchainLib lib path then continue
       match ← fileTimes path with
       | some (mtimeNs, size, ctimeNs) =>
-        if max mtimeNs ctimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+        if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+          tainted? := some (toString m)
         files := files.push { module := toString m, path, mtimeNs, size,
                               inPackages := inPkgs path }
       | none => files := files.push (absent (toString m) path)
@@ -1263,7 +1264,7 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
   let sources? ← sources?.mapM SrcPath.Finder.of
   let offered ← st.offered.mapM Ideil.Rt.IO.physicalPath
   let mut folders : Std.HashMap String (Array String) := {}
-  let mut loaded : LoadedModules := { importAt }
+  let mut loaded : LoadedModules := { importAt, imported := true }
   for h : i in [0:header.moduleNames.size] do
     let m := header.moduleNames[i]
     if let some path := (arts.find? m).bind (·.olean?) then
@@ -1291,7 +1292,8 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
         if let some (mtimeNs, size, ctimeNs) ← fileTimes record then
           files := files.push { module := toString m, path := record, mtimeNs, size,
                                 inPackages := inPkgs record }
-          if max mtimeNs ctimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+          if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+            tainted? := some (toString m)
         else parts := parts.push record
       if let some record := record? then
         let text ← Ideil.Rt.IO.readControlText record recordMax
@@ -1302,7 +1304,8 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
       for part in parts do
         match ← fileTimes part with
         | some (mtimeNs, size, ctimeNs) =>
-          if max mtimeNs ctimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+          if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+            tainted? := some (toString m)
           files := files.push { module := toString m, path := part, mtimeNs, size, inPackages }
         -- (a file the import read that is gone)
         | none => if tainted?.isNone then tainted? := some (toString m)
@@ -1339,7 +1342,8 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
       if k + 1 == parts.size && !irSig then continue
       match ← fileTimes part with
       | some (mtimeNs, size, ctimeNs) =>
-        if max mtimeNs ctimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+        if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+          tainted? := some (toString m)
         files := files.push { module := toString m, path := part, mtimeNs, size, inPackages }
       -- a part the module does not have is watched for its arrival; the `.olean` itself was
       -- read, so without it the list is of files no longer there
@@ -1353,7 +1357,7 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
     let record := path.withExtension "trace"
     let times? ← fileTimes record
     let (mtimeNs, size, ctimeNs) := times?.getD (0, 0, 0)
-    if times?.isSome && max mtimeNs ctimeNs ≥ importAt && tainted?.isNone then
+    if times?.isSome && writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
       tainted? := some (toString m)
     if !inPackages then
       files := files.push { module := toString m, path := record, mtimeNs, size,

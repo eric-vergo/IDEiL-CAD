@@ -214,7 +214,11 @@ def SetupResult.agrees (r part : SetupResult) : IO Bool := do
 for a module that it names when the file it names is the one that was loaded, by its physical path.
 Lake says nothing about a module that it does not name. It can be one that no library has any more,
 whose old compiled file is still in a folder of the search path. Only a module that came from the
-libraries of the app needs no name. When Lake names it, it is a module of the project. -/
+libraries of the app needs no name. When Lake names it, it is a module of the project.
+
+The other direction counts too: a module that Lake names and that the import did not load from a
+file outside the toolchain. It has the name of one of the toolchain (`Lake`, for example), and the
+engine took that one, because the module of the project was not built then. -/
 def SetupResult.unaccounted? (r : SetupResult) (loaded : Engine.LoadedModules) :
     IO (Option String) := do
   let named := r.named
@@ -240,6 +244,12 @@ def SetupResult.unaccounted? (r : SetupResult) (loaded : Engine.LoadedModules) :
     let some olean := named[m.toName]? | continue
     unless (← Ideil.Rt.IO.physicalPath olean) == (← Ideil.Rt.IO.physicalPath file) do
       return some (other m file olean)
+  unless loaded.imported do return none
+  let all : Std.HashSet String := (loaded.files ++ loaded.app).foldl (·.insert ·.1)
+    (loaded.folders.foldl (fun s (_, ms) => s.insertMany ms) {})
+  for (m, olean) in named do
+    unless all.contains (toString m) do
+      return some s!"the module {m} was not imported from {olean}, which Lake names"
   return none
 
 /-- True if each `.olean` that the answer leads to is there. A build with the cache on, for example

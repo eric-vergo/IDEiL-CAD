@@ -803,14 +803,14 @@ class VerdictGroundTest(unittest.TestCase):
                            text=True, timeout=600)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def no_tick_and_not_built(self, app):
+    def no_tick_and_not_built(self, app, never=("✓✓",)):
         """`Main.lean` says that it has no answer of Lake (`L?`), and no reading before that or in
-        the next 5 s has the double tick."""
+        the next 5 s has a mark of `never`."""
         said, end = None, time.time() + 60
         while time.time() < end and (said is None or time.time() < said + 5):
             mark = marks(app, ["Main.lean"])[0] or ""
-            self.assertNotEqual(mark, "✓✓", "a tick over an import that is not built: "
-                                + app.row(0).rstrip())
+            self.assertNotIn(mark, never, "a tick over an import that is not built: "
+                             + app.row(0).rstrip())
             if said is None and mark == "L?":
                 said = time.time()
             time.sleep(0.03)
@@ -1087,10 +1087,9 @@ class VerdictGroundTest(unittest.TestCase):
 
     def private_import_that_no_library_has(self, engine):
         """All files have a `module` header. `Main.lean` imports `Mid`, which imports `A` for itself.
-        The theorem of `Main.lean` rests on no imported one, whose proof it would not see.
-        `Main.lean` gets its double tick. Then `A` is taken out of the library, its source gets a
-        `sorry`, and Lake builds `Mid` again over the old compiled file of `A`. No double tick, and
-        the tab says that Lake has no answer."""
+        `Main.lean` gets the mark of a checked file with such a header, `K-`. Then `A` is taken out
+        of the library, its source gets a `sorry`, and Lake builds `Mid` again over the old compiled
+        file of `A`. Neither mark comes back, and the tab says that Lake has no answer."""
         def lakefile(roots):
             return 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\nroots = [%s]\n' % roots
         proved = "module\n\npublic theorem base (n : Nat) : n + 0 = n := by simp\n"
@@ -1098,19 +1097,19 @@ class VerdictGroundTest(unittest.TestCase):
         self.write("lakefile.toml", lakefile('"A", "Mid", "Main"'))
         self.write("A.lean", proved)
         self.write("Mid.lean", "module\nimport A\n\npublic theorem mid (n : Nat) : n + 0 = n := base n\n")
-        main = self.write("Main.lean", "module\nimport Mid\n\ntheorem top (n : Nat) : n + 0 = n := by simp\n")
+        main = self.write("Main.lean", "module\nimport Mid\n\ntheorem top (n : Nat) : n + 0 = n := mid n\n")
         self.lake_build()
         loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n",
                            root=os.path.join(self.tmp, "loose"))
         app = self.start([main, loose], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None})
-        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        app.wait_for(r"Main\.lean K-", timeout=120)
         app.send_keys("<C-w>")
         app.wait_until(lambda x: "Main.lean" not in x.row(0), "Main.lean closed", timeout=10)
         self.write("A.lean", proved.replace("by simp", "sorry"))
         self.write("lakefile.toml", lakefile('"Mid", "Main"'))
         self.lake_build()
         self.open_main(app)
-        self.no_tick_and_not_built(app)
+        self.no_tick_and_not_built(app, never=("✓✓", "K-"))
 
     def test_private_import_that_no_library_has_supervised(self):
         """The supervised engine."""
@@ -1167,8 +1166,10 @@ class VerdictGroundTest(unittest.TestCase):
                                     'roots = ["A", "Main"]\n')
         self.write("A.lean", "theorem base (n : Nat) : n + 0 = n := by simp\n")
         main = self.write("Main.lean", "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n")
+        other = self.write("O.lean", "theorem o : 1 = 1 := rfl\n", root=os.path.join(self.tmp, "loose"))
         self.lake_build()
-        app = self.start([main], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None})
+        app = self.start([main, other], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None})
+        app.wait_for(r"1 +import A", timeout=30)
         app.send_keys("<C-End><Enter>-- ")
         for k in range(150):
             app.send_keys("x" if k % 7 else " ")
