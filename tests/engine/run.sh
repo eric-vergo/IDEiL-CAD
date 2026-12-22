@@ -1245,7 +1245,8 @@ if lane bundled; then  # the libraries that come with the app (tests/fixtures/bu
 #   ownkernel     a project with its own module LeanKernel: its file imports the project's copy, never
 #                 the app's; before the project is built, the failed import has a note that says why.
 #   othertc       a project on a release candidate of IDEiL's version: no library of the app, and the
-#                 failed import has a note that names the two toolchains.
+#                 failed import has a note that names the two toolchains. A plain file there is checked
+#                 by IDEiL's own engines, with the core modules of the toolchain that they run.
 bl="$root/.lake/build/lean-libs/libraries.txt"
 if [ ! -f "$bl" ]; then
   fail=$((fail+1)); echo "FAIL bundled: the libraries of the app are not built ($bl; lake build lean-libs)"
@@ -1292,6 +1293,12 @@ for e in embedded external; do
   expect_line "bundled: the failed import names the two toolchains [$e]" \
     "comes with IDEiL for leanprover/lean4:v4.36.0 only .* this project uses leanprover/lean4:v4.36.0-rc2" \
     "$out/bundled-tc-$e.diags"
+done
+printf '#eval 1 + 1\n' >"$bd/othertc/Plain.lean"
+for e in embedded supervised; do
+  "$bin" --engine $e --timeout 180000 --diags "$bd/othertc/Plain.lean" >"$out/bundled-tcp-$e.diags" 2>"$out/bundled-tcp-$e.err"
+  expect_proj "bundled: a plain file of a project on another toolchain is checked [$e]" \
+    "1:1-1:6 info: 2" "$out/bundled-tcp-$e.diags"
 done
 rm -rf "$bd"
 fi
