@@ -5,9 +5,11 @@
 # document TRUST.md of PILean, "Establish a label yourself"), for the manual's build and for a reader who
 # establishes the labels of the figures of proved statements from a new clone.
 #
-#   bash scripts/figure-audit.sh folders OUT
+#   bash scripts/figure-audit.sh folders OUT [--nul]
 #       copies the compiled files that the audit reads into OUT (a new folder) and prints the
-#       copies' folders, one a line (each is a `--lib` of the audit); scripts/docs-build.sh uses it
+#       copies' folders, one a line (each is a `--lib` of the audit). With --nul each folder ends
+#       with a zero byte and not with a newline, so a program that reads them also gets a path that
+#       holds a newline whole; scripts/docs-build.sh reads that form
 #   bash scripts/figure-audit.sh prepare OUT [--site] [--pilean DIR]
 #       the reader's preparation: builds the figures' module (`lake build Manual.Figures.Proofs` in
 #       manual/, with the toolchain's own Lake, under a scratch home), copies the compiled files into
@@ -73,7 +75,8 @@ header() { head -c 80 "$1" | xxd -p | tr -d '\n'; }
 # OUT/f<i>/lib/lean by the rules of the header (REF is the header a file must have), prints each
 # folder that received a file, and writes OUT/left-out.txt (modules in two folders with different
 # files) and OUT/other-lean.txt (the number of files of another Lean); it fails (status 1) when a
-# folder cannot be listed in full or a copy fails. With args, print shell-quoted --lib arguments.
+# folder cannot be listed in full or a copy fails. With args, print shell-quoted --lib arguments; with
+# nul, end each folder with a zero byte.
 copy_folders() {
   # copy_batch DIR FILE...: clone one group of files into DIR, or copy when cloning fails.
   copy_batch() {
@@ -146,7 +149,11 @@ PY
     done <"$out/seen/.keep"
     copy_batch "$dir" "$@" || return 1
     if [ -n "$(find "$dst" -name '*.olean' -print -quit)" ]; then
-      if [ "$format" = args ]; then printf ' --lib %q' "$dst"; else printf '%s\n' "$dst"; fi
+      case "$format" in
+        args) printf ' --lib %q' "$dst" ;;
+        nul) printf '%s\0' "$dst" ;;
+        *) printf '%s\n' "$dst" ;;
+      esac
     fi
   done
   rm -rf "$out/seen" || return 1
@@ -316,6 +323,16 @@ selftest() {
      [ "$(find "$copies" -type f | wc -l)" -eq $((319*4)) ] &&
      [ -z "$(find "$d/out-many" -name "Part 30.*")" ] &&
      cmp -s "$many/Part 319.olean.private" "$copies/With spaces/Part 319.olean.private"'
+  # The same folders, each ended by a zero byte, under a path that holds two newlines.
+  local nulout="$d/out
+nul
+line" want_nul="$d/want.nul"
+  mkdir -p "$nulout"
+  copy_folders "$d/base" "$nulout" "$ref" nul >"$d/got.nul" || return 1
+  for k in 1 2 3; do
+    if [ -n "$(find "$nulout/f$k" -name '*.olean' 2>/dev/null)" ]; then printf '%s\0' "$nulout/f$k/lib/lean"; fi
+  done >"$want_nul"
+  check "with --nul each folder is whole, a path with newlines too" '[ -s "$want_nul" ] && cmp -s "$want_nul" "$d/got.nul"'
   rm -rf "$d"
   # the list against the manual's packages: a package whose folder is missing from SOURCES makes
   # the audit refuse every figure whose module reaches it ("unknown module prefix")
@@ -337,10 +354,10 @@ mode="${1:-}"
 case "$mode" in
   --selftest) selftest; exit $? ;;
   folders)
-    [ $# = 2 ] || { echo "usage: figure-audit.sh folders OUT" >&2; exit 2; }
+    [ $# = 2 ] || { [ $# = 3 ] && [ "$3" = --nul ]; } || { echo "usage: figure-audit.sh folders OUT [--nul]" >&2; exit 2; }
     new_out "$2" || exit 2
     ref="$(toolchain_header)" || exit 1
-    copy_folders "$root" "$out" "$ref"
+    copy_folders "$root" "$out" "$ref" "${3:+nul}"
     ;;
   prepare)
     shift; outarg=""; site=0; pilean=""

@@ -248,13 +248,20 @@ standing_words() {
   rm -rf "$t"; return "$st"
 }
 # audit_libs OUT: the copies of the compiled files that PILean's audit reads, made by
-# scripts/figure-audit.sh (its `folders` mode, into OUT/copies), and the folders of the copies, one a
-# line, in the file OUT/folders.txt; fails when the copies fail. The folders go through a file, not a
+# scripts/figure-audit.sh (its `folders` mode, into OUT/copies), and the folders of the copies, each
+# ended by a zero byte, in the file OUT/folders; fails when the copies fail. The folders go through a file, not a
 # process substitution, which hides the exit status of the copies and needs the shell's /dev/fd: in
 # the sandbox of a release's phase A a program cannot open the shell's `<(...)`, and a stricter
 # sandbox refuses the shell itself.
 audit_libs() {
-  bash scripts/figure-audit.sh folders "$1/copies" >"$1/folders.txt"
+  bash scripts/figure-audit.sh folders "$1/copies" --nul >"$1/folders"
+}
+# audit_lib_args FILE: the folders in FILE (audit_libs) as the audit's arguments `--lib FOLDER`, put
+# into the array `args`; a folder's path may hold a newline (a TMPDIR of the caller).
+audit_lib_args() {
+  local l
+  args=()
+  while IFS= read -r -d '' l; do args+=(--lib "$l"); done <"$1"
 }
 # figure_audit SITE MODE: runs PILean's audit (pilean-audit of the PILean that the root pins, built in
 # .lake/packages/pilean) on the manual's figures: the standings that it establishes again from the
@@ -302,7 +309,7 @@ figure_audit() {
   fi
   audit_here "$pl" || return 1
   audit_libs "$out" || { echo "   FAIL: scripts/figure-audit.sh folders did not make the copies of the compiled files"; return 1; }
-  while IFS= read -r l; do args+=(--lib "$l"); done <"$out/folders.txt"
+  audit_lib_args "$out/folders"
   [ "${#args[@]}" -gt 0 ] || { echo "   FAIL: no compiled files to audit (scripts/figure-audit.sh folders)"; return 1; }
   mods="$(python3 -I -c 'import json,sys; print("\n".join(sorted({e["module"] for e in json.load(open(sys.argv[1]))["files"]})))' "$man")"
   for m in $mods; do args+=(--module "$m"); done
@@ -498,10 +505,13 @@ selftest() {
   [ "$st" = 1 ] && [ "$(cat "$d/gen-calls")" = "exe ideil-manual --output _out" ] && echo "$out" | grep -q '   An error was encountered!' \
     && echo "  ok   an error of the generator's one run fails the step" || { echo "  FAIL an error of the generator: $st $out"; ok=1; }
   # the copies' folders reach the audit through a file (audit_libs), with the status of the copies:
-  # a stand-in scripts/figure-audit.sh prints two folders, and fails when asked
+  # a stand-in scripts/figure-audit.sh prints two folders, one with newlines, and fails when asked
   mkdir -p "$d/fa/scripts" "$d/fa/plain" "$d/fa/failing" "$d/fa/fdless"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo /x/f1; echo /x/f2; exit "${FA_EXIT:-0}"' >"$d/fa/scripts/figure-audit.sh"
-  ( cd "$d/fa" && audit_libs "$d/fa/plain" ) && [ "$(cat "$d/fa/plain/folders.txt")" = "$(printf '/x/f1\n/x/f2')" ] \
+  printf '%s\n' '#!/usr/bin/env bash' '[ "$3" = --nul ] && printf "%s\0" /x/f1 "$FA_LINES"; exit "${FA_EXIT:-0}"' >"$d/fa/scripts/figure-audit.sh"
+  local -a args=()
+  local FA_LINES; FA_LINES="$(printf '/x\n--lib\n/f2')"; export FA_LINES
+  ( cd "$d/fa" && audit_libs "$d/fa/plain" ) && audit_lib_args "$d/fa/plain/folders" \
+    && [ "${#args[@]}" = 4 ] && [ "${args[0]} ${args[1]} ${args[2]}" = "--lib /x/f1 --lib" ] && [ "${args[3]}" = "$FA_LINES" ] \
     && echo "  ok   the folders of the copies reach the audit through a file" || { echo "  FAIL the folders of the copies"; ok=1; }
   ! ( cd "$d/fa" && FA_EXIT=1 audit_libs "$d/fa/failing" ) && echo "  ok   a failure of the copies fails the audit's step" \
     || { echo "  FAIL a failure of the copies passed"; ok=1; }
@@ -512,7 +522,7 @@ selftest() {
   if [ "$sbx" = 1 ]; then
     [ "$(/usr/bin/sandbox-exec -p "$fdless" /bin/bash -c 'n=0; while read -r _; do n=$((n+1)); done < <(echo a); echo $n' 2>/dev/null)" = 0 ] \
       && ( cd "$d/fa" && /usr/bin/sandbox-exec -p "$fdless" /bin/bash -c "$(declare -f audit_libs); audit_libs '$d/fa/fdless'" ) \
-      && [ "$(cat "$d/fa/fdless/folders.txt")" = "$(printf '/x/f1\n/x/f2')" ] \
+      && cmp -s "$d/fa/plain/folders" "$d/fa/fdless/folders" \
       && echo "  ok   in a sandbox where a process substitution reads nothing, every folder reaches the audit" \
       || { echo "  FAIL the folders of the copies in a sandbox without /dev/fd"; ok=1; }
   else
