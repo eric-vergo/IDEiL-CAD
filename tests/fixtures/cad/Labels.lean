@@ -198,8 +198,8 @@ def rawRadius : Surd := .ext 2 1 (-1)
 -- under a note of leancad, which holds a mark and names and no number
 #cad (ball (vec 0 0 0) rawRadius).tagged "ball"
 
-/-- The number 2 with the root of `1 - √2`, which `Surd.bare` writes whatever its sign is. -/
-def bareRadius : Surd := 2 + ((1 - Surd.sqrtRat 2).bare).getD 0
+/-- The number 2 with the root of `1 - √2`, which is below zero, written by hand. -/
+def bareRadius : Surd := 2 + .ext 0 1 (1 - Surd.sqrtRat 2)
 
 #cad ball (vec 0 0 0) bareRadius
 

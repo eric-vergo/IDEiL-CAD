@@ -105,8 +105,8 @@ error at the term that names its type.
   `cad.boundsDepth`; section "The volume against its bounds"). When the reported volume lies outside
   them, or the reported volume or area is negative, the command shows an error at the term and none
   of the report's values, since they all come from the same boundary: "leancad's reported volume of
-  this solid, about 3855.873408, lies outside the bounds that leancad computes for this recipe at
-  depth 8, from 2208.340655 to 3007.535205. This is a defect of leancad (a wrong volume, or a box
+  this solid, about 4.188790, lies outside the bounds that leancad computes for this recipe at
+  depth 12, from 0.517011 to 0.537069. This is a defect of leancad (a wrong volume, or a box
   that leancad computed that does not hold its part), unless a box given by hand in the recipe does
   not hold its part. No value of this solid is shown: …"; where the term gives a part a box by hand,
   the error adds "This recipe gives a part a box by hand (NAMES): check first that the box holds the
@@ -119,7 +119,7 @@ error at the term that names its type.
   reported value is never called exact there, and the bounds are never called proved.
 - **A volume not compared.** When the comparison does not decide at its depth, the values are shown
   with their labels and a warning at the term: "The volume of this solid was not compared with
-  bounds: at depth 8, the comparison with the bounds that leancad computes for this recipe, from LO
+  bounds: at depth 12, the comparison with the bounds that leancad computes for this recipe, from LO
   to HI, did not decide whether the volume lies between them. To compare at a greater depth:
   set_option cad.boundsDepth <depth> in #cad …"; at the largest depth, 16, it ends "#cad accepts no
   greater depth than 16." instead. A recipe for which leancad has no box of its whole, or one that
@@ -832,8 +832,8 @@ before anything is computed (section "Cost").
 Who is wrong. A contradiction is a defect of leancad when every box of the recipe was made by
 leancad: its constructors compute their boxes, and leancad proves those of `block`, `ball`,
 `cylinder` and `ring`. A box given by hand can miss its part, and then a right volume lies
-outside wrong bounds (the unit ball given the box [0, 1]³ reports 4π/3 against the bounds about 0.50
-and 0.57 at depth 8). So the error says that the reported volume lies outside the bounds that
+outside wrong bounds (the unit ball given the box [0, 1]³ reports 4π/3 against the bounds about 0.52
+and 0.54 at depth 12). So the error says that the reported volume lies outside the bounds that
 leancad computes, and that this is a defect of leancad unless a box given by hand does not hold its
 part; where the term gives a box or a surface by hand (the checks of the section "The labels"), it
 says to check that first.
@@ -842,9 +842,9 @@ What the comparison shows, and what it does not:
 
 - it bounds the volume; of the area it checks only the sign, and nothing of the faces, the counts or
   the shape;
-- it sees an error only when it is larger than the gap between the bounds at the depth used: the
-  recipe `rounded` of the tests reports 3855.87, within the bounds [1575, 4000] at depth 4 and
-  outside [2208.34, 3007.54] at depth 8;
+- it sees an error only when it is larger than the gap between the bounds at the depth used: of ten
+  solids whose reported volume was raised by a tenth for a test, it told eight at depth 12 and two
+  at depth 8; a volume twice too large, zero or negative was told each time at both;
 - it rests on a theorem whose conditions `#cad` does not check: where a box of the recipe misses its
   part, the report and the bounds both go by that box, and a wrong volume can lie within the bounds.
   A box given by hand gets the weaker label. A cylinder with one end made with `boxed` and
@@ -1013,22 +1013,23 @@ bounds cost about the same both ways, as they are rational arithmetic):
 | sponge, two steps | 842 / 5294 | below 1 | 233 / 837 / 2169 | 263 / 968 / 2500 |
 | sponge, two steps, in a ball | 1355 / 5118 | 12 / 15 | 235 / 928 / 2442 | 270 / 1075 / 2744 |
 | two linked rings | 116 / 2407 | below 1 | 14 / 270 / 1881 | 21 / 380 / 2727 |
-| `rounded` of the tests (contradicts from depth 5) | 3594 / 6784 | 1716 / 2631, the volume | 37 / 147 / 493 | 69 / 259 / 985 |
-| `corner ∩ roof` (negative) | 3445 / 6819 | 1665 / 2561, the volume | 38 / 149 / 534 | 65 / 288 / 915 |
+| the roof less the post, `roundedRoof` of the tests | 3594 / 6784 | 1716 / 2631, the volume | 37 / 147 / 493 | 69 / 259 / 985 |
+| `roof ∩ corner` | 3445 / 6819 | 1665 / 2561, the volume | 38 / 149 / 534 | 65 / 288 / 915 |
 | a cylinder cut by two balls (`Labels.lean`) | 8117 / 15487 | 4757 / 7966 | 17 / 108 / not run | 20 / 129 / not run |
 
-The default depth is 8: the recipe `rounded` is caught from depth 5 on, and at depth 8 the bounds
-add at most about 1.1 s to a sample part (the sponge of two steps in a ball, interpreted: about a
-fifth of its report; with the plugin about two thirds), against 0.6 s at depth 6 and 1.5 s at depth
-10. A greater depth gives closer bounds at a cost that multiplies with each step (by a third to
-nearly twice on these parts); `set_option cad.boundsDepth` sets it, up to 16
+The default depth is 12. On 19 solids of leancad's own collection of parts, the bounds lie 14 % of
+the volume apart at depth 12 and 49 % at depth 8, and they take 0.82 s and 0.21 s (medians, on a
+busy machine). The slowest, a milled profile whose report takes 21 s, has bounds in 17 s at depth 12
+and in 3.5 s at depth 8. A greater depth gives closer bounds at a cost that multiplies with each
+step (by a third to nearly twice on the parts of the table), and a solid whose bounds take too long
+can have a smaller one; `set_option cad.boundsDepth` sets it, up to 16
 (`CadView.Cad.maxBoundsDepth`). leancad's computation cannot be stopped, so a depth above that is
-refused with an error at the term, before anything is computed: at depth 16 the bounds of `rounded`
-took 2.1 s, those of the unit ball 0.85 s and those of the sponge of two steps in a ball 7.6 s,
-interpreted (0.67 s, 0.23 s and 2.7 s at depth 12), and each further step multiplies them again. A
-volume with integrals (where a ball meets a cylinder) has enclosures that cost about as much as its
-report, and they count inside `cad.timeout`: such a part, interpreted, can need a longer wait than
-the default (the cylinder cut by two balls of `Labels.lean` needs about 24 s).
+refused with an error at the term, before anything is computed: at depth 16 the bounds of
+`roundedRoof` took 2.1 s, those of the unit ball 0.85 s and those of the sponge of two steps in a
+ball 7.6 s, interpreted (0.67 s, 0.23 s and 2.7 s at depth 12), and each further step multiplies
+them again. A volume with integrals (where a ball meets a cylinder) has enclosures that cost about
+as much as its report, and they count inside `cad.timeout`: such a part, interpreted, can need a
+longer wait than the default (the cylinder cut by two balls of `Labels.lean` needs about 24 s).
 
 **The search for proofs that compiled code relies on** (section "Proofs that compiled code relies
 on") adds to the scan a lookup of the axioms of each constant that the scan meets outside leancad
@@ -1241,7 +1242,7 @@ matter of the lane `cad`.
     that has an edge whose ends are known only approximately, which `kernelWord` calls inexact; then
     recipes with a number that leancad's arithmetic does not cover, each refused with the errors at
     the term and at the part: the root of -1 written in the term, by a definition in a part of a
-    union and in a moved ball, the root of 1 - √2 from `Surd.bare`, the root of 0 in a flat sum, and
+    union and in a moved ball, the root of 1 - √2 in a definition, the root of 0 in a flat sum, and
     two roots out of order; a radius written in the same way that is of the form, exact, not proved;
     the check on sines, cosines, roots and what sums, products and quotients of them give, all of the
     form; and one surface of each kind, whose numbers must all be among those looked at;
@@ -1428,13 +1429,13 @@ matter of the lane `cad`.
     coefficient. Then it reads each closed form in the messages of the same run and compares it with
     the decimal beside it. No term may be a 0 that says nothing. Texts that are wrong for their value
     (`27 - 0 + (1/2)·√(2 + √2)·π`) must be told from it;
-  - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
-    notch) with the error for a volume outside its bounds at the default depth and its values at
-    depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
-    without bounds; the ball whose box, given by hand, misses most of it, with the advice to check
-    that box; the outside of a ball given a box by hand, with the error for a negative volume, the
-    bounds made from that box and the same advice; the plate, the unit ball `prim … none` with the
-    warning of a recipe with no box, a moved ball and the roof (`prim … none` in a definition) with
+  - `VolumeBounds.lean`: a block cut by a cone, less a post with a round notch, with its values at
+    the default depth and at depth 4, and the part of that post under the cone, whose volume and the
+    first add up to that of the block cut by the cone; the outside of a ball, refused; the ball whose
+    box, given by hand, misses most of it, with the error for a volume outside its bounds and the
+    advice to check that box; the outside of a ball given a box by hand, with the error for a negative
+    volume, the bounds made from that box and the same advice; the plate; the unit ball with no box,
+    `prim … none`, with its warning; a moved ball and the roof (`prim … none` in a definition), with
     their labels; `#eval`s of `compareWithBounds` on the unit block's report with its volume raised
     by 10⁻³⁰ (outside), as it is (within), 10⁻³⁰ below its lower bound (outside), equal to that
     bound (within), with a negative area (a contradiction), and plus a zero that no sign decides

@@ -2140,8 +2140,8 @@ LEAN
 cadrun profiles "$cw/docs/Profiles.lean" list scene:0 scene:1 scene:2 scene:3 scene:4:5000
 expect_line "cadworker: five shells exceed the grid budget before sampling" \
   "^error: the requested deviation would exceed the scene budget" "$out/cadw-profiles.out"
-expect_line "cadworker: a rolling radius beyond the tightest bend has no triangles" \
-  "^scene .*meshed=false deviation=0\.000000 .*round wider than the ellipse allows" "$out/cadw-profiles.out"
+expect_line "cadworker: a rolling radius beyond the tightest bend is refused" \
+  "^error: a round along an ellipse whose numbers are not those of a surface of its kind" "$out/cadw-profiles.out"
 expect_line "cadworker: the exact inward offset limit has no triangles" \
   "^scene .*meshed=false deviation=0\.000000 .*ellipse offset where normals meet" "$out/cadw-profiles.out"
 for i in 1 2; do

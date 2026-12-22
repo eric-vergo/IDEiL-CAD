@@ -23,19 +23,19 @@ def roof : Solid :=
 /-- A square post with a round notch along one edge. -/
 def corner : Solid := block (vec 0 0 0) (vec 3 3 40) \ cylinder (vec 3 3 0) (vec 3 3 40) 3
 
-/-- The roof with the post taken out: leancad reports a volume above the bounds it computes. -/
+/-- The roof with the post taken out. -/
 def roundedRoof : Solid := roof \ corner
 
--- a volume outside the bounds at the default depth: an error with both numbers, and no value
+-- a cone cut by a cylinder, whose volume lies within the bounds at the default depth: its values
 set_option cad.timeout 600000 in
 #cad roundedRoof
 
--- the same solid at depth 4, where the bounds are too wide to show the error: its values
+-- the same solid at depth 4, where the bounds are wider: the same values
 set_option cad.timeout 600000 in
 set_option cad.boundsDepth 4 in
 #cad roundedRoof
 
--- a negative volume, with the bounds of the recipe
+-- the part of the post under the roof: its volume and that above add up to the roof's, 2617.402142
 set_option cad.timeout 600000 in
 #cad roof ∩ corner
 
@@ -123,7 +123,7 @@ def markedTwo : Enclosed :=
 
 -- the messages read the texts computed with the value in the task, and compute nothing from it
 #eval contradictionText (.outside markedTwo 0 1) 8 #[]
-#eval contradictionText (.negative .area markedTwo none) 8 #[]
+#eval contradictionText (.negative .area markedTwo none) 8 #[] #[``Surf.lathe]
 #eval valueText .exact markedTwo
 
 /-- A value equal to zero, `acos (1/3)·acos (1/5) - acos (1/5)·acos (1/3)`, written so that no sign
@@ -298,7 +298,7 @@ def room : Solid := block (vec (-3) (-3) (-3)) (vec 3 3 3)
 #cad prim [(.saddle (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1), false)] none ∩
   block (vec 0 0 (-1)) (vec 1 1 (ratio 1 2))
 
--- a cone on both sides of its apex: leancad gives the area (5/4 + 3/4·√5)·π for (5/4 + 5/4·√5)·π
+-- a cone on both sides of its apex, of area (5/4 + 5/4·√5)·π
 #cad prim [(.horn (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 2), false)] none ∩
   block (vec (-3) (-3) (-1)) (vec 3 3 2)
 
@@ -317,10 +317,10 @@ def room : Solid := block (vec (-3) (-3) (-3)) (vec 3 3 3)
 #cad prim [(.lathe (vec 0 0 0) (vec 0 0 1) (2, 0) (-1, 0) (0, 1) 1, false),
   (.plane (vec 0 0 1) 2, false), (.plane (vec 0 0 (-1)) 2, false)] none
 
--- a slope round an ellipse, which leancad shows no end of without a box
-#cad prim [(.eave (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1), false),
-  (.plane (vec 0 0 1) (ratio 1 2), false), (.plane (vec 0 0 (-1)) 0, false)]
-    (some ⟨(-1, -1, 0), (1, 1, 1)⟩)
+-- a slope round an ellipse, given by hand: leancad does not measure this one, whose edges are
+-- circles, and the label asks only whether the term gives such a surface, so the solid here is the
+-- unit block
+#cad let _ := Surf.eave (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1); unitBlock
 
 -- leancad does not measure a round along an ellipse here, so only the name is given
 #cad let _ := Surf.bead (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) false; unitBlock
@@ -344,17 +344,17 @@ def boxedPlate : Solid :=
 #cad prim [((Surf.sphere (vec 0 0 0) 1).placed (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) 1 1,
   false)] none ∩ room
 
--- a slope round an ellipse whose semi-axes are not perpendicular to each other: leancad finds no
--- boundary and gives 0, although the part holds points
+-- a slope round an ellipse whose semi-axes are not perpendicular to each other, which is no
+-- surface of its kind: refused
 #cad prim [(.eave (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 1), false),
   (.plane (vec 0 0 1) (ratio 1 4), false), (.plane (vec 0 0 (-1)) 0, false)]
     (some ⟨(-3, -3, 0), (3, 3, 1)⟩)
 
 -- a volume outside the bounds in a term that gives a surface by hand: the advice to check it
-set_option cad.timeout 600000 in
-#cad let _ := Surf.bead (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) false; roundedRoof
+#cad let _ := Surf.bead (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) false
+  prim [(.sphere (vec 0 0 0) 1, false)] (some ⟨(0, 0, 0), (1, 1, 1)⟩)
 
--- a turned cubic with a negative volume, with the same advice
+-- a turned cubic whose edge at the rim comes to a point: its volume, 142/35·π, and no area
 #cad prim [(.lathe (vec 0 0 0) (vec 0 0 1) (2, 0) (-1, 0) (0, 1) 0, false),
   (.plane (vec 0 0 1) 1, false), (.plane (vec 0 0 (-1)) 1, false)] none
 

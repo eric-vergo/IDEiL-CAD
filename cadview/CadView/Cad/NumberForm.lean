@@ -13,8 +13,7 @@ exact numbers agree with the real numbers for numbers of one form (`Surd.Fit` in
 zero under a root of a flat sum, and in each part `a + b√r` a number `r` of this form that is above
 zero and whose root comes after every root in `a` and `b`. leancad's operations keep this form, but
 the type of the numbers does not ask for it. `LeanKernel.Surd.ext` and `LeanKernel.Flat.mk` take any
-numbers, so that `√-1` is a number of leancad, and `LeanKernel.Surd.bare` writes the root of any
-number that is not rational.
+numbers, so that `√-1` is a number of leancad.
 
 So `#cad`, the measuring program and the CAD view look at every number of a recipe before they
 measure or draw it, and refuse a recipe that has a number of another form (`badNumber?`). They get
