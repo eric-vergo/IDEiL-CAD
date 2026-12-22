@@ -70,6 +70,10 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.bundledFor}
 
+{apiDecl Ideil.Project.setupDoc}
+
+{apiDecl Ideil.Project.setupServes}
+
 {apiDecl Ideil.Project.createEmbedded}
 
 {apiDecl Ideil.Project.startWorker}

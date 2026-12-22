@@ -105,6 +105,8 @@ tag := "api-Ideil.Engine.Types-types"
 
 {apiDecl Ideil.Engine.Engine}
 
+{apiDecl Ideil.Engine.SetupDoc}
+
 # Definitions
 %%%
 tag := "api-Ideil.Engine.Types-defs"
@@ -173,3 +175,9 @@ tag := "api-Ideil.Engine.Types-defs"
 {apiDecl Ideil.Engine.waitTimeout}
 
 {apiDecl Ideil.Engine.pathToUri}
+
+{apiDecl Ideil.Engine.SetupDoc.key}
+
+{apiDecl Ideil.Engine.SetupDoc.addTo}
+
+{apiDecl Ideil.Engine.SetupDoc.of?}

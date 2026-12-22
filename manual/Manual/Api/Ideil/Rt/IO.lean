@@ -225,6 +225,8 @@ tag := "api-Ideil.Rt.IO-defs"
 
 {apiDecl Ideil.Rt.IO.homeDir?}
 
+{apiDecl Ideil.Rt.IO.tempBase}
+
 {apiDecl Ideil.Rt.IO.createTempDir}
 
 {apiDecl Ideil.Rt.IO.SpawnQos.code}

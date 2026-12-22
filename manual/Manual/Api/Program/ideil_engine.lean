@@ -925,7 +925,7 @@ threads run at the user-initiated priority, or at utility after the parent parks
 (`Ideil.Rt.Qos`).
 ```
 
-{apiSource "EngineMain.lean" 1095}
+{apiSource "EngineMain.lean" 1096}
 
 ```apiMarkdown
 **`runtimePins`** (def)
@@ -934,7 +934,7 @@ threads run at the user-initiated priority, or at utility after the parent parks
 <sha256>` line each (`SharedRuntime.buildPins`).
 ```
 
-{apiSource "EngineMain.lean" 1104}
+{apiSource "EngineMain.lean" 1105}
 
 ```apiMarkdown
 **`runtimeCheck`** (def)
@@ -946,7 +946,7 @@ as a supervisor does it (the second answered from the kept verdict). It prints
 when the libraries match, else 1.
 ```
 
-{apiSource "EngineMain.lean" 1123}
+{apiSource "EngineMain.lean" 1124}
 
 ```apiMarkdown
 **`checkExport`** (def)
@@ -957,7 +957,7 @@ by the rule of the re-check for the constants that `NAMES` lists (one printed na
 `--check`.
 ```
 
-{apiSource "EngineMain.lean" 1132}
+{apiSource "EngineMain.lean" 1133}
 
 ```apiMarkdown
 **`engineMain`** (def)
