@@ -1,11 +1,12 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Engine.CadInstall
 import Ideil.Core.Path
 import Ideil.Lang.Lex
 import CadEntry.Driver
+import CadEntry.Imports
 import Ideil.Project.JsonCap
 import Lake.Toml.Load
 
@@ -391,8 +392,7 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
     IO UInt32 := do
   let some root := layout.bin.parent | throw (IO.userError "missing compiler root")
   let base := root / "cad-compiler"
-  let roots := if modules then [layout.modules / "cadview", layout.modules / "leancad"] else []
-  let sp ← Lean.addSearchPathFromEnv (roots ++ [layout.tool / "lib" / "lean"])
+  let sp ← Lean.addSearchPathFromEnv (layout.libraryPath modules)
   let env := #[("DYLD_LIBRARY_PATH", none), ("LEAN_SYSROOT", none), ("LEAN_PATH", some sp.toString)]
   let ordinary := invoke (layout.tool / "bin" / "lean") args env
   -- Lake supplies its own LEAN_PATH on build jobs, so append the verified modules
@@ -443,9 +443,9 @@ def main (args : List String) : IO UInt32 := do
     if let ["--settings", root, source] := args then
       let tool ← IO.FS.realPath root
       verifyToolPrograms tool
-      return ← CadEntry.Driver.run tool tool
-        ["--no-build", "setup-file", source] (settings tool) (settings tool) needsPrivateTrace
-        (explainGaps := true)
+      return ← CadEntry.Driver.run tool tool ["--no-build", "setup-file", source]
+        (settings tool) (settings tool) (CadEntry.Imports.reader (← Layout.ofApp tool) true)
+        needsPrivateTrace (explainGaps := true)
     let ["--prepare", root, tool] := args
       | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN")
     return ← distribute file root tool
@@ -464,5 +464,5 @@ def main (args : List String) : IO UInt32 := do
   let managed := modules && (← check.toBaseIO).isOk
   if file.fileName == some "lake" then
     CadEntry.Driver.run root layout.tool args (beginBuild layout managed) (settings layout.tool)
-      needsPrivateTrace
+      (CadEntry.Imports.reader layout modules) needsPrivateTrace
   else compiler layout args.toArray modules managed

@@ -194,6 +194,16 @@ library directory can change without changing Lake's ordinary inputs.
 A wrapper's compiled definitions may depend on what its tactics read at
 elaboration. Rechecking only the client can measure an old definition.
 
+`CadEntry.Imports` places an import without a Lake job by the file that the
+effective search path gives, with links resolved. That path holds the library
+folders of the workspace, for a file also the folders of `LEAN_PATH`, then the
+bundled modules and the toolchain's library. A file in the toolchain's library
+belongs to the toolchain. A file in the folders of the bundled modules, or a copy
+with their recorded contents, belongs to the installation. Names decide nothing: a
+project's own module `Lake` in an earlier folder is a module of the project. When
+the project can supply a name of the toolchain or of the bundled modules, the check
+also follows the imports that their compiled files record.
+
 Within one workspace load, the driver marks the fetch keys of candidate
 jobs. The pinned Lake fetch stack identifies their dependency paths.
 For `lean` and `setup-file` the client can be a file outside the named

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean.Setup
 import Ideil.Core.Hex
@@ -170,11 +170,26 @@ def Layout.stage (d : Layout) (dir : FilePath) : IO FilePath := do
   IO.setAccessRights path { user := { read := true, execution := true } }
   return path
 
+/-- The library folders that the private compiler searches after a project's own. It leaves out
+bundled modules that failed their check. -/
+def Layout.libraryPath (d : Layout) (bundled : Bool) : Lean.SearchPath :=
+  (if bundled then [d.modules / "cadview", d.modules / "leancad"] else []) ++
+    [d.tool / "lib" / "lean"]
+
 /-- The only roots that may supply the control code and its imported definitions. -/
 def Layout.roots (d : Layout) : Array (Name × FilePath) :=
   let standard := d.tool / "lib" / "lean"
   #[ (`CadView, d.modules / "cadview"), (`LeanKernel, d.modules / "leancad"),
     (`Lean, standard), (`Init, standard), (`Std, standard) ]
+
+/-- Check whether a file has the recorded contents of the bundled module of this name. -/
+def Layout.isBundled (d : Layout) (name : Name) (file : FilePath) : IO Bool := do
+  let some (_, dir) := d.roots.find? (·.1 == name.getRoot) | return false
+  let expected := modToFilePath dir name "olean"
+  for (n, pin) in CadPins.files do
+    if n.startsWith "lean-libs/" && d.modules / (n.drop 10).toString == expected then
+      return (← (contents file pin).toBaseIO).isOk
+  return false
 
 /-- No explicit artifact or search root may redirect a protected import.
 An artifact record for a project module remains unchanged. -/

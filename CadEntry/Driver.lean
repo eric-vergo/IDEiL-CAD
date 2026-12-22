@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 module
 import all Lake.CLI.Main
@@ -49,10 +49,30 @@ The flags indicate package overrides and no-build mode.
 The finalizer receives the command's exit status. -/
 public abbrev Begin := FilePath → FilePath → Bool → Bool → IO (Select × (UInt32 → IO Unit))
 
+/-- What an import without a module job brings into a compilation. -/
+public structure Supplied where
+  /-- The first untracked file on the way: the import itself, or one that it reads. -/
+  gap? : Option Lean.Name := none
+  /-- An untracked module and another module of the project that it was compiled against.
+  No rebuild can bring the first up to date with the second. -/
+  unchecked? : Option (Lean.Name × Lean.Name) := none
+  /-- The modules of the workspace that a file of the toolchain or the installation reads. -/
+  needs : Array Lean.Name := #[]
+  /-- The import leads to the command. -/
+  measures : Bool := false
+
+/-- Access to the imports that Lake does not record. -/
+public structure Imports where
+  /-- The imports in the header of a source file. -/
+  header : FilePath → IO (Array Lean.Name)
+  /-- The lookup for a search path of the workspace. The predicate tells which modules the
+  workspace declares. One thread at a time may use the lookup. -/
+  supplied : SearchPath → (Lean.Name → Bool) → IO (Lean.Name → IO Supplied)
+
 -- Keep the normal trace for ordinary modules. The private compiler consumes the
 -- weak option in the setup it actually receives. No trace or setup file is patched.
-private def selective (ws : Workspace) (select : Select) (noBuild explainGaps fileJob : Bool) :
-    Lake.CliStateM Workspace := do
+private def selective (ws : Workspace) (select : Select) (imports : Imports)
+    (noBuild explainGaps fileJob : Bool) : Lake.CliStateM Workspace := do
   -- The recursive fetch stack identifies the dependency jobs of a candidate.
   -- A search-path import outside the checked installation has no job of its
   -- own. Rebuild all intervening declarations, since even a tactic choosing
@@ -61,6 +81,7 @@ private def selective (ws : Workspace) (select : Select) (noBuild explainGaps fi
   -- A gap and (when present) the first dependency without a fresh job.
   let covered ← Std.Mutex.new
     ({} : Std.HashMap FilePath (Option Lean.Name × Option Lean.Name))
+  let supplied ← imports.supplied ws.leanPath fun name => (ws.findModule? name).isSome
   let err ← IO.getStderr
   let some facet :=
       ws.facetConfigs.get? Lake.Module.presetupFacet >>= (·.toKind? Lake.Module.facetKind)
@@ -90,9 +111,7 @@ private def selective (ws : Workspace) (select : Select) (noBuild explainGaps fi
                 let (unknown, old) := deps.getD dep.traceFile (some imp.module, some imp.module)
                 gap := gap <|> unknown
                 stale := stale <|> old
-              | none =>
-                unless #[`Init, `Lean, `Std, `LeanKernel, `CadView].contains imp.module.getRoot do
-                  gap := gap <|> some imp.module
+              | none => gap := gap <|> (← (supplied imp.module : IO Supplied)).gap?
             -- A shared dependency may already have been fetched by an
             -- ordinary target before the candidate requested it.
             if gap.isSome && !requireFresh then stale := some m.name
@@ -230,7 +249,7 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
     Lake.exit (← Lake.Shake.run {o.shake with mods} ws.augmentedLeanSrcPath)
   | _ => error "unsupported Lake build command"
 
-private def dispatch (root tc : FilePath) (begin settings : Begin)
+private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Imports)
     (candidate : FilePath → IO Bool) (explainGaps : Bool)
     (finish : IO.Ref (UInt32 → IO Unit)) : Lake.CliM PUnit := do
   let stock ← Lake.LeanInstall.get tc (collocated := true)
@@ -275,15 +294,15 @@ private def dispatch (root tc : FilePath) (begin settings : Begin)
         let some path ← Lake.resolvePath? file | pure false
         candidate path
       | none => pure false
-    selective ws select opts.noBuild explainGaps fileJob
+    selective ws select imports opts.noBuild explainGaps fileJob
   runBuild load cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/
 public def run (root tc : FilePath) (args : List String) (begin settings : Begin)
-    (candidate : FilePath → IO Bool) (explainGaps := false) : IO UInt32 := do
+    (imports : Imports) (candidate : FilePath → IO Bool) (explainGaps := false) : IO UInt32 := do
   let finish ← IO.mkRef (fun _ : UInt32 => pure () : UInt32 → IO Unit)
-  let rc ← (dispatch root tc begin settings candidate explainGaps finish).run args
+  let rc ← (dispatch root tc begin settings imports candidate explainGaps finish).run args
   (← finish.get) rc
   return rc
 

@@ -806,9 +806,10 @@ lean_lib CadPins where
   roots := #[`Ideil.Engine.CadPins, `Ideil.Engine.RuntimePins]
   needs := #[«lean-libs», cadManifest]
 
-/-- The adapter for the pinned Lake command parser and build workspace. -/
+/-- The adapter for the pinned Lake command parser and build workspace, with the lookup of the
+imports that Lake does not record. -/
 lean_lib CadLake where
-  roots := #[`CadEntry.Driver]
+  roots := #[`CadEntry.Driver, `CadEntry.Imports]
 
 /-- The private entry point of the compiler and Lake distribution. -/
 lean_exe «cad-entry» where
