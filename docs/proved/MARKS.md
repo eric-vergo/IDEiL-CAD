@@ -541,6 +541,7 @@ terminal UI with the real supervised engine and checker:
 | a changed import rebuilt outside the editor takes the double tick away, then the errors show | `test_changed_import` |
 | a lakefile over the 1 MiB IDEiL reads of a settings file: the bar says why the check is not confirmed, the tab shows the neutral dot, and no tick comes after the lakefile is rewritten with its size and time kept | `test_settings_not_read_in_full_give_no_double_tick` |
 | a worker that dies never reads as checked, and is restarted once | `test_dead_worker_never_reads_as_checked` |
+| the same while a process that the document's code started with the default streams still runs | `test_dead_worker_with_a_process_on_its_default_streams` |
 | a worker that stops again says so, and is not restarted until Restart Engine | `test_worker_that_stops_again_says_so` |
 | an unsaved forgery shows the dash, saved it shows `K✗` and no line keeps a tick | `test_unsaved_forgery_gets_the_weaker_mark` |
 | with the re-check off a forgery never gets more than the dash | `test_checker_off_never_gets_the_stronger_mark` |

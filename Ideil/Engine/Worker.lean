@@ -33,14 +33,14 @@ longer than a command line allows. The search path leads to every other module.
 Before an import that leads to the CAD library, the worker itself asks Lake about the header
 (`serve`, `Embedded.create`). So a worker that takes the place of another one asks too.
 
-Requests come in on fd 0, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). Mutations (`openDoc`,
-`update`) run inline on the reader thread, in order. Queries run in dedicated tasks, so a slow
-`goalsAt` never blocks an `update`. Each line to fd 1 is written under one mutex.
+Requests come in on standard input, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). Mutations
+(`openDoc`, `update`) run inline on the reader thread, in order. Queries run in dedicated tasks, so
+a slow `goalsAt` never blocks an `update`. Each line to standard output is written under one mutex.
 
-A CAD worker (`--cad`) first moves the two pipes of the protocol off fd 0 and fd 1, to descriptors
-that no child gets (`protocolFds`). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. Thus, a
-process that the folder's code starts with the default streams of the toolchain's spawn does not
-hold the pipes of the protocol. Such a process cannot keep the output of an ended worker open,
+The worker first moves the two pipes of the protocol off fd 0 and fd 1, to descriptors that no child
+gets (`protocolFds`). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. Thus, a process that
+the folder's code starts with the default streams of the toolchain's spawn does not hold the pipes
+of the protocol. Such a process cannot keep the output of an ended worker open,
 cannot keep a write to a killed worker blocked, and cannot read or write a line of the protocol.
 
 A poller pushes `Notify.status` and `Notify.diagnostics` when they change (every 50 ms, and
@@ -48,14 +48,14 @@ diagnostics at most 10 each second when busy). The same push also runs, forced, 
 response. Thus, a `waitIdle` answer always comes after the final diagnostics.
 
 EOF on stdin (the parent stopped), a failed write to stdout, and `shutdown` end the process with
-exit code 0. Two faults let the tests cause failures when they ask for them. The faults exist in the
-test build of the engine program only (`ideil-engine-hooks`). They come from the `fault` hook of
+exit code 0. Three faults let the tests cause failures when they ask for them. The faults exist in
+the test build of the engine program only (`ideil-engine-hooks`). They come from the `fault` hook of
 `Ideil.Rt.TestHooks`, which the product does not read:
 
 * `worker-exit-on-goals` exits with code 3 on the first `goalsAt` (a crash);
 * `worker-hang-hello` sleeps for the time of the `faultHangMs` hook (default 60 000 ms) before it
   starts and says `hello`. This is a frozen worker, as with a permission prompt of macOS;
-* `cad-keep-stdio` keeps the protocol of a CAD worker on fd 0 and fd 1. The tests of the
+* `worker-keep-stdio` keeps the protocol on fd 0 and fd 1. The tests of the
   supervisor use it for the ends that do not depend on the move of the pipes.
 
 ## Implementation notes
@@ -195,7 +195,7 @@ def readPreamble (rd : LineReader) (n : Nat) :
 
 /-- The worker's output side, shared by the reader thread, the query tasks and the poller. -/
 structure Out where
-  /-- The descriptor of the protocol's output (fd 1, or the one that `protocolFds` gives). -/
+  /-- The descriptor of the protocol's output (`protocolFds`). -/
   out : Fd
   /-- Held for every line written to the output, so lines never interleave. -/
   lock : Std.Mutex Unit
@@ -254,14 +254,14 @@ def capMessages (ds : Array Diagnostic) : Array Diagnostic := Id.run do
 /-- `c/ideil_spawn.c`: moves the two pipes of the protocol off fd 0 and fd 1, to new descriptors
 that no child gets (close-on-exec). Then fd 0 reads `/dev/null` and fd 1 writes to stderr. The
 result has the new input descriptor in its high 32 bits and the new output descriptor in its low 32
-bits. -/
+bits. When it throws, fd 0 and fd 1 are still the pipes of the protocol. -/
 @[extern "ideil_sys_protocol_fds"] private opaque protocolFdsRaw : IO UInt64
 
-/-- The descriptors of the protocol, input and output. For a CAD worker (`cad`), they are moved off
-fd 0 and fd 1 (`protocolFdsRaw`), so that no process that the elaboration starts holds them; else,
-and with the test fault `cad-keep-stdio`, they are fd 0 and fd 1. -/
-def protocolFds (cad : Bool) : IO (Fd × Fd) := do
-  if !cad || (← Ideil.Rt.TestHooks.get .fault) == some "cad-keep-stdio" then return (⟨0⟩, ⟨1⟩)
+/-- The descriptors of the protocol, input and output. They are moved off fd 0 and fd 1
+(`protocolFdsRaw`), so that no process that the elaboration starts holds them. With the test fault
+`worker-keep-stdio`, they are fd 0 and fd 1. -/
+def protocolFds : IO (Fd × Fd) := do
+  if (← Ideil.Rt.TestHooks.get .fault) == some "worker-keep-stdio" then return (⟨0⟩, ⟨1⟩)
   let v ← protocolFdsRaw
   return (⟨v >>> 32⟩, ⟨v &&& 0xffffffff⟩)
 
@@ -335,7 +335,7 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     IO Unit := do
   if (← Ideil.Rt.TestHooks.get .fault) == some "worker-hang-hello" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
-  let (input, output) ← protocolFds a.cad
+  let (input, output) ← protocolFds
   let rd ← LineReader.new input
   -- the build products in Lake's artifact cache, the first `--import-arts` lines on stdin: lines
   -- that are missing or that do not read end the worker with the reason (the parent shows it as

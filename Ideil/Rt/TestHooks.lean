@@ -137,13 +137,20 @@ inductive Hook where
   /-- A file that gets one line for each process that IDEiL starts (the program as started and its
   working directory), whatever `PATH` holds. It is the record of the trust suites of each start. -/
   | spawnLog
-  /-- A fault to inject:
+  /-- A fault to inject. These are all the values:
 
   * `worker-hang-hello`: the worker of the engine sleeps before it starts;
   * `worker-exit-on-goals`: the worker exits on the first goals request;
+  * `worker-keep-stdio`: the worker (also a CAD worker) keeps the pipes of its protocol on fd 0
+    and fd 1;
+  * `cad-file-alter`: one byte of each file of the CAD worker is changed after it is read;
+  * `cad-file-vanish`: each file of the CAD worker is removed before it is read;
+  * `cad-start-pause`: the session of a CAD worker waits after the worker's process started;
+  * `cad-no-metal`: the CAD view of the GUI has no Metal pass;
   * `blueprint-throws`: the blueprint command throws, for the guard of the loop. -/
   | fault
-  /-- How long `worker-hang-hello` sleeps, in milliseconds (default 60000). -/
+  /-- How long `worker-hang-hello` sleeps and `cad-start-pause` waits, in milliseconds (default
+  60000). -/
   | faultHangMs
   /-- A file whose number the supervised engine's watchdog reads as its worker's memory in MB. -/
   | workerRssFake

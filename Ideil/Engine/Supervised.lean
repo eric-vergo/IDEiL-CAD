@@ -106,6 +106,9 @@ structure Conn extends Client.Link where
   hasDoc : IO.Ref Bool
   /-- When this worker was spawned (ms, `IO.monoMsNow`). -/
   spawnedMs : Nat
+  /-- When the waiter saw the worker exit (ms, `IO.monoMsNow`). It is set before
+  `Client.Link.exitCode`. -/
+  exitedMs : IO.Ref (Option Nat)
   /-- RSS (MB) when its first elaboration after an import went idle. -/
   baseline : IO.Ref (Option Nat)
   /-- The RSS (MB) at the last idle poll that came after work (an update or a request). The growth
@@ -426,7 +429,7 @@ partial def spawn (st : State) : IO Unit := do
     | throw <| .userError "worker spawn: missing pipe"
   let c : Conn := { toLink := ← Client.Link.new gen, permit, child, stdin, seq := ← IO.mkRef 0,
                     revoked := ← IO.mkRef none, hasDoc := ← IO.mkRef false,
-                    spawnedMs := ← IO.monoMsNow,
+                    spawnedMs := ← IO.monoMsNow, exitedMs := ← IO.mkRef none,
                     baseline := ← IO.mkRef none, idleRef := ← IO.mkRef none,
                     hello := ← IO.mkRef false, pid := ← IO.mkRef child.pid.toNat }
   st.helloWarned.set false
@@ -442,7 +445,7 @@ partial def spawn (st : State) : IO Unit := do
   st.diags.set (gen, 0, #[])
   st.rssMb.set none
   st.updateSentMs.set none
-  c.watchExit child.wait
+  c.watchExit do try child.wait finally c.exitedMs.set (some (← IO.monoMsNow))
   -- a worker that stops reading its input is ended once a message has waited for it too long: the
   -- blocked write then fails (when no process that the worker started holds its input) and frees
   -- the locks that its writer holds
@@ -482,11 +485,13 @@ partial def switchToFallback (st : State) (c : Conn) (code? : Option UInt32) (ta
   -- a worker already replaced (by an `openDoc` that found it ended) is not the one to judge
   unless ← isCurrent st c do return false
   let some fb ← st.fallback.get | return false
-  -- any other end of the first worker: the fallback no longer applies
+  let switch := code? == some fb.code && !(← c.hello.get) && !(← st.stopped.get)
+  -- `switching` is set before `fallback` is cleared: `Handle.ended?` reads them in the other
+  -- order, so it always sees one of the two while the end of `c` can still be the switch
+  if switch then st.switching.set true
+  -- (after any other end of the first worker, the fallback no longer applies)
   st.fallback.set none
-  unless code? == some fb.code && !(← c.hello.get) do return false
-  if ← st.stopped.get then return false
-  st.switching.set true
+  unless switch do return false
   st.cmd.set (fb.exe, fb.args)
   st.relaunch.set (some (c.gen, ← fb.onSwitch tail))
   return true
@@ -851,11 +856,12 @@ structure Handle where
   and all intervening starts in order. A failed start has no id. Never use these observations
   to send signals or infer liveness. -/
   observeShutdown : IO (Option Nat × IO (List (Option Nat))) := pure (none, pure [none])
-  /-- Why the current worker ended by itself, once that is known: its exit code as soon as the
-  waiter of the process has it (also while another process still holds the output of the worker),
-  else `State.lastError` (its exit, a failed write, or a write that waited past
-  `State.writeDeadlineMs?`). It is `none` while the worker runs, while its start can still go to
-  the fallback (`Fallback`), and when there is no worker and no reason. -/
+  /-- Why the current worker ended by itself, once that is known: `State.lastError` (its exit with
+  the reason and the tail of its stderr, a failed write, or a write that waited past
+  `State.writeDeadlineMs?`). When another process still holds the output of the worker, that report
+  does not come, and the exit code alone is the reason once it is `exitReportMs` old. It is `none`
+  while the worker runs, for the short time from its exit to the report, while its start can still
+  go to the fallback (`Fallback`), and when there is no worker and no reason. -/
   ended? : IO (Option String)
 
 /-- What `Handle.call` gives when the time ran out before the answer. -/
@@ -1170,16 +1176,19 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       return (← readPid first, finish)
     ended? := do
       -- an end in the launch can still be the switch to the fallback, which starts the next worker
+      -- (`fallback` is read before `switching`: `switchToFallback` writes them in the other order)
+      let mayFallBack := (← st.fallback.get).isSome
       if (← st.switching.get) || (← st.relaunch.get).isSome then return none
-      if let some c ← st.conn.get then
-        if (← st.fallback.get).isSome && !(← c.hello.get) then return none
-        -- the exit code can come first: the report of the exit waits for the end of the output and
-        -- of stderr, which a process that the worker started can hold open
-        let byCode := (← c.exitCode.get).map fun code => Client.exitReport "worker" (some code) ""
-        if ← c.alive.get then return byCode
-        if let some e ← st.lastError.get then return some e
-        return byCode
-      st.lastError.get
+      let some c ← st.conn.get | st.lastError.get
+      if mayFallBack && !(← c.hello.get) then return none
+      -- after the end of the output, the reader sets `lastError` within `exitReportMs`
+      unless ← c.alive.get do return ← st.lastError.get
+      -- a process that the worker started can hold the output open: then only the exit code tells
+      -- of the end, and it is the reason when the output did not end soon after it
+      let some code ← c.exitCode.get | return none
+      let some t ← c.exitedMs.get | return none
+      if (← IO.monoMsNow) < t + exitReportMs then return none
+      return some (Client.exitReport "worker" (some code) "")
   }
   return (eng, handle)
 

@@ -118,8 +118,8 @@ file := "Terminal-and-system-shims-C"
   runs under the crash reporter of a terminal (a task-level `EXC_CRASH` handler, as VS Code's
   Crashpad sets). Then the file resets the crash, resource and guard exception ports. Thus a child
   that aborts gets the small report of the system, not a dump of up to 2 GiB. The file also moves
-  the protocol pipes of a CAD worker off descriptors 0 and 1, to close-on-exec descriptors, so that
-  no process that the elaboration starts gets them.
+  the protocol pipes of a worker off descriptors 0 and 1, to close-on-exec descriptors, so that no
+  process that the elaboration starts gets them.
 
   Why not Lean: C: `posix_spawnattr_set_qos_class_np`, `posix_spawnattr_setexceptionports_np` and
   `task_get_exception_ports` are Darwin C APIs that IO.Process of the toolchain does not reach, and
@@ -3158,7 +3158,7 @@ file := "Test-suites-and-harness"
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
   `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
-  `stale_advice`, `stale_names`, `other_installation`, `running_engine`.
+  `stale_advice`, `stale_names`, `other_installation`, `prepared_lakes`, `running_engine`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3174,8 +3174,9 @@ file := "Test-suites-and-harness"
   License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
   `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
   `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
-  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
-  `moved`, `kept`, `gcrun`.
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `moved`, `kept`, `helper_doc`,
+  `helper_lives`, `helper_end`, `helper_watch`, `expect_lives`, `streams_script`, `streams_doc`,
+  `cadrun`, `stopdoc`, `gcdoc`, `gcrun`, `cadend`, `inflight`, `mainrun`.
 
 : `tests/build/provenance.sh` (code)
 
@@ -4324,11 +4325,15 @@ file := "Test-suites-and-harness"
   taken back during the lookup, the editor ends Lake. It then claims no timeout and starts no
   engine.
 
+  With an application folder beside the terminal editor, a build (F7) runs the Lake of the app when
+  a module imports the CAD library, and the Lake of the toolchain for each other project.
+
   Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
   from outside the process under test. They also run the `lake` of the toolchain beside it. In this
   repository, Lean has no replacement for the `pty/pexpect/pyte/unittest` stack of Python.
 
-  License: Apache-2.0. The file defines `write`, `lake`, `make_slow`, `ProjectSettingsTest`.
+  License: Apache-2.0. The file defines `write`, `lake`, `make_slow`, `ProjectSettingsTest`,
+  `InstalledAppTest`.
 
 : `tests/pty/test_verdict_currency.py` (code)
 
