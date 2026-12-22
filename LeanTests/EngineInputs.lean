@@ -615,6 +615,15 @@ def toolchainRealPaths (check : Check) : IO Unit := withTempDir fun tmp0 => do
     (linkedSys && (← inToolchainLib lib prelude) && (← inToolchainLib lib libDir) &&
       (← inToolchainLib viaLink (tmp / "syslink" / "lib" / "lean" / "Init" / "Prelude.olean")))
     s!"{lib.real?} {viaLink.real?}"
+  let other := tmp / "syslink2" / "lib" / "lean"
+  let linkedTwice ← ln (tmp / "sys") (tmp / "syslink2")
+  let file (d : System.FilePath) : System.FilePath := d / "Init" / "Prelude.olean"
+  let onPath ← ToolchainLib.of (tmp / "syslink" / "lib" / "lean").toString [other, ownBuild]
+  check "engine inputs: a file is the toolchain's also when the search path spells the library in \
+      another way than the sysroot does"
+    (linkedTwice && (← inToolchainLib viaLink (file libDir)) &&
+      (← inToolchainLib onPath (file other)) && !(← inToolchainLib onPath ownBuild))
+    s!"{viaLink.spellings} {onPath.spellings}"
   check "engine inputs: a sibling folder named like the library and a project's build product \
       are not the toolchain's"
     (!(← inToolchainLib lib sibling) && !(← inToolchainLib lib ownBuild)) ""
