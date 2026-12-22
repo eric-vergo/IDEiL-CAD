@@ -655,10 +655,13 @@ def notBuiltMessage (m? : Option String) (inDefault? : Option Bool)
   | some (.ok command), _, _ => s!"{named}run in a terminal: {command}"
   | some (.error why), _, _ => named ++ why
   | none, none, _ => notBuiltWarning
-  | none, some _, some true => named ++ "run build (F7)"
-  | none, some m, some false =>
-    s!"imports not built: {m} is outside the default target; run lake build {m}"
-  | none, some m, none => named ++ s!"run lake build {m}"
+  | none, some m, inDefault? =>
+    -- (Lake names a job of one facet of a module `M:c.o`, and `lake build` takes it as `+M:c.o`)
+    if m.contains ':' then named ++ s!"run lake build +{m}" else
+    match inDefault? with
+    | some true => named ++ "run build (F7)"
+    | some false => s!"imports not built: {m} is outside the default target; run lake build {m}"
+    | none => named ++ s!"run lake build {m}"
 
 /-- The command for a shell that brings the imports of `file` up to date with the private Lake of
 the app whose launcher stands in `bin`, for the toolchain `tool`. Only an installed app can prepare
