@@ -9,8 +9,11 @@ import CadView
 /-!
 # A solid that the sketcher makes
 
-The slot of the sketcher's samples, solved and extruded two high: its values are exact, not
-proved. The sketcher's modules are looked into as a project's own.
+The slot of the sketcher's samples, solved and extruded two high. The verified private `lean`
+of the app, with the sketcher's modules on its search path, reports its values as exact, not
+proved. Stock `lean` with the same libraries reports approximate values, with a warning that the
+compiler could not confirm the origin of the CAD command. The sketcher's modules are looked into as
+a project's own.
 -/
 
 open LeanKernel Sketch.Build SketchSamples

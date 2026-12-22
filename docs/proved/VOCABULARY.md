@@ -425,12 +425,12 @@ stronger, and no word of it says that a value is proved, checked or exact:
 
 **Tests.** `tests/engine/run.sh` lane `cad` (each label, leancad's mark, each sign of the boundary,
 each entry of the weakening list, the angles of `degrees` that leancad marks exact and rounded,
-floating point in the file's own code, the link check, the same messages in plain `lean`; in
-`tests/fixtures/cad/VolumeBounds.lean`, a volume above and below its bounds, negative volumes and a
-negative area, a comparison not decided, a recipe with no box, boxes given by hand on each road,
-patterns on `prim` of every shape, and the largest depth); faults planted by hand (every result
-labelled exact, the label without leancad's mark, every angle taken as exact, a link check that
-accepts every theorem, an entry taken off the list, a check of the boundary taken out; the
+floating point in the file's own code, the link check, the same messages in the matching private
+`lean`; in `tests/fixtures/cad/VolumeBounds.lean`, a volume above and below its bounds, negative
+volumes and a negative area, a comparison not decided, a recipe with no box, boxes given by hand on
+each road, patterns on `prim` of every shape, and the largest depth); faults planted by hand (every
+result labelled exact, the label without leancad's mark, every angle taken as exact, a link check
+that accepts every theorem, an entry taken off the list, a check of the boundary taken out; the
 comparison taken out, in `Float`, without the lower bound or the rule for a negative volume or area,
 the depth out of the memo's key, the check of a box given by hand taken out, looking into types or
 into the definitions that Lean makes for a `match`, its warning put at every part that names `prim`)
