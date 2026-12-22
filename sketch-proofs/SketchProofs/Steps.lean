@@ -19,6 +19,7 @@ earlier step placed, and reads only choices that no other step reads.
 ## Main statements
 
 * `Sketch.next_spec`: what is known of the planner's next step.
+* `Sketch.next_fit`: the dimensions in it are well formed.
 * `Sketch.plan_spec`: a plan is a chain of steps that places every point and sizes every circle and
   arc.
 -/
@@ -220,6 +221,29 @@ theorem direct_sound (S : s.Satisfies moot d) (wf : s.malformed = none) {st : Pl
       exact ⟨(S.constraints _ m).symm, rfl, rfl, rfl⟩
   · cases he
 
+theorem sizeOf_fit (good : ∀ c ∈ s.all, c.Good) {st : PlanState} {dirs : Array (Option DirInfo)}
+    {o : ℕ} {e : Step} (h : Plan.sizeOf (Ctx.of s) st dirs o = some e) : e.Fit := by
+  simp only [Plan.sizeOf, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨c, -, h⟩ := h
+  obtain ⟨k, hk, h⟩ := List.exists_of_findSome?_eq_some h
+  have g := good _ (about_con hk).1
+  generalize (Ctx.of s).cons.getD k default = c at g h
+  repeat' first
+    | cases h; done
+    | cases h; first | trivial | exact g.1
+    | (obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h; trivial)
+    | split at h
+
+theorem direct_fit (good : ∀ c ∈ s.all, c.Good) {st : PlanState} {p : ℕ} {e : Step}
+    (h : direct (Ctx.of s) st p = some e) : e.Fit := by
+  obtain ⟨k, hk, h⟩ := List.exists_of_findSome?_eq_some h
+  have g := good _ (about_con hk).1
+  generalize (Ctx.of s).cons.getD k default = c at g h
+  repeat' first
+    | cases h; done
+    | cases h; trivial
+    | split at h
+
 theorem touchStep_sound (wf : s.malformed = none) {st : PlanState} {e : Step}
     (h : touchStep (Ctx.of s) st = some e) :
     (∀ {d moot}, s.Satisfies moot d → e.Sound d) ∧ e.sizes = [] ∧
@@ -329,6 +353,20 @@ theorem next_spec (wf : s.malformed = none) {st : PlanState} {e : Step}
   · have T := touchStep_sound wf he
     refine ⟨T.1, fun p hp => ⟨isPoint_lt (T.2.2.1 p hp).1, (T.2.2.1 p hp).2⟩, by simp [T.2.1], ?_⟩
     rw [T.2.2.2]; exact deciders_spec
+
+/-- The dimensions in a step the planner takes are the sketch's, so they are well formed. -/
+theorem next_fit (wf : s.malformed = none) {st : PlanState} {e : Step}
+    (he : next (Ctx.of s) st = some e) : e.Fit := by
+  have good := good_of_malformed wf
+  rcases next_ok he with ⟨o, -, he⟩ | ⟨p, -, -, he⟩ | ⟨p, n, a, b, alts, -, -, -, hb, rfl⟩ | he
+  · exact sizeOf_fit good he
+  · exact direct_fit good he
+  · obtain ⟨ma, mb, mt⟩ := bestPair_mem hb
+    refine ⟨loci_fit good _ ma, loci_fit good _ mb, fun t ht => ?_⟩
+    obtain ⟨x, hx, y, hy, e1, e2⟩ := mt t ht
+    rw [e1, e2]; exact ⟨loci_fit good _ hx, loci_fit good _ hy⟩
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, rfl⟩ := touchStep_ok he
+    exact ⟨trivial, trivial⟩
 
 /-! ### Chains of steps -/
 

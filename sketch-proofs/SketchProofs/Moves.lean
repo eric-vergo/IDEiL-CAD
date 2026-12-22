@@ -24,23 +24,16 @@ namespace Sketch
 
 open Plan
 
-variable {s : Sketch} {cx : Ctx} {st : PlanState} {dirs : Array (Option DirInfo)} {p k : Nat}
+variable {s : Sketch} {cx : Ctx} {st : PlanState} {dirs : Array (Option DirInfo)} {p k : ℕ}
   {x : Cand}
 
-theorem foldl_inv {α β : Type} {f : β → α → β} {P : β → Prop} (l : List α) {b : β} (h0 : P b)
-    (h : ∀ b, ∀ a ∈ l, P b → P (f b a)) : P (l.foldl f b) := by
-  induction l generalizing b with
-  | nil => exact h0
-  | cons a l ih =>
-    exact ih (h b a (List.mem_cons_self ..) h0) fun b x hx => h b x (List.mem_cons_of_mem _ hx)
-
-theorem zipIdx_mem {α : Type} {l : List α} {a : α} {i : Nat}
+theorem zipIdx_mem {α : Type} {l : List α} {a : α} {i : ℕ}
     (h : (a, i) ∈ l.toArray.zipIdx.toList) : l[i]? = some a := by
   have h := Array.mem_toList_iff.1 h
   simpa using Array.mk_mem_zipIdx_iff_getElem?.1 h
 
 /-- The directions the planner starts from are those of the lines whose two points are placed. -/
-theorem seed_ok {l : Nat} {i : DirInfo} {f : Entity × Nat → Option DirInfo}
+theorem seed_ok {l : ℕ} {i : DirInfo} {f : Entity × ℕ → Option DirInfo}
     (hf : ∀ e j i, f (e, j) = some i → ∃ a b, e.ends? = some (a, b) ∧ i.dir = .of a b)
     (h : ((Ctx.of s).ents.zipIdx.map f).getD l none = some i) :
     ∃ e a b, s.entity? l = some e ∧ e.ends? = some (a, b) ∧ i.dir = .of a b := by
@@ -55,10 +48,10 @@ theorem seed_ok {l : Nat} {i : DirInfo} {f : Entity × Nat → Option DirInfo}
 
 /-- The end of the straight entity from `a` to `b` that is on the round entity `o`, and the other
 end. -/
-def touchEnd (cx : Ctx) (o a b : Nat) : Option (Nat × Nat) :=
+def touchEnd (cx : Ctx) (o a b : ℕ) : Option (ℕ × ℕ) :=
   if cx.rim o a then some (a, b) else if cx.rim o b then some (b, a) else none
 
-theorem touchEnd_ok {o a b t t' : Nat} (h : touchEnd cx o a b = some (t, t')) :
+theorem touchEnd_ok {o a b t t' : ℕ} (h : touchEnd cx o a b = some (t, t')) :
     (t = a ∧ t' = b ∨ t = b ∧ t' = a) ∧ cx.rim o t = true := by
   unfold touchEnd at h
   split at h
@@ -69,7 +62,7 @@ theorem touchEnd_ok {o a b t t' : Nat} (h : touchEnd cx o a b = some (t, t')) :
 
 /-- The loci that a tangency of a line and a circle gives for the point where they touch, and for
 the centre. -/
-theorem lineRound_ok {l o : Nat} (h : x ∈ loci.lineRound cx st dirs p k l o) :
+theorem lineRound_ok {l o : ℕ} (h : x ∈ loci.lineRound cx st dirs p k l o) :
     ∃ a b c, cx.ends l = some (a, b) ∧ cx.centre o = some c ∧
       ((∃ t', touchEnd cx o a b = some (p, t') ∧
           ((∃ i, dirs.getD l none = some i ∧ x.locus = .line ⟨c, .turn i.dir 90⟩) ∨
@@ -133,11 +126,11 @@ theorem lineRound_ok {l o : Nat} (h : x ∈ loci.lineRound cx st dirs p k l o) :
       · cases h
 
 /-- The distance between the centres of two circles that touch. -/
-def centresLen (o o' : Nat) (inner : Bool) : Len :=
+def centresLen (o o' : ℕ) (inner : Bool) : Len :=
   if inner then .sub (.radius o) (.radius o') else .add (.radius o) (.radius o')
 
 /-- The loci that a tangency of two circles gives. -/
-theorem roundRound_ok {o o' : Nat} {inner : Bool}
+theorem roundRound_ok {o o' : ℕ} {inner : Bool}
     (h : x ∈ loci.roundRound cx st p k o o' inner) :
     ∃ c c', cx.centre o = some c ∧ cx.centre o' = some c' ∧
       ((∃ t, cx.rim o t = true ∧ cx.rim o' t = true ∧
@@ -192,7 +185,7 @@ theorem roundRound_ok {o o' : Nat} {inner : Bool}
     · cases h
 
 /-- The loci that one constraint gives for the point `p`, by the kind of the constraint. -/
-inductive FromCon (cx : Ctx) (st : PlanState) (dirs : Array (Option DirInfo)) (p k : Nat)
+inductive FromCon (cx : Ctx) (st : PlanState) (dirs : Array (Option DirInfo)) (p k : ℕ)
     (x : Cand) : Constraint → Prop
   /-- The distance to a point. -/
   | toPoint {b r} (hb : cx.point b = true) (hx : x.locus = .circle b (.given r)) :
@@ -350,7 +343,7 @@ theorem loci_ok (h : x ∈ loci cx st dirs p) :
       exact .inr ⟨g.1, rfl⟩
     · cases h
 
-theorem knownLine_ok' {l : Nat} {m : Line} {key : DirKey}
+theorem knownLine_ok' {l : ℕ} {m : Line} {key : DirKey}
     (h : knownLine cx st dirs l = some (m, key)) : ∃ a b i, cx.ends l = some (a, b) ∧
       dirs.getD l none = some i ∧ m.dir = i.dir ∧ (m.through = a ∨ m.through = b) := by
   simp only [knownLine, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -366,11 +359,11 @@ theorem knownLine_ok' {l : Nat} {m : Line} {key : DirKey}
 /-! ### The constraints about an entity -/
 
 /-- The entity an unknown belongs to. -/
-def Unknown.place : Unknown → Nat
+def Unknown.place : Unknown → ℕ
   | .point p => p
   | .radius o => o
 
-theorem getD_modify {α : Type} (a : Array (List α)) (i j : Nat) (f : List α → List α) :
+theorem getD_modify {α : Type} (a : Array (List α)) (i j : ℕ) (f : List α → List α) :
     (a.modify i f).getD j [] = if i = j ∧ i < a.size then f (a.getD j []) else a.getD j [] := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   by_cases e : i = j
@@ -379,13 +372,13 @@ theorem getD_modify {α : Type} (a : Array (List α)) (i j : Nat) (f : List α �
   · simp [e]
 
 /-- The planner looks a constraint up for an entity only when the constraint is about it. -/
-theorem about_mem {i k : Nat} (h : k ∈ (Ctx.of s).about.getD i []) :
+theorem about_mem {i k : ℕ} (h : k ∈ (Ctx.of s).about.getD i []) :
     ∃ c, s.all[k]? = some c ∧ ∃ u ∈ c.unknowns s, u.place = i := by
-  let P : Array (List Nat) → Prop := fun a => ∀ i, ∀ k ∈ a.getD i [],
+  let P : Array (List ℕ) → Prop := fun a => ∀ i, ∀ k ∈ a.getD i [],
     ∃ c, s.all[k]? = some c ∧ ∃ u ∈ c.unknowns s, u.place = i
   have pl : ∀ u : Unknown, (match u with | .point p => p | .radius o => o) = u.place := by
     intro u; cases u <;> rfl
-  have inner : ∀ (c : Constraint) (k : Nat), s.all[k]? = some c → ∀ acc, P acc →
+  have inner : ∀ (c : Constraint) (k : ℕ), s.all[k]? = some c → ∀ acc, P acc →
       P ((c.unknowns s).foldl (init := acc) fun acc u =>
         acc.modify (match u with | .point p => p | .radius o => o)
           fun l => if l.contains k then l else k :: l) := by
@@ -405,7 +398,7 @@ theorem about_mem {i k : Nat} (h : k ∈ (Ctx.of s).about.getD i []) :
     intro i k hk
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_map] at hk
     cases e : s.entities.toArray[i]? <;> simp [e] at hk
-  have rev : ∀ a : Array (List Nat), P a → k ∈ (a.map List.reverse).getD i [] →
+  have rev : ∀ a : Array (List ℕ), P a → k ∈ (a.map List.reverse).getD i [] →
       ∃ c, s.all[k]? = some c ∧ ∃ u ∈ c.unknowns s, u.place = i := by
     intro a ha h
     refine ha i k ?_
@@ -436,7 +429,7 @@ theorem touchStep_ok {e : Step} (h : touchStep cx st = some e) :
   dsimp only at h
   obtain ⟨⟨k, l, o⟩, h1, h⟩ := List.exists_of_findSome?_eq_some h
   obtain ⟨⟨k', l', o'⟩, h2, h⟩ := List.exists_of_findSome?_eq_some h
-  have tan : ∀ {k l o : Nat}, (k, l, o) ∈ (cx.cons.zipIdx.toList.filterMap fun (c, k) =>
+  have tan : ∀ {k l o : ℕ}, (k, l, o) ∈ (cx.cons.zipIdx.toList.filterMap fun (c, k) =>
       if !!flag st.used k then none else
       match c with
       | .tangent a b _ =>
@@ -502,7 +495,7 @@ theorem next_ok {e : Step} (h : next cx st = some e) :
     simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, Bool.not_eq_true'] at hp
     exact .inr (.inl ⟨p, hp.1, hp.2.2, h⟩)
   · refine .inr (.inr ?_)
-    let P : Option (Nat × Nat × Cand × Cand × List (Locus × Locus × List Nat)) → Prop :=
+    let P : Option (ℕ × ℕ × Cand × Cand × List (Locus × Locus × List ℕ)) → Prop :=
       fun best => ∀ n p a b alts, best = some (n, p, a, b, alts) →
         (p < cx.ents.size ∧ cx.point p = true ∧ flag st.placed p = false) ∧
           bestPair (loci cx st (dirsNow cx st) p) = some (n, a, b, alts)

@@ -22,6 +22,8 @@ the step answers that the curves are one, nothing is claimed.
   of the three meetings.
 * `Sketch.offset_spec`: the moved line.
 * `Sketch.touching_covers`: completeness of the lines that touch two circles.
+* `Sketch.lineLine_fit`, `Sketch.lineCircle_fit`, `Sketch.circleCircle_fit`, `Sketch.touching_fit`:
+  every point found is well formed.
 -/
 
 namespace Sketch
@@ -377,11 +379,59 @@ theorem Touches.normal (h : Touches P Q C D R S) : ∃ σ κ : ℝ, (σ = 1 ∨ 
   ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul] <;>
     rw [one_div, inv_mul_eq_div, eq_div_iff d0] <;> simp only [dot, cross] <;> ring
 
-/-- Every pair of touching points is found, and every pair found is well formed. -/
+/-- One candidate pair of touching points, for a sign and a root. -/
+theorem touching_pair {r t σ β : Surd} {a b : ℝ} (hc : DenotesPt c C) (hr : Denotes r R)
+    (hd : DenotesPt d D) (ht : Denotes t S) (hσ : Denotes σ a) (hβ : Denotes β b) :
+    let n := Exact.scale (1 / Exact.norm2 (Exact.sub d c))
+      (Exact.add (Exact.scale (σ * t - r) (Exact.sub d c))
+        (Exact.scale β (Exact.perp (Exact.sub d c))))
+    let N := (1 / dot (D - C) (D - C)) •
+      ((a * S - R) • (D - C) + b • (-(D - C).2, (D - C).1))
+    DenotesPt (Exact.sub c (Exact.scale r n)) (C - R • N) ∧
+      DenotesPt (Exact.sub d (Exact.scale (σ * t) n)) (D - (a * S) • N) := by
+  have E := hd.sub hc
+  have M := DenotesPt.scale (Denotes.one.div E.norm2)
+    ((DenotesPt.scale ((hσ.mul ht).sub hr) E).add (.scale hβ E.perp))
+  exact ⟨hc.sub (.scale hr M), hd.sub (.scale (hσ.mul ht) M)⟩
+
+/-- Every pair of touching points found is well formed. -/
+theorem touching_fit {r t : Surd} (hc : DenotesPt c C) (hr : Denotes r R) (hd : DenotesPt d D)
+    (ht : Denotes t S) : ∀ x ∈ Exact.touching c r d t,
+      (∃ A, DenotesPt x.1 A) ∧ ∃ B, DenotesPt x.2 B := by
+  intro x hx
+  unfold Exact.touching at hx
+  dsimp only at hx
+  split at hx
+  · cases hx
+  obtain ⟨σ, m, hx⟩ := List.mem_flatMap.1 hx
+  obtain ⟨a, A⟩ : ∃ a, Denotes σ a := by
+    split at m
+    · obtain rfl := List.mem_singleton.1 m
+      exact ⟨_, Denotes.one⟩
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+      rcases m with rfl | rfl
+      · exact ⟨_, .one⟩
+      · exact ⟨_, Denotes.one.neg⟩
+  have pair := fun {β : Surd} {b : ℝ} (h : Denotes β b) => touching_pair hc hr hd ht A h
+  split at hx
+  · obtain rfl := List.mem_singleton.1 hx
+    exact ⟨⟨_, (pair .zero).1⟩, _, (pair .zero).2⟩
+  · rename_i e
+    split at hx
+    · rename_i β hβ
+      have B := sqrt?_denotes ((hd.sub hc).norm2.sub
+        (((A.mul ht).sub hr).mul ((A.mul ht).sub hr))) e hβ
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl
+      · exact ⟨⟨_, (pair B).1⟩, _, (pair B).2⟩
+      · exact ⟨⟨_, (pair B.neg).1⟩, _, (pair B.neg).2⟩
+    · cases hx
+  · cases hx
+
+/-- Every pair of touching points is found. -/
 theorem touching_covers {r t : Surd} (hc : DenotesPt c C) (hr : Denotes r R) (hd : DenotesPt d D)
     (ht : Denotes t S) (h : Touches P Q C D R S) :
-    (∀ x ∈ Exact.touching c r d t, (∃ A, DenotesPt x.1 A) ∧ ∃ B, DenotesPt x.2 B) ∧
-      ∃ x ∈ Exact.touching c r d t, DenotesPt x.1 P ∧ DenotesPt x.2 Q := by
+    ∃ x ∈ Exact.touching c r d t, DenotesPt x.1 P ∧ DenotesPt x.2 Q := by
   have E := hd.sub hc
   have N := E.norm2
   have T0 : t.isZero = false := by
@@ -392,66 +442,25 @@ theorem touching_covers {r t : Surd} (hc : DenotesPt c C) (hr : Denotes r R) (hd
     intro z
     rw [z] at kk
     linarith [mul_self_nonneg (σ * S - R)]
-  -- one candidate pair, for a sign and a root
-  have pair : ∀ {σ' β : Surd} {s b : ℝ}, Denotes σ' s → Denotes β b →
-      DenotesPt (Exact.sub c (Exact.scale r (Exact.scale (1 / Exact.norm2 (Exact.sub d c))
-        (Exact.add (Exact.scale (σ' * t - r) (Exact.sub d c))
-          (Exact.scale β (Exact.perp (Exact.sub d c)))))))
-        (C - R • ((1 / dot (D - C) (D - C)) •
-          ((s * S - R) • (D - C) + b • (-(D - C).2, (D - C).1)))) ∧
-      DenotesPt (Exact.sub d (Exact.scale (σ' * t) (Exact.scale (1 / Exact.norm2 (Exact.sub d c))
-        (Exact.add (Exact.scale (σ' * t - r) (Exact.sub d c))
-          (Exact.scale β (Exact.perp (Exact.sub d c)))))))
-        (D - (s * S) • ((1 / dot (D - C) (D - C)) •
-          ((s * S - R) • (D - C) + b • (-(D - C).2, (D - C).1)))) := by
-    intro σ' β s b h1 h2
-    have M := DenotesPt.scale (Denotes.one.div N)
-      ((DenotesPt.scale ((h1.mul ht).sub hr) E).add (.scale h2 E.perp))
-    exact ⟨hc.sub (.scale hr M), hd.sub (.scale (h1.mul ht) M)⟩
-  have rest : ∀ {σ' : Surd} {s : ℝ}, Denotes σ' s →
-      Denotes (Exact.norm2 (Exact.sub d c) - (σ' * t - r) * (σ' * t - r))
-        (dot (D - C) (D - C) - (s * S - R) * (s * S - R)) := fun h1 =>
-    N.sub (((h1.mul ht).sub hr).mul ((h1.mul ht).sub hr))
-  have signs : ∀ σ' ∈ ([1, -1] : List Surd), ∃ s, Denotes σ' s := by
-    intro σ' h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl
-    · exact ⟨_, .one⟩
-    · exact ⟨_, Denotes.one.neg⟩
   simp only [Exact.touching, N0, T0, Bool.false_eq_true, ite_false, List.mem_flatMap]
-  constructor
-  · rintro x ⟨σ', h1, hx⟩
-    obtain ⟨s, h1⟩ := signs σ' h1
-    split at hx
-    · obtain rfl := List.mem_singleton.1 hx
-      exact ⟨⟨_, (pair h1 .zero).1⟩, _, (pair h1 .zero).2⟩
-    · rename_i e
-      split at hx
-      · rename_i β hβ
-        have B := sqrt?_denotes (rest h1) e hβ
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-        rcases hx with rfl | rfl
-        · exact ⟨⟨_, (pair h1 B).1⟩, _, (pair h1 B).2⟩
-        · exact ⟨⟨_, (pair h1 B.neg).1⟩, _, (pair h1 B.neg).2⟩
-      · simp at hx
-    · simp at hx
-  · obtain ⟨σ', m, h1⟩ : ∃ σ' ∈ ([1, -1] : List Surd), Denotes σ' σ := by
-      rcases hσ with rfl | rfl
-      · exact ⟨1, by simp, .one⟩
-      · exact ⟨-1, by simp, Denotes.one.neg⟩
-    have K := rest h1
-    rw [← kk] at K
-    obtain ⟨β, hβ, B⟩ := sqrt?_spec K k0.le
-    rw [Real.sqrt_mul_self_eq_abs] at B
-    have sg := (sign_eq_one K.1).2 (by rw [K.2]; exact k0)
-    rw [hn] at hP hQ
-    rcases abs_choice κ with a | a <;> rw [a] at B
-    · exact ⟨_, ⟨σ', m, by rw [sg]; simp only [hβ]; exact List.mem_cons_self ..⟩,
-        (pair h1 B).1.congr hP.symm, (pair h1 B).2.congr hQ.symm⟩
-    · have B := B.neg
-      rw [neg_neg] at B
-      exact ⟨_, ⟨σ', m, by
-        rw [sg]; simp only [hβ]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _)⟩,
-        (pair h1 B).1.congr hP.symm, (pair h1 B).2.congr hQ.symm⟩
+  obtain ⟨σ', m, h1⟩ : ∃ σ' ∈ ([1, -1] : List Surd), Denotes σ' σ := by
+    rcases hσ with rfl | rfl
+    · exact ⟨1, by simp, .one⟩
+    · exact ⟨-1, by simp, Denotes.one.neg⟩
+  have K := N.sub (((h1.mul ht).sub hr).mul ((h1.mul ht).sub hr))
+  have pair := fun {β : Surd} {b : ℝ} (k : Denotes β b) => touching_pair hc hr hd ht h1 k
+  rw [← kk] at K
+  obtain ⟨β, hβ, B⟩ := sqrt?_spec K k0.le
+  rw [Real.sqrt_mul_self_eq_abs] at B
+  have sg := (sign_eq_one K.1).2 (by rw [K.2]; exact k0)
+  rw [hn] at hP hQ
+  rcases abs_choice κ with a | a <;> rw [a] at B
+  · exact ⟨_, ⟨σ', m, by rw [sg]; simp only [hβ]; exact List.mem_cons_self ..⟩,
+      (pair B).1.congr hP.symm, (pair B).2.congr hQ.symm⟩
+  · have B := B.neg
+    rw [neg_neg] at B
+    exact ⟨_, ⟨σ', m, by
+      rw [sg]; simp only [hβ]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _)⟩,
+      (pair B).1.congr hP.symm, (pair B).2.congr hQ.symm⟩
 
 end Sketch

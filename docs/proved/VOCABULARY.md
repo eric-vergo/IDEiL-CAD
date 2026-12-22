@@ -299,12 +299,15 @@ The package `sketch-proofs/` proves what follows from it. The words below are fo
 stated and proved there, or in a file that imports it, and never for the checker equation alone.
 
 - **"the constraints hold over the real numbers"**: `s.Satisfies moot values.drawing`, from
-  `Sketch.check_sound`. The choices hold too, no line, segment or arc is a point, and every radius
-  is above zero. An angle is meant up to a half turn, and "on" and "tangent to" an arc mean its
-  whole circle.
-- **"this is the only solution with these choices"**: every drawing that satisfies the sketch agrees
-  with the values, from `Sketch.solve_unique` or `Sketch.proposal_unique`. Never without "with these
-  choices": the constraints alone can have infinitely many solutions.
+  `Sketch.check_sound`. Each choice holds too, or has its point on the boundary if it is listed as an
+  exception (`moot`). Say so when the list is not empty. The two points of each line, segment and arc
+  are at two places, and every radius is above zero. An angle is meant up to a half turn, and "on"
+  and "tangent to" an arc mean its whole circle: the direction of an arc is not covered.
+- **"this is the only solution with these choices"**: the values satisfy the sketch and every drawing
+  that does agrees with them, from `Sketch.solve_unique` (the solver solved the sketch) or
+  `Sketch.proposal_unique` (the checker accepts the solver's proposal). Never from
+  `Sketch.check_sound`: the checker accepts many values for a sketch with a free point. Never without
+  "with these choices": the constraints alone can have infinitely many solutions.
 
 Neither says anything about a profile or a solid, and the app shows neither on its own. A fit from `SketchNumeric`,
 its residual and degrees of freedom, and every drag preview are approximate.

@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import SketchProofs.Drawing
 import SketchProofs.Statements
 import SketchProofs.Check
+import SketchProofs.Solved
 import SketchProofs.Unique
 import SketchProofs.Samples
 

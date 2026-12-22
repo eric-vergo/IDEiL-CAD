@@ -2,12 +2,14 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 # The package sketch-proofs/ (what the sketcher's exact checker proves over the real numbers,
-# docs/design/sketcher.md): its package folder filled from copies on this machine, and its check.
-# Nothing is fetched, and Mathlib is not built: its built folders are copied as APFS clones.
+# docs/design/sketcher.md): its package folder filled from what is on this machine, and its check.
+# Nothing is fetched, and Mathlib is not built: the package uses the one built copy that leancad's
+# own proofs use, through links.
 #
 #   bash scripts/sketch-proofs.sh fill [--replace] [--wait SECS]
 #   bash scripts/sketch-proofs.sh check
 #   bash scripts/sketch-proofs.sh gate
+#   bash scripts/sketch-proofs.sh record
 #   bash scripts/sketch-proofs.sh selftest
 #
 # fill: for each git package of sketch-proofs/lake-manifest.json that has no folder in
@@ -16,27 +18,39 @@
 #     leancad_proofs  a git clone of that same folder at the manifest's revision, its origin set to
 #                     the manifest's URL (leancad's own repository, whose folder proofs/ is the
 #                     package; it is built in place by the first gate);
-#     any other       a clone of the folder of that name in leancad's proofs package,
-#                     <leancad>/proofs/.lake/packages (<leancad>: LEANCAD_DIR, default the folder
-#                     leancad beside this repository's main checkout), with its build.
-#   Every folder to copy is first compared with the manifest: at another revision or with changed
-#   tracked files, it is named with both revisions and nothing at all is copied. The two trees are
-#   read under their build locks (scripts/build-lock.sh run, waiting at most SECS, default 7200), so
-#   do not run fill while you hold the lock of either. A folder that exists and is at its revision
-#   is left as it is; when none is missing, no lock is taken and nothing is written. A folder that
-#   exists at another revision stops fill; with --replace it is removed and made again, unless it
-#   has changed tracked files. Last, fill runs check.
+#     any other       (Mathlib and what it needs) a symbolic link to the folder of that name in
+#                     leancad's proofs package, <leancad>/proofs/.lake/packages (<leancad>:
+#                     LEANCAD_DIR, default the folder leancad beside this repository's main
+#                     checkout). That proofs package must have been built there once.
+#   The linked folders are only read, by every checkout that has the links: a clone of
+#   sketch-proofs/.lake (scripts/cad-worktree.sh add) copies the links and not Mathlib, whose copies
+#   would fill the machine's table of open files. When leancad moves to another Mathlib, check and
+#   gate stop and name the revisions, until the manifest here moves too.
+#   Every source is first compared with the manifest: at another revision or with changed tracked
+#   files, it is named with both revisions and nothing at all is made. This checkout's packages are
+#   read under its build lock (scripts/build-lock.sh run, waiting at most SECS, default 7200), so do
+#   not run fill while you hold it. A folder or link that is as described is left as it is; when all
+#   are, no lock is taken and nothing is written. One at another revision stops fill; with --replace
+#   it is removed and made again, unless it has changed tracked files, and so is a copy that stands
+#   where a link belongs. Removing a link leaves its folder alone. Last, fill runs check.
 # check: each git package's folder is a checkout of its own at the manifest's revision and URL
 #   without changed tracked files, and `lake build --no-build` says that Mathlib is built and
 #   current. It fills and builds nothing.
+#   A copy in the place of a link passes; it only takes more files.
 # gate: check, then the package's library built, a warning in one of its own files being an error
 #   (leancad's proofs have warnings of their own, which are shown and allowed), then the axiom check
-#   (sketch-proofs/axioms.lean): every declaration rests on Lean's three standard axioms alone, and
-#   every statement of SketchProofs/Statements.lean has a theorem. When check fails, nothing is built.
+#   (sketch-proofs/axioms.lean): every declaration rests on Lean's three standard axioms alone, every
+#   statement of SketchProofs/Statements.lean has a theorem, and the statements and the definitions
+#   they use are those recorded in sketch-proofs/statements.txt. When check fails, nothing is built.
+#   Lake builds the package sketch/ in its own folder, so the gate can write in sketch/.lake/build
+#   too. It takes no build lock: scripts/gate.sh runs it under its own; by hand, run it with no other
+#   build of this checkout at work.
+# record: check and the build as for gate, then sketch-proofs/statements.txt written anew. Run it
+#   after a meant change of a statement and read the difference before it is committed.
 # selftest: the cases of fill, check and gate on stand-in repositories and a stand-in `lake`; then
 #   PASS or FAIL.
-# Lake runs with git limited to local transports, so a package folder that is missing or at
-# another revision ends in an error and not in a fetch.
+# Lake runs with git limited to local transports and without its download of built archives, so a
+# package folder that is missing or at another revision ends in an error and not in a fetch.
 # Exit status: 0 done; 1 a failed step, a difference or a refusal; 2 a usage error; 4 or 75 from a
 # build lock (its holder is gone; the wait ran out).
 # Shell, not Lean: it drives git, cp and Lake before anything in the package is built.
@@ -53,7 +67,7 @@ REPLACE=0
 # die STATUS TEXT: print TEXT on stderr and exit with STATUS.
 die() { echo "sketch-proofs: $2" >&2; exit "$1"; }
 # usage: print the commands of the header and exit 2.
-usage() { sed -n '8,11s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '9,13s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 # leancad_dir: print leancad's checkout (LEANCAD_DIR, else the folder beside the main checkout).
 leancad_dir() {
@@ -101,8 +115,11 @@ fault() {
     echo "$1 has changed tracked files"
 }
 
-# copy_packages NAME...: copy each package NAME from its source, first compared with the manifest;
-# run by fill under the build lock of the tree that holds the sources. Each folder is made beside
+# linked NAME: whether the package NAME is a link to leancad's folder and not a copy of its own.
+linked() { case "$1" in leancad|leancad_proofs) return 1 ;; esac; }
+
+# copy_packages NAME...: make each package NAME from its source, first compared with the manifest;
+# run by fill, for copies under the build lock of this checkout. Each folder or link is made beside
 # its place and moved there when it is whole.
 copy_packages() {
   local n src rev url tmp bad=0 f
@@ -111,7 +128,7 @@ copy_packages() {
     f="$(fault "$(source_of "$n")" "$rev")"
     [ -z "$f" ] || { echo "sketch-proofs: $n: $f" >&2; bad=1; }
   done
-  [ "$bad" = 0 ] || die 1 "a folder to copy differs from the manifest; nothing was copied"
+  [ "$bad" = 0 ] || die 1 "a source differs from the manifest; nothing was made. Mathlib is not built or fetched here: leancad's proofs package ($LEANCAD/proofs) must be at the revisions of the manifest and built there (in that folder: lake exe cache get, then lake build)"
   mkdir -p "$folder" || return 1
   tmp="$(mktemp -d "$folder/.new.XXXXXX")" || return 1
   # shellcheck disable=SC2064
@@ -119,14 +136,16 @@ copy_packages() {
   for n in "$@"; do
     read -r rev url <<<"$(printf '%s\n' "$PINS" | awk -v n="$n" '$1 == n { print $2, $3 }')"
     src="$(source_of "$n")"
-    if [ "$n" = leancad_proofs ]; then
+    if linked "$n"; then
+      ln -s "$src" "$tmp/$n" || die 1 "the link for $n failed"
+    elif [ "$n" = leancad_proofs ]; then
       git clone -q --no-hardlinks --no-checkout "$src" "$tmp/$n" &&
         git -C "$tmp/$n" remote set-url origin "$url" &&
         git -C "$tmp/$n" checkout -q --detach "$rev" || die 1 "the git clone of $n failed"
     else
       cp -c -R "$src" "$tmp/$n" || die 1 "the clone of $n failed"
     fi
-    mv "$tmp/$n" "$folder/$n" || return 1
+    mv -h "$tmp/$n" "$folder/$n" || return 1
     echo "sketch-proofs: $n at $(printf '%.12s' "$rev"), from $src"
   done
 }
@@ -135,11 +154,14 @@ copy_packages() {
 fill() {
   local n rev url f bad=0 ours="" theirs="" rc
   while read -r n rev url; do
-    if [ -e "$folder/$n" ]; then
+    if [ -e "$folder/$n" ] || [ -L "$folder/$n" ]; then
       f="$(fault "$folder/$n" "$rev")"
+      if [ -z "$f" ] && [ "$REPLACE" = 1 ] && linked "$n" && [ ! -L "$folder/$n" ]; then
+        f="$folder/$n is a copy where a link belongs"
+      fi
       [ -n "$f" ] || continue
-      if [ "$REPLACE" = 0 ] ||
-          [ -n "$(git -C "$folder/$n" status --porcelain --untracked-files=no 2>&1 | head -1)" ]; then
+      if [ "$REPLACE" = 0 ] || { [ ! -L "$folder/$n" ] &&
+          [ -n "$(git -C "$folder/$n" status --porcelain --untracked-files=no 2>&1 | head -1)" ]; }; then
         echo "sketch-proofs: $f" >&2; bad=1; continue
       fi
       echo "sketch-proofs: $f; it is made again"
@@ -147,15 +169,19 @@ fill() {
     fi
     case "$n" in leancad|leancad_proofs) ours="$ours $n" ;; *) theirs="$theirs $n" ;; esac
   done <<<"$PINS"
-  [ "$bad" = 0 ] || die 1 "a folder of $folder differs from the manifest (fill --replace makes one at another revision again); nothing was copied"
+  [ "$bad" = 0 ] || die 1 "a folder of $folder differs from the manifest (fill --replace makes one at another revision again); nothing was made"
   # shellcheck disable=SC2086
-  for f in "$LEANCAD:$theirs" "$root:$ours"; do
-    [ -n "${f##*:}" ] || continue
-    bash "$here/build-lock.sh" run --tree "${f%:*}" --wait "$WAIT" --why "copies for $pkg" -- \
-      bash "$here/sketch-proofs.sh" copy-under-lock ${f##*:}
+  if [ -n "$theirs" ]; then
+    [ -d "$LEANCAD" ] || die 1 "there is no leancad checkout at $LEANCAD: this package needs one there (or at LEANCAD_DIR), its folder proofs/ at the revisions of $pkg/lake-manifest.json and built, because Mathlib is not built or fetched here"
+    bash "$here/sketch-proofs.sh" copy-packages $theirs || exit
+  fi
+  # shellcheck disable=SC2086
+  if [ -n "$ours" ]; then
+    bash "$here/build-lock.sh" run --tree "$root" --wait "$WAIT" --why "copies for $pkg" -- \
+      bash "$here/sketch-proofs.sh" copy-packages $ours
     rc=$?
     [ "$rc" = 0 ] || exit "$rc"
-  done
+  fi
   check
 }
 
@@ -175,19 +201,34 @@ check() {
   echo "sketch-proofs: every package is at its revision, and Mathlib is built and current"
 }
 
-# lake_in ARG...: the pinned toolchain's lake in the package, with git limited to local transports.
-lake_in() { (cd "$pkg" && GIT_ALLOW_PROTOCOL=file "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" "$@"); }
+# lake_in ARG...: the pinned toolchain's lake in the package, with git limited to local transports
+# and no download of built archives.
+lake_in() { (cd "$pkg" && LAKE_NO_CACHE=true GIT_ALLOW_PROTOCOL=file "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" "$@"); }
 
-# gate: the gate command (see the header).
-gate() {
+# built: check, and the library built without a warning in the package's own files.
+built() {
   local out rc
   check
   out="$(lake_in build 2>&1)"; rc=$?
   printf '%s\n' "$out"
   [ "$rc" = 0 ] || die 1 "the build failed"
   ! printf '%s\n' "$out" | grep -qE '^warning: SketchProofs(/|\.lean)' || die 1 "the package's own files have warnings"
-  lake_in env "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --run axioms.lean || die 1 "the axiom check failed"
+}
+
+# axioms ARG...: sketch-proofs/axioms.lean on the built library.
+axioms() { lake_in env "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --run axioms.lean "$@"; }
+
+# gate: the gate command (see the header).
+gate() {
+  built
+  axioms || die 1 "the axiom check failed"
   echo "sketch-proofs: PASS"
+}
+
+# record: the record command (see the header).
+record() {
+  built
+  axioms record || die 1 "the record was not written"
 }
 
 # selftest: fill, check and gate in a copy of this script beside stand-in repositories, with a
@@ -259,6 +300,7 @@ selftest() {
     [ "$(git -C "$c/sketch-proofs/.lake/packages/leancad_proofs" rev-parse HEAD)" = "$rev1" ] &&
     [ "$(git -C "$c/sketch-proofs/.lake/packages/leancad_proofs" remote get-url origin)" = https://example.com/leancad.git ] &&
     [ "$(git -C "$c/sketch-proofs/.lake/packages/mathlib" rev-parse HEAD)" = "$rev2" ] &&
+    [ "$(readlink "$c/sketch-proofs/.lake/packages/mathlib")" = "$l/proofs/.lake/packages/mathlib" ] &&
     [ "$(cat "$t/lake.log")" = "build --no-build mathlib/Mathlib" ] || say "fill did not fill: $out"
   bash "$c/scripts/build-lock.sh" status --tree "$l" >/dev/null &&
     bash "$c/scripts/build-lock.sh" status --tree "$c" >/dev/null || say "fill left a build lock"
@@ -266,9 +308,34 @@ selftest() {
   before="$(listing)"
   run fill
   [ "$st" = 0 ] && [ -n "$before" ] && [ "$(listing)" = "$before" ] || say "a second fill changed something: $out"
+  # a copy where the link belongs passes check, stays without --replace, and becomes the link with it
+  rm "$c/sketch-proofs/.lake/packages/mathlib"
+  cp -R "$l/proofs/.lake/packages/mathlib" "$c/sketch-proofs/.lake/packages/mathlib"
+  run fill
+  [ "$st" = 0 ] && [ ! -L "$c/sketch-proofs/.lake/packages/mathlib" ] || say "fill refused or replaced a copy: $out"
+  run fill --replace
+  [ "$st" = 0 ] && [ -L "$c/sketch-proofs/.lake/packages/mathlib" ] || say "fill --replace kept a copy where a link belongs: $out"
+  # a link that leads nowhere: check names it, and fill --replace makes it again
+  ln -shf "$t/nowhere" "$c/sketch-proofs/.lake/packages/mathlib"
+  run check; [ "$st" = 1 ] || say "check passed with a link that leads nowhere: $out"
+  run fill --replace
+  [ "$st" = 0 ] && [ -d "$c/sketch-proofs/.lake/packages/mathlib/.git" ] || say "fill --replace did not mend a link: $out"
+  # leancad's Mathlib moves: check names both revisions, and fill --replace leaves leancad alone
+  change "$l/proofs/.lake/packages/mathlib" three
+  run check; [ "$st" = 1 ] && echo "$out" | grep -q "the manifest pins $rev2" || say "check passed a moved Mathlib: $out"
+  run fill --replace; [ "$st" = 1 ] && [ -d "$l/proofs/.lake/packages/mathlib/.git" ] || say "fill --replace took a moved Mathlib or removed it: $out"
+  git -C "$l/proofs/.lake/packages/mathlib" checkout -q --detach "$rev2"
+  run fill --replace; [ "$st" = 0 ] || say "fill --replace did not link again: $out"
+  # no leancad: one sentence says what is needed, with the status of a failed step
+  mv "$l" "$l.away"
+  run fill --replace; [ "$st" = 1 ] && echo "$out" | grep -q "there is no leancad checkout at" || say "fill without leancad: $st $out"
+  mv "$l.away" "$l"
+  run fill --replace; [ "$st" = 0 ] || say "fill did not recover: $out"
   run gate
   [ "$st" = 0 ] && [ "$(sed -n 2p "$t/lake.log")" = build ] && sed -n 3p "$t/lake.log" | grep -q axioms.lean ||
     say "gate did not check, build and read the axioms in this order: $(cat "$t/lake.log")"
+  run record
+  [ "$st" = 0 ] && sed -n 3p "$t/lake.log" | grep -q "axioms.lean record" || say "record did not write the record: $(cat "$t/lake.log")"
   # Mathlib not current: nothing is built; a failed build and a failed axiom check fail the gate
   export LAKE_REFUSES="build --no-build*"; run gate
   [ "$st" = 1 ] && [ "$(wc -l <"$t/lake.log" | tr -d ' ')" = 1 ] || say "gate built although Mathlib is not current: $out"
@@ -306,7 +373,7 @@ cmd="${1:-}"; [ $# = 0 ] || shift
 [ "$cmd" != selftest ] || selftest
 PINS="$(pins)" && [ -n "$PINS" ] || die 1 "cannot read $pkg/lake-manifest.json"
 LEANCAD="$(leancad_dir)" || die 2 "no repository holds $root"
-if [ "$cmd" = copy-under-lock ]; then copy_packages "$@"; exit; fi
+if [ "$cmd" = copy-packages ]; then copy_packages "$@"; exit; fi
 while [ $# -gt 0 ]; do
   case "$cmd $1" in
     "fill --replace") REPLACE=1 ;;
@@ -315,7 +382,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case "$cmd" in fill|check|gate) ;; *) usage ;; esac
+case "$cmd" in fill|check|gate|record) ;; *) usage ;; esac
 # shellcheck disable=SC1091
 source "$here/env.sh" >/dev/null || die 1 "scripts/env.sh failed"
 "$cmd"

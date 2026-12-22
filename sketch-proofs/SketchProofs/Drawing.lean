@@ -16,8 +16,9 @@ leancad is compared here, a dimension of the sketch enters as the real number it
 `Sketch.Satisfies` has four parts.
 
 * Every constraint holds, those that the arcs imply included. "On" and "tangent to" a segment mean
-  the whole line through it, and "on" and "tangent to" an arc mean its whole circle. An angle
-  between two lines or segments is one up to a half turn. Two circles that touch are two circles.
+  the whole line through it, and "on" and "tangent to" an arc mean its whole circle; which of the
+  two ways the arc runs from its start to its stop is not part of the meaning. An angle between
+  two lines or segments is one up to a half turn. Two circles that touch are two circles.
 * Every choice holds: its point is strictly on the side the choice names. The choices listed in
   `moot` may also have their point on the boundary.
 * No line, segment or arc has its two points at one place.

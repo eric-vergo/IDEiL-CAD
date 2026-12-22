@@ -1,0 +1,177 @@
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-- What sketch-proofs/ states: the definitions of SketchProofs/Drawing.lean and
+-- SketchProofs/Statements.lean, as Lean prints them, and the theorem of each statement.
+-- Written by `bash scripts/sketch-proofs.sh record`; the gate fails when it differs.
+
+-- SketchProofs.Drawing
+
+def Sketch.Agree : Sketch → Sketch.Drawing → Sketch.Drawing → Prop :=
+  fun (s : Sketch) (d e : Sketch.Drawing) =>
+    (∀ (i : ℕ), s.isPoint i = Bool.true → d.point i = e.point i) ∧
+      ∀ (i : ℕ), s.isRound i = Bool.true → d.radius i = e.radius i
+
+def Sketch.Centre : Sketch → ℕ → ℕ → Prop :=
+  fun (s : Sketch) (o c : ℕ) => (s.entity? o).bind Sketch.Entity.centre? = Option.some c
+
+inductive Sketch.Drawing : Type
+
+def Sketch.Ends : Sketch → ℕ → ℕ → ℕ → Prop :=
+  fun (s : Sketch) (l a b : ℕ) => (s.entity? l).bind Sketch.Entity.ends? = Option.some (a, b)
+
+inductive Sketch.Satisfies : Sketch → List ℕ → Sketch.Drawing → Prop
+
+def Sketch.TouchesCircle : Sketch → Sketch.Drawing → ℕ → ℕ → Bool → Prop :=
+  fun (s : Sketch) (d : Sketch.Drawing) (o o' : ℕ) (inner : Bool) =>
+    ∃ (c : ℕ) (c' : ℕ),
+      s.Centre o c ∧
+        s.Centre o' c' ∧
+          (Sketch.Plane.distance (d.point c) (d.point c') =
+              if inner = Bool.true then |d.radius o - d.radius o'| else d.radius o + d.radius o') ∧
+            (d.point c ≠ d.point c' ∨ d.radius o ≠ d.radius o')
+
+def Sketch.TouchesLine : Sketch → Sketch.Drawing → ℕ → ℕ → Prop :=
+  fun (s : Sketch) (d : Sketch.Drawing) (l o : ℕ) =>
+    ∃ (a : ℕ) (b : ℕ) (c : ℕ),
+      s.Ends l a b ∧
+        s.Centre o c ∧ Sketch.Plane.distLine (d.point c) (d.point a) (d.point b) = d.radius o
+
+def Sketch.Choice.side : Sketch.Drawing → Sketch.Choice → ℝ :=
+  fun (d : Sketch.Drawing) (x : Sketch.Choice) =>
+    match x with
+    | Sketch.Choice.left p a b => Sketch.Plane.cross (d.point b - d.point a) (d.point p - d.point a)
+    | Sketch.Choice.right p a b =>
+      -Sketch.Plane.cross (d.point b - d.point a) (d.point p - d.point a)
+    | Sketch.Choice.ahead p a b => Sketch.Plane.dot (d.point p - d.point a) (d.point b - d.point a)
+    | Sketch.Choice.behind p a b =>
+      -Sketch.Plane.dot (d.point p - d.point a) (d.point b - d.point a)
+    | Sketch.Choice.east p a => (d.point p).1 - (d.point a).1
+    | Sketch.Choice.west p a => (d.point a).1 - (d.point p).1
+    | Sketch.Choice.north p a => (d.point p).2 - (d.point a).2
+    | Sketch.Choice.south p a => (d.point a).2 - (d.point p).2
+
+def Sketch.Constraint.Holds : Sketch → Sketch.Drawing → Sketch.Constraint → Prop :=
+  fun (s : Sketch) (d : Sketch.Drawing) (x : Sketch.Constraint) =>
+    match x with
+    | Sketch.Constraint.fixed p x y => d.point p = (x.val, y.val)
+    | Sketch.Constraint.coincident p q => d.point p = d.point q
+    | Sketch.Constraint.distance p q r =>
+      if s.isPoint q = Bool.true then Sketch.Plane.distance (d.point p) (d.point q) = r.val
+      else
+        ∃ (a : ℕ) (b : ℕ),
+          s.Ends q a b ∧ Sketch.Plane.distLine (d.point p) (d.point a) (d.point b) = r.val
+    | Sketch.Constraint.radius o r => d.radius o = r.val
+    | Sketch.Constraint.angle l m a =>
+      ∃ (p : ℕ) (q : ℕ) (p' : ℕ) (q' : ℕ),
+        s.Ends l p q ∧
+          s.Ends m p' q' ∧
+            Sketch.Plane.cross
+                (Sketch.Plane.rotate ((↑a : ℝ) * Real.pi / (180 : ℝ)) (d.point q - d.point p))
+                (d.point q' - d.point p') =
+              (0 : ℝ)
+    | Sketch.Constraint.parallel l m =>
+      ∃ (p : ℕ) (q : ℕ) (p' : ℕ) (q' : ℕ),
+        s.Ends l p q ∧
+          s.Ends m p' q' ∧
+            Sketch.Plane.cross (d.point q - d.point p) (d.point q' - d.point p') = (0 : ℝ)
+    | Sketch.Constraint.perpendicular l m =>
+      ∃ (p : ℕ) (q : ℕ) (p' : ℕ) (q' : ℕ),
+        s.Ends l p q ∧
+          s.Ends m p' q' ∧
+            Sketch.Plane.dot (d.point q - d.point p) (d.point q' - d.point p') = (0 : ℝ)
+    | Sketch.Constraint.horizontal l =>
+      ∃ (p : ℕ) (q : ℕ), s.Ends l p q ∧ (d.point p).2 = (d.point q).2
+    | Sketch.Constraint.vertical l =>
+      ∃ (p : ℕ) (q : ℕ), s.Ends l p q ∧ (d.point p).1 = (d.point q).1
+    | Sketch.Constraint.equal a b =>
+      if s.isStraight a = Bool.true then
+        ∃ (p : ℕ) (q : ℕ) (p' : ℕ) (q' : ℕ),
+          s.Ends a p q ∧
+            s.Ends b p' q' ∧
+              Sketch.Plane.distance (d.point p) (d.point q) =
+                Sketch.Plane.distance (d.point p') (d.point q')
+      else d.radius a = d.radius b
+    | Sketch.Constraint.onObject p o =>
+      if s.isStraight o = Bool.true then
+        ∃ (a : ℕ) (b : ℕ), s.Ends o a b ∧ Sketch.Plane.OnLine (d.point p) (d.point a) (d.point b)
+      else ∃ (c : ℕ), s.Centre o c ∧ Sketch.Plane.distance (d.point c) (d.point p) = d.radius o
+    | Sketch.Constraint.tangent a b inner =>
+      if (s.isRound a && s.isRound b) = Bool.true then s.TouchesCircle d a b inner
+      else if s.isStraight a = Bool.true then s.TouchesLine d a b else s.TouchesLine d b a
+
+constructor Sketch.Drawing.mk : (ℕ → ℝ × ℝ) → (ℕ → ℝ) → Sketch.Drawing
+
+def Sketch.Plane.OnLine : ℝ × ℝ → ℝ × ℝ → ℝ × ℝ → Prop :=
+  fun (x a b : ℝ × ℝ) => Sketch.Plane.cross (b - a) (x - a) = (0 : ℝ)
+
+def Sketch.Plane.cross : ℝ × ℝ → ℝ × ℝ → ℝ :=
+  fun (u v : ℝ × ℝ) => u.1 * v.2 - u.2 * v.1
+
+def Sketch.Plane.distLine : ℝ × ℝ → ℝ × ℝ → ℝ × ℝ → ℝ :=
+  fun (x a b : ℝ × ℝ) => |Sketch.Plane.cross (b - a) (x - a)| / Sketch.Plane.distance a b
+
+def Sketch.Plane.distance : ℝ × ℝ → ℝ × ℝ → ℝ :=
+  fun (p q : ℝ × ℝ) => Sketch.Plane.length (q - p)
+
+def Sketch.Plane.dot : ℝ × ℝ → ℝ × ℝ → ℝ :=
+  fun (u v : ℝ × ℝ) => u.1 * v.1 + u.2 * v.2
+
+def Sketch.Plane.length : ℝ × ℝ → ℝ :=
+  fun (u : ℝ × ℝ) => √(Sketch.Plane.dot u u)
+
+def Sketch.Plane.rotate : ℝ → ℝ × ℝ → ℝ × ℝ :=
+  fun (θ : ℝ) (u : ℝ × ℝ) =>
+    (Real.cos θ * u.1 - Real.sin θ * u.2, Real.sin θ * u.1 + Real.cos θ * u.2)
+
+constructor Sketch.Satisfies.mk : ∀ {s : Sketch} {moot : List ℕ} {d : Sketch.Drawing},
+      (∀ c ∈ s.all, Sketch.Constraint.Holds s d c) →
+        (∀ (j : ℕ) (c : Sketch.Choice),
+            s.choices[j]? = Option.some c →
+              (0 : ℝ) < Sketch.Choice.side d c ∨ j ∈ moot ∧ Sketch.Choice.side d c = (0 : ℝ)) →
+          (∀ (l a b : ℕ), s.Ends l a b → d.point a ≠ d.point b) →
+            (∀ (i : ℕ) (n : String) (c a b : ℕ) (ccw : Bool),
+                s.entity? i = Option.some (Sketch.Entity.arc n c a b ccw) → d.point a ≠ d.point b) →
+              (∀ (o c : ℕ), s.Centre o c → (0 : ℝ) < d.radius o) → s.Satisfies moot d
+
+def Sketch.Values.drawing : Sketch.Values → Sketch.Drawing :=
+  fun (v : Sketch.Values) =>
+    {
+      point := fun (i : ℕ) =>
+        (Option.map (fun (p : LeanKernel.Solid.P2) => (p.1.val, p.2.val)) (v.point? i)).getD
+          (0 : ℝ × ℝ),
+      radius := fun (i : ℕ) =>
+        (Option.map (fun (x : LeanKernel.Surd) => x.val) (v.radius? i)).getD (0 : ℝ) }
+
+-- SketchProofs.Statements
+
+def Sketch.Spec.CheckSound : Prop :=
+  ∀ (s : Sketch) (v : Sketch.Values) (moot : List ℕ),
+    s.check v moot = Bool.true → s.Satisfies moot v.drawing
+
+def Sketch.Spec.CosSin : Prop :=
+  ∀ (a : ℚ) (z : LeanKernel.Surd × LeanKernel.Surd),
+    Sketch.Exact.cosSin a = Option.some z →
+      LeanKernel.Val.IsTurn Real.cos Real.sin z ((↑a : ℝ) * Real.pi / (180 : ℝ))
+
+def Sketch.Spec.Fits : Prop :=
+  ∀ (x : LeanKernel.Surd), Sketch.fits x = Bool.true → x.Fit
+
+def Sketch.Spec.ProposalUnique : Prop :=
+  ∀ (s : Sketch),
+    s.check s.proposal.1 s.proposal.2 = Bool.true →
+      s.Satisfies s.proposal.2 s.proposal.1.drawing ∧
+        ∀ (d : Sketch.Drawing), s.Satisfies s.proposal.2 d → s.Agree d s.proposal.1.drawing
+
+def Sketch.Spec.SolveUnique : Prop :=
+  ∀ (s : Sketch) (b : Sketch.Budget) (sol : Sketch.Solution),
+    s.solve b = Except.ok sol →
+      s.Satisfies sol.moot sol.values.drawing ∧
+        ∀ (d : Sketch.Drawing), s.Satisfies sol.moot d → s.Agree d sol.values.drawing
+
+-- The theorem of each statement
+
+theorem Sketch.check_sound : Sketch.Spec.CheckSound
+theorem Sketch.cosSin_spec : Sketch.Spec.CosSin
+theorem Sketch.fits_spec : Sketch.Spec.Fits
+theorem Sketch.proposal_unique : Sketch.Spec.ProposalUnique
+theorem Sketch.solve_unique : Sketch.Spec.SolveUnique

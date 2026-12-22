@@ -18,10 +18,10 @@ the constraints together with the choices.
 
 ## Main definitions
 
-* `Sketch.Spec.Fits`: the form that `Sketch.fits` tests is the one leancad's proofs ask for.
-* `Sketch.Spec.CosSin`: the sketcher's exact cosine and sine are right.
+* `Sketch.Spec.Fits`: a number that `Sketch.fits` accepts has the form leancad's proofs ask for.
+* `Sketch.Spec.CosSin`: wherever the sketcher gives an exact cosine and sine, they are right.
 * `Sketch.Spec.CheckSound`: values that the exact checker accepts satisfy the sketch.
-* `Sketch.Spec.SolveUnique`: the solver's values are the only ones that satisfy a solved sketch.
+* `Sketch.Spec.SolveUnique`: the solver's values satisfy a solved sketch, and no other drawing does.
 * `Sketch.Spec.ProposalUnique`: a proposal that the checker accepts is the one drawing that
   satisfies the sketch.
 -/
@@ -45,12 +45,15 @@ over the real numbers. Proved by `Sketch.check_sound`. -/
 def CheckSound : Prop := ∀ (s : Sketch) (v : Values) (moot : List ℕ),
   s.check v moot = true → s.Satisfies moot v.drawing
 
-/-- **A solved sketch has one solution.** If the solver solves the sketch `s`, then every drawing
-over the real numbers that satisfies `s` agrees with the solver's values. The choices of steps that
-found one position only may be on their boundary, so the statement also covers every drawing that
-satisfies all choices strictly. Proved by `Sketch.solve_unique`. -/
+/-- **A solved sketch has exactly one solution.** If the solver solves the sketch `s`, then its
+values satisfy `s` over the real numbers, and every drawing that satisfies `s` agrees with them. In
+both halves the choices at the places `sol.moot`, those of steps that found one position only, may
+be on their boundary. So the first half does not say that the solver's values meet these choices
+strictly, and the second half also covers every drawing that meets all choices strictly. Proved by
+`Sketch.solve_unique`. -/
 def SolveUnique : Prop := ∀ (s : Sketch) (b : Budget) (sol : Solution), s.solve b = .ok sol →
-  ∀ d : Drawing, s.Satisfies sol.moot d → s.Agree d sol.values.drawing
+  s.Satisfies sol.moot sol.values.drawing ∧
+    ∀ d : Drawing, s.Satisfies sol.moot d → s.Agree d sol.values.drawing
 
 /-- If the checker accepts the solver's own proposal for `s`, the proposal satisfies `s` and is, up
 to `Sketch.Agree`, the only drawing that does. Proved by `Sketch.proposal_unique`. -/

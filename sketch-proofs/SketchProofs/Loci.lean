@@ -22,6 +22,8 @@ those meanings.
 
 * `Sketch.dir_spec`, `Sketch.len_spec`, `Sketch.shape_spec`: the solver's values of a direction, a
   length and a locus.
+* `Sketch.shape_fit`, `Sketch.meet_fit`: the numbers of a locus, and every position found on two
+  loci, are well formed.
 * `Sketch.meet_spec`: a point on two loci is among the positions the solver finds.
 -/
 
@@ -53,6 +55,19 @@ def Len.Fit : Len → Prop
   | .given x => x.Fit
   | .add a b | .sub a b => a.Fit ∧ b.Fit
   | _ => True
+
+/-- The dimensions written in a locus are well formed. -/
+def Locus.Fit : Locus → Prop
+  | .offset _ r | .circle _ r => r.Fit
+  | _ => True
+
+/-- The dimensions written in a step are well formed. -/
+def Step.Fit : Step → Prop
+  | .fix _ x y _ => x.Fit ∧ y.Fit
+  | .same .. => True
+  | .size _ r _ => r.Fit
+  | .meet _ a b _ _ alts => a.Fit ∧ b.Fit ∧ ∀ t ∈ alts, t.1.Fit ∧ t.2.1.Fit
+  | .touch _ _ _ r _ e _ _ => r.Fit ∧ e.Fit
 
 /-- The point `X` is on the locus in the drawing `d`. -/
 def Locus.Has (d : Drawing) (X : ℝ × ℝ) : Locus → Prop
@@ -187,17 +202,56 @@ theorem Shape.fit_one {p u : P2} {P U : ℝ × ℝ} (hp : DenotesPt p P)
   rw [List.mem_singleton.1 hl]
   exact ⟨⟨P, hp⟩, U, hu⟩
 
-theorem shape_spec (hv : Reads v d) {uses : List ℕ} {L : Locus} {S : Solve.Shape} {X : ℝ × ℝ}
-    (hX : L.Has d X) (h : Solve.shape s v uses L = .ok S) : S.Fit ∧ S.Has X := by
+theorem shape_fit (hv : Reads v d) {uses : List ℕ} {L : Locus} {S : Solve.Shape} (hL : L.Fit)
+    (h : Solve.shape s v uses L = .ok S) : S.Fit := by
   cases L with
   | line l =>
     simp only [Solve.shape, ok_bind] at h
     obtain ⟨p, hp, u, hu, h⟩ := h
     obtain rfl := ok_pure.1 h
+    exact Shape.fit_one (hv.point (point_ok hp)) (dir_spec hv hu)
+  | offset l r =>
+    simp only [Solve.shape, ok_bind] at h
+    obtain ⟨p, hp, u, hu, x, hx, h⟩ := h
     have P := hv.point (point_ok hp)
     have U := dir_spec hv hu
-    exact ⟨Shape.fit_one P U,
-      _, List.mem_singleton_self _, _, _, P, U.1, U.2, hX⟩
+    have L := len_spec hv hL hx
+    split_ifs at h with z
+    · obtain rfl := ok_pure.1 h
+      exact Shape.fit_one P U
+    · obtain ⟨a, ha, A⟩ := offset_spec P U.1 L true
+      obtain ⟨b, hb, B⟩ := offset_spec P U.1 L false
+      rw [ha, hb] at h
+      obtain rfl := ok_pure.1 h
+      exact fun l hl => (List.mem_cons.1 hl).elim
+        (fun e => e ▸ ⟨⟨_, A⟩, _, U⟩) fun hl => Shape.fit_one B U l hl
+  | circle c r =>
+    simp only [Solve.shape, ok_bind] at h
+    obtain ⟨p, hp, x, hx, h⟩ := h
+    obtain rfl := ok_pure.1 h
+    exact ⟨⟨_, hv.point (point_ok hp)⟩, _, len2_spec hv hL hx⟩
+  | thales a b =>
+    simp only [Solve.shape, ok_bind] at h
+    obtain ⟨p, hp, q, hq, h⟩ := h
+    obtain rfl := ok_pure.1 h
+    have P := hv.point (point_ok hp)
+    have Q := hv.point (point_ok hq)
+    exact ⟨⟨_, DenotesPt.scale (Denotes.one.div (.ofNat 2)) (P.add Q)⟩, _,
+      (Q.sub P).norm2.div (.ofNat 4)⟩
+
+theorem Locus.Has.fit {L : Locus} {X : ℝ × ℝ} (h : L.Has d X) : L.Fit := by
+  cases L <;> first | exact h.1 | trivial
+
+theorem shape_spec (hv : Reads v d) {uses : List ℕ} {L : Locus} {S : Solve.Shape} {X : ℝ × ℝ}
+    (hX : L.Has d X) (h : Solve.shape s v uses L = .ok S) : S.Fit ∧ S.Has X := by
+  refine ⟨shape_fit hv hX.fit h, ?_⟩
+  cases L with
+  | line l =>
+    simp only [Solve.shape, ok_bind] at h
+    obtain ⟨p, hp, u, hu, h⟩ := h
+    obtain rfl := ok_pure.1 h
+    have U := dir_spec hv hu
+    exact ⟨_, List.mem_singleton_self _, _, _, hv.point (point_ok hp), U.1, U.2, hX⟩
   | offset l r =>
     simp only [Solve.shape, ok_bind] at h
     obtain ⟨p, hp, u, hu, x, hx, h⟩ := h
@@ -206,15 +260,13 @@ theorem shape_spec (hv : Reads v d) {uses : List ℕ} {L : Locus} {S : Solve.Sha
     have L := len_spec hv hX.1 hx
     split_ifs at h with z
     · obtain rfl := ok_pure.1 h
-      refine ⟨Shape.fit_one P U,
-        _, List.mem_singleton_self _, _, _, P, U.1, U.2, mul_self_eq_zero.1 (hX.2.trans ?_)⟩
+      refine ⟨_, List.mem_singleton_self _, _, _, P, U.1, U.2,
+        mul_self_eq_zero.1 (hX.2.trans ?_)⟩
       rw [L.isZero.1 z]; ring
     · obtain ⟨a, ha, A⟩ := offset_spec P U.1 L true
       obtain ⟨b, hb, B⟩ := offset_spec P U.1 L false
       rw [ha, hb] at h
       obtain rfl := ok_pure.1 h
-      refine ⟨fun l hl => (List.mem_cons.1 hl).elim
-        (fun e => e ▸ ⟨⟨_, A⟩, _, U⟩) fun hl => Shape.fit_one B U l hl, ?_⟩
       obtain ⟨left, hl⟩ := on_offset U.2 hX.2
       cases left
       · exact ⟨_, List.mem_cons_of_mem _ (List.mem_singleton_self _), _, _, B, U.1, U.2, hl⟩
@@ -223,21 +275,26 @@ theorem shape_spec (hv : Reads v d) {uses : List ℕ} {L : Locus} {S : Solve.Sha
     simp only [Solve.shape, ok_bind] at h
     obtain ⟨p, hp, x, hx, h⟩ := h
     obtain rfl := ok_pure.1 h
-    have P := hv.point (point_ok hp)
-    have R := len2_spec hv hX.1 hx
-    exact ⟨⟨⟨_, P⟩, _, R⟩, _, _, P, R, hX.2⟩
+    exact ⟨_, _, hv.point (point_ok hp), len2_spec hv hX.1 hx, hX.2⟩
   | thales a b =>
     simp only [Solve.shape, ok_bind] at h
     obtain ⟨p, hp, q, hq, h⟩ := h
     obtain rfl := ok_pure.1 h
     have P := hv.point (point_ok hp)
     have Q := hv.point (point_ok hq)
-    have C := DenotesPt.scale (Denotes.one.div (.ofNat 2)) (P.add Q)
-    have R := (Q.sub P).norm2.div (.ofNat 4)
-    refine ⟨⟨⟨_, C⟩, _, R⟩, _, _, C, R, ?_⟩
+    refine ⟨_, _, DenotesPt.scale (Denotes.one.div (.ofNat 2)) (P.add Q),
+      (Q.sub P).norm2.div (.ofNat 4), ?_⟩
     simp only [Locus.Has, dot, Prod.fst_sub, Prod.snd_sub, Prod.fst_add, Prod.snd_add,
       Prod.smul_fst, Prod.smul_snd, smul_eq_mul] at hX ⊢
     linear_combination hX
+
+/-- Dropping repeats from a list adds nothing to it. -/
+theorem dedup_mem {α : Type} {e : α → α → Bool} {F : α → Prop} {l : List α} (h : ∀ x ∈ l, F x) :
+    ∀ x ∈ l.foldl (fun acc x => if acc.any (e x) then acc else acc ++ [x]) [], F x := by
+  refine foldl_inv (P := fun r => ∀ x ∈ r, F x) l (by simp) fun acc y hy ha => ?_
+  split_ifs
+  · exact ha
+  · exact List.forall_mem_append.2 ⟨ha, by simpa using h y hy⟩
 
 /-- Dropping repeats from a list keeps, for each element, one that the test takes for it. -/
 theorem dedup_spec {α : Type} {e : α → α → Bool} {F T : α → Prop}
@@ -347,6 +404,28 @@ theorem meet_eq (S T : Solve.Shape) : Solve.meet S T =
     else some ((found.flatMap fun | .points ps => ps | _ => []).foldl
       (fun acc p => if acc.any (Exact.same p) then acc else acc ++ [p]) []) := rfl
 
+/-- The points where the curves of two shapes meet are well formed. -/
+theorem found_fit {S T : Solve.Shape} (hS : S.Fit) (hT : T.Fit) :
+    ∀ p ∈ ((curves S).flatMap fun x => (curves T).map fun y => meetOne x y).flatMap
+      fun | .points ps => ps | _ => [], ∃ P, DenotesPt p P := by
+  intro p hp
+  obtain ⟨m, hm, hp⟩ := List.mem_flatMap.1 hp
+  obtain ⟨x, hx, hm⟩ := List.mem_flatMap.1 hm
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm
+  have f := meetOne_fit (curves_fit hS x hx).1 (curves_fit hT y hy).1
+  revert f hp
+  cases meetOne x y <;> simp [Exact.Meet.Fit]
+  exact fun a b => b _ _ a
+
+/-- Every position the solver finds is well formed. -/
+theorem meet_fit {S T : Solve.Shape} {ps : List P2} (hS : S.Fit) (hT : T.Fit)
+    (h : Solve.meet S T = some ps) : ∀ p ∈ ps, ∃ P, DenotesPt p P := by
+  rw [meet_eq] at h
+  dsimp only at h
+  split_ifs at h with w
+  obtain rfl := Option.some.inj h
+  exact dedup_mem (found_fit hS hT)
+
 /-- A point on both loci is among the positions the solver finds, unless the loci share a curve. -/
 theorem meet_spec {S T : Solve.Shape} {X : ℝ × ℝ} {ps : List P2} (hS : S.Fit ∧ S.Has X)
     (hT : T.Fit ∧ T.Has X) (h : Solve.meet S T = some ps) : ∃ p ∈ ps, DenotesPt p X := by
@@ -355,17 +434,9 @@ theorem meet_spec {S T : Solve.Shape} {X : ℝ × ℝ} {ps : List P2} (hS : S.Fi
   split_ifs at h with w
   obtain rfl := Option.some.inj h
   refine (dedup_spec (e := Exact.same) (F := fun p => ∃ P, DenotesPt p P)
-    (T := fun p => DenotesPt p X) ?_ _ [] (by simp) ?_ ?_).2
+    (T := fun p => DenotesPt p X) ?_ _ [] (by simp) (found_fit hS.1 hT.1) ?_).2
   · rintro x y ⟨P, hP⟩ ⟨Q, hQ⟩ e t
     exact hQ.congr ((t.same hQ).1 e).symm
-  · intro p hp
-    obtain ⟨m, hm, hp⟩ := List.mem_flatMap.1 hp
-    obtain ⟨x, hx, hm⟩ := List.mem_flatMap.1 hm
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm
-    have f := meetOne_fit (curves_fit hS.1 x hx).1 (curves_fit hT.1 y hy).1
-    revert f hp
-    cases meetOne x y <;> simp [Exact.Meet.Fit]
-    exact fun a b => b _ _ a
   · obtain ⟨x, hx, X1⟩ := curves_has hS.2
     obtain ⟨y, hy, Y1⟩ := curves_has hT.2
     have c := meetOne_covers (curves_fit hS.1 x hx).2 (curves_fit hT.1 y hy).2 X1 Y1

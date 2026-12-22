@@ -16,11 +16,13 @@ over the real numbers.
 
 * `Sketch.Reads`: the values found so far are exact forms of a drawing's positions and radii.
 * `Sketch.Constraint.Good`: the dimensions of a constraint are well formed and not negative.
+* `Sketch.Values.Fit`: every number found is well formed, and every radius is above zero.
 
 ## Main statements
 
 * `Sketch.holds_spec`: a constraint that holds exactly on the values holds in the drawing.
 * `Sketch.sign_spec`: the sign of a choice is that of its side in the drawing.
+* `Sketch.satisfies_drawing`: well-formed values that pass the exact tests satisfy the sketch.
 * `Sketch.check_sound`: the checker is sound.
 -/
 
@@ -324,37 +326,48 @@ theorem good_of_malformed (h : s.malformed = none) : ∀ c ∈ s.all, c.Good := 
 
 /-! ### The checker -/
 
-/-- Valid values denote the numbers of their drawing. -/
-theorem reads_drawing (h : v.valid = true) : Reads v v.drawing := by
+/-- Every number found is well formed, and every radius found is above zero. -/
+structure Values.Fit (v : Values) : Prop where
+  /-- The positions found are well formed. -/
+  point : ∀ {i p}, v.point? i = some p → ∃ P, DenotesPt p P
+  /-- The radii found are well formed and above zero. -/
+  radius : ∀ {o r}, v.radius? o = some r → r.Fit ∧ 0 < r.val
+
+/-- Well-formed values denote the numbers of their drawing. -/
+theorem Values.Fit.reads (h : v.Fit) : Reads v v.drawing where
+  point {i p} hp := by
+    obtain ⟨P, A, B⟩ := h.point hp
+    have e : v.drawing.point i = (p.1.val, p.2.val) := by simp [Values.drawing, hp]
+    rw [e]
+    exact ⟨.self A.1, .self B.1⟩
+  radius {o r} hr := by
+    have e : v.drawing.radius o = r.val := by simp [Values.drawing, hr]
+    rw [e]
+    exact .self (h.radius hr).1
+
+theorem fit_of_valid (h : v.valid = true) : v.Fit := by
   simp only [Values.valid, Bool.and_eq_true, List.all_eq_true] at h
   constructor
   · intro i p hp
     have k := h.1 _ (point?_mem hp)
     change (fits p.1 && fits p.2) = true at k
     rw [Bool.and_eq_true] at k
-    have e : v.drawing.point i = (p.1.val, p.2.val) := by simp [Values.drawing, hp]
-    rw [e]
-    exact ⟨.self (fits_spec _ k.1), .self (fits_spec _ k.2)⟩
+    exact ⟨(_, _), .self (fits_spec _ k.1), .self (fits_spec _ k.2)⟩
   · intro o r hr
     have k := h.2 _ (radius?_mem hr)
     change (fits r && decide (r.sign > 0)) = true at k
-    rw [Bool.and_eq_true] at k
-    have e : v.drawing.radius o = r.val := by simp [Values.drawing, hr]
-    rw [e]
-    exact .self (fits_spec _ k.1)
-
-theorem isPoint_isSome (h : v.complete s = true) {i : ℕ} (hi : s.isPoint i = true) :
-    ∃ p, v.point? i = some p := by
-  obtain ⟨e, he, k⟩ := (Option.any_eq_true ..).1 hi
-  exact Option.isSome_iff_exists.1 ((complete_spec h he).1.trans k)
+    rw [Bool.and_eq_true, decide_eq_true_eq] at k
+    have F := fits_spec _ k.1
+    exact ⟨F, (sign_pos F).1 k.2⟩
 
 /-- Two points that the checker finds apart are apart in the drawing. -/
-theorem degenerate_ne (hr : Reads v d) (hc : v.complete s = true) (h : Solve.degenerate s v = none)
+theorem degenerate_ne (hr : Reads v d)
+    (hc : ∀ i, s.isPoint i = true → (v.point? i).isSome) (h : Solve.degenerate s v = none)
     {i a b : ℕ} {e : Entity} (he : s.entity? i = some e)
     (hab : e.ends? = some (a, b) ∨ ∃ n c ccw, e = .arc n c a b ccw)
     (pa : s.isPoint a = true) (pb : s.isPoint b = true) : d.point a ≠ d.point b := by
-  obtain ⟨x, hx⟩ := isPoint_isSome hc pa
-  obtain ⟨y, hy⟩ := isPoint_isSome hc pb
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (hc a pa)
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (hc b pb)
   have k := List.findSome?_eq_none_iff.1 h (e, i) (List.mk_mem_zipIdx_iff_getElem?.2 he)
   intro z
   have m := ((hr.point hx).same (hr.point hy)).2 z
@@ -363,26 +376,25 @@ theorem degenerate_ne (hr : Reads v d) (hc : v.complete s = true) (h : Solve.deg
       simp [hx, hy, m] at k
   · simp [hx, hy, m] at k
 
-/-- **The checker is sound.** Values that it accepts are a drawing that satisfies the sketch. -/
-theorem check_sound : Spec.CheckSound := by
-  intro s v moot h
-  obtain ⟨hc, wf, valid, nd, cons, choices⟩ := rejection_none (Option.isNone_iff_eq_none.1 h)
-  have hr := reads_drawing valid
+/-- Well-formed values that pass the exact tests are a drawing that satisfies the sketch: this is
+what the checker and the solver have in common. -/
+theorem satisfies_drawing {moot : List ℕ} (wf : s.malformed = none) (hv : v.Fit)
+    (points : ∀ i, s.isPoint i = true → (v.point? i).isSome)
+    (radii : ∀ o, s.isRound o = true → (v.radius? o).isSome)
+    (nd : Solve.degenerate s v = none) (cons : ∀ c ∈ s.all, c.holds s v = some true)
+    (choices : ∀ x ∈ s.choices.zipIdx,
+      x.1.accepts v (Choice.mask s.choices.length moot) x.2 = true) :
+    s.Satisfies moot v.drawing := by
+  have hr := hv.reads
   have ne : ∀ l a b, s.Ends l a b → v.drawing.point a ≠ v.drawing.point b := by
     intro l a b hl
     obtain ⟨e, he, hab⟩ := Option.bind_eq_some_iff.1 hl
-    exact degenerate_ne hr hc nd he (.inl hab) (hl.points wf).1 (hl.points wf).2
+    exact degenerate_ne hr points nd he (.inl hab) (hl.points wf).1 (hl.points wf).2
   have pos : ∀ o c, s.Centre o c → 0 < v.drawing.radius o := by
     intro o c ho
-    obtain ⟨e, he, k⟩ := Option.bind_eq_some_iff.1 ho
-    obtain ⟨r, hr'⟩ := Option.isSome_iff_exists.1
-      ((complete_spec hc he).2.trans (Option.isSome_iff_exists.2 ⟨c, k⟩))
-    have R := hr.radius hr'
-    simp only [Values.valid, Bool.and_eq_true, List.all_eq_true] at valid
-    have k := valid.2 _ (radius?_mem hr')
-    change (fits r && decide (r.sign > 0)) = true at k
-    rw [Bool.and_eq_true, decide_eq_true_eq] at k
-    rw [← R.2]; exact (sign_pos R.1).1 k.2
+    obtain ⟨r, hr'⟩ := Option.isSome_iff_exists.1 (radii o ho.round)
+    rw [← (hr.radius hr').2]
+    exact (hv.radius hr').2
   refine ⟨fun c m => holds_spec hr ne pos (good_of_malformed wf c m) (cons c m), ?_, ne, ?_, pos⟩
   · intro j c hj
     have k := choices (c, j) (List.mk_mem_zipIdx_iff_getElem?.2 hj)
@@ -401,6 +413,16 @@ theorem check_sound : Spec.CheckSound := by
     simp only [entityFault] at f
     split_ifs at f with g
     simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at g
-    exact degenerate_ne hr hc nd he (.inr ⟨n, c, ccw, rfl⟩) g.1.2 g.2
+    exact degenerate_ne hr points nd he (.inr ⟨n, c, ccw, rfl⟩) g.1.2 g.2
+
+/-- **The checker is sound.** Values that it accepts are a drawing that satisfies the sketch. -/
+theorem check_sound : Spec.CheckSound := by
+  intro s v moot h
+  obtain ⟨hc, wf, valid, nd, cons, choices⟩ := rejection_none (Option.isNone_iff_eq_none.1 h)
+  refine satisfies_drawing wf (fit_of_valid valid) (fun i hi => ?_) (fun o ho => ?_) nd cons choices
+  · obtain ⟨e, he, k⟩ := (Option.any_eq_true ..).1 hi
+    exact (complete_spec hc he).1.trans k
+  · obtain ⟨e, he, k⟩ := (Option.any_eq_true ..).1 ho
+    exact (complete_spec hc he).2.trans k
 
 end Sketch

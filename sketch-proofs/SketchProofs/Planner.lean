@@ -497,6 +497,35 @@ theorem fromCon_sound (S : s.Satisfies moot d) (good : ∀ c ∈ s.all, c.Good) 
   | touchLine' hx => exact lineRound_sound S h m (.inr ⟨rfl, rfl⟩) x hx
   | touchCircle hx => exact roundRound_sound S m x hx
 
+/-- The dimensions in the loci that the planner lists are the sketch's. -/
+theorem loci_fit (good : ∀ c ∈ s.all, c.Good) {st : PlanState}
+    {dirs : Array (Option DirInfo)} {p : ℕ} : ∀ x ∈ loci (Ctx.of s) st dirs p, x.locus.Fit := by
+  intro x hx
+  rcases loci_ok hx with ⟨k, hx⟩ | ⟨-, -, a, b, i, -, -, -, ⟨-, hx⟩ | ⟨-, hx⟩⟩
+  · have g : ((Ctx.of s).cons.getD k default).Good ∨
+        (Ctx.of s).cons.getD k default = .fixed default default default :=
+      (ctx_con k).imp (good _) id
+    generalize (Ctx.of s).cons.getD k default = c at g hx
+    rcases g with g | rfl
+    swap; · cases hx
+    have round : ∀ {l o : ℕ}, x ∈ loci.lineRound (Ctx.of s) st dirs p k l o → x.locus.Fit := by
+      intro l o hx
+      obtain ⟨_, _, _, -, -, ⟨_, -, ⟨_, -, hx⟩ | hx⟩ |
+        ⟨-, ⟨_, _, _, -, -, hx⟩ | ⟨_, _, -, hx⟩⟩⟩ := lineRound_ok hx <;> rw [hx] <;> trivial
+    cases hx with
+    | toPoint _ hx | ofPoint hx | toLine _ hx => rw [hx]; exact g.1
+    | onLine _ hx | onCircle _ hx | through _ hx => rw [hx]; trivial
+    | equalLeft _ _ hx | equalRight _ _ hx =>
+      rcases hx with ⟨-, hx⟩ | ⟨-, hx⟩ <;> rw [hx] <;> trivial
+    | touchLine hx | touchLine' hx => exact round hx
+    | touchCircle hx =>
+      have both : ∀ {o o' : ℕ} {inner : Bool}, (centresLen o o' inner).Fit := by
+        intro o o' inner; cases inner <;> exact ⟨trivial, trivial⟩
+      obtain ⟨_, _, -, -, ⟨_, -, -, ⟨-, hx⟩ | ⟨-, hx⟩ | ⟨-, hx⟩⟩ | ⟨-, hx⟩ | ⟨-, hx⟩⟩ :=
+        roundRound_ok hx <;> rw [hx] <;> first | trivial | exact both
+  · rw [hx]; trivial
+  · rw [hx]; trivial
+
 /-- Every locus the planner lists for a point holds that point, in every drawing that satisfies the
 sketch. -/
 theorem loci_sound (S : s.Satisfies moot d) (good : ∀ c ∈ s.all, c.Good) {st : PlanState}
