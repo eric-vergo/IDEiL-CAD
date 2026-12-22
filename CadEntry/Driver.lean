@@ -506,9 +506,9 @@ private def quoted (word : String) : String := "'" ++ word.replace "'" "'\\''" +
 
 /-- The options of a run of Lake that choose what it loads: a configuration file of another name
 (`-f`), the settings of the configuration (`-K`) and the files of package overrides (`--packages`,
-among the arguments `given`, by their paths from the folder that Lake ran in). Each is a word of a
+among the arguments `args`, by their paths from the folder that Lake ran in). Each is a word of a
 shell command after a space. -/
-private def loadWords (o : LakeOptions) (given : List String) : IO String := do
+private def loadWords (o : LakeOptions) (args : List String) : IO String := do
   let mut words := ""
   unless o.configFile == ({} : LakeOptions).configFile do
     words := words ++ s!" -f {quoted o.configFile.toString}"
@@ -522,7 +522,7 @@ private def loadWords (o : LakeOptions) (given : List String) : IO String := do
       if word.startsWith "--packages=" then (word.drop "--packages=".length).toString :: files rest
       else files rest
     | [] => []
-  for path in files given do
+  for path in files args do
     words := words ++ s!" --packages {quoted (← IO.FS.realPath path).toString}"
   return words
 
@@ -628,8 +628,8 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Im
   let stock ← Lake.LeanInstall.get tc (collocated := true)
   let original := Lake.LakeInstall.ofLean stock
   modifyThe LakeOptions fun o => {o with leanInstall? := some stock, lakeInstall? := some original}
-  let given ← getArgs
-  match given with
+  let args ← getArgs
+  match args with
   | [] | ["--version"] => return ← Lake.lake
   | _ => pure ()
   Lake.processLeadingOptions Lake.lakeOption
@@ -661,7 +661,7 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Im
     guarded (← Lake.loadWorkspace config) select imports
   -- The settings lookup has the toolchain as its root, whose `lake` cannot build over `CadView`.
   let lake? := if root == tc then none else some (root / "bin" / "lake")
-  runBuild load imports lake? (← loadWords opts given) cmd opts config
+  runBuild load imports lake? (← loadWords opts args) cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/
