@@ -266,12 +266,13 @@ def slow (n : Nat) (below : String := "") (between : String := "") (side : Nat :
     s!"#cad block (vec 0 0 0) (vec (Surd.ofRat side) 3 (Surd.ofRat (late {n} : Rat)))\n" ++
     s!"{between}#cad block (vec 0 0 0) (vec 1 1 1)\n{below}"
 
-/-- Waits until the first block of `slow` is measured. The result is false when it was shown before
-that could be seen. -/
+/-- Waits until the first block of `slow` is measured, and its volume in the text before is gone.
+The result is false when its own volume was shown before that could be seen. -/
 def underWay (eng : Engine) : IO Bool := do
-  let there : IO Bool := return (← eng.status).progressLine == some 5
+  let there : IO Bool := return (← eng.status).progressLine == some 5 &&
+    !(← eng.diagnostics).any (·.range.start.line == 5)
   waitUntil there 90000
-  return (← there) && !(← eng.diagnostics).any (·.range.start.line == 5)
+  there
 
 /-- The volumes that `eng` shows as exact until it is idle, each time that they change. -/
 def seen (eng : Engine) : IO (Array (List String)) := do
