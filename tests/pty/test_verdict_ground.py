@@ -2531,6 +2531,15 @@ class VerdictGroundTest(unittest.TestCase):
                            text=True)
         self.assertIn("sorry", r.stdout + r.stderr)
 
+    def audit_verdict(self, app):
+        """The verdict of a new Comparator audit."""
+        app.send_keys("<F1>Comparator: Audit<Enter>")
+        app.wait_for(r"Comparator: ", timeout=20)
+        app.wait_until(lambda x: "Comparator: " not in x.text() and re.search(
+            r"Printed statements match|Audit incomplete|Solution differs", x.text()),
+            "the audit's verdict", timeout=120)
+        return re.search(r"[✓✗] (Printed|Audit|Solution)[^\n]*", app.text()).group(0)
+
     def audit_over_an_import_without_lake(self, engine, way):
         """`Solution.lean` proves its theorem by `A.lean`, which gets a `sorry` that nobody builds.
         The Comparator audit gives no pass, and names the import. The edit is made while the tab is
@@ -2559,14 +2568,7 @@ class VerdictGroundTest(unittest.TestCase):
             app.send_keys("<C-p>")
             app.send_keys("Solution.lean<Enter>")
 
-        def verdict():
-            """The verdict of a new audit."""
-            app.send_keys("<F1>Comparator: Audit<Enter>")
-            app.wait_for(r"Comparator: ", timeout=20)
-            app.wait_until(lambda x: "Comparator: " not in x.text() and re.search(
-                r"Printed statements match|Audit incomplete|Solution differs", x.text()),
-                "the audit's verdict", timeout=120)
-            return re.search(r"[✓✗] (Printed|Audit|Solution)[^\n]*", app.text()).group(0)
+        verdict = lambda: self.audit_verdict(app)
 
         open_solution()
         app.wait_for(r"Solution\.lean ✓✓", timeout=120)
@@ -2611,6 +2613,152 @@ class VerdictGroundTest(unittest.TestCase):
     def test_audit_over_an_import_that_no_library_has_embedded(self):
         """The embedded engine."""
         self.audit_over_an_import_without_lake("embedded", "typed")
+
+
+    def audited_pair(self, engine):
+        """`Solution.lean` proves its theorem by `A.lean`, all is built, and the tab of
+        `Solution.lean` has its double tick. Returns the app, the path of `A.lean`, a function that
+        shows `Solution.lean`, and one that runs a new audit and returns its verdict."""
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n[[lean_lib]]\nname = "P"\n'
+                                    'roots = ["A", "Challenge", "Solution"]\n')
+        a = self.write("A.lean", "theorem base (n : Nat) : n + 0 = n := by simp\n")
+        challenge = self.write("Challenge.lean", "theorem top (n : Nat) : n + 0 = n := sorry\n")
+        solution = self.write("Solution.lean",
+                              "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n")
+        self.lake_build()
+        app = self.start([challenge, solution], cols=250, env={
+            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
+
+        def show():
+            """Quick Open of `Solution.lean`."""
+            app.send_keys("<C-p>")
+            app.send_keys("Solution.lean<Enter>")
+
+        verdict = lambda: self.audit_verdict(app)
+
+        show()
+        app.wait_for(r"Solution\.lean ✓✓", timeout=120)
+        return app, a, show, verdict
+
+    def audit_from_the_other_file(self, engine):
+        """`Challenge.lean` is shown when the source of an import of `Solution.lean` gets a `sorry`
+        that nobody builds, and the audit starts there. It gives no pass: Lake is asked again for
+        each of the two files, also for the one whose tab had its double tick before."""
+        app, a, _, verdict = self.audited_pair(engine)
+        app.send_keys("<C-p>")
+        app.send_keys("Challenge.lean<Enter>")
+        app.wait_until(lambda x: marks(x, ["Challenge.lean"])[0] not in (None, "", "⟳", "?"),
+                       "the mark of Challenge.lean", timeout=120)
+        with open(a, "w") as f:
+            f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
+        self.assertRegex(verdict(), r"✗ Audit incomplete: Solution\.lean: .*imports not built: A")
+
+    def test_audit_from_the_other_file_supervised(self):
+        """The supervised engine."""
+        self.audit_from_the_other_file("supervised")
+
+    def test_audit_from_the_other_file_embedded(self):
+        """The embedded engine."""
+        self.audit_from_the_other_file("embedded")
+
+    def audit_result_after_a_build(self, engine):
+        """A passed audit, then the import of `Solution.lean` gets a `sorry` and is built in a
+        terminal. The pass does not stay in the Audit tab when the tab of `Solution.lean` is checked
+        over the new import. Before that, the look at each file of the pair keeps the pass."""
+        app, a, show, verdict = self.audited_pair(engine)
+        self.assertIn("Printed statements match", verdict())
+        for name in ("Challenge.lean", "Solution.lean"):
+            app.send_keys("<C-p>")
+            app.send_keys(name + "<Enter>")
+            app.wait_until(lambda x, n=name: marks(x, [n])[0] not in (None, "", "⟳", "?"),
+                           "the mark of " + name, timeout=120)
+            time.sleep(1.5)
+            self.assertIn("Printed statements match", app.text(), "after a look at " + name)
+        with open(a, "w") as f:
+            f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
+        self.lake_build()
+        app.wait_until(lambda x: "Printed statements match" not in x.text(), "the pass gone", timeout=120)
+        app.wait_for(r"Comparator: the imports of Solution\.lean changed after the audit", timeout=30)
+        self.assertRegex(verdict(), r"✗ Solution differs: .*sorry|✗ Solution differs: extra axioms: .*sorryAx")
+
+    def test_audit_result_after_a_build_supervised(self):
+        """The supervised engine."""
+        self.audit_result_after_a_build("supervised")
+
+    def test_audit_result_after_a_build_embedded(self):
+        """The embedded engine."""
+        self.audit_result_after_a_build("embedded")
+
+    def audit_result_after_a_build_of_the_app(self, engine):
+        """A passed audit, with its diff in front. The import of `Solution.lean` gets a `sorry`, and
+        the app builds the project. The pass does not stay in the Audit tab."""
+        app, a, _, verdict = self.audited_pair(engine)
+        self.assertIn("Printed statements match", verdict())
+        with open(a, "w") as f:
+            f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
+        app.send_keys("<F7>")
+        app.wait_until(lambda x: os.path.getmtime(a) < os.path.getmtime(
+            os.path.join(self.proj, ".lake", "build", "lib", "lean", "Solution.olean")), "the build", timeout=120)
+        app.wait_for(r"Comparator: the imports of (Solution|Challenge)\.lean changed after the audit", timeout=60)
+
+    def test_audit_result_after_a_build_of_the_app_supervised(self):
+        """The supervised engine."""
+        self.audit_result_after_a_build_of_the_app("supervised")
+
+    def test_audit_result_after_a_build_of_the_app_embedded(self):
+        """The embedded engine."""
+        self.audit_result_after_a_build_of_the_app("embedded")
+
+    def audit_after_a_source_is_put_back(self, engine):
+        """The source of an import was edited while the tab was closed, so the tab says `L?`. The
+        source is put back, and an audit is asked for at once. It passes: the reason of the `L?` is
+        over."""
+        app, a, show, verdict = self.audited_pair(engine)
+        with open(a) as f:
+            before = f.read()
+        app.send_keys("<C-w>")
+        with open(a, "w") as f:
+            f.write(before.replace("by simp", "sorry"))
+        show()
+        app.wait_for(r"Solution\.lean L\?", timeout=120)
+        with open(a, "w") as f:
+            f.write(before)
+        self.assertIn("Printed statements match", verdict())
+
+    def test_audit_after_a_source_is_put_back_supervised(self):
+        """The supervised engine."""
+        self.audit_after_a_source_is_put_back("supervised")
+
+    def test_audit_after_a_source_is_put_back_embedded(self):
+        """The embedded engine."""
+        self.audit_after_a_source_is_put_back("embedded")
+
+    def test_audit_with_a_stopped_engine(self):
+        """`Solution.lean` has a command that ends the worker, also after its one automatic restart.
+        The audit says at once that the engine stopped."""
+        app, _, show, verdict = self.audited_pair("supervised")
+        app.send_keys("<C-w>")
+        with open(os.path.join(self.proj, "Solution.lean"), "w") as f:
+            f.write("import A\n\n#eval (IO.Process.exit 0 : IO Unit)\n"
+                    "theorem top (n : Nat) : n + 0 = n := base n\n")
+        show()
+        app.wait_for(r"stopped again after its one automatic restart", timeout=120)
+        start = time.time()
+        said = verdict()
+        self.assertRegex(said, r"✗ Audit incomplete: Solution\.lean: its engine stopped; Restart Engine")
+        load_bound(self, time.time() - start <= 30.0, "the audit took %.1f s" % (time.time() - start))
+
+    def test_audit_of_a_file_with_a_lone_carriage_return(self):
+        """`Solution.lean` has a carriage return without a line feed in a comment. The audit ends at
+        once with that reason."""
+        app, _, show, verdict = self.audited_pair("supervised")
+        app.send_keys("<C-w>")
+        with open(os.path.join(self.proj, "Solution.lean"), "w", newline="") as f:
+            f.write("import A\n\n-- a\rb\ntheorem top (n : Nat) : n + 0 = n := base n\n")
+        show()
+        app.wait_for(r"carriage return without a line feed", timeout=60)
+        self.assertRegex(verdict(), r"✗ Audit incomplete: Solution\.lean: the file has a carriage return")
 
     def test_checked_declaration_belongs_to_the_saved_run(self):
         """An earlier command can declare the same name with another type after a later edit.

@@ -183,7 +183,7 @@ def comparatorAudit (s : State) : State × Array Cmd :=
     if s.knownFile? c == some false then s.say (noPairMessage c so) else
     if s.knownFile? so == some false then s.say (noPairMessage so c) else
     let r : ComparatorRun := { challenge := c, solution := so, returnTo := s.absPath s.doc.path,
-                               diffOnly? := s.auditUnavailable? }
+                               number := s.navNextId, diffOnly? := s.auditUnavailable? }
     -- Both files need an answer from this audit, even if neither buffer changed.
     ({ s with comparator? := some r, auditCache := #[], panel := { s.panel with auditRows := #[] },
               message :=
@@ -193,6 +193,25 @@ def comparatorAudit (s : State) : State × Array Cmd :=
 /-- The tab, text generation and line endings that identify one input of an audit. -/
 def auditVersion (d : EditorDoc) : AuditVersion :=
   (d.uid, d.editGen, d.doc.finalNewline, d.doc.crlf)
+
+/-- True if what the audit answer `e` rests on is not what the engine of its tab `d` has now. These
+are the cases:
+
+* its import read other files than the import of the audit;
+* no verdict can rest on its imports, and one could in the audit;
+* a build or a change of the settings came after its check. -/
+def auditOutdated (s : State) (e : AuditCacheEntry) (d : EditorDoc) : Bool :=
+  (match e.importStamp?, d.importStamp? with
+    | some a, some b => a != b
+    | _, _ => false) ||
+  e.gap?.isNone && match (s.verdictOf d).engine with
+    | some (.noProject _, _) | some (.uncovered _, _) => true
+    | some (run, _) => run.outdated
+    | none => false
+
+/-- The message when the rows of the Audit tab go away because of the imports of tab `name`. -/
+def auditOutdatedMessage (name : String) : String :=
+  s!"Comparator: the imports of {name} changed after the audit; run it again"
 
 /-- Both answers are in (or no engine can give them): the Audit tab and the diff. Answers that
 cannot give a verdict (`Comparator.incomplete?`) show `✗ Audit incomplete: <reason>` in the Audit
@@ -207,7 +226,8 @@ def comparatorFinish (s : State) (r : ComparatorRun)
     | some i => { s with active := i }
     | none => s
   let showRows (s : State) (rows : Array AuditRow) : State :=
-    { s with panel := s.panel.setList .audit rows, build := { s.build with visible := true } }
+    { s with panel := s.panel.setList .audit rows, build := { s.build with visible := true },
+             auditOf := (res.map fun (a, b) => #[a, b]).getD #[] }
   match res.bind fun (a, b) => Comparator.incomplete? a b with
   | some why =>
     let v := Comparator.incompleteVerdict why
@@ -228,11 +248,15 @@ def comparatorFinish (s : State) (r : ComparatorRun)
 and asks for its declarations. It caches the answers, and finishes when both are in. -/
 def comparatorKick (s : State) : State × Array Cmd := Id.run do
   let some r := s.comparator? | do
-    -- A displayed result belongs to both tab versions. A reload can leave all lines equal.
-    if !s.panel.auditRows.isEmpty && s.auditCache.any (fun e =>
-        !s.allDocs.any fun d => s.absPath d.doc.path == e.path && !d.doc.dirty &&
-          auditVersion d == e.version) then
-      return ({ s with panel := { s.panel with auditRows := #[] }, auditCache := #[] }, #[])
+    if s.panel.auditRows.isEmpty then return (s, #[])
+    let drop : State :=
+      { s with panel := { s.panel with auditRows := #[] }, auditCache := #[], auditOf := #[] }
+    for e in s.auditOf do
+      -- A displayed result belongs to both tab versions. A reload can leave all lines equal.
+      let some d := s.allDocs.find? fun d => s.absPath d.doc.path == e.path && !d.doc.dirty &&
+        auditVersion d == e.version | return (drop, #[])
+      if s.auditOutdated e d then
+        return ({ drop with message := auditOutdatedMessage d.tabName }, #[])
     return (s, #[])
   let idx (p : System.FilePath) := s.docs.findIdx? fun d => s.absPath d.doc.path == p
   -- a pair file that was opened for the audit but is not on disk: no pair
@@ -260,6 +284,12 @@ def comparatorKick (s : State) : State × Array Cmd := Id.run do
       let d := s.docs.getD i default
       if d.doc.dirty then
         return s.comparatorFinish { r with diffOnly? := some (auditUnsavedText d.tabName) } none
+      -- (the engine has another text than the file: no answer of it is about the file)
+      if let some why := leanDiffersReason d then
+        let e (q : System.FilePath) : AuditCacheEntry :=
+          { path := q, version := auditVersion (((idx q).bind (s.docs[·]?)).getD d), decls := #[],
+            gap? := if q == p then some why else none }
+        return s.comparatorFinish r (some (e r.challenge, e r.solution))
   let cached (p : System.FilePath) : Option AuditCacheEntry :=
     match idx p with
     | some i =>
@@ -288,7 +318,7 @@ def comparatorKick (s : State) : State × Array Cmd := Id.run do
         s!"Comparator: waiting for Lake's answer about {t.fileName.getD t.toString}…"
       else s!"Comparator: waiting for {t.fileName.getD t.toString} to elaborate…"
     let ask (s : State) (r : ComparatorRun) : State :=
-      let s := s.navRequest .audit (auto := true)
+      let s := s.navRequest .audit (auto := true) (audit := r.number)
       { s with comparator? := some
                  { r with req? := some (t, s.navReqId, auditVersion s.cur),
                           waitFrom? := some (t, t0) } }
@@ -329,7 +359,7 @@ def comparatorKick (s : State) : State × Array Cmd := Id.run do
                              message := waiting }, #[])
           let e : AuditCacheEntry :=
             { path := t, version, decls := ds, errors := s.cur.auditErrors,
-              gap? := s.cur.auditGap? }
+              gap? := s.cur.auditGap?, importStamp? := s.cur.importStamp? }
           let cache := (s.auditCache.filter (·.path != t)).push e
           return ({ s with auditCache := cache,
                            comparator? := some { r with req? := none, waitFrom? := none } }, #[])

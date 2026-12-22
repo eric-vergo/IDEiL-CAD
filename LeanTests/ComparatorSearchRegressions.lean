@@ -10,6 +10,7 @@ import IdeilGui.Render
 import Ideil.Project.Setup
 import LeanTests.Support.Check
 import LeanTests.Support.Events
+import Ideil.UI.EngineBridge.Poll
 import Ideil.UI.Panel
 
 /-!
@@ -145,6 +146,55 @@ def auditTests (check : Check) : IO Unit := do
   check "complete answers still give the ✓ and the diff"
     (sk.message.startsWith "✓ Printed statements match: 2 declarations" && sk.cur.kind.isDiff)
     sk.message
+  -- the rows rest on the two texts and on the files that the two imports read
+  let after (f : EditorDoc → EditorDoc) (s : State) : State :=
+    let docs := s.docs.map fun d =>
+      if !d.kind.isDiff && d.doc.path.toString == "/p/Solution.lean" then f d else d
+    ({ s with docs }.update (.tick 6)).1
+  let stamped (n : UInt64) : EditorDoc → EditorDoc := ({ · with importStamp? := some n })
+  let audited := run (after ({ stamped 7 · with uid := 5 }) pairState) chal chal
+  let same := after (stamped 7) audited
+  let other := after (stamped 8) audited
+  check "Comparator: the result goes away when an import of the pair reads other files"
+    (!same.panel.auditRows.isEmpty && other.panel.auditRows.isEmpty &&
+      other.message == "Comparator: the imports of Solution.lean changed after the audit; \
+        run it again") other.message
+  let edited (s : State) : State := after (fun d => { d with editGen := d.editGen + 1 }) s
+  let beside := audited.markSaved { path := "/p/Lib.lean" }
+  check "Comparator: the result goes away with an edit, also after another file was saved"
+    ((edited audited).panel.auditRows.isEmpty && !beside.panel.auditRows.isEmpty &&
+      (edited beside).panel.auditRows.isEmpty) s!"{beside.panel.auditRows.size}"
+  check "Comparator: which reasons of an engine item end a result"
+    ([EngineBridge.rebuiltWhy "A", EngineBridge.builtWhy, EngineBridge.settingsWhy].all
+        (EngineRun.unconfirmed · |>.outdated) &&
+      !(EngineRun.unconfirmed EngineBridge.noAnswerWhy).outdated && !EngineRun.seen.outdated) ""
+  -- the pair is hidden behind the diff, and only the engine's own words tell of the change
+  let says (run : EngineRun) (s : State) : State :=
+    let rows := s.docs.filterMap fun d =>
+      if d.doc.path.toString == "/p/Solution.lean" && !d.kind.isDiff then
+        some { path := d.doc.path.toString, uid := d.uid, verdict := { engine := some (run, 0) } }
+      else none
+    after id { s with board := Board.ofRows rows }
+  let gone (run : EngineRun) : Bool := (says run audited).panel.auditRows.isEmpty
+  check "Comparator: the result goes away when an import of a hidden tab was built again"
+    (audited.cur.kind.isDiff && gone (.unconfirmed (EngineBridge.rebuiltWhy "A")) &&
+      !gone .ready && !gone (.unconfirmed EngineBridge.noAnswerWhy) && !gone .awaitingLake) ""
+  check "Comparator: the result goes away when no verdict can rest on the imports of the pair"
+    (gone (.noProject "imports not built: A") && gone (.uncovered "no project")) ""
+  -- Lake is asked one time for each audit: a request that is made again has its number
+  let (again, _) := Command.comparatorAudit.run sk
+  let (again, _) := again.update (.tick 7)
+  let number (s : State) : Nat := ((s.navReq?.map (·.audit)).getD 0)
+  check "Comparator: a request that is made again belongs to the same audit"
+    (number s4 != 0 && number s4 == number s6 && number again != 0 && number again != number sk)
+    s!"{number s4} {number s6} {number sk} {number again}"
+  -- Lean reads the file as another text than the tab shows: no answer is about the file
+  let differs := { pairState with docs := pairState.docs.map fun d =>
+    { d with doc := { d.doc with leanDiffers := d.doc.path.toString == "/p/Solution.lean" } } }
+  let (differs, _) := (Command.comparatorAudit.run differs).1.update (.tick 1)
+  check "Comparator: a file that Lean reads differently gives no verdict"
+    (differs.comparator?.isNone && differs.message.startsWith
+      "✗ Audit incomplete: Solution.lean: the file has a carriage return") differs.message
   -- the Challenge is missing (scan) / opened but not on disk
   let sol := docAt "/w/C/Solution.lean" "theorem t : True := trivial\n"
   let sp0 := { (State.ofDoc sol 120 40) with engineLabel := "supervised idle" }

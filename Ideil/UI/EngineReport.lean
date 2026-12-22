@@ -89,6 +89,15 @@ inductive EngineRun where
   | uncovered (why : String)
 deriving Repr, BEq, Inhabited
 
+/-- True if the item says that a build or a change of the settings came after the check. The reasons
+are those of the engine bridge: an import was built again, the project was built, or its settings
+changed. -/
+def EngineRun.outdated : EngineRun → Bool
+  | .unconfirmed why =>
+    why.endsWith "built since this file was checked" ||
+      why.endsWith "settings changed since this file was checked"
+  | _ => false
+
 /-- Why the re-check does not judge an item of a file (the `UnjudgedKind` of the engine). -/
 inductive UnjudgedKind where
   /-- An `unsafe` declaration: never in the export. -/

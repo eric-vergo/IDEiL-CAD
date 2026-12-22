@@ -180,8 +180,8 @@ def noEngineWhy? (ws : Workspace) : IO (Option String) := do
 /-- What Lake's answer says about the modules that an import loaded. -/
 inductive Account where
   /-- Lake names each module that is not of the toolchain or of the app, with the file that was
-  loaded. -/
-  | all
+  loaded. `stamp` is the number of the files that the import read (`LoadedModules.stamp`). -/
+  | all (stamp : UInt64)
   /-- One is not accounted for, with the reason, or nothing tells which modules were loaded. -/
   | missing (why : String)
   /-- The engine has another import now, which gets a question of its own. -/
@@ -452,7 +452,7 @@ private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupRes
   if made.number? != some loaded.importAt then return .void
   let r ← IO.ofExcept (← IO.wait answer)
   if let some why := r.warning? then return .missing why
-  return (← r.unaccounted? loaded).elim .all .missing
+  return (← r.unaccounted? loaded).elim (.all loaded.stamp) .missing
 
 -- `info` with `file`'s own check, for the header of `asked`, started behind its engine (`checkFile`
 -- on a dedicated task). With `waits`, the marks of the file wait for the answer: Lake runs in the
@@ -506,6 +506,15 @@ private def ProjectInfo.isFile (info : ProjectInfo) (file doc : System.FilePath)
 def ProjectInfo.checkIsVoid (info : ProjectInfo) : IO Bool := do
   let some a := info.account? | return false
   return (← IO.hasFinished a) && a.get matches .ok .void
+
+/-- The number of the files that the import read, when Lake's answer accounts for each of them
+(`Account.all`). -/
+def ProjectInfo.importStamp? (info : ProjectInfo) : IO (Option UInt64) := do
+  let some a := info.account? | return none
+  if !(← IO.hasFinished a) then return none
+  match a.get with
+  | .ok (.all n) => return if n == 0 then none else some n
+  | _ => return none
 
 /-- The verdict of the finished check of `info` for the document `doc?` of the engine (`judge`
 against `info.setup?`). The result is `none` in these cases:

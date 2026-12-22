@@ -135,6 +135,12 @@ structure InputsBase where
   loaded : LoadedModules := { importAt }
   deriving Inhabited
 
+/-- The number of the files that were read (`LoadedModules.stamp`). -/
+def InputsBase.stamp (b : InputsBase) : UInt64 :=
+  if b.gap?.isSome || b.tainted?.isSome then 0
+  else b.files.foldl (init := 1) fun h f =>
+    mixHash h (hash (f.path.toString, f.mtimeNs, f.size, f.absent))
+
 /-- A declaration as written (or as Lean elaborated it), before status. -/
 structure RawDecl where
   /-- The name as written (`DeclStatus.name`), macro scopes erased. -/

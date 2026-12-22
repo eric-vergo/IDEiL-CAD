@@ -52,6 +52,8 @@ tag := "api-Ideil.UI.EngineReport-types"
 tag := "api-Ideil.UI.EngineReport-defs"
 %%%
 
+{apiDecl Ideil.UI.EngineRun.outdated}
+
 {apiDecl Ideil.UI.UnjudgedKind.words}
 
 {apiDecl Ideil.UI.UnjudgedItem.text}

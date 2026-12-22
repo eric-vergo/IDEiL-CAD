@@ -216,7 +216,7 @@ def active (check : Check) : IO Unit := do
     s!"{repr e} {repr c} diags={ds.size} decls={repr (d.map declKernels)} " ++
       s!"got {repr a} expected {x}"
   check "tab states: every combination of the active tab"
-    (bad.isEmpty && table.length == 1320) s!"{table.length} cases, {bad.length} differ: {shown}"
+    (bad.isEmpty && table.length == 1452) s!"{table.length} cases, {bad.length} differ: {shown}"
   -- the principle
   let independent (c : CheckRun) : Bool := match c with | .accepted => true | _ => false
   let badPassed := table.filter fun (_, c, ds, d, a, _) =>
