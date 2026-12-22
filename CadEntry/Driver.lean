@@ -33,6 +33,10 @@ checks the imports that the workspace declares. Any other compiled file of the p
 untracked import, leaves no mark in a trace, although a tactic above it may have chosen a literal
 from it. A build therefore repeats every module between an untracked import and a requested
 module that can measure, and `--no-build` refuses. The text of a command plays no part.
+
+A repeated build reads the untracked file itself as it is. A file that a build of Lake left there
+(its `.trace` lies beside it) was made from a source that no job of this command checks, so it can be
+out of date. A requested module that can measure refuses it, in a build too.
 -/
 
 /-
@@ -63,6 +67,8 @@ public structure Supplied where
   /-- An untracked module and another module of the project that it was compiled against.
   No rebuild can bring the first up to date with the second. -/
   unchecked? : Option (Lean.Name × Lean.Name) := none
+  /-- An untracked module that Lake compiled, and its compiled file. -/
+  left? : Option (Lean.Name × FilePath) := none
   /-- The modules of the workspace that a file of the toolchain or the installation reads. -/
   needs : Array Lean.Name := #[]
   /-- The import leads to the command. -/
@@ -123,6 +129,32 @@ private def declareIt := "Declare it in Lake and rebuild."
 private def untracked (name : Lean.Name) (remedy : String) : String :=
   s!"cannot replay CAD output with untracked import {name}. {remedy}"
 
+/-- The spelling on disk of a module whose name differs from its compiled file only in case. The
+path of the file has its links resolved, which gives the spelling of the folder entries. -/
+private def onDisk (name : Lean.Name) (file : FilePath) : Lean.Name := Id.run do
+  let parts := (file.withExtension "").components
+  let found := (parts.drop (parts.length - name.components.length)).foldl .str .anonymous
+  if found.toString.toLower == name.toString.toLower then found else name
+
+/-- What to do about a compiled file that a build of Lake left and that no job of this command
+checks. Lake builds the modules of a `lean_lib` for an import, and no others. -/
+private def leftRemedy (ws : Workspace) (name : Lean.Name) (file : FilePath) : String :=
+  let written := onDisk name file
+  if written != name && (ws.findModule? written).isSome then
+    s!"The lakefile declares {written}. Write `import {written}` and rebuild."
+  else if (ws.findTargetModule? written).isSome then
+    s!"{written} is the root of an executable, which Lake does not build for an import. \
+      Add it to a lean_lib and rebuild."
+  else
+    s!"No lean_lib holds it, and {file} is from an earlier build. \
+      Declare it in a lean_lib and rebuild, or remove that file."
+
+/-- The import that Lake does not check, for an import without a job, and its remedy. -/
+private def gapOf (ws : Workspace) (s : Supplied) : Option (Lean.Name × String) :=
+  match s.left? with
+  | some (name, file) => some (name, leftRemedy ws name file)
+  | none => s.gap?.map (·, declareIt)
+
 /-- All files that `next` leads to from the files of `start`, themselves included. -/
 private def reach (next : FilePath → Array FilePath) (start : Array FilePath) :
     Std.HashSet FilePath := Id.run do
@@ -153,10 +185,11 @@ private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
         needs := needs ++ s.needs.map (name, ·)
         pure {
           measures := s.measures
-          gap? := s.gap?.map (·, declareIt)
-          fault? := s.unchecked?.map fun (a, b) =>
-            s!"cannot check untracked import {a}, compiled against {b}. \
-              Declare {a} in Lake and rebuild." }
+          gap? := gapOf ws s
+          fault? := (s.left?.map fun (a, file) => untracked a (leftRemedy ws a file)) <|>
+            s.unchecked?.map fun (a, b) =>
+              s!"cannot check untracked import {a}, compiled against {b}. \
+                Declare {a} in Lake and rebuild." }
     row := { row with
       measures := row.measures || below.measures || name.getRoot == `CadView
       gap? := row.gap? <|> below.gap?
@@ -254,8 +287,8 @@ private def Guarded.announce (g : Guarded) (file : FilePath) (header : Header) :
   g.checks.atomically do
     for name in names do
       if (g.ws.findModule? name).isSome then continue
-      if let some gap := (← header.supplied name).gap? then
-        if ← g.needed file then g.say (untracked gap declareIt)
+      if let some (gap, remedy) := gapOf g.ws (← header.supplied name) then
+        if ← g.needed file then g.say (untracked gap remedy)
 
 /-- Check the imports of a module after their jobs. The second result asks for a fresh output. -/
 private def Guarded.check (g : Guarded) (m : Lake.Module) (imports : Array Lean.Name) :

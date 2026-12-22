@@ -2015,6 +2015,92 @@ def outer_path(work, stage, tc, terminal):
     checks.done("untracked modules of a dependency and of LEAN_PATH")
 
 
+def left_by_lake(work, stage, tc, terminal):
+    """A compiled file that Lake built and that no job checks is refused, also where a build is allowed."""
+    checks = Checks("left-by-lake")
+    lake = stage / "bin/lake"
+    use = "import {}\nimport Alias\n#part height\n"
+    value = "def height : Nat := {}\n"
+
+    def refused(project, state, name, remedy, *routes, env=None):
+        """Status 3 without a build and 1 with one, the import and its remedy named, and no number."""
+        for args in routes:
+            for flags, status in ((("--no-build",), 3), ((), 1)):
+                answers(checks, f"{state}: {' '.join((*flags, *args))}",
+                        attempt(project, lake, *flags, *args, env=env),
+                        lambda text: withheld(text, name) and remedy in text, status)
+
+    def measured_at_five(project, state, env=None):
+        """With a job for the import the project is measured, and the new height is read."""
+        answers(checks, f"{state}: build", attempt(project, lake, "build", "Inside", env=env),
+                lambda text: numbers(text, 5))
+        for flags in ((), ("--no-build",)):
+            answers(checks, f"{state}: {' '.join((*flags, 'lean'))}",
+                    attempt(project, lake, *flags, "lean", "Outside.lean", env=env), lambda text: reports(text, 5))
+
+    # The root of an executable: Lake builds it for the program, never for an import.
+    program = '[[lean_exe]]\nname = "show"\nroot = "Show"\n'
+    project = lake_project(work / "root", {
+        "lakefile.toml": libraries("Alias", "Inside", "Middle", "Plain") + program, "Alias.lean": ALIAS,
+        "Show.lean": value.format(4) + "def main : IO Unit := pure ()\n",
+        "Inside.lean": use.format("Show"), "Outside.lean": use.format("Show"),
+        "Middle.lean": "import Show\ndef middle : Nat := height\n",
+        "Through.lean": "import Middle\nimport Alias\n#part middle\n",
+        "Plain.lean": "import Show\n#eval height\n"})
+    run(project, lake, "build", "+Show")
+    for height in (4, 5):
+        (project / "Show.lean").write_text(value.format(height) + "def main : IO Unit := pure ()\n")
+        refused(project, f"executable root at {height}", "Show", "root of an executable",
+                ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"), ("lean", "Through.lean"))
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Outside.lean")
+        checks(f"executable root: {mode} engine", result.returncode in (0, 3)
+               and withheld(result.stdout + result.stderr, "Show"), said(result))
+    result = attempt(project, lake, "lean", "Plain.lean")
+    checks("a file without the command reads the executable's root as before",
+           (result.returncode, result.stdout) == (0, "4\n"), said(result))
+    answers(checks, "a library without the command builds over the executable's root",
+            attempt(project, lake, "build", "Plain"), lambda text: "untracked" not in text)
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside", "Middle", "Plain", "Show") + program)
+    measured_at_five(project, "the executable's root in a library")
+
+    # An import whose letters differ in case from the module of the library.
+    project = lake_project(work / "case", {
+        "lakefile.toml": libraries("Alias", "Dimensions", "Inside"), "Alias.lean": ALIAS,
+        "Dimensions.lean": value.format(4),
+        "Inside.lean": use.format("dimensions"), "Outside.lean": use.format("dimensions")})
+    run(project, lake, "build", "Dimensions")
+    for height in (4, 5):
+        (project / "Dimensions.lean").write_text(value.format(height))
+        refused(project, f"other case at {height}", "dimensions", "`import Dimensions`",
+                ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"))
+    for name in ("Inside.lean", "Outside.lean"):
+        (project / name).write_text(use.format("Dimensions"))
+    measured_at_five(project, "the declared spelling")
+
+    # A library taken off the lakefile leaves its compiled file, and so does another project's build
+    # on the caller's LEAN_PATH.
+    project = lake_project(work / "removed", {
+        "lakefile.toml": libraries("Alias", "Dimensions", "Inside"), "Alias.lean": ALIAS,
+        "Dimensions.lean": value.format(4), "Far.lean": use.format("Heights"),
+        "Inside.lean": use.format("Dimensions"), "Outside.lean": use.format("Dimensions")})
+    other = lake_project(work / "other", {"lakefile.toml": libraries("Heights"), "Heights.lean": value.format(4)})
+    run(project, lake, "build", "Dimensions")
+    run(other, lake, "build", "Heights")
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside"))
+    path = {"LEAN_PATH": str(other / ".lake/build/lib/lean")}
+    for height in (4, 5):
+        (project / "Dimensions.lean").write_text(value.format(height))
+        (other / "Heights.lean").write_text(value.format(height))
+        refused(project, f"removed library at {height}", "Dimensions", "from an earlier build",
+                ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"))
+        refused(project, f"another project's build at {height}", "Heights", "from an earlier build",
+                ("lean", "Far.lean"), env=path)
+    (project / "lakefile.toml").write_text(libraries("Alias", "Dimensions", "Inside"))
+    measured_at_five(project, "the library declared again")
+    checks.done("compiled files that Lake built and no job checks")
+
+
 def setup_header(work, stage, tc, terminal):
     """The header that a caller gives setup-file decides what is checked, not the file on disk."""
     checks = Checks("setup-header")
@@ -2263,6 +2349,7 @@ INPUT_GROUPS = {
     "toolchain-names": toolchain_names,
     "untracked-chains": untracked_chains,
     "outer-path": outer_path,
+    "left-by-lake": left_by_lake,
     "setup-header": setup_header,
     "own-leancad": own_leancad,
     "document-spellings": document_spellings,

@@ -86,8 +86,15 @@ private def Places.make (layout : Layout) (bundled : Bool) (path : Lean.SearchPa
 private def merge (a b : Supplied) : Supplied where
   gap? := a.gap? <|> b.gap?
   unchecked? := a.unchecked? <|> b.unchecked?
+  left? := a.left? <|> b.left?
   needs := b.needs.foldl (fun ns n => if ns.contains n then ns else ns.push n) a.needs
   measures := a.measures || b.measures
+
+/-- Whether a build of Lake wrote this compiled file: its trace lies beside it, or beside the file
+that it links to. -/
+private def builtByLake (found real : FilePath) : IO Bool := do
+  if ← (found.withExtension "trace").pathExists then return true
+  (real.withExtension "trace").pathExists
 
 /-- Follow the compiled imports of a module, each module once. A file that cannot be read could
 import the command. -/
@@ -99,11 +106,14 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   p.known.modify (·.insert name {})
   let mut all : Supplied := { measures }
   let mut own := false
-  let file? : IO (Option FilePath) := do
-    (← p.path.findModuleWithExt "olean" name).mapM fun file => IO.FS.realPath file
-  if let some file := (← file?.toBaseIO).toOption.join then
+  let mut left? := none
+  let file? : IO (Option (FilePath × FilePath)) := do
+    (← p.path.findModuleWithExt "olean" name).mapM fun found => return (found, ← IO.FS.realPath found)
+  if let some (found, file) := (← file?.toBaseIO).toOption.join then
     own := p.own.any fun dir => Ideil.Core.Path.within dir.toString file.toString
     unless own do own ← p.layout.isBundled name file
+    unless own do
+      if ← builtByLake found file then left? := some (name, file)
     match ← (compiledImports file).toBaseIO with
     | .ok names => for name in names do all := merge all (← p.follow name)
     | .error _ => all := { all with measures := true }
@@ -112,7 +122,7 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   else unless own do
     let other := all.gap? <|> all.needs[0]?
     all := { gap? := some name, unchecked? := all.unchecked? <|> other.map (name, ·),
-             measures := all.measures }
+             left? := left? <|> all.left?, measures := all.measures }
   p.known.modify (·.insert name all)
   return all
 
