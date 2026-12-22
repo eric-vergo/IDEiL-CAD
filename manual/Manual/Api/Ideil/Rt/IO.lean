@@ -167,7 +167,9 @@ tag := "api-Ideil.Rt.IO-defs"
 
 {apiDecl Ideil.Rt.IO.userFileMax}
 
-{apiDecl Ideil.Rt.IO.mibText}
+{apiDecl Ideil.Rt.IO.sizeText}
+
+{apiDecl Ideil.Rt.IO.overLimitText}
 
 {apiDecl Ideil.Rt.IO.UserRefusal.text}
 
@@ -224,6 +226,8 @@ tag := "api-Ideil.Rt.IO-defs"
 {apiDecl Ideil.Rt.IO.getEnv}
 
 {apiDecl Ideil.Rt.IO.homeDir?}
+
+{apiDecl Ideil.Rt.IO.tempBase}
 
 {apiDecl Ideil.Rt.IO.createTempDir}
 

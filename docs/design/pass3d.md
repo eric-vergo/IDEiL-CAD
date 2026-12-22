@@ -177,10 +177,10 @@ pipelines and uniform struct have room for it; nothing of it is built.
   hostile commands refused without a draw or a crash. Each of these faults made it fail when
   planted: the depth test `always`; the depth loaded instead of cleared (`MTLLoadActionLoad`); the
   3D command buffer committed after the frame's flush; the faces without their slope bias; the
-  edges without their margin toward the viewer. Shaders that do not compile make it fail too, with
-  the message on stderr once, and uploads and draws answered unavailable and frees done; no test
-  asserts that path on the GPU (it would need a test-only way to break the compilation), the stub
-  unit asserts it on the model. `qa.sh` builds and runs the program (its stages `pass3d-build` and
+  edges without their margin toward the viewer. It then ends the pass and starts it on a text that is
+  no shader (`ideil_gpu_probe_shaders`, in the program's own test object): the pass is not ready,
+  uploads and draws are answered unavailable and frees done, the target keeps its pixels, the message
+  is on stderr once, and the pass started afresh on its own shaders draws the same frame. `qa.sh` builds and runs the program (its stages `pass3d-build` and
   `pass3d`); a change to `c/ideil_r_metal*` or to the pass's Lean modules is checked with it before
   it lands (the gate's `--test .lake/build/bin/ideil-pass3d-test`).
 

@@ -1159,6 +1159,15 @@ also checks the warning with stock Lean, the private compiler and Lake, repeated
 updates and permission changes in the workers. The complete `cad` lane includes additional
 checks of how the compiler handles declarations. `ENGINE_LANE=cadgeometry bash tests/engine/run.sh`
 runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
+`ENGINE_LANE=cadscan bash tests/engine/run.sh`, which every gate runs as its step
+`engine-cadscan`, asks the scan and the memo's key by data alone (`ScanRules.lean`,
+`MoreRules.lean`, `MemoKeys.lean`): each entry puts a declaration or an attribute into a copy of the
+environment, or takes a small term that needs none, asks for the reasons, the refusal or the key,
+and throws the copy away, so no `#cad` command runs and no term is evaluated. An entry fails when
+its rule of the scan, or its field of the key, is gone. `NumberForms.lean` puts a number that
+leancad's exact arithmetic does not cover at each place of a recipe and asks for the refusal. That the command puts a reason at
+the right part of the term, and what code that runs in the place of a constant computes, are the
+matter of the lane `cad`.
 
 - `tests/engine/run.sh`, lane `cad` (fixtures `tests/fixtures/cad/`, each run from a folder of its
   own outside the repository as a loose file):

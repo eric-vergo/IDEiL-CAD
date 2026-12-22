@@ -258,6 +258,9 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
   Only the product GUI can import the HID reader functions. The ring test uses synthetic data.
   The link alone cannot check argument types. The prototypes cannot distinguish a borrowed
   Lean object from one that the callee must release.
+  Every binding that the generated C of `Ideil/` names must be defined in the static library
+  `libideil_c`: the manual links that library, and has stand-ins only for the bindings under
+  `IdeilGui/`.
 - **Admission.** `par.py` starts the long stages first (`--first`), runs at most a few heavy stages
   at once (`--heavy`: those that start a build or many processes: the pty suite, the manual, the
   auto-blueprint fixtures, the engine suite, the provenance clone), starts fewer stages while the load
@@ -320,7 +323,9 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
 
 `scripts/gate.sh` runs, on a branch with the main line merged in (its logs in `/tmp/<id>-gate`, which
 records the gate's pid and start time: a folder whose gate still runs is refused, an older one is moved
-aside, never deleted): the build with warnings as
+aside, never deleted): first the source scan of the proofs' sealed build (step `source-scan`,
+`docs/design/proofs-package.md`, "The gate"), which needs no build and ends the gate when it finds a fault,
+such as a pin that is missing; the build with warnings as
 errors and the executables named; the change's own tests (stub units by name, always with the units
 that pin recorded values across themes; shell commands such as a scenario or a hidden GUI flow; the
 engine suite's lookup lane); the whole stub suite (step `stub-suite`: its untimed units in four
@@ -328,12 +333,21 @@ shards side by side that claim them as they go, as `qa.sh`'s `gui-<k>` stages ru
 a home that must stay empty; it fails when a shard fails or the claims leave a unit out, with no
 retry, since a shard holds no timing unit); every fast static and documentation stage of `qa.sh --quick` (the
 checks and their self-tests, the syncs, `doc-check`, `feature-coverage`, the API pages,
-`docs-coverage`); the proofs every time (about five minutes: what decides their result, the walked
+`docs-coverage`); the proofs every time (what decides their result, the walked
 modules, the lakefiles, manifests and pins, `.gitattributes`, the toolchain, the trusted base and the
 generated files, is most of the tree, so a list of paths that trigger them was dropped as one more thing
 that could miss a change), always in a sealed build (`scripts/sealed-build.sh`: a new private directory with the branch's tracked files,
 the packages at their pins and a clean environment, so the checkout's `.lake`, where the tests and the
-manual build, is never what the check reads). The gate's proofs stage is a development check: it runs
+manual build, is never what the check reads). For that reason the proofs run beside the steps that
+follow the reach step, and so do the self-tests of the tools, which work in scratch folders of their
+own (`beside`, `joined`); the change's own tests and every step that reads a clock have ended by then.
+One of these self-tests reads a program of the checkout, `ideil-gui`, which the reach step built and no
+later step builds again.
+A gate that is told to stop (`kill` of its process, or Ctrl-C) ends every program that its steps started,
+and no other (`stop_steps`): it finds them by parent and process group, tells one process from another by
+the time it started, sends TERM once, so that the scripts remove their folders, and kills what is left
+after 30 seconds. A gate that is itself killed with KILL cannot do this.
+The gate's proofs stage is a development check: it runs
 in the developer's account beside the unsandboxed tests, which could write its sealed directory, so
 only the release (`scripts/release-build.sh`, which runs repository code only in its sandbox before
 the sealed build) carries the claim of `docs/design/proofs-package.md`, "The trusted base"; with

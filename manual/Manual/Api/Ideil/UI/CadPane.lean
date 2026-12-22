@@ -57,6 +57,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.lineHasCad}
 
+{apiDecl Ideil.UI.Cad.commandLines}
+
 {apiDecl Ideil.UI.Cad.previewSize}
 
 {apiDecl Ideil.UI.Cad.pictureSize}

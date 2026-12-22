@@ -242,6 +242,7 @@ def metaSites : Array (String × String × Nat) := #[
   ("Ideil/Engine/SharedRuntime.lean", "builtin_initialize", 4),
   ("Ideil/Engine/Worker.lean", "extern", 1),
   ("Ideil/Project/CadWorker.lean", "initialize", 4),
+  ("Ideil/Project/CadWorker.lean", "builtin_initialize", 1),
   ("Ideil/Project/CadWorker.lean", "extern", 3),
   ("Ideil/Project/BlueprintCache.lean", "initialize", 3),
   ("Ideil/Project/Session.lean", "initialize", 3),

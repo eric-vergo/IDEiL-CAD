@@ -10,7 +10,7 @@
 #
 #   bash scripts/cad-worktree.sh add ideil NAME [--base REV] [--branch BRANCH] [--wait SECS]
 #   bash scripts/cad-worktree.sh add leancad NAME --base REV [--branch BRANCH] [--wait SECS]
-#   bash scripts/cad-worktree.sh check ideil|leancad NAME
+#   bash scripts/cad-worktree.sh check ideil|leancad [NAME]
 #   bash scripts/cad-worktree.sh remove ideil NAME [--force] [--keep-branch]
 #   bash scripts/cad-worktree.sh remove leancad NAME [--force] [--delete-branch]
 #   bash scripts/cad-worktree.sh selftest
@@ -37,7 +37,7 @@
 #   out; 128+N: the signal N came while add waited), the new worktree and its branch are removed
 #   again and that status is returned. NAME is
 #   lower-case letters, digits and hyphens; the folder and the branch must not exist.
-# check: in the worktree, each build folder exists, each extra folder exists when the build tree
+# check: in the worktree (without NAME: in the build tree itself), each build folder exists, each extra folder exists when the build tree
 #   has it, and each git package of each lake-manifest.json that belongs to one of those folders
 #   (the manifest beside a folder named .lake, or inside any other folder) is a git checkout of its
 #   own, in the manifest's packagesDir (default .lake/packages), whose HEAD is the manifest's rev and
@@ -54,11 +54,15 @@
 #   no other branch holds is always kept and named.
 # selftest: the cases of add, check and remove on scratch repositories, with copies of this script
 #   and of build-lock.sh; then PASS or FAIL.
-# The build trees are only read (cloned), never written. Nothing is fetched or pushed.
+# The build trees are only read (cloned), never written. Nothing is fetched or pushed. Git's own
+# variables that point it at another repository (GIT_DIR and its kin, set inside a git hook) are
+# cleared first.
 # Exit status: 0 done; 1 a failed step, a mismatch or a refusal; 2 a usage error; 4 or 75 from the
 # build lock, as above.
 # Shell, not Lean: it drives git and cp on checkouts before anything in the new worktree is built.
 set -u
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 
 # The folders cloned into a new worktree and checked there (see the header).
 IDEIL_BUILD=".lake manual/.lake proofs/.lake generator/.lake"
@@ -86,7 +90,7 @@ main_checkout() {
 }
 
 # set_repo REPO NAME: set SRC (the build tree), FOLDERS and EXTRA (its lists of build folders and
-# extra folders) and WT (the worktree).
+# extra folders) and WT (the worktree; the build tree itself for an empty NAME).
 set_repo() {
   local m top
   m="$(main_checkout)"
@@ -99,7 +103,8 @@ set_repo() {
   SRC="$(cd "$SRC" && pwd -P)"
   top="$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null)" || die 2 "$SRC is not a git checkout"
   [ "$(cd "$top" && pwd -P)" = "$SRC" ] || die 2 "$SRC is not the top folder of its checkout"
-  case "$2" in ''|-*|*[!a-z0-9-]*) die 2 "a NAME is lower-case letters, digits and hyphens: '$2'" ;; esac
+  [ -n "$2" ] || { WT="$SRC"; return; }
+  case "$2" in -*|*[!a-z0-9-]*) die 2 "a NAME is lower-case letters, digits and hyphens: '$2'" ;; esac
   WT="$(dirname "$SRC")/$(basename "$SRC")-wt-$2"
 }
 
@@ -369,6 +374,19 @@ selftest() {
   out="$("${me[@]}" check ideil one 2>&1)"; check "check without an extra folder" 1 $?
   has "check without an extra folder" "$out" "*MISMATCH no $f,*"
   mv "$T/aside" "$T/ideil-wt-one/$f"
+  # check without a NAME reads the build tree itself: its own package folders, at their pins or not.
+  out="$("${me[@]}" check ideil 2>&1)"; check "check of the build tree" 0 $?
+  has "check of the build tree" "$out" "*packages at their pins in $T/ideil"
+  g -C "$T/ideil/.lake/packages/dep" commit -q --allow-empty -m moved
+  out="$("${me[@]}" check ideil 2>&1)"; check "check of a moved package in the build tree" 1 $?
+  has "check of a moved package in the build tree" "$out" "*MISMATCH .: dep is at*"
+  git -C "$T/ideil/.lake/packages/dep" reset -q --hard "$rev"
+  "${me[@]}" remove ideil "" >/dev/null 2>&1; check "remove with an empty name" 2 $?
+  # variables that point git at another repository, as a git hook has them, change nothing.
+  out="$(GIT_DIR="$T/leancad/.git" GIT_WORK_TREE="$T/leancad" GIT_INDEX_FILE="$T/leancad/.git/index" \
+    GIT_COMMON_DIR="$T/leancad/.git" GIT_OBJECT_DIRECTORY="$T/leancad/.git/objects" "${me[@]}" check ideil one 2>&1)"
+  check "check inside a git hook of another repository" 0 $?
+  has "check inside a git hook of another repository" "$out" "*packages at their pins in $T/ideil-wt-one"
   # check finds a package away from its pin, and one with another origin.
   g -C "$T/ideil-wt-one/.lake/packages/dep" commit -q --allow-empty -m moved
   out="$("${me[@]}" check ideil one 2>&1)"; check "check of a moved package" 1 $?
@@ -480,8 +498,8 @@ selftest() {
 
 [ "${1:-}" = selftest ] && [ "$#" = 1 ] && { selftest; exit $?; }
 cmd="${1:-}"; REPO="${2:-}"; NAME="${3:-}"
-[ "$#" -ge 3 ] || usage
-shift 3
+if [ "$cmd" = check ] && [ "$#" = 2 ]; then shift 2
+else [ "$#" -ge 3 ] && [ -n "$NAME" ] || usage; shift 3; fi
 BASE=""; BRANCH=""; FORCE=0; KEEP=""; DELETE=""
 while [ "$#" -gt 0 ]; do
   case "$1" in

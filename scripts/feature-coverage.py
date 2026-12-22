@@ -502,7 +502,7 @@ def shell_commands(path, text, root=ROOT):
             yield from scan([argv[2]], dict(env), active)
         elif cmd in ("stage", "tstage") and path == "scripts/qa.sh" and len(argv) > 3:
             yield from dispatch(argv[3:], env, active)
-        elif cmd == "step" and path == "scripts/gate.sh" and len(argv) > 2:
+        elif cmd in ("step", "beside") and path == "scripts/gate.sh" and len(argv) > 2:
             yield from dispatch(argv[2:], env, active)
         elif argv[:2] == ["bash", "-c"] and len(argv) >= 3:
             yield from scan([argv[2]], dict(env), active)

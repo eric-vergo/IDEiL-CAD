@@ -41,6 +41,8 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
 * the view's words without a worker: a solid with no box and no edges, a solid with no range (named
   by its place), a rolled camera, the lines of `#cad` commands, a term on the line after its
   command; a picture over the picture store's bound;
+* a `#cad` that failed: the view opened from its line shows no other command's solid and says that
+  the command gave none; `]` shows another solid, and the command mended shows its own;
 * two views side by side, each with more segments than it draws: the frame fits the op store;
 * the built-in engine, through the bridge with a stand-in engine: each text that would reach the
   project's own copy of the CAD view library (an open with an unsaved header, a tab switch, an
@@ -122,11 +124,16 @@ def Worker.new (fault : Fault := .none) : IO Worker :=
            starts := ← IO.mkRef 0, scene? := ← IO.mkRef none, pictures := ← IO.mkRef 0,
            refusal? := ← IO.mkRef none, changed := ← IO.mkRef false }
 
-/-- The solids that `text` names: one for each line `#cad <name>`, at that line. -/
+/-- The name in a `#cad` line that stands for a term with an error: its command makes no solid. -/
+def misspelt : String := "plat"
+
+/-- The solids that `text` names: one for each line `#cad <name>`, at that line, but for the name
+`misspelt`. -/
 def solidsOf (text : String) : Array CadSolid :=
   ((text.splitOn "\n").toArray.zipIdx).filterMap fun (l, i) =>
     match (l.splitOn " ").filter (!·.isEmpty) with
     | ["#cad", n] =>
+      if n == misspelt then none else
       some { decl := .mkSimple n, range? := some ⟨⟨i, 5⟩, ⟨i, 5 + n.length⟩⟩, result := false }
     | _ => none
 
@@ -271,7 +278,7 @@ def settle (s : State) : State :=
 `#cad` line. -/
 def start (text : String) : State :=
   let g : PxGeom := { winW := 1440, winH := 900, cellW := 722, cellH := 1800, dpi := 200 }
-  let line := ((text.splitOn "\n").toArray.findIdx? Cad.lineHasCad).getD 0
+  let line := ((Cad.commandLines (text.splitOn "\n").toArray).findIdx? id).getD 0
   let buf := (Buffer.ofString text).setCursor ⟨line, 0⟩
   let d : EditorDoc := ({ doc := { path := samplePath }, buf } : EditorDoc).withLang
   let s := LeanTests.Support.guiDocs #[d] g.cols g.rows
@@ -616,8 +623,9 @@ def refusals (check : Check) : IO Unit := do
         after.all before.contains)
       s!"{reprStr ((pane? sh.st).map (·.failed))}"
     App.Cad.closeAll sh
-  -- a picture within the session's bounds but over the picture store's, its header the size
-  -- asked: the view's own check refuses it before anything decodes it
+  -- a picture over the picture store's bound, its header the size asked: the view's own check
+  -- refuses it before anything decodes it (a session refuses one of this size too, by its smaller
+  -- bound)
   let chunk := ByteArray.mk (Array.replicate 65536 0)
   let mut big := png 512
   while big.size ≤ ImageSource.maxInput do big := big ++ chunk
@@ -707,15 +715,63 @@ def words (check : Check) : IO Unit := do
     (r.way == (#[0, 1, 0, 1, 0, 0] : Array Float).map Float.toBits && r.next?.isSome)
     (RunCad.statusText r)
   -- the lines of `#cad` commands, and the solid of a command whose term starts on a later line
-  check "cad view: a #cad command is a token at the start of a line"
+  check "cad view: a #cad command is a word of the line's code"
     (Cad.lineHasCad "#cad plate" && Cad.lineHasCad "  #cad" && !Cad.lineHasCad "-- see #cad" &&
-      !Cad.lineHasCad "#cadence x" && !Cad.lineHasCad "def x := 1 #cad") ""
+      !Cad.lineHasCad "#cadence x" && Cad.lineHasCad "#cad(plate)" &&
+      Cad.lineHasCad "#cad«my part»" &&
+      Cad.lineHasCad "set_option cad.timeout 60000 in #cad plate" &&
+      Cad.lineHasCad "/- a -- b -/ #cad plate" && Cad.lineHasCad "#eval \"a--b\" #cad plate" &&
+      Cad.lineHasCad "#check 1 <-- 2 #cad plate" && !Cad.lineHasCad "def cad := 1 -- #cad") ""
   let t : Cad.Pane :=
     { text := "open X\n#cad\n  plate\n#cad\n\n  other\n",
       solids := #[{ decl := `plate, line? := some 2 }, { decl := `other, line? := some 5 }] }
   check "cad view: the solid of a command whose term starts on a later line is the command's"
     (RunCad.solidOfLine t 1 == some `plate && RunCad.solidOfLine t 3 == some `other &&
       RunCad.solidOfLine t 0 == none) ""
+  -- a comment, a doc comment or a string over several lines that speaks of `#cad` is no command
+  check "cad view: the lines of a document that hold a #cad command"
+    (Cad.commandLines #["/-- Text", "with `#cad` in it. -/", "/- a -- b -/ #cad plate",
+      "#eval \"a--b\" #cad plate", "def s := \"one", "#cad two\"", "#cad rod -- #cad"] ==
+      #[false, false, true, true, false, false, true]) ""
+  let u : Cad.Pane :=
+    { text := "/- about `#cad` -/\n#cad\n  -- see #cad\n  /- the #cad\n of -/ rod\n",
+      version := 1, listed := some 1, solids := #[{ decl := `rod, line? := some 4 }] }
+  check "cad view: from a comment that speaks of #cad the first solid is shown, not the words"
+    ((RunCad.picked { u with pickLine := some 0 }).pick == some `rod &&
+      (RunCad.picked { u with pickLine := some 0 }).noneAt.isNone &&
+      (RunCad.picked { u with pickLine := some 1 }).pick == some `rod) ""
+
+/-- A user opens the view from the line of a `#cad` whose term has an error, while another command
+of the file gives a solid. -/
+def failedCommand (check : Check) : IO Unit := do
+  let w ← Worker.new
+  let text := s!"open LeanKernel Solid\n#cad {misspelt}\n\n\n#cad rod\n"
+  let says := "The #cad command on line 2 gave no solid."
+  let s := settle (cmd (start text) .cadViewSide).1
+  let sh ← pump { st := s, cadOpen? := some (opener w) }
+  check "cad view: from the line of a #cad that failed, no solid is shown and the view says so"
+    ((pane? sh.st).any (fun p => p.pick.isNone && p.solids.map (·.decl) == #[`rod]) &&
+      (frame sh.st).images.isEmpty && (edgeLines (frame sh.st)).isEmpty &&
+      shows (frame sh.st) says && !shows (frame sh.st) "[line 5")
+    s!"{(pane? sh.st).map fun p => (p.pick, RunCad.statusText p)}"
+  -- `]` on the view shows the solid of the other command, and the words go
+  let rod ← pump { sh with st := settle (evs sh.st [.key (.char ']')]).1 }
+  check "cad view: from there ] shows the solid of the other command"
+    ((pane? rod.st).any (fun p => p.pick == some `rod && p.shownPicture?.isSome) &&
+      !shows (frame rod.st) says) s!"{(pane? rod.st).map RunCad.statusText}"
+  -- the view opened from the same line again
+  let again ← pump { rod with st := settle (cmd (settle rod.st.swapped) .cadViewSide).1 }
+  check "cad view: opened from the line of the failed #cad again, it shows none again"
+    ((pane? again.st).any (·.pick.isNone) && shows (frame again.st) says)
+    s!"{(pane? again.st).map RunCad.statusText}"
+  -- the term mended: the command's own solid
+  let fixed := Buffer.ofString (text.replace s!"#cad {misspelt}\n" "#cad plate\n")
+  let s := again.st.swapped.modifyDoc (·.withText fixed) |>.swapped
+  let mended ← pump { again with st := settle (evs s [.tick 1000, .tick 1400]).1 }
+  check "cad view: the #cad mended, the view shows its solid"
+    ((pane? mended.st).any (fun p => p.pick == some `plate && p.shownPicture?.isSome) &&
+      !shows (frame mended.st) says) s!"{(pane? mended.st).map RunCad.statusText}"
+  App.Cad.closeAll mended
 
 /-- Two views side by side, each with a scene of more segments than a view draws: each draws its
 bound and says so, and the frame stays inside the GUI's op store with its chrome. -/
@@ -877,9 +933,22 @@ def withSceneFolder (check : Check) (act : IO Unit) : IO Unit :=
         "another unit of this process holds one"
       return
     let r := dir / "cad-scenes"
-    match ← hold r with
+    -- several views that open at the same moment, each in a thread of its own, get one folder
+    let asked ← (List.range 16).mapM fun _ =>
+      IO.asTask (prio := .dedicated) (folder (pure (some r)))
+    let got ← asked.mapM fun t => do IO.ofExcept (← IO.wait t)
+    let made ← try Ideil.Rt.IO.listDir r catch _ => pure #[]
+    check "cad view: sixteen calls at the same time get one folder of CAD files, and one is made"
+      (made.size == 1 && got.all fun g => match g with
+        | .ok f => made.any fun n => f.path == r / n
+        | .error _ => false) s!"{made}"
+    match got.headD (.error "no answer") with
     | .error e => check "cad view: a folder of CAD files in a temporary folder" false e
-    | .ok _ =>
+    | .ok f =>
+      let second ← hold (dir / "second")
+      let same := (← folderRef.get).any (·.path == f.path)
+      check "cad view: while a folder of CAD files is held, a second is refused and none is made"
+        ((second matches .error _) && same && !(← (dir / "second").pathExists)) s!"{f.path}"
       try act finally closeAll
       let left ← try Ideil.Rt.IO.listDir r catch _ => pure #[]
       check "cad view: closing every session removes the instance folder of the CAD files"
@@ -893,6 +962,7 @@ def run (check : Check) : IO Unit := withSceneFolder check do
   refusals check
   labels check
   words check
+  failedCommand check
   capped check
   embedded check
   embeddedTexts check

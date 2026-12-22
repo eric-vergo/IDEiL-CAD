@@ -2,6 +2,8 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Core.CodeWords
+import Ideil.Lang.Lex
 import Ideil.UI.CadCamera
 import Ideil.UI.Ndof
 
@@ -48,11 +50,29 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-/-- True if the line `l` starts a `#cad` command: after any space, the token `#cad` and then a
-space or the line's end (`-- see #cad` and `#cadence` do not). -/
+/-- True if the line `l` holds a `#cad` command: `#cad` is a word of its code (`Core.codeWords`,
+outside a `--` comment). It can be at the start of the line, after `… in`
+(`set_option cad.timeout 60000 in #cad part`) or have its term glued to it (`#cad(part)`).
+`#cadence` is another word. A line without `#` is not split into words. -/
 def lineHasCad (l : String) : Bool :=
-  let t := (l.dropWhile (·.isWhitespace)).toString
-  t.startsWith "#cad" && (t.length == 4 || ((t.drop 4).toString.front).isWhitespace)
+  l.contains '#' && (Core.codeWords l).contains "#cad"
+
+/-- For each of `lines`, a whole document's or its first lines, whether it holds a `#cad` command:
+`lineHasCad` of the line without its comments, doc comments and strings, which can go over several
+lines (`Lang.Lex.scanLine`). A comment that speaks of `#cad` is no command. -/
+def commandLines (lines : Array String) : Array Bool := Id.run do
+  let mut out := Array.mkEmpty lines.size
+  let mut st := Lang.Lex.State.normal
+  for l in lines do
+    let (spans, next) := Lang.Lex.scanLine st l
+    st := next
+    out := out.push <| lineHasCad l && Id.run do
+      let mut cs := l.toList.toArray
+      for sp in spans do
+        if sp.kind matches .comment | .docComment | .string | .char then
+          for i in [sp.start:sp.stop] do cs := cs.setIfInBounds i ' '
+      return lineHasCad (String.ofList cs.toList)
+  return out
 
 /-- Preview side in pixels. -/
 def previewSize : Nat := 96
@@ -291,6 +311,9 @@ structure Pane where
   srcGone : Bool := false
   /-- The line of the `#cad` command the view was opened from: its solid is picked first. -/
   pickLine : Option Nat := none
+  /-- The line of the `#cad` command that the view was opened from, when that command gave no solid
+  at the last list (its term has an error, say): the view then shows none, and says so. -/
+  noneAt : Option Nat := none
   /-- The solids of the document, from the last list. -/
   solids : Array Solid := #[]
   /-- The version of the last list. -/

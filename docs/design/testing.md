@@ -104,9 +104,10 @@ and names every added, removed or changed path. It only reads and prints paths, 
 self-test (stage `home-guard-selftest`) plants a write, an edit and a removal in a fake home and
 requires each to fail. Separately, each shard of the stub suite runs under a throwaway home that must
 stay empty (`scripts/home-leak-check.sh`), and with a `TMPDIR` of its own that must hold no
-`ideil-<digits>-<digits>` folder (`Ideil.Rt.IO.createTempDir`'s) when the shard ends (the gate's
-`stub-suite` step). A Lean test main keeps its trust file and its recovery folder in one scratch folder
-(`scratchRoot`, `LeanTests/Support/Check.lean`), and runs its body in `withScratch`, which removes that
+`ideil-<digits>-<digits>` folder (`Ideil.Rt.IO.createTempDir`'s) and no private folder of a re-check
+(`ideil-check-<pid>-<digits>-<digits>`) when the shard ends (the gate's `stub-suite` step). A Lean
+test main keeps its trust file and its recovery folder in one scratch folder (`scratchRoot`,
+`LeanTests/Support/Check.lean`), and runs its body in `withScratch`, which removes that
 folder when the main ends, also after a failed check or an error; the gate's `tmp-leak` step runs the
 stub and unit mains on a unit name that names no unit and on a malformed shard, each with a `TMPDIR` of
 its own, and fails when one leaves such a folder.

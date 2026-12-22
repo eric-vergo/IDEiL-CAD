@@ -287,10 +287,12 @@ files with its manifest, `DEST` a new folder. The caller has verified `SEAL` aga
 holds in memory (`sealed-build.sh verify`) and has made `TAKEN` with `release-data.py take`.
 
 - **From the sealed build:** every compiled file (`.olean`, `.olean.server`, `.olean.private`, `.ir`) that
-  `SEAL` lists under `lib/lean` of the root's build folder, of the proofs package's and of each package's
-  but PILean's and LeAnTeX's (the audit reads those libraries from its own build). Each is opened part by part
+  `SEAL` lists under `lib/lean` of the root's build folder, of those of the packages of this repository
+  that it builds (the CAD view, the proofs; of the sketcher it has only the configuration, so its compiled
+  files come from phase A) and of each package's but PILean's and LeAnTeX's (the audit reads those libraries from its own build). Each is opened part by part
   without following a link, must be a regular file with one name, and is compared with `SEAL`'s digest as
-  it is copied into `DEST/s<i>/lib/lean` (the root, the proofs package, then the packages by name). A
+  it is copied into `DEST/s<i>/lib/lean` (the root, the CAD view, the proofs
+  package, then the packages by name). A
   module that two of these folders hold stays once when its files are the same bytes (the programs' roots
   are all named `Main`); when they differ it is left out of both and printed (`left-out MODULE`), so an
   audit that needs it refuses.

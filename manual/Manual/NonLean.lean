@@ -320,14 +320,15 @@ file := "Test-only-native-code-C"
   A test object of ideil-pass3d-test (`LeanTests/Pass3DGpu.lean`), linked into no product: the
   drawing backend started without a window, and a frame that shows a 3D target of
   `c/ideil_gui_imgmem.c`'s table by one quad into a target of its own, flushed and read back, so
-  that the test checks the pixels of the 3D pass on the GPU with no window and no input. It holds
-  the backend's hooks of the frame trace (no trace here) and a wait for the last 3D draw, for the
-  timings.
+  that the test checks the pixels of the 3D pass on the GPU with no window and no input. It also
+  starts the pass afresh on shaders that do not compile. It holds the backend's hooks of the frame
+  trace (no trace here) and a wait for the last 3D draw, for the timings.
 
   Why not Lean: C: the test drives the C interfaces `c/ideil_r.h` and `c/ideil_r_3d.h`.
 
   License: Apache-2.0. The file defines `ideil_gui_trace_tag`, `ideil_gui_trace_presented`,
-  `ideil_gpu_probe_init`, `ideil_gpu_probe_frame`, `ideil_gpu_probe_wait`.
+  `ideil_gpu_probe_init`, `ideil_gpu_probe_frame`, `ideil_gpu_probe_wait`,
+  `ideil_gpu_probe_shaders`.
 
 : `tests/build/ndof_ring.c` (code)
 
@@ -1092,7 +1093,7 @@ file := "Build-bundle-and-gate-scripts"
   `fingerprint`, `hl_modules`, `hl_stamp`, `checking_pages`, `checks_stamp`, `shown_figures`,
   `figure_audit`, `figure_statements`, `verso_manual_alias`, `highlight`, `role_checks`,
   `audit_folder`, `audit_here`, `audit_lines`, `manifest_lines`, `in_sandbox`, `site_record`,
-  `diff_texts`, `generate`, `audit_libs`, `standing_words`.
+  `diff_texts`, `generate`, `audit_libs`, `standing_words`, `audit_lib_args`.
 
 : `scripts/figure-audit.sh` (code)
 
@@ -1733,7 +1734,9 @@ file := "Build-bundle-and-gate-scripts"
   made for them is left, and those private folders hold no temporary folder and no file of one
   process; the shared per-user temporary folder is not read, because another checkout's run can
   write there at the same time. It runs each fast static and documentation check of
-  `qa.sh --quick`, and the proofs (in a sealed build) each time.
+  `qa.sh --quick`, and the proofs (in a sealed build) each time; the source scan of the proofs
+  comes first, before any build, and a fault of it ends the gate. A gate that is told to stop ends
+  each program of its steps by its id, and no other.
 
   On request, it runs the guards of the digests and the manual build. The summary names the
   `qa.sh --quick` stages that did not run, and has one PASS or FAIL line. A self-test makes sure
@@ -1743,7 +1746,7 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `step`, `cover`, `gate_targets`, `stale_programs`,
   `stub_suite`, `tmp_left`, `left_after`, `tmp_leak`, `qa_stages`, `not_run`, `summary`,
-  `main_branch`, `claim_logs`.
+  `main_branch`, `claim_logs`, `start`, `beside`, `joined`, `under`, `stop_steps`.
 
 : `scripts/merge-marker-check.py` (code)
 
@@ -1898,7 +1901,8 @@ file := "Build-bundle-and-gate-scripts"
   `IDEIL_*` variable that the sources of the product name with the environment page of the manual.
 
   Each variable must be documented and must not be a test hook, and `names` does the same check on
-  the strings of the binaries. `launch` starts the product once under the GUI lock with each hook
+  the strings of the binaries. `built` runs the self-tests and both checks on the programs and
+  libraries of this checkout. `launch` starts the product once under the GUI lock with each hook
   set. It expects that the product obeys none, and quits it by its pid. `--control` does the same
   on a test bundle, hidden, and expects that the bundle obeys them.
 
@@ -1908,8 +1912,8 @@ file := "Build-bundle-and-gate-scripts"
   License: Apache-2.0. The file defines `hook_names`, `documented_names`, `source_names`,
   `names_check`, `names_selftest`, `hook_sources`, `hook_symbols`, `bundled_roots`, `module_of`,
   `scene_patterns`, `admitted_module`, `scene_sources`, `scene_source_check`, `check_binary`,
-  `binaries_of`, `static_check`, `static_selftest`, `launch_probe`, `launch_isolate`,
-  `launch_mode`.
+  `binaries_of`, `static_check`, `static_selftest`, `built_check`, `launch_probe`,
+  `launch_isolate`, `launch_mode`.
 
 : `scripts/c-symbols.txt` (data)
 
@@ -2385,7 +2389,7 @@ file := "Build-bundle-and-gate-scripts"
   `build`, `sealed_ok`, `verify`, `verify_products`, `adopt`, `selftest`, `recheck`,
   `recheck_here`, `rules_selftest`, `main`, `build_folders_fresh`, `toolchain_roots`,
   `searchpath_ok`, `root_named_sources`, `sdk_version`, `sdk_id`, `figure_audit_identity`,
-  `figure_audit`, `lean_lib_files`.
+  `figure_audit`, `lean_lib_files`, `judged`, `scan_alone`.
 
 
 # GUI shims (C, CoreFoundation)

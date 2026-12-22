@@ -435,6 +435,12 @@ precisely. This includes the places where two functions that look similar must s
 
   Both cases name files on disk or are compared byte for byte, so neither case can change.
 
+: {api}`Ideil.Core.CodeWords` — the words of a line of Lean code
+
+  {name}`Ideil.Core.codeOfLine` cuts a line at its `--` comment, and {name}`Ideil.Core.codeWords`
+  gives the words that are left. The tests for a command such as `#cad` in a text that is not parsed
+  read them. When one line cannot tell, a word is kept.
+
 : {api}`Ideil.Core.Url` — percent-decoding
 
   {name}`Ideil.Core.Url.percentDecode` decodes `%HH` as bytes and then decodes the bytes as UTF-8.

@@ -132,7 +132,7 @@ when it has them. In order:
    `"`, no `»` and no end of a block comment after it, so `#check "a--b" #cad part`,
    `#check «x--y» #eval 7`, a token that a file declares with `--` in it (`#check 1 <-- 2 #eval 7`,
    `#check x-- #eval 8`) and the line `--" #eval 7` that closes a string begun on the line before are
-   found too (`Engine.codeOfLine`, `Engine.codeWords`). The test goes by these words: the macros and elaborators of a
+   found too (`Core.codeOfLine`, `Core.codeWords`). The test goes by these words: the macros and elaborators of a
    file also run when it is elaborated, and the trust rules, not this guard, cover them. `warn` (the
    default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
    slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be

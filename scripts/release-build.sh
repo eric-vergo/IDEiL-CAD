@@ -285,12 +285,15 @@ seal_line() { /usr/bin/awk -v k="$1" -v f="$2" '$1 == k && $3 == f { print $2 }'
 # pa_run NAME SCRIPT: one step of phase A: SCRIPT run by /bin/bash in phase A's work tree under the
 # sandbox, with a clean environment (HOME, TMPDIR and the output folder in phase A's tree, the
 # phase's token), its output in the step's log; the log's tail shown (prefixed) on a failure.
+# `xcrun_db` names the file in which xcrun keeps the tools that it found. The system's git, python3
+# and cc ask xcrun at every start, and its own place, the account's temporary folder, is closed to a
+# step: without the variable each start would run xcodebuild to look the tool up again.
 pa_run() {
   local name="$1" script="$2" rc t
   t=$(/bin/date +%s)
   echo "-- phase A: $name"
   (cd "$work" && rl_sandboxed "$here/phase-a.sb" "$A" "$pa_builds" "$pa_reads" "$sealroot" "$tc" "$C" "$here" -- \
-    /usr/bin/env -i HOME="$A/home" CFFIXED_USER_HOME="$A/home" TMPDIR="$A/tmp/" \
+    /usr/bin/env -i HOME="$A/home" CFFIXED_USER_HOME="$A/home" TMPDIR="$A/tmp/" xcrun_db="$A/tmp/xcrun_db" \
       PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=C LC_ALL=C IDEIL_REAL_HOME="$IDEIL_REAL_HOME" \
       ELAN_HOME="$IDEIL_REAL_HOME/.elan" LEAN_NUM_THREADS="$LEAN_NUM_THREADS" GIT_ALLOW_PROTOCOL=file \
       GIT_NO_LAZY_FETCH=1 IDEIL_PHASE_A="$token" OUT="$A/out" VERSION="$version" \
@@ -680,6 +683,11 @@ for p in sys.stdin.buffer.read().decode("utf-8", "replace").split("\0"):
   token=probe; version=0; books_dir=""; gensrc=""; /bin/mkdir -p "$T/logs"
   pa_run probe "(echo x >'$T/victim/y') 2>/dev/null; echo x >\"\$OUT/ok2\"" >/dev/null
   [ -f "$T/a/out/ok2" ] && [ ! -e "$T/victim/y" ] || { echo "selftest: a step of phase A ran outside the sandbox"; bad=1; }
+  # a step's git, python3 and cc find their tool in phase A's own cache of xcrun, so only the first
+  # start of each looks it up
+  pa_run tools 'for t in git python3 cc; do "/usr/bin/$t" --version || exit 1; done' >/dev/null \
+    && [ -s "$T/a/tmp/xcrun_db" ] && ! /usr/bin/grep -q "couldn't create cache file" "$T/logs/a-tools.log" \
+    || { echo "selftest: a step of phase A has no cache for the system's tools"; bad=1; }
   # a bundle's step runs in phase A's own copy of the checkout (pa_bundle_setup): a here-document
   # works there even after the step changes into its tree's top folder (bash 3.2 writes it into the
   # current folder under the profile), and the checkout itself stays as it was

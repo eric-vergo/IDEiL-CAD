@@ -7,4 +7,4 @@ LeanTests/Initializers.lean	the one call that lets the initializers of imported 
 LeanTests/Interp.lean	the interpreter test evaluates a declaration of an environment it built (evalConst is unsafe)
 LeanTests/LinkPace.lean	the display link's refresh test calls the tick, wait and stop functions of the test object c/ideil_gui_refreshtest.c (extern)
 LeanTests/NativeView.lean	the native view test calls the inject and probe functions of the test objects of c/ (extern)
-LeanTests/Pass3DGpu.lean	the GPU test of the 3D pass calls the init, frame and wait functions of the test probe c/ideil_gpu_probe.c (extern)
+LeanTests/Pass3DGpu.lean	the GPU test of the 3D pass calls the init, frame, shaders and wait functions of the test probe c/ideil_gpu_probe.c (extern)

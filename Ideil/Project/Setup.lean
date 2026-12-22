@@ -437,7 +437,7 @@ def readOverrides (root : System.FilePath) : IO (Except String String) := do
     return .error s!"cannot use Lake's package overrides: {file} {why}"
   match ← Ideil.Rt.IO.readUser file manifestProbeBytes with
   | .absent => return .ok ""
-  | .refused (.tooLarge ..) => refuse s!"is over {Ideil.Rt.IO.mibText manifestProbeBytes}"
+  | .refused (.tooLarge ..) => refuse s!"is over {Ideil.Rt.IO.sizeText manifestProbeBytes}"
   | .refused r => refuse r.text
   | .ok bytes _ =>
     match JsonCap.parseBytes bytes with
@@ -903,11 +903,11 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
       -- what is not read is told apart by its time and size alone: the scan is then not complete
       let text? ← if size > settingsTextCap then do
           if gap?.isNone then
-            gap? := some s!"{named p} is over {Ideil.Rt.IO.mibText settingsTextCap}, not read"
+            gap? := some s!"{named p} is over {Ideil.Rt.IO.sizeText settingsTextCap}, not read"
           pure none
         else if size > budget then do
           if gap?.isNone then
-            gap? := some s!"settings files over {Ideil.Rt.IO.mibText settingsBytesCap} in all, \
+            gap? := some s!"settings files over {Ideil.Rt.IO.sizeText settingsBytesCap} in all, \
               not read"
           pure none
         else match ← Ideil.Rt.IO.readControl p settingsTextCap with

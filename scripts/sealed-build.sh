@@ -7,6 +7,7 @@
 #
 #   bash scripts/sealed-build.sh build --result FILE [--root DIR] [--commit REV] [--packages-from DIR]
 #                                       [--trusted-digest D]
+#   bash scripts/sealed-build.sh scan [--root DIR] [--commit REV] [--packages-from DIR]
 #   bash scripts/sealed-build.sh verify SEALED --commit SHA --digest SHA256 [--allow-modified] [FILE...]
 #   bash scripts/sealed-build.sh selftest SEALED
 #   bash scripts/sealed-build.sh recheck SEALED NAME MODULE...
@@ -86,6 +87,10 @@
 # when the build has ended, the script writes it once with the lines `directory <dir>`,
 # `result PASS|FAIL`, `digest <SHA-256 of SEAL>` (PASS only), `commit`, `exported` and
 # `toolchain`. Callers never read control data from the output.
+# scan: the steps 0 to 3 of `build` alone (the pins, the checker, the source scan), for a change that
+# is not yet built: every fault of the scan printed, no seal and no result for a caller, the directory
+# removed at the end; the last line is `sealed-build: scan PASS` or `sealed-build: scan FAIL`. It says
+# nothing about compiled code, so it stands for no step of a gate.
 # verify: SEALED's manifest has the given digest, says PASS for commit SHA, was exported from that
 # commit's files (label committed; or, --allow-modified, from modified tracked files on top of it),
 # and each FILE (a path under src/) has the digest the manifest lists; each executable's and
@@ -108,6 +113,7 @@
 # Shell, not Lean: it makes the directory and runs git, Lake and the checker before any IDEiL
 # program exists.
 set -u
+unset scan_only  # only scan_alone sets it: a build that a variable of the caller cut short would pass
 # The script itself runs with a clean environment: it starts again under `env -i` with the system's
 # bash (whose start-up the dynamic loader's variables do not reach), keeping only the thread count.
 # The toolchain is found under the account's home as the user database gives it (never HOME,
@@ -123,7 +129,7 @@ here="$(cd "$(/usr/bin/dirname "${BASH_SOURCE[0]}")" && pwd -P)"; checkout="$(cd
 source "$here/release-lib.sh"
 
 # usage: the header's usage lines on stderr, exit 2.
-usage() { /usr/bin/sed -n '8,15p' "$0" >&2; exit 2; }
+usage() { /usr/bin/sed -n '8,17p' "$0" >&2; exit 2; }
 # say <text...>: one line of progress.
 say() { echo "sealed-build: $*"; }
 # die <text...>: the failure line, the result file written (FAIL) when the build made a directory,
@@ -253,6 +259,12 @@ sealed_env() {
 # shown LOG N: the last N lines of LOG, each prefixed with `   | ` (a log holds text the built code
 # wrote, which must never pass for a line of this script).
 shown() { /usr/bin/tail -n "$2" "$1" | /usr/bin/sed 's/^/   | /'; }
+# judged LOG N: what a log of the checker says: every fault line (`FAIL ...`) and the last N lines, in the
+# log's order, prefixed as by `shown`.
+judged() {
+  /usr/bin/awk -v n="$2" '{ l[NR] = $0 }
+    END { for (i = 1; i <= NR; i++) if (i >= NR - n + 1 || l[i] ~ /^FAIL /) print "   | " l[i] }' "$1"
+}
 # run <name> <dir> <args...>: runs ARGS in DIR (under src/) with the clean environment, its output
 # in logs/NAME.log, the last lines printed (prefixed); returns its status.
 run() {
@@ -747,7 +759,7 @@ write_seal() {
     echo "scan $(/usr/bin/grep '^proofs scan:' "$S/logs/scan.log" 2>/dev/null | /usr/bin/tail -1)"
     echo "verdict $(/usr/bin/grep '^proofs:' "$S/logs/check.log" 2>/dev/null | /usr/bin/tail -1)"
     echo "result $result"
-    (cd "$S/src" && /usr/bin/find .lake/build cadview/.lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
+    (cd "$S/src" && /usr/bin/find .lake/build cadview/.lake/build sketch/.lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
         -o -name '*.olean.*' -o -name '*.ilean' -o -name '*.ir' -o -name '*.c' -o -name '*.o' -o -name '*.o.export' \
         -o -name '*.o.noexport' -o -name '*.a' -o -name '*.dylib' -o -path .lake/build/lean-libs/libraries.txt \) -print0 2>/dev/null; \
       printf '%s\0' "${product_files[@]}" "${product_rsps[@]}" "${cad_records[@]}" "$audit_program") | /usr/bin/sort -zu | (cd "$S/src" && /usr/bin/xargs -0 /usr/bin/shasum -a 256 2>/dev/null) \
@@ -838,8 +850,12 @@ build() {
   while IFS= read -r -d '' pm; do pmods+=("$pm"); done < <(rl_proof_modules "$S/src/proofs")
   check --scan --lake-files "$S/scan/map.tsv" --source-roots "$S/scan/roots.txt" "${program_roots[@]}" "${pmods[@]}" \
     >"$S/logs/scan.log" 2>&1; rc=$?
-  shown "$S/logs/scan.log" 4
+  judged "$S/logs/scan.log" 4
   echo "   ($(( $(/bin/date +%s) - t1 )) s)"
+  if [ -n "${scan_only:-}" ]; then
+    [ $rc = 0 ] || die "scan"
+    say "the scan alone: nothing of IDEiL was built"; report PASS; return 0
+  fi
   if [ $rc != 0 ]; then write_seal FAIL >/dev/null; /bin/chmod -R a-w "$S"; die "scan; see $S/logs/scan.log"; fi
   # 4. the build
   t1=$(/bin/date +%s)
@@ -867,7 +883,7 @@ build() {
   echo "-- check"
   t1=$(/bin/date +%s)
   check --out "$S/out" >"$S/logs/check.log" 2>&1; rc=$?
-  shown "$S/logs/check.log" 4
+  judged "$S/logs/check.log" 4
   echo "   ($(( $(/bin/date +%s) - t1 )) s)"
   local result=PASS; [ $rc = 0 ] || result=FAIL
   # 6. the seal
@@ -877,6 +893,21 @@ build() {
   [ "$result" = PASS ] || die "verdict; see $S/logs/check.log; directory $S"
   report PASS "$digest"
   say "SEALED $S $digest (the result file holds the directory and the digest)"
+}
+
+# scan_alone ARGS...: the `scan` command (see the header): `build` stopped after the scan (scan_only), in a
+# shell of its own, then its directory removed by the bounded removal.
+scan_alone() {
+  local a res d rc
+  for a in "$@"; do case "$a" in --result|--trusted-digest) usage ;; esac; done
+  res="$(rl_result_new)" || { say "scan FAIL (no result file)"; return 1; }
+  (scan_only=1; build --result "$res" "$@"); rc=$?
+  d="$(rl_result_get "$res" directory)"
+  [ $rc = 0 ] && [ "$(rl_result_get "$res" result)" != PASS ] && rc=1
+  rl_result_drop "$res"
+  if [ -n "$d" ]; then rl_bounded_remove "${d%/*}" "$d" || rc=1; fi
+  if [ $rc = 0 ]; then say "scan PASS"; else say "scan FAIL"; fi
+  return $rc
 }
 
 # sealed_ok SEALED FILE: fails, saying why, unless FILE (under SEALED/src) has the digest that
@@ -1252,6 +1283,27 @@ for f, ms in marks.items():
               + ", ".join(f"{m[:40]}@{a}" for m, a in zip(ms, at)))
         sys.exit(1)
 PY
+  # what is shown of the checker's log: every fault, wherever it stands, and the last lines
+  { echo 'FAIL one'; echo a; echo ' FAIL not a fault line'; echo 'FAIL two'; echo b; echo c; echo 'proofs scan: end'; } >"$T/judged.log"
+  [ "$(judged "$T/judged.log" 2 | /usr/bin/tr '\n' '/')" = "   | FAIL one/   | FAIL two/   | c/   | proofs scan: end/" ] \
+    || { echo "rules selftest: a fault of the checker is not shown"; bad=1; }
+  # the scan alone, on a stand-in of the build: its directory is removed after a pass and after a fault, a
+  # build that names no result fails it, and no caller can ask it for a result file
+  /bin/mkdir -p "$T/scanroot"
+  scan_case() ( # scan_case RESULT STATUS: scan_alone with a build that reports RESULT and ends with STATUS
+    build() { S="$T/scanroot/seal.abcdef"; /bin/mkdir -p "$S"; rl_marker "$S"; result_file="$2"; report "$want"; return "$st"; }
+    want="$1" st="$2"; scan_alone
+  )
+  T="$(cd "$T" && pwd -P)"
+  [ "$(scan_case PASS 0 | /usr/bin/tail -1)" = "sealed-build: scan PASS" ] && [ ! -e "$T/scanroot/seal.abcdef" ] \
+    || { echo "rules selftest: the scan alone did not pass or left its directory"; bad=1; }
+  for a in "FAIL 1" "PASS 1" "FAIL 0"; do
+    # shellcheck disable=SC2086
+    out="$(scan_case $a)" && { echo "rules selftest: the scan alone passed on: $a"; bad=1; }
+    [ "$(echo "$out" | /usr/bin/tail -1)" = "sealed-build: scan FAIL" ] && [ ! -e "$T/scanroot/seal.abcdef" ] \
+      || { echo "rules selftest: the scan alone, $a: $out"; bad=1; }
+  done
+  (scan_alone --result "$T/r") >/dev/null 2>&1 && { echo "rules selftest: the scan alone took a result file"; bad=1; }
   # the tree digest covers every exported file, one under a folder named .lake included
   (S="$T/td"; /bin/mkdir -p "$S/src/x/.lake" "$S/plants"; echo a >"$S/src/x/.lake/f"; d1="$(tree_digest)"
    echo b >"$S/src/x/.lake/f"; [ "$(tree_digest)" != "$d1" ]) || { echo "rules selftest: the tree digest left a file out"; bad=1; }
@@ -1266,6 +1318,7 @@ PY
 main() {
   case "${1:-}" in
     build) shift; build "$@" ;;
+    scan) shift; scan_alone "$@" ;;
     selftest) shift; [ $# = 1 ] || usage; selftest "$1" ;;
     recheck) shift; [ $# -ge 3 ] || usage; recheck "$@" ;;
     verify) shift; verify "$@" ;;

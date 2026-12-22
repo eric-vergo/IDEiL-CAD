@@ -115,6 +115,10 @@ structure Folder where
 /-- This instance's folder, once it is held. -/
 initialize folderRef : IO.Ref (Option Folder) ← IO.mkRef none
 
+/-- Held while this instance's folder is looked for, made or removed, so that two calls at the same
+time cannot make two. -/
+builtin_initialize folderLock : Std.Mutex Unit ← Std.Mutex.new ()
+
 /-- Why there is no folder for the files when the cache rule gives none. -/
 def offText : String :=
   "IDEiL's cache folder is off (IDEIL_HOME or IDEIL_CONFIG), so no geometry is shown"
@@ -145,13 +149,10 @@ def Folder.current (f : Folder) : IO Bool := do
     return st.kind == .dir && st.dev == f.dev && st.ino == f.ino
   catch _ => return false
 
-/-- Holds a new instance folder in `r`: `r` made (its parents as needed, itself with mode 0700)
-and opened without following a link, the folders of gone instances removed (`sweep`), and a new
-folder `<pid>-<random>` made in it with mode 0700, held open and kept as this instance's folder
-(`closeAll` removes it). A folder held before is replaced without being closed: call this only
-when none is held. `folder` calls it with `root`; a test calls it with a temporary folder, so
-that no file of its workers lands in the user's cache folder. -/
-def hold (r : System.FilePath) : IO (Except String Folder) := do
+/-- `hold`, for a caller that has `folderLock`. -/
+private def holdLocked (r : System.FilePath) : IO (Except String Folder) := do
+  if let some f ← folderRef.get then
+    return .error s!"the folder {f.path} already holds this instance's CAD files"
   try
     if let some up := r.parent then Ideil.Rt.IO.mkdirAll up
     let rfd ← dirHoldRaw 0xFFFFFFFFFFFFFFFF r.toString true
@@ -167,14 +168,26 @@ def hold (r : System.FilePath) : IO (Except String Folder) := do
     return .ok f
   catch e => return .error s!"no folder for the CAD files in {r}: {e}"
 
-/-- This instance's folder: the one held before, else a new one in `root` (`hold`). The error says
-why there is none: the cache rule gives no folder, or the folder was moved or replaced. -/
-def folder : IO (Except String Folder) := do
-  if let some f ← folderRef.get then
-    if ← f.current then return .ok f
-    return .error "the folder of the CAD files was moved or replaced while IDEiL ran"
-  let some r ← root | return .error offText
-  hold r
+/-- Holds a new instance folder in `r`: `r` made (its parents as needed, itself with mode 0700)
+and opened without following a link, the folders of gone instances removed (`sweep`), and a new
+folder `<pid>-<random>` made in it with mode 0700, held open and kept as this instance's folder
+(`closeAll` removes it). When a folder is held already, that one stays and the answer is an error,
+before anything is made; of two calls at the same time one makes the folder and the other gets the
+error (`folderLock`). `folder` does the same with `root`; a test calls it with a temporary folder,
+so that no file of its workers lands in the user's cache folder. -/
+def hold (r : System.FilePath) : IO (Except String Folder) :=
+  folderLock.atomically (holdLocked r)
+
+/-- This instance's folder: the one held before, else a new one in the folder that `root` gives
+(`hold`). The error says why there is none: the cache rule gives no folder, or the folder was moved
+or replaced. Calls at the same time all get the one folder (`folderLock`). -/
+def folder (root : IO (Option System.FilePath) := root) : IO (Except String Folder) :=
+  folderLock.atomically do
+    if let some f ← folderRef.get then
+      if ← f.current then return .ok f
+      return .error "the folder of the CAD files was moved or replaced while IDEiL ran"
+    let some r ← root | return .error offText
+    holdLocked r
 
 /-- True if `s` is a SHA-256 as the worker names its files: 64 lowercase hex digits. -/
 def isHash (s : String) : Bool :=
@@ -812,8 +825,9 @@ def stopRefused : IO Nat := do
 /-- Closes every session, which ends their workers, and removes this instance's folder: at quit. -/
 def closeAll : IO Unit := do
   for s in ← sessions.get do s.close "IDEiL quits"
-  if let some f ← folderRef.modifyGet (fun f => (f, none)) then
-    discard <| Ideil.Rt.IO.sysClose f.fd
-    if ← f.current then try Ideil.Rt.IO.removeAll f.path catch _ => pure ()
+  folderLock.atomically do
+    if let some f ← folderRef.modifyGet (fun f => (f, none)) then
+      discard <| Ideil.Rt.IO.sysClose f.fd
+      if ← f.current then try Ideil.Rt.IO.removeAll f.path catch _ => pure ()
 
 end Ideil.Project.CadWorker

@@ -8,9 +8,12 @@
 # program starts (a constant without parameters whose value is a search or a large table) makes
 # every start pay for it, and some units start their own program a hundred times
 # (LeanTests/SharedSettingsFolder.lean); such a value is a function of `()` that its check calls.
-# The bound is on CPU time, which the load of the machine does not change, and it is many times a
-# good start (about 0.1 s), so it finds a start that computes, not a small drift. Each program is
-# built first (nothing to do after a gate's build).
+# The bound is on CPU time, which the load of the machine changes little, and it is many times a
+# good start (0.1 to 0.4 s), so it finds a start that computes, not a small drift. The first start
+# after a link also pays for reading a program of more than 200 MB in, two seconds of CPU time on a
+# loaded machine, so each program is started once without a measurement and then measured: a value
+# computed at the start costs the same at every start. Each program is built first (nothing to do
+# after a gate's build).
 #   bash tests/build/start_cost.sh
 # Exit status: 0 when every start is under the bound, 1 otherwise (the times printed), 2 when a
 # program cannot be built or its start does not run.
@@ -38,6 +41,9 @@ cpu_of() {
 fail=0
 while read -r prog unit args; do
   what="$unit"; [ "$unit" = - ] && what="$args"
+  # the start that reads the program in, not measured; a start that fails is reported by the next one
+  # shellcheck disable=SC2086
+  cpu_of "./.lake/build/bin/$prog" "$unit" $args >/dev/null
   # shellcheck disable=SC2086
   cpu="$(cpu_of "./.lake/build/bin/$prog" "$unit" $args)" || { echo "start_cost: $prog did not run $what"; exit 2; }
   if awk -v c="$cpu" -v b="$BOUND" 'BEGIN { exit !(c <= b) }'; then

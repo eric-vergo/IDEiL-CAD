@@ -210,14 +210,24 @@ def staleFailedLead : String := "Out of date (there is no new answer): "
 def goneLead : String :=
   "The document's tab is closed; this is the last text the view took: "
 
+/-- What the status of a view says when the `#cad` command on the line `l`, which it was opened
+from, gave no solid, with whether the document has other solids. -/
+def noneText (l : Nat) (others : Bool) : String :=
+  s!"The #cad command on line {l + 1} gave no solid." ++
+    (if others then " The row at the top lists the solids of the other commands." else "")
+
 /-- The view's status, in its own words (never the worker's): a closed document tab or out of date
-first when it is, then the solid by its place (`solidPlace`), then what is shown or awaited. -/
+first when it is, then the solid by its place (`solidPlace`), then what is shown or awaited; or that
+the command it was opened from gave no solid. -/
 def statusText (p : Cad.Pane) : String :=
   if p.restricted.isSome then restrictedText else
-  if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
   let lead := if p.srcGone then goneLead else
     if !p.outOfDate then "" else
     if p.dueAt.isNone && p.next?.isNone then staleFailedLead else staleLead
+  if let some l := p.noneAt.filter fun _ => p.listed == some p.version then
+    lead ++ noneText l !p.solids.isEmpty else
+  if p.listed == some p.version && p.solids.isEmpty then
+    lead ++ "No #cad command of this document gives a solid" else
   let who := match p.pick with
     | some d =>
       let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }
@@ -286,8 +296,10 @@ def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   return out.extract 0 (infoRows + extra)
 
 /-- The solid of the `#cad` command on the line `l` of `p`'s text: the solid whose term starts on
-that line, else the first whose term starts after it with no other `#cad` command between (a
-command whose term starts on a later line). The lines are read only in that second case. -/
+that line, else the first whose term starts after it with no other `#cad` command between, nor on
+the line of that term (a command whose term starts on a later line). `none` when the command gave no
+solid: the solid of another command is never taken for it. The lines are read only in the second
+case. -/
 def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
   match p.solids.find? (·.line? == some l) with
   | some sd => some sd.decl
@@ -298,13 +310,20 @@ def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
     | none => none
     | some (t, d) =>
       let lines := (p.text.splitOn "\n").toArray
-      if (lines.extract (l + 1) t).any Cad.lineHasCad then none else some d
+      if ((Cad.commandLines (lines.extract 0 (t + 1))).extract (l + 1)).any id then none
+      else some d
 
-/-- The solid to show of `p`'s list: the one of the `#cad` line it was opened from
-(`solidOfLine`), else the one shown, else the first. -/
-def pickFor (p : Cad.Pane) : Option Lean.Name :=
+/-- `p` with the solid to show of its list: the one of the `#cad` command it was opened from
+(`solidOfLine`), and none when that command gave none (`Cad.Pane.noneAt`). When the view was opened
+from no command (a comment can speak of `#cad`), or its text no longer has one on that line: the
+one shown, else the first. -/
+def picked (p : Cad.Pane) : Cad.Pane :=
   let byLine := p.pickLine.bind (solidOfLine p)
-  byLine <|> (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+  let noneAt := if byLine.isSome || p.listed.isNone then none else p.pickLine.filter fun l =>
+    (Cad.commandLines ((p.text.splitOn "\n").toArray.extract 0 (l + 1))).getD l false
+  let pick := if noneAt.isSome then none else
+    byLine <|> (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+  ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad
 
@@ -312,7 +331,7 @@ end RunCad
 counter so that a new mesh cannot reuse the key of the discarded one. -/
 def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
   { p with
-    solids := #[], listed := none, pick := none, failed := #[], asking := none,
+    solids := #[], listed := none, pick := none, noneAt := none, failed := #[], asking := none,
     scene := none, picture := none, overlay := {}, gpu := none, pictureAfter := 0,
     fitted := false, manualFrame := false }
 
@@ -344,7 +363,7 @@ def activeCadView? (s : State) : Option System.FilePath := s.cur.kind.cadSrc?
 
 /-- Opens the CAD view of the active Lean tab (or focuses it). With `side`, it opens in the other
 editor group, or as a tab here when the window is too narrow for a split. With the cursor on the
-line of a `#cad` command, that command's solid is shown. -/
+line of a `#cad` command, that command's solid is shown, or that it gave none. -/
 def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   if let some src := s.cur.kind.cadSrc? then
     s.say s!"This is the CAD view of {src.fileName.getD src.toString}" else
@@ -362,11 +381,7 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
       buf := Buffer.ofLines #[""], readOnly := true, kind := .cad src, gitHunks := some #[],
       lang := .text, cad := pane }
   -- a view that exists shows the solid of the line it is opened from
-  let repick (s : State) : State :=
-    s.modifyCad src fun p =>
-      let p := { p with pickLine }
-      let pick := RunCad.pickFor p
-      ({ p with pick, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
+  let repick (s : State) : State := s.modifyCad src fun p => RunCad.picked { p with pickLine }
   if side && (s.isSplit || s.splitRefused?.isNone) then
     let (s, c) := s.openInOtherGroup ((s.allDocs.find? (·.kind == .cad src)).getD newDoc)
     (repick s, c)
@@ -427,9 +442,7 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     (solids : Array Cad.Solid) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if version != p.version then p else
-    let p := { p with solids, listed := some version }
-    let pick := RunCad.pickFor p
-    ({ p with pick, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
+    RunCad.picked { p with solids, listed := some version }
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
 shown fits the camera to its box. -/
@@ -500,16 +513,20 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
     (s.modifyDoc fun d =>
       if d.cad.pick == some sd.decl then d else
       let p := { d.cad with
-        pick := some sd.decl, pickLine := none, fitted := false, scene := none, picture := none }
+        pick := some sd.decl, pickLine := none, noneAt := none, fitted := false, scene := none,
+        picture := none }
       { d with cad := p.refreshOverlay }, #[.redraw])
 
-/-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. -/
+/-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. When none is
+shown, `k = 1` shows the first and `k = -1` the last. -/
 def cadPickStep (s : State) (k : Int) : State × Array Cmd :=
   let p := s.cur.cad
   let n := p.solids.size
   if n == 0 then (s, #[]) else
-  let i := (p.solids.findIdx? (some ·.decl == p.pick)).getD 0
-  s.cadPick ((((i : Int) + k) % (n : Int) + n) % n).toNat
+  let i : Int := match p.solids.findIdx? (some ·.decl == p.pick) with
+    | some i => i
+    | none => if k > 0 then -1 else 0
+  s.cadPick (((i + k) % (n : Int) + n) % n).toNat
 
 /-- Keys on a CAD view: Esc closes it, `f` fits, `[` and `]` show the previous and the next
 solid. `none`: not a CAD view, or a key for the usual handler. -/

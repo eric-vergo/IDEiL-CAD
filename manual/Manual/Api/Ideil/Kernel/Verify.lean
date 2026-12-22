@@ -93,6 +93,12 @@ tag := "api-Ideil.Kernel.Verify-defs"
 
 {apiDecl Ideil.Kernel.Verify.judge}
 
+{apiDecl Ideil.Kernel.Verify.checkDirStem}
+
+{apiDecl Ideil.Kernel.Verify.checkDirPid?}
+
+{apiDecl Ideil.Kernel.Verify.removeCheckDirs}
+
 {apiDecl Ideil.Kernel.Verify.runWithTimeout}
 
 {apiDecl Ideil.Kernel.Verify.runChecker}

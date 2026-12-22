@@ -220,12 +220,10 @@ if [ $FAILED -eq 0 ]; then
   # Exercise the signed CAD handoffs and incremental build in an isolated copy.
   tstage cad-delivery 1800 bash tests/build/cad_delivery.sh
   # the product honours no test hook, and every IDEIL_ variable it reads is a documented one: on the sources (a
-  # new raw read fails until it is documented or made a hook) and on the three product programs just built
+  # new raw read fails until it is documented or made a hook) and on the programs and libraries just built
   # (its limit guards against a hang: the work is about a quarter of a minute of one core, and a loaded
   # run must not fail it)
-  tstage product-names 900 bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
-    bash scripts/product-check.sh static --selftest &&
-    bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine'
+  tstage product-names 900 bash scripts/product-check.sh built
   # the site generator the bundle ships: built when its inputs (generator/'s manifest, lakefile and
   # toolchain) changed since it was built, and a failure when it cannot be (scripts/generator-build.sh --fresh)
   tstage generator 1800 bash scripts/generator-build.sh --fresh
@@ -329,8 +327,8 @@ fi
 # executable the options of the IdeilGui library, which also builds its root module); were they to differ, the
 # api stage's `lake build IdeilGui` would rewrite IdeilGui/Main.olean while doc-check reads it.
 if [ ${#T[@]} -gt 0 ]; then
-  echo "== prebuild: lake build --wfail ideil-features ideil-doc-check ideil-kernel-test ideil-rt-test ideil-interp-test ideil-gui ideil-product ideil-gui-product ideil ideil-engine ideil-engine-hooks ideil-native-test ideil-reach"
-  "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-features ideil-doc-check ideil-kernel-test ideil-rt-test ideil-interp-test ideil-gui ideil-product ideil-gui-product ideil ideil-engine ideil-engine-hooks ideil-native-test ideil-reach >"$LOG_DIR/prebuild.log" 2>&1 || tail -n 5 "$LOG_DIR/prebuild.log"
+  echo "== prebuild: lake build --wfail ideil-features ideil-doc-check ideil-kernel-test ideil-rt-test ideil-interp-test ideil-gui ideil-product ideil-gui-product ideil ideil-engine ideil-engine-hooks ideil-native-test ideil-reach cad-entry cadview/cad-measure lean-libs"
+  "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-features ideil-doc-check ideil-kernel-test ideil-rt-test ideil-interp-test ideil-gui ideil-product ideil-gui-product ideil ideil-engine ideil-engine-hooks ideil-native-test ideil-reach cad-entry cadview/cad-measure lean-libs >"$LOG_DIR/prebuild.log" 2>&1 || tail -n 5 "$LOG_DIR/prebuild.log"
   jobs="$LOG_DIR/stages.tsv"; : >"$jobs"; names=()
   for t in "${T[@]}"; do
     eval "set -- $t"; n=$1 secs=$2; shift 2; names+=("$n")

@@ -469,6 +469,8 @@ theorem checked (x : α) : x = x := rfl
         self.assertFalse((base / "lake-manifest.json").exists())
         for fresh in (True, False):
             with self.subTest(fresh=fresh):
+                # a failed run before this one leaves its launches out of this count
+                calls.unlink(missing_ok=True)
                 result = subprocess.run(worker, cwd=base, env=env, capture_output=True,
                                         text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -477,7 +479,6 @@ theorem checked (x : α) : x = x := rfl
                 if fresh:
                     self.assertEqual(started.pop(0), "env")
                 self.assertCountEqual(started, ["--no-build", "env"])
-                calls.unlink()
 
     def external_project(self):
         """Use a project option with a visible error that loose-file setup would miss."""

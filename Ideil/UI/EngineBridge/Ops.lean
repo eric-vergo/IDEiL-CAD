@@ -602,11 +602,13 @@ def onRestart (br : Bridge) (s : State) : IO Unit := do
 /-- `Hooks.onQuit`: ends the blueprint server and builds, and waits at most 3 s for the op in
 flight. Then it shuts down the engines (the active engine and each kept engine, side by side) and
 the CAD workers, and removes the folder of the CAD files (`Ideil.Project.CadWorker.closeAll`). It
-kills each process that the app started. -/
+kills each process that the app started, and removes the private folder of a re-check that one of
+them, or the app itself, was running (`Ideil.Kernel.Verify.removeCheckDirs`). -/
 def onQuit (br : Bridge) : IO Unit := do
   -- every process the app started (the worker and the `lake` / `git` it runs),
   -- found now, while they are still our descendants, and killed after the shutdown
-  let kids ← try Ideil.Rt.IO.descendants (← IO.Process.getPID).toNat catch _ => pure #[]
+  let me := (← IO.Process.getPID).toNat
+  let kids ← try Ideil.Rt.IO.descendants me catch _ => pure #[]
   -- the blueprint server and a running build end first (SIGTERM; SIGKILL below)
   if let some r ← br.sh.serve.get then try r.cancel catch _ => pure ()
   if let some r ← br.sh.build.get then try r.cancel catch _ => pure ()
@@ -623,6 +625,10 @@ def onQuit (br : Bridge) : IO Unit := do
   releaseAll br (kept ++ extra)
   Ideil.Project.CadWorker.closeAll
   Ideil.Rt.IO.killAll kids
+  try
+    Ideil.Kernel.Verify.removeCheckDirs (← Ideil.Rt.IO.tempBase) fun pid =>
+      return pid == me || kids.contains pid
+  catch _ => pure ()
 
 end EngineBridge
 

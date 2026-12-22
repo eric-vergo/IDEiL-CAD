@@ -36,6 +36,9 @@ must be a statement of a running engine about the text the tab holds and the bui
   everything they use, so con-leche checks the forged constant and rejects it: the tab shows `K✗`, and
   no tick anywhere.
 
+* **A quit while the re-check runs.** Its checker holds a private folder in the temporary folder: after
+  the quit none is left.
+
 * **A re-check in flight after a restart.** The import is rebuilt with the file still true and the
   re-check's answer held: while the re-check of the new run runs, neither the tab nor the theorem's line
   shows a tick; with the answer both do.
@@ -307,6 +310,36 @@ class VerdictCurrencyTest(unittest.TestCase):
         app.send_keys(NEXT_TAB)
         app.wait_for("Notes")
         self.assertEqual(tab_mark(app, "Bad.lean"), "⊗1")
+
+    def test_quit_while_the_recheck_runs_leaves_no_folder(self):
+        """A quit during the re-check, in the engine's worker and in the built-in engine: the export and
+        the copy of the checker go with the app. The first re-check of a later process removes the
+        folder that a killed one left."""
+        self.write("lean-toolchain", TOOLCHAIN)
+        good = self.write("Good.lean", "theorem good : True := trivial\n")
+        tc, ctl = self.held_checker()
+        hooked = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                              ".lake", "build", "bin", "ideil-engine-hooks")
+        if not os.access(hooked, os.X_OK):
+            self.fail("no ideil-engine-hooks (lake build ideil-engine-hooks)")
+        gone = subprocess.Popen(["/usr/bin/true"])
+        gone.wait()
+        for engine in ("supervised", "embedded"):
+            with self.subTest(engine=engine):
+                tmp = os.path.join(self.tmp, "tmp-" + engine)
+                os.makedirs(os.path.join(tmp, "ideil-check-%d-1-0" % gone.pid))
+                open(os.path.join(ctl, "hold"), "w").close()
+                app = self.open([good], env={"IDEIL_TOOLCHAIN": tc, "IDEIL_WORKER_EXE": hooked,
+                                             "IDEIL_ENGINE": engine, "TMPDIR": tmp})
+                self.held(ctl, 60)
+                held = [n for n in os.listdir(tmp) if n.startswith("ideil-check-")]
+                self.assertEqual(len(held), 1, held)
+                self.assertNotIn("-%d-" % gone.pid, held[0])
+                self.assertTrue(os.path.getsize(os.path.join(tmp, held[0], "check.ndjson")) > 0)
+                app.send_keys("<C-q>")
+                app.wait_exit(20)
+                self.assertEqual([n for n in os.listdir(tmp) if n.startswith("ideil-check-")], [])
+                os.remove(os.path.join(ctl, "waiting"))
 
     def test_no_tick_while_the_recheck_of_a_new_run_is_in_flight(self):
         """An import rebuilt outside the editor, the file still true, the re-check's answer held: the

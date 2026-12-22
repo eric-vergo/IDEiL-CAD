@@ -421,15 +421,25 @@ inductive UserRefusal where
   | failed (why : String)
   deriving Inhabited, BEq, Repr
 
-/-- `n` bytes as a message says them: whole MiB, or bytes below one. -/
-def mibText (n : Nat) : String :=
-  if n < 1048576 then s!"{n} bytes" else s!"{n / 1048576} MiB"
+/-- `n` bytes as a message says them: a whole number of MiB or of KiB as such (`4 MiB`, `512 KiB`),
+any other number in bytes, so two sizes that differ never read alike. -/
+def sizeText (n : Nat) : String :=
+  if n ≥ 1048576 && n % 1048576 == 0 then s!"{n / 1048576} MiB"
+  else if n ≥ 1024 && n % 1024 == 0 then s!"{n / 1024} KiB"
+  else s!"{n} bytes"
+
+/-- Why a file of `size` bytes is over the limit `cap`, both in bytes when one of them is no whole
+number of KiB, so that the two compare at sight. -/
+def overLimitText (size cap : Nat) : String :=
+  let (a, b) := if size % 1024 == 0 && cap % 1024 == 0 then (sizeText size, sizeText cap)
+    else (s!"{size} bytes", s!"{cap} bytes")
+  s!"{a}; the limit is {b}"
 
 /-- The refusal as the end of a sentence about the file ("x.png is not a regular file"). -/
 def UserRefusal.text : UserRefusal → String
   | .dir => "is a directory"
   | .special => "is not a regular file (a pipe, a device or a socket)"
-  | .tooLarge size cap => s!"is too large to open ({mibText size}; the limit is {mibText cap})"
+  | .tooLarge size cap => s!"is too large to open ({overLimitText size cap})"
   | .badLink => "is a symbolic link that leads nowhere (a loop or a missing target)"
   | .failed why => s!"cannot be read: {why}"
 
@@ -666,16 +676,21 @@ def homeDir? : IO (Option String) := do
 
 private builtin_initialize tempCounter : IO.Ref Nat ← IO.mkRef 0
 
-/-- A new directory under `$TMPDIR` (or `/tmp`), made with `mode` (0o700: for this user only). The
-function throws when it cannot make the directory there (for example, `TMPDIR` names a folder that
-does not exist or cannot be written). The error names the folder and the variable. -/
-partial def createTempDir (mode : UInt32 := 0o755) : IO System.FilePath := do
-  let base : System.FilePath := ((← getEnv "TMPDIR").filter (!·.isEmpty)).getD "/tmp"
+/-- The folder of temporary files: `$TMPDIR`, or `/tmp` when that is unset or empty. -/
+def tempBase : IO System.FilePath :=
+  return ((← getEnv "TMPDIR").filter (!·.isEmpty)).getD "/tmp"
+
+/-- A new directory `<stem>-<time>-<count>` in `tempBase`, made with `mode` (0o700: for this user
+only). The function throws when it cannot make the directory there (for example, `TMPDIR` names a
+folder that does not exist or cannot be written). The error names the folder and the variable. -/
+partial def createTempDir (mode : UInt32 := 0o755) (stem : String := "ideil") :
+    IO System.FilePath := do
+  let base ← tempBase
   let n ← tempCounter.modifyGet fun n => (n, n + 1)
-  let d := base / s!"ideil-{← monoNanos}-{n}"
+  let d := base / s!"{stem}-{← monoNanos}-{n}"
   try mkdir d mode; return d
   catch e =>
-    if ← fileExists d then createTempDir mode else
+    if ← fileExists d then createTempDir mode stem else
     throw <| IO.userError s!"cannot make a temporary folder in {base} (TMPDIR, else /tmp): {e}"
 
 /-! ## Processes -/

@@ -905,7 +905,9 @@ tag := "cad-view"
 A Lean file with `#cad` commands makes solids. {cmd}[CAD: Open CAD View to the Side] shows one of
 them beside the file, as a Markdown preview opens beside its file. The command is in the palette, in
 the {menu}[View] menu, and in the editor's context menu of a Lean file with a `#cad` command. With
-the cursor on the line of a `#cad` command, the view shows that command's solid first. The terminal
+the cursor on the line of a `#cad` command, the view shows that command's solid first. When that
+command gave no solid, because its term has an error for example, the view says so and shows none;
+use the key `]`, or press the name of another solid, to see that one. The terminal
 editor draws no picture, so the commands are in the app only.
 
 The row under the picture says how the view draws the solid. If the scene has triangles,

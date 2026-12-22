@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cadhosts, cad, census, cadworker, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cadhosts, cad, census, cadscan, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (including a separate cadretire lane for the CAD worker shutdown order)
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
@@ -66,8 +66,9 @@ hbin="$root/.lake/build/bin/ideil-engine-hooks"
 tbin="$root/.lake/build/bin/ideil-engine-test"
 fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
+lane_found=""  # not empty once a block of the suite answered to ENGINE_LANE
 # lane <name>: succeed when this process runs that lane (every lane when ENGINE_LANE is unset).
-lane() { [ -z "${ENGINE_LANE:-}" ] || [ "$ENGINE_LANE" = "$1" ]; }
+lane() { [ -z "${ENGINE_LANE:-}" ] || { [ "$ENGINE_LANE" = "$1" ] && lane_found=1; }; }
 # sketch_current LIBRARY: succeed when Lake calls this library of sketch/ and the libraries of the app
 # up to date. The private lean reads compiled imports as they are, so the measurement of a module
 # older than its source would pass as exact.
@@ -92,6 +93,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(cadhosts)  # private compiler, Lake and both worker programs
   lanes+=(cad)  # the #cad command of the library that comes with the app
   lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
+  lanes+=(cadscan)  # the rules of the scan of #cad, the key of its memo, the numbers it refuses, by data alone
   lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -1942,6 +1944,46 @@ else
 fi
 fi  # census
 
+if lane cadscan; then  # the rules of the scan of #cad, the key of its memo, the numbers it refuses (tests/fixtures/cad/ScanRules.lean, MoreRules.lean, MemoKeys.lean, NumberForms.lean)
+# Each file asks the functions of CadView.Cad about small terms, one rule at a time, in copies of the
+# environment that it throws away: no #cad command runs and no term is evaluated. The suite's own `lean`
+# reads it with the app's two libraries and nothing else on the path; it must end with its last message
+# and no error. First a copy with one expectation made wrong, which must fail with that entry's name.
+dl_="$root/.lake/build/lean-libs"
+if ! [ -d "$dl_/leancad" ] || ! [ -d "$dl_/cadview" ]; then
+  fail=$((fail+1)); echo "FAIL cadscan: the app's libraries are not built (lake build lean-libs)"
+else
+  dt_="$(cd "$(mktemp -d /tmp/ideil-cadscan.XXXXXX)" && pwd -P)"
+  # scan_data NAME: NAME.lean of $dt_ read by lean, its messages in $out/cadscan-NAME.out
+  scan_data() {
+    (cd "$dt_" && LEAN_PATH="$dl_/leancad:$dl_/cadview" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$1.lean") >"$out/cadscan-$1.out" 2>&1
+  }
+  # scan_rule FILE MESSAGE ENTRY FROM TO: FILE.lean passes with MESSAGE; with FROM replaced by TO in its
+  # entry ENTRY it fails, names the entry and does not give MESSAGE
+  scan_rule() {
+    local file="$root/tests/fixtures/cad/$1.lean" text
+    text="$(cat "$file")"
+    printf '%s\n' "${text/"$4"/$5}" >"$dt_/Wrong$1.lean"
+    if cmp -s "$file" "$dt_/Wrong$1.lean" || scan_data "Wrong$1" || ! grep -Fq "error: $3: " "$out/cadscan-Wrong$1.out" ||
+        grep -Fq "$2" "$out/cadscan-Wrong$1.out"; then
+      fail=$((fail+1)); echo "FAIL cadscan: a wrong expectation in $1.lean must fail with its name"
+      sed 's/^/    /' "$out/cadscan-Wrong$1.out" | head -10
+    else pass=$((pass+1)); fi
+    cp "$file" "$dt_/"
+    if scan_data "$1" && grep -Fq "$2" "$out/cadscan-$1.out"; then pass=$((pass+1)); else
+      fail=$((fail+1)); echo "FAIL cadscan: $1.lean"; sed 's/^/    /' "$out/cadscan-$1.out" | head -30
+    fi
+  }
+  scan_rule ScanRules "CAD scan controls passed" "control: a plain term" \
+    '"control: a plain term" []' '"control: a plain term" ["a reason"]'
+  scan_rule MemoKeys "CAD memo key controls passed" "another depth" '(depth := 7)' '(depth := 8)'
+  scan_rule MoreRules "more CAD controls passed" "control: the budget" \
+    '"control: the budget" []' '"control: the budget" ["a reason"]'
+  scan_rule NumberForms "CAD number controls passed" "failed" '("0·√2", .flat ⟨[(2, 0)]⟩)' '("0·√2", raw)'
+  rm -rf "$dt_"
+fi
+fi  # cadscan
+
 # ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.
 if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
 # The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
@@ -2590,5 +2632,9 @@ if lane watchdog; then
 source "$here/watchdog.sh"
 fi  # watchdog
 
+# a name that no lane has (a typing error) would else pass with no check run
+if [ -n "${ENGINE_LANE:-}" ] && [ -z "$lane_found" ]; then
+  fail=$((fail+1)); echo "FAIL lane $ENGINE_LANE: the suite has no lane of this name"
+fi
 echo "engine tests: $pass passed, $fail failed"
 [ $fail -eq 0 ]

@@ -40,6 +40,11 @@ with the pin. Then it writes the same bytes into the private folder of the run (
 them from there (`stageChecker`). Thus, the program that runs is the program that IDEiL compared. A
 program that is different gives `unavailable` with the reason. The editor shows this as "no second
 checker", and never as a tick.
+
+The folder of a run holds the export and the copy of the checker, and its name holds the id of the
+process that made it (`withCheckDir`). The run removes it. A process that is killed during a run
+leaves it: the app removes the ones of its own processes when it quits, and each run first removes
+the ones whose process is gone (`removeCheckDirs`).
 -/
 
 namespace Ideil.Kernel.Verify
@@ -512,6 +517,38 @@ def judge (records judged : Nat) (code? : Option UInt32) (out err : String) : Ve
   | some 3 => { base with outcome := .noAnswer, reason := parseReason 3 out err }
   | some c => { base with reason := s!"exit code {c}: {parseReason c out err}" }
 
+/-- The start of the name of a run's private folder, before the id of the process that made it. -/
+def checkDirStem : String := "ideil-check-"
+
+/-- The process that made the folder named `name`, when `name` is `checkDirStem`, the id, the time
+and the count of `Ideil.Rt.IO.createTempDir`, joined by hyphens. -/
+def checkDirPid? (name : String) : Option Nat := do
+  guard (name.startsWith checkDirStem)
+  let [pid, time, count] := (name.drop checkDirStem.length).toString.splitOn "-" | none
+  discard time.toNat?
+  discard count.toNat?
+  pid.toNat?
+
+/-- Removes from the folder `base` each private folder of a run (`checkDirPid?`) whose process id
+satisfies `gone`. A symbolic link and a file of such a name stay, and so does a folder whose process
+`gone` cannot decide or that cannot be removed. -/
+def removeCheckDirs (base : System.FilePath) (gone : Nat → IO Bool) : IO Unit := do
+  for name in ← (try Ideil.Rt.IO.listDir base catch _ => pure #[]) do
+    let some pid := checkDirPid? name | continue
+    try
+      if (← Ideil.Rt.IO.lstat (base / name)).kind == .dir && (← gone pid) then
+        Ideil.Rt.IO.removeAll (base / name)
+    catch _ => pure ()
+
+/-- Runs `act` on a new private folder (mode 0700) and removes the folder. The folders that runs of
+gone processes left are removed first (`removeCheckDirs`). -/
+private def withCheckDir {α : Type} (act : System.FilePath → IO α) : IO α := do
+  removeCheckDirs (← Ideil.Rt.IO.tempBase) fun pid =>
+    return (← Ideil.Rt.IO.probeProcess pid) == .gone
+  let dir ← Ideil.Rt.IO.createTempDir (mode := 0o700)
+    (stem := s!"{checkDirStem}{← IO.Process.getPID}")
+  tryFinally (act dir) (try Ideil.Rt.IO.removeAll dir catch _ => pure ())
+
 /-- Runs `cmd args` with a timeout. The result is `none` on timeout, and the child is killed. Each
 `DYLD_` variable of this process is unset for the child (as `Ideil.Engine.SharedRuntime.loaderEnv`
 does for the worker). If not, the dynamic loader can load other libraries into the checker. -/
@@ -553,9 +590,8 @@ def checkExport (file : System.FilePath) (names : Array String) (timeoutMs : Nat
     if let some why := coverageProblemNamed? c names then
       return { outcome := .error, reason := why, records := c.declarations, judged := names.size,
                exportBytes := nd.utf8ByteSize }
-    let dir ← Ideil.Rt.IO.createTempDir (mode := 0o700)
-    let v ← tryFinally (runChecker .conLeche dir file c.declarations names.size timeoutMs)
-      (try Ideil.Rt.IO.removeAll dir catch _ => pure ())
+    let v ← withCheckDir fun dir =>
+      runChecker .conLeche dir file c.declarations names.size timeoutMs
     return { v with ms := (← Ideil.Rt.IO.monoMs) - t0, exportBytes := nd.utf8ByteSize }
   catch e =>
     return { outcome := .error, reason := clip (toString e), ms := (← Ideil.Rt.IO.monoMs) - t0 }
@@ -587,9 +623,7 @@ def checkRoots (checker : Checker) (env : Environment) (names : Array Name) (tim
     if names.isEmpty then
       return { outcome := .unavailable, reason := nothingToCheck, checker }
     let nd ← exportNdjson env names
-    let dir ← Ideil.Rt.IO.createTempDir (mode := 0o700)
-    let v ← tryFinally (inDir checker timeoutMs dir nd names t0)
-      (try Ideil.Rt.IO.removeAll dir catch _ => pure ())
+    let v ← withCheckDir fun dir => inDir checker timeoutMs dir nd names t0
     return { v with ms := (← Ideil.Rt.IO.monoMs) - t0 }
   catch e =>
     return { outcome := .error, reason := clip (toString e), checker,
