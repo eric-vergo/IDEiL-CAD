@@ -1278,6 +1278,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 compiled code), the link check refusing a theorem about something else and a
 #                 definition, and the record of each #cad. A mention only in plate = plate is
 #                 refused. A disjunction with True is shown, and a long statement cut and marked;
+#                 values with a nested root whose coefficient is negative, in the last and first term,
+#                 also from rational numbers alone, before integrals, and one with a logarithm;
 #   Labels.lean   (cont.) the label from leancad's mark, with the signs of floating point in a boundary
 #                 as the warnings' places (ends known approximately, with a warning on a part of the
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
@@ -1370,6 +1372,9 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 and set back), declarations exported under a symbol (one under the symbol of a
 #                 definition of the file that imports it);
 #   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
+#   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
+#                 made in the program, the values of round parts, and each one in the messages of this
+#                 run with its decimal;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1402,6 +1407,7 @@ if ! (cd "$root" && bash scripts/cad-distribution.sh "$cad_dist") >"$out/cad-dis
 fi
 plain_lean="$cad_dist/bin/lean"
 plain_path="$cad_dist/lean-libs/leancad:$cad_dist/lean-libs/cadview"
+rm -f "$out"/cad-*.diags  # ClosedForms.lean reads the messages of this run only
 # engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
 engine_cad() {
   local e=$1 n=$2 rc
@@ -1764,9 +1770,12 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
-  for test in MeasureBinding MeasurePipe; do
-    args=("$test.lean")
-    if [ "$test" = MeasurePipe ]; then args=(--run "$test.lean" "$cad_dist/bin/cad-measure"); fi
+  for test in MeasureBinding MeasurePipe ClosedForms; do
+    case "$test" in
+      MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
+      ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
+      *) args=("$test.lean") ;;
+    esac
     if ! (cd "$cd_" && LEAN_PATH="$sk:$plain_path" "$plain_lean" "${args[@]}") \
       >"$out/cad-$test.out" 2>&1; then
       fail=$((fail+1)); echo "FAIL cad: $test"; cat "$out/cad-$test.out"
@@ -1774,6 +1783,7 @@ else
   done
   expect_line "cad: the binding checks every candidate" "^CAD measurement bindings passed$" "$out/cad-MeasureBinding.out"
   expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
+  expect_line "cad: each closed form, read back, stands for its value" "^CAD closed forms passed: " "$out/cad-ClosedForms.out"
 fi
 if lane cad; then
 # constants of an imported module of a project whose compiled values an initialization gives at

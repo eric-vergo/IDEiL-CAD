@@ -60,9 +60,11 @@ milliseconds (eight bytes each). The payload excludes those 28 bytes.
   The latter includes the exact value trees, enclosures, display forms, optional decimals,
   optional area, counts, marks, signs of floating point and comparison with bounds. A
   repeated value in an enclosure and its report must have identical constructor bytes and
-  is transmitted once. A reader checks the structure and consistency of the fields. The
-  trusted program computes the values and the general closed forms, including their signs.
-  A reader does not repeat that computation.
+  is transmitted once. A reader checks the structure and consistency of the fields. It
+  writes the closed form of each value again from the exact value tree and compares the
+  texts. A value with an arc cosine is the exception, because the choice between that
+  function and its hyperbolic form can need the sign of a nested radical. The trusted
+  program computes the values, and a reader does not repeat that computation.
 
 A frame is limited to 4 MiB for input or 1 MiB for output, including the frame header. Each
 read and write permits 65,536 nodes, counting each solid, radical, surface, list element and

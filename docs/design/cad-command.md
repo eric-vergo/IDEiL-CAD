@@ -18,6 +18,8 @@ The code is in `cadview/CadView/Cad/`:
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
   the boxes given by hand (`handBoxUses`) and the scan of a term (`scan`);
 - `Recheck.lean`: Lean's kernel checks again the declarations that a term relies on (`recheck`);
+- `ClosedForm.lean`: the closed form of an exact value, as text (`closedForm`), with the theorem that
+  the formula written stands for the value;
 - `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
   (`compareWithBounds`) and its words (`reportText`, `contradictionText`);
 - `Record.lean`: the record that each `#cad` leaves in the environment;
@@ -46,6 +48,18 @@ error at the term that names its type.
   Every value says what was computed and carries its label; no number stands alone. A decimal is
   always "approximate", also beside an exact closed form. When the label is approximate, the closed
   form is left out and only the decimal is shown ("volume about 19.739209: approximate").
+
+  `CadView.Cad.closedForm` writes every closed form that has a label. It turns leancad's value into a
+  tree with the grammar of the text and writes the text from that tree alone, where a sum inside a
+  product is always in brackets. The theorem `CadView.Cad.ClosedForm.Reading.sum_ofVal` says that the
+  tree stands for the value, whatever its roots, arc cosines and integrals are. Only a rational
+  number, the root of a natural number and their product stand before `π` without brackets, with
+  their minus sign as the sign of the term. A coefficient with a nested root keeps its brackets and
+  its signs inside them: `27 + ((-1/2)·√(2 + √2))·π`. leancad's own text of a value
+  (`LeanKernel.Val.toString`) never stands beside a label: it takes the sign of such a coefficient
+  out and leaves out the brackets, so it can stand for another number. leancad's sentences about a
+  surface or a refused part hold single exact numbers, whose text (`LeanKernel.Surd.toString`)
+  stands for the number.
 - **A refusal.** An error at the smallest part of the term whose own value leancad refuses:
   "leancad refused this part: a cylinder with no radius or no length". The parts are the subterms
   that the elaborator gave a place in the source (its information trees) and that are closed solids.
@@ -1059,7 +1073,9 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
 
 - `tests/engine/run.sh`, lane `cad` (fixtures `tests/fixtures/cad/`, each run from a folder of its
   own outside the repository as a loose file):
-  - `Labels.lean`: an exact closed form; approximate values with the reason at the part that made
+  - `Labels.lean`: an exact closed form; two with a nested root whose coefficient is negative, as the
+    last term and as the first; two from rational numbers alone, one with such coefficients before
+    integrals and one with a logarithm; approximate values with the reason at the part that made
     them so (two rings); a refusal at the refused part in a term over two lines after text that is
     not ASCII (line and column checked); a refusal inside a definition, one level down; a failure of
     the boundary at the whole term, with the surfaces of leancad's reason in words; an operation's
@@ -1246,6 +1262,15 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     verified private `lean` with the sketcher's modules, which Lake must call up to date first:
     volume 600 + 50·π, exact, not proved. Stock `lean` with the same modules reports approximate
     values with the warning about the origin of the command;
+  - `ClosedForms.lean`: a program that reads closed forms back by the rules of a formula alone and
+    compares what they stand for with the value. It writes a family of values with every kind of
+    coefficient (a rational number, one root, sums, nested roots two and three deep), each with every
+    sign, before `π`, its powers, arc cosines, logarithms and integrals, alone and as the first, the
+    last and a middle term, and compares with leancad's enclosures. It does the same for the volume
+    and the area of round parts whose numbers are all rational, and reads leancad's text of each
+    coefficient. Then it reads each closed form in the messages of the same run and compares it with
+    the decimal beside it. No term may be a 0 that says nothing. Texts that are wrong for their value
+    (`27 - 0 + (1/2)·√(2 + √2)·π`) must be told from it;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and

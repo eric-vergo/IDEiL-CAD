@@ -155,3 +155,17 @@ theorem plate_points :
   .inl (by decide +kernel)
 
 #cad plate
+
+-- A coefficient of one nested root keeps its brackets with the sign inside them, in the last term
+-- and in the first. The sign of a coefficient without a nested root is the sign of its term.
+#cad block (vec 0 0 0) (vec 3 3 3) \
+  (cylinder (vec 1.5 1.5 (-1)) (vec 1.5 1.5 4) 1 ∩ halfSpace (vec 0 0 1) (degrees 22.5).1)
+
+#cad cylinder (vec 0 0 0) (vec 0 0 1) 1 ∩ halfSpace (vec (-1) 0 0) (-(degrees 18).1)
+
+-- Numbers that are all rational give such coefficients too: a hole beside the centre of a ball, with
+-- integrals, and a cone cut beside its axis, with a logarithm.
+#cad ball (vec 0 0 0) 2 \
+  cylinder (vec (1 / 2) (1 / 2) (-3)) (vec (1 / 2) (1 / 2) 3) (1 / 2)
+
+#cad frustum (vec 0 0 0) (vec 0 0 2) 2 1 ∩ halfSpace (vec 1 0 0) (1 / 2)

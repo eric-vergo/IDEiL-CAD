@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import CadView.Cad.Exactness
 import CadView.Cad.Weaker
 import CadView.Cad.Recheck
+import CadView.Cad.ClosedForm
 import CadView.Cad.Report
 import CadView.Cad.Record
 import CadView.Cad.Link
@@ -22,6 +23,7 @@ a theorem to a solid. The design is in `docs/design/cad-command.md`.
 * `CadView.Cad.Exactness`: leancad's word on the exactness of a boundary.
 * `CadView.Cad.Weaker`: the functions whose use makes the label weaker than leancad's word.
 * `CadView.Cad.Recheck`: Lean's kernel checks again the declarations that a term relies on.
+* `CadView.Cad.ClosedForm`: the closed form of an exact value, as text.
 * `CadView.Cad.Report`: what leancad gives for a solid, and its words.
 * `CadView.Cad.Record`: the record that each `#cad` leaves in the environment.
 * `CadView.Cad.Link`: the attribute `cad_proves` and its link check.

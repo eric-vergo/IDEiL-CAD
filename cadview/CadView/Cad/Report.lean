@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanKernel
 import CadView.Scene.Basic
+import CadView.Cad.ClosedForm
 import CadView.Cad.Exactness
 
 /-!
@@ -51,14 +52,14 @@ structure Enclosed where
   the enclosure when it determines the places, else by `Val.decimal?` itself; `none` when
   neither determines them. -/
   decimal : Option String
-  /-- The closed form of the value, `toString val`. -/
+  /-- The closed form of the value, `CadView.Cad.closedForm val`. -/
   form : String
   deriving Inhabited
 
 /-- The value `v` with its enclosure, its decimal to `places` places and its closed form. -/
 def Enclosed.of (v : Val) : Enclosed :=
   let iv := v.enclose
-  ⟨v, iv, (iv.decimal? places).orElse fun _ => v.decimal? places, toString v⟩
+  ⟨v, iv, (iv.decimal? places).orElse fun _ => v.decimal? places, closedForm v⟩
 
 /-- The sign of `v.val` where it is decided, as `LeanKernel.Val.sign?` gives it: from the
 enclosure when it excludes zero, else by `Val.sign?` itself. -/
