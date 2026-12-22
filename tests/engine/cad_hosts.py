@@ -1685,6 +1685,11 @@ def compile_height(project, tc, name, height, folder=None):
     compile_module(project, tc, name, f"def height : Nat := {height}\n", folder)
 
 
+def settings_entry(terminal):
+    """The program of an editor's settings lookup, beside the engine of the application."""
+    return (terminal / "ideil-engine").resolve().parent / "cad-entry"
+
+
 def editor_check(project, terminal, mode, *files):
     """One command-line run of an editor engine. With two files the second is opened after the first."""
     later = ["--then", files[1]] if len(files) > 1 else []
@@ -2345,7 +2350,7 @@ def meta_closure(work, stage, tc, terminal):
                  if line.startswith("To rebuild what this file imports: ")]
         checks(f"{state}: --no-build setup-file gives one command", len(given) == 1, said(result))
         # An editor's settings lookup names the pinned toolchain, whose `lake` cannot build over CadView.
-        lookup = attempt(project, lake.resolve(), "--settings", tc, outside)
+        lookup = attempt(project, settings_entry(terminal), "--settings", tc, outside)
         checks(f"{state}: the editor's lookup names the module and gives no command",
                lookup.returncode == 3 and "\u2716 [" in lookup.stderr and "To rebuild" not in lookup.stderr,
                said(lookup))
@@ -2398,7 +2403,7 @@ def setup_header(work, stage, tc, terminal):
         answers(checks, f"{label}: --no-build", attempt(project, lake, "--no-build", "setup-file", *args, stdin=stdin),
                 lambda text: withheld(text, "Dimensions"), 3)
         answers(checks, f"{label}: the editor's lookup",
-                attempt(project, lake.resolve(), "--settings", tc, *args, stdin=stdin),
+                attempt(project, settings_entry(terminal), "--settings", tc, *args, stdin=stdin),
                 lambda text: withheld(text, "Dimensions"), 3)
         result = attempt(project, lake, "setup-file", *args, stdin=stdin)
         arts = json.loads(result.stdout or "{}").get("importArts", {})
