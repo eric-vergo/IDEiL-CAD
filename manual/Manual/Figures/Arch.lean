@@ -17,10 +17,10 @@ code disagree:
   with the number of module imports between its two layers, from the real import graph
   (`module_imports%`). Checks: every module of IDEiL has a layer, and every import goes to its
   own layer, a layer below it or an accepted exception (`layerProblems`).
-* `processPicture` — the app and the processes it starts, grouped by the reach gate's
-  kinds, every start site of its lists named under the process it starts
-  (`spawn_sites%`, `processes`). Check: every site is drawn under exactly one process, and every
-  site the drawing names is in the lists (`processProblems`).
+* `processPicture` — the app and the processes it starts, with those of the library `CadView` and
+  of the program `cad-entry`, grouped by the reach gate's kinds, every start site of its lists named
+  under the process it starts (`spawn_sites%`, `processes`). Check: every site is drawn under
+  exactly one process, and every site the drawing names is in the lists (`processProblems`).
 * `trustPicture` — what workspace trust decides: the trust of a folder from the trust store
   (`TrustStore.decide` on three cases) and, for each effect a command can have, whether each trust
   allows it (`Trust.permits` over every constructor of `Effect`).
@@ -195,11 +195,12 @@ structure Proc where
   kind : String
   /-- The sites that start it. -/
   sites : Array String
-  /-- A line under the name. -/
+  /-- A line under the name: what starts it, when that is not the app. -/
   note : String := ""
 
 /-- The processes IDEiL starts without a permit and the sites that start each, as the picture
-groups them (the starts behind a permit are read from the code: `gatedCallers`). -/
+groups them (the starts behind a permit are read from the code: `gatedCallers`). The CAD library and
+the program `cad-entry` start theirs with Lean's own function, not with the app's primitives. -/
 def processes : Array Proc := #[
   { name := "kernel checker", kind := "own",
     sites := #["Ideil/Kernel/Verify.lean:runChecker"] },
@@ -211,10 +212,16 @@ def processes : Array Proc := #[
       "Ideil/Rt/Proc.lean:psSample",
       "Ideil/Engine/External.lean:sampleRss", "Ideil/Engine/Supervised.lean:defaultHardMb",
       "Ideil/Project/CodeSite.lean:startOf?", "Ideil/Project/BuildVerify.lean:verifySignature"] },
+  { name := "cad-measure", kind := "own", note := "started by the library CadView",
+    sites := #["CadView/Cad/MeasureParent.lean:run"] },
+  { name := "ln and stat", kind := "own", note := "started by cad-entry",
+    sites := #["CadEntry.lean:fill", "CadEntry.lean:checkMode"] },
   { name := "the user's shell", kind := "user",
     sites := #["Ideil/UI/App/Terminal.lean:spawnTermPty"] },
   { name := "open (a URL)", kind := "user", sites := #["Ideil/UI/App/Files.lean:openUrl"] },
-  { name := "trash", kind := "user", sites := #["Ideil/Project/Tree.lean:trashWith"] }]
+  { name := "trash", kind := "user", sites := #["Ideil/Project/Tree.lean:trashWith"] },
+  { name := "the private Lean and Lake", kind := "user", note := "started by cad-entry",
+    sites := #["CadEntry.lean:compiler", "CadEntry.lean:cachedLake"] }]
 
 /-- What a permit can be for: the effects that run a folder's code (`Ideil.Rt.Permit.For`). -/
 def permitKinds : Array (String × String) := ctor_names% Ideil.Rt.Permit.For
@@ -304,7 +311,8 @@ def processPicture : Pic :=
       ", started by " ++ ", ".intercalate (gatedCallers.toList.map shortSite) ++ ". " ++
       " ".intercalate ((cols.toList.drop 1).map fun (k, title) =>
         s!"{title.capitalize}: " ++ ", ".intercalate
-          ((processes.filter (·.kind == k)).toList.map (·.name)) ++ ".")
+          ((processes.filter (·.kind == k)).toList.map fun p =>
+            p.name ++ if p.note.isEmpty then "" else s!" ({p.note})") ++ ".")
     draw := fun pal =>
       let inkOf (k : String) : Rgba :=
         if k == "gated" then pal.warn else if k == "own" then pal.accent else pal.accent2
@@ -313,7 +321,7 @@ def processPicture : Pic :=
         label "IDEiL (ideil-gui), one process" (m + 12) (m + 22) pal.ink sizes.heading .start 1.4,
         label "in it: the reducer and the shell, the web view, the servers of the manual and of \
           sites" (m + 12) (m + 42) pal.muted sizes.small,
-        label s!"every start goes through {primitives.size} primitives:" (m + 12) (m + 60)
+        label s!"each start of its own goes through {primitives.size} primitives:" (m + 12) (m + 60)
           pal.muted sizes.small,
         label (", ".intercalate ((primitives.map shortSite).toList)) (m + 12) (m + 76) pal.muted
           sizes.small]
