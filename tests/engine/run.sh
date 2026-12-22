@@ -645,13 +645,14 @@ fi  # lakeproj
 if lane lookup; then
 # A file named on the command line is elaborated with the options its project sets, as `lean` run by
 # Lake elaborates it, in a folder no trust record covers (the suite's scratch home has none: the engine
-# program reads no test hook). Three projects made here:
+# program reads no test hook). Projects made here:
 #   slow   its lakefile keeps every Lake run busy for 1.2 s (a target that sleeps) and sets
 #          warn.sorry=false; Open.lean has a `sorry`. Lean under Lake reports nothing for it. An engine
 #          whose lookup was cut short elaborated it without the option and reported the warning.
 #   lost   autoImplicit=false; B.lean elaborates only with autoImplicit on. Built, the engine reports
 #          Lean's error. With its import A.lean edited and not rebuilt Lake gives no answer for B: the
 #          engine says so on standard error, exits 3, and --check gives no verdict.
+#   spell  (below) one file, each spelling of its path.
 #   roots  (below) the inputs a check lists.
 lk="$(cd "$(mktemp -d /tmp/ideil-lookup.XXXXXX)" && pwd -P)"
 mkdir -p "$lk/slow/Slow" "$lk/lost/Lost"
@@ -709,6 +710,31 @@ for e in embedded supervised; do
   "$bin" --engine "$e" --timeout 60000 --check "$lk/lost/Lost/B.lean" >"$o" 2>"$o.err"; rc=$?
   if [ $rc -eq 3 ] && [ ! -s "$o" ] && grep -q "^project: the project's settings" "$o.err"; then pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL lookup: an import edited and not rebuilt: --check gives no verdict, exit 3 [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
+done
+# spell   autoImplicit=false; Doc.lean imports the app's CAD library, which an engine gives only the settings
+#         that Lake confirmed for the open file. It has a block of the sides 2, 3 and 4, and a theorem that needs
+#         autoImplicit. The engine runs in the project's folder and is given the file by each spelling of its path
+#         (relative, with a dot, with two dots, through the system's link /tmp, through a link to the project, through
+#         a link to the file): each shows the exact sizes (24 and 52) and Lean's error, and nothing is said on
+#         standard error. Aside.lean is beside the project and is named through it: it is a loose file, without
+#         the project's options.
+mkdir -p "$lk/spell/sub"
+cp "$root/lean-toolchain" "$lk/spell/lean-toolchain"
+printf 'name = "spell"\n\n[leanOptions]\nautoImplicit = false\n\n[[lean_lib]]\nname = "Doc"\n' >"$lk/spell/lakefile.toml"
+printf 'import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\ntheorem free (x : α) : x = x := rfl\n' >"$lk/spell/Doc.lean"
+cp "$lk/spell/Doc.lean" "$lk/Aside.lean"
+ln -s Doc.lean "$lk/spell/Alias.lean"; ln -s spell "$lk/linked"
+for e in embedded supervised; do
+  n=0
+  for f in Doc.lean ./Doc.lean sub/../Doc.lean "${lk#/private}/spell/Doc.lean" ../linked/Doc.lean Alias.lean ../Aside.lean; do
+    n=$((n+1)); o="$out/lookup-spell.$n.$e"
+    (cd "$lk/spell" && "$bin" --engine "$e" --timeout 60000 --diags "$f" >"$o" 2>"$o.err"); rc=$?
+    want=1; [ "$f" = ../Aside.lean ] && want=0
+    if [ $rc -eq 0 ] && [ ! -s "$o.err" ] && [ "$(wc -l <"$o")" -eq $((1 + want)) ] &&
+       grep -q '^3:[0-9-]*:[0-9]* info: volume 24: exact, not proved .*⏎area 52: exact, not proved ' "$o" &&
+       [ "$(grep -c '^4:[0-9-]*:[0-9]* error: Unknown identifier `α`' "$o")" -eq $want ]; then pass=$((pass+1))
+    else fail=$((fail+1)); echo "FAIL lookup: a file has its own settings and sizes when it is named $f [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
+  done
 done
 # roots   the project's own modules named under a toolchain library's name (`Lean.`) and under the
 #         name of a package Mathlib depends on (`LeanSearchClient.`): the engine's answer about the
@@ -1252,6 +1278,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 compiled code), the link check refusing a theorem about something else and a
 #                 definition, and the record of each #cad. A mention only in plate = plate is
 #                 refused. A disjunction with True is shown, and a long statement cut and marked;
+#                 values with a nested root whose coefficient is negative, in the last and first term,
+#                 also from rational numbers alone, before integrals, and one with a logarithm;
 #   Labels.lean   (cont.) the label from leancad's mark, with the signs of floating point in a boundary
 #                 as the warnings' places (ends known approximately, with a warning on a part of the
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
@@ -1285,6 +1313,10 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 that the file declares for a definition (c._unsafe_rec) makes the label approximate,
 #                 and a twin declared for the next definition that #cad adds, or for the one of
 #                 leancad's mark of an angle, changes nothing;
+#   Labels.lean   (cont.) numbers that leancad's exact arithmetic does not cover (the root of a negative
+#                 number or of 0, roots out of order), in the term, by a definition, in a part, in a moved
+#                 solid: an error at the term and at the part that names the number, no value; the numbers
+#                 that leancad makes are covered, and each number of each kind of surface is looked at;
 #   VolumeBounds.lean  a reported volume against the bounds that leancad computes for its recipe
 #                 (cad.boundsDepth): outside them, or a negative volume, is an error with the numbers and
 #                 no value; the same solid at a lower depth shows its values (the depth is part of the
@@ -1292,6 +1324,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
 #                 mapped; in the term, a definition, a let, an instance) makes the label approximate,
 #                 with the warning at the part that gives it, and a match on prim of any shape does not;
+#                 so does a surface given by hand, one of each kind that leancad does not check or
+#                 measure in full, and none of the six other kinds;
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
@@ -1344,6 +1378,9 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 and set back), declarations exported under a symbol (one under the symbol of a
 #                 definition of the file that imports it);
 #   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
+#   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
+#                 made in the program, the values of round parts, and each one in the messages of this
+#                 run with its decimal;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1376,6 +1413,7 @@ if ! (cd "$root" && bash scripts/cad-distribution.sh "$cad_dist") >"$out/cad-dis
 fi
 plain_lean="$cad_dist/bin/lean"
 plain_path="$cad_dist/lean-libs/leancad:$cad_dist/lean-libs/cadview"
+rm -f "$out"/cad-*.diags  # ClosedForms.lean reads the messages of this run only
 # engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
 engine_cad() {
   local e=$1 n=$2 rc
@@ -1432,7 +1470,7 @@ cad_fixture Labels "cad: values with their labels, refusals at the refused part,
 if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
-cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
+cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
 if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
 fi
@@ -1738,9 +1776,12 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
-  for test in MeasureBinding MeasurePipe; do
-    args=("$test.lean")
-    if [ "$test" = MeasurePipe ]; then args=(--run "$test.lean" "$cad_dist/bin/cad-measure"); fi
+  for test in MeasureBinding MeasurePipe ClosedForms; do
+    case "$test" in
+      MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
+      ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
+      *) args=("$test.lean") ;;
+    esac
     if ! (cd "$cd_" && LEAN_PATH="$sk:$plain_path" "$plain_lean" "${args[@]}") \
       >"$out/cad-$test.out" 2>&1; then
       fail=$((fail+1)); echo "FAIL cad: $test"; cat "$out/cad-$test.out"
@@ -1748,6 +1789,7 @@ else
   done
   expect_line "cad: the binding checks every candidate" "^CAD measurement bindings passed$" "$out/cad-MeasureBinding.out"
   expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
+  expect_line "cad: each closed form, read back, stands for its value" "^CAD closed forms passed: " "$out/cad-ClosedForms.out"
 fi
 if lane cad; then
 # constants of an imported module of a project whose compiled values an initialization gives at
@@ -1913,6 +1955,12 @@ printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$c
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
   "^scene .*meshed=false deviation=0\.000000 .*kind quadric has no triangles" "$out/cadw-sheets.out"
+# A number written as leancad's data that is no number: the root of -1 beside 2, as a radius.
+printf 'import CadView\nopen LeanKernel Solid\n#cad cylinder (vec 0 0 0) (vec 0 0 1) (.ext 2 1 (-1))\n' \
+  >"$cw/docs/RootOfNegative.lean"
+cadrun number "$cw/docs/RootOfNegative.lean" list scene:0 picture:0:1,-2,1:64
+grep -c "^error: the recipe has the number .* because it takes the root of -1" "$out/cadw-number.out" >"$out/cadw-number-refused.out"
+expect_line "cadworker: a radius with the root of a negative number has no scene and no picture" "^2$" "$out/cadw-number-refused.out"
 # Two presentations of r² = 3 - z² must give the same poles after exact reduction.
 cat >"$cw/docs/Profiles.lean" <<'LEAN'
 import CadView

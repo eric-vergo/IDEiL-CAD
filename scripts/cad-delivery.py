@@ -52,7 +52,8 @@ KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split
 # CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly.
 CAD_KERNEL_IMPORTS = ["LeanKernel", "LeanKernel/Draw"]
 DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exactness",
-                                        "Cad/Report", "Cad/MeasureData")]
+                                        "Cad/ClosedForm", "Cad/NumberForm", "Cad/Report",
+                                        "Cad/MeasureData")]
 CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Scene/Encode",
                           "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
 Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Dispatch Command Cast View

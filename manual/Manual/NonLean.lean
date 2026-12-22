@@ -3132,7 +3132,7 @@ file := "Test-suites-and-harness"
   `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
-  `plain_project`.
+  `plain_project`, `left_by_lake`, `library_change`.
 
 : `tests/engine/run.sh` (code)
 

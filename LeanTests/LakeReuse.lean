@@ -58,8 +58,8 @@ def fps (ss : Array String) : Array System.FilePath := ss.map (⟨·⟩)
 
 /-- A record for `ws` with the current stamps. -/
 def recordFor (ws : Workspace) (precompiled := false) : IO ProjectRecord := do
-  return { root := ws.root, stamp := ← stampOf ws.root, leanPath := fps #["/l/a"],
-           srcPath := #[], precompiled }
+  return { root := ws.root, realRoot := ws.realRoot, stamp := ← stampOf ws.root,
+           leanPath := fps #["/l/a"], srcPath := #[], precompiled }
 
 /-! ## 1. The record -/
 

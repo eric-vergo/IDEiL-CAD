@@ -1085,6 +1085,7 @@ def serve (args : List String) : IO UInt32 := do
     try
       Ideil.Engine.Worker.serve permit wa (← IO.Process.getPID).toNat
         (fun c => IO.Process.exit c) (extra := autoBlueprintHandler permit wa.plugins)
+        (serves := Ideil.Project.setupServes)
     catch e =>
       eprintSafe s!"worker: {e}"
       IO.Process.exit 1

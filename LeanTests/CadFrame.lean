@@ -26,7 +26,8 @@ is opaque while every pixel whose centre lies outside it by more than a pixel is
 width of a pixel halved, and with `up` reversed, fails: the check sees a wrong frame.
 
 A solid that leancad refuses (`LeanKernel.Solid.no`) has no picture, with leancad's reason, as it
-has no scene.
+has no scene. Neither has a solid with a number that leancad's exact arithmetic does not cover, with
+the reason of `CadView.Cad.badNumber?`.
 -/
 
 namespace LeanTests.CadFrame
@@ -256,5 +257,12 @@ def run (check : Check) : IO Unit := do
   | .error e =>
     check "cad frame: a cut by a half-space of no normal has no picture, with leancad's reason"
       (!why.isEmpty && e == why) e
+  -- a solid with the root of a negative number has no picture and no scene
+  let raw := block (vec 0 0 0) (vec 1 1 1) ∪ cylinder (vec 0 0 0) (vec 0 0 1) (.ext 2 1 (-1))
+  let why := ((CadView.Cad.badNumber? raw).map toString).getD ""
+  let answers := [(CadView.Cad.View.pictureOf (.ok raw) (axes (vec 0 1 0)) 64).map fun _ => (),
+    (CadView.Cad.View.sceneBytesOf (.ok raw) 100).map fun _ => ()]
+  check "cad frame: a radius with the root of -1 has no picture and no scene, with the reason"
+    (why.contains "root of -1" && answers.all fun | .error e => e == why | .ok _ => false) why
 
 end LeanTests.CadFrame

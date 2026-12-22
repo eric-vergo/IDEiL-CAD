@@ -91,21 +91,24 @@ core. This section and the next are the one description of the lookup and the re
 side (why Lake is a subprocess, what an engine does with the answer, the routes by toolchain) is in
 `engine-pool-and-lake.md`.
 
-Answers are cached per (workspace root, file) in the app's process only, keyed on the workspace's
-settings as `settingsScan` read them: for each file its stamp (modification time in seconds and
-nanoseconds, and size) and a hash of its text, so a settings file rewritten with its size and
-time kept is a change for the cache too. The files are `lakefile.lean`, `lakefile.toml`,
-`lake-manifest.json` and `lean-toolchain` (`watchedFiles`) in the root and in the folder of every package Lake has on local disk for the
-workspace (each package of the root's manifest: a path package, a clone under `.lake/packages`; and
-each folder a lakefile requires by path, followed through those packages' lakefiles), each also when
-it is created or removed. The scan is bounded (64 folders, 1 MiB of a file, 8 MiB in all), reads
-with the bounded control-file reader and runs no Lake; a scan that reaches a bound, or meets a file the
-reader does not read (a link, another kind of file, one it cannot open), says so with the reader's cause
-(`SettingsScan.gap?`, `unreadWhy`), and no check of an engine created with such settings is shown as current
-(`proved-and-marks.md`, "A tick needs every input watched"). A changed stamp or text runs Lake again; a finished
-build forgets the workspace (`invalidate`), and so does **Restart Engine**, which therefore always
-asks Lake again. An answer with a warning is not cached. The number an engine is created for
-(`settingsToken`, `proved-and-marks.md`) reads the same list.
+Answers are cached per (workspace root, file) in the app's process only. A kept answer holds while the
+two paths lead where they led when Lake was asked (their physical paths, `Ideil.Rt.IO.physicalPath`): a
+symbolic link that leads to another project or file since then does not get it. It is also keyed on the
+workspace's settings as `settingsScan` read them: for each file its stamp (modification time in seconds
+and nanoseconds, and size) and a hash of its text, so a settings file rewritten with its size and time
+kept is a change for the cache too. The files are `lakefile.lean`, `lakefile.toml`, `lake-manifest.json`
+and `lean-toolchain` (`watchedFiles`) in the root and in the folder of every package Lake has on local
+disk for the workspace (each package of the root's manifest: a path package, a clone under
+`.lake/packages`; and each folder a lakefile requires by path, followed through those packages'
+lakefiles), each also when it is created or removed. The scan is bounded (64 folders, 1 MiB of a file, 8
+MiB in all), reads with the bounded control-file reader and runs no Lake; a scan that reaches a bound,
+or meets a file the reader does not read (a link, another kind of file, one it cannot open), says so
+with the reader's cause (`SettingsScan.gap?`, `unreadWhy`), and no check of an engine created with such
+settings is shown as current (`proved-and-marks.md`, "A tick needs every input watched"). A changed
+stamp or text runs Lake again; a finished build forgets the workspace, for each spelling of its folder
+(`invalidate`), and so does **Restart Engine**, which therefore always asks Lake again. An answer with a
+warning is not cached. The number an engine is created for (`settingsToken`, `proved-and-marks.md`)
+reads the same list.
 
 ### The project record
 
@@ -113,11 +116,11 @@ A lookup reads these settings after any first write and compares them again afte
 Lake. All files must still agree. IDEiL stores the settings with the answer. A change during a full
 lookup or a later file's own lookup prevents a stale result entering the cache.
 
-The first full lookup in a workspace also fills its `ProjectRecord`, kept per root in the app's
-process (never on disk) and valid while the workspace's settings keep their stamps and texts: the project-wide roots
-(Lake's `LEAN_PATH` plus `projectLibDirs`), `LEAN_SRC_PATH`, the options of the file whose lookup
-made it, and whether the project has precompiled libraries. The record is made only from a
-successful `lake env`.
+The first full lookup in a workspace also fills its `ProjectRecord`, kept per root in the app's process
+(never on disk) and valid while the root leads to the same folder and the workspace's settings keep
+their stamps and texts: the project-wide roots (Lake's `LEAN_PATH` plus `projectLibDirs`),
+`LEAN_SRC_PATH`, the options of the file whose lookup made it, and whether the project has precompiled
+libraries. The record is made only from a successful `lake env`.
 
 `Setup.startSetup` decides what an engine starts with: the file's own cached answer if there is one;
 else the record, when it serves the file (`ProjectRecord.serves`: the same root, unchanged stamps,
@@ -151,6 +154,51 @@ for it. For an engine that loads plugins (the shared-runtime worker), its files 
 a quick start would lack the plugins and, for a blueprint chapter, its library's own options, and
 would show wrong diagnostics until the late answer restarted it (Measurements). The rule is
 `servePrecompiled := !hostsPlugins` (`createSupervised`, `createEmbedded`).
+
+### The document of a setup
+
+An engine keeps the options and the search path that it was created with, and it can import again
+later: after an edit of the header, at a restart, or for another file. Lake's answer holds for one
+file of one project, with the settings files that Lake read. The engine's options therefore name the
+document that its setup belongs to (`Engine.SetupDoc`, the option `weak.ideilCadSetup`):
+
+- `loose`: a file outside each project;
+- `unconfirmed`: Lake did not confirm the setup when the engine started. It came from the project
+  record or from the cache, or Lake gave no answer;
+- `file`: the physical paths of the project's folder and of the file, with a hash of the toolchain
+  and of the stamps and texts of the settings files.
+
+At each import of `CadView` the engine finds the document that is open at that moment
+(`Ideil.Project.setupServes`). It refuses the import when the two differ, when the setup is
+unconfirmed or when the lookup fails, and a new engine asks Lake. The embedded engine can go on to
+another file of the same project. It asks Lake for that file first and compares the answers. The
+import takes the option away before any code of the file or of the project runs. Other imports and
+edits below the header do not ask.
+
+Every engine that IDEiL starts for a file has the option. An engine that somebody starts by hand
+without it (`ideil-engine --serve`) is not asked and does not refuse `CadView`
+(`bundled-libraries.md`).
+
+A document is its physical path. Each spelling of a file (relative, with `.` or `..`, in another letter
+case, through `/tmp`, through a link to its folder) thus has the same settings, also before the first
+save. The project is found from the physical path of the folder that holds the file, as for workspace
+trust: the nearest folder with a lakefile, then each enclosing project that includes the package found
+there (`engineWorkspace?`, `includesPackage`; the folders that a manifest or a lakefile names are
+compared by their physical paths too). Only the name of the file itself is not followed. A link to one
+file therefore belongs to the place where the link is:
+
+| Opened | What it is |
+|---|---|
+| a file through a link to a project's folder | that file of the project |
+| a file through a link in project A to a folder of project B | a file of B, with B's settings and trust |
+| a file through a link in project A to a folder outside each project | a loose file |
+| a link to another file of the same project | the file that the link leads to |
+| a link in project A to a file of project B | a document of A, with A's settings and trust |
+| a link outside each project to a file of a project | a loose file |
+| `project/../Loose.lean` | the loose file beside the project |
+
+A settings file written again with the same text and a new time counts as changed. A hard link is
+another document than the file it shares.
 
 ### Whom a running lookup asks
 
@@ -327,6 +375,10 @@ Tested:
   `LeanTests/NotBuiltImports.lean` (the warning names the module and the command),
   `LeanTests/EngineStartMessages.lean` (what the status line says while the lookup runs or runs
   over its limit);
+- the document of a setup: `LeanTests/DocumentIdentity.lean` (with the real Lake, in both engines:
+  each spelling of a path, links between projects, changed and removed settings, moved links, kept
+  answers, the project of a package's file by each path to its folder), and in the lane `lookup` of
+  `tests/engine/run.sh` a project whose file is named by each spelling of its path;
 - the running lookup and its authority: `LeanTests/LookupPermit.lean` (a real child under a permit of
   the decision and one of the invocation); `tests/engine/run.sh` lane `lookup` (a project whose every
   Lake run takes over a second, in a folder no trust record covers, checked from the command line;

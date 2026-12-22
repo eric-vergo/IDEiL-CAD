@@ -218,13 +218,35 @@ command names the untracked import and the remedy, prints no measurement, compil
 nothing and exits with status 3. Declare the import in Lake and rebuild to restore
 ordinary checks and reuse.
 
-A build takes the untracked file as supplied. If that file was itself compiled
-against another module of the project, tracked or not, nothing shows that the two
-agree, and Lake cannot compile it again. The command then names both and stops, in a
-build too. The same holds for a module of the workspace that a bundled module reads
-under a name of the installation, unless the client imports it as well. A client
-also stops if a module below it kept its ordinary trace over an untracked import.
+A build takes the untracked file as supplied, unless a build of Lake made it: its
+`.trace` then lies beside it, or beside the file that it links to. Lake made it from a
+source, and no job of the command checks it against that source, so it can be out of
+date. It is so for the root of an executable, which Lake does not build for an
+import; for an import that the file system matched although it differs in case from a
+module of a library; for a module whose library has left the lakefile, or whose
+source is gone; and for a module that another project built, found through
+`LEAN_PATH`. A requested module or file that can measure stops and names the import
+with its remedy, in a build too, also when the file happens to be current. A file
+that was compiled by hand has no trace and stays as supplied.
+
+If that file was itself compiled against another module of the project, tracked or
+not, nothing shows that the two agree, and Lake cannot compile it again. The command
+then names both and stops, in a build too. The same holds for a module of the
+workspace that a bundled module reads under a name of the installation, unless the
+client imports it as well. A client also stops if a module below it kept its ordinary
+trace over an untracked import.
 No record of these checks outlives the command.
+
+A module of the project that was compiled without a trace record of the installation
+can have values of an earlier library built into it. Lake records nothing of the
+bundled modules, so the driver does: the trace of every module whose imports lead to
+one takes the identity of the installed files (`CadInstall.identity`). After the
+installation changes, a build repeats these modules and a run that may not build
+refuses them, the editor's lookup included. A project none of whose imports lead to a
+bundled module keeps its traces, and so does the part of a project that uses only its
+own copy of leancad. An untracked module that was compiled against a bundled module
+cannot be repeated: a requested module or file that can measure stops and names it, in
+a build too.
 
 `lean FILE` and `lake env lean FILE` give the private compiler whatever compiled
 imports are on the path, so every result of such a run, theorems included, is about
@@ -279,6 +301,15 @@ is checked when that version finishes, before asking for geometry and again
 before giving the answer. The worker records geometry without running
 the evaluator, including when the project disables evaluation. Loose files use
 their ordinary defaults.
+
+The settings of an engine belong to one document: a loose file, or one file of one
+project with the settings files as Lake read them. The option `weak.ideilCadSetup`
+carries this document to the engine, and each import of `CadView` compares it with the
+file that is open then (`project-settings.md`, "The document of a setup"). Every engine
+that the app starts for a file has the option. An engine that somebody starts by hand
+without it (`ideil-engine --serve`) has nothing to compare. It does not refuse `CadView`,
+not even with an untracked import, and its measurements are about the compiled imports on
+the search path of its command line, as with `lean FILE`.
 
 Sixteen slots hold up to one MiB each with at most 128 setup records per build.
 Exceeding a limit or replacing a slot costs a rebuild.

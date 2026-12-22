@@ -4,7 +4,9 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanKernel
 import CadView.Scene.Basic
+import CadView.Cad.ClosedForm
 import CadView.Cad.Exactness
+import CadView.Cad.NumberForm
 
 /-!
 # leancad's report of a solid, with its labels
@@ -51,14 +53,14 @@ structure Enclosed where
   the enclosure when it determines the places, else by `Val.decimal?` itself; `none` when
   neither determines them. -/
   decimal : Option String
-  /-- The closed form of the value, `toString val`. -/
+  /-- The closed form of the value, `CadView.Cad.closedForm val`. -/
   form : String
   deriving Inhabited
 
 /-- The value `v` with its enclosure, its decimal to `places` places and its closed form. -/
 def Enclosed.of (v : Val) : Enclosed :=
   let iv := v.enclose
-  ⟨v, iv, (iv.decimal? places).orElse fun _ => v.decimal? places, toString v⟩
+  ⟨v, iv, (iv.decimal? places).orElse fun _ => v.decimal? places, closedForm v⟩
 
 /-- The sign of `v.val` where it is decided, as `LeanKernel.Val.sign?` gives it: from the
 enclosure when it excludes zero, else by `Val.sign?` itself. -/
@@ -100,21 +102,22 @@ the report's values is shown for it: they come from the same boundary. Each valu
 texts that the error shows of it (`Enclosed`), computed with the report. -/
 inductive Contradiction where
   /-- leancad measured the negative value `value` for the quantity `what`, which is wrong for every
-  recipe; `bounds` are the bounds on the volume that leancad computes for the recipe, where it
-  computes any. -/
+  recipe; `bounds` are the bounds on the volume that leancad computes for the recipe, rounded
+  outward (`outward`), where it computes any. -/
   | negative (what : Quantity) (value : Enclosed) (bounds : Option (Rat × Rat))
-  /-- The reported volume `volume` is not negative and lies outside the bounds `lo` and `hi` that
-  leancad computes for the recipe. -/
+  /-- The reported volume `volume` is not negative and lies outside the bounds that leancad computes
+  for the recipe, and outside `lo` and `hi`, those bounds rounded outward (`outsideRounded`). -/
   | outside (volume : Enclosed) (lo hi : Rat)
   deriving Inhabited
 
 /-- How the reported volume of a solid stands against the bounds that leancad computes for its
-recipe, when nothing contradicts them. None of these says that a value is proved or checked. -/
+recipe, when nothing contradicts them. None of these says that a value is proved or checked. The
+bounds held are leancad's, rounded outward (`outward`). -/
 inductive BoundsCheck where
-  /-- The reported volume lies within the bounds `lo` and `hi`. -/
+  /-- The reported volume lies within the bounds that `lo` and `hi` round. -/
   | within (lo hi : Rat)
-  /-- The comparison did not decide whether the reported volume lies within the bounds `lo` and
-  `hi`. -/
+  /-- The comparison did not decide whether the reported volume lies within the bounds that `lo` and
+  `hi` round. -/
   | undecided (lo hi : Rat)
   /-- leancad computes no bounds for the recipe (`LeanKernel.Solid.volumeBetween` gives none:
   leancad has no box that holds the whole recipe, `LeanKernel.Solid.extent`, or the one it has
@@ -122,6 +125,24 @@ inductive BoundsCheck where
   the volume was not compared with any. -/
   | noBounds
   deriving Inhabited
+
+/-- The bounds `lo` and `hi` rounded outward to multiples of `2⁻ⁿ`: `lo` down and `hi` up, so that
+the rounded ones hold whatever `lo` and `hi` hold. A bound that is such a multiple stays as it is.
+leancad's own bounds on a part that lies aslant are fractions of tens of thousands of bits, more
+than a report can hold (`CadView.Cad.Measure.comparable?`) and far more than a message shows. -/
+def outward (n : Nat) (lo hi : Rat) : Rat × Rat :=
+  let unit : Rat := ((2 ^ n : Nat) : Rat)
+  (((lo * unit).floor : Rat) / unit, ((hi * unit).ceil : Rat) / unit)
+
+/-- The contradiction of the volume `v`, which was shown to lie below `lo` or above `hi`, with these
+bounds rounded outward (`outward`) to the first of 64, 128, 256, 512 and 1024 binary places at
+which `v` is shown to lie outside them still; with `lo` and `hi` as they are when it is at none. So
+the bounds that the message names contradict the volume whenever leancad's own do. -/
+def outsideRounded (v : Enclosed) (lo hi : Rat) : Contradiction := Id.run do
+  for n in [64, 128, 256, 512, 1024] do
+    let (a, b) := outward n lo hi
+    if v.signAgainst a == some (-1) || v.signAgainst b == some 1 then return .outside v a b
+  return .outside v lo hi
 
 /-- The reported volume and area `m` of the solid `s` against the bounds on its volume that leancad
 computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s depth`):
@@ -131,24 +152,27 @@ computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s 
 * else `.within` when the volume is shown to lie within the bounds, `.undecided` when neither is
   shown at this depth, and `.noBounds` when leancad computes no bounds for the recipe.
 
-Every comparison is exact: the sign of the volume, of the area and of the volume's difference from
-each bound, from the enclosure (`LeanKernel.Val.enclose`) where it decides and by
-`LeanKernel.Val.sign?` where it does not; never floating point. The result depends on the recipe,
-its report and `depth` alone. It bounds the volume only, and of the area it checks only the sign.
-The bounds go by the boxes of the recipe, so a box that does not hold its part gives bounds that
-need not hold the volume, whether the reported volume is right or wrong. -/
+Every comparison is exact and with the bounds as leancad gives them: the sign of the volume, of the
+area and of the volume's difference from each bound, from the enclosure (`LeanKernel.Val.enclose`)
+where it decides and by `LeanKernel.Val.sign?` where it does not; never floating point. The result
+names the bounds rounded outward to 64 binary places (`outward`), or to more where a contradiction
+needs them (`outsideRounded`). It depends on the recipe, its report and `depth` alone. It bounds the
+volume only, and of the area it checks only the sign. The bounds go by the boxes of the recipe, so a
+box that does not hold its part gives bounds that need not hold the volume, whether the reported
+volume is right or wrong. -/
 def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
     Except Contradiction BoundsCheck := do
   let bounds := s.volumeBetween depth
-  if m.volume.sign? == some (-1) then throw (.negative .volume m.volume bounds)
+  let named := bounds.map fun (lo, hi) => outward 64 lo hi
+  if m.volume.sign? == some (-1) then throw (.negative .volume m.volume named)
   if let some a := m.area then
-    if a.sign? == some (-1) then throw (.negative .area a bounds)
-  let some (lo, hi) := bounds | return .noBounds
+    if a.sign? == some (-1) then throw (.negative .area a named)
+  let (some (lo, hi), some (a, b)) := (bounds, named) | return .noBounds
   let fromLo := m.volume.signAgainst lo
   let fromHi := m.volume.signAgainst hi
-  if fromLo == some (-1) || fromHi == some 1 then throw (.outside m.volume lo hi)
-  if fromLo.any (· ≥ 0) && fromHi.any (· ≤ 0) then return .within lo hi
-  return .undecided lo hi
+  if fromLo == some (-1) || fromHi == some 1 then throw (outsideRounded m.volume lo hi)
+  if fromLo.any (· ≥ 0) && fromHi.any (· ≤ 0) then return .within a b
+  return .undecided a b
 
 /-- What leancad gives for a solid. -/
 inductive Outcome where
@@ -156,7 +180,9 @@ inductive Outcome where
   reason. -/
   | refused (why : Refusal)
   /-- leancad did not build or measure the boundary, with leancad's reason, which names the
-  surfaces it is about where leancad has them at hand. No single part of the recipe is to blame. -/
+  surfaces it is about where leancad has them at hand. No single part of the recipe is to blame.
+  For a recipe with a number that leancad's exact arithmetic does not cover, the reason is that of
+  `badNumber?`, and leancad was not asked. -/
   | failed (why : Refusal)
   /-- The report of the boundary that leancad built, with leancad's word on its exactness and how
   its volume stands against the bounds that leancad computes for the recipe (`compareWithBounds`),
@@ -166,14 +192,14 @@ inductive Outcome where
   the recipe (`compareWithBounds`). It holds no report, so that none of its values is shown. -/
   | contradicted (c : Contradiction)
 
-/-- What leancad gives for the solid `s`: its refusal, the failure of its boundary, or the report
-of the boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
+/-- What leancad gives for the solid `s`: its refusal, the failure of its boundary (`boundary?`), or
+the report of the boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
 (`compareWithBounds`), or the contradiction that the comparison found. -/
 def measureSolid (depth : Nat) (s : Solid) : Outcome :=
   match s.no with
   | some why => .refused why
   | none =>
-    match Brep.make s with
+    match boundary? s with
     | .error why => .failed why
     | .ok b =>
       match b.measure with
@@ -271,14 +297,25 @@ def byHandAdvice (byHand : Array Lean.Name) : String :=
     let names := ", ".intercalate (byHand.map (·.toString)).toList
     s!" This recipe gives a part a box by hand ({names}): check first that the box holds the part."
 
+/-- The advice to check a surface given by hand first, when `surfaces` names places where the term
+gives the recipe one (`CadView.Cad.Scan.surfaces`), with a space before it; else empty. -/
+def surfacesAdvice (surfaces : Array Lean.Name) : String :=
+  if surfaces.isEmpty then "" else
+    let names := ", ".intercalate (surfaces.map (·.toString)).toList
+    s!" This recipe gives a surface by hand ({names}): check first that its numbers are those of a \
+      surface of its kind."
+
 /-- The error for the contradiction `c`, found at the depth `depth` (`compareWithBounds`).
 `byHand` names the places where the recipe gives a part a box by hand (`CadView.Cad.Scan.byHand`),
 if any: the message then says to check that box first (`byHandAdvice`), since leancad measures a
-part by such a box and computes the bounds by it. The message gives the reported value as a decimal
-and never calls it exact, and never calls the bounds proved. A negative value is wrong for every
-recipe, so its message blames no box of leancad. It reads the texts of the values (`Enclosed`)
-and computes nothing from them. -/
-def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Name) : String :=
+part by such a box and computes the bounds by it. `surfaces` names those where the term gives a
+surface by hand (`CadView.Cad.Scan.surfaces`), whose numbers the message says to check in the same
+way (`surfacesAdvice`). The message gives the reported value as a decimal and never calls it exact,
+and never calls the bounds proved. A negative value is wrong for every recipe, so its message blames
+no box of leancad. It reads the texts of the values (`Enclosed`) and computes nothing from them. -/
+def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Name)
+    (surfaces : Array Lean.Name := #[]) : String :=
+  let advice := byHandAdvice byHand ++ surfacesAdvice surfaces
   match c with
   | .negative what v bounds =>
     let at_ := match bounds with
@@ -286,13 +323,12 @@ def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Nam
           depth {depth} are {boundsText lo hi}."
       | none => ""
     s!"leancad measured a negative {what.words} for this solid, {aboutText v}, which is \
-      wrong for every recipe.{at_}{byHandAdvice byHand} {noValueText}"
+      wrong for every recipe.{at_}{advice} {noValueText}"
   | .outside v lo hi =>
     s!"leancad's reported volume of this solid, {aboutText v}, lies outside the bounds that \
       leancad computes for this recipe at depth {depth}, {boundsText lo hi}. This is a defect of \
       leancad (a wrong volume, or a box that leancad computed that does not hold its part), \
-      unless a box given by hand in the recipe does not hold its part.{byHandAdvice byHand} \
-      {noValueText}"
+      unless a box given by hand in the recipe does not hold its part.{advice} {noValueText}"
 
 /-- The largest depth of the bounds on the volume that `#cad` accepts (`cad.boundsDepth`). The
 cost of the bounds multiplies with each step of the depth, and leancad's computation cannot be

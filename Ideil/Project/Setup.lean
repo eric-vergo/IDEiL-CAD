@@ -360,20 +360,22 @@ def lakefilePathRequires (root : System.FilePath) (text : String) :
 before the folder is trusted. There, a larger manifest counts as none. -/
 def manifestProbeBytes : Nat := 1024 * 1024
 
-/-- True if the workspace `outer` already includes the package with the root `inner`. That is,
-`inner` is a path package of its manifest or lakefile, or a package under its `packagesDir`
-(`.lake/packages`). IDEiL reads both files with `Ideil.Rt.IO.readControl` (bounded, never a FIFO or
-a link). -/
-def includesPackage (outer : Workspace) (inner : System.FilePath) : IO Bool := do
+/-- True if the workspace `outer` already includes the package `inner`. That is, the folder of
+`inner` is that of a path package of its manifest or lakefile, or it is under its `packagesDir`
+(`.lake/packages`). The folders are compared by their physical paths (`Ideil.Rt.IO.physicalPath`),
+whatever the spelling in the two files. IDEiL reads both files with `Ideil.Rt.IO.readControl`
+(bounded, never a FIFO or a link). -/
+def includesPackage (outer inner : Workspace) : IO Bool := do
   let manifest ← Ideil.Rt.IO.readControlText outer.manifest manifestProbeBytes
   -- the packages directory only (`.lake/packages`), not all of `.lake` (build output, test copies)
   let pkgDir : System.FilePath :=
     match JsonCap.parse manifest >>= (·.getObjValAs? String "packagesDir") with
     | .ok d => d | .error _ => ".lake/packages"
-  if Ideil.Core.Path.isUnder inner (outer.root / pkgDir) then return true
+  let packages ← Ideil.Rt.IO.physicalPath (outer.root / pkgDir)
+  if Ideil.Core.Path.within packages.toString inner.realRoot.toString then return true
   let lakefile ← Ideil.Rt.IO.readControlText outer.lakefile lakefileProbeBytes (truncate := true)
   let dirs := manifestPackageDirs outer.root manifest ++ lakefilePathRequires outer.root lakefile
-  return dirs.any fun d => Ideil.Core.Path.normPathRooted d == Ideil.Core.Path.normPathRooted inner
+  dirs.anyM fun d => return (← Ideil.Rt.IO.physicalPath d) == inner.realRoot
 
 /-- The Lake workspace that the engine (and `lake build`) uses for `file`. It is the nearest
 enclosing workspace (`find?`). An enclosing workspace replaces it, as long as that one includes it
@@ -382,22 +384,27 @@ package under its `.lake/packages`.
 
 This is the workspace that `lake env` and the Lean server use from the root. Thus IDEiL never
 resolves the manifest of the nested package itself (no second `.lake/packages`). A nested project
-that the enclosing one does not include keeps its own workspace. With `toolchain := false`, IDEiL
-does not look for the toolchain of the workspace found (`find?`). This is for callers that use only
-the root (the trust check). -/
+that the enclosing one does not include keeps its own workspace. The enclosing folders are those of
+the physical path (`Workspace.realRoot`), so a file of the package has one workspace whatever path
+leads to it. A symbolic link to the package from another place is such a path. With
+`toolchain := false`, IDEiL does not look for the toolchain of the workspace found (`find?`). This
+is for callers that use only the root (the trust check). -/
 partial def engineWorkspace? (file : System.FilePath) (toolchain : Bool := true) :
     IO (Option Workspace) := do
   let some ws ← (try find? file toolchain catch _ => pure none) | return none
   let rec up (ws : Workspace) (fuel : Nat) : IO Workspace := do
     if fuel == 0 then return ws
-    let some parent := ws.root.parent | return ws
-    if parent == ws.root then return ws
+    let some parent := ws.realRoot.parent | return ws
+    if parent == ws.realRoot then return ws
     let some outer ← (try find? parent (toolchain := false) catch _ => pure none) | return ws
-    if ← includesPackage outer ws.root then up outer (fuel - 1) else return ws
+    if ← includesPackage outer ws then up outer (fuel - 1) else return ws
   let top ← up ws 16
-  if !toolchain || top.root == ws.root then return some top
-  -- the enclosing workspace was found without its toolchain: look it up now
-  let (toolchain?, origin) ← toolchainAt top.root
+  if top.realRoot == ws.realRoot then return some ws
+  -- the enclosing workspace was found from the physical path, and without its toolchain
+  let root ← spelledIn (← absolutize file) top.realRoot
+  let top := { top with root, lakefile := root / (top.lakefile.fileName.getD "") }
+  unless toolchain do return some top
+  let (toolchain?, origin) ← toolchainAt top.realRoot
   return some { top with toolchain?, origin }
 
 /-- The dependencies that Lake must download before it can answer for `ws`. These are the packages
@@ -441,15 +448,16 @@ def lakeFor (ws : Workspace) : IO System.FilePath := do
   return (← binDir (some ws)) / "lake"
 
 /-- Why a request selected for `ws` and executable `lake` can no longer run or supply an
-answer. Re-read the project, including elan's choice when the project has no pin. Check the
-permission to run last, after the file lookups. -/
+answer. Re-read the project, including elan's choice when the project has no pin. Its folder must
+still lead to the same physical path. Check the permission to run last, after the file lookups. -/
 def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake : System.FilePath) (build : Bool := false) :
     IO (Option String) := do
   try
     let changed := some s!"Lake project changed in {ws.root}"
     let some now ← find? ws.root | return changed
-    if now.root != ws.root || now.lakefile != ws.lakefile then return changed
+    if now.root != ws.root || now.lakefile != ws.lakefile ||
+        now.realRoot != (← Ideil.Rt.IO.physicalPath ws.realRoot) then return changed
     if let some why ← now.toolchainProblem? then return some why
     let exe ← if build then pure ((← binDir (some now)) / "lake") else lakeFor now
     if now.toolchain? != ws.toolchain? || now.origin != ws.origin || exe != lake then
@@ -696,7 +704,8 @@ the folder of each package that Lake has on local disk for it. These packages ar
   through the lakefiles of those packages. Thus a dependency of a dependency counts, with or without
   a manifest.
 
-IDEiL examines each file one time: its stamp, and a hash of its text. The scan is bounded:
+IDEiL examines each file one time: its stamp, and a hash of its text. Two paths of packages are one
+folder when their physical paths are equal (`Ideil.Rt.IO.physicalPath`). The scan is bounded:
 `settingsPackageCap` folders, `settingsTextCap` bytes of a file, and `settingsBytesCap` bytes in
 total. Each file is read with the bounded control-file reader (`Ideil.Rt.IO.readControl`: never a
 FIFO or a link). Lake does not run, and nothing is downloaded. A package that is not on disk has
@@ -715,7 +724,7 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
     let q := norm p
     if q.startsWith r then (q.drop r.length).toString else q
   let mut dirs : Array System.FilePath := #[root]
-  let mut seen : Array String := #[norm root]
+  let mut seen : Array System.FilePath := #[← Ideil.Rt.IO.physicalPath root]
   let mut out : Array SettingsFile := #[]
   let mut budget := settingsBytesCap
   let mut gap? : Option String := none
@@ -751,7 +760,7 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
       | some "lean-toolchain" => pure ()
       | _ => found := found ++ lakefilePathRequires d text
     for f in found do
-      let k := norm f
+      let k ← Ideil.Rt.IO.physicalPath f
       if !seen.contains k then
         if dirs.size < settingsPackageCap then
           seen := seen.push k
@@ -772,8 +781,11 @@ def stampOf (root : System.FilePath) : IO (Array SettingsFile) :=
 it for each workspace root in the process of the app (never on disk). It is valid when the
 settings of the workspace (`settingsScan`) are what they were, text included (`stampOf`). -/
 structure ProjectRecord where
-  /-- The workspace root (the key). -/
+  /-- The workspace root (the key, with `realRoot`). -/
   root : System.FilePath
+  /-- The physical path of `root` when Lake answered (`Workspace.realRoot`). A symbolic link that
+  leads to another project since then does not get the record. -/
+  realRoot : System.FilePath
   /-- The settings confirmed when Lake answered, including any initial manifest. -/
   stamp : Array SettingsFile
   /-- The project-wide `.olean` roots: Lake's `LEAN_PATH` (every package's library directory)
@@ -831,6 +843,9 @@ end ProjectRecord
 private structure CacheEntry where
   root : System.FilePath
   file : System.FilePath
+  /-- The physical paths of `root` and `file` when Lake was asked. A symbolic link that leads to
+  another project or file since then does not get the answer. -/
+  real : System.FilePath × System.FilePath
   result : SetupResult
 
 private builtin_initialize cache : IO.Ref (Array CacheEntry) ← IO.mkRef #[]
@@ -840,13 +855,15 @@ private builtin_initialize records : IO.Ref (Array ProjectRecord) ← IO.mkRef #
 /-- The record for `ws`, when its settings are what they were, text included (else `none`). -/
 def record? (ws : Workspace) : IO (Option ProjectRecord) := do
   let stamp ← stampOf ws.root
-  return (← records.get).find? fun r => r.root == ws.root && r.stamp == stamp
+  return (← records.get).find? fun r =>
+    r.root == ws.root && r.realRoot == ws.realRoot && r.stamp == stamp
 
 /-- Keeps `r` as the record of its workspace, and replaces the previous one. A project seen one time
 as precompiled stays so when the settings do not change. -/
 def putRecord (r : ProjectRecord) : IO Unit :=
   records.modify fun rs =>
-    let old? := rs.find? fun o => o.root == r.root && o.stamp == r.stamp
+    let old? := rs.find? fun o =>
+      o.root == r.root && o.realRoot == r.realRoot && o.stamp == r.stamp
     let r := { r with precompiled := r.precompiled || (old?.map (·.precompiled)).getD false,
                       cacheArts := r.cacheArts || (old?.map (·.cacheArts)).getD false }
     (rs.filter (·.root != r.root)).push r
@@ -855,13 +872,15 @@ def putRecord (r : ProjectRecord) : IO Unit :=
 (`file` absolute). -/
 def cached? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
   let stamp ← stampOf ws.root
+  let real := (ws.realRoot, ← Ideil.Rt.IO.physicalPath file)
   let e? := (← cache.get).find? fun e =>
-    e.root == ws.root && e.file == file && e.result.stamp == stamp
+    e.root == ws.root && e.file == file && e.real == real && e.result.stamp == stamp
   return e?.map (·.result)
 
-private def putCache (root file : System.FilePath) (r : SetupResult) : IO Unit :=
-  cache.modify fun c => (c.filter (fun e => !(e.root == root && e.file == file))).push
-    { root, file, result := r }
+-- `real`: the physical path of `file` before Lake was asked.
+private def putCache (ws : Workspace) (file real : System.FilePath) (r : SetupResult) : IO Unit :=
+  cache.modify fun c => (c.filter (fun e => !(e.root == ws.root && e.file == file))).push
+    { root := ws.root, file, real := (ws.realRoot, real), result := r }
 
 /-! ## First publication -/
 
@@ -1070,8 +1089,8 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
       let warning := r.warning?.getD (settingsChanged ws)
       return ({ warning? := some warning }, none)
     let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
-      { root := ws.root, stamp, leanPath := appendNew lp libs, srcPath := sp, precompiled,
-        cacheArts, options := r.options }
+      { root := ws.root, realRoot := ws.realRoot, stamp, leanPath := appendNew lp libs,
+        srcPath := sp, precompiled, cacheArts, options := r.options }
     return ({ r with stamp, searchPath := appendNew r.searchPath libs, srcPath }, rec?)
 
 /-- The uncached full lookup's result (`computeFull`). -/
@@ -1089,9 +1108,10 @@ def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     IO SetupResult := do
   let file ← absolutize file
   if let some r ← cached? ws file then return r
+  let real ← Ideil.Rt.IO.physicalPath file
   let (r, rec?) ← computeFull p ws file timeoutMs
   if let some rec := rec? then putRecord rec
-  if r.warning?.isNone then putCache ws.root file r
+  if r.warning?.isNone then putCache ws file real r
   return r
 
 /-- The setup that an engine for `file` starts with, and if it came from the project record. `true`
@@ -1120,6 +1140,7 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
     IO SetupResult := do
   let file ← absolutize file
+  let real ← Ideil.Rt.IO.physicalPath file
   let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility)
   if r.warning?.isSome then return r
   let rec? ← record? ws
@@ -1127,7 +1148,7 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if (← stampOf ws.root) != r.stamp then return { warning? := some (settingsChanged ws) }
   let r := { r with searchPath := appendNew r.searchPath libs,
                     srcPath := (rec?.map (·.srcPath)).getD #[] }
-  putCache ws.root file r
+  putCache ws file real r
   if let some rec := rec? then putRecord (rec.merge r)
   return r
 
@@ -1179,21 +1200,21 @@ def lateVerdict (started late : SetupResult) : LateVerdict :=
     if roots.isEmpty && libs.isEmpty && !opts && !arts then .same
     else .restart (restartReason roots.size libs.size opts arts)
 
-/-- `lateVerdict` with every path made canonical (`ConfigDir.canonical` of its normal form), so
+/-- `lateVerdict` with the physical path of each folder and library (`Ideil.Rt.IO.physicalPath`), so
 that `/tmp/p` and `/private/tmp/p` are one folder. -/
 def judge (started late : SetupResult) : IO LateVerdict := do
-  let canon (ps : Array System.FilePath) : IO (Array System.FilePath) :=
-    ps.mapM fun p => do
-      return ⟨← ConfigDir.canonical (Ideil.Core.Path.normPathRooted p).toString⟩
+  let real (ps : Array System.FilePath) : IO (Array System.FilePath) :=
+    ps.mapM Ideil.Rt.IO.physicalPath
   let c (r : SetupResult) : IO SetupResult := do
-    return { r with searchPath := ← canon r.searchPath, dynlibs := ← canon r.dynlibs,
-                    plugins := ← canon r.plugins }
+    return { r with searchPath := ← real r.searchPath, dynlibs := ← real r.dynlibs,
+                    plugins := ← real r.plugins }
   return lateVerdict (← c started) (← c late)
 
-/-- Forget the cached answers and the record of the workspace at `root` (after a build, the next
-lookup asks Lake again). -/
+/-- Forget the cached answers and the record of the workspace at `root`, for each spelling of its
+folder (after a build, the next lookup asks Lake again). -/
 def invalidate (root : System.FilePath) : IO Unit := do
-  cache.modify (·.filter (·.root != root))
-  records.modify (·.filter (·.root != root))
+  let real ← Ideil.Rt.IO.physicalPath root
+  cache.modify (·.filter fun e => e.root != root && e.real.1 != real)
+  records.modify (·.filter fun r => r.root != root && r.realRoot != real)
 
 end Ideil.Project
