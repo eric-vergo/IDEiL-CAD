@@ -2710,7 +2710,11 @@ def document_spellings(work, stage, tc, terminal):
 
 
 def plain_project(work, stage, tc, terminal):
-    """Without CAD the private Lake builds, replays, configures and exits as the pinned stock Lake does."""
+    """Without CAD the private Lake builds, replays, configures and exits as the pinned stock Lake does.
+
+    The engine is stricter than Lake in one place. `Dimensions` has a compiled file and no source, so
+    Lake says nothing about it, and a file whose source was taken away looks the same. The file over it
+    is checked, and the check is not confirmed as current."""
     checks = Checks("plain-project")
     stock, private = tc / "bin/lake", stage / "bin/lake"
     project = work / "plain-control"
@@ -2799,8 +2803,9 @@ def plain_project(work, stage, tc, terminal):
                and all(s in text for s in ("Unknown identifier", "α", "autoImplicit")), said(result))
         result = editor_check(project, terminal, mode, project / "Inside.lean")
         text = result.stdout + result.stderr
-        checks(f"{mode} engine opens a file over an untracked import",
-               result.returncode == 0 and "project:" not in text and "untracked" not in text, said(result))
+        checks(f"{mode} engine does not confirm a file over an import without a source",
+               result.returncode == 3 and "untracked" not in text and "error:" not in text
+               and "no folder of the project holds the source of Dimensions" in text, said(result))
     checks.done("a project without CAD behaves as under the pinned stock Lake")
 
 
