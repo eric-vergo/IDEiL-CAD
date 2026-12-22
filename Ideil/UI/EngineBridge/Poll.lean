@@ -178,7 +178,7 @@ def restoreDoc (cur snap : Local) : Local :=
     projectWarning := snap.projectWarning,
     lastCheckLabel := snap.lastCheckLabel,
     lastCheckRun := snap.lastCheckRun, restartAt := snap.restartAt,
-    importedAt := snap.importedAt, reopenedAt? := snap.reopenedAt? }
+    rebuilt? := snap.rebuilt?, importedAt := snap.importedAt, reopenedAt? := snap.reopenedAt? }
 
 /-- Equality of engine strings alone does not identify a saved file. A different physical
 layout, publication or lifetime also invalidates a result. -/
@@ -630,6 +630,22 @@ def shownKey (br : Bridge) (loc : Local) : IO (Option String) := do
 -/
 def rebuiltWhy (what : String) : String := s!"{what} was rebuilt since this file was checked"
 
+/-- How many times in a row an engine imports again because of the same import, with no check between
+them that confirms its inputs. A build writes the files of a module one after the other, so two can
+be necessary. -/
+def maxRebuilt : Nat := 3
+
+/-- How long (ms) the next restart of an engine waits when `n` restarts in a row for the same import
+did not settle its files. -/
+def rebuiltDelayMs (n : Nat) : Nat := 1000 * n
+
+/-- Why the check of a document is not confirmed when its engine imported again `maxRebuilt` times
+because of `what` and then named `what` again. Its files do not settle (a modification time in the
+future), and another restart would end in the same state. -/
+def stillRebuiltWhy (what : String) : String :=
+  s!"the compiled files of {what} are not those that this file was checked with, also after a \
+    restart; Restart Engine checks again"
+
 /-- The key the engine in front is asked and kept silent under (`InputsAnswer.key`): its pool key,
 `""` for an engine outside the pool. -/
 def frontKey (br : Bridge) : IO String := return (← br.sh.activeKey.get).getD ""
@@ -664,9 +680,12 @@ def dropSilentCheck (br : Bridge) (loc : Local) : IO Unit := do
   is stopped or hangs). What the engine said is taken back in its record (`Guard.qualify`,
   `noAnswerWhy`), in front or kept. The followed document is not confirmed.
 * The engine in front, at the current op epoch: `changed` takes back what it said, schedules its
-  restart now and says why. Any other answer confirms the epoch (`Local.inputsEpoch?`). An answer of
-  the engine in front that comes at a different epoch confirms nothing. But `changed` in it still
-  takes back what the engine said.
+  restart now and says why. When the last restarts were for the same import and no check confirmed its
+  inputs since then (`Local.rebuilt?`), the restart waits (`rebuiltDelayMs`), and after `maxRebuilt`
+  of them there is none, but a reason (`stillRebuiltWhy`). Else a state that no restart changes would
+  give restarts without end. The count starts again after a build that IDEiL ran. Any other answer
+  confirms the epoch (`Local.inputsEpoch?`). An answer of the engine in front that comes at a
+  different epoch confirms nothing. But `changed` in it still takes back what the engine said.
 * The engine of a hidden tab: when its check is not confirmed now (`unconfirmedWhy`), what it said
   is taken back in its record. A restart is marked for when its tab is shown.
 * Changed settings: the engine in front is asked about every input in the next round
@@ -726,9 +745,16 @@ def takeInputs (br : Bridge) (_s : State) (loc : Local) (now : Nat) :
         continue
       match i with
       | .changed what =>
+        let before := match loc.rebuilt? with
+          | some (m, n) => if m == what && !a.afterBuild then n else 0
+          | none => 0
+        if before ≥ maxRebuilt then
+          loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := some (stillRebuiltWhy what) }
+          continue
         if let some g := a.guard? then Guard.qualify g (rebuiltWhy what)
         if loc.restartAt.isNone then
-          loc := { loc with restartAt := some now, inputsEpoch? := none,
+          loc := { loc with restartAt := some (now + rebuiltDelayMs before), inputsEpoch? := none,
+                            rebuilt? := some (what, before + 1),
                             recheckWhy := rebuiltWhy what }
           ups := ups.push { path := some loc.path, message := some (inputsChangedMessage what) }
       | .untracked =>
@@ -741,8 +767,10 @@ def takeInputs (br : Bridge) (_s : State) (loc : Local) (now : Nat) :
         else
           let gap? := if loc.kind == .external then none else some noListWhy
           loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := gap? }
-      | .unchanged _ => loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := none }
-      | .incomplete why => loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := some why }
+      | .unchanged _ =>
+        loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := none, rebuilt? := none }
+      | .incomplete why =>
+        loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := some why, rebuilt? := none }
     else
       if activeKey == some a.key then continue
       let some m := (← br.sh.pool.get).find? a.key | continue
@@ -1318,6 +1346,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       let uid := s.cur.uid
       -- a restart imports again: no kernel or re-check verdict of the run before it stays
       let fresh := forgetCheck loc
+      let fresh := if loc.relookup then { fresh with rebuilt? := none } else fresh
       out := { out with declStatus := some forgotStatuses }
       -- Restart Engine asks Lake again, whatever was cached for the file: the answers kept for
       -- its workspace are forgotten first. (Not for the external engine: its server asks Lake
@@ -1367,6 +1396,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
             if edited then
               e.update v text
               noteActive br text gen uid
+            -- (the engine imports again with the setup it has: another import can have a source
+            -- that is not built)
+            recheckProject br (← Project.absolutize loc.path)
         | none => openOp br loc.kind loc.path text gen uid none
   -- 1b. the file's own Lake answer, late: its engine started from the project record
   if !(← br.sh.opBusy.get) && !switching then

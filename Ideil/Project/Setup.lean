@@ -68,7 +68,9 @@ server of Lean does. The Lake runs of the lookup use `lookupThreads` threads, un
 `LEAN_NUM_THREADS` is set.
 
 IDEiL caches answers for each (workspace root, file) and records for each root, in the process of
-the app only. It keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
+the app only. A kept answer lets the engine of the file start at once, and is never the last word on
+its imports: `checkFile` asks Lake behind that engine too, because a source can have changed since the
+answer. IDEiL keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
 the root and of each package that Lake has on local disk, and the package overrides of the root
 (`overridesFile`), each with its time, its size and a hash of its text. A change of one of them runs
 Lake again, and so does a change of the header of the file. An answer that names files outside the
@@ -1388,20 +1390,16 @@ def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult :=
   (·.1) <$> computeFull p ws file timeoutMs header? cad
 
-/-- The search path of `file` in `ws`, from its own lookup (`computeFull`). It is cached for each
-(workspace root, file) when the settings of the workspace (`stampOf`) and the header of the file
-are what they were. The
-lookup also fills the project record. A result with a warning (for example not built yet) is not
-cached, nor one that names files outside the search path (`SetupResult.keeps`). This runs Lake, so
-call it from a background task, never from the UI thread. `header?` and
-`cad` are as in `runSetupFile`. The cached answers are those for the files on disk, so a lookup with
-a header neither takes nor leaves one. -/
+/-- The search path of `file` in `ws`, from its own lookup (`computeFull`). Lake is asked each time.
+The answer is kept for the next engine of the file (`kept?`). The lookup also fills the project
+record. A result with a warning (for example not built yet) is not kept, nor one that names files
+outside the search path (`SetupResult.keeps`). This runs Lake, so call it from a background task,
+never from the UI thread. `header?` and `cad` are as in `runSetupFile`. The kept answers are those
+for the files on disk, so a lookup with a header leaves none. -/
 def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
     (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
-  if header?.isNone then
-    if let some r ← cached? ws file then return r
   let real ← Ideil.Rt.IO.physicalPath file
   let header ← headerOf file
   let (r, rec?) ← computeFull p ws file timeoutMs header? cad
@@ -1409,17 +1407,19 @@ def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if header?.isNone && r.warning?.isNone then putCache ws file real header r
   return r
 
-/-- The setup that an engine for `file` starts with, and if it came from the project record. `true`
-means that the `setup-file` of the file did not run, and `checkFile` must run behind the engine.
-The setup is the first of these:
+/-- The setup that an engine for `file` starts with, and if it is one from before. `true` means that
+the `setup-file` of the file did not run, and `checkFile` must run behind the engine: only Lake can
+tell if the source of an import changed since then and is not built. The setup is the first of
+these:
 
-* the cached answer of the file itself, when there is one;
+* the kept answer of the file itself, when there is one (`true`);
 * the record, when it serves the file (`ProjectRecord.serves`, with `servePrecompiled` for an
-  engine that cannot load plugins), no dependency is missing, and no answer is kept for the file.
+  engine that cannot load plugins), no dependency is missing, and no answer is kept for the file
+  (`true`).
   A kept answer that cannot be used leads to an `.olean` that is gone: only Lake can put it back,
   and an engine that starts from the record would not find it;
 * the full lookup (`searchPath`), which fills the record. A lookup with a header (`header?`, with
-  `cad` as in `runSetupFile`) is always this one. -/
+  `cad` as in `runSetupFile`) is always this one (`false`). -/
 def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
     (servePrecompiled : Bool := false) (header? : Option ModuleHeader := none)
@@ -1428,15 +1428,15 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if header?.isNone then
     let kept? ← kept? ws file
     if let some r := kept? then
-      if ← r.filesThere then return ({ r with source := "cached" }, false)
+      if ← r.filesThere then return ({ r with source := "cached" }, true)
     if let some rec ← record? ws then
       if kept?.isNone && rec.serves ws.root rec.stamp file servePrecompiled &&
           (← missingDeps ws).isEmpty then
         return (rec.setup, true)
   return (← searchPath p ws file timeoutMs header? cad, false)
 
-/-- The check of the file itself behind an engine that started from the record: `setup-file` at
-utility class. An answer without a warning is cached for the file (`SetupResult.keeps`). As for a
+/-- The check of the file itself behind an engine that started from a kept answer or from the
+record: `setup-file` at utility class. An answer without a warning is cached for the file (`SetupResult.keeps`). As for a
 full lookup, it gets the library directories of the project and the source path of the record. It is
 also merged into the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
