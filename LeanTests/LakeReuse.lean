@@ -579,6 +579,8 @@ def headerEdited (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let root := tmp / "proj"
   project root #[("A.lean", "def a := 1\n"), ("B.lean", "def b := 1\n")]
+  -- (without a manifest, a question to Lake waits until the one before it ends)
+  IO.FS.writeFile (root / "lake-manifest.json") "{\"packages\": []}\n"
   let lake ← standIn tmp #[]
   withLake lake do
     IO.FS.writeFile (tmp / "name-headers") ""
