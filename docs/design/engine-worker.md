@@ -96,8 +96,12 @@ Setup choices:
   kept for goals, hovers and incremental re-elaboration. Asynchronous elaboration meets messages out of
   source order; `sortDiagnostics` sorts by position, then message, before anyone reads them.
 - **Re-import.** `importModules` clears the initializer flag when it finishes, so `setupImports` calls
-  `enableInitializersExecution` before every import, as `Lean.Elab.runFrontend` does.
-  `Embedded.importCount` counts the imports of the process, without the headers that were refused.
+  `enableInitializersExecution` before every import, as `Lean.Elab.runFrontend` does. The flag belongs
+  to the process, so its imports run one at a time (`Embedded.takeImportTurn`), whatever engine they
+  are for: "Lean: Restart Engine" and a switch to a file of another project close an engine while its
+  import can still run, and Lean cannot stop an import. The next engine asks Lake in the meantime, and
+  its import starts when the other one has ended. `Embedded.importCount` counts the imports of the
+  process, without the headers that were refused.
 - **State location.** `DocState`, `ReportState`, `State` and `toEditableDocument` live in
   `Ideil/Engine/Embedded/Requests.lean`, the base module that every request module (`Goals`, `GoTo`,
   `Completion`, `Tokens`, `Status`, `CodeActions`, `GoalHover`) imports; `Embedded.lean` imports them all

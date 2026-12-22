@@ -941,6 +941,54 @@ def importSerialTests (r : IO.Ref Result) : IO Unit := do
   eng.shutdown
 
 open Ideil.Engine in
+/-- The same for two engines of one process. A restart by hand and a switch to a file of another
+project close an engine, whose import goes on, and create the next one, whose import has to wait.
+An engine that is closed while it waits imports nothing. -/
+def importTurnTests (r : IO.Ref Result) : IO Unit := LeanTests.Support.withTempDir fun tmp => do
+  let file := tmp / "Client.lean"
+  let start (text : String) : IO Engine := do
+    let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000 (searchPath := #[tmp])
+    eng.openDoc file text
+    return eng
+  let mut bad : Array String := #[]
+  for i in [0:6] do
+    let first ← start "import Lean\ndef x : Nat := 1\n"
+    IO.sleep (i * 50).toUInt32
+    first.shutdown
+    let next ← start "import Lean\ndef x : Nat := 1\n"
+    let _ ← next.waitIdle 60000
+    for d in ← next.diagnostics do
+      if d.severity == .error then bad := bad.push s!"{i}: {d.message}"
+    next.shutdown
+  check r "an engine is closed during its import: the next engine imports cleanly" bad.isEmpty
+    s!"{bad}"
+  -- an import that waits in the initializer of its module, which runs one time in a process
+  IO.FS.writeFile (tmp / "Gate.lean") ("initialize\n" ++ LeanTests.FreshImports.gate tmp)
+  let out ← IO.Process.output {
+    cmd := ((← Lean.findSysroot) / "bin" / "lean").toString
+    args := #["-o", (tmp / "Gate.olean").toString, (tmp / "Gate.lean").toString] }
+  let text := "import Gate\n#eval 6 * 7\n"
+  let first ← start text
+  LeanTests.Support.waitUntil (tmp / "at").pathExists 60000
+  let held ← Embedded.importCount.get
+  first.shutdown
+  for _ in [0:3] do (← start text).shutdown
+  let last ← start text
+  -- (the time in which an import that does not wait would start)
+  IO.sleep 1000
+  let waits := (← Embedded.importCount.get) == held && (← last.status).busy
+  IO.FS.writeFile (tmp / "open") ""
+  let _ ← last.waitIdle 60000
+  let ms := (← last.diagnostics).map (·.message.trimAscii.toString)
+  check r "an engine is closed during its import: the import of the next engine waits for its end"
+    (out.exitCode == 0 && (← (tmp / "at").pathExists) && waits && ms == #["42"])
+    s!"{out.stderr} {waits} {ms}"
+  check r "an engine is closed while it waits for the import of another one: it imports nothing"
+    ((← Embedded.importCount.get) == held + 1) s!"{held} {← Embedded.importCount.get}"
+  last.shutdown
+  Lean.initSearchPath (← Lean.findSysroot)
+
+open Ideil.Engine in
 /-- `Engine.evalScratch` on the embedded engine: the file's definitions are in scope,
 `#check` prints the signature, an unknown identifier is an error positioned in the scratch text,
 the header state serves an empty file, and the external engine's default answers `#[]`.
@@ -1634,6 +1682,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   scratchRssCapTests r
   embeddedScratchGuardTests r
   importSerialTests r
+  importTurnTests r
   goalWidthTests r
   freshCheckTests r
   supersededCheckTests r
