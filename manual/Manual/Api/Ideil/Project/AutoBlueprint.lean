@@ -72,9 +72,9 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.toolchainOf}
 
-{apiDecl Ideil.Project.AutoBlueprint.builtOf}
-
 {apiDecl Ideil.Project.AutoBlueprint.Built.ofToolchain}
+
+{apiDecl Ideil.Project.AutoBlueprint.builtOf}
 
 {apiDecl Ideil.Project.AutoBlueprint.Built.keys}
 
