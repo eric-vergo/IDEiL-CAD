@@ -199,6 +199,12 @@ sealed build's). The
 checkout's own `.lake`, where the tests, the drawing code, the manual and the generator build, is
 never what the check reads.
 
+For a change that is not yet built, `bash scripts/sealed-build.sh scan [--commit REV]` runs the first part
+alone (the dependencies' configuration, the checker, the source scan), prints every fault of the scan and
+removes its directory. It builds nothing of IDEiL and says nothing about compiled code, so the gate has
+no step for it: the gate's `proofs` step does the same first, and shows every fault of its scan and of
+its verdict.
+
 The steps run in this order (the process layout): inside the sealed directory, the dependencies'
 configuration checked, the checker built and copied out of the build folders, the source files Lake
 builds each walked module from, the source scan, the build of the theorems, the program roots and
