@@ -19,7 +19,7 @@ them. What a text stands for is compared with the value that it was written for:
 * for each coefficient of the family, leancad's own text, since leancad's sentences hold such
   numbers;
 * for each value that a message of `#cad` calls exact in the files, its text with the decimal beside
-  it.
+  it, and, where the decimal says so, that the value is not zero.
 
 Four texts that are wrong for their value must be told from it.
 -/
@@ -363,13 +363,18 @@ def checkMessages (known : IO.Ref (Std.HashMap String Iv)) (file : String)
       n := n + 1
       if seen.contains (form, decimal) then continue
       seen := seen.insert (form, decimal)
-      let some q := readDecimal? decimal
+      -- a decimal of zeros can say that the value is not zero; the closed form then has to show it
+      let bare := (decimal.dropSuffix? ", not zero").map (·.toString)
+      let some q := readDecimal? (bare.getD decimal)
         | throw (IO.userError s!"{file}: {decimal} is no decimal")
       match readForm form (← known.get) with
       | .error e => throw (IO.userError s!"{file}: {form}: {e}")
       | .ok (x, r) =>
         known.set r.known
         if r.zero then throw (IO.userError s!"{file}: {form}: a term 0")
+        if bare.isSome && !(0 < x.lo || x.hi < 0) then
+          throw (IO.userError s!"{file}: {form} is said not to be zero, and it is read as \
+            {x.decimal? 45}")
         let unit : Rat := 1 / 10 ^ CadView.Cad.places
         unless x.hi - x.lo < unit && x.lo - unit ≤ q && q ≤ x.hi + unit do
           throw (IO.userError s!"{file}: {form} stands for {x.decimal? 9}, not {decimal}")
