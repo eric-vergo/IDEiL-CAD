@@ -527,10 +527,16 @@ The {file}`docs/QA-GUI.md` of the repository describes the format in full.
   * Test build only: a fault to inject. It applies in the test build of the editor, and in the
     test build of the engine program (`ideil-engine-hooks`). `worker-hang-hello` makes the engine
     worker hang before it starts. `worker-exit-on-goals` makes it exit on the first goal request.
-    `blueprint-throws` makes the blueprint command fail as an unforeseen error does. The shipped
-    app, with its engine, reads none of the three variables.
+    `cad-keep-stdio` keeps the messages of the CAD worker on its standard input and output.
+    `cad-file-alter` changes one byte of each file that the CAD worker wrote. `cad-file-vanish`
+    removes each such file before IDEiL reads it. `cad-start-pause` makes the CAD view wait after
+    it starts its worker. `cad-no-metal` makes the CAD view of the GUI use the picture of the CAD
+    worker, as on a Mac without the Metal pass. `blueprint-throws` makes the blueprint command fail as an unforeseen error
+    does. These are all the values. The shipped app, with its engine, reads none of the three
+    variables.
 * * {env}`IDEIL_FAULT_HANG_MS`
-  * Test build only: how long `worker-hang-hello` hangs (default 60000 ms).
+  * Test build only: how long `worker-hang-hello` hangs and `cad-start-pause` waits (default
+    60000 ms).
 * * {env}`IDEIL_WORKER_RSS_FAKE`
   * Test build only: a file whose number the watchdog reads as the memory of the worker in MB.
 * * {env}`IDEIL_TEST_HOST_ID`

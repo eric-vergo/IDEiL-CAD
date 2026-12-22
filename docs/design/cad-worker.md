@@ -125,8 +125,10 @@ version.
   in a ball took 11.6 s on an idle machine and 13.1 s under load; its scene took 0.7 s.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
-  (`Supervised.Handle.ended?`): its exit code as soon as the waiter of the process has it, else the
-  exit that the supervised engine reports, not the elaboration bound. A worker that ended while it
+  (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine
+  reports (such as `stack overflow`, with the exit code and the tail of stderr). That report waits
+  for the end of the worker's output. When another process holds the output open, the exit code
+  alone is the reason, once it is `Supervised.exitReportMs` (1 s) old. A worker that ended while it
   was idle is replaced by the next request (`Session.ensure`).
 - **The pipes stay the worker's.** Before it reads a request, the CAD worker moves the two pipes of
   its protocol off descriptors 0 and 1, to descriptors that no child gets (close-on-exec,
@@ -244,14 +246,21 @@ the worker starts (the test fault `cad-start-pause` holds the session between th
 process and the record of the worker), each ending that worker; a document whose code stops its own
 process (`SIGSTOP`) after it has written a mark: a text of 247 KB handed to it returns after a write
 bound of 2 s with the worker ended and the request failed with that reason, and a close while such a
-text waits (with a write bound of 60 s) ends the worker in well under a second; a document whose
-code ends the worker while it elaborates, its request failed at once with the exit code; the same
-two with a process that the document's code starts with the default streams and that lives on for
-8 s, with the worker of the app (the exit noticed at once, the close returning at once, and the
-text's write failing at the worker's end) and with the hooks' worker and its protocol kept on 0 and
-1 by the test fault `cad-keep-stdio` (the exit still noticed at once by its code, the close still
-returning at once); a document whose code kills its idle worker, the next request answered by a new
-worker. The faults of the session are the test faults `cad-file-alter`, `cad-file-vanish` and
+text waits (with a write bound of 60 s) ends the worker at once; the close also with a process that
+the document's code starts with the default streams and that lives on for 40 s, with the worker of the
+app (the text's write fails at the worker's end) and with the hooks' worker and its protocol kept on
+0 and 1 by the test fault `cad-keep-stdio` (the close still returns at once); a document whose code
+kills its idle worker, the next request answered by a new worker.
+
+The selection `cadends` runs the part of that lane about a worker that ends while it works: a document
+whose code overflows the stack, its request failed with that reason; a document whose code ends the
+worker while it elaborates, its request failed at once with the exit code, also while a process that
+the document's code started with the default streams still runs, with the pipes moved and with them
+kept on 0 and 1; and a worker that ends while a picture is in flight and such a process runs. There
+the end of the output fails the request, so with the pipes kept the request waits for its bound. The
+process also states its own streams: `/dev/null` as its input and the worker's stderr as its output.
+Whether an end is noticed at once is read from the order of events (the process still runs), not
+from a clock, so the load of the machine does not decide it. The faults of the session are the test faults `cad-file-alter`, `cad-file-vanish` and
 `cad-start-pause` of `Ideil.Rt.TestHooks` (`fault`), which only the test build reads. Each of these
 checks fails with its mechanism taken out: the stale end, the late end, the hash, the label, the
 name check, the second read of `closed`, the signal before the lock, the write bound, the check of a

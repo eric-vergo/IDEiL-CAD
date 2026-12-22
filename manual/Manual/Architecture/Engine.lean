@@ -838,8 +838,10 @@ The worker cannot stop a calculation of leancad. Thus it does not limit its own 
 ends the process ({ref "arch-project-cad-worker"}[The CAD Worker and Its Supervisor]).
 {name}`Ideil.Engine.Supervised.Handle` gives the supervisor the requests, the signal that ends the
 worker, and the reason when the worker stopped by itself. The signal takes no lock. Thus a write
-that the worker does not read cannot stop the signal. When the worker exits, the handle gives its
-exit code immediately, also when the output of the worker is not closed yet. The supervised engine
+that the worker does not read cannot stop the signal. When the worker exits, the handle gives the
+report of the exit, for example a stack overflow. If another process keeps the output of the worker
+open, there is no report, and the handle gives the exit code after 1 second
+({name}`Ideil.Engine.Supervised.exitReportMs`). The supervised engine
 of a CAD worker also ends the worker when a message waits too long for the worker to read it
 ({name}`Ideil.Engine.Supervised.stoppedReadingNote`).
 
