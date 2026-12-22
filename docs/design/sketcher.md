@@ -369,9 +369,9 @@ another revision again. `scripts/cad-worktree.sh` clones the folder into a new w
 can each break a proof. Lake decides what to build again. The check stops when a package differs
 from its pin or when Lake would build a module of Mathlib. Otherwise it builds the library with
 warnings as errors and runs `sketch-proofs/axioms.lean`. This program reads every declaration of the
-compiled library and fails when one rests on another axiom than Lean's three standard ones (an unfinished proof
-and a proof by compiled code both do), when a file is not part of the library, or when a statement of
-`Statements.lean` has no theorem.
+compiled library and fails when one rests on another axiom than Lean's three standard ones (an
+unfinished proof and a proof by compiled code both do), when a file is not part of the library, or
+when a statement of `Statements.lean` has no theorem.
 
 ## Numeric fits and dragging
 
