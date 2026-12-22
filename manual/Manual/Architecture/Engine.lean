@@ -1362,7 +1362,8 @@ tag := "arch-engine-modules"
 : {api}`Ideil.Engine.SrcPath`
 
   Module names to source files for go to definition, from the roots that IDEiL selects
-  ({ref "arch-project"}[Project Services] describes the roots).
+  ({ref "arch-project"}[Project Services] describes the roots). It also finds the folders of a
+  search path that hold a compiled file of a module.
 
 : {api}`Ideil.Engine.Supervised`, {api}`Ideil.Engine.Worker`, {api}`Ideil.Engine.Protocol`
 

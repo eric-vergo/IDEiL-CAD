@@ -241,9 +241,12 @@ structure State where
   /-- The native libraries of the project that the engine was given (its `dynlibs` and plugins).
   Those that the process loaded are inputs of every check (`Embedded.loadedLibs`). -/
   libs : Array System.FilePath := #[]
-  /-- The build products that Lake names for modules outside the search path (its artifact cache):
-  the import reads these files for those modules (`Lean.importModules`'s `arts`), and they are the
-  inputs of those modules (`Embedded.listInputs`). -/
+  /-- The source folders of the project, when Lake gave them (`Embedded.listInputs`). -/
+  sources? : Option (Array System.FilePath) := none
+  /-- The build products that Lake names for modules that the search path does not surely lead to
+  (its artifact cache, a second file in another build folder): the import reads these files for
+  those modules (`Lean.importModules`'s `arts`), and they are the inputs of those modules
+  (`Embedded.listInputs`). -/
   importArts : NameMap ImportArtifacts := {}
 
 /-- True if the range `r` contains the position `p`, ends included (messages and declarations). -/

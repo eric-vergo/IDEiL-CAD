@@ -51,15 +51,15 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.SetupResult.keeps}
 
+{apiDecl Ideil.Project.SetupResult.exact}
+
+{apiDecl Ideil.Project.SetupResult.ledBy}
+
 {apiDecl Ideil.Project.SetupResult.filesThere}
 
 {apiDecl Ideil.Project.trustRecheckMs}
 
 {apiDecl Ideil.Project.runWithTimeout}
-
-{apiDecl Ideil.Project.oleanRoot}
-
-{apiDecl Ideil.Project.atModulePath}
 
 {apiDecl Ideil.Project.parseSetupFile}
 
@@ -112,6 +112,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.projectLibDirs}
 
 {apiDecl Ideil.Project.appendNew}
+
+{apiDecl Ideil.Project.searchPathOf}
 
 {apiDecl Ideil.Project.notBuiltWarning}
 

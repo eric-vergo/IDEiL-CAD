@@ -337,7 +337,8 @@ Lean's task manager with its default size and map, rather than read, the `.olean
   first push holds only the commands checked so far, so the list would shrink and grow again; keeping
   them until the new worker is idle shows one consistent list (` stale`, `engine-worker.md`).
 - **Linking Lake** for workspace loading and `setup-file`: see "Lake as a subprocess".
-- **Passing `setup-file`'s per-module artifact map straight to the import**: the search path is enough.
+- **Passing the whole per-module artifact map of `setup-file` to the import**: only the modules that the
+  search path does not surely lead to go there with their files (`SetupResult.importArts`).
 - **Starting a precompiled project's later files from the record and relying on the restart**: measured
   slower for blueprint chapters and briefly wrong (`project-settings.md`, Measurements). A finer rule,
   starting from the record

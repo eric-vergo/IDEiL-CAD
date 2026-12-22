@@ -175,15 +175,17 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
       some (fps #["/p/lib/lean"], #[("C", #[fps #["/k/artifacts/0123.olean",
         "/k/artifacts/4567.olean.server"], fps #["/k/artifacts/89ab.ir.sig"]])])) s!"{repr cached}"
   check "parseSetupFile: a module whose olean is at its path under a root is not kept"
-    (atModulePath `A.B "/p/lib/lean/A/B.olean" && !atModulePath `A.B "/p/lib/lean/XA/B.olean" &&
-     !atModulePath `C "/k/artifacts/0123.olean") ""
+    (Ideil.Engine.SrcPath.atModulePath `A.B "/p/lib/lean/A/B.olean" &&
+     !Ideil.Engine.SrcPath.atModulePath `A.B "/p/lib/lean/XA/B.olean" &&
+     !Ideil.Engine.SrcPath.atModulePath `C "/k/artifacts/0123.olean") ""
   let artsOf (h : String) : SetupResult :=
     { searchPath := fps #["/l/a"], importArts := #[("C", #[fps #[s!"/k/{h}.olean"]])] }
   check "verdict: other files of Lake's artifact cache: restart, and the reason says so"
     (lateVerdict (artsOf "01") (artsOf "01") == .same &&
      lateVerdict (artsOf "01") (artsOf "02") == .restart (restartReason 0 0 (arts := true)) &&
-     restartReason 0 0 (arts := true) == "engine restarted: this file's build products from \
-       Lake's artifact cache differ from its quick start's") (restartReason 0 0 (arts := true))
+     restartReason 0 0 (arts := true) ==
+       "engine restarted: this file's compiled files differ from its quick start's")
+    (restartReason 0 0 (arts := true))
   let lines := Ideil.Engine.Worker.importArtsLines
     ((List.range 300).toArray.map fun i => (s!"M{i}", #[fps #[s!"/k/{i}.olean"]]))
   let back := Ideil.Engine.Worker.readImportArts lines

@@ -264,6 +264,22 @@ Lake copy every module into the build folder (it is the project's choice, and th
 what Lake names); passing the whole `importArts` (for a project without the cache it names the files the
 search path leads to, and it would send megabytes to every worker for nothing).
 
+**A module with two compiled files.** Lake leaves the compiled file of a module that moves to another
+package, or that is taken away. The import by a search path reads the first folder that holds the package
+of the module, so it can read the old file, whatever the order of the path is. Three rules hold instead:
+
+- A module that Lake names is imported from the file Lake names. When another build folder comes first for
+  its package, or holds an `.olean` of it too, it goes to the engine with its files, as a module of the
+  cache does (`SetupResult.exact`). The answer that says so is not kept, and no later file of the project
+  starts from the project record. An engine that started from the record is restarted when its search path
+  leads to another file than Lake names (`Setup.judge`, `SetupResult.ledBy`).
+- An edit of the header imports modules that Lake was not asked about. When two folders hold a compiled
+  file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when it is in
+  the build folder of a package and no source folder of the project holds its source
+  (`Embedded.noSourceWhy`; only when Lake gave the source folders). The mark is the dot with the reason,
+  and Restart Engine asks Lake.
+- A kept answer is for the header Lake was asked about (`Setup.kept?`).
+
 **How often the inputs are asked about.** The bridge asks about every input before it reports `ready`
 (once per operation epoch: this question makes the engine's list), every engine when a build IDEiL started
 ends, and about every input of the followed document at once when the window comes back to the front

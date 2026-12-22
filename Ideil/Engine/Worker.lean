@@ -17,8 +17,8 @@ its own process. Thus, the parent (`Ideil.Engine.Supervised`) can get its memory
 the worker, because a process never frees imported environments.
 
     ideil-engine --serve [--search-path P]* [--dynlib D]* [--plugin L]* [--rooted-plugin R L]*
-                         [--options JSON] [--src-root R]* [--interp] [--goal-timeout MS]
-                         [--import-arts N]
+                         [--options JSON] [--src-root R]* [--lake-sources] [--interp]
+                         [--goal-timeout MS] [--import-arts N]
 
 `--plugin` and `--options` carry what `lake setup-file` reports under `plugins` and `options` (the
 plugin libraries of the project and the `leanOptions` of its lakefile). Lean's own file worker
@@ -89,6 +89,8 @@ structure Args where
   options : String := "{}"
   /-- The source roots for go to definition (`--src-root`, repeatable, `Ideil.Engine.SrcPath`). -/
   srcRoots : Array System.FilePath := #[]
+  /-- The source roots are those of Lake's answer (`--lake-sources`, `Embedded.create`). -/
+  lakeSources : Bool := false
   /-- Turns on the `#eval` display through the IR interpreter of IDEiL (`--interp`,
   `Embedded.interpDisplay`). -/
   interp : Bool := false
@@ -117,6 +119,7 @@ def parseArgs (a : Args) : List String → Except String Args
     | .ok _ => parseArgs { a with options := j } rest
     | .error e => .error s!"bad --options ({e})"
   | "--src-root" :: p :: rest => parseArgs { a with srcRoots := a.srcRoots.push p } rest
+  | "--lake-sources" :: rest => parseArgs { a with lakeSources := true } rest
   | "--interp" :: rest => parseArgs { a with interp := true } rest
   | "--cad" :: rest => parseArgs { a with cad := true } rest
   | "--goal-timeout" :: t :: rest =>
@@ -139,6 +142,7 @@ def Args.toList (a : Args) : Array String := Id.run do
     out := out ++ #["--rooted-plugin", ",".intercalate p.roots.toList, p.path.toString]
   if a.options != "{}" then out := out ++ #["--options", a.options]
   for p in a.srcRoots do out := out ++ #["--src-root", p.toString]
+  if a.lakeSources then out := out.push "--lake-sources"
   if a.interp then out := out.push "--interp"
   if a.cad then out := out.push "--cad"
   if a.importArts > 0 then out := out ++ #["--import-arts", toString a.importArts]
@@ -351,7 +355,8 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     | .current setup => return .current { setup with options := mine setup.options }
     | answer => return answer
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
-    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := mine a.leanOptions)
+    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (lakeSources := a.lakeSources)
+    (options := mine a.leanOptions)
     (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted) (confirm := confirm)
   Embedded.interpDisplay.set a.interp
   let o : Out := {

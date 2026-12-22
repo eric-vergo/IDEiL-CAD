@@ -447,7 +447,9 @@ the mark from before.
   automatically, with no Restart Engine. An imported source that you edit but do not build changes
   no mark. Lean itself still uses the built file. IDEiL watches each part of a built module that
   Lean reads, also the private part of a `module` file. IDEiL compares the time and size of each
-  part. {ref "marks-known-limits"}[Known Limits] gives what IDEiL does not watch.
+  part. A module that you move to a different package, or take away, leaves its old built file. If
+  you then write an import of it, the tab gets no tick until Lake says which file is the current
+  one: use Restart Engine. {ref "marks-known-limits"}[Known Limits] gives what IDEiL does not watch.
 * *A symbolic link on the path of the tab that you look at, with a new target*: IDEiL examines the
   path again every 250 ms. It then checks the file that the tab now names. In the terminal UI, this
   occurs in about a third of a second (250 ms, plus a poll at most 50 ms later). In the window,

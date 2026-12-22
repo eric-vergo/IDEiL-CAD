@@ -46,7 +46,8 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
 1. `lake --no-build setup-file <file>` (`runSetupFile`): the `.olean` files of the file's imports
    (their `lib/lean` roots become the search path: each path minus as many trailing components as the
    module name has, `oleanRoot`; Lake 5's `importArts` shape and the older `paths.oleanPath` shape are
-   both read, `parseSetupFile`), the native libraries (`dynlibs`), the plugins
+   both read, `parseSetupFile`; a module that the search path would find in another folder is imported from
+   the file that Lake names, "A module with two compiled files" in `proved-and-marks.md`), the native libraries (`dynlibs`), the plugins
    (Lake 5 lists the shared libraries of precompiled modules under `plugins`) and the options
    (`SetupResult.options`, kept as a JSON object and handed to the engine, as Lean's server does).
    `--no-build` makes it exit at once (code 3) when an import is out of date, so a project that was
@@ -58,6 +59,10 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
    `LEAN_SRC_PATH` (for go-to-definition), read from its output (`parseEnvDump`). When `setup-file`
    fails, `LEAN_PATH` from this run stands in for its roots. The two can run side by side once the
    workspace has a manifest.
+
+`Setup.searchPathOf` makes the search path from both, for each engine and for the project record: Lake's
+`LEAN_PATH` in its order, then the roots of the file's answer, then the build folders of the packages and
+the project that exist (`projectLibDirs`, in Lake's order: the project last).
 
 Build (F7) or one `lake env printenv` can create the first manifest. IDEiL coordinates
 these starts across processes with an advisory lock on the workspace directory

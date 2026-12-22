@@ -122,6 +122,11 @@ process never stops the editor.
   * One `lake env printenv`. Its `LEAN_PATH` is the fallback when `setup-file` fails,
     and its `LEAN_SRC_PATH` is for go to definition.
 
+  {name}`Ideil.Project.searchPathOf` makes the path from the two answers, in the order of Lake. Lake
+  leaves the old compiled file of a module that moves to another package. Thus a module that the
+  path can find in two folders is imported from the file that Lake names
+  ({name}`Ideil.Project.SetupResult.exact`).
+
   The two commands can run in parallel when the workspace has a manifest. While one command
   creates the first {file}`lake-manifest.json`, other lookups and Build (F7) wait for it.
   You can cancel a build during this wait. On macOS the lock belongs to the directory even
