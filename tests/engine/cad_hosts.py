@@ -2367,6 +2367,20 @@ def meta_closure(work, stage, tc, terminal):
         given = [line.partition(": ")[2] for line in result.stderr.splitlines()
                  if line.startswith("To rebuild what this file imports: ")]
         checks(f"{state}: --no-build setup-file gives one command", len(given) == 1, said(result))
+        # The options that chose what Lake loaded are in the command: here another configuration
+        # file, a setting of it and a file of package overrides.
+        shutil.copy(project / "lakefile.toml", project / "renamed.toml")
+        (project / "overrides.json").write_text('{"version": "1.1.0", "packages": []}\n')
+        chosen = attempt(project, lake, "-f", "renamed.toml", "-K", "mark=1", "--packages", "overrides.json",
+                         "--no-build", "setup-file", outside)
+        kept = [line.partition(": ")[2] for line in chosen.stderr.splitlines()
+                if line.startswith("To rebuild what this file imports: ")]
+        words = f"-f 'renamed.toml' -K 'mark=1' --packages '{(project / 'overrides.json').resolve()}' lean"
+        checks(f"{state}: the command keeps the options of the run",
+               len(kept) == 1 and words in kept[0], said(chosen))
+        if kept:
+            answers(checks, f"{state}: the command with the options reads the changed code",
+                    attempt(work, "/bin/sh", "-c", kept[0]), lambda text: reports(text, 4))
         # An editor's settings lookup names the pinned toolchain, whose `lake` cannot build over CadView.
         lookup = attempt(project, settings_entry(terminal), "--settings", tc, outside)
         checks(f"{state}: the editor's lookup names the module and gives no command",
