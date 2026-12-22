@@ -169,8 +169,8 @@ worker never runs Lake. The options name the document that they belong to, and a
 compares it with the open file (`project-settings.md`, "The document of a setup"). Mutations (`openDoc`,
 `update`) run inline on the reader thread, in order; queries run on dedicated tasks, so a slow goal
 request never delays an update. Every line to standard output is written under one mutex. A 50 ms poller
-pushes `Notify.status` and `Notify.diagnostics` when they change (diagnostics at most every 100 ms while
-busy), and the same push runs, forced, right before every response; so when `waitIdle` answers `true`,
+pushes `Notify.diagnostics` and `Notify.status` when they change (diagnostics at most every 100 ms while
+busy). The diagnostics go first, so a parent that reads a finished check already has its messages, and the same push runs, forced, right before every response; so when `waitIdle` answers `true`,
 the parent already holds the final diagnostics and `busy = false`. This ordering is what makes the CLI
 outputs of the embedded and supervised engines byte-identical.
 

@@ -472,7 +472,10 @@ A child gets only the descriptors 0, 1 and 2 its start names (`POSIX_SPAWN_CLOEX
 handed on as itself is kept with `posix_spawn_file_actions_addinherit_np`, `c/ideil_spawn.c`), and
 every signal at its default action and none blocked. A build (`SpawnArgs.ownGroup`, used by
 `Build.startWith` and the resident blueprint session) runs in a process group of its own led by a
-stopped placeholder (`startGuard`: `/bin/sleep 86400` in a new group, stopped at once); the build is
+stopped placeholder (`startGuard`: `/bin/sleep 86400` in a new group). On macOS the placeholder is created
+stopped (`POSIX_SPAWN_START_SUSPENDED`, `c/ideil_spawn.c`): with only the stop that `startGuard` sends
+after the start, an editor or a worker killed between the two would leave it running, in a group with no
+stopped member. The build is
 spawned into that group. When the editor ends, however it ends, its children are reparented to a
 process of another session, the group becomes orphaned while it holds a stopped member, and POSIX
 requires the kernel to send SIGHUP and SIGCONT to every member; Lake and Lean take SIGHUP's default

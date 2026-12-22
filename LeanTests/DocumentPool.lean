@@ -273,15 +273,19 @@ def bridge (check : Check) : IO Unit := withTempDir fun tmp => do
     check "pool bridge: closing a tab stops its worker, the other is kept"
       (!closed && !(← alive pB) && (← alive pA) &&
         (← br.sh.pool.get).keys == #[a.toString]) s!"{(← br.sh.pool.get).keys}"
-    -- the worker dies during its next elaboration: an edit, then SIGKILL 1 s after the label
-    -- says it is checking (the edited text sleeps 8 s, so the kill lands inside it even when the
-    -- label is seen late)
+    -- the worker dies during its next elaboration: an edit, then SIGKILL once the list shows the
+    -- error of the edited text while it is still checked (its error is above a sleep of 8 s; the
+    -- list can be empty before that, as the worker has not reached the error)
     seen.set { diags := some ((← seen.get).diags.getD #[]) }
-    let text := "#eval IO.sleep 8000\ndef a : Nat := 1\nexample : a = 2 := rfl\n-- edited\n"
+    let text := "def a : Nat := 1\nexample : a = 3 := rfl\n#eval IO.sleep 8000\n-- edited\n"
     let sEd : State := sOne.modifyDoc fun d => { d with buf := Ideil.Core.Buffer.ofString text }
     hk.onDocChanged sEd
-    let busy ← pollUntil hk sEd seen (·.label.startsWith "supervised ⟳") 10000
-    IO.sleep 1000
+    let errorShown (v : Seen) : Bool :=
+      v.diagUpdates.back?.any fun ds => ds.size == 1 && ds.all (·.start.line == 1)
+    let busy ← pollUntil hk sEd seen
+      (fun v => v.label.startsWith "supervised ⟳" && errorShown v) 30000
+    -- from here on the updates are those after the kill
+    seen.modify ({ · with diagUpdates := #[] })
     let tKill ← Stamp.now
     discard <| Ideil.Rt.IO.sysKill pA.toUInt64 9
     let shownBefore := ((← seen.get).diags.map (·.size)).getD 0
