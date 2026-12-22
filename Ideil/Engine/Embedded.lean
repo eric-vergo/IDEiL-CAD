@@ -396,6 +396,7 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
     if cad then
       if let some why ← c.problem? call scope reached stx then return ← refuse why
   let opts := opts.erase SetupScope.key
+  let opts := if cad then CadHost.internal.ideil.cadDocument.set opts call.document else opts
   let plugins := pluginsFor c.plugins c.rooted imports
   if let some why ← pluginClash? plugins then return ← refuse why
   c.admit imports plugins
@@ -433,16 +434,6 @@ def Proc.run (p : Proc) (ictx : Parser.InputContext) (cut : Bool := false) (call
   let snap ← p.process call old { ictx with }
   p.old.set (some snap)
   return snap
-
--- True if the run of the version `new` takes the header of the version `old` just before it, with
--- its import. The rule is that of Lean's processor (`Language.Lean.process`): both headers read,
--- and they are the same syntax at the same places. What follows the last token does not count.
-private def sameHeader (path : System.FilePath) (old new : String) : IO Bool := do
-  let header? (text : String) : IO (Option Syntax) := do
-    let (stx, _, msgs) ← Parser.parseHeader (Parser.mkInputContext text.crlfToLf path.toString)
-    return if msgs.hasErrors then none else some stx.raw.unsetTrailing
-  let (some a, some b) := (← header? old, ← header? new) | return false
-  return b.eqWithInfo a
 
 -- `tagOf` and `convertMessages` (visible + tagged silent diagnostics) are in
 -- `Ideil.Engine.Embedded.Status`, which `declStatus` shares.
@@ -599,9 +590,13 @@ a run reading the processor when it starts, behind an import, took the snapshots
 before it into the new processor.
 
 The run belongs to the epoch that `st.epoch` has now. A question of its import ends when that
-number changes. The run says to `cad?` when its import ended, before the next one can start. -/
+number changes. The run says to `cad?` when its import ended, before the next one can start.
+
+`first?` is the first byte at which the run can differ from the run before it whose import it takes
+(`changedFrom?`), and `none` when it makes an import of its own. `cad?` gets it with the text. -/
 def startRun (st : State) (path : System.FilePath) (version : Nat) (text : String)
-    (cut : Bool := false) (cad? : Option CadHost.Session := none) : IO Unit := do
+    (cut : Bool := false) (cad? : Option CadHost.Session := none) (first? : Option Nat := none) :
+    IO Unit := do
   let gen ← st.genCounter.modifyGet fun g => (g + 1, g + 1)
   st.report.set { gen, done := false }
   -- superseded requests end with `requestCancelled` instead of burning CPU
@@ -611,13 +606,18 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
   let mod ← moduleFromDocumentUri uri
   let dm : DocumentMeta := {
     uri, mod, version, text := text.toFileMap, dependencyBuildMode := .never }
-  if let some cad := cad? then cad.beginRun dm.mkInputContext.fileName dm.text.source
+  -- (after a cut no command of the run before is kept)
+  let first? := if cut then first?.map fun _ => 0 else first?
+  let document ← if let some cad := cad? then
+      cad.beginRun dm.mkInputContext.fileName dm.text.source first?
+    else pure 0
   let prev ← st.lastRun.get
   let prevImport ← st.lastImport.get
   let proc ← st.processor.get
   let epoch ← st.epoch.get
-  let call : RunCall := { over? := do
-    return if (← st.epoch.get) == epoch then none else some supersededReason }
+  let call : RunCall := {
+    over? := return if (← st.epoch.get) == epoch then none else some supersededReason
+    document }
   let ended : BaseIO Unit := if let some cad := cad? then cad.importEnded else pure ()
   -- Run the processor after the previous invocation returned (it is cheap:
   -- it only fast-forwards over reusable snapshots and spawns tasks) and after the previous
@@ -1349,24 +1349,19 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       | some (_, _, t), some g => pure (g == (← st.genCounter.get) && t == text)
       | _, _ => pure false
     let mode := if mode == .refresh && fresh then .update else mode
+    -- where the text changed since the run before, when this run takes the import of that run
+    let old? := (← current.get).map (·.2.2)
+    let first? ← match mode, old? with
+      | .start, _ | _, none => pure none
+      | _, some old => changedFrom? path.toString old.crlfToLf text.crlfToLf
     -- a re-check goes on counting for the same text again, and for exactly its own text after an
     -- edit that did not change the header. For another text, or over another import, it decides
     -- nothing, and a run afresh is the truth of its text (against the imports it reads now).
-    let counts ← match mode, ← current.get with
-      | .update, some (p, _, old) =>
-        if p != path then pure false
-        else if old == text then pure true
-        else if (← sideText.get) != some text.crlfToLf then pure false
-        else sameHeader path old text
-      | _, _ => pure false
+    let counts := mode == .update &&
+      (old? == some text || (first?.isSome && (← sideText.get) == some text.crlfToLf))
     unless counts do voidSide
     -- nobody waits any more for an import of a header that this run does not take
-    let anew ← match mode, ← current.get with
-      | .start, _ | _, none => pure true
-      | _, some (_, _, old) =>
-        if old == text || (← IO.hasFinished (← st.lastImport.get)) then pure false
-        else not <$> sameHeader path old text
-    if anew then st.epoch.modify (· + 1)
+    if first?.isNone then st.epoch.modify (· + 1)
     match mode with
     | .start =>
       -- a fresh processor does not know the old snapshots: cancel them
@@ -1378,7 +1373,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       if let some d ← st.doc.get then cancelDoc d
     | .update => pure ()
     current.set (some (path, version, text))
-    startRun st path version text (cut := mode == .refresh) (cad? := some cad)
+    startRun st path version text (cut := mode == .refresh) (cad? := some cad) (first? := first?)
     -- (again: a re-check that started meanwhile has the new number, but it did not wait for this
     -- run, so it can have the document of the run before)
     unless counts do voidSide

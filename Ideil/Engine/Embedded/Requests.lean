@@ -37,6 +37,9 @@ structure RunCall where
   over? : IO (Option String) := pure none
   /-- True for a fresh elaboration beside the current run (`Embedded.sideRun`). -/
   beside : Bool := false
+  /-- The number of the document to which the commands over an import of this run belong
+  (`CadHost.Session.beginRun`), and `0` when no CAD host numbers it. -/
+  document : Nat := 0
 
 /-- An incremental processor of Lean, as `Language.mkIncrementalProcessor` builds it, that keeps the
 snapshot of its last run in `old`. Its next run takes from that snapshot what it can. A run from
@@ -47,6 +50,28 @@ structure Proc where
   process : RunCall → Option Lean.InitialSnapshot → ProcessingM Lean.InitialSnapshot
   /-- The snapshot of the last run, `none` before the first. -/
   old : IO.Ref (Option Lean.InitialSnapshot)
+
+/-- Where a command of the text `new` can first differ from the command of `old` at the same place,
+as the number of bytes before that place, when a run of `new` takes the header of `old` with its
+import. It is `none` when the run imports again. Both texts have the line ends of Lean.
+
+The rule is that of Lean's processor (`Language.Lean.process`). It takes the header when both
+headers read and they are the same syntax at the same places. It keeps a command when the commands
+before it are kept and it is the same syntax at the same place, with the blanks and comments after
+it. So the result is the first byte that differs, and one byte past the end when nothing does. The
+blanks and comments between the header and the first command belong to no command. A difference
+there counts only when it moves the first command. -/
+def changedFrom? (fileName old new : String) : IO (Option Nat) := do
+  if old == new then return some (old.utf8ByteSize + 1)
+  let header? (text : String) : IO (Option (Syntax × String.Pos.Raw)) := do
+    let (stx, state, msgs) ← Parser.parseHeader (Parser.mkInputContext text fileName)
+    return if msgs.hasErrors then none else some (stx.raw.unsetTrailing, state.pos)
+  let (some (a, p), some (b, q)) := (← header? old, ← header? new) | return none
+  unless b.eqWithInfo a do return none
+  let first := old.firstDiffPos new
+  unless p == q && first < p do return some first.byteIdx
+  let rest (text : String) : String := String.Pos.Raw.extract text p text.rawEndPos
+  return some (p.byteIdx + ((rest old).firstDiffPos (rest new)).byteIdx)
 
 /-- One version of the document as the processor elaborates it. -/
 structure DocState where
