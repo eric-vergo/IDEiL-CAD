@@ -112,7 +112,7 @@ initialize folderRef : IO.Ref (Option Folder) ← IO.mkRef none
 
 /-- Held while this instance's folder is looked for, made or removed, so that two calls at the same
 time cannot make two. -/
-initialize folderLock : Std.Mutex Unit ← Std.Mutex.new ()
+builtin_initialize folderLock : Std.Mutex Unit ← Std.Mutex.new ()
 
 /-- Why there is no folder for the files when the cache rule gives none. -/
 def offText : String :=
