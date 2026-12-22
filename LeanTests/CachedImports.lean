@@ -453,9 +453,12 @@ def account (check : Check) : IO Unit := withTempDir fun tmp => do
   let r : SetupResult := {
     pathModules := #[("One", a / "One.olean"), ("Part.X", a / "Part" / "X.olean")]
     importArts := #[("Kept", #[#[b / "0f.olean"], #[b / "0f.ir.sig"]])] }
-  let full : LoadedModules :=
-    { importAt := 1, folders := #[(link, #["One", "Part.X"])], files := #[("Kept", b / "0f.olean")] }
-  check "account: the files that Lake names, in another spelling" ((← r.unaccounted? full).isNone) ""
+  let full : LoadedModules := {
+    importAt := 1
+    folders := #[(link, #["One", "Part.X"])]
+    files := #[("Kept", b / "0f.olean")] }
+  check "account: the files that Lake names, in another spelling"
+    ((← r.unaccounted? full).isNone) ""
   check "account: an import that loaded nothing" ((← r.unaccounted? { importAt := 1 }).isNone) ""
   for (what, loaded) in [
       ("another folder", { full with folders := #[(b, #["One"])] }),

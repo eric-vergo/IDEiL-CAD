@@ -1382,7 +1382,8 @@ def loadedModules (st : State) : IO LoadedModules := do
         some ((ms?.getD #[]).push name)
     else files := files.push (name, path)
   if (← st.importAt.get) != importAt then return over
-  return { importAt, folders := folders.toArray.map fun (dir, ms) => ((dir : System.FilePath), ms), files }
+  let named := folders.toArray.map fun (dir, ms) => ((dir : System.FilePath), ms)
+  return { importAt, folders := named, files }
 
 /-- Cancels all elaboration of `d` that is not finished (in the background: `cancelRec` walks the
 tree). The cancellation is cooperative. It stops the elaboration at its next `checkInterrupted`, but
