@@ -477,10 +477,11 @@ Two further conditions apply to the label. Both reports must pass the first one.
    numbers leancad does not check, as `Solid.slidEgg` does (`makesSurface`, decided from the types
    and the values of leancad's functions). The solids that leancad's own constructors make keep the
    label (`ellipticCylinder`, `quadric`, `revolvePath`), and so does a term that only takes a
-   surface apart. The warning is at each smallest part that gives the surface, or that uses the
-   definition that does: "LeanKernel.Surf.egg gives the recipe a surface by hand, and leancad does
-   not check that the semi-axes of an ellipsoid are perpendicular to each other", "skewEgg gives the
-   recipe a surface by hand (LeanKernel.Surf.egg), and leancad does not check …".
+   surface apart (for one that puts it into a part of its own see "What is not detected", item 9).
+   The warning is at each smallest part that gives the surface, or that uses the definition that
+   does: "LeanKernel.Surf.egg gives the recipe a surface by hand, and leancad does not check that
+   the semi-axes of an ellipsoid are perpendicular to each other", "skewEgg gives the recipe a
+   surface by hand (LeanKernel.Surf.egg), and leancad does not check …".
 
    What the scan finds depends only on the set of constants that the term names, never on the
    order in which it meets them: it walks the constants with the kind of code that names each (the
@@ -1086,6 +1087,10 @@ every import, also when a process imports again after a module was rebuilt.
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
 9. A box or a surface given by hand that `#cad` cannot see: one made by code that runs while the
    file is elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
+   A surface that a term takes out of a solid that leancad made, with a `match`, and puts into a
+   part of its own (`prim [s] none`) keeps the label whatever its kind: the scan looks for the
+   surfaces that a term writes, so there the label is right only as far as leancad measures that
+   kind of surface right in its new place.
 10. A proof inside leancad or Lean's own library that Lean's kernel did not check: `#cad` has the
     kernel check again every declaration that the term relies on outside them (section
     "Declarations that Lean's kernel checks again"), and trusts their modules as they were built

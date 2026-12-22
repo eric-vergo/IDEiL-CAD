@@ -36,6 +36,11 @@ That equality concerns the inputs. It gives no theorem about volume, area or the
 solid. It also cannot identify a running program. The caller must establish the origin of the
 command and the measuring program, keep permission current and suppress stale results.
 
+The program measures a recipe with the function that `#cad` uses (`measureSolid`). Thus it looks at
+every number of the recipe first. A number that leancad's exact arithmetic does not cover gives a
+failed boundary with the reason, and no measurement (section "The numbers of a recipe" of
+`cad-command.md`).
+
 ## Wire format
 
 `MeasureData.lean` specifies the field and constructor order. All unsigned fields have the
