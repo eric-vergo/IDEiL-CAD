@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Lsp
 import Lean.Server.Utils
+import Ideil.Core.CodeWords
 import Ideil.Kernel.Types
 import Ideil.Rt.CheckedWrite
 
@@ -866,44 +867,6 @@ def embeddedEvalRefusedMsg : String :=
   "commands and tactics that run code do not run in the embedded engine (use the default \
    supervised engine); #check/#print/#reduce work"
 
-/-- The line `l` without its `--` comment. The first `--` of the line starts the comment only when
-it begins the line or follows white space (no token begins with `--`, so a `--` glued to the text
-before it can be part of a token that the text declares, such as `<--`), no `"` comes before it or
-after it (a string of this line, or one that began on an earlier line and closes on this one), no
-`«` comes before it and no `»` after it (a name in guillemets), no block comment or doc comment
-opens before it or with it (a slash and a dash), and no block comment closes after it (a dash and a
-slash): in a token, a string, a name or a block comment, `--` starts no comment. Where it cannot
-tell, the whole line is kept, so that a test of its words errs on the side of finding a command. -/
-def codeOfLine (l : String) : String :=
-  let has (s p : String) : Bool := (s.splitOn p).length > 1
-  match l.splitOn "--" with
-  | before :: after :: rest =>
-    let tail := "--".intercalate (after :: rest)
-    if before.toList.getLast?.any (!·.isWhitespace) || before.contains '"' || tail.contains '"' ||
-        before.contains '«' || tail.contains '»' || has (before ++ "-") "/-" || has tail "-/" then l
-    else before
-  | _ => l
-
-/-- True if `c` can continue a name: a letter, a digit, `_`, `'`, `!`, `?`, a subscript or
-the `.` between the parts of a name (`Lean.isIdRest`). -/
-def continuesName (c : Char) : Bool :=
-  Lean.isIdRest c || c == '.'
-
-/-- The code of `text` (each line without its `--` comment, `codeOfLine`), with every character
-that cannot continue a name (`continuesName`) but `#` made a space, and a space before each `#`. -/
-def codeSpaced (text : String) : String :=
-  let code := "\n".intercalate (text.splitOn "\n" |>.map codeOfLine)
-  code.foldl (init := "") fun acc c =>
-    if c == '#' then acc ++ " #" else acc.push (if continuesName c then c else ' ')
-
-/-- The words of `text` outside its `--` comments (`codeOfLine`): a word ends at every character
-that cannot continue a name (`continuesName`), and a `#` always begins one. So
-`set_option maxRecDepth 600 in#cad part`, `/- note -/#cad part` and `#cad«part»` each have the
-word `#cad`. A word inside a string literal or a block comment is a word too, so a test of the
-words for a command errs on the side of finding it. -/
-def codeWords (text : String) : List String :=
-  (codeSpaced text).splitOn " " |>.filter (!·.isEmpty)
-
 /-- `code` with each block comment and doc comment (from a slash and a dash to the dash and slash
 that close it, nested ones too, or to the end) made one space. A slash and a dash inside a string
 are taken as the start of a comment too, which can hide text, so a test reads `code` as it is as
@@ -933,14 +896,14 @@ def withoutBlockComments (code : String) : String := Id.run do
 
 /-- True if `text` passes the option `native` to a tactic, as `decide +native` or
 `(config := { native := true })` do, which run compiled code of the text: `+native` or
-`native :=` in its code (`codeOfLine`), not followed by more of a name; or holds the word
+`native :=` in its code (`Core.codeOfLine`), not followed by more of a name; or holds the word
 `decide` (not as a field before `:=`) and gives options as a whole anywhere (`(config := …)`),
 whose `native` field need not be named (`⟨false, true, true, false⟩`, or a definition of the
 text), also after other options (`decide -kernel (config := cfg)`). The code is read as it is and
 without its block comments (`withoutBlockComments`), and each of the two without guillemets, so
 that `«native»`, `+«native»`, `«config»` and a comment before the options are seen. -/
 def passesNative (text : String) : Bool :=
-  let code := "\n".intercalate (text.splitOn "\n" |>.map codeOfLine)
+  let code := "\n".intercalate (text.splitOn "\n" |>.map Core.codeOfLine)
   let unquoted (s : String) : String := (s.replace "«" "").replace "»" ""
   let plain := withoutBlockComments code
   [code, unquoted code, plain, unquoted plain].any fun code =>
@@ -949,21 +912,22 @@ def passesNative (text : String) : Bool :=
       let parts := code.splitOn word
       (List.range (parts.length - 1)).filterMap fun i =>
         let rest := (parts[i + 1]!).toList
-        if (parts[i]!).toList.getLast?.any continuesName || rest.head?.any continuesName then none
+        if (parts[i]!).toList.getLast?.any Core.continuesName ||
+            rest.head?.any Core.continuesName then none
         else some rest
     let parts := code.splitOn "native"
     let native := (List.range (parts.length - 1)).any fun i =>
       let before := (parts[i]!).toList.reverse.dropWhile Char.isWhitespace
       let rest := (parts[i + 1]!).toList
-      rest.head?.all (!continuesName ·) &&
+      rest.head?.all (!Core.continuesName ·) &&
         (before.head? == some '+' ||
-          (before.head?.all (!continuesName ·) &&
+          (before.head?.all (!Core.continuesName ·) &&
             (rest.dropWhile Char.isWhitespace).take 2 == [':', '=']))
     -- options as a whole: `config` after an opening parenthesis, not followed by more of a name
     let parts := code.splitOn "config"
     let config := (List.range (parts.length - 1)).any fun i =>
       let before := (parts[i]!).toList.reverse.dropWhile Char.isWhitespace
-      before.head? == some '(' && (parts[i + 1]!).toList.head?.all (!continuesName ·)
+      before.head? == some '(' && (parts[i + 1]!).toList.head?.all (!Core.continuesName ·)
     -- `decide` as a tactic: not a field name before `:=`
     let tactic := (after "decide").any fun rest =>
       (rest.dropWhile Char.isWhitespace).head? != some ':'
@@ -971,7 +935,7 @@ def passesNative (text : String) : Bool :=
 
 /-- True if `text` holds a command, a term or a tactic that runs compiled or interpreted code of the
 text in the process of the engine while the text is elaborated. The test goes by the words of the
-text (`codeWords`) that it lists: a word that starts with `#eval` (`#eval`, `#eval!`) or with
+text (`Core.codeWords`) that it lists: a word that starts with `#eval` (`#eval`, `#eval!`) or with
 `#cad` (the command of the library `CadView`, which runs leancad in a task that cannot be
 stopped); `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab` or `#guard` (the same
 evaluation with a different name, as a command, a tactic or a term); `native_decide`, a word that
@@ -985,7 +949,7 @@ holds such a word counts too (it is refused, which does no harm). The macros and
 text defines or imports also run while it is elaborated: the trust rules cover them, not this
 test. -/
 def scratchRunsCode (text : String) : Bool :=
-  let words := codeWords text
+  let words := Core.codeWords text
   passesNative text || words.any fun w =>
     w.startsWith "#eval" || w.startsWith "#cad" || w == "run_cmd" || w == "run_elab" ||
       w == "run_meta" || w == "run_tac" || w == "by_elab" || w == "#guard" ||

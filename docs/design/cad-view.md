@@ -16,7 +16,8 @@ geometry), `Ideil/UI/RunCad.lean` (the reducer: open, follow, answers, keys, mou
 **CAD: Open CAD View to the Side** (the palette, the View menu, and the editor's context menu of a
 Lean file with a `#cad` command) opens the view of the active Lean tab in the other editor group,
 as **Markdown: Open Preview to the Side** opens a preview, and as VS Code opens its previews. With
-the cursor on the line of a `#cad` command, that command's solid is shown first; the second row of
+the cursor on the line of a `#cad` command, that command's solid is shown first, or, when the command
+gave none (its term has an error), no solid and the words that it gave none; the second row of
 the view lists the document's solids by the line of their command (`line 28`), and a press on one
 shows it (`[` and `]` step through them). The tab is `CAD: a.lean`, with the path `a.lean ▸ CAD view`, no engine, no git marks and no
 check state (`TabCheck.tabCheck?` gives none for a tab that is not text, so the double tick's
@@ -49,9 +50,12 @@ date"; the new answer replaces them. When no tab holds the document (its tab was
 file renamed), the view keeps the last text it took and its status row starts with "The document's
 tab is closed"; a tab of the document opened again is a new text.
 
-The solid shown first is that of the `#cad` command on the cursor's line (a line that starts with
-the token `#cad`): the solid whose term starts on that line, else the first whose term starts on a
-later line with no other `#cad` command between. The status row names the solid by the line of
+The solid shown first is that of the `#cad` command on the cursor's line (a line that has the word
+`#cad`, `Core.codeWords`, outside comments and strings, `Cad.commandLines`): the solid whose term starts on that line, else the first whose term
+starts on a later line with no other `#cad` command between or on it. When there is none, the command
+gave no solid: the view shows no other command's solid in its place, and the status row says "The #cad
+command on line 2 gave no solid." (`Cad.Pane.noneAt`), until the user picks a solid or an edit gives
+the command one. A view opened from another line shows the first solid. The status row names the solid by the line of
 its term, or by its place in the solids row ("solid 2"), never by the worker's name of it, which is
 the folder's text; the solids row shows the last part of that name, at most 40 characters.
 
