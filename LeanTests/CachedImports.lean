@@ -36,6 +36,10 @@ one. These checks have such a module, whose proof became `sorry` with the move:
    whose header got the import after Lake's answer does not confirm its inputs.
 7. **The files of an answer** (`exact`) and **another header** (`otherHeader`): what is imported
    from the file that Lake names, and an answer that is not kept for a file with other imports.
+8. **A module that moved, with the cache on** (`movedCached`, `folders`): the folder of the source
+   tells which of two records of Lake is the module's. When it does not, nothing is confirmed.
+9. **A source that is edited and not built** (`notBuilt`): an engine that starts from the answer kept
+   for its file, or that goes on with the setup that it has, gets Lake's word behind it.
 
 `records` holds the rule that compares Lake's record of a build with the files of an import.
 -/
@@ -222,8 +226,8 @@ def records (check : Check) : IO Unit := do
 /-- `act` for each engine in a project with a package `dep` by path. It gets a function that builds
 all in a terminal, with the module `name` in the package or in the project. `Main.lean` rests on
 `name` through `Mid.lean`. -/
-def eachMove (name : String) (act : Case → (System.FilePath → Bool → Bool → IO Unit) → IO Unit) :
-    IO Unit := do
+def eachMove (name : String) (act : Case → (System.FilePath → Bool → Bool → IO Unit) → IO Unit)
+    (on : Bool := false) : IO Unit := do
   for (kind, make) in kinds do
     withTempDir fun tmp => do
       let tmp ← IO.FS.realPath tmp
@@ -242,11 +246,12 @@ def eachMove (name : String) (act : Case → (System.FilePath → Bool → Bool 
         for d in [root, dep] do
           if ← (d / s!"{name}.lean").pathExists then IO.FS.removeFile (d / s!"{name}.lean")
         IO.FS.writeFile (dir / s!"{name}.lean") (base proved)
-        IO.FS.writeFile (root / "lakefile.toml") <| "name = \"p\"\ndefaultTargets = [\"P\"]\n\n\
-          [[require]]\nname = \"dep\"\npath = \"../dep\"\n\n[[lean_lib]]\nname = \"P\"\n\
+        IO.FS.writeFile (root / "lakefile.toml") <| "name = \"p\"\ndefaultTargets = [\"P\"]\n" ++
+          (if on then "enableArtifactCache = true\n" else "") ++ "\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n\n[[lean_lib]]\nname = \"P\"\n\
           roots = [\"Main\", \"Mid\", \"Fine\"]\n" ++ (if inside then "" else own)
-        IO.FS.writeFile (dep / "lakefile.toml") <| "name = \"dep\"\n\n[[lean_lib]]\n\
-          name = \"Apart\"\n" ++ (if inside then own else "")
+        IO.FS.writeFile (dep / "lakefile.toml") <| "name = \"dep\"\n" ++
+          (if on then "enableArtifactCache = true\n" else "") ++
+          "\n[[lean_lib]]\nname = \"Apart\"\n" ++ (if inside then own else "")
         let r ← IO.Process.output { cmd := lake.toString, args := #["build"], cwd := some root }
         unless r.exitCode == 0 do throw (IO.userError s!"lake build: {r.stdout}{r.stderr}")
       withLake lake do
@@ -396,6 +401,72 @@ def otherHeader (check : Check) : IO Unit := eachKind false false fun c => do
   check s!"{c.kind}: a kept answer is for the header that Lake was asked about"
     (first && below && (← cached? ws c.file).isNone) s!"{first} {below}"
 
+/-- A module that moved out of a package with the cache on. The record of its last build in the
+package is still there, in the folder that comes first, and names other files of the cache. -/
+def movedCached (check : Check) : IO Unit := eachMove "Base" (on := true) fun c state => do
+  let root := c.file.parent.getD ""
+  let dep := (root.parent.getD "") / "dep"
+  let text := main.replace "import A" "import Mid"
+  let inputs : IO (InputsState × Array String × Bool) := do
+    let (eng, info) ← c.make
+    try
+      eng.openDoc c.file text
+      let ms ← settled eng
+      return (← eng.inputs .all, ms, info.setup?.any (·.importArts.any (·.1 == "Base")))
+    finally eng.shutdown
+  state dep true false
+  state root false true
+  let trace := System.FilePath.mk ".lake" / "build" / "lib" / "lean" / "Base.trace"
+  let two := (← (root / trace).pathExists) && (← (dep / trace).pathExists)
+  let (i, ms, cached) ← inputs
+  check s!"{c.kind}: moved out of the package, from the cache: the record beside the source counts"
+    (two && cached && sound ms && i matches .unchanged _) s!"{two} {cached} {repr i} {ms}"
+  IO.FS.writeFile (dep / "Base.lean") (base false)
+  let (i, ms, _) ← inputs
+  check s!"{c.kind}: two records and two sources: the check is not confirmed"
+    (unsure i Embedded.twoTracesWhy `Base) s!"{repr i} {ms}"
+
+/-- The package that the source of a module is in, of two packages of which one is in the folder of
+the other. -/
+def folders (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let (p, q) := (tmp / "p", tmp / "p" / "q")
+  let lib := System.FilePath.mk ".lake" / "build" / "lib" / "lean"
+  let other := tmp / "p" / "r" / "out"
+  for d in [p / lib, q / lib, other] do IO.FS.createDirAll d
+  let builds ← SrcPath.Finder.of #[q / lib, p / lib, other]
+  let own (inP inQ : Bool) : IO (Option System.FilePath) := do
+    for (dir, there) in [(p, inP), (q, inQ)] do
+      if there then IO.FS.writeFile (dir / "M.lean") ""
+      else if ← (dir / "M.lean").pathExists then IO.FS.removeFile (dir / "M.lean")
+    SrcPath.ownFolder? (← SrcPath.Finder.of #[p, q]) builds `M
+  check "folders: the package that has the source, the inner one for a source inside both"
+    ((← own true false) == some (p / lib) && (← own false true) == some (q / lib)) ""
+  check "folders: no source or two sources do not tell"
+    ((← own true true).isNone && (← own false false).isNone) ""
+
+/-- The source of an import gets `sorry` and is not built. The messages stay those of the build
+before, and Lake says that the import is not built. -/
+def notBuilt (check : Check) : IO Unit := eachKind false false fun c => do
+  c.build true
+  let root := c.file.parent.getD ""
+  let late (info : ProjectInfo) : IO (Option LateVerdict) := do
+    if let some t := info.check? then discard <| IO.wait t
+    info.lateVerdict? (some c.file)
+  let unbuilt (v? : Option LateVerdict) : Bool :=
+    v? matches some (.warn _) && ((v?.map (toString <| repr ·)).getD "").contains "not built"
+  c.opened fun _ info ms => do
+    check s!"{c.kind}: the first engine of a file has Lake's answer"
+      (sound ms && info.check?.isNone) s!"{ms}"
+    IO.FS.writeFile (root / "A.lean") (base false)
+    let v ← late (← info.recheck (← LeanTests.Support.permit .engine) c.file)
+    check s!"{c.kind}: an engine that goes on after its import was edited: Lake says not built"
+      (unbuilt v) s!"{repr v}"
+  c.opened fun _ info ms => do
+    let v ← late info
+    check s!"{c.kind}: opened again after its import was edited: Lake says not built"
+      (info.setup?.any (·.source == "cached") && unbuilt v) s!"{repr v} {ms}"
+
 /-- All checks of the module. -/
 def run (check : Check) : IO Unit := do
   records check
@@ -407,5 +478,8 @@ def run (check : Check) : IO Unit := do
   otherHeader check
   moved check
   takenAway check
+  movedCached check
+  folders check
+  notBuilt check
 
 end LeanTests.CachedImports

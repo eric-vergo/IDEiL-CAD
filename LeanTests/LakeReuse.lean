@@ -295,13 +295,14 @@ private def publishedPaths (check : Check) : IO Unit := withTempDir fun tmp => d
     let p ← LeanTests.Support.permit .engine
     let first ← searchPath p ws file
     let calls ← logLines tmp
-    let again ← searchPath p ws file
+    let (again, quick) ← startSetup p ws file
     let rec? ← record? ws
-    check "first manifest: one writer, then both lookups and no launch on a cache hit"
+    check "first manifest: one writer, then both lookups and no launch before the next engine"
       (calls.size == 5 && calls[0]? == some "publish" && calls.contains "start env" &&
        calls.contains "start setup-file A.lean" && (← logLines tmp) == calls) s!"{calls}"
     check "first manifest: the file and the project record use the confirmed environment"
-      (first.warning?.isNone && first == again && first.srcPath == #[tmp] &&
+      (first.warning?.isNone && { first with source := "cached" } == again && quick &&
+       first.srcPath == #[tmp] &&
        rec?.any (fun r => r.leanPath == #[lib] && r.srcPath == #[tmp] && r.stamp == first.stamp))
       s!"{repr first} {repr rec?}"
   invalidate ws.root
@@ -407,7 +408,8 @@ def cacheSecond (check : Check) : IO Unit := withTempDir fun tmp => do
 they are the files of one build, and only Lake knows the next one. So it is when an `.olean` that
 the answer leads to is gone. In each case the start of an engine (`startSetup`), the lookup
 (`searchPath`) and the judgement of an engine that moved to the file (`ProjectInfo.recheck`) give
-the second answer. Any other answer is kept. -/
+the second answer. Any other answer is kept, and only an engine starts from it: a lookup and the
+judgement of a running engine ask Lake. -/
 def keptAnswers (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let lib := tmp / "lib"
@@ -450,9 +452,16 @@ def keptAnswers (check : Check) : IO Unit := withTempDir fun tmp => do
     invalidate root
     discard <| searchPath permit ws file
     let n ← asked
-    let (setup, _) ← startSetup permit ws file
-    check "kept answers: an answer without files of the cache is kept"
-      (setup.source == "cached" && (← asked) == n) s!"{setup.source}"
+    let (setup, quick) ← startSetup permit ws file
+    check "kept answers: an answer without files of the cache starts an engine, and Lake is still to \
+        be asked"
+      (setup.source == "cached" && quick && (← asked) == n) s!"{setup.source} {quick}"
+    let info ← ({ ws? := some ws, setup? := some setup } : ProjectInfo).recheck permit file
+    if let some t := info.check? then discard <| IO.wait t
+    discard <| searchPath permit ws file
+    check "kept answers: a running engine is judged, and a lookup answered, by Lake alone"
+      ((← asked) == n + 2) s!"{← asked} after {n}"
+    let n ← asked
     IO.FS.removeFile (lib / "Dep.olean")
     let (setup, _) ← startSetup permit ws file
     check "kept answers: Lake is asked again when a file that the answer leads to is gone"
