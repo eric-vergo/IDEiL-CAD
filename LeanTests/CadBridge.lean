@@ -45,4 +45,16 @@ run_cmd do
   if let some n := data.constNames.find? (isExtern env) then
     throwError "CadView.Cad.Start has the external declaration {n}"
 
+/-! This module imports `CadView.Cad.Start` without the module of the command. So nothing is offered
+here, and a host has no start. No function can be offered any more either, now that the imports are
+initialized. -/
+
+/-- error: no CAD library is offered -/
+#guard_msgs in
+#eval CadView.Cad.start fun _ _ _ => return (0, .empty, none, fun _ _ => pure ())
+
+/-- error: the CAD library is offered too late -/
+#guard_msgs in
+#eval CadView.Cad.offer fun _ => pure ()
+
 end LeanTests
