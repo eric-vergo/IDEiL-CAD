@@ -126,8 +126,9 @@ def holders (f : Finder) (mod : Lean.Name) (ext : String := "olean") : IO (Array
   let root := mod.getRoot
   if let some ds := (← f.held.get).find? root then return ds
   let pkg := root.toString (escape := false)
-  let ds ← f.dirs.filterM fun d =>
-    (d / pkg).isDir <||> ((d / pkg).addExtension ext).pathExists
+  let ds ← f.dirs.filterM fun d => do
+    if ← (d / pkg).isDir then return true
+    ((d / pkg).addExtension ext).pathExists
   f.held.modify (·.insert root ds)
   return ds
 

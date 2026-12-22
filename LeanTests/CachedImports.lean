@@ -378,6 +378,10 @@ def exact (check : Check) : IO Unit := withTempDir fun tmp => do
     ((← one.exact #[link, a] named).importArts.isEmpty && (← one.ledBy #[link])) ""
   check "ledBy: the first folder of the package decides"
     ((← one.ledBy #[a, b]) && !(← one.ledBy #[b, a])) ""
+  let late := { one with searchPath := #[a, b] }
+  check "judge: an engine whose search path leads to another file than Lake names starts again"
+    ((← judge { searchPath := #[b, a] } late) == .restart (restartReason 0 0 (arts := true)) &&
+      (← judge { searchPath := #[a, b] } late) == .same) ""
 
 /-- An answer of Lake is for the header that it was asked about. -/
 def otherHeader (check : Check) : IO Unit := eachKind false false fun c => do
