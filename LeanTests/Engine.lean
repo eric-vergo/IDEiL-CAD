@@ -32,6 +32,7 @@ import LeanTests.ExternalNav
 import LeanTests.FreshImports
 import LeanTests.Initializers
 import LeanTests.OtherToolchains
+import LeanTests.PackageOverrides
 import LeanTests.WorkerStop
 import LeanTests.ToolchainSources
 import LeanTests.ProjectToolchain
@@ -1500,6 +1501,14 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"fresh-imports: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if args == ["--package-overrides"] then
+    -- Lake's package overrides, in both engines and in the CAD view's worker, alone
+    let r ← IO.mkRef ({} : Result)
+    LeanTests.Support.trustFixtureRoots
+    LeanTests.PackageOverrides.run (fun n ok d => check r n ok d)
+    let res ← r.get
+    IO.println s!"package-overrides: {res.passed} passed, {res.failed} failed"
+    return some (if res.failed == 0 then 0 else 1)
   if args == ["--worker-preamble"] then
     -- the worker's start with lines of Lake's artifact cache it cannot use
     let r ← IO.mkRef ({} : Result)
@@ -1558,8 +1567,9 @@ kinds and names used by the serial shards without running any checks.
 (`LeanTests.SpawnClass`); `--document-pool` only the document pool's checks
 (`LeanTests.DocumentPool`); `--document-identity` only the checks of one file under each spelling of
 its path (`LeanTests.DocumentIdentity`); `--fresh-imports` only those of the question to Lake
-before each import of the CAD library (`LeanTests.FreshImports`); `--kept-engines` only the kept
-tabs' checks (`LeanTests.KeptEngines`);
+before each import of the CAD library (`LeanTests.FreshImports`); `--package-overrides` only those
+of Lake's package overrides (`LeanTests.PackageOverrides`); `--kept-engines` only the kept tabs'
+checks (`LeanTests.KeptEngines`);
 `--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--header-diags` only the
 header's diagnostics across edits (`LeanTests.HeaderDiags`); `--goals-slow-tail` only the goals
 answered while the rest of the file is checked (`LeanTests.GoalsSlowTail`); `--embedded-refusal`
@@ -1625,6 +1635,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   LeanTests.LakeServerSetup.run ck  -- Lake's options, plugins
   LeanTests.DocumentIdentity.run ck  -- one document for each spelling of its path
   LeanTests.FreshImports.run ck  -- Lake is asked before each import of the CAD library
+  LeanTests.PackageOverrides.run ck  -- Lake's package overrides
   LeanTests.ExternalEngine.run ck  -- routing, framing, Beam, trust
   LeanTests.ExternalNav.run ck  -- navigation over the LSP client
   LeanTests.WorkspaceSymbolsEngine.run ck  -- workspace/symbol

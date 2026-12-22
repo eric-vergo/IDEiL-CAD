@@ -366,10 +366,10 @@ locks of
 the kernel on file metadata, when other programs use the disk at the same time.
 
 The record and the answers for each file are only in the process of the app. Their key is the
-workspace root. They stay valid while {file}`lakefile.lean`, `lakefile.toml`,
-{file}`lake-manifest.json` and {file}`lean-toolchain` in the root keep their modification times
-and sizes. A finished build forgets them ({name}`Ideil.Project.invalidate`). Each path that runs
-Lake here starts behind the workspace-trust check of `createEngine` and `openOp`. Thus a folder in
+workspace root. They stay valid while the settings files of the project
+({name}`Ideil.Project.settingsScan`) keep their modification times, sizes and texts.
+A finished build forgets them ({name}`Ideil.Project.invalidate`). Each path that runs Lake here
+starts behind the workspace-trust check of `createEngine` and `openOp`. Thus a folder in
 restricted mode runs no Lake and gets no record.
 
 # The Supervised Engine and Its Worker
@@ -749,10 +749,11 @@ A kept tab always shows the results of its own text. The pool keeps this with th
   the token for which the engine was created.
   * The token is a 64-bit hash of the text, the modification time and the size of each file that
     {name Ideil.Project.settingsScan}`Project.settingsScan` lists. These files are
-    {file}`lean-toolchain`, the lakefiles and the manifest of the folder of the workspace. They are
-    also these files of each package that Lake has on local disk for the workspace: a path
-    dependency, or a clone under `.lake/packages`. The scan reads at most 64 folders, downloads
-    nothing, and does not run Lake.
+    {file}`lean-toolchain`, the lakefiles, the manifest and the package overrides
+    ({name Ideil.Project.overridesFile}`.lake/package-overrides.json`) of the folder of the
+    workspace. They are also the first three of each package that Lake has on local disk for the
+    workspace: a path dependency, or a clone under `.lake/packages`. The scan reads at most 64
+    folders, downloads nothing, and does not run Lake.
   * The scan has limits: 64 folders, 1 MiB of text of one file, 8 MiB of text in all, and only a
     regular file that it can open ({name Ideil.Project.unreadWhy}`Project.unreadWhy` gives the
     cause). A scan that reaches a limit records the reason

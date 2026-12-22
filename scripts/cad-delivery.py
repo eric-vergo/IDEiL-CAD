@@ -49,8 +49,9 @@ KERNEL_MODULES = """Surd Interval Integral Val Surf Refusal Tol Trace Alg Along 
 Brep Crossing Measure Tags Ops Fit Step Skin Edit Knit Net Sweep Roll Touch Blend Carry Around Lofted
 Closed Loft Mould Thread Offset Ellipsoid Follow Round Plainer Bodies Pipe Cast Carried Spin Slide Draw"""
 KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split()]
-# CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly.
-CAD_KERNEL_IMPORTS = ["LeanKernel", "LeanKernel/Draw"]
+# CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly, the printer of
+# closed forms LeanKernel.Val, and the check of a recipe's numbers LeanKernel.Brep.
+CAD_KERNEL_IMPORTS = ["LeanKernel", "LeanKernel/Brep", "LeanKernel/Draw", "LeanKernel/Val"]
 DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exactness",
                                         "Cad/ClosedForm", "Cad/NumberForm", "Cad/Report",
                                         "Cad/MeasureData")]

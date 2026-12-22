@@ -291,11 +291,12 @@ def prepareInfoLay (s : State) : State := Id.run do
   if rc.isEmpty || rc.w < 2 then return s
   let w := rc.w - 1
   let l := s.infoLine
+  let ds := s.shownDiags s.cur
   let st := s.infoState
-  if st.layFits s.theme w s.diagnostics l then
+  if st.layFits s.theme w ds l then
     -- fitted by value only (equal arrays sent again): the kept layout takes the new objects, so
     -- later frames compare pointers
-    let s := match st.lay?.bind (·.refresh? st w s.diagnostics) with
+    let s := match st.lay?.bind (·.refresh? st w ds) with
       | some c => s.modifyDoc fun d => { d with info := { d.info with lay? := some c } }
       | none => s
     return infoRowsLaid s rc.h w
@@ -305,7 +306,7 @@ def prepareInfoLay (s : State) : State := Id.run do
   if s.mathLeanOn then
     for (t, d) in fs do s := s.texEnsure t d
   let st := s.infoState
-  let lay := Infoview.Lay.make st s.theme w s.diagnostics l
+  let lay := Infoview.Lay.make st s.theme w ds l
   return infoRowsLaid (s.modifyDoc fun d => { d with info := { d.info with lay? := some lay } })
     rc.h w
 where
