@@ -1036,6 +1036,48 @@ def importTurnTests (r : IO.Ref Result) : IO Unit := LeanTests.Support.withTempD
   last.shutdown
   Lean.initSearchPath (← Lean.findSysroot)
 
+open Ideil.Engine Ideil.UI in
+/-- The same in the editor. It makes the next engine by itself at the first file of a project that
+has no `lake-manifest.json`: Lake writes the manifest when it is asked about the file, and the
+settings of the project are others then. The import of the first engine waits in the initializer of
+its module. -/
+def newProjectTests (r : IO.Ref Result) : IO Unit := LeanTests.Support.withTempDir fun tmp => do
+  let root := (← IO.FS.realPath tmp) / "p"
+  let file := root / "Client.lean"
+  LeanTests.DocumentIdentity.project root #[("Door", false)]
+    #[("Door.lean", "initialize\n" ++ LeanTests.FreshImports.gate root),
+      ("Client.lean", "import Door\n#eval 6 * 7\n")]
+  LeanTests.FreshImports.build root #["Door"]
+  IO.FS.removeFile (root / "lake-manifest.json")
+  let s : Ideil.UI.State :=
+    { docs := #[← LeanTests.KeptEngines.load file], cols := 120, rows := 30, tree := { root } }
+  let br ← EngineBridge.new { kind := .embedded, checker := .off } file
+  let hk := EngineBridge.hooks br
+  let seen ← IO.mkRef {}
+  let pollUntil (cond : IO Bool) : IO Unit := LeanTests.Support.waitUntil (limitMs := 60000) do
+    LeanTests.KeptEngines.pollN hk br s 1 seen
+    cond
+  try
+    hk.onOpen s
+    pollUntil (root / "at").pathExists
+    let held ← Embedded.importCount.get
+    -- (the first operation of the editor makes the first engine, and the next one the second)
+    pollUntil (return (← br.sh.opEpoch.get) ≥ 2)
+    -- (the time in which an import that does not wait would start)
+    IO.sleep 1000
+    let some eng ← br.sh.engine.get | throw (IO.userError "the file has no engine")
+    let waits := (← Embedded.importCount.get) == held && (← eng.status).busy
+    IO.FS.writeFile (root / "open") ""
+    pollUntil (return !(← eng.status).busy)
+    let ms := (← eng.diagnostics).map (·.message.trimAscii.toString)
+    check r "the first file of a project without a manifest: the import of its second engine waits \
+        for the end of the first one"
+      ((← br.sh.opEpoch.get) ≥ 2 && waits && ms == #["interp: 42"]) s!"{waits} {ms}"
+  finally
+    IO.FS.writeFile (root / "open") ""
+    hk.onQuit
+    Lean.initSearchPath (← Lean.findSysroot)
+
 open Ideil.Engine in
 /-- `Engine.evalScratch` on the embedded engine: the file's definitions are in scope,
 `#check` prints the signature, an unknown identifier is an error positioned in the scratch text,
@@ -1805,6 +1847,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   partsTests r  -- units in parts
   importSerialTests r
   importTurnTests r
+  newProjectTests r
   goalWidthTests r
   freshCheckTests r
   supersededCheckTests r

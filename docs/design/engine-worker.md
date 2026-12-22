@@ -100,11 +100,13 @@ Setup choices:
 - **Re-import.** `importModules` clears the initializer flag when it finishes, so `setupImports` calls
   `enableInitializersExecution` before every import, as `Lean.Elab.runFrontend` does. The flag belongs
   to the process, so its imports run one at a time (`Embedded.takeImportTurn`), whatever engine they
-  are for: "Lean: Restart Engine" and a switch to a file of another project close an engine while its
-  import can still run, and Lean cannot stop an import. The next engine asks Lake in the meantime, and
-  its import starts when the other one has ended. An import that never ends (an `initialize` that
-  loops) thus holds back every later import of its process: only the end of the process ends it. In
-  the supervised engine Restart Engine does that; in the embedded engine it is the end of the editor.
+  are for: "Lean: Restart Engine", a switch to a file of another project and changed settings of the
+  project close an engine while its import can still run, and Lean cannot stop an import. (The
+  settings change at the first file of a project that has no `lake-manifest.json`: Lake writes this
+  file when it is asked.) The next engine asks Lake in the meantime, and its import starts when the
+  other one has ended. An import that never ends (an `initialize` that loops) thus holds back every
+  later import of its process: only the end of the process ends it. In the supervised engine Restart
+  Engine does that; in the embedded engine it is the end of the editor.
   `Embedded.importCount` counts the imports of the process, without the headers that were refused.
 - **State location.** `DocState`, `ReportState`, `State` and `toEditableDocument` live in
   `Ideil/Engine/Embedded/Requests.lean`, the base module that every request module (`Goals`, `GoTo`,
