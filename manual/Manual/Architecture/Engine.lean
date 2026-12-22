@@ -838,8 +838,8 @@ tag := "arch-engine-cad-measurement"
 A process that starts the command checks its installation before the first CAD import.
 {api}`Ideil.Engine.CadPins` records the files and their digests at build time.
 {api}`Ideil.Engine.CadInstall` checks the installed programs, modules and libraries.
-{api}`Ideil.Engine.CadPrepared` names the folder in the cache of the app that has its private copy of
-Lake, and removes such folders that no installation uses.
+{api}`Ideil.Engine.CadPrepared` names the folder in the cache of the app that has its private copy
+of Lake, and removes such folders that no installation uses.
 The private compiler starts the command with a plugin. In the editor,
 {api}`Ideil.Engine.Embedded.CadHost` gives each command of a document its permission. A document is
 the file of one engine over one import. The shared worker loads the command before project plugins.
