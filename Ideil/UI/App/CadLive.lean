@@ -19,6 +19,19 @@ namespace Ideil.UI.App
 abbrev CadOpener :=
   System.FilePath → Nat → String → IO Ideil.Project.CadWorker.Session
 
+/-- What the shell knows about the last look at whether the answers of a session still hold
+(`Session.stale?`). -/
+structure CadLook where
+  /-- The time (`IO.monoMsNow`) when the next look is due. -/
+  due : Nat := 0
+  /-- `State.inputsWanted` at the last look. It moves with each save and with each return to the
+  window. -/
+  wanted : Nat := 0
+  /-- True while the session is asked, in a task of its own. -/
+  running : Bool := false
+  /-- The version of the view whose answers do not hold any more. -/
+  stale? : Option Nat := none
+
 /-- The shell's side of one open CAD view. -/
 structure CadLive where
   /-- The document of the view. -/
@@ -34,6 +47,8 @@ structure CadLive where
   /-- The keys of the pictures that this view put in the picture store, newest last, at most
   `keptKeys`: the picture store keeps them. -/
   keys : IO.Ref (Array String)
+  /-- The last look at whether the view's answers still hold. -/
+  look : IO.Ref CadLook
 
 /-- How many picture keys a view keeps in the picture store: the picture shown and the one
 before. -/
