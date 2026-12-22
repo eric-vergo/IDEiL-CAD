@@ -49,7 +49,7 @@ tag := "api-Ideil.UI.TrustState-defs"
 
 {apiDecl Ideil.UI.TrustInfo.restricted}
 
-{apiDecl Ideil.UI.TrustInfo.levelOf?}
+{apiDecl Ideil.UI.TrustInfo.lakeLevel?}
 
 {apiDecl Ideil.UI.TrustView.onePerPath}
 

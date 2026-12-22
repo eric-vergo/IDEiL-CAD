@@ -81,6 +81,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.manifestProbeBytes}
 
+{apiDecl Ideil.Project.packagesFolder}
+
 {apiDecl Ideil.Project.overridesFile}
 
 {apiDecl Ideil.Project.readOverrides}
