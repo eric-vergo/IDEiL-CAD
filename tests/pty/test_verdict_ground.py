@@ -2557,15 +2557,19 @@ class VerdictGroundTest(unittest.TestCase):
 
     def audit_verdict(self, app):
         """The verdict of a new Comparator audit."""
+        verdict = r"[✓·✗] (Printed statements match|Matched when the audit ran|Audit incomplete|" \
+                  r"Solution differs)[^\n]*"
+        app.pump()
+        again = re.search(verdict, app.text())
         app.send_keys("<F1>")
         app.wait_for("IDEiL commands", timeout=20)
         app.send_keys("Comparator: Audit<Enter>")
-        app.wait_for(r"Comparator: ", timeout=20)
-        app.wait_until(lambda x: "Comparator: " not in x.text() and re.search(
-            r"Printed statements match|Matched when the audit ran|Audit incomplete|Solution differs",
-            x.text()),
-            "the audit's verdict", timeout=120)
-        return re.search(r"[✓·✗] (Printed|Matched|Audit|Solution)[^\n]*", app.text()).group(0)
+        # (the progress takes the place of an earlier verdict. An audit that is refused at once has none)
+        if again:
+            app.wait_for(r"Comparator: ", timeout=20)
+        app.wait_until(lambda x: "IDEiL commands" not in x.text() and "Comparator: " not in x.text()
+                       and re.search(verdict, x.text()), "the audit's verdict", timeout=120)
+        return re.search(verdict, app.text()).group(0)
 
     def assert_audit_passed(self, said, engine):
         """`said` is the verdict of an audit that passed. It has its `✓` with the supervised engine,
