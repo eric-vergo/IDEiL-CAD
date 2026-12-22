@@ -452,6 +452,9 @@ def classes : Array Class := #[
         "enumerate files in Lake commands such as clean"⟩,
       ⟨`CadEntry.Driver, `CadEntry.Driver.runBuild, .inner,
         "survey the temporary output of samply"⟩,
+      ⟨`CadEntry.Driver, `CadEntry.Driver.listed, .ownRules,
+        "the modules of a library as its globs in the Lake configuration name them, by Lake's own \
+        listing"⟩,
       ⟨`CadEntry.Imports, `CadEntry.Imports.closedRoots?, .flat,
         "listDirMax on the library folders of the toolchain and the installation"⟩,
       ⟨`CadEntry, `publish, .ownRules,

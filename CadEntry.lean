@@ -199,6 +199,7 @@ private def hasCommand (text : String) : Bool := Id.run do
 
 -- This hint only selects a trace. Every ordinary setup actively withdraws
 -- authorization. A generated command missed here gets an unconfirmed result.
+-- The driver checks the imports of a measurement without this hint.
 private def needsPrivateTrace (file : FilePath) : IO Bool := do
   let .ok b ← Ideil.Rt.IO.readControl file (8 * 1024 * 1024) | return false
   if (Ideil.Rt.bytesFind b "#cad".toUTF8 0).toNat >= b.size then return false
@@ -445,7 +446,6 @@ def main (args : List String) : IO UInt32 := do
       verifyToolPrograms tool
       return ← CadEntry.Driver.run tool tool ["--no-build", "setup-file", source]
         (settings tool) (settings tool) (CadEntry.Imports.reader (← Layout.ofApp tool) true)
-        needsPrivateTrace (explainGaps := true)
     let ["--prepare", root, tool] := args
       | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN")
     return ← distribute file root tool
@@ -464,5 +464,5 @@ def main (args : List String) : IO UInt32 := do
   let managed := modules && (← check.toBaseIO).isOk
   if file.fileName == some "lake" then
     CadEntry.Driver.run root layout.tool args (beginBuild layout managed) (settings layout.tool)
-      (CadEntry.Imports.reader layout modules) needsPrivateTrace
+      (CadEntry.Imports.reader layout modules)
   else compiler layout args.toArray modules managed

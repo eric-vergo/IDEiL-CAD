@@ -160,18 +160,20 @@ frontend. The launcher preserves program arguments.
 module setup job. The other commands use the stock handlers, including the
 sandboxed checker. Version-specific adaptations live in the driver alone.
 
-The job examines the module source that Lake selected, up to eight MiB. When the
-editor lexer finds a possible `#cad` command outside a comment or string, the job
-mixes one extra input into this module's trace. Lake tracks all the usual inputs
-and dependencies. A private build of one target leaves the ordinary modules of the
-project compatible with each other, with pinned Lake and with editor setup
-when the imports have corresponding Lake jobs or use the verified libraries.
-Verified libraries stay on the module path for ordinary wrappers importing
-`CadView`. A private weak option in each module setup withdraws startup for
-ordinary jobs. If a macro generates a command the scan missed, or the source
-is unavailable to the scan, the command can give at most an approximate report
-with the reason. The scan cannot authorize a result. Setting `IDEIL_CAD_STOCK`
-also withdraws startup.
+A module or file can measure when its imports lead to a module of `CadView`,
+directly or through any number of other modules. Without that import the command
+does not exist. The job of such a module examines the source that Lake selected,
+up to eight MiB. When the editor lexer finds a possible `#cad` command outside a
+comment or string, the job mixes one extra input into this module's trace. Lake
+tracks all the usual inputs and dependencies. A private build of one target leaves
+the ordinary modules of the project compatible with each other, with pinned Lake
+and with editor setup when the imports have corresponding Lake jobs or use the
+verified libraries. Verified libraries stay on the module path for ordinary
+wrappers importing `CadView`. A private weak option in each module setup withdraws
+startup for ordinary jobs. If a macro generates a command the scan missed, or the
+source is unavailable to the scan, the command can give at most an approximate
+report with the reason. The scan cannot authorize a result, and the checks of the
+imports below do not use it. Setting `IDEIL_CAD_STOCK` also withdraws startup.
 
 A private trace key can replay a diagnostic only with evidence from the compilers
 that produced the build. The launcher claims a record in its private directory.
@@ -187,12 +189,11 @@ failed check gets a fresh trace. A CAD target may need to rebuild. No-build jobs
 inspect the same record without claiming it or allocating a compiler directory.
 Lake can exit directly when it would need to rebuild a dependency.
 
-The module setup jobs propagate any gap in the declared build graph. A CAD
-module can use the verified library roots and the dependencies Lake tracks.
-If any other import lacks a job, a manually compiled module in the project
-library directory can change without changing Lake's ordinary inputs.
-A wrapper's compiled definitions may depend on what its tactics read at
-elaboration. Rechecking only the client can measure an old definition.
+A trace covers the imports that the workspace declares. The verified toolchain and
+installation supply others. Any other import is untracked. A manually compiled
+module in the project library directory can change without changing Lake's inputs,
+and a wrapper's compiled definitions may depend on what its tactics read there at
+elaboration. Compiling only the client again would measure an old definition.
 
 `CadEntry.Imports` places an import without a Lake job by the file that the
 effective search path gives, with links resolved. That path holds the library
@@ -204,21 +205,31 @@ project's own module `Lake` in an earlier folder is a module of the project. Whe
 the project can supply a name of the toolchain or of the bundled modules, the check
 also follows the imports that their compiled files record.
 
-Within one workspace load, the driver marks the fetch keys of candidate
-jobs. The pinned Lake fetch stack identifies their dependency paths.
-For `lean` and `setup-file` the client can be a file outside the named
-targets. The driver checks that file as well, since Lake can build its
-dependencies without fetching a module job for the file itself. Each
-module job records any gap and the first unresolved intermediary under its
-trace path. On a candidate path a gap mixes a fresh input into each affected
-job, including the wrappers. Unrelated jobs keep their ordinary traces.
-If an ordinary target has already fetched a shared wrapper, the CAD job
-cannot establish that the wrapper was recompiled. It names the gap and
-stops before measuring. A no-build request also names the missing input.
-Declare the import in Lake and rebuild to restore ordinary checks and reuse.
-Neither map survives the invocation. A compiler consuming a separately
-supplied binary cannot establish that the external build itself was
-consistent. Its declarations describe the supplied binary.
+The setup job of each module combines the state of its imports, whose jobs are
+complete by then. A module compiled from an untracked import gets a fresh input in
+its trace when it can measure, or when something requested can measure with it, so
+the build compiles it again, wrappers included. The driver finds these modules from
+the headers under the requested targets when it meets the first untracked import.
+The order of the targets does not matter. Other modules keep their ordinary traces
+and their saved outputs. For `lean` and `setup-file` the client can be a file
+outside the named targets. The driver checks the header of that file against the
+same jobs before the compiler starts or the setup is printed. With `--no-build` the
+command names the untracked import and the remedy, prints no measurement, compiles
+nothing and exits with status 3. Declare the import in Lake and rebuild to restore
+ordinary checks and reuse.
+
+A build takes the untracked file as supplied. If that file was itself compiled
+against another module of the project, tracked or not, nothing shows that the two
+agree, and Lake cannot compile it again. The command then names both and stops, in a
+build too. The same holds for a module of the workspace that a bundled module reads
+under a name of the installation, unless the client imports it as well. A client
+also stops if a module below it kept its ordinary trace over an untracked import.
+No record of these checks outlives the command.
+
+The private compiler without Lake, `lean FILE` or `lake env lean FILE`, reads the
+compiled imports as they are. Checking them takes one of the commands above. Plugins,
+`needs`, custom targets and files that a module reads at elaboration (`include_str`)
+keep Lake's own rules, since they are not imports.
 
 Only a successful standalone TOML build without dependencies, overrides or
 bootstrap can keep a record after a compiler used the CAD host. For dynamic
@@ -231,6 +242,7 @@ that itself measures a solid can need its extra input even several layers down
 the import chain. On a stale-build exit the editor can retry inside the matching
 application's driver, within the same lookup and deadline, after checking the
 pinned toolchain. The driver also handles private `lake --no-build setup-file`.
+Both make the checks of the imports described above.
 It asks Lake for each module's actual trace path, including in a custom build
 directory. A trace within the workspace can supply a random salt. The driver
 reconstructs the expected label from its distribution record, pinned toolchain,

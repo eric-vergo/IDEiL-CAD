@@ -26,6 +26,13 @@ The pinned CLI loads its workspace inside each command. Use its parser and jobs,
 installing a wrapper around the workspace's existing module setup job. Keep all
 access to the version-specific command machinery here. No new workspace is loaded
 on unrelated routes, in particular before the sandbox of `lake check`.
+
+The wrapper decides whether a measurement may use its imports. A module or file can measure when
+its imports lead to a module of `CadView`: without that import the command does not exist. Lake
+checks the imports that the workspace declares. Any other compiled file of the project, an
+untracked import, leaves no mark in a trace, although a tactic above it may have chosen a literal
+from it. A build therefore repeats every module between an untracked import and a requested
+module that can measure, and `--no-build` refuses. The text of a command plays no part.
 -/
 
 /-
@@ -69,75 +76,277 @@ public structure Imports where
   workspace declares. One thread at a time may use the lookup. -/
   supplied : SearchPath → (Lean.Name → Bool) → IO (Lean.Name → IO Supplied)
 
+/-- The imports in the header of a module or file, and the lookup on its search path. -/
+private structure Header where
+  imports : IO (Array Lean.Name)
+  supplied : Lean.Name → IO Supplied
+
+/-- What a command asks Lake for. -/
+private structure Request where
+  modules : Array Lake.Module := #[]
+  /-- A file that the command compiles or sets up by itself. -/
+  file? : Option Header := none
+
+/-- The state of the imports of one module or file in this command. -/
+private structure Row where
+  /-- The trace files of the direct imports with a job. -/
+  deps : Array FilePath := #[]
+  measures : Bool := false
+  /-- The first import, direct or not, that Lake does not check, and the remedy. -/
+  gap? : Option (Lean.Name × String) := none
+  /-- Why this command cannot bring the imports up to date. -/
+  fault? : Option String := none
+
+/-- The state of the module jobs of a command. -/
+private structure Checks where
+  rows : Std.HashMap FilePath Row := {}
+  /-- The modules under a requested measurement, computed at the first untracked import. -/
+  under? : Option (Std.HashSet FilePath) := none
+  /-- The refusals on standard error. -/
+  said : Array String := #[]
+
+/-- A workspace whose module jobs check the imports of every measurement. -/
+private structure Guarded where
+  ws : Workspace
+  imports : Imports
+  /-- The lookup on the search path of the module jobs. -/
+  supplied : Lean.Name → IO Supplied
+  /-- What the next build asks for. -/
+  request : IO.Ref (BaseIO Request)
+  checks : Std.Mutex Checks
+  /-- The standard error of the command, outside the logs of the jobs. -/
+  err : IO.FS.Stream
+
+private def declareIt := "Declare it in Lake and rebuild."
+
+-- The editors recognize the first words.
+private def untracked (name : Lean.Name) (remedy : String) : String :=
+  s!"cannot replay CAD output with untracked import {name}. {remedy}"
+
+/-- All files that `next` leads to from the files of `start`, themselves included. -/
+private def reach (next : FilePath → Array FilePath) (start : Array FilePath) :
+    Std.HashSet FilePath := Id.run do
+  let mut seen := {}
+  let mut todo := start
+  while !todo.isEmpty do
+    let file := todo.back!
+    todo := todo.pop
+    unless seen.contains file do
+      seen := seen.insert file
+      todo := todo ++ next file
+  return seen
+
+/-- Combine the direct imports of a module or file, after the jobs of these imports. -/
+private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
+    (supplied : Lean.Name → IO Supplied) (imports : Array Lean.Name) : IO Row := do
+  let mut row : Row := {}
+  let mut needs := #[]
+  for name in imports do
+    let below ← match ws.findModule? name with
+      | some m => do
+        row := { row with deps := row.deps.push m.traceFile }
+        pure <| rows.getD m.traceFile {
+          measures := true, gap? := some (name, "Rebuild it.")
+          fault? := s!"cannot check import {name}, which this command did not build." }
+      | none => do
+        let s ← supplied name
+        needs := needs ++ s.needs.map (name, ·)
+        pure {
+          measures := s.measures
+          gap? := s.gap?.map (·, declareIt)
+          fault? := s.unchecked?.map fun (a, b) =>
+            s!"cannot check untracked import {a}, compiled against {b}. \
+              Declare {a} in Lake and rebuild." }
+    row := { row with
+      measures := row.measures || below.measures || name.getRoot == `CadView
+      gap? := row.gap? <|> below.gap?
+      fault? := row.fault? <|> below.fault? }
+  unless needs.isEmpty do
+    let covered := reach (fun file => (rows.getD file {}).deps) row.deps
+    for (reader, name) in needs do
+      let some m := ws.findModule? name | continue
+      unless covered.contains m.traceFile do
+        let remedy := s!"Import it beside {reader} and rebuild."
+        row := { row with
+          gap? := row.gap? <|> some (name, remedy)
+          fault? := row.fault? <|>
+            some s!"cannot check {name}, which {reader} reads in this project. {remedy}" }
+  return row
+
+/-- The modules of a library, unless one of its folders is missing. -/
+private def listed (lib : Lake.LeanLib) : BaseIO (Option (Array Lake.Module)) :=
+  return (← lib.getModuleArray.toBaseIO).toOption
+
+/-- Every module of the workspace, for a command without a simple list of targets. -/
+private def everything (ws : Workspace) : BaseIO Request := do
+  let mut modules := #[]
+  for pkg in ws.packages do
+    for lib in pkg.leanLibs do modules := modules ++ (← listed lib).getD #[]
+    modules := modules ++ pkg.leanExes.map (·.root)
+  return { modules }
+
+/-- The modules that a build of this target starts from, unless other targets come with it. -/
+private def modules? (ws : Workspace) : Lake.BuildKey → BaseIO (Option (Array Lake.Module))
+  | .facet target _ => modules? ws target
+  | .module name | .packageModule _ name => return (ws.findModule? name).bind alone
+  | .package _ => return none
+  | .packageTarget pkg name => do
+    let some pkg := ws.packages.find? (·.keyName == pkg) | return none
+    if let some lib := pkg.findLeanLib? name then
+      if plain lib then return ← listed lib else return none
+    if let some exe := pkg.findLeanExe? name then return alone exe.root
+    return (pkg.findTargetModule? name).bind alone
+where
+  plain (lib : Lake.LeanLib) : Bool :=
+    lib.config.needs.isEmpty && lib.extraDepTargets.isEmpty && lib.pkg.extraDepTargets.isEmpty
+  alone (m : Lake.Module) : Option (Array Lake.Module) := if plain m.lib then some #[m] else none
+
+private def Guarded.header (g : Guarded) (m : Lake.Module) : Header :=
+  { imports := g.imports.header m.leanFile, supplied := g.supplied }
+
+/-- The modules under a requested module or file that can measure, found from the headers. The
+jobs of these modules may still be ahead, whatever the order of the targets. The requested file
+has the empty path. -/
+private def Guarded.under (g : Guarded) : IO (Std.HashSet FilePath) := do
+  let request ← (← g.request.get)
+  let node (m : Lake.Module) := (m.traceFile, g.header m)
+  let mut todo := request.modules.map node
+  if let some file := request.file? then todo := todo.push ("", file)
+  let mut deps : Std.HashMap FilePath (Array FilePath) := {}
+  let mut users : Std.HashMap FilePath (Array FilePath) := {}
+  let mut command := #[]
+  while true do
+    let some (file, header) := todo.back? | break
+    todo := todo.pop
+    if deps.contains file then continue
+    let names? := (← header.imports.toBaseIO).toOption
+    let mut direct := #[]
+    -- An unreadable header could import the command.
+    let mut measures := names?.isNone
+    for name in names?.getD #[] do
+      if name.getRoot == `CadView then measures := true
+      if let some m := g.ws.findModule? name then
+        direct := direct.push m.traceFile
+        users := users.insert m.traceFile ((users.getD m.traceFile #[]).push file)
+        todo := todo.push (node m)
+      else if (← header.supplied name).measures then measures := true
+    deps := deps.insert file direct
+    if measures then command := command.push file
+  return reach (deps.getD · #[]) (reach (users.getD · #[]) command).toArray
+
+/-- Whether something requested can measure with this module or file. -/
+private def Guarded.needed (g : Guarded) (file : FilePath) : Std.AtomicT Checks IO Bool := do
+  if let some known := (← get).under? then return known.contains file
+  let found ← g.under
+  modify ({ · with under? := some found })
+  return found.contains file
+
+/-- Print a refusal once. -/
+private def Guarded.say (g : Guarded) (why : String) : Std.AtomicT Checks IO Unit := do
+  unless (← get).said.contains why do
+    modify fun s => { s with said := s.said.push why }
+    g.err.putStrLn why
+
+/-- Name the untracked imports in a header. A build that is not allowed can stop at another import
+before the check of this module or file. -/
+private def Guarded.announce (g : Guarded) (file : FilePath) (header : Header) : IO Unit := do
+  let names ← header.imports
+  g.checks.atomically do
+    for name in names do
+      if (g.ws.findModule? name).isSome then continue
+      if let some gap := (← header.supplied name).gap? then
+        if ← g.needed file then g.say (untracked gap declareIt)
+
+/-- Check the imports of a module after their jobs. The second result asks for a fresh output. -/
+private def Guarded.check (g : Guarded) (m : Lake.Module) (imports : Array Lean.Name) :
+    IO (Row × Bool) := g.checks.atomically do
+  let mut row ← join g.ws (← get).rows g.supplied imports
+  let mut fresh := false
+  if let some (name, _) := row.gap? then
+    fresh := row.measures || (← g.needed m.traceFile)
+    unless fresh do
+      let why := s!"cannot check {m.name} against untracked import {name}. \
+        Declare the import in Lake and rebuild."
+      row := { row with fault? := row.fault? <|> some why }
+  modify fun s => { s with rows := s.rows.insert m.traceFile row }
+  return (row, fresh)
+
 -- Keep the normal trace for ordinary modules. The private compiler consumes the
 -- weak option in the setup it actually receives. No trace or setup file is patched.
-private def selective (ws : Workspace) (select : Select) (imports : Imports)
-    (noBuild explainGaps fileJob : Bool) : Lake.CliStateM Workspace := do
-  -- The recursive fetch stack identifies the dependency jobs of a candidate.
-  -- A search-path import outside the checked installation has no job of its
-  -- own. Rebuild all intervening declarations, since even a tactic choosing
-  -- a literal can depend on the import. Unrelated jobs keep their traces.
-  let selected ← Std.Mutex.new ({} : Std.HashSet Lake.BuildKey)
-  -- A gap and (when present) the first dependency without a fresh job.
-  let covered ← Std.Mutex.new
-    ({} : Std.HashMap FilePath (Option Lean.Name × Option Lean.Name))
-  let supplied ← imports.supplied ws.leanPath fun name => (ws.findModule? name).isSome
-  let err ← IO.getStderr
+private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
+    Lake.CliStateM Guarded := do
   let some facet :=
       ws.facetConfigs.get? Lake.Module.presetupFacet >>= (·.toKind? Lake.Module.facetKind)
     | error "missing Lean module setup"
+  let supplied ← imports.supplied ws.leanPath fun name => (ws.findModule? name).isSome
+  let g : Guarded := {
+    ws, imports, supplied, err := ← IO.getStderr
+    request := ← IO.mkRef (everything ws), checks := ← Std.Mutex.new {} }
+  -- Every output of a module, compiled or replayed, waits for this job. The jobs of the
+  -- imports are complete when the continuation runs.
   let wrapped : Lake.ModuleFacetConfig Lake.Module.presetupFacet :=
     Lake.mkFacetJobConfig (buildable := facet.buildable) (memoize := facet.memoize)
       fun (m : Lake.Module) => do
-        let stack : Lake.CallStack Lake.BuildKey ← Lake.getCallStack
-        let hint ← select m.leanFile m.traceFile
-        let requested ← selected.atomically do
-          if let some parent := stack.head? then
-            if hint.isSome then modify (·.insert parent)
-          let roots ← get
-          return fileJob || stack.any (roots.contains ·)
         let job ← facet.run m
+        let noBuild ← Lake.getNoBuild
+        let job ← job.bindTask fun task => BaseIO.mapTask (t := task) (sync := true) fun r => do
+          if noBuild && r matches .error .. then
+            discard (g.announce m.traceFile (g.header m)).toBaseIO
+          return r
         job.mapM fun input => do
-          let key ← if noBuild && input.srcFile == m.leanFile then pure hint
-            else select input.srcFile m.traceFile
-          let requireFresh := requested || key.isSome
-          let (gap, stale) ← covered.atomically do
-            let deps ← get
-            let mut gap := none
-            let mut stale := none
-            for imp in input.directImports do
-              match imp.module? with
-              | some dep =>
-                let (unknown, old) := deps.getD dep.traceFile (some imp.module, some imp.module)
-                gap := gap <|> unknown
-                stale := stale <|> old
-              | none => gap := gap <|> (← (supplied imp.module : IO Supplied)).gap?
-            -- A shared dependency may already have been fetched by an
-            -- ordinary target before the candidate requested it.
-            if gap.isSome && !requireFresh then stale := some m.name
-            set (deps.insert m.traceFile (gap, stale))
-            return (gap, stale)
+          let (row, fresh) ← g.check m (input.directImports.map (·.module))
+          let key ← if row.measures then select input.srcFile m.traceFile else pure none
           let mut trace := match key with
             | none => input.trace
             | some s => input.trace.mix (.ofHash (Lake.pureHash s) s)
-          if let some name := gap then
-            if noBuild && (requireFresh || explainGaps) then
-              err.putStrLn s!"cannot replay CAD output with untracked import {name}. \
-                Declare it in Lake and rebuild."
-            if requireFresh then
-              if !noBuild then
-                if let some mod := stale then
-                  error s!"cannot check {mod} against untracked import {name}. \
-                    Declare the import in Lake and rebuild."
-              let nonce ← IO.getRandomBytes 32
-              trace := trace.mix (.ofHash (Lake.pureHash nonce) "untracked import")
+          if let (true, some (name, remedy)) := (fresh, row.gap?) then
+            if noBuild then
+              (g.checks.atomically (g.say (untracked name remedy)) : IO Unit)
+              modify ({ · with wantsRebuild := true })
+              error "target is out-of-date and needs to be rebuilt"
+            if let some why := row.fault? then error why
+            let nonce ← IO.getRandomBytes 32
+            trace := trace.mix (.ofHash (Lake.pureHash nonce) "untracked import")
           let leanOptions := input.leanOptions ++
             #[(⟨`weak.ideilCadTrace, .ofString (key.getD "")⟩ : Lean.LeanOption),
               ⟨`weak.cad.compilation, .ofBool true⟩]
           return { input with trace, leanOptions }
-  return { ws with facetConfigs := ws.facetConfigs.insert wrapped.toFacetConfig }
+  return { g with ws := { ws with
+    facetConfigs := ws.facetConfigs.insert wrapped.toFacetConfig } }
 
-private def targets (ws : Workspace) (o : LakeOptions) (cmd : String) : Lake.CliM Unit := do
+/-- Record the targets of the next build. -/
+private def Guarded.ask (g : Guarded) (targets : Array Lake.BuildKey) : BaseIO Unit :=
+  g.request.set do
+    let mut modules := #[]
+    for target in targets do
+      let some more ← modules? g.ws target | return ← everything g.ws
+      modules := modules ++ more
+    return { modules }
+
+/-- Record a file as the subject of the next build. The result is its header. -/
+private def Guarded.askFile (g : Guarded) (imports : IO (Array Lean.Name)) (noBuild : Bool) :
+    IO Header := do
+  let names ← imports.toBaseIO
+  let supplied ← g.imports.supplied g.ws.augmentedLeanPath fun name =>
+    (g.ws.findModule? name).isSome
+  let file : Header := { imports := ofExcept names, supplied }
+  g.request.set (pure { file? := some file })
+  if noBuild then discard (g.announce "" file).toBaseIO
+  return file
+
+/-- Stop before the result of a build reaches a file whose measurement could be stale. -/
+private def Guarded.admit (g : Guarded) (file : Header) (noBuild : Bool) :
+    Lake.CliStateM Unit := do
+  let rows := (← (g.checks.atomically get : IO Checks)).rows
+  let row ← join g.ws rows file.supplied (← file.imports)
+  let (true, some (name, remedy)) := (row.measures, row.gap?) | return
+  if noBuild then
+    (g.checks.atomically (g.say (untracked name remedy)) : IO Unit)
+    Lake.exit Lake.noBuildCode
+  if let some why := row.fault? then error why
+
+private def targets (g : Guarded) (o : LakeOptions) (cmd : String) : Lake.CliM Unit := do
+  let ws := g.ws
   let names ← Lake.takeArgs
   if cmd == "query-kind" then
     let keys ← names.toArray.mapM fun t => IO.ofExcept (Lake.PartialBuildKey.parse t)
@@ -149,6 +358,7 @@ private def targets (ws : Workspace) (o : LakeOptions) (cmd : String) : Lake.Cli
       unless (← job.wait?).isSome do error "build failed"
     return
   let specs ← Lake.parseTargetSpecs ws names
+  g.ask (specs.map (·.info.key))
   if cmd == "query" then
     for result in ← ws.runBuild (Lake.querySpecs specs o.outFormat) o.mkBuildConfig do
       IO.println result
@@ -189,8 +399,8 @@ private def silent : IO.FS.Stream where
   putStr _ := pure ()
   isTty := pure false
 
-private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeOptions)
-    (cfg : Lake.LoadConfig) : Lake.CliM PUnit := do
+private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (cmd : String)
+    (o : LakeOptions) (cfg : Lake.LoadConfig) : Lake.CliM PUnit := do
   match cmd with
   | "setup-file" =>
     let file ← Lake.takeArg "file path"
@@ -206,8 +416,12 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
     let config ← Lake.realConfigFile cfg.configFile
     if config.toString.isEmpty || config == path || (← IO.getEnv invalidConfigEnvVar).isSome then
       Lake.exit (← Lake.setupFile cfg file header? jobConfig)
-    let ws ← load
-    let action := ws.runBuild (Lake.setupServerModule file path header?) jobConfig
+    let g ← load
+    let names := match header? with
+      | some header => pure (header.imports.map (·.module))
+      | none => imports.header path
+    let asked ← g.askFile names o.noBuild
+    let action := g.ws.runBuild (Lake.setupServerModule file path header?) jobConfig
     let setup ← if o.noBuild then
         match ← action.toBaseIO with
         | .ok setup => pure setup
@@ -215,12 +429,15 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
           let level := (Lean.toJson o.failLv).compress
           error s!"setup-file failed for {file} at failure level {level}: {e}"
       else action
+    g.admit asked o.noBuild
     IO.println (Lean.toJson setup).compress
   | "build" | "query" | "query-kind" => targets (← load) o cmd
   | "exe" | "exec" | "samply" =>
     let target ← Lake.takeArg "executable target"
-    let ws ← load
+    let g ← load
+    let ws := g.ws
     let exe ← Lake.parseExeTargetSpec ws target
+    g.ask #[.packageTarget exe.pkg.keyName exe.name]
     if cmd == "samply" then
       let path ← ws.runBuild exe.fetch {o.mkBuildConfig with outputsFile? := none}
       discard <| Lake.Samply.run path.toString o.subArgs.toArray (o.outputsFile?.map (·.toString))
@@ -231,14 +448,18 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
   | "lean" =>
     let file ← Lake.takeArg "Lean file"
     Lake.noArgsRem do
-      Lake.exit (← (← load).evalLeanFile file o.subArgs.toArray o.mkBuildConfig)
+      let g ← load
+      let asked ← g.askFile (imports.header file) o.noBuild
+      let command ← g.ws.runBuild (Lake.prepareLeanCommand file o.subArgs.toArray) o.mkBuildConfig
+      g.admit asked o.noBuild
+      Lake.exit (← (← IO.Process.spawn command).wait)
   | "test" =>
-    let ws ← load
+    let ws := (← load).ws
     Lake.noArgsRem do
       Lake.exit (← (ws.root.test o.subArgs o.mkBuildConfig).run (Lake.mkLakeContext ws))
-  | "lint" => lint (← load) o
+  | "lint" => lint (← load).ws o
   | "shake" =>
-    let ws ← load
+    let ws := (← load).ws
     let names ← Lake.takeArgs
     let mods := if names.isEmpty then ws.defaultTargetRoots else names.toArray.map (·.toName)
     if mods.isEmpty then error "no modules specified and there are no applicable default targets"
@@ -250,7 +471,6 @@ private def runBuild (load : Lake.CliStateM Workspace) (cmd : String) (o : LakeO
   | _ => error "unsupported Lake build command"
 
 private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Imports)
-    (candidate : FilePath → IO Bool) (explainGaps : Bool)
     (finish : IO.Ref (UInt32 → IO Unit)) : Lake.CliM PUnit := do
   let stock ← Lake.LeanInstall.get tc (collocated := true)
   let original := Lake.LakeInstall.ofLean stock
@@ -279,30 +499,20 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Im
   let opts := { (← getThe LakeOptions) with leanInstall? := some lean, oldMode := false }
   let lookup := cmd == "setup-file" && opts.noBuild
   let begin := if lookup then settings else begin
-  -- A file outside the declared targets can fetch its dependencies without
-  -- a module job of its own. Use the file left by the CLI option parser.
-  let args ← getArgs
-  let file? := if cmd == "lean" || cmd == "setup-file" then args.head? else none
   let config ← opts.mkLoadConfig
-  let load : Lake.CliStateM Workspace := do
+  let load : Lake.CliStateM Guarded := do
     let (select, close) ← begin config.wsDir (← Lake.realConfigFile config.configFile)
       (!opts.packageOverrides.isEmpty) opts.noBuild
     finish.set close
-    let ws ← Lake.loadWorkspace config
-    let fileJob ← match file? with
-      | some file => do
-        let some path ← Lake.resolvePath? file | pure false
-        candidate path
-      | none => pure false
-    selective ws select imports opts.noBuild explainGaps fileJob
-  runBuild load cmd opts config
+    guarded (← Lake.loadWorkspace config) select imports
+  runBuild load imports cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/
 public def run (root tc : FilePath) (args : List String) (begin settings : Begin)
-    (imports : Imports) (candidate : FilePath → IO Bool) (explainGaps := false) : IO UInt32 := do
+    (imports : Imports) : IO UInt32 := do
   let finish ← IO.mkRef (fun _ : UInt32 => pure () : UInt32 → IO Unit)
-  let rc ← (dispatch root tc begin settings imports candidate explainGaps finish).run args
+  let rc ← (dispatch root tc begin settings imports finish).run args
   (← finish.get) rc
   return rc
 
