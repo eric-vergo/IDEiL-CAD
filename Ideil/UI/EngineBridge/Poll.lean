@@ -178,7 +178,8 @@ def restoreDoc (cur snap : Local) : Local :=
     projectWarning := snap.projectWarning,
     lastCheckLabel := snap.lastCheckLabel,
     lastCheckRun := snap.lastCheckRun, restartAt := snap.restartAt,
-    importedAt := snap.importedAt, reopenedAt? := snap.reopenedAt? }
+    rebuilt? := snap.rebuilt?, importedAt := snap.importedAt, reopenedAt? := snap.reopenedAt?,
+    lakeFor? := snap.lakeFor? }
 
 /-- Equality of engine strings alone does not identify a saved file. A different physical
 layout, publication or lifetime also invalidates a result. -/
@@ -254,9 +255,9 @@ answer for (`EngineRun.noProject`). The file was elaborated without the settings
 def noProjectTag : String := " [no project settings]"
 
 /-- The tag after the busy mark when the engine finished the text and the answer of Lake for the
-file itself is still to come. The engine started with the settings that a different file of the
-project was given (`Project.startSetup`). The file counts as still in the check until Lake confirms
-them. -/
+file itself is still to come. The engine started with the settings of an earlier answer, for the
+file or for a different one of the project (`Project.startSetup`). The file counts as still in the
+check until Lake confirms them. -/
 def awaitingLakeTag : String := " [awaiting Lake]"
 
 /-- The tag after the mark of the engine item when the file is checked and leancad still computes in
@@ -269,11 +270,11 @@ document states a finished check, but gave no answer about its inputs. Its worke
 hangs. -/
 def notAnsweringNote : String := "not answering"
 
-/-- Why a text that the engine finished before the Lake answer for the file arrived is not a verdict
-yet. It is `EngineRun.noProject`, reported when the engine item still shows the busy mark. -/
+/-- Why the tab of a file is not confirmed when it was hidden before Lake answered for the file
+(`EngineRun.awaitingLake`). -/
 def awaitingLakeWhy : String :=
-  "Lake has not answered for this file yet; its engine started with the settings of another \
-    file of the project"
+  "Lake had not answered for this file yet; its engine started with the settings of an \
+    earlier answer"
 
 /-- The message when a document's worker stopped and a new one took its place. -/
 def workerRestartedMessage : String :=
@@ -642,6 +643,22 @@ def shownKey (br : Bridge) (loc : Local) : IO (Option String) := do
 -/
 def rebuiltWhy (what : String) : String := s!"{what} was rebuilt since this file was checked"
 
+/-- How many times in a row an engine imports again because of the same import, with no check
+between them that confirms its inputs. A build writes the files of a module one after the other, so
+two can be necessary. -/
+def maxRebuilt : Nat := 3
+
+/-- How long (ms) the next restart of an engine waits when `n` restarts in a row for the same import
+did not settle its files. -/
+def rebuiltDelayMs (n : Nat) : Nat := 1000 * n
+
+/-- Why the check of a document is not confirmed when its engine imported again `maxRebuilt` times
+because of `what` and then named `what` again. Its files do not settle (a modification time in the
+future), and another restart would end in the same state. -/
+def stillRebuiltWhy (what : String) : String :=
+  s!"the compiled files of {what} are not those that this file was checked with, also after a \
+    restart; Restart Engine checks again"
+
 /-- The key the engine in front is asked and kept silent under (`InputsAnswer.key`): its pool key,
 `""` for an engine outside the pool. -/
 def frontKey (br : Bridge) : IO String := return (← br.sh.activeKey.get).getD ""
@@ -676,9 +693,13 @@ def dropSilentCheck (br : Bridge) (loc : Local) : IO Unit := do
   is stopped or hangs). What the engine said is taken back in its record (`Guard.qualify`,
   `noAnswerWhy`), in front or kept. The followed document is not confirmed.
 * The engine in front, at the current op epoch: `changed` takes back what it said, schedules its
-  restart now and says why. Any other answer confirms the epoch (`Local.inputsEpoch?`). An answer of
-  the engine in front that comes at a different epoch confirms nothing. But `changed` in it still
-  takes back what the engine said.
+  restart now and says why. When the last restarts were for the same import and no check confirmed
+  its inputs since then (`Local.rebuilt?`), the restart waits (`rebuiltDelayMs`), and after
+  `maxRebuilt` of them there is none, but a reason (`stillRebuiltWhy`). Else a state that no restart
+  changes would give restarts without end. The count starts again after a build that IDEiL ran. Any
+  other answer confirms the epoch (`Local.inputsEpoch?`). An answer of the engine in front that
+  comes at a different epoch confirms nothing. But `changed` in it still takes back what the engine
+  said.
 * The engine of a hidden tab: when its check is not confirmed now (`unconfirmedWhy`), what it said
   is taken back in its record. A restart is marked for when its tab is shown.
 * Changed settings: the engine in front is asked about every input in the next round
@@ -738,9 +759,17 @@ def takeInputs (br : Bridge) (_s : State) (loc : Local) (now : Nat) :
         continue
       match i with
       | .changed what =>
+        let before := match loc.rebuilt? with
+          | some (m, n) => if m == what && !a.afterBuild then n else 0
+          | none => 0
+        if before ≥ maxRebuilt then
+          loc := { loc with inputsEpoch? := some a.epoch,
+                            inputsGap? := some (stillRebuiltWhy what) }
+          continue
         if let some g := a.guard? then Guard.qualify g (rebuiltWhy what)
         if loc.restartAt.isNone then
-          loc := { loc with restartAt := some now, inputsEpoch? := none,
+          loc := { loc with restartAt := some (now + rebuiltDelayMs before), inputsEpoch? := none,
+                            rebuilt? := some (what, before + 1),
                             recheckWhy := rebuiltWhy what }
           ups := ups.push { path := some loc.path, message := some (inputsChangedMessage what) }
       | .untracked =>
@@ -753,8 +782,10 @@ def takeInputs (br : Bridge) (_s : State) (loc : Local) (now : Nat) :
         else
           let gap? := if loc.kind == .external then none else some noListWhy
           loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := gap? }
-      | .unchanged _ => loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := none }
-      | .incomplete why => loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := some why }
+      | .unchanged _ =>
+        loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := none, rebuilt? := none }
+      | .incomplete why =>
+        loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := some why, rebuilt? := none }
     else
       if activeKey == some a.key then continue
       let some m := (← br.sh.pool.get).find? a.key | continue
@@ -875,17 +906,19 @@ def afterBuild (loc : Local) : Local :=
   { loc with inputsSweep := true, inputsEpoch? := none }
 
 /-- `loc` with nothing of the re-check results of its engine. The label is sent again (`check: -`),
-the results and the items recorded on this visit (`Local.said`) go, and the check after open runs
-again. This is for an engine that starts again. Examples are a restart, a new engine with the setup
-of the file itself, or a worker that the engine replaced. What the run before it found was found
-against the imports of that run. The caller also sends the tab empty declaration statuses
-(`forgotStatuses`). Thus no mark of the run before stays in the gutter. -/
+the results and the items recorded on this visit (`Local.said`) go, the check after open runs again,
+and Lake is asked about the new import (`Local.lakeFor?`). This is for an engine that starts again.
+Examples are a restart, a new engine with the setup of the file itself, or a worker that the engine
+replaced. What the run before it found was found against the imports of that run. The caller also
+sends the tab empty declaration statuses (`forgotStatuses`). Thus no mark of the run before stays in
+the gutter. -/
 def forgetCheck (loc : Local) : Local :=
   { loc with openCheckDone := false, checkWanted := false,
              checkLabelSent := false, lastCheckLabel := none,
              lastCheckRun := none, lastVerdict? := none,
              lastDecl? := none, lastDeclGen? := none,
-             lastDeclRun? := none, declWanted := false, kernelRetries := 0, said := {} }
+             lastDeclRun? := none, declWanted := false, kernelRetries := 0, said := {},
+             lakeFor? := none }
 
 /-- The declaration statuses that a tab gets when its engine starts a different run (`forgetCheck`):
 none, of no text. Thus the marks of the run before leave the gutter until those of the new run
@@ -953,6 +986,10 @@ def liveVerdict (e : Engine.Engine) (sd : Said) (single : Bool) (lines : Array S
       else if v.check.any (·.1.isPending) then
         (un pendingWhy, some pendingWhy)
       else (v, none)
+    -- (while its tab is hidden, nothing takes the answer of Lake)
+    | some (.awaitingLake, n) =>
+      if !sameLines sd.lines lines then ({ v with engine := some (EngineRun.unread, n) }, none)
+      else (un awaitingLakeWhy, none)
     | some (.busy, _) =>
       if single && st.busy && st.run == sd.run && !halted then (v, none)
       else (un hiddenBusyWhy, some hiddenBusyWhy)
@@ -1287,7 +1324,8 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     | none =>
       loc :=
         { loc with switchWanted := false, pending := false, version := 0, switchEpoch := epoch + 1,
-                        sentLines := s.buf.lines, sentGen := gen, importedAt := importStateOf s }
+                        sentLines := s.buf.lines, sentGen := gen, importedAt := importStateOf s,
+                        lakeFor? := none }
     -- the run its kept engine was in when the document was last the shown one: another one by
     -- now is found at the first read of its status after the switch
     loc := { loc with runSeen := kept?.bind (·.state.run) }
@@ -1336,6 +1374,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       let uid := s.cur.uid
       -- a restart imports again: no kernel or re-check verdict of the run before it stays
       let fresh := forgetCheck loc
+      let fresh := if loc.relookup then { fresh with rebuilt? := none } else fresh
       out := { out with declStatus := some forgotStatuses }
       -- Restart Engine asks Lake again, whatever was cached for the file: the answers kept for
       -- its workspace are forgotten first. (Not for the external engine: its server asks Lake
@@ -1372,7 +1411,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
             | some k => pure ((← br.sh.pool.get).contains k)
             | none => pure false
           let orphan := pooled && !kept
-          if relookup || orphan then
+          -- (a build product of an import is gone: a new engine asks Lake, which can put it back)
+          let gone ← match (← br.sh.project.get).bind (·.setup?) with
+            | some r => pure (loc.kind != .external && !(← r.filesThere))
+            | none => pure false
+          if relookup || orphan || gone then
             if (poolSharing loc.kind).isNone || orphan then release br e (background := false)
             detach br
             openOp br loc.kind loc.path text gen uid none
@@ -1388,7 +1431,12 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
         br.sh.project.set (some { info with check? := none })
         match v with
-        | .same => pure ()
+        | .same =>
+          -- (the engine was created for a file without an answer of Lake, for example because an
+          -- import was not built: now there is one, and a new engine starts with it)
+          if info.warning?.isSome && info.ws?.all (·.foreignToolchain?.isNone) &&
+              loc.restartAt.isNone then
+            loc := { loc with restartAt := some now }
         | .warn w =>
           br.sh.project.set (some { info with check? := none, warning? := some w })
           loc := { loc with projectShown := false }
@@ -1541,9 +1589,21 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   loc := { loc with stopped }
   -- checked: the engine stated so, and confirmed its inputs at this op epoch (`takeInputs`)
   let confirmed := loc.inputsEpoch? == some (← br.sh.opEpoch.get)
-  -- and its setup is the file's own: an engine started from the project record runs with the
-  -- options Lake gave another file until Lake's answer for this one arrives
-  -- (`ProjectInfo.check?`), and is still checking until then
+  -- **The answer of Lake.** The import that the engine made is one that Lake would make now only by
+  -- an answer that Lake gave after it, for the same header. No answer from before does: a kept one,
+  -- the project record, the one that the engine was created with, or the one for the header before
+  -- an edit. The source of an import can have been edited since then, or a build can have written
+  -- its files between the answer and the import. So Lake is asked here, one time for each import,
+  -- in the first poll that finds its check stated. What is built after the question is a change of
+  -- the inputs. Until the answer arrives (`ProjectInfo.check?`), the file is still in the check
+  if stated && !busy && !stopped then
+    let epoch ← br.sh.opEpoch.get
+    if loc.lakeEpoch? != some epoch then
+      let text := "\n".intercalate loc.sentLines.toList
+      let header ← Project.headerKey loc.path text
+      let asked := loc.lakeFor? == some header
+      loc := { loc with lakeEpoch? := some epoch, lakeFor? := some header }
+      if !asked then recheckProject br (← Project.absolutize loc.path) text
   let project? ← br.sh.project.get
   let awaiting := !switching && project?.any (·.check?.isSome)
   let ready := stated && !busy && !stopped && confirmed && !awaiting
@@ -1613,8 +1673,8 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     | none => pure none
   let coverWhy? := if switching then none else loc.inputsGap? <|> settingsGap?
   let finished := ready && !stalled && !loc.staleUntilIdle
-  -- the engine finished and only Lake's own answer is missing: what it found is shown as found
-  -- without the project's settings (no dash, no tick anywhere) until the answer arrives
+  -- the engine finished and only Lake's own answer is missing: the file is still in the check (no
+  -- dash, no tick anywhere) until the answer arrives
   let awaitingOnly := awaiting && stated && !busy && !stopped && confirmed && err.isNone &&
     !stalled && !loc.staleUntilIdle
   let projectTag := if finished && projectWhy?.isSome then noProjectTag
@@ -1631,7 +1691,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       | some why, _ => .noProject why
       | none, some why => .uncovered why
       | none, none => .ready
-    else if awaitingOnly then .noProject awaitingLakeWhy
+    else if awaitingOnly then .awaitingLake
     else if let some why := takenBack? then .unconfirmed why
     else if eng?.isNone && !busy then .none else .busy
   if label != loc.label then
@@ -1947,7 +2007,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- is another is still being checked. (An equal copy takes the handed lines' place, so the
   -- next poll compares one pointer.)
   let claimsText := match item with
-    | .ready | .noProject _ | .uncovered _ => true
+    | .ready | .noProject _ | .uncovered _ | .awaitingLake => true
     | _ => false
   let sameText := !claimsText || sameLines loc.sentLines s.buf.lines
   if claimsText && sameText && !samePtr loc.sentLines s.buf.lines then
@@ -1981,7 +2041,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   if settled then
     if let (some g, some serial, some st) := (guard?, serial?, st?) then
       let claims := match item with
-        | .ready | .noProject _ | .uncovered _ | .stopped => true
+        | .ready | .noProject _ | .uncovered _ | .awaitingLake | .stopped => true
         | _ => false
       if claims || st.busy || !stated then
         let key := (← docKey br loc.path).toString

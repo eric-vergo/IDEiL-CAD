@@ -218,7 +218,8 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
     | none => s
   -- an engine has reported on the active tab (`EditorDoc.heard`)
   let hears := forActive && (match u.engineRun with
-    | some .ready | some .busy | some .stopped | some (.noProject _) | some (.uncovered _) => true
+    | some .ready | some .busy | some .awaitingLake | some .stopped | some (.noProject _)
+    | some (.uncovered _) => true
     | _ => false)
   let s := if hears && !s.cur.heard then s.modifyDoc fun d => { d with heard := true } else s
   let s := if forActive then

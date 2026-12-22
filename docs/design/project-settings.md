@@ -46,7 +46,8 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
 1. `lake --no-build setup-file <file>` (`runSetupFile`): the `.olean` files of the file's imports
    (their `lib/lean` roots become the search path: each path minus as many trailing components as the
    module name has, `oleanRoot`; Lake 5's `importArts` shape and the older `paths.oleanPath` shape are
-   both read, `parseSetupFile`), the native libraries (`dynlibs`), the plugins
+   both read, `parseSetupFile`; a module that the search path would find in another folder is imported from
+   the file that Lake names, "A module with two compiled files" in `proved-and-marks.md`), the native libraries (`dynlibs`), the plugins
    (Lake 5 lists the shared libraries of precompiled modules under `plugins`) and the options
    (`SetupResult.options`, kept as a JSON object and handed to the engine, as Lean's server does).
    `--no-build` makes it exit at once (code 3) when an import is out of date, so a project that was
@@ -58,6 +59,10 @@ toolchain's `lake` (`lakeFor`) and its toolchain environment:
    `LEAN_SRC_PATH` (for go-to-definition), read from its output (`parseEnvDump`). When `setup-file`
    fails, `LEAN_PATH` from this run stands in for its roots. The two can run side by side once the
    workspace has a manifest.
+
+`Setup.searchPathOf` makes the search path from both, for each engine and for the project record: Lake's
+`LEAN_PATH` in its order, then the roots of the file's answer, then the build folders of the packages and
+the project that exist (`projectLibDirs`, in Lake's order: the project last).
 
 Build (F7) or one `lake env printenv` can create the first manifest. IDEiL coordinates
 these starts across processes with an advisory lock on the workspace directory
@@ -109,8 +114,21 @@ with the reader's cause (`SettingsScan.gap?`, `unreadWhy`), and no check of an e
 settings is shown as current (`proved-and-marks.md`, "A tick needs every input watched"). A changed
 stamp or text runs Lake again; a finished build forgets the workspace, for each spelling of its folder
 (`invalidate`), and so does **Restart Engine**, which therefore always asks Lake again. An answer with a
-warning is not cached. The number an engine is created for (`settingsToken`, `proved-and-marks.md`)
-reads the same list.
+warning is not cached. Nor is one that names files of Lake's artifact cache (`SetupResult.keeps`): they
+are the files of one build, named by their content, and the next build leaves them as they are, so an
+engine that starts with a kept answer would read the earlier build and see no change. Lake is asked at each opening of such a file: one `setup-file` before its engine starts, 0.15
+to 0.4 s for a file that imports 400 small modules (load average 25 to 60). A project without the cache
+starts at once from the kept answer.
+
+A kept answer is a quick start and never the last word on the imports of a file. The source of an import
+can have changed since the answer without a build, and nothing that the engine imports shows that: only
+Lake compares the sources with the builds. So Lake is asked behind such an engine as behind one that
+started from the project record (below), and until it answers the file has no dash and no tick. An import
+that was edited and not built then gives the no-project state ("imports not built"), as at the first
+opening. A lookup (`Setup.searchPath`) and the judgement of a running engine (`ProjectInfo.recheck`) read
+no kept answer. A kept answer is also not used when an `.olean` it leads to is gone
+(`cached?`): a build in a terminal that has the cache on can take a module from the cache and remove its
+files from the build folder, and Lake puts them back when it is asked. The number an engine is created for (`settingsToken`, `proved-and-marks.md`) reads the same list.
 
 **Package overrides.** Lake reads one more file of the workspace itself, `.lake/package-overrides.json`
 (`overridesFile`; that of a dependency is not read). Its entries have the form of the manifest's, and one
@@ -136,10 +154,12 @@ their stamps and texts: the project-wide roots (Lake's `LEAN_PATH` plus `project
 `LEAN_SRC_PATH`, the options of the file whose lookup made it, and whether the project has precompiled
 libraries. The record is made only from a successful `lake env`.
 
-`Setup.startSetup` decides what an engine starts with: the file's own cached answer if there is one;
-else the record, when it serves the file (`ProjectRecord.serves`: the same root, unchanged stamps,
-the file inside the root, and not precompiled unless `servePrecompiled`) and no dependency is
-missing; else the full lookup. When the record was used, the file's own `setup-file` runs behind the
+`Setup.startSetup` decides what an engine starts with: the file's own kept answer if there is one
+that can be used (above); else the record, when it serves the file (`ProjectRecord.serves`: the same
+root, unchanged stamps, the file inside the root, and not precompiled unless `servePrecompiled`), no
+dependency is missing and no answer is kept for the file (a kept one that cannot be used leads to an
+`.olean` that is gone, which an engine started from the record would not find either); else the full
+lookup. When the record was used, the file's own `setup-file` runs behind the
 engine on a dedicated task at utility class (`Setup.checkFile`, `ProjectInfo.check?`); its answer is
 cached for the file and merged into the record (`ProjectRecord.merge`: roots added; shared libraries
 or plugins in it mark the project as precompiled). The bridge reads the verdict once the task has
@@ -154,6 +174,20 @@ finished (`ProjectInfo.lateVerdict?`, `Setup.judge`, paths compared after `realp
 
 A tab switch inside one workspace keeps the running engine; the new file's own answer is judged the
 same way (`ProjectInfo.recheck`).
+
+**The answer that the marks rest on.** The question above finds early that an engine needs another setup.
+No mark rests on its answer. A mark rests on an answer that Lake gave after the engine made its import,
+for the header of that import. The bridge asks for it in the first poll that finds the check of the import
+finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. An engine imports when
+it is created, when it starts again, and when it gets a text with another header, typed or read from the
+disk; each of these is a new question. An edit below the header is none.
+
+An answer from before the import does not do, whatever it was: a kept one, the project record, the one the
+engine was created with, or the one for the header before an edit. The source of an import can have been
+edited since then and not built, or the module can be in another package now, or gone. A build can also have
+written the files between the answer and the import. What a build writes after the question is a change of
+the inputs of the engine, which imports again. An engine that is created for a text with another header than
+the file on disk has is created with Lake's answer for that header, which is not kept.
 
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a
@@ -315,16 +349,18 @@ site from it.
 "The setup is the file's own" is carried as data beside the engine's statement that it finished a
 version of the text: `ProjectInfo.warning?` (Lake gave no answer) and `ProjectInfo.check?` (the
 file's own answer is still to come). While either holds, the bridge never reports the document as
-`ready`; what the engine has finished is reported as `EngineRun.noProject why` (Poll's step that
-builds the engine item):
+`ready`; what the engine has finished is reported as `EngineRun.noProject why` or as
+`EngineRun.awaitingLake` (Poll's step that builds the engine item):
 
 - with a warning, the engine item shows `idle [no project settings]` (`noProjectTag`) in the warning
   slot, and `why` is Lake's reason;
 - with the answer still to come, the engine item keeps its busy mark with ` [awaiting Lake]`
-  (`awaitingLakeTag`), and `why` is `awaitingLakeWhy` ("Lake has not answered for this file yet; its
-  engine started with the settings of another file of the project").
+  (`awaitingLakeTag`). The file reads as in the check: its tab shows `⟳`, also when the engine found
+  errors, because the answer can make the engine start again. The errors are in the list of problems. A
+  tab that is hidden before the answer is not confirmed (`awaitingLakeWhy`).
 
-What each place then shows:
+In both cases the gutter has no dash and no tick, and the check item has no tick. With a warning, each
+place shows:
 
 | Place | Shown |
 |---|---|
@@ -510,8 +546,8 @@ established by the tests above and documented in `docs/proved/VOCABULARY.md` and
 - `ideil-engine … --then FILE2` resolves a new workspace before opening FILE2 in the
   embedded and supervised engines. Within one workspace they can reuse the engine
   when the settings apply. The external server keeps its initial workspace.
-- A file that starts from the project record shows the busy mark with ` [awaiting Lake]`, and no
-  dash or tick, until its own answer arrives: in most projects a moment, at most the length of one
+- A file that starts from a kept answer or from the project record shows the busy mark with ` [awaiting Lake]`, `⟳` on
+  its tab, and no dash or tick, until its own answer arrives: in most projects a moment, at most the length of one
   Lake lookup.
 - The record is made only from a successful `lake env`; when that run fails or times out, every file
   takes the full lookup until one succeeds.

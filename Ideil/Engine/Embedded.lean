@@ -20,6 +20,7 @@ import Ideil.Rt.Interp.Env
 import Ideil.Rt.Interp.Value
 import Ideil.Rt.Interp.Eval
 import Ideil.Rt.Permit
+import Ideil.Core.JsonDepth
 import Ideil.Core.Path
 import Ideil.Kernel.Verify
 import Std.Time
@@ -184,6 +185,13 @@ def importArtsOf (xs : Array (String × Array (Array System.FilePath))) :
     NameMap ImportArtifacts :=
   xs.foldl (init := {}) fun m (mod, groups) => m.insert mod.toName (.ofArrays groups)
 
+/-- The `.olean` of module `m` when `arts` gives it a file at the module's path in a build folder,
+and not one of Lake's artifact cache. Lake writes such a file again at each build. -/
+def builtFile? (arts : NameMap ImportArtifacts) (m : Name) : Option System.FilePath := do
+  let olean ← (← arts.find? m).olean?
+  guard (SrcPath.atModulePath m olean)
+  return olean
+
 /-- The files that an import of a module reads, from the `.olean` file `olean` that the search path
 leads to (`Lean.importModules` in Lean 4.36: `readModuleDataPartsOfMod` and `readIRPartsOfMod` of
 `Lean.Environment`):
@@ -302,7 +310,7 @@ structure ImportContext where
 -- import count as read too. One that this process loaded earlier counts as it was then.
 private def ImportContext.inputs (c : ImportContext) (r : Reached) :
     IO (Array InputFile × Array InputFile) := do
-  let sp ← Lean.searchPathRef.get
+  let finder ← SrcPath.Finder.of (← Lean.searchPathRef.get).toArray
   let name (lib : System.FilePath) : String := lib.fileName.getD lib.toString
   let loaded ← loadedLibs.get
   let mut reads := loaded.map fun (lib, stamp?) =>
@@ -313,16 +321,16 @@ private def ImportContext.inputs (c : ImportContext) (r : Reached) :
   reads := reads ++ r.files
   let mut records := r.files
   for (m, path, isModule) in r.modules do
-    let cached? := c.importArts.find? m
+    let cached? := if (builtFile? c.importArts m).isSome then none else c.importArts.find? m
     let parts := match cached? with
       | some a => a.toArrays.flatten
       | none => importParts path isModule
     for part in parts do
       unless part == path do reads := reads.push (← InputFile.at m.toString part)
-    let record? ← if cached?.isSome then sp.findModuleWithExt "trace" m
-      else pure (some (path.withExtension "trace"))
-    if let some record := record? then
-      records := records.push (← InputFile.at m.toString record)
+    -- (which folder has the module's own record is not asked: a change of each of them counts)
+    let own ← if cached?.isSome then finder.files m "trace"
+      else pure #[path.withExtension "trace"]
+    for record in own do records := records.push (← InputFile.at m.toString record)
   return (reads, records)
 
 -- Why the import of `r` is not the one that Lake confirmed with `now`, as the message of the
@@ -346,11 +354,16 @@ private def ImportContext.differs? (c : ImportContext) (r : Reached) (now : Impo
   let paths : NameMap System.FilePath :=
     now.pathModules.foldl (init := {}) fun m (name, p) => m.insert name.toName p
   for (m, path, _) in r.modules do
-    let same? ← match arts.find? m, paths.find? m, c.importArts.find? m with
-      | some a, _, some b => pure (some (a.toArrays == b.toArrays))
-      | some _, _, none | none, some _, some _ => pure (some false)
-      | none, some p, none => if p == path then pure (some true) else some <$> same #[p] #[path]
-      | none, none, _ => pure none
+    let sameFile (p : System.FilePath) : IO (Option Bool) :=
+      if p == path then return some true else some <$> same #[p] #[path]
+    -- (a file of a build folder is the same one in `arts` as on the search path)
+    let same? ← match arts.find? m, paths.find? m with
+      | some a, _ => match builtFile? arts m, c.importArts.find? m with
+        | some p, _ => sameFile p
+        | none, some b => pure (some (a.toArrays == b.toArrays))
+        | none, none => pure (some false)
+      | none, some p => sameFile p
+      | none, none => pure none
     match same? with
     | none => return some (cadUntracked m)
     | some false =>
@@ -1090,6 +1103,60 @@ Lake names in its artifact cache and the search path leads to no record of Lake'
 (`<root>/M.trace`): a new build of `m` names other files, and nothing would tell. -/
 def noTraceWhy (m : Name) : String := s!"no record of Lake's build of {m} on the search path"
 
+/-- Why the inputs of a check are not all known when module `m` was imported from the files that
+Lake names in its artifact cache, and two folders of the search path hold a record of a build of
+`m`, and the folder of the source does not tell which one is the module's (`SrcPath.ownFolder?`).
+Lake leaves the old record when a module moves to another package. -/
+def twoTracesWhy (m : Name) : String :=
+  s!"two build folders hold a record of Lake's build of {m}, and its source does not tell which \
+    one is its own"
+
+/-- Why the check of a file is never confirmed as current when Lake's record of the build of `m`,
+which it took from its artifact cache, cannot be read or does not name its files. -/
+def badTraceWhy (m : Name) : String := s!"Lake's record of its build of {m} does not name its files"
+
+/-- Why the check of a file is not confirmed as current when two folders of the search path hold an
+`.olean` of module `m`, and no answer of Lake for this header tells which is the module's. Lake
+leaves the old file when a module moves to another package. -/
+def twoFilesWhy (m : Name) : String :=
+  s!"two build folders hold a compiled file of {m}, and Lake was not asked which one is its own"
+
+/-- Why the check of a file is not confirmed as current when the `.olean` of module `m` is in the
+build folder of a package and no source folder of the project holds `m`: the source was taken away,
+and Lake left the compiled file. -/
+def noSourceWhy (m : Name) : String :=
+  s!"the compiled file of {m} is an old one: no folder of the project holds its source"
+
+/-- True if the files `arts` of module `m`, which is in Lake's artifact cache, are those of the last
+build, whose record is the text `record` (`M.trace`). Its `outputs` name each file by its content:
+the `.olean` and its parts (`o`), and the compiled code (`rs`, `ir.sig`; `r`, `ir`). Lake can give
+an import fewer parts than there are: a `module` file does not read the private part. Compiled code
+that Lake builds apart is not in the record. Lake writes it to its place in the build folder, under
+the name of the module, so its own stamp shows a change. The result is `none` for a text that is not
+such a record. -/
+def recordNames? (record : String) (m : Name) (arts : ImportArtifacts) : Option Bool := do
+  guard (Ideil.Core.JsonDepth.textWithin record)
+  let outputs ← ((Json.parse record).toOption.bind (·.getObjVal? "outputs" |>.toOption))
+  let names (key : String) : Option (Array String) :=
+    match outputs.getObjVal? key with
+    | .ok (.arr xs) => xs.mapM fun | .str s => some s | _ => none
+    | .ok (.str s) => some #[s]
+    | _ => none
+  let oleans ← names "o"
+  let files (group : Nat) : Array String :=
+    (arts.toArrays[group]?.getD #[]).filterMap (·.fileName)
+  let code := files 1
+  let same (file? : Option String) (key : String) : Bool :=
+    file?.all fun file => match names key with
+      | some ns => ns.contains file
+      | none => file.startsWith s!"{m.getString!}."
+  return !(files 0).isEmpty && (files 0).isPrefixOf oleans && same code[0]? "rs" &&
+    same code[1]? "r"
+
+/-- The most bytes that are read of Lake's record of the build of one module. It holds the messages
+of the build. -/
+def recordMax : Nat := 64 * 1024 * 1024
+
 /-- Why a check is not confirmed as current when the native library `p` of the project (a
 `dynlib` or a plugin of Lake) changed after this process loaded it. A process loads a library one
 time, so its code stays what was loaded until the process ends. -/
@@ -1109,10 +1176,32 @@ files of `reached` (`listLookedFor`).
 
 A module of `arts` (Lake's artifact cache, `State.importArts`) was imported from the files that
 Lake names, so those are listed, each present (a file of the cache is named by its content, so it
-is not rewritten). Beside them is Lake's record of its build, `M.trace`, as the search path finds
-it: Lake writes it again with every build of the module, which names other files in the cache. Its
-change is a change of the inputs, so a new build is found although the files that were read stay
-as they were.
+is not rewritten). Beside them is Lake's record of its build, `M.trace`: Lake writes it again with
+every build of the module, which names other files in the cache. Its change is a change of the
+inputs, so a new build is found although the files that were read stay as they were. The record is
+also read (`recordNames?`), because the build can be newer than the answer of Lake that the engine
+was created with, and older than the import. When it names other files than those of `arts`, the
+import read an earlier build, and the list is tainted.
+
+Lake leaves the record of a module that moved to another package, so more than one folder can hold
+one. The order of the search path does not tell which of them is the module's. The folder of its
+source does (`SrcPath.ownFolder?`, with `sources?`), and that one is read. All of them are listed.
+When the source does not tell, the list is not complete (`twoTracesWhy`).
+
+A module of `arts` in a build folder (`builtFile?`) is one of which the search path could lead to
+another file. Lake named its file, so that is the one that was imported, and it is listed as any
+other file of a build folder.
+
+A header can be edited after Lake's answer. The import of a module that Lake did not name reads what
+the search path leads to, and that can be an old file: `finder` tells if another folder holds a file
+of the module too (`twoFilesWhy`), and `sources?`, the source folders of the project when Lake gave
+them, if its source is gone (`noSourceWhy`). The list is not complete then.
+
+A module of the build folder can also have older files than the import read. Lake puts a file of
+its cache back as a link, with the modification time of its first build. Lake writes the record of
+the module then, so a record from `importAt` or later taints the list too. The record of a module of
+the part `own` is listed also: Lake writes it after the files of the module, so an engine that
+imports between the two, and asks Lake then, is asked again when the build of the module is over.
 
 Each file is marked with its part (`InputFile.inPackages`, `inPackagesOf`): the files under the
 `.lake/packages` folder of the workspace, and the files of the cache of a module whose record is
@@ -1120,9 +1209,11 @@ there, are of the part `packages`; every other file is of the part `own`.
 
 The list says why it is not complete (`InputsBase.gap?`) when the header was not read, when the
 search path does not lead to the build product of a module that the import read, or, for a module
-of the cache, to the record of its build (`noTraceWhy`). -/
+of the cache, to the record of its build (`noTraceWhy`, `twoTracesWhy`) or to one that tells its
+files (`badTraceWhy`). -/
 def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts := {})
-    (reached : Array InputFile := #[]) : IO InputsBase := do
+    (reached : Array InputFile := #[]) (sources? : Option (Array System.FilePath) := none) :
+    IO InputsBase := do
   let some parsed := d.snap.result? | return { importAt, gap? := some headerNotReadWhy }
   let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
   let processed := parsed.processedSnap.get
@@ -1135,15 +1226,39 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
   let header := hps.cmdState.env.header
   let sp ← Lean.searchPathRef.get
   let inPkgs ← packagesTest d.path
+  let finder ← SrcPath.Finder.of (sp.toArray.filter (·.toString != lib.spelled))
+  let sources? ← sources?.mapM SrcPath.Finder.of
   for h : i in [0:header.moduleNames.size] do
     let m := header.moduleNames[i]
     -- a module of Lake's artifact cache: the files the import read, and the record of the build
-    if let some a := arts.find? m then
-      let record? ← sp.findModuleWithExt "trace" m
-      if record?.isNone && gap?.isNone then gap? := some (noTraceWhy m)
+    let built? := builtFile? arts m
+    if let some a := if built?.isSome then none else arts.find? m then
+      let records ← finder.files m "trace"
+      let record? ← if records.size ≤ 1 then pure records[0]?
+        else match ← sources?.mapM (SrcPath.ownFolder? · finder m) with
+          | some (some dir) => pure (records.find? (· == Lean.modToFilePath dir m "trace"))
+          | _ => pure none
+      if record?.isNone && gap?.isNone then
+        gap? := some (if records.isEmpty then noTraceWhy m else twoTracesWhy m)
       -- (the files of the cache are of the part of the module's record)
-      let inPackages := record?.any inPkgs
-      for part in a.toArrays.flatten ++ record?.toArray do
+      let inPackages := match record? with
+        | some record => inPkgs record
+        | none => !records.isEmpty && records.all inPkgs
+      -- (the stamp first: a build that writes the record from here on is a change)
+      let mut parts := a.toArrays.flatten
+      for record in records do
+        if let some (mtimeNs, size) ← fileStamp record then
+          files := files.push { module := toString m, path := record, mtimeNs, size,
+                                inPackages := inPkgs record }
+          if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+        else parts := parts.push record
+      if let some record := record? then
+        let text ← Ideil.Rt.IO.readControlText record recordMax
+        match recordNames? text m a with
+        | some true => pure ()
+        | some false => if tainted?.isNone then tainted? := some (toString m)
+        | none => if gap?.isNone then gap? := some (badTraceWhy m)
+      for part in parts do
         match ← fileStamp part with
         | some (mtimeNs, size) =>
           if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
@@ -1151,11 +1266,18 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
         -- (a file the import read that is gone)
         | none => if tainted?.isNone then tainted? := some (toString m)
       continue
-    let path? ← try some <$> Lean.findOLean m catch _ => pure none
+    let path? ← match built? with
+      | some path => pure (some path)
+      | none => try some <$> Lean.findOLean m catch _ => pure none
     let some path := path? | do
       if gap?.isNone then gap? := some (notFoundWhy m)
       continue
     if ← inToolchainLib lib path then continue
+    if built?.isNone && gap?.isNone then
+      let dir := SrcPath.oleanRoot m path
+      if ← finder.another m dir then gap? := some (twoFilesWhy m)
+      else if let some sources := sources? then
+        if SrcPath.isBuildFolder dir && !(← sources.hasSource m) then gap? := some (noSourceWhy m)
     -- (the `.olean` the import read records whether the module is a `module` file)
     let parts := importParts path ((header.moduleData[i]?.map (·.isModule)).getD true)
     let inPackages := inPkgs path
@@ -1176,6 +1298,14 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
           files := files.push { module := toString m, path := part, mtimeNs := 0, size := 0,
                                 absent := true, inPackages }
         else if tainted?.isNone then tainted? := some (toString m)
+    -- (after its files: Lake writes the record before it puts a file back)
+    let record := path.withExtension "trace"
+    let stamp? ← fileStamp record
+    if stamp?.any (·.1 ≥ importAt) && tainted?.isNone then tainted? := some (toString m)
+    if !inPackages then
+      let (mtimeNs, size) := stamp?.getD (0, 0)
+      files := files.push { module := toString m, path := record, mtimeNs, size,
+                            absent := stamp?.isNone, inPackages }
   return { importAt, files, tainted?, gap? }
 
 /-- The files of the part `scope` of `base` (`InputFile.inPackages`) looked at again: the module of
@@ -1231,7 +1361,7 @@ def inputs (st : State) (scope : InputsScope)
   let r ← st.report.get
   unless r.finished && r.gen == d.gen do return .untracked
   let list : IO InputsBase := do
-    let base ← listInputs d importAt st.importArts (← st.reached.get)
+    let base ← listInputs d importAt st.importArts (← st.reached.get) st.sources?
     return { base with tainted? := base.tainted? <|> (← changedImport?) }
   let base ← match ← st.inputsBase.get with
     | some b => if b.importAt == importAt then pure b else list
@@ -1282,8 +1412,10 @@ def initProcess : IO Unit := do
 * `plugins`: its plugin libraries (`setupImports`).
 * `rooted`: the plugins that an import gets only when its header imports one of their roots (the
   libraries that come with the app, `pluginsFor`).
-* `importArts`: the build products that Lake names for modules outside the search path (its
-  artifact cache, `importArtsOf`).
+* `importArts`: the build products that Lake names for modules that the search path does not surely
+  lead to (its artifact cache, a second file in another build folder; `importArtsOf`).
+* `lakeSources`: `srcRoots` are those of Lake's answer, so a module of the project whose source is
+  in none of them has none (`listInputs`).
 * `permit`: the proof that workspace trust permits an engine for the folder whose files this engine
   elaborates (`Ideil.Rt.Permit.ask .engine`). An elaboration runs the code of the file in this
   process and loads the native code of the project into it. Thus, no embedded engine exists without
@@ -1292,7 +1424,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (searchPath : Array System.FilePath := #[]) (dynlibs : Array System.FilePath := #[])
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
-    (rooted : Array RootedPlugin := #[])
+    (rooted : Array RootedPlugin := #[]) (lakeSources : Bool := false)
     (confirm : ImportRequest → IO ImportAnswer := ({} : ImportContext).confirm) :
     IO Engine := do
   initProcess
@@ -1332,6 +1464,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     inflight := ← IO.mkRef {}
     nextReq := ← IO.mkRef 0
     srcRoots := ← Ideil.Engine.SrcPath.roots srcRoots
+    sources? := if lakeSources then some srcRoots else none
     statusCache := ← IO.mkRef {}
     headerDiags := ← IO.mkRef ("", #[], #[])
     libs := dynlibs ++ plugins ++ rooted.map (·.path)

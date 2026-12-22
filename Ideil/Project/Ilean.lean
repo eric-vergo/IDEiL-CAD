@@ -25,8 +25,9 @@ auto-blueprint):
 * `modules root` lists the built modules of a workspace (`ModuleFile`: module name, `.ilean` file,
   source file, package). Those of the root package come first, then those of each package of
   `.lake/packages`. `moduleFile?` finds the file of one module without a list of all of them.
-* `load` and `parse` give the `Lean.Server.Ilean` of a module. `decls` gives its declarations
-  (`Decl`, sorted by position). `declAt?` gives the declaration whose name starts on a line.
+* `load` and `parse` give the `Lean.Server.Ilean` of a module. `importsOf` reads only its direct
+  imports. `decls` gives its declarations (`Decl`, sorted by position). `declAt?` gives the
+  declaration whose name starts on a line.
 * `usesOf files id` lists each use (and the definition) of identifier `id` in `files`. It reads the
   bytes of each file, and parses only the files whose text contains the key of the identifier
   (`mentions`). Thus a search over a set of packages the size of Mathlib parses only a few files.
@@ -192,6 +193,32 @@ def load (f : ModuleFile) : IO Server.Ilean := do
   match JsonCap.parseBytes bytes >>= fromJson? with
   | .ok i => return i
   | .error e => throw (IO.userError s!"{f.ilean}: {e}")
+
+/-- The names in the `directImports` of an `.ilean` file. Each element is an array that starts with
+the name of the module. The result is `none` when an element has a different form. -/
+def importNames? (j : Json) : Option (Array Name) := do
+  let .arr xs := j | none
+  xs.mapM fun x => do
+    let .arr ys := x | none
+    let some (Json.str s) := ys[0]? | none
+    let n := s.toName
+    if n.isAnonymous then none else some n
+
+/-- How many bytes of an `.ilean` file `importsOf` reads first. The imports come after the
+declarations and before the references, which are most of the file. In the 8731 files of Mathlib,
+they start in the first 18 KiB. -/
+def importsProbe : Nat := 32768
+
+/-- The direct imports of the module of the `.ilean` file `f`. Only the start of the file is read
+when the imports are there, and its references are not parsed. The result is `none` when the file
+cannot be read or does not give its imports (the format of an old toolchain). -/
+def importsOf (f : FilePath) : IO (Option (Array Name)) := do
+  let read (cap : Nat) (truncate : Bool) : IO (Option (Array Name)) := do
+    let .ok bytes _ ← Ideil.Rt.IO.readUser f cap truncate | return none
+    let .ok (some j) := JsonCap.member? bytes "directImports" | return none
+    return importNames? j
+  if let some r ← read importsProbe true then return some r
+  read Ideil.Rt.IO.userFileMax false
 
 /-! ### Declarations -/
 

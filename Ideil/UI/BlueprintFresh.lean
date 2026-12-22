@@ -178,8 +178,12 @@ inductive SiteStale where
   | noRecord
   /-- The set of the built modules of the project changed. -/
   | modulesChanged
-  /-- Modules were built again (`names`: up to three, and the number of the others). -/
+  /-- Modules, or modules that they import, were built again (`names`: up to three, and the number
+  of the others). -/
   | rebuilt (names : String)
+  /-- Of some modules it is not known if they or their imports changed: a compiled file has no hash,
+  or an import is not found (`names`: as for `rebuilt`). -/
+  | unknownImports (names : String)
   /-- The README, the license or the Lean files changed. -/
   | inputsChanged
   /-- A file that the informal statements were read from changed (`file`: its name). -/
@@ -198,6 +202,7 @@ def SiteStale.text : SiteStale → String
   | .noRecord => "no record of the last generation"
   | .modulesChanged => "the built modules changed"
   | .rebuilt names => s!"rebuilt: {names}"
+  | .unknownImports names => s!"build record incomplete: {names}"
   | .inputsChanged => "the README, licence or Lean files changed"
   | .statementsChanged file => s!"the informal statements' source changed: {file}"
   | .generatorChanged => "the site generator changed"

@@ -17,6 +17,7 @@ import LeanTests.Support.Permits
 import LeanTests.EngineClient
 import LeanTests.SpawnClass
 import LeanTests.LakeReuse
+import LeanTests.CachedImports
 import LeanTests.DocumentIdentity
 import LeanTests.LinkedFolders
 import LeanTests.DocumentPool
@@ -1466,17 +1467,23 @@ def selected? (args : List String) : IO (Option UInt32) := do
   if let "--external-nav" :: rest := args then
     LeanTests.Support.trustFixtureRoots
     return some (← LeanTests.ExternalNav.probe rest)
+  if let ["--autobp-keys", root] := args then
+    return some (← LeanTests.AutoBlueprint.keysCost root)
   if args == ["--auto-blueprint"] then
     -- the extractor's checks alone: they build Lake projects
     let r ← IO.mkRef ({} : Result)
     LeanTests.Support.disableHomeFiles
     LeanTests.AutoBlueprint.pure' (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.keys (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.fixture (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.plugins (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.statements (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.challenge (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.moduleDocs (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.realLayoutCheck (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.imports (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.buildMeanwhile (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.outOfDate (fun n ok d => check r n ok d)
     let res ← r.get
     IO.println s!"auto-blueprint: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
@@ -1552,6 +1559,14 @@ def selected? (args : List String) : IO (Option UInt32) := do
     LeanTests.LakeReuse.run (fun n ok d => check r n ok d)
     let res ← r.get
     IO.println s!"lake-reuse: {res.passed} passed, {res.failed} failed"
+    return some (if res.failed == 0 then 0 else 1)
+  if args == ["--cached-imports"] then
+    -- an import from Lake's artifact cache that is built again, in both engines, alone
+    let r ← IO.mkRef ({} : Result)
+    LeanTests.Support.trustFixtureRoots
+    LeanTests.CachedImports.run (fun n ok d => check r n ok d)
+    let res ← r.get
+    IO.println s!"cached-imports: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
   if args == ["--document-identity"] then
     -- one document for each spelling of its path, in both engines, alone
@@ -1667,6 +1682,8 @@ question to Lake before each import of the CAD library (`LeanTests.FreshImports`
 header's diagnostics across edits (`LeanTests.HeaderDiags`); `--goals-slow-tail` only the goals
 answered while the rest of the file is checked (`LeanTests.GoalsSlowTail`); `--embedded-refusal`
 only the embedded engine's refusal of precompiled code (`LeanTests.EmbeddedRefusal`);
+`--cached-imports` only those of an import from Lake's artifact cache that is built again
+(`LeanTests.CachedImports`);
 `--shared-runtime` only the shared-runtime worker's (`LeanTests.SharedRuntime`); `--lake-setup` only
 the checks of what Lake's file setup gives the engines (`LeanTests.LakeServerSetup`); `--external`
 only the external engine's and the client's (`LeanTests.ExternalEngine`, `LeanTests.EngineClient`);
@@ -1681,9 +1698,10 @@ which program runs for a project and the bounded reads before trust (`LeanTests.
 `--typed-below` only the text that is typed while a file is checked (`LeanTests.TypedBelow`);
 `--left-running` only the computations that go on after a check (`LeanTests.LeftRunning`);
 `--auto-blueprint` only the auto-blueprint extractor's, with its fixture builds
-(`LeanTests.AutoBlueprint`); `--workspace-symbols ROOT …` the workspace symbol index of a built
-project and `--workspace-symbols-server FILE …` the server's `workspace/symbol`, `--fuzzy-score
-FILE` the port of VS Code's fuzzy score (`LeanTests.WorkspaceSymbolsEngine`). -/
+(`LeanTests.AutoBlueprint`), and `--autobp-keys ROOT` the time of the cache keys of a built project;
+`--workspace-symbols ROOT …` the workspace symbol index of a built project and
+`--workspace-symbols-server FILE …` the server's `workspace/symbol`, `--fuzzy-score FILE` the port
+of VS Code's fuzzy score (`LeanTests.WorkspaceSymbolsEngine`). -/
 def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   if args == ["--list-units"] then
     for name in names, i in [0:names.size] do
@@ -1699,6 +1717,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   let ck : String → Bool → String → IO Unit := fun n ok d => check r n ok d
   LeanTests.Support.trustFixtureRoots  -- the engine bridge's trust: the fixture roots trusted
   LeanTests.AutoBlueprint.pure' ck
+  LeanTests.AutoBlueprint.keys ck
   classifyTests r
   declsTests r env
   tagTests r
@@ -1729,6 +1748,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   LeanTests.EngineClient.run ck  -- the engine client
   LeanTests.SpawnClass.run ck  -- the classes of builds and workers
   LeanTests.LakeReuse.run ck  -- the Lake lookup reused in a project
+  LeanTests.CachedImports.run ck  -- an import from Lake's artifact cache
   LeanTests.LakeServerSetup.run ck  -- Lake's options, plugins
   LeanTests.DocumentIdentity.run ck  -- one document for each spelling of its path
   LeanTests.LinkedFolders.run ck  -- files behind a link that leads out of a project

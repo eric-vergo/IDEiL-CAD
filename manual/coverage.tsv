@@ -424,6 +424,7 @@ behaviour	Terminal colours	theme-editor
 command	blueprintExtract	blueprint-from-code
 behaviour	Auto-blueprint data from a project's build	arch-sites-autobp
 behaviour	Auto-blueprint cache	caches
+behaviour	The auto-blueprint data and a generated site call a declaration proved only when	blueprint-generated-site
 command	blueprintCodeSite	blueprint-generated-site
 command	blueprintScaffold	blueprint-create-from-code
 behaviour	Generated blueprint site for a project without a Verso blueprint	blueprint-generated-site
@@ -696,6 +697,10 @@ behaviour	Text an input method composes is never lost at a quit	quitting
 behaviour	A tick only when IDEiL watches every input of the check	marks-editor
 behaviour	A build outside IDEiL takes the double tick away by where the rebuilt import lives	marks-editor
 behaviour	A worker given lines of Lake's artifact cache it cannot use	engine-workers
+behaviour	An import that Lake takes from its artifact cache, or puts back from it, is never read from an earlier build	marks-editor
+behaviour	The old compiled file of a module that moved to another package, or was taken away, gives no double tick	marks-editor
+behaviour	A kept answer of Lake starts the engine	marks-editor
+behaviour	A file is not checked again and again for one import	marks-editor
 behaviour	The line ends of a file are kept	line-endings
 mouse	6 Status bar | End of line	line-endings
 behaviour	Line breaks, undo, Page Down and a paste of 10,000 lines	arch-core-undo

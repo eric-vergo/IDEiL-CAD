@@ -654,6 +654,11 @@ modules of the project are not built yet.
   must be installed (through elan).
 - IDEiL keeps the data in the cache folder ({ref "caches"}[Caches]), with one file for each module.
   Thus a second run reads only the modules that were built again after the first run.
+- *Proved* needs a build that is up to date. The command asks Lake about the build, in the project
+  and in its packages. If you edited a file and did not build it, the declarations that rest on it
+  have no status *proved*. This also applies to a package that the project takes from a folder
+  (`path = "…"`). The message line names the modules and the command to use, for example
+  `lake build My.Module`.
 
 ## A Site for Any Project
 %%%
@@ -755,6 +760,9 @@ counts can change. Then these things occur:
 
 The site is also out of date in these cases:
 
+* You save a source file or a Lake file of the project, or of a package that the project takes from
+  a folder (`path = "…"`). A site made before the next build shows no check mark on what rests on
+  that file. *Home* then lists the modules to build.
 * A file that its informal statements were read from changes. This can be a leanblueprint TeX
   file, as soon as you save it. It can also be the manifest, the HTML cache or the front page of a
   Verso blueprint.

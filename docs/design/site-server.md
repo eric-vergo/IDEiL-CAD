@@ -360,8 +360,9 @@ site with a `rebuild failed (exit N)` banner. **Blueprint: Rebuild (force)** bui
 fingerprint and records fresh hashes.
 
 **A generated site's record** (`Ideil.Project.CodeSite`, `site.json`, format `recordTag`; another
-format counts as no record) holds the module keys (the `.hash` files Lake writes) the data was read
-with, the stats inputs' fingerprint, each file the informal statements were read from with its size
+format counts as no record) holds the state of the build that the data was read from
+(`AutoBlueprint.Built.states`: the compiled files and Lake's build records, never the `.hash` files), the
+fingerprint of the sources of the project and of its packages by path and of the settings (`inputsOf`), each file the informal statements were read from with its size
 and modification time (a Verso blueprint's manifest, HTML cache and front page, looked for whether
 present or not, so a blueprint built later is seen; a leanblueprint folder's TeX), and the
 generator's identity (`generatorId`: its program and libraries with their stamps). Stamps, not

@@ -240,6 +240,7 @@ tag docs/FEATURES.md ^G2$
 tag Ideil/Project/ComparatorLayout.lean ^[LFJCSK][1-7]$
 tag Ideil/UI/ComparatorText.lean ^[LFJCSK][1-7]$
 tag LeanTests/AutoBlueprint.lean ^[LFJCSK][1-7]$
+tag LeanTests/AutoBlueprint.lean ^rc7$
 tag LeanTests/BlueprintFreshness.lean ^[LFJCSK][1-7]$
 tag manual/Manual/Guide/Blueprint.lean ^L1$
 tag manual/Manual/Architecture/Sites.lean ^L1$

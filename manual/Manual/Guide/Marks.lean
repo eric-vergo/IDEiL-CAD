@@ -315,12 +315,13 @@ tag := "marks-editor"
   * That the file is wrong, or that it is correct. With the options of the project itself, it is
     possible that Lean accepts what it refused here and refuses what it accepted here.
 * * `⟳ [awaiting Lake]` after the engine's name
-  * The engine of the file started immediately with the settings that Lake gave for a different
-    file of the project, and it finished. The answer of Lake for this file did not arrive yet.
-    Until the answer arrives, IDEiL shows the file as a file for which Lake gave no answer. It
-    shows errors as errors. It shows no dash and no tick on the tab, beside a declaration or in the
-    check item. If
-    the answer is different, the engine starts again with it.
+  * The engine of the file started immediately with the settings that Lake gave before, for this
+    file or for a different file of the project, and it finished. The answer of Lake for the state
+    of now did not arrive yet. For example, an import can be edited and not built since then. Until
+    the answer arrives, IDEiL shows the file as a file in the check. The tab says `⟳`. The errors
+    that the engine found are in the list of problems. IDEiL shows no dash and no tick on the tab,
+    beside a declaration or in the check item. If the answer is different, the engine starts again
+    with it.
 
     While the lookup of Lake itself
     runs, the engine is not started yet (as after a change of the settings of the project). The tab
@@ -465,7 +466,9 @@ the mark from before.
   automatically, with no Restart Engine. An imported source that you edit but do not build changes
   no mark. Lean itself still uses the built file. IDEiL watches each part of a built module that
   Lean reads, also the private part of a `module` file. IDEiL compares the time and size of each
-  part. {ref "marks-known-limits"}[Known Limits] gives what IDEiL does not watch.
+  part. A module that you move to a different package, or take away, leaves its old built file. If
+  you then write an import of it, the tab gets no tick until Lake says which file is the current
+  one: use Restart Engine. {ref "marks-known-limits"}[Known Limits] gives what IDEiL does not watch.
 * *A symbolic link on the path of the tab that you look at, with a new target*: IDEiL examines the
   path again every 250 ms. It then checks the file that the tab now names. In the terminal UI, this
   occurs in about a third of a second (250 ms, plus a poll at most 50 ms later). In the window,
@@ -555,7 +558,8 @@ These are the things that the marks above leave out. They do not change:
   from the cache in the build folder of the project. Lake names the files in the cache, and the
   engines of IDEiL import the module from these files. IDEiL also watches the record that Lake
   writes for each build of the module. A new build puts new files in the cache, and Lake writes the
-  record again. IDEiL then checks the file again with the new files.
+  record again. IDEiL then checks the file again with the new files. Each time that you open a file
+  of such a project, IDEiL asks Lake for the files of the last build.
 * IDEiL does not watch the files that a check reads while Lean elaborates the file. Examples are a
   file that `include_str` reads and a file that an elaborator or a tactic of the project opens.
   IDEiL also does not watch what an `#eval`, `run_cmd` or `initialize` block reads when it runs.

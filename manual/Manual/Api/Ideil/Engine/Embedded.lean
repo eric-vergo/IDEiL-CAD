@@ -55,6 +55,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.importArtsOf}
 
+{apiDecl Ideil.Engine.Embedded.builtFile?}
+
 {apiDecl Ideil.Engine.Embedded.importParts}
 
 {apiDecl Ideil.Engine.Embedded.setupImports}
@@ -128,6 +130,18 @@ tag := "api-Ideil.Engine.Embedded-defs"
 {apiDecl Ideil.Engine.Embedded.notFoundWhy}
 
 {apiDecl Ideil.Engine.Embedded.noTraceWhy}
+
+{apiDecl Ideil.Engine.Embedded.twoTracesWhy}
+
+{apiDecl Ideil.Engine.Embedded.badTraceWhy}
+
+{apiDecl Ideil.Engine.Embedded.twoFilesWhy}
+
+{apiDecl Ideil.Engine.Embedded.noSourceWhy}
+
+{apiDecl Ideil.Engine.Embedded.recordNames?}
+
+{apiDecl Ideil.Engine.Embedded.recordMax}
 
 {apiDecl Ideil.Engine.Embedded.libChangedWhy}
 

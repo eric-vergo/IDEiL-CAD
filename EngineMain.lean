@@ -968,14 +968,14 @@ shared-runtime worker). Thus the initializers and elaborators of the precompiled
 natively. -/
 def autoBlueprintHandler (permit : Ideil.Rt.Permit .engine)
     (plugins : Array System.FilePath := #[]) : Protocol.Req → Option (IO Protocol.Resp)
-  | .autoBlueprint modules own out compat => some do
+  | .autoBlueprint file => some do
     let ps ← Ideil.Engine.Embedded.takePlugins plugins
     unless ps.isEmpty do
       unsafe Lean.enableInitializersExecution
       Lean.withImporting do
         for p in ps do permit.loadPlugin p
-    let req : Ideil.Project.AutoBlueprintCore.Request :=
-      { modules, own, out := out.toString, compat }
+    let req : Ideil.Project.AutoBlueprintCore.Request ← IO.ofExcept
+      (Ideil.Project.JsonCap.parse (← Ideil.Rt.IO.readFile file) >>= Lean.fromJson?)
     let r ← unsafe Ideil.Project.AutoBlueprintCore.extract req
     let n := r.modules.foldl (· + ·.nodes.size) 0
     return .autoBlueprint r.modules.size n r.importMs r.extractMs

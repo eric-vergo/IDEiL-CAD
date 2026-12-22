@@ -51,7 +51,11 @@ Checks of the pure parts of `Ideil.Engine.Embedded.inputs` and of the stamps of 
     like the library's, a project's build product, a path spelled under the library with `..`
     components that leads outside it, a file reached through a link in the library to a folder
     outside it, a file that is not there and every file of a library whose real path cannot be
-    resolved are not.
+    resolved are not;
+11. an import whose files do not settle (`takeInputs`): an engine that names the same one after each
+    restart gets `maxRebuilt` restarts, each later than the one before, and then the reason. An
+    answer that confirms the inputs, a build that IDEiL ran and another import start the count
+    again.
 -/
 
 namespace LeanTests.EngineInputs
@@ -249,6 +253,35 @@ def checkSchedule (check : Check) : IO Unit := do
     (saves && st3.inputsWanted == st.inputsWanted + 1) s!"{saves} {st3.inputsWanted}"
 
 open Ideil.UI.EngineBridge in
+/-- Item 11 of the module docstring: the answers of an engine, each after the restart that the one
+before it asked for. -/
+def checkRebuiltAgain (check : Check) : IO Unit := do
+  let br ← new {} "/w/a.lean"
+  let epoch ← br.sh.opEpoch.get
+  let answer (loc : Local) (i : Ideil.Engine.InputsState) (afterBuild : Bool := false) :
+      IO Local := do
+    br.sh.inputsAnswers.set
+      #[{ key := "", front := true, epoch, afterBuild, guard? := none, answer := some i }]
+    return (← takeInputs br {} { loc with restartAt := none } 1000).1
+  let mut l ← br.loc.get
+  let mut due := #[]
+  for _ in [0:maxRebuilt + 2] do
+    l ← answer l (.changed "A")
+    due := due.push l.restartAt
+  check "engine inputs: an import that is named again after each restart: some restarts, each \
+      later than the one before, then none and the reason"
+    (due == #[some 1000, some 2000, some 3000, none, none] &&
+     l.inputsGap? == some (stillRebuiltWhy "A") && l.inputsEpoch? == some epoch) s!"{due}"
+  let other ← answer l (.changed "B")
+  let built ← answer l (.changed "A") (afterBuild := true)
+  let settled ← answer l (.unchanged 1)
+  let after ← answer settled (.changed "A")
+  check "engine inputs: another import, a build of IDEiL and a confirmed check start the count \
+      again"
+    (other.restartAt == some 1000 && built.restartAt == some 1000 && settled.inputsGap?.isNone &&
+     after.restartAt == some 1000) s!"{other.restartAt} {built.restartAt} {after.restartAt}"
+
+open Ideil.UI.EngineBridge in
 /-- Item 7 of the module docstring: the interval of the part `own` under rounds of injected
 durations. The part `packages` is never due here, so every round asked is one of the part `own`. -/
 def checkOwnStretch (check : Check) : IO Unit := do
@@ -442,6 +475,7 @@ def run (check : Check) : IO Unit := do
     s!"{least 4 #[5, 5, 5, 400]}"
   checkParts check
   checkSchedule check
+  checkRebuiltAgain check
   checkOwnStretch check
   checkCostsFollowDoc check
   checkOverrunCounts check

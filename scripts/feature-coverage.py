@@ -55,6 +55,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FEATURES = os.path.join(ROOT, "docs", "FEATURES.md")
 LAYERS = ["unit", "stub", "pty", "gui script", "real QA"]
 UNIT_FILES = {"Unit", "Engine", "Kernel", "Rt", "Interp", "SpawnClass", "LakeReuse", "LakeServerSetup",
+              "CachedImports",  # run by Engine
               "SharedRuntime", "NotBuiltImports", "ProjectToolchain", "WorkerStop", "ToolchainSources",
               "TypedBelow", "LeftRunning", "PrivateLake",  # run by Engine, and PrivateLake by LakeServerSetup
               "KeptEngines", "ExternalProbe", "GoalsSlowTail", "WorkerPreamble", "FreshImports"}

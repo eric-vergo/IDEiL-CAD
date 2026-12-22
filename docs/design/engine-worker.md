@@ -170,7 +170,7 @@ retrying (`effKind`).
 and serves one request per line on standard input:
 
     ideil-engine --serve [--search-path P]* [--dynlib D]* [--plugin L]* [--options JSON]
-                         [--src-root R]* [--interp] [--goal-timeout MS]
+                         [--src-root R]* [--lake-sources] [--interp] [--goal-timeout MS]
 
 The parent resolves the project once and passes the result as arguments (`Worker.Args.toList`), so the
 worker never runs Lake. The options name the document that they belong to, and an import of `CadView`

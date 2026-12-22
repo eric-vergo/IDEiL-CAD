@@ -246,12 +246,59 @@ imported by the search path, which leads to the files Lake names, so a project w
 as before. The inputs of a module of the cache are the files Lake named and its record: a new build names
 other files and leaves the old ones as they were, so only the record's change shows it, and a restart of an
 engine with such imports asks Lake again (a restart with the setup kept would import the old files and
-find the record unchanged). A late setup whose `importArts` differ from the started one restarts the engine
+find the record unchanged). For the same reason no answer that names such files is kept for the next
+opening of a file (`project-settings.md`). A build can also come between Lake's answer and an import, and
+an edit of the header imports again with the answer the engine was created with. So the engine reads the
+record when it makes its list: the record names the files of the last build (`outputs`), and when they are
+not the ones the engine imported, the list says `changed` from the start (`Embedded.recordNames?`); a
+record that cannot be read, or names no files, makes it `incomplete` (`badTraceWhy`). The records are
+read one time for each import: about 30 ms more for 400 modules in the cache (`ideil-engine-test
+--inputs-cost`, its line `listed`), nothing for a project without it. Lake leaves the record of a module
+that moved to another package, so several build folders can hold one, and the order of the search path
+does not tell which is the module's. The folder of the module's source does (`SrcPath.ownFolder?`): that
+record is read, and all of them are watched. When the source does not tell (it is in two packages, or in
+none that builds in the default folder), the list is `incomplete` (`twoTracesWhy`). Lake can also put files of the cache back into the build folder (it
+does so when the project does not turn the cache on and a build in a terminal did). It puts them back
+with the modification time of their first build, so their own time does not show that they came after the
+import; Lake writes the record at that moment, and a record as new as the import counts as a change for
+every module. The record of each module of the part `own` is also one of the inputs: Lake writes it after
+the files of the module, so an engine that imports between the two, and is told that the module is not
+built, imports again when the build of the module is over. A late setup whose `importArts` differ from the started one restarts the engine
 (`lateVerdict`). Weighed and not taken: stamping only the cache files (a new build is never found);
 watching the cache's folder (every build of any project writes there); `restoreAllArtifacts`, which makes
 Lake copy every module into the build folder (it is the project's choice, and the engines must follow
 what Lake names); passing the whole `importArts` (for a project without the cache it names the files the
 search path leads to, and it would send megabytes to every worker for nothing).
+
+**A module with two compiled files.** Lake leaves the compiled file of a module that moves to another
+package, or that is taken away. The import by a search path reads the first folder that holds the package
+of the module, so it can read the old file, whatever the order of the path is. Three rules hold instead:
+
+- A module that Lake names is imported from the file Lake names. When another build folder comes first for
+  its package, or holds an `.olean` of it too, it goes to the engine with its files, as a module of the
+  cache does (`SetupResult.exact`). The answer that says so is not kept, and no later file of the project
+  starts from the project record. An engine that started from the record is restarted when its search path
+  leads to another file than Lake names (`Setup.judge`, `SetupResult.ledBy`).
+- An edit of the header imports modules that Lake was not asked about. The bridge asks it then
+  (`project-settings.md`, "The answer that the marks rest on"), and no mark comes before the answer. Until then, and for a
+  caller that has no bridge, the engine tells what it sees itself. When two folders hold a compiled
+  file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when it is in
+  the build folder of a package and no source folder of the project holds its source
+  (`Embedded.noSourceWhy`; only when Lake gave the source folders). Lake's answer then
+  names the right file, and the engine starts again with it, or says that the import is not built.
+- A kept answer is for the header Lake was asked about (`Setup.kept?`).
+
+**An import that is edited and not built.** Lean imports the build that is there, so no input changes and
+no message shows it. Lake says it: the bridge asks it after each import that an
+engine makes, and holds the marks back until the answer is there (`project-settings.md`, "The answer that the
+marks rest on"). A tab that is checked already keeps its mark until then.
+
+**Imports that do not settle.** When an engine names a changed import, it imports again. A file whose
+modification time is in the future, for example, looks changed after each import. So the restarts for one
+import, with no check between them that confirms the inputs, are counted: after `maxRebuilt` (3), each later
+than the one before (`rebuiltDelayMs`), the file is `uncovered` with the reason (`stillRebuiltWhy`), and is
+not checked again until the user restarts the engine, IDEiL builds, or another import changes. Two restarts
+can be necessary when Lake writes the files of one module during the import.
 
 **How often the inputs are asked about.** The bridge asks about every input before it reports `ready`
 (once per operation epoch: this question makes the engine's list), every engine when a build IDEiL started

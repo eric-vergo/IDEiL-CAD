@@ -24,6 +24,13 @@ shortTitle := "Engine.SrcPath"
 
 {apiModule Ideil.Engine.SrcPath}
 
+# Types
+%%%
+tag := "api-Ideil.Engine.SrcPath-types"
+%%%
+
+{apiDecl Ideil.Engine.SrcPath.Finder}
+
 # Definitions
 %%%
 tag := "api-Ideil.Engine.SrcPath-defs"
@@ -38,3 +45,27 @@ tag := "api-Ideil.Engine.SrcPath-defs"
 {apiDecl Ideil.Engine.SrcPath.projectRoots}
 
 {apiDecl Ideil.Engine.SrcPath.roots}
+
+{apiDecl Ideil.Engine.SrcPath.atModulePath}
+
+{apiDecl Ideil.Engine.SrcPath.oleanRoot}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.of}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.physical}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.holders}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.leads}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.another}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.hasSource}
+
+{apiDecl Ideil.Engine.SrcPath.Finder.files}
+
+{apiDecl Ideil.Engine.SrcPath.buildFolder}
+
+{apiDecl Ideil.Engine.SrcPath.isBuildFolder}
+
+{apiDecl Ideil.Engine.SrcPath.ownFolder?}

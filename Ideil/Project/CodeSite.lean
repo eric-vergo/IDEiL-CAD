@@ -58,8 +58,8 @@ folder of the auto-blueprint for the project, `<AutoBlueprint.dir>/<projectDir>/
   4. The data.
   5. The generator runs under the root of the project, at utility class, into an empty folder.
      This folder then replaces the earlier site (`nextSite`, `replaceSite`).
-  6. The record (`site.json`): the module keys that the data was read with, and the fingerprint
-     of the files that the stats page reads (`BlueprintCache.statsInputs`).
+  6. The record (`site.json`): the state of the build that the data was read from, and the
+     fingerprint of the sources and settings (`inputsOf`).
 
   The generator gets the Lean installation of the project as `LEAN_SYSROOT` (`sysrootOf?`). If
   Lean is not installed, there is no value, and then no checker is found. On each generation, the
@@ -82,14 +82,17 @@ folder of the auto-blueprint for the project, `<AutoBlueprint.dir>/<projectDir>/
   challenge, built, IDEiL tells the generator the reason (`--challenge-not-built`, `Comparison`,
   `comparisonOf`). The generator then does not do the comparisons, and the page gives the reason.
 * **Freshness** (`check`) compares these inputs against the record:
-  * the current module keys (the `.hash` files that Lake writes, no import);
-  * the stats inputs;
+  * the state of the build (`keysOf`: the compiled files and build records of the modules and of all
+    that they import; no module is loaded);
+  * the sources of the project and of its packages by path, the settings and the stats inputs
+    (`inputsOf`);
   * the files that the informal statements were read from. These are the manifest, HTML cache
     and front page of a Verso blueprint, or the TeX of a leanblueprint folder.
   * the identity of the generator (`generatorId`).
 
-  The result is fresh, or stale with the reason. The site follows the build. IDEiL sees a Lean
-  edit after it is built, and a TeX statement immediately after it is saved.
+  The result is fresh, or stale with the reason. A generation for a source that is edited and not
+  built calls nothing proved that rests on it (`AutoBlueprint.Entry.unproved`), and the page and
+  the message name the modules to build (`leftOut`).
 -/
 
 namespace Ideil.Project.CodeSite
@@ -102,7 +105,7 @@ def formatTag : String := "verso-blueprint-code-1"
 
 /-- The format tag of the record (a record of another format counts as no record: the site is
 generated again). -/
-def recordTag : String := "ideil-code-site-2"
+def recordTag : String := "ideil-code-site-4"
 
 /-- The hovers of `entries`, each constant one time (that of the first module). -/
 def hoversOf (entries : Array Entry) : Array AutoBlueprintCore.Hover := Id.run do
@@ -124,6 +127,16 @@ def shownName : Name → Name
   | .str p s => .str (shownName p) (s.replace "<" "<\u2060")
   | .num p k => .num (shownName p) k
 
+/-- The modules of `s.outOfDate` with the reason, for the list of the page that names the modules
+left out: what is left out of them is each proof. -/
+def leftOut (s : Summary) : Array (Name × String) :=
+  let command := if s.toBuild.isEmpty || s.toBuild.size > 3 then "lake build" else
+    "lake build " ++ " ".intercalate (s.toBuild.map toString).toList
+  s.outOfDate.map fun m => (m, match s.unjudged? with
+    | some why => s!"its proofs, because Lake did not say if its build is up to date ({why})"
+    | none => s!"its proofs, because its build is older than a source; run {command} and generate \
+        the site again")
+
 /-- The data of `entries` in the fork's input format, with the informal statements and the TeX
 prelude of `g`. Each declaration's `display` is `shownName` of the name it is written with. -/
 def dataJson (toolchain : String) (s : Summary) (entries : Array Entry)
@@ -144,7 +157,7 @@ def dataJson (toolchain : String) (s : Summary) (entries : Array Entry)
       ("module", toJson e.module), ("source", e.source),
       ("declarations", .arr (e.data.nodes.map node))])),
     ("unbuilt", toJson s.unbuilt),
-    ("skipped", toJson (s.skipped.map fun (m, why) =>
+    ("skipped", toJson ((s.skipped ++ leftOut s).map fun (m, why) =>
       Json.mkObj [("module", toJson m), ("reason", why)]))]
 
 /-- The folder in the cache directory `cache` that belongs to the project of `root`
@@ -185,9 +198,10 @@ def replaceSite (folder : FilePath) : IO Unit := do
 structure Record where
   /-- `recordTag`. -/
   format : String := recordTag
-  /-- The module keys the data was read with (`AutoBlueprint.keyOf`), by module. -/
+  /-- The state of the build that the data was read from (`AutoBlueprint.Built.states`), by module
+  (`""`: not known). -/
   keys : Array (String × String)
-  /-- The fingerprint of the files the Project Stats page reads. -/
+  /-- The fingerprint of the sources and the settings (`inputsOf`). -/
   inputs : String
   /-- The files the informal statements were read from (`CodeSiteStatements.Gathered.read`), each
   with its `stampOf`. -/
@@ -196,14 +210,27 @@ structure Record where
   generator : String := ""
   deriving ToJson, FromJson, Inhabited, BEq
 
-/-- The fingerprint of the files the Project Stats page reads (`BlueprintCache.statsInputs`):
-path, size and modification time of each. `root` is the project's root
-(`AutoBlueprint.projectRoot`). -/
+/-- The fingerprint of the files that decide what the site says, except for the compiled ones: path,
+size and modification time of each. They are these:
+
+* the files that the Project Stats page reads (`BlueprintCache.statsInputs`), which have the Lean
+  sources of the project;
+* the same files of each package by path. Its sources are the user's own, thus an edit there can
+  put the build out of date as one in the project can;
+* the settings of the project and its packages (`Ideil.Project.stampOf`), which Lake's judgement
+  rests on.
+
+`root` is the project's root (`AutoBlueprint.projectRoot`). -/
 def inputsOf (root : FilePath) : IO String := do
   let mut pairs : Array (String × UInt64) := #[]
-  for rel in ← BlueprintCache.statsInputs root do
-    let some st ← (try some <$> stat (root / rel) catch _ => pure none) | continue
-    pairs := pairs.push (rel, hash s!"{st.size}:{st.mtimeSec}.{st.mtimeNsec}")
+  let manifest := (← ConfigDir.readText? (root / "lake-manifest.json")).getD ""
+  for p in #[{ name := "", dir := root }] ++ AutoBlueprint.pathPackages root manifest do
+    for rel in ← BlueprintCache.statsInputs p.dir do
+      let some st ← (try some <$> stat (p.dir / rel) catch _ => pure none) | continue
+      let name := if p.name.isEmpty then rel else s!"{p.name}: {rel}"
+      pairs := pairs.push (name, hash s!"{st.size}:{st.mtimeSec}.{st.mtimeNsec}")
+  for f in ← Ideil.Project.stampOf root do
+    pairs := pairs.push (s!"settings: {f.path}", f.text)
   return BlueprintCache.hex (BlueprintCache.combine pairs)
 
 /-- The size and modification time of the file at `p` (`absent` when there is none). -/
@@ -213,16 +240,15 @@ def stampOf (p : FilePath) : IO String := do
   | none => return "absent"
 
 /-- The project's toolchain as the auto-blueprint keys its modules. -/
-def toolchainOf (root : FilePath) : IO String := do
-  let ws? : Option Workspace ← (try find? root catch _ => pure none)
-  return ((ws?.bind (·.toolchain?)).getD ideilToolchain).trimAscii.toString
+def toolchainOf (root : FilePath) : IO (String × Option FilePath) := do
+  AutoBlueprint.toolchainOf (← try find? root catch _ => pure none)
 
-/-- The current module keys of the project at `root`. No module is read. `root` is the root of the
-project (`AutoBlueprint.projectRoot`). -/
+/-- The current state of the build of the project at `root` (`AutoBlueprint.Built.states`). No
+module is loaded, and no process starts. `root` is the root of the project
+(`AutoBlueprint.projectRoot`). -/
 def keysOf (root : FilePath) : IO (Array (String × String)) := do
-  let toolchain ← toolchainOf root
   let p ← AutoBlueprint.plan root
-  p.code.mapM fun m => return (m.file.module.toString, ← AutoBlueprint.keyOf toolchain m)
+  return (← AutoBlueprint.builtOf (← toolchainOf root) p).states p
 
 /-- The blueprint generator: `IDEIL_BLUEPRINT_GENERATOR` of the test build, the generator in the
 app, else the VersoBlueprint build of the project (`SiteGenerator.locate`). If there is none, the
@@ -547,6 +573,20 @@ def comparisonOf (built : Array Challenge) : Comparison × String :=
       (.notBuilt what, s!"; the headline was not compared ({what})")
     else (.compare, s!"; not built, so not compared on its band: {what}")
 
+/-- `comparisonOf` for the challenges of the project at `root` with the data `s`. The generator
+holds a solution to the sources of the project's own modules. It does not look at those of another
+package. Thus nothing is compared when a solution rests on a module of another package that is out
+of date. Each headline then says why. -/
+def comparisonFor (root : FilePath) (s : Summary) (built : Array Challenge) :
+    IO (Comparison × String) := do
+  let (comparison, headline) := comparisonOf built
+  let some c := (← challengesOf root).find? (s.outOfDateBelow.contains ·.solutionModule)
+    | return (comparison, headline)
+  if comparison matches .notBuilt _ then return (comparison, headline)
+  let m := c.solutionModule
+  let why := s!"{m} rests on a package that changed since its build; run lake build {m}"
+  return (.notBuilt why, s!"; the headline was not compared ({why})")
+
 /-- The layout check of the Comparator files of the project at `root` by the generator `g`
 (`vbp comparator-check`). The check reads the files only, and runs nothing of the project. It
 occurs when the project has such files (`ComparatorLayout.present`). The result is `none` when the
@@ -758,6 +798,8 @@ where
                  message := Ideil.UI.ComparatorText.layoutMessage lines
                    (← ComparatorLayout.legacy? root) }
     let challenges ← buildChallenges root
+    -- before Lake is asked what is up to date: a later edit makes the site stale
+    let inputs ← inputsOf root
     let (s, entries) ← AutoBlueprint.run root { force } (cache?.map some)
     if s.refused then return { ok := false, refused := true, message := s.message }
     if entries.isEmpty then return { ok := false, message := s.message }
@@ -767,15 +809,14 @@ where
     let data := folder / "code-site.json"
     let g ← CodeSiteStatements.gather root entries
     -- the generator must never run on an earlier generation's data
-    unless ← ConfigDir.writeText data (dataJson (← toolchainOf root) s entries g).compress do
+    unless ← ConfigDir.writeText data (dataJson (← toolchainOf root).1 s entries g).compress do
       return { ok := false, counts := g.counts,
                message := s!"Blueprint: the generator's data could not be written to {data}" }
     let exe ← match exe? with
       | .ok e => pure e
       | .error why => return { ok := false, counts := g.counts, message := why }
-    let inputs ← inputsOf root
     -- a headline without a comparison says why: the generator writes it
-    let (comparison, headline) := comparisonOf challenges
+    let (comparison, headline) ← comparisonFor root s challenges
     let next := nextSite folder
     if ← isDir next then removeAll next
     match ← runGenerator permit exe root data next (comparison := comparison)
@@ -791,13 +832,14 @@ where
       -- an acceptance of a build whose sources changed since is said as the site says it
       let replay := SiteGenerator.qualifyReplay replay (← SiteMarks.sourcesChanged (siteDir folder))
       let statements ← g.read.mapM fun p => return (p.toString, ← stampOf p)
-      let rec_ : Record := { keys := entries.map fun e => (e.module.toString, e.key), inputs,
+      let rec_ : Record := { keys := s.states, inputs,
                              statements, generator := ← generatorId exe }
       discard <| ConfigDir.writeText (folder / "site.json") (toJson rec_).compress
       let unbuilt := if s.unbuilt.isEmpty then "" else s!", {s.unbuilt.size} modules not built"
+      let unproved := if s.unproved.isEmpty then "" else "; " ++ s.unproved
       let note := (s.note?.map (· ++ "; ")).getD ""
       let (message, short) := generatedMessage s!"{s.declarations} declarations in \
-        {entries.size} modules{unbuilt}; {g.counts.line}" replay headline note
+        {entries.size} modules{unbuilt}; {g.counts.line}{unproved}" replay headline note
       return { ok := true, dir? := some (siteDir folder), counts := g.counts, message, short }
 
 /-- The freshness of the generated site of the project that `root` belongs to
@@ -805,7 +847,9 @@ where
 reason, as data (`Ideil.UI.SiteStale`). The reasons are these:
 
 * no site yet, or no record of this format;
-* a module built again, or a module built or gone;
+* a module built or gone;
+* a module without a key: it is not known if it, or something that it imports, changed;
+* a module built again, or a module that it imports;
 * the files of the stats page;
 * the files that the informal statements were read from;
 * the generator.
@@ -821,11 +865,13 @@ def check (root : FilePath) (folder? : Option FilePath := none)
   let some r ← loadRecord folder | return some .noRecord
   let now ← keysOf root
   if now.map (·.1) != r.keys.map (·.1) then return some .modulesChanged
-  let changed := now.filter fun (m, k) => r.keys.find? (·.1 == m) != some (m, k)
-  unless changed.isEmpty do
-    let names := (changed.extract 0 3).map (·.1)
-    return some (.rebuilt s!"{", ".intercalate names.toList}\
-      {if changed.size > 3 then s!" +{changed.size - 3}" else ""}")
+  let upToThree (ms : Array (String × String)) : String :=
+    s!"{", ".intercalate ((ms.extract 0 3).map (·.1)).toList}\
+      {if ms.size > 3 then s!" +{ms.size - 3}" else ""}"
+  let unknown := now.filter (·.2.isEmpty)
+  unless unknown.isEmpty do return some (.unknownImports (upToThree unknown))
+  let changed := (now.zip r.keys).filter (fun (a, b) => a.2 != b.2) |>.map (·.1)
+  unless changed.isEmpty do return some (.rebuilt (upToThree changed))
   if (← inputsOf root) != r.inputs then return some .inputsChanged
   for (p, s) in r.statements do
     if (← stampOf p) != s then

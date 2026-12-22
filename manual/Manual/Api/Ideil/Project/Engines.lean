@@ -66,8 +66,6 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.bundledFor}
 
-{apiDecl Ideil.Project.withCheck}
-
 {apiDecl Ideil.Project.ProjectInfo.recheck}
 
 {apiDecl Ideil.Project.ProjectInfo.lateVerdict?}

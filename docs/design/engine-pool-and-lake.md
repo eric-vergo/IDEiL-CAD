@@ -143,10 +143,11 @@ import of `CadView`").
 ### Reusing the lookup across a project's files
 
 The first lookup in a workspace fills its project record; a later file of the same project starts from
-it and its own `setup-file` runs behind the engine, which is replaced once when the late answer needs
-it (`project-settings.md`, "The project record"). Until that answer arrives the engine item carries
-` [awaiting Lake]`, and a file Lake gave no answer for shows ` [no project settings]`
-(`EngineRun.noProject`). Whether a precompiled project's files may start from the record depends on the
+it, and a file that was open before starts from the answer kept for it. Lake is asked about the file
+itself behind the engine, which is replaced once when the late answer needs it
+(`project-settings.md`, "The project record"). Until that answer arrives the engine item carries
+` [awaiting Lake]` (`EngineRun.awaitingLake`), and a file Lake gave no answer for shows
+` [no project settings]` (`EngineRun.noProject`). Whether a precompiled project's files may start from the record depends on the
 engine: `servePrecompiled := !hostsPlugins` (`createSupervised`, `createEmbedded`), so the built-in
 worker and the embedded engine do, and the shared-runtime worker, which loads plugins, takes the full
 lookup for each of them.
@@ -315,7 +316,7 @@ What the engine needs that plain `lean` does not do:
   complete" mark of the declaration status) and import with the server's rules. Dropping it and deciding
   "proof complete" from each declaration's diagnostics and `sorry` markers would change `#eval` and
   initializer rules in `module` files; not done.
-- **The Lake lookup** per worker start; the project record removes it for later files.
+- **The Lake lookup** per worker start; the project record puts it behind the engine for later files.
 - **`Elab.async`** is on, as in the server and `lean`; with it off the engine used one thread and was
   about 3× slower on the large files. The single-threaded order is kept behind `IDEIL_ELAB_ASYNC=0`.
   With asynchronous elaboration the reporter meets messages in an order that depends on scheduling; the
@@ -341,7 +342,8 @@ Lean's task manager with its default size and map, rather than read, the `.olean
   first push holds only the commands checked so far, so the list would shrink and grow again; keeping
   them until the new worker is idle shows one consistent list (` stale`, `engine-worker.md`).
 - **Linking Lake** for workspace loading and `setup-file`: see "Lake as a subprocess".
-- **Passing `setup-file`'s per-module artifact map straight to the import**: the search path is enough.
+- **Passing the whole per-module artifact map of `setup-file` to the import**: only the modules that the
+  search path does not surely lead to go there with their files (`SetupResult.importArts`).
 - **Starting a precompiled project's later files from the record and relying on the restart**: measured
   slower for blueprint chapters and briefly wrong (`project-settings.md`, Measurements). A finer rule,
   starting from the record

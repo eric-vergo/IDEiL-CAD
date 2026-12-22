@@ -47,4 +47,6 @@ tag := "api-Ideil.Project.JsonCap-defs"
 
 {apiDecl Ideil.Project.JsonCap.Pruned.readValue}
 
+{apiDecl Ideil.Project.JsonCap.member?}
+
 {apiDecl Ideil.Project.JsonCap.parsePruned}

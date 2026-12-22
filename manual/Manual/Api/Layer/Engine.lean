@@ -90,7 +90,8 @@ module's docstring:
   IDEiL was built against, pinned
 * {ref "api-Ideil.Engine.SharedRuntime"}[`Ideil.Engine.SharedRuntime`] — The shared-runtime worker:
   which worker a supervised engine runs
-* {ref "api-Ideil.Engine.SrcPath"}[`Ideil.Engine.SrcPath`] — Module → source file
+* {ref "api-Ideil.Engine.SrcPath"}[`Ideil.Engine.SrcPath`] — Module → source file, and module →
+  compiled file
 * {ref "api-Ideil.Engine.Supervised"}[`Ideil.Engine.Supervised`] — Supervised engine
 * {ref "api-Ideil.Engine.Types"}[`Ideil.Engine.Types`] — Engine interface
 * {ref "api-Ideil.Engine.Worker"}[`Ideil.Engine.Worker`] — Engine worker

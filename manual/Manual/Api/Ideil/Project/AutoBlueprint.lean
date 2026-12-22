@@ -35,6 +35,8 @@ tag := "api-Ideil.Project.AutoBlueprint-types"
 
 {apiDecl Ideil.Project.AutoBlueprint.Plan}
 
+{apiDecl Ideil.Project.AutoBlueprint.Built}
+
 {apiDecl Ideil.Project.AutoBlueprint.Ref}
 
 {apiDecl Ideil.Project.AutoBlueprint.Entry}
@@ -64,9 +66,23 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.closeOver}
 
+{apiDecl Ideil.Project.AutoBlueprint.sourceGone}
+
 {apiDecl Ideil.Project.AutoBlueprint.plan}
 
-{apiDecl Ideil.Project.AutoBlueprint.keyOf}
+{apiDecl Ideil.Project.AutoBlueprint.toolchainOf}
+
+{apiDecl Ideil.Project.AutoBlueprint.builtOf}
+
+{apiDecl Ideil.Project.AutoBlueprint.Built.keys}
+
+{apiDecl Ideil.Project.AutoBlueprint.Built.states}
+
+{apiDecl Ideil.Project.AutoBlueprint.markOf}
+
+{apiDecl Ideil.Project.AutoBlueprint.importsOf}
+
+{apiDecl Ideil.Project.AutoBlueprint.goneOf}
 
 {apiDecl Ideil.Project.AutoBlueprint.refsOf}
 
@@ -80,8 +96,6 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.runWorker}
 
-{apiDecl Ideil.Project.AutoBlueprint.pluginsFor}
-
 {apiDecl Ideil.Project.AutoBlueprint.viaWorker}
 
 {apiDecl Ideil.Project.AutoBlueprint.viaScript}
@@ -90,7 +104,13 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.indexJson}
 
+{apiDecl Ideil.Project.AutoBlueprint.someNames}
+
+{apiDecl Ideil.Project.AutoBlueprint.Summary.unproved}
+
 {apiDecl Ideil.Project.AutoBlueprint.Summary.line}
+
+{apiDecl Ideil.Project.AutoBlueprint.Entry.unproved}
 
 {apiDecl Ideil.Project.AutoBlueprint.projectRoot}
 
