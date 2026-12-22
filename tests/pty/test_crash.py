@@ -455,7 +455,7 @@ class CrashTest(unittest.TestCase):
         a.wait_for(computing, timeout=60)
         # an edit above: until line 7 is through, no command of the text has asked for the solid
         a.send_keys("<C-Home>" + "<Down>" * 4 + "<End> -- c")
-        a.wait_for(r"⟳ L7\b", timeout=60)
+        a.wait_for(r"⟳ L%d\b" % 7, timeout=60)
         a.wait_for(computing, timeout=60)
         # the end of the computation, and the small work of the engine at each move of the cursor
         a.wait_for(r"idle(?! \[leancad)", timeout=180)
