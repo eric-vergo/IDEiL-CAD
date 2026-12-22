@@ -971,7 +971,8 @@ def importTurnTests (r : IO.Ref Result) : IO Unit := LeanTests.Support.withTempD
   IO.FS.writeFile (tmp / "Gate.lean") ("initialize\n" ++ LeanTests.FreshImports.gate tmp)
   let out ← IO.Process.output {
     cmd := ((← Lean.findSysroot) / "bin" / "lean").toString
-    args := #["-o", (tmp / "Gate.olean").toString, (tmp / "Gate.lean").toString] }
+    args := #["-o", "Gate.olean", "Gate.lean"]
+    cwd := some tmp }
   let text := "import Gate\n#eval 6 * 7\n"
   let first ← start text
   LeanTests.Support.waitUntil (tmp / "at").pathExists 60000
