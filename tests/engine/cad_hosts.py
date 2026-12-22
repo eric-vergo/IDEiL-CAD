@@ -1012,7 +1012,7 @@ def loose_changes(work, terminal):
 
 
 def pending_edit(project, session, build):
-    """One elaboration and one worker through a pending edit, no answer after an import change."""
+    """One elaboration and one worker through a pending edit, and a new worker after an import change."""
     for changed in (False, True):
         build(4)
         ready, release = project / 'edit-ready', project / 'edit-release'
@@ -1022,7 +1022,8 @@ def pending_edit(project, session, build):
         edited = project / 'Next.lean'
         edited.write_text(waiting_command(PROJECT, ready, release,
                           f'  IO.FS.withFile "{meter}" .append fun h => h.putStrLn "edit"\n'))
-        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list', 'pid', 'starts']
+        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list', 'scene:0',
+                'pid', 'starts']
         with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as child:
             lines = []
@@ -1042,15 +1043,13 @@ def pending_edit(project, session, build):
             out, err = child.communicate(timeout=60)
             out = ''.join(lines) + out
             assert child.returncode == 0 and 'solids v=0 n=1' in out, (out, err)
-            assert 'edit v=1' in out and 'starts=1 ' in out, out
-            assert meter.read_text().splitlines() == ['edit'], out
+            assert 'edit v=1' in out and 'solids v=1 n=1' in out, out
+            height, workers = (5, 2) if changed else (4, 1)
+            assert re.search(rf'^scene v=1 .*\.\.2\.0+,3\.0+,{height}\.0+ .* current=true ', out, re.M), out
+            assert f'starts={workers} ' in out and meter.read_text().splitlines() == ['edit'] * workers, out
             pids = re.findall(r'worker pid=(\d+)', out)
-            assert pids and int(pids[0]) > 1, out
-            if changed:
-                assert 'solids v=1' not in out and 'Dimensions changed' in out, out
-            else:
-                assert 'solids v=1 n=1' in out and pids == [pids[0]] * 2, out
-    print('PASS one elaboration while the next list waits, including rejected stale inputs', flush=True)
+            assert len(pids) == 2 and int(pids[0]) > 1 and len(set(pids)) == workers, out
+    print('PASS one elaboration while the next list waits, and the new scene after a changed import', flush=True)
 
 
 def delayed_dependency(project, design, terminal, session, lake):
