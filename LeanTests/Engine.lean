@@ -898,6 +898,8 @@ def partsTests (r : IO.Ref Result) : IO Unit := do
       check "two" false "a line\nand “another”"),
     ("cut", fun check => do
       check "three" true ""
+      -- (it leaves no folder behind)
+      LeanTests.Support.removeScratch
       IO.Process.exit 3)]
   let ended := "its process gives each check, and ends after the last one"
   let said ← said.get
