@@ -206,7 +206,7 @@ class EngineSuite:
         if self.reserve < 0 or not math.isfinite(self.reserve):
             raise ValueError("invalid disk reserve")
         self.env = dict(os.environ, IDEIL_TEST_UNIT_TIMES="1")
-        for key in ("SHARD", "CLAIMS", "COSTS", "RERUN", "UNITS"):
+        for key in ("SHARD", "CLAIMS", "COSTS", "RERUN", "UNITS", "PART"):
             self.env.pop("IDEIL_TEST_" + key, None)
         self.reaper = Reaper()
         self.interrupted = False
