@@ -33,8 +33,8 @@ kind gives the default of the field.
   fields and ends the worker at once.
 * `Fallback`: the worker to change to when the first one cannot start.
 * `State`, `Conn`: the state of the supervisor, and its connection to the current worker.
-* `WatchCfg`, `WatchSample`, `WatchAct`, `watchDecide`, `StuckRun`, `stuckStep`, `stuckDecide`: the
-  policy of the watchdog, as pure functions.
+* `WatchCfg`, `WatchSample`, `WatchAct`, `watchDecide`, `StuckPoll`, `StuckRun`, `stuckStep`,
+  `stuckDecide`: the policy of the watchdog, as pure functions.
 * `findWorker`: where the worker executable is.
 
 ## Implementation notes
@@ -54,7 +54,7 @@ A new worker gets the current document again (`openDoc`, then `update` to the cu
 The same poll replaces a worker that continues to use CPU when it is idle after an update. An
 example is an `#eval` loop, which never checks for cancellation. The poll counts CPU time. Thus, it
 also finds a loop that gets only part of a core on a busy machine (`stuckStep`). It does not replace
-a worker in which leancad only computes solids of the present text (`stuckDecide`).
+a worker in which leancad only computes solids of the present text (`StuckPoll.explained`).
 
 When a scratch evaluation is pending, `evalScratch` samples the RSS of the worker every
 `IDEIL_SCRATCH_RSS_POLL_MS` (500). It replaces the worker when the RSS grew by more than
@@ -679,6 +679,25 @@ def watchDecide (cfg : WatchCfg) (s : WatchSample) : WatchAct :=
         if s.rssMb > watchLimit cfg b (s.ref?.getD b) then .kill s.rssMb b
         else .none
 
+/-- What the worker has to do at the time of a poll, for the rule of a worker that does not stop. -/
+structure StuckPoll where
+  /-- True if the worker reports the current version idle. -/
+  idle : Bool := true
+  /-- True if an awaited request is in progress. -/
+  inFlight : Bool := false
+  /-- True if an update went out after the previous poll. -/
+  updated : Bool := false
+  /-- The `#cad` commands of which a computation of leancad runs. -/
+  computing : Computing := {}
+  deriving Repr, BEq, Inhabited
+
+/-- True if the CPU time that the worker uses now is work for the present text: the elaboration, a
+request, or computations of leancad for solids of the present text only. A new worker would compute
+these solids again from the start. When a command that is gone computes too, only a new worker ends
+that. -/
+def StuckPoll.explained (p : StuckPoll) : Bool :=
+  !p.idle || p.inFlight || (p.computing.present > 0 && p.computing.past == 0)
+
 /-- The run of consecutive polls in which an idle worker with nothing in progress continued to use
 CPU. It holds the number of polls, and the CPU time (ms) that they used. -/
 structure StuckRun where
@@ -686,37 +705,39 @@ structure StuckRun where
   polls : Nat := 0
   /-- CPU time (ms) the worker used during them. -/
   cpuMs : Nat := 0
+  /-- What the last poll found. The time of the next one starts with it. -/
+  last : StuckPoll := {}
   deriving Repr, BEq, Inhabited
 
 /-- Puts one poll into the run. `wallMs` and `cpuMs` are the wall time and the CPU time after the
-previous poll of the same worker. A poll that is not idle, has a request in progress, or used less
-than `stuckFloorPct` of its wall time ends the run. The function counts CPU time, not a share of a
+previous poll of the same worker. The poll counts when nothing explains this CPU time
+(`StuckPoll.explained`), at its start or at its end. For example, the poll in which a long
+elaboration ends has CPU time of that elaboration, and so has a poll in which an update went out or
+in which a computation of leancad ended. A poll that does not count ends the run, and so does one
+that used less than `stuckFloorPct` of its wall time. The function counts CPU time, not a share of a
 core. On a saturated machine, a runaway loop gets a fraction of a core but still adds up. An idle
 worker adds nothing, for all loads of the machine. -/
-def stuckStep (cfg : WatchCfg) (run : StuckRun) (idle inFlight : Bool) (wallMs cpuMs : Nat) :
+def stuckStep (cfg : WatchCfg) (run : StuckRun) (now : StuckPoll) (wallMs cpuMs : Nat) :
     StuckRun :=
-  if idle && !inFlight && wallMs > 0 && cpuMs * 100 ≥ wallMs * cfg.stuckFloorPct then
-    { polls := run.polls + 1, cpuMs := run.cpuMs + cpuMs }
-  else {}
+  let count (c : Computing) := c.present + c.past
+  let ended := count now.computing < count run.last.computing
+  if run.last.explained || now.explained || now.updated || ended || wallMs == 0 ||
+      cpuMs * 100 < wallMs * cfg.stuckFloorPct then { last := now }
+  else { polls := run.polls + 1, cpuMs := run.cpuMs + cpuMs, last := now }
 
 /-- True if the worker is stuck. The worker is stuck when all these conditions are true:
 
-* it reports the current version idle;
-* nothing is in progress;
-* it used at least `stuckCpuMs` of CPU over two or more consecutive polls (`stuckStep`);
-* the last update went out `stuckMs` or more ago;
-* the present text does not explain the CPU: no `#cad` command of it still computes, or one that is
-  gone does too (`computing`). A new worker would compute the solids of the present text again from
-  the start.
+* it used at least `stuckCpuMs` of CPU over two or more consecutive polls, and nothing explains it
+  (`stuckStep`);
+* the last update went out `stuckMs` or more ago.
 
 That is, the previous elaboration did not stop (an interpreted loop never checks for cancellation,
 and nothing stops a computation of leancad).
 -/
-def stuckDecide (cfg : WatchCfg) (nowMs : Nat) (updateSentMs? : Option Nat)
-    (idle inFlight : Bool) (run : StuckRun) (computing : Computing := {}) : Bool :=
-  idle && !inFlight && run.polls ≥ 2 && run.cpuMs ≥ cfg.stuckCpuMs &&
-    updateSentMs?.any (fun u => nowMs ≥ u + cfg.stuckMs) &&
-    (computing.present == 0 || computing.past > 0)
+def stuckDecide (cfg : WatchCfg) (nowMs : Nat) (updateSentMs? : Option Nat) (run : StuckRun) :
+    Bool :=
+  run.polls ≥ 2 && run.cpuMs ≥ cfg.stuckCpuMs &&
+    updateSentMs?.any (fun u => nowMs ≥ u + cfg.stuckMs)
 
 export Ideil.Rt.Proc (parseCpuTime)
 
@@ -772,8 +793,11 @@ partial def watchdog (st : State) (pollMs : Nat) (cfg : WatchCfg) : IO Unit := d
       | some (g, t0, c0) => if g == c.gen then (now - t0, cpu - c0) else (0, 0)
       | none => (0, 0)
     prev? := some (c.gen, now, cpu)
-    run := stuckStep cfg run idle inFlight wallMs cpuMs
-    if stuckDecide cfg now (← st.updateSentMs.get) idle inFlight run (← st.computing.get) then
+    let sent? ← st.updateSentMs.get
+    let poll : StuckPoll := { idle, inFlight, updated := sent?.any (now ≤ · + wallMs),
+                              computing := ← st.computing.get }
+    run := stuckStep cfg run poll wallMs cpuMs
+    if stuckDecide cfg now sent? run then
       st.mutLock.atomically (m := IO) do
         if (← isCurrent st c) && !(← st.client.inFlight) then
           respawn st

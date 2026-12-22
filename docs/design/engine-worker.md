@@ -278,19 +278,29 @@ made-up samples:
   it ran is not held against the worker: the first idle poll after work re-measures the reference
   (`rebase`). Never within `graceMs` (5000) of a spawn, at most once per `minGapMs` (60,000), and
   re-checked under `mutLock` before the kill. The note is `worker restarted at N MB (baseline M MB)`.
-- **A worker that does not stop** (`StuckRun`, `stuckStep`, `stuckDecide`). A poll of an idle worker with
-  nothing in flight that used at least `stuckFloorPct` (5 %) of the poll's wall time extends a run,
-  adding the CPU time it used; any other poll ends the run. The worker is stuck when the run has two or
-  more polls and at least `stuckCpuMs` (2000 ms) of CPU, and the last update went out `stuckMs`
-  (`IDEIL_WORKER_STUCK_MS`, 5000) or more ago. Counting CPU *time* rather than a share of a core finds a
-  loop that a saturated machine schedules on a fraction of a core, while an idle worker adds nothing
-  however busy the machine is. Legitimate elaboration never counts: the reporter reports `busy` until
-  the whole tree is done, and requests are in flight. A computation of leancad goes on after the wait
-  of its `#cad`, so an idle worker can have it for the present text. Such a worker is not stuck:
-  a new one would start the solid again from the start, after each edit below it. The worker counts
-  the commands that still compute (`EngineStatus.computing`), those of the present text and those that
-  are gone, and the rule holds only when none of the first or one of the second runs. The note is
-  `worker restarted (previous elaboration did not stop)`.
+- **A worker that does not stop** (`StuckPoll`, `StuckRun`, `stuckStep`, `stuckDecide`). Each poll has the
+  CPU time that the worker used after the poll before. When nothing explains this time, and it is at
+  least `stuckFloorPct` (5 %) of the wall time between the two, the poll extends a run and adds its CPU
+  time; any other poll ends the run. The worker is stuck when the run has two or more polls and at least
+  `stuckCpuMs` (2000 ms) of CPU, and the last update went out `stuckMs` (`IDEIL_WORKER_STUCK_MS`, 5000)
+  or more ago. Counting CPU *time* rather than a share of a core finds a loop that a saturated machine
+  schedules on a fraction of a core, while an idle worker adds nothing however busy the machine is. The
+  note is `worker restarted (previous elaboration did not stop)`.
+
+  Three kinds of work explain CPU time (`StuckPoll.explained`): the elaboration (the reporter reports
+  `busy` until the whole tree is done), a request in flight, and leancad's computations for solids of the
+  present text. A computation goes on after the wait of its `#cad`, so an idle worker can have it, and a
+  new worker would start the solid again from the start, after each edit below it. The worker counts the
+  commands that still compute (`EngineStatus.computing`), those of the present text and those that are
+  gone. As soon as one that is gone computes too, only a new worker ends that, and nothing is explained.
+
+  The time of a poll belongs to all that ran since the poll before, so it counts only when nothing
+  explained it at the start and at the end. The poll in which a long elaboration, a request or a solid
+  ends has the CPU time of that work, and so has one in which an update went out or in which a
+  computation that is gone ended by itself. An edit above a solid that is computed leaves the computation
+  without a command of the present text, until the commands above are through and the new command asks
+  for the solid (`cad-command.md`, "Cost"). The worker elaborates all that time, so no poll counts,
+  however slow these commands are.
 - **Scratchpad growth.** While a scratch evaluation is pending the worker is sampled every
   `IDEIL_SCRATCH_RSS_POLL_MS` (500) and replaced once it grew more than `IDEIL_SCRATCH_RSS_MB` (8192;
   `off` disables) over its RSS at the start. A scratch evaluation that times out also replaces the
@@ -592,11 +602,12 @@ Tested:
 - `tests/engine/watchdog.sh`: the RSS rule with a faked figure (no respawn below the limit, one above,
   none inside the gap) and the stuck rule on a deleted runaway `#eval`.
 - `LeanTests/LeftRunning.lean`: a solid that leancad computes after the wait of its command, in both
-  engines (the count of the present and of the past commands), and the end of `ideil-engine` while a
-  solid or an `#eval` runs.
+  engines (the count of the present and of the past commands, text typed around the solid, a restart,
+  another import, another file and the end of trust), and the end of `ideil-engine` while a solid or an
+  `#eval` runs.
 - `LeanTests/Engine.lean` (`ideil-engine-test`): JSON round trips of every `Req`, `Resp` and `Notify`,
   `WireTokens`, `importKey`, `watchDecide`, `stuckStep`/`stuckDecide` (including a loop starved to 30 %
-  of a core, and an idle worker on a busy machine).
+  of a core, an idle worker on a busy machine, and the end of an elaboration and of a solid).
 - `LeanTests/EngineClient.lean`: the client core against an in-process fake peer, and what each
   out-of-process engine writes and reports against scripted fake children.
 - `LeanTests/SharedRuntime.lean`: pins against the installed toolchain, the check's verdicts and when it
@@ -610,8 +621,8 @@ Tested:
 - `LeanTests/Interp.lean` (`ideil-interp-test`): the interpreter against `Lean.Environment.evalConst` on
   `tests/interp/corpus.lean`; it fails below 45 of 50 matches.
 - `tests/pty/test_crash.py` (the `#eval` guard's `external` and default `warn` modes, the line guard, runaway `#eval` under embedded and
-  supervised, a deleted runaway `#eval`, a solid that leancad never finishes under both, a stack overflow
-  under supervised), `tests/pty/test_engine_ui.py`
+  supervised, a deleted runaway `#eval`, a solid that leancad never finishes and text typed around a slow
+  solid under both, a stack overflow under supervised), `tests/pty/test_engine_ui.py`
   (`SupervisedEngineUI`, including a killed worker that recovers), `tests/pty/test_interp.py`,
   `tests/pty/test_kernel.py`, `tests/pty/test_stress.py` (a 60 s key and resize monkey on a small file;
   RSS must stay within three times its start; the history keeps up to 1000 steps across undo and redo.

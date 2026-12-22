@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.MeasureParent
 import CadView.Cad.Weaker
@@ -11,6 +11,27 @@ import CadView.Cad.Weaker
 The import keeps bytes of completed measurements, never a binding, a label, a permission or
 the environment of a task. One queue limits the three kinds together. A lookup checks the
 whole key. The command checks the binding in the current environment even on a hit.
+
+## Computations that go on
+
+Nothing stops a computation of leancad. It goes on after the wait of its command, and when an edit
+has taken the command away. Two rules say what becomes of it.
+
+**What is kept.** A value is a fact about its key in its import: the key holds everything on which
+the value depends (`MemoKey`). So the value goes to the memo of the import in which the computation
+was started, under the key for which it was started, whatever has become of the command. The memo
+gets complete values only: an evaluation that throws leaves nothing, and nothing cuts one short. A
+command reads the value only for the same key over the same import, so it gets what it would compute
+itself. The memo decides neither if the command shows it nor with which label. The lease of that
+command does (`Session.commit`), and the independent measurement.
+
+**Whose it is** (`Owner`). A computation belongs to one command: to the first that asked for it, as
+long as a document has this command (`Lease.held`), and then to the next command that a document has
+and that asks for the same key over the same import. The host counts by this if leancad works for
+the present text or for a command that no document has any more. An edit that takes a command away
+lies before the end of that command. So it takes away all commands below too, and Lean elaborates
+each of them again, so each asks again. Thus the owner is the highest command of the text among
+those with the same solid, and the computation does not lose its owner when a lower one is deleted.
 -/
 
 namespace CadView.Cad
@@ -165,14 +186,27 @@ private def chargeKey (key : MemoKey) : Charge Unit := do
 
 private abbrev CandidateTask := Task (Except String Candidate)
 
+/-- The command to which a computation belongs while it runs, and `none` when it has ended. The
+computation holds its owner, and with it the function by which the host counts the command. -/
+private abbrev Owner := IO.Ref (Option Session)
+
+/-- The command of `s` asks for the computation of `o`, and takes it over when no document has the
+owner any more. That is asked first, and it is final. Then the guard of `s` sees to it that a
+command of an earlier text, which can ask late, takes nothing. (One guard is not asked inside the
+other: both can hold the same lock.) A computation that ended meanwhile gets no owner again. -/
+private def Owner.join (o : Owner) (s : Session) : BaseIO Unit := do
+  let some owner ← o.get | return
+  unless ← owner.lease.held do
+    s.lease.whileHeld <| o.modify fun now? => now?.map fun _ => s
+
 private inductive Datum where
-  | pending (key : MemoKey) (id : Nat) (answer : CandidateTask)
+  | pending (key : MemoKey) (id : Nat) (answer : CandidateTask) (owner : Owner)
   | whole (key : MemoKey) (outcome : ByteArray) (recipe : Option ByteArray)
   | angle (key : MemoKey) (rat : Rat) (mark : Exactness)
   | clean (result : Completed)
 
 private def charge : Datum → Charge Unit
-  | .pending key id _ => do chargeKey key; number id
+  | .pending key id .. => do chargeKey key; number id
   | .whole key output recipe => do
     chargeKey key
     add (output.size + (recipe.map (·.size)).getD 0)
@@ -204,12 +238,13 @@ private def admit (a : Entries) (d : Datum) (bytes : Nat) : Entries := Id.run do
     kept := kept.push (entry, size)
   return kept.reverse.push (d, bytes)
 
-private def save (s : Session) (ref : ImportRef Entries) (d : Datum) : BaseIO Unit := do
+/-- Puts `d` in the memo of its import, unless it is too large. `guard` is asked with the entry
+ready, and does the short action that puts it there, or not. -/
+private def save (ref : ImportRef Entries) (d : Datum)
+    (guard : BaseIO Unit → BaseIO Unit := id) : BaseIO Unit := do
   let some ref := ref | return
   let some (_, n) := (charge d).run 64 | return
-  s.commit fun level => do
-    if level == .stale || (level != .live && kind d == 2) then return
-    locked <| ref.modify (admit · d n)
+  guard <| locked <| ref.modify (admit · d n)
 
 private def lookup {α : Type} (ref : ImportRef Entries) (f : Datum → Option α) :
     BaseIO (Option α) := do
@@ -219,51 +254,69 @@ private def lookup {α : Type} (ref : ImportRef Entries) (f : Datum → Option �
 
 private initialize nextJob : IO.Ref Nat ← IO.mkRef 0
 
+-- The computation `id` has ended. In one step its entry goes, and that of its value comes when
+-- there is a value and it is not too large. So a command that asks finds one of the two. No lease
+-- is asked (the section "Computations that go on").
 -- Keep only a promise reader in the memo while the task runs. Drop that reader before
 -- resolving the promise so that no uncharged result or environment stays in the memo.
-private def finish (s : Session) (ref : IO.Ref Entries) (id : Nat) (key : MemoKey)
+private def finish (ref : IO.Ref Entries) (id : Nat) (key : MemoKey)
     (value : Except String Candidate) : BaseIO Unit := do
   let packed := do
     let c ← value.toOption
     let d := Datum.whole key (← comparable? c.outcome) c.recipe
     let (_, size) ← (charge d).run 64
     return (d, size)
-  s.commit fun level => locked <| ref.modify fun entries => Id.run do
+  locked <| ref.modify fun entries => Id.run do
     let some i := entries.findIdx? (fun
-      | (.pending _ token _, _) => token == id
+      | (.pending _ token .., _) => token == id
       | _ => false)
       | return entries
     let rest := entries.eraseIdx! i
     let some (d, size) := packed | return rest
-    if level == .stale then return rest
     return admit rest d size
 
 /-- Share an ongoing computation or read a complete candidate. The importing environment
-owns its queue. No job can replace the result of a newer reservation. -/
+owns its queue. No job can replace the result of a newer reservation. The command of `s` takes over
+an ongoing computation whose command is gone (`Owner.join`). -/
 def candidateTask (s : Session) (key : MemoKey) (start : CoreM CandidateTask) :
     CoreM CandidateTask := do
   let some ref := cache.getState (← getEnv) | start
   let hit ← lookup (some ref) fun
-    | .pending k _ t => if k == key then some t else none
+    | .pending k _ t owner => if k == key then some (t, some owner) else none
     | .whole k b recipe =>
       if k != key then none else
-        (cachedOutcome? b).map fun o => Task.pure (.ok ⟨o, recipe⟩)
+        (cachedOutcome? b).map fun o => (Task.pure (.ok ⟨o, recipe⟩), none)
     | _ => none
-  if let some t := hit then return t
+  if let some (t, owner?) := hit then
+    if let some owner := owner? then owner.join s
+    return t
   let id ← locked <| nextJob.modifyGet fun n => (n, n + 1)
   let promise ← IO.Promise.new (α := Except String Candidate)
   let t := promise.resultD (.error "The CAD computation did not finish.")
+  let owner : Owner ← IO.mkRef (some s)
   let work ← start
-  save s (some ref) (.pending key id t)
+  save (some ref) (.pending key id t owner)
   BaseIO.chainTask (prio := .dedicated) work fun value => do
-    finish s ref id key value
+    finish ref id key value
+    owner.set none
     promise.resolve value
   return t
 
-private initialize angleBusy : IO.Ref Bool ← IO.mkRef false
+/-- An evaluation of an angle that runs. -/
+private structure Turn where
+  /-- What it computes. -/
+  key : MemoKey
+  /-- The memo of the import in which it was started. -/
+  memo : ImportRef Entries
+  /-- The command to which it belongs. -/
+  owner : Owner
+
+private initialize angleTurn : IO.Ref (Option Turn) ← IO.mkRef none
 
 /-- Only one angle evaluation can run at a time. Release its slot after completion, even
-when the command stops waiting. A busy slot returns no task. -/
+when the command stops waiting. A busy slot returns no task. When the evaluation in it is the one
+that the command of `s` asks for, the command takes it over if its command is gone (`Owner.join`),
+and finds the mark in the memo when it has ended. -/
 def angleTask? (s : Session) (key : MemoKey)
     (start : CoreM (Task (Except String (Rat × Exactness)))) :
     CoreM (Option (Task (Except String (Rat × Exactness)))) := do
@@ -272,19 +325,28 @@ def angleTask? (s : Session) (key : MemoKey)
     | .angle k r m => if k == key then some (r, m) else none
     | _ => none
   if let some m := hit then return some (.pure (.ok m))
-  if ← locked (angleBusy.modifyGet fun b => (b, true)) then return none
+  let owner : Owner ← IO.mkRef (some s)
+  let mine : Turn := { key, memo := ref, owner }
+  if let some other ← locked (angleTurn.modifyGet fun now => (now, now <|> some mine)) then
+    let same ← match other.memo, ref with
+      | some a, some b => a.ptrEq b
+      | _, _ => pure false
+    if same && other.key == key then other.owner.join s
+    return none
   let handed ← IO.mkRef false
   let t ← try
     let task ← start
     handed.set true
     pure task
   finally
-    unless ← handed.get do locked (angleBusy.set false)
+    unless ← handed.get do locked (angleTurn.set none)
   return some (← BaseIO.mapTask (t := t) (prio := .dedicated) fun result => do
     try
-      if let .ok (r, m) := result then save s ref (.angle key r m)
+      if let .ok (r, m) := result then save ref (.angle key r m)
       return result
-    finally locked (angleBusy.set false))
+    finally
+      owner.set none
+      locked (angleTurn.set none))
 
 /-- A hit reuses a complete reply only after a new binding for these exact bytes. -/
 def confirm (s : Session) (bound : BoundRequest) (deadline : Nat) :
@@ -298,7 +360,7 @@ def confirm (s : Session) (bound : BoundRequest) (deadline : Nat) :
   if let some done := hit then return done
   let done ← calculate s bound deadline
   if (← IO.monoMsNow) ≥ deadline then throwThe Failure .timeout
-  save s ref (.clean done)
+  save ref (.clean done) fun put => s.commit fun level => do if level == .live then put
   return done
 
 end Measure
