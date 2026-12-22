@@ -266,10 +266,10 @@ if [ $FAILED -eq 0 ]; then
   # the engine suite, each of its units with its time in the log (LeanTests/Engine.lean). Its bound: about
   # 1.5 times the sum of the longest times seen. The four units that open many files over the CAD library
   # (LeanTests.DocumentIdentity, FreshImports, TypedBelow, PackageOverrides) took 500 to 1200 s each, about
-  # 3300 s together, on a machine with much other work, and all others together 240 s beside the other stages
+  # 3300 s together, on a machine with much other work, and all others together about 450 s
   engine_cmd=(env IDEIL_TEST_UNIT_TIMES=1 ./.lake/build/bin/ideil-engine-test)
   if [ "$LOW_MEMORY" = 1 ]; then engine_cmd=(python3 -I scripts/par.py --engine ./.lake/build/bin/ideil-engine-test); fi
-  tstage engine-unit 5400 "${engine_cmd[@]}"
+  tstage engine-unit 5600 "${engine_cmd[@]}"
   # the auto-blueprint extractor on its fixture (it builds small Lake projects with
   # IDEiL's toolchain and, when installed, 4.34.1 and 4.36.0-rc2; LeanTests/AutoBlueprint.lean)
   tstage auto-blueprint 900 ./.lake/build/bin/ideil-engine-test --auto-blueprint

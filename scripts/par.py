@@ -306,7 +306,7 @@ def engine(argv):
     """Run just the engine suite with a single bounded budget under qa.sh or gate.sh."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", required=True)
-    ap.add_argument("--seconds", type=int, default=5390)
+    ap.add_argument("--seconds", type=int, default=5590)
     args = ap.parse_args(argv)
     try:
         return EngineSuite(args.engine, args.seconds).run()

@@ -299,13 +299,13 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
   the load rule described in `testing.md`: above the core count a failure that repeats is reported
   `gui-timing=ok(not comparable: <checks>)`, at or below it a failure fails.
 - **Limits.** Every stage's limit is at least 1.5 times the longest run seen beside other gates
-  (for example `gui-<k>` 480 s, `gui-timing` 300 s, `engine-unit` 5400 s, `pty` 900 s, `docs`
+  (for example `gui-<k>` 480 s, `gui-timing` 300 s, `engine-unit` 5600 s, `pty` 900 s, `docs`
   1800 s), so a stage does not pass only on its retry. The shard that takes the verdict oracle
   (`LeanTests/VerdictOracle.lean`, about 141 s of a 173 s shard, the other shards about 33 s each,
   measured with the units' times) is bounded at twice what was seen. In the engine suite four units
   open many files over the CAD library (`LeanTests/DocumentIdentity.lean`, `FreshImports.lean`,
   `TypedBelow.lean`, `PackageOverrides.lean`). Beside much other work each took 500 to 1200 s, about
-  3300 s together, and all other units together took 240 s. A failed test-binary stage
+  3300 s together, and all other units together about 450 s. A failed test-binary stage
   runs once more alone (`scripts/retry_rule.py`); its pass is `RETRIED`, a counted pass, only when every
   check that failed the first time (its `FAIL:` lines) is timing-bound (`scripts/timing-bound.txt`: in
   the timing stages, a bound through `boundCheck`, `FAIL: time bound exceeded: <name>`) and the first run ended with the "checks failed" status 1 (a crash, a signal or
