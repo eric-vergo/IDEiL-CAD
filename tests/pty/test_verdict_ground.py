@@ -1694,6 +1694,7 @@ class VerdictGroundTest(unittest.TestCase):
         app = self.start_with_messages([typed], engine)
 
         def no_volume_for(secs):
+            """No drawing shows a volume in this number of seconds."""
             end = time.time() + secs
             while time.time() < end:
                 app.pump()
