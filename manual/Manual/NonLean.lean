@@ -3132,7 +3132,7 @@ file := "Test-suites-and-harness"
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
   `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
-  `stale_advice`, `stale_names`, `other_installation`.
+  `stale_advice`, `stale_names`, `other_installation`, `running_engine`.
 
 : `tests/engine/run.sh` (code)
 
