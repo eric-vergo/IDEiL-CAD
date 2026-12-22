@@ -159,6 +159,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.noteInputs}
 
+{apiDecl Ideil.Engine.Embedded.awaitInputs}
+
 {apiDecl Ideil.Engine.Embedded.inputs}
 
 {apiDecl Ideil.Engine.Embedded.loadedModules}

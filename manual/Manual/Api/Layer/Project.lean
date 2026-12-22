@@ -125,8 +125,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.Project.ImportKeys"}[`Ideil.Project.ImportKeys`] — Keys of built modules that
   cover their imports
 * {ref "api-Ideil.Project.JsonCap"}[`Ideil.Project.JsonCap`] — JSON read from a project
-* {ref "api-Ideil.Project.LakeTurns"}[`Ideil.Project.LakeTurns`] — The turns of the
-  questions to Lake
+* {ref "api-Ideil.Project.LakeTurns"}[`Ideil.Project.LakeTurns`] — The turns of the questions to
+  Lake
 * {ref "api-Ideil.Project.Library"}[`Ideil.Project.Library`] — The Library on disk: its folder, the
   catalog, Get, Update and Remove
 * {ref "api-Ideil.Project.Links"}[`Ideil.Project.Links`] — A symbolic link that leads out of a

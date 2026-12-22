@@ -546,8 +546,8 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `unite`, which decide from a boundary;
    - functions that are given a boundary or a part of one and compute the solid they make from it
      in floating point: `filletedOnce`, `near`, `slab` (with `slab.turned` and `slab.limit`),
-     `flatLoop`, and `Corner.piece`, `Corner.run` and `Corner.between`; and `Brep.make`, which
-     builds such a boundary. A term that builds a boundary and rounds it,
+     `flatLoop`, and `Corner.piece`, `Corner.put`, `Corner.run` and `Corner.between`; and
+     `Brep.make`, which builds such a boundary. A term that builds a boundary and rounds it,
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
      approximate label even if the report has a closed form.
 

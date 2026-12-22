@@ -40,6 +40,8 @@ tag := "api-Ideil.Engine.Supervised-types"
 
 {apiDecl Ideil.Engine.Supervised.WatchAct}
 
+{apiDecl Ideil.Engine.Supervised.StuckPoll}
+
 {apiDecl Ideil.Engine.Supervised.StuckRun}
 
 {apiDecl Ideil.Engine.Supervised.Handle}
@@ -65,6 +67,8 @@ tag := "api-Ideil.Engine.Supervised-defs"
 
 {apiDecl Ideil.Engine.Supervised.isCurrent}
 
+{apiDecl Ideil.Engine.Supervised.writeFailedText}
+
 {apiDecl Ideil.Engine.Supervised.writeLine}
 
 {apiDecl Ideil.Engine.Supervised.send}
@@ -84,6 +88,10 @@ tag := "api-Ideil.Engine.Supervised-defs"
 {apiDecl Ideil.Engine.Supervised.kill}
 
 {apiDecl Ideil.Engine.Supervised.stoppedReadingNote}
+
+{apiDecl Ideil.Engine.Supervised.tailLine}
+
+{apiDecl Ideil.Engine.Supervised.exitReport}
 
 {apiDecl Ideil.Engine.Supervised.stderrLoop}
 
@@ -112,6 +120,8 @@ tag := "api-Ideil.Engine.Supervised-defs"
 {apiDecl Ideil.Engine.Supervised.watchLimit}
 
 {apiDecl Ideil.Engine.Supervised.watchDecide}
+
+{apiDecl Ideil.Engine.Supervised.StuckPoll.explained}
 
 {apiDecl Ideil.Engine.Supervised.stuckStep}
 

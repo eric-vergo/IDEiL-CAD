@@ -279,6 +279,7 @@ def weakerList : Array Weaker := #[
   ⟨``LeanKernel.Solid.slab.limit, givenWhy "cuts a swept face to between two of its sections"⟩,
   ⟨``LeanKernel.Solid.flatLoop, givenWhy "makes the solid over a loop of edges"⟩,
   ⟨``LeanKernel.Solid.Corner.piece, givenWhy "makes what is cut or filled along an edge"⟩,
+  ⟨``LeanKernel.Solid.Corner.put, givenWhy "cuts or fills along an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.run, givenWhy "cuts or fills around the end of an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.between, givenWhy "carries a cross-section along an edge"⟩
 ]
@@ -1881,14 +1882,14 @@ def mentionsBoundary (t : Expr) : Bool :=
 `weakerList`, and either work in floating point (`floatingPoint`, at any depth) or are given a
 boundary or a part of one (`mentionsBoundary` of a parameter): the operations that the list does
 not cover. The functions that only build a boundary, measure one or draw one return no solid and
-are not counted. The answer is empty when the list is complete for the kernel in `env`; a
-function that rounds its input in exact arithmetic, as `LeanKernel.sinCos` does, is not found
-this way. -/
+are not counted, and neither is a theorem, which runs no code. The answer is empty when the list is
+complete for the kernel in `env`; a function that rounds its input in exact arithmetic, as
+`LeanKernel.sinCos` does, is not found this way. -/
 def uncoveredReaders (env : Environment) : MetaM (Array Name) := do
   let mut out := #[]
   for (c, ci) in env.constants.toList do
     unless (moduleOf? env c).any isKernel do continue
-    if c.isInternal then continue
+    if c.isInternal || ci matches .thmInfo _ then continue
     let returnsSolid := (ci.type.getForallBody.find? (·.isConstOf ``LeanKernel.Solid)).isSome
     unless returnsSolid do continue
     let s ← scan env (mkConst c (ci.levelParams.map mkLevelParam))
