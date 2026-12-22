@@ -202,6 +202,9 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
   check "parseEnvDump: LEAN_PATH without the toolchain's, and LEAN_SRC_PATH"
     (parseEnvDump "HOME=/h\nLEAN_PATH=/p/a:/tc/lib/lean:/p/b\nLEAN_SRC_PATH=/p/s\n" sys ==
       some ((fps #["/p/a", "/p/b"]), (fps #["/p/s"]))) ""
+  check "parseEnvDump: LEAN_PATH without the library of the toolchain that Lake is of"
+    (parseEnvDump "LEAN_SYSROOT=/rc\nLEAN_PATH=/p/a:/rc/lib/lean:/tc/lib/lean\n" sys ==
+      some ((fps #["/p/a"]), #[])) ""
   check "parseEnvDump: no LEAN_PATH: none" (parseEnvDump "HOME=/h\n" sys == none) ""
   check "lakefilePrecompiles: on, off, commented, extern_lib"
     (lakefilePrecompiles "package x where\n  precompileModules := true\n" &&
