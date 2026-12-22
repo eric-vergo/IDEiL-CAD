@@ -101,8 +101,9 @@ structure SettingsFile where
 
 /-- What the Lake lookup found for one file: the search path and the extras for the engines. -/
 structure SetupResult where
-  /-- The settings behind a completed project lookup or a cached answer. The command line
-  compares them again before publishing a verdict or export. -/
+  /-- The settings files as the lookup of an engine read them, also when it ended with a warning
+  (`computeFull`). The command line compares them again before publishing a verdict or export, and
+  the CAD view before it shows a scene. -/
   stamp : Array SettingsFile := #[]
   /-- Directories to put before the sysroot on the search path. -/
   searchPath : Array System.FilePath := #[]
@@ -1135,19 +1136,22 @@ The result is these parts:
 * the `LEAN_SRC_PATH` of Lake.
 
 `LEAN_PATH` replaces the roots when `setup-file` fails. No Lake runs when dependencies are missing
-(`setup-file` and `lake env` clone them), or when the toolchain cannot be used. `header?` and `cad`
-are as in `runSetupFile`. -/
+(`setup-file` and `lake env` clone them), or when the toolchain cannot be used. The result has the
+settings that the lookup read in each case, so a later change of them is seen, and nothing else
+counts as one. `header?` and `cad` are as in `runSetupFile`. -/
 def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
     (header? : Option ModuleHeader := none) (cad : Bool := false) :
     IO (SetupResult × Option ProjectRecord) := do
+  let fail (stamp : Array SettingsFile) (why : String) :
+      IO (SetupResult × Option ProjectRecord) := return ({ stamp, warning? := some why }, none)
+  let before ← stampOf ws.root
   let miss ← missingDeps ws
-  if !miss.isEmpty then return ({ warning? := some (missingDepsMessage ws miss) }, none)
-  if let some why ← ws.toolchainProblem? then return ({ warning? := some why }, none)
+  if !miss.isEmpty then return ← fail before (missingDepsMessage ws miss)
+  if let some why ← ws.toolchainProblem? then return ← fail before why
   let lake ← lakeFor ws
   let file ← absolutize file
-  let fail := fun w => pure ({ warning? := some w : SetupResult }, none)
-  withLookup p ws lake timeoutMs fail fun q => do
+  withLookup p ws lake timeoutMs (fail before) fun q => do
     let env ← IO.asTask (prio := .dedicated) (envAt p ws lake q)
     let r ← setupFileAt p ws lake file timeoutMs q (header? := header?) (cad := cad)
     let env? := match ← IO.wait env with
@@ -1155,7 +1159,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
       | .error _ => none
     -- Either lookup may have finished before the other lost its permit or toolchain.
     if let some why ← lakeRequestProblem? p ws lake then
-      return ({ warning? := some (lookupStoppedMessage why) }, none)
+      return ← fail q.stamp (lookupStoppedMessage why)
     let libs ← projectLibDirs ws
     let r : SetupResult := match r.warning?, env? with
       | none, _ => r
@@ -1166,8 +1170,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     let cacheArts := !r.importArts.isEmpty || (← workspaceCaches ws)
     let stamp := q.stamp
     if (← stampOf ws.root) != stamp then
-      let warning := r.warning?.getD (settingsChanged ws)
-      return ({ warning? := some warning }, none)
+      return ← fail stamp (r.warning?.getD (settingsChanged ws))
     let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
       { root := ws.root, realRoot := ws.realRoot, stamp, leanPath := appendNew lp libs,
         srcPath := sp, precompiled, cacheArts, options := r.options }

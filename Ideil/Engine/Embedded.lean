@@ -434,6 +434,16 @@ def Proc.run (p : Proc) (ictx : Parser.InputContext) (cut : Bool := false) (call
   p.old.set (some snap)
   return snap
 
+-- True if the run of the version `new` takes the header of the version `old` just before it, with
+-- its import. The rule is that of Lean's processor (`Language.Lean.process`): both headers read,
+-- and they are the same syntax at the same places. What follows the last token does not count.
+private def sameHeader (path : System.FilePath) (old new : String) : IO Bool := do
+  let header? (text : String) : IO (Option Syntax) := do
+    let (stx, _, msgs) ← Parser.parseHeader (Parser.mkInputContext text.crlfToLf path.toString)
+    return if msgs.hasErrors then none else some stx.raw.unsetTrailing
+  let (some a, some b) := (← header? old, ← header? new) | return false
+  return b.eqWithInfo a
+
 -- `tagOf` and `convertMessages` (visible + tagged silent diagnostics) are in
 -- `Ideil.Engine.Embedded.Status`, which `declStatus` shares.
 
@@ -1329,17 +1339,12 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     if mode != .update then sideResult.set none
     else if let some (p, t, _) ← sideResult.get then
       if p != path || t != text.crlfToLf then sideResult.set none
-    -- nobody waits any more for an import of a header that this run imports anew
-    let imports (text : String) : IO (Option Json) :=
-      return (← (parseImports' text path.toString).toBaseIO).toOption.map toJson
+    -- nobody waits any more for an import of a header that this run does not take
     let anew ← match mode, ← current.get with
       | .start, _ | _, none => pure true
       | _, some (_, _, old) =>
         if old == text || (← IO.hasFinished (← st.lastImport.get)) then pure false
-        else match ← imports old, ← imports text with
-          | some a, some b => pure (a != b)
-          -- (a header that does not read: Lean decides if it takes the import of the run before)
-          | _, _ => pure false
+        else not <$> sameHeader path old text
     if anew then st.epoch.modify (· + 1)
     match mode with
     | .start =>
