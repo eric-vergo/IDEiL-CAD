@@ -194,5 +194,9 @@ set_option warn.sorry false in
     let third ← temporaryName (← getEnv) `_cadAngle
     let wrong := first == second || third == twinned || third == second || next != 1
     return if wrong then s!"{first} {second} {third}, least {next}" else ""
+  -- the names in a warning
+  expect "the path of a file is left out of a name" [] do
+    let t := withoutPaths "«instX_external:file:///tmp/a.lean» and «a b» and «instY_external:file:/b»"
+    return if t == "instX and «a b» and instY" then "" else t
   otherCodeNames.set {}
   unless (← Core.getMessageLog).hasErrors do logInfo "CAD scan controls passed"

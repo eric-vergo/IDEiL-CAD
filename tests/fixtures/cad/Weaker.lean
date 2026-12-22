@@ -956,3 +956,9 @@ marks exact.
     halfSpace (vec (-(LeanKernel.degrees 20).2) (LeanKernel.degrees 20).1 0) 0) ∪
   (block (vec 8 0 0) (vec 9 1 1) ∩
     halfSpace (vec (-(LeanKernel.degrees 47.25).2) (LeanKernel.degrees 47.25).1 0) 0)
+
+/-!
+A value that is not zero and reads as zero in six places says so.
+-/
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (1 / 10 ^ 40)) 1 1)

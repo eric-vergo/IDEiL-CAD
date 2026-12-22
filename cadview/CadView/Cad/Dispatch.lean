@@ -707,10 +707,21 @@ def proofReasons (decl : Name) (unproved : Array (Name × Array Name × Array Na
 /-- The most reasons that one warning gives in full. -/
 def reasonsShown : Nat := 4
 
+/-- `t` with each name `«n_external:file:...»` as `n`. Lean ends the name that it makes for an
+instance in a file outside each package with `_external:file:` and the path of the file. -/
+def withoutPaths (t : String) : String :=
+  match t.splitOn "_external:file:" with
+  | [] => t
+  | first :: rest => rest.foldl (init := first) fun out seg =>
+    match (out.splitOn "«").reverse, seg.splitOn "»" with
+    | name :: before@(_ :: _), _ :: after@(_ :: _) =>
+      "«".intercalate before.reverse ++ name ++ "»".intercalate after
+    | _, _ => out ++ "_external:file:" ++ seg
+
 /-- The reasons `ws` of one warning as one text: the first `reasonsShown` of them, and how many
 more there are. -/
 def reasonsText (ws : Array String) : String :=
-  let shown := "; ".intercalate (ws.extract 0 reasonsShown).toList
+  let shown := withoutPaths ("; ".intercalate (ws.extract 0 reasonsShown).toList)
   if ws.size ≤ reasonsShown then shown
   else
     let more := ws.size - reasonsShown

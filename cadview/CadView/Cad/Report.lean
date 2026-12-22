@@ -224,11 +224,14 @@ def labelWords : Scene.Label → String
   | .approximate => "approximate"
 
 /-- The decimal of `v` that `#cad` shows: "about" it to `places` places, or the words that say that
-it is not determined to them. A decimal is always approximate. It reads `v.decimal` and computes
-nothing from the value. -/
+it is not determined to them. A decimal of zeros alone says "not zero" when the enclosure lies to one
+side of zero. A decimal is always approximate. It reads `v.decimal` and the ends of `v.iv`, and
+computes nothing from the value. -/
 def aboutText (v : Enclosed) : String :=
   match v.decimal with
-  | some d => s!"about {d}"
+  | some d =>
+    let zeros := d.all fun c => c == '0' || c == '.' || c == '-'
+    if zeros && (0 < v.iv.lo || v.iv.hi < 0) then s!"about {d}, not zero" else s!"about {d}"
   | none => s!"not determined to {places} places"
 
 /-- The value `v` with the label `l`: the closed form when it is exact, with a decimal, and the
