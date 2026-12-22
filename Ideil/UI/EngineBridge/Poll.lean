@@ -1334,6 +1334,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- a file reloaded while its tab was hidden is elaborated afresh (`switchOp`): its check
       -- after an open runs again on that run
       if !sameText && source.isSome then loc := { loc with openCheckDone := false }
+      -- its question to Lake ended when the tab was closed (`lakeUpkeep`), and the tab is open
+      -- again before its engine was closed: Lake is asked once more for the import that it has
+      if let some m := kept? then
+        if ← m.state.info.checkEnded then loc := { loc with lakeFor? := none }
     | none =>
       loc :=
         { loc with switchWanted := false, pending := false, version := 0, switchEpoch := epoch + 1,
