@@ -444,15 +444,30 @@ declares leancad itself imports `LeanKernel` beside `CadView`. Stock Lean remain
 available. With an ordinary import it can report only approximate measurements.
 
 The warning of the editor that imports are not built names a module that is out of date and
-advises Build (F7) or `lake build <module>`, which both run the toolchain's Lake. That Lake
-cannot compile a module over a bundled module, and writes no complete trace of the imports, so
-the settings lookup of the private Lake says in a line of its own when either stands in the way
-(`CadInstall.privateLakeHint`). The warning then gives one command for a shell, which runs
-`cad-entry --lake TOOLCHAIN lean FILE` in the folder of the project. `--lake` prepares the
-private compiler once for each installation and toolchain in `cad-lake/` of the app's cache
-folder, puts it in place in one step, checks that the program there is the installation's own,
-and gives it the remaining arguments. Only an installed app can prepare it, so the warning of a
-development build gives no command.
+advises Build (F7) or `lake build <module>`. The toolchain's Lake cannot compile a module over a
+bundled module, and writes no complete trace of the imports, so the settings lookup of the
+private Lake says in a line of its own when either stands in the way
+(`CadInstall.privateLakeHint`). In an installed app two things then run the private Lake:
+
+- **Build (F7)**, for a module that a plain `lake build` compiles. Before a build starts, the
+  editor reads in the sources of the project whether a module that this build compiles leads to
+  a bundled library (`Ideil.Project.buildLake`, `Bundled.search`: from the default targets, or
+  from every Lean file of the project when the lakefile does not show them all). If so, it runs
+  `cad-entry --lake TOOLCHAIN build`, and the Build panel shows the module, the library and the
+  command. Every other build runs the toolchain's Lake, so a project without the library never
+  prepares the private one. Neither does a blueprint command (`lake exe vbp …`), which always
+  runs the toolchain's Lake.
+- **One command for a shell**, which the warning gives for each other module:
+  `cad-entry --lake TOOLCHAIN lean FILE` in the folder of the project. The warning gives it too
+  when the module is a default target and its import is out of date for the file alone
+  (`CadInstall.privateFileHint`). That is a module which leads to no bundled library, below a
+  file that can measure: only a check of that file asks for the complete trace, and a build of
+  the default targets leaves the module as it is.
+
+`--lake` prepares the private compiler once for each installation and toolchain in `cad-lake/` of
+the app's cache folder, puts it in place in one step, checks that the program there is the
+installation's own, and gives it the remaining arguments. Only an installed app can prepare it. A
+development build runs the toolchain's Lake for every build, and its warning gives no command.
 
 ## The release and its checks
 
@@ -509,8 +524,12 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
   modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
-  editor names, and the command that it advises, run as it stands) and `other-installation` (a
-  module of another installation's library in both editors).
+  editor names, and the command or the build that it advises, run as it stands) and
+  `other-installation` (a module of another installation's library in both editors).
+- `LeanTests/PrivateLake.lean` (`ideil-engine-test --lake-setup`): which builds need the private
+  Lake, and when the warning says Build (F7). `tests/pty/test_project_settings.py`,
+  `InstalledAppTest`: F7 in the terminal editor beside an application folder, with a module over
+  `CadView` and without one.
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and

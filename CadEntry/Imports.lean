@@ -159,6 +159,7 @@ def reader (layout : Layout) (bundled : Bool) : Driver.Imports where
   header
   library := identity
   privateOnly := privateLakeHint
+  fileOnly := privateFileHint
   supplied path declared := return (← Places.make layout bundled path declared).follow
 
 end CadEntry.Imports

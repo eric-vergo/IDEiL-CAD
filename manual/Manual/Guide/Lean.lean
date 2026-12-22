@@ -393,7 +393,8 @@ tag := "lake-build"
 %%%
 
 {kbd}[Cmd-Shift-B] ({cmd}[Lean: Build Project (lake build)], or {kbd}[F7] in the terminal) runs
-`lake build` in the folder of the project with the toolchain of the project itself. The output goes
+`lake build` in the folder of the project with the toolchain of the project itself. Only a project
+over IDEiL's CAD library gets IDEiL's own Lake (below). The output goes
 into the *Build* tab of the panel while the build runs. The header of the tab has a summary, for
 example `exit 1 in 0.9 s, 1 error`.
 
@@ -415,12 +416,17 @@ names a module that is out of date or not built and tells you how to build it:
   module that nothing in the default targets of the project imports)
 * `imports not built: A.D; run lake build A.D`, when IDEiL cannot tell.
 
-A file that measures with `CadView` can need more than that. Only the Lake of IDEiL builds a module
-that imports `CadView`, directly or through other modules, and a module whose compiled code Lean's
-Lake does not trace. The message then gives one command, `imports not built: A.B; run in a terminal:
-cd … && …/cad-entry --lake …`. Copy the whole command into a terminal. It prepares IDEiL's Lake
-once, in IDEiL's cache folder, and builds what the file imports. Build ({kbd}[F7]) runs the Lake of
-Lean, which cannot build a module over `CadView`.
+A module that imports `CadView`, directly or through other modules, needs the Lake of IDEiL, because
+the Lake of Lean cannot build it. In the installed app, Build ({kbd}[F7]) uses IDEiL's Lake when a
+module of the build needs it. The *Build* tab then says which module it is and shows the command.
+The first such build after an installation or an update takes longer, because IDEiL puts a copy of
+its Lake into its cache folder (some hundred MB).
+
+A file that measures with `CadView` can need more than a plain `lake build` gives. For a module that
+is outside the default target, and for one whose compiled code Lean's Lake does not trace, the
+message gives one command,
+`imports not built: A.B; run in a terminal: cd … && …/cad-entry --lake …`. Copy the whole command
+into a terminal. It builds what the file imports with IDEiL's Lake.
 
 IDEiL reads the lakefile of the project to know what a plain `lake build` builds. It does not run
 the lakefile. It reads the default libraries and executables (`defaultTargets` in a

@@ -86,6 +86,11 @@ by the private Lake alone: the stock Lake cannot compile a module over a bundled
 no trace of the compiled code that the private Lake asks for. -/
 def privateLakeHint : String := "cad: only the private Lake brings these imports up to date"
 
+/-- The line beside `privateLakeHint` when an import is out of date for the file alone: the file, or
+a module between it and the import, can measure, so the private Lake asks for the trace of the
+compiled code below. A build in which nothing measures over the import leaves it as it is. -/
+def privateFileHint : String := "cad: only a run of the private Lake on this file does"
+
 /-- The 32 bytes for the measurement protocol. A missing digest cannot identify a build. -/
 def identityBytes : ByteArray := (decode identity).getD {}
 

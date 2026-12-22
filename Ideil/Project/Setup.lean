@@ -660,12 +660,17 @@ def notBuiltMessage (m? : Option String) (inDefault? : Option Bool)
     s!"imports not built: {m} is outside the default target; run lake build {m}"
   | none, some m, none => named ++ s!"run lake build {m}"
 
+/-- True if `bin` is the program folder of an installed app, `…/Contents/MacOS`. Only such an app
+can prepare its private Lake (`cad-entry --lake`). -/
+def installedPrograms (bin : System.FilePath) : Bool :=
+  bin.fileName == some "MacOS" && (bin.parent.bind (·.fileName)) == some "Contents"
+
 /-- The command for a shell that brings the imports of `file` up to date with the private Lake of
 the app whose launcher stands in `bin`, for the toolchain `tool`. Only an installed app can prepare
-that Lake. -/
+that Lake (`installedPrograms`). -/
 def privateCommand (bin tool root file : System.FilePath) : Except String String :=
   let quoted (path : System.FilePath) := "'" ++ path.toString.replace "'" "'\\''" ++ "'"
-  if bin.fileName == some "MacOS" && (bin.parent.bind (·.fileName)) == some "Contents" then
+  if installedPrograms bin then
     .ok s!"cd {quoted root} && {quoted (bin / "cad-entry")} --lake {quoted tool} lean {quoted file}"
   else .error "only the private Lake of an installed IDEiL builds it"
 
@@ -712,11 +717,26 @@ def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String)
     if !built then return some m
   return none
 
+/-- What a warning says instead of the stock command when the private Lake says in `lakeOut` that
+the stock Lake cannot bring the imports of `file` up to date (`CadInstall.privateLakeHint`): the
+command of the private Lake of the app whose launcher stands in `bin?`, or why there is none. The
+result is `none` when the usual words are right: the private Lake said nothing, or Build (F7) of an
+installed app brings the module up to date. It does when a plain build compiles the module
+(`inDefault?`), because it then runs the private Lake too (`Ideil.Project.buildLake`), unless the
+import is out of date for this file alone (`CadInstall.privateFileHint`). -/
+def privateAdvice? (lakeOut : String) (inDefault? : Option Bool) (bin? : Option System.FilePath)
+    (tool root file : System.FilePath) : Option (Except String String) := do
+  let lines := lakeOut.splitOn "\n"
+  guard (lines.contains Engine.CadInstall.privateLakeHint)
+  let some bin := bin? | return .error "only IDEiL's private Lake builds it"
+  guard !(installedPrograms bin && inDefault? == some true &&
+    !lines.contains Engine.CadInstall.privateFileHint)
+  return privateCommand bin tool root file
+
 /-- The warning for the imports of `file` that are not built (`notBuiltMessage`). It names the
 module (`firstUnbuilt?`), and tells if F7 builds it (`DefaultTarget.inDefault?`, for a module of the
-root package only). When the private Lake says in `lakeOut` that the stock Lake cannot bring them up
-to date (`CadInstall.privateLakeHint`), it gives the command of the private Lake
-(`privateCommand`). -/
+root package only). When the stock Lake cannot bring them up to date and F7 does not either, it
+gives the command of the private Lake (`privateAdvice?`). -/
 def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String)
     (header? : Option ModuleHeader := none) : IO String := do
   let m? ← try firstUnbuilt? ws file lakeOut header? catch _ => pure none
@@ -726,13 +746,9 @@ def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String)
         try DefaultTarget.inDefault? ws m catch _ => pure none
       else pure none
     | none => pure none
-  let mut private? := none
-  if (lakeOut.splitOn "\n").contains Engine.CadInstall.privateLakeHint then
-    private? := some (.error "only IDEiL's private Lake builds it")
-    if let some tool ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString then
-      if let .ok layout ← (Engine.CadInstall.Layout.ofApp tool).toBaseIO then
-        private? := some (privateCommand layout.bin tool ws.root file)
-  return notBuiltMessage m? inDef private?
+  let tool : System.FilePath := (← ConfigDir.canonical (← Ideil.Rt.sysroot).toString)
+  let bin? := (← (Engine.CadInstall.Layout.ofApp tool).toBaseIO).toOption.map (·.bin)
+  return notBuiltMessage m? inDef (privateAdvice? lakeOut inDef bin? tool ws.root file)
 
 /-- The start of `lookupTimeoutMessage`. -/
 def lookupTimeoutLead : String :=
@@ -1158,11 +1174,11 @@ private def untracked? (err : String) : Option String :=
 command line, for which Linux has a limit of 128 KiB. -/
 def headerArgCap : Nat := 120 * 1024
 
--- The app's private Lake for a project whose Lake is `lake`, after the toolchain that it works
--- for. The result is `none` when no engine of this app measures: it has no CAD library, or the
--- toolchain is not the one that the library was made for. It is an error when an engine would,
--- and the private Lake cannot be asked.
-private def cadDriver? (lake : System.FilePath) :
+/-- The program of the app that is its private Lake (`cad-entry`), for a project whose Lake is
+`lake`, after the toolchain that it works for. The result is `none` when no engine of this app
+measures: it has no CAD library, or the toolchain is not the one that the library was made for. It
+is an error when an engine would, and the private Lake cannot be asked. -/
+def cadDriver? (lake : System.FilePath) :
     IO (Option (Except String (System.FilePath × System.FilePath))) := do
   let some root ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString | return none
   let tool := System.FilePath.mk root

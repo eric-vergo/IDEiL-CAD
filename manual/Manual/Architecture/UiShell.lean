@@ -444,7 +444,7 @@ The bridge also does the work that runs next to the engine:
   re-check by con-leche after a save. It also does this one time after an open or an engine restart,
   even if some declarations have errors. IDEiL merges its verdict into the declaration statuses. It
   asks again if a worker was replaced during the check.
-* *Builds*. F7 starts `lake build` in the root of the workspace. Its output becomes the data of the
+* *Builds*. F7 starts a build in the root of the workspace. Its output becomes the data of the
   Build panel while it changes. When a build finishes and the open file had an import error, the
   engine restarts, so that it imports the new `.olean`s.
 * The builds of the *blueprint* and its `vbp` server share the build slot. The bridge reports their
