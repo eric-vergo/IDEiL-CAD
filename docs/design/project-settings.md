@@ -451,8 +451,8 @@ Tested:
   that imports one more, each part of a compiled module written while Lake answers, native libraries,
   compiled code that only the app's Lake traces, a CAD library that appears in the project or goes
   while an engine runs, headers that are typed, the time limit, a close, an edit and **Stop
-  Trusting** during the question, and what the editor asks again by itself), in the lane `lookup` an engine
-  program that is
+  Trusting** during the question, and what the editor asks again by itself), in
+  `tests/engine/cad_hosts.py` its group `running-engine`, in the lane `lookup` an engine program that is
   killed during the question, and `tests/scenarios/new_cad_file_explorer.txt` and
   `new_cad_file_named.txt` (a new file in the terminal editor, without Restart Engine);
 - the package overrides: `LeanTests/PackageOverrides.lean` (which folder each package has, the bounds of

@@ -200,7 +200,8 @@ private def project (check : Check) : IO Unit := do
     mkSite root
     let some ws ← find? root | check "fixture project found" false ""; return
     let some info ← ws.blueprint? | check "fixture blueprint found" false ""; return
-    forget root
+    -- what is kept goes by the workspace's root, whose spelling can differ from that of `root`
+    forget ws.root
     let fp1 ← compute ws info #[]
     let fp2 ← compute ws info #[]
     check
@@ -294,7 +295,7 @@ private def project (check : Check) : IO Unit := do
     write (root / "blueprint" / "Ch2.lean")
       "import VersoBlueprint -- the stack\n#doc (Manual) \"Two\" =>\nText two.\n"
     -- check / commit / adopt (memory only: `disabled` is set by the test main)
-    forget root
+    forget ws.root
     let v0 ← BlueprintCache.check ws info #[]
     check "check: no record and an input newer than the site → stale (all)"
       (v0 matches .stale _ true _) (verdictText v0)
@@ -347,7 +348,7 @@ private def project (check : Check) : IO Unit := do
         { total := fpC.total, global := fpC.global, top := fpC.top, chapters := fpC.chapters,
           site := (1, 2, 3), files := fpC.files }
       saveIn (some cdir) root r
-      forget root
+      forget ws.root
       let back ← loadIn (some cdir) root
       let names ← Ideil.Rt.IO.listDir cdir
       check
@@ -356,7 +357,7 @@ private def project (check : Check) : IO Unit := do
           names.size == 1 &&
           (names[0]!).endsWith ".json" && (back.map (·.files.size)) == some fpC.files.size)
             s!"{names}"
-      forget root
+      forget ws.root
       let none_ ← loadIn none root
       check "cache: off (memory only) → nothing after a restart" none_.isNone ""
       let before ← Ideil.Rt.IO.listDir cdir
@@ -365,9 +366,9 @@ private def project (check : Check) : IO Unit := do
         (← dir).isNone) ""
     -- seeded from the record after a restart: nothing read
     let fpNow ← compute ws info #[]
-    forget root
+    forget ws.root
     let fpS ← compute ws info #[] fpNow.files
-    let fpCold ← (do forget root; compute ws info #[])
+    let fpCold ← (do forget ws.root; compute ws info #[])
     check
       "fingerprint after a restart, seeded with the record's files: nothing read (unseeded: \
       every file)"
@@ -385,7 +386,7 @@ private def project (check : Check) : IO Unit := do
       (p0.size == 3 && changedPages p0 p1 == #["One/index.html"])
         s!"{p0.map (·.1)} {changedPages p0 p1}"
   finally
-    forget root
+    if let some ws ← find? root (toolchain := false) then forget ws.root
     Ideil.Rt.IO.removeAll root
 
 private def auto (check : Check) : IO Unit := do
@@ -633,7 +634,7 @@ private def statsPage (check : Check) : IO Unit := do
 "
     let some ws ← find? root | check "stats fixture project found" false ""; return
     let some info ← ws.blueprint? | check "stats fixture blueprint found" false ""; return
-    forget root
+    forget ws.root
     let fp0 ← compute ws info #[]
     check "stats page: the page's inputs are one more chapter entry"
       (fp0.chapters.any (·.1 == statsChapter) &&
