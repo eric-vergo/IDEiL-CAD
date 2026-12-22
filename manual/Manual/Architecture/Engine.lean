@@ -500,6 +500,15 @@ the number of mutations that the worker applied when it read the state. The pare
 older than its own last mutation. Thus a stale "not busy" can never replace the "busy" that the
 parent set when it sent an update.
 
+Before it reads a request, each worker moves the two pipes of the protocol from descriptors 0 and 1
+to descriptors that no child process gets ({name}`Ideil.Engine.Worker.protocolFds`). Then
+descriptor 0 reads `/dev/null` and descriptor 1 writes to stderr. Thus a process that the code of a
+document starts with the default streams reads an empty input and writes to the stderr of the
+worker. It does not get the pipes, also when it continues after the worker ends. The parent reports
+the end of the worker with its reason, and the tab shows the stopped mark, while that process runs.
+The text that the process writes does not reach the messages and the goals of the document. Only
+native code of the folder can give the pipes to a child process.
+
 ## Scheduling
 %%%
 tag := "arch-engine-qos"
@@ -858,13 +867,9 @@ open, there is no report, and the handle gives the exit code after 1 second
 of a CAD worker also ends the worker when a message waits too long for the worker to read it
 ({name}`Ideil.Engine.Supervised.stoppedReadingNote`).
 
-Before it reads a request, each worker (also the worker of a document) moves the two pipes of its
-protocol from descriptors 0 and 1 to descriptors that no child process gets
-({name}`Ideil.Engine.Worker.protocolFds`). Then descriptor 0 reads `/dev/null` and descriptor 1
-writes to stderr. Thus a process that the code of the folder starts with the default streams does
-not get the pipes. When the worker ends, its output ends, and a write to the worker fails. Only
-native code of the folder can give the pipes to a child process. The design is in
-{file}`docs/design/cad-worker.md`.
+A CAD worker keeps the pipes of its protocol from the processes that the code of the folder starts,
+as each worker does ({ref "arch-engine-protocol"}[The Protocol]). Thus, when the worker ends, its
+output ends, and a write to the worker fails. The design is in {file}`docs/design/cad-worker.md`.
 
 # The External Engine
 %%%

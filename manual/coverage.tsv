@@ -392,6 +392,7 @@ behaviour	Lake lookup reused across a project's files	arch-engine-start
 behaviour	The engines elaborate a project file with what `lake setup-file` reports	arch-engine-start
 behaviour	The supervised engine's worker runs on the installed Lean toolchain's shared runtime	arch-engine-shared-runtime
 behaviour	Before the first shared-runtime worker starts	arch-engine-shared-runtime
+behaviour	A process that a document's code starts with the default streams	arch-engine-protocol
 behaviour	A crash in a plugin ends that file's worker only	arch-engine-shared-runtime
 command	showEngineWorkers	engine-workers
 behaviour	A worker per open Lean file	engine-workers
