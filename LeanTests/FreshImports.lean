@@ -31,7 +31,7 @@ user sees. They run in the embedded engine and in the supervised one:
    imported again without a question. The check of the saved text runs beside the document. It
    imports no library of its own, and what it finds over an earlier import does not reach the
    document.
-7. **The end of a question** (`limit`, `closed`, `untrusted`): its time limit, the end of the
+7. **The end of a question** (`limit`, `slow`, `closed`, `untrusted`): its time limit, the end of the
    engine, the end of trust, and an edit. No `lake` stays behind.
 8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
    shows an old number beside a new one.
@@ -620,8 +620,10 @@ def limit (check : Check) : IO Unit := withTempDir fun tmp => do
   -- (on a busy machine Lake can need longer than that before it looks at the first module)
   for ms in [10000, 30000] do
     if (← runs root).size == n then late ← ask (pure none) ms
-  check "limit: a question without an answer in time is refused, with the reason"
-    (match late with | .refused why => isLookupTimeout why | _ => false) s!"{repr late}"
+  check "limit: a question without an answer in time is refused, with the reason and a way on"
+    (match late with
+      | .refused why => isLookupTimeout why && why.endsWith "Restart Engine asks Lake again"
+      | _ => false) s!"{repr late}"
   check "limit: its Lake ends" (← gone (← nextRun root n)) ""
   let n := (← runs root).size
   let left ← IO.mkRef (none : Option String)
@@ -632,6 +634,31 @@ def limit (check : Check) : IO Unit := withTempDir fun tmp => do
   check "limit: a question that nobody waits for ends"
     (match r with | .refused why => why.endsWith "nobody waits" | _ => false) s!"{repr r}"
   check "limit: so does its Lake" (← gone pid) ""
+
+/-- Lake's answers take more than half a minute, as with all of Mathlib on a busy machine: the one
+that the engine is made with, and the one before an import. -/
+def slow (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  -- holds the run of Lake after the first `n` for a while, then lets it answer
+  let hold (n : Nat) : IO Unit := do
+    discard <| nextRun root n
+    IO.sleep 31000
+    IO.FS.removeFile (root / "pause")
+  let n := (← runs root).size
+  IO.FS.writeFile (root / "pause") ""
+  let held ← IO.asTask (prio := .dedicated) (hold n)
+  withEngine make file fun eng _ => do
+    IO.ofExcept (← IO.wait held)
+    eng.openDoc file client
+    let ms ← settled eng
+    check s!"{kind}: the numbers, when the first answer of Lake takes long" (shows "24" ms) s!"{ms}"
+    let n := (← runs root).size
+    IO.FS.writeFile (root / "pause") ""
+    eng.restart
+    hold n
+    let ms ← settled eng
+    check s!"{kind}: the numbers, when the answer before an import takes long" (shows "24" ms)
+      s!"{ms}"
 
 /-- The engine closes, or another header replaces the one that was asked about, while Lake is
 asked. An edit below the header changes nothing about the question. -/
@@ -964,6 +991,7 @@ def run (check : Check) : IO Unit := do
   outlived check
   undone check
   limit check
+  slow check
   closed check
   untrusted check
   editor check

@@ -311,6 +311,13 @@ def missingWarning (ws : Workspace) (t : String) : IO String := do
   let why := (← ws.toolchainProblem?).getD s!"the toolchain of {ws.root} cannot be used"
   return Engine.External.Limits.outsideProject why
 
+/-- How long (ms) IDEiL waits for Lake's answer about a file. Lake reads the trace of each import
+for it, which takes tens of seconds for a project with all of Mathlib on a busy machine, and a file
+without an answer has no CAD result. So the limit only ends a Lake that hangs or waits: Stop
+Trusting ends a lookup before it, and so do a newer header and a close for the question before an
+import (`confirmImport`). -/
+def lookupLimitMs : Nat := 600000
+
 /-- An engine that runs the language server of Lean for `file` in its project, with the information
 of the project. It uses the `route` of the workspace (see the list in the module docstring).
 `goalTimeoutMs` is the time bound of one goal request, in milliseconds. IDEiL asks `gate` before
@@ -427,7 +434,7 @@ def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
   if !fast then return info
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do
-    checkFile permit ws file (cad := (← askedFor ws file).cad)
+    checkFile permit ws file lookupLimitMs (cad := (← askedFor ws file).cad)
   return { info with check? := some t, checkFile? := some file }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace. The answer of
@@ -525,7 +532,7 @@ No kept answer is used, and none is kept. Lake runs with `permit`, until the req
 (`Ideil.Rt.Permit.withEnd`) or `timeoutMs` passed. A lookup that fails is `refused`. The function
 waits for Lake, so call it from a dedicated task. -/
 def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest)
-    (timeoutMs : Nat := 30000) : IO Engine.ImportAnswer := do
+    (timeoutMs : Nat := lookupLimitMs) : IO Engine.ImportAnswer := do
   let permit := permit.withEnd req.over?
   let ask : IO Engine.ImportAnswer := do
     if let some why ← permit.stillHeld then return .refused why
@@ -546,7 +553,10 @@ def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest
       if !miss.isEmpty then return .refused (missingDepsMessage ws miss)
       let r ← runSetupFile permit ws (← lakeFor ws) (← absolutize req.path) timeoutMs
         (header? := some req.header) (cad := cad)
-      if let some why := r.warning? then return .refused why
+      if let some why := r.warning? then
+        -- (the reason alone leaves the reader without a way on)
+        return .refused <| if !isLookupTimeout why then why else
+          s!"{why}; when no build of the project runs, Restart Engine asks Lake again"
       if scopeIn ws r.stamp cad != req.scope then return changed
       -- (only the search path of this answer tells that a project has no copy)
       if (← offersCad ws r) != cad then return copy
@@ -576,8 +586,8 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
   | some ws =>
     let hostsPlugins ← Engine.Embedded.hostsPlugins
     let asked ← askedFor ws file text?
-    let (r, fast) ← startSetup permit ws file (servePrecompiled := !hostsPlugins)
-      (header? := asked.header?) (cad := asked.cad)
+    let (r, fast) ← startSetup permit ws file lookupLimitMs
+      (servePrecompiled := !hostsPlugins) (header? := asked.header?) (cad := asked.cad)
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     -- oleans of another toolchain cannot be imported by this process
     let warning? := match ws.foreignToolchain? with
@@ -661,9 +671,11 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     let asked ← askedFor ws file text?
     let (r, fast) ← if cad then
         (·, false) <$>
-          computeSearchPath permit ws file (header? := asked.header?) (cad := asked.cad)
+          computeSearchPath permit ws file lookupLimitMs (header? := asked.header?)
+            (cad := asked.cad)
       else
-        startSetup permit ws file (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
+        startSetup permit ws file lookupLimitMs
+          (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
           (header? := asked.header?) (cad := asked.cad)
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     let warning? := match ws.foreignToolchain? with
