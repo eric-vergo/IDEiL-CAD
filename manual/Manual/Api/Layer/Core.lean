@@ -8,6 +8,7 @@ import Manual.Api.Ideil.Core.AppIdentity
 import Manual.Api.Ideil.Core.Buffer
 import Manual.Api.Ideil.Core.CaseFold
 import Manual.Api.Ideil.Core.CharClass
+import Manual.Api.Ideil.Core.CodeWords
 import Manual.Api.Ideil.Core.Color
 import Manual.Api.Ideil.Core.CssColor
 import Manual.Api.Ideil.Core.Document
@@ -51,6 +52,7 @@ module's docstring:
   (generated; do not edit)
 * {ref "api-Ideil.Core.CharClass"}[`Ideil.Core.CharClass`] — Two classes of Unicode code points
   (generated; do not edit)
+* {ref "api-Ideil.Core.CodeWords"}[`Ideil.Core.CodeWords`] — The words of a line of Lean code
 * {ref "api-Ideil.Core.Color"}[`Ideil.Core.Color`] — Color science
 * {ref "api-Ideil.Core.CssColor"}[`Ideil.Core.CssColor`] — CSS colors
 * {ref "api-Ideil.Core.Document"}[`Ideil.Core.Document`] — Documents
@@ -81,6 +83,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Core.CaseFold}
 
 {include 1 Manual.Api.Ideil.Core.CharClass}
+
+{include 1 Manual.Api.Ideil.Core.CodeWords}
 
 {include 1 Manual.Api.Ideil.Core.Color}
 

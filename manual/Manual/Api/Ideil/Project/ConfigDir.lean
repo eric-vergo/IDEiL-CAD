@@ -66,8 +66,6 @@ tag := "api-Ideil.Project.ConfigDir-defs"
 
 {apiDecl Ideil.Project.ConfigDir.dataCap}
 
-{apiDecl Ideil.Project.ConfigDir.sizeText}
-
 {apiDecl Ideil.Project.ConfigDir.read}
 
 {apiDecl Ideil.Project.ConfigDir.notes}

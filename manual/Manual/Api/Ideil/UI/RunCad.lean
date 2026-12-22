@@ -91,6 +91,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.goneLead}
 
+{apiDecl Ideil.UI.RunCad.noneText}
+
 {apiDecl Ideil.UI.RunCad.statusText}
 
 {apiDecl Ideil.UI.RunCad.workerText?}
@@ -99,7 +101,7 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.solidOfLine}
 
-{apiDecl Ideil.UI.RunCad.pickFor}
+{apiDecl Ideil.UI.RunCad.picked}
 
 {apiDecl Ideil.UI.Cad.Pane.withoutWorker}
 

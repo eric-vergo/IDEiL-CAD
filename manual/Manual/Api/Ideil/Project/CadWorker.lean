@@ -53,6 +53,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.folderRef}
 
+{apiDecl Ideil.Project.CadWorker.folderLock}
+
 {apiDecl Ideil.Project.CadWorker.offText}
 
 {apiDecl Ideil.Project.CadWorker.instancePid?}

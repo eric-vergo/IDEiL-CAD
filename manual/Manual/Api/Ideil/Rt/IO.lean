@@ -167,7 +167,9 @@ tag := "api-Ideil.Rt.IO-defs"
 
 {apiDecl Ideil.Rt.IO.userFileMax}
 
-{apiDecl Ideil.Rt.IO.mibText}
+{apiDecl Ideil.Rt.IO.sizeText}
+
+{apiDecl Ideil.Rt.IO.overLimitText}
 
 {apiDecl Ideil.Rt.IO.UserRefusal.text}
 
