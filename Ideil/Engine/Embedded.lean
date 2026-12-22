@@ -1421,6 +1421,23 @@ def noteInputs (st : State) (d : DocState) : BaseIO Unit := do
       pure { importAt, gap?, loaded := { importAt } }
   st.inputsBase.set (some base)
 
+/-- The list of the inputs of the import of `d`, whose check is finished. A check can be over while
+its import still makes the list (`startRun`), and the function waits for it. It makes no list of its
+own, because a list made later can have other files than the import read. The result is `none` when
+the engine has another document or another import by then. -/
+def awaitInputs (st : State) (d : DocState) : IO (Option InputsBase) := do
+  repeat
+    let ended? ← waitTimeout (← st.lastImport.get) 100
+    unless (← st.report.get).gen == d.gen do return none
+    if ended?.isNone then continue
+    if let some base ← inputsOf st then return some base
+    -- (a header that did not read has no import, so nothing made a list)
+    if d.snap.result?.isNone then
+      let importAt ← st.importAt.get
+      return some { importAt, gap? := some headerNotReadWhy, loaded := { importAt } }
+    return none
+  return none
+
 /-- `Engine.inputs`: the build products that the current, finished check imported are still the
 files on disk (`InputsState`). The list is made one time for each import, at its end (`listInputs`,
 `startRun`), with the stamp of every file of both parts. Each call is one `stat` for each listed
@@ -1434,26 +1451,22 @@ that it loaded, so a new check in it does not help. Else a list that is not comp
 `incomplete` with the reason (`InputsBase.gap?`), never `unchanged`. Thus `unchanged` says that the
 part asked is as it was listed now, and that the other part was so when it was last looked at (by
 the list or by a question). The count of `unchanged` is the number of listed files that are there.
-The result is `untracked` during the elaboration, or without a document.
+The result is `untracked` during the elaboration, or without a document. A check can be over before
+its list is made, and the function waits for the list (`awaitInputs`).
 
 `changedImport?` names a module of which a file changed between the question to Lake and the end of
 the import (`CadHost.Session.changedImport?`). It counts as a change of the list. -/
 def inputs (st : State) (scope : InputsScope)
     (changedImport? : BaseIO (Option String) := pure none) : IO InputsState := do
-  -- (the time first: when another import starts meanwhile, the list of this document has the time
-  -- of the import before, and the next call makes it again)
-  let importAt ← st.importAt.get
   let some d ← st.doc.get | return .untracked
   let r ← st.report.get
   unless r.finished && r.gen == d.gen do return .untracked
-  let list : IO InputsBase := do
-    let base ← match ← inputsOf st with
-      | some base => pure base
-      | none => listInputs d st importAt
-    return { base with tainted? := base.tainted? <|> (← changedImport?) }
-  let base ← list
+  let some base ← awaitInputs st d | return .untracked
+  let base := { base with tainted? := base.tainted? <|> (← changedImport?) }
   let (base, changed?) ← base.check scope
-  st.inputsBase.set (some base)
+  -- (the list of another import that ended meanwhile stays)
+  st.inputsBase.modify fun now? =>
+    if now?.any (·.importAt != base.importAt) then now? else some base
   if let some m := changed? then return .changed m
   let loaded ← loadedLibs.get
   for p in st.libs do

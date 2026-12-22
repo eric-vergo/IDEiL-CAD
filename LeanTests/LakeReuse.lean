@@ -39,7 +39,8 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    text of the edit goes to the engine. The file is not reported as checked before Lake answered for
    the new header. **An answer from before the import** (`askedAfterImport`): Lake is asked again
    after each import, and only that answer counts.
-5. **The number of an import** (`importNumbers`), to which that question is bound.
+5. **The number of an import** (`importNumbers`), to which that question is bound. **The list of its
+   files** (`listedLate`) is made one time, by the import, also when the check is over first.
 6. **Trust** (`trust`): in restricted mode the bridge runs no `lake` and leaves no record.
 7. **The number of questions** (`Project.LakeTurns`): which question has the next turn (`turns`); an
    engine that takes long to list its imports makes no new question (`slowList`); a header without
@@ -713,6 +714,79 @@ def importNumbers (check : Check) (kind : String) : IO Unit := withTempDir fun t
       (again.isSome && again != fresh) s!"{fresh} {again}"
   finally eng.shutdown
 
+/-- An engine whose import lists the files that it read only after `meanwhile`, which runs when the
+check of `text` (`dir/A.lean`) is over. The result: whether that check finished; whether there was a
+list or an answer before `meanwhile` ended; the answer about the files, asked before it; and the
+modules. -/
+def heldList (dir : System.FilePath) (text : String) (meanwhile : IO Unit) :
+    IO (Bool × Bool × Ideil.Engine.InputsState × Ideil.Engine.LoadedModules) := do
+  let importAt ← IO.mkRef 0
+  let st : Ideil.Engine.Embedded.State := {
+    processor := ← IO.mkRef (← Ideil.Engine.Embedded.mkProcessor `A {
+      onImport := fun _ => do importAt.set (← Ideil.Engine.Embedded.nowNs) })
+    doc := ← IO.mkRef none
+    report := ← IO.mkRef {}
+    genCounter := ← IO.mkRef 0
+    lastRun := ← IO.mkRef (.pure ())
+    lastImport := ← IO.mkRef (.pure ())
+    lastError := ← IO.mkRef none
+    goalTimeoutMs := 5000
+    inflight := ← IO.mkRef {}
+    nextReq := ← IO.mkRef 0
+    statusCache := ← IO.mkRef {}
+    headerDiags := ← IO.mkRef ("", #[], #[])
+    importAt
+    epoch := ← IO.mkRef 0
+    inputsBase := ← IO.mkRef none
+    reached := ← IO.mkRef #[]
+    folders := ← IO.mkRef #[] }
+  let listNow ← IO.Promise.new (α := Unit)
+  Ideil.Engine.Embedded.startRun st (dir / "A.lean") 1 text (noteInputs := fun d => do
+    IO.wait listNow.result!
+    Ideil.Engine.Embedded.noteInputs st d)
+  waitUntil (return (← st.report.get).finished) 60000
+  let finished := (← st.report.get).finished
+  let answer ← IO.asTask (prio := .dedicated) (Ideil.Engine.Embedded.inputs st .all)
+  IO.sleep 500
+  let early := (← st.inputsBase.get).isSome || (← IO.hasFinished answer)
+  try meanwhile finally listNow.resolve ()
+  return (finished, early, ← IO.ofExcept (← IO.wait answer),
+    ← Ideil.Engine.Embedded.loadedModules st)
+
+/-- A check can be over before its import listed the files that it read. A question about them waits
+for that list, and it makes no list of its own: one made later can have other files, and it has no
+number, so a passed audit would lose its tick until the next import. A file that took the place of
+the one that was read, before the list was made, is a change. -/
+def listedLate (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  Ideil.Engine.Embedded.initProcess
+  let lean := (← Ideil.Rt.sysroot) / "bin" / "lean"
+  let mut built := true
+  for (d, proof) in [("now", "rfl"), ("next", "sorry")] do
+    IO.FS.createDirAll (tmp / d)
+    IO.FS.writeFile (tmp / d / "Dep.lean") s!"theorem dep : 1 = 1 := {proof}\n"
+    let o ← IO.Process.output {
+      cmd := lean.toString, cwd := some (tmp / d), args := #["-o", "Dep.olean", "Dep.lean"] }
+    built := built && o.exitCode == 0
+  let text := "import Dep\ntheorem a : 1 = 1 := dep\n"
+  IO.FS.writeFile (tmp / "A.lean") text
+  let before ← Lean.searchPathRef.get
+  Lean.searchPathRef.set ((tmp / "now") :: before)
+  try
+    let (finished, early, said, loaded) ← heldList tmp text (pure ())
+    check "the list of an import: a question about the files of a finished check waits for the list"
+      (built && finished && !early && said matches .unchanged _)
+      s!"{built} {finished} {early} {repr said}"
+    check "the list of an import: it keeps the number that a passed audit rests on"
+      (loaded.stamp != 0 && loaded.importAt != 0) s!"{loaded.stamp} {loaded.importAt}"
+    let (finished, early, said, loaded) ← heldList tmp text
+      (IO.FS.rename (tmp / "next" / "Dep.olean") (tmp / "now" / "Dep.olean"))
+    check "the list of an import: a file that another one replaced before the list was made is a \
+        change, and the import has no number"
+      (finished && !early && said matches .changed "Dep" && loaded.stamp == 0)
+      s!"{finished} {early} {repr said} {loaded.stamp}"
+  finally Lean.searchPathRef.set before
+
 /-- Whether `c` is a check verdict (not `check: -`, `pending` or `running`). -/
 def isVerdict (c : String) : Bool :=
   c.startsWith "check: " && !["check: -", "check: pending", "check: running"].contains c
@@ -1027,6 +1101,7 @@ def run (check : Check) : IO Unit := do
   restartCheck check
   importNumbers check "supervised"
   importNumbers check "embedded"
+  listedLate check
   headerEdited check
   askedAfterImport check (built := true)
   askedAfterImport check (built := false)
