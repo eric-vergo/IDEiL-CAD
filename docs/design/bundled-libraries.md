@@ -77,12 +77,13 @@ library is offered when all of these hold:
   when a folder of the search path that Lake gives the file (or of the build folders of the project
   and its packages) leads to one of the library's roots as Lean resolves a root (`<root>/` or
   `<root>.olean`), or when the project, a source folder that its lakefile names (`srcDir`) or one of
-  its packages holds the source of a root (`<root>.lean` or `<root>/`), built or not. The project's
-  copy is then the one that the file imports (`Refusal.ownCopy`); if it is not built yet the import
-  fails as it would without IDEiL's copy. The lakefile is read as text, as the other project
-  lookups of IDEiL read it (`Bundled.lakefileDecls`): a `lakefile.toml` through IDEiL's TOML reader,
-  a `lakefile.lean` line by line, so a `require` or `srcDir` that a `lakefile.lean` computes is not
-  seen. The source folders of the project's packages are not read.
+  its packages holds the source of a root (`<root>.lean`, or a folder `<root>/` with something in it
+  other than a `.DS_Store`), built or not. The project's copy is then the one that the file imports
+  (`Refusal.ownCopy`); if it is not built yet the import fails as it would without IDEiL's copy. The
+  lakefile is read as text, as the other project lookups of IDEiL read it (`Bundled.lakefileDecls`):
+  a `lakefile.toml` through IDEiL's TOML reader, a `lakefile.lean` line by line, so a `require` or
+  `srcDir` that a `lakefile.lean` computes is not seen. The source folders of the project's packages
+  are not read.
 - **Every library that it needs is offered** (`Refusal.needs`). A library compiled against IDEiL's
   copy of another library cannot be imported beside the project's copy of that library: the two
   would be two environments' worth of the same declarations, and the dependent's compiled code would

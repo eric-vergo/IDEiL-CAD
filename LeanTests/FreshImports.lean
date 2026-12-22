@@ -523,10 +523,11 @@ def compiled (check : Check) : IO Unit := eachFolder fun kind make tmp => do
 
 /-! ## 4. A copy in the project -/
 
-/-- A folder with the name of the library is enough for a copy of the project's own, and then the
-project does not get the library of the app. An engine keeps what it got when it was made. When that
-is not what the project would get now, it measures nothing and the file needs a new engine. The
-module behind the document is old all the time, and only the Lake of the app knows it. -/
+/-- A folder with the name of the library and a module in it is enough for a copy of the project's
+own, and then the project does not get the library of the app. An engine keeps what it got when it
+was made. When that is not what the project would get now, it measures nothing and the file needs a
+new engine. The module behind the document is old all the time, and only the Lake of the app knows
+it. -/
 def copies (check : Check) : IO Unit := eachFolder fun kind make tmp => do
   let root := tmp / "p"
   computed root
