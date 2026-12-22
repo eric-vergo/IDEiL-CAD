@@ -123,7 +123,11 @@ and it does not rest on what is shown:
   is.
 
 The command also asks the token that Lean sets for each command that it drops
-(`Measure.Session.commit`). It says nothing when the lease ended or the token is set.
+(`Measure.Session.commit`). It says nothing when the lease ended or the token is set. Lean also sets
+the token of the last command that it keeps, when the command right below that one changes. By then
+the elaboration of the kept command has ended, so this stops only what it left behind, such as a
+computation that takes longer than the command waits. For this reason the memo does not ask the
+token when a computation ends (`cad-command.md`, "Cost").
 
 The text and Lean's syntax differ in three places. Lean compares the header without the comments
 and blanks after it, so a change there that leaves the first command at its place keeps every
@@ -155,7 +159,9 @@ a private working directory. One calculation at a time can hold the process slot
 command checks for cancellation while waiting for the slot and while using the pipes.
 The supervising task reaps the program and joins the pipe tasks before releasing the slot.
 `MeasureMemo.lean` shares 32 MiB per import among the keys and data of ordinary evaluations,
-angle results and verified replies. Each kind has at most 64 entries.
+angle results and verified replies. Each kind has at most 64 entries. The first two kinds go in when
+their computation ends, whatever became of the command that asked. A verified reply goes in only while
+its command can show it.
 
 The sender must retain its write handle until it has drained the response to EOF and seen a
 successful exit. The program watches for loss of the pipe or an extra byte while measuring.
@@ -171,3 +177,8 @@ Only two exact angle marks at the same checked row can clear the corresponding s
 Both boundaries must allow an exact result, and the current scan must complete with no hits.
 If confirmation is unavailable, an ordinary measurement can have only the approximate label
 and must have a warning that explains why.
+
+`tests/fixtures/cad/MeasureCache.lean` tries the memo with a made-up host: each order in which two
+commands ask for one solid, lose their leases and see the computation end. `LeanTests/LeftRunning.lean`
+types around a solid that is computed, in both engines, and `tests/pty/test_crash.py` does so in the
+terminal editor.

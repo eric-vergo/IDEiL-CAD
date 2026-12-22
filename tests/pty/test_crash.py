@@ -14,7 +14,8 @@ aborts the process but leaves the tty restored and the edit kept, and in the sup
 only the worker. The `#eval` and size guards pick the external engine, and a runaway `#eval` is
 stopped by an engine restart (Ctrl-R) or by the supervisor replacing the stuck worker. A solid that
 leancad never finishes keeps its worker as long as the file has it, and in the embedded engine the
-editor says that nothing stops it there.
+editor says that nothing stops it there. A solid that takes longer than its command waits is computed
+once, whatever is typed around it meanwhile, and its number is there at the next check.
 
     python3 -m unittest discover -s tests/pty -p test_crash.py -v
 
@@ -42,10 +43,19 @@ FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 LEAVE_ALT = b"\x1b[?1049l"
 # Leancad never finishes the first solid of this file (lines 6 and 7): its height is the end of a
 # count of a million million steps. Its command waits 0.1 s for it.
-ENDLESS = ("import CadView\nopen LeanKernel Solid\ndef count : Nat → Nat → Nat\n"
-           "  | 0, a => a\n  | n + 1, a => count n (a + n % 3)\nset_option cad.timeout 100 in\n"
+COUNT = ("import CadView\nopen LeanKernel Solid\ndef count : Nat → Nat → Nat\n"
+         "  | 0, a => a\n  | n + 1, a => count n (a + n % 3)\n")
+ENDLESS = (COUNT + "set_option cad.timeout 100 in\n"
            "#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (count 1000000000000 1 : Rat)))\n"
            "#cad block (vec 0 0 0) (vec 1 1 1)\n")
+# The first solid of this file (lines 8 and 9) needs about 16 s of processor time, for its height, and
+# its command waits 0.1 s for it. (Lean's kernel, which checks the height after that, does not count:
+# for it, `dbgSleep _ f` is `f ()`.) Line 7 takes 3 s of the clock each time that it is checked. Line
+# 10 is empty.
+SLOW = (COUNT + "def slow (n : Nat) : Nat := dbgSleep (count (120000000 + n) 1 % 2).toUInt32 fun _ => n\n"
+        "#eval IO.sleep 3000\nset_option cad.timeout 100 in\n"
+        "#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (slow 4 : Rat)))\n\n"
+        "#cad block (vec 0 0 0) (vec 1 1 1)\n")
 # The recovery folder's name in a temporary folder: this app's (ideil-cad-recover), and the
 # installed IDEiL's, which no run of this app may make either.
 RECOVER = IDENTITY["folder"] + "-recover"
@@ -355,11 +365,12 @@ class CrashTest(unittest.TestCase):
             src = f.read().replace("-- #eval loop 0", "#eval loop 0")
         with open(path, "w") as f:
             f.write(src)
-        # The watchdog's rule (Supervised.stuckDecide: idle, nothing in flight, 2 s of worker CPU
-        # time over two or more polls in a row, IDEIL_WORKER_STUCK_MS after the update; CPU time,
-        # so a loop starved by a loaded machine is still found) with a 1 s poll instead of the 3 s
-        # default: the default needs 3 polls (9-12 s) and the test then sat at its 15 s timeout even
-        # alone (14.5 s); the limits below are derived from the interval, with the same margin for all.
+        # The watchdog's rule (Supervised.stuckStep, stuckDecide: 2 s of worker CPU time over two or
+        # more polls in a row, each idle with nothing in flight at its start and at its end,
+        # IDEIL_WORKER_STUCK_MS after the update; CPU time, so a loop starved by a loaded machine is
+        # still found) with a 1 s poll instead of the 3 s default: the default needs 4 polls (12-15 s),
+        # which is the test's timeout; the limits below are derived from the interval, with the same
+        # margin for all.
         poll_ms, stuck_ms = 1000, 3000
         a = self.open(path, {"IDEIL_ENGINE": None, "IDEIL_EVAL_GUARD": None,
                              "IDEIL_WORKER_RSS_POLL_MS": str(poll_ms), "IDEIL_WORKER_STUCK_MS": str(stuck_ms)})
@@ -376,10 +387,10 @@ class CrashTest(unittest.TestCase):
         a.send_keys("<C-End><S-Home><Del>")
         a.wait_for(r"loop\.lean\*")
         t0 = time.time()
-        # detection: the update's elaboration, then max(stuck, 3 polls) + one poll of phase; 8 s
+        # detection: the update's elaboration, then max(stuck, 4 polls) + one poll of phase; 8 s
         # margin; plus the CPU-time rule's 2 s of worker CPU at a starved 20 % of a core (10 s): the
         # rule counts CPU time, so on a loaded machine it takes longer but still fires
-        limit = max(stuck_ms, 3 * poll_ms) / 1000 + poll_ms / 1000 + 8 + 10
+        limit = max(stuck_ms, 4 * poll_ms) / 1000 + poll_ms / 1000 + 8 + 10
         a.wait_for(r"worker restarted \(previous elaboration did not stop\)", timeout=limit)
         a.wait_for(r"\| supervised idle", timeout=10)
         sys.stderr.write("\n    [stuck worker replaced %.1f s after the delete]\n" % (time.time() - t0))
@@ -418,6 +429,57 @@ class CrashTest(unittest.TestCase):
         a.wait_for(r"worker restarted \(previous elaboration did not stop\)", timeout=60)
         a.wait_for(r"\| supervised idle \(pid", timeout=60)
         self.assertFalse(set(self.workers(a)) & set(old), "the worker was not replaced")
+
+    def typed_beside_a_slow_solid(self, engine):
+        """While leancad computes a solid, text is typed in the empty line below it, directly below
+        it, and above it, where a slow command stands. The computation goes on for the command of
+        the new text. After its end the engine does some small work. The number is there at the next
+        check, and the solid was computed once."""
+        path = os.path.join(self.tmp, "slow.lean")
+        with open(path, "w") as f:
+            f.write(SLOW)
+        a = self.open(path, {"IDEIL_ENGINE": engine, "IDEIL_EVAL_GUARD": None,
+                             "IDEIL_WORKER_RSS_POLL_MS": "500", "IDEIL_WORKER_STUCK_MS": "1000"},
+                      cols=160)
+        computing = r"\| %s idle \[leancad computing\]" % (engine or "supervised")
+        a.send_keys("<F10>")
+        a.wait_for(computing, timeout=90)
+        workers = self.workers(a)
+        # the first letter is a command of its own, directly below the solid; the comment belongs to
+        # the command of the solid
+        a.send_keys("<C-Home>" + "<Down>" * 9 + "-- a")
+        a.wait_for(r"slow\.lean\*")
+        a.wait_for(computing, timeout=60)
+        a.send_keys("b<Enter>def typed : Nat := 1")
+        a.wait_for(r"def typed : Nat := 1")
+        a.wait_for(computing, timeout=60)
+        # an edit above: until line 7 is through, no command of the text has asked for the solid
+        a.send_keys("<C-Home>" + "<Down>" * 4 + "<End> -- c")
+        a.wait_for(r"⟳ L7\b", timeout=60)
+        a.wait_for(computing, timeout=60)
+        # the end of the computation, and the small work of the engine at each move of the cursor
+        a.wait_for(r"idle(?! \[leancad)", timeout=180)
+        for _ in range(12):
+            a.send_keys("<Down><Up>")
+            time.sleep(0.25)
+            self.assertNotIn("worker restarted", a.text())
+        self.assertEqual(self.workers(a), workers, "the worker was replaced")
+        self.assertNotIn("volume 24", a.text())
+        # the command waits 9.1 s now (line 8), which is less than the solid needs
+        c0 = self.cpu_seconds(a)
+        a.send_keys("<Down>" * 3 + "<End>" + "<Left>" * 6 + "9")
+        a.wait_for(r"slow\.lean:9:6 info: volume 24: exact, not proved", timeout=60)
+        a.wait_for(r"idle(?! \[leancad)", timeout=60)
+        self.assertLess(self.cpu_seconds(a) - c0, 8, "the solid was computed again")
+        self.assertEqual(self.workers(a), workers, "the worker was replaced")
+
+    def test_supervised_typed_beside_a_slow_solid(self):
+        """The default engine, whose worker stays."""
+        self.typed_beside_a_slow_solid(None)
+
+    def test_embedded_typed_beside_a_slow_solid(self):
+        """The embedded engine, in the editor's own process."""
+        self.typed_beside_a_slow_solid("embedded")
 
     def test_embedded_endless_cad(self):
         """In the embedded engine leancad computes inside the editor, and nothing stops it: the

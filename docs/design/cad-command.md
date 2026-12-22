@@ -911,11 +911,28 @@ more. When the file is checked and one of them runs, the engine item of the stat
   editor says so when it opens such a file and at Restart Engine, and names the engine that helps
   (`cadWarnMessage`, `cadRestartMessage`).
 
+A computation belongs to one command (`CadView.Cad.MeasureMemo`): the first one that asked for the
+solid. Another command that asks for the same solid while it is computed joins the computation. It
+takes the computation over when the lease of the command before has ended (`cad-measurement.md`, "The
+text and the import of a result") and its own holds.
+
+- An edit above a solid ends its command, and so does a comment in the empty line below it, which
+  belongs to the command. The new command joins, and the same computation goes on for it. Lean
+  elaborates the commands above it first. For that time no command of the present text has the
+  computation.
+- The same solid two times in a file is one computation, and it belongs to the upper command. When the
+  lower one is deleted, nothing changes. When an edit ends the lease of the upper one, it ends the lease
+  of the lower one too, because a lease goes from the start of the text to the end of its command. Both
+  are elaborated again, from the top, and the first one that asks takes the computation over.
+- A command that no document has (one of the scratchpad, or of a run whose text changed before the
+  command started) starts a computation or joins one, but it takes none over. The first command of the
+  text that asks takes over what such a command started.
+
 The count sees a command by the function that the host gives it for its answer: the computation has
-it, and Lean releases it when the computation ends (`whileHeld`). It does not see the parts of a
-solid that `#cad` measures one by one after a refusal, to find the smallest part that is refused
-(`evalPart`). When such a part takes longer than the wait, the supervisor replaces the worker as for
-any other work that did not stop.
+that of the command to which it belongs, and Lean releases it when the computation ends (`whileHeld`).
+It does not see the parts of a solid that `#cad` measures one by one after a refusal, to find the
+smallest part that is refused (`evalPart`). When such a part takes longer than the wait, the
+supervisor replaces the worker as for any other work that did not stop.
 
 The results are kept in a memo of the import, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
@@ -926,7 +943,10 @@ library and the lemmas of the scan's replacements, each with its statement (`mem
 lemma was in force (inside a section, before an edit that deleted it) is not served once it is out
 of force, and an edit of such a constant makes a new key (a test elaborates one `#cad` after four
 texts of a definition and an opaque constant in one process), and an unchanged command elaborated
-again can reuse both measurements after the current checks. The memo keeps at most 64
+again can reuse both measurements after the current checks. When a computation ends, its result goes
+into the memo without a question to any command: it is what the code of its key gives, in its own
+import, also when the command is gone. A computation that failed leaves nothing. Only a command whose
+own lease holds shows a result. The memo keeps at most 64
 results of each kind. It declines entries that exceed the shared data budget. A term whose scan stopped
 at its budget is not computed (above). leancad's marks for the angles of `degrees` have a memo of the same
 kind, and they are computed only for a solid that leancad measured: `degreesExactness` takes long

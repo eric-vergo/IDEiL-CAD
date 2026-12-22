@@ -14,18 +14,26 @@ IDEiL does then (`docs/design/cad-command.md`, "Cost"):
 
 1. **The engines** (`engines`) check the rest of the file, and tell if the present text still has
    the command (`Engine.EngineStatus.computing`).
-2. **The engine program** (`program`) gives its answer and ends.
+2. **Typing** (`typed`): text is typed while the solids are computed. A computation goes on for the
+   command of the present text, and its number comes when this command is elaborated again. It is
+   not computed two times.
+3. **The end of a command** (`gone`, `untrusted`): an edit, a restart, another import, another file
+   and the end of trust, while a command waits for a computation that another one started. No number
+   of the text, the import or the document before is shown.
+4. **The engine program** (`program`) gives its answer and ends.
 
-The watchdog of the supervised engine, and what the editor says, have tests of their own
-(`stuckDecide` in `LeanTests/Engine.lean`, `tests/pty/test_crash.py`). The checks with an embedded
-engine run in a process of their own (`LeanTests.Support.runParts`).
+To whom a computation belongs, for each order of events, is tested in
+`tests/fixtures/cad/MeasureCache.lean`. The watchdog of the supervised engine, and what the editor
+says, have tests of their own (`stuckDecide` in `LeanTests/Engine.lean`,
+`tests/pty/test_crash.py`). The checks with an embedded engine run in processes of their own
+(`LeanTests.Support.runParts`).
 -/
 
 namespace LeanTests.LeftRunning
 
-open Ideil.Engine
-open LeanTests.DocumentIdentity (mentions settled withEngine)
-open LeanTests.FreshImports (eachFolder volumes)
+open Ideil.Engine Ideil.Project
+open LeanTests.DocumentIdentity (mentions settled trusting withEngine)
+open LeanTests.FreshImports (eachFolder heightOf said sceneOf volumes withSession)
 open LeanTests.Support (Check runParts waitCheck waitUntil withTempDir)
 
 /-- What the warning of a `#cad` command says that did not wait for its solid to the end. -/
@@ -69,6 +77,224 @@ def engines (check : Check) : IO Unit := eachFolder fun kind make tmp => do
     waitCheck check s!"{kind}: the status tells when the computations have ended"
       (return !(← computing).any) 240000
 
+/-! ## Typing while a solid is computed -/
+
+/-- A file with `body`. In it, `slow n` is the number `n`, and takes fifteen seconds of the clock
+and no processor time. -/
+def lasting (body : String) : String :=
+  "import CadView\nopen LeanKernel Solid\n" ++
+    s!"def slow (n : Nat) : Nat := dbgSleep 15000 fun _ => n\n{body}"
+
+/-- The command of a solid that takes fifteen seconds. Its volume is `6 * n`. The command waits
+`wait` milliseconds for it: 100, or 8000, which is enough to show a number that is there and not
+enough to compute it, or 60000. -/
+def solid (n : String) (wait : Nat) : String :=
+  s!"set_option cad.timeout {wait} in\n" ++
+    s!"#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (slow {n} : Rat)))\n"
+
+/-- The command of a block with the volume 1. -/
+def cube : String := "#cad block (vec 0 0 0) (vec 1 1 1)\n"
+
+/-- A command that takes `ms` milliseconds. -/
+def rest (ms : Nat) : String := s!"#eval IO.sleep {ms}\n"
+
+/-- An engine with the file `Late.lean`, whose text the checks change. -/
+structure Desk where
+  /-- The kind of the engine. -/
+  kind : String
+  /-- The engine. -/
+  eng : Engine
+  /-- The file. -/
+  file : System.FilePath
+  /-- The session of the CAD view, when it is open beside this engine. -/
+  view? : Option CadWorker.Session
+  /-- Gives the engine, and the CAD view, the next text. -/
+  hand : String → IO Unit
+
+/-- The number of the messages that say that a command did not wait for its solid to the end. -/
+def unfinished (ms : Array String) : Nat :=
+  ms.countP (·.startsWith "leancad has not finished this solid after")
+
+namespace Desk
+
+variable (d : Desk) (check : Check)
+
+/-- The computations that run. -/
+def computing : IO Computing := return (← d.eng.status).computing
+
+/-- Checks the file once the engine is idle: the volumes that it shows as exact, the number `late`
+of the commands that did not wait for their solid to the end, and the number of the computations
+that run, `present` for the text and `past` for commands that no text has any more. -/
+def shows (what : String) (exact : List String) (late present : Nat) (past : Nat := 0) :
+    IO Unit := do
+  let ms ← settled d.eng
+  -- (Lean lets a command go shortly after the file is checked)
+  waitUntil (return (← d.computing) == { present, past }) 3000
+  let now ← d.computing
+  check s!"{d.kind}: {what}"
+    (volumes ms == exact && unfinished ms == late && now == { present, past }) s!"{repr now} {ms}"
+
+/-- The solid is computed for the import of now. Then `import'` gives the engine another import and
+the text that it gets: `text top`, which has `top` above the solid. The solid is computed again for
+the new import: when the older computation has ended, the text has no number yet, and a computation
+runs for it. A command that joined the older computation would have the number then. -/
+def anew (what : String) (import' : String → IO Unit) (text : String → String) : IO Unit := do
+  -- (a solid takes fifteen seconds; that of the new import begins after the import and `rest`)
+  let older ← IO.asTask (prio := .dedicated) (waitUntil (return false) 16000)
+  import' (text (rest 4000))
+  discard <| settled d.eng
+  discard <| IO.wait older
+  d.hand (text "")
+  d.shows check what [] 1 1
+
+/-- Waits until the command at the line `line` (from 0) waits for a computation. It is the only one
+for the text. -/
+def waits (what : String) (line : Nat) : IO Unit := do
+  waitUntil (return (← d.eng.status).progressLine == some line) 30000
+  waitUntil (return (← d.computing).present == 1) 3000
+  let st ← d.eng.status
+  check s!"{d.kind}: {what}"
+    (st.busy && st.progressLine == some line && st.computing.present == 1)
+    s!"{st.busy} {st.progressLine} {repr st.computing}"
+
+/-- Waits until no computation runs. -/
+def ended : IO Unit :=
+  waitCheck check s!"{d.kind}: the computations end" (return !(← d.computing).any) 60000
+
+end Desk
+
+/-- `act` in both engines with `Late.lean`, whose first text is `text`. The CAD view is open beside
+the engine `beside`. -/
+def eachDesk (beside text : String) (act : Desk → IO Unit) : IO Unit :=
+  eachFolder fun kind make tmp => do
+    let file := tmp / "Late.lean"
+    IO.FS.writeFile file text
+    let at' (view? : Option CadWorker.Session) : IO Unit := withEngine make file fun eng _ => do
+      let version ← IO.mkRef 0
+      let hand (text : String) : IO Unit := do
+        let v ← version.modifyGet fun v => (v + 1, v + 1)
+        eng.update v text
+        if let some s := view? then s.update v text
+      eng.openDoc file text
+      act { kind, eng, file, view?, hand }
+    if kind == beside then withSession tmp file text fun s => at' (some s) else at' none
+
+/-- Text is typed below the solids, between them and above them while they are computed. -/
+def typed (check : Check) : IO Unit := do
+  let one (wait : Nat) (below blank : String := "") (twice : Bool := true) : String :=
+    lasting <| solid "4" wait ++ below ++ cube ++ solid "5" wait ++ blank ++ "\n" ++ cube ++
+      solid "6" wait ++ "def between : Nat := 1\n" ++ (if twice then solid "6" wait else "")
+  let two (size : Nat) (wait : Nat) (pause : Nat := 1) (last : String := "") : String :=
+    lasting <| s!"def size : Nat := {size}\n" ++ solid "size" wait ++
+      rest pause ++ solid "10" wait ++ last
+  eachDesk "supervised" (one 100) fun d => do
+    let run := (← d.eng.status).run
+    -- (the CAD view computes its scene in its own worker)
+    let scene ← IO.asTask (prio := .dedicated) (d.view?.mapM fun s => discard <| sceneOf s)
+    d.shows check "four commands ask for three solids" ["1", "1"] 4 3
+    let below := "def typed : Nat := 1\n"
+    for t in ["d\n", "def\n", below] do d.hand (one 100 t)
+    d.shows check "typed directly below a solid" ["1", "1"] 4 3
+    for blank in ["-- a", "-- b"] do
+      d.hand (one 100 below blank)
+      d.shows check s!"the empty line below a solid is `{blank}` now" ["1", "1"] 4 3
+    d.hand (one 100 below "-- b" false)
+    d.shows check "a solid is there twice, and the lower one goes" ["1", "1"] 3 3
+    d.ended check
+    d.hand (one 8000 below "-- b" false)
+    d.shows check "each number is there when its command is elaborated again"
+      ["24", "1", "30", "1", "36"] 0 0
+    if let some s := d.view? then
+      discard <| IO.wait scene
+      let last ← sceneOf s
+      check "view: it shows the first solid of the last text" ((heightOf last).toOption == some 4)
+        (said last)
+    d.hand (two 7 100)
+    d.shows check "a second text" [] 2 2
+    discard <| d.eng.evalScratch (solid "9" 100)
+    d.shows check "a solid of the scratchpad belongs to no text" [] 2 2 1
+    -- the solid 10 has no command of the text as long as the command above it runs
+    d.hand (two 8 100 (pause := 4000) (last := solid "9" 100))
+    waitUntil (return (← d.computing) == { present := 1, past := 3 }) 3000
+    let paused ← d.computing
+    d.shows check "an edit above, and the command of the scratchpad in the text" [] 3 3 1
+    check s!"{d.kind}: a slow command above a solid was elaborated again before it"
+      (paused == { present := 1, past := 3 }) s!"{repr paused}"
+    d.ended check
+    d.hand (two 8 8000 (last := solid "9" 8000))
+    d.shows check "the numbers are those of the present text" ["48", "60", "54"] 0 0
+    d.hand (two 7 8000)
+    d.shows check "the edit is undone: the number of the first text is there" ["42", "60"] 0 0
+    check s!"{d.kind}: the engine was not started again" ((← d.eng.status).run == run) ""
+
+/-- A command waits for a solid that is computed for a command before it. Then the text above it
+changes, the engine starts again, the file gets another import, or the engine another file. -/
+def gone (check : Check) : IO Unit := do
+  let text (n : String) (wait : Nat) (top : String) : String := lasting (top ++ solid n wait)
+  let more (n : String) (wait : Nat) (top : String) : String := "import Lean\n" ++ text n wait top
+  eachDesk "embedded" (text "4" 100 "") fun d => do
+    d.shows check "a file with one solid" [] 1 1
+    d.hand (text "4" 60000 "-- one\n")
+    d.waits check "an edit above: the command waits for the computation that runs" 5
+    d.anew check "another import: the solid is computed again for it" d.hand (more "4" 100)
+    d.hand (more "4" 60000 "-- one\n")
+    d.waits check "the next command waits for that" 6
+    d.hand (more "4" 60000 "-- one\n-- two\n")
+    d.waits check "another edit above: the next command waits for it too" 7
+    d.shows check "and its number comes" ["24"] 0 0
+    d.hand (more "5" 100 "")
+    d.shows check "another solid" [] 1 1
+    d.anew check "a restart: the solid is computed again for the new import"
+      (fun text => do d.eng.restart; d.hand text) (more "5" 100)
+    d.hand (more "5" 60000 "-- one\n")
+    d.waits check "the next command waits for that computation" 6
+    let other := d.file.withFileName "Other.lean"
+    IO.FS.writeFile other "#eval 5\n"
+    d.eng.openDoc other "#eval 5\n"
+    let ms ← settled d.eng
+    let now ← d.computing
+    check s!"{d.kind}: another file: the solid belongs to no text" (now.present == 0) s!"{repr now}"
+    d.ended check
+    let last ← settled d.eng
+    check s!"{d.kind}: and no number comes into this file" (ms == #["5"] && last == ms)
+      s!"{ms} {last}"
+
+/-- The folder loses its trust while a command waits for a solid that is computed for a command
+before it. The trust comes back before the end of the computation. -/
+def untrusted (check : Check) : IO Unit := do
+  for kind in ["embedded", "supervised"] do
+    withTempDir fun tmp => do
+      let tmp ← IO.FS.realPath tmp
+      let root := tmp / "p"
+      IO.FS.createDirAll root
+      let file := root / "Late.lean"
+      IO.FS.writeFile file ""
+      trusting (tmp / "store") root do
+        let ask := Ideil.Rt.Permit.ask .engine file
+        let permit ← ask
+        let (eng, _) ← if kind == "embedded" then createEmbedded permit file
+          else createSupervised permit file (interp := false) (gate := ask)
+        try
+          let d : Desk := { kind, eng, file, view? := none, hand := eng.update 1 }
+          eng.openDoc file (lasting (solid "4" 100))
+          d.shows check "trusted, with one solid" [] 1 1
+          d.hand (lasting ("-- one\n" ++ solid "4" 60000))
+          d.waits check "trusted, and the command waits" 5
+          let revoked ← Trust.revoke root
+          -- (the supervisor looks at the trust all the time, and ends its worker)
+          waitUntil (return (← d.computing).present == 0) 10000
+          let now ← d.computing
+          check s!"{kind}: without trust, the solid belongs to no text"
+            (revoked && now.present == 0) s!"{repr now}"
+          discard <| Trust.grant root
+          d.ended check
+          let ms := (← eng.diagnostics).map (·.message)
+          check s!"{kind}: and its number is not shown, also when the trust came back"
+            (volumes ms == []) s!"{ms}"
+        finally eng.shutdown
+
+/-! ## The engine program -/
+
 /-- The engine program (the embedded engine) for the text `text`: its exit code and its output, or
 nothing when it does not end within 90 s. -/
 def answer? (text : String) (timeoutMs : Nat) : IO (Option (UInt32 × String)) :=
@@ -98,7 +324,8 @@ def program (check : Check) : IO Unit := do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
-  runParts decl_name% check [("engines", engines)]
+  runParts decl_name% check
+    [("engines", engines), ("typed", typed), ("gone", gone), ("untrusted", untrusted)]
   program check
 
 end LeanTests.LeftRunning
