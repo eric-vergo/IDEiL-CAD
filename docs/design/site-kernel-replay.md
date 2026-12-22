@@ -371,9 +371,13 @@ No theorem of `proofs/` covers the replay.
    headline is computed and once more just before the pages are written. A node's `◌` follows the same
    closure: a module that imports a changed project module gets `◌` with the module named ("Lean proof: Comparator.Main.Solution (Comparator/Main/Solution.lean) imports
    Demo.Basic in Demo/Basic.lean, which changed since the build"). The closure reads the imports from sources known to be the text
-   that was compiled and stops at a changed module; modules of the project's dependencies and of Lean are
-   not followed (their build is the package's, at the revision the manifest pins), which is a limit of this
-   check. For a site from code IDEiL also builds the challenge from its current source before
+   that was compiled and stops at a changed module; it does not follow the modules of other packages and of
+   Lean. For a site from code IDEiL asks Lake about these before it generates (`docs/design/blueprint.md`,
+   "What is up to date"). A package by path is the user's own source, as the project is: an edit there that
+   is not built puts the site out of date, and in a site made then no declaration that rests on it is called
+   proved, the headlines are not compared, and the page and the message give the reason and the command
+   (`lake build M`). A git package is held to its build in the same way. In a written blueprint's own
+   `vbp build` these modules are built with the site. For a site from code IDEiL also builds the challenge from its current source before
    generating (`CodeSite.buildChallenges`) and asks for a check of the site when a challenge's source is saved
    (`CodeSiteView.challengeSrcs`).
 5. **The checkers are the project toolchain's**, found in its installation under elan (`ELAN_HOME`, which the

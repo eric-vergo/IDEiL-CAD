@@ -424,6 +424,7 @@ behaviour	Terminal colours	theme-editor
 command	blueprintExtract	blueprint-from-code
 behaviour	Auto-blueprint data from a project's build	arch-sites-autobp
 behaviour	Auto-blueprint cache	caches
+behaviour	The auto-blueprint data and a generated site call a declaration proved only when	blueprint-generated-site
 command	blueprintCodeSite	blueprint-generated-site
 command	blueprintScaffold	blueprint-create-from-code
 behaviour	Generated blueprint site for a project without a Verso blueprint	blueprint-generated-site

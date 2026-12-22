@@ -240,30 +240,54 @@ started for this request alone (`SharedRuntime.workerCommand`'s, with its runtim
 `Worker.serve` (the extractor sits in the Project layer, which the Engine layer may not import). It
 is not a document's worker: an imported environment stays for the life of a process, and importing
 the whole project beside a document's environment would keep both. The worker gets Lake's plugins
-for the modules (`pluginsFor`: what `lake --no-build setup-file` lists for a header importing them,
-asked only when a lakefile of the project precompiles), is bounded by `IDEIL_AUTOBP_TIMEOUT_MS`
+for the modules (from the answer of Lake below), is bounded by `IDEIL_AUTOBP_TIMEOUT_MS`
 (default ten minutes) and is killed after it. For a project on another toolchain, the extractor's own
 file, compiled into IDEiL as text (`coreSource`, `include_str`) with a `main` appended
 (`scriptMain`), runs under that toolchain's `lean --run` at utility class. So `AutoBlueprintCore`
 imports only `Lean` and no IDEiL module, the two routes cannot drift, and the app ships no source tree
 for it.
 
+**What is up to date** (`Ideil.Project.BuildState`). A compiled file tells of its source and its imports
+as they were at its build. An importer that was not built again keeps the axioms that a theorem of its
+import had before, and Lean's `collectAxioms` believes them. So each request asks Lake, without a build:
+`lake --no-build setup-file` for a header that imports the modules. Lake compares the sources, the
+settings and the imports with its records, in the project and in every package; a package by path is the
+user's own source, and an edit there counts as one in the project. When something is out of date Lake
+names those modules but not their importers, so `judge` asks again without the ones that rest on them.
+The root of an executable, which no import names to Lake, is asked about with `lake --no-build build +M`.
+From the answer:
+
+- a module that is not up to date stays in the data, but none of its declarations is `proved`: the
+  status is `unverified`, and the site shows no positive mark. The message line names the module and
+  the command (`lake build M`), and the site's front page lists it. Without an answer of Lake, this
+  holds for every module;
+- the import reads the file that Lake names (`Request.arts`), so an old compiled file in another folder
+  of the search path, or a module that is only in Lake's artifact cache, is read as Lake reads it;
+- a compiled module that the project does not hold any more (its source is gone, or the module is now in
+  another package) is not in the data, and the answer says why.
+
+The data in the cache is as it was read; the judgement is made at each request and is not kept.
+A build that writes files while a request runs takes `proved` from the modules above them.
+
 **The cache** (`AutoBlueprintCache.dir`): `IDEIL_AUTOBP=<dir>|off`, else `IDEIL_HOME/autobp`, else
 beside `IDEIL_CONFIG`, else `~/Library/Caches/ideil-cad/autobp/`; one folder per project named by 16 hex
 digits of the hash of the root's real path (`projectDir`). The data of a module holds the status and
 the axioms of each theorem, which depend on the proofs in the modules it imports; the files of the
 module itself can stay the same when one of those proofs becomes `sorry`. So a module's cache key
-(`AutoBlueprint.keysOf`) covers its whole import closure (`Ideil.Project.ImportKeys`): the `.hash` files
-Lake writes beside the `.olean`, `.olean.server`, `.olean.private` and `.ilean` of the module and of
-every module it imports, directly or through others, in the project and in its packages; which of
-these are the project's own; the toolchain by its name and by the path, size and modification time of
-its compiled modules; and the format tags (`moduleTag`, `AutoBlueprintCore.formatTag`). The imports are
-those recorded in the `.ilean` files. Each file is opened once per process and again only when its inode, size or
+(`AutoBlueprint.Built.keys`) covers its whole import closure (`Ideil.Project.ImportKeys`): the state
+(inode, size and modification time) of the `.olean`, `.olean.server`, `.olean.private` and `.ilean`, and
+of Lake's build record (`.trace`), of the module and of every module it imports, directly or through
+others, in the project and in its packages, in each folder that holds the module; the file that Lake names
+for each; which of these are the project's own; the toolchain by its name and by the path, size and modification time of
+its compiled modules (of the file behind a link; a linked folder there gives no key); and the format tags (`moduleTag`, `AutoBlueprintCore.formatTag`). The imports are
+those recorded in the `.ilean` files. Lake's `.hash` files are not used: Lake can put another compiled
+file in place, from its artifact cache or from `lake cache unstage`, and leave the `.hash` of the earlier
+one beside it. The price is that a build with the same result changes the keys above it. Each file is opened once per process and again only when its inode, size or
 modification time changed, and the digests are made from the bottom up, so the cost follows the number of
-modules and not the size of each closure. A module has no key when an import is not found, has no hash, or has an `.ilean` without a
+modules and not the size of each closure. A module has no key when an import is not found, or has an `.ilean` without a
 list of imports (the format of an old toolchain): it is read again each time. The keys are taken again
 after the extraction, and data whose key changed meanwhile is kept without a key. Only modules whose
-key changed are read again; with every key unchanged no process starts.
+key changed are read again; with every key unchanged only Lake's question starts a process.
 
 **The data**, in the cache folder. `index.json` (`format: "ideil-autobp-index-1"`):
 
@@ -272,10 +296,11 @@ key changed are read again; with every key unchanged no process starts.
   "modules": [{ "module", "package" ("" = root package), "source" (relative to the root, "" when
                 not found), "file" ("modules/<Module>.json"), "declarations" }],
   "documents": [module], "skipped": [{ "module", "reason" }], "unbuilt": [module],
+  "outOfDate": [module],
   "declarations", "statementEdges", "proofEdges", "sorryHere", "dependsOnSorry" }
 ```
 
-`modules/<Module>.json` (`format: "ideil-autobp-module-2"`), one `AutoBlueprint.Entry`:
+`modules/<Module>.json` (`format: "ideil-autobp-module-3"`), one `AutoBlueprint.Entry`:
 
 ```
 { "format", "key", "module", "package", "source",
