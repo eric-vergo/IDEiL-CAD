@@ -539,7 +539,7 @@ def copies (check : Check) : IO Unit := eachFolder fun kind make tmp => do
     check s!"{kind}: an engine with the library measures nothing when the project has its own copy"
       (needs "its own" ms) s!"{ms}"
   engine outside fun eng first => do
-    IO.FS.removeDirAll own
+    Ideil.Rt.IO.removeAll own
     eng.restart
     let ms ← settled eng
     check s!"{kind}: an engine without it does not get it when that copy is gone"
@@ -1040,7 +1040,7 @@ def viewCopies (check : Check) : IO Unit := withTempDir fun tmp => do
     check "view: it has no scene when the project has its own copy of the library, and says so"
       ((heightOf first).toOption == some 1 && without "this project has its own CadView" copy)
       s!"{said first}; {said copy}"
-    IO.FS.removeDirAll own
+    Ideil.Rt.IO.removeAll own
     check "view: a save is a reason to ask again when that copy is gone" (← s.stale? true) ""
     let old ← sceneOf s
     check "view: then the old module behind the document is refused"
