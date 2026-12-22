@@ -39,14 +39,15 @@ private abbrev Stage := IO (FilePath × FilePath × IO Unit)
 private abbrev Bridge := Nat × String → Environment → Core.Context → BaseIO
   (UInt64 × ByteArray × Option Stage × (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
 
-/-- The number of the document for which an import was made (`Session.beginRun`). The engine puts it
-in the options of each import that leads to the CAD library, and the host finds the document of a
-command by it. It is not for a file to set. A command under a number that no document of its file
-has gets the ordinary label. -/
-register_builtin_option internal.ideil.cadDocument : Nat := {
-  defValue := 0
-  descr := "(internal) the number that the IDEiL engine gives to the document of an import"
-}
+/-- The option `internal.ideil.cadDocument`, the number of the document for which an import was made
+(`Session.beginRun`). The engine puts it in the options of each import that leads to the CAD
+library, and the host finds the document of a command by it. It is registered, because Lean refuses
+an import with an option that it does not know. It is not for a file to set. A command under a
+number that no document of its file has gets the ordinary label. -/
+builtin_initialize documentOption : Lean.Option Nat ←
+  Lean.Option.register `internal.ideil.cadDocument {
+    defValue := 0
+    descr := "(internal) the number that the IDEiL engine gives to the document of an import" }
 
 /-- The present text of a document over one import, and what tells for a command of an earlier text
 if the text up to the end of that command is still the same. -/
@@ -158,7 +159,7 @@ def Session.foundChange? (session : Session) : BaseIO (Option String) :=
 run of that text. With `first? = some n` the run takes the import of the run before it, and no
 command that ends at byte `n` or before it changed (`changedFrom?`): the leases of those commands go
 on. With `none` the run makes a new import, for which there is a new document. The result is the
-number of the document, for the options of that import (`internal.ideil.cadDocument`). -/
+number of the document, for the options of that import (`documentOption`). -/
 def Session.beginRun (session : Session) (path source : String) (first? : Option Nat) :
     BaseIO Nat := locked do
   control.modifyGet fun s =>
@@ -204,7 +205,7 @@ structure Lease where
 of the command has. The text of the command's run can be an earlier one. It has to be the present
 text up to the end of the command, and as a whole when the command has no place in it. -/
 def lease? (ctx : Core.Context) : BaseIO (Option Lease) := do
-  let number := internal.ideil.cadDocument.get ctx.options
+  let number := documentOption.get ctx.options
   let some (key, doc) := (← control.get).docs.find? (·.2.id == number) | return none
   unless doc.path == ctx.fileName do return none
   let source := ctx.fileMap.source

@@ -168,7 +168,7 @@ def leases (check : Check) : IO Unit := withTempDir fun tmp => do
       IO (Option CadHost.Lease) :=
     CadHost.lease? {
       fileName := path, fileMap := .ofString source
-      options := Embedded.CadHost.internal.ideil.cadDocument.set {} number
+      options := Embedded.CadHost.documentOption.set {} number
       ref := (stop?.map fun n => .atom (.synthetic 0 ⟨n⟩) "").getD .missing }
   let holds (l? : Option CadHost.Lease) : IO Bool := do
     let some l := l? | return false

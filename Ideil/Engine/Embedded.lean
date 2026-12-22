@@ -417,7 +417,7 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
     if cad then
       if let some why ← c.problem? call scope reached stx then return ← refuse why
   let opts := opts.erase SetupScope.key
-  let opts := if cad then CadHost.internal.ideil.cadDocument.set opts call.document else opts
+  let opts := if cad then CadHost.documentOption.set opts call.document else opts
   let plugins := pluginsFor c.plugins c.rooted imports
   turn (← takeImportTurn)
   if let some why ← call.over? then return ← refuse why
