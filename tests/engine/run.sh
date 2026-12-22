@@ -778,14 +778,15 @@ for e in embedded supervised; do
 done
 # roots   the project's own modules named under a toolchain library's name (`Lean.`) and under the
 #         name of a package Mathlib depends on (`LeanSearchClient.`): the engine's answer about the
-#         inputs of its check counts both (a module is the toolchain's by the folder its build
-#         product is in, not by its name); a loose file that imports only the toolchain's library
+#         inputs of its check counts both, each with its `.olean` and Lake's record of its build (a
+#         module is the toolchain's by the folder its build product is in, not by its name); a loose file that imports only the toolchain's library
 #         has no inputs to list. A header whose imports did not load (one names no module there
 #         is) lists what it looked for, the project's module under `Lean.` among it; a header
 #         that was not read (`import` with no module name) gives an answer that is not complete,
 #         with its reason, never `unchanged`.
 #   mods   a plain file that imports a `module` file: every part of its build product that the
-#          import reads is listed (`.olean`, `.olean.server`, `.olean.private`, `.ir.sig`, `.ir`).
+#          import reads is listed (`.olean`, `.olean.server`, `.olean.private`, `.ir.sig`, `.ir`),
+#          with Lake's record of its build (`.trace`).
 #   cache  the same project with Lake's artifact cache on (the cache in this lane's scratch folder,
 #          `LAKE_CACHE_DIR`), built first in a seed checkout so that the project's build takes `A`
 #          from the cache and its build folder holds no `.olean` of `A`: the file is checked clean
@@ -819,7 +820,7 @@ if [ -e "$lk/cache-cache/.lake/build/lib/lean/A.olean" ]; then fail=$((fail+1));
 for e in embedded supervised; do
   o="$out/lookup-roots.inputs.$e"
   "$bin" --engine "$e" --timeout 60000 --inputs "$lk/roots/Main.lean" >"$o" 2>"$o.err"; rc=$?
-  if [ $rc -eq 0 ] && grep -qx 'inputs: unchanged 2' "$o"; then pass=$((pass+1))
+  if [ $rc -eq 0 ] && grep -qx 'inputs: unchanged 4' "$o"; then pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL lookup: the project's modules under Lean. and LeanSearchClient. are inputs of the check [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
   o="$out/lookup-loose.inputs.$e"
   "$bin" --engine "$e" --timeout 60000 --inputs "$lk/loose/Loose.lean" >"$o" 2>"$o.err"; rc=$?
@@ -831,7 +832,7 @@ for e in embedded supervised; do
   else fail=$((fail+1)); echo "FAIL lookup: a header whose imports did not load lists the project's module under Lean. it looked for [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
   o="$out/lookup-mods.inputs.$e"
   "$bin" --engine "$e" --timeout 60000 --inputs "$lk/mods/Main.lean" >"$o" 2>"$o.err"; rc=$?
-  if [ $rc -eq 0 ] && grep -qx 'inputs: unchanged 5' "$o"; then pass=$((pass+1))
+  if [ $rc -eq 0 ] && grep -qx 'inputs: unchanged 6' "$o"; then pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL lookup: every part of a module file's build product that the import reads is an input [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
   o="$out/lookup-cache.diags.$e"
   LAKE_CACHE_DIR="$lk/lakecache" GIT_ALLOW_PROTOCOL=file "$bin" --engine "$e" --timeout 60000 --diags "$lk/cache-cache/Main.lean" >"$o" 2>"$o.err"; rc=$?
