@@ -72,7 +72,7 @@ def has (s sub : String) : Bool := (s.splitOn sub).length > 1
 /-- The engine reports. -/
 def engines : List EngineRun :=
   [.none, .restricted, .busy, .ready, .stopped, .unconfirmed "u", .unread, .noProject "p", .seen,
-    .uncovered "c"]
+    .uncovered "c", .awaitingLake]
 
 /-- Whether `s` is the positive state of an independent acceptance. -/
 def isPassed : Option TabCheck → Bool
@@ -121,7 +121,8 @@ def expected (eng : EngineRun) (c : CheckRun) (ds : Array Diag)
   | .restricted => "restricted"
   | .none => "none"
   | .stopped => "stopped"
-  | .busy => "checking none"
+  -- (what the engine found is not final before Lake answered, errors included)
+  | .busy | .awaitingLake => "checking none"
   -- finished when its tab was last the followed one: its problems, else one neutral state,
   -- whatever a second checker said
   | .seen =>
@@ -408,6 +409,16 @@ def texts (check : Check) : IO Unit := do
     (glyphs (withEngine .ready) == [some "✓✓", some "?"] &&
       glyphs (withEngine (.noProject "p")) == [none, some "?"])
     s!"{glyphs (withEngine .ready)} {glyphs (withEngine (.noProject "p"))}"
+  let waits := withEngine .awaitingLake
+  check "tab states: before Lake answered for the file its tab reads as in the check, with no tick \
+      and no dash beside a declaration, no tick in the bar and no color of a problem"
+    (waits.tabCheck? 0 == some (.checking none) && glyphs waits == [none, some "?"] &&
+      checkShown { waits with checkLabel := "check: con-leche ✓ 1 (1 ms)" } ==
+        checkNotConfirmed &&
+      statusItemSlot? { waits with engineRun := .awaitingLake,
+                                        engineLabel := "supervised ⟳ [awaiting Lake]" }
+        "supervised ⟳ [awaiting Lake]" == none)
+    s!"{repr (waits.tabCheck? 0)} {glyphs waits}"
 
 /-- The status bar's colours and the active tab's from one source. -/
 def barColours (check : Check) : IO Unit := do

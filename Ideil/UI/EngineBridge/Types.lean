@@ -322,10 +322,17 @@ structure Local where
   /-- True if the user asked for the scheduled restart (Restart Engine). Lake is asked about the
   file again, whatever answer is cached for it, and a new engine is created with what Lake says. -/
   relookup : Bool := false
-  /-- The import that the last automatic restarts were for, and how many there were since a check last
-  confirmed its inputs. When there were `maxRebuilt`, the next one would find the same state
+  /-- The import that the last automatic restarts were for, and how many there were since a check
+  last confirmed its inputs. When there were `maxRebuilt`, the next one would find the same state
   (`takeInputs`). -/
   rebuilt? : Option (String × Nat) := none
+  /-- The header (`Project.headerKey`) of the import that Lake was asked about after the engine made
+  it (**The answer of Lake** in `Poll.lean`). It is `none` for an import that Lake was not asked
+  about: that of a new engine, of a restart, or of a run that the engine started by itself. -/
+  lakeFor? : Option String := none
+  /-- The op epoch at which `lakeFor?` was last compared with the header of the text that the
+  engine has. -/
+  lakeEpoch? : Option Nat := none
   /-- The state in which the engine of the document was last given an order to import (an open or a
   restart). -/
   importedAt : ImportState := {}

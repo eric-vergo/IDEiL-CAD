@@ -563,6 +563,8 @@ def cad (check : Check) : IO Unit := do
         ready.reported (report a (some (g + 1)) (some (.noProject "p"))), last),
       ("inputs that are not all watched",
         ready.reported (report a (some g) (some (.uncovered "c"))), "c: "),
+      ("Lake's answer to come", ready.reported (report a (some g) (some .awaitingLake)),
+        "not confirmed yet: "),
       ("a check that runs", ready.reported (report a none (some .busy)), "not confirmed yet: ")] ++
     ([.stopped, .restricted, .unread, .seen, .none] : List EngineRun).map fun e =>
       (s!"{repr e}", ready.reported (report a none (some e)), last)

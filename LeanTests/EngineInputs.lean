@@ -268,15 +268,16 @@ def checkRebuiltAgain (check : Check) : IO Unit := do
   for _ in [0:maxRebuilt + 2] do
     l ← answer l (.changed "A")
     due := due.push l.restartAt
-  check "engine inputs: an import that is named again after each restart: some restarts, each later \
-      than the one before, then none and the reason"
+  check "engine inputs: an import that is named again after each restart: some restarts, each \
+      later than the one before, then none and the reason"
     (due == #[some 1000, some 2000, some 3000, none, none] &&
      l.inputsGap? == some (stillRebuiltWhy "A") && l.inputsEpoch? == some epoch) s!"{due}"
   let other ← answer l (.changed "B")
   let built ← answer l (.changed "A") (afterBuild := true)
   let settled ← answer l (.unchanged 1)
   let after ← answer settled (.changed "A")
-  check "engine inputs: another import, a build of IDEiL and a confirmed check start the count again"
+  check "engine inputs: another import, a build of IDEiL and a confirmed check start the count \
+      again"
     (other.restartAt == some 1000 && built.restartAt == some 1000 && settled.inputsGap?.isNone &&
      after.restartAt == some 1000) s!"{other.restartAt} {built.restartAt} {after.restartAt}"
 

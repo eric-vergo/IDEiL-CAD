@@ -304,10 +304,13 @@ handed the engine (`EngineUpdate.gen`). `Ideil/UI/EngineBridge/Poll.lean` (the s
   says that. A statement `uncovered` is recorded, published and taken back as `ready` is (`Guard.say`,
   `Guard.qualify`, `liveVerdict`), and a tab that is not followed shows the same dot.
 - `noProject why` ⇔ the conditions of `ready` hold except that Lake gave no answer for the file
-  (`ProjectInfo.warning?`), or the engine has finished and Lake's own answer for the file is still to come
-  (`ProjectInfo.check?`, `awaitingLakeWhy`). It is read before the report in the same poll, so no poll states
+  (`ProjectInfo.warning?`). It is read before the report in the same poll, so no poll states
   `ready` first. `VOCABULARY.md`, "A qualifier: checked without the project's settings", lists the causes,
   among them a project whose toolchain is not installed (route `missing`).
+- `awaitingLake` ⇔ the engine has finished and Lake's own answer for the file is still to come
+  (`ProjectInfo.check?`). The tab reads `⟳`, as in the check, whatever the engine found. The gutter shows
+  what was found wrong and neither the dash nor the tick, and the confirmation of the visit is taken back
+  (`DocVerdict.record`). A tab that was hidden in this state is `unconfirmed` (`awaitingLakeWhy`).
 - `unconfirmed why` ⇔ no running engine's statement stands behind the tab now. The followed tab says `busy`
   while its engine's finished check is being confirmed, and `unconfirmed why` once what its engine said was
   taken back in its record and is not confirmed again (`takenBack?` in the status step: its engine gave no
@@ -506,7 +509,7 @@ hover text (`TabCheck.describe`).
 | T3 | `⊘` / shield | warning | the engine item is `restricted`: the folder is not trusted. Said of the followed tab when it is opened, shown or restarted, and of every other Lean tab that would be checked (a saved file, not read-only) when the board is made after trust may have changed (`publish`: **Stop Trusting**, a tab switch and the start ask for it) | "Restricted mode: not checked until the folder is trusted" |
 | T4 | `✗` / circle-slash | error | the engine item is `stopped` | "Not checked: its engine stopped (Lean: Restart Engine)" |
 | T5 | `?` / question | dim | the engine item is `unconfirmed why`, or the board says nothing of a tab an engine has reported on. A tab of either editor group; the followed tab shows T6 while its engine's finished check is being confirmed, and T5 once what its engine said was taken back (its engine does not answer) | "Not confirmed: WHY (it is checked again when its tab is shown)"; WHY is one of "P.A was rebuilt since this file was checked", "the project was built since this file was checked", "its engine has not reported a finished check", "its project's toolchain or lakefile changed since this file was checked", "its engine started again since this file was checked", "its engine does not state a finished check", "its engine does not answer", "its second check had not ended when its tab was hidden", "it was being checked when its tab was hidden; the result is read when the tab is shown", "its file is open in another tab, whose text its engine holds", "no engine is kept for it under its present name" |
-| T5b | `L?` / question | dim | the engine item is `noProject why` for this generation, no progress line, and the diagnostics name no error (with errors: T8; with another generation or a progress line: T6, T7) | "Not checked with the project's settings: WHY (Lean: Restart Engine asks Lake again)"; WHY is Lake's message ("imports not built: P.A; run build (F7)", "Lake's lookup of this file (lake setup-file) took longer than its 30 s limit", "… was stopped before it answered: REFUSAL", "lake setup-file failed (N): …"), IDEiL's own warning (a toolchain that is not installed, dependencies not downloaded), or, while Lake's own answer is still to come, "Lake has not answered for this file yet; its engine started with the settings of another file of the project" |
+| T5b | `L?` / question | dim | the engine item is `noProject why` for this generation, no progress line, and the diagnostics name no error (with errors: T8; with another generation or a progress line: T6, T7) | "Not checked with the project's settings: WHY (Lean: Restart Engine asks Lake again)"; WHY is Lake's message ("imports not built: P.A; run build (F7)", "Lake's lookup of this file (lake setup-file) took longer than its 30 s limit", "… was stopped before it answered: REFUSAL", "lake setup-file failed (N): …"), IDEiL's own warning (a toolchain that is not installed, dependencies not downloaded), or, while Lake's own answer is still to come, "Lake has not answered for this file yet; its engine started with the settings of an earlier answer" |
 | T6 | `⟳` / sync | dim | **the followed tab**: the engine item is `busy` (its engine is elaborating, an edit or a switch is on its way, or its finished check is not confirmed yet: its inputs are being asked about, Lake's answer is to come); or `ready` with a progress line still set; or `ready` for another generation. **Any other tab**: its statement is `busy` and its engine, read when the board is made (the first poll one second after the last reading), says it is busy in that same run; never otherwise | "Checking… (line N)" on the followed tab while a line is known, else "Checking…" |
 | T7 | `Δ` / diff-modified | dim | on a tab that is **not** the followed one: `seen` for another generation (its text changed while hidden: Replace in Files, a reload), or for other lines than the tab holds; or the engine item `unread` (the changed text was handed to its engine, which has said nothing of it) | "Changed since its last check: not checked yet (it is checked when its tab is shown)" |
 | T8 | `⊗N` / the count, name in the error colour | error | `ready` (or `noProject`) for this generation and N > 0 errors | "N errors, M warnings" |
@@ -714,7 +717,7 @@ fixtures under both engines; `tests/engine/fixtures/unjudged.lean` with `unjudge
 | | `✗`, ` stopped`, ` stale` | an engine error or stopped; ` stale` while a replaced worker's old diagnostics are shown | |
 | | `○ (…)` | the engine is still being created or its worker never answered (the reason in brackets) | `supervisedStalled`, `lookupWaitNote`, `Supervised.noAnswerNote` |
 | | `idle [no project settings]`, the item in the warning slot | the engine item is `noProject` with a warning | `Poll.lean` `noProjectTag`; `StatusBar.lean` `statusItemSlot?` |
-| | `⟳ [awaiting Lake]` | the engine finished and Lake's own answer for the file is still to come: the engine item is `noProject` with `awaitingLakeWhy` | `Poll.lean` `awaitingLakeTag` |
+| | `⟳ [awaiting Lake]` | the engine finished and Lake's own answer for the file is still to come: the engine item is `awaitingLake`, and the tab reads `⟳` | `Poll.lean` `awaitingLakeTag` |
 | | `idle [not confirmed: WHY]`, the item in the warning slot | the engine item is `uncovered why`: not every input of the finished check is watched (the reasons of T16b) | `Poll.lean` `uncoveredTag`; `StatusBar.lean` `statusItemSlot?` |
 | Check | `check: -`, `check: off`, `check: pending`, `check: running`, `check: con-leche ✓ N (T ms)`, `check: partly judged: con-leche accepted N, M not judged (T ms)`, `check: skipped: the file uses sorry`, `check: skipped: error recovery`, `check: partial · 1 declaration accepted · file declined (error recovery and sorry)`, `check: declined: …`, `check: rejected: …`, `check: no answer: …`, `check: error: …`, `check: timeout`, `check: n/a (…)` | the re-check's last answer for this document, of the current epoch | `Ideil/Kernel/Verify.lean` `Verdict.label`, `Ideil/UI/EngineBridge/Kernel.lean` `checkedResult` |
 | | `check: partly judged: con-leche accepted N, M not judged (T ms)` | con-leche accepted an export and the file holds M items it does not judge; **no tick**; shown under the rule of the judged part (`checkShown` reads `State.checkRun`, `acceptedExcept`), and replaced by the same `- (unsaved)`, `- (text changed)` and `- (not confirmed)` forms when that rule does not hold | `Verdict.label`; `StatusBar.lean` `checkShown` |
@@ -909,8 +912,11 @@ Two of them bound what every tick means, so they come first:
    re-check on, the tab shows `K✗` and no line keeps a mark.
 2. **An imported source edited but not rebuilt** changes no mark of a tab that is already checked: Lean itself
    would still import the old `.olean`, so the mark keeps saying what Lean would say; it changes once the import
-   is built (the module docstring of `TabCheck.lean`). A file whose engine starts in that state (opened then,
-   or Restart Engine) asks Lake, gets no answer ("imports not built") and shows `L?`: no dash and no tick.
+   is built (the module docstring of `TabCheck.lean`). A file whose engine starts in that state (opened then, also
+   for a second time, or Restart Engine), or imports again because another import was built or the header was edited, asks Lake, gets
+   no answer ("imports not built") and shows `L?`: no dash and no tick. A kept answer of Lake lets the engine
+   start, but no mark rests on it: Lake is asked after each import that an engine makes, for the header of
+   that import, and there is no dash and no tick before it answers (`Local.lakeFor?`).
 3. **Imports are identified by modification time and size** of the files Lean read for them (every part
    of each module's build product, "inputs confirmed" at the top), not by contents. Every module of the
    header is resolved again through the search path to its `.olean`; a module the search path no longer
@@ -928,10 +934,13 @@ Two of them bound what every tick means, so they come first:
    record that does not name them makes the answer `incomplete` ("Lake's record of its build of M does not
    name its files"). Lake's answer for such a file is never kept: a file closed and opened again asks Lake.
    Lake also leaves the compiled file of a module that moved to another package or was taken away. A module
-   that Lake names is imported from the file it names when two build folders hold one. An import written
-   into the header after Lake's answer makes the answer `incomplete` (T16b) when two folders hold a compiled
-   file of the module, or when no source folder of the project holds its source.
-   A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late
+   that Lake names is imported from the file it names when two build folders hold one. For an import written
+   into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer
+   `incomplete` (T16b) when two folders hold a compiled file of the module, or when no source folder of the
+   project holds its source.
+   The same move leaves an old record of a build. The record in the package that has the module's source is
+   the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of
+   Lake's build of M, …"). A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late
    answer for the file restarts the engine with it (`lateVerdict`). A module of the cache whose record
    the search path does not lead to makes the answer `incomplete` ("no record of Lake's build of M on the
    search path", T16b). The followed tab's engine is asked about the workspace's own build products
@@ -943,6 +952,8 @@ Two of them bound what every tick means, so they come first:
    engine at once when a build IDEiL ran ends; until the next answer the followed tab's mark is the one from before (the
    bounds are in "The construction"). The other tabs
    show no positive mark and their engines are asked when they are shown. A file written while or after the import ran counts as changed.
+   An import that is named as changed again after three such restarts, with no confirmed check between them (a
+   file with a time in the future), gives the reason and no tick, and the restarts end.
 4. **The toolchain's own library** (the build products under the `lib/lean` folder of the engine's
    sysroot; Mathlib and its dependencies, `LeanSearchClient` among them, are *not* part of it) is assumed not
    to change under a running IDEiL; it is not listed. What is in that folder decides it, not a module's

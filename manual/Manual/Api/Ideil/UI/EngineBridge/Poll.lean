@@ -120,6 +120,12 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 
 {apiDecl Ideil.UI.EngineBridge.rebuiltWhy}
 
+{apiDecl Ideil.UI.EngineBridge.maxRebuilt}
+
+{apiDecl Ideil.UI.EngineBridge.rebuiltDelayMs}
+
+{apiDecl Ideil.UI.EngineBridge.stillRebuiltWhy}
+
 {apiDecl Ideil.UI.EngineBridge.frontKey}
 
 {apiDecl Ideil.UI.EngineBridge.dropSilentCheck}

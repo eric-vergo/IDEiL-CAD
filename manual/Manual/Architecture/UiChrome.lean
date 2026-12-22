@@ -201,15 +201,17 @@ A changed import restarts the engine of the followed document, and makes a hidde
 The setup counts like the inputs. In two cases, the engine ran without the options that the project
 sets:
 
-* The answer of Lake for the file is still to come, for an engine started from the project record
+* The answer of Lake for the file is still to come, for an engine started from an earlier answer
   ({name}`Ideil.Project.ProjectInfo.check?`).
 * Lake gave no answer for the file ({name}`Ideil.Project.ProjectInfo.warning?`). For example, an
   import is not built, or a lookup failed, took too long or was stopped.
 
 In these cases, IDEiL reports the finished check as
+{name Ideil.UI.EngineRun.awaitingLake}`EngineRun.awaitingLake` or
 {name Ideil.UI.EngineRun.noProject}`EngineRun.noProject`, never as ready. Then:
 
-* The tab shows the errors found or `L?`.
+* The tab shows `⟳`, as in a check, while the answer is still to come. Without an answer it shows
+  the errors found or `L?`.
 * The gutter shows no dash and no tick ({name}`Ideil.UI.Chrome.declMark`). It shows the tick only
   while the engine item is ready for the generation of the text.
 * The check item shows no tick ({name}`Ideil.UI.checkShown`).

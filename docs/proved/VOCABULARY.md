@@ -237,14 +237,16 @@ item, from `ProjectInfo.warning?` and `ProjectInfo.check?`; design: `docs/design
 
 - **When.** Lake's lookup of the file (`lake --no-build setup-file`) named imports that are not built, failed,
   took longer than its 30 s limit, was stopped because trust was taken back, or printed output that could not
-  be read; the dependencies are not downloaded; the project's toolchain is not installed (route `missing`,
-  below); or the engine started from the project record and Lake's own answer for this file is still to come
-  (`awaitingLakeWhy`).
+  be read; the dependencies are not downloaded; or the project's toolchain is not installed (route `missing`,
+  below). When the engine started from an earlier answer (the project record, or the one kept for this file,
+  also when it imports again) and Lake's own answer for this file now is still to come, the file reads as in
+  the check: `⟳` on the tab and `⟳ [awaiting Lake]` in the engine item (`EngineRun.awaitingLake`), with no dash
+  and no tick.
 - **What is shown.** Errors found that way are shown as errors (`⊗N`); otherwise the tab shows `L?` (a dimmed
   question mark) with "Not checked with the project's settings: WHY (Lean: Restart Engine asks Lake again)"
   (`TabCheck.noProject`). The gutter shows errors, `sorry` and warnings, and neither the dash nor the tick, a
   second checker's acceptance included (`Ideil/UI/Chrome.lean` `declMark`). The status bar's engine item reads
-  `idle [no project settings]` in the warning slot (or `⟳ [awaiting Lake]` while Lake's answer is to come), and
+  `idle [no project settings]` in the warning slot, and
   a check label that would carry `✓` reads `check: - (no project settings)` (`StatusBar.lean` `checkForm`, `checkNoProject`). `ideil-engine` queries print two
   `project:` lines and exit with status 3; `--check` gives no verdict (exit 3).
 - **Tests.** `tests/pty/test_project_settings.py` (the real terminal UI: an import edited and not rebuilt in a

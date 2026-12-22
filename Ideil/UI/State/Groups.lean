@@ -148,7 +148,7 @@ def resultLead? (s : State) (d : EditorDoc) : Option String :=
   | some (.unconfirmed why, _) => some why
   | some (.noProject why, g) | some (.uncovered why, g) =>
     some (if g == d.editGen then why else last)
-  | some (.busy, _) => some "not confirmed yet"
+  | some (.busy, _) | some (.awaitingLake, _) => some "not confirmed yet"
   | _ => some last
 
 /-- The messages `ds` of tab `d` as IDEiL shows them. A CAD result that is not confirmed now has the

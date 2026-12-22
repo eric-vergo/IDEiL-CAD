@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Engine.Supervised
 import Ideil.Engine.Worker
 import Ideil.Project.Build
+import LeanTests.LakeReuse
 import LeanTests.Support.Check
 import LeanTests.Support.TempDir
 import LeanTests.Support.Permits
@@ -27,6 +28,8 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
 3. **Spawn and thread classes** (`afterFix`): `SpawnArgs.qos` at `utility` and `background`
    clamps a child, `inherit` leaves it alone; `Qos.setSelf` and `Qos.current` agree; the park
    signals' numbers.
+4. **Lake behind an engine** (`lakeChecks`): the question that the marks of a file wait for runs at
+   the normal priority, the early one that only finds that another setup is needed at utility.
 
 Priorities are read with `ps -M` (each thread's current priority: at most its base priority,
 lower for a thread that used CPU), so the checks compare against bounds between the classes'
@@ -191,6 +194,36 @@ def afterFix (check : Check) : IO Unit := do
   check "SpawnClass: the park signals are SIGUSR1 and SIGUSR2 (macOS)"
     (Ideil.Rt.Qos.parkSignal true == 30 && Ideil.Rt.Qos.parkSignal false == 31) ""
 
+/-- Part 4: `ProjectInfo.recheck` with a stand-in `lake` that writes its pid and waits for a
+file. -/
+def lakeChecks (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  LakeReuse.project root #[("A.lean", "")]
+  IO.FS.writeFile (root / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake := tmp / "lake"
+  IO.FS.writeFile lake s!"#!/bin/sh
+echo $$ > '{tmp}/pid.new'; mv '{tmp}/pid.new' '{tmp}/pid'
+i=0; while [ ! -e '{tmp}/go' ] && [ $i -lt 200 ]; do /bin/sleep 0.05; i=$((i+1)); done
+echo '\{\"importArts\": \{}, \"dynlibs\": []}'\n"
+  discard <| Ideil.Rt.IO.runUngated { cmd := "chmod", args := #["+x", lake.toString] }
+  let info : Ideil.Project.ProjectInfo :=
+    { ws? := some (LakeReuse.wsAt root), setup? := some {} }
+  LakeReuse.withLake lake do
+    for (waits, ok, what) in [(true, (fun (n : Nat) => decide (n ≥ 24)),
+          "that the marks wait for runs at the normal priority"),
+        (false, (decide <| · ≤ 22), "that only finds another setup runs at utility")] do
+      let asked ← info.recheck (← LeanTests.Support.permit .engine) (root / "A.lean")
+        (waits := waits)
+      LeanTests.Support.waitUntil (limitMs := 20000) (tmp / "pid").pathExists
+      let pid := (← try IO.FS.readFile (tmp / "pid") catch _ => pure "").trimAscii.toString.toNat?
+      let p ← waitFor (pid.getD 0) (·.all ok)
+      check s!"SpawnClass: the question to Lake {what}" (pid.isSome && !p.isEmpty && p.all ok)
+        s!"{pid} {p}"
+      IO.FS.writeFile (tmp / "go") ""
+      if let some t := asked.check? then discard <| IO.wait t
+      for f in ["go", "pid"] do try IO.FS.removeFile (tmp / f) catch _ => pure ()
+
 /-- Every check of the module; at a raised nice level only the check that says so. -/
 def run (check : Check) : IO Unit := do
   let n ← niceLevel
@@ -200,5 +233,6 @@ def run (check : Check) : IO Unit := do
   if n != 0 then return
   behaviour check
   afterFix check
+  lakeChecks check
 
 end LeanTests.SpawnClass

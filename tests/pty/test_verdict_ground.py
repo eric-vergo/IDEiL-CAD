@@ -62,7 +62,8 @@ change what a tick rests on in ways the editor is not told about, with the real 
   so it does without the cache.
 * **An import that is edited and not built.** A file whose import, in the project or in a package by
   path, got a `sorry` that nobody built has no double tick when an engine starts for it or imports
-  again: Lake is asked, and the tab says that it has no answer.
+  again: Lake is asked, and the tab says that it has no answer. So it is when the import is typed into
+  an open file, also when the module moved to a place where it is not built, or was taken away.
 * **Imports that do not settle.** A module that moved out of a package with the cache on leaves an old
   record of Lake: the file that rests on it gets its double tick, and is not checked without end. A
   compiled file with a time in the future gives a few checks and then the reason.
@@ -816,6 +817,43 @@ class VerdictGroundTest(unittest.TestCase):
         self.assertIsNotNone(said, "Main.lean never said that its import is not built: "
                              + app.row(0).rstrip())
 
+    def reopened_reads_as_checking(self, engine):
+        """Nothing changed since `Main.lean` was closed. When it is opened again, its engine starts
+        from the kept answer and Lake is asked behind it. Until the double tick is back, the tab
+        only says that the check runs: no error, no question mark and no tick before."""
+        main, _ = self.edited_import_project()
+        loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n",
+                           root=os.path.join(self.tmp, "loose"))
+        app = self.start([main, loose], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
+                                             "GIT_ALLOW_PROTOCOL": "file"})
+        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        app.send_keys("<C-w>")
+        app.wait_until(lambda x: "Main.lean" not in x.row(0), "Main.lean closed", timeout=10)
+        self.open_main(app)
+        seen, end = [], time.time() + 60
+        while time.time() < end and "✓✓" not in seen:
+            mark = marks(app, ["Main.lean"])[0]
+            if mark and mark not in seen:
+                seen.append(mark)
+            time.sleep(0.02)
+        self.assertEqual([m for m in seen if m not in ("⟳", "K⟳", "–")], ["✓✓"], str(seen))
+
+    def open_main(self, app):
+        """`Main.lean` is opened with quick open."""
+        app.send_keys("<C-p>")
+        time.sleep(0.5)
+        app.send_keys("Main.lean")
+        time.sleep(1.0)
+        app.send_keys("<Enter>")
+
+    def test_reopened_file_reads_as_checking_until_lake_answers_supervised(self):
+        """The supervised engine."""
+        self.reopened_reads_as_checking("supervised")
+
+    def test_reopened_file_reads_as_checking_until_lake_answers_embedded(self):
+        """The embedded engine."""
+        self.reopened_reads_as_checking("embedded")
+
     def import_edited_not_built(self, engine, in_package=False, away="closed"):
         """`Main.lean` has the double tick, and its tab is closed or hidden behind a file outside the
         project. Another program gives the proof in `A.lean` a `sorry`, and nobody builds it. When
@@ -836,11 +874,7 @@ class VerdictGroundTest(unittest.TestCase):
         with open(a, "w") as f:
             f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
         if away == "closed":
-            app.send_keys("<C-p>")
-            time.sleep(0.5)
-            app.send_keys("Main.lean")
-            time.sleep(1.0)
-            app.send_keys("<Enter>")
+            self.open_main(app)
         else:
             app.send_keys(NEXT_TAB)
         self.no_tick_and_not_built(app)
@@ -893,6 +927,83 @@ class VerdictGroundTest(unittest.TestCase):
     def test_import_edited_beside_a_rebuilt_one_embedded(self):
         """The embedded engine."""
         self.import_edited_beside_a_rebuilt_one("embedded")
+
+    def import_typed(self, engine, state):
+        """`Main.lean` is open with its double tick and imports nothing. The compiled file of `A` proves
+        `base`, and Lake would not import it: the source of `A` has a `sorry` that nobody built
+        (`"edited"`), or it moved from a package by path into the project with a `sorry` and is not
+        built there (`"moved"`), or it was taken away from a package that has a build folder of its
+        own (`"gone"`). `import A` is typed and saved: no double tick, and the tab says that Lake has
+        no answer."""
+        dep = os.path.join(self.tmp, "dep")
+        proved = "theorem base (n : Nat) : n + 0 = n := by simp\n"
+        in_package = state != "edited"
+        for root in (self.proj, dep):
+            self.write("lean-toolchain", TOOLCHAIN, root=root)
+
+        def settle(in_dep, text, libs):
+            """`A` in the package or in the project with this text (`None`: nowhere)."""
+            for root in (self.proj, dep):
+                if os.path.exists(os.path.join(root, "A.lean")):
+                    os.unlink(os.path.join(root, "A.lean"))
+            if text is not None:
+                self.write("A.lean", text, root=dep if in_dep else None)
+            own = '\n[[lean_lib]]\nname = "A"\n'
+            self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n\n[[require]]\n'
+                       'name = "dep"\npath = "../dep"\n\n[[lean_lib]]\nname = "P"\nroots = ["Main"]\n'
+                       + (own if libs == "project" else ""))
+            self.write("lakefile.toml", 'name = "dep"\n' + ('buildDir = "out"\n' if state == "gone" else "")
+                       + '\n[[lean_lib]]\nname = "Apart"\n' + (own if libs == "package" else ""), root=dep)
+
+        self.write("Apart.lean", "def apart := 1\n", root=dep)
+        main = self.write("Main.lean", "import Apart\n\ntheorem fine : 1 = 1 := by omega\n")
+        settle(in_package, proved, "package" if in_package else "project")
+        self.lake_build()
+        self.lake_build("A")
+        if state == "moved":
+            settle(False, proved.replace("by simp", "sorry"), "project")
+        elif state == "gone":
+            settle(False, None, None)
+        app = self.start([main, self.write("Z.lean", "")],
+                         env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
+                              "GIT_ALLOW_PROTOCOL": "file"})
+        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        if state == "edited":
+            # (the lakefiles stay as they are: a change of them opens the file again)
+            self.write("A.lean", proved.replace("by simp", "sorry"))
+        app.send_keys("<C-Home>")
+        app.send_keys("import A<Enter>")
+        time.sleep(0.5)
+        app.send_keys("<C-End><Enter>")
+        app.send_keys("theorem top (n : Nat) : n + 0 = n := base n<Enter>")
+        app.wait_until(lambda x: marks(x, ["Main.lean"])[0] != "✓✓", "the tick gone", timeout=10)
+        time.sleep(1.0)
+        app.send_keys("<C-s>")
+        self.no_tick_and_not_built(app)
+
+    def test_import_typed_of_a_module_not_built_supervised(self):
+        """The supervised engine; the module was edited after its build."""
+        self.import_typed("supervised", "edited")
+
+    def test_import_typed_of_a_module_not_built_embedded(self):
+        """The embedded engine; the module was edited after its build."""
+        self.import_typed("embedded", "edited")
+
+    def test_import_typed_of_a_module_moved_and_not_built_supervised(self):
+        """The supervised engine; only the package has a compiled file."""
+        self.import_typed("supervised", "moved")
+
+    def test_import_typed_of_a_module_moved_and_not_built_embedded(self):
+        """The embedded engine; only the package has a compiled file."""
+        self.import_typed("embedded", "moved")
+
+    def test_import_typed_of_a_module_gone_from_another_build_folder_supervised(self):
+        """The supervised engine; the old file is not in the default folder."""
+        self.import_typed("supervised", "gone")
+
+    def test_import_typed_of_a_module_gone_from_another_build_folder_embedded(self):
+        """The embedded engine; the old file is not in the default folder."""
+        self.import_typed("embedded", "gone")
 
     def import_moved_out_from_the_cache(self, engine):
         """With Lake's artifact cache on, the module `Base` was built in a package by path, and then

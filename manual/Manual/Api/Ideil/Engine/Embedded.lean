@@ -131,6 +131,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.noTraceWhy}
 
+{apiDecl Ideil.Engine.Embedded.twoTracesWhy}
+
 {apiDecl Ideil.Engine.Embedded.badTraceWhy}
 
 {apiDecl Ideil.Engine.Embedded.twoFilesWhy}
