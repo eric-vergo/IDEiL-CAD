@@ -74,6 +74,8 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.builtOf}
 
+{apiDecl Ideil.Project.AutoBlueprint.Built.ofToolchain}
+
 {apiDecl Ideil.Project.AutoBlueprint.Built.keys}
 
 {apiDecl Ideil.Project.AutoBlueprint.Built.states}
@@ -105,6 +107,10 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 {apiDecl Ideil.Project.AutoBlueprint.indexJson}
 
 {apiDecl Ideil.Project.AutoBlueprint.someNames}
+
+{apiDecl Ideil.Project.AutoBlueprint.Summary.reason}
+
+{apiDecl Ideil.Project.AutoBlueprint.Summary.command}
 
 {apiDecl Ideil.Project.AutoBlueprint.Summary.unproved}
 

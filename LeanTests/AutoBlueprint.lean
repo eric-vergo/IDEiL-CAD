@@ -1301,12 +1301,32 @@ def outOfDate (check : Check) : IO Unit := do
     ck check s!"autobp out of date ({kind}): a renamed module is in the data, the old one is not"
       (built && again && t1 == "depends-on-sorry" && statusOf es "base" == "sorry-here" &&
         es.any (·.module == `P.D) && !es.any (·.module == `P.A)) s!"{t1}\n{o1}"
-  -- the root of an executable: no import names it to Lake
+  -- a module that no library has any more: Lake builds its importer over the old compiled file
   small fun p kind => do
-    p.lakefile p.root "p" (libText "P" ++ "\n[[lean_exe]]\nname = \"tool\"\nroot = \"Tool\"\n")
+    p.lakefile p.root "p" (libText "P" ++ libText "Base" false)
+    p.base p.root "Base.lean" "omega"
+    p.top "Base"
+    let built ← p.lake #["build", "P"]
+    let (t0, _, _, _) ← p.ask
+    p.lakefile p.root "p" (libText "P")
+    p.base p.root "Base.lean" "sorry"
+    let again ← p.lake #["build", "P"]
+    let (t1, f1, o1, es1) ← p.ask
+    ck check s!"autobp out of date ({kind}): an importer of a module that no library has any more"
+      (built && again && t0 == "proved" && t1 == "unverified" && f1 == "proved" &&
+        (node? es1 "base").isNone &&
+        (o1.splitOn "a module that no library has (Base)").length == 2) s!"{t0} {t1} {f1}\n{o1}"
+  -- the root of an executable: no import names it to Lake, nor what it alone imports
+  small fun p kind => do
+    p.lakefile p.dep "dep" (libText "D")
+    writeIn p.dep "D/Extra.lean" ((if p.header then "module\n\npublic " else "") ++
+      "theorem extra : 1 + 1 = 2 := rfl\n")
+    p.lakefile p.root "p" ("\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n" ++ libText "P" ++
+      "\n[[lean_exe]]\nname = \"tool\"\nroot = \"Tool\"\n")
     p.base p.root "P/A.lean" "omega"
     p.top "P.A"
-    let imp := if p.header then "module\n\nimport P.A\n\npublic " else "import P.A\n\n"
+    let imp := if p.header then "module\n\nimport P.A\nimport D.Extra\n\npublic "
+      else "import P.A\nimport D.Extra\n\n"
     writeIn p.root "Tool.lean" (imp ++ "theorem tool_top (n : Nat) : n + 0 = n := base n\n\n" ++
       (if p.header then "public " else "") ++ "def main : IO Unit := pure ()\n")
     let built ← p.lake #["build", "P", "Tool"]
