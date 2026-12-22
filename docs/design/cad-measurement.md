@@ -36,6 +36,11 @@ That equality concerns the inputs. It gives no theorem about volume, area or the
 solid. It also cannot identify a running program. The caller must establish the origin of the
 command and the measuring program, keep permission current and suppress stale results.
 
+The program measures a recipe with the function that `#cad` uses (`measureSolid`). Thus it looks at
+every number of the recipe first. A number that leancad's exact arithmetic does not cover gives a
+failed boundary with the reason, and no measurement (section "The numbers of a recipe" of
+`cad-command.md`).
+
 ## Wire format
 
 `MeasureData.lean` specifies the field and constructor order. All unsigned fields have the
@@ -60,15 +65,19 @@ milliseconds (eight bytes each). The payload excludes those 28 bytes.
   The latter includes the exact value trees, enclosures, display forms, optional decimals,
   optional area, counts, marks, signs of floating point and comparison with bounds. A
   repeated value in an enclosure and its report must have identical constructor bytes and
-  is transmitted once. A reader checks the structure and consistency of the fields. The
-  trusted program computes the values and the general closed forms, including their signs.
-  A reader does not repeat that computation.
+  is transmitted once. A reader checks the structure and consistency of the fields. It
+  writes the closed form of each value again from the exact value tree and compares the
+  texts. A value with an arc cosine is the exception, because the choice between that
+  function and its hyperbolic form can need the sign of a nested radical. The trusted
+  program computes the values, and a reader does not repeat that computation.
 
 A frame is limited to 4 MiB for input or 1 MiB for output, including the frame header. Each
 read and write permits 65,536 nodes, counting each solid, radical, surface, list element and
 integer magnitude. The combined depth of solid and radical trees is at most 256, each integer
-has at most 4,096 bits, and each request has at most 256 angles. The depth for the volume
-comparison is at most 16. These caps limit the data. They give no hard limit on process memory.
+has at most 4,096 bits, and each request has at most 256 angles. leancad's bounds on a volume can
+be longer: the comparison uses them as they are, and the response holds them rounded outward
+(`outward` and `outsideRounded` in `Report.lean`). The depth for the volume comparison is at most
+16. These caps limit the data. They give no hard limit on process memory.
 
 ## Lifetime and use of results
 

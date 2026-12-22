@@ -31,6 +31,8 @@ tag := "api-Ideil.UI.EngineBridge.Poll-types"
 
 {apiDecl Ideil.UI.EngineBridge.InputsAsk}
 
+{apiDecl Ideil.UI.EngineBridge.ImportRetry}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.EngineBridge.Poll-defs"
@@ -89,6 +91,8 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 {apiDecl Ideil.UI.EngineBridge.poolUpkeep}
 
 {apiDecl Ideil.UI.EngineBridge.poolMemory}
+
+{apiDecl Ideil.UI.EngineBridge.checkingAgain}
 
 {apiDecl Ideil.UI.EngineBridge.inputsChangedMessage}
 
@@ -157,6 +161,8 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 {apiDecl Ideil.UI.EngineBridge.lookupWaitMessage}
 
 {apiDecl Ideil.UI.EngineBridge.projectWarningMessage}
+
+{apiDecl Ideil.UI.EngineBridge.importRetry}
 
 {apiDecl Ideil.UI.EngineBridge.supervisedStalled}
 

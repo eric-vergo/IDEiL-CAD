@@ -28,6 +28,8 @@ shortTitle := "Engine.Embedded.Requests"
 tag := "api-Ideil.Engine.Embedded.Requests-types"
 %%%
 
+{apiDecl Ideil.Engine.Embedded.RunCall}
+
 {apiDecl Ideil.Engine.Embedded.Proc}
 
 {apiDecl Ideil.Engine.Embedded.DocState}
@@ -52,6 +54,10 @@ tag := "api-Ideil.Engine.Embedded.Requests-types"
 %%%
 tag := "api-Ideil.Engine.Embedded.Requests-defs"
 %%%
+
+{apiDecl Ideil.Engine.Embedded.InputFile.at}
+
+{apiDecl Ideil.Engine.Embedded.InputFile.same}
 
 {apiDecl Ideil.Engine.Range.containsPos}
 

@@ -333,8 +333,8 @@ PLANTS = {
     "processor-read-late": ("a queued run reads the engine's processor when it starts, behind an "
                             "import, not when it is queued: an open or a restart queued after it "
                             "takes its snapshots into the new processor", [
-                                (EMBEDDED, "      let snap ← proc.run dm.mkInputContext cut\n",
-                                 "      let snap ← (← st.processor.get).run dm.mkInputContext cut\n")]),
+                                (EMBEDDED, "      let snap ← proc.run dm.mkInputContext cut call\n",
+                                 "      let snap ← (← st.processor.get).run dm.mkInputContext cut call\n")]),
     "reload-incremental": ("a file loaded again from the disk while its tab was hidden goes to its "
                            "engine as an incremental update (while hidden, or when the tab is shown "
                            "again): its marks come from a run that took results from the text before", [

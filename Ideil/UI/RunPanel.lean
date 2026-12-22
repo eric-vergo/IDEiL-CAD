@@ -414,8 +414,8 @@ def findKey (fallback : State → Key → Mods → State × Array Cmd) (s : Stat
 
 /-- F8 (`fwd`), Shift-F8 or Ctrl-E: the next or previous diagnostic of the active document, by
 position from the cursor. After the last diagnostic, it goes back to the first. The message reads
-`error 2/5: …`. A file without diagnostics uses the next build error instead. The build errors of
-other files stay reachable, also through the Problems tab. -/
+`error 2/5: …`, with the text of `shownDiags`. A file without diagnostics uses the next build error
+instead. The build errors of other files stay reachable, also through the Problems tab. -/
 def diagNav (s : State) (fwd : Bool) : State × Array Cmd :=
   -- in a diff tab F8 / Shift-F8 go to the next / previous change
   match s.cur.kind.diff? with
@@ -426,7 +426,7 @@ def diagNav (s : State) (fwd : Bool) : State × Array Cmd :=
       let s := { s.setCursorAt ⟨row, 0⟩ with centerJump := true }
       s.say s!"Change {i + 1}/{d.changeStarts.size}"
   | none =>
-  let ds := (s.diagnostics.zipIdx.qsort fun (a, i) (b, j) =>
+  let ds := ((s.shownDiags s.cur).zipIdx.qsort fun (a, i) (b, j) =>
     decide (a.start < b.start) || (a.start == b.start && i < j)).map (·.1)
   let n := ds.size
   if n == 0 then

@@ -149,7 +149,8 @@ def toolchainSource (path : System.FilePath) : IO Bool := do
 
 /-- The directory whose code an elaboration or a build of `path` runs. It is the root of its Lake
 workspace (`engineWorkspace?`, without a search for its toolchain), else `path` itself (a loose
-file). -/
+file). The workspace is that of the physical folder that holds `path`. Thus a symbolic link in a
+trusted project to a folder of another project does not lend it the trust. -/
 def workspaceSubject (path : System.FilePath) : IO System.FilePath := do
   match ← (try engineWorkspace? path (toolchain := false) catch _ => pure none) with
   | some ws => return ws.root

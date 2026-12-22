@@ -91,9 +91,12 @@ library is offered when all of these hold:
 
 An offered library's folder goes on the search path after the project's own entries (Lake's answer,
 then IDEiL's offer, then the toolchain's library; `Offer.searchPathAfter`, which both engines use),
-so a module of the project is never replaced by one of the app. The offer is not part of the project's setup record (`ProjectInfo.setup?`, Lake's
-answer), so a late answer of Lake does not restart the engine for it, and the embedded engine's
-refusal of precompiled imports does not apply to it: the library runs interpreted there.
+so a module of the project is never replaced by one of the app. The offer is not part of the
+project's setup record (`ProjectInfo.setup?`, Lake's answer), so a late answer of Lake does not
+restart the engine for it, and the embedded engine's refusal of precompiled imports does not apply
+to it: the library runs interpreted there. It is part of where the setup holds
+(`Engine.SetupScope`): an engine that has the CAD library does not import it for a project that has
+a copy of its own by then, and the document gets a new engine (`project-settings.md`).
 
 When the import of a withheld library fails, `Bundled.withNotes` adds one information diagnostic at
 the failed import with the reason and what to do: build the project (own copy), add the library to
@@ -166,10 +169,12 @@ does not exist. The job of such a module examines the source that Lake selected,
 up to eight MiB. When the editor lexer finds a possible `#cad` command outside a
 comment or string, the job mixes one extra input into this module's trace. Lake
 tracks all the usual inputs and dependencies. A private build of one target leaves
-the ordinary modules of the project compatible with each other, with pinned Lake
-and with editor setup when the imports have corresponding Lake jobs or use the
-verified libraries. Verified libraries stay on the module path for ordinary
-wrappers importing `CadView`. A private weak option in each module setup withdraws
+the modules that lead to no bundled module compatible with each other, with pinned
+Lake and with editor setup when the imports have corresponding Lake jobs or use the
+verified libraries. A module whose imports lead to a bundled module also carries the
+identity of the installed library (below), so pinned Lake finds it out of date and the
+editor's lookup asks the private driver. Verified libraries stay on the module path
+for ordinary wrappers importing `CadView`. A private weak option in each module setup withdraws
 startup for ordinary jobs. If a macro generates a command the scan missed, or the
 source is unavailable to the scan, the command can give at most an approximate
 report with the reason. The scan cannot authorize a result, and the checks of the
@@ -218,13 +223,68 @@ command names the untracked import and the remedy, prints no measurement, compil
 nothing and exits with status 3. Declare the import in Lake and rebuild to restore
 ordinary checks and reuse.
 
-A build takes the untracked file as supplied. If that file was itself compiled
-against another module of the project, tracked or not, nothing shows that the two
-agree, and Lake cannot compile it again. The command then names both and stops, in a
-build too. The same holds for a module of the workspace that a bundled module reads
-under a name of the installation, unless the client imports it as well. A client
-also stops if a module below it kept its ordinary trace over an untracked import.
+A build takes the untracked file as supplied, unless a build of Lake made it: a trace
+of Lake then stands beside it or beside one of its parts, or beside the file that it
+links to. Lake names the trace of a file that a target builds after the whole file
+(`.olean.trace`), and those of a module after the module (`.trace`, `.ir.trace`). Lake
+made the file from a source, and no job of the command checks it against that source,
+so it can be out of date. It is so for the root of an executable, which Lake does not
+build for an import; for an import that the file system matched although it is spelled
+differently from a module of a library; for a module whose library has left the
+lakefile, or whose source is gone; for a module that a custom target compiled; and for
+a module that another project built, found through `LEAN_PATH`. A requested module or
+file that can measure stops and names the import with its remedy, in a build too, also
+when the file happens to be current.
+
+A file that was compiled by hand has no trace and stays as supplied: every build that
+measures with it compiles the measuring module again from the file as it is, and a run
+that may not build refuses. No source is known for it, so its numbers are about the
+file alone. A target that writes a compiled file and no trace at all cannot be told
+from this, and its file is not checked against its source.
+
+If that file was itself compiled against another module of the project, tracked or
+not, nothing shows that the two agree, and Lake cannot compile it again. The command
+then names both and stops, in a build too. The same holds for a module of the
+workspace that a bundled module reads under a name of the installation, unless the
+client imports it as well. A client also stops if a module below it kept its ordinary
+trace over an untracked import.
 No record of these checks outlives the command.
+
+A module of the project that was compiled without a trace record of the installation
+can have values of an earlier library built into it. Lake records nothing of the
+bundled modules, so the driver does: the trace of every module whose imports lead to
+one takes the identity of the installed files (`CadInstall.identity`). After the
+installation changes, a build repeats these modules and a run that may not build
+refuses them, the editor's lookup included. A project none of whose imports lead to a
+bundled module keeps its traces, and so does the part of a project that uses only its
+own copy of leancad. An untracked module that was compiled against a bundled module
+cannot be repeated: a requested module or file that can measure stops and names it, in
+a build too.
+
+Lake's trace of a module of the module system does not always hold the compiled code
+that runs while the module is compiled. A wrapper can then pick a number through such
+code and keep the old one after the code changes. Lake drops compiled code only
+behind an `import all`: for an importer of such a module it traces the public file
+alone of each plain import below. Code runs through what an `import all` reaches only
+where some statement is `meta import all`, in the module itself or below it. With
+`compiler.postponeCompile` a second step compiles after elaboration, under a trace of
+its own that lacks compiled code behind any `import all`. So a module below a
+requested measurement also takes the complete trace of its direct imports, which
+holds the compiled code of every module below them, in two cases:
+
+- its header or its imports lead to a `meta import all`;
+- its own options postpone compilation, and its header or its imports lead to an
+  `import all`.
+
+The first case rests on a comparison of what Lean loads with what Lake traces over all
+import graphs of two to four modules, without the option. The second rests on the case
+that the tests build. A module whose row the command does not have counts as leading
+to both kinds of statement. Other modules keep the trace of Lake, byte for byte, so a
+fetched package without these statements keeps its cached build. Pinned Lake, and a
+build that measures nothing with such a module, expect the trace of Lake: they compile
+the module again after a build that measured with it, and after a change of that code
+they can keep it as it was. A later build or run that measures compares the complete
+trace again, and so does a lookup of the private driver.
 
 `lean FILE` and `lake env lean FILE` give the private compiler whatever compiled
 imports are on the path, so every result of such a run, theorems included, is about
@@ -238,12 +298,17 @@ configurations, the launcher cannot predict the next search path without
 executing project code. A key survives only if every recorded compiler completed
 without consulting the host.
 
-Editor setup first runs the ordinary `lake --no-build setup-file`. An import
-that itself measures a solid can need its extra input even several layers down
-the import chain. On a stale-build exit the editor can retry inside the matching
-application's driver, within the same lookup and deadline, after checking the
-pinned toolchain. The driver also handles private `lake --no-build setup-file`.
-Both make the checks of the imports described above.
+Editor setup runs `lake --no-build setup-file`. For a file whose header names
+`CadView`, and before each import that leads to it (`project-settings.md`, "The
+question before an import of `CadView`"), the answer comes from the matching
+application's driver alone: it knows the traces described above, and Lake of the
+toolchain can take a module as current that ran old code while it was compiled. For
+every other file the editor runs Lake of the toolchain first. An import that itself
+measures a solid can need its extra input even several layers down the import chain,
+so on a stale-build exit the editor can retry inside the driver, within the same
+lookup and deadline. The pinned toolchain is checked before the driver runs. The
+driver also handles private `lake --no-build setup-file`. Both make the checks of the
+imports described above.
 It asks Lake for each module's actual trace path, including in a custom build
 directory. A trace within the workspace can supply a random salt. The driver
 reconstructs the expected label from its distribution record, pinned toolchain,
@@ -256,20 +321,19 @@ status. The label grants no authority to measure. Lake must accept the complete
 inputs of every dependency.
 The editor reads the resulting options and checks the document itself.
 
-The editor sends the names and expected files of modules covered by Lake
-through the import artifact preamble. An empty first group marks an ordinary
-search-path module. The second group gives its expected path.
-The engine separates these entries before
-calling Lean. It checks the project's compiled import graph against the
-covered names and paths when the file reaches the CAD command. An untracked import
+The answer before an import names each module that Lake checked for the file, with
+its compiled file. The engine follows the project's compiled import graph from the
+header and compares each module with these names and files. An untracked import
 such as an undeclared dependency of a wrapper stops the check with the name
-and a rebuild instruction. A successful stock lookup alone cannot certify
-what that wrapper read. Other Lean files retain their ordinary imports.
+and a rebuild instruction. Lake's success alone cannot certify what that wrapper
+read. The names come from this answer and not from the one that made the engine, so a
+module that was declared and built since then is a tracked one. Other Lean files
+retain their ordinary imports.
 
-A recognized project needs a successful setup for this file before the editor
-can import the CAD command, including through a compiled wrapper. An early engine
-using another file's settings waits for this check. Missing, invalid or stale
-settings keep the setup warning and withhold measurements. The terminal editor
+In a recognized project the CAD command, also behind a compiled wrapper, is thus
+imported only with a setup that Lake confirms at that moment. Missing, invalid or
+stale settings, and a source or build product that Lake takes as out of date, leave
+the reason in the file and no measurement. The terminal editor
 resolves the same application through the link to the bundled libraries. A project
 change during a diagnostic query discards its answer. This includes a new
 workspace for a loose file, a rebuild or removal of a module after import,
@@ -279,6 +343,15 @@ is checked when that version finishes, before asking for geometry and again
 before giving the answer. The worker records geometry without running
 the evaluator, including when the project disables evaluation. Loose files use
 their ordinary defaults.
+
+The settings of an engine hold for the loose files, or for the files of one project
+with the settings files as Lake read them. The option `weak.ideilCadSetup` carries this
+to the engine, and each import of `CadView` compares it with the file that is open then
+(`project-settings.md`, "Where a setup holds"). Every engine that the app starts for a
+file has the option. An engine that somebody starts by hand without it
+(`ideil-engine --serve`) asks nothing. It does not refuse `CadView`,
+not even with an untracked import, and its measurements are about the compiled imports on
+the search path of its command line, as with `lean FILE`.
 
 Sixteen slots hold up to one MiB each with at most 128 setup records per build.
 Exceeding a limit or replacing a slot costs a rebuild.
@@ -368,6 +441,17 @@ the imports first. The installation supplies `CadView` and leancad. A project th
 declares leancad itself imports `LeanKernel` beside `CadView`. Stock Lean remains
 available. With an ordinary import it can report only approximate measurements.
 
+The warning of the editor that imports are not built names a module that is out of date and
+advises Build (F7) or `lake build <module>`, which both run the toolchain's Lake. That Lake
+cannot compile a module over a bundled module, and writes no complete trace of the imports, so
+the settings lookup of the private Lake says in a line of its own when either stands in the way
+(`CadInstall.privateLakeHint`). The warning then gives one command for a shell, which runs
+`cad-entry --lake TOOLCHAIN lean FILE` in the folder of the project. `--lake` prepares the
+private compiler once for each installation and toolchain in `cad-lake/` of the app's cache
+folder, puts it in place in one step, checks that the program there is the installation's own,
+and gives it the remaining arguments. Only an installed app can prepare it, so the warning of a
+development build gives no command.
+
 ## The release and its checks
 
 The product uses the sealed build. The test flavour uses the private sandbox of phase A.
@@ -421,8 +505,12 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   clean, by every route), `untracked-chains` (an untracked module compiled against another module),
   `outer-path` (untracked modules of a dependency and of `LEAN_PATH`), `setup-header` (a header
   given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
-  modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings)
-  and `plain-project` (a project without CAD as under stock Lake).
+  modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
+  `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
+  editor names, and the command that it advises, run as it stands), `other-installation` (a
+  module of another installation's library in both editors) and `running-engine` (the next file of an
+  engine that runs, over a module that only the private Lake knows as old, also when the project gets
+  a folder with the library's name meanwhile).
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and

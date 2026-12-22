@@ -16,9 +16,10 @@ camera, and the last list, scene and picture that the worker gave. The shell ask
 view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane.segments`).
 
 * **Versions.** `Pane.version` counts the texts that the view took from its document, one more for
-  each; it is never the tab's own version. An answer counts only for the version it names, and an
-  answer for another version is dropped. A picture or a scene of an older version stays on screen,
-  marked out of date, until the new one comes.
+  each; it is never the tab's own version. When the project behind the document changed, the view
+  asks again about the same text under its next version (`Pane.again`). An answer counts only for
+  the version it names, and an answer for another version is dropped. A picture or a scene of an
+  older version stays on screen, marked out of date, until the new one comes.
 * **What is asked.** First the list of the document's solids, then the scene of the solid picked
   and then coarse and full pictures along the camera and up directions, on the CPU path.
   The marks of a picture belong only to its scene, identified by its content hash.
@@ -271,7 +272,8 @@ def pictureWay (c : Camera) : Array UInt64 :=
 structure Pane where
   /-- The document. -/
   src : System.FilePath := ""
-  /-- The view's own version of the document's text: one more for each text it took. -/
+  /-- The view's own version of the document's text: one more for each text it took, and for each
+  time that it asks again because the project changed (`again`). -/
   version : Nat := 0
   /-- The text of `version`. -/
   text : String := ""
@@ -372,9 +374,9 @@ def shownPicture? (p : Pane) : Option Picture := do
     guard (sc.any fun a => a.version == pic.version && a.scene.sceneHash == pic.sceneHash)
   return pic
 
-/-- True when what is shown is of an older text of the document than its tab holds: of an older
-version than the view's, or of the view's version while the document was edited since and the view
-waits to take its new text (`dueAt`). -/
+/-- True when what is shown is of an older version than the view's (an older text of the document,
+or the project before it changed), or of the view's version while the document was edited since and
+the view waits to take its new text (`dueAt`). -/
 def outOfDate (p : Pane) : Bool :=
   p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
     (p.shownScene?.any (·.version != p.version))
@@ -424,6 +426,10 @@ def next? (p : Pane) : Option Ask := do
   let a := Ask.picture p.version d p.way size hash points
   if (p.failure? a).isSome then none
   return a
+
+/-- `p` asking for everything again about its text, under its next version. What it shows until the
+answers come is out of date (`outOfDate`). -/
+def again (p : Pane) : Pane := { p with version := p.version + 1, failed := #[] }
 
 /-- What the view waits for, in words, or `none`. -/
 def waitingText? (p : Pane) : Option String :=

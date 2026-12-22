@@ -236,13 +236,13 @@ def openOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : St
       -- settings during the lookup is found by the first round of questions after it
       let (token, settingsGap?) ← settingsReading path
       let (kind, e, info) ← try
-          let (e, info) ← createEngine br.cfg kind path
+          let (e, info) ← createEngine br.cfg kind path (text? := some text)
           pure (kind, e, info)
         catch err => do
           -- no worker (not built, not bundled): the embedded engine, said once by `poll`
           if kind != .supervised then throw err
           br.sh.supervisedFailed.set (some (some (supervisedFallbackMessage (toString err))))
-          let (e, info) ← createEngine br.cfg .embedded path
+          let (e, info) ← createEngine br.cfg .embedded path (text? := some text)
           pure (EngineKind.embedded, e, info)
       -- the engine with its record: the only form of it the bridge keeps or uses
       let (e, guard) ← Guard.wrap (poolSharing kind != some .perProject) br.sh.rev token e
@@ -425,6 +425,9 @@ def effKind (br : Bridge) (k : EngineKind) : IO EngineKind := do
   if k == .supervised && (← br.sh.supervisedFailed.get).isSome then return .embedded
   return k
 
+/-- The state of the active document for an import that starts now. -/
+def importStateOf (s : State) : ImportState := .of s.inputsWanted s.buf.lines
+
 /-- `Hooks.onOpen`: creates the engine for the first document and opens it (an op), or marks the tab
 as one with no engine. -/
 def onOpen (br : Bridge) (s : State) : IO Unit := do
@@ -440,7 +443,8 @@ def onOpen (br : Bridge) (s : State) : IO Unit := do
   let kind ← effKind br kind
   br.loc.modify fun l => { l with busySinceMs := 0, label := "", path, kind, noEngine := false,
                                   restricted := false, sentLines := s.buf.lines,
-                                  sentGen := some s.cur.editGen }
+                                  sentGen := some s.cur.editGen,
+                                  importedAt := importStateOf s }
   -- the text made in the op's task (`stateTextLater`)
   let later := stateTextLater s
   let gen := some s.cur.editGen
@@ -497,7 +501,8 @@ def onDocSwitched (br : Bridge) (s : State) : IO Unit := do
     checkWanted := false, checkSource? := none,
     -- the check badge belongs to the previous document: re-sent (`check: -`) by the next
     -- `poll`, then the new tab's check runs
-    restartAt := none, relookup := false, checkLabelSent := false,
+    restartAt := none, relookup := false, importedAt := {}, reopenedAt? := none,
+    checkLabelSent := false,
     projectShown := false, toolchainTag := "", toolchain := "", projectWarning := false,
     lastDecl? := none, lastDeclGen? := none, lastDeclRun? := none, declWanted := false,
     semWanted := false,

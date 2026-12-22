@@ -75,6 +75,8 @@ tag := "api-Ideil.UI.EngineBridge.Ops-defs"
 
 {apiDecl Ideil.UI.EngineBridge.effKind}
 
+{apiDecl Ideil.UI.EngineBridge.importStateOf}
+
 {apiDecl Ideil.UI.EngineBridge.onOpen}
 
 {apiDecl Ideil.UI.EngineBridge.onDocSwitched}

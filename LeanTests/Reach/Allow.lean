@@ -30,6 +30,7 @@ def classes : Array Class := #[
         "execute the configured lint driver"⟩,
       ⟨`CadEntry, `invoke, .inner, "the launcher waits for the selected tool"⟩,
       ⟨`CadEntry, `compiler, .user, "the requested Lean invocation under the private launcher"⟩,
+      ⟨`CadEntry, `cachedLake, .user, "the requested Lake invocation of the private installation"⟩,
       ⟨`CadEntry, `fill, .own, "/bin/ln for the private toolchain links"⟩,
       ⟨`CadEntry, `checkMode, .own, "/usr/bin/stat for the private prefix"⟩,
       ⟨`CadView.Cad.MeasurePin, .str `CadView.Cad.Measure
@@ -536,6 +537,8 @@ def classes : Array Class := #[
         apart, none makes one"⟩,
       ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.ask, .own,
         "the one way to a permit: it asks the installed trust decision"⟩,
+      ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.withEnd, .own,
+        "takes a permit and gives the same one with a question that can only end it earlier"⟩,
       ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.installTrustDecision, .primitive, "its definition"⟩,
       ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.ofInvocation, .primitive, "its definition"⟩,
       ⟨`Ideil.Project.Trust, `Ideil.Project.Trust.override, .primitive,

@@ -26,7 +26,9 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    not at the module's path) gives no root: it is kept with its files (`SetupResult.importArts`),
    and the engines import it from them. `--no-build` makes it exit immediately (code 3) when an
    import is out of date. Thus a project that was never built reports "run build", and does not hang
-   in a long build.
+   in a long build. A lookup can give Lake the header to answer for (`setup-file <file> <header>`),
+   which is then not read from the file. This is for a text that is not saved, or that has no file
+   yet.
 2. `lake env printenv` (`lakeEnv`) can run beside `setup-file` once Lake has written the
    manifest (`tryLakeStart`). This gives the `LEAN_PATH` of Lake (the library
    directory of each package: the project-wide roots) and `LEAN_SRC_PATH` (for go-to-definition,
@@ -35,8 +37,8 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    Mathlib, the search path does not have the `.lake/build/lib/lean` of the project. A later file
    of the project (that imports a module of the project) then fails with `unknown module prefix` in
    that worker. Thus IDEiL adds the library directories of the workspace (`projectLibDirs`). These
-   are each `.lake/build/lib/lean` that exists, of the root and of each package of
-   `lake-manifest.json`. This applies for any first file.
+   are each `.lake/build/lib/lean` that exists, of the root and of each package that Lake uses
+   (`packageDirs`). This applies for any first file.
 
 ## The project record
 
@@ -61,11 +63,22 @@ server of Lean does. The Lake runs of the lookup use `lookupThreads` threads, un
 `LEAN_NUM_THREADS` is set.
 
 IDEiL caches answers for each (workspace root, file) and records for each root, in the process of
-the app only. It also keeps the stamps (modification time and size) of the `watchedFiles`:
-`lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain` in the root. A changed
-stamp runs Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
+the app only. It keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
+the root and of each package that Lake has on local disk, and the package overrides of the root
+(`overridesFile`), each with its time, its size and a hash of its text. A change of one of them runs
+Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
 (`timeoutMs`), including the wait for a writer or a separate run of `lake env printenv` to create
 the manifest. Call these functions from a background task, never from the UI thread.
+
+## Files over the app's CAD library
+
+A module over the CAD library that comes with the app is built with the app's private Lake
+(`cad-entry`). That one records more inputs of a build than Lake does: the installed library, and
+the compiled code that runs while a module below a measurement is compiled. Lake itself knows
+nothing of them. It can take such a module as out of date when it is not, and as up to date when it
+is not. Thus for a file whose header names the library (`cad`), the answer is that of the private
+Lake alone, which is asked without a build (`cad-entry --settings`). For each other file Lake is
+asked first, and the private Lake only when Lake finds an import out of date.
 -/
 
 namespace Ideil.Project
@@ -89,8 +102,9 @@ structure SettingsFile where
 
 /-- What the Lake lookup found for one file: the search path and the extras for the engines. -/
 structure SetupResult where
-  /-- The settings behind a completed project lookup or a cached answer. The command line
-  compares them again before publishing a verdict or export. -/
+  /-- The settings files as the lookup of an engine read them, also when it ended with a warning
+  (`computeFull`). The command line compares them again before publishing a verdict or export, and
+  the CAD view before it shows a scene. -/
   stamp : Array SettingsFile := #[]
   /-- Directories to put before the sysroot on the search path. -/
   searchPath : Array System.FilePath := #[]
@@ -148,12 +162,15 @@ its lakefile). Each Lake lookup of this module takes this proof.
 
 When the child runs, IDEiL asks `p` every `trustRecheckMs` if it is still valid
 (`Ideil.Rt.Permit.stillHeld`). A permit of the trust decision ends when workspace trust is taken
-back. A permit of the invocation of the engine program itself does not end. When the permit is not
-valid, and at the deadline, IDEiL kills the child and all that it started (`Ideil.Rt.IO.killTree`).
--/
+back. A permit of the invocation of the engine program itself does not end, unless it was made to
+end with the wait for its answer (`Ideil.Rt.Permit.withEnd`). When the permit is not valid, and at
+the deadline, IDEiL kills the child and all that it started (`Ideil.Rt.IO.killTree`). The child also
+ends with this process, however that ends (`Ideil.Rt.IO.SpawnArgs.ownGroup`): an engine's worker
+that asks Lake is killed when its file is closed or trust is taken back. -/
 def runWithTimeout {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) : IO RunEnd := do
-  let c ← p.spawn { cfg with stdin := .null, stdout := .piped, stderr := .piped }
+  let c ← p.spawn
+    { cfg with stdin := .null, stdout := .piped, stderr := .piped, ownGroup := true }
   let outT ← Ideil.Rt.IO.drainTask c.stdout?
   let errT ← Ideil.Rt.IO.drainTask c.stderr?
   let t0 ← Ideil.Rt.IO.monoMs
@@ -174,10 +191,8 @@ def runWithTimeout {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
         break
     IO.sleep 20
   let some code := code?
-    | try
-        Ideil.Rt.IO.killTree c.pid.toNat
-        discard c.wait
-      catch _ => pure ()
+    | try Ideil.Rt.IO.killTree c.pid.toNat catch _ => pure ()
+      try discard c.wait catch _ => pure ()
       return cut
   let out := match ← IO.wait outT with | .ok s => s | .error _ => ""
   let err := match ← IO.wait errT with | .ok s => s | .error _ => ""
@@ -297,38 +312,81 @@ def lakePackageDirName (name : String) : String :=
   | n => n.toString (escape := false)
 
 /-- The directory candidates of one manifest entry. The first is that of Lake: `dir` when the entry
-has one, else `packagesDir / <unescaped name> / subDir?`. Then comes the name as written. The
-result is `none` for an entry that the check does not understand (no name and no `dir`). -/
+has one, else `packagesDir / <unescaped name> / subDir?`. Then comes the name as written. For a path
+package that Lake copies (`copy`), the first is the copy under `packagesDir`, and then comes `dir`.
+The result is `none` for an entry that the check does not understand (no name and no `dir`). -/
 def manifestEntryDirs (root pkgDir : System.FilePath) (p : Json) : Option (Array System.FilePath) :=
   let abs (p : System.FilePath) : System.FilePath := if p.isAbsolute then p else root / p
   let sub (b : System.FilePath) : System.FilePath :=
-    match (p.getObjValAs? String "subDir").toOption with
+    match (p.getObjValAs? String "subDir" <|> p.getObjValAs? String "subDir?").toOption with
     | some sd => b / sd
     | none => b
+  let copied := (p.getObjValAs? Bool "copy").toOption == some true
   match (p.getObjValAs? String "dir").toOption, (p.getObjValAs? String "name").toOption with
-  | some d, _ => some #[abs d]
+  | some d, some n =>
+    some (if copied then #[abs (pkgDir / lakePackageDirName n), abs d] else #[abs d])
+  | some d, none => some #[abs d]
   | none, some n =>
     let lk := lakePackageDirName n
     some (if lk == n then #[sub (abs (pkgDir / n))]
       else #[sub (abs (pkgDir / lk)), sub (abs (pkgDir / n))])
   | none, none => none
 
-/-- The manifest's `packagesDir` (default `.lake/packages`) and its entries' candidate lists. -/
-def manifestEntries (root : System.FilePath) (manifest : String) : Array (Array System.FilePath) :=
-  match JsonCap.parse manifest with
-  | .error _ => #[]
-  | .ok j =>
-    let pkgDir : System.FilePath := match j.getObjValAs? String "packagesDir" with
-      | .ok d => d | .error _ => ".lake/packages"
-    match j.getObjVal? "packages" with
-    | .ok (.arr ps) => ps.filterMap (manifestEntryDirs root pkgDir)
-    | _ => #[]
+/-- One package of a workspace, from an entry of its `lake-manifest.json` or of its package
+overrides. -/
+structure PackageEntry where
+  /-- The name without escapes (`lakePackageDirName`). It is empty for an entry without a name. -/
+  name : String
+  /-- The directory candidates, that of Lake first (`manifestEntryDirs`). -/
+  dirs : Array System.FilePath
+  /-- Lake downloads the package when its directory is missing: it is not a path package. -/
+  fetched : Bool
+  /-- The entry is one of the package overrides (`overridesFile`). -/
+  override : Bool := false
+  deriving Repr, Inhabited, BEq
 
-/-- The package directories of `lake-manifest.json`, relative to the workspace `root`. For a remote
-package, it is `packagesDir`/name, with its `subDir`. For a path package, it is `dir`. This is the
-directory that Lake uses (the unescaped name). -/
-def manifestPackageDirs (root : System.FilePath) (manifest : String) : Array System.FilePath :=
-  (manifestEntries root manifest).filterMap (·[0]?)
+/-- **The packages that Lake uses** in the workspace at `root`, from the texts of its
+`lake-manifest.json` and of its package overrides (`overridesFile`, `""` without them).
+
+An override takes the place of the entry of the manifest with the same name, whichever package
+requires it. One with a new name is added. The last of two overrides with one name counts. The
+folder of an override is relative to `root` too, and the packages directory of a Git package is that
+of the manifest (`packagesDir`, by default `.lake/packages`). A text that is not JSON has no
+entries. -/
+def manifestEntries (root : System.FilePath) (manifest : String) (overrides : String := "") :
+    Array PackageEntry := Id.run do
+  let read (text : String) : Json := (JsonCap.parse text).toOption.getD .null
+  let manifest := read manifest
+  let pkgDir : System.FilePath := match manifest.getObjValAs? String "packagesDir" with
+    | .ok d => d | .error _ => ".lake/packages"
+  let entries (j : Json) (override : Bool) : Array PackageEntry :=
+    match j.getObjVal? "packages" with
+    | .ok (.arr ps) => ps.filterMap fun p =>
+      -- (before version 0.7.0 the entry is the one field `path` or `git` of an object)
+      let p := ["path", "git"].findSome? (fun k => match p.getObjVal? k with
+        | .ok (.obj o) => some (.obj o)
+        | _ => none) |>.getD p
+      let name := (p.getObjValAs? String "name").toOption.map lakePackageDirName
+      (manifestEntryDirs root pkgDir p).map fun dirs =>
+        { name := name.getD "", dirs, override,
+          fetched := (p.getObjValAs? String "dir").toOption.isNone }
+    | _ => #[]
+  let mut seen : Std.HashSet String := {}
+  let mut out := #[]
+  -- (from the last override on: an earlier one with the same name does not count)
+  for e in (entries (read overrides) true).reverse do
+    if !seen.contains e.name then
+      out := out.push e
+      unless e.name.isEmpty do seen := seen.insert e.name
+  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.name)
+
+/-- The package directories of the workspace at `root`, from the texts of `lake-manifest.json` and
+of the package overrides (`manifestEntries`). For a remote package, it is `packagesDir`/name, with
+its `subDir`. For a path package, it is `dir`. This is the directory that Lake uses (the unescaped
+name). -/
+def manifestPackageDirs (root : System.FilePath) (manifest : String) (overrides : String := "") :
+    Array System.FilePath :=
+  (manifestEntries root manifest overrides).filterMap (·.dirs[0]?)
 
 /-! ## The engine's workspace, and no implicit fetch -/
 
@@ -357,23 +415,66 @@ def lakefilePathRequires (root : System.FilePath) (text : String) :
   return out
 
 /-- `includesPackage` reads at most this many bytes of a `lake-manifest.json`, because it runs
-before the folder is trusted. There, a larger manifest counts as none. -/
+before the folder is trusted. There, a larger manifest counts as none. It is also the limit for a
+file of package overrides (`readOverrides`). -/
 def manifestProbeBytes : Nat := 1024 * 1024
 
-/-- True if the workspace `outer` already includes the package with the root `inner`. That is,
-`inner` is a path package of its manifest or lakefile, or a package under its `packagesDir`
-(`.lake/packages`). IDEiL reads both files with `Ideil.Rt.IO.readControl` (bounded, never a FIFO or
-a link). -/
-def includesPackage (outer : Workspace) (inner : System.FilePath) : IO Bool := do
+/-- Lake's file of **package overrides** for the workspace at `root`,
+`.lake/package-overrides.json`. It has entries of the form of a manifest, and each says where Lake
+takes one package from, in place of what the manifest says (`manifestEntries`). Lake reads only that
+of the workspace itself, not that of a dependency. -/
+def overridesFile (root : System.FilePath) : System.FilePath :=
+  root / ".lake" / "package-overrides.json"
+
+/-- The text of the package overrides of the workspace at `root`, or why Lake is not run with them.
+The result is `""` without the file. As Lake does, the function follows a symbolic link. It reads
+only a regular file of at most `manifestProbeBytes` that is a JSON object. For any other file, IDEiL
+cannot know which folders Lake would use, or if it would download a package. Thus no Lake runs for
+the workspace then, and the reason is shown (`lakeRequestProblem?`). -/
+def readOverrides (root : System.FilePath) : IO (Except String String) := do
+  let file := overridesFile root
+  let refuse (why : String) : IO (Except String String) :=
+    return .error s!"cannot use Lake's package overrides: {file} {why}"
+  match ← Ideil.Rt.IO.readUser file manifestProbeBytes with
+  | .absent => return .ok ""
+  | .refused (.tooLarge ..) => refuse s!"is over {Ideil.Rt.IO.mibText manifestProbeBytes}"
+  | .refused r => refuse r.text
+  | .ok bytes _ =>
+    match JsonCap.parseBytes bytes with
+    | .ok (.obj _) => return .ok (Ideil.Rt.IO.decodeLossy bytes)
+    | .ok _ => refuse "holds no JSON object"
+    | .error why => refuse s!"does not read as JSON ({why})"
+
+/-- The directories of the packages that Lake uses in the workspace at `root`, as its manifest and
+its package overrides say (`manifestPackageDirs`). A file that cannot be read has no entries. -/
+def packageDirs (root : System.FilePath) : IO (Array System.FilePath) := do
+  let manifest ← try Ideil.Rt.IO.readFile (root / "lake-manifest.json") catch _ => pure ""
+  return manifestPackageDirs root manifest ((← readOverrides root).toOption.getD "")
+
+/-- True if the workspace `outer` already includes the package `inner`. That is, the folder of
+`inner` is that of a path package of its manifest or lakefile, or it is under its `packagesDir`
+(`.lake/packages`). When the package overrides of `outer` name the package, their folder counts, and
+not the one that the manifest or the lakefile names. The folders are compared by their physical
+paths (`Ideil.Rt.IO.physicalPath`), whatever the spelling in the files. IDEiL reads the three files
+with `Ideil.Rt.IO.readControl` (bounded, never a FIFO or a link). -/
+def includesPackage (outer inner : Workspace) : IO Bool := do
   let manifest ← Ideil.Rt.IO.readControlText outer.manifest manifestProbeBytes
   -- the packages directory only (`.lake/packages`), not all of `.lake` (build output, test copies)
   let pkgDir : System.FilePath :=
     match JsonCap.parse manifest >>= (·.getObjValAs? String "packagesDir") with
     | .ok d => d | .error _ => ".lake/packages"
-  if Ideil.Core.Path.isUnder inner (outer.root / pkgDir) then return true
-  let lakefile ← Ideil.Rt.IO.readControlText outer.lakefile lakefileProbeBytes (truncate := true)
-  let dirs := manifestPackageDirs outer.root manifest ++ lakefilePathRequires outer.root lakefile
-  return dirs.any fun d => Ideil.Core.Path.normPathRooted d == Ideil.Core.Path.normPathRooted inner
+  let packages ← Ideil.Rt.IO.physicalPath (outer.root / pkgDir)
+  if Ideil.Core.Path.within packages.toString inner.realRoot.toString then return true
+  let overrides ← Ideil.Rt.IO.readControlText (overridesFile outer.root) manifestProbeBytes
+  let entries := manifestEntries outer.root manifest overrides
+  let dirs ← match entries.find? fun e => e.override && e.name == lakePackageDirName inner.name with
+    -- (the lakefile can still name the folder that this one replaces)
+    | some e => pure (e.dirs.extract 0 1)
+    | none => do
+      let lakefile ←
+        Ideil.Rt.IO.readControlText outer.lakefile lakefileProbeBytes (truncate := true)
+      pure (entries.filterMap (·.dirs[0]?) ++ lakefilePathRequires outer.root lakefile)
+  dirs.anyM fun d => return (← Ideil.Rt.IO.physicalPath d) == inner.realRoot
 
 /-- The Lake workspace that the engine (and `lake build`) uses for `file`. It is the nearest
 enclosing workspace (`find?`). An enclosing workspace replaces it, as long as that one includes it
@@ -382,28 +483,49 @@ package under its `.lake/packages`.
 
 This is the workspace that `lake env` and the Lean server use from the root. Thus IDEiL never
 resolves the manifest of the nested package itself (no second `.lake/packages`). A nested project
-that the enclosing one does not include keeps its own workspace. With `toolchain := false`, IDEiL
-does not look for the toolchain of the workspace found (`find?`). This is for callers that use only
-the root (the trust check). -/
+that the enclosing one does not include keeps its own workspace. The enclosing folders are those of
+the physical path (`Workspace.realRoot`), so a file of the package has one workspace whatever path
+leads to it. A symbolic link to the package from another place is such a path. With
+`toolchain := false`, IDEiL does not look for the toolchain of the workspace found (`find?`). This
+is for callers that use only the root (the trust check). -/
 partial def engineWorkspace? (file : System.FilePath) (toolchain : Bool := true) :
     IO (Option Workspace) := do
   let some ws ← (try find? file toolchain catch _ => pure none) | return none
   let rec up (ws : Workspace) (fuel : Nat) : IO Workspace := do
     if fuel == 0 then return ws
-    let some parent := ws.root.parent | return ws
-    if parent == ws.root then return ws
+    let some parent := ws.realRoot.parent | return ws
+    if parent == ws.realRoot then return ws
     let some outer ← (try find? parent (toolchain := false) catch _ => pure none) | return ws
-    if ← includesPackage outer ws.root then up outer (fuel - 1) else return ws
+    if ← includesPackage outer ws then up outer (fuel - 1) else return ws
   let top ← up ws 16
-  if !toolchain || top.root == ws.root then return some top
-  -- the enclosing workspace was found without its toolchain: look it up now
-  let (toolchain?, origin) ← toolchainAt top.root
+  if top.realRoot == ws.realRoot then return some ws
+  -- the enclosing workspace was found from the physical path, and without its toolchain
+  let root ← spelledIn (← absolutize file) top.realRoot
+  let top := { top with root, lakefile := root / (top.lakefile.fileName.getD "") }
+  unless toolchain do return some top
+  let (toolchain?, origin) ← toolchainAt top.realRoot
   return some { top with toolchain?, origin }
+
+/-- The words of the lakefiles in the folders `dirs`: their longest parts without a blank, a quote
+or a bracket. The name of a package that one of them requires is such a word. -/
+def lakefileWords (dirs : Array System.FilePath) : IO (Std.HashSet String) := do
+  let mut words := {}
+  for d in dirs do
+    for f in [d / "lakefile.lean", d / "lakefile.toml"] do
+      let text ← Ideil.Rt.IO.readControlText f lakefileProbeBytes (truncate := true)
+      for w in text.splitToList fun c => c.isWhitespace || "\"'«»()[]{},;@/".contains c do
+        words := words.insert w
+  return words
 
 /-- The dependencies that Lake must download before it can answer for `ws`. These are the packages
 of the manifest whose directory is missing. They also include `lake-manifest.json` itself when the
 lakefile has a `require` but Lake did not write a manifest yet. An empty result means that Lake
-can run offline (`setup-file`, `env`). -/
+can run offline (`setup-file`, `env`).
+
+A package that the overrides move counts with its new place. It is missing only when Lake would
+download it there: Lake itself says that the folder of a path package does not exist. An override
+for a package that the manifest does not name counts when a lakefile names the package. When the
+overrides cannot be read, the result is empty, because no Lake runs then (`lakeRequestProblem?`). -/
 def missingDeps (ws : Workspace) : IO (Array String) := do
   let manifest? ← try some <$> Ideil.Rt.IO.readFile ws.manifest catch _ => pure none
   match manifest? with
@@ -414,11 +536,18 @@ def missingDeps (ws : Workspace) : IO (Array String) := do
       l.startsWith "require " || l.startsWith "[[require]]"
     return if reqs then #["lake-manifest.json"] else #[]
   | some m =>
+    let .ok overrides ← readOverrides ws.root | return #[]
+    let known : Std.HashSet String := .ofArray ((manifestEntries ws.root m).map (·.name))
     -- missing only when no candidate directory exists (Lake's unescaped name, or the
     -- name as written); an entry the check does not understand never blocks the engine
-    (manifestEntries ws.root m).filterMapM fun ds => do
-      if ← ds.anyM Ideil.Rt.IO.isDir then return none
-      return ds[0]?.map fun d => d.fileName.getD d.toString
+    let absent ← (manifestEntries ws.root m overrides).filterM fun e =>
+      return (e.fetched || !e.override) && !(← e.dirs.anyM Ideil.Rt.IO.isDir)
+    let isNew (e : PackageEntry) : Bool := e.override && !known.contains e.name
+    let words ← if absent.any isNew
+      then lakefileWords (#[ws.root] ++ manifestPackageDirs ws.root m overrides) else pure {}
+    return absent.filterMap fun e =>
+      if isNew e && !words.contains e.name then none
+      else e.dirs[0]?.map fun d => d.fileName.getD d.toString
 
 /-- The message for `missingDeps` (the "not built" message path): nothing is fetched implicitly. -/
 def missingDepsMessage (ws : Workspace) (miss : Array String) : String :=
@@ -441,19 +570,22 @@ def lakeFor (ws : Workspace) : IO System.FilePath := do
   return (← binDir (some ws)) / "lake"
 
 /-- Why a request selected for `ws` and executable `lake` can no longer run or supply an
-answer. Re-read the project, including elan's choice when the project has no pin. Check the
-permission to run last, after the file lookups. -/
+answer. Re-read the project, including elan's choice when the project has no pin. Its folder must
+still lead to the same physical path, and its package overrides must be readable (`readOverrides`).
+Check the permission to run last, after the file lookups. -/
 def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake : System.FilePath) (build : Bool := false) :
     IO (Option String) := do
   try
     let changed := some s!"Lake project changed in {ws.root}"
     let some now ← find? ws.root | return changed
-    if now.root != ws.root || now.lakefile != ws.lakefile then return changed
+    if now.root != ws.root || now.lakefile != ws.lakefile ||
+        now.realRoot != (← Ideil.Rt.IO.physicalPath ws.realRoot) then return changed
     if let some why ← now.toolchainProblem? then return some why
     let exe ← if build then pure ((← binDir (some now)) / "lake") else lakeFor now
     if now.toolchain? != ws.toolchain? || now.origin != ws.origin || exe != lake then
       return some s!"project toolchain changed in {ws.root} to {now.toolchain?.getD ""}"
+    if let .error why ← readOverrides ws.root then return some why
     p.stillHeld
   catch err => return some (toString err)
 
@@ -492,12 +624,11 @@ def tryLakeStart (ws : Workspace) (probe : Bool := false) (snapshot : Bool := fa
     if let .ok (.obj _) := JsonCap.parseBytes bytes then return some (pure ())
   return none
 
-/-- `<root>/.lake/build/lib/lean` and every manifest package's
-`.lake/build/lib/lean`, those that exist. -/
+/-- `<root>/.lake/build/lib/lean` and the `.lake/build/lib/lean` of every package that Lake uses
+(`packageDirs`), those that exist. -/
 def projectLibDirs (ws : Workspace) : IO (Array System.FilePath) := do
-  let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
   let lib (d : System.FilePath) : System.FilePath := d / ".lake" / "build" / "lib" / "lean"
-  let cands := #[lib ws.root] ++ (manifestPackageDirs ws.root manifest).map lib
+  let cands := #[lib ws.root] ++ (← packageDirs ws.root).map lib
   cands.filterM fun d => Ideil.Rt.IO.isDir d
 
 /-- `ps` followed by the entries of `extra` it does not contain yet. -/
@@ -512,15 +643,31 @@ def notBuiltWarning : String := "imports not built: run build (F7)"
 
 /-- The warning for imports that are not built, which names module `m?` (`firstUnbuilt?`). It gives
 Build (F7) when `lake build` builds the module (`inDefault? = some true`). It gives
-`lake build <m>` when the module is outside the default target, or when that is not known. The
-explicit command is correct in all cases. -/
-def notBuiltMessage (m? : Option String) (inDefault? : Option Bool) : String :=
-  match m?, inDefault? with
-  | none, _ => notBuiltWarning
-  | some m, some true => s!"imports not built: {m}; run build (F7)"
-  | some m, some false =>
+`lake build <m>` when the module is outside the default target, or when that is not known.
+`private?` is given when the stock Lake, which both of these run, cannot bring the imports up to
+date: it is then the command for a shell that does, or why there is none. -/
+def notBuiltMessage (m? : Option String) (inDefault? : Option Bool)
+    (private? : Option (Except String String) := none) : String :=
+  let named := match m? with
+    | some m => s!"imports not built: {m}; "
+    | none => "imports not built: "
+  match private?, m?, inDefault? with
+  | some (.ok command), _, _ => s!"{named}run in a terminal: {command}"
+  | some (.error why), _, _ => named ++ why
+  | none, none, _ => notBuiltWarning
+  | none, some _, some true => named ++ "run build (F7)"
+  | none, some m, some false =>
     s!"imports not built: {m} is outside the default target; run lake build {m}"
-  | some m, none => s!"imports not built: {m}; run lake build {m}"
+  | none, some m, none => named ++ s!"run lake build {m}"
+
+/-- The command for a shell that brings the imports of `file` up to date with the private Lake of
+the app whose launcher stands in `bin`, for the toolchain `tool`. Only an installed app can prepare
+that Lake. -/
+def privateCommand (bin tool root file : System.FilePath) : Except String String :=
+  let quoted (path : System.FilePath) := "'" ++ path.toString.replace "'" "'\\''" ++ "'"
+  if bin.fileName == some "MacOS" && (bin.parent.bind (·.fileName)) == some "Contents" then
+    .ok s!"cd {quoted root} && {quoted (bin / "cad-entry")} --lake {quoted tool} lean {quoted file}"
+  else .error "only the private Lake of an installed IDEiL builds it"
 
 /-- The modules that Lake reports out of date in the output of a `--no-build` run. These are the `M`
 of each `✖ [i/n] Building M` line, in order, each one time. -/
@@ -537,35 +684,55 @@ def lakeUnbuilt (out : String) : Array String := Id.run do
   return ms
 
 /-- The first module that the file at `file` imports that is not built. It is the first of its
-direct imports with no `.olean` in the library directories of the project (`projectLibDirs`) or of
-the toolchain. Else it is the first that the output of Lake (`lakeOut`, `lakeUnbuilt`) reports out
-of date. Else it is the first module that Lake reports. -/
-def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String) :
-    IO (Option String) := do
-  let text ← try Ideil.Rt.IO.readFile file catch _ => pure ""
-  let imps ← DefaultTarget.importsOf text file.toString
+direct imports that the output of Lake (`lakeOut`, `lakeUnbuilt`) reports out of date. Else it is
+the first module that Lake reports. Else, when Lake names none, it is the first direct import with
+no `.olean` in the library directories of the project (`projectLibDirs`) or of the toolchain. The
+libraries of the app (`CadView`, `LeanKernel`) are not looked for there: a project has them only
+when it holds their source. The direct imports are those of `header?` when Lake was asked about
+that header. -/
+def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String)
+    (header? : Option ModuleHeader := none) : IO (Option String) := do
+  let imps ← match header? with
+    | some h => pure (h.imports.map (·.module.toString (escape := false)))
+    | none => do
+      let text ← try Ideil.Rt.IO.readFile file catch _ => pure ""
+      DefaultTarget.importsOf text file.toString
+  let reported := lakeUnbuilt lakeOut
+  if let some m := imps.find? reported.contains then return some m
+  if let some m := reported[0]? then return some m
   let tcLib := (← binDir (some ws)).parent.map (· / "lib" / "lean")
   let libs := (← projectLibDirs ws) ++ tcLib.toArray
   for m in imps do
+    let top := (m.splitOn ".").headD m
+    if top == "CadView" || top == "LeanKernel" then
+      unless (← Ideil.Rt.IO.fileExists (ws.root / s!"{top}.lean")) ||
+          (← Ideil.Rt.IO.isDir (ws.root / top)) do continue
     let built ← libs.anyM fun d =>
       Ideil.Rt.IO.fileExists ((DefaultTarget.moduleFile d m).withExtension "olean")
     if !built then return some m
-  let reported := lakeUnbuilt lakeOut
-  if let some m := imps.find? reported.contains then return some m
-  return reported[0]?
+  return none
 
 /-- The warning for the imports of `file` that are not built (`notBuiltMessage`). It names the
-module, and tells if F7 builds it (`DefaultTarget.inDefault?`, for a module of the root package
-only). -/
-def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String) : IO String := do
-  let m? ← try firstUnbuilt? ws file lakeOut catch _ => pure none
+module (`firstUnbuilt?`), and tells if F7 builds it (`DefaultTarget.inDefault?`, for a module of the
+root package only). When the private Lake says in `lakeOut` that the stock Lake cannot bring them up
+to date (`CadInstall.privateLakeHint`), it gives the command of the private Lake
+(`privateCommand`). -/
+def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String)
+    (header? : Option ModuleHeader := none) : IO String := do
+  let m? ← try firstUnbuilt? ws file lakeOut header? catch _ => pure none
   let inDef ← match m? with
     | some m =>
       if ← Ideil.Rt.IO.fileExists (DefaultTarget.moduleFile ws.root m) then
         try DefaultTarget.inDefault? ws m catch _ => pure none
       else pure none
     | none => pure none
-  return notBuiltMessage m? inDef
+  let mut private? := none
+  if (lakeOut.splitOn "\n").contains Engine.CadInstall.privateLakeHint then
+    private? := some (.error "only IDEiL's private Lake builds it")
+    if let some tool ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString then
+      if let .ok layout ← (Engine.CadInstall.Layout.ofApp tool).toBaseIO then
+        private? := some (privateCommand layout.bin tool ws.root file)
+  return notBuiltMessage m? inDef private?
 
 /-- The start of `lookupTimeoutMessage`. -/
 def lookupTimeoutLead : String :=
@@ -606,10 +773,9 @@ def lakefilePrecompiles (text : String) : Bool :=
         l.startsWith "extern_lib" || l.startsWith "[[extern_lib]]")
 
 /-- The workspace has precompiled libraries. That is, `lakefilePrecompiles` holds for the lakefile
-of the root, or for the lakefile of a package of `lake-manifest.json`. -/
+of the root, or for the lakefile of a package that Lake uses (`packageDirs`). -/
 def workspacePrecompiles (ws : Workspace) : IO Bool := do
-  let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
-  let dirs := #[ws.root] ++ manifestPackageDirs ws.root manifest
+  let dirs := #[ws.root] ++ (← packageDirs ws.root)
   let files := dirs.flatMap fun d => #[d / "lakefile.lean", d / "lakefile.toml"]
   files.anyM fun f => do
     let t ← try Ideil.Rt.IO.readFile f catch _ => pure ""
@@ -635,7 +801,8 @@ def workspaceCaches (ws : Workspace) : IO Bool := do
 /-! ## The project record -/
 
 /-- The files of the package in folder `root` whose change makes Lake's answers stale:
-`lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain`. -/
+`lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain`. The folder of a
+workspace itself has one more (`overridesFile`). -/
 def watchedFiles (root : System.FilePath) : Array System.FilePath :=
   #[root / "lakefile.lean", root / "lakefile.toml", root / "lake-manifest.json",
     root / "lean-toolchain"]
@@ -687,16 +854,19 @@ def unreadWhy (shown : String) (p : System.FilePath) (r : Ideil.Rt.IO.ControlRea
   | .ok _ => s!"{shown} was read"
 
 /-- **The settings of the workspace at `root`**: the files that decide what Lake gives a file of the
-project. They are the `watchedFiles` of the folder of the workspace itself. They are also those of
-the folder of each package that Lake has on local disk for it. These packages are the following:
+project. They are the `watchedFiles` of the folder of the workspace itself, and its package
+overrides (`overridesFile`). They are also the `watchedFiles` of the folder of each package that
+Lake has on local disk for it. These packages are the following:
 
-* each package of the `lake-manifest.json` of the root. This is the `dir` of a path package, or
-  the clone of a Git package under the packages directory, `.lake/packages`;
+* each package of the `lake-manifest.json` of the root and of its package overrides
+  (`manifestEntries`). This is the `dir` of a path package, or the clone of a Git package under the
+  packages directory, `.lake/packages`. An override takes the place of the manifest's entry;
 * each folder that a lakefile names in a `require` by path (`lakefilePathRequires`), followed
   through the lakefiles of those packages. Thus a dependency of a dependency counts, with or without
   a manifest.
 
-IDEiL examines each file one time: its stamp, and a hash of its text. The scan is bounded:
+IDEiL examines each file one time: its stamp, and a hash of its text. Two paths of packages are one
+folder when their physical paths are equal (`Ideil.Rt.IO.physicalPath`). The scan is bounded:
 `settingsPackageCap` folders, `settingsTextCap` bytes of a file, and `settingsBytesCap` bytes in
 total. Each file is read with the bounded control-file reader (`Ideil.Rt.IO.readControl`: never a
 FIFO or a link). Lake does not run, and nothing is downloaded. A package that is not on disk has
@@ -715,14 +885,17 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
     let q := norm p
     if q.startsWith r then (q.drop r.length).toString else q
   let mut dirs : Array System.FilePath := #[root]
-  let mut seen : Array String := #[norm root]
+  let mut seen : Array System.FilePath := #[← Ideil.Rt.IO.physicalPath root]
   let mut out : Array SettingsFile := #[]
   let mut budget := settingsBytesCap
   let mut gap? : Option String := none
+  let mut manifest := ""
+  let mut overrides := ""
   for i in [0:settingsPackageCap] do
     let some d := dirs[i]? | break
     let mut found : Array System.FilePath := #[]
-    for p in watchedFiles d do
+    let own := if i == 0 then #[overridesFile d] else #[]
+    for p in watchedFiles d ++ own do
       let stamp ← fileStamp p
       let some (_, _, size) := stamp | do
         out := out.push { path := p, stamp, text := 0 }
@@ -746,12 +919,15 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
       let text := text?.getD ""
       out := out.push { path := p, stamp, text := if text?.isSome then hash text else 0 }
       match p.fileName with
-      -- the root's manifest names every package Lake resolved, with its folder
-      | some "lake-manifest.json" => if i == 0 then found := found ++ manifestPackageDirs d text
+      | some "lake-manifest.json" => if i == 0 then manifest := text
+      | some "package-overrides.json" => overrides := text
       | some "lean-toolchain" => pure ()
       | _ => found := found ++ lakefilePathRequires d text
+    -- the root's manifest names every package Lake resolved, with its folder, and the overrides
+    -- give some of them another one
+    if i == 0 then found := found ++ manifestPackageDirs d manifest overrides
     for f in found do
-      let k := norm f
+      let k ← Ideil.Rt.IO.physicalPath f
       if !seen.contains k then
         if dirs.size < settingsPackageCap then
           seen := seen.push k
@@ -772,8 +948,11 @@ def stampOf (root : System.FilePath) : IO (Array SettingsFile) :=
 it for each workspace root in the process of the app (never on disk). It is valid when the
 settings of the workspace (`settingsScan`) are what they were, text included (`stampOf`). -/
 structure ProjectRecord where
-  /-- The workspace root (the key). -/
+  /-- The workspace root (the key, with `realRoot`). -/
   root : System.FilePath
+  /-- The physical path of `root` when Lake answered (`Workspace.realRoot`). A symbolic link that
+  leads to another project since then does not get the record. -/
+  realRoot : System.FilePath
   /-- The settings confirmed when Lake answered, including any initial manifest. -/
   stamp : Array SettingsFile
   /-- The project-wide `.olean` roots: Lake's `LEAN_PATH` (every package's library directory)
@@ -831,6 +1010,9 @@ end ProjectRecord
 private structure CacheEntry where
   root : System.FilePath
   file : System.FilePath
+  /-- The physical paths of `root` and `file` when Lake was asked. A symbolic link that leads to
+  another project or file since then does not get the answer. -/
+  real : System.FilePath × System.FilePath
   result : SetupResult
 
 private builtin_initialize cache : IO.Ref (Array CacheEntry) ← IO.mkRef #[]
@@ -840,13 +1022,15 @@ private builtin_initialize records : IO.Ref (Array ProjectRecord) ← IO.mkRef #
 /-- The record for `ws`, when its settings are what they were, text included (else `none`). -/
 def record? (ws : Workspace) : IO (Option ProjectRecord) := do
   let stamp ← stampOf ws.root
-  return (← records.get).find? fun r => r.root == ws.root && r.stamp == stamp
+  return (← records.get).find? fun r =>
+    r.root == ws.root && r.realRoot == ws.realRoot && r.stamp == stamp
 
 /-- Keeps `r` as the record of its workspace, and replaces the previous one. A project seen one time
 as precompiled stays so when the settings do not change. -/
 def putRecord (r : ProjectRecord) : IO Unit :=
   records.modify fun rs =>
-    let old? := rs.find? fun o => o.root == r.root && o.stamp == r.stamp
+    let old? := rs.find? fun o =>
+      o.root == r.root && o.realRoot == r.realRoot && o.stamp == r.stamp
     let r := { r with precompiled := r.precompiled || (old?.map (·.precompiled)).getD false,
                       cacheArts := r.cacheArts || (old?.map (·.cacheArts)).getD false }
     (rs.filter (·.root != r.root)).push r
@@ -855,13 +1039,15 @@ def putRecord (r : ProjectRecord) : IO Unit :=
 (`file` absolute). -/
 def cached? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
   let stamp ← stampOf ws.root
+  let real := (ws.realRoot, ← Ideil.Rt.IO.physicalPath file)
   let e? := (← cache.get).find? fun e =>
-    e.root == ws.root && e.file == file && e.result.stamp == stamp
+    e.root == ws.root && e.file == file && e.real == real && e.result.stamp == stamp
   return e?.map (·.result)
 
-private def putCache (root file : System.FilePath) (r : SetupResult) : IO Unit :=
-  cache.modify fun c => (c.filter (fun e => !(e.root == root && e.file == file))).push
-    { root, file, result := r }
+-- `real`: the physical path of `file` before Lake was asked.
+private def putCache (ws : Workspace) (file real : System.FilePath) (r : SetupResult) : IO Unit :=
+  cache.modify fun c => (c.filter (fun e => !(e.root == ws.root && e.file == file))).push
+    { root := ws.root, file, real := (ws.realRoot, real), result := r }
 
 /-! ## First publication -/
 
@@ -968,40 +1154,63 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 private def untracked? (err : String) : Option String :=
   (err.splitOn "\n").find? (·.startsWith "cannot replay CAD output with untracked import ")
 
--- Stock Lake can reject a dependency whose own build had an extra CAD input.
--- Retry only its no-build check in the matching application driver. Keep the
--- project's Lake as the checked tool for the entire lookup and its deadline.
-private def cadLookup? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake file : System.FilePath) (q : Lookup)
-    (qos : Ideil.Rt.IO.SpawnQos) : IO (Option RunEnd) := do
+/-- The longest header that a lookup gives to Lake, in bytes of its JSON. It is one argument of the
+command line, for which Linux has a limit of 128 KiB. -/
+def headerArgCap : Nat := 120 * 1024
+
+-- The app's private Lake for a project whose Lake is `lake`, after the toolchain that it works
+-- for. The result is `none` when no engine of this app measures: it has no CAD library, or the
+-- toolchain is not the one that the library was made for. It is an error when an engine would,
+-- and the private Lake cannot be asked.
+private def cadDriver? (lake : System.FilePath) :
+    IO (Option (Except String (System.FilePath × System.FilePath))) := do
   let some root ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString | return none
   let tool := System.FilePath.mk root
   let .ok layout ← (Engine.CadInstall.Layout.ofApp tool).toBaseIO | return none
+  unless (← (Engine.CadInstall.verifyToolPrograms tool).toBaseIO).isOk do return none
   let driver := layout.bin / "cad-entry"
-  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do return none
+  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do
+    return some (.error s!"IDEiL's program {driver}, which checks the imports of a CAD file, \
+      is missing")
   unless (← ConfigDir.realPath? lake.toString) == some (tool / "bin" / "lake").toString do
-    return none
-  Engine.CadInstall.verifyToolPrograms tool
-  let result ← runLakeLookup p ws
-    { cmd := lake.toString, args := #["--settings", tool.toString, file.toString],
-      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
-    q.deadline (some driver.toString)
-  match result with
-  | .exited 0 .. | .stopped .. | .timedOut => return some result
-  | .exited 3 _ err => return if (untracked? err).isSome then some result else none
-  | _ => return none
+    return some (.error s!"the project's Lake {lake} is not that of IDEiL's toolchain {tool}, \
+      which checks the imports of a CAD file")
+  return some (.ok (tool, driver))
 
+-- `cad`: the file imports the app's CAD library, so the answer is that of the private Lake
+-- alone. For another file, the private Lake is asked only when Lake finds an import out of date:
+-- a module of the project can be over the library. The project's Lake stays the checked tool for
+-- the entire lookup and its deadline.
 private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat) (q : Lookup)
-    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
-  let r ← runLakeLookup p ws
-    { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
-      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
-    q.deadline
-  let r ← match r with
-    | .exited 3 .. =>
-      pure ((← (cadLookup? p ws lake file q qos).toBaseIO).toOption.join.getD r)
-    | _ => pure r
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO SetupResult := do
+  let header := (header?.map fun h => (toJson h).compress).toArray
+  if header.any (·.utf8ByteSize > headerArgCap) then
+    return { warning? := some s!"the header of {file} is too long to ask Lake about it" }
+  let env ← lakeRunEnv lake
+  let run (first : Array String) (driver? : Option System.FilePath := none) : IO RunEnd :=
+    runLakeLookup p ws
+      { cmd := lake.toString, args := first ++ #[file.toString] ++ header,
+        cwd := some ws.root, qos, env }
+      q.deadline (driver?.map (·.toString))
+  let own := run #["--no-build", "setup-file"]
+  let r ← if cad then
+      match ← cadDriver? lake with
+      | none => own
+      | some (.error why) => return { warning? := some why }
+      | some (.ok (tool, driver)) => run #["--settings", tool.toString] (some driver)
+    else do
+      let r ← own
+      let .exited 3 .. := r | pure r
+      let .ok (some (.ok (tool, driver))) ← (cadDriver? lake).toBaseIO | pure r
+      match ← (run #["--settings", tool.toString] (some driver)).toBaseIO with
+      | .ok r' => match r' with
+        | .exited 0 .. | .stopped .. | .timedOut => pure r'
+        | .exited 3 _ err =>
+          pure (if (untracked? err).isSome || !(lakeUnbuilt err).isEmpty then r' else r)
+        | _ => pure r
+      | .error _ => pure r
   match r with
   | .exited 0 out _ =>
     match parseSetupFile out with
@@ -1009,7 +1218,7 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     | .error e => return { warning? := some s!"lake setup-file: bad output ({e})" }
   | .exited 3 out err =>
     if let some why := untracked? err then return { warning? := some s!"imports not built: {why}" }
-    return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err)) }
+    return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err) header?) }
   | .exited c out err =>
     return { warning? := some s!"lake setup-file failed ({c}): {lastLines (out ++ err)}" }
   | .timedOut => return { warning? := some (lookupTimeoutMessage timeoutMs) }
@@ -1018,12 +1227,18 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 /-- `lake --no-build setup-file <file>` after manifest preparation. The result has the
 `.olean` roots and shared libraries of the imports of the file, or a warning. The warnings
 are for missing builds, failures, timeouts, refusals, changed settings and bad output.
-`qos` is the scheduling class of Lake (`.utility` for the check behind a fast start). -/
+
+* `qos` is the scheduling class of Lake (`.utility` for the check behind a fast start).
+* `header?` is the header that Lake answers for, instead of the one of the file on disk. The file
+  need not exist then.
+* `cad` says that the header names the CAD library of the app. The answer is then that of the
+  app's private Lake (see the module docstring). -/
 def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
-    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO SetupResult := do
   withLookup p ws lake timeoutMs (fun w => pure { warning? := some w }) fun q => do
-    let r ← setupFileAt p ws lake file timeoutMs q qos
+    let r ← setupFileAt p ws lake file timeoutMs q qos header? cad
     if r.warning?.isSome then return r
     if (← stampOf ws.root) != q.stamp then return { warning? := some (settingsChanged ws) }
     return { r with stamp := q.stamp }
@@ -1038,25 +1253,30 @@ The result is these parts:
 * the `LEAN_SRC_PATH` of Lake.
 
 `LEAN_PATH` replaces the roots when `setup-file` fails. No Lake runs when dependencies are missing
-(`setup-file` and `lake env` clone them), or when the toolchain cannot be used. -/
+(`setup-file` and `lake env` clone them), or when the toolchain cannot be used. The result has the
+settings that the lookup read in each case, so a later change of them is seen, and nothing else
+counts as one. `header?` and `cad` are as in `runSetupFile`. -/
 def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) :
     IO (SetupResult × Option ProjectRecord) := do
+  let fail (stamp : Array SettingsFile) (why : String) :
+      IO (SetupResult × Option ProjectRecord) := return ({ stamp, warning? := some why }, none)
+  let before ← stampOf ws.root
   let miss ← missingDeps ws
-  if !miss.isEmpty then return ({ warning? := some (missingDepsMessage ws miss) }, none)
-  if let some why ← ws.toolchainProblem? then return ({ warning? := some why }, none)
+  if !miss.isEmpty then return ← fail before (missingDepsMessage ws miss)
+  if let some why ← ws.toolchainProblem? then return ← fail before why
   let lake ← lakeFor ws
   let file ← absolutize file
-  let fail := fun w => pure ({ warning? := some w : SetupResult }, none)
-  withLookup p ws lake timeoutMs fail fun q => do
+  withLookup p ws lake timeoutMs (fail before) fun q => do
     let env ← IO.asTask (prio := .dedicated) (envAt p ws lake q)
-    let r ← setupFileAt p ws lake file timeoutMs q
+    let r ← setupFileAt p ws lake file timeoutMs q (header? := header?) (cad := cad)
     let env? := match ← IO.wait env with
       | .ok e => e
       | .error _ => none
     -- Either lookup may have finished before the other lost its permit or toolchain.
     if let some why ← lakeRequestProblem? p ws lake then
-      return ({ warning? := some (lookupStoppedMessage why) }, none)
+      return ← fail q.stamp (lookupStoppedMessage why)
     let libs ← projectLibDirs ws
     let r : SetupResult := match r.warning?, env? with
       | none, _ => r
@@ -1067,31 +1287,34 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     let cacheArts := !r.importArts.isEmpty || (← workspaceCaches ws)
     let stamp := q.stamp
     if (← stampOf ws.root) != stamp then
-      let warning := r.warning?.getD (settingsChanged ws)
-      return ({ warning? := some warning }, none)
+      return ← fail stamp (r.warning?.getD (settingsChanged ws))
     let rec? : Option ProjectRecord := env?.map fun (lp, sp) =>
-      { root := ws.root, stamp, leanPath := appendNew lp libs, srcPath := sp, precompiled,
-        cacheArts, options := r.options }
+      { root := ws.root, realRoot := ws.realRoot, stamp, leanPath := appendNew lp libs,
+        srcPath := sp, precompiled, cacheArts, options := r.options }
     return ({ r with stamp, searchPath := appendNew r.searchPath libs, srcPath }, rec?)
 
 /-- The uncached full lookup's result (`computeFull`). -/
 def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
-    IO SetupResult :=
-  (·.1) <$> computeFull p ws file timeoutMs
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult :=
+  (·.1) <$> computeFull p ws file timeoutMs header? cad
 
 /-- The search path of `file` in `ws`, from its own lookup (`computeFull`). It is cached for each
 (workspace root, file) when the settings of the workspace (`stampOf`) are what they were. The
 lookup also fills the project record. A result with a warning (for example not built yet) is not
-cached. This runs Lake, so call it from a background task, never from the UI thread. -/
+cached. This runs Lake, so call it from a background task, never from the UI thread. `header?` and
+`cad` are as in `runSetupFile`. The cached answers are those for the files on disk, so a lookup with
+a header neither takes nor leaves one. -/
 def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
-    IO SetupResult := do
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
-  if let some r ← cached? ws file then return r
-  let (r, rec?) ← computeFull p ws file timeoutMs
+  if header?.isNone then
+    if let some r ← cached? ws file then return r
+  let real ← Ideil.Rt.IO.physicalPath file
+  let (r, rec?) ← computeFull p ws file timeoutMs header? cad
   if let some rec := rec? then putRecord rec
-  if r.warning?.isNone then putCache ws.root file r
+  if header?.isNone && r.warning?.isNone then putCache ws file real r
   return r
 
 /-- The setup that an engine for `file` starts with, and if it came from the project record. `true`
@@ -1101,33 +1324,37 @@ The setup is the first of these:
 * the cached answer of the file itself, when there is one;
 * the record, when it serves the file (`ProjectRecord.serves`, with `servePrecompiled` for an
   engine that cannot load plugins) and no dependency is missing;
-* the full lookup (`searchPath`), which fills the record. -/
+* the full lookup (`searchPath`), which fills the record. A lookup with a header (`header?`, with
+  `cad` as in `runSetupFile`) is always this one. -/
 def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
-    (servePrecompiled : Bool := false) : IO (SetupResult × Bool) := do
+    (servePrecompiled : Bool := false) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO (SetupResult × Bool) := do
   let file ← absolutize file
-  if let some r ← cached? ws file then return ({ r with source := "cached" }, false)
-  if let some rec ← record? ws then
-    if rec.serves ws.root rec.stamp file servePrecompiled && (← missingDeps ws).isEmpty then
-      return (rec.setup, true)
-  return (← searchPath p ws file timeoutMs, false)
+  if header?.isNone then
+    if let some r ← cached? ws file then return ({ r with source := "cached" }, false)
+    if let some rec ← record? ws then
+      if rec.serves ws.root rec.stamp file servePrecompiled && (← missingDeps ws).isEmpty then
+        return (rec.setup, true)
+  return (← searchPath p ws file timeoutMs header? cad, false)
 
 /-- The check of the file itself behind an engine that started from the record: `setup-file` at
 utility class. An answer without a warning is cached for the file. As for a full lookup, it gets the
 library directories of the project and the source path of the record. It is also merged into
-the record (`ProjectRecord.merge`). -/
+the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) (cad : Bool := false) :
     IO SetupResult := do
   let file ← absolutize file
-  let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility)
+  let real ← Ideil.Rt.IO.physicalPath file
+  let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility) (cad := cad)
   if r.warning?.isSome then return r
   let rec? ← record? ws
   let libs ← projectLibDirs ws
   if (← stampOf ws.root) != r.stamp then return { warning? := some (settingsChanged ws) }
   let r := { r with searchPath := appendNew r.searchPath libs,
                     srcPath := (rec?.map (·.srcPath)).getD #[] }
-  putCache ws.root file r
+  putCache ws file real r
   if let some rec := rec? then putRecord (rec.merge r)
   return r
 
@@ -1179,21 +1406,21 @@ def lateVerdict (started late : SetupResult) : LateVerdict :=
     if roots.isEmpty && libs.isEmpty && !opts && !arts then .same
     else .restart (restartReason roots.size libs.size opts arts)
 
-/-- `lateVerdict` with every path made canonical (`ConfigDir.canonical` of its normal form), so
+/-- `lateVerdict` with the physical path of each folder and library (`Ideil.Rt.IO.physicalPath`), so
 that `/tmp/p` and `/private/tmp/p` are one folder. -/
 def judge (started late : SetupResult) : IO LateVerdict := do
-  let canon (ps : Array System.FilePath) : IO (Array System.FilePath) :=
-    ps.mapM fun p => do
-      return ⟨← ConfigDir.canonical (Ideil.Core.Path.normPathRooted p).toString⟩
+  let real (ps : Array System.FilePath) : IO (Array System.FilePath) :=
+    ps.mapM Ideil.Rt.IO.physicalPath
   let c (r : SetupResult) : IO SetupResult := do
-    return { r with searchPath := ← canon r.searchPath, dynlibs := ← canon r.dynlibs,
-                    plugins := ← canon r.plugins }
+    return { r with searchPath := ← real r.searchPath, dynlibs := ← real r.dynlibs,
+                    plugins := ← real r.plugins }
   return lateVerdict (← c started) (← c late)
 
-/-- Forget the cached answers and the record of the workspace at `root` (after a build, the next
-lookup asks Lake again). -/
+/-- Forget the cached answers and the record of the workspace at `root`, for each spelling of its
+folder (after a build, the next lookup asks Lake again). -/
 def invalidate (root : System.FilePath) : IO Unit := do
-  cache.modify (·.filter (·.root != root))
-  records.modify (·.filter (·.root != root))
+  let real ← Ideil.Rt.IO.physicalPath root
+  cache.modify (·.filter fun e => e.root != root && e.real.1 != real)
+  records.modify (·.filter fun r => r.root != root && r.realRoot != real)
 
 end Ideil.Project

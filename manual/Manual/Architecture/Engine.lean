@@ -264,9 +264,10 @@ the supervised engine checks that file. The embedded engine of the editor is in 
 tag := "arch-engine-start"
 %%%
 
-The embedded and supervised engines cannot ask Lake themselves. They get the `.olean` roots, the
-shared libraries and the source roots when they start
-({ref "arch-project-workspace"}[Workspaces and Lake]). The server of Lean runs the full
+The embedded and supervised engines do not ask Lake for their setup. They get the `.olean` roots,
+the shared libraries and the source roots when they start
+({ref "arch-project-workspace"}[Workspaces and Lake]). They ask Lake only before they import the CAD
+library (below). The server of Lean runs the full
 `lake setup-file` for each file that it opens, and keeps nothing between files. On a project of
 the size of Mathlib, this is about two seconds before the first line elaborates. Most of this time
 is Lake, which checks that each import is up to date. IDEiL pays this cost one time for each
@@ -303,6 +304,17 @@ project:
   A tab switch in one workspace keeps the engine (the `switchOp` of the bridge), whose setup is the
   setup of the first file. {name}`Ideil.Project.ProjectInfo.recheck` judges the answer of the new
   file in the same way, immediately when the answer is in the cache.
+
+: An import that leads to the CAD library
+
+  A number of the library depends on each module behind the header, and a module can become old at
+  any time. Thus the engine asks Lake before each such import
+  ({name}`Ideil.Project.confirmImport`): the first one, one after an edit of the header or a
+  restart, and one in a new worker. The question is about the header that the engine is going to
+  import. If Lake does not take a module as up to date, or if the settings of the project are not
+  those of the engine, the engine does not import the library. The message in the file gives the
+  reason. The bridge asks again when something changes
+  ({name}`Ideil.UI.EngineBridge.importRetry`). No other file has this question.
 
 The engine uses the other parts of the answer of `setup-file` as the file worker of Lean uses
 them:
@@ -354,10 +366,10 @@ locks of
 the kernel on file metadata, when other programs use the disk at the same time.
 
 The record and the answers for each file are only in the process of the app. Their key is the
-workspace root. They stay valid while {file}`lakefile.lean`, `lakefile.toml`,
-{file}`lake-manifest.json` and {file}`lean-toolchain` in the root keep their modification times
-and sizes. A finished build forgets them ({name}`Ideil.Project.invalidate`). Each path that runs
-Lake here starts behind the workspace-trust check of `createEngine` and `openOp`. Thus a folder in
+workspace root. They stay valid while the settings files of the project
+({name}`Ideil.Project.settingsScan`) keep their modification times, sizes and texts.
+A finished build forgets them ({name}`Ideil.Project.invalidate`). Each path that runs Lake here
+starts behind the workspace-trust check of `createEngine` and `openOp`. Thus a folder in
 restricted mode runs no Lake and gets no record.
 
 # The Supervised Engine and Its Worker
@@ -737,10 +749,11 @@ A kept tab always shows the results of its own text. The pool keeps this with th
   the token for which the engine was created.
   * The token is a 64-bit hash of the text, the modification time and the size of each file that
     {name Ideil.Project.settingsScan}`Project.settingsScan` lists. These files are
-    {file}`lean-toolchain`, the lakefiles and the manifest of the folder of the workspace. They are
-    also these files of each package that Lake has on local disk for the workspace: a path
-    dependency, or a clone under `.lake/packages`. The scan reads at most 64 folders, downloads
-    nothing, and does not run Lake.
+    {file}`lean-toolchain`, the lakefiles, the manifest and the package overrides
+    ({name Ideil.Project.overridesFile}`.lake/package-overrides.json`) of the folder of the
+    workspace. They are also the first three of each package that Lake has on local disk for the
+    workspace: a path dependency, or a clone under `.lake/packages`. The scan reads at most 64
+    folders, downloads nothing, and does not run Lake.
   * The scan has limits: 64 folders, 1 MiB of text of one file, 8 MiB of text in all, and only a
     regular file that it can open ({name Ideil.Project.unreadWhy}`Project.unreadWhy` gives the
     cause). A scan that reaches a limit records the reason

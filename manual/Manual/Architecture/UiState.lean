@@ -258,14 +258,14 @@ open Ideil.Core Ideil.Term Ideil.UI in
       doc := { path := "A.lean" } }
   let b : EditorDoc :=
     { buf := .ofString "x", doc := { path := "B.lean" } }
-  let s : State := { docs := #[a, b] }
+  let st : State := { docs := #[a, b] }
   let d : Diag := { start := ⟨0, 0⟩, stop := ⟨0, 7⟩,
                     severity := .error, message := "boom" }
-  let late := s.applyEngineUpdate
+  let late := st.applyEngineUpdate
     { path := some "B.lean", diagnostics := some #[d] }
-  let ok := s.applyEngineUpdate
+  let ok := st.applyEngineUpdate
     { path := some "A.lean", diagnostics := some #[d] }
-  let (s2, cmds) := Command.nextTab.run s
+  let (s2, cmds) := Command.nextTab.run st
   (late.cur.diagnostics.size, ok.cur.diagnostics.size,
    s2.title, cmds.map reprStr)
 ```

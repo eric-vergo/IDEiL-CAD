@@ -154,6 +154,18 @@ entry of the list: every constructor of leancad reaches `prim`, with a box that 
 The definitions that Lean makes for a `match` are not looked into
 (`CadView.Cad.madeForMatch`): they only hand on what the value they take apart holds.
 
+leancad also takes the numbers of a surface that it is given. It refuses one whose numbers are not
+those of its kind (`LeanKernel.Surf.proper`), but that check is not complete for every kind: an
+ellipsoid whose semi-axes are not perpendicular to each other passes it and is measured as if they
+were. And some kinds leancad measures by a rule that does not hold for every part of such a surface:
+a saddle cut by a plane is measured as if the cut were one of its straight lines. So a term that
+gives the recipe a surface of such a kind by hand gets the weaker label
+(`CadView.Cad.Scan.surfaces`): where the term itself, or the value of a constant outside leancad and
+Lean's own library that it reaches, names the constructor of such a kind
+(`CadView.Cad.surfaceKinds`) or a function of leancad that gives one to its caller
+(`CadView.Cad.makesSurface`), outside the proofs and types that compiled code erases. The solids
+that leancad's own constructors make keep the label.
+
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
 components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other.
@@ -188,6 +200,8 @@ The names that a scan saw compiled under a symbol of other code are kept for the
 * `CadView.Cad.erased`, `CadView.Cad.keptParts`: what compiled code keeps of a term.
 * `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`, `CadView.Cad.madeForMatch`: the boxes that
   a term gives by hand.
+* `CadView.Cad.surfaceKinds`, `CadView.Cad.makesSurface`, `CadView.Cad.givesSurface`: the surfaces
+  that a term gives by hand.
 * `CadView.Cad.partialDef`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
   code than their value.
 * `CadView.Cad.unprovedProofs`, `CadView.Cad.axiomsOf`: the constants that a term reaches that rest
@@ -1031,6 +1045,137 @@ that uses the match and is looked into there. -/
 def madeForMatch (env : Environment) (c : Name) : Bool :=
   Meta.isMatcherCore env c || isCasesOnLike env c
 
+/-- A kind of surface of leancad, with what `#cad` knows of a surface of that kind that a term gives
+by hand (`surfaceKinds`). -/
+structure SurfaceKind where
+  /-- The constructor of `LeanKernel.Surf`. -/
+  name : Name
+  /-- What leancad takes for granted of such a surface, as the end of a sentence that starts with
+  "leancad"; `none` for a kind whose surfaces keep the label when a term gives them by hand. -/
+  why? : Option String := none
+  /-- True when leancad checks all the numbers of such a surface. A function of leancad that puts
+  the numbers it is given into a surface of any other kind gives such a surface by hand too. -/
+  checked : Bool := true
+
+/-- The kinds of surface of leancad, in the order of the constructors of `LeanKernel.Surf`. A term
+that gives a surface by hand keeps the label only for a kind without a reason here. Two questions
+decide: does leancad check all the numbers of such a surface, and does it measure every part of
+one right, however the solid cuts it?
+
+The first is answered from `LeanKernel.Surf.proper` at the pinned leancad, read constructor by
+constructor beside what the constructor's own text asks for:
+
+* `plane` to `horn` and `saddle`: it checks everything that the text asks for;
+* `egg`, `husk`, `plate`, `eave` and `bead`: the text asks for semi-axes that are perpendicular to
+  each other, the longer one first, and for an offset or a radius that ends before the normals of
+  the ellipse meet; it checks only that the axes span what they should and are not zero;
+* `spun` and `lathe`: the numbers of any conic and of nearly any cubic pass, so the curve that is
+  turned can be empty, a pair of lines, one with a cusp, or one that crosses the axis.
+
+The second is answered from leancad's measures beside volumes and areas from numerical integration:
+
+* `plane` to `torus` were measured right wherever the two were compared;
+* `quad`: the two sheets of a hyperboloid are not measured apart. leancad's own `quadric` makes the
+  same surface from the same numbers, so a reason here would not keep such a value from the label;
+* `tube`, `trough` and `wall` were too, but the two were not compared for every way to cut one with
+  the skew axes that only a surface given by hand has;
+* `horn`: the two parts of a cone on both sides of its apex are not measured apart;
+* `saddle`: each edge of a face is taken for one of the saddle's straight lines, whatever it is.
+
+leancad's own constructors make a `horn` and a `saddle` only in functions of `weakerList`. A reason
+is taken off when both questions are answered with yes. -/
+def surfaceKinds : Array SurfaceKind := #[
+  { name := ``LeanKernel.Surf.plane },
+  { name := ``LeanKernel.Surf.sphere },
+  { name := ``LeanKernel.Surf.cyl },
+  { name := ``LeanKernel.Surf.cone },
+  { name := ``LeanKernel.Surf.torus },
+  { name := ``LeanKernel.Surf.quad },
+  { name := ``LeanKernel.Surf.tube,
+    why? := "is not known to measure an elliptic cylinder right however it is cut" },
+  { name := ``LeanKernel.Surf.trough,
+    why? := "is not known to measure a parabolic cylinder right however it is cut" },
+  { name := ``LeanKernel.Surf.wall,
+    why? := "is not known to measure a cubic cylinder right however it is cut" },
+  { name := ``LeanKernel.Surf.horn,
+    why? := "measures a face of an oblique cone without checking that it lies on one side of the \
+      apex" },
+  { name := ``LeanKernel.Surf.egg, checked := false,
+    why? := "does not check that the semi-axes of an ellipsoid are perpendicular to each other" },
+  { name := ``LeanKernel.Surf.husk, checked := false,
+    why? := "does not check the semi-axes and the distance of a parallel of an ellipse" },
+  { name := ``LeanKernel.Surf.plate, checked := false,
+    why? := "does not check the semi-axes of a parallel of an elliptic plate" },
+  { name := ``LeanKernel.Surf.eave, checked := false,
+    why? := "does not check the axes of a slope round an ellipse" },
+  { name := ``LeanKernel.Surf.bead, checked := false,
+    why? := "does not check the axes and the radius of a round along an ellipse" },
+  { name := ``LeanKernel.Surf.spun, checked := false,
+    why? := "does not check that the numbers of a turned conic describe a smooth surface on one \
+      side of its axis" },
+  { name := ``LeanKernel.Surf.lathe, checked := false,
+    why? := "does not check that the numbers of a turned cubic describe a smooth surface on one \
+      side of its axis" },
+  { name := ``LeanKernel.Surf.saddle,
+    why? := "measures a face of a saddle without checking that its edges are straight lines of \
+      the saddle" }
+]
+
+-- Every constructor of `LeanKernel.Surf` has its entry, in the same order: this module does not
+-- build with a leancad that has another kind of surface.
+run_cmd do
+  let some (.inductInfo surf) := (← getEnv).find? ``LeanKernel.Surf
+    | throwError "LeanKernel.Surf is no inductive type"
+  unless surf.ctors.toArray == surfaceKinds.map (·.name) do
+    throwError "surfaceKinds must list the constructors of LeanKernel.Surf in their order, \
+      {surf.ctors}. A new kind has a reason unless leancad checks all its numbers and measures \
+      every part of such a surface right."
+
+/-- What leancad takes for granted of a surface given by hand whose constructor is `c`
+(`SurfaceKind.why?`); `none` for a kind that keeps the label, and for any other constant. -/
+def handSurface? (c : Name) : Option String :=
+  (surfaceKinds.find? (·.name == c)).bind (·.why?)
+
+/-- True if `c` is a function of leancad through which a term gives a surface by hand without naming
+its constructor: a constant of leancad's kernel (`isKernel`), not one of `weakerList`, which has
+its own reason, that either
+
+* gives its caller a surface (`LeanKernel.Surf` in its result, which is no comparison of two) and
+  names the constructor of a kind with a reason (`handSurface?`), itself or through other functions
+  of leancad, as `LeanKernel.Surf.placed` and `LeanKernel.Surf.turned` do; or
+* gives a solid and names itself the constructor of a kind whose numbers leancad does not check
+  (`SurfaceKind.checked`), as `LeanKernel.Solid.slidEgg` does, which puts the semi-axes that it is
+  given into an ellipsoid.
+
+leancad's other functions that give a solid reach such a surface only with numbers that leancad
+computed or that the solid they are given already had. -/
+def makesSurface (env : Environment) (c : Name) : Bool := Id.run do
+  let kernel (k : Name) : Bool := (moduleOf? env k).any isKernel
+  let some ci := env.find? c | return false
+  if !kernel c || listed c || ci matches .thmInfo _ then return false
+  let result := ci.type.getForallBody
+  let mentions (n : Name) : Bool := (result.find? (·.isConstOf n)).isSome
+  let own := runs env c
+  if mentions ``LeanKernel.Solid then
+    return own.any fun k => surfaceKinds.any fun s => s.name == k && !s.checked
+  if !mentions ``LeanKernel.Surf || mentions ``Decidable || mentions ``DecidableEq then return false
+  let mut seen : Std.HashSet Name := {}
+  let mut todo := own
+  while h : 0 < todo.size do
+    let k := todo[todo.size - 1]
+    todo := todo.pop
+    if seen.contains k then continue
+    seen := seen.insert k
+    if (handSurface? k).isSome then return true
+    if kernel k && !madeForMatch env k then todo := todo ++ runs env k
+  return false
+
+/-- True if a term that names the constant `c` outside the parts that compiled code erases gives the
+recipe a surface by hand for which it loses the label: `c` is the constructor of a kind with a
+reason (`handSurface?`) or a function of leancad that gives such a surface (`makesSurface`). -/
+def givesSurface (env : Environment) (c : Name) : Bool :=
+  (handSurface? c).isSome || makesSurface env c
+
 /-- True if `a` is the box `none`, written as such. -/
 def noBox (a : Expr) : Bool :=
   a.consumeMData.isAppOfArity ``Option.none 1
@@ -1188,6 +1333,22 @@ def byHandDefWhy (fs : Array Name) : String :=
   s!"gives a part of the recipe a box by hand ({", ".intercalate (fs.map (·.toString)).toList}), \
     and leancad measures that part by its box without checking that the box holds it"
 
+/-- What leancad takes for granted of a surface that the constant `f` gives (`givesSurface`), as the
+end of a sentence that starts with "leancad". -/
+def surfaceGranted (f : Name) : String :=
+  (handSurface? f).getD s!"is not known to measure right every surface that {f} can make"
+
+/-- The reason of a surface given by hand in the term itself through the constant `f`
+(`givesSurface`). -/
+def surfaceWhy (f : Name) : String :=
+  s!"gives the recipe a surface by hand, and leancad {surfaceGranted f}"
+
+/-- The reason of a definition whose value gives a surface by hand through the constants `fs`
+(`givesSurface`). -/
+def surfaceDefWhy (fs : Array Name) : String :=
+  s!"gives the recipe a surface by hand ({", ".intercalate (fs.map (·.toString)).toList}), and \
+    leancad {", and ".intercalate (fs.map surfaceGranted).toList}"
+
 /-- The opaque constant of Lean's own library (`opaqueCode`), the first by name, that the value of
 the constant `c` of Lean's own library rests on, through the values of definitions and opaque
 constants of that library (`constsNoMessage`), or `c` itself; `none` when it rests on none. The
@@ -1269,10 +1430,10 @@ structure Scan where
   Lean's own library whose compiled code is other code (`compiledOther?`), each constant of Lean's
   own library that code outside leancad and that library names and whose value rests on an opaque
   constant run as other code (`opaqueBelow`, `opaqueWeaker`), each place that gives a part a box
-  by hand (`byHand`), and the first by name of the constants that work in floating point
-  (`floatWeaker`), each with every constant of the term through which the term reaches it
-  (`sortHits`); a function of leancad used with a box by hand in the term itself is its own
-  constant of the term. -/
+  by hand (`byHand`) or the recipe a surface by hand (`surfaces`), and the first by name of the
+  constants that work in floating point (`floatWeaker`), each with every constant of the term
+  through which the term reaches it (`sortHits`); a constant of leancad through which the term
+  itself gives a box or a surface by hand is its own constant of the term. -/
   hits : Array (Weaker × Name) := #[]
   /-- The constants outside leancad and Lean's own library that the term reaches outside proofs and
   types (`keptParts`), sorted by name: what its value depends on besides leancad and Lean. -/
@@ -1288,6 +1449,11 @@ structure Scan where
   (`handBoxUses`), and the constants outside leancad and Lean's own library that the term reaches
   whose values use one. Each is also a hit. -/
   byHand : Array Name := #[]
+  /-- The places where the term gives the recipe a surface by hand for which it loses the label,
+  sorted by name: the constants of leancad that give one (`givesSurface`) named in the term itself,
+  and the constants outside leancad and Lean's own library that the term reaches whose values name
+  one. Each is also a hit. -/
+  surfaces : Array Name := #[]
   /-- The constants that the term reaches whose axioms are judged (`unprovedProofs`), sorted by
   name, each with every constant of the term through which the term reaches it: each axiom other
   than `standardAxioms` (`sorryAx` among them), each constant outside leancad and Lean's own
@@ -1378,7 +1544,8 @@ A box given by hand is decided from each value's own terms (`keptParts`): of the
 of each constant outside leancad and Lean's own library that the scan reaches, except the
 definitions that Lean makes to take a value apart (`madeForMatch`). leancad's own calls of
 `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that the
-part already had, so a solid made of leancad's constructors keeps its label. -/
+part already had, so a solid made of leancad's constructors keeps its label. A surface given by
+hand (`givesSurface`) is decided from the same values, by the constants that each keeps. -/
 def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Array Expr := #[])
     (forms : CsimpForms := {}) : MetaM Scan := do
   let term ← keptParts e exact
@@ -1449,10 +1616,14 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   for i in [0:nodes.size] do
     let c := nodes[i]!.1
     reachOf := reachOf.insert c (reachOf.getD c 0 ||| reach[i]!)
-  -- a box given by hand in the term itself, at the function of leancad that takes it
+  -- a box given by hand in the term itself, at the function of leancad that takes it, and a
+  -- surface, at its constructor or at the function of leancad that makes it
   let termHand := term.byHand
-  let mut hits : Array (Weaker × Name) := termHand.map fun f => (⟨f, byHandWhy⟩, f)
+  let termSurfaces := term.consts.filter (givesSurface env)
+  let mut hits : Array (Weaker × Name) := termHand.map (fun f => (⟨f, byHandWhy⟩, f)) ++
+    termSurfaces.map fun f => (⟨f, surfaceWhy f⟩, f)
   let mut byHand : Array Name := termHand
+  let mut surfaces : Array Name := termSurfaces
   let mut deps : Array Dep := #[]
   let mut floats : Array Name := #[]
   let mut proofSites : Array (Name × Array Name) := #[]
@@ -1486,13 +1657,20 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
                           init? := getInitFnNameFor? env c, ownIndex := index == .own,
                           export? := getExportNameFor? env c, symbol := getSymbolStem env c }
-      if value?.isSome then
-        let fs ← if madeForMatch env c then pure #[] else match kept[c]? with
-          | some k => pure k.byHand
-          | none => Kept.byHand <$> keptValue c
-        unless fs.isEmpty do
-          hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
+      if value?.isSome && !madeForMatch env c then
+        let k ← match kept[c]? with
+          | some k => pure k
+          | none => keptValue c
+        let given := k.consts.filter (givesSurface env)
+        let mut whys : Array String := #[]
+        unless k.byHand.isEmpty do
+          whys := whys.push (byHandDefWhy k.byHand)
           byHand := byHand.push c
+        unless given.isEmpty do
+          whys := whys.push (surfaceDefWhy given)
+          surfaces := surfaces.push c
+        unless whys.isEmpty do
+          hits := hits ++ origins.map (⟨c, "; it ".intercalate whys.toList⟩, ·)
     if let some w := compiledOther? env c index then hits := hits ++ origins.map (w, ·)
     if (getExportNameFor? env c).isSome || (exportedOver env table c).isSome ||
         (heldUnder? env c).isSome then
@@ -1565,7 +1743,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
       code under the same symbols, so the code that runs need not compute the values of this one"⟩,
       m)
   return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
-           proofSites, exportedUnder }
+           surfaces := sortedNames surfaces, proofSites, exportedUnder }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
 among them), each as a function that weakens the label (the lemma, with its reason), with each
@@ -1702,8 +1880,9 @@ def uncoveredReaders (env : Environment) : MetaM (Array Name) := do
     let returnsSolid := (ci.type.getForallBody.find? (·.isConstOf ``LeanKernel.Solid)).isSome
     unless returnsSolid do continue
     let s ← scan env (mkConst c (ci.levelParams.map mkLevelParam))
-    -- a function that takes a box from its caller is judged by the box it is given, not here
-    let hits := s.hits.filter fun h => !s.byHand.contains h.1.name
+    -- a function that takes a box or the numbers of a surface from its caller is judged by what it
+    -- is given, not here
+    let hits := s.hits.filter fun h => !(s.byHand ++ s.surfaces).contains h.1.name
     if hits.any (listed ·.1.name) then continue
     if !hits.isEmpty || (paramTypes ci.type).any mentionsBoundary then out := out.push c
   return out.qsort (·.toString < ·.toString)

@@ -66,6 +66,11 @@ both resolve the imports of a Lake package in the same way:
   go to the engine (`--options`, `--plugin` for the supervised worker). The engine elaborates with
   the options, and loads the plugins when it can (`ProjectInfo.hostsPlugins`).
 
+An engine keeps this setup for its whole life, with the libraries of the app that it got
+(`Bundled.offerFor`), and the modules behind it can change at any time. A number of the CAD library
+must not rest on such a module. So before each import that reaches the library, the engine that
+imports asks Lake again (`confirmImport`), and compares the answer with the setup that it has.
+
 The guards of the editor (`Ideil.UI.EngineBridge.guardEngine`) give the external engine to a
 project on any toolchain other than that of IDEiL. Thus its route decides between Beam and the
 plain server. A project on the toolchain of IDEiL keeps the engines of IDEiL.
@@ -94,6 +99,7 @@ A file outside any workspace gets the plain behavior:
   `ProjectInfo` that the UI shows.
 * `ProjectInfo.recheck`, `ProjectInfo.lateVerdict?`: the Lake answer for the file itself, behind an
   engine that started without it.
+* `confirmImport`: the Lake answer for an import that reaches the CAD library.
 -/
 
 namespace Ideil.Project
@@ -186,8 +192,6 @@ structure ProjectInfo where
   check? : Option (Task (Except IO.Error SetupResult)) := none
   /-- The file `check?` is for (absolute). -/
   checkFile? : Option System.FilePath := none
-  /-- A file-specific import may need the confirmed lookup even if its options match. -/
-  provisional : Bool := false
   /-- The route of the external engine (`route`). It is `none` for the other engines and loose
   files. -/
   route? : Option Route := none
@@ -200,9 +204,26 @@ structure ProjectInfo where
   bundled : Bundled.Offer := {}
   deriving Inhabited
 
-/-- Why a project result must not be published after a long check or worker request.
-Compare the settings used at setup, then check the engine's imported build products
-against the start of the import. Rebuilding a module need not change any settings. -/
+/-- The state of the settings files `fs`: the stamp and the hash of the text of each file, in the
+order of the scan. The paths are left out, because they repeat the spelling of the workspace's
+folder. That folder and the texts determine them (`settingsScan`). -/
+private def settingsState (fs : Array SettingsFile) : Array (FileStamp × UInt64) :=
+  fs.map fun f => (f.stamp, f.text)
+
+/-- True if the settings files that `scan` found are those that the lookup for the engine read. -/
+private def ProjectInfo.hasSettings (info : ProjectInfo) (scan : SettingsScan) : Bool :=
+  info.setup?.any (settingsState ·.stamp == settingsState scan.files)
+
+/-- Why a project result must not be published after a long check or worker request. It is the
+first of these reasons:
+
+* the file is in another project now, or the toolchain or a settings file is not what it was for
+  the setup of the engine. The project and its settings are the same for each spelling of `file`;
+* the engine refused to import the CAD library (`Embedded.isCadRefusal`), so it has no result;
+* a dependency is missing, or the lookup for the engine ended with a warning;
+* not all of the settings can be read, so a change of them can go unseen (`SettingsScan.gap?`);
+* a file that the import read is not what it was at the start of the import. Rebuilding a module
+  need not change any settings. -/
 def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
     (engine? : Option Engine.Engine := none) :
     IO (Option String) := do
@@ -213,18 +234,33 @@ def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
   let some ws := now | return none
   if let some why ← ws.toolchainProblem? then return some why
   let scan ← settingsScan ws.root
-  if let some why := scan.gap? then return some s!"cannot confirm the settings ({why})"
-  unless info.setup?.any (·.stamp == scan.files) do
-    return some "the project settings changed during the check"
+  let gap? := scan.gap?.map fun why => s!"cannot confirm the settings ({why})"
+  unless info.hasSettings scan do
+    return some (gap?.getD "the project settings changed during the check")
+  if let some eng := engine? then
+    if let some d := (← eng.diagnostics).find? (Engine.Embedded.isCadRefusal ·.message) then
+      return some d.message
   let miss ← missingDeps ws
   if !miss.isEmpty then return some (missingDepsMessage ws miss)
-  if let some why := info.warning? then return some why
+  if let some why := info.warning? <|> gap? then return some why
   let some eng := engine? | return none
   match ← (eng.inputs .all).toBaseIO with
   | .ok (.unchanged _) => return none
   | .ok (.changed m) => return some s!"the imported module {m} changed during the check"
   | .ok (.incomplete why) => return some s!"cannot confirm imported modules ({why})"
   | .ok .untracked | .error _ => return some "cannot confirm imported modules"
+
+/-- True if something behind the check of `file` by `eng` changed since: the project of the file or
+its toolchain, a settings file that the lookup for the engine read, or a file of the project that
+the import read or looked for (`Engine.inputs`). What was wrong from the start, and still is, is no
+change. -/
+def ProjectInfo.changed? (info : ProjectInfo) (file : System.FilePath) (eng : Engine.Engine) :
+    IO Bool := do
+  let now ← engineWorkspace? file
+  if now != info.ws? then return true
+  if let some ws := now then
+    unless info.hasSettings (← settingsScan ws.root) do return true
+  return (← (eng.inputs .all).toBaseIO) matches .ok (.changed _)
 
 /-- The directory of `file`, made absolute. It is the current directory when `file` has no parent.
 -/
@@ -336,6 +372,53 @@ def createExternal (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     return (Bundled.withNotes bundled.refused eng,
       { ws? := some ws, toolchainTag? := tag, warning?, route? := some r, bundled })
 
+/-- The libraries of the app for a file of `ws` whose project gives it the setup `r`
+(`Bundled.offerFor`): none on a toolchain other than IDEiL's (the project's own toolchain, or the
+one elan picks for it), else each library that the project does not provide itself. -/
+def bundledFor (ws : Workspace) (r : SetupResult) : IO Bundled.Offer :=
+  match ws.foreignToolchain? with
+  | some t => Bundled.offerFor (some ws) (all? := some (.toolchain t))
+  | none => Bundled.offerFor (some ws) r.searchPath
+
+/-- True if the offer `o` has the CAD library that comes with the app. -/
+private def Bundled.Offer.hasCad (o : Bundled.Offer) : Bool := o.offered.contains "cadview"
+
+/-- True if a file of `ws` gets the CAD library that comes with the app: the project has no copy of
+its own (`bundledFor`). `r` is Lake's answer for the file. Without one, a copy that only the search
+path of Lake leads to is not seen. -/
+private def offersCad (ws : Workspace) (r : SetupResult := {}) : IO Bool :=
+  return (← bundledFor ws r).hasCad
+
+/-- True if the header `h` in `ws` names the CAD library that comes with the app (`offersCad`). -/
+private def importsCad (ws : Workspace) (h : Lean.ModuleHeader) : IO Bool := do
+  unless h.imports.any (·.module.getRoot == `CadView) do return false
+  offersCad ws
+
+/-- What the lookup of a file asks Lake about (`runSetupFile`). -/
+private structure Asked where
+  /-- The header to answer for, when it is not that of the file on disk. -/
+  header? : Option Lean.ModuleHeader := none
+  /-- The header names the CAD library of the app. -/
+  cad : Bool := false
+
+-- `text?` is the text of the open document, when the caller has one. Its header counts when the
+-- file is not there yet, or when it imports the CAD library, whose numbers must not rest on the
+-- answer for another header. Every other lookup is that of the file on disk, whose answer is kept
+-- (`cached?`, `record?`), also for a header that does not parse.
+private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option String := none) :
+    IO Asked := do
+  let header? (text : String) : IO (Option Lean.ModuleHeader) :=
+    return (← (Lean.parseImports' text file.toString).toBaseIO).toOption
+  let saved? := (← (Ideil.Rt.IO.readFile file).toBaseIO).toOption
+  let disk? := (← saved?.mapM header?).join
+  if let some h := (← text?.mapM header?).join then
+    unless disk?.any (Lean.toJson · == Lean.toJson h) do
+      let cad ← importsCad ws h
+      if saved?.isNone || cad then return { header? := some h, cad }
+  match disk? with
+  | some h => return { cad := ← importsCad ws h }
+  | none => return {}
+
 /-- `info` with `file`'s own check started behind its engine (`checkFile` on a dedicated task)
 when `fast` (the engine started from the project record). -/
 def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
@@ -343,8 +426,9 @@ def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (file : System.FilePath) (fast : Bool) : IO ProjectInfo := do
   if !fast then return info
   let file ← absolutize file
-  let t ← IO.asTask (prio := .dedicated) (checkFile permit ws file)
-  return { info with check? := some t, checkFile? := some file, provisional := true }
+  let t ← IO.asTask (prio := .dedicated) do
+    checkFile permit ws file (cad := (← askedFor ws file).cad)
+  return { info with check? := some t, checkFile? := some file }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace. The answer of
 `file` itself is judged against the setup of the engine. This occurs immediately when the answer is
@@ -355,11 +439,17 @@ def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (
     (file : System.FilePath) : IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
   let file ← absolutize file
-  let info := { info with provisional := true }
   if let some r ← cached? ws file then
     return { info with check? := some (Task.pure (.ok r)), checkFile? := some file }
   if !(← missingDeps ws).isEmpty then return { info with check? := none, checkFile? := none }
   withCheck permit info ws file true
+
+/-- True if `doc` is the file `file` in the workspace of `info`: the same path, or another spelling
+that leads to the same file (`Ideil.Rt.IO.physicalPath`) from the same workspace. -/
+private def ProjectInfo.isFile (info : ProjectInfo) (file doc : System.FilePath) : IO Bool := do
+  if doc == file then return true
+  return (← Ideil.Rt.IO.physicalPath doc) == (← Ideil.Rt.IO.physicalPath file) &&
+    (← engineWorkspace? doc) == info.ws?
 
 /-- The verdict of the finished check of `info` for the document `doc?` of the engine (`judge`
 against `info.setup?`). The result is `none` in these cases:
@@ -374,61 +464,120 @@ def ProjectInfo.lateVerdict? (info : ProjectInfo) (doc? : Option System.FilePath
     IO (Option LateVerdict) := do
   let (some t, some f, some started) := (info.check?, info.checkFile?, info.setup?) | return none
   if !(← IO.hasFinished t) then return none
-  if doc? != some f then return none
+  let some doc := doc? | return none
+  unless ← info.isFile f doc do return none
   match t.get with
   | .ok late =>
     return some (← judge started (if info.hostsPlugins then late else { late with plugins := #[] }))
   | .error e => return some (.warn s!"lake setup-file: {e}")
 
-/-- The libraries of the app for a file of `ws` whose project gives it the setup `r`
-(`Bundled.offerFor`): none on a toolchain other than IDEiL's (the project's own toolchain, or the
-one elan picks for it), else each library that the project does not provide itself. -/
-def bundledFor (ws : Workspace) (r : SetupResult) : IO Bundled.Offer :=
-  match ws.foreignToolchain? with
-  | some t => Bundled.offerFor (some ws) (all? := some (.toolchain t))
-  | none => Bundled.offerFor (some ws) r.searchPath
+/-! ### Where a setup holds -/
 
--- A record or a path fallback is useful for ordinary diagnostics. Neither can
--- supply the evaluation and cost settings of another file. Keep the restriction
--- across worker restarts and pass only a confirmed file to the import callback.
-private def projectOptions (file : System.FilePath) (r : SetupResult) (confirmed : Bool) :
-    IO Lean.LeanOptions := do
+/-- Where a setup holds that Lake gave for a file of `ws` when the settings files were `fs`. The
+toolchain counts too: without a `lean-toolchain`, no settings file names it. `cad` tells if the
+engine has the CAD library that comes with the app. No settings file tells that either, because a
+folder with the name of the library is enough for a copy in the project (`Bundled.provides`). -/
+private def scopeIn (ws : Workspace) (fs : Array SettingsFile) (cad : Bool) : Engine.SetupScope :=
+  .project ws.realRoot.toString (hash (ws.toolchain?, settingsState fs)) cad
+
+/-- Where a setup would hold that Lake gives now for the file that is opened at `path`, and its
+workspace (`Engine.SetupScope`). The workspace is found from the physical folder that holds the
+file (`engineWorkspace?`), as for the engine itself and for workspace trust. Only a symbolic link to
+a file is not followed: it is a document of the project that holds the link. The function throws
+when a lookup fails, also that of the workspace. A failed search does not make a file loose. -/
+def scopeAt (path : System.FilePath) : IO (Engine.SetupScope × Option Workspace) := do
+  let some ws ← engineWorkspace? path
+    -- (`engineWorkspace?` gives `none` for a failed search too, and `find?` throws)
+    | if (← find? path (toolchain := false)).isNone then return (.loose, none)
+      throw (IO.userError s!"no workspace found for {path}")
+  return (scopeIn ws (← stampOf ws.root) (← offersCad ws), some ws)
+
+-- The options of an engine in `ws` that starts with the setup `r` and the libraries `bundled`, with
+-- where they hold. With a warning, Lake did not confirm the setup. It is useful for ordinary
+-- diagnostics then, and the CAD library does not evaluate with it.
+private def projectOptions (ws : Workspace) (r : SetupResult) (bundled : Bundled.Offer)
+    (warning? : Option String) : IO Lean.LeanOptions := do
   let opts : Lean.LeanOptions ← IO.ofExcept (Lean.Json.parse r.options >>= Lean.fromJson?)
-  let confirmed := confirmed && r.source == "setup-file"
-  let path ← if confirmed then (·.toString) <$> absolutize file else pure ""
-  let opts := if confirmed then opts else Engine.CadAnswer.workerOptions opts
-  return ⟨opts.values.insert `weak.ideilCadProjectFile (.ofString path)⟩
+  match warning? with
+  | none => return (scopeIn ws r.stamp bundled.hasCad).addTo opts
+  | some why =>
+    return (Engine.SetupScope.unconfirmed why).addTo (Engine.CadAnswer.workerOptions opts)
 
--- An editor may keep the embedded engine while moving to another file. Require
--- the new file's complete setup before importing the command on its behalf.
-private def sameCadSetup (permit : Ideil.Rt.Permit .engine) (ws : Workspace) (r : SetupResult)
-    (file : System.FilePath) : IO Bool := do
-  unless (← engineWorkspace? file) == some ws do return false
-  let next ← runSetupFile permit ws (← lakeFor ws) file 30000
-  return next.warning?.isNone && next.stamp == r.stamp && next.pathModules == r.pathModules &&
-    (← judge r next) == .same
+/-- **What Lake says about an import that reaches the CAD library**, just before it
+(`Engine.ImportRequest`). Each engine asks it for each such import, in the process that imports
+(`Engine.Embedded.create`, `Engine.Worker.serve`). A number of the library depends on every module
+that the import gets to. An answer from before the import is not enough, because a source, a build
+product or a setting can have changed since then.
 
--- The existing stdin preamble carries the imports covered by Lake without a
--- command-line length limit. An empty first group marks an ordinary search
--- path module. The following group contains the expected resolved path.
-private def importPreamble (r : SetupResult) :
-    Array (String × Array (Array System.FilePath)) :=
-  r.importArts ++ r.pathModules.map fun (m, p) => (m, #[#[], #[p]])
+* The document must still be where the settings of the engine hold (`Engine.SetupScope`): in the
+  same project, found from the physical folder of the file, with the settings files and the
+  toolchain that Lake read. Else the answer is `moved`. A file outside each project has no
+  settings, so its answer is `loose`.
+* Then Lake says if each import of the header is up to date (`runSetupFile`): the header that is
+  about to be imported, not the one on disk. It builds nothing. Its warning is the reason of
+  `refused`. When the engine has the library of the app, the answer is that of the app's private
+  Lake alone, also when only a module behind the header imports the library.
+* What the engine has decides that, not what the project would get now. The engine keeps the library
+  that it was created with. When the project has a copy of its own since then, or has none any more,
+  the answer is `moved`.
+
+No kept answer is used, and none is kept. Lake runs with `permit`, until the request is over
+(`Ideil.Rt.Permit.withEnd`) or `timeoutMs` passed. A lookup that fails is `refused`. The function
+waits for Lake, so call it from a dedicated task. -/
+def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest)
+    (timeoutMs : Nat := 30000) : IO Engine.ImportAnswer := do
+  let permit := permit.withEnd req.over?
+  let ask : IO Engine.ImportAnswer := do
+    if let some why ← permit.stillHeld then return .refused why
+    if let .unconfirmed why := req.scope then return .moved why
+    match req.scope, ← scopeAt req.path with
+    | .loose, (.loose, _) => return .loose
+    | _, (_, none) => return .moved s!"{req.path} is in no project now"
+    | .project root settings cad, (.project root' settings' cad', some ws) =>
+      if root != root' then return .moved s!"{req.path} is in the project {ws.root} now"
+      let changed : Engine.ImportAnswer := .moved s!"the settings of the project {ws.root} changed"
+      if settings != settings' then return changed
+      -- (Lake is asked in the folder `ws.root`: a link there must still lead to the project)
+      unless (← Ideil.Rt.IO.physicalPath ws.root) == ws.realRoot do return changed
+      let copy : Engine.ImportAnswer := .moved s!"the project {ws.root} has \
+        {if cad then "its own" else "no"} copy of the CAD library now"
+      if cad && !cad' then return copy
+      let miss ← missingDeps ws
+      if !miss.isEmpty then return .refused (missingDepsMessage ws miss)
+      let r ← runSetupFile permit ws (← lakeFor ws) (← absolutize req.path) timeoutMs
+        (header? := some req.header) (cad := cad)
+      if let some why := r.warning? then return .refused why
+      if scopeIn ws r.stamp cad != req.scope then return changed
+      -- (only the search path of this answer tells that a project has no copy)
+      if (← offersCad ws r) != cad then return copy
+      let options : Lean.LeanOptions ← IO.ofExcept (Lean.Json.parse r.options >>= Lean.fromJson?)
+      return .current { options, plugins := r.plugins, dynlibs := r.dynlibs,
+                        importArts := r.importArts, pathModules := r.pathModules }
+    | _, (_, some ws) => return .moved s!"{req.path} is in the project {ws.root} now"
+  try ask catch e => return .refused (toString e)
+
+/-! ### The engines of IDEiL -/
 
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
-its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. -/
+its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. `text?` is the text
+that the engine will be opened with, when it can be another one than that on disk. Its header then
+decides what Lake is asked about, for a file that is not there yet and for one that imports the CAD
+library. -/
 def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
-    (goalTimeoutMs : Nat := 5000) :
+    (goalTimeoutMs : Nat := 5000) (text? : Option String := none) :
     IO (Engine.Engine × ProjectInfo) := do
   match ← engineWorkspace? file with
   | none =>
     let bundled ← Bundled.offerFor none
     let eng ← Engine.Embedded.create permit goalTimeoutMs
       (searchPath := bundled.searchPathAfter #[]) (rooted := bundled.plugins)
+      (options := Engine.SetupScope.loose.addTo {}) (confirm := confirmImport permit)
     return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
     let hostsPlugins ← Engine.Embedded.hostsPlugins
+    let asked ← askedFor ws file text?
     let (r, fast) ← startSetup permit ws file (servePrecompiled := !hostsPlugins)
+      (header? := asked.header?) (cad := asked.cad)
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     -- oleans of another toolchain cannot be imported by this process
     let warning? := match ws.foreignToolchain? with
@@ -441,13 +590,10 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let eng ← Engine.Embedded.create permit goalTimeoutMs
       (searchPath := bundled.searchPathAfter r.searchPath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins)
-      (rooted := bundled.plugins)
-      (options := ← projectOptions file r (!fast && warning?.isNone))
-      (sameSetup := sameCadSetup permit ws r)
-      (importArts := Engine.Embedded.importArtsOf (importPreamble r))
+      (rooted := bundled.plugins) (options := ← projectOptions ws r bundled warning?)
+      (importArts := Engine.Embedded.importArtsOf r.importArts) (confirm := confirmImport permit)
     let info : ProjectInfo :=
-      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
-        provisional := r.source == "cached" }
+      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
     return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
@@ -472,7 +618,9 @@ def startWorker (cmd : Engine.SharedRuntime.WorkerCmd) (args : Array String)
 /-- The embedded engine in a worker process (`Engine.Supervised`). This is the shared-runtime
 worker, which loads the plugins of Lake, or the built-in `ideil-engine --serve`
 (`Engine.SharedRuntime.workerCommand`). The project is resolved here as in `createEmbedded`. The
-worker gets the result as arguments, so it never runs Lake itself.
+worker gets the result as arguments, also when it is started again. It runs Lake itself only for the
+question before an import that reaches the CAD library (`confirmImport`). That Lake ends with the
+worker (`runWithTimeout`), so whatever ends the worker ends the question.
 
 * `interp`: the worker shows `#eval` results through `Ideil.Rt.Interp` (the setting of the editor,
   or `false` from the CLI).
@@ -484,6 +632,7 @@ worker gets the result as arguments, so it never runs Lake itself.
 * `cad`: a CAD worker (`Engine.Worker.Args.cad`).
 * `writeDeadlineMs?`: the worker is ended when a message waits longer for it to read it
   (`Supervised.State.writeDeadlineMs?`).
+* `text?`: the text that the engine will be opened with, as in `createEmbedded`.
 
 The result has the worker's handle (`Engine.Supervised.Handle`). Throws when the worker executable
 is missing (`Supervised.findWorker`). -/
@@ -492,7 +641,7 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     (servePrecompiled? : Option Bool := none)
     (worker? : Option Engine.SharedRuntime.WorkerCmd := none)
     (gate : IO (Ideil.Rt.Permit .engine) := pure permit) (cad : Bool := false)
-    (writeDeadlineMs? : Option Nat := none) :
+    (writeDeadlineMs? : Option Nat := none) (text? : Option String := none) :
     IO (Engine.Engine × Engine.Supervised.Handle × ProjectInfo) := do
   let cmd ← match worker? with
     | some w => pure w
@@ -501,17 +650,21 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
   match ← engineWorkspace? file with
   | none =>
     let bundled ← Bundled.offerFor none
-    let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins }
+    let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins,
+                            options :=
+                              (Lean.toJson (Engine.SetupScope.loose.addTo {})).compress }
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate
       (writeDeadlineMs? := writeDeadlineMs?)
     return (Bundled.withNotes bundled.refused eng, h, { bundled })
   | some ws =>
     let hostsPlugins := cmd.shared
-    let (r, fast) ← if cad then do
-        let r ← computeSearchPath permit ws file
-        if let some why := r.warning? then throw (IO.userError why)
-        pure (r, false)
-      else startSetup permit ws file (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
+    let asked ← askedFor ws file text?
+    let (r, fast) ← if cad then
+        (·, false) <$>
+          computeSearchPath permit ws file (header? := asked.header?) (cad := asked.cad)
+      else
+        startSetup permit ws file (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
+          (header? := asked.header?) (cad := asked.cad)
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     let warning? := match ws.foreignToolchain? with
       | some t =>
@@ -519,9 +672,9 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
       | none => r.warning?
     let srcRoots ← Engine.SrcPath.projectRoots ws.root r.srcPath
     -- (the build products in Lake's artifact cache go to the worker's stdin, not its command line)
-    let arts := Engine.Worker.importArtsLines (importPreamble r)
+    let arts := Engine.Worker.importArtsLines r.importArts
     let bundled ← bundledFor ws r
-    let options := (Lean.toJson (← projectOptions file r (!fast && warning?.isNone))).compress
+    let options := (Lean.toJson (← projectOptions ws r bundled warning?)).compress
     let args : Engine.Worker.Args :=
       { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
                   srcRoots, plugins := r.plugins, rooted := bundled.plugins, options,
@@ -529,8 +682,7 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
       (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=
-      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
-        provisional := r.source == "cached" }
+      { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
     return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file fast)
 
 /-- `createSupervisedWith` without the handle of the worker. -/
@@ -538,18 +690,25 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat := 5000) (interp : Bool := true)
     (servePrecompiled? : Option Bool := none)
     (worker? : Option Engine.SharedRuntime.WorkerCmd := none)
-    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) : IO (Engine.Engine × ProjectInfo) := do
+    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) (text? : Option String := none) :
+    IO (Engine.Engine × ProjectInfo) := do
   let (eng, _, info) ← createSupervisedWith permit file goalTimeoutMs interp servePrecompiled?
-    worker? gate
+    worker? gate (text? := text?)
   return (eng, info)
 
 /-- The CAD worker of `file`: `createSupervisedWith` with `cad` (`Engine.Worker.Args.cad`) and no
 `#eval` display, with its handle. IDEiL asks `gate` before each start of the worker, and ends the
-worker when a message waits longer than `writeDeadlineMs` for it to read it. -/
+worker when a message waits longer than `writeDeadlineMs` for it to read it. `text?` is as in
+`createEmbedded`.
+
+Its setup is always the full lookup of the file, never the project's record. When the lookup ends
+with a warning, the worker starts as well. It does not import the CAD library (`projectOptions`),
+and it knows the files that the import looked at, so a change of them is seen (`Engine.inputs`). -/
 def createCadWorker (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
-    (goalTimeoutMs : Nat) (gate : IO (Ideil.Rt.Permit .engine)) (writeDeadlineMs : Nat) :
+    (goalTimeoutMs : Nat) (gate : IO (Ideil.Rt.Permit .engine)) (writeDeadlineMs : Nat)
+    (text? : Option String := none) :
     IO (Engine.Engine × Engine.Supervised.Handle × ProjectInfo) :=
   createSupervisedWith permit file goalTimeoutMs (interp := false) (gate := gate) (cad := true)
-    (writeDeadlineMs? := some writeDeadlineMs)
+    (writeDeadlineMs? := some writeDeadlineMs) (text? := text?)
 
 end Ideil.Project

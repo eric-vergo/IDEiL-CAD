@@ -52,6 +52,11 @@ IDEiL is one Lake package. It builds three programs from one code base:
   Without it, the program is a command-line tool that runs one engine query on a file. The engine
   tests use this tool ({ref "arch-engine-tool"}[The `ideil-engine` Tool]).
 
+The app also contains two programs for `#cad`. `cad-entry` ({file}`CadEntry.lean`) is the Lean and
+the Lake of the app's own installation, with which a project is checked and built outside the
+editor. `cad-measure` measures a solid from data on a pipe, and it loads no code of the project
+({ref "arch-engine-cad-measurement"}[How the Engine Checks CAD Measurements]).
+
 The build makes the terminal editor and the app two times each from the same modules:
 
 * as the *product* (`ideil-product` and `ideil-gui-product`, with the roots {file}`ProductMain.lean`
@@ -71,8 +76,10 @@ declarations that call it. The lists of the reach gate ({file}`LeanTests/Reach/A
 every other start, and the picture puts each start under the process that it starts:
 
 :::drawn IdeilManual.Figures.Arch.processPicture
-The app and what it starts. Every start goes through the primitives of the runtime layer. A start
-of the code of the folder must have a permit, and restricted mode never gives one.
+The app and what it starts. Each start by the app goes through the primitives of the runtime
+layer. A start of the code of the folder must have a permit, and restricted mode never gives one.
+A box with "started by" shows a process that the library `CadView` or the program `cad-entry`
+starts. These two do not use the runtime layer for their starts.
 :::
 
 
