@@ -747,7 +747,7 @@ write_seal() {
     echo "scan $(/usr/bin/grep '^proofs scan:' "$S/logs/scan.log" 2>/dev/null | /usr/bin/tail -1)"
     echo "verdict $(/usr/bin/grep '^proofs:' "$S/logs/check.log" 2>/dev/null | /usr/bin/tail -1)"
     echo "result $result"
-    (cd "$S/src" && /usr/bin/find .lake/build cadview/.lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
+    (cd "$S/src" && /usr/bin/find .lake/build cadview/.lake/build sketch/.lake/build proofs/.lake/build .lake/packages/*/.lake/build -type f \( -name '*.olean' \
         -o -name '*.olean.*' -o -name '*.ilean' -o -name '*.ir' -o -name '*.c' -o -name '*.o' -o -name '*.o.export' \
         -o -name '*.o.noexport' -o -name '*.a' -o -name '*.dylib' -o -path .lake/build/lean-libs/libraries.txt \) -print0 2>/dev/null; \
       printf '%s\0' "${product_files[@]}" "${product_rsps[@]}" "${cad_records[@]}" "$audit_program") | /usr/bin/sort -zu | (cd "$S/src" && /usr/bin/xargs -0 /usr/bin/shasum -a 256 2>/dev/null) \
