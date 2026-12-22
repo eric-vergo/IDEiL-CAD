@@ -328,12 +328,15 @@ shards side by side that claim them as they go, as `qa.sh`'s `gui-<k>` stages ru
 a home that must stay empty; it fails when a shard fails or the claims leave a unit out, with no
 retry, since a shard holds no timing unit); every fast static and documentation stage of `qa.sh --quick` (the
 checks and their self-tests, the syncs, `doc-check`, `feature-coverage`, the API pages,
-`docs-coverage`); the proofs every time (about five minutes: what decides their result, the walked
+`docs-coverage`); the proofs every time (what decides their result, the walked
 modules, the lakefiles, manifests and pins, `.gitattributes`, the toolchain, the trusted base and the
 generated files, is most of the tree, so a list of paths that trigger them was dropped as one more thing
 that could miss a change), always in a sealed build (`scripts/sealed-build.sh`: a new private directory with the branch's tracked files,
 the packages at their pins and a clean environment, so the checkout's `.lake`, where the tests and the
-manual build, is never what the check reads). The gate's proofs stage is a development check: it runs
+manual build, is never what the check reads). For that reason the proofs run beside the steps that
+follow the reach step, and so do the self-tests of the tools, which work in scratch folders of their
+own (`beside`, `joined`); the change's own tests and every step that reads a clock have ended by then.
+The gate's proofs stage is a development check: it runs
 in the developer's account beside the unsandboxed tests, which could write its sealed directory, so
 only the release (`scripts/release-build.sh`, which runs repository code only in its sandbox before
 the sealed build) carries the claim of `docs/design/proofs-package.md`, "The trusted base"; with

@@ -47,7 +47,8 @@
 #    checks and their self-tests, the syncs, doc-check with the builds it reads, feature-coverage,
 #    the API pages, docs-coverage). The proofs (scripts/proofs-check.sh: the sealed build, the
 #    check on it, con-leche's check and the generated manual page; never this checkout's build
-#    folders) run every time (about five minutes): what decides their result (the walked
+#    folders) run every time, beside the steps after the reach step, as the self-tests of the tools
+#    do (beside, joined): what decides their result (the walked
 #    modules, the lakefiles, manifests and pins, .gitattributes, the toolchain, the trusted base,
 #    the generated files) is most of the tree, so no list of paths is kept; --proofs is accepted
 #    and changes nothing.
@@ -151,6 +152,38 @@ step() {
   if "$@" >"$log" 2>&1; then results+=("ok"); else results+=("FAIL"); tail -20 "$log" | sed 's/^/    /'; fi
   names+=("$name")
 }
+
+# beside <name> <command…>: start one step beside the steps that follow, its output in $logs/<name>.log;
+# `joined <name>` waits for it and records it. Only a step that builds nothing in this checkout and reads
+# none of its build folders may run so: a build of the steps beside it would change them under it.
+beside_names=(); beside_pids=()
+beside() {
+  local name="$1"; shift
+  echo "gate: $name (beside the next steps) ..."
+  "$@" >"$logs/$name.log" 2>&1 &
+  beside_names+=("$name"); beside_pids+=("$!")
+}
+
+# joined <name>: wait for the step that `beside <name>` started; record ok or FAIL as `step` does. A name
+# that was not started is recorded as failed.
+joined() {
+  local i rc=1
+  for i in "${!beside_names[@]}"; do
+    [ "${beside_names[$i]}" = "$1" ] || continue
+    wait "${beside_pids[$i]}"; rc=$?
+    unset "beside_names[$i]" "beside_pids[$i]"
+    break
+  done
+  if [ "$rc" = 0 ]; then results+=("ok"); else results+=("FAIL"); echo "gate: $1 failed"; tail -20 "$logs/$1.log" | sed 's/^/    /'; fi
+  names+=("$1")
+}
+
+# stop_beside: end the steps still running beside the others (the gate ends before it joined them)
+stop_beside() {
+  local p
+  for p in "${beside_pids[@]+"${beside_pids[@]}"}"; do kill "$p" 2>/dev/null; done
+}
+trap stop_beside EXIT
 
 # cover <stage>…: record qa.sh stages this run covered
 cover() { covered="$covered $*"; }
@@ -318,6 +351,21 @@ if [ "$selftest" = 1 ]; then
   [ "$st" = 0 ] && [ "$(echo "$out" | tail -1)" = "GATE PASS" ] || { echo "selftest: all ok must pass"; bad=1; }
   names=(); results=(); out="$(summary)"; st=$?
   [ "$st" = 1 ] || { echo "selftest: a gate that ran nothing must not pass"; bad=1; }
+  # a step beside the others: it runs while the next step does, its result is recorded when it is joined, a
+  # failure fails the gate with its log shown, and so does a join of a step that was never started
+  names=(); results=()
+  beside slow bash -c 'for _ in $(seq 1 600); do [ -e "$1" ] && exit 0; sleep 0.1; done; exit 1' _ "$logs/next-ran"
+  step next touch "$logs/next-ran"; joined slow; out="$(summary)"; st=$?
+  [ "$st" = 0 ] && [ "${names[*]}" = "next slow" ] || { echo "selftest: a step beside the next one: $out"; bad=1; }
+  beside broken bash -c 'echo the reason; exit 3'; joined broken >"$logs/joined.out"; out="$(summary)"; st=$?
+  [ "$st" = 1 ] && echo "$out" | grep -q "^  broken *FAIL$" && grep -q 'the reason' "$logs/joined.out" ||
+    { echo "selftest: a failed step beside the others did not fail the gate: $out"; bad=1; }
+  names=(); results=(); joined never >/dev/null 2>&1; summary >/dev/null &&
+    { echo "selftest: a join of a step that was not started passed"; bad=1; }
+  # each step that the main path starts beside the others is joined there
+  main_steps="$(awk '/^\[ -n "\$id" \]/ { m = 1 } m' "$0" | grep -v '^[[:space:]]*#')"
+  [ "$(echo "$main_steps" | sed -n 's/^ *beside \([a-z-]*\) .*/\1/p' | sort)" = "$(echo "$main_steps" | grep -o 'joined [a-z-]*' | cut -d' ' -f2 | sort -u)" ] ||
+    { echo "selftest: the steps started beside the others are not those joined"; bad=1; }
   # the whole stub suite's step on a stand-in for the test binary that claims what is left of three units:
   # all shards passing with every unit claimed passes; a failed shard, or a unit no shard claimed, fails
   sb="$logs/stub-bin"
@@ -533,18 +581,12 @@ step reach bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail && "$IDE
 # that #cad's rule does not list and on a name that a file can declare and the rule leaves exact
 step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-engine ideil-engine-lib ideil-engine-rt lean-libs \
   ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
-step product-names bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
-  bash scripts/product-check.sh static --selftest &&
-  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine \
-    .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib \
-    .lake/build/lib/libleancad_LeanKernel.dylib'
-step merge-markers bash -c 'python3 -I scripts/merge-marker-check.py --selftest && python3 -I scripts/merge-marker-check.py'
-step release-check bash -c 'bash scripts/release-check.sh --selftest && bash scripts/release-check.sh --tracked'
-step gui-flows bash -c 'python3 -I scripts/gui-flow-check.py --selftest && python3 -I scripts/gui-flow-check.py'
-step registry bash -c 'python3 -I scripts/gen-registry.py --selftest && python3 -I scripts/gen-registry.py --check'
-step trust-suites bash -c 'python3 -I scripts/trust-suites-check.py --selftest && python3 -I scripts/trust-suites-check.py'
-step toolchain bash -c 'python3 -I scripts/toolchain-suites-check.py --selftest && python3 -I scripts/toolchain-suites-check.py'
-step selftests bash -c 'bash scripts/gate.sh --selftest && python3 -I scripts/gate-slot.py selftest && bash scripts/qa.sh --tools-selftest &&
+# From here two steps run beside the rest: the proofs, every time (scripts/proofs-check.sh works in a sealed
+# directory of its own and reads no build folder of this checkout; $proofs is kept for the callers that still
+# pass --proofs), and the self-tests of the tools (scratch folders of their own). The steps that read a clock,
+# the change's own tests among them, have ended.
+beside proofs bash scripts/proofs-check.sh
+beside selftests bash -c 'bash scripts/gate.sh --selftest && python3 -I scripts/gate-slot.py selftest && bash scripts/qa.sh --tools-selftest &&
   bash scripts/fresh-binary.sh --selftest && bash scripts/release-build.sh --selftest && bash scripts/fetch-packages.sh --selftest &&
   bash scripts/books-build.sh --selftest &&
   bash scripts/sealed-build.sh rules-selftest && bash tests/build/release_figures.sh &&
@@ -556,6 +598,17 @@ step selftests bash -c 'bash scripts/gate.sh --selftest && python3 -I scripts/ga
   bash tests/gui/menu_check_guard.sh && bash tests/gui/flicker_check.sh --selftest &&
   python3 -I tests/gui/front_requests.py selftest &&
   bash tests/build/home_isolate_test.sh && bash tests/gui/pace_check.sh --selftest'
+step product-names bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
+  bash scripts/product-check.sh static --selftest &&
+  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine \
+    .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib \
+    .lake/build/lib/libleancad_LeanKernel.dylib'
+step merge-markers bash -c 'python3 -I scripts/merge-marker-check.py --selftest && python3 -I scripts/merge-marker-check.py'
+step release-check bash -c 'bash scripts/release-check.sh --selftest && bash scripts/release-check.sh --tracked'
+step gui-flows bash -c 'python3 -I scripts/gui-flow-check.py --selftest && python3 -I scripts/gui-flow-check.py'
+step registry bash -c 'python3 -I scripts/gen-registry.py --selftest && python3 -I scripts/gen-registry.py --check'
+step trust-suites bash -c 'python3 -I scripts/trust-suites-check.py --selftest && python3 -I scripts/trust-suites-check.py'
+step toolchain bash -c 'python3 -I scripts/toolchain-suites-check.py --selftest && python3 -I scripts/toolchain-suites-check.py'
 # the generated files against their generators (the qa.sh stages *-sync, each named in STATIC_STAGES)
 step syncs bash -c 'python3 -I scripts/gen-abbrev.py --check vendor/vscode-lean4-abbreviations.json Ideil/Lang/AbbrevTable.lean &&
   python3 -I scripts/gen-casefold.py --check &&
@@ -573,9 +626,6 @@ step api bash scripts/api-coverage.sh
 step docs-coverage bash scripts/docs-coverage.sh
 # shellcheck disable=SC2086
 cover $STATIC_STAGES
-# the proofs, every time ($proofs is kept for the callers that still pass --proofs)
-step proofs bash scripts/proofs-check.sh
-cover proofs
 if [ "$manual" = 1 ]; then
   # the full manual build is a heavy run: it starts only with a gate place, and fails without one
   slot=0
@@ -584,6 +634,8 @@ if [ "$manual" = 1 ]; then
   done
   if [ "$slot" = 1 ]; then
     step manual bash scripts/docs-build.sh
+    # the self-tests end first: one of them lists the account's folders of releases before and after a run
+    joined selftests
     # and the manual's step of a release, in phase A's sandbox, on this checkout's build folders
     step release-manual bash tests/build/phase_a_manual.sh
     python3 -I scripts/gate-slot.py free "$id"
@@ -592,4 +644,7 @@ if [ "$manual" = 1 ]; then
   fi
   cover docs
 fi
+case " ${beside_names[*]+"${beside_names[*]}"} " in *" selftests "*) joined selftests ;; esac
+joined proofs
+cover proofs
 summary
