@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Project.CadWorker
 import LeanTests.DocumentIdentity
+import LeanTests.Support.Parts
 
 /-!
 # Lake's package overrides

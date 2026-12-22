@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Project.CadScene
 import Ideil.Project.CadWorker
 import LeanTests.DocumentIdentity
+import LeanTests.Support.Parts
 import LeanTests.Support.Timing
 
 /-!
