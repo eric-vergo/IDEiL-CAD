@@ -113,6 +113,6 @@
 394:1-394:6 info: some (true, true)
 395:1-395:6 info: some (true, true)
 396:1-396:6 info: none
-400:6-400:78 warning: Lean could not confirm that this recipe is the value of the term.
-400:6-400:78 warning: Not exact here, so the values of this solid are approximate: leancad's mark for the angle 22.5 of LeanKernel.degrees (LeanKernel.degreesExactness) could not be confirmed.
-400:6-400:78 info: volume about 3.000000: approximate⏎area about 14.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+401:6-401:78 warning: Lean could not confirm that this recipe is the value of the term.
+401:6-401:78 warning: Not exact here, so the values of this solid are approximate: leancad's mark for the angle 22.5 of LeanKernel.degrees (LeanKernel.degreesExactness) could not be confirmed.
+401:6-401:78 info: volume about 3.000000: approximate⏎area about 14.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
