@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2391,6 +2392,12 @@ def meta_closure(work, stage, tc, terminal):
         if given:
             answers(checks, f"{state}: the command reads the changed code",
                     attempt(work, "/bin/sh", "-c", given[0]), lambda text: reports(text, 4))
+            # The program that the command names keeps the folder it is run in and Lake's status.
+            entry, _, tool = shlex.split(given[0])[3:6]
+            inside = attempt(project, entry, "--lake", tool, "env", "/bin/sh", "-c", "pwd -P; exit 7")
+            checks(f"{state}: --lake runs in the folder of the call and ends as Lake does",
+                   inside.returncode == 7 and inside.stdout.split() == [str(project.resolve())],
+                   said(inside))
 
     head = 'name = "computed"\nleanOptions = {compiler.postponeCompile = true}\n'
     inline = "module\n@[inline] public def height : Nat := {}\n"
