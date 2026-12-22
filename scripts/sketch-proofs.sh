@@ -29,7 +29,8 @@
 # check: each git package's folder is a checkout of its own at the manifest's revision and URL
 #   without changed tracked files, and `lake build --no-build` says that Mathlib is built and
 #   current. It fills and builds nothing.
-# gate: check, then the package's library built with warnings as errors, then the axiom check
+# gate: check, then the package's library built, a warning in one of its own files being an error
+#   (leancad's proofs have warnings of their own, which are shown and allowed), then the axiom check
 #   (sketch-proofs/axioms.lean): every declaration rests on Lean's three standard axioms alone, and
 #   every statement of SketchProofs/Statements.lean has a theorem. When check fails, nothing is built.
 # selftest: the cases of fill, check and gate on stand-in repositories and a stand-in `lake`; then
@@ -179,14 +180,19 @@ lake_in() { (cd "$pkg" && GIT_ALLOW_PROTOCOL=file "$IDEIL_SUITE_TOOLCHAIN_DIR/bi
 
 # gate: the gate command (see the header).
 gate() {
+  local out rc
   check
-  lake_in build --wfail || die 1 "the build failed"
+  out="$(lake_in build 2>&1)"; rc=$?
+  printf '%s\n' "$out"
+  [ "$rc" = 0 ] || die 1 "the build failed"
+  ! printf '%s\n' "$out" | grep -qE '^warning: SketchProofs(/|\.lean)' || die 1 "the package's own files have warnings"
   lake_in env "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --run axioms.lean || die 1 "the axiom check failed"
   echo "sketch-proofs: PASS"
 }
 
 # selftest: fill, check and gate in a copy of this script beside stand-in repositories, with a
-# stand-in `lake` that records its arguments and refuses what LAKE_REFUSES names.
+# stand-in `lake` that records its arguments, prints LAKE_SAYS and refuses the arguments that match
+# LAKE_REFUSES.
 selftest() {
   local t c l bad=0 rev1 rev2 before out st
   t="$(mktemp -d "${TMPDIR:-/tmp}/ideil-sketch-proofs.XXXXXX")" || exit 1
@@ -229,8 +235,8 @@ selftest() {
   echo built >"$c/.lake/packages/leancad/.lake/build/o"
   cp "$here/sketch-proofs.sh" "$here/build-lock.sh" "$c/scripts/"
   echo "export IDEIL_SUITE_TOOLCHAIN_DIR='$t/tc'" >"$c/scripts/env.sh"
-  printf '%s\n' '#!/usr/bin/env bash' "echo \"\$*\" >>'$t/lake.log'" \
-    'case "$*" in "${LAKE_REFUSES:-none}"*) exit 3 ;; esac' >"$t/tc/bin/lake"
+  printf '%s\n' '#!/usr/bin/env bash' "echo \"\$*\" >>'$t/lake.log'; echo \"\${LAKE_SAYS:-}\"" \
+    'case "$*" in ${LAKE_REFUSES:-none}) exit 3 ;; esac' >"$t/tc/bin/lake"
   chmod +x "$t/tc/bin/lake"
   rev1="$(git -C "$c/.lake/packages/leancad" rev-parse HEAD)"
   rev2="$(git -C "$l/proofs/.lake/packages/mathlib" rev-parse HEAD)"
@@ -261,16 +267,22 @@ selftest() {
   run fill
   [ "$st" = 0 ] && [ -n "$before" ] && [ "$(listing)" = "$before" ] || say "a second fill changed something: $out"
   run gate
-  [ "$st" = 0 ] && [ "$(sed -n 2p "$t/lake.log")" = "build --wfail" ] && sed -n 3p "$t/lake.log" | grep -q axioms.lean ||
+  [ "$st" = 0 ] && [ "$(sed -n 2p "$t/lake.log")" = build ] && sed -n 3p "$t/lake.log" | grep -q axioms.lean ||
     say "gate did not check, build and read the axioms in this order: $(cat "$t/lake.log")"
   # Mathlib not current: nothing is built; a failed build and a failed axiom check fail the gate
-  export LAKE_REFUSES="build --no-build"; run gate
+  export LAKE_REFUSES="build --no-build*"; run gate
   [ "$st" = 1 ] && [ "$(wc -l <"$t/lake.log" | tr -d ' ')" = 1 ] || say "gate built although Mathlib is not current: $out"
-  export LAKE_REFUSES="build --wfail"; run gate
-  [ "$st" = 1 ] || say "a failed build passed the gate"
-  export LAKE_REFUSES="env"; run gate
-  [ "$st" = 1 ] || say "a failed axiom check passed the gate"
+  export LAKE_REFUSES="build"; run gate
+  [ "$st" = 1 ] && echo "$out" | grep -q "the build failed" || say "a failed build passed the gate: $out"
+  export LAKE_REFUSES="env*"; run gate
+  [ "$st" = 1 ] && echo "$out" | grep -q "the axiom check failed" || say "a failed axiom check passed the gate: $out"
   unset LAKE_REFUSES
+  # a warning in the package's own files fails the gate, one in leancad's proofs does not
+  export LAKE_SAYS="warning: SketchProofs/Check.lean:1:1: planted"; run gate
+  [ "$st" = 1 ] || say "a warning in the package passed the gate"
+  export LAKE_SAYS="warning: Proofs/Side.lean:1:1: planted"; run gate
+  [ "$st" = 0 ] || say "a warning in leancad's proofs failed the gate: $out"
+  unset LAKE_SAYS
   # the pin moved: check and fill name the folders, fill --replace makes them again
   change "$c/.lake/packages/leancad" two
   rev1="$(git -C "$c/.lake/packages/leancad" rev-parse HEAD)"

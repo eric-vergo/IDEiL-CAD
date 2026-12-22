@@ -3,7 +3,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Batteries.Tactic.PermuteGoals
-import Mathlib.Data.Nat.Notation
 import Sketch
 
 /-!
@@ -59,7 +58,7 @@ theorem forIn_none {α β : Type} {l : List α} {g : α → ForInStep (Option (O
     · rw [h]; exact .inr ⟨m, rfl⟩
 
 /-- What the checker has tested when it gives no reason to reject. -/
-theorem rejection_none {moot : List ℕ} (h : s.rejection v moot = none) :
+theorem rejection_none {moot : List Nat} (h : s.rejection v moot = none) :
     v.complete s = true ∧ s.malformed = none ∧ v.valid = true ∧ Solve.degenerate s v = none ∧
       (∀ c ∈ s.all, c.holds s v = some true) ∧
       ∀ x ∈ s.choices.zipIdx, x.1.accepts v (Choice.mask s.choices.length moot) x.2 = true := by
@@ -128,26 +127,26 @@ theorem rejection_none {moot : List ℕ} (h : s.rejection v moot = none) :
       · cases this
     · cases k
 
-theorem point?_eq {i : ℕ} : v.point? i = (v.points[i]?).getD none :=
+theorem point?_eq {i : Nat} : v.point? i = (v.points[i]?).getD none :=
   Array.getD_eq_getD_getElem? ..
 
-theorem radius?_eq {i : ℕ} : v.radius? i = (v.radii[i]?).getD none :=
+theorem radius?_eq {i : Nat} : v.radius? i = (v.radii[i]?).getD none :=
   Array.getD_eq_getD_getElem? ..
 
-theorem point?_mem {i : ℕ} {p} (h : v.point? i = some p) : some p ∈ v.points.toList := by
+theorem point?_mem {i : Nat} {p} (h : v.point? i = some p) : some p ∈ v.points.toList := by
   rw [point?_eq] at h
   cases e : v.points[i]? with
   | none => rw [e] at h; cases h
   | some q => rw [e] at h; cases h; exact Array.mem_toList_iff.2 (Array.mem_of_getElem? e)
 
-theorem radius?_mem {i : ℕ} {p} (h : v.radius? i = some p) : some p ∈ v.radii.toList := by
+theorem radius?_mem {i : Nat} {p} (h : v.radius? i = some p) : some p ∈ v.radii.toList := by
   rw [radius?_eq] at h
   cases e : v.radii[i]? with
   | none => rw [e] at h; cases h
   | some q => rw [e] at h; cases h; exact Array.mem_toList_iff.2 (Array.mem_of_getElem? e)
 
 /-- Complete values have a position for each point and a radius for each circle and arc. -/
-theorem complete_spec (h : v.complete s = true) {i : ℕ} {e : Entity}
+theorem complete_spec (h : v.complete s = true) {i : Nat} {e : Entity}
     (he : s.entity? i = some e) : (v.point? i).isSome = e.isPoint ∧
       (v.radius? i).isSome = e.centre?.isSome := by
   simp only [Values.complete, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
@@ -164,7 +163,7 @@ theorem complete_spec (h : v.complete s = true) {i : ℕ} {e : Entity}
   simpa [h1, h2, hi] using k
 
 /-- Two circles that touch exactly: what the check reads and tests. -/
-theorem holds_circles {a b : ℕ} {inner : Bool} (k : (s.isRound a && s.isRound b) = true)
+theorem holds_circles {a b : Nat} {inner : Bool} (k : (s.isRound a && s.isRound b) = true)
     (h : (Constraint.tangent a b inner).holds s v = some true) :
     ∃ p r q t, v.round? s a = some (p, r) ∧ v.round? s b = some (q, t) ∧
       (Constraint.tangent a b inner).distinctCircles s v = true ∧
@@ -177,7 +176,7 @@ theorem holds_circles {a b : ℕ} {inner : Bool} (k : (s.isRound a && s.isRound 
   exact ⟨p, r, q, t, h1, h2, Bool.and_eq_true_iff.1 (Option.some.inj h)⟩
 
 /-- A line that touches a circle exactly: what the check reads and tests. -/
-theorem holds_line {a b : ℕ} {inner : Bool} (k : ¬ (s.isRound a && s.isRound b) = true)
+theorem holds_line {a b : Nat} {inner : Bool} (k : ¬ (s.isRound a && s.isRound b) = true)
     (h : (Constraint.tangent a b inner).holds s v = some true) :
     ∃ l o, (if s.isStraight a = true then (a, b) else (b, a)) = (l, o) ∧
       ∃ p q c r, v.ends? s l = some (p, q) ∧ v.round? s o = some (c, r) ∧
@@ -192,7 +191,7 @@ theorem holds_line {a b : ℕ} {inner : Bool} (k : ¬ (s.isRound a && s.isRound 
   exact ⟨l, o, rfl, p, q, c, r, h1, h2, Option.some.inj h⟩
 /-! ### Values in their slots -/
 
-theorem getD_set {α : Type} (a : Array α) (i j : ℕ) (x e : α) :
+theorem getD_set {α : Type} (a : Array α) (i j : Nat) (x e : α) :
     (a.setIfInBounds i x).getD j e = if i = j ∧ i < a.size then x else a.getD j e := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
   by_cases h : i = j
@@ -200,11 +199,11 @@ theorem getD_set {α : Type} (a : Array α) (i j : ℕ) (x e : α) :
     by_cases k : i < a.size <;> simp [k]
   · simp [h]
 
-theorem point?_place (v : Values) (i j : ℕ) (p) :
+theorem point?_place (v : Values) (i j : Nat) (p) :
     (v.place i p).point? j = if i = j ∧ i < v.points.size then some p else v.point? j :=
   getD_set ..
 
-theorem radius?_size (v : Values) (i j : ℕ) (r) :
+theorem radius?_size (v : Values) (i j : Nat) (r) :
     (v.size i r).radius? j = if i = j ∧ i < v.radii.size then some r else v.radius? j :=
   getD_set ..
 
@@ -272,14 +271,14 @@ theorem solve_ok {s : Sketch} {b : Budget} {sol : Solution} (h : s.solve b = .ok
   exact hs
 
 theorem steps_cons {s : Sketch} {b : Budget} {e : Step} {l : List Step} {v v' : Values}
-    {gs gs' : List Growth} {m m' u u' : List ℕ}
+    {gs gs' : List Growth} {m m' u u' : List Nat}
     (h : Solve.steps s b (e :: l) (v, gs, m, u) = .ok (v', gs', m', u')) :
     ∃ D, Solve.step s b v e = .ok D ∧
       Solve.steps s b l (D.values, gs ++ D.growth, m ++ D.moot, u ++ D.uses) =
         .ok (v', gs', m', u') := ok_bind.1 h
 
 /-- What a step returns after the size of its points is checked. -/
-theorem check_ok {s : Sketch} {b : Budget} {v : Values} {ps u m : List ℕ} {D : Solve.Done}
+theorem check_ok {s : Sketch} {b : Budget} {v : Values} {ps u m : List Nat} {D : Solve.Done}
     (h : Solve.step.check s b v ps u m = .ok D) : D.values = v ∧ D.moot = m := by
   unfold Solve.step.check at h
   obtain rfl : D = ⟨v, ps.map (Solve.grow v), m, u⟩ := by
@@ -287,16 +286,17 @@ theorem check_ok {s : Sketch} {b : Budget} {v : Values} {ps u m : List ℕ} {D :
     refine Gives.bind fun _ => Gives.pure
   exact ⟨rfl, rfl⟩
 
-theorem meetPair_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {x y : Locus}
-    {xs : List LeanKernel.Surd} {u : List ℕ} {o : Option (List LeanKernel.Solid.P2)} {r : List ℕ}
+theorem meetPair_ok {s : Sketch} {b : Budget} {v : Values} {p : Nat} {x y : Locus}
+    {xs : List LeanKernel.Surd} {u : List Nat} {o : Option (List LeanKernel.Solid.P2)}
+    {r : List Nat}
     (h : Solve.meetPair s b v p x y xs u = .ok (o, r)) :
     ∃ S T, Solve.shape s v u x = .ok S ∧ Solve.shape s v u y = .ok T ∧ Solve.meet S T = o := by
   simp only [Solve.meetPair, ok_bind, ok_pure, Prod.mk.injEq] at h
   obtain ⟨_, -, S, hS, T, hT, h, -⟩ := h
   exact ⟨S, T, hS, hT, h⟩
 
-theorem meetAlts_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {xs : List LeanKernel.Surd}
-    {l : List (Locus × Locus × List ℕ)} {ps : List LeanKernel.Solid.P2} {r u : List ℕ}
+theorem meetAlts_ok {s : Sketch} {b : Budget} {v : Values} {p : Nat} {xs : List LeanKernel.Surd}
+    {l : List (Locus × Locus × List Nat)} {ps : List LeanKernel.Solid.P2} {r u : List Nat}
     (h : Solve.meetAlts s b v p xs l = .ok (some (ps, r, u))) :
     ∃ t ∈ l, ∃ S T w, Solve.shape s v w t.1 = .ok S ∧ Solve.shape s v w t.2.1 = .ok T ∧
       Solve.meet S T = some ps := by
@@ -317,8 +317,8 @@ theorem meetAlts_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {xs : List 
       exact ⟨_, List.mem_cons_self .., S, T, w, h1, h2, h3.trans (congrArg some this.1)⟩
 
 /-- A meeting takes a pair of its loci that meet in points, and picks one of them. -/
-theorem meet_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {x y : Locus} {uses ds : List ℕ}
-    {alts : List (Locus × Locus × List ℕ)} {D : Solve.Done}
+theorem meet_ok {s : Sketch} {b : Budget} {v : Values} {p : Nat} {x y : Locus} {uses ds : List Nat}
+    {alts : List (Locus × Locus × List Nat)} {D : Solve.Done}
     (h : Solve.step s b v (.meet p x y uses ds alts) = .ok D) :
     ∃ t ∈ (x, y, uses) :: alts, ∃ S T w ps u hint one, Solve.shape s v w t.1 = .ok S ∧
       Solve.shape s v w t.2.1 = .ok T ∧ Solve.meet S T = some ps ∧
@@ -345,8 +345,8 @@ theorem meet_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {x y : Locus} {
     exact ⟨_, List.mem_cons_self .., S, T, uses, qs, _, _, one, h1, h2, h3, hv, m⟩
 
 /-- Two points that touch two circles: one of the pairs found is picked. -/
-theorem touch_ok {s : Sketch} {b : Budget} {v : Values} {p q c c' : ℕ} {r e : Len}
-    {uses ds : List ℕ} {D : Solve.Done}
+theorem touch_ok {s : Sketch} {b : Budget} {v : Values} {p q c c' : Nat} {r e : Len}
+    {uses ds : List Nat} {D : Solve.Done}
     (h : Solve.step s b v (.touch p q c r c' e uses ds) = .ok D) :
     ∃ x R y E what hint one, Solve.point s v c = .ok x ∧ Solve.len s v uses r = .ok R ∧
       Solve.point s v c' = .ok y ∧ Solve.len s v uses e = .ok E ∧
@@ -359,7 +359,7 @@ theorem touch_ok {s : Sketch} {b : Budget} {v : Values} {p q c c' : ℕ} {r e : 
   obtain ⟨rfl, m⟩ := check_ok h
   exact ⟨x, R, y, E, _, _, one, hx, hR, hy, hE, hv, m⟩
 
-theorem size_ok {s : Sketch} {b : Budget} {v : Values} {o : ℕ} {r : Len} {uses : List ℕ}
+theorem size_ok {s : Sketch} {b : Budget} {v : Values} {o : Nat} {r : Len} {uses : List Nat}
     {D : Solve.Done} (h : Solve.step s b v (.size o r uses) = .ok D) :
     ∃ x, Solve.len s v uses r = .ok x ∧ D.values = v.size o x ∧ D.moot = [] := by
   simp only [Solve.step, ok_bind] at h
@@ -372,15 +372,15 @@ theorem size_ok {s : Sketch} {b : Budget} {v : Values} {o : ℕ} {r : Len} {uses
         | split
   exact ⟨x, hx, rfl, rfl⟩
 
-theorem same_ok {s : Sketch} {b : Budget} {v : Values} {p q : ℕ} {uses : List ℕ}
+theorem same_ok {s : Sketch} {b : Budget} {v : Values} {p q : Nat} {uses : List Nat}
     {D : Solve.Done} (h : Solve.step s b v (.same p q uses) = .ok D) :
     ∃ x, Solve.point s v q = .ok x ∧ D.values = v.place p x ∧ D.moot = [] := by
   simp only [Solve.step, ok_bind, ok_pure] at h
   obtain ⟨x, hx, rfl⟩ := h
   exact ⟨x, hx, rfl, rfl⟩
 
-theorem fix_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {x y : LeanKernel.Surd}
-    {uses : List ℕ} {D : Solve.Done} (h : Solve.step s b v (.fix p x y uses) = .ok D) :
+theorem fix_ok {s : Sketch} {b : Budget} {v : Values} {p : Nat} {x y : LeanKernel.Surd}
+    {uses : List Nat} {D : Solve.Done} (h : Solve.step s b v (.fix p x y uses) = .ok D) :
     D.values = v.place p (x, y) ∧ D.moot = [] := by
   simp only [Solve.step, ok_pure] at h
   subst h
@@ -388,7 +388,7 @@ theorem fix_ok {s : Sketch} {b : Budget} {v : Values} {p : ℕ} {x y : LeanKerne
 
 /-- The candidate that is picked is the only one, or the only one on which every choice is
 strict. -/
-theorem pick_ok {α : Type} {s : Sketch} {what : String} {uses ds : List ℕ} {place : α → Values}
+theorem pick_ok {α : Type} {s : Sketch} {what : String} {uses ds : List Nat} {place : α → Values}
     {cands : List α} {hint : List α → String} {v : Values} {one : Bool}
     (h : Solve.pick s what uses ds place cands hint = .ok (v, one)) :
     (one = true ∧ ∃ c, cands = [c] ∧ v = place c) ∨
@@ -423,12 +423,12 @@ theorem pick_ok {α : Type} {s : Sketch} {what : String} {uses ds : List ℕ} {p
 
 /-! ### The planner -/
 
-theorem unknown_point {i : ℕ} (h : s.isPoint i = true) : .point i ∈ s.unknowns := by
+theorem unknown_point {i : Nat} (h : s.isPoint i = true) : .point i ∈ s.unknowns := by
   obtain ⟨e, he, k⟩ := (Option.any_eq_true ..).1 h
   refine List.mem_filterMap.2 ⟨(e, i), List.mk_mem_zipIdx_iff_getElem?.2 he, ?_⟩
   cases e <;> simp_all [Entity.isPoint]
 
-theorem unknown_radius {i : ℕ} (h : s.isRound i = true) : .radius i ∈ s.unknowns := by
+theorem unknown_radius {i : Nat} (h : s.isRound i = true) : .radius i ∈ s.unknowns := by
   obtain ⟨e, he, k⟩ := (Option.any_eq_true ..).1 h
   refine List.mem_filterMap.2 ⟨(e, i), List.mk_mem_zipIdx_iff_getElem?.2 he, ?_⟩
   cases e <;> simp_all [Entity.centre?]
@@ -457,7 +457,7 @@ theorem plan_ok {s : Sketch} {p : Plan} (h : s.plan = .ok p) : s.malformed = non
     exact ⟨rfl, fun u hu => List.all_eq_true.1 k u hu⟩
   · exact absurd (ok_bind.1 h).choose_spec.1 not_throw
 
-theorem sizeOf_shape {cx : Ctx} {st : PlanState} {dirs : Array (Option DirInfo)} {o : ℕ}
+theorem sizeOf_shape {cx : Ctx} {st : PlanState} {dirs : Array (Option DirInfo)} {o : Nat}
     {e : Step} (h : Plan.sizeOf cx st dirs o = some e) : ∃ r u, e = .size o r u := by
   simp only [Plan.sizeOf, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨c, -, h⟩ := h
@@ -468,7 +468,7 @@ theorem sizeOf_shape {cx : Ctx} {st : PlanState} {dirs : Array (Option DirInfo)}
     | (obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.1 h; exact ⟨_, _, h.symm⟩)
     | split at h
 
-theorem direct_shape {cx : Ctx} {st : PlanState} {p : ℕ} {e : Step}
+theorem direct_shape {cx : Ctx} {st : PlanState} {p : Nat} {e : Step}
     (h : direct cx st p = some e) : (∃ x y u, e = .fix p x y u) ∨ ∃ q u, e = .same p q u := by
   obtain ⟨k, -, h⟩ := List.exists_of_findSome?_eq_some h
   repeat' first

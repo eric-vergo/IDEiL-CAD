@@ -367,8 +367,9 @@ another revision again. `scripts/cad-worktree.sh` clones the folder into a new w
 `bash scripts/sketch-proofs.sh gate` is the package's check, a stage of `scripts/qa.sh` and a step of
 `scripts/gate.sh`. It runs every time, because the sketch package, leancad's pin and the package itself
 can each break a proof. Lake decides what to build again. The check stops when a package differs
-from its pin or when Lake would build a module of Mathlib. Otherwise it builds the library with
-warnings as errors and runs `sketch-proofs/axioms.lean`. This program reads every declaration of the
+from its pin or when Lake would build a module of Mathlib. Otherwise it builds the library,
+where a warning in one of the package's own files is an error (leancad's proofs have warnings of
+their own), and runs `sketch-proofs/axioms.lean`. This program reads every declaration of the
 compiled library and fails when one rests on another axiom than Lean's three standard ones (an
 unfinished proof and a proof by compiled code both do), when a file is not part of the library, or
 when a statement of `Statements.lean` has no theorem.

@@ -1728,8 +1728,8 @@ file := "Build-bundle-and-gate-scripts"
   beside this one, Mathlib with its build among them. It compares each revision with the manifest
   before it copies anything, and holds the build lock of the tree it reads. `check` compares the
   folder with the manifest and makes sure that Lake would not build Mathlib. `gate` runs the check,
-  builds the library with warnings as errors and runs the axiom check. The self-test runs these
-  cases on stand-in repositories.
+  builds the library, refuses a warning in its own files, and runs the axiom check. The self-test
+  runs these cases on stand-in repositories.
 
   Why not Lean: Shell, not Lean: it drives git, cp and Lake before anything in the package is
   built.
