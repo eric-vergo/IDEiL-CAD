@@ -377,7 +377,8 @@ structure Session where
   /-- Recheck the workspace and options while the worker is still elaborating. -/
   setupWarning? : IO (Option String) := pure none
   /-- Recheck the settings and the inputs of the finished elaboration, and that the CAD library was
-  imported when the document needs it (`ProjectInfo.settingsWarning?`). -/
+  imported when the document needs it (`ProjectInfo.settingsWarning?`). In a project with a CAD
+  library of its own that is not built, the reason names that library (`Bundled.notesFor`). -/
   settingsWarning? : IO (Option String) := pure none
   /-- True if the settings or the inputs of the worker changed since it got them
   (`ProjectInfo.changed?`). -/
@@ -455,7 +456,9 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
       info.settingsWarning? file
     settingsWarning? := do
       let some (info, eng) ← project.get | return none
-      info.settingsWarning? file (some eng)
+      if let some why ← info.settingsWarning? file (some eng) then return some why
+      if info.bundled.refused.isEmpty then return none
+      return (Bundled.notesFor info.bundled.refused (← eng.diagnostics))[0]?.map (·.message)
     changed? := do
       let some (info, eng) ← project.get | return false
       info.changed? file eng

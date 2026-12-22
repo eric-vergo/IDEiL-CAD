@@ -5,14 +5,18 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.UI.State.Access
 
 /-!
-# Editor groups and tab names
+# Editor groups, the verdict of a tab, and tab names
 
 The two groups of the split editor. The focused group is in `State.docs` and `State.active`, and the
 other group is in `State.other?`. The functions are `isSplit`, `allDocs`, `swapped`, `focusGroup`,
 `mapAllDocs`, `toGroupWith`, `dropFocusedGroup` and `inactiveLook`.
 
-This module also has what names a tab: `EditorDoc.tabName`, `EditorDoc.withLang`,
-`EditorDoc.isBlank`, `anyDirty` and the window `title`.
+This module also has these items:
+
+* what the engines say of a tab now (`verdictOf`), and the messages of a tab as IDEiL shows them
+  (`shownDiags`);
+* what names a tab: `EditorDoc.tabName`, `EditorDoc.withLang`, `EditorDoc.isBlank`, `anyDirty` and
+  the window `title`.
 -/
 
 namespace Ideil.UI
@@ -108,6 +112,58 @@ now. Each mark is derived from this verdict at the time that it is drawn. No tab
 def verdictOf (s : State) (d : EditorDoc) : DocVerdict :=
   let v := (s.board.find? d.doc.path.toString d.uid).getD {}
   if s.follows d then v else v.notFollowed
+
+/-! ### CAD results that are not confirmed now -/
+
+/-- True if the text `t` has a label of a CAD result, "exact, not proved" or "approximate".
+
+A message does not say which command wrote it. Thus IDEiL knows a CAD result only by the words that
+`CadView.Cad.reportText` gives it. This function and `isCadResult` are the only place of the editor
+that reads these words. -/
+def quotesCadResult (t : String) : Bool :=
+  t.contains ": exact, not proved" || t.contains ": approximate"
+
+/-- True if the message `x` is the result of a `#cad` command. Its first line is the volume of the
+solid and the label of the volume (`quotesCadResult`). -/
+def isCadResult (x : Diag) : Bool :=
+  x.severity == .info && x.message.startsWith "volume " &&
+    quotesCadResult (x.message.takeWhile (· != '\n')).toString
+
+/-- The words that IDEiL puts before a CAD result of tab `d`, when that result is not confirmed now.
+They are these:
+
+* the reason that the verdict of the tab gives (`verdictOf`), for example "Dimensions was rebuilt
+  since this file was checked";
+* "not confirmed yet" while the engine checks the file: the result is of the check before or of the
+  check that runs;
+* else "from the last check".
+
+The value is `none` only when the engine of the tab says now that it finished this text
+(`DocVerdict.finishedAt`). Thus a tab that is not the followed one always has words. The rule asks
+no engine: each reader applies it at the time that it draws the messages (`shownDiags`). -/
+def resultLead? (s : State) (d : EditorDoc) : Option String :=
+  let last := "from the last check"
+  match (s.verdictOf d).engine with
+  | some (.ready, g) => if g == d.editGen then none else some last
+  | some (.unconfirmed why, _) => some why
+  | some (.noProject why, g) | some (.uncovered why, g) =>
+    some (if g == d.editGen then why else last)
+  | some (.busy, _) => some "not confirmed yet"
+  | _ => some last
+
+/-- The messages `ds` of tab `d` as IDEiL shows them. A CAD result that is not confirmed now has the
+words of `resultLead?` before it. Thus the label "exact, not proved" is never shown alone after an
+import or the text changed. The words come first, so a text that is cut on the right keeps them.
+
+Each reader that shows the text of a message takes it from here. These are the Problems list, the
+message after the line, the message line, the infoview, F8 and a press on the gutter. When there is
+nothing to add, the result is `ds` itself, so that a layout made for it still fits by pointer. -/
+def shownDiags (s : State) (d : EditorDoc) (ds : Array Diag := d.diagnostics) : Array Diag :=
+  if !ds.any isCadResult then ds else
+  match s.resultLead? d with
+  | none => ds
+  | some lead => ds.map fun x =>
+    if isCadResult x then { x with message := s!"{lead}: {x.message}" } else x
 
 /-- When no tab of the focused group satisfies `p` and a tab of the other group does, focuses that
 group with that tab active. The same file is never open in the two groups. -/

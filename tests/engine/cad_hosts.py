@@ -1245,8 +1245,9 @@ def project_settings(work, stage, terminal, build):
     try:
         diagnostics("confirmed Lake settings", stale=True)
         if len(sys.argv) == 1:
-            out = run(project, *session, "list")
-            assert "confirmed Lake settings" in out and "solids v=" not in out, out
+            out = run(project, *session, "list", "starts")
+            assert "confirmed Lake settings" in out and "(extra)" in out, out
+            assert "solids v=" not in out and "starts=1 " in out, out
     finally:
         absent.rename(extra)
     diagnostics("exact")

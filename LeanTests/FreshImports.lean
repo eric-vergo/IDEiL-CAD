@@ -19,7 +19,8 @@ user sees. They run in the embedded engine and in the supervised one:
 1. **Old modules** (`old`): a source changes, one of two modules is built again, or a module
    imports one more. A restart and an edit of the header show the numbers of the build that Lake
    takes as current, or no number. So does the engine after its worker died (`died`).
-2. **Changes meanwhile** (`meanwhile`): a compiled file is written while Lake answers.
+2. **Changes meanwhile** (`meanwhile`, `setups`): a compiled file is written while Lake answers, or
+   Lake gives the file another setup than the engine has.
 3. **Compiled code** (`compiled`): a module that ran another one while it was compiled is old, and
    only the Lake of the app knows it.
 4. **New files** (`typed`): Lake is asked about the header in the editor. The file on disk can have
@@ -233,6 +234,38 @@ def meanwhile (check : Check) : IO Unit := eachKind fun kind make root => do
     let ms ← settled eng
     check s!"{kind}: the next import has the numbers again" (shows "24" ms) s!"{ms}"
 
+/-- Lake gives the file another setup than the engine has, although no settings file changed.
+Nothing is measured, and the message says what differs. -/
+def setups (check : Check) : IO Unit := withTempDir fun tmp => do
+  let file := (← IO.FS.realPath tmp) / "Doc.lean"
+  let text := "import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\n"
+  IO.FS.writeFile file text
+  -- (the embedded engine imports a few times only)
+  Embedded.importCount.set 0
+  let answer ← IO.mkRef ({} : ImportSetup)
+  let bundled ← Bundled.offerFor none
+  let eng ← Embedded.create (← permit .engine) (searchPath := bundled.searchPathAfter #[])
+    (rooted := bundled.plugins) (options := SetupScope.loose.addTo {})
+    (confirm := fun _ => return .current (← answer.get))
+  try
+    eng.openDoc file text
+    let ms ← settled eng
+    check "setup: with the setup of the engine there is a number" (volumes ms == ["24"]) s!"{ms}"
+    let others : List (String × ImportSetup) :=
+      [("options", { options := .ofArray #[⟨`autoImplicit, false⟩] }),
+        ("shared libraries", { dynlibs := #[file] })]
+    for (what, other) in others do
+      answer.set other
+      eng.restart
+      let ms ← settled eng
+      check s!"setup: with other {what} there is none"
+        (ms == #[s!"{Embedded.cadSetupNeeded}: Lake gives this file other {what} now"]) s!"{ms}"
+    answer.set {}
+    eng.restart
+    let ms ← settled eng
+    check "setup: with its own setup the number is there again" (volumes ms == ["24"]) s!"{ms}"
+  finally eng.shutdown
+
 /-! ## 3. Compiled code -/
 
 /-- A module of the module system that runs another one while it is compiled, through a
@@ -374,18 +407,28 @@ def closed (check : Check) : IO Unit := eachKind fun kind make root => do
     IO.sleep 1000
     check s!"{kind}: a question goes on when the text below the header is edited"
       ((← runs root).size == n + 1 && (← Ideil.Rt.IO.processExists first)) s!"{← runs root}"
-    eng.update 2 (client "\n" ++ "#eval 6 * 7\n")
+    -- (an import without its name, as while it is typed: Lean imports nothing then)
+    eng.update 2 (client "import\n")
+    check s!"{kind}: a question ends when the header does not read any more" (← gone first) ""
+    let ms ← settled eng
+    check s!"{kind}: the error of that header is there, and Lake is not asked about it"
+      (ms.size == 1 && !ms.any (·.startsWith Embedded.cadRefused) && (← runs root).size == n + 1)
+      s!"{ms}"
+    eng.update 3 client
     let second ← nextRun root (n + 1)
-    check s!"{kind}: a question about a header that is gone ends, with its Lake" (← gone first) ""
+    -- (the same imports, one line below)
+    eng.update 4 (client "\n" ++ "#eval 6 * 7\n")
+    check s!"{kind}: a question about a header that is gone ends, with its Lake" (← gone second) ""
+    let third ← nextRun root (n + 2)
     IO.FS.removeFile (root / "pause")
     let ms ← settled eng
     check s!"{kind}: the numbers are those of the newest text"
       (shows "24" ms && ms.contains "42") s!"{ms}"
     IO.FS.writeFile (root / "pause") ""
     eng.restart
-    let third ← nextRun root (n + 2)
+    let fourth ← nextRun root (n + 3)
     eng.shutdown
-    check s!"{kind}: no Lake is left when the engine closes" ((← gone second) && (← gone third))
+    check s!"{kind}: no Lake is left when the engine closes" ((← gone third) && (← gone fourth))
       ""
 
 /-- The folder loses its trust while Lake is asked. -/
@@ -516,6 +559,18 @@ def editor (check : Check) : IO Unit := do
 
 /-! ## 8. The CAD view -/
 
+/-- Gives the project at `root` the dependency `more`, a folder beside its files, as Lake records
+it. -/
+def withDependency (root : System.FilePath) : IO Unit := do
+  IO.FS.createDirAll (root / "more")
+  IO.FS.writeFile (root / "more" / "lakefile.toml") "name = \"more\"\n"
+  IO.FS.writeFile (root / "lakefile.lean") (lakefile ++ "\nrequire more from \"more\"\n")
+  IO.FS.writeFile (root / "lake-manifest.json")
+    "{\"version\": \"1.1.0\", \"packagesDir\": \".lake/packages\", \"packages\": [{\
+      \"type\": \"path\", \"scope\": \"\", \"name\": \"more\", \"dir\": \"more\", \
+      \"manifestFile\": \"lake-manifest.json\", \"inherited\": false, \
+      \"configFile\": \"lakefile.toml\"}], \"name\": \"dims\", \"lakeDir\": \".lake\"}\n"
+
 /-- The CAD view's own worker, through the session that the view uses. -/
 def view (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
@@ -582,6 +637,30 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
     build root
     let last ← scene
     check "view: it is there again after a build" (shows last 4 && (← current last)) (said last)
+    withDependency root
+    build root
+    let whole ← scene
+    check "view: the scene of the project with a dependency" (shows whole 4) (said whole)
+    IO.FS.rename (root / "more") (tmp / "more")
+    check "view: a dependency that is gone is a reason to ask again" (← s.stale? false) ""
+    let n ← s.starts.get
+    let without ← scene
+    check "view: then it has no scene, and the reason names the dependency"
+      (match without with
+        | .error e => e.startsWith Embedded.cadSetupNeeded && (e.splitOn "(more)").length == 2
+        | .ok _ => false) (said without)
+    check "view: one worker was started for that answer, and time is no reason for another"
+      ((← s.starts.get) == n + 1 && !(← s.stale? false)) s!"{(← s.starts.get) - n}"
+    IO.FS.rename (tmp / "more") (root / "more")
+    check "view: the dependency is a reason to ask again when it is back" (← s.stale? false) ""
+    let back ← scene
+    check "view: and the scene is there again" (shows back 4 && (← current back)) (said back)
+    IO.FS.writeFile (root / "lean-toolchain") "leanprover/lean4:v4.0.0-none\n"
+    let n ← s.starts.get
+    let foreign ← scene
+    check "view: with a toolchain that is not installed it has none, and one worker was started"
+      (foreign matches .error _ && (← s.starts.get) == n + 1)
+      s!"{said foreign} ({(← s.starts.get) - n})"
   finally
     s.close
     CadWorker.closeAll
@@ -592,6 +671,7 @@ def run (check : Check) : IO Unit := do
   old check
   died check
   meanwhile check
+  setups check
   compiled check
   typed check
   quiet check
