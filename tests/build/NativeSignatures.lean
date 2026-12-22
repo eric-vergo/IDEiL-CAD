@@ -10,6 +10,8 @@ import Lean
 Run with the pinned Lean after the reach targets build. Read native declarations from generated
 C for tracked modules. Compile the product and test implementations separately with a forced
 header. Check the exported names as well because a prototype does not require a definition.
+Every binding that the library `Ideil` uses must be defined in the static library `libideil_c`:
+the manual links that library and has stand-ins only for the bindings under `IdeilGui/`.
 -/
 
 open System
@@ -127,12 +129,30 @@ private def controller (dir build : FilePath) : IO Unit := do
         throw <| IO.userError "missing stand-in for the multi-axis reader"
   IO.println "Controller ring and GUI reader links passed"
 
+/-- The names of `names` that the symbols `defined` (one a line, as `nm -gjU` prints them) lack. -/
+private def undefinedIn (defined : String) (names : Array String) : Array String :=
+  let symbols := defined.splitOn "\n"
+  names.filter fun name => !symbols.contains ("_" ++ name)
+
+/-- Check that `libideil_c` defines each native name in the generated C of the modules `files` under
+`Ideil/`, and that the test finds a name which only an object of the GUI defines. -/
+private def runtimeLibrary (dir build : FilePath) (files : List String) : IO Unit := do
+  let names ← writeHeader dir (build / "ir") (files.filter (·.startsWith "Ideil/"))
+  let defined ← IO.Process.run {
+    cmd := "nm", args := #["-gjU", (build / "lib" / "libideil_c.a").toString] }
+  let gui := "ideil_gui_webview_query"
+  unless undefinedIn defined (names.push gui) == #[gui] do
+    throw <| IO.userError s!"bindings of Ideil/ that libideil_c does not define: \
+      {undefinedIn defined names}"
+  IO.println s!"Runtime library: {names.size} bindings of Ideil/ defined in libideil_c"
+
 /-- Compare generated prototypes with each implementation in the Lake object tables. -/
 private def check (dir build : FilePath) : IO Unit := do
   formatting dir
   controller dir build
   let files ← IO.Process.run { cmd := "git", args := #["ls-files", "--",
     ":(top,glob)*.lean", "Ideil/*.lean", "IdeilGui/*.lean", "LeanTests/*.lean"] }
+  runtimeLibrary dir build (files.splitOn "\n")
   let names ← writeHeader dir (build / "ir") (files.splitOn "\n")
   let mut group := ""
   let mut found := #[]

@@ -258,6 +258,9 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
   Only the product GUI can import the HID reader functions. The ring test uses synthetic data.
   The link alone cannot check argument types. The prototypes cannot distinguish a borrowed
   Lean object from one that the callee must release.
+  Every binding that the generated C of `Ideil/` names must be defined in the static library
+  `libideil_c`: the manual links that library, and has stand-ins only for the bindings under
+  `IdeilGui/`.
 - **Admission.** `par.py` starts the long stages first (`--first`), runs at most a few heavy stages
   at once (`--heavy`: those that start a build or many processes: the pty suite, the manual, the
   auto-blueprint fixtures, the engine suite, the provenance clone), starts fewer stages while the load
