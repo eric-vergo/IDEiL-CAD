@@ -994,14 +994,12 @@ structure ToolchainLib where
   real? : Option String
 
 /-- The library of the toolchain at `sysLib` (`<sysroot>/lib/lean`), with its real path resolved
-one time. IDEiL and Lake can spell the folder in different ways when a link leads to the toolchain,
-so the real path and each entry of the search path `sp` that leads to the same folder are spellings
-of it too. -/
-def ToolchainLib.of (sysLib : String) (sp : Lean.SearchPath := []) : IO ToolchainLib := do
-  let some real ← realPath? sysLib | return { spellings := #[sysLib], real? := none }
-  let others ← sp.toArray.filterM fun e => return (← realPath? e) == some real
-  return { spellings := #[sysLib, real.toString] ++ others.map (·.toString)
-           real? := some real.toString }
+one time. Lake names the folder by its real path, also when a link leads to the toolchain, so that
+is a spelling of it too. No other folder is: a build folder of a project that is a link into the
+toolchain stays a folder of the project. -/
+def ToolchainLib.of (sysLib : String) : IO ToolchainLib := do
+  let real? := (← realPath? sysLib).map (·.toString)
+  return { spellings := #[sysLib] ++ real?.toArray, real? }
 
 /-- True if the file `p` is in the library of the toolchain `lib` or below it. Both tests must
 pass, each by whole path components (`<sysroot>/lib/lean-x/F` is not in `<sysroot>/lib/lean`):
@@ -1255,7 +1253,7 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
   let some parsed := d.snap.result?
     | return { importAt, gap? := some headerNotReadWhy, loaded := { importAt } }
   let sp ← Lean.searchPathRef.get
-  let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString sp
+  let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
   let processed := parsed.processedSnap.get
   let some hps := processed.result? | do
     let msgs ← processed.diagnostics.msgLog.toList.mapM (·.data.toString)

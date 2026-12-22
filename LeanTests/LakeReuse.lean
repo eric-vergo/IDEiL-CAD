@@ -217,10 +217,17 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
     IO.FS.createDirAll (tmp / "disk" / "tc" / "lib" / "lean")
     let r ← IO.Process.output { cmd := "/bin/ln", args := #["-s", (tmp / "disk" / "tc").toString,
       (tmp / "tc").toString] }
-    let got ← parseEnvDump s!"LEAN_SYSROOT={tmp}/tc\nLEAN_PATH=/p/a:{tmp}/disk/tc/lib/lean\n"
+    -- a build folder that is itself a link into the toolchain stays a folder of the project
+    let own := tmp / "own"
+    let r2 ← IO.Process.output { cmd := "/bin/ln", args := #["-s",
+      (tmp / "disk" / "tc" / "lib" / "lean").toString, own.toString] }
+    let got ← parseEnvDump
+      s!"LEAN_SYSROOT={tmp}/tc\nLEAN_PATH=/p/a:{own}:{tmp}/disk/tc/lib/lean:{tmp}/tc/lib/lean\n"
       (tmp / "tc" / "lib" / "lean")
-    check "parseEnvDump: LEAN_PATH without the toolchain's, when a link leads to the toolchain"
-      (r.exitCode == 0 && got == some (fps #["/p/a"], #[])) s!"{repr got}"
+    check "parseEnvDump: LEAN_PATH without the toolchain's, when a link leads to the toolchain, \
+        and with a folder of the project that is a link into it"
+      (r.exitCode == 0 && r2.exitCode == 0 && got == some (fps #["/p/a", own.toString], #[]))
+      s!"{repr got}"
   check "parseEnvDump: no LEAN_PATH: none" ((← parseEnvDump "HOME=/h\n" sys) == none) ""
   check "lakefilePrecompiles: on, off, commented, extern_lib"
     (lakefilePrecompiles "package x where\n  precompileModules := true\n" &&
@@ -870,7 +877,7 @@ def slowList (check : Check) : IO Unit := withTempDir fun tmp => do
   invalidate root
 
 /-- A header that Lean cannot read has no import, so the engine lists none. That is its answer, and
-the file does not wait for another one. -/
+the file does not wait for another one: it says that its header was not read. -/
 def brokenHeader (check : Check) (kind : EngineKind) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let root := tmp / "proj"
@@ -882,9 +889,10 @@ def brokenHeader (check : Check) (kind : EngineKind) : IO Unit := withTempDir fu
     IO.FS.writeFile (tmp / "release-A.lean") ""
     Ideil.Engine.Embedded.importCount.set 0
     let (s, w) ← watchFile root (root / "A.lean") kind
-    waitUntil (do w.step s; return (← w.items.get).contains .ready) 60000
+    let over : EngineRun := .uncovered Ideil.Engine.Embedded.headerNotReadWhy
+    waitUntil (do w.step s; return (← w.items.get).contains over) 60000
     check s!"questions: a header that Lean cannot read does not keep the file waiting ({how})"
-      ((← w.items.get).contains .ready) s!"{← w.label.get} {repr (← w.items.get)}"
+      ((← w.items.get).contains over) s!"{← w.label.get} {repr (← w.items.get)}"
     w.hk.onQuit
   invalidate root
 
