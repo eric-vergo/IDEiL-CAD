@@ -84,6 +84,8 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.importsOf}
 
+{apiDecl Ideil.Project.AutoBlueprint.Built.withImports}
+
 {apiDecl Ideil.Project.AutoBlueprint.goneOf}
 
 {apiDecl Ideil.Project.AutoBlueprint.refsOf}
