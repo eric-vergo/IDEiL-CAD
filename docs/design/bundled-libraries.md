@@ -450,7 +450,8 @@ the settings lookup of the private Lake says in a line of its own when either st
 private compiler once for each installation and toolchain in `cad-lake/` of the app's cache
 folder, puts it in place in one step, checks that the program there is the installation's own,
 and gives it the remaining arguments. Only an installed app can prepare it, so the warning of a
-development build gives no command.
+development build gives no command. Lake is not asked about a file outside each project, so such a
+file gets no such warning.
 
 ## The release and its checks
 
