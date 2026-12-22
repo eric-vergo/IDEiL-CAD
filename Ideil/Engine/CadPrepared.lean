@@ -70,14 +70,14 @@ def aside (cache : FilePath) (name : String) : IO FilePath :=
 def originName : String := "launcher.path"
 
 /-- Take a shared hold of the private Lake `root` for a run, or `none` when it is not there. The
-hold lasts until the handle is unlocked. `clean` leaves a folder that is held. -/
+hold lasts as long as the process has the handle open and does not unlock it. `clean` leaves a
+folder that is held. -/
 def hold? (root : FilePath) : IO (Option IO.FS.Handle) := do
   let .ok folder ← (IO.FS.Handle.mk root .read).toBaseIO | return none
-  folder.lock (exclusive := false)
+  -- (on a volume without locks `clean` gets none either, and removes nothing)
+  discard <| (folder.lock (exclusive := false)).toBaseIO
   -- It can have gone while this run waited.
-  if ← (root / "bin" / "lake").pathExists then return some folder
-  folder.unlock
-  return none
+  return if ← (root / "bin" / "lake").pathExists then some folder else none
 
 /-- True if the folder `root` is a private Lake whose launcher is no longer installed (see the
 module docstring). One that names no launcher is not from this version of the app. -/

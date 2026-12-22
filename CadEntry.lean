@@ -485,7 +485,7 @@ private def cachedLake (file toolchain : FilePath) (args : List String) : IO UIn
     throw (IO.userError s!"{lake} is not the program of this installation; remove {root}")
   let child ← IO.Process.spawn { cmd := lake.toString, args := args.toArray }
   let status ← child.wait
-  hold.unlock
+  discard <| hold.unlock.toBaseIO
   return status
 
 /-- Run one compiler or Lake invocation from the verified private installation. -/
