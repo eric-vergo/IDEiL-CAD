@@ -80,7 +80,7 @@
 135:6-135:66 warning: Not exact here, so the values of this solid are approximate: LeanKernel.sinCos gives a sine and a cosine from a series cut at forty places, so the command keeps the weaker label even if the recipe is marked exact.
 135:6-135:66 info: volume about 0.099833: approximate⏎area about 2.399334: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 143:6-143:66 warning: Lean could not confirm that this recipe is the value of the term.
-143:6-143:66 warning: Not exact here, so the values of this solid are approximate: thousandths uses Float.round, which works in floating point, which rounds, and leancad reports what is made from it as exact.
+143:6-143:66 warning: Not exact here, so the values of this solid are approximate: thousandths uses Float.round, which works in floating point, which rounds, and leancad reports what is made from it as exact; tenth uses instOfScientificFloat, which works in floating point, which rounds, and leancad reports what is made from it as exact.
 143:6-143:66 info: volume about 0.100000: approximate⏎area about 2.400000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 146:6-147:64 info: volume about 7.000000: approximate⏎area about 28.000000: approximate⏎boundary 12 plane faces, 24 edges, 16 vertices: approximate⏎Approximate: the warnings say why.
 146:7-146:41 warning: Not exact here, so the values of this solid are approximate: LeanKernel.degrees rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
