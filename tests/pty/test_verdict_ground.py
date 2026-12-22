@@ -2657,9 +2657,11 @@ class VerdictGroundTest(unittest.TestCase):
     def assert_audit_passed(self, said, engine):
         """`said` is the verdict of an audit that passed. It has its `✓` with the supervised engine,
         which keeps an engine for each of the two files. The embedded engine is the one of the tab in
-        front, so with it the verdict says that nothing confirms the pass now."""
-        self.assertRegex(said, r"^✓ Printed statements match: " if engine == "supervised" else
-                         r"^· Matched when the audit ran, not confirmed now \(no engine is kept for ")
+        front, so with it the verdict says that nothing confirms the pass now. (After the last change of
+        the tab the words can say for a moment that its engine was not asked yet.)"""
+        self.assertRegex(said, r"^(✓ Printed statements match|· Matched when the audit ran)")
+        self.app.wait_for(r"✓ Printed statements match: " if engine == "supervised" else
+                          r"· Matched when the audit ran, not confirmed now \(no engine is kept for ", timeout=60)
 
     def audit_over_an_import_without_lake(self, engine, way):
         """`Solution.lean` proves its theorem by `A.lean`, which gets a `sorry` that nobody builds.
@@ -2808,7 +2810,8 @@ class VerdictGroundTest(unittest.TestCase):
         with open(a, "w") as f:
             f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
         self.lake_build()
-        app.wait_for(r"Comparator: the imports of Solution\.lean changed after the audit", timeout=120)
+        # (the message about it can be gone at once: that of the check of the tab takes its place)
+        app.wait_for(r"No audit yet", timeout=120)
         self.assertNotIn(passed, app.text())
         self.assertRegex(verdict(), r"✗ Solution differs: .*sorry|✗ Solution differs: extra axioms: .*sorryAx")
 
@@ -2842,7 +2845,13 @@ class VerdictGroundTest(unittest.TestCase):
                 return False
 
         app.wait_until(built, "the build", timeout=120)
-        app.wait_for(r"Comparator: the imports of (Solution|Challenge)\.lean changed after the audit", timeout=60)
+        # (the message about it can be gone at once: that of the end of the build takes its place)
+        app.wait_for(r"Build: exit 0", timeout=60)
+        row, line = next((i, l) for i, l in enumerate(app.text().split("\n")) if "F7 rebuild" in l)
+        at = "%d;%d" % (line.index("Audit") + 2, row + 1)
+        app.proc.send(("\x1b[<0;%sM\x1b[<0;%sm" % (at, at)).encode())
+        app.wait_for(r"No audit yet", timeout=60)
+        self.assertNotRegex(app.text(), r"Printed statements match|Matched when the audit ran")
 
     def test_audit_result_after_a_build_of_the_app_supervised(self):
         """The supervised engine."""
