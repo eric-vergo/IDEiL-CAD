@@ -159,6 +159,12 @@ process never stops the editor.
   ({name}`Ideil.Project.missingDeps`). Lake starts a download in that case, and the download is
   the work of Build.
 
+  Lookups beside each other make each other slower. {name}`Ideil.Project.LakeTurns.withTurn` gives a
+  document one question at a time and the app two, the document in front first. A question that
+  nobody waits for any more ends with all that it started
+  ({name Ideil.Project.ProjectInfo.endCheck}`ProjectInfo.endCheck`,
+  {name Ideil.Project.LakeTurns.endFor}`LakeTurns.endFor`).
+
 : Imports that are not built
 
   When `setup-file` exits with the "out of date" code of Lake, the warning names the module and the
@@ -984,6 +990,10 @@ tag := "arch-project-modules"
   The workspace and its toolchain, and its Verso or LaTeX blueprint. The search path from Lake,
   the source path that the {api}`Ideil.Engine.SrcPath` of the engine searches, and the "imports not
   built" warning.
+
+: {api}`Ideil.Project.LakeTurns`
+
+  How many questions to Lake run at a time, and which one is next.
 
 : {api}`Ideil.Project.DefaultTarget`
 

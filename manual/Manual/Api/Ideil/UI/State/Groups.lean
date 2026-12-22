@@ -75,3 +75,13 @@ tag := "api-Ideil.UI.State.Groups-defs"
 {apiDecl Ideil.UI.EditorDoc.tabName}
 
 {apiDecl Ideil.UI.State.title}
+
+{apiDecl Ideil.UI.State.auditVersion}
+
+{apiDecl Ideil.UI.State.auditOutdated}
+
+{apiDecl Ideil.UI.State.auditOutdatedMessage}
+
+{apiDecl Ideil.UI.State.auditUnheld?}
+
+{apiDecl Ideil.UI.State.auditSettled}

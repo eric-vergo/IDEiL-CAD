@@ -452,6 +452,9 @@ structure State where
   auditCache : Array AuditCacheEntry := #[]
   /-- The two answers that the rows of the Audit tab were made of. -/
   auditOf : Array AuditCacheEntry := #[]
+  /-- The reason that the rows of the Audit tab give why the pass does not stand now (`none`: they
+  are of a pass that stands, or of no pass). -/
+  auditSaid? : Option String := none
   /-- The largest navigation answer id handled. The automatic code-action request waits for
   the slot: it never replaces a request that has not been answered yet. -/
   navAnswered : Nat := 0

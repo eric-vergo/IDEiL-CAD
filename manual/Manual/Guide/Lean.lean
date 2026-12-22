@@ -643,9 +643,13 @@ It also asks Lake again for the imports of each file, and the tab shows `⟳` un
 If Lake does not confirm them, for example because the source of an import changed and was not
 built, the verdict says "Audit incomplete" with that reason.
 If the text of a file changes during the audit, the answer for that text cannot give a pass.
-The result goes away when you edit one of the two files, and when one of them is checked over
-imports that were built again. IDEiL sees a build in a terminal when it shows one of the two files,
-so run the audit again after such a build.
+The result goes away when you edit or close one of the two files, and when imports of one of them
+are built again, in IDEiL or in a terminal.
+
+The `✓` stays only while an engine watches the imports of both files. In every other state, each row
+has `·` in place of `✓`, and the verdict says "Matched when the audit ran, not confirmed now" with
+the reason. Examples are a stopped engine and a folder in restricted mode. The embedded engine
+serves only the tab in front, so with it the verdict always reads like this.
 
 A pass shows "✓ Printed statements match: …". The audit compares the types as Lean prints them,
 and two different terms can print the same. Thus the audit is an aid while you write, not a

@@ -138,7 +138,7 @@ structure EngineUpdate where
   /-- With `audit`: why no verdict can rest on the imports of the file (`some none`: one can). Lake
   gave no answer for them, or IDEiL cannot watch all of them. -/
   auditGap : Option (Option String) := none
-  /-- The files that the engine's import read, as one number (`EditorDoc.importStamp?`). -/
+  /-- What the check of the engine rests on, as one number (`EditorDoc.importStamp?`). -/
   importStamp : Option (Option UInt64) := none
   /-- The answer to `NavKind.goalHover` (request id, hover). -/
   goalHover : Option (Nat × Option UIGoalTermHover) := none
@@ -234,9 +234,10 @@ structure EditorDoc where
   auditErrors : Nat := 0
   /-- Why no verdict can rest on the imports of the file, from the last audit answer. -/
   auditGap? : Option String := none
-  /-- The files that the import of the engine read, as one number (`Engine.LoadedModules.stamp`). It
-  is there from the moment that Lake's answer accounts for each of them until the next import. A
-  tab that is not shown keeps it. -/
+  /-- The files that the import of the engine read (`Engine.LoadedModules.stamp`) and the settings
+  of the project that the engine was created with, as one number. It is there from the moment that
+  Lake's answer accounts for each of the files until the next import. A tab that is not shown keeps
+  it. -/
   importStamp? : Option UInt64 := none
   /-- The buffer lines as last loaded or saved. The first edit (or undo) after a clean state
   records them, and a load or a save that leaves the document with a change to save records them

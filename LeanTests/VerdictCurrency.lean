@@ -651,6 +651,9 @@ def cad (check : Check) : IO Unit := do
   check "cad: no older toast quotes a result, and one with another text stays"
     (stacked quote == #[] && stacked "Saved a.lean" == #["Saved a.lean"])
     s!"{stacked quote} {stacked "Saved a.lean"}"
+  let passed := s!"{Comparator.passWords}: 1 declarations, 0 sorry, axioms of top: none"
+  check "audit: no older toast says that the statements match"
+    (stacked passed == #[]) s!"{stacked passed}"
 
 /-- All checks of the unit. -/
 def run (check : Check) : IO Unit := do

@@ -245,6 +245,8 @@ structure AuditRow where
   text : String
   /-- True if the row passes (`✓`). -/
   ok : Bool
+  /-- False if the row passed when the audit ran and the pass does not stand now (`·`). -/
+  held : Bool := true
   /-- The file Enter jumps to (`""`: none). -/
   path : System.FilePath := ""
   /-- Where Enter jumps to in `path` (`none`: no jump). -/
@@ -280,25 +282,30 @@ structure Report where
   drafting aid, not `lake comparator`. -/
   ok : Bool
   /-- The verdict line (`✓ Printed statements match: …` or `✗ Solution differs: …`). It tells what
-  was compared. -/
+  was compared. A pass that does not stand now says so in place of the `✓`. -/
   verdict : String
   /-- The verdict row first, then one row for each declaration. -/
   rows : Array AuditRow
 deriving Repr, Inhabited
 
+/-- The words that a verdict starts with when the audit passed and the pass stands. -/
+def passWords : String := "✓ Printed statements match"
+
 /-- Compares the declarations `sol` of the Solution (in `solPath`) with the declarations `chal` of
-the Challenge. -/
-def compare (chal sol : Array UIAuditDecl) (solPath : System.FilePath := "") : Report := Id.run do
+the Challenge. `unheld?` is the reason why a pass does not stand now (`State.auditUnheld?`). Then no
+row and no verdict has a `✓`. -/
+def compare (chal sol : Array UIAuditDecl) (solPath : System.FilePath := "")
+    (unheld? : Option String := none) : Report := Id.run do
   let chalKeys := chal.map (key ·.name)
   let nameW := min 40 ((chal ++ sol).foldl (fun m d => max m d.name.length) 4)
   let kindW := (chal ++ sol).foldl (fun m d => max m d.kind.length) 4
   let row (d : UIAuditDecl) (at? : Option UIAuditDecl) (ok : Bool) (why : String) : AuditRow :=
     let line := (at?.map fun a => toString (a.line + 1)).getD "-"
-    let mark := if ok then "✓" else "✗"
+    let mark := if !ok then "✗" else if unheld?.isNone then "✓" else "·"
     { text := s!"{Ideil.Core.Text.padRight d.name nameW}  \
         {Ideil.Core.Text.padRight d.kind kindW}  {Ideil.Core.Text.padRight line 4}  \
         {mark}{if why.isEmpty then "" else " " ++ why}"
-      ok, path := solPath, pos := at?.map fun a => (⟨a.line, 0⟩ : Pos) }
+      ok, held := unheld?.isNone, path := solPath, pos := at?.map fun a => (⟨a.line, 0⟩ : Pos) }
   let mut rows : Array AuditRow := #[]
   let mut missing : Array String := #[]
   let mut mismatched : Array String := #[]
@@ -363,8 +370,10 @@ def compare (chal sol : Array UIAuditDecl) (solPath : System.FilePath := "") : R
         | some m => if m.axioms.isEmpty then "none" else ", ".intercalate m.axioms.toList
         | none => "none"
       let mainName := (main?.map (·.name)).getD "-"
-      s!"✓ Printed statements match: {chal.size} declarations, 0 sorry, axioms of {mainName}: \
-        {axs}"
+      let what := match unheld? with
+        | none => passWords
+        | some why => s!"· Matched when the audit ran, not confirmed now ({why})"
+      s!"{what}: {chal.size} declarations, 0 sorry, axioms of {mainName}: {axs}"
     else
       let parts :=
         (if missing.isEmpty then #[] else #[s!"missing: {", ".intercalate missing.toList}"]) ++
@@ -374,7 +383,7 @@ def compare (chal sol : Array UIAuditDecl) (solPath : System.FilePath := "") : R
           #[s!"{sorries.size} sorry ({", ".intercalate sorries.toList})"]) ++
         (if extra.isEmpty then #[] else #[s!"extra axioms: {"; ".intercalate extra.toList}"])
       s!"✗ Solution differs: {"; ".intercalate parts.toList}"
-  let vrow : AuditRow := { text := verdict, ok, path := solPath,
+  let vrow : AuditRow := { text := verdict, ok, held := unheld?.isNone, path := solPath,
                            pos := mainSol?.map fun m => (⟨m.line, 0⟩ : Pos) }
   return { ok, verdict, rows := #[vrow] ++ rows }
 
@@ -425,7 +434,7 @@ structure AuditCacheEntry where
   errors : Nat := 0
   /-- Why no verdict can rest on the imports of the file (`EngineUpdate.auditGap`). -/
   gap? : Option String := none
-  /-- The files that the import read, as one number (`EditorDoc.importStamp?`). -/
+  /-- The files that the import read and the settings, as one number (`EditorDoc.importStamp?`). -/
   importStamp? : Option UInt64 := none
 deriving Repr, BEq, Inhabited
 

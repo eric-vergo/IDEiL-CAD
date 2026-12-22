@@ -196,14 +196,16 @@ def releaseAll (_br : Bridge) (engines : Array Engine.Engine) : IO Unit := do
   Engine.shutdownAll engines
 
 /-- Takes the member under `key` out of the pool, and shuts down its engine on a background task
-(`release`). The active refs are cleared when it is the active engine (`Shared.activeKey`). That key
-was stored when the engine became active, and is never computed again from the path of its document.
+(`release`). A question to Lake that is out for it ends (`Project.ProjectInfo.endCheck`). The active
+refs are cleared when it is the active engine (`Shared.activeKey`). That key was stored when the
+engine became active, and is never computed again from the path of its document.
 Nothing occurs when the pool has no such member. -/
 def closeMember (br : Bridge) (key : String) : IO Unit := do
   let some m ← br.sh.pool.modifyGet (fun p => let (p', m?) := p.erase key; (m?, p')) | return
   if (← br.sh.activeKey.get) == some key then detach br
   -- (out of the pool, so nothing reads its record from here on)
   br.sh.rev.modify (· + 1)
+  m.state.info.endCheck
   release br m.engine
 
 /-- Document `doc` (its key, `docKey`) now uses an engine of `kind`. The toolchain or route of its

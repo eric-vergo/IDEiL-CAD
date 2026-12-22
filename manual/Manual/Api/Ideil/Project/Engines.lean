@@ -50,6 +50,10 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.noEngineWhy?}
 
+{apiDecl Ideil.Project.ProjectInfo.endCheck}
+
+{apiDecl Ideil.Project.ProjectInfo.checkEnded}
+
 {apiDecl Ideil.Project.ProjectInfo.settingsWarning?}
 
 {apiDecl Ideil.Project.ProjectInfo.changed?}

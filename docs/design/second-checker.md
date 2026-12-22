@@ -490,7 +490,11 @@ being written; it is not the generated site's headline (`site-kernel-replay.md`)
   engine about its imports and checks its run number and the settings of its project.
 - **The verdict**: "✓ Printed statements match: N declarations, 0 sorry, axioms of T: …" or "✗ Solution
   differs: …", one row per declaration in the Audit tab (Enter jumps to the solution's line). The word is
-  "printed" because two different terms can print alike.
+  "printed" because two different terms can print alike. The `✓` is shown only while an engine watches the
+  imports of each of the two files, and those and the settings of the project are the ones of the audit
+  (`State.auditUnheld?`). In every other state the rows say that the statements
+  matched when the audit ran and why that is not confirmed now. An older toast never has a pass
+  (`PxDialog.noteMessage`). The messages in "Notifications: Show Recent Messages" are records of the past.
 - **The diff view**: a read-only diff tab (`DocKind.diff`) with the challenge on the left, the solution on the
   right. The alignment (`Ideil.Edit.Diff.diffWith`) strips the common prefix and suffix and aligns the middle by
   a longest common subsequence when the product of the two lengths is at most 4,000,000, else line by line, with
