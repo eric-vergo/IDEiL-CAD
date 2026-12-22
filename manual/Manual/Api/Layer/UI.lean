@@ -487,7 +487,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.State.Doc"}[`Ideil.UI.State.Doc`] — Documents and engine updates
 * {ref "api-Ideil.UI.State.Engine"}[`Ideil.UI.State.Engine`] — Applying engine updates
 * {ref "api-Ideil.UI.State.Frame"}[`Ideil.UI.State.Frame`] — Frame preparation
-* {ref "api-Ideil.UI.State.Groups"}[`Ideil.UI.State.Groups`] — Editor groups and tab names
+* {ref "api-Ideil.UI.State.Groups"}[`Ideil.UI.State.Groups`] — Editor groups, the verdict of a tab,
+  and tab names
 * {ref "api-Ideil.UI.State.Layout"}[`Ideil.UI.State.Layout`] — State layout and scrolling
 * {ref "api-Ideil.UI.State.Math"}[`Ideil.UI.State.Math`] — Math preview state
 * {ref "api-Ideil.UI.State.Nav"}[`Ideil.UI.State.Nav`] — Navigation requests
