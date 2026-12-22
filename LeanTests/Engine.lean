@@ -1415,6 +1415,7 @@ def selected? (args : List String) : IO (Option UInt32) := do
     LeanTests.AutoBlueprint.realLayoutCheck (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.imports (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.buildMeanwhile (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.outOfDate (fun n ok d => check r n ok d)
     let res ← r.get
     IO.println s!"auto-blueprint: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)

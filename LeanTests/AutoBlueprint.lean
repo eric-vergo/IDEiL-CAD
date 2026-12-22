@@ -71,7 +71,15 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    This is done with IDEiL's toolchain and with 4.29.0-rc7 (skipped, named, when it is not
    installed), where the compiled file of an ordinary importer does not change.
 9. **A build during the extraction** (`buildMeanwhile`, in the same lane): the data read while a
-   build writes files is not used again.
+   build writes files is not used again, and calls nothing proved that rests on them.
+10. **Out of date** (`outOfDate`, in the same lane): small projects, in ordinary files and in files
+   with a `module` header, where the proof of `base` becomes `sorry` and the compiled files do not
+   tell. No answer calls `top` proved, which rests on `base`: when only the import was built, when a
+   package by path was edited and not built, when Lake's answer cannot be had, when the module of
+   `base` moved into a git package, and when Lake took the compiled file from its artifact cache or
+   from an unpacked build and left the earlier `.hash` beside it. A module that is gone is not in
+   the data, also when a renamed module declares the same names. The root of an executable is judged
+   as each other module is.
 -/
 
 namespace LeanTests.AutoBlueprint
@@ -127,8 +135,9 @@ def pure' (check : Check) : IO Unit := do
       (scriptText.splitOn "unsafe def main").length == 2)
 
 /-- Made-up build files of module `m` in the library folder `lib`: its `.ilean` with the direct
-imports `imports`, and the hashes that Lake writes, that of the `.olean` being `h`. `priv` is the
-hash of an `.olean.private`. A declaration is named `directImports`, as the member read. -/
+imports `imports`, an `.olean` that holds `h`, and an `.olean.private` that holds `priv`. Beside the
+`.olean` is a `.hash` file, always the same one. A declaration is named `directImports`, as the
+member read. -/
 def fakeModule (lib : System.FilePath) (m : Lean.Name) (imports : Array Lean.Name) (h : String)
     (priv : Option String := none) : IO Unit := do
   let f (ext : String) := Lean.modToFilePath lib m ext
@@ -136,12 +145,9 @@ def fakeModule (lib : System.FilePath) (m : Lean.Name) (imports : Array Lean.Nam
   let is := ",".intercalate (imports.map fun i => s!"[\"{i}\",false,false,false]").toList
   IO.FS.writeFile (f "ilean") ("{\"decls\":{\"directImports\":[0,0,0,0,0,0,0,0]}," ++
     s!"\"directImports\":[{is}],\"module\":\"{m}\",\"references\":" ++ "{},\"version\":5}")
-  IO.FS.writeFile (f "olean") ""
-  IO.FS.writeFile (f "olean.hash") h
-  IO.FS.writeFile (f "ilean.hash") "0"
-  if let some p := priv then
-    IO.FS.writeFile (f "olean.private") ""
-    IO.FS.writeFile (f "olean.private.hash") p
+  IO.FS.writeFile (f "olean") h
+  IO.FS.writeFile (f "olean.hash") "0"
+  if let some p := priv then IO.FS.writeFile (f "olean.private") p
 
 /-- The keys of the cache (`ImportKeys`), on parts given here and on made-up build files. -/
 def keys (check : Check) : IO Unit := LeanTests.Support.withTempDir fun tmp => do
@@ -182,14 +188,71 @@ def keys (check : Check) : IO Unit := LeanTests.Support.withTempDir fun tmp => d
   fakeModule dep `Dep.Far #[`Init] "f2"
   let k2 ← get
   fakeModule dep `Dep.Far #[`Init] "f1"
-  let back ← get
-  ck check "autobp keys: a rebuilt module of a package changes the keys above it, and only those"
+  ck check "autobp keys: a rebuilt module of a package changes the keys above it, and only those, \
+      also when its .hash file stays"
     (k1.size == 2 && again[`Top]? == k1[`Top]? && k2.size == 2 && k2[`Top]? != k1[`Top]? &&
-      k2[`Side]? == k1[`Side]? && back[`Top]? == k1[`Top]?) s!"{k1.toList} {k2.toList}"
-  IO.FS.writeFile (Lean.modToFilePath dep `Dep.Near "olean.private.hash") "p2"
-  let k3 ← get
-  ck check "autobp keys: the private part of an import is in the key"
-    (k3.size == 2 && k3[`Top]? != k1[`Top]? && k3[`Side]? == k1[`Side]?)
+      k2[`Side]? == k1[`Side]?) s!"{k1.toList} {k2.toList}"
+  -- each other file of an import, written again or written for the first time
+  for ext in ["olean.private", "olean.server", "trace", "trace", "ilean"] do
+    let f := Lean.modToFilePath dep `Dep.Near ext
+    let before ← get
+    let text ← try IO.FS.readFile f catch _ => pure ""
+    IO.FS.writeFile f (if ext == "ilean" then text ++ " " else text ++ "2")
+    let after ← get
+    ck check s!"autobp keys: the .{ext} of an import is in the key"
+      (after.size == 2 && after[`Top]? != before[`Top]? && after[`Side]? == before[`Side]?)
+  -- a compiled file that is in Lake's artifact cache only: the build record stands for it
+  let olean := Lean.modToFilePath dep `Dep.Near "olean"
+  IO.FS.rename olean (tmp / "aside")
+  let away ← get
+  IO.FS.writeFile (Lean.modToFilePath dep `Dep.Near "trace") "another build"
+  let away2 ← get
+  IO.FS.rename (tmp / "aside") olean
+  ck check "autobp keys: an import whose compiled file is only in the cache has the build record"
+    (away.size == 2 && away2.size == 2 && away[`Top]? != away2[`Top]?)
+  -- a second folder with a file of the import: no order of the folders decides
+  let other := Ilean.libDir (root / ".lake" / "packages" / "other")
+  fakeModule other `Dep.Near #[`Init] "o1"
+  let twice := ImportKeys.keys #[lib, dep, other] tc mods
+  let t1 ← twice
+  fakeModule other `Dep.Near #[`Init] "o2"
+  let t2 ← twice
+  fakeModule dep `Dep.Far #[`Init] "f3"
+  let t3 ← twice
+  ck check "autobp keys: a module in two folders has the files and the imports of both"
+    (t1.size == 2 && t2[`Top]? != t1[`Top]? && t3[`Top]? != t2[`Top]?)
+  -- the project's own folder comes before the toolchain's
+  fakeModule lib `Lean.Mine #[`Init] "1"
+  fakeModule lib `Uses #[`Lean.Mine] "u"
+  let uses := ImportKeys.keys #[lib, dep] tc #[`Uses]
+  let u1 ← uses
+  fakeModule lib `Lean.Mine #[`Init] "2"
+  let u2 ← uses
+  Ideil.Rt.IO.removeAll (lib / "Lean")
+  ck check "autobp keys: a module of the project under a name of the toolchain is the project's"
+    (u1.size == 1 && u2.size == 1 && u1[`Uses]? != u2[`Uses]?) s!"{u1.toList} {u2.toList}"
+  -- what the caller adds to a module counts for its importers
+  let marked (t : String) := ImportKeys.keys #[lib, dep] tc mods fun m =>
+    if m == `Mid then t else ""
+  let (n1, n2) := (← marked "own", ← marked "")
+  ck check "autobp keys: the mark of an import is in the key of its importers"
+    (n1[`Top]? != n2[`Top]? && n1[`Side]? == n2[`Side]?)
+  -- many modules: read in several threads, each with its own files
+  let many := (Array.range 200).map fun i => Lean.Name.mkStr `Many s!"M{i}"
+  for m in many do fakeModule lib m #[`Init] "1"
+  let all := ImportKeys.keys #[lib] tc many
+  let a1 ← all
+  fakeModule lib `Many.M150 #[`Init] "2"
+  let a2 ← all
+  let parts ← ImportKeys.partsOf #[lib] tc many
+  let mut mixed := #[]
+  for m in many do
+    let state := (← ImportKeys.stateOf lib m).getD "?"
+    unless ((parts.get? m).join).any (fun p => (p.text.splitOn state).length == 2) do
+      mixed := mixed.push m
+  ck check "autobp keys: many modules, one built again: only its own key changes"
+    (a1.size == 200 && mixed.isEmpty &&
+      many.all fun m => (a1[m]? == a2[m]?) == (m != `Many.M150)) s!"{mixed}"
   -- what is not known gives no key, for the importers alone
   let without (what : String) (hide : IO Unit) (put : IO Unit) : IO Unit := do
     hide
@@ -201,9 +264,7 @@ def keys (check : Check) : IO Unit := LeanTests.Support.withTempDir fun tmp => d
     let f := Lean.modToFilePath dep m ext
     without s!"an import without its {ext}" (IO.FS.rename f (tmp / "aside"))
       (IO.FS.rename (tmp / "aside") f)
-  hidden `Dep.Far "olean.hash"
-  hidden `Dep.Far "ilean.hash"
-  hidden `Dep.Near "olean.private.hash"
+  hidden `Dep.Far "olean"
   hidden `Dep.Far "ilean"
   without "an import whose .ilean is cut"
     (IO.FS.writeFile (Lean.modToFilePath dep `Dep.Far "ilean") "{\"decls\":{},\"directImp")
@@ -213,6 +274,21 @@ def keys (check : Check) : IO Unit := LeanTests.Support.withTempDir fun tmp => d
   without "an import whose name leads out of its folder"
     (fakeModule dep `Dep.Far #[(`Dep).str ".." |>.str "x"] "f1")
     (fakeModule dep `Dep.Far #[`Init] "f1")
+  -- the file that a name with `..` would lead to
+  fakeModule (dep.parent.getD "") `x #[`Init] "x"
+  fakeModule dep `Dep.Far #[(`Dep).str ".." |>.str ".." |>.str "x"] "f1"
+  let outside ← get
+  ck check "autobp keys: a name that leads out of the folder to a file is not followed"
+    (outside.toList.map (·.1) == [`Side]) s!"{outside.toList}"
+  fakeModule dep `Dep.Far #[`Init] "f1"
+  -- an import list whose elements have another form than IDEiL knows
+  let form (is : String) : IO (Option (Array Lean.Name)) := do
+    IO.FS.writeFile (tmp / "form.ilean") ("{\"decls\":{},\"directImports\":[" ++ is ++ "]}")
+    Ilean.importsOf (tmp / "form.ilean")
+  ck check "autobp keys: an element of another form makes the imports unknown"
+    ((← form "[\"A\",false]") == some #[`A] &&
+      (← ["[\"A\",false],\"B\"", "[\"A\",false],{\"module\":\"B\"}", "[\"A\",false],[1]",
+        "[\"A\",false],[]", "[\"A\",false],[\"\"]"].allM fun is => return (← form is).isNone))
   -- long: more declarations than the part of the file read first
   let names := (List.range 6000).map fun i => s!"\"declaration_{i}\":[0,0,0,0,0,0,0,0]"
   let far := Lean.modToFilePath dep `Dep.Far "ilean"
@@ -227,6 +303,40 @@ def keys (check : Check) : IO Unit := LeanTests.Support.withTempDir fun tmp => d
   let s2 ← ImportKeys.toolchainStamp tc
   ck check "autobp keys: a toolchain's changed library changes its stamp; no library, no stamp"
     (s1.isSome && s2.isSome && s1 != s2 && (← ImportKeys.toolchainStamp (tmp / "none")).isNone)
+  IO.FS.writeFile (tc / "Lean" / "X.olean.private") "2"
+  let s3 ← ImportKeys.toolchainStamp tc
+  IO.FS.writeFile (tc / "Lean" / "X.olean.private") "22"
+  let s4 ← ImportKeys.toolchainStamp tc
+  ck check "autobp keys: a file of the toolchain built again, of the same size or of another"
+    (s2 != s3 && s3 != s4 && s2 != s4 && s4.isSome && (← ImportKeys.toolchainStamp tc) == s4)
+  -- a library made of links, as a toolchain linked to a build of Lean can have
+  let (made, linked) := (tmp / "made", tmp / "linked")
+  IO.FS.createDirAll (made / "Lean")
+  IO.FS.createDirAll linked
+  IO.FS.writeFile (made / "Init.olean") "1"
+  let link (a b : System.FilePath) : IO Unit := do
+    discard <| IO.Process.output { cmd := "ln", args := #["-s", a.toString, b.toString] }
+  link (made / "Init.olean") (linked / "Init.olean")
+  let l1 ← ImportKeys.toolchainStamp linked
+  IO.FS.writeFile (made / "Init.olean") "2"
+  let l2 ← ImportKeys.toolchainStamp linked
+  link (made / "Lean") (linked / "Lean")
+  ck check "autobp keys: a linked file of the toolchain counts as its target; no stamp with a \
+      linked folder"
+    (l1.isSome && l2.isSome && l1 != l2 && (← ImportKeys.toolchainStamp linked).isNone)
+  -- the stamp is in each key, and no key is there without it
+  let b1 : Built := { start? := some "a;", parts := { (`A, some { text := "", imports := #[] }) } }
+  let withStart (s? : Option String) := ({ b1 with start? := s? }).keys #[`A]
+  ck check "autobp keys: the toolchain is in the key, and an unknown one gives none"
+    ((withStart (some "a;"))[`A]? != (withStart (some "b;"))[`A]? && (withStart none).isEmpty)
+  let toolAt (lib : System.FilePath) : IO (Option String) := do
+    let p : Plan := { code := #[], documents := #[], skipped := #[], unbuilt := #[]
+                      candidates := #[], searchPath := #[] }
+    return (← builtOf ("t", some lib) p).start?
+  let g1 ← toolAt tc
+  IO.FS.writeFile (tc / "Init.olean") "again"
+  ck check "autobp keys: a toolchain built again changes the start of each key"
+    (g1.isSome && (← toolAt tc).isSome && g1 != (← toolAt tc))
 
 /-- What the keys of the built project at `root` cost (`ideil-engine-test --autobp-keys ROOT`): for
 each of three rounds, the time of the stamp of the toolchain and that of all the keys. The first
@@ -240,7 +350,7 @@ def keysCost (root : System.FilePath) : IO UInt32 := do
     let t0 ← IO.monoMsNow
     discard <| ImportKeys.toolchainStamp lib
     let t1 ← IO.monoMsNow
-    let keys ← AutoBlueprint.keysOf tc p
+    let keys := (← AutoBlueprint.builtOf tc p).keys (p.code.map (·.file.module))
     let t2 ← IO.monoMsNow
     IO.println s!"{keys.size} keys in {t2 - t1} ms, of which the stamp of {tc.1} takes \
       {t1 - t0} ms"
@@ -963,9 +1073,9 @@ def imports (check : Check) : IO Unit := do
 
 /-! ## 9. A build during the extraction -/
 
-/-- A toolchain linked under elan whose `lean` first writes another hash for an import, as a build
-that ends during the extraction does, and then runs IDEiL's `lean`. When the first hash is there
-again, the data read in between must not be taken for current. -/
+/-- A toolchain linked under elan whose `lean` first writes the compiled file of an import again, as
+a build that ends during the extraction does, and then runs IDEiL's `lean`. The data read must not
+be taken for current. Its `lake` is IDEiL's. -/
 def buildMeanwhile (check : Check) : IO Unit := LeanTests.Support.withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let proj := tmp / "imp"
@@ -980,22 +1090,272 @@ def buildMeanwhile (check : Check) : IO Unit := LeanTests.Support.withTempDir fu
     discard <| IO.Process.output { cmd := "ln", args := #["-s", a.toString, b.toString] }
   link real (tcs / elanDirName ideilToolchain)
   link (real / "lib") (linked / "lib")
-  let hashFile := Lean.modToFilePath (Ilean.libDir proj) `Imports.PlainBase "olean.hash"
-  let old ← IO.FS.readFile hashFile
+  link (real / "bin" / "lake") (linked / "bin" / "lake")
+  let file := Lean.modToFilePath (Ilean.libDir proj) `Imports.PlainBase "olean"
+  let old ← file.metadata
   let lean := linked / "bin" / "lean"
-  IO.FS.writeFile lean s!"#!/bin/sh\nprintf 0123456789abcdef > '{hashFile}'\n\
-    exec '{real / "bin" / "lean"}' \"$@\"\n"
+  IO.FS.writeFile lean s!"#!/bin/sh\ncase \"$1\" in --run) cp '{file}' '{file}.new'; \
+    mv -f '{file}.new' '{file}';; esac\nexec '{real / "bin" / "lean"}' \"$@\"\n"
   discard <| IO.Process.output { cmd := "chmod", args := #["+x", lean.toString] }
   IO.FS.writeFile (proj / "lean-toolchain") "linked\n"
   let env := #[("ELAN_HOME", some (tmp / "elan").toString), ("LEAN_SYSROOT", none)]
   let (code, _, es) ← command proj (tmp / "home") (tmp / "cache") env
-  let written ← IO.FS.readFile hashFile
-  IO.FS.writeFile hashFile old
+  let written := (← file.metadata).modified != old.modified
   let key (m : Lean.Name) := ((es.find? (·.module == m)).map (·.key)).getD "no entry"
   ck check "autobp a build during the extraction: the data above the rebuilt module gets no key"
-    (built && code == 0 && written == "0123456789abcdef" &&
+    (built && code == 0 && written &&
       [`Imports.PlainBase, `Imports.PlainTop, `Imports.PlainFar].all (key · == "") &&
       (key `Imports.Alone).startsWith moduleTag && (key `Imports.Top).startsWith moduleTag)
     s!"{built} {code} {written} {es.map fun e => (e.module, e.key)}"
+  ck check "autobp a build during the extraction: nothing above the rebuilt module is proved"
+    (["plain_top", "plain_far"].all (statusOf es · == "unverified")) s!"{verdicts es}"
+
+/-! ## 10. Out of date -/
+
+/-- The text of one more library of a lakefile. -/
+def libText (name : String) (globs : Bool := true) : String :=
+  s!"\n[[lean_lib]]\nname = \"{name}\"\n" ++ if globs then s!"globs = [\"{name}.+\"]\n" else ""
+
+/-- One small project of `outOfDate`, in ordinary files or in files with a `module` header, with a
+package `dep` beside it. -/
+structure Small where
+  /-- The project. -/
+  root : System.FilePath
+  /-- The package. -/
+  dep : System.FilePath
+  /-- Files with a `module` header. -/
+  header : Bool
+  /-- The variables of Lake's runs. -/
+  env : Array (String × Option String) := #[]
+
+/-- Writes the file `rel` of the folder `dir`. -/
+def writeIn (dir : System.FilePath) (rel text : String) : IO Unit := do
+  let f := dir / rel
+  if let some d := f.parent then IO.FS.createDirAll d
+  IO.FS.writeFile f text
+
+/-- The module `rel` of `dir` with the theorem `base`, proved by `tac`. -/
+def Small.base (p : Small) (dir : System.FilePath) (rel tac : String) : IO Unit :=
+  writeIn dir rel ((if p.header then "module\n\npublic " else "") ++
+    s!"theorem base (n : Nat) : n + 0 = n := by {tac}\n")
+
+/-- The module `P.B` with `top`, which rests on `base` of the module `m`, and `P.C` with `fine`,
+which rests on nothing. -/
+def Small.top (p : Small) (m : String) : IO Unit := do
+  let h := if p.header then "module\n\n" else ""
+  writeIn p.root "P/B.lean" (h ++ s!"import {m}\n\ntheorem top (n : Nat) : n + 0 = n := base n\n")
+  writeIn p.root "P/C.lean" (h ++ "theorem fine (a b : Nat) : a + b = b + a := Nat.add_comm a b\n")
+
+/-- The lakefile and the toolchain of `dir`. -/
+def Small.lakefile (_p : Small) (dir : System.FilePath) (name text : String)
+    (settings : String := "") : IO Unit := do
+  writeIn dir "lean-toolchain" (ideilToolchain ++ "\n")
+  writeIn dir "lakefile.toml" (s!"name = \"{name}\"\n{settings}" ++ text)
+
+/-- `lake <args>` in `dir`: true if it ends with 0. -/
+def Small.lake (p : Small) (args : Array String) (dir? : Option System.FilePath := none) :
+    IO Bool := do
+  let exe := (← elanHome) / "toolchains" / elanDirName ideilToolchain / "bin" / "lake"
+  let o ← IO.Process.output { cmd := exe.toString, args, cwd := some (dir?.getD p.root)
+                              env := #[("GIT_ALLOW_PROTOCOL", some "file")] ++ p.env }
+  if o.exitCode != 0 then IO.eprintln s!"lake {args} in {dir?.getD p.root}:\n{o.stdout}{o.stderr}"
+  return o.exitCode == 0
+
+/-- The status of `top` that `ideil-engine --auto-blueprint` gives, that of `fine`, what it printed,
+and the entries. -/
+def Small.ask (p : Small) : IO (String × String × String × Array Entry) := do
+  let tmp := p.root.parent.getD p.root
+  let (_, out, es) ← command p.root (tmp / "home") (tmp / "cache") p.env
+  let status (n : String) := (((es.flatMap (·.data.nodes)).find? (·.display.toString == n)).map
+    (·.status)).getD "none"
+  return (status "top", status "fine", out, es)
+
+/-- `act` on a new project in ordinary files, and on one in files with a `module` header. -/
+def small (act : Small → String → IO Unit) : IO Unit := do
+  for header in [false, true] do
+    LeanTests.Support.withTempDir fun tmp => do
+      let tmp ← IO.FS.realPath tmp
+      act { root := tmp / "p", dep := tmp / "dep", header }
+        (if header then "module files" else "ordinary files")
+
+/-- The checks with a build that is older than a source (see the module docstring). -/
+def outOfDate (check : Check) : IO Unit := do
+  let exe := (← elanHome) / "toolchains" / elanDirName ideilToolchain / "bin" / "lake"
+  unless ← exe.pathExists do
+    IO.println "skipped: autobp out of date (IDEiL's toolchain is not under elan)"
+    return
+  -- only the import is built again; the importer keeps the axioms of the earlier proof
+  small fun p kind => do
+    p.lakefile p.root "p" (libText "P")
+    p.base p.root "P/A.lean" "omega"
+    p.top "P.A"
+    let built ← p.lake #["build", "P"]
+    let (t0, _, o0, _) ← p.ask
+    p.base p.root "P/A.lean" "sorry"
+    let alone ← p.lake #["build", "P.A"]
+    let (t1, f1, o1, _) ← p.ask
+    let (t2, _, o2, _) ← p.ask
+    ck check s!"autobp out of date ({kind}): an importer that was not built is not proved, also \
+        from the cache"
+      (built && alone && t0 == "proved" && t1 == "unverified" && f1 == "proved" &&
+        t2 == "unverified" && (o2.splitOn "route: cache").length == 2) s!"{t0} {t1} {t2}\n{o0}{o1}"
+    ck check s!"autobp out of date ({kind}): the message names the module and the command"
+      ((o1.splitOn "P.B (run lake build P.B)").length == 2) o1
+    let whole ← p.lake #["build", "P"]
+    let (t3, _, o3, _) ← p.ask
+    ck check s!"autobp out of date ({kind}): built, it depends on sorry"
+      (whole && t3 == "depends-on-sorry") s!"{t3}\n{o3}"
+    -- edited, not built: the source of the project itself
+    p.base p.root "P/A.lean" "omega"
+    let (t4, f4, _, es4) ← p.ask
+    ck check s!"autobp out of date ({kind}): an edit of the project that is not built"
+      (t4 == "depends-on-sorry" && f4 == "proved" && statusOf es4 "base" == "sorry-here") t4
+    -- a lakefile that Lake cannot read: no answer, nothing is proved
+    p.lakefile p.root "p" "\nnot a lakefile\n"
+    let (t5, f5, o5, _) ← p.ask
+    ck check s!"autobp out of date ({kind}): without an answer of Lake nothing is proved"
+      (t5 != "proved" && f5 == "unverified" &&
+        (o5.splitOn "Lake did not say which modules are up to date").length == 2) s!"{f5}\n{o5}"
+  -- a package by path is the user's own source, as the project is
+  small fun p kind => do
+    let tmp := p.root.parent.getD p.root
+    p.lakefile p.dep "dep" (libText "D")
+    p.lakefile p.root "p" ("\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n" ++ libText "P")
+    p.base p.dep "D/Base.lean" "omega"
+    p.top "D.Base"
+    let built ← p.lake #["build", "P"]
+    let gen ← standInGenerator tmp
+    let cache := tmp / "cache"
+    let folder ← CodeSite.folderIn cache p.root
+    let site : IO (Array String) := do
+      let r ← CodeSite.generate p.root (gen? := some gen) (cache? := some cache)
+      let j ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (folder / "code-site.json")))
+      let mut out := #[r.message]
+      for m in (j.getObjValAs? (Array Lean.Json) "modules").toOption.getD #[] do
+        for d in (m.getObjValAs? (Array Lean.Json) "declarations").toOption.getD #[] do
+          out := out.push s!"{(d.getObjValAs? String "name").toOption.getD ""} \
+            {(d.getObjValAs? String "status").toOption.getD ""}"
+      for m in (j.getObjValAs? (Array Lean.Json) "skipped").toOption.getD #[] do
+        out := out.push s!"left out {(m.getObjValAs? String "module").toOption.getD ""}"
+      return out
+    let first ← site
+    let fresh ← CodeSite.check p.root (some folder) (gen? := some gen)
+    p.base p.dep "D/Base.lean" "sorry"
+    let edited ← CodeSite.check p.root (some folder) (gen? := some gen)
+    let (t1, f1, o1, _) ← p.ask
+    let second ← site
+    ck check s!"autobp out of date ({kind}): a package by path edited and not built, in the data"
+      (built && t1 == "unverified" && f1 == "proved" &&
+        (o1.splitOn "run lake build P.B").length == 2) s!"{t1} {f1}\n{o1}"
+    ck check s!"autobp out of date ({kind}): a package by path edited and not built, in the site"
+      (first.contains "top proved" && fresh.isNone && edited == some .inputsChanged &&
+        second.contains "top unverified" && second.contains "fine proved" &&
+        second.contains "left out P.B" && (second[0]!.splitOn "lake build P.B").length == 2)
+      s!"{first} {repr fresh} {repr edited} {second}"
+    -- the edit taken back: Lake finds the build up to date, and so does the next answer
+    p.base p.dep "D/Base.lean" "omega"
+    let (t2, _, o2, _) ← p.ask
+    ck check s!"autobp out of date ({kind}): the edit taken back" (t2 == "proved") s!"{t2}\n{o2}"
+  -- the module of `base` moves into a git package; its old compiled file stays in the project
+  small fun p kind => do
+    let own := libText "Base" false
+    p.lakefile p.root "p" (libText "P" ++ own)
+    p.base p.root "Base.lean" "omega"
+    p.top "Base"
+    let built ← p.lake #["build", "P"]
+    let (t0, _, _, _) ← p.ask
+    IO.FS.removeFile (p.root / "Base.lean")
+    p.lakefile p.dep "dep" own
+    p.base p.dep "Base.lean" "sorry"
+    let git (args : Array String) : IO String := do
+      let o ← IO.Process.output { cmd := "git", args := #["-C", p.dep.toString,
+        "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+          ++ args }
+      return o.stdout.trimAscii.toString
+    for args in [#["init", "-q", "."], #["add", "-A"], #["commit", "-qm", "one"]] do
+      discard <| git args
+    p.lakefile p.root "p" (s!"\n[[require]]\nname = \"dep\"\ngit = \"file://{p.dep}\"\n\
+      rev = \"{← git #["rev-parse", "HEAD"]}\"\n" ++ libText "P")
+    let moved := (← p.lake #["update"]) && (← p.lake #["build", "P"])
+    let old ← (Ilean.libDir p.root / "Base.olean").pathExists
+    let (t1, _, o1, es1) ← p.ask
+    ck check s!"autobp out of date ({kind}): a module that moved into a git package"
+      (built && moved && old && t0 == "proved" && t1 == "depends-on-sorry" &&
+        (node? es1 "base").isNone && (o1.splitOn "skipped: Base (").length == 2) s!"{t1}\n{o1}"
+  -- a renamed module: the old compiled file declares the same name
+  small fun p kind => do
+    p.lakefile p.root "p" (libText "P")
+    p.base p.root "P/A.lean" "omega"
+    p.top "P.A"
+    let built ← p.lake #["build", "P"]
+    IO.FS.removeFile (p.root / "P" / "A.lean")
+    p.base p.root "P/D.lean" "sorry"
+    p.top "P.D"
+    let again ← p.lake #["build", "P"]
+    let (t1, _, o1, es) ← p.ask
+    ck check s!"autobp out of date ({kind}): a renamed module is in the data, the old one is not"
+      (built && again && t1 == "depends-on-sorry" && statusOf es "base" == "sorry-here" &&
+        es.any (·.module == `P.D) && !es.any (·.module == `P.A)) s!"{t1}\n{o1}"
+  -- the root of an executable: no import names it to Lake
+  small fun p kind => do
+    p.lakefile p.root "p" (libText "P" ++ "\n[[lean_exe]]\nname = \"tool\"\nroot = \"Tool\"\n")
+    p.base p.root "P/A.lean" "omega"
+    p.top "P.A"
+    let imp := if p.header then "module\n\nimport P.A\n\npublic " else "import P.A\n\n"
+    writeIn p.root "Tool.lean" (imp ++ "theorem tool_top (n : Nat) : n + 0 = n := base n\n\n" ++
+      (if p.header then "public " else "") ++ "def main : IO Unit := pure ()\n")
+    let built ← p.lake #["build", "P", "Tool"]
+    let (_, _, o0, es0) ← p.ask
+    p.base p.root "P/A.lean" "sorry"
+    let (_, _, o1, es1) ← p.ask
+    ck check s!"autobp out of date ({kind}): the root of an executable"
+      (built && statusOf es0 "tool_top" == "proved" && statusOf es1 "tool_top" == "unverified")
+      s!"{o0}\n{o1}"
+  -- Lake puts a compiled file back from its artifact cache, or unpacks one, beside an older `.hash`
+  for way in ["cache", "unpack"] do
+    small fun p kind => do
+      let tmp := p.root.parent.getD p.root
+      let p := { p with env := #[("LAKE_CACHE_DIR", some (tmp / "artifacts").toString),
+        ("LAKE_ARTIFACT_CACHE", none)] }
+      let on := "enableArtifactCache = true\n"
+      let settings := if way == "cache" then on else ""
+      p.lakefile p.dep "dep" (libText "D") settings
+      p.lakefile p.root "p" ("\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n" ++ libText "P")
+        settings
+      p.top "D.Base"
+      let mut ok := true
+      if way == "cache" then
+        p.base p.dep "D/Base.lean" "sorry"
+        ok := ok && (← p.lake #["build", "P"])
+      else
+        -- the same package built elsewhere, its outputs packed
+        let far := tmp / "far" / "dep"
+        p.lakefile far "dep" (libText "D") on
+        p.base far "D/Base.lean" "sorry"
+        ok := ok && (← p.lake #["build", "D", "-o", (tmp / "map.jsonl").toString] far)
+        ok := ok && (← p.lake #["cache", "stage", (tmp / "map.jsonl").toString,
+          (tmp / "stage").toString] far)
+      p.base p.dep "D/Base.lean" "omega"
+      ok := ok && (← p.lake #["build", "P"])
+      let gen ← standInGenerator tmp
+      let cache := tmp / "cache"
+      let folder ← CodeSite.folderIn cache p.root
+      let (t0, _, o0, _) ← p.ask
+      let site ← CodeSite.generate p.root (gen? := some gen) (cache? := some cache)
+      let fresh ← CodeSite.check p.root (some folder) (gen? := some gen)
+      p.base p.dep "D/Base.lean" "sorry"
+      if way == "unpack" then
+        ok := ok && (← p.lake #["cache", "unstage", (tmp / "stage").toString] p.dep)
+      ok := ok && (← p.lake #["build", "P"])
+      -- the sources as the site knew them, so only the compiled files can tell
+      let some rec_ ← CodeSite.loadRecord folder | ok := false
+      ConfigDir.writeText (folder / "site.json")
+        (Lean.toJson { rec_ with inputs := ← CodeSite.inputsOf p.root }).compress |> discard
+      let stale ← CodeSite.check p.root (some folder) (gen? := some gen)
+      let (t1, _, o1, _) ← p.ask
+      ck check s!"autobp out of date ({kind}, {way}): a compiled file that Lake put in place"
+        (ok && site.ok && t0 == "proved" && t1 == "depends-on-sorry") s!"{ok} {t0} {t1}\n{o0}{o1}"
+      ck check s!"autobp out of date ({kind}, {way}): the site is stale"
+        (fresh.isNone && stale matches some (.rebuilt _)) s!"{repr fresh} {repr stale}"
 
 end LeanTests.AutoBlueprint
