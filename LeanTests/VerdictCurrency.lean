@@ -572,7 +572,8 @@ def cad (check : Check) : IO Unit := do
     check s!"cad: {what}: words stand before each result, and before no other message"
       (shown s == cadMessages lead) s!"{texts s}"
   -- the error of a `#guard_msgs` that does not match quotes what the command said
-  let guard : Diag := { start := ⟨0, 0⟩, stop := ⟨0, 4⟩, severity := .error,
+  let guard : Diag := {
+    start := ⟨0, 0⟩, stop := ⟨0, 4⟩, severity := .error
     message := "❌️ Docstring on `#guard_msgs` does not match generated message:\n\n\
       + info: volume 24: exact, not proved (about 24.000000: approximate)" }
   let guarded := base.reported (report a (some g) (some .ready) (ds? := some #[guard]))
