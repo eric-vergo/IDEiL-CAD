@@ -346,8 +346,9 @@ structure PackageEntry where
   fetched : Bool
   /-- The entry is one of the package overrides (`overridesFile`). -/
   override : Bool := false
-  /-- The name as written. Lake tells two packages apart by it: `«a.b»` is not `a.b`. -/
-  written : String := ""
+  /-- The name as Lake reads it, which tells two packages apart: `«a.b»` is one component and not
+  `a.b`, while `«a-b»` is `a-b`. It is `.anonymous` for an entry without a name. -/
+  lakeName : Lean.Name := .anonymous
   /-- The lakefile of the package, under its folder, when the entry names one. -/
   configFile? : Option String := none
   deriving Repr, Inhabited, BEq
@@ -376,20 +377,20 @@ def manifestEntries (root : System.FilePath) (manifest : String) (overrides : St
       let name := (p.getObjValAs? String "name").toOption.map lakePackageDirName
       (manifestEntryDirs root pkgDir p).map fun dirs =>
         { name := name.getD "", dirs, override,
-          written := (p.getObjValAs? String "name").toOption.getD "",
+          lakeName := (p.getObjValAs? String "name").toOption.map (·.toName) |>.getD .anonymous,
           configFile? := (p.getObjValAs? String "configFile").toOption,
           fetched := match (p.getObjValAs? String "type").toOption with
             | some kind => kind != "path"
             | none => (p.getObjValAs? String "dir").toOption.isNone }
     | _ => #[]
-  let mut seen : Std.HashSet String := {}
+  let mut seen : Std.HashSet Lean.Name := {}
   let mut out := #[]
   -- (from the last override on: an earlier one with the same name does not count)
   for e in (entries (read overrides) true).reverse do
-    if !seen.contains e.written then
+    if !seen.contains e.lakeName then
       out := out.push e
-      unless e.written.isEmpty do seen := seen.insert e.written
-  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.written)
+      unless e.lakeName.isAnonymous do seen := seen.insert e.lakeName
+  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.lakeName)
 
 /-- The package directories of the workspace at `root`, from the texts of `lake-manifest.json` and
 of the package overrides (`manifestEntries`). For a remote package, it is `packagesDir`/name, with
