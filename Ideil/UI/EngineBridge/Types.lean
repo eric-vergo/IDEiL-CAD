@@ -322,8 +322,8 @@ structure Local where
   /-- True if the user asked for the scheduled restart (Restart Engine). Lake is asked about the
   file again, whatever answer is cached for it, and a new engine is created with what Lake says. -/
   relookup : Bool := false
-  /-- The import that the last automatic restarts were for, and how many there were since a check last
-  confirmed its inputs. When there were `maxRebuilt`, the next one would find the same state
+  /-- The import that the last automatic restarts were for, and how many there were since a check
+  last confirmed its inputs. When there were `maxRebuilt`, the next one would find the same state
   (`takeInputs`). -/
   rebuilt? : Option (String × Nat) := none
   /-- The state in which the engine of the document was last given an order to import (an open or a

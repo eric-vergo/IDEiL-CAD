@@ -453,8 +453,8 @@ def keptAnswers (check : Check) : IO Unit := withTempDir fun tmp => do
     discard <| searchPath permit ws file
     let n ← asked
     let (setup, quick) ← startSetup permit ws file
-    check "kept answers: an answer without files of the cache starts an engine, and Lake is still to \
-        be asked"
+    check "kept answers: an answer without files of the cache starts an engine, and Lake is still \
+        to be asked"
       (setup.source == "cached" && quick && (← asked) == n) s!"{setup.source} {quick}"
     let info ← ({ ws? := some ws, setup? := some setup } : ProjectInfo).recheck permit file
     if let some t := info.check? then discard <| IO.wait t

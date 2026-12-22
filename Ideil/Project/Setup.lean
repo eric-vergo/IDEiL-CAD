@@ -69,8 +69,8 @@ server of Lean does. The Lake runs of the lookup use `lookupThreads` threads, un
 
 IDEiL caches answers for each (workspace root, file) and records for each root, in the process of
 the app only. A kept answer lets the engine of the file start at once, and is never the last word on
-its imports: `checkFile` asks Lake behind that engine too, because a source can have changed since the
-answer. IDEiL keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
+its imports: `checkFile` asks Lake behind that engine too, because a source can have changed since
+the answer. IDEiL keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
 the root and of each package that Lake has on local disk, and the package overrides of the root
 (`overridesFile`), each with its time, its size and a hash of its text. A change of one of them runs
 Lake again, and so does a change of the header of the file. An answer that names files outside the
@@ -1436,9 +1436,10 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   return (← searchPath p ws file timeoutMs header? cad, false)
 
 /-- The check of the file itself behind an engine that started from a kept answer or from the
-record: `setup-file` at utility class. An answer without a warning is cached for the file (`SetupResult.keeps`). As for a
-full lookup, it gets the library directories of the project and the source path of the record. It is
-also merged into the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
+record: `setup-file` at utility class. An answer without a warning is cached for the file
+(`SetupResult.keeps`). As for a full lookup, it gets the library directories of the project and the
+source path of the record. It is also merged into the record (`ProjectRecord.merge`). `cad` is as in
+`runSetupFile`. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) (cad : Bool := false) :
     IO SetupResult := do

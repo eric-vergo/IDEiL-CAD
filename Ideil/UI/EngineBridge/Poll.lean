@@ -254,9 +254,9 @@ answer for (`EngineRun.noProject`). The file was elaborated without the settings
 def noProjectTag : String := " [no project settings]"
 
 /-- The tag after the busy mark when the engine finished the text and the answer of Lake for the
-file itself is still to come. The engine started with the settings of an earlier answer, for the file
-or for a different one of the project (`Project.startSetup`). The file counts as still in the check until Lake confirms
-them. -/
+file itself is still to come. The engine started with the settings of an earlier answer, for the
+file or for a different one of the project (`Project.startSetup`). The file counts as still in the
+check until Lake confirms them. -/
 def awaitingLakeTag : String := " [awaiting Lake]"
 
 /-- The status detail `supervised ○ (not answering)`. It shows when the engine of the followed
@@ -630,9 +630,9 @@ def shownKey (br : Bridge) (loc : Local) : IO (Option String) := do
 -/
 def rebuiltWhy (what : String) : String := s!"{what} was rebuilt since this file was checked"
 
-/-- How many times in a row an engine imports again because of the same import, with no check between
-them that confirms its inputs. A build writes the files of a module one after the other, so two can
-be necessary. -/
+/-- How many times in a row an engine imports again because of the same import, with no check
+between them that confirms its inputs. A build writes the files of a module one after the other, so
+two can be necessary. -/
 def maxRebuilt : Nat := 3
 
 /-- How long (ms) the next restart of an engine waits when `n` restarts in a row for the same import
@@ -680,12 +680,13 @@ def dropSilentCheck (br : Bridge) (loc : Local) : IO Unit := do
   is stopped or hangs). What the engine said is taken back in its record (`Guard.qualify`,
   `noAnswerWhy`), in front or kept. The followed document is not confirmed.
 * The engine in front, at the current op epoch: `changed` takes back what it said, schedules its
-  restart now and says why. When the last restarts were for the same import and no check confirmed its
-  inputs since then (`Local.rebuilt?`), the restart waits (`rebuiltDelayMs`), and after `maxRebuilt`
-  of them there is none, but a reason (`stillRebuiltWhy`). Else a state that no restart changes would
-  give restarts without end. The count starts again after a build that IDEiL ran. Any other answer
-  confirms the epoch (`Local.inputsEpoch?`). An answer of the engine in front that comes at a
-  different epoch confirms nothing. But `changed` in it still takes back what the engine said.
+  restart now and says why. When the last restarts were for the same import and no check confirmed
+  its inputs since then (`Local.rebuilt?`), the restart waits (`rebuiltDelayMs`), and after
+  `maxRebuilt` of them there is none, but a reason (`stillRebuiltWhy`). Else a state that no restart
+  changes would give restarts without end. The count starts again after a build that IDEiL ran. Any
+  other answer confirms the epoch (`Local.inputsEpoch?`). An answer of the engine in front that
+  comes at a different epoch confirms nothing. But `changed` in it still takes back what the engine
+  said.
 * The engine of a hidden tab: when its check is not confirmed now (`unconfirmedWhy`), what it said
   is taken back in its record. A restart is marked for when its tab is shown.
 * Changed settings: the engine in front is asked about every input in the next round
@@ -749,7 +750,8 @@ def takeInputs (br : Bridge) (_s : State) (loc : Local) (now : Nat) :
           | some (m, n) => if m == what && !a.afterBuild then n else 0
           | none => 0
         if before ≥ maxRebuilt then
-          loc := { loc with inputsEpoch? := some a.epoch, inputsGap? := some (stillRebuiltWhy what) }
+          loc := { loc with inputsEpoch? := some a.epoch,
+                            inputsGap? := some (stillRebuiltWhy what) }
           continue
         if let some g := a.guard? then Guard.qualify g (rebuiltWhy what)
         if loc.restartAt.isNone then

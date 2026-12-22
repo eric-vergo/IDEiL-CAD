@@ -164,10 +164,11 @@ def buildFolder : String := "/.lake/build/lib/lean"
 def isBuildFolder (dir : FilePath) : Bool :=
   dir.toString.endsWith buildFolder
 
-/-- The folder of `builds` where Lake writes the compiled file of `mod`, by where the source of `mod`
-is: of the packages in whose folder the source is, the innermost one. `sources` has the folders of
-the sources of the project. The result is `none` when that does not tell: when no folder or more
-than one has the source, or when the build folder is not the default one (`isBuildFolder`). -/
+/-- The folder of `builds` where Lake writes the compiled file of `mod`, by where the source of
+`mod` is: of the packages in whose folder the source is, the innermost one. `sources` has the
+folders of the sources of the project. The result is `none` when that does not tell: when no folder
+or more than one has the source, or when the build folder is not the default one (`isBuildFolder`).
+-/
 def ownFolder? (sources builds : Finder) (mod : Lean.Name) : IO (Option FilePath) := do
   let held ← sources.dirs.filterM fun d => (Lean.modToFilePath d mod "lean").pathExists
   let #[source] := held | return none

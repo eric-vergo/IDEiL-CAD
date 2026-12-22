@@ -75,11 +75,11 @@ The guards of the editor (`Ideil.UI.EngineBridge.guardEngine`) give the external
 project on any toolchain other than that of IDEiL. Thus its route decides between Beam and the
 plain server. A project on the toolchain of IDEiL keeps the engines of IDEiL.
 
-A later file of a project starts from the project record, and a file that was open before starts from
-the answer kept for it (`startSetup`). In both cases its own `setup-file` runs behind the engine
-(`ProjectInfo.check?`), and the bridge acts on its verdict (`ProjectInfo.lateVerdict?`).
-`ProjectInfo.recheck` starts the same check when an engine that runs moves to a different file of its
-project, or imports again.
+A later file of a project starts from the project record, and a file that was open before starts
+from the answer kept for it (`startSetup`). In both cases its own `setup-file` runs behind the
+engine (`ProjectInfo.check?`), and the bridge acts on its verdict (`ProjectInfo.lateVerdict?`).
+`ProjectInfo.recheck` starts the same check when an engine that runs moves to a different file of
+its project, or imports again.
 
 The workspace is that of `engineWorkspace?` (a path package of an enclosing workspace uses that
 workspace). A workspace whose dependencies are not downloaded runs no Lake. The warning says so,

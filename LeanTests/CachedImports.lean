@@ -38,8 +38,8 @@ one. These checks have such a module, whose proof became `sorry` with the move:
    from the file that Lake names, and an answer that is not kept for a file with other imports.
 8. **A module that moved, with the cache on** (`movedCached`, `folders`): the folder of the source
    tells which of two records of Lake is the module's. When it does not, nothing is confirmed.
-9. **A source that is edited and not built** (`notBuilt`): an engine that starts from the answer kept
-   for its file, or that goes on with the setup that it has, gets Lake's word behind it.
+9. **A source that is edited and not built** (`notBuilt`): an engine that starts from the answer
+   kept for its file, or that goes on with the setup that it has, gets Lake's word behind it.
 
 `records` holds the rule that compares Lake's record of a build with the files of an import.
 -/
@@ -247,7 +247,8 @@ def eachMove (name : String) (act : Case → (System.FilePath → Bool → Bool 
           if ← (d / s!"{name}.lean").pathExists then IO.FS.removeFile (d / s!"{name}.lean")
         IO.FS.writeFile (dir / s!"{name}.lean") (base proved)
         IO.FS.writeFile (root / "lakefile.toml") <| "name = \"p\"\ndefaultTargets = [\"P\"]\n" ++
-          (if on then "enableArtifactCache = true\n" else "") ++ "\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n\n[[lean_lib]]\nname = \"P\"\n\
+          (if on then "enableArtifactCache = true\n" else "") ++ "\n[[require]]\nname = \"dep\"\n\
+          path = \"../dep\"\n\n[[lean_lib]]\nname = \"P\"\n\
           roots = [\"Main\", \"Mid\", \"Fine\"]\n" ++ (if inside then "" else own)
         IO.FS.writeFile (dep / "lakefile.toml") <| "name = \"dep\"\n" ++
           (if on then "enableArtifactCache = true\n" else "") ++

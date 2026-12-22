@@ -1078,8 +1078,8 @@ Lake names in its artifact cache, and two folders of the search path hold a reco
 `m`, and the folder of the source does not tell which one is the module's (`SrcPath.ownFolder?`).
 Lake leaves the old record when a module moves to another package. -/
 def twoTracesWhy (m : Name) : String :=
-  s!"two build folders hold a record of Lake's build of {m}, and its source does not tell which one \
-    is its own"
+  s!"two build folders hold a record of Lake's build of {m}, and its source does not tell which \
+    one is its own"
 
 /-- Why the check of a file is never confirmed as current when Lake's record of the build of `m`,
 which it took from its artifact cache, cannot be read or does not name its files. -/
