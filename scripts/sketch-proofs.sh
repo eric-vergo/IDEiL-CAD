@@ -397,6 +397,8 @@ selftest() {
   run check; [ "$st" = 1 ] || say "check passed at another revision of Mathlib: $out"
   run fill; [ "$st" = 1 ] || say "fill took a link to another revision: $out"
   run fill --replace; [ "$st" = 1 ] && echo "$out" | grep -q "there is no leancad checkout at" || say "fill without leancad: $st $out"
+  # and the old link stays until its new one is ready: without the folder, Lake would fetch Mathlib
+  [ "$(readlink "$c/sketch-proofs/.lake/packages/mathlib")" = "$link" ] || say "a refused fill --replace took a link away: $out"
   mv "$l.away" "$l"
   run fill --replace
   [ "$st" = 0 ] && [ "$(git -C "$c/sketch-proofs/.lake/packages/mathlib" rev-parse HEAD)" = "$rev3" ] &&

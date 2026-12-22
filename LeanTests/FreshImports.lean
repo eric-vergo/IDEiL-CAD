@@ -327,7 +327,8 @@ def setups (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Native code of the project, which only a worker with the shared runtime loads. The document has
 another setup with it, and a library that is written while Lake answers counts as changed. The next
-worker loads the library as it is then. -/
+worker loads the library as it is then. Lake lists its own library, a file of the toolchain, before
+those of the project: the test writes only to a file of its project. -/
 def natives (check : Check) : IO Unit := withTempDir fun tmp => do
   let root := (← IO.FS.realPath tmp) / "p"
   dims root
@@ -339,8 +340,9 @@ def natives (check : Check) : IO Unit := withTempDir fun tmp => do
   let make (f : System.FilePath) : IO (Engine × ProjectInfo) := do
     createSupervised (← permit .engine) f (interp := false)
   withEngine make file fun eng info => do
-    let some lib := (info.setup?.map (·.plugins)).bind (·[0]?)
-      | throw (IO.userError "Lake gives the document no plugin")
+    let some lib := (info.setup?.map (·.plugins)).bind
+        (·.find? (·.toString.startsWith s!"{root}/"))
+      | throw (IO.userError "Lake gives the document no library of its project")
     eng.openDoc file client
     let ms ← settled eng
     check "native code: the numbers over a precompiled module" (shows "24" ms) s!"{ms}"
