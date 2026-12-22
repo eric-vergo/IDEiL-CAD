@@ -804,7 +804,11 @@ def withSceneFolder (check : Check) (act : IO Unit) : IO Unit :=
     let r := dir / "cad-scenes"
     match ← hold r with
     | .error e => check "cad view: a folder of CAD files in a temporary folder" false e
-    | .ok _ =>
+    | .ok f =>
+      let second ← hold (dir / "second")
+      let same := (← folderRef.get).any (·.path == f.path)
+      check "cad view: while a folder of CAD files is held, a second is refused and none is made"
+        ((second matches .error _) && same && !(← (dir / "second").pathExists)) s!"{f.path}"
       try act finally closeAll
       let left ← try Ideil.Rt.IO.listDir r catch _ => pure #[]
       check "cad view: closing every session removes the instance folder of the CAD files"
