@@ -130,12 +130,10 @@ def shownName : Name → Name
 /-- The modules of `s.outOfDate` with the reason, for the list of the page that names the modules
 left out: what is left out of them is each proof. -/
 def leftOut (s : Summary) : Array (Name × String) :=
-  let command := if s.toBuild.isEmpty || s.toBuild.size > 3 then "lake build" else
-    "lake build " ++ " ".intercalate (s.toBuild.map toString).toList
   s.outOfDate.map fun m => (m, match s.unjudged? with
     | some why => s!"its proofs, because Lake did not say if its build is up to date ({why})"
-    | none => s!"its proofs, because its build is older than a source; run {command} and generate \
-        the site again")
+    | none => s!"its proofs, because {s.reason}; run {s.command} and generate the site \
+        again")
 
 /-- The data of `entries` in the fork's input format, with the informal statements and the TeX
 prelude of `g`. Each declaration's `display` is `shownName` of the name it is written with. -/

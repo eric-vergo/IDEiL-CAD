@@ -16,9 +16,9 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    (the verso-blueprint fork's), the Verso documents, the path packages of a manifest, the
    script route's text; the keys of the cache (`digests`, `keys`: made-up build files).
 2. **The fixture** (`fixture`, `ideil-engine-test --auto-blueprint` alone: it builds Lake
-   projects. The lane runs in a second process that has an artifact cache of Lake of its own,
-   `inOwnCache`, and ends with a check that no toolchain's folder got a file): a copy of
-   `tests/fixtures/autobp` built with IDEiL's toolchain;
+   projects. The lane runs in a second process with an artifact cache of Lake of its own,
+   `inOwnCache`, and ends with a check that the folders of the toolchains got no new file):
+   a copy of `tests/fixtures/autobp` built with IDEiL's toolchain;
    - restricted mode refuses the request and starts nothing;
    - a trusted run through the worker: the declarations, kinds, statuses (`sorry` here, depending
      on a `sorry`, an axiom, a compiler-trusted axiom), private declarations, an edge only through
@@ -152,6 +152,20 @@ def pure' (check : Check) : IO Unit := do
       AutoBlueprintCore.axiomClass `my_axiom == "other" &&
       AutoBlueprintCore.sortAxioms #[``propext, `x._native.d.ax_1, `my_axiom, ``sorryAx,
           ``propext] == #[``sorryAx, `my_axiom, `x._native.d.ax_1, ``propext])
+  let node (n : Lean.Name) (status : String) (uses : Array Lean.Name) : AutoBlueprintCore.Node :=
+    { name := n, display := n, kind := "theorem", status
+      uses := uses.map fun u => { name := u, kind := "proof" } }
+  let entry (m : Lean.Name) (nodes : Array AutoBlueprintCore.Node) : Entry :=
+    { key := "", module := m, package := "", source := "", refs := #[]
+      data := { module := m, nodes } }
+  let spread := spreadSorry #[entry `M #[node `a "proved" #[`b], node `b "proved" #[`c, `d]],
+    entry `N #[node `c "sorry-here" #[], node `d "proved" #[], node `e "unverified" #[`c],
+      node `f "depends-on-sorry" #[], node `g "proved" #[`f]]]
+  ck check "autobp rests on sorry: no declaration above a `sorry` of the data is called proved"
+    (spread.flatMap (·.data.nodes.map (·.status)) == #["depends-on-sorry", "depends-on-sorry",
+        "sorry-here", "proved", "unverified", "depends-on-sorry", "depends-on-sorry"] &&
+      (spread[0]!.data.nodes[0]!.axioms.map (·.name)) == #[``sorryAx])
+    s!"{spread.map (·.data.nodes.map (·.status))}"
   let mk (n : Lean.Name) (imports : Array Lean.Name) : Mod :=
     { file := { module := n, ilean := "", source := "", pkgDir := "", package := "" }
       package := "", imports, declared := #[], ilean := none }
@@ -1213,15 +1227,17 @@ def small (act : Small → String → IO Unit) : IO Unit := do
       act { root := tmp / "p", dep := tmp / "dep", header }
         (if header then "module files" else "ordinary files")
 
-/-- The checks with a build that is older than a source (see the module docstring). `store` is Lake's
-artifact cache of this process (`inOwnCache`). -/
+/-- The checks with a build that is older than a source (see the module docstring). `store` is
+Lake's artifact cache of this process (`inOwnCache`). -/
 def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
   let exe := (← elanHome) / "toolchains" / elanDirName ideilToolchain / "bin" / "lake"
   unless ← exe.pathExists do
     IO.println "skipped: autobp out of date (IDEiL's toolchain is not under elan)"
     return
-  -- only the import is built again; the importer keeps the axioms of the earlier proof
+  -- only the import is built again; the importer keeps the axioms of the earlier proof. A file with
+  -- a `module` header keeps none, and the extraction finds the `sorry` itself
   small fun p kind => do
+    let weaker := if p.header then "depends-on-sorry" else "unverified"
     p.lakefile p.root "p" (libText "P")
     p.base p.root "P/A.lean" "omega"
     p.top "P.A"
@@ -1233,8 +1249,8 @@ def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
     let (t2, _, o2, _) ← p.ask
     ck check s!"autobp out of date ({kind}): an importer that was not built is not proved, also \
         from the cache"
-      (built && alone && t0 == "proved" && t1 == "unverified" && f1 == "proved" &&
-        t2 == "unverified" && (o2.splitOn "route: cache").length == 2) s!"{t0} {t1} {t2}\n{o0}{o1}"
+      (built && alone && t0 == "proved" && t1 == weaker && f1 == "proved" &&
+        t2 == weaker && (o2.splitOn "route: cache").length == 2) s!"{t0} {t1} {t2}\n{o0}{o1}"
     ck check s!"autobp out of date ({kind}): the message names the module and the command"
       ((o1.splitOn "P.B (run lake build P.B)").length == 2) o1
     let whole ← p.lake #["build", "P"]
@@ -1274,6 +1290,9 @@ def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
       for m in (j.getObjValAs? (Array Lean.Json) "skipped").toOption.getD #[] do
         out := out.push s!"left out {(m.getObjValAs? String "module").toOption.getD ""}"
       return out
+    -- (a `module` file declares its theorems private: `_private.P.B.0.top`)
+    let has (lines : Array String) (l : String) : Bool :=
+      lines.any fun x => x == l || (x.startsWith "_private." && x.endsWith ("." ++ l))
     let first ← site
     let fresh ← CodeSite.check p.root (some folder) (gen? := some gen)
     p.base p.dep "D/Base.lean" "sorry"
@@ -1284,8 +1303,8 @@ def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
       (built && t1 == "unverified" && f1 == "proved" &&
         (o1.splitOn "run lake build P.B").length == 2) s!"{t1} {f1}\n{o1}"
     ck check s!"autobp out of date ({kind}): a package by path edited and not built, in the site"
-      (first.contains "top proved" && fresh.isNone && edited == some .inputsChanged &&
-        second.contains "top unverified" && second.contains "fine proved" &&
+      (has first "top proved" && fresh.isNone && edited == some .inputsChanged &&
+        has second "top unverified" && has second "fine proved" &&
         second.contains "left out P.B" && (second[0]!.splitOn "lake build P.B").length == 2)
       s!"{first} {repr fresh} {repr edited} {second}"
     -- the edit taken back: Lake finds the build up to date, and so does the next answer
@@ -1332,12 +1351,32 @@ def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
     ck check s!"autobp out of date ({kind}): a renamed module is in the data, the old one is not"
       (built && again && t1 == "depends-on-sorry" && statusOf es "base" == "sorry-here" &&
         es.any (·.module == `P.D) && !es.any (·.module == `P.A)) s!"{t1}\n{o1}"
-  -- the root of an executable: no import names it to Lake
+  -- a module that no library has any more: Lake builds its importer over the old compiled file
   small fun p kind => do
-    p.lakefile p.root "p" (libText "P" ++ "\n[[lean_exe]]\nname = \"tool\"\nroot = \"Tool\"\n")
+    p.lakefile p.root "p" (libText "P" ++ libText "Base" false)
+    p.base p.root "Base.lean" "omega"
+    p.top "Base"
+    let built ← p.lake #["build", "P"]
+    let (t0, _, _, _) ← p.ask
+    p.lakefile p.root "p" (libText "P")
+    p.base p.root "Base.lean" "sorry"
+    let again ← p.lake #["build", "P"]
+    let (t1, f1, o1, es1) ← p.ask
+    ck check s!"autobp out of date ({kind}): an importer of a module that no library has any more"
+      (built && again && t0 == "proved" && t1 == "unverified" && f1 == "proved" &&
+        (node? es1 "base").isNone &&
+        (o1.splitOn "a module that no library has (Base)").length == 2) s!"{t0} {t1} {f1}\n{o1}"
+  -- the root of an executable: no import names it to Lake, nor what it alone imports
+  small fun p kind => do
+    p.lakefile p.dep "dep" (libText "D")
+    writeIn p.dep "D/Extra.lean" ((if p.header then "module\n\npublic " else "") ++
+      "theorem extra : 1 + 1 = 2 := rfl\n")
+    p.lakefile p.root "p" ("\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n" ++ libText "P" ++
+      "\n[[lean_exe]]\nname = \"tool\"\nroot = \"Tool\"\n")
     p.base p.root "P/A.lean" "omega"
     p.top "P.A"
-    let imp := if p.header then "module\n\nimport P.A\n\npublic " else "import P.A\n\n"
+    let imp := if p.header then "module\n\nimport P.A\nimport D.Extra\n\npublic "
+      else "import P.A\nimport D.Extra\n\n"
     writeIn p.root "Tool.lean" (imp ++ "theorem tool_top (n : Nat) : n + 0 = n := base n\n\n" ++
       (if p.header then "public " else "") ++ "def main : IO Unit := pure ()\n")
     let built ← p.lake #["build", "P", "Tool"]

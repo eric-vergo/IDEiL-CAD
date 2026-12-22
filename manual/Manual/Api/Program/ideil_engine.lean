@@ -137,7 +137,8 @@ applies, and so does the cache of `IDEIL_AUTOBP`. It prints these lines:
     timing: import I ms; extract X ms; total T ms
 
 Then it prints one `skipped: <module> (<reason>)` line and one `unbuilt: <module>` line for each
-such module. These options apply:
+such module, and one `unproved: <reason>` line when a module is not known to be up to date with its
+source. That line names the command that helps. These options apply:
 
 * `--force` reads each module again;
 * `--compat` adds `compat: declarations P; edges Q`, the counts of the first research experiment

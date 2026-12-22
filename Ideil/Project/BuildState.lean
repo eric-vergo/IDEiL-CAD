@@ -19,13 +19,17 @@ the user's own source, thus an edit there counts as one in the project does. The
 Lake names those modules, but not the modules that rest on them (`importers`). Then `judge` asks
 again without all of these.
 
-A module is up to date only when Lake's answer covers it. Without an answer, no module is.
+A module is up to date only when Lake's answer covers it and each module that it imports, directly
+or through others. Lake builds an importer also over a module that no library has any more, when the
+old compiled file is still in the build folder. It says nothing about that module then
+(`Judged.unnamed`). Without an answer, no module is up to date.
 
 ## Main definitions
 
 * `Judged`: what Lake said.
 * `judge`: the question.
 * `importers`: the modules that rest on some modules.
+* `closure`: the modules that some modules rest on.
 -/
 
 namespace Ideil.Project.BuildState
@@ -48,6 +52,21 @@ def importers (imports : Std.HashMap Name (Array Name)) (seed : Array Name) : Na
     todo := todo ++ by_.getD m #[]
   return out
 
+/-- The modules of `modules` and each module that they import, directly or through others. -/
+def closure (imports : Std.HashMap Name (Array Name)) (modules : Array Name) : Array Name :=
+  Id.run do
+    let mut seen : NameSet := {}
+    let mut out := #[]
+    let mut todo := modules
+    repeat
+      let some m := todo.back? | break
+      todo := todo.pop
+      if seen.contains m then continue
+      seen := seen.insert m
+      out := out.push m
+      todo := todo ++ imports.getD m #[]
+    return out
+
 /-- What Lake said of the modules that `judge` asked about. -/
 structure Judged where
   /-- Why Lake gave no answer. Then `current` is empty. -/
@@ -61,6 +80,9 @@ structure Judged where
   /-- The modules that Lake does not know: no library or program of the project or of a package has
   them. -/
   unknown : Array Name := #[]
+  /-- The modules that others import and that Lake does not name. No library of the project or of a
+  package has them, and an old compiled file is there. -/
+  unnamed : Array Name := #[]
   /-- The `.olean` that Lake names for each module of the answer and for each module that these
   import. -/
   files : Std.HashMap Name FilePath := {}
@@ -79,25 +101,28 @@ def singles : Nat := 16
 
 /-- Lake's judgement of `modules` in the workspace `ws` (see the module docstring). `imports` gives
 the direct imports of the modules, as their build and their sources have them, and those of the
-modules below them. The header that Lake reads is written into the folder `work`. No build starts.
+modules below them. `known m` says that `m` needs no name from Lake: it is a module of the
+toolchain. The header that Lake reads is written into the folder `work`. No build starts.
 Each question takes at most `timeoutMs`. -/
 def judge {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (ws : Workspace)
-    (modules : Array Name) (imports : Std.HashMap Name (Array Name)) (work : FilePath)
-    (timeoutMs : Nat) : IO Judged := do
+    (modules : Array Name) (imports : Std.HashMap Name (Array Name)) (known : Name → Bool)
+    (work : FilePath) (timeoutMs : Nat) : IO Judged := do
   let lake ← match ← (lakeFor ws).toBaseIO with
     | .ok lake => pure lake
     | .error e => return { why? := some (toString e) }
   let header := work / "BuildStateImports.lean"
-  let names (ms : Array String) (known : Array Name) : Array Name :=
-    (ms.map (·.toName)).filter (!known.contains ·)
+  let ask (ms : Array Name) : IO SetupResult := do
+    writeFile header (String.join (ms.toList.map fun m => s!"import {m}\n"))
+    runSetupFile permit ws lake header timeoutMs (qos := .utility)
+  let names (ms : Array String) (before : Array Name) : Array Name :=
+    (ms.map (·.toName)).filter (!before.contains ·)
   let mut j : Judged := {}
   let mut todo := modules
   for _ in [0:rounds] do
     if todo.isEmpty then return j
-    writeFile header (String.join (todo.toList.map fun m => s!"import {m}\n"))
-    let r ← runSetupFile permit ws lake header timeoutMs (qos := .utility)
+    let r ← ask todo
     match r.warning? with
-    | none => return ← answered lake { j with setup := r } todo
+    | none => return ← accounted ask (← answered lake { j with setup := r } todo)
     | some why =>
       j := { j with outOfDate := j.outOfDate ++ names r.outOfDate j.outOfDate
                     unread := j.unread ++ names r.unread j.unread }
@@ -112,10 +137,7 @@ where
     let r := j.setup
     if r.pathModules.isEmpty && r.importArts.isEmpty && !r.searchPath.isEmpty then
       return { j with why? := some "the project's Lake does not name the files of a module" }
-    let mut files : Std.HashMap Name FilePath := {}
-    for (m, f) in r.pathModules do files := files.insert m.toName f
-    for (m, groups) in r.importArts do
-      if let some f := (groups[0]?.bind (·[0]?)) then files := files.insert m.toName f
+    let files := named {} r
     let mut j := { j with files }
     let mut asked := 0
     for m in todo do
@@ -128,5 +150,28 @@ where
         | some false => j := { j with outOfDate := j.outOfDate.push m }
         | none => j := { j with unknown := j.unknown.push m }
     return j
+  /-- `files` with the `.olean` that the answer `r` names for each module. -/
+  named (files : Std.HashMap Name FilePath) (r : SetupResult) : Std.HashMap Name FilePath :=
+    r.importArts.foldl (init := r.pathModules.foldl (fun fs (m, f) => fs.insert m.toName f) files)
+      fun fs (m, groups) => match groups[0]?.bind (·[0]?) with
+        | some f => fs.insert m.toName f
+        | none => fs
+  /-- `j` without the modules that rest on one that Lake does not name. The header of `answered`
+  leads to the imports of each module that it could name, but not to those of the root of an
+  executable. So Lake is asked about the modules without a name first. -/
+  accounted (ask : Array Name → IO SetupResult) (j : Judged) : IO Judged := do
+    let below := closure imports j.current.toArray
+    let missing (j : Judged) : Array Name :=
+      below.filter fun m => !known m && !j.files.contains m && !j.current.contains m
+    let mut j := j
+    if !(missing j).isEmpty then
+      let r ← ask (missing j)
+      if r.warning?.isNone then
+        let arts := r.importArts.filter fun (m, _) => !j.setup.importArts.any (·.1 == m)
+        j := { j with files := named j.files r
+                      setup := { j.setup with importArts := j.setup.importArts ++ arts } }
+    let unnamed := missing j
+    let old := importers imports unnamed
+    return { j with unnamed, current := j.current.filter (!old.contains ·) }
 
 end Ideil.Project.BuildState

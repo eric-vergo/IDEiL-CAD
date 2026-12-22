@@ -261,6 +261,11 @@ From the answer:
   status is `unverified`, and the site shows no positive mark. The message line names the module and
   the command (`lake build M`), and the site's front page lists it. Without an answer of Lake, this
   holds for every module;
+- a module that imports, directly or through others, one that Lake does not name (no library has it any
+  more, and its old compiled file is still there) is not up to date either; `lake clean` helps then;
+- a `proved` declaration that rests on one with a `sorry` in the data is `depends-on-sorry`
+  (`spreadSorry`): Lean's record of the axioms can be stale where Lake sees no reason to build. A
+  declaration of a git package or of Lean is not in the data, so its record is taken as it is;
 - the import reads the file that Lake names (`Request.arts`), so an old compiled file in another folder
   of the search path, or a module that is only in Lake's artifact cache, is read as Lake reads it;
 - a compiled module that the project does not hold any more (its source is gone, or the module is now in

@@ -38,6 +38,8 @@ tag := "api-Ideil.Project.BuildState-defs"
 
 {apiDecl Ideil.Project.BuildState.importers}
 
+{apiDecl Ideil.Project.BuildState.closure}
+
 {apiDecl Ideil.Project.BuildState.rounds}
 
 {apiDecl Ideil.Project.BuildState.singles}
