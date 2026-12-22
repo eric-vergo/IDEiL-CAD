@@ -39,7 +39,8 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    engine finished the edited text. The file is not reported as checked before Lake answered for the
    new header too. **An answer from before the import** (`askedAfterImport`): Lake is asked again
    after each import, and only that answer counts.
-5. **Trust** (`trust`): in restricted mode the bridge runs no `lake` and leaves no record.
+5. **The number of an import** (`importNumbers`), to which that question is bound.
+6. **Trust** (`trust`): in restricted mode the bridge runs no `lake` and leaves no record.
 -/
 
 namespace LeanTests.LakeReuse
@@ -643,6 +644,46 @@ def askedAfterImport (check : Check) (built : Bool) : IO Unit := withTempDir fun
     w.hk.onQuit
   invalidate root
 
+/-- The number of an import (`EngineStatus.imported?`). The question to Lake is bound to it, so it
+is another one after each import and the same without one. A comment or an empty line above the
+imports makes the engine import again; an edit below them and a refresh do not. -/
+def importNumbers (check : Check) (kind : String) : IO Unit := withTempDir fun tmp => do
+  let file := (← IO.FS.realPath tmp) / "N.lean"
+  let base := "import Std.Data.HashMap\n\ndef n := 1\n"
+  IO.FS.writeFile file base
+  let permit ← LeanTests.Support.permit .engine
+  let (eng, _) ← if kind == "embedded" then createEmbedded permit file
+    else createSupervised permit file (interp := false)
+  let number (version : Nat) : IO (Option (Nat × Nat)) := do
+    waitUntil (return (← eng.status).finished == some version) 60000
+    let st ← eng.status
+    return if st.finished == some version then st.imported?.map (st.run, ·) else none
+  try
+    eng.openDoc file base
+    let opened ← number 0
+    eng.update 1 (base ++ "def m := 2\n")
+    let below ← number 1
+    check s!"number of an import: an edit below the imports keeps it ({kind})"
+      (opened.isSome && below == opened) s!"{opened} {below}"
+    let above := "-- above\n" ++ base
+    eng.update 2 above
+    let comment ← number 2
+    eng.update 3 ("\n" ++ above)
+    let line ← number 3
+    check s!"number of an import: a comment or an empty line above the imports gives another \
+        ({kind})"
+      (comment.isSome && line.isSome && comment != below && line != comment)
+      s!"{below} {comment} {line}"
+    eng.refresh 4 ("\n" ++ above)
+    let fresh ← number 4
+    check s!"number of an import: a refresh keeps it ({kind})" (fresh == line) s!"{line} {fresh}"
+    eng.restart
+    waitUntil (return (← eng.status).finished.isNone) 5000
+    let again ← number 4
+    check s!"number of an import: a restart gives another ({kind})"
+      (again.isSome && again != fresh) s!"{fresh} {again}"
+  finally eng.shutdown
+
 /-- Whether `c` is a check verdict (not `check: -`, `pending` or `running`). -/
 def isVerdict (c : String) : Bool :=
   c.startsWith "check: " && !["check: -", "check: pending", "check: running"].contains c
@@ -746,6 +787,8 @@ def run (check : Check) : IO Unit := do
   fastStart check
   restart check
   restartCheck check
+  importNumbers check "supervised"
+  importNumbers check "embedded"
   headerEdited check
   askedAfterImport check (built := true)
   askedAfterImport check (built := false)

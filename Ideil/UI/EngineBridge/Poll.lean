@@ -894,19 +894,17 @@ def afterBuild (loc : Local) : Local :=
   { loc with inputsSweep := true, inputsEpoch? := none }
 
 /-- `loc` with nothing of the re-check results of its engine. The label is sent again (`check: -`),
-the results and the items recorded on this visit (`Local.said`) go, the check after open runs again,
-and Lake is asked about the new import (`Local.lakeFor?`). This is for an engine that starts again.
-Examples are a restart, a new engine with the setup of the file itself, or a worker that the engine
-replaced. What the run before it found was found against the imports of that run. The caller also
-sends the tab empty declaration statuses (`forgotStatuses`). Thus no mark of the run before stays in
-the gutter. -/
+the results and the items recorded on this visit (`Local.said`) go, and the check after open runs
+again. This is for an engine that starts again. Examples are a restart, a new engine with the setup
+of the file itself, or a worker that the engine replaced. What the run before it found was found
+against the imports of that run. The caller also sends the tab empty declaration statuses
+(`forgotStatuses`). Thus no mark of the run before stays in the gutter. -/
 def forgetCheck (loc : Local) : Local :=
   { loc with openCheckDone := false, checkWanted := false,
              checkLabelSent := false, lastCheckLabel := none,
              lastCheckRun := none, lastVerdict? := none,
              lastDecl? := none, lastDeclGen? := none,
-             lastDeclRun? := none, declWanted := false, kernelRetries := 0, said := {},
-             lakeFor? := none }
+             lastDeclRun? := none, declWanted := false, kernelRetries := 0, said := {} }
 
 /-- The declaration statuses that a tab gets when its engine starts a different run (`forgetCheck`):
 none, of no text. Thus the marks of the run before leave the gutter until those of the new run
@@ -1311,8 +1309,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     | none =>
       loc :=
         { loc with switchWanted := false, pending := false, version := 0, switchEpoch := epoch + 1,
-                        sentLines := s.buf.lines, sentGen := gen, importedAt := importStateOf s,
-                        lakeFor? := none }
+                        sentLines := s.buf.lines, sentGen := gen, importedAt := importStateOf s }
     -- the run its kept engine was in when the document was last the shown one: another one by
     -- now is found at the first read of its status after the switch
     loc := { loc with runSeen := kept?.bind (·.state.run) }
@@ -1572,20 +1569,19 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- checked: the engine stated so, and confirmed its inputs at this op epoch (`takeInputs`)
   let confirmed := loc.inputsEpoch? == some (← br.sh.opEpoch.get)
   -- **The answer of Lake.** The import that the engine made is one that Lake would make now only by
-  -- an answer that Lake gave after it, for the same header. No answer from before does: a kept one,
-  -- the project record, the one that the engine was created with, or the one for the header before
-  -- an edit. The source of an import can have been edited since then, or a build can have written
-  -- its files between the answer and the import. So Lake is asked here, one time for each import,
-  -- in the first poll that finds its check stated. What is built after the question is a change of
-  -- the inputs. Until the answer arrives (`ProjectInfo.check?`), the file is still in the check
+  -- an answer that Lake gave after it, for the header of that import. No answer from before does: a
+  -- kept one, the project record, the one that the engine was created with, or the one for an
+  -- import before an edit. The source of an import can have been edited since then, or a build can
+  -- have written its files between the answer and the import. So Lake is asked here, one time for
+  -- each import, in the first poll that finds its check stated. The engine tells which import that
+  -- is, not the words of the header: an engine imports the same modules again when a line above
+  -- them moves them. What is built after the question is a change of the inputs. Until the answer
+  -- arrives (`ProjectInfo.check?`), the file is still in the check
   if stated && !busy && !stopped then
-    let epoch ← br.sh.opEpoch.get
-    if loc.lakeEpoch? != some epoch then
-      let text := "\n".intercalate loc.sentLines.toList
-      let header ← Project.headerKey loc.path text
-      let asked := loc.lakeFor? == some header
-      loc := { loc with lakeEpoch? := some epoch, lakeFor? := some header }
-      if !asked then recheckProject br (← Project.absolutize loc.path) text
+    let made := st?.map fun st => (st.run, st.imported?)
+    if loc.lakeFor? != made then
+      loc := { loc with lakeFor? := made }
+      recheckProject br (← Project.absolutize loc.path) ("\n".intercalate loc.sentLines.toList)
   let project? ← br.sh.project.get
   let awaiting := !switching && project?.any (·.check?.isSome)
   let ready := stated && !busy && !stopped && confirmed && !awaiting

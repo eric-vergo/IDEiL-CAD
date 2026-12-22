@@ -1553,6 +1553,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         | throw <| .userError "Engine.refresh before openDoc"
       run path version text .refresh
     status := do
+      -- (read before and after `finished`: a check is stated only with its own import)
+      let importAt ← st.importAt.get
       let r ← st.report.get
       let lastError ← st.lastError.get
       -- finished: the reporter of the current document's generation said so, and nothing failed
@@ -1561,8 +1563,9 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
           pure (if r.finished && r.gen == d.gen && lastError.isNone && !(← down.get) then
             some version else none)
         | _, _ => pure none
+      let finished := if (← st.importAt.get) == importAt then finished else none
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
-               finished }
+               finished, imported? := finished.map fun _ => importAt }
     inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check

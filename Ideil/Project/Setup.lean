@@ -1074,9 +1074,9 @@ private structure CacheEntry where
   header : String
   result : SetupResult
 
-/-- The header of the text `text` of `file`, for the comparison with the one that Lake was asked
-about. A header that does not read is one of its own. -/
-def headerKey (file : System.FilePath) (text : String) : IO String := do
+-- The header of the text `text` of `file`, for the comparison with the one that Lake was asked
+-- about. A header that does not read is one of its own.
+private def headerKey (file : System.FilePath) (text : String) : IO String := do
   match ← (parseImports' text file.toString).toBaseIO with
   | .ok h => return (toJson h).compress
   | .error _ => return "no header"

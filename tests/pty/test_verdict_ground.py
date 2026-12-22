@@ -928,6 +928,75 @@ class VerdictGroundTest(unittest.TestCase):
         """The embedded engine."""
         self.import_edited_beside_a_rebuilt_one("embedded")
 
+    def import_built_while_typing_above(self, engine, what):
+        """`Main.lean` has its double tick. It imports `Mid`, whose theorem is proved by a macro of
+        `A`. The macro gets a `sorry`, and a terminal builds `A`, but not `Mid`, while a comment, empty
+        lines, or an import that is undone again (`what`) are typed above the import of `Mid`. The
+        header names the same module as before, and the engine imports it again. After a save there
+        is no double tick: Lake would build `Mid` again."""
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\n'
+                   'roots = ["Main", "Mid", "A"]\n')
+        macro = 'macro "trick" : tactic => `(tactic| %s)\n'
+        self.write("A.lean", macro % "simp")
+        self.write("Mid.lean", "import A\n\ntheorem mid (n : Nat) : n + 0 = n := by trick\n")
+        main = self.write("Main.lean", "import Mid\n\ntheorem top (n : Nat) : n + 0 = n := mid n\n")
+        self.lake_build()
+        app = self.start([main, self.write("Z.lean", "")],
+                         env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
+                              "GIT_ALLOW_PROTOCOL": "file"})
+        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        self.write("A.lean", macro % "sorry")
+        env = dict(os.environ, GIT_ALLOW_PROTOCOL="file")
+        env.pop("LAKE_ARTIFACT_CACHE", None)
+        key = "<Enter>" if what == "lines" else "x"
+        # (on a line of its own, so that `import Mid` is in the header all the time)
+        app.send_keys("<C-Home><Enter><C-Home>")
+        app.send_keys({"comment": "-- ", "lines": "<Enter>", "undone": "import Std.Data.HashMap -- "}[what])
+        build = subprocess.Popen([self.lake, "build", "A"], cwd=self.proj, env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # (a key each 0.1 s: no question about the inputs runs before the typing ends)
+        while build.poll() is None:
+            app.send_keys(key)
+            time.sleep(0.1)
+        self.assertEqual(build.returncode, 0)
+        app.send_keys(key)
+        if what == "undone":
+            for _ in range(400):
+                app.pump()
+                if "HashMap" not in app.text():
+                    break
+                app.send_keys("<C-z>")
+                time.sleep(0.02)
+            self.assertNotIn("HashMap", app.text())
+        app.wait_until(lambda x: marks(x, ["Main.lean"])[0] != "✓✓", "the tick gone", timeout=10)
+        app.send_keys("<C-s>")
+        self.no_tick_and_not_built(app)
+
+    def test_import_built_while_a_comment_is_typed_above_supervised(self):
+        """The supervised engine."""
+        self.import_built_while_typing_above("supervised", "comment")
+
+    def test_import_built_while_a_comment_is_typed_above_embedded(self):
+        """The embedded engine."""
+        self.import_built_while_typing_above("embedded", "comment")
+
+    def test_import_built_while_empty_lines_are_typed_above_supervised(self):
+        """The supervised engine."""
+        self.import_built_while_typing_above("supervised", "lines")
+
+    def test_import_built_while_empty_lines_are_typed_above_embedded(self):
+        """The embedded engine."""
+        self.import_built_while_typing_above("embedded", "lines")
+
+    def test_import_built_while_another_is_typed_and_undone_supervised(self):
+        """The supervised engine, which starts a new worker for each header."""
+        self.import_built_while_typing_above("supervised", "undone")
+
+    def test_import_built_while_another_is_typed_and_undone_embedded(self):
+        """The embedded engine, which imports again in the same process."""
+        self.import_built_while_typing_above("embedded", "undone")
+
     def import_typed(self, engine, state):
         """`Main.lean` is open with its double tick and imports nothing. The compiled file of `A` proves
         `base`, and Lake would not import it: the source of `A` has a `sorry` that nobody built

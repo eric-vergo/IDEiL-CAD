@@ -178,9 +178,11 @@ same way (`ProjectInfo.recheck`).
 **The answer that the marks rest on.** The question above finds early that an engine needs another setup.
 No mark rests on its answer. A mark rests on an answer that Lake gave after the engine made its import,
 for the header of that import. The bridge asks for it in the first poll that finds the check of the import
-finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. An engine imports when
-it is created, when it starts again, and when it gets a text with another header, typed or read from the
-disk; each of these is a new question. An edit below the header is none.
+finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. The engine tells which
+import that is (`EngineStatus.imported?`). It imports when it is created, when it starts again, and when it
+gets a text with another header, typed or read from the disk. A header with the same modules at other places
+is another one: a comment or an empty line above the imports makes the engine import again. Each import is a
+new question. An edit below the header is none.
 
 An answer from before the import does not do, whatever it was: a kept one, the project record, the one the
 engine was created with, or the one for the header before an edit. The source of an import can have been

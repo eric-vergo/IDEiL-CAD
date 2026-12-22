@@ -913,7 +913,7 @@ Two of them bound what every tick means, so they come first:
 2. **An imported source edited but not rebuilt** changes no mark of a tab that is already checked: Lean itself
    would still import the old `.olean`, so the mark keeps saying what Lean would say; it changes once the import
    is built (the module docstring of `TabCheck.lean`). A file whose engine starts in that state (opened then, also
-   for a second time, or Restart Engine), or imports again because another import was built or the header was edited, asks Lake, gets
+   for a second time, or Restart Engine), or imports again because another import was built, the header was edited or a line above the imports was typed, asks Lake, gets
    no answer ("imports not built") and shows `L?`: no dash and no tick. A kept answer of Lake lets the engine
    start, but no mark rests on it: Lake is asked after each import that an engine makes, for the header of
    that import, and there is no dash and no tick before it answers (`Local.lakeFor?`).

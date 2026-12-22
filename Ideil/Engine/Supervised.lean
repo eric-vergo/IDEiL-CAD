@@ -176,10 +176,10 @@ structure State where
   busy : IO.Ref Bool
   /-- The version that the current worker stated as finished (`EngineStatus.finished` of its latest
   current push). It is kept only when it is the version that the worker was last given. It is kept
-  with the generation of the worker that stated it (`Conn.gen`). Each mutation, start, kill and end
-  of a worker clears it. `status` reports a finished check only from this value, and only for the
-  generation of the present worker. -/
-  finished : IO.Ref (Option (Nat × Nat))
+  with the import that it rests on (`EngineStatus.imported?`) and the generation of the worker that
+  stated it (`Conn.gen`). Each mutation, start, kill and end of a worker clears it. `status` reports
+  a finished check only from this value, and only for the generation of the present worker. -/
+  finished : IO.Ref (Option (Nat × Option Nat × Nat))
   /-- The worker's `progressLine`, from its latest current push. -/
   progressLine : IO.Ref (Option Nat)
   /-- The worker's own `lastError` (from `Notify.status`). -/
@@ -321,7 +321,8 @@ def handleMsg (st : State) (c : Conn) : Msg → IO Unit
     -- (with the worker that made it: a statement of a worker since replaced is never read as
     -- the present one's, `status`)
     st.finished.set
-      (if s.finished.isSome && s.finished == version? then s.finished.map (·, c.gen) else none)
+      (if s.finished.isSome && s.finished == version? then
+        s.finished.map (·, s.imported?, c.gen) else none)
   | .notify (.diagnostics seq ds) => do
     if (← c.refusal).isSome then return
     if seq != (← c.seq.get) || !(← isCurrent st c) then return
@@ -755,7 +756,7 @@ partial def watchdog (st : State) (pollMs : Nat) (cfg : WatchCfg) : IO Unit := d
     st.rssMb.set (some mb)
     let now ← IO.monoMsNow
     let idle := (← c.hasDoc.get) && !(← st.busy.get) &&
-      (← st.finished.get).any (·.2 == c.gen)
+      (← st.finished.get).any (·.2.2 == c.gen)
     let inFlight ← st.client.inFlight
     -- wall and CPU time since the last poll (same worker only)
     let (wallMs, cpuMs) := match prev? with
@@ -972,12 +973,12 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       let run ← st.client.genCounter.get
       -- finished: the live worker's own statement for the version it was last given
       let finished ← if alive && lastError.isNone then
-          pure (((← st.finished.get).filter (·.2 == run)).map (·.1))
+          pure ((← st.finished.get).filter (·.2.2 == run))
         else pure none
       return { busy := (alive && (← st.busy.get)) || ending,
                progressLine := ← st.progressLine.get,
                lastError, label := s!"supervised{pid}{rss}{if noAnswer then noAnswerTag else ""}",
-               note?, finished, run }
+               note?, finished := finished.map (·.1), imported? := finished.bind (·.2.1), run }
     runs := st.client.genCounter.get
     inputs := fun scope => do
       match ← call st (.inputs scope) q with

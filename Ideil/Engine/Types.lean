@@ -172,6 +172,12 @@ structure EngineStatus where
   earlier status and then find a different number. The reader then knows that all that the engine
   said before came from a process that is gone (the imports were loaded again after it). -/
   run : Nat := 0
+  /-- The import that the check in `finished` rests on: the time (ns) at which the engine started
+  it. Each import of the document has another number, also one for the same modules: an engine
+  imports again when a comment or an empty line above an import moves it. An edit below the header
+  and a refresh keep the import. It is `none` without a finished check, and for an engine that does
+  not know its imports (the external one). -/
+  imported? : Option Nat := none
   deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-- The state that tells if the build products that the current check of an engine was calculated

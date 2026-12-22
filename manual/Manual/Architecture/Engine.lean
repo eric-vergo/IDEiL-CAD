@@ -318,8 +318,11 @@ project:
   built since then, or a build can write its files between the answer and the import. So the bridge
   asks Lake again when the engine finished the first check after an import, with the header of that
   import (`recheckProject`). An engine imports when it is created, when it starts again, and when
-  it gets a text with another header. An edit below the header asks nothing. The marks wait for
-  this answer, so this question runs in the ordinary scheduling class: on a busy machine, the
+  it gets a text with another header. A new comment or empty line above the imports is enough. The
+  engine gives each import a number
+  ({name Ideil.Engine.EngineStatus.imported?}`EngineStatus.imported?`), and the bridge keeps the
+  number of the import that it asked about. An edit below the header asks nothing. The marks wait
+  for this answer, so this question runs in the ordinary scheduling class: on a busy machine, the
   utility class makes Lake many times slower. Its limit is
   {name}`Ideil.Project.behindTimeoutMs`.
 
