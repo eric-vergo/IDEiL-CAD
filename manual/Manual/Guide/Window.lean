@@ -492,8 +492,10 @@ does not.
 
 {cmd}[Notifications: Show Recent Messages] lists the recent messages whole. The newest message is
 first. A message that quotes a result of `#cad` begins with how long ago it was first shown, as
-"Shown 3 min ago:", because its text or its imports can have changed since. A notification stays until a newer one replaces it, until {kbd}[Esc] in the editor clears
-it, or until you press its close button. Several notifications can stack. IDEiL does not repeat
+"Shown 3 min ago:", because its text or its imports can have changed since.
+
+A notification stays until a newer one replaces it, until {kbd}[Esc] in the editor clears it, or
+until you press its close button. Several notifications can stack. IDEiL does not repeat
 the diagnostic at the cursor there. The error lens and the Problems tab show it.
 
 A question that must have an answer opens a dialog in the middle of the window. These actions cause

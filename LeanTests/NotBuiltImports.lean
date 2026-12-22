@@ -56,7 +56,8 @@ def message (check : Check) : IO Unit := do
      notBuiltMessage none (some true) == notBuiltWarning) ""
   check "notBuiltMessage: a job of one facet of a module is asked for as such"
     ([some true, some false, none].all fun d =>
-      notBuiltMessage (some "A.B:c.o") d == "imports not built: A.B:c.o; run lake build +A.B:c.o") ""
+      notBuiltMessage (some "A.B:c.o") d ==
+        "imports not built: A.B:c.o; run lake build +A.B:c.o") ""
   check "notBuiltMessage: what the stock Lake cannot do gets the private command, or why not"
     (notBuiltMessage (some "A.B") (some true) (some (.ok "cmd")) ==
        "imports not built: A.B; run in a terminal: cmd" &&

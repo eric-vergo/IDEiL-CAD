@@ -32,7 +32,7 @@ user sees. They run in the embedded engine and in the supervised one:
    imported again without a question. The check of the saved text runs beside the document. It
    imports no library of its own, and what it finds over an earlier import does not reach the
    document.
-7. **The end of a question** (`limit`, `slow`, `closed`, `untrusted`): its time limit, the end of the
+7. **The end of a question** (`limit`, `slow`, `closed`, `untrusted`): its limit, the end of the
    engine, the end of trust, and an edit. No `lake` stays behind.
 8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
    shows an old number beside a new one.
