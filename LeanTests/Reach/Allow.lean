@@ -30,6 +30,7 @@ def classes : Array Class := #[
         "execute the configured lint driver"⟩,
       ⟨`CadEntry, `invoke, .inner, "the launcher waits for the selected tool"⟩,
       ⟨`CadEntry, `compiler, .user, "the requested Lean invocation under the private launcher"⟩,
+      ⟨`CadEntry, `cachedLake, .user, "the requested Lake invocation of the private installation"⟩,
       ⟨`CadEntry, `fill, .own, "/bin/ln for the private toolchain links"⟩,
       ⟨`CadEntry, `checkMode, .own, "/usr/bin/stat for the private prefix"⟩,
       ⟨`CadView.Cad.MeasurePin, .str `CadView.Cad.Measure
