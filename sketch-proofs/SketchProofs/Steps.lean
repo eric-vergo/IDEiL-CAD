@@ -209,7 +209,7 @@ theorem direct_sound (S : s.Satisfies moot d) (wf : s.malformed = none) {st : Pl
       rfl, rfl, rfl⟩
   · rename_i a b e
     rw [e] at m
-    split_ifs at he with g1
+    split_ifs at he with g1 g2
     · simp only [Bool.and_eq_true, beq_iff_eq] at g1
       obtain ⟨rfl, -⟩ := g1
       obtain rfl := Option.some.inj he

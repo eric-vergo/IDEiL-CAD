@@ -34,7 +34,7 @@ unsafe def main : IO UInt32 := do
     files.map fun f => (f.withExtension "").components.foldl .str .anonymous
   let mut bad := false
   for m in modules.filter fun m => !env.header.moduleNames.contains m do
-    IO.eprintln s!"axioms: {m} is not part of the library (SketchProofs.lean does not import it)"
+    IO.println s!"axioms: {m} is not part of the library (SketchProofs.lean does not import it)"
     bad := true
   let mine := env.constants.fold (init := #[]) fun (l : Array ConstantInfo) n c =>
     if (env.getModuleIdxFor? n).any fun i => modules.contains env.header.moduleNames[i]! then
@@ -45,18 +45,18 @@ unsafe def main : IO UInt32 := do
   for (n, axs) in axiomsOf do
     let more := axs.filter (!standard.contains ·)
     unless more.isEmpty do
-      IO.eprintln s!"axioms: {n} rests on {more}"
+      IO.println s!"axioms: {n} rests on {more}"
       bad := true
   let named := mine.filter (!·.name.isInternalDetail) |>.map (·.name) |>.qsort Name.lt
   for n in named do IO.println s!"read {n}"
   let goals := mine.filter fun c => c.name.getPrefix == `Sketch.Spec && c.type.isProp
   if goals.isEmpty then
-    IO.eprintln "axioms: no statement was found in the namespace Sketch.Spec"
+    IO.println "axioms: no statement was found in the namespace Sketch.Spec"
     bad := true
   for g in goals do
     match mine.find? fun c => (c matches .thmInfo _) && c.type.isConstOf g.name with
     | some t => IO.println s!"{g.name} is proved by {t.name}"
-    | none => IO.eprintln s!"axioms: no theorem proves {g.name}"; bad := true
+    | none => IO.println s!"axioms: no theorem proves {g.name}"; bad := true
   if mine.isEmpty then bad := true
   IO.println s!"axioms: {if bad then "FAIL" else "PASS"} ({mine.size} declarations, {named.size} \
     of them named above, in {modules.size} files; the others are Lean's own auxiliary ones)"
