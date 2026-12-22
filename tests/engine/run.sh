@@ -2514,7 +2514,7 @@ expect_line "cadworker: with the protocol kept on fd 0 and 1, an exit fails the 
 expect_lives "cadworker: with the protocol kept on fd 0 and 1, the exit is noticed at once by its code" \
   "$out/cade-gcexit-kept.out"
 # the worker ends when the lane writes the file `go`, which it does once the picture is in flight
-{ cat "$root/samples/Sponge.lean"; helper_doc "$ce/helper.pid" "$(printf '  discard <| IO.asTask (prio := .dedicated) do\n    while !(← System.FilePath.pathExists "%s") do IO.sleep 20\n    IO.Process.exit 3' "$ce/go")"; } >"$ce/docs/InFlight.lean"
+{ cat "$root/samples/Sponge.lean"; helper_doc "$ce/helper.pid" "$(printf '  discard <| IO.asTask (prio := .dedicated) do\n    while !(← System.FilePath.pathExists "%s") do IO.sleep 20\n    (IO.Process.exit 3 : IO Unit)' "$ce/go")"; } >"$ce/docs/InFlight.lean"
 # inflight MODE LATE-MS
 inflight() {
   rm -f "$ce/go" "$out/cade-inflight-$1.out"
@@ -2533,6 +2533,8 @@ expect_lives "cadworker: with a process of the document's code holding its strea
 inflight kept 15000
 expect_line "cadworker: with the protocol kept on fd 0 and 1, the picture in flight waits for its bound" \
   "^error: the CAD worker gave no picture within 15000 ms" "$out/cade-inflight-kept.out"
+expect_lives "cadworker: with the protocol kept on fd 0 and 1, the process of the document's code runs at the picture's bound" \
+  "$out/cade-inflight-kept.out"
 streams_script "$ce/streams.sh"
 { cat "$plate"; streams_doc "$ce/streams.sh" "$ce/streams.out"; } >"$ce/docs/Streams.lean"
 for mode in moved kept; do
@@ -2574,6 +2576,8 @@ kept mainrun exit-kept --timeout 15000 --diags "$hw/Exit.lean" &
 helper_watch "$hw/helper.pid" "$out/helpers-exit-kept.err" '^engine '
 expect_line "helpers: with the protocol kept on fd 0 and 1, the end of the worker is not reported in the time limit" \
   "^engine timeout after 15000 ms" "$out/helpers-exit-kept.err"
+expect_lives "helpers: with the protocol kept on fd 0 and 1, the process of the document's code runs at the time limit" \
+  "$out/helpers-exit-kept.err"
 streams_script "$hw/streams.sh"
 { printf 'theorem two (h : 1 = 1) : 1 = 1 := by\n  exact h\n\nexample : Nat := "x"\n'
   streams_doc "$hw/streams.sh" "$hw/streams.txt"; } >"$hw/Streams.lean"
