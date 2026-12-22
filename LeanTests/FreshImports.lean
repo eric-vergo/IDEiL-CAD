@@ -16,9 +16,9 @@ any time, in the editor and outside it, so each engine asks Lake before it impor
 (`Ideil.Project.confirmImport`). The checks use the real `lake`, real builds and the numbers that a
 user sees. They run in the embedded engine and in the supervised one:
 
-1. **Old modules** (`old`, `rebuilt`): a source changes, one of two modules is built again, or a
-   module imports one more. A restart and an edit of the header show the numbers of the build that
-   Lake takes as current, or no number. So does the engine after its worker died (`died`).
+1. **Old modules** (`old`): a source changes, one of two modules is built again, or a module
+   imports one more. A restart and an edit of the header show the numbers of the build that Lake
+   takes as current, or no number. So does the engine after its worker died (`died`).
 2. **Changes meanwhile** (`meanwhile`, `compared`, `setups`, `natives`): a compiled file is written
    while Lake answers, or Lake gives the file another setup than the engine has.
 3. **Compiled code** (`compiled`): a module that ran another one while it was compiled is old, and
@@ -33,11 +33,12 @@ user sees. They run in the embedded engine and in the supervised one:
    document.
 7. **The end of a question** (`limit`, `closed`, `untrusted`): its time limit, the end of the
    engine, the end of trust, and an edit. No `lake` stays behind.
-8. **The editor** (`retries`, `editor`, `editorUnbuilt`): it asks again by itself, once for each
-   change, and it never shows an old number beside a new one.
+8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
+   shows an old number beside a new one.
 9. **The CAD view** (`view`): its own worker shows no old scene, and gives the reason.
 
 The checks with an embedded engine run in processes of their own (`LeanTests.Support.runParts`).
+`rebuilt` belongs to `old` and `editorUnbuilt` to `editor`, each as a part of its own.
 -/
 
 namespace LeanTests.FreshImports

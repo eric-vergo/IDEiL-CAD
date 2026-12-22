@@ -464,10 +464,13 @@ private Lake says in a line of its own when either stands in the way
   file that can measure: only a check of that file asks for the complete trace, and a build of
   the default targets leaves the module as it is.
 
-`--lake` prepares the private compiler once for each installation and toolchain in `cad-lake/` of
-the app's cache folder, puts it in place in one step, checks that the program there is the
-installation's own, and gives it the remaining arguments. Only an installed app can prepare it. A
-development build runs the toolchain's Lake for every build, and its warning gives no command.
+`cad-entry` is the launcher of the installation. Its option `--lake` prepares the
+private compiler once for each installation and toolchain in `cad-lake/` of the app's cache
+folder, puts it in place in one step, checks that the program there is the installation's own,
+and gives it the remaining arguments. Only an installed app can prepare it, so the warning of a
+development build gives no command.
+
+A development build of the app runs the toolchain's Lake for every build of a project.
 
 A private Lake is a folder of some hundred MB. Its name has the identity of the library, and one
 hash of the launcher and of the toolchain's path (`CadPrepared.folderName`), so an app that was
