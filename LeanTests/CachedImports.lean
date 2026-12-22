@@ -33,7 +33,8 @@ one. These checks have such a module, whose proof became `sorry` with the move:
    after the others. The engine imports the file that Lake names. An engine that starts from the
    project record, or whose header got the import after Lake's answer, does not confirm its inputs.
 6. **A module that was taken away** (`takenAway`): only its old compiled file is there. An engine
-   whose header got the import after Lake's answer does not confirm its inputs.
+   whose header got the import after Lake's answer does not confirm its inputs, and Lake's answer
+   does not count for a module that no library has.
 7. **The files of an answer** (`exact`) and **another header** (`otherHeader`): what is imported
    from the file that Lake names, and an answer that is not kept for a file with other imports.
 8. **A module that moved, with the cache on** (`movedCached`, `folders`): the folder of the source
@@ -322,30 +323,46 @@ def moved (check : Check) : IO Unit := do
           (unsure i Embedded.twoFilesWhy name.toName) s!"{repr i} {ms}"
       finally eng.shutdown
 
-/-- A module whose source is gone, and which no library names any more. -/
-def takenAway (check : Check) : IO Unit := eachKind false false fun c => do
-  c.build true
-  let root := c.file.parent.getD ""
-  IO.FS.removeFile (root / "A.lean")
-  IO.FS.writeFile (root / "lakefile.toml")
-    "name = \"p\"\n\n[[lean_lib]]\nname = \"P\"\nroots = [\"Main\", \"B\"]\n"
-  IO.FS.writeFile (root / "B.lean") "def b := 1\n"
-  let r ← IO.Process.output
-    { cmd := (← lakeIn (root.parent.getD "")).toString, args := #["build", "B"], cwd := some root }
-  unless r.exitCode == 0 do throw (IO.userError s!"lake build: {r.stdout}{r.stderr}")
-  IO.FS.writeFile c.file "import B\n"
-  let (eng, _) ← c.make
-  try
-    eng.openDoc c.file "import B\n"
-    discard <| settled eng
-    let i ← eng.inputs .all
-    check s!"{c.kind}: a module with a source is confirmed" (i matches .unchanged _) s!"{repr i}"
-    eng.update 1 main
-    let ms ← settled eng
-    let i ← eng.inputs .all
-    check s!"{c.kind}: the import of a module that was taken away is not confirmed"
-      (unsure i Embedded.noSourceWhy `A) s!"{repr i} {ms}"
-  finally eng.shutdown
+/-- A module that no library names any more, without its source and then with it. Its old compiled
+file is in the default build folder of the project, or in another one. -/
+def takenAway (check : Check) : IO Unit := do
+  for (place, folder) in [("", ""), (", another build folder", "buildDir = \"out\"\n")] do
+    eachKind false false fun c => do
+      let root := c.file.parent.getD ""
+      let libs (roots : String) : IO Unit := IO.FS.writeFile (root / "lakefile.toml") <|
+        s!"name = \"p\"\ndefaultTargets = [\"P\"]\n{folder}\n[[lean_lib]]\nname = \"P\"\n" ++
+          s!"roots = [{roots}]\n"
+      IO.FS.writeFile (root / "B.lean") "def b := 1\n"
+      libs "\"A\", \"B\", \"Main\""
+      c.build true
+      IO.FS.removeFile (root / "A.lean")
+      libs "\"B\", \"Main\""
+      IO.FS.writeFile c.file "import B\n"
+      let (eng, info) ← c.make
+      try
+        eng.openDoc c.file "import B\n"
+        discard <| settled eng
+        let i ← eng.inputs .all
+        check s!"{c.kind}{place}: a module with a source is confirmed" (i matches .unchanged _)
+          s!"{repr i}"
+        eng.update 1 main
+        let ms ← settled eng
+        let i ← eng.inputs .all
+        check s!"{c.kind}{place}: the import of a module that was taken away is not confirmed"
+          (unsure i Embedded.noSourceWhy `A) s!"{repr i} {ms}"
+        let verdict (text : String) : IO (Option LateVerdict) := do
+          let later ← info.recheck (← LeanTests.Support.permit .engine) c.file (text? := some text)
+          if let some t := later.check? then discard <| IO.wait t
+          later.lateVerdict? (some c.file)
+        let gone ← verdict main
+        IO.FS.writeFile (root / "A.lean") (base false)
+        let left ← verdict main
+        check s!"{c.kind}{place}: a module that no library has: Lake's answer does not count for it"
+          (gone == some (.warn (unnamedWarning "A")) && left == gone) s!"{repr gone} {repr left}"
+        let other ← verdict "import B\nimport Lean.Elab.Command\n"
+        check s!"{c.kind}{place}: Lake's answer counts for a library's and the toolchain's modules"
+          (other == some .same) s!"{repr other}"
+      finally eng.shutdown
 
 /-- Which modules are imported from the files that Lake names (`SetupResult.exact`), and which
 search path leads to them (`SetupResult.ledBy`). -/

@@ -937,7 +937,10 @@ Two of them bound what every tick means, so they come first:
    that Lake names is imported from the file it names when two build folders hold one. For an import written
    into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer
    `incomplete` (T16b) when two folders hold a compiled file of the module, or when no source folder of the
-   project holds its source.
+   project holds its source. An import that Lake does not name although it answers (no library of the project
+   has the module) and that a folder of the project has a compiled file of is one without an answer: `L?`
+   (`Setup.unnamedWarning`). Only the imports of the header are looked at for that. A module that such a file
+   reaches through another module, which Lake built over it, counts as Lake counts it.
    The same move leaves an old record of a build. The record in the package that has the module's source is
    the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of
    Lake's build of M, …"). A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late

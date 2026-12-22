@@ -191,6 +191,12 @@ written the files between the answer and the import. What a build writes after t
 the inputs of the engine, which imports again. An engine that is created for a text with another header than
 the file on disk has is created with Lake's answer for that header, which is not kept.
 
+Lake answers for the modules that it names. It says nothing about an import that no library of the project
+has, and it leaves the compiled file of a module whose source was taken away or whose library was dropped. So
+an import of the header that Lake does not name (`SetupResult.unnamed`), and that the search path of the engine
+leads to in the project, is a warning and no answer (`Setup.judge`, `unnamedWarning`). A module of the toolchain
+is not named either, and no folder of the project holds it.
+
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a
 different elaboration (an `extern` implemented only in the library cannot run interpreted). A

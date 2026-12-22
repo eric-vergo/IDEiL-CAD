@@ -243,6 +243,8 @@ structure State where
   libs : Array System.FilePath := #[]
   /-- The source folders of the project, when Lake gave them (`Embedded.listInputs`). -/
   sources? : Option (Array System.FilePath) := none
+  /-- The folders of the libraries that come with the app (`Embedded.listInputs`). -/
+  offered : Array System.FilePath := #[]
   /-- The build products that Lake names for modules that the search path does not surely lead to
   (its artifact cache, a second file in another build folder): the import reads these files for
   those modules (`Lean.importModules`'s `arts`), and they are the inputs of those modules

@@ -1002,11 +1002,12 @@ class VerdictGroundTest(unittest.TestCase):
         `base`, and Lake would not import it: the source of `A` has a `sorry` that nobody built
         (`"edited"`), or it moved from a package by path into the project with a `sorry` and is not
         built there (`"moved"`), or it was taken away from a package that has a build folder of its
-        own (`"gone"`). `import A` is typed and saved: no double tick, and the tab says that Lake has
+        own (`"gone"`), or no library has it any more, and its source was edited (`"dropped"`).
+        `import A` is typed and saved: no double tick, and the tab says that Lake has
         no answer."""
         dep = os.path.join(self.tmp, "dep")
         proved = "theorem base (n : Nat) : n + 0 = n := by simp\n"
-        in_package = state != "edited"
+        in_package = state in ("moved", "gone")
         for root in (self.proj, dep):
             self.write("lean-toolchain", TOOLCHAIN, root=root)
 
@@ -1033,6 +1034,8 @@ class VerdictGroundTest(unittest.TestCase):
             settle(False, proved.replace("by simp", "sorry"), "project")
         elif state == "gone":
             settle(False, None, None)
+        elif state == "dropped":
+            settle(False, proved.replace("by simp", "sorry"), None)
         app = self.start([main, self.write("Z.lean", "")],
                          env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
                               "GIT_ALLOW_PROTOCOL": "file"})
@@ -1073,6 +1076,14 @@ class VerdictGroundTest(unittest.TestCase):
     def test_import_typed_of_a_module_gone_from_another_build_folder_embedded(self):
         """The embedded engine; the old file is not in the default folder."""
         self.import_typed("embedded", "gone")
+
+    def test_import_typed_of_a_module_that_no_library_has_supervised(self):
+        """The supervised engine; the edited source is there, and Lake says nothing about it."""
+        self.import_typed("supervised", "dropped")
+
+    def test_import_typed_of_a_module_that_no_library_has_embedded(self):
+        """The embedded engine; the edited source is there, and Lake says nothing about it."""
+        self.import_typed("embedded", "dropped")
 
     def import_moved_out_from_the_cache(self, engine):
         """With Lake's artifact cache on, the module `Base` was built in a package by path, and then

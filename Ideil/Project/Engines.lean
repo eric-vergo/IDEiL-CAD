@@ -600,7 +600,7 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let eng ← Engine.Embedded.create permit goalTimeoutMs
       (searchPath := bundled.searchPathAfter r.searchPath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (lakeSources := !r.srcPath.isEmpty)
-      (plugins := r.plugins)
+      (plugins := r.plugins) (offered := bundled.searchPath)
       (rooted := bundled.plugins) (options := ← projectOptions ws r bundled warning?)
       (importArts := Engine.Embedded.importArtsOf r.importArts) (confirm := confirmImport permit)
     let info : ProjectInfo :=
@@ -690,7 +690,8 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     let args : Engine.Worker.Args :=
       { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
                   srcRoots, lakeSources := !r.srcPath.isEmpty, plugins := r.plugins,
-                  rooted := bundled.plugins, options, importArts := arts.size }
+                  offered := bundled.searchPath, rooted := bundled.plugins, options,
+                  importArts := arts.size }
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
       (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=

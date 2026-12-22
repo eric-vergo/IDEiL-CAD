@@ -1091,9 +1091,9 @@ leaves the old file when a module moves to another package. -/
 def twoFilesWhy (m : Name) : String :=
   s!"two build folders hold a compiled file of {m}, and Lake was not asked which one is its own"
 
-/-- Why the check of a file is not confirmed as current when the `.olean` of module `m` is in the
-build folder of a package and no source folder of the project holds `m`: the source was taken away,
-and Lake left the compiled file. -/
+/-- Why the check of a file is not confirmed as current when the search path leads to an `.olean` of
+module `m` and no source folder of the project holds `m`: the source was taken away, and Lake left
+the compiled file. -/
 def noSourceWhy (m : Name) : String :=
   s!"the compiled file of {m} is an old one: no folder of the project holds its source"
 
@@ -1165,7 +1165,8 @@ other file of a build folder.
 A header can be edited after Lake's answer. The import of a module that Lake did not name reads what
 the search path leads to, and that can be an old file: `finder` tells if another folder holds a file
 of the module too (`twoFilesWhy`), and `sources?`, the source folders of the project when Lake gave
-them, if its source is gone (`noSourceWhy`). The list is not complete then.
+them, if its source is gone (`noSourceWhy`). The list is not complete then. The libraries that come
+with the app have no source in the project: `offered` are their folders.
 
 A module of the build folder can also have older files than the import read. Lake puts a file of
 its cache back as a link, with the modification time of its first build. Lake writes the record of
@@ -1182,8 +1183,8 @@ search path does not lead to the build product of a module that the import read,
 of the cache, to the record of its build (`noTraceWhy`, `twoTracesWhy`) or to one that tells its
 files (`badTraceWhy`). -/
 def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts := {})
-    (reached : Array InputFile := #[]) (sources? : Option (Array System.FilePath) := none) :
-    IO InputsBase := do
+    (reached : Array InputFile := #[]) (sources? : Option (Array System.FilePath) := none)
+    (offered : Array System.FilePath := #[]) : IO InputsBase := do
   let some parsed := d.snap.result? | return { importAt, gap? := some headerNotReadWhy }
   let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
   let processed := parsed.processedSnap.get
@@ -1198,6 +1199,7 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
   let inPkgs ← packagesTest d.path
   let finder ← SrcPath.Finder.of (sp.toArray.filter (·.toString != lib.spelled))
   let sources? ← sources?.mapM SrcPath.Finder.of
+  let offered ← offered.mapM Ideil.Rt.IO.physicalPath
   for h : i in [0:header.moduleNames.size] do
     let m := header.moduleNames[i]
     -- a module of Lake's artifact cache: the files the import read, and the record of the build
@@ -1247,7 +1249,8 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
       let dir := SrcPath.oleanRoot m path
       if ← finder.another m dir then gap? := some (twoFilesWhy m)
       else if let some sources := sources? then
-        if SrcPath.isBuildFolder dir && !(← sources.hasSource m) then gap? := some (noSourceWhy m)
+        unless offered.contains (← finder.physical dir) || (← sources.hasSource m) do
+          gap? := some (noSourceWhy m)
     -- (the `.olean` the import read records whether the module is a `module` file)
     let parts := importParts path ((header.moduleData[i]?.map (·.isModule)).getD true)
     let inPackages := inPkgs path
@@ -1331,7 +1334,7 @@ def inputs (st : State) (scope : InputsScope)
   let r ← st.report.get
   unless r.finished && r.gen == d.gen do return .untracked
   let list : IO InputsBase := do
-    let base ← listInputs d importAt st.importArts (← st.reached.get) st.sources?
+    let base ← listInputs d importAt st.importArts (← st.reached.get) st.sources? st.offered
     return { base with tainted? := base.tainted? <|> (← changedImport?) }
   let base ← match ← st.inputsBase.get with
     | some b => if b.importAt == importAt then pure b else list
@@ -1386,6 +1389,7 @@ def initProcess : IO Unit := do
   lead to (its artifact cache, a second file in another build folder; `importArtsOf`).
 * `lakeSources`: `srcRoots` are those of Lake's answer, so a module of the project whose source is
   in none of them has none (`listInputs`).
+* `offered`: the folders of `searchPath` that have the libraries that come with the app.
 * `permit`: the proof that workspace trust permits an engine for the folder whose files this engine
   elaborates (`Ideil.Rt.Permit.ask .engine`). An elaboration runs the code of the file in this
   process and loads the native code of the project into it. Thus, no embedded engine exists without
@@ -1395,6 +1399,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
     (rooted : Array RootedPlugin := #[]) (lakeSources : Bool := false)
+    (offered : Array System.FilePath := #[])
     (confirm : ImportRequest → IO ImportAnswer := ({} : ImportContext).confirm) :
     IO Engine := do
   initProcess
@@ -1435,6 +1440,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     nextReq := ← IO.mkRef 0
     srcRoots := ← Ideil.Engine.SrcPath.roots srcRoots
     sources? := if lakeSources then some srcRoots else none
+    offered
     statusCache := ← IO.mkRef {}
     headerDiags := ← IO.mkRef ("", #[], #[])
     libs := dynlibs ++ plugins ++ rooted.map (·.path)

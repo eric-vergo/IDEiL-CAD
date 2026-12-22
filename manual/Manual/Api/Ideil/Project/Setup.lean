@@ -201,6 +201,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.lateVerdict}
 
+{apiDecl Ideil.Project.unnamedWarning}
+
 {apiDecl Ideil.Project.judge}
 
 {apiDecl Ideil.Project.invalidate}

@@ -91,6 +91,9 @@ structure Args where
   srcRoots : Array System.FilePath := #[]
   /-- The source roots are those of Lake's answer (`--lake-sources`, `Embedded.create`). -/
   lakeSources : Bool := false
+  /-- The folders of the libraries that come with the app (`--offered`, repeatable,
+  `Embedded.create`). -/
+  offered : Array System.FilePath := #[]
   /-- Turns on the `#eval` display through the IR interpreter of IDEiL (`--interp`,
   `Embedded.interpDisplay`). -/
   interp : Bool := false
@@ -120,6 +123,7 @@ def parseArgs (a : Args) : List String → Except String Args
     | .error e => .error s!"bad --options ({e})"
   | "--src-root" :: p :: rest => parseArgs { a with srcRoots := a.srcRoots.push p } rest
   | "--lake-sources" :: rest => parseArgs { a with lakeSources := true } rest
+  | "--offered" :: p :: rest => parseArgs { a with offered := a.offered.push p } rest
   | "--interp" :: rest => parseArgs { a with interp := true } rest
   | "--cad" :: rest => parseArgs { a with cad := true } rest
   | "--goal-timeout" :: t :: rest =>
@@ -143,6 +147,7 @@ def Args.toList (a : Args) : Array String := Id.run do
   if a.options != "{}" then out := out ++ #["--options", a.options]
   for p in a.srcRoots do out := out ++ #["--src-root", p.toString]
   if a.lakeSources then out := out.push "--lake-sources"
+  for p in a.offered do out := out ++ #["--offered", p.toString]
   if a.interp then out := out.push "--interp"
   if a.cad then out := out.push "--cad"
   if a.importArts > 0 then out := out ++ #["--import-arts", toString a.importArts]
@@ -356,7 +361,7 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     | answer => return answer
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
     (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (lakeSources := a.lakeSources)
-    (options := mine a.leanOptions)
+    (offered := a.offered) (options := mine a.leanOptions)
     (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted) (confirm := confirm)
   Embedded.interpDisplay.set a.interp
   let o : Out := {
