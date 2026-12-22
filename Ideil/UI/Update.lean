@@ -790,6 +790,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := ThemePreview.kick s'; (s'', cmds ++ c)
   -- the designer's Check page: its report, the colour depth's job and view
   let (s', cmds) := let (s'', c) := ThemeCheck.kick s'; (s'', cmds ++ c)
+  -- a CAD result in the message line goes with the tab, the text and the check that it is of
+  let s' := s'.settleQuote
   -- the recent messages stay for Notifications: Show Recent Messages after the line is cleared
   let s' := s'.noteRecentMessage
   -- a dialog's list says when it scrolls (the window's size can change it)
