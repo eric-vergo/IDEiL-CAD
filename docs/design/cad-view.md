@@ -157,10 +157,12 @@ The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
 The CAD worker prepares an orthographic camera in `CadView.Cad.Cast.make`. It takes the view
 direction and up as six binary64 words, including at either pole and with any roll. A camera with
 non-unit or non-perpendicular axes outside a tolerance of 10⁻¹² is refused. The worker first
-checks `Solid.no` and returns leancad's reason on refusal. It traces with `Draw.Sight.of` and
-`Draw.Sight.spans`. The four samples of each pixel, the light, palette and PNG encoding follow
-`Solid.picture` so the two pictures agree byte for byte on the kernel's cameras. The transparent
-index is 0. The view displays no volume or other computed value.
+checks `Solid.no` and the form of every number of the recipe (`badNumber?`; section "The numbers of
+a recipe" of `cad-command.md`), and returns the reason on refusal. A scene has the same two checks.
+The picture is traced with `Draw.Sight.of` and `Draw.Sight.spans`. The four samples of each pixel,
+the light, palette and PNG encoding follow `Solid.picture` so the two pictures agree byte for byte
+on the kernel's cameras. The transparent index is 0. The view displays no volume or other computed
+value.
 
 The frame comes from the very cast used for the pixels. It records the right, up and view axes,
 then the centre `x` and `y` of the projected recipe box, the half side `half` and the pixel width
@@ -336,9 +338,10 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 - `LeanTests/CadFrame.lean` (stub suite, with leancad): the frame against the pixels of
   `pictureOf` for a block and a block cut by a half-space, along two directions off the axes, at 64
   pixels; a pixel width halved and `up` reversed both fail the comparison; a solid that leancad
-  refuses has no picture, with leancad's reason. Whole PNGs agree with the kernel on all sample
-  recipes and a small cut from two directions. A block checks the three hidden and nine visible
-  edges, six depths and face indices. A plate checks the hole, its rim and a rolled view.
+  refuses has no picture, with leancad's reason; a cylinder whose radius has the root of -1 has no
+  picture and no scene, with the reason. Whole PNGs agree with the kernel on all sample recipes and
+  a small cut from two directions. A block checks the three hidden and nine visible edges, six
+  depths and face indices. A plate checks the hole, its rim and a rolled view.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted
   folder, the view opened from the View menu, the live picture and edges shown with
   Metal unavailable (the test setting `cad-no-metal`). The flow checks the visible and hidden lines
