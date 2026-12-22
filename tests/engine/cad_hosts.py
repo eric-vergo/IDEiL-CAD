@@ -721,11 +721,11 @@ def computed_wrapper(work, stage, tc, terminal):
             run(project, tc / 'bin/lean', '-o', dest, source)
             source.unlink()
 
-        def editors(status):
-            """The ordinary setup can succeed without covering the imported module."""
+        def editors():
+            """The lookup of a file that measures names the imported module that no Lake job covers."""
             for mode in ('embedded', 'supervised'):
                 text = run(project, terminal / 'ideil-engine', '--engine', mode,
-                           '--timeout', '60000', '--diags', sample, status=status)
+                           '--timeout', '60000', '--diags', sample, status=3)
                 assert 'untracked import Dimensions' in text and 'rebuild' in text, text
                 assert 'volume' not in text and 'area' not in text, text
 
@@ -743,9 +743,7 @@ def computed_wrapper(work, stage, tc, terminal):
             if phase == 'stock':
                 raw = run(project, stock, '--no-build', 'setup-file', sample)
                 assert list(json.loads(raw)['importArts']) == ['Wrapper'], raw
-                editors(0)
-            else:
-                editors(3)
+            editors()
             for action in ('build', 'query-kind'):
                 out = run(project, lake, '--no-build', action, 'Sample', status=3)
                 assert 'Dimensions' in out and 'volume' not in out and 'area' not in out, out
@@ -771,7 +769,7 @@ def computed_wrapper(work, stage, tc, terminal):
             assert 'Built Wrapper' in out and 'Built Sample' in out, out
             exact(out, 5)
             assert run(project, lake, 'env', 'lean', 'Values.lean').split() == ['5', '5']
-        editors(3)
+        editors()
         config.write_text(config.read_text() + '[[lean_lib]]\nname="Dimensions"\n')
         source.write_text('def height : Nat := 5\n')
         exact(run(project, lake, 'build', 'Sample'), 5)
@@ -813,7 +811,7 @@ def effective_path(work, stage, tc, terminal):
             text = run(project, terminal / 'ideil-engine', '--engine', mode,
                        '--timeout', '60000', '--diags', sample)
             if duplicate:
-                assert 'untracked import Dimensions' in text and 'rebuild' in text, text
+                assert 'the import finds Dimensions at' in text and 'another file' in text, text
                 assert 'volume' not in text and 'area' not in text, text
             else:
                 exact(text, 5)
@@ -1212,7 +1210,7 @@ def project_settings(work, stage, terminal, build):
         diagnostics("confirmed Lake settings", stale=True)
         if len(sys.argv) == 1:
             out = run(project, *session, "list")
-            assert "worker did not start" in out and "solids v=" not in out, out
+            assert "confirmed Lake settings" in out and "solids v=" not in out, out
         run(project, lake, "build", "A")
         diagnostics(expected)
     configure("evaluate = false")
@@ -1249,7 +1247,7 @@ def project_settings(work, stage, terminal, build):
         diagnostics("confirmed Lake settings", stale=True)
         if len(sys.argv) == 1:
             out = run(project, *session, "list")
-            assert "worker did not start" in out and "solids v=" not in out, out
+            assert "confirmed Lake settings" in out and "solids v=" not in out, out
     finally:
         absent.rename(extra)
     diagnostics("exact")

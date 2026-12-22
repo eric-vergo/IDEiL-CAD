@@ -653,6 +653,7 @@ if lane lookup; then
 #          Lean's error. With its import A.lean edited and not rebuilt Lake gives no answer for B: the
 #          engine says so on standard error, exits 3, and --check gives no verdict.
 #   spell  (below) one file, each spelling of its path.
+#   quit   (below) the engine program ends while it asks Lake.
 #   roots  (below) the inputs a check lists.
 lk="$(cd "$(mktemp -d /tmp/ideil-lookup.XXXXXX)" && pwd -P)"
 mkdir -p "$lk/slow/Slow" "$lk/lost/Lost"
@@ -735,6 +736,41 @@ for e in embedded supervised; do
        [ "$(grep -c '^4:[0-9-]*:[0-9]* error: Unknown identifier `α`' "$o")" -eq $want ]; then pass=$((pass+1))
     else fail=$((fail+1)); echo "FAIL lookup: a file has its own settings and sizes when it is named $f [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
   done
+done
+# quit    its lakefile writes the process id of each Lake run to `pids`, and keeps every run after the first
+#         busy. Doc.lean imports the app's CAD library, so an engine asks Lake when it opens the file and again
+#         before the import. The engine program is killed during the second question: its Lake ends too.
+mkdir -p "$lk/quit"
+cp "$root/lean-toolchain" "$lk/quit/lean-toolchain"
+cat >"$lk/quit/lakefile.lean" <<'LAKEFILE'
+import Lake
+open Lake DSL
+
+package quit
+
+/-- Records each Lake run of this project, and keeps every run after the first busy. -/
+target held : Unit := Job.async do
+  let h ← IO.FS.Handle.mk "pids" .append
+  h.putStrLn (toString (← IO.Process.getPID))
+  h.flush
+  if (← IO.FS.lines "pids").size > 1 then IO.sleep 120000
+
+lean_lib Doc where
+  extraDepTargets := #[`held]
+LAKEFILE
+printf 'import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\n' >"$lk/quit/Doc.lean"
+for e in embedded supervised; do
+  rm -f "$lk/quit/pids"; o="$out/lookup-quit.$e"
+  "$bin" --engine "$e" --timeout 60000 --diags "$lk/quit/Doc.lean" >"$o" 2>"$o.err" & app=$!
+  n=0; asked=""
+  while [ -z "$asked" ] && [ $n -lt 600 ] && kill -0 "$app" 2>/dev/null; do
+    sleep 0.1; n=$((n+1)); asked="$(sed -n 2p "$lk/quit/pids" 2>/dev/null)"
+  done
+  kill -9 "$app" 2>/dev/null; wait "$app" 2>/dev/null
+  n=0; while [ -n "$asked" ] && kill -0 "$asked" 2>/dev/null && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done
+  if [ -n "$asked" ] && ! kill -0 "$asked" 2>/dev/null; then pass=$((pass+1))
+  else fail=$((fail+1)); echo "FAIL lookup: no Lake is left when the engine program ends during a question to it [$e] (Lake: ${asked:-not asked twice})"
+    sed 's/^/    /' "$o" "$o.err"; [ -n "$asked" ] && kill "$asked" 2>/dev/null; fi
 done
 # roots   the project's own modules named under a toolchain library's name (`Lean.`) and under the
 #         name of a package Mathlib depends on (`LeanSearchClient.`): the engine's answer about the

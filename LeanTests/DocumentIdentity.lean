@@ -218,6 +218,9 @@ def projects (check : Check) : IO Unit := withTempDir fun tmp => do
      link.map (·.root) == some (tmp / "link")) s!"{repr link}"
   check "workspaces: an equal project in another folder is another one"
     ((← ws "two/Doc.lean") != one) ""
+  -- (the first lookup of a project writes its manifest, which is one of its settings)
+  if let some ws := one then
+    discard <| computeSearchPath (← permit .engine) ws (tmp / "one" / "Doc.lean")
   let scopeOf (p : String) : IO SetupScope := return (← scopeAt (tmp / p)).1
   let o ← scopeOf "one/Doc.lean"
   let same ← ["one/./Doc.lean", "two/../one/Doc.lean", "link/Doc.lean", "two/../link/Doc.lean",
