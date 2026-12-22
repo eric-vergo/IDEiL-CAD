@@ -386,9 +386,11 @@ beside each other make each other slower. Each one waits for its turn (`LakeTurn
   turn. That is so when the header is edited, the engine starts again or goes, or Lake is asked again for
   the same engine (`ProjectInfo.endCheck`), when the tab is closed (`EngineBridge.lakeUpkeep`,
   `LakeTurns.endFor`), and when trust is taken back (the permit). An ended question has no verdict: the
-  file waits for the next one;
+  file waits for the next one. A tab that is open again before its engine was closed has the same engine,
+  and Lake is asked once more for it;
 - to be slow is no reason to ask again. An engine can need longer to list the modules of its import than
-  Lake to answer. It is then asked again for the list, and Lake is not (`loadedBy`). A file whose import
+  Lake to answer. It is then asked again for the list, and Lake is not (`loadedBy`). A header that Lean
+  cannot read makes no import, and its empty list is the answer. A file whose import
   has another number than the question is about waits until its engine states that import, and Lake is
   asked once for it;
 - after Lake's answer the engine is asked about its inputs once more. Only an input that changed makes it

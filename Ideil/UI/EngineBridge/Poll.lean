@@ -983,7 +983,8 @@ A statement that claims a finished check stands only when all of these are true:
 * the engine is in the run that the statement was made in, has no error and is not stopped;
 * for an engine that holds one document (`single`), it states that same version finished and is not
   busy;
-* there is no re-check still pending behind it.
+* there is no re-check still pending behind it. The engine stands behind its own check then, so
+  the record keeps the statement, and the verdict says this (`DocVerdict.onlyRecheck`).
 
 A statement that the document is in its check stands only when the engine says that it is busy, in
 that run. Any other case is `unconfirmed`, with the reason.
@@ -1010,7 +1011,7 @@ def liveVerdict (e : Engine.Engine) (sd : Said) (single : Bool) (lines : Array S
       else if single && (st.busy || st.finished.isNone || st.finished != sd.version) then
         (un notStatedWhy, some notStatedWhy)
       else if v.check.any (·.1.isPending) then
-        (un pendingWhy, some pendingWhy)
+        ({ un pendingWhy with onlyRecheck := v.engine.any (·.1 == .ready) }, none)
       else (v, none)
     -- (while its tab is hidden, nothing takes the answer of Lake)
     | some (.awaitingLake, n) =>
@@ -1347,6 +1348,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- a file reloaded while its tab was hidden is elaborated afresh (`switchOp`): its check
       -- after an open runs again on that run
       if !sameText && source.isSome then loc := { loc with openCheckDone := false }
+      -- its question to Lake ended when the tab was closed (`lakeUpkeep`), and the tab is open
+      -- again before its engine was closed: Lake is asked once more for the import that it has
+      if let some m := kept? then
+        if ← m.state.info.checkEnded then loc := { loc with lakeFor? := none }
     | none =>
       loc :=
         { loc with switchWanted := false, pending := false, version := 0, switchEpoch := epoch + 1,

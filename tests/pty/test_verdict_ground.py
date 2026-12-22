@@ -2654,7 +2654,8 @@ class VerdictGroundTest(unittest.TestCase):
             self.write("lakefile.toml", head + roots % '"Challenge", "Solution"')
             self.lake_build()
         app = self.start([challenge, solution], cols=250, env={
-            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
+            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file",
+            "IDEIL_EMBEDDED_MAX_IMPORTS": "12"})
 
         open_solution = lambda: quick_open(app, "Solution.lean")
         verdict = lambda: self.audit_verdict(app)

@@ -455,20 +455,21 @@ structure Imported where
   /-- The number of the import, as the engine stated it. -/
   number? : Option Nat
 
--- The modules of the last import of `engine` (`Engine.loadedModules`). An answer without an import
--- (`importAt` 0) says that the list is not made yet: on a busy machine or a slow disk that takes a
--- long time over Mathlib. It does not say that there is another import. So the engine is asked
--- again then, and also when it did not answer in time, until the question is `over` or for
--- `limitMs`.
-private def loadedBy (engine : Engine.Engine) (limitMs : Nat) (over : BaseIO Bool) :
+-- The modules of the last import of the engine of `made` (`Engine.loadedModules`). An answer with a
+-- smaller number than that of `made` says that the list is not made yet: on a busy machine or a
+-- slow disk that takes a long time over Mathlib. It does not say that there is another import. So
+-- the engine is asked again then, and also when it did not answer in time, until the question is
+-- `over` or for `limitMs`. A header that Lean cannot read makes no import: its number is 0, and so
+-- is that of its list.
+private def loadedBy (made : Imported) (limitMs : Nat) (over : BaseIO Bool) :
     IO (Option Engine.LoadedModules) := do
   let stop := (← IO.monoMsNow) + limitMs
   repeat
-    let (loaded?, why) ← match ← engine.loadedModules.toBaseIO with
+    let (loaded?, why) ← match ← made.engine.loadedModules.toBaseIO with
       | .ok none => return none
       | .ok (some l) => pure (some l, "the engine did not end the list of the modules it imported")
       | .error e => pure (none, toString e)
-    if loaded?.any (·.importAt != 0) || (← over) then
+    if loaded?.any (·.importAt ≥ made.number?.getD 0) || (← over) then
       return some (loaded?.getD { importAt := 0 })
     if (← IO.monoMsNow) ≥ stop then throw (IO.userError why)
     IO.sleep 250
@@ -478,7 +479,7 @@ private def loadedBy (engine : Engine.Engine) (limitMs : Nat) (over : BaseIO Boo
 -- import loaded. `limitMs` and `over` are as in `loadedBy`.
 private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupResult))
     (limitMs : Nat) (over : BaseIO Bool) : IO Account := do
-  let some loaded ← loadedBy made.engine limitMs over
+  let some loaded ← loadedBy made limitMs over
     | return .missing "the engine does not tell which modules it imported"
   if loaded.importAt != 0 && made.number?.isNone then
     return .missing "the engine does not tell which import its check is of"
