@@ -136,6 +136,9 @@ What the answer carries goes to the engine as Lean's file worker uses it: the ro
 and `options` (the lakefile's `leanOptions` for the file's package and library, `--options`), which the
 engine merges as `FileWorker.setupImports` does. When a build finishes and the file had the "not built"
 warning or an error on line 1, the bridge restarts its engine so the new `.olean` files are imported.
+The lookup makes the engine. An engine asks Lake again before each import that leads to the CAD library,
+because what the lookup found can be out of date by then (`project-settings.md`, "The question before an
+import of `CadView`").
 
 ### Reusing the lookup across a project's files
 

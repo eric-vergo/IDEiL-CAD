@@ -52,6 +52,20 @@ def message (check : Check) : IO Unit := do
        "imports not built: A.C is outside the default target; run lake build A.C" &&
      notBuiltMessage (some "D.E") none == "imports not built: D.E; run lake build D.E" &&
      notBuiltMessage none (some true) == notBuiltWarning) ""
+  check "notBuiltMessage: what the stock Lake cannot do gets the private command, or why not"
+    (notBuiltMessage (some "A.B") (some true) (some (.ok "cmd")) ==
+       "imports not built: A.B; run in a terminal: cmd" &&
+     notBuiltMessage none none (some (.ok "cmd")) == "imports not built: run in a terminal: cmd" &&
+     notBuiltMessage (some "A.C") (some false) (some (.error "why")) ==
+       "imports not built: A.C; why") ""
+  let command (bin : System.FilePath) :=
+    privateCommand bin "/t c" "/p's $x" "/p's $x/F.lean"
+  check "privateCommand: an installed app, with every path quoted for the shell"
+    ((command "/A b.app/Contents/MacOS").toOption ==
+      some "cd '/p'\\''s $x' && '/A b.app/Contents/MacOS/cad-entry' --lake '/t c' lean \
+        '/p'\\''s $x/F.lean'") s!"{(command "/A b.app/Contents/MacOS").toOption}"
+  check "privateCommand: none without an installed app"
+    ((command "/src/.lake/build/bin").toOption == none) ""
 
 /-! ## 2. A project -/
 
@@ -99,6 +113,22 @@ def project (check : Check) : IO Unit := withTempDir fun tmp => do
     "✖ [3/4] Building P.Deep\nerror: target is out-of-date"
   check "not built: imports all have .olean files: the module Lake reports"
     (g2 == "imports not built: P.Deep; run lake build P.Deep") g2
+  -- the app's CadView is on no folder of the project: it is not the module that is out of date
+  IO.FS.writeFile (root / "L.lean") "import CadView\nimport P.In\nimport P.Out\n"
+  let stale (m : String) := s!"✖ [3/4] Building {m}\nerror: target is out-of-date"
+  let named (report : String) := firstUnbuilt? ws (root / "L.lean") report
+  check "after CadView: the direct import that Lake reports"
+    ((← named (stale "P.Out")) == some "P.Out") s!"{← named (stale "P.Out")}"
+  check "after CadView: a module below the direct imports that Lake reports"
+    ((← named (stale "P.Deep")) == some "P.Deep") s!"{← named (stale "P.Deep")}"
+  check "no report: the first import with no .olean, CadView left out"
+    ((← named "") == some "P.Out") s!"{← named ""}"
+  IO.FS.writeFile (root / "M.lean") "import CadView\nimport LeanKernel.Surf\n"
+  let none ← notBuiltFor ws (root / "M.lean") ""
+  check "no report, only the app's libraries: no module is named" (none == notBuiltWarning) none
+  IO.FS.writeFile (root / "CadView.lean") "def own := 1\n"
+  let own ← firstUnbuilt? ws (root / "M.lean") ""
+  check "a project with its own module CadView has it named" (own == some "CadView") s!"{own}"
 
 /-! ## 3. Early and late -/
 

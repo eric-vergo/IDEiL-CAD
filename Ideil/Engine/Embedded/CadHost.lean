@@ -1,10 +1,11 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import Ideil.Engine.CadInstall
 import Ideil.Engine.Embedded.Plugins
+import Ideil.Engine.Embedded.Requests
 import Ideil.Rt.Permit
 import Ideil.Rt.Sysroot
 
@@ -15,6 +16,11 @@ One protected initialization precedes the first CAD import. The shared worker lo
 the linked command before any project plugins. The built-in engine interprets the
 same modules and loses eligibility on any attempt to load native code. Each run has
 its own document and permit. The engine retires a run before accepting another text.
+
+An import for a file of a project also has the list of the project's files that it reads
+(`Session.expect`), made before Lake is asked about them. They are compared after the import
+(`Session.changedImport?`). When one of them is not as it was, nobody knows which version the
+import read, and nothing of that import is measured or published.
 -/
 
 namespace Ideil.Engine.Embedded.CadHost
@@ -32,12 +38,20 @@ private structure Document where
   source : String
   id : Nat
 
+-- The last import: its number, its files, if it ended, and the answer about its files.
+private structure Expected where
+  number : Nat := 0
+  files : Array InputFile := #[]
+  ended : Bool := false
+  answer? : Option (Option String) := none
+
 /-- One lifetime for the active document of an engine. -/
 structure Session where
   private mk ::
   private permit : Ideil.Rt.Permit .engine
   private key : Nat
   private revoked : IO.Ref Bool
+  private expected : IO.Ref Expected
 
 private structure Control where
   layout : Option Layout := none
@@ -58,7 +72,9 @@ private def locked {α : Type} (act : BaseIO α) : BaseIO α := do
 /-- Allocate an engine identity. The caller retains its current workspace permit. -/
 def create (permit : Ideil.Rt.Permit .engine) : BaseIO Session := locked do
   let revoked ← IO.mkRef false
-  control.modifyGet fun s => (⟨permit, s.next, revoked⟩, { s with next := s.next + 1 })
+  let expected ← IO.mkRef {}
+  control.modifyGet fun s =>
+    (⟨permit, s.next, revoked, expected⟩, { s with next := s.next + 1 })
 
 /-- Restoring trust requires a new engine. It never revives old results. -/
 def Session.allowed (session : Session) : BaseIO Bool := do
@@ -66,10 +82,45 @@ def Session.allowed (session : Session) : BaseIO Bool := do
   if (← session.permit.stillHeld.toBaseIO).toOption != some none then session.revoked.set true
   return !(← session.revoked.get)
 
+/-- The files that the import which starts now reads for the modules of the project, as they were
+before Lake was asked about it. The list is empty when Lake is not asked. -/
+def Session.expect (session : Session) (files : Array InputFile) : BaseIO Unit :=
+  session.expected.modify fun e => { number := e.number + 1, files }
+
+/-- The import that started last has ended. The engine says it before another one can start. -/
+def Session.importEnded (session : Session) : BaseIO Unit :=
+  session.expected.modify ({ · with ended := true })
+
+/-- The module of the project of which a file is not what it was before Lake was asked about it, for
+the last import (`expect`). It is `none` when the files are the same, so the import read what Lake
+answered for. Only an elaboration that follows the import may take the answer. The files are
+compared one time for each import that ended. Before that, the answer is not kept, because a command
+of the run before can ask while the import still reads. -/
+def Session.changedImport? (session : Session) : BaseIO (Option String) := do
+  let e ← session.expected.get
+  if let some answer := e.answer? then return answer
+  let mut answer := none
+  for f in e.files do
+    unless (← f.same.toBaseIO).toOption == some true do
+      answer := some f.module
+      break
+  -- (two commands can ask at the same time: the first answer stays)
+  session.expected.modifyGet fun now =>
+    if now.number != e.number || !e.ended then (answer, now)
+    else match now.answer? with
+      | some first => (first, now)
+      | none => (answer, { now with answer? := some answer })
+
+/-- The module that `changedImport?` found, when it was asked after the last import and found
+one. -/
+def Session.foundChange? (session : Session) : BaseIO (Option String) :=
+  return (← session.expected.get).answer?.join
+
 /-- Invalidate all leases for the earlier generation before starting the new run. -/
 def Session.beginRun (session : Session) (path source : String) : BaseIO Unit := locked do
   control.modify fun s =>
-    let doc : Document := ⟨session.allowed, path, source, s.next⟩
+    let allowed := do return (← session.allowed) && (← session.changedImport?).isNone
+    let doc : Document := ⟨allowed, path, source, s.next⟩
     { s with
       next := s.next + 1
       docs := (s.docs.filter (·.1 != session.key)).push (session.key, doc) }

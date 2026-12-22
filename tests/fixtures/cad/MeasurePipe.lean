@@ -143,6 +143,11 @@ def main (args : List String) : IO Unit := do
   trial path "boundary" (.ok bad) false fun
     | .failed why => !why.surfs.isEmpty
     | _ => false
+  for (name, part) in [("root of -1", cylinder o (vec 0 0 1) (.ext 2 1 (-1))),
+      ("root of -1 in a union", solid ∪ ball (vec 9 9 9) (.ext 2 1 (-1)))] do
+    trial path name (.ok part) false fun
+      | .failed why => why.surfs.length == 1 && why.why.contains "root of -1"
+      | _ => false
   trial path "missing bounds" (.ok (.prim [(.sphere o 1, false)] none)) false fun
     | .measured _ _ .noBounds => true
     | _ => false

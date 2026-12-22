@@ -16,8 +16,13 @@ The code is in `cadview/CadView/Cad/`:
 - `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`): its mark, and the
   signs of floating point that say where;
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
-  the boxes given by hand (`handBoxUses`) and the scan of a term (`scan`);
+  the boxes and the surfaces given by hand (`handBoxUses`, `surfaceKinds`) and the scan of a term
+  (`scan`);
 - `Recheck.lean`: Lean's kernel checks again the declarations that a term relies on (`recheck`);
+- `ClosedForm.lean`: the closed form of an exact value, as text (`closedForm`), with the theorem that
+  the formula written stands for the value;
+- `NumberForm.lean`: the form of a number that leancad's exact arithmetic covers (`formFault?`), and
+  the refusal of a recipe that has a number of another form (`badNumber?`, `boundary?`);
 - `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
   (`compareWithBounds`) and its words (`reportText`, `contradictionText`);
 - `Record.lean`: the record that each `#cad` leaves in the environment;
@@ -46,6 +51,18 @@ error at the term that names its type.
   Every value says what was computed and carries its label; no number stands alone. A decimal is
   always "approximate", also beside an exact closed form. When the label is approximate, the closed
   form is left out and only the decimal is shown ("volume about 19.739209: approximate").
+
+  `CadView.Cad.closedForm` writes every closed form that has a label. It turns leancad's value into a
+  tree with the grammar of the text and writes the text from that tree alone, where a sum inside a
+  product is always in brackets. The theorem `CadView.Cad.ClosedForm.Reading.sum_ofVal` says that the
+  tree stands for the value, whatever its roots, arc cosines and integrals are. Only a rational
+  number, the root of a natural number and their product stand before `π` without brackets, with
+  their minus sign as the sign of the term. A coefficient with a nested root keeps its brackets and
+  its signs inside them: `27 + ((-1/2)·√(2 + √2))·π`. leancad's own text of a value
+  (`LeanKernel.Val.toString`) never stands beside a label: it takes the sign of such a coefficient
+  out and leaves out the brackets, so it can stand for another number. leancad's sentences about a
+  surface or a refused part hold single exact numbers, whose text (`LeanKernel.Surd.toString`)
+  stands for the number.
 - **A refusal.** An error at the smallest part of the term whose own value leancad refuses:
   "leancad refused this part: a cylinder with no radius or no length". The parts are the subterms
   that the elaborator gave a place in the source (its information trees) and that are closed solids.
@@ -69,8 +86,15 @@ error at the term that names its type.
   cone (…) and a cone (…)."). When a part smaller than the whole term holds all those surfaces
   (`LeanKernel.Surf.same`), a second error marks the smallest such part: "leancad did not build or
   measure the boundary of the whole term at surfaces of this part: a torus (…)". The sentence is
-  always leancad's own; a refusal is read by its fields (`why`, `kind`, `operands`) and never
-  compared with a sentence.
+  leancad's own, except for a number that its arithmetic does not cover; a refusal is read by its
+  fields (`why`, `kind`, `operands`) and never compared with a sentence.
+- **A number that leancad's arithmetic does not cover.** A term can write a number that is not one,
+  as `Surd.ext 2 1 (-1)` for 2 + √-1. Its recipe is not measured and not drawn. The errors are those
+  of a failure of the boundary, and the reason names the number: "leancad did not build or measure
+  the boundary of this solid: the recipe has the number 3 + (4)·√(-1), which leancad's exact
+  arithmetic does not cover because it takes the root of -1, which is not above zero (it covers the
+  roots that Surd.sqrt?, Surd.root? and Surd.sqrtRat? give). It is about a cylinder (…)." (section
+  "The numbers of a recipe").
 - **A report that contradicts its bounds.** leancad computes, from the recipe alone, two numbers
   that the volume of the solid lies between (`LeanKernel.Solid.volumeBetween`, at the depth
   `cad.boundsDepth`; section "The volume against its bounds"). When the reported volume lies outside
@@ -81,12 +105,13 @@ error at the term that names its type.
   that leancad computed that does not hold its part), unless a box given by hand in the recipe does
   not hold its part. No value of this solid is shown: …"; where the term gives a part a box by hand,
   the error adds "This recipe gives a part a box by hand (NAMES): check first that the box holds the
-  part." A negative value gets its own error, which blames no box of leancad: "leancad measured a
-  negative volume for this solid, about -4.188790, which is wrong for every recipe.", with the
-  bounds where the recipe has them, and the same advice to check a box given by hand where the term
-  gives one, since leancad measures a part by such a box and computes the bounds by it. Every number
-  in these errors is a decimal; the reported value is never called exact there, and the bounds are
-  never called proved.
+  part."; where it gives a surface by hand, "This recipe gives a surface by hand (NAMES): check
+  first that its numbers are those of a surface of its kind." A negative value gets its own error,
+  which blames no box of leancad: "leancad measured a negative volume for this solid, about
+  -4.188790, which is wrong for every recipe.", with the bounds where the recipe has them, and the
+  same advice to check a box given by hand where the term gives one, since leancad measures a part
+  by such a box and computes the bounds by it. Every number in these errors is a decimal; the
+  reported value is never called exact there, and the bounds are never called proved.
 - **A volume not compared.** When the comparison does not decide at its depth, the values are shown
   with their labels and a warning at the term: "The volume of this solid was not compared with
   bounds: at depth 8, the comparison with the bounds that leancad computes for this recipe, from LO
@@ -429,6 +454,35 @@ Two further conditions apply to the label. Both reports must pass the first one.
    part as well: at the pinned leancad, `Solid.boxed` gives a part without end the box of its
    boundary, and `boxed` is on the list above.
 
+   A surface given by hand weakens the label for most kinds of surface. leancad refuses a surface
+   whose numbers are not those of its kind (`LeanKernel.Surf.proper`), but for some kinds that check
+   leaves out what its measures take for granted, and some kinds it measures by a rule that does not
+   hold for every part of such a surface. The ellipsoid
+   `.egg (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 1)`, whose semi-axes are not perpendicular to
+   each other, is accepted, and its volume is reported as 4/3·π, marked exact. A saddle cut by a
+   plane is measured as if the cut were one of its straight lines. So `surfaceKinds` names every
+   constructor of `LeanKernel.Surf`, with the reason for which a surface of that kind loses the
+   label when a term gives it by hand. A plane, a sphere, a cylinder, a cone, a torus and a quadric
+   have none and keep the label: leancad checks all their numbers, and its own constructors make
+   the same surfaces from the same numbers. Every other kind has one. When the module is built it
+   compares the list with the constructors of `LeanKernel.Surf`, so it does not build with a leancad
+   that has another kind of surface.
+
+   Where a term gives a surface is read from the same values as for a box: the term itself, and the
+   value of each constant outside leancad and Lean's own library that the scan reaches, without
+   what compiled code erases and without the definitions that Lean makes for a `match`. The label is
+   approximate where one names the constructor of a kind with a reason, or a function of leancad
+   that gives its caller such a surface, as `Surf.placed`, `Surf.turned`, `Solid.cubicWall` and
+   `Solid.turnedCubic` do, or that puts the numbers it is given into a surface of a kind whose
+   numbers leancad does not check, as `Solid.slidEgg` does (`makesSurface`, decided from the types
+   and the values of leancad's functions). The solids that leancad's own constructors make keep the
+   label (`ellipticCylinder`, `quadric`, `revolvePath`), and so does a term that only takes a
+   surface apart (for one that puts it into a part of its own see "What is not detected", item 9).
+   The warning is at each smallest part that gives the surface, or that uses the definition that
+   does: "LeanKernel.Surf.egg gives the recipe a surface by hand, and leancad does not check that
+   the semi-axes of an ellipsoid are perpendicular to each other", "skewEgg gives the recipe a
+   surface by hand (LeanKernel.Surf.egg), and leancad does not check …".
+
    What the scan finds depends only on the set of constants that the term names, never on the
    order in which it meets them: it walks the constants with the kind of code that names each (the
    term's code, compiled now, or a definition's, compiled before), so a constant met first inside a
@@ -465,8 +519,10 @@ Two further conditions apply to the label. Both reports must pass the first one.
      unless the term names such a function. A call whose angle leancad marks rounded keeps the
      weaker label and gets a warning with leancad's mark ("leancad marks the angle 20 of
      LeanKernel.degrees rounded (LeanKernel.degreesExactness): …"); so does a call whose mark was not
-     computed in time. Every other use of `degrees` (a variable angle, a call in a definition, the
-     function passed on) weakens the label;
+     computed in time. A call that leancad marks exact in a recipe that was not confirmed has the
+     warning that this mark could not be confirmed, and none that `degrees` rounds. Every other use
+     of `degrees` (a variable angle, a call in a definition, the function passed on) weakens the
+     label;
    - operations that read the boundary of the solid they are given and take it as exact even when
      leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
@@ -685,15 +741,39 @@ puts bounds that hold no volume in its place leaves block 1 exact). The axioms o
 evaluated are those of the term's constants and of `degreesExactness`, so the refusal above,
 decided on the term before anything is evaluated, covers the parts and the angles.
 
+## The numbers of a recipe
+
+leancad's exact numbers (`LeanKernel.Surd`) are sums `a + b√r` whose parts can have roots
+themselves. Its proofs show that their signs, equality, sums, products, reciprocals and roots agree
+with the real numbers for numbers of one form (`Surd.Fit` in leancad's `proofs/`): no root of 0 in a
+flat sum, and in each `a + b√r` a number `r` of this form and above zero, whose root comes after the
+roots in `a` and `b` in leancad's order. leancad's operations give numbers of this form for numbers
+of this form. The type does not ask for it, so a term can write `Surd.ext 2 1 (-1)`. leancad's
+arithmetic does not agree with its own reading of such a number (`Surd.val`), in which the root of a
+negative number is 0. This one reads as 2, so the volume of `cylinder (vec 0 0 0) (vec 0 0 1)` with
+this radius is 4·π; the arithmetic makes 3 + 4√-1 of its square and gives 9.424778.
+
+So every number of a recipe is looked at before leancad builds the boundary (`boundary?`) or traces
+the picture (`Cast.make`), and a recipe with a number of another form is refused (`badNumber?`). The
+command's own evaluation, the measuring program, the scene and the picture all go through this check.
+It asks what `Surd.Fit` asks, of each number that `Solid.Fit` asks it of. `numbersOf` and
+`badNumber?` name each constructor of `Surf` and `Solid` with all its fields, so that a kind of
+surface or a field of a later leancad does not compile until its numbers are looked at.
+
+The check is about the recipe, not about the term. Arithmetic on such a number can end in a number of
+the right form before a recipe is made: `Surd.ext 0 1 (-1) * Surd.ext 0 1 (-1)` is -1 for leancad.
+The recipe then holds -1, and the values are those of this recipe.
+
 ## The volume against its bounds
 
 leancad computes bounds on the volume of a recipe with a box: `LeanKernel.Solid.volumeBetween s n`
 halves the recipe's box until each piece leaves at most 2⁻ⁿ of the whole undecided, and gives two
-rationals. leancad proves that the volume of the solid lies between them for a recipe that is
-`Fit` and `Boxed`, whose boxes hold their parts (`Solid.volumeBetween_spec` in leancad's
-`proofs/`). `#cad` does not establish those conditions, and the bounds are computed by compiled
-code, so it never calls the bounds proved. It compares the reported volume with them because leancad
-reports volumes that lie outside them, and negative volumes, some of them marked exact.
+rationals. leancad proves that the volume of the solid lies between them for a recipe whose numbers
+are of the form above (`Fit`) and whose boxes hold their parts (`Boxed`;
+`Solid.volumeBetween_spec` in leancad's `proofs/`). `#cad` checks the numbers and not the boxes, and
+the bounds are computed by compiled code, so it never calls the bounds proved. It compares the
+reported volume with them because leancad reports volumes that lie outside them, and negative
+volumes, some of them marked exact.
 
 The comparison (`CadView.Cad.compareWithBounds`, one function, which a kernel function of leancad
 can replace) runs inside the task that measures the solid, after the report, so that `cad.timeout`
@@ -720,10 +800,19 @@ or lowered by 10⁻³⁰ from its lower bound, which the exact comparison does. 
 decimals and the closed forms of the values are computed once, in the task, with the report
 (`CadView.Cad.Enclosed`); a contradiction holds them too, and a message only reads them, so an
 elaboration served from the memo computes nothing from a value. The outcome depends only on the
-recipe and the depth, never on the time or the machine. The depth is an option (`cad.boundsDepth`,
-default 8), not a time budget, and it is part of the memo's key. A depth above 16
-(`CadView.Cad.maxBoundsDepth`) is refused with an error at the term before anything is computed
-(section "Cost").
+recipe and the depth, never on the time or the machine.
+
+leancad's bounds on a part that lies aslant, as `cylinder (vec 0 0 0) (vec 1 2 3) 1`, are fractions
+of thousands of digits, more than a report of the measuring program holds
+(`docs/design/cad-measurement.md`, "Wire format"). They are compared as they are; the outcome names
+them rounded outward to 64 binary places, the lower one down and the upper one up (`outward`). A
+volume that lies outside leancad's bounds and within the rounded ones is a contradiction all the
+same: they are then rounded to more places, until the volume lies outside the bounds that the
+outcome names too (`outsideRounded`).
+
+The depth is an option (`cad.boundsDepth`, default 8), not a time budget, and it is part of the
+memo's key. A depth above 16 (`CadView.Cad.maxBoundsDepth`) is refused with an error at the term
+before anything is computed (section "Cost").
 
 Who is wrong. A contradiction is a defect of leancad when every box of the recipe was made by
 leancad: its constructors compute their boxes, and leancad proves those of `block`, `ball`,
@@ -731,8 +820,8 @@ leancad: its constructors compute their boxes, and leancad proves those of `bloc
 outside wrong bounds (the unit ball given the box [0, 1]³ reports 4π/3 against the bounds about 0.50
 and 0.57 at depth 8). So the error says that the reported volume lies outside the bounds that
 leancad computes, and that this is a defect of leancad unless a box given by hand does not hold its
-part; where the term gives a box by hand (the check of the section "The labels"), it says to check
-that box first.
+part; where the term gives a box or a surface by hand (the checks of the section "The labels"), it
+says to check that first.
 
 What the comparison shows, and what it does not:
 
@@ -985,9 +1074,12 @@ every import, also when a process imports again after a module was rebuilt.
    proposal against the declarations that the kernel actually has. `lean FILE` and
    `lake env lean FILE` give the compiler whatever compiled imports are on the path, so every
    result of such a run, theorems included, is about those files; `lake lean FILE` checks the
-   imports first and is the one to use. The editor asks Lake too: in a project it shows no
-   measurement until Lake has confirmed the imports of the file, and it discards an answer when
-   an imported module changed in the meantime (`docs/design/bundled-libraries.md`). The scan
+   imports first and is the one to use. The editor asks Lake too, each time before it imports the
+   library: in a project it shows no measurement over imports that Lake does not take as up to
+   date, and it discards an answer when an imported module changed in the meantime
+   (`docs/design/project-settings.md`, "The question before an import of `CadView`"). An edit
+   below the header imports nothing, so its measurement is about the modules as they were at the
+   import. The scan
    reads declarations, not compiled code, so it cannot see the old code, and the times of the
    files do not tell either: Lake's caches unpack modules in no order of their imports (in a copy
    of Mathlib fetched that way, 6054 of 8712 modules are older than one of the modules they
@@ -996,8 +1088,12 @@ every import, also when a process imports again after a module was rebuilt.
    its bounds"): one within the bounds at the depth used, one of a recipe whose box misses its part
    (a box given by hand weakens the label; one that `Solid.boxed` computes does through the list),
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
-9. A box given by hand that `#cad` cannot see: one made by code that runs while the file is
-   elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
+9. A box or a surface given by hand that `#cad` cannot see: one made by code that runs while the
+   file is elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
+   A surface that a term takes out of a solid that leancad made, with a `match` or with a function
+   of leancad that lists them (`Solid.surfsOf`), and puts into a part of its own (`prim [s] none`)
+   keeps the label whatever its kind: the scan looks for the surfaces that a term writes, so there
+   the label is right only as far as leancad measures that kind of surface right in its new place.
 10. A proof inside leancad or Lean's own library that Lean's kernel did not check: `#cad` has the
     kernel check again every declaration that the term relies on outside them (section
     "Declarations that Lean's kernel checks again"), and trusts their modules as they were built
@@ -1059,7 +1155,9 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
 
 - `tests/engine/run.sh`, lane `cad` (fixtures `tests/fixtures/cad/`, each run from a folder of its
   own outside the repository as a loose file):
-  - `Labels.lean`: an exact closed form; approximate values with the reason at the part that made
+  - `Labels.lean`: an exact closed form; two with a nested root whose coefficient is negative, as the
+    last term and as the first; two from rational numbers alone, one with such coefficients before
+    integrals and one with a logarithm; approximate values with the reason at the part that made
     them so (two rings); a refusal at the refused part in a term over two lines after text that is
     not ASCII (line and column checked); a refusal inside a definition, one level down; a failure of
     the boundary at the whole term, with the surfaces of leancad's reason in words; an operation's
@@ -1071,7 +1169,13 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     `kernelWord`); a curve split at points on two surfaces only, exact by leancad's mark; a failed
     boundary inside a larger term, with an error at the part that makes the surface; a scan
     stopped by `cad.scanBudget`, not evaluated; and a boundary made by hand that leancad's mark calls exact but
-    that has an edge whose ends are known only approximately, which `kernelWord` calls inexact;
+    that has an edge whose ends are known only approximately, which `kernelWord` calls inexact; then
+    recipes with a number that leancad's arithmetic does not cover, each refused with the errors at
+    the term and at the part: the root of -1 written in the term, by a definition in a part of a
+    union and in a moved ball, the root of 1 - √2 from `Surd.bare`, the root of 0 in a flat sum, and
+    two roots out of order; a radius written in the same way that is of the form, exact, not proved;
+    the check on sines, cosines, roots and what sums, products and quotients of them give, all of the
+    form; and one surface of each kind, whose numbers must all be among those looked at;
   - `Weaker.lean`: one `#cad` for each entry of the weakening list, each giving the approximate
     label and a warning that names the function (an entry taken off the list changes the expected
     output, so the test fails), a rounding function reached through a definition, the solids that
@@ -1246,6 +1350,15 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     verified private `lean` with the sketcher's modules, which Lake must call up to date first:
     volume 600 + 50·π, exact, not proved. Stock `lean` with the same modules reports approximate
     values with the warning about the origin of the command;
+  - `ClosedForms.lean`: a program that reads closed forms back by the rules of a formula alone and
+    compares what they stand for with the value. It writes a family of values with every kind of
+    coefficient (a rational number, one root, sums, nested roots two and three deep), each with every
+    sign, before `π`, its powers, arc cosines, logarithms and integrals, alone and as the first, the
+    last and a middle term, and compares with leancad's enclosures. It does the same for the volume
+    and the area of round parts whose numbers are all rational, and reads leancad's text of each
+    coefficient. Then it reads each closed form in the messages of the same run and compares it with
+    the decimal beside it. No term may be a 0 that says nothing. Texts that are wrong for their value
+    (`27 - 0 + (1/2)·√(2 + √2)·π`) must be told from it;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
@@ -1268,8 +1381,16 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     solids, a name for the equation); a union of `prim … none` and a `prim` given a box, with the
     warning at the second part only and the warning of a recipe with no box of its whole; a block
     beside a ball with no box, with that warning; a box given by hand whose lower corner lies above
-    its upper one, with the same warning; and the largest depth, 16, with the values, and 17,
-    refused with an error;
+    its upper one, with the same warning; the largest depth, 16, with the values, and 17,
+    refused with an error; and surfaces given by hand: a skew ellipsoid and a saddle, each cut by a
+    block and approximate with its reason at the part, one surface of each other kind that loses the
+    label, one given in a definition, through functions of leancad and beside a box given by hand,
+    the two errors of a contradiction with the advice to check the surface, and, with the label
+    exact, a cone, a cylinder, a sphere, a torus and a quadric given by hand, the elliptic cylinder
+    of leancad's own constructor and a term that takes a surface apart; and bounds longer than a
+    report holds: a slanted cylinder, a slanted frustum and a cylinder turned by 45°, exact, with
+    `#eval`s that a volume 2⁻¹⁰⁰ outside leancad's own bounds lies outside the ones that the outcome
+    names, and a block turned by 22.5°, whose warnings do not say that `degrees` rounds that angle;
   - `ProofsAndTypes.lean`: the unit block with four proofs of `True` (one plain, one with a box
     given by hand, one with floating point and one with a function of the list in the types of its
     proof), a box given by hand only in the type of a bound variable, a proof that splits a match

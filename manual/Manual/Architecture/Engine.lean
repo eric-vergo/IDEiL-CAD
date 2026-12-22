@@ -264,9 +264,10 @@ the supervised engine checks that file. The embedded engine of the editor is in 
 tag := "arch-engine-start"
 %%%
 
-The embedded and supervised engines cannot ask Lake themselves. They get the `.olean` roots, the
-shared libraries and the source roots when they start
-({ref "arch-project-workspace"}[Workspaces and Lake]). The server of Lean runs the full
+The embedded and supervised engines do not ask Lake for their setup. They get the `.olean` roots,
+the shared libraries and the source roots when they start
+({ref "arch-project-workspace"}[Workspaces and Lake]). They ask Lake only before they import the CAD
+library (below). The server of Lean runs the full
 `lake setup-file` for each file that it opens, and keeps nothing between files. On a project of
 the size of Mathlib, this is about two seconds before the first line elaborates. Most of this time
 is Lake, which checks that each import is up to date. IDEiL pays this cost one time for each
@@ -303,6 +304,17 @@ project:
   A tab switch in one workspace keeps the engine (the `switchOp` of the bridge), whose setup is the
   setup of the first file. {name}`Ideil.Project.ProjectInfo.recheck` judges the answer of the new
   file in the same way, immediately when the answer is in the cache.
+
+: An import that leads to the CAD library
+
+  A number of the library depends on each module behind the header, and a module can become old at
+  any time. Thus the engine asks Lake before each such import
+  ({name}`Ideil.Project.confirmImport`): the first one, one after an edit of the header or a
+  restart, and one in a new worker. The question is about the header that the engine is going to
+  import. If Lake does not take a module as up to date, or if the settings of the project are not
+  those of the engine, the engine does not import the library. The message in the file gives the
+  reason. The bridge asks again when something changes
+  ({name}`Ideil.UI.EngineBridge.importRetry`). No other file has this question.
 
 The engine uses the other parts of the answer of `setup-file` as the file worker of Lean uses
 them:

@@ -1,0 +1,35 @@
+# A file of a project that is named on the command line and is not on disk yet. Its header imports
+# the CAD library and a built module of the project. The number shows before the first save. After
+# the save the header is edited, and a second block has its number too. Both engines, without
+# Restart Engine.
+timeout 120
+run mkdir p && cp $ROOT/lean-toolchain p/ && printf 'name = "p"\n\n[[lean_lib]]\nname = "Dimensions"\n\n[[lean_lib]]\nname = "Client"\n' >p/lakefile.toml && printf 'def height : Nat := 4\n' >p/Dimensions.lean && cd p && lake build Dimensions >/dev/null 2>&1
+env IDEIL_ENGINE=embedded
+open $TMP/p/New.lean 160x40
+expect_row -1 embedded idle
+expect_not setup-file failed
+type import CadView<Enter>import Dimensions<Enter>open LeanKernel Solid<Enter>#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (height : Rat)))
+expect volume 24: exact, not proved
+key C-s
+expect Saved
+key C-Home
+key Enter
+key C-End
+type <Enter>#cad block (vec 0 0 0) (vec 1 1 (Surd.ofRat (height : Rat)))
+expect volume 4: exact, not proved
+expect_not confirmed Lake settings
+env IDEIL_ENGINE=supervised
+open $TMP/p/Other.lean 160x40
+expect_row -1 supervised idle
+expect_not setup-file failed
+type import CadView<Enter>import Dimensions<Enter>open LeanKernel Solid<Enter>#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (height : Rat)))
+expect volume 24: exact, not proved
+key C-s
+expect Saved
+key C-Home
+key Enter
+key C-End
+type <Enter>#cad block (vec 0 0 0) (vec 1 1 (Surd.ofRat (height : Rat)))
+expect volume 4: exact, not proved
+expect_not confirmed Lake settings
+shot new_cad_file_named

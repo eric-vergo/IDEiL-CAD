@@ -115,7 +115,7 @@ def checkBudget (b : Brep) (divisions : Nat) (δ : Float) : Except String Unit :
 /-- The encoded scene of the solid of `r` at the requested resolution or the reason for refusal. -/
 def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := do
   let s ← r.mapError toString
-  let b ← (Brep.make s).mapError toString
+  let b ← (boundary? s).mapError toString
   let δ := deviationOf s divisions
   if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
   let room ← budget b divisions δ

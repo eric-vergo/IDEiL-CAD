@@ -823,7 +823,7 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
   | .failed why => reportFailure whole why all surfs
-  | .contradicted c => logErrorAt t (contradictionText c depth s.byHand)
+  | .contradicted c => logErrorAt t (contradictionText c depth s.byHand s.surfaces)
   | .measured m word check =>
     let angles ← finalScan env e s forms budget p sel.marks
     let allows := angles.scan.complete && angles.scan.hits.isEmpty
@@ -841,7 +841,11 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
       logWarningAt t "The ordinary CAD result differs from the independent measurement. \
         The values shown are from the independent measurement."
     if l == .approximate then
-      for (i, ws) in ← warningsFor all word angles surfs sel.otherWord do
+      -- An angle that leancad marks exact in this process, and that nothing confirmed, has a
+      -- warning of its own. The one that `degrees` rounds some angles is not about it.
+      let named ← if sel.failure.isNone then pure angles.scan
+        else (·.scan) <$> finalScan env e s forms budget p p.marks
+      for (i, ws) in ← warningsFor all word { angles with scan := named } surfs sel.otherWord do
         logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
           approximate: {reasonsText ws}."
 
@@ -985,7 +989,7 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
       let all ← piecesOf whole trees
       let surfaces ← if why.surfs.isEmpty then pure #[] else surfsOfPieces all win
       reportFailure whole why all surfaces
-    | .contradicted why => logErrorAt t (contradictionText why depth s.byHand)
+    | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>
       confirmAndReport session (← piecesOf whole trees) s forms budget depth deadline c
       return

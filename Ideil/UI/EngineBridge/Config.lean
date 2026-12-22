@@ -423,12 +423,13 @@ def guardEmbeddedCad (info : Project.ProjectInfo) (eng : Engine.Engine) : IO Eng
 take the permit (`permit`) of that check. The starts of the worker and of the server get their gate
 here. -/
 private def createUngated (permit : Ideil.Rt.Permit .engine) (kind : EngineKind)
-    (path : System.FilePath) : IO (Engine.Engine × Project.ProjectInfo) := do
+    (path : System.FilePath) (text? : Option String) :
+    IO (Engine.Engine × Project.ProjectInfo) := do
   match kind with
   | .embedded =>
     -- show `#eval` results computed by `Ideil.Rt.Interp` (IDEIL_INTERP=off disables)
     Engine.Embedded.interpDisplay.set true
-    let (eng, info) ← Project.createEmbedded permit path
+    let (eng, info) ← Project.createEmbedded permit path (text? := text?)
     let precompiles ← match info.ws? with
       | some ws => Project.workspacePrecompiles ws
       | none => pure false
@@ -442,25 +443,27 @@ private def createUngated (permit : Ideil.Rt.Permit .engine) (kind : EngineKind)
   -- the worker shows `#eval` results the same way (`--interp`; it inherits IDEIL_INTERP)
   | .supervised =>
     Project.createSupervised permit path (interp := true)
-      (gate := engineGate path)
+      (gate := engineGate path) (text? := text?)
 
 /-- Creates the engine of `kind` for `path`, with knowledge of Lake projects. It throws
 `Trust.refusal .engine` before anything runs when `engineAllowed` says no. The engine asks the same
 gate (`engineGate`) before each later start of its worker or server, and before each restart. It
 also asks it before each text that it must elaborate (`openDoc`, `update`, `refresh`), for `path`
-and for the document that the text is of (the last one opened).
+and for the document that the text is of (the last one opened). `text?` is the text that the engine
+will be opened with. Lake is asked about its header when the file is not there yet, or when it
+imports the CAD library (`Project.createEmbedded`).
 
 `.supervised` throws when the worker cannot be started (`openOp` then falls back to embedded). The
 embedded engine runs in the process of the editor itself. Thus, before anything is elaborated, it
 refuses a file whose imports bring precompiled code that it cannot load (`embeddedRefusal?`), and
 each text whose imports reach the project's own copy of the CAD view library, at the open and at
 each later text (`guardEmbeddedCad`). -/
-def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath) :
-    IO (Engine.Engine × Project.ProjectInfo) := do
+def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath)
+    (text? : Option String := none) : IO (Engine.Engine × Project.ProjectInfo) := do
   let permit ← engineGate path
   let (eng, info) ← match cfg.spawn? with
     | some f => f kind path
-    | none => createUngated permit kind path
+    | none => createUngated permit kind path text?
   -- the built-in engine runs in the editor's process: no text of it reaches a project's own copy
   -- of the CAD view library, whose scene format the editor links
   let eng ← if kind == .embedded then guardEmbeddedCad info eng else pure eng

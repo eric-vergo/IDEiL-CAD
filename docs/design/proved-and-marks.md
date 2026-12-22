@@ -844,6 +844,8 @@ world is the construction's, and it is tested, not proved.
    claims only that the elaborator reported no errors or warnings.
 2. **An imported source edited but not rebuilt** changes no mark of a tab already checked: Lean itself would
    still import the old `.olean`. A file whose engine starts in that state gets no answer from Lake and is `L?`.
+   A file whose imports lead to `CadView` is refused at its next import in that state, also in the same
+   engine (`project-settings.md`, "The question before an import of `CadView`").
 3. **Imports are identified by modification time and size** of the files their import read (every part of
    the build product), not by contents. A rebuilt import whose files all keep both is not noticed; until the
    next answer of its part (2 s and a round for the workspace's own modules; `max(2 s, 100 T) + T` for the

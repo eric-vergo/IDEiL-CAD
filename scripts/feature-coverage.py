@@ -56,9 +56,10 @@ FEATURES = os.path.join(ROOT, "docs", "FEATURES.md")
 LAYERS = ["unit", "stub", "pty", "gui script", "real QA"]
 UNIT_FILES = {"Unit", "Engine", "Kernel", "Rt", "Interp", "SpawnClass", "LakeReuse", "LakeServerSetup",
               "SharedRuntime", "NotBuiltImports", "ProjectToolchain", "WorkerStop", "ToolchainSources",
-              "KeptEngines", "ExternalProbe", "GoalsSlowTail", "WorkerPreamble"}
+              "KeptEngines", "ExternalProbe", "GoalsSlowTail", "WorkerPreamble", "FreshImports"}
 # SpawnClass, LakeReuse, LakeServerSetup, SharedRuntime, ProjectToolchain, WorkerStop, ToolchainSources,
-# KeptEngines, ExternalProbe, GoalsSlowTail, WorkerPreamble: run by Engine; NotBuiltImports by LakeServerSetup
+# KeptEngines, ExternalProbe, GoalsSlowTail, WorkerPreamble, FreshImports: run by Engine; NotBuiltImports by
+# LakeServerSetup
 SECTIONS = OrderedDict([
     ("Commands", "command"), ("Menu items", "menu"), ("Key bindings", "key"),
     ("Mouse targets", "mouse"), ("Settings and environment", "setting"), ("Behaviours", "behaviour"),

@@ -186,6 +186,9 @@ permit from two functions only:
   worker (started by a supervisor that held a permit for the folder) and a file named on
   `ideil-engine`'s command line (the user's own order for that file, as `lean FILE` is).
 
+`Permit.withEnd` takes a permit and gives the same one with a second question, which can only end it
+earlier.
+
 A start site that calls one of the four functions and whose trust check was removed has no permit to
 pass and does not compile. `lake exe ideil-reach plants` checks this: it removes the check from each
 start site in turn and requires the compiler to refuse each planted module.
@@ -205,6 +208,11 @@ second; a permit of the invocation stands while the process runs, because the tr
 what allowed it. The lookup's end is reported as one of `RunEnd.exited`, `timedOut` or
 `stopped why`, never folded together: a stopped lookup says "was stopped before it answered" with
 the refusal, never the time limit. How such an answer is shown is in `project-settings.md`.
+An engine asks Lake before it imports the CAD library (`project-settings.md`, "The question before an
+import of `CadView`"). That lookup has the permit of its engine with an end of its own
+(`Permit.withEnd`): it also ends when the engine closes, and when a newer header takes the place of
+the one that it is about. In a worker the permit is the one of its invocation. The supervisor kills
+the worker when trust is taken back, and the lookup's process group ends with the worker.
 
 What the type holds, exactly: a call of the four gated functions needs a permit, and one is made only
 by `ask` and `ofInvocation`. It does not stop a declaration from calling the ungated primitives

@@ -21,6 +21,8 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadFailed`).
+* A view that waits for nothing asks for everything again when its project changed, although its
+  document is the same (`outdated`): a module was built again, or what Lake missed can be there.
 * The session of a view that was closed is closed, which ends its worker.
 
 The worker's answers are not trusted (`answer`): a scene is decoded with its bounds
@@ -128,6 +130,32 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
               sceneHash, marks := ans.marks, elapsedMs := (← IO.monoMsNow) - start })
       finally s.release ans
 
+/-- The time between two looks at whether the answers of a view still hold, in milliseconds. A look
+that takes long is made less often: it gets one part in a hundred of the time, and one look in 30 s
+at the least. -/
+def lookMs : Nat := 2000
+
+/-- True if the answers that the view of `l` has at its version `version` do not hold any more
+(`Session.stale?`). A task of its own asks the session, every `lookMs`, and at once after a save or
+a return to the window (`wanted`, `State.inputsWanted`). The result comes with a later call. -/
+def outdated (l : CadLive) (wanted version : Nat) : IO Bool := do
+  let k ← l.look.get
+  if k.running then return false
+  if k.stale?.isSome then
+    l.look.set { k with stale? := none }
+    return k.stale? == some version
+  let now ← IO.monoMsNow
+  let saved := k.wanted != wanted
+  unless saved || now ≥ k.due do return false
+  l.look.set { k with running := true, wanted }
+  discard <| IO.asTask (prio := .dedicated) do
+    let stale ← try l.session.stale? saved catch _ => pure false
+    let done ← IO.monoMsNow
+    let due := done + max lookMs (min 30000 (100 * (done - now)))
+    l.look.modify fun k =>
+      { k with running := false, due, stale? := if stale then some version else none }
+  return false
+
 /-- Keeps the sessions of the CAD workers in step with the open CAD views (see the module
 docstring). The work is linear in the open views and the sessions. -/
 def sync (sh : Shell) : IO Shell := do
@@ -152,7 +180,8 @@ def sync (sh : Shell) : IO Shell := do
         let handed ← IO.mkRef p.version
         let updating ← IO.mkRef false
         let keys ← IO.mkRef #[]
-        let l : CadLive := { src, session, handed, updating, keys }
+        let look ← IO.mkRef { wanted := sh.st.inputsWanted }
+        let l : CadLive := { src, session, handed, updating, keys, look }
         lives := lives.push l
         -- Even an idle replacement must ask for the list behind the new gate. The old
         -- geometry disappears before the task runs, including in a hidden tab.
@@ -176,7 +205,11 @@ def sync (sh : Shell) : IO Shell := do
     if p.asking.isSome then continue
     if (← l.handed.get) != p.version then continue
     if ← l.updating.get then continue
-    let some a := p.next? | continue
+    let some a := p.next? | do
+      if p.restricted.isNone then
+        if ← outdated l sh.st.inputsWanted p.version then
+          sh := { sh with st := sh.st.modifyCad src (·.again), needFrame := true }
+      continue
     if a matches .picture .. then
       if sh.st.nowMs < p.pictureAfter then continue
     let n := l.asks + 1

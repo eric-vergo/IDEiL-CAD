@@ -65,6 +65,25 @@ structure BpRun where
   /-- The report, after it is made. -/
   finished? : Option BlueprintFinished := none
 
+/-- What decides if Lake is asked again about an import that was refused (`importRetry`). -/
+structure ImportState where
+  /-- `State.inputsWanted`. It moves with each save, also the one that makes the file, and each time
+  the window comes back to the front. -/
+  wanted : Nat := 0
+  /-- The header of the text (`cadHeader`), read when it is first needed. -/
+  header : Thunk String := Thunk.pure ""
+
+/-- The state of a document with the lines `lines` when the counter of the saves is `wanted`. The
+header is looked for in the first 4000 lines, so no more of a long text is kept. -/
+def ImportState.of (wanted : Nat) (lines : Array String) : ImportState :=
+  let first := lines.extract 0 4000
+  { wanted, header := Thunk.mk fun _ => cadHeader ("\n".intercalate first.toList) }
+
+/-- True if nothing happened between the two states that could change the answer of Lake. There was
+no save, no return to the window and no edit of the header. -/
+def ImportState.same (a b : ImportState) : Bool :=
+  a.wanted == b.wanted && a.header.get == b.header.get
+
 /-- State only touched by the UI thread. -/
 structure Local where
   /-- The document the engine follows: the active tab. -/
@@ -303,6 +322,15 @@ structure Local where
   /-- True if the user asked for the scheduled restart (Restart Engine). Lake is asked about the
   file again, whatever answer is cached for it, and a new engine is created with what Lake says. -/
   relookup : Bool := false
+  /-- The state in which the engine of the document was last given an order to import (an open or a
+  restart). -/
+  importedAt : ImportState := {}
+  /-- The state in which the document was last opened again because its import of the CAD library
+  needed another setup than the engine had. -/
+  reopenedAt? : Option ImportState := none
+  /-- The warning of a project that the message line got last. The next lookup that gives none takes
+  it away. -/
+  projectMessage : String := ""
   /-- The `EditorDoc.editGen` of the text last handed to the engine (`openDoc`, `update`, a
   restart, a return): the generation the engine's statements are about (`EngineUpdate.gen`). -/
   sentGen : Option Nat := none
