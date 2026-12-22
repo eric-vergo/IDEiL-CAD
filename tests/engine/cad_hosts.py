@@ -2419,9 +2419,9 @@ def running_engine(work, stage, tc, terminal):
     """An engine that runs on asks the application's Lake about the next file, whatever else changed.
 
     `Wrapper` ran the code of `Dimensions` while it was compiled. The stock Lake keeps it after a change
-    there, and only the application's Lake knows that it is old. An empty folder with the name of the
-    library is enough for a copy of the project's own. The engine that runs still has the library of the
-    application then, and the stock Lake must not answer for it.
+    there, and only the application's Lake knows that it is old. A folder with the name of the library
+    and a module in it is enough for a copy of the project's own. The engine that runs still has the
+    library of the application then, and the stock Lake must not answer for it.
     """
     checks = Checks("running-engine")
     lake, stock = stage / "bin/lake", tc / "bin/lake"
@@ -2456,6 +2456,7 @@ def running_engine(work, stage, tc, terminal):
                 run(project, stock, "build", "Wrapper")
                 if own:
                     (project / "cadview").mkdir()
+                    (project / "cadview/Basic.lean").write_text("")
                 release.touch()
                 out, err = child.communicate(timeout=120)
             result = subprocess.CompletedProcess(args, child.returncode, out, err)
