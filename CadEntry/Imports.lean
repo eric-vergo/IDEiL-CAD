@@ -47,8 +47,12 @@ private structure Places where
   declared : Name → Bool
   /-- The real library folders of the toolchain and the installation. -/
   own : Array FilePath
+  /-- The real folders of the bundled modules, when the compiler adds them. -/
+  bundled : Array FilePath
   /-- The roots that only these folders can supply, for the root and for everything below it. -/
   closed : NameSet
+  /-- Those of `closed` that the folders of the bundled modules supply. -/
+  installed : NameSet
   /-- The answers so far. -/
   known : IO.Ref (NameMap Supplied)
 
@@ -77,16 +81,21 @@ private def Places.make (layout : Layout) (bundled : Bool) (path : Lean.SearchPa
   let installed ← (if bundled then #["cadview", "leancad"] else #[]).mapM fun name : String =>
     IO.FS.realPath (layout.modules / name)
   let mut closed : NameSet := {}
+  let mut fromInstallation : NameSet := {}
   if let some roots ← closedRoots? path declared #[tool] then
     closed := roots
     -- The bundled modules import the toolchain's and each other, never the other way round.
-    if let some more ← closedRoots? path declared installed then closed := closed ++ more
-  return { layout, path, declared, closed, own := installed.push tool, known := ← IO.mkRef {} }
+    if let some more ← closedRoots? path declared installed then
+      closed := closed ++ more
+      fromInstallation := more
+  return { layout, path, declared, closed, installed := fromInstallation, bundled := installed,
+           own := installed.push tool, known := ← IO.mkRef {} }
 
 private def merge (a b : Supplied) : Supplied where
   gap? := a.gap? <|> b.gap?
   unchecked? := a.unchecked? <|> b.unchecked?
   left? := a.left? <|> b.left?
+  library? := a.library? <|> b.library?
   needs := b.needs.foldl (fun ns n => if ns.contains n then ns else ns.push n) a.needs
   measures := a.measures || b.measures
 
@@ -100,7 +109,8 @@ private def builtByLake (found real : FilePath) : IO Bool := do
 import the command. -/
 private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   let measures := name.getRoot == `CadView
-  if p.closed.contains name.getRoot then return { measures }
+  if p.closed.contains name.getRoot then
+    return { measures, library? := if p.installed.contains name.getRoot then some name else none }
   if let some known := (← p.known.get).find? name then return known
   -- Compiled modules have no import cycle. An entry stops one all the same.
   p.known.modify (·.insert name {})
@@ -110,8 +120,13 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   let file? : IO (Option (FilePath × FilePath)) := do
     (← p.path.findModuleWithExt "olean" name).mapM fun found => return (found, ← IO.FS.realPath found)
   if let some (found, file) := (← file?.toBaseIO).toOption.join then
-    own := p.own.any fun dir => Ideil.Core.Path.within dir.toString file.toString
-    unless own do own ← p.layout.isBundled name file
+    let within (dir : FilePath) := Ideil.Core.Path.within dir.toString file.toString
+    own := p.own.any within
+    let mut ofLibrary := p.bundled.any within
+    unless own do
+      ofLibrary ← p.layout.isBundled name file
+      own := ofLibrary
+    if ofLibrary then all := { all with library? := some name }
     unless own do
       if ← builtByLake found file then left? := some (name, file)
     match ← (compiledImports file).toBaseIO with
@@ -120,7 +135,7 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   if p.declared name then
     all := { needs := #[name], measures := all.measures }
   else unless own do
-    let other := all.gap? <|> all.needs[0]?
+    let other := all.gap? <|> all.needs[0]? <|> all.library?
     all := { gap? := some name, unchecked? := all.unchecked? <|> other.map (name, ·),
              left? := left? <|> all.left?, measures := all.measures }
   p.known.modify (·.insert name all)
@@ -130,6 +145,7 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
 adds the bundled modules to its search path. -/
 def reader (layout : Layout) (bundled : Bool) : Driver.Imports where
   header
+  library := identity
   supplied path declared := return (← Places.make layout bundled path declared).follow
 
 end CadEntry.Imports

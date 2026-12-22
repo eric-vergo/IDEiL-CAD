@@ -1984,7 +1984,8 @@ def untracked_chains(work, stage, tc, terminal):
     answers(checks, "command through an untracked module: --no-build lean",
             attempt(project, lake, "--no-build", "lean", "Through.lean"), lambda text: withheld(text, "Shape"), 3)
     answers(checks, "command through an untracked module: lean",
-            attempt(project, lake, "lean", "Through.lean"), lambda text: numbers(text, 5))
+            attempt(project, lake, "lean", "Through.lean"),
+            lambda text: withheld(text, "Shape") and "compiled against CadView" in text, 1)
     checks.done("untracked modules over other modules, and the same modules once declared")
 
 
@@ -2099,6 +2100,57 @@ def left_by_lake(work, stage, tc, terminal):
     (project / "lakefile.toml").write_text(libraries("Alias", "Dimensions", "Inside"))
     measured_at_five(project, "the library declared again")
     checks.done("compiled files that Lake built and no job checks")
+
+
+def library_change(work, stage, tc, terminal):
+    """A module compiled without this installation's library is repeated by a build and refused without one.
+
+    The stock Lake stands in for another installation: over a copy of the bundled files in the
+    project's build folder it compiles the module, and records nothing of the installation.
+    """
+    checks = Checks("library-change")
+    lake = stage / "bin/lake"
+    client = "import Parts\n" + BASE + BLOCK.format("(Surd.ofRat (wall : Rat))")
+    project = lake_project(work / "library", {
+        "lakefile.toml": libraries("Parts", "Alias", "Inside", "Client", "Plain"),
+        "Parts.lean": "import CadView\ndef wall : Nat := 5\n", "Alias.lean": ALIAS,
+        "Inside.lean": "import Parts\nimport Alias\n#part wall\n", "Client.lean": client, "Outside.lean": client,
+        "Plain.lean": "def plain : Nat := 1\n"})
+
+    def inputs(module):
+        """The labels of the inputs in the trace of a module."""
+        trace = json.loads((project / f".lake/build/lib/lean/{module}.trace").read_text())
+        return [row[0] for row in trace["inputs"]]
+
+    answers(checks, "fresh build", attempt(project, lake, "build", "Client", "Inside", "Plain"),
+            lambda text: "Built Parts" in text)
+    for module in ("Parts", "Alias", "Inside", "Client"):
+        checks(f"{module} records the library", "installed CAD library" in inputs(module), str(inputs(module)))
+    checks("a module over no bundled module records none", "installed CAD library" not in inputs("Plain"),
+           str(inputs("Plain")))
+    modules = project / ".lake/build/lib/lean"
+    copies = []
+    for folder in ("cadview", "leancad"):
+        for entry in (stage / "lean-libs" / folder).iterdir():
+            copies.append(modules / entry.name)
+            run(project, "cp", "-cR", entry, copies[-1])
+    run(project, tc / "bin/lake", "build", "Parts", "Alias")
+    for copy in copies:
+        shutil.rmtree(copy) if copy.is_dir() else copy.unlink()
+    checks("the stock Lake records none", "installed CAD library" not in inputs("Parts"), str(inputs("Parts")))
+    for args in (("build", "Parts"), ("build", "Client"), ("build", "Inside"), ("lean", "Outside.lean"),
+                 ("setup-file", "Outside.lean")):
+        answers(checks, f"--no-build {' '.join(args)} over the other build",
+                attempt(project, lake, "--no-build", *args), silent, 3)
+    answers(checks, "a module over no bundled module is up to date",
+            attempt(project, lake, "--no-build", "build", "Plain"), silent)
+    for file in ("Client", "Inside"):
+        answers(checks, f"build {file} repeats the modules below it", attempt(project, lake, "build", file),
+                lambda text: numbers(text, 5))
+    checks("the library is recorded again", "installed CAD library" in inputs("Parts"), str(inputs("Parts")))
+    answers(checks, "--no-build lean after the build",
+            attempt(project, lake, "--no-build", "lean", "Outside.lean"), lambda text: reports(text, 5))
+    checks.done("modules compiled without the installed library's identity")
 
 
 def setup_header(work, stage, tc, terminal):
@@ -2350,6 +2402,7 @@ INPUT_GROUPS = {
     "untracked-chains": untracked_chains,
     "outer-path": outer_path,
     "left-by-lake": left_by_lake,
+    "library-change": library_change,
     "setup-header": setup_header,
     "own-leancad": own_leancad,
     "document-spellings": document_spellings,

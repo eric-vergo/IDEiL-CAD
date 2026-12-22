@@ -37,6 +37,10 @@ module that can measure, and `--no-build` refuses. The text of a command plays n
 A repeated build reads the untracked file itself as it is. A file that a build of Lake left there
 (its `.trace` lies beside it) was made from a source that no job of this command checks, so it can be
 out of date. A requested module that can measure refuses it, in a build too.
+
+Lake knows nothing of the bundled modules either, which change when the installation does. The trace
+of every module whose imports lead to one takes the identity of the installed library, so that a
+build repeats the module after a change and `--no-build` refuses it. Other traces stay as they are.
 -/
 
 /-
@@ -69,6 +73,8 @@ public structure Supplied where
   unchecked? : Option (Lean.Name × Lean.Name) := none
   /-- An untracked module that Lake compiled, and its compiled file. -/
   left? : Option (Lean.Name × FilePath) := none
+  /-- A bundled module that the import is, or leads to. -/
+  library? : Option Lean.Name := none
   /-- The modules of the workspace that a file of the toolchain or the installation reads. -/
   needs : Array Lean.Name := #[]
   /-- The import leads to the command. -/
@@ -76,6 +82,8 @@ public structure Supplied where
 
 /-- Access to the imports that Lake does not record. -/
 public structure Imports where
+  /-- The identity of the installed library. It differs when any bundled module does. -/
+  library : String
   /-- The imports in the header of a source file. -/
   header : FilePath → IO (Array Lean.Name)
   /-- The lookup for a search path of the workspace. The predicate tells which modules the
@@ -98,6 +106,8 @@ private structure Row where
   /-- The trace files of the direct imports with a job. -/
   deps : Array FilePath := #[]
   measures : Bool := false
+  /-- The imports lead to a bundled module. -/
+  library : Bool := false
   /-- The first import, direct or not, that Lake does not check, and the remedy. -/
   gap? : Option (Lean.Name × String) := none
   /-- Why this command cannot bring the imports up to date. -/
@@ -185,6 +195,7 @@ private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
         needs := needs ++ s.needs.map (name, ·)
         pure {
           measures := s.measures
+          library := s.library?.isSome
           gap? := gapOf ws s
           fault? := (s.left?.map fun (a, file) => untracked a (leftRemedy ws a file)) <|>
             s.unchecked?.map fun (a, b) =>
@@ -192,6 +203,7 @@ private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
                 Declare {a} in Lake and rebuild." }
     row := { row with
       measures := row.measures || below.measures || name.getRoot == `CadView
+      library := row.library || below.library
       gap? := row.gap? <|> below.gap?
       fault? := row.fault? <|> below.fault? }
   unless needs.isEmpty do
@@ -332,6 +344,9 @@ private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
           let mut trace := match key with
             | none => input.trace
             | some s => input.trace.mix (.ofHash (Lake.pureHash s) s)
+          if row.library then
+            let library := imports.library
+            trace := trace.mix (.ofHash (Lake.pureHash library) "installed CAD library")
           if let (true, some (name, remedy)) := (fresh, row.gap?) then
             if noBuild then
               (g.checks.atomically (g.say (untracked name remedy)) : IO Unit)
