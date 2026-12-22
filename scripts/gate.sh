@@ -554,41 +554,56 @@ if [ "$selftest" = 1 ]; then
   # for and of the one beside it, and no other: in the same copy, whose scripts/env.sh starts the program `long`
   # beside the steps and whose lake is `long` too. `long` has a child, a program under a child, one whose parent has
   # ended, and one in a session of its own that takes no notice of TERM, which is killed; it writes a file when it is
-  # told to end. The third time the signal goes to the gate's process group, twice, as Ctrl-C at a terminal does,
-  # while a `ps` takes its time, and the program that read the gate's output has ended
+  # told to end. The third time INT goes to the gate's process group, twice, as Ctrl-C at a terminal does, while a
+  # `ps` takes its time, and the program that read the gate's output has ended. The gate holds the place `held` in
+  # the queue and gives it back (a stand-in for scripts/gate-slot.py writes its arguments to the file `freed`)
   printf '%s\n' '#!/usr/bin/env bash' 'd="$(dirname "$0")"; trap '"'"'sleep 0.3; echo x >>"$d/cleaned"; exit 1'"'"' TERM' \
     'sleep 600 & echo $! >>"$d/pids"' 'bash -c '"'"'sleep 600 & echo $! >>"$1"; wait'"'"' _ "$d/pids" & echo $! >>"$d/pids"' \
     '( sleep 600 & echo $! >>"$d/pids" )' 'python3 -I -c "import os, signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); os.setsid()
 print(os.getpid(), file=open(sys.argv[1], \"a\")); time.sleep(600)" "$d/pids" &' 'wait' >"$tree/tc/bin/long"
   chmod +x "$tree/tc/bin/long"; cp "$tree/tc/bin/long" "$tree/tc/bin/lake"
-  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" 'stop_grace=2' "beside other '$tree/tc/bin/long'" >"$tree/scripts/env.sh"
+  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" 'stop_grace=2' 'place=held' "beside other '$tree/tc/bin/long'" >"$tree/scripts/env.sh"
+  echo 'import sys; print(*sys.argv[1:], file=open("freed", "a"))' >"$tree/scripts/gate-slot.py"
   mkdir "$tree/bin"; printf '%s\n' '#!/bin/bash' 'sleep 0.5; exec /bin/ps "$@"' >"$tree/bin/ps"; chmod +x "$tree/bin/ps"
   mkfifo "$tree/out"
+  # signalled <command>…: the command with TERM, HUP and INT at their defaults: a shell cannot trap a signal that was
+  # ignored when it started (HUP under `nohup`, INT in a script's `&`)
+  signalled() {
+    exec python3 -I -c 'import os, signal, sys
+for s in signal.SIGTERM, signal.SIGHUP, signal.SIGINT: signal.signal(s, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' "$@"
+  }
   sleep 600 & other=$!
-  for sig in TERM HUP "TERM twice"; do
-    pids="$tree/tc/bin/pids"; : >"$pids"; : >"$tree/tc/bin/cleaned"
-    if [ "$sig" = "TERM twice" ]; then
+  for sig in TERM HUP "INT twice"; do
+    pids="$tree/tc/bin/pids"; : >"$pids"; : >"$tree/tc/bin/cleaned"; : >"$tree/freed"
+    if [ "$sig" = "INT twice" ]; then
       cat "$tree/out" >"$logs/stop.out" & reader=$!
-      set -m; PATH="$tree/bin:$PATH" bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$tree/out" 2>&1 & gate=$!; set +m
+      set -m; PATH="$tree/bin:$PATH" signalled bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$tree/out" 2>&1 & gate=$!; set +m
     else
-      bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$logs/stop.out" 2>&1 & gate=$!
+      signalled bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$logs/stop.out" 2>&1 & gate=$!
     fi
     for _ in $(seq 1 200); do [ "$(wc -l <"$pids")" -ge 10 ] && break; sleep 0.1; done
-    if [ "$sig" = "TERM twice" ]; then
+    if [ "$sig" = "INT twice" ]; then
       kill "$reader"; wait "$reader" 2>/dev/null
-      kill -TERM -- "-$gate"; sleep 0.2; kill -TERM -- "-$gate" 2>/dev/null
+      kill -INT -- "-$gate"; sleep 0.2; kill -INT -- "-$gate" 2>/dev/null
     else kill -"$sig" "$gate"; fi
     wait "$gate" 2>/dev/null; st=$?
-    [ "$(wc -l <"$pids" | tr -d ' ')" = 10 ] && [ "$st" = "$([ "$sig" = HUP ] && echo 129 || echo 143)" ] ||
+    case "$sig" in TERM) want=143 ;; HUP) want=129 ;; *) want=130 ;; esac
+    [ "$(wc -l <"$pids" | tr -d ' ')" = 10 ] && [ "$st" = "$want" ] ||
       { echo "selftest: a gate that was sent $sig ended with $st, its programs: $(tr '\n' ' ' <"$pids"); $(cat "$logs/stop.out")"; bad=1; }
     for p in $(cat "$pids"); do
       kill -0 "$p" 2>/dev/null && { echo "selftest: the program $p of a gate that was sent $sig still runs"; bad=1; kill -KILL "$p"; }
     done
     [ "$(wc -l <"$tree/tc/bin/cleaned" | tr -d ' ')" = 2 ] ||
       { echo "selftest: the steps of a gate that was sent $sig did not clean up"; bad=1; }
+    [ "$(cat "$tree/freed")" = "free held" ] ||
+      { echo "selftest: a gate that was sent $sig did not give its place in the queue back"; bad=1; }
     rm -rf "/tmp/${logs##*/}-stop-gate"
   done
   kill -0 "$other" 2>/dev/null || { echo "selftest: a gate that was stopped ended a program that it did not start"; bad=1; }
+  # with a program in this shell's own process group, no other of that group is taken (this shell is one)
+  [ "$(under "$other" | cut -d' ' -f1)" = "$other" ] ||
+    { echo "selftest: this shell's own process group was followed: $(under "$other")"; bad=1; }
   kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
   # a pid that belongs to another process than the one that was seen is no program of the gate
   [ -z "$(under "$$ Thu Jan 1 00:00:00 1970")" ] || { echo "selftest: a pid with another start time was taken"; bad=1; }
