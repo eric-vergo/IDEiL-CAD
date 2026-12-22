@@ -507,8 +507,10 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
   modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
-  editor names, and the command that it advises, run as it stands) and `other-installation` (a
-  module of another installation's library in both editors).
+  editor names, and the command that it advises, run as it stands), `other-installation` (a
+  module of another installation's library in both editors) and `running-engine` (the next file of an
+  engine that runs, over a module that only the private Lake knows as old, also when the project gets
+  a folder with the library's name meanwhile).
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and
