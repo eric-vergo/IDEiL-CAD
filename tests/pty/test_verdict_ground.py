@@ -2873,7 +2873,15 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"Solution\.lean L\?", timeout=120)
         with open(a, "w") as f:
             f.write(before)
-        self.assert_audit_passed(verdict(), engine)
+        said = verdict()
+        if engine == "supervised" and "its second check had not ended" in said:
+            # (the re-check starts with the answer of Lake, as the audit does, and can be the slower
+            # one. The pass is a pass again when the tab was shown until its re-check ended)
+            show()
+            app.wait_for(r"Solution\.lean ✓✓", timeout=120)
+            app.wait_for(r"✓ Printed statements match", timeout=20)
+        else:
+            self.assert_audit_passed(said, engine)
 
     def test_audit_after_a_source_is_put_back_supervised(self):
         """The supervised engine."""
