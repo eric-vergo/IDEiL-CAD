@@ -148,6 +148,30 @@ def tabs_named(app, name):
                           app.row(0).rstrip()))
 
 
+def quick_open(app, name):
+    """Opens the file `name` with Go to File. Each step waits for the screen, so no key goes to the
+    file that is shown, and none is lost at the start of the app."""
+    app.wait_until(lambda x: x.row(0).strip(), "the tab row", timeout=60)
+    time.sleep(0.5)
+    app.send_keys("<C-p>")
+    app.wait_for("Go to file", timeout=20)
+    app.send_keys(name)
+    # (the name is in the field, and in the row of the file)
+    app.wait_until(lambda x: sum(name in l for l in x.text().splitlines()[1:]) >= 2,
+                   "the row of " + name, timeout=20)
+    app.send_keys("<Enter>")
+    app.wait_until(lambda x: "Go to file" not in x.text(), "the list closed", timeout=20)
+
+
+def close_shown(app, name):
+    """Closes the shown tab `name`, and waits until its engine ended too: a file that is opened
+    again before that has the engine and the mark of the closed tab."""
+    before = tabs_named(app, name)
+    app.send_keys("<C-w>")
+    app.wait_until(lambda x: tabs_named(x, name) < before, name + " closed", timeout=20)
+    time.sleep(1.5)
+
+
 def watch(app, names, secs):
     """Every reading of `marks(app, names)` during `secs` seconds, each with the seconds since the
     start, without repeats."""
@@ -2533,7 +2557,9 @@ class VerdictGroundTest(unittest.TestCase):
 
     def audit_verdict(self, app):
         """The verdict of a new Comparator audit."""
-        app.send_keys("<F1>Comparator: Audit<Enter>")
+        app.send_keys("<F1>")
+        app.wait_for("IDEiL commands", timeout=20)
+        app.send_keys("Comparator: Audit<Enter>")
         app.wait_for(r"Comparator: ", timeout=20)
         app.wait_until(lambda x: "Comparator: " not in x.text() and re.search(
             r"Printed statements match|Audit incomplete|Solution differs", x.text()),
@@ -2563,11 +2589,7 @@ class VerdictGroundTest(unittest.TestCase):
         app = self.start([challenge, solution], cols=250, env={
             "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
 
-        def open_solution():
-            """Quick Open of `Solution.lean`."""
-            app.send_keys("<C-p>")
-            app.send_keys("Solution.lean<Enter>")
-
+        open_solution = lambda: quick_open(app, "Solution.lean")
         verdict = lambda: self.audit_verdict(app)
 
         open_solution()
@@ -2580,7 +2602,7 @@ class VerdictGroundTest(unittest.TestCase):
             open_solution()
             app.wait_for(r"Solution\.lean ✓✓", timeout=120)
             if way == "reopened":
-                app.send_keys("<C-w>")
+                close_shown(app, "Solution.lean")
             with open(a, "w") as f:
                 f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
             if way == "reopened":
@@ -2630,11 +2652,7 @@ class VerdictGroundTest(unittest.TestCase):
         app = self.start([challenge, solution], cols=250, env={
             "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
 
-        def show():
-            """Quick Open of `Solution.lean`."""
-            app.send_keys("<C-p>")
-            app.send_keys("Solution.lean<Enter>")
-
+        show = lambda: quick_open(app, "Solution.lean")
         verdict = lambda: self.audit_verdict(app)
 
         show()
@@ -2646,8 +2664,7 @@ class VerdictGroundTest(unittest.TestCase):
         that nobody builds, and the audit starts there. It gives no pass: Lake is asked again for
         each of the two files, also for the one whose tab had its double tick before."""
         app, a, _, verdict = self.audited_pair(engine)
-        app.send_keys("<C-p>")
-        app.send_keys("Challenge.lean<Enter>")
+        quick_open(app, "Challenge.lean")
         app.wait_until(lambda x: marks(x, ["Challenge.lean"])[0] not in (None, "", "⟳", "?"),
                        "the mark of Challenge.lean", timeout=120)
         with open(a, "w") as f:
@@ -2669,8 +2686,7 @@ class VerdictGroundTest(unittest.TestCase):
         app, a, show, verdict = self.audited_pair(engine)
         self.assertIn("Printed statements match", verdict())
         for name in ("Challenge.lean", "Solution.lean"):
-            app.send_keys("<C-p>")
-            app.send_keys(name + "<Enter>")
+            quick_open(app, name)
             app.wait_until(lambda x, n=name: marks(x, [n])[0] not in (None, "", "⟳", "?"),
                            "the mark of " + name, timeout=120)
             time.sleep(1.5)
@@ -2717,7 +2733,7 @@ class VerdictGroundTest(unittest.TestCase):
         app, a, show, verdict = self.audited_pair(engine)
         with open(a) as f:
             before = f.read()
-        app.send_keys("<C-w>")
+        close_shown(app, "Solution.lean")
         with open(a, "w") as f:
             f.write(before.replace("by simp", "sorry"))
         show()
@@ -2738,7 +2754,7 @@ class VerdictGroundTest(unittest.TestCase):
         """`Solution.lean` has a command that ends the worker, also after its one automatic restart.
         The audit says at once that the engine stopped."""
         app, _, show, verdict = self.audited_pair("supervised")
-        app.send_keys("<C-w>")
+        close_shown(app, "Solution.lean")
         with open(os.path.join(self.proj, "Solution.lean"), "w") as f:
             f.write("import A\n\n#eval (IO.Process.exit 0 : IO Unit)\n"
                     "theorem top (n : Nat) : n + 0 = n := base n\n")
@@ -2753,7 +2769,7 @@ class VerdictGroundTest(unittest.TestCase):
         """`Solution.lean` has a carriage return without a line feed in a comment. The audit ends at
         once with that reason."""
         app, _, show, verdict = self.audited_pair("supervised")
-        app.send_keys("<C-w>")
+        close_shown(app, "Solution.lean")
         with open(os.path.join(self.proj, "Solution.lean"), "w", newline="") as f:
             f.write("import A\n\n-- a\rb\ntheorem top (n : Nat) : n + 0 = n := base n\n")
         show()

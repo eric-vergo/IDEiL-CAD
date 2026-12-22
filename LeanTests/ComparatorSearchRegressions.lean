@@ -105,9 +105,12 @@ def auditTests (check : Check) : IO Unit := do
   let (w1, _) := { s4 with engineRun := .awaitingLake }.update (.tick late)
   let (w2, _) := { w1 with engineRun := .ready }.update (.tick (late + 1000))
   let (w3, _) := w2.update (.tick (late + Comparator.waitCapMs + 2000))
+  -- (another request can take the slot meanwhile; the audit then asks again with its own number)
+  let asked (s : State) := s.navReq?.map fun q => (q.kind, q.audit)
   check "the audit waits for Lake's answer longer than for an engine"
     (w1.message == "Comparator: waiting for Lake's answer about Challenge.lean…" &&
-      w2.navReqId == s4.navReqId && w2.auditCache.isEmpty && w3.auditCache.any (!·.ready))
+      (asked w2).any (·.1 == .audit) && asked w2 == asked s4 && w2.auditCache.isEmpty &&
+      w3.auditCache.any (!·.ready))
     s!"{w1.message} {w2.auditCache.size} {w3.auditCache.size}"
   let (s5, _) := (answer s4 #[] (ready := false)).update (.tick 30)
   let (s6, _) := s5.update (.tick 40)
@@ -182,7 +185,7 @@ def auditTests (check : Check) : IO Unit := do
   check "Comparator: the result goes away when no verdict can rest on the imports of the pair"
     (gone (.noProject "imports not built: A") && gone (.uncovered "no project")) ""
   -- Lake is asked one time for each audit: a request that is made again has its number
-  let (again, _) := Command.comparatorAudit.run sk
+  let (again, _) := Command.comparatorAudit.run { sk with active := 0 }
   let (again, _) := again.update (.tick 7)
   let number (s : State) : Nat := ((s.navReq?.map (·.audit)).getD 0)
   check "Comparator: a request that is made again belongs to the same audit"
