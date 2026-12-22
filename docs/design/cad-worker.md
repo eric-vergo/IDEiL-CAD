@@ -221,13 +221,22 @@ those in them and no module of `cadview` in the engine's programs
 
 ## Cost
 
-Measured with the samples of `samples/`: the worker's resident memory is about 1.35 GB after
-the elaboration of the plate or the sponge (the import of `CadView` brings Lean's elaborator), and
-grows by 10 to 30 MB with a scene and a picture of 512 pixels. Of that, about 1.15 GB are clean
-mapped `.olean` files that the system shares with the main worker of the same file; the worker's own
-memory (`footprint`) is about 240 MB. What keeps the cost down: no process until a viewport asks,
-the end of the process when no viewport needs it (`Session.close`) or when its answer would be
-stale or late, `#cad` evaluating nothing in it, and files removed when no view uses them.
+Measured with the samples of `samples/`: the worker's own memory (`/usr/bin/footprint`) is about
+620 MB after the elaboration of the plate or the sponge, and grows by 10 to 20 MB with a scene and a
+picture of 512 pixels. Its resident memory is up to 1.9 GB. It also counts the clean mapped `.olean`
+files (the import of `CadView` brings Lean's elaborator), which the system shares with the main
+worker of the same file. What keeps the cost down: no process until a viewport asks, the end of the
+process when no viewport needs it (`Session.close`) or when its answer would be stale or late,
+`#cad` evaluating nothing in it, files removed when no view uses them, and a small start.
+
+A worker makes two imports, one for the start of the command (`cad-measurement.md`, "Lifetime and
+use of results") and one for the file. Lean maps a compiled module at one fixed address. When a
+second import reads the module again, it gets a copy in the worker's own memory. So the start
+imports only `CadView.Cad.Start`, which needs the modules of `Lean.CoreM` and no others. With the
+module of the command in its place the worker's own memory is about 2.5 GB. The main worker of a
+file that measures has the same two imports and the same cost. `tests/engine/cad_hosts.py`, group
+`start-memory`, holds both under 800 MB. The built-in engine has no compiled code of the library. It
+starts from the module of the command and has the copy.
 
 These numbers are those of the samples, which import `CadView` only. A document that imports
 Mathlib makes its CAD worker import Mathlib too (2 to 6 GB, as for the main worker), and the worker
