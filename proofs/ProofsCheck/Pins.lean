@@ -553,7 +553,7 @@ def digests : Array (String × String) := #[
   ("Ideil.Engine.Worker.protocolFdsRaw",
     "2737770d7007709dfcc5ee1521e95551ec886c00f38cd2528e6a7e06d6a2c00f"),
   ("Ideil.Project.AutoBlueprintCore.extract",
-    "ab7b04c0688f0ac1c2a16bd175a7679bebc1eee740f5a679aa88adf14ede1f76"),
+    "a6e7d70e060be33889543011faa93d5af9e5ddc4edad0077b2f2d37e9de7960b"),
   ("Ideil.Project.AutoBlueprintCore.scriptMain",
     "80aabd350be74c7eeaca20a3504fcb5310308a9db638f280f32b92009bd71ed9"),
   ("Ideil.Project.CadWorker.atRead",
