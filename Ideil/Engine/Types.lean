@@ -228,6 +228,9 @@ structure LoadedModules where
   /-- The number of the import (`EngineStatus.imported?`), or `0` when the import that the engine
   has is not over. -/
   importAt : Nat
+  /-- True when the import loaded: each module that is in none of the lists came from the library of
+  the toolchain then. After a header that did not load, the document has the error. -/
+  imported : Bool := false
   /-- The modules whose `.olean` is at the module's path under a folder, for each such folder. -/
   folders : Array (System.FilePath × Array String) := #[]
   /-- Each other module, and its `.olean`. The path is empty when the search path does not lead to
