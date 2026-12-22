@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel.Draw
+import CadView.Cad.NumberForm
 import CadView.Scene.Basic
 
 /-!
@@ -49,8 +50,11 @@ structure Cast where
 namespace Cast
 
 /-- Prepare a picture with perpendicular unit vectors `dir` and `up`. Refuse before
-tracing if the kernel rejects the solid or if the frame is degenerate. -/
+tracing if the kernel rejects the solid, if its exact arithmetic does not cover a number
+of the recipe (`badNumber?`) or if the frame is degenerate. -/
 def make (s : Solid) (dir up : F3) (size : Nat) : Except String Cast := do
+  if let some why := s.no.orElse fun _ => badNumber? s then throw (toString why)
+  -- after the numbers, since the test for an end computes with them
   (Brep.checked s).mapError toString
   let some box := s.extent | throw "a solid that tells no box is not drawn"
   unless size > 0 && size ≤ 1024 && (dir.dot dir - 1).abs ≤ 1e-12 &&

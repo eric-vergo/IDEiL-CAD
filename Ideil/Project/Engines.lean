@@ -200,9 +200,16 @@ structure ProjectInfo where
   bundled : Bundled.Offer := {}
   deriving Inhabited
 
+/-- The state of the settings files `fs`: the stamp and the hash of the text of each file, in the
+order of the scan. The paths are left out, because they repeat the spelling of the workspace's
+folder. That folder and the texts determine them (`settingsScan`). -/
+private def settingsState (fs : Array SettingsFile) : Array (FileStamp × UInt64) :=
+  fs.map fun f => (f.stamp, f.text)
+
 /-- Why a project result must not be published after a long check or worker request.
 Compare the settings used at setup, then check the engine's imported build products
-against the start of the import. Rebuilding a module need not change any settings. -/
+against the start of the import. Rebuilding a module need not change any settings.
+The project and its settings are the same for each spelling of `file`. -/
 def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
     (engine? : Option Engine.Engine := none) :
     IO (Option String) := do
@@ -214,7 +221,7 @@ def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
   if let some why ← ws.toolchainProblem? then return some why
   let scan ← settingsScan ws.root
   if let some why := scan.gap? then return some s!"cannot confirm the settings ({why})"
-  unless info.setup?.any (·.stamp == scan.files) do
+  unless info.setup?.any (settingsState ·.stamp == settingsState scan.files) do
     return some "the project settings changed during the check"
   let miss ← missingDeps ws
   if !miss.isEmpty then return some (missingDepsMessage ws miss)
@@ -361,6 +368,13 @@ def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (
   if !(← missingDeps ws).isEmpty then return { info with check? := none, checkFile? := none }
   withCheck permit info ws file true
 
+/-- True if `doc` is the file `file` in the workspace of `info`: the same path, or another spelling
+that leads to the same file (`Ideil.Rt.IO.physicalPath`) from the same workspace. -/
+private def ProjectInfo.isFile (info : ProjectInfo) (file doc : System.FilePath) : IO Bool := do
+  if doc == file then return true
+  return (← Ideil.Rt.IO.physicalPath doc) == (← Ideil.Rt.IO.physicalPath file) &&
+    (← engineWorkspace? doc) == info.ws?
+
 /-- The verdict of the finished check of `info` for the document `doc?` of the engine (`judge`
 against `info.setup?`). The result is `none` in these cases:
 
@@ -374,7 +388,8 @@ def ProjectInfo.lateVerdict? (info : ProjectInfo) (doc? : Option System.FilePath
     IO (Option LateVerdict) := do
   let (some t, some f, some started) := (info.check?, info.checkFile?, info.setup?) | return none
   if !(← IO.hasFinished t) then return none
-  if doc? != some f then return none
+  let some doc := doc? | return none
+  unless ← info.isFile f doc do return none
   match t.get with
   | .ok late =>
     return some (← judge started (if info.hostsPlugins then late else { late with plugins := #[] }))
@@ -388,25 +403,58 @@ def bundledFor (ws : Workspace) (r : SetupResult) : IO Bundled.Offer :=
   | some t => Bundled.offerFor (some ws) (all? := some (.toolchain t))
   | none => Bundled.offerFor (some ws) r.searchPath
 
+/-- The document that a setup belongs to when Lake gives it for the file with the physical path
+`doc` in `ws`, and the settings files are `fs`. The toolchain counts too: without a
+`lean-toolchain`, no settings file names it. -/
+private def setupDocIn (ws : Workspace) (doc : System.FilePath) (fs : Array SettingsFile) :
+    Engine.SetupDoc :=
+  .file ws.realRoot.toString doc.toString (hash (ws.toolchain?, settingsState fs))
+
+/-- The document that a setup belongs to when Lake gives it now for the file that is opened at
+`path` (`Engine.SetupDoc`). The workspace is found from the physical folder that holds the file
+(`engineWorkspace?`), as for the engine itself and for workspace trust. Only a symbolic link to a
+file is not followed: it is a document of the project that holds the link. The function throws when
+a lookup fails, also that of the workspace. A failed search does not make a file loose. -/
+def setupDoc (path : System.FilePath) : IO Engine.SetupDoc := do
+  let some ws ← engineWorkspace? path
+    -- (`engineWorkspace?` gives `none` for a failed search too, and `find?` throws)
+    | if (← find? path (toolchain := false)).isNone then return .loose
+      throw (IO.userError s!"no workspace found for {path}")
+  return setupDocIn ws (← Ideil.Rt.IO.physicalPath path) (← stampOf ws.root)
+
+/-- True if the setup that belongs to `doc` is the setup of the document that is opened at `path`,
+now: the same file in the same project, with the settings files and the toolchain that Lake read, or
+a loose file that is still outside each project. When a lookup fails, the result is `false`, so an
+import that asks is refused. The engines ask it at each import that depends on the settings
+(`Engine.Embedded.create`, `Engine.Worker.serve`). -/
+def setupServes (doc : Engine.SetupDoc) (path : System.FilePath) : IO Bool := do
+  let .ok now ← (setupDoc path).toBaseIO | return false
+  return now == doc
+
 -- A record or a path fallback is useful for ordinary diagnostics. Neither can
 -- supply the evaluation and cost settings of another file. Keep the restriction
--- across worker restarts and pass only a confirmed file to the import callback.
-private def projectOptions (file : System.FilePath) (r : SetupResult) (confirmed : Bool) :
-    IO Lean.LeanOptions := do
+-- across worker restarts and pass only a confirmed document to the import callback.
+private def projectOptions (ws : Workspace) (doc : System.FilePath) (r : SetupResult)
+    (confirmed : Bool) : IO Lean.LeanOptions := do
   let opts : Lean.LeanOptions ← IO.ofExcept (Lean.Json.parse r.options >>= Lean.fromJson?)
-  let confirmed := confirmed && r.source == "setup-file"
-  let path ← if confirmed then (·.toString) <$> absolutize file else pure ""
-  let opts := if confirmed then opts else Engine.CadAnswer.workerOptions opts
-  return ⟨opts.values.insert `weak.ideilCadProjectFile (.ofString path)⟩
+  if confirmed && r.source == "setup-file" then return (setupDocIn ws doc r.stamp).addTo opts
+  return Engine.SetupDoc.unconfirmed.addTo (Engine.CadAnswer.workerOptions opts)
 
 -- An editor may keep the embedded engine while moving to another file. Require
 -- the new file's complete setup before importing the command on its behalf.
-private def sameCadSetup (permit : Ideil.Rt.Permit .engine) (ws : Workspace) (r : SetupResult)
-    (file : System.FilePath) : IO Bool := do
-  unless (← engineWorkspace? file) == some ws do return false
-  let next ← runSetupFile permit ws (← lakeFor ws) file 30000
-  return next.warning?.isNone && next.stamp == r.stamp && next.pathModules == r.pathModules &&
-    (← judge r next) == .same
+private def embeddedServes (permit : Ideil.Rt.Permit .engine) (ws : Workspace) (r : SetupResult)
+    (doc : Engine.SetupDoc) (path : System.FilePath) : IO Bool := do
+  let .ok now ← (setupDoc path).toBaseIO | return false
+  if now == doc then return true
+  let (.file root _ settings, .file root' _ settings') := (doc, now) | return false
+  unless root' == root && settings' == settings do return false
+  let ask : IO Bool := do
+    -- (Lake is asked in the folder `ws.root`: a link there must still lead to the project)
+    unless (← Ideil.Rt.IO.physicalPath ws.root) == ws.realRoot do return false
+    let next ← runSetupFile permit ws (← lakeFor ws) (← absolutize path) 30000
+    return next.warning?.isNone && next.stamp == r.stamp && next.pathModules == r.pathModules &&
+      (← judge r next) == .same
+  return (← ask.toBaseIO).toOption.getD false
 
 -- The existing stdin preamble carries the imports covered by Lake without a
 -- command-line length limit. An empty first group marks an ordinary search
@@ -425,8 +473,11 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let bundled ← Bundled.offerFor none
     let eng ← Engine.Embedded.create permit goalTimeoutMs
       (searchPath := bundled.searchPathAfter #[]) (rooted := bundled.plugins)
+      (options := Engine.SetupDoc.loose.addTo {}) (serves := setupServes)
     return (Bundled.withNotes bundled.refused eng, { bundled })
   | some ws =>
+    -- (before the lookup: a link that is moved during it gives a setup that serves no document)
+    let doc ← Ideil.Rt.IO.physicalPath file
     let hostsPlugins ← Engine.Embedded.hostsPlugins
     let (r, fast) ← startSetup permit ws file (servePrecompiled := !hostsPlugins)
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
@@ -442,8 +493,8 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       (searchPath := bundled.searchPathAfter r.searchPath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (plugins := r.plugins)
       (rooted := bundled.plugins)
-      (options := ← projectOptions file r (!fast && warning?.isNone))
-      (sameSetup := sameCadSetup permit ws r)
+      (options := ← projectOptions ws doc r (!fast && warning?.isNone))
+      (serves := embeddedServes permit ws r)
       (importArts := Engine.Embedded.importArtsOf (importPreamble r))
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
@@ -501,11 +552,14 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
   match ← engineWorkspace? file with
   | none =>
     let bundled ← Bundled.offerFor none
-    let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins }
+    let args := { base with searchPath := bundled.searchPathAfter #[], rooted := bundled.plugins,
+                            options := (Lean.toJson (Engine.SetupDoc.loose.addTo {})).compress }
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate
       (writeDeadlineMs? := writeDeadlineMs?)
     return (Bundled.withNotes bundled.refused eng, h, { bundled })
   | some ws =>
+    -- (before the lookup, as in `createEmbedded`)
+    let doc ← Ideil.Rt.IO.physicalPath file
     let hostsPlugins := cmd.shared
     let (r, fast) ← if cad then do
         let r ← computeSearchPath permit ws file
@@ -521,7 +575,7 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     -- (the build products in Lake's artifact cache go to the worker's stdin, not its command line)
     let arts := Engine.Worker.importArtsLines (importPreamble r)
     let bundled ← bundledFor ws r
-    let options := (Lean.toJson (← projectOptions file r (!fast && warning?.isNone))).compress
+    let options := (Lean.toJson (← projectOptions ws doc r (!fast && warning?.isNone))).compress
     let args : Engine.Worker.Args :=
       { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
                   srcRoots, plugins := r.plugins, rooted := bundled.plugins, options,

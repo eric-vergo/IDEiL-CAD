@@ -71,7 +71,9 @@ The *subject* is the directory whose code would run (`Ideil.Project.Trust.worksp
 
 - for the engine and builds, the Lake workspace's root (`lake setup-file` and `lake build`
   elaborate that lakefile), found by `engineWorkspace?` without reading the toolchain; for a Lean
-  file outside any Lake workspace, the file itself;
+  file outside any Lake workspace, the file itself. The workspace is searched from the physical
+  folder that holds the file, so a link in a trusted project to a folder of another project lends
+  that folder no trust: the subject is the other project, or the file itself where there is none;
 - for git, the nearest directory at or above the folder's real path that holds a `.git` (a
   directory, or a file for a worktree or submodule), because git finds the repository from the
   physical folder. Through a symbolic link the subject is the target's repository.

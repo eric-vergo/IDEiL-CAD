@@ -11,7 +11,7 @@ import CadView
 for its recipe (`LeanKernel.Solid.volumeBetween`) at the depth `cad.boundsDepth`. A volume outside
 the bounds, and a negative volume or area, show an error and no value; a comparison that does not
 decide, and a recipe that gives no box, show the values with a warning. A term that gives a part a
-box by hand gets the label approximate, with a warning at the part that gives it.
+box by hand, or a surface of most kinds, is approximate, with a warning at the part that gives it.
 -/
 
 open LeanKernel Solid CadView.Cad
@@ -273,3 +273,228 @@ set_option cad.boundsDepth 17 in
     match compareWithBounds exterior (Measured.of { r with volume := -r.volume }) 8 with
     | .error (.negative .volume v none) => contradictionText (.negative .volume v none) 8 #[]
     | _ => "expected a negative volume with no bounds"
+
+/-! ### Surfaces given by hand -/
+
+/-- The cube [-3, 3]³, which gives a recipe a box. -/
+def room : Solid := block (vec (-3) (-3) (-3)) (vec 3 3 3)
+
+-- kinds whose surfaces leancad does not check in full, or is not known to measure right however
+-- they are cut (`CadView.Cad.surfaceKinds`): approximate, with the reason at the part
+
+-- an ellipsoid: whole, lying aslant, one half of it, and slid by leancad
+#cad prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3), false)] none ∩ room
+#cad prim [(.egg (vec 0 0 0) (vec (ratio 1 2) 1 1) (vec 2 1 (-2)) (vec 6 (-6) 3), false)] none ∩
+  block (vec (-9) (-9) (-9)) (vec 9 9 9)
+#cad prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3), false),
+  (.plane (vec 1 1 1) 0, false)] none ∩ block (vec (-4) (-4) (-4)) (vec 4 4 4)
+#cad slidEgg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3) (vec 1 1 1)
+
+-- two caps of an ellipsoid beside a larger solid, which leancad refuses to measure
+#cad block (vec (-4) (-4) (-1)) (vec 4 4 1) ∪
+  prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3), false)] none ∩ room
+
+-- a saddle cut by a plane
+#cad prim [(.saddle (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1), false)] none ∩
+  block (vec 0 0 (-1)) (vec 1 1 (ratio 1 2))
+
+-- a cone on both sides of its apex: leancad gives the area (5/4 + 3/4·√5)·π for (5/4 + 5/4·√5)·π
+#cad prim [(.horn (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 2), false)] none ∩
+  block (vec (-3) (-3) (-1)) (vec 3 3 2)
+
+-- the parallel of a ball
+#cad prim [(.husk (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) false 1, false)] none ∩ room
+
+-- one of each other kind, measured right
+#cad prim [(.tube (vec 0 0 0) (vec 1 0 0) (vec 1 1 0), false)] none ∩
+  block (vec (-3) (-3) 0) (vec 3 3 1)
+#cad prim [(.trough (vec 0 0 0) (vec 1 0 0) (vec 0 1 0), false)] none ∩
+  block (vec (-2) 0 0) (vec 2 1 1)
+#cad prim [(.wall (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) 1, false)] none ∩
+  block (vec (-1) (-3) 0) (vec 1 3 1)
+#cad prim [(.plate (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (ratio 1 2), false)] none ∩ room
+#cad prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨4, 0, 1, -16, 0, 15⟩, false)] none
+#cad prim [(.lathe (vec 0 0 0) (vec 0 0 1) (2, 0) (-1, 0) (0, 1) 1, false),
+  (.plane (vec 0 0 1) 2, false), (.plane (vec 0 0 (-1)) 2, false)] none
+
+-- a slope round an ellipse, which leancad shows no end of without a box
+#cad prim [(.eave (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1), false),
+  (.plane (vec 0 0 1) (ratio 1 2), false), (.plane (vec 0 0 (-1)) 0, false)]
+    (some ⟨(-1, -1, 0), (1, 1, 1)⟩)
+
+-- leancad does not measure a round along an ellipse here, so only the name is given
+#cad let _ := Surf.bead (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) false; unitBlock
+
+/-- The parallel of an elliptic plate, given by hand. -/
+def handPlate : Solid :=
+  prim [(.plate (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (ratio 1 2), false)] none
+
+-- a surface in a definition: the warning at the use
+#cad handPlate ∩ room
+
+/-- The same parallel with a box given by hand. -/
+def boxedPlate : Solid :=
+  prim [(.plate (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (ratio 1 2), false)]
+    (some ⟨(-3, -3, -3), (3, 3, 3)⟩)
+
+-- a box and a surface in one definition: both reasons in one warning
+#cad boxedPlate
+
+-- functions of leancad that make a surface of what they are given
+#cad prim [((Surf.sphere (vec 0 0 0) 1).placed (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) 1 1,
+  false)] none ∩ room
+
+-- a slope round an ellipse whose semi-axes are not perpendicular to each other: leancad finds no
+-- boundary and gives 0, although the part holds points
+#cad prim [(.eave (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 1), false),
+  (.plane (vec 0 0 1) (ratio 1 4), false), (.plane (vec 0 0 (-1)) 0, false)]
+    (some ⟨(-3, -3, 0), (3, 3, 1)⟩)
+
+-- a volume outside the bounds in a term that gives a surface by hand: the advice to check it
+set_option cad.timeout 600000 in
+#cad let _ := Surf.bead (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) false; roundedRoof
+
+-- a turned cubic with a negative volume, with the same advice
+#cad prim [(.lathe (vec 0 0 0) (vec 0 0 1) (2, 0) (-1, 0) (0, 1) 0, false),
+  (.plane (vec 0 0 1) 1, false), (.plane (vec 0 0 (-1)) 1, false)] none
+
+-- the kinds that leancad's own constructors make from the same numbers keep the label: a cone, a
+-- cylinder and a sphere, a torus, and a quadric
+#cad (prim [(.cone (vec 0 0 0) (vec 0 0 1) 1, false), (.plane (vec 0 0 1) 1, false)] none ∪
+    prim [(.cyl (vec 3 0 0) (vec 0 0 1) 1, false), (.plane (vec 0 0 1) 1, false),
+      (.plane (vec 0 0 (-1)) 0, false)] none ∪
+    prim [(.sphere (vec 6 0 0) 1, false)] none) ∩
+  block (vec (-2) (-2) (-2)) (vec 8 2 2)
+#cad prim [(.torus (vec 0 0 0) (vec 0 0 1) 2 1, false)] none
+#cad prim [(.quad (vec 0 0 0) (vec 0 0 1) 1 0 1, false)] none ∩
+  block (vec (-2) (-2) (-1)) (vec 2 2 1)
+
+-- so do the solids that leancad's own constructors make of the other kinds
+#cad ellipticCylinder 2 1 0 1
+
+/-- True for an ellipsoid: a pattern on a surface gives the recipe none. -/
+def isEgg : Surf → Bool
+  | .egg .. => true
+  | _ => false
+
+-- and a term that takes a surface apart
+#cad if isEgg (.sphere (vec 0 0 0) 1) then ball (vec 0 0 0) 1 else unitBlock
+
+/-! ### Surfaces that leancad refuses -/
+
+-- numbers that are not those of a surface of its kind: semi-axes that are not perpendicular to each
+-- other, in a part, in a definition of leancad and in the parallels of an ellipse and of a plate, a
+-- plate's shorter semi-axis first, and a circle turned about its own axis
+#cad prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 1), false)] none ∩ room
+#cad slidEgg (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 1) (vec 3 0 0)
+#cad prim [(.husk (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 2) true 1, false)] none ∩ room
+#cad prim [(.plate (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (ratio 1 2), false)] none ∩ room
+#cad prim [(.plate (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (ratio 1 2), false)] none ∩ room
+#cad prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, 0, 0, -1⟩, false)] none ∩ room
+
+-- a turned conic whose face reaches the axis that the conic crosses, or whose curve goes past the
+-- axis: a filled curve, a hollow under two of them, a curve through the axis, one with a weight
+-- below zero, and the surface of a curve in a part of its own
+#cad revolvePath (0, 0) [.bend (3, 1) 1 (0, 2), .to (0, 0)]
+#cad revolvePath (0, -1) [.to (2, -1), .to (2, 3), .to (0, 3), .to (0, 2),
+  .bend (1, 1) 1 (0, 0), .to (0, -1)]
+#cad revolvePath (0, -1) [.to (2, -1), .to (2, 3), .to (0, 3), .to (0, 2),
+  .bend (1, 1) (ratio 1 4) (0, 0), .to (0, -1)]
+#cad revolvePath (1, 0) [.bend (-3, 1) 1 (1, 2), .to (1, 0)]
+#cad revolvePath (0, 0) [.bend (3, 1) (-1) (0, 2), .to (0, 0)]
+#cad do match ← revolvePath (1, 0) [.bend (3, 1) (ratio 1 4) (1, 2), .to (1, 0)] with
+  | .prim (x :: _) _ => return prim [x] none
+  | s => return s
+
+/-! ### Surfaces taken out of a solid -/
+
+/-- The first surface of `s` for which `p` holds, in a part of its own with the sides `cut`. -/
+def alone (s : Res Solid) (p : Surf → Bool) (cut : List (Surf × Bool)) : Res Solid := do
+  let some x := (← s).surfsOf.find? p | refuse .invalid "no such surface"
+  return prim ((x, false) :: cut) none
+
+/-- The sides of the slab where `z` is from `a` to `b`. -/
+def between (a b : Surd) : List (Surf × Bool) :=
+  [(.plane (vec 0 0 1) b, false), (.plane (vec 0 0 (-1)) (-a), false)]
+
+/-- True for an elliptic cylinder. -/
+def isTube : Surf → Bool
+  | .tube .. => true
+  | _ => false
+
+/-- True for a parabolic cylinder. -/
+def isTrough : Surf → Bool
+  | .trough .. => true
+  | _ => false
+
+/-- True for a turned conic. -/
+def isSpun : Surf → Bool
+  | .spun .. => true
+  | _ => false
+
+-- the surfaces that leancad's own constructors make keep the label in a part of their own, cut in
+-- another way, and are measured right there: an elliptic cylinder under a slanted plane and beside
+-- one along it, a parabolic cylinder beside a plane along it, an ellipse turned about an axis that
+-- it does not cross, whole and below a plane, one that it crosses, cut before it does; an ellipsoid
+-- that `slidEgg` made is approximate
+#cad alone (.ok (ellipticCylinder 2 1 0 1)) isTube
+  [(.plane (vec (-1) 0 2) 4, false), (.plane (vec 0 0 (-1)) 0, false)]
+#cad alone (.ok (ellipticCylinder 2 1 0 1)) isTube ((.plane (vec 1 0 0) 1, false) :: between 0 1)
+#cad return (← alone (.ok (parabolic (-1, 1) (0, -1) (1, 1))) isTrough
+  [(.plane (vec (-1) 2 0) 2, false)]) ∩ block (vec (-3) (-3) 0) (vec 3 3 1)
+#cad alone (revolvePath (1, 0) [.to (2, 0), .bend (3, 0) (ratio 1 2) (3, 2), .to (1, 2),
+  .to (1, 0)]) isSpun []
+#cad alone (revolvePath (1, 0) [.to (2, 0), .bend (3, 0) (ratio 1 2) (3, 2), .to (1, 2),
+  .to (1, 0)]) isSpun (between (-1) 1)
+#cad alone (revolvePath (1, 0) [.bend (3, 1) (ratio 1 4) (1, 2), .to (1, 0)]) isSpun
+  (between (ratio 1 2) 2)
+#cad alone (slidEgg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3) (vec 1 1 1)) isEgg []
+
+/-! ### Bounds that are longer than a report holds -/
+
+/-- A cylinder about a slanted line. -/
+def slanted : Solid := cylinder (vec 0 0 0) (vec 1 2 3) 1
+
+-- parts that lie aslant keep the label: a cylinder, a frustum, and a cylinder turned by an angle
+-- whose cosine and sine are square roots
+#cad slanted
+#cad frustum (vec 0 0 0) (vec 1 2 3) 2 1
+#cad (cylinder (vec 0 0 0) (vec 2 0 0) 1).turned (degrees 45).1 (degrees 45).2
+
+/-- True if each number of the bounds `lo` and `hi` has at most 4096 bits, as many as a report
+holds. -/
+def fits (lo hi : Rat) : Bool :=
+  [lo.num.natAbs, lo.den, hi.num.natAbs, hi.den].all (· < 2 ^ 4096)
+
+-- leancad's own bounds on the slanted cylinder are longer; its outcome holds them rounded outward,
+-- so a report holds it
+#eval (slanted.volumeBetween 8).map fun (lo, hi) => fits lo hi
+#eval (Measure.comparable? (measureSolid 8 slanted)).isSome
+
+-- outward: the lower bound down and the upper bound up, each by less than one unit of the last place
+#eval outward 2 (-3 / 8) (3 / 8)
+#eval outward 2 (-1 / 4) (3 / 4)
+#eval (slanted.volumeBetween 8).map fun (lo, hi) =>
+  let (a, b) := outward 64 lo hi
+  decide (a ≤ lo ∧ lo < a + 1 / 2 ^ 64 ∧ hi ≤ b ∧ b < hi + 1 / 2 ^ 64)
+
+/-- The comparison of the slanted cylinder with its volume replaced by `v`: when `v` contradicts the
+bounds, whether it lies outside those that the outcome names, and whether a report holds these. -/
+def outsideNamed (v : Rat) : Option (Bool × Bool) :=
+  match slanted.report with
+  | .error _ => none
+  | .ok r =>
+    let m := Measured.of { r with volume := Val.ofSurd (Surd.ofRat v) }
+    match compareWithBounds slanted m 8 with
+    | .error (.outside _ lo hi) => some (v < lo || hi < v, fits lo hi)
+    | _ => none
+
+-- a volume 2⁻¹⁰⁰ outside leancad's own bounds, less than they are rounded by at first, lies outside
+-- the bounds that the outcome names too; one of the bounds themselves does not
+#eval (slanted.volumeBetween 8).bind fun (lo, _) => outsideNamed (lo - 1 / 2 ^ 100)
+#eval (slanted.volumeBetween 8).bind fun (_, hi) => outsideNamed (hi + 1 / 2 ^ 100)
+#eval (slanted.volumeBetween 8).bind fun (lo, _) => outsideNamed lo
+
+-- a recipe that Lean does not confirm, with an angle that leancad marks exact: the warning says
+-- that the mark could not be confirmed, not that `degrees` rounds the angle
+#cad (block (vec 0 0 0) (vec 3 1 1)).turned (degrees 22.5).1 (degrees 22.5).2

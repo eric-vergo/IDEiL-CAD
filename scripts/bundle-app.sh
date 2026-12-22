@@ -38,8 +38,8 @@
 # app with the hooks, for the suites and the bundle's own checks (--test). Only the product goes into a
 # disk image or /Applications.
 #
-# Contents/MacOS/IDEiL      lake build ideil-gui-product (test build: ideil-gui), renamed: the only
-#                           executable (CFBundleExecutable).
+# Contents/MacOS/IDEiL      lake build ideil-gui-product (test build: ideil-gui), renamed: the
+#                           executable that CFBundleExecutable names.
 #                           c/ideil_gui_cocoa.m takes the Finder document (Apple Event: a file or
 #                           a folder; none: the Welcome tab) before the Lean thread starts
 #                           (docs/MAC-APP.md). It links system frameworks only (AppKit, Metal,

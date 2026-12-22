@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Lean.Data.Lsp
 import Lean.Server.Utils
 import Ideil.Kernel.Types
+import Ideil.Rt.CheckedWrite
 
 /-!
 # Engine interface
@@ -1062,9 +1063,50 @@ def waitTimeout {α : Type} (t : Task α) (timeoutMs : Nat) : IO (Option α) := 
     sleep := min 20 (sleep * 2)
   return none
 
-/-- File URI for a path, made absolute first. -/
-def pathToUri (path : System.FilePath) : IO Lsp.DocumentUri := do
-  let abs ← IO.FS.realPath path <|> pure path
-  return System.Uri.pathToUri abs
+/-- The `file://` URI of the document at `path`: that of its physical path
+(`Ideil.Rt.IO.physicalPath`). Thus a document has one URI for each spelling of its path, and keeps
+it when the first save makes its file. -/
+def pathToUri (path : System.FilePath) : IO Lsp.DocumentUri :=
+  return System.Uri.pathToUri (← Ideil.Rt.IO.physicalPath path)
+
+/-! ### The document that a setup belongs to -/
+
+/-- The document that the Lake settings of an engine belong to. An engine keeps the options and the
+search path that it was created with, and it can be asked to elaborate again later, or to move to
+another file. The answer of Lake holds for one file of one project with the settings that Lake read,
+so an import that depends on that answer compares this document with the one that is open then
+(`Embedded.setupImports`).
+
+The paths are physical (`Ideil.Rt.IO.physicalPath`). Thus each spelling of a file gives the same
+value, and one file that is opened in two projects gives two. -/
+inductive SetupDoc where
+  /-- A file outside each project. It has no Lake settings. -/
+  | loose
+  /-- A file of a project whose settings Lake did not confirm: the engine started with the answer
+  for another file, an answer kept from before, or no answer. -/
+  | unconfirmed
+  /-- The file at `path` in the project at `root`. `settings` is a hash of the project's settings
+  files as Lake read them. -/
+  | file (root path : String) (settings : UInt64)
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+namespace SetupDoc
+
+/-- The option that takes the document to the import, beside the project's own options. The import
+removes it before it runs anything of the file or of the project. -/
+def key : Name := `weak.ideilCadSetup
+
+/-- `opts` with the document `d`, in place of any value that a lakefile gives `key`. -/
+def addTo (d : SetupDoc) (opts : LeanOptions) : LeanOptions :=
+  ⟨opts.values.insert key (.ofString (toJson d).compress)⟩
+
+/-- The document that `opts` carries (`addTo`). The result is `none` without one, for an engine that
+no lookup of a project made, and `unconfirmed` for a value that is not a document. -/
+def of? (opts : Options) : Option SetupDoc :=
+  if opts.contains key then
+    some ((Json.parse (opts.get key "") >>= fromJson?).toOption.getD .unconfirmed)
+  else none
+
+end SetupDoc
 
 end Ideil.Engine

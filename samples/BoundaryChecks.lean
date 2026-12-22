@@ -10,6 +10,7 @@ import CadView
 An unbounded ingredient can occur in a bounded recipe. The first twelve commands give
 unclosed parts, invalid shapes or an unsupported operation. The later commands compare
 operations that leave a part open with a cut that supplies the missing end.
+The last ones have a recipe with a mark, and terms that take the mark off or write one.
 -/
 
 open LeanKernel Solid
@@ -57,5 +58,19 @@ def piece := (block o (vec 1 2 3)).tagged "stock"
 #cad piece
 #cad piece.withMark .rounded
 #cad piece.withMark .approximate
+
+/-- A block turned by an angle that leancad rounds, so its recipe has a mark. -/
+def tilted : Res Solid := (block o (vec 1 2 3)).turnedBy (.ofDegrees 20)
+
+-- a term can take the mark off, or write one itself: the values stay approximate, since the angle
+-- comes from a function that rounds it
+#cad tilted
+#cad return (← tilted).bare
+#cad return (← tilted).peeled.2
+#cad do match ← tilted with
+  | .note _ s => return s
+  | s => return s
+#cad (block o (vec 1 2 3)).turnedBy { Angle.ofDegrees 20 with mark := .exact }
+#cad (block o (vec 1 2 3)).turnedBy ⟨(degrees 20).1, (degrees 20).2, .exact⟩
 
 end BoundaryChecks

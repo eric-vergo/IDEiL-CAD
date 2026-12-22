@@ -625,8 +625,7 @@ private def decimalOk (s : String) : Bool := Id.run do
   return !whole.isEmpty && (whole == "0" || !whole.startsWith "0") &&
     whole.all Char.isDigit && frac.length == places && frac.all Char.isDigit
 
--- Check the simple closed forms directly. For general radicals even the choice of sign
--- can require a kernel computation. The parent must never repeat it while reading the pipe.
+-- The rational number that is the value, where the value is written as one.
 private def plainValue? (v : Val) : Option Rat :=
   match v.terms with
   | [] => some 0
@@ -643,8 +642,10 @@ private def getEnclosed : Get Enclosed := do
   let form ← getText
   guard (!form.isEmpty && form.all (fun c : Char =>
     c.isDigit || " +-·√π^hacosθ²∫[]():./d".contains c))
-  if let some q := plainValue? v then
-    guard (lo ≤ q && q ≤ hi && form == Flat.showRat q)
+  if let some q := plainValue? v then guard (lo ≤ q && q ≤ hi)
+  -- Write the closed form again and compare. The choice between an arc cosine and its hyperbolic
+  -- form can require a kernel computation, which the parent must never do while it reads the pipe.
+  if v.terms.all (·.1.arcs.isEmpty) then guard (form == closedForm v)
   return ⟨v, iv, dec, form⟩
 
 private def putContradiction : Contradiction → Put Unit

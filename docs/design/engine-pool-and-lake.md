@@ -113,6 +113,12 @@ Workspace detection is IDEiL's own (`Ideil.Project.find?`): walk up from the fil
 with `lakefile.lean` or `lakefile.toml`, read `lean-toolchain` there (with `Ideil.Rt.IO.readControl`: a
 regular file, never through a link, without blocking, bounded, because this runs before the folder is
 trusted). `engineWorkspace?` resolves a path package of an enclosing workspace to that workspace.
+The walk follows the physical path of the folder that holds the file, so a file has one workspace
+whatever path leads to its folder, and only a symbolic link to a file belongs to the folder that holds
+the link. The workspace's folder keeps the spelling of the file's path when that path goes through it
+(`spelledIn`), for the messages and the file tree. Two workspaces are equal when
+their folders have one physical path (`Workspace.realRoot`) and their lakefile and toolchain agree:
+`/tmp/p` and `/private/tmp/p` are one workspace.
 
 **The lookup** (`Ideil.Project.computeFull`): `lake --no-build setup-file <file>` and one `lake env
 printenv`, in parallel once the workspace has a manifest. Only the first writer needs an extra

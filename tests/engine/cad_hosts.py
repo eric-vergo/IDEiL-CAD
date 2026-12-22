@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """Exercise the private compiler, Lake and both worker programs on an ordinary local project.
 
 Run with python3 -I tests/engine/cad_hosts.py from a build of the engine, hooks, shared engine,
-runtime launcher and cad-entry. After the builder verifies the test application and terminal
+runtime launcher and cad-entry. Add --only NAME to run one of the groups of INPUT_GROUPS alone, on a
+private prefix of its own. After the builder verifies the test application and terminal
 links, pass --installed APP TERMINAL_EXECUTABLE to use their files. The installed mode skips
 the development-only staging failures and tests requiring the unbundled hook program.
 No package download, installation or change to a toolchain.
@@ -43,13 +44,30 @@ def height : Rat :=
 
 #cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat height))
 """
-PROJECT = BASE.replace("open", "import Dimensions\nopen") + BLOCK.format("(Surd.ofRat (height : Rat))")
+HEIGHT = BLOCK.format("(Surd.ofRat (height : Rat))")
+PROJECT = BASE.replace("open", "import Dimensions\nopen") + HEIGHT
+# Wrapper picks a literal from a module that no Lake job builds. Alias has a macro that expands to the
+# measurement command, so a file that uses it does not mention the command.
+WRAPPER = """import {}
+def builtHeight : Nat := by
+  first
+  | guard_expr height =~ 4
+    exact 4
+  | exact 5
+"""
+ALIAS = BASE + 'macro "#part" h:term : command => `(' + BLOCK.format("(Surd.ofRat ($h : Rat))").rstrip() + ")\n"
+USE = "import Wrapper\nimport Alias\n#part builtHeight\n"
+
+
+def attempt(cwd, *args, env=None, stdin=None):
+    """Run a command and collect both streams, with any exit status."""
+    return subprocess.run(args, cwd=cwd, text=True, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=dict(os.environ, **(env or {})), timeout=180)
 
 
 def capture(cwd, *args, env=None, status=0):
     """Collect diagnostic text and require the original exit status."""
-    result = subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            env=dict(os.environ, **(env or {})), timeout=180)
+    result = attempt(cwd, *args, env=env)
     if result.returncode != status:
         raise RuntimeError(f"{args}: exit {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result
@@ -692,9 +710,7 @@ def computed_wrapper(work, stage, tc, terminal):
         source = project / 'Dimensions.lean'
         dest = project / '.lake/build/lib/lean/Dimensions.olean'
         dest.parent.mkdir(parents=True)
-        (project / 'Wrapper.lean').write_text(
-            'import Dimensions\ndef builtHeight : Nat := by\n  first\n'
-            '  | guard_expr height =~ 4\n    exact 4\n  | exact 5\n')
+        (project / 'Wrapper.lean').write_text(WRAPPER.format('Dimensions'))
         sample = project / 'Sample.lean'
         sample.write_text(PROJECT.replace('import Dimensions', 'import Wrapper').replace('height', 'builtHeight'))
         (project / 'Values.lean').write_text('import Wrapper\n#eval height\n#eval builtHeight\n')
@@ -734,10 +750,9 @@ def computed_wrapper(work, stage, tc, terminal):
                 out = run(project, lake, '--no-build', action, 'Sample', status=3)
                 assert 'Dimensions' in out and 'volume' not in out and 'area' not in out, out
             if phase == 'stock':
-                # An unrelated target fetched first can already have completed its job.
-                out = run(project, lake, 'build', 'Wrapper', 'Sample', status=1)
-                assert 'Wrapper' in out and 'untracked import Dimensions' in out, out
-                assert 'volume' not in out and 'area' not in out, out
+                # The wrapper is compiled again although Lake fetches it before the file that measures.
+                out = run(project, lake, 'build', 'Wrapper', 'Sample')
+                assert 'Built Wrapper' in out and 'Built Sample' in out and reports(out, 5), out
                 outside = project / 'Outside.lean'
                 outside.write_text(sample.read_text())
                 env = {'TMPDIR': str(project)}
@@ -1584,6 +1599,817 @@ def editor(build, terminal, work):
     print("PASS embedded, supervised, forced built-in, CAD session, edit and trust revocation", flush=True)
 
 
+class Checks:
+    """The expectations of one group. A failed one is printed, and the group fails at its end."""
+
+    def __init__(self, group):
+        """Name the group in every line."""
+        self.group, self.failed, self.count = group, [], 0
+
+    def __call__(self, name, ok, detail=""):
+        """Record one expectation without stopping the group."""
+        self.count += 1
+        if not ok:
+            self.failed.append(name)
+            print(f"FAIL {self.group}: {name}: {detail}", flush=True)
+
+    def done(self, summary):
+        """Fail the group when any expectation failed."""
+        if self.failed:
+            raise AssertionError(f"{self.group}: {len(self.failed)} of {self.count} expectations failed")
+        print(f"PASS {summary} ({self.count} expectations)", flush=True)
+
+
+def said(result):
+    """The status and the telling lines of a command, for the line of a failed expectation."""
+    lines = [line.strip() for line in (result.stdout + result.stderr).replace("\u23ce", "\n").splitlines()
+             if re.search("volume|area|untracked|error|project:|Replayed|Built|Unknown", line)]
+    return f"exit {result.returncode}: " + " | ".join(lines)[:420]
+
+
+def measured(text):
+    """Every volume and area that a text reports, with its number and label."""
+    rows = re.findall(r"\b(volume|area)(?: about)? ([0-9]+(?:\.[0-9]+)?): (exact, not proved|approximate)", text)
+    return sorted((part, float(number), label) for part, number, label in rows)
+
+
+def reports(text, height):
+    """Exactly one exact volume and one exact area, both for this height."""
+    return measured(text) == [("area", 12 + 10 * height, "exact, not proved"),
+                              ("volume", 6 * height, "exact, not proved")]
+
+
+def numbers(text, height):
+    """Exactly one volume and one area, both for this height, whatever their labels."""
+    return [row[:2] for row in measured(text)] == [("area", 12 + 10 * height), ("volume", 6 * height)]
+
+
+def silent(text):
+    """No volume and no area."""
+    return "volume" not in text and "area" not in text
+
+
+def withheld(text, name):
+    """No number, the untracked import named, and what to do about it."""
+    return silent(text) and f"untracked import {name}" in text and "rebuild" in text
+
+
+def libraries(*names, head='name = "computed"\n'):
+    """A Lake configuration with one library for each name."""
+    return head + "".join(f'[[lean_lib]]\nname = "{name}"\n' for name in names)
+
+
+def lake_project(project, files):
+    """A new folder with the pinned toolchain and the given files."""
+    project.mkdir()
+    shutil.copy(ROOT / "lean-toolchain", project)
+    for name, text in files.items():
+        (project / name).write_text(text)
+    return project
+
+
+def compile_module(project, tc, name, text, folder=None, path=()):
+    """Write one compiled module with the stock compiler, outside every Lake job."""
+    lib = folder or project / ".lake/build/lib/lean"
+    dest = lib / (name.replace(".", "/") + ".olean")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    source = project / f"{name}.lean"
+    assert not source.exists(), source
+    source.write_text(text)
+    run(project, tc / "bin/lean", "-o", dest, source, env={"LEAN_PATH": ":".join(map(str, (lib, *path)))})
+    source.unlink()
+
+
+def compile_height(project, tc, name, height, folder=None):
+    """The same for a module that only defines a height."""
+    compile_module(project, tc, name, f"def height : Nat := {height}\n", folder)
+
+
+def editor_check(project, terminal, mode, *files):
+    """One command-line run of an editor engine. With two files the second is opened after the first."""
+    later = ["--then", files[1]] if len(files) > 1 else []
+    return attempt(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+                   "--diags", files[0], *later)
+
+
+def generated_wrapper(work, stage, tc, terminal):
+    """A command made by a macro must not measure a wrapper built from an old untracked import.
+
+    Every route runs on a project built at height 4 and then given height 5, and on a project that
+    only ever had 5.
+    """
+    checks = Checks("generated-wrapper")
+    lake = stage / "bin/lake"
+    files = {
+        "lakefile.toml": libraries("Wrapper", "Alias", "Inside", "Other"),
+        "Wrapper.lean": WRAPPER.format("Dimensions"),
+        "Alias.lean": ALIAS,
+        "Inside.lean": USE,
+        "Outside.lean": USE,
+        "Other.lean": "def other := 1\n",
+        "Direct.lean": "import Wrapper\nimport Alias\nopen LeanKernel Solid\n"
+                       + BLOCK.format("(Surd.ofRat (builtHeight : Rat))"),
+        "Values.lean": "import Wrapper\n#eval height\n#eval builtHeight\n",
+    }
+    ages = ("changed", "clean")
+    projects = {age: work / f"generated-{age}" for age in ages}
+    saved = work / "generated-saved"
+
+    def values(project):
+        """The height that Dimensions holds and the literal that Wrapper holds."""
+        return run(project, lake, "env", "lean", "Values.lean").split()
+
+    def receipts():
+        """The private Lake's records of compiler startups, which decide what it may replay."""
+        return list((stage / "cad-compiler").glob("replay-*"))
+
+    def keep(age, state):
+        """Save a project together with those records."""
+        shutil.copytree(projects[age], saved / age / state / "project", symlinks=True)
+        (saved / age / state / "receipts").mkdir()
+        for file in receipts():
+            shutil.copy2(file, saved / age / state / "receipts" / file.name)
+
+    def create(age, *through):
+        """A new project, built and checked through the private Lake, or through a Lake that it starts."""
+        project, height = projects[age], 4 if age == "changed" else 5
+        if project.exists():
+            shutil.rmtree(project)
+        lake_project(project, files)
+        compile_height(project, tc, "Dimensions", height)
+        run(project, lake, *through, "build", "Wrapper", "Alias", "Other")
+        exact(run(project, lake, *through, "lean", "Outside.lean"), height)
+
+    def restore(age, state):
+        """Return to a saved state. Only the changed project then receives the new height."""
+        project = projects[age]
+        shutil.rmtree(project)
+        shutil.copytree(saved / age / state / "project", project, symlinks=True)
+        for file in receipts():
+            file.unlink()
+        for file in (saved / age / state / "receipts").iterdir():
+            shutil.copy2(file, stage / "cad-compiler" / file.name)
+        if age == "changed":
+            compile_height(project, tc, "Dimensions", 5)
+        return project
+
+    for age, project in projects.items():
+        for state, through in (("built", ()), ("nested", ("env", "lake"))):
+            create(age, *through)
+            if state == "built":
+                keep(age, "checked")
+            run(project, lake, *through, "build", "Inside")
+            keep(age, state)
+
+    def written(project):
+        """The times of the two outputs whose rewriting matters."""
+        return [(project / f".lake/build/lib/lean/{name}.olean").stat().st_mtime_ns for name in ("Wrapper", "Other")]
+
+    assert values(restore("changed", "built")) == ["5", "4"]
+    assert values(restore("clean", "built")) == ["5", "5"]
+
+    def route(name, args, state, kind):
+        """Run one command in both projects, check each result and compare the two."""
+        seen = {}
+        for age in ages:
+            project = restore(age, state)
+            before = written(project)
+            result = attempt(project, lake, *args)
+            text = result.stdout + result.stderr
+            after = written(project)
+            label = f"{name} [{age}]"
+            seen[age] = (result.returncode, measured(text), "untracked import Dimensions" in text)
+            checks(f"{label}: an unrelated module is not rebuilt", before[1] == after[1])
+            if kind == "no-build":
+                checks(f"{label}: exit 3", result.returncode == 3, said(result))
+                checks(f"{label}: no number, Dimensions named with a remedy", withheld(text, "Dimensions"), said(result))
+                checks(f"{label}: nothing is rebuilt", before == after)
+                continue
+            checks(f"{label}: exit 0", result.returncode == 0, said(result))
+            if kind == "setup":
+                arts = json.loads(result.stdout or "{}").get("importArts", {})
+                checks(f"{label}: setup names the wrapper and holds no number",
+                       "Wrapper" in arts and silent(text), said(result))
+            else:
+                checks(f"{label}: volume 30 and area 62", numbers(text, 5), said(result))
+                if kind == "external":
+                    checks(f"{label}: the external file keeps its exact label", reports(text, 5), said(result))
+            now = values(project)
+            checks(f"{label}: the wrapper now holds the new height", now == ["5", "5"], f"Values reads {now}")
+        checks(f"{name}: the changed project answers as the clean one", seen["changed"] == seen["clean"],
+               f"changed {seen['changed']} clean {seen['clean']}")
+
+    outside, inside = ("lean", "Outside.lean"), ("lean", "Inside.lean")
+    setup, direct = ("setup-file", "Outside.lean"), ("lean", "Direct.lean")
+    for name, args, state in (
+        ("--no-build lean, external file", outside, "built"),
+        ("--no-build lean, declared file", inside, "built"),
+        ("--no-build build, saved result", ("build", "Inside"), "built"),
+        ("--no-build build, target not built", ("build", "Inside"), "checked"),
+        ("--no-build build, wrapper named first", ("build", "Wrapper", "Inside"), "built"),
+        ("--no-build build, target named first", ("build", "Inside", "Wrapper"), "built"),
+        ("--no-build setup-file", setup, "built"),
+        ("--no-build lean, direct command", direct, "built"),
+    ):
+        route(name, ("--no-build", *args), state, "no-build")
+    route("nested --no-build lean", ("env", "lake", "--no-build", *outside), "nested", "no-build")
+    route("nested --no-build build, saved result", ("env", "lake", "--no-build", "build", "Inside"), "nested",
+          "no-build")
+    route("lean, external file", outside, "built", "external")
+    route("nested lean, external file", ("env", "lake", *outside), "nested", "external")
+    route("nested build, declared target", ("env", "lake", "build", "Inside"), "nested", "allowed")
+    route("lean, declared file", inside, "built", "allowed")
+    route("lean, direct command", direct, "built", "external")
+    route("setup-file", setup, "built", "setup")
+    for state, note in (("checked", "not built before"), ("built", "built before")):
+        route(f"build, one target {note}", ("build", "Inside"), state, "allowed")
+        route(f"build, target named first, {note}", ("build", "Inside", "Wrapper"), state, "allowed")
+        route(f"build, wrapper named first, {note}", ("build", "Wrapper", "Inside"), state, "allowed")
+
+    seen = {}
+    for age in ages:
+        project = restore(age, "built")
+        before = written(project)
+        for file in ("Outside.lean", "Inside.lean"):
+            for mode in ("embedded", "supervised"):
+                result = editor_check(project, terminal, mode, project / file)
+                text = result.stdout + result.stderr
+                label = f"{mode} engine, {file} [{age}]"
+                seen[age, file, mode] = (result.returncode, measured(text), "untracked import Dimensions" in text)
+                checks(f"{label}: no number, Dimensions named with a remedy",
+                       result.returncode in (0, 3) and withheld(text, "Dimensions"), said(result))
+        checks(f"engines [{age}]: nothing is rebuilt", before == written(project))
+    for age, file, mode in list(seen):
+        if age == "changed":
+            checks(f"{mode} engine, {file}: the changed project answers as the clean one",
+                   seen[age, file, mode] == seen["clean", file, mode])
+    checks.done("generated commands over a wrapper of an untracked import, changed and clean")
+
+
+def toolchain_import(work, stage, tc, terminal):
+    """A library of the toolchain is no missing declaration. A project module of its name still is one."""
+    checks = Checks("toolchain-import")
+    lake = stage / "bin/lake"
+
+    def create(name, client, options=""):
+        """A project with one library and a downstream file that no target holds."""
+        return lake_project(work / name, {
+            "lakefile.toml": libraries("Client", head=f'name = "tool"\n{options}'), "Client.lean": client,
+            "Printable.lean": "import Client\ntheorem ok (x : α) : x = x := rfl\n"})
+
+    for module in ("Lean", "Lake"):
+        project = create(f"toolchain-{module}", f"import {module}\n" + DOC, "[leanOptions]\nautoImplicit = false\n")
+        name = f"import {module}"
+        result = attempt(project, lake, "build", "Client")
+        checks(f"{name}: fresh build", result.returncode == 0 and reports(result.stdout + result.stderr, 4),
+               said(result))
+        for label, args in (("unchanged --no-build replay", ("--no-build", "build", "Client")),
+                            ("unchanged build replays", ("build", "Client"))):
+            result = attempt(project, lake, *args)
+            text = result.stdout + result.stderr
+            checks(f"{name}: {label}", result.returncode == 0 and "Replayed Client" in text and reports(text, 4),
+                   said(result))
+        result = attempt(project, lake, "--no-build", "setup-file", "Printable.lean")
+        setup = json.loads(result.stdout) if result.returncode == 0 else {}
+        checks(f"{name}: --no-build setup of a downstream file",
+               setup.get("options", {}).get("autoImplicit") is False and "Client" in setup.get("importArts", {})
+               and silent(result.stdout + result.stderr), said(result))
+        for mode in ("embedded", "supervised"):
+            result = editor_check(project, terminal, mode, project / "Printable.lean")
+            text = result.stdout + result.stderr
+            checks(f"{name}: {mode} engine reports the undeclared variable",
+                   result.returncode == 0 and "project:" not in text
+                   and all(s in text for s in ("Unknown identifier", "α", "autoImplicit")), said(result))
+
+    # The same name as a toolchain library, compiled into the project's own folder, which comes first
+    # in the search path. No Lake job builds it.
+    project = create("toolchain-shadow", "import Lake\n" + BASE + HEIGHT)
+    compile_height(project, tc, "Lake", 4)
+    for height in (4, 5):
+        if height == 5:
+            compile_height(project, tc, "Lake", 5)
+        result = attempt(project, lake, "build", "Client")
+        checks(f"project module Lake at {height}: a build measures the project's module",
+               result.returncode == 0 and reports(result.stdout + result.stderr, height), said(result))
+        for label, args in (("build", ("build", "Client")), ("setup-file", ("setup-file", "Printable.lean"))):
+            result = attempt(project, lake, "--no-build", *args)
+            checks(f"project module Lake at {height}: --no-build {label} refuses it",
+                   result.returncode == 3 and withheld(result.stdout + result.stderr, "Lake"), said(result))
+        for mode in ("embedded", "supervised"):
+            result = editor_check(project, terminal, mode, project / "Client.lean")
+            checks(f"project module Lake at {height}: {mode} engine withholds the number",
+                   result.returncode in (0, 3) and withheld(result.stdout + result.stderr, "Lake"), said(result))
+    checks.done("a toolchain library by its place, and a project module of the same name")
+
+
+def answers(checks, label, result, accept, status=0):
+    """Record that a command ended with this status and that its text is accepted."""
+    checks(label, result.returncode == status and accept(result.stdout + result.stderr), said(result))
+
+
+def toolchain_names(work, stage, tc, terminal):
+    """A project module with a toolchain library's name, or with a name below it, is the project's."""
+    checks = Checks("toolchain-names")
+    lake = stage / "bin/lake"
+    for module in ("Lake.Heights", "LeanChecker", "LeanIR.Heights"):
+        source = f"import {module}\n" + BASE + HEIGHT
+        project = lake_project(work / f"named-{module}", {
+            "lakefile.toml": libraries("Client"), "Client.lean": source, "Outside.lean": source,
+            "Wide.lean": "import Lean\n" + DOC})
+        compile_height(project, tc, module, 4)
+        answers(checks, f"{module} at 4: build", attempt(project, lake, "build", "Client"),
+                lambda text: reports(text, 4))
+        compile_height(project, tc, module, 5)
+        for args in (("build", "Client"), ("lean", "Outside.lean")):
+            answers(checks, f"{module} at 5: --no-build {args[0]} names it", attempt(project, lake, "--no-build", *args),
+                    lambda text: withheld(text, module), 3)
+        answers(checks, f"{module} at 5: lean", attempt(project, lake, "lean", "Outside.lean"),
+                lambda text: reports(text, 5))
+    # The toolchain's own modules do not read the project's file, so they stay the toolchain's.
+    answers(checks, "import Lean beside a project module", attempt(project, lake, "--no-build", "lean", "Wide.lean"),
+            lambda text: reports(text, 4))
+    project = lake_project(work / "named-declared", {
+        "lakefile.toml": libraries("Lake", "Client"), "Client.lean": "import Lake\n" + BASE + HEIGHT})
+    for height, *flags in ((4,), (5,), (5, "--no-build")):
+        (project / "Lake.lean").write_text(f"def height : Nat := {height}\n")
+        answers(checks, f"declared module Lake at {height}: {' '.join((*flags, 'build'))}",
+                attempt(project, lake, *flags, "build", "Client"), lambda text: reports(text, height))
+    checks.done("project modules in the names of toolchain libraries")
+
+
+def untracked_chains(work, stage, tc, terminal):
+    """An untracked module compiled against another project module is refused, since no job can renew it."""
+    checks = Checks("untracked-chains")
+    lake = stage / "bin/lake"
+    use = USE.replace("Wrapper", "Middle")
+    project = lake_project(work / "chain", {
+        "lakefile.toml": libraries("Alias", "Inside", "Base"), "Alias.lean": ALIAS,
+        "Base.lean": "def height : Nat := 5\n", "Inside.lean": use, "Outside.lean": use,
+        "Plain.lean": "import Middle\n#eval builtHeight\n",
+        "Through.lean": "import Middle\nimport Shape\n#part builtHeight\n"})
+
+    def refused(state, below, *routes):
+        """Without a build Middle is named, and with one the module below it too."""
+        for args in routes:
+            answers(checks, f"{state}: --no-build {args[0]}", attempt(project, lake, "--no-build", *args),
+                    lambda text: withheld(text, "Middle"), 3)
+            answers(checks, f"{state}: {args[0]}", attempt(project, lake, *args),
+                    lambda text: withheld(text, "Middle") and f"compiled against {below}" in text, 1)
+
+    outside = ("lean", "Outside.lean")
+    compile_height(project, tc, "Dimensions", 4)
+    compile_module(project, tc, "Middle", WRAPPER.format("Dimensions"))
+    refused("unchanged", "Dimensions", outside)
+    compile_height(project, tc, "Dimensions", 5)
+    refused("changed", "Dimensions", outside, ("build", "Inside"), ("setup-file", "Outside.lean"))
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Outside.lean")
+        checks(f"changed: {mode} engine", result.returncode in (0, 3)
+               and withheld(result.stdout + result.stderr, "Middle"), said(result))
+    result = attempt(project, lake, "lean", "Plain.lean")
+    checks("a file without the command is ordinary", (result.returncode, result.stdout) == (0, "4\n"), said(result))
+    run(project, lake, "build", "Base")
+    compile_module(project, tc, "Middle", WRAPPER.format("Base"))
+    refused("over a declared module", "Base", outside)
+    # With a job for every module the same file is measured, and measured again after an edit.
+    (project / "Middle.lean").write_text(WRAPPER.format("Base"))
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside", "Base", "Middle"))
+    for height in (4, 5):
+        (project / "Base.lean").write_text(f"def height : Nat := {height}\n")
+        for flags in ((), ("--no-build",)):
+            answers(checks, f"declared at {height}: {' '.join((*flags, 'lean'))}",
+                    attempt(project, lake, *flags, *outside), lambda text: reports(text, height))
+    # The command itself can come through an untracked module.
+    compile_module(project, tc, "Shape", ALIAS, path=[stage / "lean-libs" / name for name in ("cadview", "leancad")])
+    answers(checks, "command through an untracked module: --no-build lean",
+            attempt(project, lake, "--no-build", "lean", "Through.lean"), lambda text: withheld(text, "Shape"), 3)
+    answers(checks, "command through an untracked module: lean",
+            attempt(project, lake, "lean", "Through.lean"),
+            lambda text: withheld(text, "Shape") and "compiled against CadView" in text, 1)
+    checks.done("untracked modules over other modules, and the same modules once declared")
+
+
+def outer_path(work, stage, tc, terminal):
+    """Untracked modules in the folder of a dependency and on the caller's LEAN_PATH are followed too."""
+    checks = Checks("outer-path")
+    lake = stage / "bin/lake"
+    project = lake_project(work / "outer", {
+        "lakefile.toml": libraries("Alias", "Inside") + '[[require]]\nname = "extra"\npath = "extra"\n',
+        "Alias.lean": ALIAS, "Inside.lean": USE, "Outside.lean": USE,
+        "Far.lean": "import Heights\nimport Alias\n#part height\n"})
+    extra = lake_project(project / "extra", {
+        "lakefile.toml": libraries("Wrapper", head='name = "extra"\n'), "Wrapper.lean": WRAPPER.format("Dimensions")})
+    folder = work / "outer-heights"
+    for height in (4, 5):
+        compile_height(project, tc, "Dimensions", height, extra / ".lake/build/lib/lean")
+        compile_height(project, tc, "Heights", height, folder)
+        for place, name, args, env in (
+            ("dependency", "Dimensions", ("lean", "Outside.lean"), None),
+            ("dependency", "Dimensions", ("build", "Inside"), None),
+            ("LEAN_PATH", "Heights", ("lean", "Far.lean"), {"LEAN_PATH": str(folder)}),
+        ):
+            if height == 5:
+                answers(checks, f"{place}: --no-build {args[0]} over the old result",
+                        attempt(project, lake, "--no-build", *args, env=env), lambda text: withheld(text, name), 3)
+            answers(checks, f"{place} at {height}: {args[0]}", attempt(project, lake, *args, env=env),
+                    lambda text: numbers(text, height))
+    checks.done("untracked modules of a dependency and of LEAN_PATH")
+
+
+def left_by_lake(work, stage, tc, terminal):
+    """A compiled file that Lake built and that no job checks is refused, also where a build is allowed."""
+    checks = Checks("left-by-lake")
+    lake = stage / "bin/lake"
+    use = "import {}\nimport Alias\n#part height\n"
+    value = "def height : Nat := {}\n"
+
+    def refused(project, state, name, remedy, *routes, env=None):
+        """Status 3 without a build and 1 with one, the import and its remedy named, and no number."""
+        for args in routes:
+            for flags, status in ((("--no-build",), 3), ((), 1)):
+                answers(checks, f"{state}: {' '.join((*flags, *args))}",
+                        attempt(project, lake, *flags, *args, env=env),
+                        lambda text: withheld(text, name) and remedy in text, status)
+
+    def measured_at_five(project, state, env=None):
+        """With a job for the import the project is measured, and the new height is read."""
+        answers(checks, f"{state}: build", attempt(project, lake, "build", "Inside", env=env),
+                lambda text: numbers(text, 5))
+        for flags in ((), ("--no-build",)):
+            answers(checks, f"{state}: {' '.join((*flags, 'lean'))}",
+                    attempt(project, lake, *flags, "lean", "Outside.lean", env=env), lambda text: reports(text, 5))
+
+    # The root of an executable: Lake builds it for the program, never for an import.
+    program = '[[lean_exe]]\nname = "show"\nroot = "Show"\n'
+    project = lake_project(work / "root", {
+        "lakefile.toml": libraries("Alias", "Inside", "Middle", "Plain") + program, "Alias.lean": ALIAS,
+        "Show.lean": value.format(4) + "def main : IO Unit := pure ()\n",
+        "Inside.lean": use.format("Show"), "Outside.lean": use.format("Show"),
+        "Middle.lean": "import Show\ndef middle : Nat := height\n",
+        "Through.lean": "import Middle\nimport Alias\n#part middle\n",
+        "Plain.lean": "import Show\n#eval height\n"})
+    run(project, lake, "build", "+Show")
+    for height in (4, 5):
+        (project / "Show.lean").write_text(value.format(height) + "def main : IO Unit := pure ()\n")
+        refused(project, f"executable root at {height}", "Show", "root of an executable",
+                ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"), ("lean", "Through.lean"))
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Outside.lean")
+        checks(f"executable root: {mode} engine", result.returncode in (0, 3)
+               and withheld(result.stdout + result.stderr, "Show"), said(result))
+    result = attempt(project, lake, "lean", "Plain.lean")
+    checks("a file without the command reads the executable's root as before",
+           (result.returncode, result.stdout) == (0, "4\n"), said(result))
+    answers(checks, "a library without the command builds over the executable's root",
+            attempt(project, lake, "build", "Plain"), lambda text: "untracked" not in text)
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside", "Middle", "Plain", "Show") + program)
+    measured_at_five(project, "the executable's root in a library")
+
+    # An import whose letters differ in case from the module of the library.
+    project = lake_project(work / "case", {
+        "lakefile.toml": libraries("Alias", "Dimensions", "Inside"), "Alias.lean": ALIAS,
+        "Dimensions.lean": value.format(4),
+        "Inside.lean": use.format("dimensions"), "Outside.lean": use.format("dimensions")})
+    run(project, lake, "build", "Dimensions")
+    for height in (4, 5):
+        (project / "Dimensions.lean").write_text(value.format(height))
+        refused(project, f"other case at {height}", "dimensions", "`import Dimensions`",
+                ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"))
+    for name in ("Inside.lean", "Outside.lean"):
+        (project / name).write_text(use.format("Dimensions"))
+    measured_at_five(project, "the declared spelling")
+
+    # A library taken off the lakefile leaves its compiled file, and so does another project's build
+    # on the caller's LEAN_PATH.
+    project = lake_project(work / "removed", {
+        "lakefile.toml": libraries("Alias", "Dimensions", "Inside"), "Alias.lean": ALIAS,
+        "Dimensions.lean": value.format(4), "Far.lean": use.format("Heights"),
+        "Inside.lean": use.format("Dimensions"), "Outside.lean": use.format("Dimensions")})
+    other = lake_project(work / "other", {"lakefile.toml": libraries("Heights"), "Heights.lean": value.format(4)})
+    run(project, lake, "build", "Dimensions")
+    run(other, lake, "build", "Heights")
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside"))
+    path = {"LEAN_PATH": str(other / ".lake/build/lib/lean")}
+    for height in (4, 5):
+        (project / "Dimensions.lean").write_text(value.format(height))
+        (other / "Heights.lean").write_text(value.format(height))
+        refused(project, f"removed library at {height}", "Dimensions", "from an earlier build",
+                ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"))
+        refused(project, f"another project's build at {height}", "Heights", "from an earlier build",
+                ("lean", "Far.lean"), env=path)
+    (project / "lakefile.toml").write_text(libraries("Alias", "Dimensions", "Inside"))
+    measured_at_five(project, "the library declared again")
+    checks.done("compiled files that Lake built and no job checks")
+
+
+def library_change(work, stage, tc, terminal):
+    """A module compiled without this installation's library is repeated by a build and refused without one.
+
+    The stock Lake stands in for another installation: over a copy of the bundled files in the
+    project's build folder it compiles the module, and records nothing of the installation.
+    """
+    checks = Checks("library-change")
+    lake = stage / "bin/lake"
+    client = "import Parts\n" + BASE + BLOCK.format("(Surd.ofRat (wall : Rat))")
+    project = lake_project(work / "library", {
+        "lakefile.toml": libraries("Parts", "Alias", "Inside", "Client", "Plain"),
+        "Parts.lean": "import CadView\ndef wall : Nat := 5\n", "Alias.lean": ALIAS,
+        "Inside.lean": "import Parts\nimport Alias\n#part wall\n", "Client.lean": client, "Outside.lean": client,
+        "Plain.lean": "def plain : Nat := 1\n"})
+
+    def inputs(module):
+        """The labels of the inputs in the trace of a module."""
+        trace = json.loads((project / f".lake/build/lib/lean/{module}.trace").read_text())
+        return [row[0] for row in trace["inputs"]]
+
+    answers(checks, "fresh build", attempt(project, lake, "build", "Client", "Inside", "Plain"),
+            lambda text: "Built Parts" in text)
+    for module in ("Parts", "Alias", "Inside", "Client"):
+        checks(f"{module} records the library", "installed CAD library" in inputs(module), str(inputs(module)))
+    checks("a module over no bundled module records none", "installed CAD library" not in inputs("Plain"),
+           str(inputs("Plain")))
+    modules = project / ".lake/build/lib/lean"
+    copies = []
+    for folder in ("cadview", "leancad"):
+        for entry in (stage / "lean-libs" / folder).iterdir():
+            copies.append(modules / entry.name)
+            run(project, "cp", "-cR", entry, copies[-1])
+    run(project, tc / "bin/lake", "build", "Parts", "Alias")
+    for copy in copies:
+        shutil.rmtree(copy) if copy.is_dir() else copy.unlink()
+    checks("the stock Lake records none", "installed CAD library" not in inputs("Parts"), str(inputs("Parts")))
+    for args in (("build", "Parts"), ("build", "Client"), ("build", "Inside"), ("lean", "Outside.lean"),
+                 ("setup-file", "Outside.lean")):
+        answers(checks, f"--no-build {' '.join(args)} over the other build",
+                attempt(project, lake, "--no-build", *args), silent, 3)
+    answers(checks, "a module over no bundled module is up to date",
+            attempt(project, lake, "--no-build", "build", "Plain"), silent)
+    for file in ("Client", "Inside"):
+        answers(checks, f"build {file} repeats the modules below it", attempt(project, lake, "build", file),
+                lambda text: numbers(text, 5))
+    checks("the library is recorded again", "installed CAD library" in inputs("Parts"), str(inputs("Parts")))
+    answers(checks, "--no-build lean after the build",
+            attempt(project, lake, "--no-build", "lean", "Outside.lean"), lambda text: reports(text, 5))
+    checks.done("modules compiled without the installed library's identity")
+
+
+def setup_header(work, stage, tc, terminal):
+    """The header that a caller gives setup-file decides what is checked, not the file on disk."""
+    checks = Checks("setup-header")
+    lake, stock = stage / "bin/lake", tc / "bin/lake"
+    project = lake_project(work / "header", {
+        "lakefile.toml": libraries("Wrapper", "Alias", "Inside"), "Wrapper.lean": WRAPPER.format("Dimensions"),
+        "Alias.lean": ALIAS, "Inside.lean": USE, "Bare.lean": "import Wrapper\n",
+        "Values.lean": "import Wrapper\n#eval height\n#eval builtHeight\n"})
+
+    def header(*modules):
+        """The JSON form of a header."""
+        return json.dumps({"isModule": False, "imports": [
+            {"module": name, "importAll": False, "isExported": True, "isMeta": False} for name in ("Init", *modules)]})
+
+    full = header("Wrapper", "Alias")
+    compile_height(project, tc, "Dimensions", 4)
+    run(project, lake, "build", "Wrapper", "Alias")
+    for height, label, args, stdin in (
+        (5, "header as an argument", ("Bare.lean", full), None),
+        (4, "header on standard input", ("Bare.lean", "-"), full + "\n"),
+        (5, "header of a file that is not saved yet", ("New.lean", full), None),
+    ):
+        compile_height(project, tc, "Dimensions", height)
+        answers(checks, f"{label}: --no-build", attempt(project, lake, "--no-build", "setup-file", *args, stdin=stdin),
+                lambda text: withheld(text, "Dimensions"), 3)
+        result = attempt(project, lake, "setup-file", *args, stdin=stdin)
+        arts = json.loads(result.stdout or "{}").get("importArts", {})
+        answers(checks, f"{label}: setup names the wrapper", result, lambda text: "Wrapper" in arts and silent(text))
+        now = run(project, lake, "env", "lean", "Values.lean").split()
+        checks(f"{label}: the wrapper now holds the new height", now == [str(height)] * 2, f"Values reads {now}")
+    run(project, stock, "build", "Wrapper")
+    for label, args in (("a header without the command", ("Inside.lean", header("Wrapper"))),
+                        ("a file without the command", ("Bare.lean",))):
+        ours, theirs = (attempt(project, tool, "--no-build", "setup-file", *args) for tool in (lake, stock))
+        checks(f"{label}: as the stock Lake", ours.returncode == theirs.returncode == 0
+               and json.loads(ours.stdout) == json.loads(theirs.stdout), f"{said(ours)}; stock {said(theirs)}")
+    checks.done("headers given to setup-file")
+
+
+def own_leancad(work, stage, tc, terminal):
+    """In a project with its own leancad a file imports LeanKernel beside CadView, or nothing is measured."""
+    checks = Checks("own-leancad")
+    lake = stage / "bin/lake"
+    project = lake_project(work / "own", {
+        "lakefile.toml": libraries("Client", "Beside") + '[[require]]\nname = "leancad"\npath = "leancad"\n',
+        "Client.lean": DOC, "Beside.lean": "import LeanKernel\n" + DOC})
+    (project / "leancad").mkdir()
+    for name in ("LeanKernel", "LeanKernel.lean", "lakefile.toml", "lake-manifest.json", "lean-toolchain", ".lake"):
+        run(project, "cp", "-cR", ROOT / ".lake/packages/leancad" / name, project / "leancad")
+
+    def named(text):
+        """No number, and the import that the file lacks."""
+        return silent(text) and "LeanKernel" in text and "Import it beside CadView and rebuild." in text
+
+    def approximate(text):
+        """The right numbers with the weaker label, since this leancad is not the installation's."""
+        return numbers(text, 4) and "exact, not proved" not in text
+
+    for args in (("lean", "Client.lean"), ("build", "Client")):
+        answers(checks, f"--no-build {args[0]} names LeanKernel", attempt(project, lake, "--no-build", *args), named, 3)
+        answers(checks, f"{args[0]} names LeanKernel", attempt(project, lake, *args), named, 1)
+    for flags in ((), ("--no-build",)):
+        answers(checks, f"{' '.join((*flags, 'lean'))} with both imports",
+                attempt(project, lake, *flags, "lean", "Beside.lean"), approximate)
+    checks.done("a project with its own leancad")
+
+
+def document_spellings(work, stage, tc, terminal):
+    """Every spelling of one file has the settings of its own project, and of no other."""
+    checks = Checks("document-spellings")
+    lake = stage / "bin/lake"
+    base = work / "spelled"
+    loose = base / "loose"
+    loose.mkdir(parents=True)
+    free = DOC + "theorem ok (x : α) : x = x := rfl\n"
+    (loose / "Free.lean").write_text(free)
+
+    def configure(project, implicit):
+        """The one Lake option that decides whether the theorem elaborates."""
+        (project / "lakefile.toml").write_text(
+            libraries("Size", "Client", "Free",
+                      head=f'name = "spelled"\n[leanOptions]\nautoImplicit = {str(implicit).lower()}\n'))
+
+    one, two = base / "one", base / "two"
+    for project, implicit in ((one, False), (two, True)):
+        project.mkdir()
+        shutil.copy(ROOT / "lean-toolchain", project)
+        configure(project, implicit)
+        (project / "Size.lean").write_text("def size := 1\n")
+        (project / "Client.lean").write_text("import Size\n" + free)
+        (project / "Free.lean").write_text(free)
+        run(project, lake, "build", "Size")
+
+    def short(path):
+        """The spelling of a file under /tmp that does not name /private."""
+        text = str(path)
+        assert text.startswith("/private/tmp/") and os.path.samefile(text.removeprefix("/private"), path), text
+        return text.removeprefix("/private")
+
+    spellings = (("physical path", str(one / "Client.lean")), ("Client.lean", "Client.lean"),
+                 ("./Client.lean", "./Client.lean"), ("/tmp path", short(one / "Client.lean")))
+
+    def accepted(result, implicit):
+        """The exact report, under the project's own implicit-variable setting."""
+        text = result.stdout + result.stderr
+        setting = "Unknown identifier" not in text if implicit else "Unknown identifier" in text and "α" in text
+        return result.returncode == 0 and reports(text, 4) and setting and "project:" not in text
+
+    def every_spelling(mode, stage_name, implicit):
+        """One project state under all four spellings, compared with the physical path."""
+        first = None
+        for name, file in spellings:
+            result = editor_check(one, terminal, mode, file)
+            checks(f"{mode}, {stage_name}, {name}: report and settings", accepted(result, implicit), said(result))
+            first = result.stdout if first is None else first
+            checks(f"{mode}, {stage_name}, {name}: the same text as the physical path", result.stdout == first,
+                   said(result))
+
+    for mode in ("embedded", "supervised"):
+        every_spelling(mode, "autoImplicit off", False)
+        for name, cwd, prior, later, implicit in (
+            ("one then two, physical paths", one, one / "Client.lean", two / "Client.lean", True),
+            ("two then one, physical paths", one, two / "Client.lean", one / "Client.lean", False),
+            ("one then two, /tmp path", one, "Client.lean", short(two / "Client.lean"), True),
+            ("two then one, ./ path", one, short(two / "Client.lean"), "./Client.lean", False),
+        ):
+            result = editor_check(cwd, terminal, mode, prior, later)
+            checks(f"{mode}, {name}: the second file has its own project's settings", accepted(result, implicit),
+                   said(result))
+        result = editor_check(loose, terminal, mode, one / "Free.lean", "Free.lean")
+        checks(f"{mode}, an equal loose file after a project file: no project settings",
+               accepted(result, True), said(result))
+    configure(one, True)
+    run(one, lake, "build", "Size")
+    for mode in ("embedded", "supervised"):
+        every_spelling(mode, "autoImplicit turned on", True)
+    (one / "Size.lean").write_text("def size := 2\n")
+    for mode in ("embedded", "supervised"):
+        for name, file in spellings:
+            result = editor_check(one, terminal, mode, file)
+            text = result.stdout + result.stderr
+            checks(f"{mode}, stale import, {name}: refused with its reason",
+                   result.returncode == 3 and "not applied" in text and "imports not built" in text and silent(text),
+                   said(result))
+    checks.done("one identity and one project's settings for every spelling of a file")
+
+
+def plain_project(work, stage, tc, terminal):
+    """Without CAD the private Lake builds, replays, configures and exits as the pinned stock Lake does."""
+    checks = Checks("plain-project")
+    stock, private = tc / "bin/lake", stage / "bin/lake"
+    project = work / "plain-control"
+    files = {
+        "lakefile.toml": libraries("Plain", "Wrapper", "Alias", "Inside", "Tool",
+                                   head='name = "control"\n[leanOptions]\nautoImplicit = false\n'),
+        "Plain.lean": "def plain := 1\n",
+        "Wrapper.lean": WRAPPER.format("Dimensions"),
+        "Alias.lean": 'macro "#part" h:term : command => `(#eval ($h : Nat))\n',
+        "Inside.lean": USE,
+        "Outside.lean": USE,
+        "Tool.lean": "import Lake\nimport Lean\ndef tool := 1\n",
+        "Check.lean": "import Plain\ntheorem check (x : α) : x = x := rfl\n",
+    }
+    targets = ("build", "Plain", "Inside", "Tool")
+
+    def outputs(value):
+        """Every compiled module and trace of the project, mapped by the function given."""
+        return {str(p.relative_to(project)): value(p) for p in (project / ".lake/build").rglob("*")
+                if p.suffix in (".olean", ".trace")}
+
+    def content(path):
+        """What a build made: the bytes of a module, and the input hash of a trace."""
+        if path.suffix == ".olean":
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+        return json.loads(path.read_text()).get("depHash")
+
+    def steady(text):
+        """Lines without job counters and durations, in an order that parallel jobs do not change."""
+        return sorted(re.sub(r"\[\d+/\d+\] |\(\d+(\.\d+)?m?s\)", "", line) for line in text.splitlines())
+
+    histories, made = {}, {}
+    for name, tool, other in (("stock", stock, private), ("private", private, stock)):
+        if project.exists():
+            shutil.rmtree(project)
+        lake_project(project, files)
+        compile_height(project, tc, "Dimensions", 4)
+        history = histories[name] = []
+
+        def step(label, *args, lake=tool):
+            """Record the status, both streams and the outputs that one command rewrote."""
+            before = outputs(lambda p: p.stat().st_mtime_ns)
+            result = attempt(project, lake, *args)
+            after = outputs(lambda p: p.stat().st_mtime_ns)
+            history.append((label, result.returncode, steady(result.stdout), steady(result.stderr),
+                            sorted(k for k, t in after.items() if before.get(k) != t)))
+
+        step("fresh build", *targets)
+        made[name, "fresh"] = outputs(content)
+        step("replay", *targets)
+        step("--no-build replay", "--no-build", *targets)
+        step("the other Lake replays without building", "--no-build", *targets, lake=other)
+        for file in ("Outside.lean", "Inside.lean"):
+            step(f"lean {file}", "lean", file)
+            step(f"--no-build lean {file}", "--no-build", "lean", file)
+        step("setup-file", "setup-file", "Outside.lean")
+        step("--no-build setup-file", "--no-build", "setup-file", "Check.lean")
+        step("the project option applies", "--no-build", "lean", "Check.lean")
+        compile_height(project, tc, "Dimensions", 5)
+        step("--no-build after an untracked change", "--no-build", "build", "Inside")
+        step("build after an untracked change", "build", "Inside")
+        step("lean after an untracked change", "lean", "Outside.lean")
+        step("nested replay", "env", "lake", "--no-build", "build", "Inside")
+        (project / "Plain.lean").write_text("def plain := 2\n")
+        step("--no-build after a source change", "--no-build", "build", "Plain")
+        step("build after a source change", "build", "Plain")
+        made[name, "last"] = outputs(content)
+
+    status = {row[0]: row[1] for row in histories["stock"]}
+    assert status["fresh build"] == 0 and status["the project option applies"] == 1, status
+    assert status["--no-build after a source change"] == 3, status
+    assert len(histories["stock"]) == len(histories["private"])
+    for expected, got in zip(histories["stock"], histories["private"]):
+        differs = [f"{field} stock={a} private={b}" for field, a, b in
+                   zip(("status", "stdout", "stderr", "rewritten"), expected[1:], got[1:]) if a != b]
+        checks(f"{expected[0]}: as the stock Lake", not differs, "; ".join(differs)[:600])
+    for when in ("fresh", "last"):
+        differs = sorted(k for k in set(made["stock", when]) | set(made["private", when])
+                         if made["stock", when].get(k) != made["private", when].get(k))
+        checks(f"{when} modules and trace inputs: as the stock Lake", not differs, differs)
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Check.lean")
+        text = result.stdout + result.stderr
+        checks(f"{mode} engine applies the project option",
+               result.returncode == 0 and "project:" not in text
+               and all(s in text for s in ("Unknown identifier", "α", "autoImplicit")), said(result))
+        result = editor_check(project, terminal, mode, project / "Inside.lean")
+        text = result.stdout + result.stderr
+        checks(f"{mode} engine opens a file over an untracked import",
+               result.returncode == 0 and "project:" not in text and "untracked" not in text, said(result))
+    checks.done("a project without CAD behaves as under the pinned stock Lake")
+
+
+INPUT_GROUPS = {
+    "generated-wrapper": generated_wrapper,
+    "toolchain-import": toolchain_import,
+    "toolchain-names": toolchain_names,
+    "untracked-chains": untracked_chains,
+    "outer-path": outer_path,
+    "left-by-lake": left_by_lake,
+    "library-change": library_change,
+    "setup-header": setup_header,
+    "own-leancad": own_leancad,
+    "document-spellings": document_spellings,
+    "plain-project": plain_project,
+}
+
+
 def stage_terminal(terminal, build):
     """Mirror the delivery links with the actual test builds."""
     terminal.mkdir()
@@ -1597,6 +2423,13 @@ def stage_terminal(terminal, build):
 
 def main():
     """Build a fresh private prefix and dispose of it after all children have exited."""
+    only = None
+    if "--only" in sys.argv:
+        at = sys.argv.index("--only")
+        only = "".join(sys.argv[at + 1:at + 2])
+        del sys.argv[at:at + 2]
+        if only not in INPUT_GROUPS:
+            raise SystemExit("--only takes one of: " + ", ".join(INPUT_GROUPS))
     crashpad_off.detach()
     home_isolate.isolate()
     os.environ.update(GIT_ALLOW_PROTOCOL="file", LEAN_NUM_THREADS="4")
@@ -1622,9 +2455,14 @@ def main():
             before = snapshot(build)
             run(project, build / "MacOS/cad-entry", "--prepare", stage, tc)
         else:
-            raise SystemExit("usage: cad_hosts.py [--installed APP TERMINAL_EXECUTABLE]")
+            raise SystemExit("usage: cad_hosts.py [--only NAME] [--installed APP TERMINAL_EXECUTABLE]")
         assert not list(stage.rglob("*.lean"))
         check_copy(build, stage, tc)
+        if only:
+            INPUT_GROUPS[only](root, stage, tc, terminal)
+            clean_startups(stage)
+            assert snapshot(build) == before
+            return
         owner_loss(project, stage)
         aliases(project, stage, tc)
         lifetime(project, stage)
@@ -1648,6 +2486,9 @@ def main():
         worker(build, project, tc, True, plugin, dynamic=True)
         worker(build, project, tc, True, plugin, project_first=True)
         editor(build, terminal, loose)
+        for group in INPUT_GROUPS.values():
+            group(root, stage, tc, terminal)
+        clean_startups(stage)
         assert snapshot(build) == before
         print("PASS unchanged installation through source-free launch and terminal links", flush=True)
 

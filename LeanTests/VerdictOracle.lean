@@ -2433,8 +2433,8 @@ def restartAsksRun : IO (Bool × Bool × Nat × Option TabCheck × Array String)
     let some ws ← Ideil.Project.engineWorkspace? (dir / "src" / "A.lean") (toolchain := false)
       | throw (IO.userError "the wide scene is a project")
     Ideil.Project.putRecord
-      { root := ws.root, stamp := ← Ideil.Project.stampOf ws.root, leanPath := #[], srcPath := #[],
-        precompiled := false }
+      { root := ws.root, realRoot := ws.realRoot, stamp := ← Ideil.Project.stampOf ws.root,
+        leanPath := #[], srcPath := #[], precompiled := false }
     let before := (← Ideil.Project.record? ws).isSome
     let n0 ← spawned.get
     let sh ← run.step sh #[.app (.command .restartEngine)]
