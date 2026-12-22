@@ -108,7 +108,7 @@ def part : Solid := block (vec 0 0 0) (vec 1 2 3)
 
 #cad let _ := @LeanKernel.Solid.flatLoop; part
 
-#cad let _ := @LeanKernel.Solid.Corner.apply; part
+#cad let _ := @LeanKernel.Solid.Corner.piece; part
 
 #cad let _ := @LeanKernel.Solid.Corner.run; part
 

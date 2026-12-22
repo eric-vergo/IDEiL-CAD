@@ -146,6 +146,7 @@ private def kindQ : Refusal.Kind → Expr
   | .digits => mkConst ``Refusal.Kind.digits
   | .unclosed => mkConst ``Refusal.Kind.unclosed
   | .unclassified => mkConst ``Refusal.Kind.unclassified
+  | .contradicted => mkConst ``Refusal.Kind.contradicted
 
 private def refusalQ (r : Refusal) : Expr :=
   mkApp3 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)

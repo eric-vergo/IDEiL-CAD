@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "61b2cc3336a088376ba9d5c692b4f91036976bbb"
+def kernelRevision : String := "f075b53065d19d3b96a4c08f121e4516eefb1b25"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -484,6 +484,7 @@ private def putKind : Refusal.Kind → Put Unit
   | .digits => emit 5
   | .unclosed => emit 6
   | .unclassified => emit 7
+  | .contradicted => emit 8
 
 private def getKind : Get Refusal.Kind := do
   match ← takeByte with
@@ -495,6 +496,7 @@ private def getKind : Get Refusal.Kind := do
   | 5 => return .digits
   | 6 => return .unclosed
   | 7 => return .unclassified
+  | 8 => return .contradicted
   | _ => failure
 
 private def putOperand (d : Nat) : Refusal.Operand → Put Unit

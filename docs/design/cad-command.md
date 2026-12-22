@@ -546,7 +546,7 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `unite`, which decide from a boundary;
    - functions that are given a boundary or a part of one and compute the solid they make from it
      in floating point: `filletedOnce`, `near`, `slab` (with `slab.turned` and `slab.limit`),
-     `flatLoop`, and `Corner.apply`, `Corner.run` and `Corner.between`; and `Brep.make`, which
+     `flatLoop`, and `Corner.piece`, `Corner.run` and `Corner.between`; and `Brep.make`, which
      builds such a boundary. A term that builds a boundary and rounds it,
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
      approximate label even if the report has a closed form.
@@ -825,7 +825,7 @@ volume that lies outside leancad's bounds and within the rounded ones is a contr
 same: they are then rounded to more places, until the volume lies outside the bounds that the
 outcome names too (`outsideRounded`).
 
-The depth is an option (`cad.boundsDepth`, default 8), not a time budget, and it is part of the
+The depth is an option (`cad.boundsDepth`, default 12), not a time budget, and it is part of the
 memo's key. A depth above 16 (`CadView.Cad.maxBoundsDepth`) is refused with an error at the term
 before anything is computed (section "Cost").
 

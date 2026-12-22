@@ -195,8 +195,10 @@ inductive Outcome where
 
 /-- What leancad gives for the solid `s`: its refusal, the failure of its boundary (`boundary?`), or
 the report of the boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
-(`compareWithBounds`), or the contradiction that the comparison found. -/
+(`compareWithBounds`), or the contradiction that the comparison found. A number that is not of
+leancad's form comes first (`badNumber?`), since leancad's own refusal does not name it. -/
 def measureSolid (depth : Nat) (s : Solid) : Outcome :=
+  if let some why := badNumber? s then .failed why else
   match s.no with
   | some why => .refused why
   | none =>

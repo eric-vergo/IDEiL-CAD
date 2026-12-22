@@ -127,7 +127,7 @@ register_option cad.compilation : Bool := {
 
 /-- How deep `#cad` computes the bounds on the volume that it compares the reported volume with. -/
 register_option cad.boundsDepth : Nat := {
-  defValue := 8
+  defValue := 12
   descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
     leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until \
     each leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a \

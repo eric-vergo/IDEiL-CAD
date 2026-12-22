@@ -53,7 +53,7 @@ namespace Cast
 tracing if the kernel rejects the solid, if its exact arithmetic does not cover a number
 of the recipe (`badNumber?`) or if the frame is degenerate. -/
 def make (s : Solid) (dir up : F3) (size : Nat) : Except String Cast := do
-  if let some why := s.no.orElse fun _ => badNumber? s then throw (toString why)
+  if let some why := (badNumber? s).orElse fun _ => s.no then throw (toString why)
   -- after the numbers, since the test for an end computes with them
   (Brep.checked s).mapError toString
   let some box := s.extent | throw "a solid that tells no box is not drawn"

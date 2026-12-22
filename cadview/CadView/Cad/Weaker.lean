@@ -278,7 +278,7 @@ def weakerList : Array Weaker := #[
   ⟨``LeanKernel.Solid.slab.turned, givenWhy "sweeps a face of revolution along its normals"⟩,
   ⟨``LeanKernel.Solid.slab.limit, givenWhy "cuts a swept face to between two of its sections"⟩,
   ⟨``LeanKernel.Solid.flatLoop, givenWhy "makes the solid over a loop of edges"⟩,
-  ⟨``LeanKernel.Solid.Corner.apply, givenWhy "cuts or fills along an edge"⟩,
+  ⟨``LeanKernel.Solid.Corner.piece, givenWhy "makes what is cut or filled along an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.run, givenWhy "cuts or fills around the end of an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.between, givenWhy "carries a cross-section along an edge"⟩
 ]
