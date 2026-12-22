@@ -529,12 +529,17 @@ def copies (check : Check) : IO Unit := eachFolder fun kind make tmp => do
       the CAD library now"]
   engine (DocumentIdentity.block 1) fun eng first => do
     IO.FS.createDir own
+    eng.restart
+    let empty ← settled eng
+    check s!"{kind}: an empty folder with the library's name is no copy, and the engine measures"
+      (volumes first == ["6"] && volumes empty == ["6"]) s!"{first} {empty}"
+    IO.FS.writeFile (own / "Basic.lean") ""
     eng.update 1 outside
     let ms ← settled eng
     check s!"{kind}: an engine with the library measures nothing when the project has its own copy"
-      (volumes first == ["6"] && needs "its own" ms) s!"{first} {ms}"
+      (needs "its own" ms) s!"{ms}"
   engine outside fun eng first => do
-    IO.FS.removeDir own
+    IO.FS.removeDirAll own
     eng.restart
     let ms ← settled eng
     check s!"{kind}: an engine without it does not get it when that copy is gone"
@@ -1025,12 +1030,17 @@ def viewCopies (check : Check) : IO Unit := withTempDir fun tmp => do
   withSession tmp file (DocumentIdentity.block 1) fun s => do
     let first ← sceneOf s
     IO.FS.createDir own
-    s.update 1 outside
+    s.update 1 (DocumentIdentity.block 2)
+    let empty ← sceneOf s
+    check "view: an empty folder with the library's name is no copy, and the scene is there"
+      ((heightOf empty).toOption == some 2) (said empty)
+    IO.FS.writeFile (own / "Basic.lean") ""
+    s.update 2 outside
     let copy ← sceneOf s
     check "view: it has no scene when the project has its own copy of the library, and says so"
       ((heightOf first).toOption == some 1 && without "this project has its own CadView" copy)
       s!"{said first}; {said copy}"
-    IO.FS.removeDir own
+    IO.FS.removeDirAll own
     check "view: a save is a reason to ask again when that copy is gone" (← s.stale? true) ""
     let old ← sceneOf s
     check "view: then the old module behind the document is refused"
