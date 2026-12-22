@@ -19,7 +19,8 @@ dangling .gitignore ^docs/(AGENT-RULES|HANDOFF)\.md$
 dangling .gitignore ^docs/cad/(research/|IDEAS\.md)$
 diary .gitignore ^docs/cad/IDEAS\.md$
 # "Owner" as a technical term: the slot that owns a painted element (theme designer), the process
-# that owns a lock or a terminal, a file's owner.
+# that owns a lock or a terminal, a file's owner, the command that owns a computation.
+role cadview/CadView/Cad/MeasureMemo.lean [Oo]wner
 role Ideil/UI/* [Oo]wner
 role Ideil/Project/CodeSite.lean [Oo]wner
 role Ideil/Project/Library.lean [Oo]wner
