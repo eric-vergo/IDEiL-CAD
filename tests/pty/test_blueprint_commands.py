@@ -85,6 +85,8 @@ class B1BlueprintTest(unittest.TestCase):
         worker = [Path(BIN).with_name("ideil-engine"), "--check", source]
         for fresh in (True, False):
             with self.subTest(fresh=fresh):
+                # a failed run before this one leaves its calls out of this count
+                log.unlink(missing_ok=True)
                 result = subprocess.run(worker, cwd=project, env=env, timeout=30, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("con-leche: accepted", result.stdout)
@@ -93,13 +95,26 @@ class B1BlueprintTest(unittest.TestCase):
                 if fresh:
                     self.assertEqual(calls.pop(0), "lake env printenv")
                 self.assertCountEqual(calls, ["lake env printenv", f"lake --no-build setup-file {source}"])
-                log.unlink()
+        # the stand-in answers for the file asked about, by its module's name, and for no other file
+        for file, name in ((source, "A"), ("A.lean", "A"), (project / "blueprint" / "Chapter.lean", "Chapter"),
+                           (project / "Missing.lean", None), (Path(self.tmp) / "Outside.lean", None)):
+            with self.subTest(file=file):
+                if file == Path(self.tmp) / "Outside.lean":
+                    file.touch()
+                r = subprocess.run([tc / "bin/lake", "--no-build", "setup-file", file], cwd=project,
+                                   timeout=30, capture_output=True, text=True)
+                self.assertEqual(r.returncode == 0, name is not None, r.stderr)
+                if name is None:
+                    self.assertEqual((r.stdout, r.stderr), ("", "no such module file\n"))
+                else:
+                    self.assertEqual(json.loads(r.stdout)["name"], name)
         paths = subprocess.run([tc / "bin/lake", "env", "printenv"], cwd=project,
                                timeout=30, capture_output=True, text=True, check=True)
         self.assertIn(f"LEAN_PATH={project}/.lake/build/lib/lean:{tc}/lib/lean", paths.stdout.splitlines())
         self.assertIn(f"LEAN_SRC_PATH={project}:{project}/blueprint:{tc}/src/lean/lake", paths.stdout.splitlines())
         manifest.unlink()
         (project / "lakefile.toml").write_text("name = [")
+        log.unlink(missing_ok=True)
         result = subprocess.run(worker, cwd=project, env=env, timeout=30, capture_output=True, text=True)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("lake env failed (1): unsupported blueprint project", result.stderr)

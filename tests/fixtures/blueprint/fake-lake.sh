@@ -102,12 +102,22 @@ case "$1" in
     [ -f lake-manifest.json ] && cmp -s lake-manifest.json "$tc/fixture.json" || {
       echo "unexpected lake-manifest.json" >&2; exit 1
     }
+    root=$(pwd -P) || exit 1
     if [ "$1" = env ]; then
-      root=$(pwd -P) || exit 1
       printf 'LEAN_PATH=%s/.lake/build/lib/lean:%s/lib/lean\n' "$root" "$tc"
       printf 'LEAN_SRC_PATH=%s:%s/blueprint:%s/src/lean/lake\n' "$root" "$root" "$tc"
       exit 0
     fi
-    echo '{"dynlibs":[],"importArts":{},"isModule":false,"name":"A","options":{},"package":"bpproj","plugins":[]}' ;;
+    # the module of the file, by its place under the project or under blueprint/
+    dir=$(cd "$(dirname "$3")" 2>/dev/null && pwd -P) || dir=
+    file="$dir/$(basename "$3")"
+    case "$file" in
+      "$root"/blueprint/*.lean) name=${file#"$root/blueprint/"} ;;
+      "$root"/*.lean) name=${file#"$root/"} ;;
+      *) name= ;;
+    esac
+    [ -n "$name" ] && [ -f "$file" ] || { echo "no such module file" >&2; exit 1; }
+    name=$(printf '%s' "${name%.lean}" | tr / .)
+    printf '{"dynlibs":[],"importArts":{},"isModule":false,"name":"%s","options":{},"package":"bpproj","plugins":[]}\n' "$name" ;;
   *) exit 1 ;;
 esac
