@@ -234,9 +234,9 @@ def bounds (check : Check) : IO Unit := withTempDir fun tmp => do
   linkTo "../../o.json" (overridesFile root)
   check "bounds: a link to a file is followed, as Lake does it"
     ((← problem).isNone && (← packageDirs root) == #[root / "../five"]) s!"{← problem}"
+  let gap? := (← settingsScan root).gap?
   check "bounds: the list of the settings files says that it did not read the link"
-    ((← settingsScan root).gap?.any (·.startsWith ".lake/package-overrides.json is a symbolic link"))
-    s!"{(← settingsScan root).gap?}"
+    (gap?.any (·.startsWith ".lake/package-overrides.json is a symbolic link")) s!"{gap?}"
 
 /-! ## 4. Users -/
 
