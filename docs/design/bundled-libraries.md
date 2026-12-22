@@ -539,8 +539,10 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
   editor names, and the command or the build that it advises, run as it stands),
-  `other-installation` (a module of another installation's library in both editors) and
-  `prepared-lakes` (which folders of private Lakes a new one replaces).
+  `other-installation` (a module of another installation's library in both editors),
+  `prepared-lakes` (which folders of private Lakes a new one replaces) and `running-engine` (the next
+  file of an engine that runs, over a module that only the private Lake knows as old, also when the
+  project gets a folder with the library's name meanwhile).
 - `LeanTests/PrivateLake.lean` (`ideil-engine-test --lake-setup`): which builds need the private
   Lake, when the warning says Build (F7), and the rules of the folder of private Lakes on small
   stand-ins. `tests/pty/test_project_settings.py`, `InstalledAppTest`: F7 in the terminal editor

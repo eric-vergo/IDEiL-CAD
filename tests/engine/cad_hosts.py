@@ -1403,14 +1403,26 @@ def wrap_imports(work, stage, tc, build):
     (project / "lakefile.toml").write_text('name = "wrappers"\n[leanOptions]\nautoImplicit = false\n'
                                           '[[lean_lib]]\nname = "Wrap"\n'
                                           '[[lean_lib]]\nname = "Nested"\n'
+                                          '[[lean_lib]]\nname = "Plain"\n'
                                           '[[lean_lib]]\nname = "Use"\n')
     (project / "Wrap.lean").write_text("import CadView\nopen LeanKernel Solid\n")
     (project / "Nested.lean").write_text("import Wrap\n")
-    run(project, stage / "bin/lake", "build", "Nested")
+    (project / "Plain.lean").write_text("def plain := 1\n")
+    run(project, stage / "bin/lake", "build", "Nested", "Plain")
     client = project / "Use.lean"
     client.write_text("import Nested\nopen LeanKernel Solid\n" + BLOCK.format(6))
-    setup = json.loads(run(project, tc / "bin/lake", "--no-build", "setup-file", client))
-    assert setup["options"]["autoImplicit"] is False, setup
+    # The trace of a module that leads to the installed library holds the identity of that library, which only the
+    # private Lake knows. The stock Lake takes Wrap for out of date and gives no settings. An editor then asks the
+    # program of its installation. The stock Lake accepts a module that leads to no bundled module.
+    refused = capture(project, tc / "bin/lake", "--no-build", "setup-file", client, status=3)
+    assert not refused.stdout and "target is out-of-date" in refused.stderr, refused
+    assert refused.stderr.endswith("Some required targets logged failures:\n- Wrap\n"), refused
+    plain = project / "Other.lean"
+    plain.write_text("import Plain\n")
+    for answer in (run(project, stage / "bin/lake", "--no-build", "setup-file", client),
+                   capture(project, build / "MacOS/cad-entry", "--settings", tc, client).stdout,
+                   run(project, tc / "bin/lake", "--no-build", "setup-file", plain)):
+        assert json.loads(answer)["options"]["autoImplicit"] is False, answer
     exact(run(project, stage / "bin/lake", "build", "Use"), 6)
     setup = json.loads(run(project, stage / "bin/lake", "--no-build", "setup-file", client))
     assert setup["options"]["autoImplicit"] is False, setup
@@ -1420,6 +1432,12 @@ def wrap_imports(work, stage, tc, build):
         exact(out, 6)
         assert "project:" not in out and "could not confirm" not in out, out
         assert ("libcadview_CadView.dylib" in out) == (rt == "shared"), out
+    # The project's option reaches a file of the editor that no target names.
+    probe = project / "Probe.lean"
+    probe.write_text("import Nested\ntheorem probe (x : α) : x = x := rfl\n")
+    for engine in ("embedded", "supervised"):
+        out = run(project, build / "MacOS/ideil-engine", "--engine", engine, "--timeout", "150000", "--diags", probe)
+        assert "project:" not in out and "Unknown identifier" in out and "autoImplicit" in out, out
     # Leave only compiled imports for the worker.
     for mod in ("Wrap", "Nested"):
         (project / f"{mod}.lean").rename(project / f"{mod}.saved")
@@ -2376,6 +2394,56 @@ def meta_closure(work, stage, tc, terminal):
     checks.done("compiled code that runs at compilation in the trace")
 
 
+def running_engine(work, stage, tc, terminal):
+    """An engine that runs on asks the application's Lake about the next file, whatever else changed.
+
+    `Wrapper` ran the code of `Dimensions` while it was compiled. The stock Lake keeps it after a change
+    there, and only the application's Lake knows that it is old. An empty folder with the name of the
+    library is enough for a copy of the project's own. The engine that runs still has the library of the
+    application then, and the stock Lake must not answer for it.
+    """
+    checks = Checks("running-engine")
+    lake, stock = stage / "bin/lake", tc / "bin/lake"
+    height = "module\npublic def height : Nat := {}\n"
+    for mode in ("embedded", "supervised"):
+        for state, own in (("no copy in the project", False), ("a copy in the project", True)):
+            label = f"{mode}, {state}"
+            project = lake_project(work / f"running-{mode}-{own}", {
+                "lakefile.toml": libraries("Dimensions", "Parts", "Wrapper"),
+                "Dimensions.lean": height.format(4),
+                "Parts.lean": "module\nimport Dimensions\npublic def partHeight : Nat := height\n",
+                "Wrapper.lean": "module\npublic meta import Lean\nmeta import all Parts\n"
+                                "def pick : Nat := by\n  first\n  | run_tac guard (partHeight == 4)\n    exact 4\n"
+                                "  | exact 5\npublic def builtHeight : Nat := pick\n",
+                "Outside.lean": "import Wrapper\n" + BASE + BLOCK.format("(Surd.ofRat (builtHeight : Rat))")})
+            ready, release = project / "ready", project / "release"
+            first, outside = project / "First.lean", project / "Outside.lean"
+            first.write_text(waiting_command(DOC, ready, release))
+            answers(checks, f"{label}: the application's Lake", attempt(project, lake, "lean", outside),
+                    lambda text: reports(text, 4))
+            answers(checks, f"{label}: a new engine after it", editor_check(project, terminal, mode, outside),
+                    lambda text: reports(text, 4))
+            run(project, stock, "build", "Wrapper")
+            args = [terminal / "ideil-engine", "--engine", mode, "--timeout", "60000", "--diags", first,
+                    "--then", outside]
+            with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as child:
+                end = time.monotonic() + 60
+                while not ready.exists() and child.poll() is None and time.monotonic() < end:
+                    time.sleep(0.02)
+                (project / "Dimensions.lean").write_text(height.format(5))
+                run(project, stock, "build", "Wrapper")
+                if own:
+                    (project / "cadview").mkdir()
+                release.touch()
+                out, err = child.communicate(timeout=120)
+            result = subprocess.CompletedProcess(args, child.returncode, out, err)
+            reason = "this project has its own CadView" if own else "Wrapper"
+            checks(f"{label}: no number over the old module, and the reason",
+                   ready.exists() and silent(out + err) and reason in out + err, said(result))
+    checks.done("a running engine and the next file, over a module that only the application's Lake knows as old")
+
+
 def setup_header(work, stage, tc, terminal):
     """The header that a caller gives setup-file decides what is checked, not the file on disk."""
     checks = Checks("setup-header")
@@ -2819,6 +2887,7 @@ INPUT_GROUPS = {
     "left-by-lake": left_by_lake,
     "library-change": library_change,
     "meta-closure": meta_closure,
+    "running-engine": running_engine,
     "setup-header": setup_header,
     "own-leancad": own_leancad,
     "document-spellings": document_spellings,

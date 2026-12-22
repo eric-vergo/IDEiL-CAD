@@ -854,6 +854,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=60)
 
         def build():
+            """Gives `Dimensions` the height 5 and builds it, as in a terminal."""
             self.write("Dimensions.lean", "def height : Nat := 5\n")
             self.assertEqual(self.build("Dimensions"), 0)
 

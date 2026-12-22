@@ -656,8 +656,10 @@ behaviour	Generated blueprint site's kernel replay while it runs	blueprint-gener
 behaviour	A file is shown as checked only when it was checked with the options its project sets	marks-editor
 behaviour	One rule decides where a second checker's acceptance is shown	marks
 behaviour	A tab keeps no mark of an engine that no longer serves it	marks-editor
+behaviour	What the check of a saved text finds counts for that text	marks
 behaviour	What a tick rests on besides the text and the imports	marks-editor
 behaviour	An engine's record never says more than is known of the engine	marks-editor
+behaviour	A result of `#cad` that is not confirmed now	marks-editor
 behaviour	Only the tab you are working in shows a tick	marks-editor
 behaviour	A worker the engine replaced by itself	marks-editor
 behaviour	The gutter's dash and its mark of a declaration still being elaborated	marks-editor
