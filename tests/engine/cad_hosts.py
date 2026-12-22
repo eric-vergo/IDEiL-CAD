@@ -2417,6 +2417,124 @@ def setup_header(work, stage, tc, terminal):
     checks.done("headers given to setup-file")
 
 
+def advised(text):
+    """The command that an editor's warning gives for a shell, or nothing."""
+    found = re.search(r"run in a terminal: (cd .* lean '.*?\.lean')", text)
+    return found.group(1) if found else None
+
+
+def stale_advice(checks, work, project, terminal, file, module, height):
+    """Both editors withhold the number, name the module and give a command that brings it back.
+
+    The command is run as a user pastes it, from another folder.
+    """
+    command = None
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / file)
+        out = result.stdout + result.stderr
+        command = advised(out)
+        checks(f"{mode} {file}: names {module} and the private Lake",
+               silent(out) and f"imports not built: {module}; run in a terminal: " in out and command is not None,
+               said(result))
+    if command is None:
+        return
+    pasted = attempt(work, "/bin/sh", "-c", command)
+    checks(f"the advised command for {file} succeeds", pasted.returncode == 0, f"{command}: {said(pasted)}")
+    for mode in ("embedded", "supervised"):
+        answers(checks, f"{mode} {file}: the number after the command",
+                editor_check(project, terminal, mode, project / file), lambda text: reports(text, height))
+
+
+def stale_names(work, stage, tc, terminal):
+    """An editor names the import that is out of date, not the app's library, and advises what works.
+
+    The stock Lake is enough for a module that leads to no bundled module. The private one is needed
+    for a module over the bundled CadView, also when the module that is out of date is below it, and
+    for a wrapper whose trace holds the compiled code of its imports.
+    """
+    checks = Checks("stale-names")
+    lake = stage / "bin/lake"
+    wrapper = ("module\npublic meta import Lean\nmeta import all Mid\ndef pick : Nat := by\n  first\n"
+               "  | run_tac guard (midHeight == 4)\n    exact 4\n  | exact 5\n"
+               "public def builtHeight : Nat := pick\n")
+    project = lake_project(work / "it's a $stale one", {
+        "lakefile.toml": libraries("Dimensions", "Below", "Parts", "Base", "Mid", "Wrapper", "Client",
+                                   "Outside", "Chained"),
+        "Dimensions.lean": "def height : Nat := 4\n", "Below.lean": "def below : Nat := 4\n",
+        "Parts.lean": "import CadView\nimport Below\ndef wall : Nat := below\n",
+        "Base.lean": "module\npublic def baseHeight : Nat := 4\n",
+        "Mid.lean": "module\nimport Base\npublic def midHeight : Nat := baseHeight\n",
+        "Wrapper.lean": wrapper,
+        "Chained.lean": "import CadView\nimport Wrapper\nopen LeanKernel Solid\n"
+                        + BLOCK.format("(Surd.ofRat (builtHeight : Rat))"),
+        "Client.lean": "import CadView\nimport Dimensions\nopen LeanKernel Solid\n"
+                       + BLOCK.format("(Surd.ofRat (height : Rat))"),
+        "Outside.lean": "import CadView\nimport Parts\nopen LeanKernel Solid\n"
+                        + BLOCK.format("(Surd.ofRat (wall : Rat))")})
+    run(project, lake, "build", "Dimensions", "Parts", "Chained")
+    (project / "Dimensions.lean").write_text("def height : Nat := 5\n")
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Client.lean")
+        out = result.stdout + result.stderr
+        checks(f"{mode} Client.lean: names Dimensions and the stock Lake",
+               silent(out) and "imports not built: Dimensions" in out and "lake build Dimensions" in out
+               and advised(out) is None, said(result))
+    run(project, tc / "bin/lake", "build", "Dimensions")
+    for mode in ("embedded", "supervised"):
+        answers(checks, f"{mode} Client.lean: the number after the stock Lake's build",
+                editor_check(project, terminal, mode, project / "Client.lean"), lambda text: reports(text, 5))
+    (project / "Below.lean").write_text("def below : Nat := 5\n")
+    stale_advice(checks, work, project, terminal, "Outside.lean", "Below", 5)
+    (project / "Parts.lean").write_text("import CadView\nimport Below\ndef wall : Nat := below - 1\n")
+    stale_advice(checks, work, project, terminal, "Outside.lean", "Parts", 4)
+    # The stock Lake leaves the wrapper as it was built, over the changed code.
+    (project / "Base.lean").write_text("module\npublic def baseHeight : Nat := 5\n")
+    run(project, tc / "bin/lake", "build", "Wrapper")
+    stale_advice(checks, work, project, terminal, "Chained.lean", "Wrapper", 5)
+    checks.done("out-of-date imports named, with advice that works")
+
+
+def other_installation(work, stage, tc, terminal):
+    """An editor measures nothing over a module of another installation of the library.
+
+    The other installation's CadView has one definition more, and a module picks its number by it,
+    as it would after an update of the installed library. The stock Lake builds that module over a
+    copy of the other installation's files, and records nothing of this installation.
+    """
+    checks = Checks("other-installation")
+    lake = stage / "bin/lake"
+    wall = ("import CadView\ndef wall : Nat := by\n  first\n  | guard_expr CadView.sampleWall =~ 5\n"
+            "    exact 5\n  | exact 4\n")
+    project = lake_project(work / "installations", {
+        "lakefile.toml": libraries("Parts", "Client"), "Parts.lean": wall,
+        "Client.lean": "import Parts\n" + BASE + BLOCK.format("(Surd.ofRat (wall : Rat))"),
+        "Values.lean": "import Parts\n#eval wall\n"})
+
+    def values():
+        """The number that the compiled module holds."""
+        return run(project, lake, "env", "lean", "Values.lean").split()
+
+    run(project, lake, "build", "Parts")
+    checks("this installation picks 4", values() == ["4"], str(values()))
+    modules = project / ".lake/build/lib/lean"
+    shutil.rmtree(modules)
+    modules.mkdir()
+    copies = []
+    for folder in ("cadview", "leancad"):
+        for entry in (stage / "lean-libs" / folder).iterdir():
+            copies.append(modules / entry.name)
+            run(project, "cp", "-cR", entry, copies[-1])
+    (modules / "CadView.olean").unlink()
+    compile_module(project, tc, "CadView",
+                   (ROOT / "cadview/CadView.lean").read_text() + "def CadView.sampleWall : Nat := 5\n")
+    run(project, tc / "bin/lake", "build", "Parts")
+    for copy in copies:
+        shutil.rmtree(copy) if copy.is_dir() else copy.unlink()
+    checks("the other installation picked 5", values() == ["5"], str(values()))
+    stale_advice(checks, work, project, terminal, "Client.lean", "Parts", 4)
+    checks.done("modules of another installation refused by both editors")
+
+
 def own_leancad(work, stage, tc, terminal):
     """In a project with its own leancad a file imports LeanKernel beside CadView, or nothing is measured."""
     checks = Checks("own-leancad")
@@ -2633,6 +2751,8 @@ INPUT_GROUPS = {
     "own-leancad": own_leancad,
     "document-spellings": document_spellings,
     "plain-project": plain_project,
+    "stale-names": stale_names,
+    "other-installation": other_installation,
 }
 
 

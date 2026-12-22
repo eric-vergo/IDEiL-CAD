@@ -438,6 +438,17 @@ the imports first. The installation supplies `CadView` and leancad. A project th
 declares leancad itself imports `LeanKernel` beside `CadView`. Stock Lean remains
 available. With an ordinary import it can report only approximate measurements.
 
+The warning of the editor that imports are not built names a module that is out of date and
+advises Build (F7) or `lake build <module>`, which both run the toolchain's Lake. That Lake
+cannot compile a module over a bundled module, and writes no complete trace of the imports, so
+the settings lookup of the private Lake says in a line of its own when either stands in the way
+(`CadInstall.privateLakeHint`). The warning then gives one command for a shell, which runs
+`cad-entry --lake TOOLCHAIN lean FILE` in the folder of the project. `--lake` prepares the
+private compiler once for each installation and toolchain in `cad-lake/` of the app's cache
+folder, puts it in place in one step, checks that the program there is the installation's own,
+and gives it the remaining arguments. Only an installed app can prepare it, so the warning of a
+development build gives no command.
+
 ## The release and its checks
 
 The product uses the sealed build. The test flavour uses the private sandbox of phase A.
@@ -491,8 +502,10 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   clean, by every route), `untracked-chains` (an untracked module compiled against another module),
   `outer-path` (untracked modules of a dependency and of `LEAN_PATH`), `setup-header` (a header
   given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
-  modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings)
-  and `plain-project` (a project without CAD as under stock Lake).
+  modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
+  `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
+  editor names, and the command that it advises, run as it stands) and `other-installation` (a
+  module of another installation's library in both editors).
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and
