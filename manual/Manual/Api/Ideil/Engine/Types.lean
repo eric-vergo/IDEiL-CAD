@@ -43,6 +43,8 @@ tag := "api-Ideil.Engine.Types-types"
 
 {apiDecl Ideil.Engine.Goals}
 
+{apiDecl Ideil.Engine.Computing}
+
 {apiDecl Ideil.Engine.EngineStatus}
 
 {apiDecl Ideil.Engine.InputsState}
@@ -118,6 +120,8 @@ tag := "api-Ideil.Engine.Types-types"
 tag := "api-Ideil.Engine.Types-defs"
 %%%
 
+{apiDecl Ideil.Engine.Computing.any}
+
 {apiDecl Ideil.Engine.CompletionKind.name}
 
 {apiDecl Ideil.Engine.TokenKind.name}
@@ -145,14 +149,6 @@ tag := "api-Ideil.Engine.Types-defs"
 {apiDecl Ideil.Engine.isScratchRssRestart}
 
 {apiDecl Ideil.Engine.embeddedEvalRefusedMsg}
-
-{apiDecl Ideil.Engine.codeOfLine}
-
-{apiDecl Ideil.Engine.continuesName}
-
-{apiDecl Ideil.Engine.codeSpaced}
-
-{apiDecl Ideil.Engine.codeWords}
 
 {apiDecl Ideil.Engine.withoutBlockComments}
 

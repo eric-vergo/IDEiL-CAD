@@ -28,12 +28,22 @@ shortTitle := "Engine.Embedded.CadHost"
 tag := "api-Ideil.Engine.Embedded.CadHost-types"
 %%%
 
+{apiDecl Ideil.Engine.Embedded.CadHost.Texts}
+
 {apiDecl Ideil.Engine.Embedded.CadHost.Session}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Lease}
 
 # Definitions
 %%%
 tag := "api-Ideil.Engine.Embedded.CadHost-defs"
 %%%
+
+{apiDecl Ideil.Engine.Embedded.CadHost.documentOption}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Texts.next}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Texts.keeps}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.create}
 
@@ -50,5 +60,11 @@ tag := "api-Ideil.Engine.Embedded.CadHost-defs"
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.beginRun}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.close}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.lease?}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Lease.holds}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.computing}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.admit}

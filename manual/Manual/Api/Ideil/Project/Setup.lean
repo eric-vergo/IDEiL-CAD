@@ -121,6 +121,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.notBuiltMessage}
 
+{apiDecl Ideil.Project.installedPrograms}
+
 {apiDecl Ideil.Project.privateCommand}
 
 {apiDecl Ideil.Project.lakeFailed}
@@ -130,6 +132,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.lakeUnread}
 
 {apiDecl Ideil.Project.firstUnbuilt?}
+
+{apiDecl Ideil.Project.privateAdvice?}
 
 {apiDecl Ideil.Project.notBuiltFor}
 
@@ -191,9 +195,13 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.headerArgCap}
 
+{apiDecl Ideil.Project.cadDriver?}
+
 {apiDecl Ideil.Project.runSetupFile}
 
 {apiDecl Ideil.Project.moduleCurrent?}
+
+{apiDecl Ideil.Project.lookupLimitMs}
 
 {apiDecl Ideil.Project.computeFull}
 
@@ -204,6 +212,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.startSetup}
 
 {apiDecl Ideil.Project.behindTimeoutMs}
+
+{apiDecl Ideil.Project.behindLimitMs}
 
 {apiDecl Ideil.Project.checkFile}
 

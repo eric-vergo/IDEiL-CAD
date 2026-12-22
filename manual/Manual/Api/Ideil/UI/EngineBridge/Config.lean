@@ -48,9 +48,13 @@ tag := "api-Ideil.UI.EngineBridge.Config-defs"
 
 {apiDecl Ideil.UI.EngineBridge.lineHasCad}
 
+{apiDecl Ideil.UI.EngineBridge.supervisedStops}
+
 {apiDecl Ideil.UI.EngineBridge.evalWarnMessage}
 
 {apiDecl Ideil.UI.EngineBridge.cadWarnMessage}
+
+{apiDecl Ideil.UI.EngineBridge.cadRestartMessage}
 
 {apiDecl Ideil.UI.EngineBridge.maxImports}
 

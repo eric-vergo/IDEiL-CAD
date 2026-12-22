@@ -958,12 +958,24 @@ by the rule of the re-check for the constants that `NAMES` lists (one printed na
 `--check`.
 ```
 
-{apiSource "EngineMain.lean" 1135}
+{apiSource "EngineMain.lean" 1133}
+
+```apiMarkdown
+**`engineCommand`** (def)
+
+The command of `args`. `--serve` runs the worker, and anything else runs one query (`run`).
+```
+
+{apiSource "EngineMain.lean" 1170}
 
 ```apiMarkdown
 **`engineMain`** (def)
 
-The entry of the engine program. `--serve` runs the worker, and anything else runs one query
-(`run`). The roots call it: `EngineProductMain.lean` (the `ideil-engine` that IDEiL includes) and
+The entry of the engine program: the command of `args` (`engineCommand`), and then the end of
+the process. A return from `main` would first wait for each task that still runs. Nothing stops a
+computation of leancad that goes on after the wait of its `#cad` command, or a loop of an `#eval`.
+The program would then have its answer and never give it.
+
+The roots call it: `EngineProductMain.lean` (the `ideil-engine` that IDEiL includes) and
 `EngineTestMain.lean` (`ideil-engine-hooks`, with the test hooks installed first).
 ```

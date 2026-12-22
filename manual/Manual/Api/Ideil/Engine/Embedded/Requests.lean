@@ -55,6 +55,8 @@ tag := "api-Ideil.Engine.Embedded.Requests-types"
 tag := "api-Ideil.Engine.Embedded.Requests-defs"
 %%%
 
+{apiDecl Ideil.Engine.Embedded.changedFrom?}
+
 {apiDecl Ideil.Engine.Embedded.InputFile.at}
 
 {apiDecl Ideil.Engine.Embedded.InputFile.same}

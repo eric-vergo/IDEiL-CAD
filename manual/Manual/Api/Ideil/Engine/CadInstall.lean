@@ -47,6 +47,8 @@ tag := "api-Ideil.Engine.CadInstall-defs"
 
 {apiDecl Ideil.Engine.CadInstall.privateLakeHint}
 
+{apiDecl Ideil.Engine.CadInstall.privateFileHint}
+
 {apiDecl Ideil.Engine.CadInstall.identityBytes}
 
 {apiDecl Ideil.Engine.CadInstall.measurePin}

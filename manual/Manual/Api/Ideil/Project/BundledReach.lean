@@ -23,6 +23,13 @@ shortTitle := "Project.BundledReach"
 
 {apiModule Ideil.Project.BundledReach}
 
+# Types
+%%%
+tag := "api-Ideil.Project.BundledReach-types"
+%%%
+
+{apiDecl Ideil.Project.Bundled.Reach}
+
 # Definitions
 %%%
 tag := "api-Ideil.Project.BundledReach-defs"
@@ -37,5 +44,9 @@ tag := "api-Ideil.Project.BundledReach-defs"
 {apiDecl Ideil.Project.Bundled.sourceDirs}
 
 {apiDecl Ideil.Project.Bundled.sourceOf}
+
+{apiDecl Ideil.Project.Bundled.sourceImports?}
+
+{apiDecl Ideil.Project.Bundled.search}
 
 {apiDecl Ideil.Project.Bundled.reaches}

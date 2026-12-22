@@ -9,6 +9,7 @@ import Manual.Api.Ideil.Engine.Beam
 import Manual.Api.Ideil.Engine.CadAnswer
 import Manual.Api.Ideil.Engine.CadInstall
 import Manual.Api.Ideil.Engine.CadPins
+import Manual.Api.Ideil.Engine.CadPrepared
 import Manual.Api.Ideil.Engine.Client
 import Manual.Api.Ideil.Engine.Embedded
 import Manual.Api.Ideil.Engine.Embedded.CadHost
@@ -55,6 +56,8 @@ module's docstring:
 * {ref "api-Ideil.Engine.CadInstall"}[`Ideil.Engine.CadInstall`] — The installed CAD command and its
   dependencies
 * {ref "api-Ideil.Engine.CadPins"}[`Ideil.Engine.CadPins`] — Protected inputs of the CAD command
+* {ref "api-Ideil.Engine.CadPrepared"}[`Ideil.Engine.CadPrepared`] — The private Lakes in the app's
+  cache folder
 * {ref "api-Ideil.Engine.Client"}[`Ideil.Engine.Client`] — Engine client core
 * {ref "api-Ideil.Engine.Embedded"}[`Ideil.Engine.Embedded`] — Embedded engine
 * {ref "api-Ideil.Engine.Embedded.CadHost"}[`Ideil.Engine.Embedded.CadHost`] — Authorization of the
@@ -105,6 +108,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.CadInstall}
 
 {include 1 Manual.Api.Ideil.Engine.CadPins}
+
+{include 1 Manual.Api.Ideil.Engine.CadPrepared}
 
 {include 1 Manual.Api.Ideil.Engine.Client}
 

@@ -43,6 +43,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.importCount}
 
+{apiDecl Ideil.Engine.Embedded.takeImportTurn}
+
 {apiDecl Ideil.Engine.Embedded.cadSetupNeeded}
 
 {apiDecl Ideil.Engine.Embedded.cadRefused}

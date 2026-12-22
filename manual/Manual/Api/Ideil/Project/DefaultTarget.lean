@@ -90,6 +90,8 @@ tag := "api-Ideil.Project.DefaultTarget-defs"
 
 {apiDecl Ideil.Project.DefaultTarget.modulesBelow}
 
+{apiDecl Ideil.Project.DefaultTarget.startModules}
+
 {apiDecl Ideil.Project.DefaultTarget.closure}
 
 {apiDecl Ideil.Project.DefaultTarget.inDefault?}

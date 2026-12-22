@@ -12,6 +12,7 @@ import Manual.Api.Ideil.Project.BlueprintCache
 import Manual.Api.Ideil.Project.BlueprintManifest
 import Manual.Api.Ideil.Project.BookLinks
 import Manual.Api.Ideil.Project.Build
+import Manual.Api.Ideil.Project.BuildLake
 import Manual.Api.Ideil.Project.BuildState
 import Manual.Api.Ideil.Project.BuildVerify
 import Manual.Api.Ideil.Project.Bundled
@@ -87,13 +88,14 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.Project.BookLinks"}[`Ideil.Project.BookLinks`] — Open in Scratchpad links for the
   bundled books
 * {ref "api-Ideil.Project.Build"}[`Ideil.Project.Build`] — `lake build` runner
+* {ref "api-Ideil.Project.BuildLake"}[`Ideil.Project.BuildLake`] — Which Lake runs a build
 * {ref "api-Ideil.Project.BuildState"}[`Ideil.Project.BuildState`] — Which compiled modules are up
   to date, by Lake's judgement
 * {ref "api-Ideil.Project.BuildVerify"}[`Ideil.Project.BuildVerify`] — Verify This Build: an app
   checked against its build manifests
 * {ref "api-Ideil.Project.Bundled"}[`Ideil.Project.Bundled`] — Libraries that come with the app
-* {ref "api-Ideil.Project.BundledReach"}[`Ideil.Project.BundledReach`] — Does a file's import reach
-  a library?
+* {ref "api-Ideil.Project.BundledReach"}[`Ideil.Project.BundledReach`] — Do a project's imports
+  reach a library?
 * {ref "api-Ideil.Project.CacheDir"}[`Ideil.Project.CacheDir`] — Where IDEiL keeps a cache
 * {ref "api-Ideil.Project.CadScene"}[`Ideil.Project.CadScene`] — A CAD worker's scene, decoded
 * {ref "api-Ideil.Project.CadWorker"}[`Ideil.Project.CadWorker`] — The CAD worker and its supervisor
@@ -169,6 +171,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.Project.BookLinks}
 
 {include 1 Manual.Api.Ideil.Project.Build}
+
+{include 1 Manual.Api.Ideil.Project.BuildLake}
 
 {include 1 Manual.Api.Ideil.Project.BuildState}
 

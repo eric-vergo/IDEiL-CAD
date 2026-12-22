@@ -64,6 +64,8 @@ tag := "api-Ideil.Project.Build-defs"
 
 {apiDecl Ideil.Project.summaryLineMax}
 
+{apiDecl Ideil.Project.appLakeNote}
+
 {apiDecl Ideil.Project.lastErrorLine?}
 
 {apiDecl Ideil.Project.finishedSummary}
