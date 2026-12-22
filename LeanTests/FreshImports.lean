@@ -742,13 +742,13 @@ def slow (check : Check) : IO Unit := eachKind fun kind make root => do
     IO.ofExcept (← IO.wait held)
     eng.openDoc file client
     let ms ← settled eng
-    check s!"{kind}: the numbers, when the first answer of Lake takes long" (shows "24" ms) s!"{ms}"
+    check s!"slow: {kind}: the numbers, when the first answer of Lake takes long" (shows "24" ms) s!"{ms}"
     let n := (← runs root).size
     IO.FS.writeFile (root / "pause") ""
     eng.restart
     hold n
     let ms ← settled eng
-    check s!"{kind}: the numbers, when the answer before an import takes long" (shows "24" ms)
+    check s!"slow: {kind}: the numbers, when the answer before an import takes long" (shows "24" ms)
       s!"{ms}"
 
 /-- The engine closes, or another header replaces the one that was asked about, while Lake is
