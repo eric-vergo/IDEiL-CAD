@@ -179,14 +179,19 @@ Every engine that IDEiL starts for a file has the option. An engine that somebod
 without it (`ideil-engine --serve`) is not asked and does not refuse `CadView`
 (`bundled-libraries.md`).
 
-A document is its physical path. Each spelling of a file (relative, with `.` or `..`, through `/tmp`,
-through a link to its folder) thus has the same settings, also before the first save. The project is
-found from the path as it is spelled, as for workspace trust, so the place where a file is opened
-decides:
+A document is its physical path. Each spelling of a file (relative, with `.` or `..`, in another letter
+case, through `/tmp`, through a link to its folder) thus has the same settings, also before the first
+save. The project is found from the physical path of the folder that holds the file, as for workspace
+trust: the nearest folder with a lakefile, then each enclosing project that includes the package found
+there (`engineWorkspace?`, `includesPackage`; the folders that a manifest or a lakefile names are
+compared by their physical paths too). Only the name of the file itself is not followed. A link to one
+file therefore belongs to the place where the link is:
 
 | Opened | What it is |
 |---|---|
 | a file through a link to a project's folder | that file of the project |
+| a file through a link in project A to a folder of project B | a file of B, with B's settings and trust |
+| a file through a link in project A to a folder outside each project | a loose file |
 | a link to another file of the same project | the file that the link leads to |
 | a link in project A to a file of project B | a document of A, with A's settings and trust |
 | a link outside each project to a file of a project | a loose file |
@@ -372,8 +377,8 @@ Tested:
   over its limit);
 - the document of a setup: `LeanTests/DocumentIdentity.lean` (with the real Lake, in both engines:
   each spelling of a path, links between projects, changed and removed settings, moved links, kept
-  answers), and in the lane `lookup` of `tests/engine/run.sh` a project whose file is named by each
-  spelling of its path;
+  answers, the project of a package's file by each path to its folder), and in the lane `lookup` of
+  `tests/engine/run.sh` a project whose file is named by each spelling of its path;
 - the running lookup and its authority: `LeanTests/LookupPermit.lean` (a real child under a permit of
   the decision and one of the invocation); `tests/engine/run.sh` lane `lookup` (a project whose every
   Lake run takes over a second, in a folder no trust record covers, checked from the command line;
