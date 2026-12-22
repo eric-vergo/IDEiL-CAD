@@ -475,6 +475,9 @@ def classes : Array Class := #[
         entries looked at and depth"⟩,
       ⟨`Ideil.Project.Tree, `Ideil.Project.Tree.listEntries, .flat,
         "the Explorer's listing of one expanded folder"⟩,
+      ⟨`Ideil.Project.Bundled, `Ideil.Project.Bundled.holdsSource, .flat,
+        "listDirMax with 2 on the folder of a module root in a package: whether it holds more than \
+        the Finder's own file"⟩,
       ⟨`Ideil.UI.Launch, `Ideil.UI.Launch.cleanStale, .flat,
         "stale per-process files in $TMPDIR, removed by name"⟩,
       ⟨`Ideil.Project.Recovery, `Ideil.Project.Recovery.idStepLocked, .flat,
