@@ -679,8 +679,9 @@ class VerdictGroundTest(unittest.TestCase):
             self.write(".lake/package-overrides.json", '{"version": "1.1.0", "packages": [{"type": "path", '
                        '"name": "dep", "dir": "../%s", "inherited": false}]}\n' % name)
 
-        # (each check loads the imports again, and the built-in engine takes 4 loads by default)
-        app = self.start([a, other], env={"IDEIL_ENGINE": engine, "IDEIL_EMBEDDED_MAX_IMPORTS": "12"})
+        # (one load of the imports at the start and one for each step: the built-in engine takes 4 by
+        # default, and with one load too many it says so and leaves the file to the external engine)
+        app = self.start([a, other], env={"IDEIL_ENGINE": engine, "IDEIL_EMBEDDED_MAX_IMPORTS": "5"})
         app.wait_for(r"A\.lean ✓✓", timeout=180)
         for what, act, mark in (("appear", lambda: send_to("two"), r"⊗\d"),
                                 ("change", lambda: send_to("three"), "✓✓"),
@@ -694,6 +695,7 @@ class VerdictGroundTest(unittest.TestCase):
             self.assertRegex(marks(app, ["A.lean"])[0] or "", mark,
                              "the overrides %s and the tab keeps what it said: %s"
                              % (what, app.row(0).rstrip()))
+            self.assertNotIn("Imports loaded", app.text(), "the overrides %s: a needless load" % what)
             sys.stderr.write("the overrides %s: noticed and checked in %.2f s\n" % (what, took))
 
     def test_package_moved_by_the_overrides_supervised(self):
