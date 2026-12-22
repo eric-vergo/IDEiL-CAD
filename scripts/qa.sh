@@ -264,13 +264,12 @@ if [ $FAILED -eq 0 ]; then
   stage proofs 900 bash scripts/proofs-check.sh
   # proofs stage end
   # the engine suite, each of its units with its time in the log (LeanTests/Engine.lean). Its bound: about
-  # 105 s on an idle machine and in two runs beside the other stages of this gate (its costliest units
-  # start real Lean workers and Lake: the document pool, kept engines, a worker that stops, other
-  # toolchains, about 10 to 15 s each); one run under a heavier load went past an earlier 360 s
-  # bound, so the bound is twice that
+  # 1.5 times the sum of the longest times seen. The four units that open many files over the CAD library
+  # (LeanTests.DocumentIdentity, FreshImports, TypedBelow, PackageOverrides) took 500 to 900 s each, about
+  # 3000 s together, on a machine with much other work, and all others together 240 s beside the other stages
   engine_cmd=(env IDEIL_TEST_UNIT_TIMES=1 ./.lake/build/bin/ideil-engine-test)
   if [ "$LOW_MEMORY" = 1 ]; then engine_cmd=(python3 -I scripts/par.py --engine ./.lake/build/bin/ideil-engine-test); fi
-  tstage engine-unit 720 "${engine_cmd[@]}"
+  tstage engine-unit 5000 "${engine_cmd[@]}"
   # the auto-blueprint extractor on its fixture (it builds small Lake projects with
   # IDEiL's toolchain and, when installed, 4.34.1 and 4.36.0-rc2; LeanTests/AutoBlueprint.lean)
   tstage auto-blueprint 900 ./.lake/build/bin/ideil-engine-test --auto-blueprint
