@@ -201,7 +201,7 @@ A changed import restarts the engine of the followed document, and makes a hidde
 The setup counts like the inputs. In two cases, the engine ran without the options that the project
 sets:
 
-* The answer of Lake for the file is still to come, for an engine started from the project record
+* The answer of Lake for the file is still to come, for an engine started from an earlier answer
   ({name}`Ideil.Project.ProjectInfo.check?`).
 * Lake gave no answer for the file ({name}`Ideil.Project.ProjectInfo.warning?`). For example, an
   import is not built, or a lookup failed, took too long or was stopped.

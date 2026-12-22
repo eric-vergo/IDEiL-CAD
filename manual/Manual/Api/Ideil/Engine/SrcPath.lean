@@ -62,4 +62,10 @@ tag := "api-Ideil.Engine.SrcPath-defs"
 
 {apiDecl Ideil.Engine.SrcPath.Finder.hasSource}
 
+{apiDecl Ideil.Engine.SrcPath.Finder.files}
+
+{apiDecl Ideil.Engine.SrcPath.buildFolder}
+
 {apiDecl Ideil.Engine.SrcPath.isBuildFolder}
+
+{apiDecl Ideil.Engine.SrcPath.ownFolder?}

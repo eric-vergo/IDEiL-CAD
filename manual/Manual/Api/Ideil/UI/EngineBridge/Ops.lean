@@ -65,6 +65,8 @@ tag := "api-Ideil.UI.EngineBridge.Ops-defs"
 
 {apiDecl Ideil.UI.EngineBridge.switchKeepsDoc}
 
+{apiDecl Ideil.UI.EngineBridge.recheckProject}
+
 {apiDecl Ideil.UI.EngineBridge.switchOp}
 
 {apiDecl Ideil.UI.EngineBridge.new}

@@ -254,8 +254,8 @@ answer for (`EngineRun.noProject`). The file was elaborated without the settings
 def noProjectTag : String := " [no project settings]"
 
 /-- The tag after the busy mark when the engine finished the text and the answer of Lake for the
-file itself is still to come. The engine started with the settings that a different file of the
-project was given (`Project.startSetup`). The file counts as still in the check until Lake confirms
+file itself is still to come. The engine started with the settings of an earlier answer, for the file
+or for a different one of the project (`Project.startSetup`). The file counts as still in the check until Lake confirms
 them. -/
 def awaitingLakeTag : String := " [awaiting Lake]"
 
@@ -267,8 +267,8 @@ def notAnsweringNote : String := "not answering"
 /-- Why a text that the engine finished before the Lake answer for the file arrived is not a verdict
 yet. It is `EngineRun.noProject`, reported when the engine item still shows the busy mark. -/
 def awaitingLakeWhy : String :=
-  "Lake has not answered for this file yet; its engine started with the settings of another \
-    file of the project"
+  "Lake has not answered for this file yet; its engine started with the settings of an \
+    earlier answer"
 
 /-- The message when a document's worker stopped and a new one took its place. -/
 def workerRestartedMessage : String :=

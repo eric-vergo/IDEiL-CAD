@@ -238,7 +238,8 @@ item, from `ProjectInfo.warning?` and `ProjectInfo.check?`; design: `docs/design
 - **When.** Lake's lookup of the file (`lake --no-build setup-file`) named imports that are not built, failed,
   took longer than its 30 s limit, was stopped because trust was taken back, or printed output that could not
   be read; the dependencies are not downloaded; the project's toolchain is not installed (route `missing`,
-  below); or the engine started from the project record and Lake's own answer for this file is still to come
+  below); or the engine started from an earlier answer (the project record, or the one kept for this file, also when
+  it imports again) and Lake's own answer for this file now is still to come
   (`awaitingLakeWhy`).
 - **What is shown.** Errors found that way are shown as errors (`⊗N`); otherwise the tab shows `L?` (a dimmed
   question mark) with "Not checked with the project's settings: WHY (Lean: Restart Engine asks Lake again)"

@@ -295,15 +295,23 @@ project:
   * Imports not built: the usual warning comes into view, late. It names the module and the
     command that builds it.
   * Different roots or a shared library: the bridge replaces the engine one time with the setup of
-    the file, which is now in the cache. The message line tells why. IDEiL drops the answers of the
+    the file, which is now kept. The message line tells why. IDEiL drops the answers of the
     replaced engine, as on a tab switch. Thus no diagnostic from the quick start stays on the
     screen.
+
+: A file that was open before
+
+  The answer of Lake for the file is kept while the settings of the project and the header of the
+  file are the same. The engine starts from it immediately, and {name}`Ideil.Project.checkFile` asks
+  Lake behind it as for a later file: the source of an import can be edited and not built since
+  then. Until Lake answers, the file has no dash and no tick.
 
 : A running engine that changes to a different file
 
   A tab switch in one workspace keeps the engine (the `switchOp` of the bridge), whose setup is the
-  setup of the first file. {name}`Ideil.Project.ProjectInfo.recheck` judges the answer of the new
-  file in the same way, immediately when the answer is in the cache.
+  setup of the first file. {name}`Ideil.Project.ProjectInfo.recheck` asks Lake about the new file
+  and judges the answer in the same way. The bridge also uses it for an engine that imports again
+  because an import was built (`recheckProject`).
 
 : An import that leads to the CAD library
 
