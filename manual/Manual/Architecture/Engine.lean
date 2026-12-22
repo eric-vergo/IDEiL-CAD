@@ -30,6 +30,8 @@ import Ideil.Engine.RuntimePins
 import Ideil.Engine.Pool
 import Ideil.Engine.Worker
 import Ideil.Engine.CadAnswer
+import Ideil.Engine.CadPrepared
+import Ideil.Engine.Embedded.CadHost
 import Ideil.Engine.SrcPath
 import Ideil.Project.Engines
 
@@ -197,6 +199,12 @@ out of source order. The engine sorts the diagnostics by position before anyone 
 A version that uses the header again reports the messages of the header again
 ({name Ideil.Engine.Embedded.headerAgain}`Embedded.headerAgain`). Thus the warning of a deprecated
 import stays after an edit below the header.
+
+A process does one import at a time. Lean runs the initializers of the imported modules only while a
+flag of the process permits it, and the end of each import clears this flag. A restart of the engine
+does not end an import that runs. Thus the import of the new engine waits for its turn
+({name Ideil.Engine.Embedded.takeImportTurn}`Embedded.takeImportTurn`). An engine that you close
+while it waits imports nothing.
 
 {file}`scripts/elab-parity.sh` measures the elaboration of a file against `lean`, run as the
 language server runs it, which is what VS Code does. This is `lake env lean` with the options of
@@ -562,6 +570,11 @@ for cancellation, and the only way to stop it is to end the process. The rule ad
 share of a core. Thus it still finds a loop that a loaded machine starves. An idle worker uses
 almost no CPU, for any load of the machine, so its total never grows.
 
+leancad can continue to compute a solid after its `#cad` stopped waiting. The worker counts these
+computations ({name}`Ideil.Engine.Computing`). While one of them is for a solid of the present text,
+the rule does not replace the worker, because a new worker would start the same computation again.
+When the text no longer has the solid, the rule replaces the worker.
+
 During a scratchpad evaluation, the watchdog samples the worker more frequently. It replaces the
 worker when it grows by more than a cap (8 GB by default). Each replacement leaves a one-line note
 in the status, so that the user knows why an answer took longer. The thresholds are environment
@@ -805,11 +818,17 @@ tag := "arch-engine-cad-measurement"
 A process that starts the command checks its installation before the first CAD import.
 {api}`Ideil.Engine.CadPins` records the files and their digests at build time.
 {api}`Ideil.Engine.CadInstall` checks the installed programs, modules and libraries.
+{api}`Ideil.Engine.CadPrepared` names the folder in the cache of the app that has its private copy of
+Lake, and removes such folders that no installation uses.
 The private compiler starts the command with a plugin. In the editor,
-{api}`Ideil.Engine.Embedded.CadHost` gives the command permission for one version of one
-document. The shared worker loads the command before project plugins. An engine that
-interprets it loses this permission if it tries to load native code. An edit or a change
-of trust ends the run. Workspace trust alone never authorizes an exact label.
+{api}`Ideil.Engine.Embedded.CadHost` gives each command of a document its permission. A document is
+the file of one engine over one import. The shared worker loads the command before project plugins.
+An engine that interprets it loses this permission if it tries to load native code.
+
+The permission of a command stays while the text up to the end of the command is that of the present
+document. Text that you type below the command does not end it. An edit above the command or in it
+ends it, and so do a new import, a restart of the engine and a change of trust. A measurement that
+loses its permission gives no result. Workspace trust alone never authorizes an exact label.
 
 The project supplies a candidate recipe. Lean's kernel checks it against the term, including
 each eligible angle. A separate program, `cad-measure`, takes data on a pipe and measures

@@ -6,11 +6,13 @@ import Ideil.Rt.Permit
 import Ideil.Project.Setup
 import Ideil.Rt.IO
 import Ideil.Project.BlueprintCache
+import Ideil.Project.BuildLake
 
 /-!
 # `lake build` runner
 
-Runs the `lake` of the workspace toolchain in the project root as a background process. It
+Runs the `lake` of the workspace toolchain in the project root as a background process, or the
+app's private Lake when a module of a plain build needs it (`Ideil.Project.buildLake`). It
 collects the output for the Build panel and the blueprint commands. A `Run` is a handle on one such
 process. The UI thread reads it with `Run.snapshot` from `Hooks.poll`, which only reads refs and
 never blocks.
@@ -172,12 +174,16 @@ def parseOutputFor (kind : BuildKind) (lines : Array String) : Array BuildError 
 /-- The longest error line `finishedSummary` quotes (longer ones are cut with `…`). -/
 def summaryLineMax : Nat := 120
 
+/-- The end of the line that tells why the app's private Lake runs a build. -/
+def appLakeNote : String := "so IDEiL's own Lake runs this build"
+
 /-- The line that the summary of a failed run quotes when its output has no parsed error. The rules
 are these, in order:
 
 * the last line that starts with `error:` (the form of Lake and `lean`);
 * the closing `error: build failed` of Lake, only when there is no other such line;
-* else the last line that is not empty, not the command (`$ …`) and not a blueprint progress line.
+* else the last line that is not empty, not the command (`$ …`) or the reason for it (`appLakeNote`)
+  and not a blueprint progress line.
 
 The line is cut to `summaryLineMax` characters. -/
 def lastErrorLine? (lines : Array String) : Option String := Id.run do
@@ -186,7 +192,7 @@ def lastErrorLine? (lines : Array String) : Option String := Id.run do
   let pick : Option String := match (errs.filter (· != "error: build failed")).back? with
     | some l => some l
     | none => errs.back?.orElse fun _ =>
-      (ls.filter fun (l : String) => !l.isEmpty && !l.startsWith "$ " &&
+      (ls.filter fun (l : String) => !l.isEmpty && !l.startsWith "$ " && !l.endsWith appLakeNote &&
         !isBlueprintProgress l).back?
   return pick.map fun (l : String) =>
     if l.length ≤ summaryLineMax then l else (l.take (summaryLineMax - 1)).toString ++ "…"
@@ -232,7 +238,8 @@ structure Run where
   endMs : IO.Ref Nat
   /-- The immediate `lake` child. A queued build keeps its child in `deferred?`. -/
   child? : Option Ideil.Rt.IO.Child := none
-  /-- For a build queued behind manifest creation, the child to cancel once it starts. -/
+  /-- For a build that starts later, off the UI thread (it chooses its Lake first, or waits behind
+  manifest creation), the child to cancel once it starts. -/
   deferred? : Option (IO.Ref (Option Ideil.Rt.IO.Child)) := none
   /-- The `Preview URL` after it is printed. -/
   url : IO.Ref (Option String)
@@ -357,12 +364,13 @@ private def finishRun (r : Run) (code : UInt32) (line? : Option String := none) 
   r.endMs.set (← Ideil.Rt.IO.monoMs)
   r.exitCode.set (some (if cancelled then 130 else code))
 
-/-- Start a build with permission to use the manifest, and release it when Lake exits. -/
+/-- Start a build with permission to use the manifest, and release it when Lake exits. `lake` is the
+Lake of the project's toolchain, which `cfg` runs, or for which it runs the app's. -/
 private def launchBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
-    (ws : Workspace) (r : Run) (cfg : Ideil.Rt.IO.SpawnArgs) (release : IO Unit) :
-    IO Run := do
+    (ws : Workspace) (r : Run) (lake : System.FilePath) (cfg : Ideil.Rt.IO.SpawnArgs)
+    (release : IO Unit) : IO Run := do
   if r.kind == .lake then
-    if let some why ← lakeRequestProblem? permit ws cfg.cmd (build := true) then
+    if let some why ← lakeRequestProblem? permit ws lake (build := true) then
       release
       finishRun r 1 (some why)
       return r
@@ -386,21 +394,41 @@ private def launchBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     let _ ← IO.wait outT
     let _ ← IO.wait errT
     if r.kind == .lake && code == 0 then
-      if let some why ← lakeRequestProblem? permit ws cfg.cmd (build := true) then
+      if let some why ← lakeRequestProblem? permit ws lake (build := true) then
         return ← finishRun r 1 (some why)
     finishRun r code
   return { r with child? := some child }
 
-/-- Wait off the UI thread while another Lake command creates the first manifest.
-The user can cancel the request or remove trust before it starts. -/
+/-- `cfg`, which runs `lake build` with the Lake of the project's toolchain at `lake`, with the Lake
+that the build needs (`buildLake`). The output of `r` gets the reason and the command of the app's
+private Lake, or why that one cannot run. -/
+private def withBuildLake (ws : Workspace) (r : Run) (lake : System.FilePath)
+    (cfg : Ideil.Rt.IO.SpawnArgs) : IO Ideil.Rt.IO.SpawnArgs := do
+  let targets := (cfg.args.extract 1 cfg.args.size).filter (!·.startsWith "-")
+  match ← buildLake ws lake targets with
+  | .toolchain => return cfg
+  | .short why =>
+    r.lines.modify (·.push why)
+    return cfg
+  | .app driver tool why =>
+    let args := #["--lake", tool.toString] ++ cfg.args
+    r.lines.modify (· ++ #[s!"{why}, {appLakeNote}",
+      s!"$ {" ".intercalate (driver.toString :: args.toList)}"])
+    return { cfg with cmd := driver.toString, args }
+
+/-- Start a build off the UI thread. With `choose`, find out first which Lake it needs
+(`withBuildLake`). Wait while another Lake command creates the first manifest. The user can cancel
+the request or remove trust before it starts. -/
 private def queuedBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
-    (ws : Workspace) (r : Run) (cfg : Ideil.Rt.IO.SpawnArgs) : IO Unit := do
+    (ws : Workspace) (r : Run) (lake : System.FilePath) (cfg : Ideil.Rt.IO.SpawnArgs)
+    (choose : Bool) : IO Unit := do
   try
+    let cfg ← if choose then withBuildLake ws r lake cfg else pure cfg
     repeat
       if ← r.cancelled.get then return ← finishRun r 130
       if let some why ← permit.stillHeld then return ← finishRun r 1 (some why)
       if let some release ← tryLakeStart ws (probe := true) then
-        discard <| launchBuild permit ws r cfg release
+        discard <| launchBuild permit ws r lake cfg release
         return
       IO.sleep 20
   catch err =>
@@ -408,7 +436,8 @@ private def queuedBuild {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
 
 /-- Start `<binDir>/lake <sub>` in the workspace root as a run of `kind`, at `buildQos byHand`, in
 a process group that ends with the editor (`Ideil.Rt.IO.SpawnArgs.ownGroup`). The environment
-selects the project toolchain. A blueprint build also gets `replayRecordEnv`. -/
+selects the project toolchain. A blueprint build also gets `replayRecordEnv`. In an installed app
+with libraries, a `lake build` runs the app's private Lake when it needs it (`buildLake`). -/
 def startWith {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (ws : Workspace) (kind : BuildKind) (sub : Array String) (byHand : Bool := true) :
     IO Run := do
@@ -430,17 +459,19 @@ def startWith {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     { cmd := lake.toString, args := sub, cwd := some ws.root, env
       stdin := .null, stdout := .piped, stderr := .piped, qos := buildQos byHand,
       ownGroup := true }
-  if kind != .lake then return ← launchBuild permit ws r cfg (pure ())
-  let release? ← try tryLakeStart ws catch err =>
-    finishRun r 1 (some (toString err))
-    return r
-  if let some release := release? then return ← launchBuild permit ws r cfg release
+  if kind != .lake then return ← launchBuild permit ws r lake cfg (pure ())
+  let choose ← canPrepareLake
+  unless choose do
+    let release? ← try tryLakeStart ws catch err =>
+      finishRun r 1 (some (toString err))
+      return r
+    if let some release := release? then return ← launchBuild permit ws r lake cfg release
   let r := { r with deferred? := some (← IO.mkRef none) }
-  let _ ← IO.asTask (prio := .dedicated) (queuedBuild permit ws r cfg)
+  let _ ← IO.asTask (prio := .dedicated) (queuedBuild permit ws r lake cfg choose)
   return r
 
-/-- Start `lake build` (extra `args` appended) in the workspace root, at the normal priority
-(`byHand`, the default: F7) or clamped at utility. -/
+/-- Start `lake build` (extra `args` appended: the names of targets, or options that begin with `-`)
+in the workspace root, at the normal priority (`byHand`, the default: F7) or clamped at utility. -/
 def start {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (ws : Workspace) (args : Array String := #[]) (byHand : Bool := true) : IO Run :=
   startWith permit ws .lake (vbpArgs .lake ++ args) byHand

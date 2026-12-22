@@ -56,6 +56,7 @@ FEATURES = os.path.join(ROOT, "docs", "FEATURES.md")
 LAYERS = ["unit", "stub", "pty", "gui script", "real QA"]
 UNIT_FILES = {"Unit", "Engine", "Kernel", "Rt", "Interp", "SpawnClass", "LakeReuse", "LakeServerSetup",
               "SharedRuntime", "NotBuiltImports", "ProjectToolchain", "WorkerStop", "ToolchainSources",
+              "TypedBelow", "LeftRunning", "PrivateLake",  # run by Engine, and PrivateLake by LakeServerSetup
               "KeptEngines", "ExternalProbe", "GoalsSlowTail", "WorkerPreamble", "FreshImports"}
 # SpawnClass, LakeReuse, LakeServerSetup, SharedRuntime, ProjectToolchain, WorkerStop, ToolchainSources,
 # KeptEngines, ExternalProbe, GoalsSlowTail, WorkerPreamble, FreshImports: run by Engine; NotBuiltImports by

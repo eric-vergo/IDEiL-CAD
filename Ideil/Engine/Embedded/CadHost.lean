@@ -14,8 +14,15 @@ import Ideil.Rt.Sysroot
 
 One protected initialization precedes the first CAD import. The shared worker loads
 the linked command before any project plugins. The built-in engine interprets the
-same modules and loses eligibility on any attempt to load native code. Each run has
-its own document and permit. The engine retires a run before accepting another text.
+same modules and loses eligibility on any attempt to load native code.
+
+A document is the file of an engine over one import. Its number goes with the import
+(`internal.ideil.cadDocument`), so each command over the import says to which document it belongs.
+A command gets a lease on its document when the text of its run and the present text are the same
+up to its end. The lease holds until a later text differs before that end (`Texts`), another import
+starts, the engine closes or trust ends. So a command that Lean keeps for a later text, and one that
+the run of an earlier text still starts, belong to the present document
+(`docs/design/cad-measurement.md`, "The text and the import of a result").
 
 An import for a file of a project also has the list of the project's files that it reads
 (`Session.expect`), made before Lake is asked about them. They are compared after the import
@@ -32,11 +39,43 @@ private abbrev Stage := IO (FilePath × FilePath × IO Unit)
 private abbrev Bridge := Nat × String → Environment → Core.Context → BaseIO
   (UInt64 × ByteArray × Option Stage × (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
 
+/-- The option `internal.ideil.cadDocument`, the number of the document for which an import was made
+(`Session.beginRun`). The engine puts it in the options of each import that leads to the CAD
+library, and the host finds the document of a command by it. It is registered, because Lean refuses
+an import with an option that it does not know. It is not for a file to set. A command under a
+number that no document of its file has gets the ordinary label. -/
+builtin_initialize documentOption : Lean.Option Nat ←
+  Lean.Option.register `internal.ideil.cadDocument {
+    defValue := 0
+    descr := "(internal) the number that the IDEiL engine gives to the document of an import" }
+
+/-- The present text of a document over one import, and what tells for a command of an earlier text
+if the text up to the end of that command is still the same. -/
+structure Texts where
+  /-- The present text. -/
+  source : String
+  /-- The number of the present text. -/
+  number : Nat := 0
+  /-- The numbers of later texts with the first byte at which a command can differ from the text
+  before (`changedFrom?`), the last text first. A text is not listed when a later one differs at the
+  same byte or before it. So the bytes decrease, and the list has at most one entry per byte. -/
+  changes : List (Nat × Nat) := []
+
+/-- The document gets the text `source`, which can differ from the present one at byte `first`. -/
+def Texts.next (t : Texts) (source : String) (first : Nat) : Texts :=
+  let number := t.number + 1
+  { source, number, changes := (number, first) :: t.changes.dropWhile (first ≤ ·.2) }
+
+/-- True if no text after the text `number` differs from the one before it at a byte before `stop`.
+Once it is false it stays false: a change above a command ends its lease also when it is undone. -/
+def Texts.keeps (t : Texts) (number stop : Nat) : Bool :=
+  (t.changes.takeWhile (number < ·.1)).all (stop ≤ ·.2)
+
 private structure Document where
   allowed : BaseIO Bool
   path : String
-  source : String
   id : Nat
+  texts : Texts
 
 -- The last import: its number, its files, if it ended, and the answer about its files.
 private structure Expected where
@@ -116,14 +155,24 @@ one. -/
 def Session.foundChange? (session : Session) : BaseIO (Option String) :=
   return (← session.expected.get).answer?.join
 
-/-- Invalidate all leases for the earlier generation before starting the new run. -/
-def Session.beginRun (session : Session) (path source : String) : BaseIO Unit := locked do
-  control.modify fun s =>
-    let allowed := do return (← session.allowed) && (← session.changedImport?).isNone
-    let doc : Document := ⟨allowed, path, source, s.next⟩
-    { s with
-      next := s.next + 1
-      docs := (s.docs.filter (·.1 != session.key)).push (session.key, doc) }
+/-- The document of the engine has the text `source` now. The engine says it before it starts the
+run of that text. With `first? = some n` the run takes the import of the run before it, and no
+command that ends at byte `n` or before it changed (`changedFrom?`): the leases of those commands go
+on. With `none` the run makes a new import, for which there is a new document. The result is the
+number of the document, for the options of that import (`documentOption`). -/
+def Session.beginRun (session : Session) (path source : String) (first? : Option Nat) :
+    BaseIO Nat := locked do
+  control.modifyGet fun s =>
+    let kept? : Option Document := do
+      let first ← first?
+      let (_, doc) ← s.docs.find? (·.1 == session.key)
+      return { doc with texts := doc.texts.next source first }
+    let doc := kept?.getD {
+      allowed := do return (← session.allowed) && (← session.changedImport?).isNone
+      path, id := s.next, texts := { source } }
+    (doc.id, { s with
+      next := max s.next (doc.id + 1)
+      docs := (s.docs.filter (·.1 != session.key)).push (session.key, doc) })
 
 /-- Invalidate every lease of the engine and release its document. -/
 def Session.close (session : Session) : BaseIO Unit := locked do
@@ -145,23 +194,95 @@ private def stage (d : Layout) : Stage := do
 private def held (p : Ideil.Rt.Permit .engine) : BaseIO Bool := do
   return (← p.stillHeld.toBaseIO).toOption == some none
 
+/-- The right of a command to publish its result, on the document to which it belongs. -/
+structure Lease where
+  private mk ::
+  private key : Nat
+  private doc : Document
+  private stop : Nat
+
+/-- The lease of the command that `ctx` elaborates. Its document is the one whose number the import
+of the command has. The text of the command's run can be an earlier one. It has to be the present
+text up to the end of the command, and as a whole when the command has no place in it. -/
+def lease? (ctx : Core.Context) : BaseIO (Option Lease) := do
+  let number := documentOption.get ctx.options
+  let some (key, doc) := (← control.get).docs.find? (·.2.id == number) | return none
+  unless doc.path == ctx.fileName do return none
+  let source := ctx.fileMap.source
+  let stop := (ctx.ref.getTrailingTailPos?.map (·.byteIdx)).getD (source.utf8ByteSize + 1)
+  let first? ← (changedFrom? ctx.fileName source doc.texts.source).toBaseIO
+  let .ok (some first) := first? | return none
+  return if stop ≤ first then some { key, doc, stop } else none
+
+-- Runs `f` while no engine can change its document. `f` gets whether the lease holds.
+private def Lease.guarded {α : Type} (l : Lease) (f : Bool → Control → BaseIO α) : BaseIO α := do
+  let allowed ← l.doc.allowed
+  locked do
+    let now ← control.get
+    -- (the texts since the one with which the command was compared)
+    f (allowed && now.docs.any fun (_, d) =>
+      d.id == l.doc.id && d.texts.keeps l.doc.texts.number l.stop) now
+
+/-- True while the lease holds: the import of the command is the present one, no later text differs
+before the end of the command, the engine is open and has its permit, and no file of the import
+changed while it was read. Once it is false it stays false. -/
+def Lease.holds (l : Lease) : BaseIO Bool := l.guarded fun holds _ => pure holds
+
+/-- A command that got its lease from `bridge` (or none) and may still compute. -/
+private structure Running where
+  /-- Its lease. It is `none` for a command that no document has. -/
+  lease? : Option Lease
+  /-- Ends when nothing has the answer of `bridge` any more (`whileHeld`). Then the command has
+  ended, and so has the computation whose result it keeps. -/
+  ended : Task (Option Unit)
+
+private builtin_initialize running : IO.Ref (Array Running) ← IO.mkRef #[]
+
+-- The commands that may still compute, without those that ended. Call it under the lock.
+private def stillRunning : BaseIO (Array Running) := do
+  let mut now := #[]
+  for r in (← running.get) do
+    unless ← IO.hasFinished r.ended do now := now.push r
+  running.set now
+  return now
+
+-- Does `act`, for a function that has the promise `held` as long as it exists. Nobody resolves the
+-- promise, and Lean ends the task of a promise that is gone. So the task tells when the last copy
+-- of the function is gone. (Not inlined: the function must have the promise, not only its task.)
+@[noinline] private def whileHeld (held : IO.Promise Unit) (act : BaseIO Unit) : BaseIO Unit := do
+  unless ← held.isResolved do act
+
+/-- The `#cad` commands of which a computation still runs in this process, for the status of the
+engine. A command of a document that another engine has open is left out. -/
+def Session.computing (session : Session) : BaseIO Computing := do
+  if (← running.get).isEmpty then return {}
+  let mut c : Computing := {}
+  for r in (← locked stillRunning) do
+    match r.lease? with
+    | some l =>
+      if ← l.holds then
+        if l.key == session.key then c := { c with present := c.present + 1 }
+      else c := { c with past := c.past + 1 }
+    | none => c := { c with past := c.past + 1 }
+  return c
+
 private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
+  let lease? ← lease? ctx
+  let held ← IO.Promise.new
+  locked do running.set ((← stillRunning).push { lease?, ended := held.result? })
+  let some lease := lease? | return (0, {}, none, fun _ f => whileHeld held (f true false))
   let s ← control.get
-  let matchesDoc := s.docs.filter fun (_, doc) =>
-    doc.path == ctx.fileName && doc.source == ctx.fileMap.source
-  let some (key, doc) := matchesDoc[0]? | return (0, {}, none, fun _ f => f true false)
   let home := (env.getModuleIdxFor? `CadView.Cad.installCadBridge).bind fun i =>
     env.allImportedModuleNames[i.toNat]?
-  let valid := !s.retired && matchesDoc.size == 1 && s.eligible.contains key &&
-    pin == measurePin && home == some `CadView.Cad.Dispatch && doc.id < UInt64.size
-  let valid := valid && (← doc.allowed) && (← layout.canReplay.toBaseIO).toOption == some true
+  let id := lease.doc.id
+  let valid := !s.retired && s.eligible.contains lease.key &&
+    pin == measurePin && home == some `CadView.Cad.Dispatch && id < UInt64.size
+  let valid := valid && (← lease.doc.allowed) &&
+    (← layout.canReplay.toBaseIO).toOption == some true
   let paths := if valid then some (stage layout) else none
-  return (doc.id.toUInt64, identityBytes, paths, fun _ f => do
-    let trusted ← doc.allowed
-    locked do
-      let now ← control.get
-      let fresh := trusted && now.docs.any (·.2.id == doc.id)
-      f fresh (fresh && valid && !now.retired && now.eligible.contains key))
+  return (id.toUInt64, identityBytes, paths, fun _ f => whileHeld held <|
+    lease.guarded fun holds now =>
+      f holds (holds && valid && !now.retired && now.eligible.contains lease.key))
 
 private unsafe def installUnsafe (permit : Ideil.Rt.Permit .engine) (d : Layout)
     (shared : Bool) : IO Unit := do

@@ -69,7 +69,7 @@ if [ "${1-}" = --list-units ]; then
   printf '0\tplain\tFirst\n1\ttiming\tSecond.timing\nunits\t2\n'
   exit 0
 fi
-[ -z "${IDEIL_TEST_CLAIMS+x}${IDEIL_TEST_COSTS+x}${IDEIL_TEST_RERUN+x}${IDEIL_TEST_UNITS+x}" ]
+[ -z "${IDEIL_TEST_CLAIMS+x}${IDEIL_TEST_COSTS+x}${IDEIL_TEST_RERUN+x}${IDEIL_TEST_UNITS+x}${IDEIL_TEST_PART+x}" ]
 [ "$IDEIL_TEST_UNIT_TIMES" = 1 ]
 n=0
 case "$IDEIL_TEST_SHARD" in
@@ -103,7 +103,7 @@ ENGINE
 chmod +x "$d/engine"
 for plant in complete warning contradiction unavailable duplicate hangup truncated empty twice mismatch fail hung skipped wrong inconclusive; do
   limit=10; [ "$plant" = hung ] && limit=2
-  env plant="$plant" IDEIL_TEST_RESERVE_GIB=0 IDEIL_TEST_CLAIMS="$d" IDEIL_TEST_COSTS=x IDEIL_TEST_RERUN=1 IDEIL_TEST_UNITS=x \
+  env plant="$plant" IDEIL_TEST_RESERVE_GIB=0 IDEIL_TEST_CLAIMS="$d" IDEIL_TEST_COSTS=x IDEIL_TEST_RERUN=1 IDEIL_TEST_UNITS=x IDEIL_TEST_PART=x \
     python3 -I "$root/scripts/par.py" --engine "$d/engine" --seconds "$limit" > "$d/$plant" 2>"$d/$plant.err"
   rc=$?
   if [ "$plant" = complete ] || [ "$plant" = warning ]; then

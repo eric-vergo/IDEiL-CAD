@@ -51,6 +51,7 @@ are in progress.
 * `headerAgain`: the messages of the header again, when the processor of Lean used the header again.
 * `evalScratch`: the scratchpad.
 * `importCount`: how often this process imported a header.
+* `takeImportTurn`: one import of the process at a time.
 
 ## Implementation notes
 
@@ -109,6 +110,22 @@ environments (the language server restarts its worker on a change of the header 
 new import keeps its memory, about 0.4 GB for `Init` alone. `Ideil.UI.EngineBridge` changes to the
 external engine past `IDEIL_EMBEDDED_MAX_IMPORTS`. -/
 builtin_initialize importCount : IO.Ref Nat ← IO.mkRef 0
+
+-- Ends with the import of this process that took its turn last (`takeImportTurn`).
+private builtin_initialize importTurn : IO.Ref (Task Unit) ← IO.mkRef (.pure ())
+
+/-- Waits until every import of this process that took its turn earlier has ended. The turn is then
+the caller's, and the result ends it. A turn also ends when nothing can end it any more.
+
+`Lean.importModules` needs a flag of the process (`Lean.enableInitializersExecution`), and the end
+of each import clears that flag. So an import must not start while another one goes on, also when
+they are of two engines. That occurs, because Lean cannot stop an import: when an engine is closed,
+by a restart or by a switch to another file, its import goes on beside the next engine. -/
+def takeImportTurn : BaseIO (BaseIO Unit) := do
+  let turn ← IO.Promise.new
+  let before ← importTurn.swap (turn.resultD ())
+  IO.wait before
+  return turn.resolve ()
 
 /-- The real path of `p` (its symbolic links and `..` components resolved), or `none` when it
 cannot be resolved (a file that is not there, a folder that cannot be read). -/
@@ -375,9 +392,13 @@ asked at each such import, about this header, so a source, a build product or a 
 since the last one is seen. The options tell where the setup holds (`SetupScope.of?`). An engine
 that no lookup of a project made has no scope, and is not asked. The message of a refused header is
 one of `isCadRefusal`. An elaboration beside the current run (`RunCall.beside`) never makes such an
-import, because only the import of the current run is compared with its files. -/
+import, because only the import of the current run is compared with its files.
+
+Before anything of the project loads, the import takes its turn (`takeImportTurn`). `turn` gets the
+action that ends it, which the caller runs when Lean has the import, or the refusal. A header that
+nobody waits for any more when its turn comes is refused (`RunCall.over?`). -/
 def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCall)
-    (stx : Elab.HeaderSyntax) :
+    (turn : BaseIO Unit → BaseIO Unit) (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
   c.onImport call
@@ -396,7 +417,10 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
     if cad then
       if let some why ← c.problem? call scope reached stx then return ← refuse why
   let opts := opts.erase SetupScope.key
+  let opts := if cad then CadHost.documentOption.set opts call.document else opts
   let plugins := pluginsFor c.plugins c.rooted imports
+  turn (← takeImportTurn)
+  if let some why ← call.over? then return ← refuse why
   if let some why ← pluginClash? plugins then return ← refuse why
   c.admit imports plugins
   -- (a refused header is not imported, and keeps no memory)
@@ -419,8 +443,15 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
 (`setupImports`). -/
 def mkProcessor (mod : Name) (c : ImportContext := {}) : IO Proc := do
   let opts ← elabOpts c.options
-  return { process := fun call => Language.Lean.process (setupImports mod opts c call)
-           old := ← IO.mkRef none }
+  let process (call : RunCall) (old? : Option Lean.InitialSnapshot) :
+      ProcessingM Lean.InitialSnapshot := do
+    let turn ← IO.mkRef (pure () : BaseIO Unit)
+    let snap ← Language.Lean.process (setupImports mod opts c call turn.set) old?
+    if let some header := snap.result? then
+      -- (a header that this run took from the run before it has no turn)
+      BaseIO.chainTask (sync := true) header.processedSnap.task fun _ => do (← turn.get)
+    return snap
+  return { process, old := ← IO.mkRef none }
 
 /-- One run of processor `p` on `ictx` from the snapshot of its last run, as
 `Language.mkIncrementalProcessor` runs it. With `cut`, that snapshot is first cut back to its header
@@ -433,16 +464,6 @@ def Proc.run (p : Proc) (ictx : Parser.InputContext) (cut : Bool := false) (call
   let snap ← p.process call old { ictx with }
   p.old.set (some snap)
   return snap
-
--- True if the run of the version `new` takes the header of the version `old` just before it, with
--- its import. The rule is that of Lean's processor (`Language.Lean.process`): both headers read,
--- and they are the same syntax at the same places. What follows the last token does not count.
-private def sameHeader (path : System.FilePath) (old new : String) : IO Bool := do
-  let header? (text : String) : IO (Option Syntax) := do
-    let (stx, _, msgs) ← Parser.parseHeader (Parser.mkInputContext text.crlfToLf path.toString)
-    return if msgs.hasErrors then none else some stx.raw.unsetTrailing
-  let (some a, some b) := (← header? old, ← header? new) | return false
-  return b.eqWithInfo a
 
 -- `tagOf` and `convertMessages` (visible + tagged silent diagnostics) are in
 -- `Ideil.Engine.Embedded.Status`, which `declStatus` shares.
@@ -599,9 +620,13 @@ a run reading the processor when it starts, behind an import, took the snapshots
 before it into the new processor.
 
 The run belongs to the epoch that `st.epoch` has now. A question of its import ends when that
-number changes. The run says to `cad?` when its import ended, before the next one can start. -/
+number changes. The run says to `cad?` when its import ended, before the next one can start.
+
+`first?` is the first byte at which the run can differ from the run before it whose import it takes
+(`changedFrom?`), and `none` when it makes an import of its own. `cad?` gets it with the text. -/
 def startRun (st : State) (path : System.FilePath) (version : Nat) (text : String)
-    (cut : Bool := false) (cad? : Option CadHost.Session := none) : IO Unit := do
+    (cut : Bool := false) (cad? : Option CadHost.Session := none) (first? : Option Nat := none) :
+    IO Unit := do
   let gen ← st.genCounter.modifyGet fun g => (g + 1, g + 1)
   st.report.set { gen, done := false }
   -- superseded requests end with `requestCancelled` instead of burning CPU
@@ -611,17 +636,22 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
   let mod ← moduleFromDocumentUri uri
   let dm : DocumentMeta := {
     uri, mod, version, text := text.toFileMap, dependencyBuildMode := .never }
-  if let some cad := cad? then cad.beginRun dm.mkInputContext.fileName dm.text.source
+  -- (after a cut no command of the run before is kept)
+  let first? := if cut then first?.map fun _ => 0 else first?
+  let document ← if let some cad := cad? then
+      cad.beginRun dm.mkInputContext.fileName dm.text.source first?
+    else pure 0
   let prev ← st.lastRun.get
   let prevImport ← st.lastImport.get
   let proc ← st.processor.get
   let epoch ← st.epoch.get
-  let call : RunCall := { over? := do
-    return if (← st.epoch.get) == epoch then none else some supersededReason }
+  let call : RunCall := {
+    over? := return if (← st.epoch.get) == epoch then none else some supersededReason
+    document }
   let ended : BaseIO Unit := if let some cad := cad? then cad.importEnded else pure ()
   -- Run the processor after the previous invocation returned (it is cheap:
   -- it only fast-forwards over reusable snapshots and spawns tasks) and after the previous
-  -- run's import ended: a tab switch during an import must not start a second one.
+  -- run's import ended: `cad?` has the files of one import, that of the last run.
   let run ← IO.mapTask (t := prev) (prio := .dedicated) fun _ => do
     let _ ← IO.wait prevImport
     try
@@ -1349,24 +1379,19 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       | some (_, _, t), some g => pure (g == (← st.genCounter.get) && t == text)
       | _, _ => pure false
     let mode := if mode == .refresh && fresh then .update else mode
+    -- where the text changed since the run before, when this run takes the import of that run
+    let old? := (← current.get).map (·.2.2)
+    let first? ← match mode, old? with
+      | .start, _ | _, none => pure none
+      | _, some old => changedFrom? path.toString old.crlfToLf text.crlfToLf
     -- a re-check goes on counting for the same text again, and for exactly its own text after an
     -- edit that did not change the header. For another text, or over another import, it decides
     -- nothing, and a run afresh is the truth of its text (against the imports it reads now).
-    let counts ← match mode, ← current.get with
-      | .update, some (p, _, old) =>
-        if p != path then pure false
-        else if old == text then pure true
-        else if (← sideText.get) != some text.crlfToLf then pure false
-        else sameHeader path old text
-      | _, _ => pure false
+    let counts := mode == .update &&
+      (old? == some text || (first?.isSome && (← sideText.get) == some text.crlfToLf))
     unless counts do voidSide
     -- nobody waits any more for an import of a header that this run does not take
-    let anew ← match mode, ← current.get with
-      | .start, _ | _, none => pure true
-      | _, some (_, _, old) =>
-        if old == text || (← IO.hasFinished (← st.lastImport.get)) then pure false
-        else not <$> sameHeader path old text
-    if anew then st.epoch.modify (· + 1)
+    if first?.isNone then st.epoch.modify (· + 1)
     match mode with
     | .start =>
       -- a fresh processor does not know the old snapshots: cancel them
@@ -1378,7 +1403,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       if let some d ← st.doc.get then cancelDoc d
     | .update => pure ()
     current.set (some (path, version, text))
-    startRun st path version text (cut := mode == .refresh) (cad? := some cad)
+    startRun st path version text (cut := mode == .refresh) (cad? := some cad) (first? := first?)
     -- (again: a re-check that started meanwhile has the new number, but it did not wait for this
     -- run, so it can have the document of the run before)
     unless counts do voidSide
@@ -1429,7 +1454,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
             some version else none)
         | _, _ => pure none
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
-               finished }
+               finished, computing := ← cad.computing }
     inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check

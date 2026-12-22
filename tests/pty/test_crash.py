@@ -12,7 +12,9 @@ recovery copies go to the per-user temporary folder (`<TMPDIR>/ideil-cad-recover
 link planted at the folder's name is refused. A stack overflow in the embedded engine
 aborts the process but leaves the tty restored and the edit kept, and in the supervised engine ends
 only the worker. The `#eval` and size guards pick the external engine, and a runaway `#eval` is
-stopped by an engine restart (Ctrl-R) or by the supervisor replacing the stuck worker.
+stopped by an engine restart (Ctrl-R) or by the supervisor replacing the stuck worker. A solid that
+leancad never finishes keeps its worker as long as the file has it, and in the embedded engine the
+editor says that nothing stops it there.
 
     python3 -m unittest discover -s tests/pty -p test_crash.py -v
 
@@ -38,6 +40,12 @@ from harness_py import (App, IDENTITY, ROOT, SCRATCH_HOME, copy_text, pid_exists
 
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 LEAVE_ALT = b"\x1b[?1049l"
+# Leancad never finishes the first solid of this file (lines 6 and 7): its height is the end of a
+# count of a million million steps. Its command waits 0.1 s for it.
+ENDLESS = ("import CadView\nopen LeanKernel Solid\ndef count : Nat → Nat → Nat\n"
+           "  | 0, a => a\n  | n + 1, a => count n (a + n % 3)\nset_option cad.timeout 100 in\n"
+           "#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (count 1000000000000 1 : Rat)))\n"
+           "#cad block (vec 0 0 0) (vec 1 1 1)\n")
 # The recovery folder's name in a temporary folder: this app's (ideil-cad-recover), and the
 # installed IDEiL's, which no run of this app may make either.
 RECOVER = IDENTITY["folder"] + "-recover"
@@ -382,6 +390,53 @@ class CrashTest(unittest.TestCase):
         c0 = self.cpu_seconds(a)
         time.sleep(3)
         self.assertLess(self.cpu_seconds(a) - c0, 1.0, "CPU still busy after the respawn")
+
+    def test_supervised_endless_cad(self):
+        """Under the default engine, a solid that leancad never finishes belongs to the file as long
+        as the file has it: text typed below is checked by the same worker, and the engine item
+        says that leancad computes. The supervisor replaces the worker when the solid is
+        deleted."""
+        path = os.path.join(self.tmp, "endless.lean")
+        with open(path, "w") as f:
+            f.write(ENDLESS)
+        a = self.open(path, {"IDEIL_ENGINE": None, "IDEIL_WORKER_RSS_POLL_MS": "500",
+                             "IDEIL_WORKER_STUCK_MS": "1000"}, cols=160)
+        a.wait_for(r"\| supervised idle \[leancad computing\]", timeout=90)
+        old = self.workers(a)
+        a.send_keys("<C-End>-- typed")
+        a.wait_for(r"endless\.lean\*")
+        a.wait_for(r"\| supervised idle \[leancad computing\]", timeout=30)
+        # the rule of a worker that does not stop needs 2 s of its CPU time in two polls: it has
+        # more than twice that, and the worker is still there
+        c0 = self.cpu_seconds(a)
+        a.wait_until(lambda _: self.cpu_seconds(a) - c0 > 5, "5 s of CPU time", timeout=90)
+        self.assertEqual(self.workers(a), old, "the worker was replaced")
+        a.wait_for(r"\| supervised idle \[leancad computing\]")
+        self.assertNotIn("worker restarted", a.text())
+        # its command goes (lines 6 and 7)
+        a.send_keys("<C-Home>" + "<Down>" * 5 + "<S-Down><S-Down><Del>")
+        a.wait_for(r"worker restarted \(previous elaboration did not stop\)", timeout=60)
+        a.wait_for(r"\| supervised idle \(pid", timeout=60)
+        self.assertFalse(set(self.workers(a)) & set(old), "the worker was not replaced")
+
+    def test_embedded_endless_cad(self):
+        """In the embedded engine leancad computes inside the editor, and nothing stops it: the
+        editor says so when the file is opened and at Restart Engine, with the engine that helps.
+        It still ends when the user quits."""
+        path = os.path.join(self.tmp, "endless.lean")
+        with open(path, "w") as f:
+            f.write(ENDLESS)
+        a = self.open(path, {"IDEIL_ENGINE": "embedded", "IDEIL_EVAL_GUARD": None}, cols=240)
+        helps = (r"the supervised engine \(IDEIL_ENGINE=supervised, the default\) runs it in a "
+                 r"process of its own, which Ctrl-R ends")
+        a.wait_for(r"a slow #cad goes on after its wait and cannot be stopped by Ctrl-R; " + helps)
+        a.wait_for(r"\| embedded idle \[leancad computing\]", timeout=90)
+        a.send_keys("<C-r>")
+        a.wait_for(r"leancad's computation goes on inside the editor and cannot be stopped; " + helps)
+        a.wait_for(r"\| embedded ⟳", timeout=30)
+        a.wait_for(r"\| embedded idle \[leancad computing\]", timeout=90)
+        a.send_keys("<C-q>")
+        a.wait_exit(timeout=30)
 
     def test_supervised_stack_overflow_survives(self):
         """An overflow (or an OOM kill) under the supervised engine ends

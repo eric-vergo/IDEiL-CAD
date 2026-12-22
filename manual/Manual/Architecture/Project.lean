@@ -165,7 +165,9 @@ process never stops the editor.
   {api}`Ideil.Project.DefaultTarget` reads the lakefile, without a run of it, for what a plain
   `lake build` builds. This is the roots and globs of the default targets, and the modules of the
   root package that they import. IDEiL offers Build (F7) only for a module in that set, and
-  `lake build <Module>` for any other module. The late answer of a file that started from the
+  `lake build <Module>` for any other module. When only the private Lake of the app brings the
+  module up to date and Build does not run it, IDEiL gives its command
+  ({name}`Ideil.Project.privateAdvice?`). The late answer of a file that started from the
   project record holds the same text.
 
   For a {file}`lakefile.lean`, the reader works on the tokens of the code
@@ -236,10 +238,13 @@ most 512): not read".
 tag := "arch-project-build"
 %%%
 
-{name}`Ideil.Project.start` runs the `lake build` of the toolchain of the workspace in the root. It
-returns immediately with a {name}`Ideil.Project.Run`. Two background tasks append the lines of the
-output when they arrive, and a third task waits for the exit code. Each tick, the editor reads a
-{name}`Ideil.Project.Snapshot`, which only reads references.
+{name}`Ideil.Project.start` runs the `lake build` of the toolchain of the workspace in the root. In
+an installed app it first finds out, in the background, if a module of the build imports a library
+that comes with the app ({name}`Ideil.Project.buildLake`). The Lake of the toolchain cannot compile
+such a module, so the build then runs the private Lake of the app, and the output starts with the
+reason. The build returns immediately with a {name}`Ideil.Project.Run`. Two background tasks append
+the lines of the output when they arrive, and a third task waits for the exit code. Each tick, the
+editor reads a {name}`Ideil.Project.Snapshot`, which only reads references.
 
 {name}`Ideil.Project.parseLocation` recognizes the two forms in which Lean reports a problem in
 build output: `error: Path/File.lean:6:8: msg` from Lake and `Path/File.lean:6:8: error: msg` from
@@ -986,8 +991,8 @@ tag := "arch-project-modules"
 : {api}`Ideil.Project.Bundled`, {api}`Ideil.Project.BundledReach`
 
   The libraries that come with the app: where the app has them, which file gets them, and the note
-  on a failed import. Whether a file's imports reach the modules of a project's own copy of a
-  library, read from the project's source headers.
+  on a failed import. Whether imports lead to the modules of a library, read from the headers of
+  the project's sources.
 
 : {api}`Ideil.Project.Links`
 
@@ -998,6 +1003,10 @@ tag := "arch-project-modules"
 
   The supervisor of the CAD worker of a document, the folder of its files, and the decoding of a
   scene.
+
+: {api}`Ideil.Project.BuildLake`
+
+  The Lake that runs a build: that of the toolchain, or the private one of the app.
 
 : {api}`Ideil.Project.Build`
 

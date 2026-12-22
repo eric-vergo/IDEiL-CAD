@@ -42,6 +42,7 @@ when all the default targets were read.
 * `Pat`, `Pat.matches`: a root module or a glob of a default target.
 * `Defaults`: the patterns that were read, and whether they are all.
 * `parseToml`, `parseLean`, `patterns?`: the default targets of a lakefile.
+* `startModules`: the modules that a set of patterns names.
 * `closure`: the modules of the root package that a set of patterns gets to through imports.
 * `inDefault?`: if `lake build` builds a module.
 -/
@@ -491,20 +492,27 @@ def modulesBelow (root : FilePath) (m : String) (limit : Nat := 20000) : IO (Arr
   return (fs.qsort Ideil.Project.Tree.depthFirstLt).map fun r =>
     s!"{m}.{(((r.dropEnd 5).toString).replace "/" ".")}"
 
-/-- The modules of the root package at `root` that `pats` get to through imports. These are the root
-modules, the modules that a glob matches (`modulesBelow`), and the modules that they import. The
-header of each file is read one time. Modules without a file under `root` are not followed. There
-are at most `limit` modules. -/
+/-- The modules that `pats` name in the root package at `root`: the root modules, and the modules
+that a glob matches (`modulesBelow`, at most `limit` for each). -/
+def startModules (root : FilePath) (pats : Array Pat) (limit : Nat := 20000) :
+    IO (Array String) := do
+  let mut ms := #[]
+  for p in pats do
+    match p with
+    | .one m => ms := ms.push m
+    | .sub m self =>
+      if self then ms := ms.push m
+      ms := ms ++ (← modulesBelow root m limit)
+  return ms
+
+/-- The modules of the root package at `root` that `pats` get to through imports. These are the
+modules that they name (`startModules`), and the modules that those import. The header of each file
+is read one time. Modules without a file under `root` are not followed. There are at most `limit`
+modules. -/
 partial def closure (root : FilePath) (pats : Array Pat) (limit : Nat := 20000) :
     IO (Std.HashSet String) := do
   let mut seen : Std.HashSet String := {}
-  let mut todo : Array String := #[]
-  for p in pats do
-    match p with
-    | .one m => todo := todo.push m
-    | .sub m self =>
-      if self then todo := todo.push m
-      todo := todo ++ (← modulesBelow root m limit)
+  let mut todo ← startModules root pats limit
   while !todo.isEmpty && seen.size < limit do
     let m := todo.back!
     todo := todo.pop

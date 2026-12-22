@@ -462,6 +462,8 @@ Tested:
 - the lookup and the record: `LeanTests/LakeReuse.lean` (the record's key and invalidation by each
   watched file, the late verdict, the restart), `LeanTests/LakeServerSetup.lean`,
   `LeanTests/NotBuiltImports.lean` (the warning names the module and the command),
+  `LeanTests/PrivateLake.lean` (the builds that need the private Lake of the app, and the advice
+  that names it),
   `LeanTests/EngineStartMessages.lean` (what the status line says while the lookup runs or runs
   over its limit);
 - the document of a setup: `LeanTests/DocumentIdentity.lean` (with the real Lake, in both engines:
@@ -526,7 +528,9 @@ The "imports not built" message says `run build (F7)` when a plain `lake build` 
 and says that a module "is outside the default target" when it does not. Both are statements about
 the project, so each needs a ground: IDEiL reads the lakefile (`Ideil.Project.DefaultTarget`) and
 never runs it (a run of a lakefile is a run of the project's code, and a Lake run for each warning
-is slow).
+is slow). Build reads the same default targets to find out which Lake it needs: a module over a
+library that comes with the app is compiled by the app's private Lake
+(`docs/design/bundled-libraries.md`, "The private compiler and Lake").
 
 - **A `lakefile.lean` is read as tokens of code** (`Ideil.Lang.LeanTokens.tokens?`): string
   literals with escapes, raw strings, interpolated strings with the code of their holes, character

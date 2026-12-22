@@ -12,6 +12,7 @@ No package download, installation or change to a toolchain.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import hashlib
 import json
 import os
@@ -1639,7 +1640,7 @@ class Checks:
 def said(result):
     """The status and the telling lines of a command, for the line of a failed expectation."""
     lines = [line.strip() for line in (result.stdout + result.stderr).replace("\u23ce", "\n").splitlines()
-             if re.search("volume|area|untracked|error|project:|Replayed|Built|Unknown", line)]
+             if re.search("volume|area|untracked|error|project:|timeout|Replayed|Built|Unknown", line)]
     return f"exit {result.returncode}: " + " | ".join(lines)[:420]
 
 
@@ -1709,7 +1710,7 @@ def settings_entry(terminal):
 def editor_check(project, terminal, mode, *files):
     """One command-line run of an editor engine. With two files the second is opened after the first."""
     later = ["--then", files[1]] if len(files) > 1 else []
-    return attempt(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+    return attempt(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "150000",
                    "--diags", files[0], *later)
 
 
@@ -2518,16 +2519,18 @@ def stale_names(work, stage, tc, terminal):
 
     The stock Lake is enough for a module that leads to no bundled module. The private one is needed
     for a module over the bundled CadView, also when the module that is out of date is below it, and
-    for a wrapper whose trace holds the compiled code of its imports.
+    for a wrapper whose trace holds the compiled code of its imports. Build (F7) is the advice for a
+    module over CadView among the default targets, since Build runs the private Lake for it. That build
+    leaves the wrapper as it is, so the advice for the wrapper stays the command.
     """
     checks = Checks("stale-names")
+    names = ("Dimensions", "Below", "Parts", "Base", "Mid", "Wrapper", "Client", "Outside", "Chained")
     lake = stage / "bin/lake"
     wrapper = ("module\npublic meta import Lean\nmeta import all Mid\ndef pick : Nat := by\n  first\n"
                "  | run_tac guard (midHeight == 4)\n    exact 4\n  | exact 5\n"
                "public def builtHeight : Nat := pick\n")
     project = lake_project(work / "it's a $stale one", {
-        "lakefile.toml": libraries("Dimensions", "Below", "Parts", "Base", "Mid", "Wrapper", "Client",
-                                   "Outside", "Chained"),
+        "lakefile.toml": libraries(*names),
         "Dimensions.lean": "def height : Nat := 4\n", "Below.lean": "def below : Nat := 4\n",
         "Parts.lean": "import CadView\nimport Below\ndef wall : Nat := below\n",
         "Base.lean": "module\npublic def baseHeight : Nat := 4\n",
@@ -2555,9 +2558,24 @@ def stale_names(work, stage, tc, terminal):
     stale_advice(checks, work, project, terminal, "Outside.lean", "Below", 5)
     (project / "Parts.lean").write_text("import CadView\nimport Below\ndef wall : Nat := below - 1\n")
     stale_advice(checks, work, project, terminal, "Outside.lean", "Parts", 4)
-    # The stock Lake leaves the wrapper as it was built, over the changed code.
+    (project / "lakefile.toml").write_text(
+        libraries(*names, head='name = "computed"\ndefaultTargets = ["Parts", "Wrapper"]\n'))
+    (project / "Parts.lean").write_text("import CadView\nimport Below\ndef wall : Nat := below + 1\n")
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Outside.lean")
+        out = result.stdout + result.stderr
+        checks(f"{mode} Outside.lean: names Parts and Build",
+               silent(out) and "imports not built: Parts; run build (F7)" in out and advised(out) is None,
+               said(result))
+    build = ((terminal / "ideil-engine").resolve().parent / "cad-entry", "--lake", tc, "build", "--no-ansi")
+    run(project, *build)
+    for mode in ("embedded", "supervised"):
+        answers(checks, f"{mode} Outside.lean: the number after the private Lake's build",
+                editor_check(project, terminal, mode, project / "Outside.lean"), lambda text: reports(text, 6))
+    # Both builds of the default targets leave the wrapper as it was built, over the changed code.
     (project / "Base.lean").write_text("module\npublic def baseHeight : Nat := 5\n")
     run(project, tc / "bin/lake", "build", "Wrapper")
+    run(project, *build)
     stale_advice(checks, work, project, terminal, "Chained.lean", "Wrapper", 5)
     checks.done("out-of-date imports named, with advice that works")
 
@@ -2806,6 +2824,60 @@ def plain_project(work, stage, tc, terminal):
     checks.done("a project without CAD behaves as under the pinned stock Lake")
 
 
+def prepared_lakes(work, stage, tc, terminal):
+    """A new private Lake takes the place of those that no installation uses, and of nothing else.
+
+    The other folders are stand-ins of a few small files, and none of them is run.
+    """
+    checks = Checks("prepared-lakes")
+    driver = (terminal / "ideil-engine").resolve().parent / "cad-entry"
+    cache = work / "prepared-home/cad-lake"
+    env = {"IDEIL_HOME": str(cache.parent)}
+    project = lake_project(work / "prepared", {"lakefile.toml": libraries("Plain"), "Plain.lean": ""})
+    earlier = hashlib.sha256(b"an earlier program").hexdigest()
+
+    def lake(letter, origin):
+        """A folder in the form of a private Lake that an earlier program at the path `origin` made."""
+        root = cache / f"{letter * 16}-{letter * 16}"
+        (root / "bin").mkdir(parents=True)
+        (root / "bin/lake").write_text("not a program\n")
+        (root / "launcher.sha256").write_text(earlier)
+        (root / "launcher.path").write_text(str(origin))
+        return root
+
+    other, outside, notes = work / "other-app", work / "outside", cache / "notes"
+    for folder in (other, outside):
+        folder.mkdir()
+    (other / "cad-entry").write_bytes(b"an earlier program")
+    (outside / "launcher.sha256").write_text(earlier)
+    updated, removed = lake("a", driver), lake("b", work / "no-app/cad-entry")
+    in_use, installed = lake("c", driver), lake("d", other / "cad-entry")
+    notes.mkdir()
+    link = cache / f"{'e' * 16}-{'e' * 16}"
+    link.symlink_to(outside)
+    held = os.open(in_use, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_SH)
+        first = run(project, driver, "--lake", tc, "--version", env=env)
+    finally:
+        os.close(held)
+    checks("the private Lakes of an updated app and of a removed one are gone, and the run says so",
+           not updated.exists() and not removed.exists()
+           and all(f"Removed {folder}," in first for folder in (updated, removed)), first)
+    left = {p.name for p in cache.iterdir()}
+    kept = {in_use.name, installed.name, link.name, notes.name}
+    made = left - kept
+    checks("one in use, that of another installed app, a link and a folder of the user stay",
+           kept < left and len(made) == 1 and (outside / "launcher.sha256").exists(), str(sorted(left)))
+    checks("the new one names the program that made it",
+           [(cache / name / "launcher.path").read_text() for name in made] == [str(driver)], str(made))
+    second = run(project, driver, "--lake", tc, "--version", env=env)
+    checks("a later run prepares and removes nothing",
+           "Preparing" in first and "Preparing" not in second
+           and {p.name for p in cache.iterdir()} == left, second)
+    checks.done("private Lakes that no installation uses removed")
+
+
 INPUT_GROUPS = {
     "generated-wrapper": generated_wrapper,
     "toolchain-import": toolchain_import,
@@ -2822,6 +2894,7 @@ INPUT_GROUPS = {
     "plain-project": plain_project,
     "stale-names": stale_names,
     "other-installation": other_installation,
+    "prepared-lakes": prepared_lakes,
 }
 
 

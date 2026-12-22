@@ -96,7 +96,13 @@ Setup choices:
   kept for goals, hovers and incremental re-elaboration. Asynchronous elaboration meets messages out of
   source order; `sortDiagnostics` sorts by position, then message, before anyone reads them.
 - **Re-import.** `importModules` clears the initializer flag when it finishes, so `setupImports` calls
-  `enableInitializersExecution` before every import, as `Lean.Elab.runFrontend` does.
+  `enableInitializersExecution` before every import, as `Lean.Elab.runFrontend` does. The flag belongs
+  to the process, so its imports run one at a time (`Embedded.takeImportTurn`), whatever engine they
+  are for: "Lean: Restart Engine" and a switch to a file of another project close an engine while its
+  import can still run, and Lean cannot stop an import. The next engine asks Lake in the meantime, and
+  its import starts when the other one has ended. An import that never ends (an `initialize` that
+  loops) thus holds back every later import of its process: only the end of the process ends it. In
+  the supervised engine Restart Engine does that; in the embedded engine it is the end of the editor.
   `Embedded.importCount` counts the imports of the process, without the headers that were refused.
 - **State location.** `DocState`, `ReportState`, `State` and `toEditableDocument` live in
   `Ideil/Engine/Embedded/Requests.lean`, the base module that every request module (`Goals`, `GoTo`,
@@ -136,8 +142,10 @@ when it has them. In order:
    file also run when it is elaborated, and the trust rules, not this guard, cover them. `warn` (the
    default) keeps the embedded engine and says once that a runaway `#eval` (`evalWarnMessage`), or a
    slow `#cad` whose computation of leancad goes on after its wait (`cadWarnMessage`), cannot be
-   stopped by Restart Engine; `external` sends the file to the external engine; `off` says nothing.
-   The supervised engine needs no warning (Restart replaces its worker) and gets none.
+   stopped by Restart Engine, and that the supervised engine can stop it (`supervisedStops`);
+   `external` sends the file to the external engine; `off` says nothing. Restart Engine says it
+   again while leancad computes in the editor (`cadRestartMessage`). The supervised engine needs no
+   warning (Restart replaces its worker) and gets none.
 
 Two refusals complete the guards. The embedded engine refuses a file whose imports bring precompiled
 libraries it cannot load (`embeddedRefusal?`), because their code would otherwise run interpreted in
@@ -277,8 +285,12 @@ made-up samples:
   (`IDEIL_WORKER_STUCK_MS`, 5000) or more ago. Counting CPU *time* rather than a share of a core finds a
   loop that a saturated machine schedules on a fraction of a core, while an idle worker adds nothing
   however busy the machine is. Legitimate elaboration never counts: the reporter reports `busy` until
-  the whole tree is done, and requests are in flight. The note is `worker restarted (previous
-  elaboration did not stop)`.
+  the whole tree is done, and requests are in flight. A computation of leancad goes on after the wait
+  of its `#cad`, so an idle worker can have it for the present text. Such a worker is not stuck:
+  a new one would start the solid again from the start, after each edit below it. The worker counts
+  the commands that still compute (`EngineStatus.computing`), those of the present text and those that
+  are gone, and the rule holds only when none of the first or one of the second runs. The note is
+  `worker restarted (previous elaboration did not stop)`.
 - **Scratchpad growth.** While a scratch evaluation is pending the worker is sampled every
   `IDEIL_SCRATCH_RSS_POLL_MS` (500) and replaced once it grew more than `IDEIL_SCRATCH_RSS_MB` (8192;
   `off` disables) over its RSS at the start. A scratch evaluation that times out also replaces the
@@ -579,6 +591,9 @@ Tested:
   check, the plugin lane (`tests/fixtures/pluginproj`), the runtime lane against stand-in toolchains.
 - `tests/engine/watchdog.sh`: the RSS rule with a faked figure (no respawn below the limit, one above,
   none inside the gap) and the stuck rule on a deleted runaway `#eval`.
+- `LeanTests/LeftRunning.lean`: a solid that leancad computes after the wait of its command, in both
+  engines (the count of the present and of the past commands), and the end of `ideil-engine` while a
+  solid or an `#eval` runs.
 - `LeanTests/Engine.lean` (`ideil-engine-test`): JSON round trips of every `Req`, `Resp` and `Notify`,
   `WireTokens`, `importKey`, `watchDecide`, `stuckStep`/`stuckDecide` (including a loop starved to 30 %
   of a core, and an idle worker on a busy machine).
@@ -595,7 +610,8 @@ Tested:
 - `LeanTests/Interp.lean` (`ideil-interp-test`): the interpreter against `Lean.Environment.evalConst` on
   `tests/interp/corpus.lean`; it fails below 45 of 50 matches.
 - `tests/pty/test_crash.py` (the `#eval` guard's `external` and default `warn` modes, the line guard, runaway `#eval` under embedded and
-  supervised, a deleted runaway `#eval`, a stack overflow under supervised), `tests/pty/test_engine_ui.py`
+  supervised, a deleted runaway `#eval`, a solid that leancad never finishes under both, a stack overflow
+  under supervised), `tests/pty/test_engine_ui.py`
   (`SupervisedEngineUI`, including a killed worker that recovers), `tests/pty/test_interp.py`,
   `tests/pty/test_kernel.py`, `tests/pty/test_stress.py` (a 60 s key and resize monkey on a small file;
   RSS must stay within three times its start; the history keeps up to 1000 steps across undo and redo.
@@ -611,8 +627,9 @@ the depth scan are pure functions checked by tests only.
 - The embedded engine never returns the memory of an import; the import cap stops the growth at the cap,
   and the line and `#eval` guards are decided at open (or switch) from the text then: a file that grows
   past the line limit, or an `#eval` typed later, stays on the embedded engine.
-- In the embedded engine a runaway `#eval` keeps a thread spinning until the process exits; the default
-  `warn` says so. The supervised engine stops it by replacing the worker.
+- In the embedded engine a runaway `#eval`, or a solid that leancad does not finish, keeps a thread
+  spinning until the process exits, and each Restart Engine starts one more beside it; the default
+  `warn` says so, and names the supervised engine, which stops it by replacing the worker.
 - The runtime check is not a security boundary: whoever can change the user's toolchain can change `lean`
   and `lake` too, and the window between the check and the launcher's `dlopen` is not closed.
 - The shared-runtime worker exists on macOS only; elsewhere, and when the check fails, the built-in engine

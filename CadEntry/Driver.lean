@@ -96,6 +96,9 @@ public structure Imports where
   /-- The line that tells a caller of the settings lookup that the stock Lake cannot bring some
   import up to date. -/
   privateOnly : String
+  /-- The line beside it when a build of the import by this Lake can leave it as it is, because
+  only a measurement above it asks for the complete trace. -/
+  fileOnly : String
   /-- The imports in the header of a source file. -/
   header : FilePath → IO (Array Lean.Name)
   /-- The lookup for a search path of the workspace. The predicate tells which modules the
@@ -316,10 +319,13 @@ private def Guarded.say (g : Guarded) (why : String) : Std.AtomicT Checks IO Uni
     modify fun s => { s with said := s.said.push why }
     g.err.putStrLn why
 
-/-- Say once, to a caller who asked, that only this Lake brings the imports up to date. -/
-private def Guarded.tellPrivate (g : Guarded) : IO Unit :=
+/-- Say once, to a caller who asked, that only this Lake brings the imports up to date, and with
+`file` that a build of the import can leave it as it is. -/
+private def Guarded.tellPrivate (g : Guarded) (file : Bool := false) : IO Unit :=
   g.checks.atomically do
-    if (← get).hint then g.say g.imports.privateOnly
+    if (← get).hint then
+      g.say g.imports.privateOnly
+      if file then g.say g.imports.fileOnly
 
 /-- Whether a header imports a bundled module, or a module that leads to one. -/
 private def Guarded.overLibrary (g : Guarded) (header : Header) : IO Bool := do
@@ -396,7 +402,11 @@ private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
           if row.library then
             let library := imports.library
             trace := trace.mix (.ofHash (Lake.pureHash library) "installed CAD library")
-          if row.library || complete && input.isModule then (g.tellPrivate : IO Unit)
+          if row.library then (g.tellPrivate : IO Unit)
+          -- A module over the installed library that can measure has this trace in every build
+          -- here.
+          if complete && input.isModule then
+            (g.tellPrivate (file := !(row.library && row.measures)) : IO Unit)
           -- A file without `module` has this trace from Lake already.
           if complete && input.isModule then
             let info ← imported.await

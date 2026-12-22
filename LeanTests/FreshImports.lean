@@ -25,8 +25,8 @@ user sees. They run in the embedded engine and in the supervised one:
    only the Lake of the app knows it.
 4. **A copy in the project** (`copies`, `hidden`, `viewCopies`): the project gets its own copy of
    the library while an engine runs, or loses it.
-5. **New files** (`typed`): Lake is asked about the header in the editor. The file on disk can have
-   another header, or not be there yet.
+5. **New files** (`typed`, `unsaved`): Lake is asked about the header in the editor. The file on
+   disk can have another header, or not be there yet.
 6. **Other imports** (`quiet`, `beside`, `outlived`, `undone`): a file without the library is
    imported again without a question. The check of the saved text runs beside the document. It
    imports no library of its own, and what it finds over an earlier import does not reach the
@@ -36,13 +36,16 @@ user sees. They run in the embedded engine and in the supervised one:
 8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
    shows an old number beside a new one.
 9. **The CAD view** (`view`): its own worker shows no old scene, and gives the reason.
+
+The checks with an embedded engine run in processes of their own (`LeanTests.Support.runParts`).
+`rebuilt` belongs to `old` and `editorUnbuilt` to `editor`, each as a part of its own.
 -/
 
 namespace LeanTests.FreshImports
 
 open Ideil.Engine Ideil.Project Ideil.UI
 open LeanTests.DocumentIdentity (kinds withEngine settled trusting)
-open LeanTests.Support (Check permit waitUntil withTempDir)
+open LeanTests.Support (Check permit runParts waitUntil withTempDir)
 
 /-! ## The project -/
 
@@ -164,21 +167,28 @@ def refused (ms : Array String) : Bool :=
 
 /-! ## 1. Old modules -/
 
-/-- What stands behind the open document changes, with and without a build. -/
+/-- A way to another import in the same engine: it checks the messages after that import. -/
+abbrev Way := String → (Array String → Bool) → IO Unit
+
+/-- The two ways in the engine `eng` of the document: a restart, and an edit of the header. -/
+def ways (check : Check) (kind : String) (eng : Engine) : IO (Way × Way) := do
+  let edits ← IO.mkRef 0
+  let restart : Way := fun what ok => do
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: {what}: a restart" (ok ms) s!"{ms}"
+  let edit : Way := fun what ok => do
+    let v ← edits.modifyGet fun v => (v + 1, v + 1)
+    eng.update v (client ("".pushn '\n' v))
+    let ms ← settled eng
+    check s!"{kind}: {what}: an edit of the header" (ok ms) s!"{ms}"
+  return (restart, edit)
+
+/-- A source behind the open document changes without a build, and is then as before. -/
 def old (check : Check) : IO Unit := eachKind fun kind make root => do
   let file := root / "Client.lean"
   withEngine make file fun eng _ => do
-    let edits ← IO.mkRef 0
-    -- the two ways to another import in the same engine
-    let restart (what : String) (ok : Array String → Bool) : IO Unit := do
-      eng.restart
-      let ms ← settled eng
-      check s!"{kind}: {what}: a restart" (ok ms) s!"{ms}"
-    let edit (what : String) (ok : Array String → Bool) : IO Unit := do
-      let v ← edits.modifyGet fun v => (v + 1, v + 1)
-      eng.update v (client ("".pushn '\n' v))
-      let ms ← settled eng
-      check s!"{kind}: {what}: an edit of the header" (ok ms) s!"{ms}"
+    let (restart, edit) ← ways check kind eng
     eng.openDoc file client
     let ms ← settled eng
     check s!"{kind}: the document has the numbers of its project" (shows "24" ms) s!"{ms}"
@@ -187,6 +197,15 @@ def old (check : Check) : IO Unit := eachKind fun kind make root => do
       way "only a source changed, and nothing is measured over the old build" refused
     setHeight root 4
     restart "with the old source back, the build is current" (shows "24")
+
+/-- The modules behind the open document are built again: first one of them, and then all. -/
+def rebuilt (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  withEngine make file fun eng _ => do
+    let (restart, edit) ← ways check kind eng
+    eng.openDoc file client
+    let ms ← settled eng
+    check s!"{kind}: the document has the numbers of the first build" (shows "24" ms) s!"{ms}"
     setHeight root 5
     build root #["Dimensions"]
     for way in [edit, restart] do
@@ -219,37 +238,39 @@ def died (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 2. Changes meanwhile -/
 
-/-- A part of a compiled module is written after the engine asked Lake, and before it imports. A
-`module` file has more parts than another file, and each of them counts. -/
-def meanwhile (check : Check) : IO Unit := eachKind fun kind make root => do
-  let file := root / "Client.lean"
-  let lib : System.FilePath := ".lake" / "build" / "lib" / "lean"
-  withEngine make file fun eng _ => do
-    let touched (part : String) : IO Unit := do
-      let part := s!"Dimensions.{part}"
-      let there ← (root / lib / part).pathExists
-      IO.FS.writeFile (root / "touch") (lib / part).toString
-      eng.restart
-      let ms ← settled eng
-      check s!"{kind}: {part} is written while Lake answers, and there is no number"
-        (there && (volumes ms).isEmpty && ms.any (·.startsWith Embedded.cadRefused) &&
-          !(← (root / "touch").pathExists)) s!"{there} {ms}"
-      let inputs ← eng.inputs .all
-      check s!"{kind}: {part}: its module counts as changed" (inputs == .changed "Dimensions")
-        s!"{repr inputs}"
-    let again (what : String) : IO Unit := do
-      eng.restart
-      let ms ← settled eng
-      check s!"{kind}: {what}: the next import has the numbers again" (shows "24" ms) s!"{ms}"
-    eng.openDoc file client
-    let ms ← settled eng
-    check s!"{kind}: the numbers first" (shows "24" ms) s!"{ms}"
-    touched "olean"
-    again "an ordinary module"
-    IO.FS.writeFile (root / "Dimensions.lean") "module\npublic def height : Nat := 4\n"
-    build root
-    for part in ["olean.server", "olean.private", "ir.sig", "ir"] do touched part
-    again "a `module` file"
+/-- A part of the compiled module `Dimensions` is written after the engine asked Lake, and before it
+imports. A `module` file (`isModule`) has more parts than another file, and each of them counts. The
+document has one import after another, as `imports` says. During `some part` that part is written:
+there is no number, and the module counts as changed. During `none` nothing is written, and the
+numbers are there. -/
+def meanwhile (isModule : Bool) (imports : List (Option String)) (check : Check) : IO Unit :=
+  eachKind fun kind make root => do
+    if isModule then
+      IO.FS.writeFile (root / "Dimensions.lean") "module\npublic def height : Nat := 4\n"
+      build root
+    let file := root / "Client.lean"
+    let lib : System.FilePath := ".lake" / "build" / "lib" / "lean"
+    withEngine make file fun eng _ => do
+      let mut last := "nothing"
+      for part? in imports, i in [0:imports.length] do
+        let there ← match part? with
+          | some part =>
+            IO.FS.writeFile (root / "touch") (lib / s!"Dimensions.{part}").toString
+            (root / lib / s!"Dimensions.{part}").pathExists
+          | none => pure true
+        if i == 0 then eng.openDoc file client else eng.restart
+        let ms ← settled eng
+        let some part := part?
+          | check s!"{kind}: an import after {last} was written has the numbers" (shows "24" ms)
+              s!"{ms}"
+            continue
+        check s!"{kind}: {part} is written while Lake answers, and there is no number"
+          (there && (volumes ms).isEmpty && ms.any (·.startsWith Embedded.cadRefused) &&
+            !(← (root / "touch").pathExists)) s!"{there} {ms}"
+        let inputs ← eng.inputs .all
+        check s!"{kind}: {part}: its module counts as changed" (inputs == .changed "Dimensions")
+          s!"{repr inputs}"
+        last := part
 
 /-- The files behind an import are compared after it ended. A comparison before that is not kept,
 because the import can still read them. -/
@@ -448,40 +469,42 @@ def hidden (check : Check) : IO Unit := eachFolder fun kind make tmp => do
   IO.FS.writeFile (root / "more" / "src" / "CadView.lean") "def own : Nat := 7\n"
   build root #["more/CadView"]
   let file := root / "Doc.lean"
-  -- (after an editor in this process, a value says that our interpreter also gives it)
-  let its (ms : Array String) : Bool := ms == #["42"] || ms == #["interp: 42"]
   withEngine make file fun eng _ => do
     eng.openDoc file text
     let first ← settled eng
     eng.restart
     let ms ← settled eng
     check s!"{kind}: a copy of the library that only Lake finds is the one that is imported"
-      (its first && its ms) s!"{first} {ms}"
+      (first == #["42"] && ms == #["42"]) s!"{first} {ms}"
 
 /-! ## 5. New files -/
 
-/-- A file whose text in the editor is not the one on disk. The engine starts with the text of the
-tab, as the editor gives it. -/
+/-- An engine of the kind `kind` for a file whose text in the editor is `text`, and not the one on
+disk. The engine starts with the text of the tab, as the editor gives it. -/
+def makeFor (kind text : String) (file : System.FilePath) : IO (Engine × ProjectInfo) := do
+  let permit ← permit .engine
+  if kind == "embedded" then createEmbedded permit file (text? := some text)
+  else createSupervised permit file (interp := false) (text? := some text)
+
+/-- The header is typed after the engine started. -/
 def typed (check : Check) : IO Unit := eachKind fun kind _ root => do
-  let make (text : String) (f : System.FilePath) : IO (Engine × ProjectInfo) := do
-    let permit ← permit .engine
-    if kind == "embedded" then createEmbedded permit f (text? := some text)
-    else createSupervised permit f (interp := false) (text? := some text)
-  -- the header is typed after the engine started
   for (what, name, onDisk?) in [("a file that is not on disk", "New.lean", none),
       ("a file with another header on disk", "Client.lean", some "import Dimensions\n")] do
     let file := root / name
     if let some text := onDisk? then IO.FS.writeFile file text
-    withEngine (make (onDisk?.getD "")) file fun eng info => do
+    withEngine (makeFor kind (onDisk?.getD "")) file fun eng info => do
       eng.openDoc file (onDisk?.getD "")
       discard <| settled eng
       eng.update 1 client
       let ms ← settled eng
       check s!"{kind}: {what}: the header that is typed has its numbers before a save"
         (shows "24" ms) s!"{info.warning?} {ms}"
-  -- the engine starts with a header that is not on disk, and an import is typed that is not built
+
+/-- The engine starts with a header that is not on disk, and an import is typed that is not
+built. -/
+def unsaved (check : Check) : IO Unit := eachKind fun kind _ root => do
   let file := root / "Other.lean"
-  withEngine (make client) file fun eng info => do
+  withEngine (makeFor kind client) file fun eng info => do
     eng.openDoc file client
     let ms ← settled eng
     check s!"{kind}: a file that is not on disk opens with the setup of the text in the editor"
@@ -580,8 +603,8 @@ def outlived (check : Check) : IO Unit := eachKind fun kind make root => do
     for name in ["open", "at"] do IO.FS.removeFile (root / name)
     overtaken check s!"{kind}, a restart" eng root saved eng.restart
 
-/-- The header is edited, saved, edited again and set back while the first import goes on. The check
-of the saved text is over that import, and the document over a later one. -/
+/-- The header is typed, saved, edited and set back while the first import of the library goes on.
+The check of the saved text is over that import, and the document over a later one. -/
 def undone (check : Check) : IO Unit := eachKind fun kind make root => do
   let file := root / "Client.lean"
   -- (a process runs the initializers of a module one time, so only the first import waits)
@@ -591,7 +614,7 @@ def undone (check : Check) : IO Unit := eachKind fun kind make root => do
   let text (top : String) := client top ++ "theorem four : height = 4 := rfl\n"
   let saved := text "import Gate\n"
   withEngine make file fun eng _ => do
-    eng.openDoc file (text "")
+    eng.openDoc file "def small : Nat := 1\n"
     discard <| settled eng
     eng.update 1 saved
     waitUntil (root / "at").pathExists 60000
@@ -732,14 +755,30 @@ def retries (check : Check) : IO Unit := do
   check "retry: an edit below the header is the same state"
     ((EngineBridge.ImportState.of 1 #["import A", "def y := 2"]).same one && !edited.same one) ""
 
-/-- What the editor shows of the document while its project changes. -/
-def editor (check : Check) : IO Unit := do
+/-- An editor with the document of a project. The checks run it round by round. -/
+structure Editing where
+  /-- The project. -/
+  root : System.FilePath
+  /-- The state of the editor. -/
+  state : IO.Ref State
+  /-- The functions that the editor calls for its engine. -/
+  hooks : Hooks
+  /-- Rounds until the messages are right, and a check of them. -/
+  reach : Way
+  /-- Rounds in which nothing happens, and a check that Lake is not asked again. -/
+  stays : String → IO Unit
+
+/-- Lake refused an import, and there is no number. -/
+def refuses (ms : Array String) : Bool := (volumes ms).isEmpty && ms.any Embedded.isCadRefusal
+
+/-- `act` in the editor with the document of a new project, for each engine. The modules `mods` are
+built before. -/
+def editing (check : Check) (mods : Array String) (act : Editing → IO Unit) : IO Unit := do
   for (kind, name) in [(EngineKind.embedded, "embedded"), (.supervised, "supervised")] do
     withTempDir fun tmp => do
       let root := (← IO.FS.realPath tmp) / "p"
       dims root
-      -- (the first run of Lake in a project writes its manifest, which is one of its settings)
-      build root #["Extra"]
+      build root mods
       let file := root / "Client.lean"
       let state ← IO.mkRef
         ({ docs := #[(← readEditorDoc file).withLang], cols := 120, rows := 30, tree := { root } } :
@@ -758,48 +797,60 @@ def editor (check : Check) : IO Unit := do
         for u in ← hooks.poll (← state.get) do state.modify (·.applyEngineUpdate u)
         let ms ← shown
         if (volumes ms).eraseDups.length > 1 then mixed.set ms
-      let reach (what : String) (ok : Array String → Bool) : IO Unit := do
+      let reach : Way := fun what ok => do
         waitUntil (do round; return ok (← shown)) 90000
         let ms ← shown
         check s!"{name}: {what}" (ok ms) s!"{ms} | {(← state.get).message}"
-      let refuses (ms : Array String) : Bool :=
-        (volumes ms).isEmpty && ms.any Embedded.isCadRefusal
-      -- nothing happens, and Lake is not asked again
       let stays (what : String) : IO Unit := do
+        let idle : IO Bool := return (← state.get).engineLabel.contains EngineBridge.idleMark
+        -- (the file's own question to Lake runs behind the engine and can end after the messages)
+        waitUntil (do round; idle) 90000
         let before ← runs root
         for _ in [0:160] do
           round
           IO.sleep 25
         check s!"{name}: {what}: Lake is not asked again before something changes"
-          (refuses (← shown) && (← runs root) == before) s!"{before} {← runs root} {← shown}"
+          ((← idle) && refuses (← shown) && (← runs root) == before)
+          s!"{before} {← runs root} {← shown} | {(← state.get).engineLabel}"
       hooks.onOpen (← state.get)
       try
-        reach "a project that is not built has no number" refuses
-        stays "not built"
-        build root
-        reach "after a build in a terminal, the numbers come by themselves" (shows "24")
-        setHeight root 5
-        build root
-        reach "after another build, the new numbers come by themselves" (shows "30")
-        setHeight root 6
-        build root #["Dimensions"]
-        reach "after half a build, there is no number" refuses
-        stays "half built"
-        build root
-        reach "after the other half, the numbers come by themselves" (shows "36")
-        -- the source alone changes, and the header is edited
-        setHeight root 4
-        state.modify fun s => (update s (.key .enter)).1
-        hooks.onDocChanged (← state.get)
-        reach "an edit of the header over a changed source leaves no number" refuses
-        stays "a changed source"
-        setHeight root 6
-        state.modify (·.wantInputs)
-        reach "the old source is back: the next save or return to the window shows the numbers"
-          (shows "36")
+        act { root, state, hooks, reach, stays }
         check s!"{name}: numbers of two builds were never shown together" (← mixed.get).isEmpty
           s!"{← mixed.get}"
       finally hooks.onQuit
+
+/-- What the editor shows of the document while its project is built, in one step and in two. -/
+def editor (check : Check) : IO Unit :=
+  -- (the first run of Lake in a project writes its manifest, which is one of its settings)
+  editing check #["Extra"] fun { root, reach, stays, .. } => do
+    reach "a project that is not built has no number" refuses
+    stays "not built"
+    build root
+    reach "after a build in a terminal, the numbers come by themselves" (shows "24")
+    setHeight root 5
+    build root
+    reach "after another build, the new numbers come by themselves" (shows "30")
+    setHeight root 6
+    build root #["Dimensions"]
+    reach "after half a build, there is no number" refuses
+    stays "half built"
+    build root
+    reach "after the other half, the numbers come by themselves" (shows "36")
+
+/-- What the editor shows while a source alone changes and the header is edited, and when the source
+is as before. -/
+def editorUnbuilt (check : Check) : IO Unit :=
+  editing check #["Wrapper"] fun { root, state, hooks, reach, stays } => do
+    reach "a project that is built has its numbers" (shows "24")
+    setHeight root 5
+    state.modify fun s => (update s (.key .enter)).1
+    hooks.onDocChanged (← state.get)
+    reach "an edit of the header over a changed source leaves no number" refuses
+    stays "a changed source"
+    setHeight root 4
+    state.modify (·.wantInputs)
+    reach "the old source is back: the next save or return to the window shows the numbers"
+      (shows "24")
 
 /-! ## 9. The CAD view -/
 
@@ -950,28 +1001,21 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
-  retries check
-  old check
+  runParts decl_name% check [
+    ("old", old), ("rebuilt", rebuilt),
+    ("meanwhile", meanwhile false [none, some "olean", none]),
+    ("meanwhile, module 1", meanwhile true [some "olean.server", some "olean.private", none]),
+    ("meanwhile, module 2", meanwhile true [some "ir.sig", some "ir", none]),
+    ("setups", setups), ("compiled", compiled), ("copies", copies), ("hidden", hidden),
+    ("typed", typed), ("unsaved", unsaved), ("quiet", quiet), ("beside", beside),
+    ("outlived", outlived), ("undone", undone), ("closed", closed), ("untrusted", untrusted),
+    ("editor", editor), ("editor, unbuilt", editorUnbuilt)]
   died check
-  meanwhile check
   compared check
-  setups check
   natives check
-  compiled check
-  typed check
-  quiet check
-  beside check
-  outlived check
-  undone check
   limit check
-  closed check
-  untrusted check
-  editor check
+  retries check
   view check
   viewCopies check
-  -- (last: when the built-in engine imports a library of a project's own, this process gives no
-  -- exact value any more)
-  copies check
-  hidden check
 
 end LeanTests.FreshImports

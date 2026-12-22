@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Engine.CadInstall
+import Ideil.Engine.CadPrepared
 import Ideil.Core.Path
 import Ideil.Lang.Lex
 import CadEntry.Driver
@@ -20,6 +21,7 @@ launcher retains the lock and the private setup snapshot for exactly one compile
 -/
 
 open System Lean Ideil.Engine.CadInstall
+open Ideil.Engine.CadPrepared (aside clean folderName hold? originName runningPrograms?)
 
 private abbrev Env := Array (String × Option String)
 
@@ -438,8 +440,28 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
     finally Ideil.Rt.IO.removeAll target
   try start finally Ideil.Rt.IO.removeAll dir
 
--- The private Lake of this installation, for the command that a warning of the editor advises.
--- One prefix serves each installation and toolchain, in the caches of the app.
+-- Prepare the private Lake `name` in the cache folder. It is prepared aside and moved into place,
+-- so that a run that ends early leaves no part of it under this name.
+private def prepareLake (file cache : FilePath) (name : String) (tool : FilePath) : IO Unit := do
+  let err ← IO.getStderr
+  err.putStrLn s!"Preparing IDEiL's private Lake in {cache / name}, once for this installation."
+  let fresh ← aside cache name
+  if ← fresh.pathExists then Ideil.Rt.IO.removeAll fresh
+  discard <| distribute file fresh tool
+  try
+    Ideil.Rt.IO.writePrivate (fresh / originName) (← IO.FS.realPath file).toString
+    IO.FS.rename fresh (cache / name)
+  catch e =>
+    Ideil.Rt.IO.removeAll fresh
+    -- Another run can have been first.
+    unless ← (cache / name / "bin" / "lake").pathExists do throw e
+  -- What earlier installations left. A failure here is no reason to stop the command.
+  let some running ← runningPrograms? | return
+  for old in (← (clean cache name running).toBaseIO).toOption.getD #[] do
+    err.putStrLn s!"Removed {cache / old}, which no installation uses."
+
+-- The private Lake of this installation, for Build in the editor and for the command that a warning
+-- of the editor advises. One folder serves each installation and toolchain, in the app's caches.
 private def cachedLake (file toolchain : FilePath) (args : List String) : IO UInt32 := do
   let tool ← IO.FS.realPath toolchain
   let some cache := Ideil.Project.CacheDir.dirFor "cad-lake" none (← IO.getEnv "IDEIL_CONFIG")
@@ -448,23 +470,23 @@ private def cachedLake (file toolchain : FilePath) (args : List String) : IO UIn
     | throw (IO.userError "no folder for the private Lake: set IDEIL_HOME")
   IO.FS.createDirAll cache
   let cache ← IO.FS.realPath cache
-  let name := s!"{identity.take 16}-{(Ideil.Rt.sha256Bytes tool.toString.toUTF8).take 16}"
+  let launcher ← Ideil.Rt.sha256File file.toString
+  let name := folderName launcher tool.toString
   let root := cache / name
   let lake := root / "bin" / "lake"
-  unless ← lake.pathExists do
-    -- Prepared aside and moved into place, so that a run that ends early leaves no part of it.
-    let fresh := cache / s!"{name}.{← IO.Process.getPID}"
-    if ← fresh.pathExists then Ideil.Rt.IO.removeAll fresh
-    discard <| distribute file fresh tool
-    try IO.FS.rename fresh root
-    catch e =>
-      Ideil.Rt.IO.removeAll fresh
-      -- Another run can have been first.
-      unless ← lake.pathExists do throw e
-  unless (← Ideil.Rt.sha256File lake.toString) == (← Ideil.Rt.sha256File file.toString) do
+  -- Another installation can clear a folder away between its preparation and the hold.
+  let mut held := none
+  for _ in [0:3] do
+    held ← hold? root
+    if held.isSome then break
+    prepareLake file cache name tool
+  let some hold := held | throw (IO.userError s!"cannot keep the private Lake in {root}")
+  unless (← Ideil.Rt.sha256File lake.toString) == launcher do
     throw (IO.userError s!"{lake} is not the program of this installation; remove {root}")
   let child ← IO.Process.spawn { cmd := lake.toString, args := args.toArray }
-  child.wait
+  let status ← child.wait
+  discard <| hold.unlock.toBaseIO
+  return status
 
 /-- Run one compiler or Lake invocation from the verified private installation. -/
 def main (args : List String) : IO UInt32 := do

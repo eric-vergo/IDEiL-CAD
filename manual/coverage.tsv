@@ -433,6 +433,8 @@ behaviour	Verso blueprint freshness with the Project Stats page	blueprint-freshn
 behaviour	leanblueprint folders recognised	blueprint-generated-site
 behaviour	A failed build or blueprint run whose output has no parsed error	lake-build
 behaviour	"imports not built" names the first unbuilt import	lake-build
+behaviour	Build (F7) in an installed app runs the app's own Lake	lake-build
+behaviour	The app prepares its own Lake once	lake-build
 setting	IDEIL_BLUEPRINT_GENERATOR	blueprint-generated-site
 setting	IDEIL_CODE_SITE_TIMEOUT_MS	blueprint-generated-site
 behaviour	Generated blueprint site's dependency graph laid out and drawn when the site is generated	blueprint-generated-site
@@ -504,6 +506,7 @@ behaviour	A slow Lake lookup says what runs	engine-status
 behaviour	Without a settings folder	no-settings-folder
 behaviour	The editor's embedded engine refuses	arch-engine-embedded
 behaviour	A deprecated import's warning stays	arch-engine-embedded
+behaviour	Restarting the engine while the imports of the file still load	arch-engine-embedded
 behaviour	After a Lake build a hidden tab	engine-workers
 behaviour	The Library's buttons show the pointing hand	library
 behaviour	A quit asks about unsaved tabs	quitting
@@ -714,6 +717,7 @@ behaviour	A numeric sketch preview	marks
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project
 behaviour	The exact label needs a verified host	arch-engine-cad-measurement
+behaviour	Typing in a file while it is checked keeps the results of `#cad`	arch-engine-cad-measurement
 behaviour	`#cad t` in a file that imports `CadView`	marks
 behaviour	A solid that leancad refuses has its error at the smallest refused part	marks
 behaviour	An engine asks Lake before each import that leads to the CAD library	lake-build
@@ -726,6 +730,7 @@ behaviour	Triangles with a stated bound for a solid's boundary	arch-project-cad-
 behaviour	The deviation of a scene	arch-project-cad-worker
 behaviour	`@[cad_proves s]` links a theorem to a solid	marks
 behaviour	`#cad` waits for leancad	marks
+behaviour	A solid that leancad does not finish	marks-editor
 behaviour	The CAD view	cad-view
 behaviour	A CAD picture's frame agrees with its pixels	cad-view
 behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view

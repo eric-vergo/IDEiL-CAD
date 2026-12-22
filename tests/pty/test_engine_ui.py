@@ -91,12 +91,12 @@ class _EngineUI:
         shutil.copy(os.path.join(FIXTURES, name), dst)
         return dst
 
-    def app(self, path, cols=COLS, rows=ROWS):
+    def app(self, path, cols=COLS, rows=ROWS, env=None):
         """Start the app on `path` with this class's engine, no debounce and the eval guard off, and
-        wait for the title bar.
+        wait for the title bar. `env` is added to its environment.
         """
         a = App(path, cols, rows, env={"IDEIL_ENGINE": self.ENGINE, "IDEIL_DEBOUNCE_MS": "0",
-                                            "IDEIL_EVAL_GUARD": "off"})
+                                       "IDEIL_EVAL_GUARD": "off", **(env or {})})
         self.apps.append(a)
         a.wait_start(r"IDEiL  ")
         return a
@@ -239,6 +239,22 @@ class _EngineUI:
         a.wait_for(r"Restarting engine")
         self.idle(a)
         self.wait_marker(a, 0, "E")
+
+    def test_restart_during_the_import(self):
+        """Ctrl-R several times while the imports of the file still load: in the end the file has its
+        own messages, and none at its first line. (Each press makes a new engine. The embedded one
+        lives in the editor's process, where the import of the engine before it goes on.)
+        """
+        path = os.path.join(self.tmp, "restarted.lean")
+        with open(path, "w") as f:
+            f.write('import Lean\n#eval 6 * 7\ndef bad : Nat := "text"\n')
+        a = self.app(path, env={"IDEIL_EMBEDDED_MAX_IMPORTS": "0"})
+        for wait in (0.1, 0.2, 0.3):
+            a.send_keys("<C-r>")
+            time.sleep(wait)
+        self.wait_marker(a, 2, "E", timeout=40)
+        self.idle(a, timeout=40)
+        self.assertEqual([self.marker(a, i) for i in range(3)], [" ", "I", "E"], a.text())
 
     def test_save_marks_check_pending(self):
         """Saving starts the project check (pending, running or done), or reports it as n/a for the

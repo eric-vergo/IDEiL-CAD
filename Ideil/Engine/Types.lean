@@ -141,6 +141,19 @@ structure Goals where
   isTermGoal : Bool := false
   deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
+/-- The `#cad` commands of which a computation runs in the process of an engine. Nothing can stop a
+computation of leancad. It goes on after the wait of its command, and when the command is gone. -/
+structure Computing where
+  /-- The commands of the present text of the document, over its import. -/
+  present : Nat := 0
+  /-- The commands that no document has any more: of an earlier text, an earlier import or a closed
+  document. Nobody waits for them. -/
+  past : Nat := 0
+  deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
+
+/-- True if a computation runs. -/
+def Computing.any (c : Computing) : Bool := c.present + c.past > 0
+
 /-- An engine's state as the status bar shows it (`Engine.status`). -/
 structure EngineStatus where
   /-- The elaboration of the current version is not finished. -/
@@ -173,6 +186,9 @@ structure EngineStatus where
   earlier status and then find a different number. The reader then knows that all that the engine
   said before came from a process that is gone (the imports were loaded again after it). -/
   run : Nat := 0
+  /-- The computations of leancad that run in the process of the engine. They can go on when the
+  document is checked (`busy` is false). The external engine does not know them. -/
+  computing : Computing := {}
   deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-- The state that tells if the build products that the current check of an engine was calculated

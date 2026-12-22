@@ -81,12 +81,71 @@ be longer: the comparison uses them as they are, and the response holds them rou
 (`outward` and `outsideRounded` in `Report.lean`). The depth for the volume comparison is at most
 16. These caps limit the data. They give no hard limit on process memory.
 
+## The text and the import of a result
+
+**The property.** No result of an older text or of an older import is shown as a result of the
+present one. And each result that the present text gives is shown: an edit below a command does
+not take its result away.
+
+**What the editor shows.** A result is a message of a command, and an engine reports the messages
+of the tree of its present run only (`Embedded.reportTree`). Lean's processor decides which commands
+of the run before stand in that tree. It keeps the header when both headers read without an error
+and are the same syntax at the same place. It keeps a command when the header and all commands
+before it are kept, and the command is the same syntax at the same place, with the blanks and
+comments after it. Each kept command thus has the present text up to its end and the present
+import. A run with another header, an open and a restart make a new import, and `refresh` elaborates
+every command afresh. Then no command is kept.
+
+**To which text a kept command belongs.** It goes on in the run that started it. That run also
+reads and elaborates the commands after it, with its own text, until the present run finds the
+change. So three texts can have a part in one tree: a file is opened, a line is typed at its
+end while the imports load, one more follows, and the run of the first text elaborates every
+command. Such a command belongs to the present document, not to the text of its run: it has the
+same document, the same import and the same text up to its end.
+
+**What the host asks** (`Embedded.CadHost`). Each measurement gets a lease, and its result is
+published only while the lease holds. The lease follows the same rule, so a kept command has one,
+and it does not rest on what is shown:
+
+- *The import.* A document is the file of one engine over one import. Each import that leads to the
+  CAD library has the number of its document in its options (`internal.ideil.cadDocument`), and so
+  has each command over it. A command of an older import has the number of a document that is no
+  longer there.
+- *The text.* When the measurement starts, the text of the command's run and the present text have
+  to be the same up to the end of the command (`Embedded.changedFrom?`). When they are not, the
+  label is the ordinary one. From then on each later text says at which byte it can first differ
+  (`CadHost.Texts`). A byte before the end of the command ends the lease for good, also when the
+  edit is undone.
+- *The rest.* Another import, a run of every command afresh, the end of the engine, the end of
+  trust, and a file of the import that changed while it was read end the lease, whatever the text
+  is.
+
+The command also asks the token that Lean sets for each command that it drops
+(`Measure.Session.commit`). It says nothing when the lease ended or the token is set.
+
+The text and Lean's syntax differ in three places. Lean compares the header without the comments
+and blanks after it, so a change there that leaves the first command at its place keeps every
+command, and it ends no lease. (Those at the start of the file belong to the header, and to the
+first command of a file without a header.) Text that the parser skips after an error is in no command. A change
+of the same length there keeps the commands below, but not their leases: a measurement that was
+under way gives no result, and one that starts later in the run before gets the ordinary label,
+until the command is elaborated again. A command at the very end of its text can go on in what is
+typed there: `#cad s` becomes `#cad s2`. Its lease holds, because each byte of it is still there,
+but Lean drops the command and sets its token, so its result is not shown.
+
+`LeanTests/TypedBelow.lean` compares `changedFrom?` with Lean's own processor for random edits, asks
+the leases one by one, and types in files while both engines and the worker check them.
+
+The worker of the CAD view has no lease, because its `#cad` measures nothing. A scene and a
+picture have the version of the text that they show (`cad-worker.md`, "The supervisor").
+
 ## Lifetime and use of results
 
 A verified host installs the command through `installCadBridge` in `Dispatch.lean` during
-startup, before reading the project. For each command it identifies the current import and
-generation and supplies a guard against edits and revocation. The guard covers publication
-of the final messages. A stale generation gets no result. Loss of verification allows only
+startup, before reading the project. For each command it identifies the document (the generation
+of a request) and supplies a guard, the lease, against edits and revocation (the section
+"The text and the import of a result"). The guard covers publication of the final messages. A
+command whose lease ended says nothing. Loss of verification allows only
 an ordinary diagnostic. Importing `Command.lean` on its own supplies no authorization.
 
 `MeasureParent.lean` starts the program by its absolute path with a fresh environment and

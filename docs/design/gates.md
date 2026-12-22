@@ -280,6 +280,12 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
   deadline covers the inventory and every shard together. `IDEIL_TEST_RESERVE_GIB` sets a floor on
   free space on the checkout's volume during the split. Below it the runner ends the active child
   group and fails the stage. The floor defaults to zero.
+- **Units in parts.** An import stays in the memory of its process until the process ends, and the
+  embedded engine imports in the process that creates it. A unit that makes many such imports gives
+  its checks in parts to `runParts` (`LeanTests/Support/Parts.lean`). Each part runs in a new process of
+  the test program, and its checks count as the unit's. A process that ends too early is a failed
+  check. A part has at most three imports of `Lean` or of `CadView`, about 2 GB each, so its process
+  stays below 8 GB in every run, with `--low-memory` and without it.
 - **Shards that claim units.** The stub suite's `main` is written `units% do`
   (`LeanTests/Support/Units.lean`): every top-level line that calls a test module with the check
   callback is a numbered unit, so a new module adds one line and nothing else. The gate runs four
@@ -296,11 +302,13 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
   the load rule described in `testing.md`: above the core count a failure that repeats is reported
   `gui-timing=ok(not comparable: <checks>)`, at or below it a failure fails.
 - **Limits.** Every stage's limit is at least 1.5 times the longest run seen beside other gates
-  (for example `gui-<k>` 480 s, `gui-timing` 300 s, `engine-unit` 720 s, `pty` 900 s, `docs`
-  1800 s): the shard that takes the verdict oracle (`LeanTests/VerdictOracle.lean`, about 141 s of a
-  173 s shard, the other shards about 33 s each, measured with the units' times) and the engine
-  suite (about 105 s idle and beside the other stages, once past 360 s under a heavier load) are
-  bounded at twice what was seen, so a stage does not pass only on its retry. A failed test-binary stage
+  (for example `gui-<k>` 480 s, `gui-timing` 300 s, `engine-unit` 5600 s, `pty` 900 s, `docs`
+  1800 s), so a stage does not pass only on its retry. The shard that takes the verdict oracle
+  (`LeanTests/VerdictOracle.lean`, about 141 s of a 173 s shard, the other shards about 33 s each,
+  measured with the units' times) is bounded at twice what was seen. In the engine suite four units
+  open many files over the CAD library (`LeanTests/DocumentIdentity.lean`, `FreshImports.lean`,
+  `TypedBelow.lean`, `PackageOverrides.lean`). Beside much other work each took 500 to 1200 s, about
+  3300 s together, and all other units together about 450 s. A failed test-binary stage
   runs once more alone (`scripts/retry_rule.py`); its pass is `RETRIED`, a counted pass, only when every
   check that failed the first time (its `FAIL:` lines) is timing-bound (`scripts/timing-bound.txt`: in
   the timing stages, a bound through `boundCheck`, `FAIL: time bound exceeded: <name>`) and the first run ended with the "checks failed" status 1 (a crash, a signal or
