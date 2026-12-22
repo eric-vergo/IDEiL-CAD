@@ -35,6 +35,9 @@ change what a tick rests on in ways the editor is not told about, with the real 
   the tab shown next is not held up.
 * **The lakefile of a package required by path.** An option changed there changes a file's
   result: the hidden tab leaves the double tick, the shown one is checked again by itself.
+* **Lake's package overrides.** `.lake/package-overrides.json` appears, changes and is removed under
+  a shown tab, and each time gives a package that the tab's file imports another folder: the tab is
+  checked again by itself and shows what a new engine shows, on both of IDEiL's engines.
 * **A hidden tab's worker that is killed.** With six hidden tabs, the tab whose worker was killed
   leaves its mark within a bound that does not grow with the number of tabs.
 * **Only the tab in front shows a tick.** A checked tab that is hidden shows the neutral mark `·`;
@@ -651,6 +654,55 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"S\.lean ✓✓", timeout=90)
         self.write("sub/lakefile.toml", sub % "false")
         app.wait_for(r"S\.lean ⊗\d", timeout=90)
+
+    def package_moved_by_the_overrides(self, engine):
+        """`A.lean` proves `n = 1` with the `n` of the package `dep`, which is 1 in the folder of the
+        lakefile and in `three`, and 2 in `two`. The overrides send Lake to `two`, then to `three`, then
+        to `two` again, and are removed. Nothing is typed, and the tab follows each time."""
+        dep = 'name = "dep"\n[[lean_lib]]\nname = "Dep"\n'
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["A"]\n[[require]]\n'
+                   'name = "dep"\npath = "../one"\n[[lean_lib]]\nname = "A"\n')
+        a = self.write("A.lean", "import Dep\ntheorem ta : n = 1 := rfl\n")
+        other = self.write("C.lean", "theorem c : 1 = 1 := rfl\n")
+        for name, n in (("one", 1), ("two", 2), ("three", 1)):
+            root = os.path.join(self.tmp, name)
+            self.write("lean-toolchain", TOOLCHAIN, root)
+            self.write("lakefile.toml", dep, root)
+            self.write("Dep.lean", "def n : Nat := %d\n" % n, root)
+            self.assertEqual(self.build("Dep", root=root), 0)
+        self.assertEqual(self.build("+A"), 0)
+        file = os.path.join(self.proj, ".lake", "package-overrides.json")
+
+        def send_to(name):
+            """The overrides with the one entry that gives `dep` the folder `name`."""
+            self.write(".lake/package-overrides.json", '{"version": "1.1.0", "packages": [{"type": "path", '
+                       '"name": "dep", "dir": "../%s", "inherited": false}]}\n' % name)
+
+        # (each check loads the imports again, and the built-in engine takes 4 loads by default)
+        app = self.start([a, other], env={"IDEIL_ENGINE": engine, "IDEIL_EMBEDDED_MAX_IMPORTS": "12"})
+        app.wait_for(r"A\.lean ✓✓", timeout=180)
+        for what, act, mark in (("appear", lambda: send_to("two"), r"⊗\d"),
+                                ("change", lambda: send_to("three"), "✓✓"),
+                                ("change back", lambda: send_to("two"), r"⊗\d"),
+                                ("are removed", lambda: os.remove(file), "✓✓")):
+            act()
+            t0 = time.time()
+            while time.time() - t0 < 90 and not re.fullmatch(mark, marks(app, ["A.lean"])[0] or ""):
+                time.sleep(0.05)
+            took = time.time() - t0
+            self.assertRegex(marks(app, ["A.lean"])[0] or "", mark,
+                             "the overrides %s and the tab keeps what it said: %s"
+                             % (what, app.row(0).rstrip()))
+            sys.stderr.write("the overrides %s: noticed and checked in %.2f s\n" % (what, took))
+
+    def test_package_moved_by_the_overrides_supervised(self):
+        """The supervised engine."""
+        self.package_moved_by_the_overrides("supervised")
+
+    def test_package_moved_by_the_overrides_embedded(self):
+        """The embedded engine, in the editor's own process."""
+        self.package_moved_by_the_overrides("embedded")
 
     def test_hidden_tab_shows_no_tick_and_none_before_its_engine_confirms(self):
         """Only the tab in front shows a tick. A checked tab that is hidden shows the neutral mark.

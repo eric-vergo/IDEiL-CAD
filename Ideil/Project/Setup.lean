@@ -310,38 +310,81 @@ def lakePackageDirName (name : String) : String :=
   | n => n.toString (escape := false)
 
 /-- The directory candidates of one manifest entry. The first is that of Lake: `dir` when the entry
-has one, else `packagesDir / <unescaped name> / subDir?`. Then comes the name as written. The
-result is `none` for an entry that the check does not understand (no name and no `dir`). -/
+has one, else `packagesDir / <unescaped name> / subDir?`. Then comes the name as written. For a path
+package that Lake copies (`copy`), the first is the copy under `packagesDir`, and then comes `dir`.
+The result is `none` for an entry that the check does not understand (no name and no `dir`). -/
 def manifestEntryDirs (root pkgDir : System.FilePath) (p : Json) : Option (Array System.FilePath) :=
   let abs (p : System.FilePath) : System.FilePath := if p.isAbsolute then p else root / p
   let sub (b : System.FilePath) : System.FilePath :=
-    match (p.getObjValAs? String "subDir").toOption with
+    match (p.getObjValAs? String "subDir" <|> p.getObjValAs? String "subDir?").toOption with
     | some sd => b / sd
     | none => b
+  let copied := (p.getObjValAs? Bool "copy").toOption == some true
   match (p.getObjValAs? String "dir").toOption, (p.getObjValAs? String "name").toOption with
-  | some d, _ => some #[abs d]
+  | some d, some n =>
+    some (if copied then #[abs (pkgDir / lakePackageDirName n), abs d] else #[abs d])
+  | some d, none => some #[abs d]
   | none, some n =>
     let lk := lakePackageDirName n
     some (if lk == n then #[sub (abs (pkgDir / n))]
       else #[sub (abs (pkgDir / lk)), sub (abs (pkgDir / n))])
   | none, none => none
 
-/-- The manifest's `packagesDir` (default `.lake/packages`) and its entries' candidate lists. -/
-def manifestEntries (root : System.FilePath) (manifest : String) : Array (Array System.FilePath) :=
-  match JsonCap.parse manifest with
-  | .error _ => #[]
-  | .ok j =>
-    let pkgDir : System.FilePath := match j.getObjValAs? String "packagesDir" with
-      | .ok d => d | .error _ => ".lake/packages"
-    match j.getObjVal? "packages" with
-    | .ok (.arr ps) => ps.filterMap (manifestEntryDirs root pkgDir)
-    | _ => #[]
+/-- One package of a workspace, from an entry of its `lake-manifest.json` or of its package
+overrides. -/
+structure PackageEntry where
+  /-- The name without escapes (`lakePackageDirName`). It is empty for an entry without a name. -/
+  name : String
+  /-- The directory candidates, that of Lake first (`manifestEntryDirs`). -/
+  dirs : Array System.FilePath
+  /-- Lake downloads the package when its directory is missing: it is not a path package. -/
+  fetched : Bool
+  /-- The entry is one of the package overrides (`overridesFile`). -/
+  override : Bool := false
+  deriving Repr, Inhabited, BEq
 
-/-- The package directories of `lake-manifest.json`, relative to the workspace `root`. For a remote
-package, it is `packagesDir`/name, with its `subDir`. For a path package, it is `dir`. This is the
-directory that Lake uses (the unescaped name). -/
-def manifestPackageDirs (root : System.FilePath) (manifest : String) : Array System.FilePath :=
-  (manifestEntries root manifest).filterMap (·[0]?)
+/-- **The packages that Lake uses** in the workspace at `root`, from the texts of its
+`lake-manifest.json` and of its package overrides (`overridesFile`, `""` without them).
+
+An override takes the place of the entry of the manifest with the same name, whichever package
+requires it. One with a new name is added. The last of two overrides with one name counts. The
+folder of an override is relative to `root` too, and the packages directory of a Git package is that
+of the manifest (`packagesDir`, by default `.lake/packages`). A text that is not JSON has no
+entries. -/
+def manifestEntries (root : System.FilePath) (manifest : String) (overrides : String := "") :
+    Array PackageEntry := Id.run do
+  let read (text : String) : Json := (JsonCap.parse text).toOption.getD .null
+  let manifest := read manifest
+  let pkgDir : System.FilePath := match manifest.getObjValAs? String "packagesDir" with
+    | .ok d => d | .error _ => ".lake/packages"
+  let entries (j : Json) (override : Bool) : Array PackageEntry :=
+    match j.getObjVal? "packages" with
+    | .ok (.arr ps) => ps.filterMap fun p =>
+      -- (before version 0.7.0 the entry is the one field `path` or `git` of an object)
+      let p := ["path", "git"].findSome? (fun k => match p.getObjVal? k with
+        | .ok (.obj o) => some (.obj o)
+        | _ => none) |>.getD p
+      let name := (p.getObjValAs? String "name").toOption.map lakePackageDirName
+      (manifestEntryDirs root pkgDir p).map fun dirs =>
+        { name := name.getD "", dirs, override,
+          fetched := (p.getObjValAs? String "dir").toOption.isNone }
+    | _ => #[]
+  let mut seen : Std.HashSet String := {}
+  let mut out := #[]
+  -- (from the last override on: an earlier one with the same name does not count)
+  for e in (entries (read overrides) true).reverse do
+    if !seen.contains e.name then
+      out := out.push e
+      unless e.name.isEmpty do seen := seen.insert e.name
+  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.name)
+
+/-- The package directories of the workspace at `root`, from the texts of `lake-manifest.json` and
+of the package overrides (`manifestEntries`). For a remote package, it is `packagesDir`/name, with
+its `subDir`. For a path package, it is `dir`. This is the directory that Lake uses (the unescaped
+name). -/
+def manifestPackageDirs (root : System.FilePath) (manifest : String) (overrides : String := "") :
+    Array System.FilePath :=
+  (manifestEntries root manifest overrides).filterMap (·.dirs[0]?)
 
 /-! ## The engine's workspace, and no implicit fetch -/
 
@@ -370,14 +413,48 @@ def lakefilePathRequires (root : System.FilePath) (text : String) :
   return out
 
 /-- `includesPackage` reads at most this many bytes of a `lake-manifest.json`, because it runs
-before the folder is trusted. There, a larger manifest counts as none. -/
+before the folder is trusted. There, a larger manifest counts as none. It is also the limit for a
+file of package overrides (`readOverrides`). -/
 def manifestProbeBytes : Nat := 1024 * 1024
+
+/-- Lake's file of **package overrides** for the workspace at `root`,
+`.lake/package-overrides.json`. It has entries of the form of a manifest, and each says where Lake
+takes one package from, in place of what the manifest says (`manifestEntries`). Lake reads only that
+of the workspace itself, not that of a dependency. -/
+def overridesFile (root : System.FilePath) : System.FilePath :=
+  root / ".lake" / "package-overrides.json"
+
+/-- The text of the package overrides of the workspace at `root`, or why Lake is not run with them.
+The result is `""` without the file. As Lake does, the function follows a symbolic link. It reads
+only a regular file of at most `manifestProbeBytes` that is a JSON object. For any other file, IDEiL
+cannot know which folders Lake would use, or if it would download a package. Thus no Lake runs for
+the workspace then, and the reason is shown (`lakeRequestProblem?`). -/
+def readOverrides (root : System.FilePath) : IO (Except String String) := do
+  let file := overridesFile root
+  let refuse (why : String) : IO (Except String String) :=
+    return .error s!"cannot use Lake's package overrides: {file} {why}"
+  match ← Ideil.Rt.IO.readUser file manifestProbeBytes with
+  | .absent => return .ok ""
+  | .refused (.tooLarge ..) => refuse s!"is over {Ideil.Rt.IO.mibText manifestProbeBytes}"
+  | .refused r => refuse r.text
+  | .ok bytes _ =>
+    match JsonCap.parseBytes bytes with
+    | .ok (.obj _) => return .ok (Ideil.Rt.IO.decodeLossy bytes)
+    | .ok _ => refuse "holds no JSON object"
+    | .error why => refuse s!"does not read as JSON ({why})"
+
+/-- The directories of the packages that Lake uses in the workspace at `root`, as its manifest and
+its package overrides say (`manifestPackageDirs`). A file that cannot be read has no entries. -/
+def packageDirs (root : System.FilePath) : IO (Array System.FilePath) := do
+  let manifest ← try Ideil.Rt.IO.readFile (root / "lake-manifest.json") catch _ => pure ""
+  return manifestPackageDirs root manifest ((← readOverrides root).toOption.getD "")
 
 /-- True if the workspace `outer` already includes the package `inner`. That is, the folder of
 `inner` is that of a path package of its manifest or lakefile, or it is under its `packagesDir`
-(`.lake/packages`). The folders are compared by their physical paths (`Ideil.Rt.IO.physicalPath`),
-whatever the spelling in the two files. IDEiL reads both files with `Ideil.Rt.IO.readControl`
-(bounded, never a FIFO or a link). -/
+(`.lake/packages`). When the package overrides of `outer` name the package, their folder counts, and
+not the one that the manifest or the lakefile names. The folders are compared by their physical
+paths (`Ideil.Rt.IO.physicalPath`), whatever the spelling in the files. IDEiL reads the three files
+with `Ideil.Rt.IO.readControl` (bounded, never a FIFO or a link). -/
 def includesPackage (outer inner : Workspace) : IO Bool := do
   let manifest ← Ideil.Rt.IO.readControlText outer.manifest manifestProbeBytes
   -- the packages directory only (`.lake/packages`), not all of `.lake` (build output, test copies)
@@ -386,8 +463,15 @@ def includesPackage (outer inner : Workspace) : IO Bool := do
     | .ok d => d | .error _ => ".lake/packages"
   let packages ← Ideil.Rt.IO.physicalPath (outer.root / pkgDir)
   if Ideil.Core.Path.within packages.toString inner.realRoot.toString then return true
-  let lakefile ← Ideil.Rt.IO.readControlText outer.lakefile lakefileProbeBytes (truncate := true)
-  let dirs := manifestPackageDirs outer.root manifest ++ lakefilePathRequires outer.root lakefile
+  let overrides ← Ideil.Rt.IO.readControlText (overridesFile outer.root) manifestProbeBytes
+  let entries := manifestEntries outer.root manifest overrides
+  let dirs ← match entries.find? fun e => e.override && e.name == lakePackageDirName inner.name with
+    -- (the lakefile can still name the folder that this one replaces)
+    | some e => pure (e.dirs.extract 0 1)
+    | none => do
+      let lakefile ←
+        Ideil.Rt.IO.readControlText outer.lakefile lakefileProbeBytes (truncate := true)
+      pure (entries.filterMap (·.dirs[0]?) ++ lakefilePathRequires outer.root lakefile)
   dirs.anyM fun d => return (← Ideil.Rt.IO.physicalPath d) == inner.realRoot
 
 /-- The Lake workspace that the engine (and `lake build`) uses for `file`. It is the nearest
@@ -420,10 +504,26 @@ partial def engineWorkspace? (file : System.FilePath) (toolchain : Bool := true)
   let (toolchain?, origin) ← toolchainAt top.realRoot
   return some { top with toolchain?, origin }
 
+/-- The words of the lakefiles in the folders `dirs`: their longest parts without a blank, a quote
+or a bracket. The name of a package that one of them requires is such a word. -/
+def lakefileWords (dirs : Array System.FilePath) : IO (Std.HashSet String) := do
+  let mut words := {}
+  for d in dirs do
+    for f in [d / "lakefile.lean", d / "lakefile.toml"] do
+      let text ← Ideil.Rt.IO.readControlText f lakefileProbeBytes (truncate := true)
+      for w in text.splitToList fun c => c.isWhitespace || "\"'«»()[]{},;@/".contains c do
+        words := words.insert w
+  return words
+
 /-- The dependencies that Lake must download before it can answer for `ws`. These are the packages
 of the manifest whose directory is missing. They also include `lake-manifest.json` itself when the
 lakefile has a `require` but Lake did not write a manifest yet. An empty result means that Lake
-can run offline (`setup-file`, `env`). -/
+can run offline (`setup-file`, `env`).
+
+A package that the overrides move counts with its new place. It is missing only when Lake would
+download it there: Lake itself says that the folder of a path package does not exist. An override
+for a package that the manifest does not name counts when a lakefile names the package. When the
+overrides cannot be read, the result is empty, because no Lake runs then (`lakeRequestProblem?`). -/
 def missingDeps (ws : Workspace) : IO (Array String) := do
   let manifest? ← try some <$> Ideil.Rt.IO.readFile ws.manifest catch _ => pure none
   match manifest? with
@@ -434,11 +534,18 @@ def missingDeps (ws : Workspace) : IO (Array String) := do
       l.startsWith "require " || l.startsWith "[[require]]"
     return if reqs then #["lake-manifest.json"] else #[]
   | some m =>
+    let .ok overrides ← readOverrides ws.root | return #[]
+    let known : Std.HashSet String := .ofArray ((manifestEntries ws.root m).map (·.name))
     -- missing only when no candidate directory exists (Lake's unescaped name, or the
     -- name as written); an entry the check does not understand never blocks the engine
-    (manifestEntries ws.root m).filterMapM fun ds => do
-      if ← ds.anyM Ideil.Rt.IO.isDir then return none
-      return ds[0]?.map fun d => d.fileName.getD d.toString
+    let absent ← (manifestEntries ws.root m overrides).filterM fun e =>
+      return (e.fetched || !e.override) && !(← e.dirs.anyM Ideil.Rt.IO.isDir)
+    let isNew (e : PackageEntry) : Bool := e.override && !known.contains e.name
+    let words ← if absent.any isNew
+      then lakefileWords (#[ws.root] ++ manifestPackageDirs ws.root m overrides) else pure {}
+    return absent.filterMap fun e =>
+      if isNew e && !words.contains e.name then none
+      else e.dirs[0]?.map fun d => d.fileName.getD d.toString
 
 /-- The message for `missingDeps` (the "not built" message path): nothing is fetched implicitly. -/
 def missingDepsMessage (ws : Workspace) (miss : Array String) : String :=
@@ -462,7 +569,8 @@ def lakeFor (ws : Workspace) : IO System.FilePath := do
 
 /-- Why a request selected for `ws` and executable `lake` can no longer run or supply an
 answer. Re-read the project, including elan's choice when the project has no pin. Its folder must
-still lead to the same physical path. Check the permission to run last, after the file lookups. -/
+still lead to the same physical path, and its package overrides must be readable (`readOverrides`).
+Check the permission to run last, after the file lookups. -/
 def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake : System.FilePath) (build : Bool := false) :
     IO (Option String) := do
@@ -475,6 +583,7 @@ def lakeRequestProblem? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     let exe ← if build then pure ((← binDir (some now)) / "lake") else lakeFor now
     if now.toolchain? != ws.toolchain? || now.origin != ws.origin || exe != lake then
       return some s!"project toolchain changed in {ws.root} to {now.toolchain?.getD ""}"
+    if let .error why ← readOverrides ws.root then return some why
     p.stillHeld
   catch err => return some (toString err)
 
@@ -513,12 +622,11 @@ def tryLakeStart (ws : Workspace) (probe : Bool := false) (snapshot : Bool := fa
     if let .ok (.obj _) := JsonCap.parseBytes bytes then return some (pure ())
   return none
 
-/-- `<root>/.lake/build/lib/lean` and every manifest package's
-`.lake/build/lib/lean`, those that exist. -/
+/-- `<root>/.lake/build/lib/lean` and the `.lake/build/lib/lean` of every package that Lake uses
+(`packageDirs`), those that exist. -/
 def projectLibDirs (ws : Workspace) : IO (Array System.FilePath) := do
-  let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
   let lib (d : System.FilePath) : System.FilePath := d / ".lake" / "build" / "lib" / "lean"
-  let cands := #[lib ws.root] ++ (manifestPackageDirs ws.root manifest).map lib
+  let cands := #[lib ws.root] ++ (← packageDirs ws.root).map lib
   cands.filterM fun d => Ideil.Rt.IO.isDir d
 
 /-- `ps` followed by the entries of `extra` it does not contain yet. -/
@@ -632,10 +740,9 @@ def lakefilePrecompiles (text : String) : Bool :=
         l.startsWith "extern_lib" || l.startsWith "[[extern_lib]]")
 
 /-- The workspace has precompiled libraries. That is, `lakefilePrecompiles` holds for the lakefile
-of the root, or for the lakefile of a package of `lake-manifest.json`. -/
+of the root, or for the lakefile of a package that Lake uses (`packageDirs`). -/
 def workspacePrecompiles (ws : Workspace) : IO Bool := do
-  let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
-  let dirs := #[ws.root] ++ manifestPackageDirs ws.root manifest
+  let dirs := #[ws.root] ++ (← packageDirs ws.root)
   let files := dirs.flatMap fun d => #[d / "lakefile.lean", d / "lakefile.toml"]
   files.anyM fun f => do
     let t ← try Ideil.Rt.IO.readFile f catch _ => pure ""
@@ -661,7 +768,8 @@ def workspaceCaches (ws : Workspace) : IO Bool := do
 /-! ## The project record -/
 
 /-- The files of the package in folder `root` whose change makes Lake's answers stale:
-`lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain`. -/
+`lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain`. The folder of a
+workspace itself has one more (`overridesFile`). -/
 def watchedFiles (root : System.FilePath) : Array System.FilePath :=
   #[root / "lakefile.lean", root / "lakefile.toml", root / "lake-manifest.json",
     root / "lean-toolchain"]
@@ -713,11 +821,13 @@ def unreadWhy (shown : String) (p : System.FilePath) (r : Ideil.Rt.IO.ControlRea
   | .ok _ => s!"{shown} was read"
 
 /-- **The settings of the workspace at `root`**: the files that decide what Lake gives a file of the
-project. They are the `watchedFiles` of the folder of the workspace itself. They are also those of
-the folder of each package that Lake has on local disk for it. These packages are the following:
+project. They are the `watchedFiles` of the folder of the workspace itself, and its package
+overrides (`overridesFile`). They are also the `watchedFiles` of the folder of each package that
+Lake has on local disk for it. These packages are the following:
 
-* each package of the `lake-manifest.json` of the root. This is the `dir` of a path package, or
-  the clone of a Git package under the packages directory, `.lake/packages`;
+* each package of the `lake-manifest.json` of the root and of its package overrides
+  (`manifestEntries`). This is the `dir` of a path package, or the clone of a Git package under the
+  packages directory, `.lake/packages`. An override takes the place of the manifest's entry;
 * each folder that a lakefile names in a `require` by path (`lakefilePathRequires`), followed
   through the lakefiles of those packages. Thus a dependency of a dependency counts, with or without
   a manifest.
@@ -746,10 +856,13 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
   let mut out : Array SettingsFile := #[]
   let mut budget := settingsBytesCap
   let mut gap? : Option String := none
+  let mut manifest := ""
+  let mut overrides := ""
   for i in [0:settingsPackageCap] do
     let some d := dirs[i]? | break
     let mut found : Array System.FilePath := #[]
-    for p in watchedFiles d do
+    let own := if i == 0 then #[overridesFile d] else #[]
+    for p in watchedFiles d ++ own do
       let stamp ← fileStamp p
       let some (_, _, size) := stamp | do
         out := out.push { path := p, stamp, text := 0 }
@@ -773,10 +886,13 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
       let text := text?.getD ""
       out := out.push { path := p, stamp, text := if text?.isSome then hash text else 0 }
       match p.fileName with
-      -- the root's manifest names every package Lake resolved, with its folder
-      | some "lake-manifest.json" => if i == 0 then found := found ++ manifestPackageDirs d text
+      | some "lake-manifest.json" => if i == 0 then manifest := text
+      | some "package-overrides.json" => overrides := text
       | some "lean-toolchain" => pure ()
       | _ => found := found ++ lakefilePathRequires d text
+    -- the root's manifest names every package Lake resolved, with its folder, and the overrides
+    -- give some of them another one
+    if i == 0 then found := found ++ manifestPackageDirs d manifest overrides
     for f in found do
       let k ← Ideil.Rt.IO.physicalPath f
       if !seen.contains k then

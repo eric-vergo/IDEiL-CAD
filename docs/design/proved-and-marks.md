@@ -328,7 +328,7 @@ one's engine said (`Guard.qualify`: `unconfirmed`, `?`). The project's settings 
 compares, for every project an engine was created for, a hash of the text, the modification time and the
 size of each settings file with what they were when the engine was created (`settingsToken`). The settings
 are the `lean-toolchain`, the lakefiles and the manifest of the workspace's own folder and of every package
-Lake has on local disk for it (`Project.settingsScan`, "The settings reach into the packages" below); a
+Lake has on local disk for it, and the workspace's package overrides (`Project.settingsScan`, "The settings reach into the packages" below); a
 difference opens the shown document anew with its project looked up again and takes back what the project's
 other engines said. Each engine is asked on a task of its own and a round waits 1.5 s for the answers
 (`Config.inputsAnswerMs`): an engine of IDEiL's own that stays silent (a stopped or hanging worker,
@@ -373,9 +373,10 @@ found when the tab is shown (`docs/proved/MARKS.md`, "What is not detected", ite
 
 **The settings reach into the packages.** What Lake gives a file depends on the lakefile, manifest and
 toolchain file of every package of the workspace, not only on the four files in its root: a package
-required by path sets its own libraries' options. `Project.settingsScan` lists the four files of the root
-and of each package the root's manifest places on disk (a path package's `dir`, a clone under
-`.lake/packages`) and of each folder a lakefile requires by path, followed through those packages'
+required by path sets its own libraries' options. `Project.settingsScan` lists the four files of the root,
+its package overrides (`.lake/package-overrides.json`, which move a package to another folder), and the
+four files of each package the manifest and the overrides place on disk (a path package's `dir`, a clone
+under `.lake/packages`) and of each folder a lakefile requires by path, followed through those packages'
 lakefiles, so a dependency of a dependency counts without a manifest. It is bounded (64 folders, 1 MiB of a
 file, 8 MiB in all), reads through the bounded control-file reader (no link, no FIFO), runs no Lake and
 fetches nothing. **A scan that reaches a bound says so** (`SettingsScan.gap?`: a folder past the 64th, a

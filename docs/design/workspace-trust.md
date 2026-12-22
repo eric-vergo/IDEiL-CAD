@@ -351,7 +351,8 @@ Lake never runs under a toolchain other than the project's, whichever path start
 The control files are read before trust and are untrusted input (`Rt.IO.readControl`): a regular file
 only, decided by `lstat` and checked again on the opened descriptor, never through a link, opened
 without blocking, with a size cap (`lean-toolchain` 4 KiB, elan's `settings.toml` 64 KiB, a lakefile
-up to 64 KiB for the package name, `lake-manifest.json` 1 MiB for the path-package check). The
+up to 64 KiB for the package name, `lake-manifest.json` and `.lake/package-overrides.json` 1 MiB each
+for the path-package check). The
 package name of a `lakefile.toml` is the `name` of the table that the TOML reader reads
 (`parsePackageName`, `Ideil.Lang.Toml.read?`, whose time is linear in the text within its limits),
 none when the reader refuses the text; a file longer than the cap is read up to the last line break

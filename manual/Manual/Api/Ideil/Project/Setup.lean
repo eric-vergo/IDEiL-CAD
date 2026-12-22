@@ -34,6 +34,8 @@ tag := "api-Ideil.Project.Setup-types"
 
 {apiDecl Ideil.Project.RunEnd}
 
+{apiDecl Ideil.Project.PackageEntry}
+
 {apiDecl Ideil.Project.SettingsScan}
 
 {apiDecl Ideil.Project.ProjectRecord}
@@ -79,9 +81,17 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.manifestProbeBytes}
 
+{apiDecl Ideil.Project.overridesFile}
+
+{apiDecl Ideil.Project.readOverrides}
+
+{apiDecl Ideil.Project.packageDirs}
+
 {apiDecl Ideil.Project.includesPackage}
 
 {apiDecl Ideil.Project.engineWorkspace?}
+
+{apiDecl Ideil.Project.lakefileWords}
 
 {apiDecl Ideil.Project.missingDeps}
 
