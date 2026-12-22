@@ -415,6 +415,14 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   own `LeanKernel` gets its own copy (built) or a failed import with the note (not built); a project
   on a release candidate gets no library and a note that names both toolchains, in IDEiL's engine
   and in the external engine.
+- `tests/engine/cad_hosts.py`, lane `cadhosts`: the private compiler, the private Lake and both
+  workers. `python3 -I tests/engine/cad_hosts.py --only NAME` runs one of its groups on imports
+  alone: `generated-wrapper` (a module between the command and an untracked import, changed and
+  clean, by every route), `untracked-chains` (an untracked module compiled against another module),
+  `outer-path` (untracked modules of a dependency and of `LEAN_PATH`), `setup-header` (a header
+  given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
+  modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings)
+  and `plain-project` (a project without CAD as under stock Lake).
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and
