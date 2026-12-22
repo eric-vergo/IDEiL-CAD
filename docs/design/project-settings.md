@@ -171,14 +171,16 @@ would show wrong diagnostics until the late answer restarted it (Measurements). 
 
 ### Where a setup holds
 
-An engine keeps the options and the search path that it was created with, and it can import again
-later: after an edit of the header, at a restart, or for another file. The engine's options
-therefore say where its setup holds (`Engine.SetupScope`, the option `weak.ideilCadSetup`):
+An engine keeps the options, the search path and the libraries of the app that it was created with,
+and it can import again later: after an edit of the header, at a restart, or for another file. The
+engine's options therefore say where its setup holds (`Engine.SetupScope`, the option
+`weak.ideilCadSetup`):
 
 - `loose`: for the files outside each project;
 - `unconfirmed`: for no file. The lookup for the engine ended with a warning, which is the reason;
-- `project`: for the files of one project, by the physical path of its folder and a hash of the
-  toolchain and of the stamps and texts of the settings files.
+- `project`: for the files of one project, by the physical path of its folder, a hash of the
+  toolchain and of the stamps and texts of the settings files, and whether the engine has the CAD
+  library of the app.
 
 Every engine that IDEiL starts for a file has the option. The import takes it away before any code
 of the file or of the project runs. An engine that somebody starts by hand without it
@@ -199,13 +201,18 @@ the same text again (`Engine.refresh`) imports nothing.
 
 1. **The place.** The project of the document is found again, with its settings files and its
    toolchain. When they are not those of the engine's setup, or when the setup is `unconfirmed`, the
-   engine cannot import `CadView`. The message starts with "CadView needs this file's confirmed Lake
+   engine cannot import `CadView`. The same holds for an engine with the app's library when the
+   project has a copy of its own now, and for an engine without it when there is no such copy any
+   more. This is looked at again after Lake's answer, whose search path can lead to a copy that the
+   settings files do not show. The message starts with "CadView needs this file's confirmed Lake
    settings".
 2. **The answer of Lake.** `lake --no-build setup-file` gets the header that is about to be
-   imported, which need not be the one on disk. The app's private Lake answers when the app offers
-   the library to the project (`bundled-libraries.md`). When it refuses, or gives no answer in 30 s,
-   nothing is imported. The message starts with "CadView cannot measure over this file's imports"
-   and gives Lake's reason. No answer is kept for the next import.
+   imported, which need not be the one on disk. The app's private Lake answers when the engine has
+   the app's library, and the project's own Lake when it does not. The engine as it was made decides
+   this, not what the project would get now: the project's Lake can take a module as current that
+   only the app's Lake knows as old (`bundled-libraries.md`). When Lake refuses, or gives no answer
+   in 30 s, nothing is imported. The message starts with "CadView cannot measure over this file's
+   imports" and gives Lake's reason. No answer is kept for the next import.
 3. **The comparison.** The options, shared libraries and plugins that Lake gives are compared with
    those of the engine, and the compiled file of each module behind the header with the one that
    Lake names. A module that Lake does not name is an untracked import, which the message names.
@@ -441,9 +448,11 @@ Tested:
   `tests/engine/run.sh` a project whose file is named by each spelling of its path;
 - the question before an import: `LeanTests/FreshImports.lean` (with the real Lake, in both engines,
   in the editor's rounds and in the worker of the CAD view: changed sources, half a build, a module
-  that imports one more, a file written while Lake answers, compiled code that only the app's Lake
-  traces, headers that are typed, the time limit, a close, an edit and **Stop Trusting** during the
-  question, and what the editor asks again by itself), in the lane `lookup` an engine program that is
+  that imports one more, each part of a compiled module written while Lake answers, native libraries,
+  compiled code that only the app's Lake traces, a CAD library that appears in the project or goes
+  while an engine runs, headers that are typed, the time limit, a close, an edit and **Stop
+  Trusting** during the question, and what the editor asks again by itself), in the lane `lookup` an engine
+  program that is
   killed during the question, and `tests/scenarios/new_cad_file_explorer.txt` and
   `new_cad_file_named.txt` (a new file in the terminal editor, without Restart Engine);
 - the package overrides: `LeanTests/PackageOverrides.lean` (which folder each package has, the bounds of
