@@ -1077,8 +1077,9 @@ The second is answered from leancad's measures beside volumes and areas from num
 * `plane` to `torus` were measured right wherever the two were compared;
 * `quad`: the two sheets of a hyperboloid are not measured apart. leancad's own `quadric` makes the
   same surface from the same numbers, so a reason here would not keep such a value from the label;
-* `tube`, `trough` and `wall` were too, but the two were not compared for every way to cut one with
-  the skew axes that only a surface given by hand has;
+* `tube`, `trough` and `wall` were too, but the two were not compared for every way to cut one
+  whose axes are not perpendicular, which a surface given by hand can have, and so can those of
+  `Solid.parabolic`, `Solid.extrudePath` and `Solid.cubicWall`;
 * `horn`: the two parts of a cone on both sides of its apex are not measured apart;
 * `saddle`: each edge of a face is taken for one of the saddle's straight lines, whatever it is.
 
