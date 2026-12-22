@@ -815,7 +815,7 @@ re-check of that text finds the `sorry` (con-leche declines), and from then on t
 diagnostics of that text are the fresh elaboration's (the `sorry` warning). The audit of that text
 (`auditDecls (some text)`) is of a fresh elaboration too. A refresh (`Engine.refresh`) elaborates
 its text afresh at once. -/
-def freshCheckTests (r : IO.Ref Result) : IO Unit := do
+def freshCheck (check : LeanTests.Support.Check) : IO Unit := do
   let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000
   let path := "/tmp/ideil-fresh-check.lean"
   let warnings (ds : Array Diagnostic) := (ds.filter (·.severity == .warning)).size
@@ -827,23 +827,27 @@ def freshCheckTests (r : IO.Ref Result) : IO Unit := do
   let w1 := warnings (← eng.diagnostics)
   let v ← eng.verify (sorryFallbackText false) .conLeche 60000
   let w2 := warnings (← eng.diagnostics)
-  check r "fresh check: the incremental run of the edited text keeps the proof's earlier result"
+  check "fresh check: the incremental run of the edited text keeps the proof's earlier result"
     (idle0 && idle1 && w1 == 0) s!"{w1}"
-  check r "fresh check: the re-check of that text judges a fresh elaboration of it, which uses \
+  check "fresh check: the re-check of that text judges a fresh elaboration of it, which uses \
       sorry: never an acceptance"
     (v.any fun v => v.outcome == .declined) s!"{repr (v.map fun v => (v.outcome, v.reason))}"
-  check r "fresh check: … and the engine's diagnostics of that text are then the fresh \
+  check "fresh check: … and the engine's diagnostics of that text are then the fresh \
       elaboration's" (w2 == 1) s!"{w2}"
   let a ← eng.auditDecls (some (sorryFallbackText false))
-  check r "fresh check: the audit of that text lists the theorem with its sorry"
+  check "fresh check: the audit of that text lists the theorem with its sorry"
     (a.any fun ds => ds.1.any fun d => d.name == `foo && d.hasSorry) s!"{repr a}"
   eng.openDoc path (sorryFallbackText true)
   let idle3 ← eng.waitIdle 60000
   eng.refresh 1 (sorryFallbackText false)
   let idle4 ← eng.waitIdle 60000
   let w4 := warnings (← eng.diagnostics)
-  check r "fresh check: a refresh elaborates its text afresh" (idle3 && idle4 && w4 == 1) s!"{w4}"
+  check "fresh check: a refresh elaborates its text afresh" (idle3 && idle4 && w4 == 1) s!"{w4}"
   eng.shutdown
+
+/-- `freshCheck`, in a process of its own. -/
+def freshCheckTests (r : IO.Ref Result) : IO Unit :=
+  LeanTests.Support.runParts decl_name% (check r · · ·) [("fresh check", freshCheck)]
 
 open Ideil.Engine in
 /-- A re-check that a later one supersedes gives an error that says so, never an acceptance: the
@@ -903,90 +907,77 @@ def partsTests (r : IO.Ref Result) : IO Unit := do
       (s!"partsTests, cut: {ended}", false, "1 checks, exit code 3")]) s!"{said}"
 
 open Ideil.Engine in
+/-- The check `name` of the unit `unit`: `round` finds nothing wrong in six rounds, whose numbers it
+gets. They run in processes of `each` rounds (`LeanTests.Support.runParts`), with an embedded engine
+for each process. -/
+def sixRounds (unit : Name) (r : IO.Ref Result) (each : Nat) (name : String)
+    (round : Engine → Nat → IO (Array String)) : IO Unit :=
+  LeanTests.Support.runParts unit (check r · · ·) <| (List.range (6 / each)).map fun k =>
+    let rounds := s!"rounds {k * each} to {(k + 1) * each - 1}"
+    (rounds, fun check => do
+      let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000
+      let mut bad : Array String := #[]
+      for i in [k * each:(k + 1) * each] do
+        bad := bad ++ (← round eng i).map (s!"round {i}: {·}")
+      check s!"{name} ({rounds})" bad.isEmpty s!"{bad}"
+      eng.shutdown)
+
+open Ideil.Engine in
 /-- An update queued behind an import, then an open of another file: the other file's run starts
 from a new processor and takes nothing from the queued update's text. `B` (no marker) must report
-its command's error in each of six rounds, whatever the moment of the update during the import. -/
-def queuedSwitchTests (r : IO.Ref Result) : IO Unit := do
-  let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000
-  let a := "/tmp/ideil-queued-a.lean"
-  let b := "/tmp/ideil-queued-b.lean"
-  let mut bad : Array String := #[]
-  for i in [0:6] do
+its command's error in each round, whatever the moment of the update during the import. -/
+def queuedSwitchTests (r : IO.Ref Result) : IO Unit :=
+  sixRounds decl_name% r 2 "queued runs: an open of another file behind an update queued during \
+      an import takes nothing from the update's text" fun eng i => do
+    let a := "/tmp/ideil-queued-a.lean"
     let (idle, errs) ← queuedErrors eng do
       eng.openDoc a (markerText true)
       IO.sleep (i * 20).toUInt32
       eng.update 1 (markerText true ++ "-- x\n")
-      eng.openDoc b (markerText false)
-    if !idle || errs != 1 then bad := bad.push s!"round {i}: idle {idle}, {errs} errors"
-  check r "queued runs: an open of another file behind an update queued during an import takes \
-      nothing from the update's text" bad.isEmpty s!"{bad}"
-  eng.shutdown
+      eng.openDoc "/tmp/ideil-queued-b.lean" (markerText false)
+    return if !idle || errs != 1 then #[s!"idle {idle}, {errs} errors"] else #[]
 
 open Ideil.Engine in
 /-- Two updates queued behind an import, then a restart: the restart's run starts from a new
 processor and takes nothing from the queued updates' texts. The last text (no marker) must report
-its command's error in each of six rounds. -/
-def queuedRestartTests (r : IO.Ref Result) : IO Unit := do
-  let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000
-  let a := "/tmp/ideil-queued-restart.lean"
-  let mut bad : Array String := #[]
-  for i in [0:6] do
+its command's error in each round. -/
+def queuedRestartTests (r : IO.Ref Result) : IO Unit :=
+  sixRounds decl_name% r 2 "queued runs: a restart behind two updates queued during an import \
+      takes nothing from their texts" fun eng i => do
     let (idle, errs) ← queuedErrors eng do
-      eng.openDoc a (markerText true)
+      eng.openDoc "/tmp/ideil-queued-restart.lean" (markerText true)
       IO.sleep (i * 20).toUInt32
       eng.update 1 (markerText true ++ "-- x\n")
       eng.update 2 (markerText false)
       eng.restart
-    if !idle || errs != 1 then bad := bad.push s!"round {i}: idle {idle}, {errs} errors"
-  check r "queued runs: a restart behind two updates queued during an import takes nothing from \
-      their texts" bad.isEmpty s!"{bad}"
-  eng.shutdown
+    return if !idle || errs != 1 then #[s!"idle {idle}, {errs} errors"] else #[]
 
 open Ideil.Engine in
 /-- Imports in one process run one at a time: a tab switch (`openDoc`) while the previous
 document still imports starts its own import only after that one ended. Lean's initializer flag
 is process-global and `importModules` clears it when it ends, so an overlapping import failed
 with "`enableInitializersExecution` must be run before calling `importModules`". -/
-def importSerialTests (r : IO.Ref Result) : IO Unit := do
-  let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000
-  let a := "/tmp/ideil-import-a.lean"
-  let b := "/tmp/ideil-import-b.lean"
-  let mut bad : Array String := #[]
-  for i in [0:6] do
-    -- the slow import first, then the switch while it runs (a sleep from 0 to 250 ms)
-    eng.openDoc a "import Lean\ndef x : Nat := 1\n"
-    IO.sleep (i * 50).toUInt32
-    eng.openDoc b "def b : Nat := 1\n"
-    let _ ← eng.waitIdle 60000
-    for d in ← eng.diagnostics do
-      if d.severity == .error then bad := bad.push s!"{i}: {d.message}"
-  check r "a tab switch during an import: the next file imports cleanly" bad.isEmpty
-    s!"{bad}"
-  eng.shutdown
+def importSerialTests (r : IO.Ref Result) : IO Unit :=
+  sixRounds decl_name% r 3 "a tab switch during an import: the next file imports cleanly"
+    fun eng i => do
+      -- the slow import first, then the switch while it runs (a sleep from 0 to 250 ms)
+      eng.openDoc "/tmp/ideil-import-a.lean" "import Lean\ndef x : Nat := 1\n"
+      IO.sleep (i * 50).toUInt32
+      eng.openDoc "/tmp/ideil-import-b.lean" "def b : Nat := 1\n"
+      let _ ← eng.waitIdle 60000
+      return ((← eng.diagnostics).filter (·.severity == .error)).map (·.message)
 
 open Ideil.Engine in
 /-- The same for two engines of one process. A restart by hand and a switch to a file of another
 project close an engine, whose import goes on, and create the next one, whose import has to wait.
-An engine that is closed while it waits imports nothing. -/
+An engine that is closed while it waits imports nothing. The import that goes on waits in the
+initializer of its module, which runs one time in a process. -/
 def importTurnTests (r : IO.Ref Result) : IO Unit := LeanTests.Support.withTempDir fun tmp => do
   let file := tmp / "Client.lean"
   let start (text : String) : IO Engine := do
     let eng ← Embedded.create (← LeanTests.Support.permit .engine) 60000 (searchPath := #[tmp])
     eng.openDoc file text
     return eng
-  let mut bad : Array String := #[]
-  for i in [0:6] do
-    let first ← start "import Lean\ndef x : Nat := 1\n"
-    IO.sleep (i * 50).toUInt32
-    first.shutdown
-    let next ← start "import Lean\ndef x : Nat := 1\n"
-    let _ ← next.waitIdle 60000
-    for d in ← next.diagnostics do
-      if d.severity == .error then bad := bad.push s!"{i}: {d.message}"
-    next.shutdown
-  check r "an engine is closed during its import: the next engine imports cleanly" bad.isEmpty
-    s!"{bad}"
-  -- an import that waits in the initializer of its module, which runs one time in a process
   IO.FS.writeFile (tmp / "Gate.lean") ("initialize\n" ++ LeanTests.FreshImports.gate tmp)
   let out ← IO.Process.output {
     cmd := ((← Lean.findSysroot) / "bin" / "lean").toString
