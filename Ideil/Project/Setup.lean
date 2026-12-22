@@ -1549,11 +1549,17 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
         return (rec.setup, true)
   return (← searchPath p ws file timeoutMs header? cad, false)
 
-/-- The limit for a question to Lake that runs behind an engine and that the marks of the file wait
-for. Over Mathlib, Lake can need more than half a minute on a machine that is busy. The two
-questions of a `module` header (`setupFileAt`) run beside each other under this one limit. After it,
-the file has no mark, and the message says that Restart Engine asks again. -/
+/-- The limit for a question to Lake that runs behind the engine of a file without the CAD library,
+and that the marks of the file wait for. Over Mathlib, Lake can need more than half a minute on a
+machine that is busy. The two questions of a `module` header (`setupFileAt`) run beside each other
+under this one limit. After it, the file has no mark, and the message says that Restart Engine asks
+again. -/
 def behindTimeoutMs : Nat := 180000
+
+/-- The limit for a question behind an engine that the marks of the file wait for. With `cad` (the
+file has the CAD library of the app) it is that of the other lookups, because a CAD result waits
+for it too. -/
+def behindLimitMs (cad : Bool) : Nat := if cad then lookupLimitMs else behindTimeoutMs
 
 /-- The check of the file itself behind an engine that started from a kept answer or from the
 record: `setup-file` in the scheduling class `qos`. An answer without a warning is cached for the

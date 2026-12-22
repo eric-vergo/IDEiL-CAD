@@ -44,8 +44,7 @@ LEAN_EXPORT lean_obj_res ideil_sys_write(uint64_t fd, b_lean_obj_arg a, uint64_t
   return OKU(RETRY(write((int)fd, lean_sarray_cptr(a) + off, lean_sarray_size(a) - off)), NULL); }
 LEAN_EXPORT lean_obj_res ideil_sys_lseek(uint64_t fd, uint64_t off, uint32_t wh) {  /* whence 0 set, 1 cur, 2 end; the offset */
   return OKU(lseek((int)fd, (int64_t)off, wh == 0 ? SEEK_SET : wh == 1 ? SEEK_CUR : SEEK_END), NULL); }
-/* stat4: #[kind (0 file, 1 dir, 2 other, 3 symbolic link: lstat only), size in bytes, mtime s, mtime ns, device, inode,
- * link count, ctime s, ctime ns] for _stat, _lstat, _fstat */
+/* _stat, _lstat, _fstat: #[kind (0 file, 1 dir, 2 other, 3 link), bytes, mtime s, ns, dev, ino, links, ctime s, ns] */
 static lean_obj_res stat4(int r, struct stat *s, b_lean_obj_arg p) {
   if (r < 0) return ERR(p);
   uint64_t v[9] = {S_ISREG(s->st_mode) ? 0 : S_ISDIR(s->st_mode) ? 1 : S_ISLNK(s->st_mode) ? 3 : 2, (uint64_t)s->st_size,

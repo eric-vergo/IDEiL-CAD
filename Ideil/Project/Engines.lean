@@ -463,7 +463,8 @@ private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (waits : Bool) (made? : Option Imported := none) : IO ProjectInfo := do
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do
-    if waits then checkFile permit ws file behindTimeoutMs asked.header? asked.cad .inherit
+    if waits then
+      checkFile permit ws file (behindLimitMs asked.cad) asked.header? asked.cad .inherit
     else checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
   let account? ← made?.mapM fun made =>
     IO.asTask (prio := .dedicated) (accountOf made t)
@@ -476,7 +477,7 @@ an import can have changed since then. IDEiL does not change an engine without a
 outside a project). In a workspace whose dependencies are missing no Lake runs, and the answer is
 the warning that says so. `text?` is the text that the engine has, when it can be another one than
 that on disk: its header is the one that Lake is asked about. With `waits`, the marks of the file
-wait for this answer (`behindTimeoutMs`). `made?` is the import that they are for. The answer counts
+wait for this answer (`behindLimitMs`). `made?` is the import that they are for. The answer counts
 only when it accounts for each module that this import loaded (`Account`). -/
 def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (info : ProjectInfo)
     (file : System.FilePath) (text? : Option String := none) (waits : Bool := true)

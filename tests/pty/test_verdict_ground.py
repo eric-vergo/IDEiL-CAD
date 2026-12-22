@@ -1091,6 +1091,7 @@ class VerdictGroundTest(unittest.TestCase):
         of the library, its source gets a `sorry`, and Lake builds `Mid` again over the old compiled
         file of `A`. Neither mark comes back, and the tab says that Lake has no answer."""
         def lakefile(roots):
+            """The lakefile of a library with these roots."""
             return 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\nroots = [%s]\n' % roots
         proved = "module\n\npublic theorem base (n : Nat) : n + 0 = n := by simp\n"
         self.write("lean-toolchain", TOOLCHAIN)

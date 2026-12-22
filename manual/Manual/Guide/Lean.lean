@@ -449,9 +449,10 @@ import is not up to date, the file shows `CadView cannot measure over this file'
 reason. When you build the module that the message names, IDEiL checks the file again. It also asks
 again after a save, and when you come back to the window.
 
-The lookup of a file by Lake before its check starts has a limit of ten minutes. IDEiL asks
-Lake again when the check is finished, before the file can get a mark. This question has a limit of
-180 seconds, and the tab shows `⟳` until Lake answers. A lookup that took longer tells you this.
+The lookup of a file by Lake before its check starts has a limit of ten minutes. IDEiL asks Lake
+again when the check is finished, before the file can get a mark. This question has a limit of
+180 seconds, or of ten minutes for a file whose imports lead to the CAD library, and the tab shows
+`⟳` until Lake answers. A lookup that took longer tells you this.
 Without an answer in that time, the tab shows `L?`, and {cmd}[Lean: Restart Engine] asks again.
 The trust of the folder can also be removed while a lookup runs. That lookup stops and tells you
 the reason. The file is in the same state in the two cases.
