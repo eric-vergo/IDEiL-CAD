@@ -318,15 +318,16 @@ def Args.leanOptions (a : Args) : Lean.LeanOptions :=
 /-- The main loop of the worker. It creates the embedded engine, says `hello` with `pid`, starts the
 50 ms poller, and serves requests from stdin until EOF or `shutdown`. Then it calls `exit 0`. A
 request that `extra` answers (`some`) runs on its own thread, as a query does. `extra` is the
-handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`). `serves`
-is the caller's too (`Embedded.create`), because the modules of the projects are above this one: it
-tells if the setup in `a` is that of the document. A CAD worker (`Args.cad`) elaborates with
-`CadAnswer.workerOptions` and answers the CAD requests itself (`CadAnswer.answer`), from the
-document version and text that it was last given. -/
+handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`).
+`confirm` is the caller's too (`Embedded.create`), because the modules of the projects are above
+this one: it asks Lake about an import that leads to the CAD library, with `permit`, in this
+process. A CAD worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD
+requests itself (`CadAnswer.answer`), from the document version and text that it was last given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
     (extra : Req → Option (IO Resp) := fun _ => none)
-    (serves : SetupDoc → System.FilePath → IO Bool := fun _ _ => pure false) : IO Unit := do
+    (confirm : ImportRequest → IO ImportAnswer := ({} : Embedded.ImportContext).confirm) :
+    IO Unit := do
   if (← Ideil.Rt.TestHooks.get .fault) == some "worker-hang-hello" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
   let (input, output) ← protocolFds a.cad
@@ -341,10 +342,16 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
       exit 1
       -- (`exit` ends the process; a caller's `exit` that returns gets the error)
       throw (IO.userError e)
-  let options := if a.cad then CadAnswer.workerOptions a.leanOptions else a.leanOptions
+  let mine (options : Lean.LeanOptions) : Lean.LeanOptions :=
+    if a.cad then CadAnswer.workerOptions options else options
+  -- (the engine compares Lake's options with its own, which are not Lake's in a CAD worker)
+  let confirm (r : ImportRequest) : IO ImportAnswer := do
+    match ← confirm r with
+    | .current setup => return .current { setup with options := mine setup.options }
+    | answer => return answer
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
-    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := options)
-    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted) (serves := serves)
+    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := mine a.leanOptions)
+    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted) (confirm := confirm)
   Embedded.interpDisplay.set a.interp
   let o : Out := {
     out := output

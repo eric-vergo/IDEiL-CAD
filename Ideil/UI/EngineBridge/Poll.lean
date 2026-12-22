@@ -1608,8 +1608,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- strength of another file's settings. Even equal late options need a
       -- fresh import for this document. A failed lookup keeps its warning.
       if !awaiting && projectWhy?.isNone && !switching && !busy &&
-          project?.any (·.provisional) &&
-          ds.any (·.message == Engine.Embedded.cadSetupNeeded) then
+          ds.any (·.message.startsWith Engine.Embedded.cadSetupNeeded) then
         loc := { loc with reopen? := some Engine.Embedded.cadSetupNeeded }
       loc := { loc with lastDiagPollMs := now }
       if finished || ds != loc.lastDiags then

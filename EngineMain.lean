@@ -807,7 +807,8 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
         eng.shutdown
         return 2
     let retry ← if second && !changed && a.engine != "external" then
-        pure ((← eng.diagnostics).any (·.message == Ideil.Engine.Embedded.cadSetupNeeded))
+        pure ((← eng.diagnostics).any
+          (·.message.startsWith Ideil.Engine.Embedded.cadSetupNeeded))
       else pure false
     let (eng, info) ← if changed || retry then do
       eng.shutdown
@@ -1085,7 +1086,7 @@ def serve (args : List String) : IO UInt32 := do
     try
       Ideil.Engine.Worker.serve permit wa (← IO.Process.getPID).toNat
         (fun c => IO.Process.exit c) (extra := autoBlueprintHandler permit wa.plugins)
-        (serves := Ideil.Project.setupServes)
+        (confirm := Ideil.Project.confirmImport permit)
     catch e =>
       eprintSafe s!"worker: {e}"
       IO.Process.exit 1

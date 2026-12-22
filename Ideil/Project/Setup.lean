@@ -26,7 +26,9 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    not at the module's path) gives no root: it is kept with its files (`SetupResult.importArts`),
    and the engines import it from them. `--no-build` makes it exit immediately (code 3) when an
    import is out of date. Thus a project that was never built reports "run build", and does not hang
-   in a long build.
+   in a long build. A lookup can give Lake the header to answer for (`setup-file <file> <header>`),
+   which is then not read from the file. This is for a text that is not saved, or that has no file
+   yet.
 2. `lake env printenv` (`lakeEnv`) can run beside `setup-file` once Lake has written the
    manifest (`tryLakeStart`). This gives the `LEAN_PATH` of Lake (the library
    directory of each package: the project-wide roots) and `LEAN_SRC_PATH` (for go-to-definition,
@@ -66,6 +68,16 @@ the app only. It also keeps the stamps (modification time and size) of the `watc
 stamp runs Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
 (`timeoutMs`), including the wait for a writer or a separate run of `lake env printenv` to create
 the manifest. Call these functions from a background task, never from the UI thread.
+
+## Files over the app's CAD library
+
+A module over the CAD library that comes with the app is built with the app's private Lake
+(`cad-entry`). That one records more inputs of a build than Lake does: the installed library, and
+the compiled code that runs while a module below a measurement is compiled. Lake itself knows
+nothing of them. It can take such a module as out of date when it is not, and as up to date when it
+is not. Thus for a file whose header names the library (`cad`), the answer is that of the private
+Lake alone, which is asked without a build (`cad-entry --settings`). For each other file Lake is
+asked first, and the private Lake only when Lake finds an import out of date.
 -/
 
 namespace Ideil.Project
@@ -148,12 +160,15 @@ its lakefile). Each Lake lookup of this module takes this proof.
 
 When the child runs, IDEiL asks `p` every `trustRecheckMs` if it is still valid
 (`Ideil.Rt.Permit.stillHeld`). A permit of the trust decision ends when workspace trust is taken
-back. A permit of the invocation of the engine program itself does not end. When the permit is not
-valid, and at the deadline, IDEiL kills the child and all that it started (`Ideil.Rt.IO.killTree`).
--/
+back. A permit of the invocation of the engine program itself does not end, unless it was made to
+end with the wait for its answer (`Ideil.Rt.Permit.withEnd`). When the permit is not valid, and at
+the deadline, IDEiL kills the child and all that it started (`Ideil.Rt.IO.killTree`). The child also
+ends with this process, however that ends (`Ideil.Rt.IO.SpawnArgs.ownGroup`): an engine's worker
+that asks Lake is killed when its file is closed or trust is taken back. -/
 def runWithTimeout {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) : IO RunEnd := do
-  let c ← p.spawn { cfg with stdin := .null, stdout := .piped, stderr := .piped }
+  let c ← p.spawn
+    { cfg with stdin := .null, stdout := .piped, stderr := .piped, ownGroup := true }
   let outT ← Ideil.Rt.IO.drainTask c.stdout?
   let errT ← Ideil.Rt.IO.drainTask c.stderr?
   let t0 ← Ideil.Rt.IO.monoMs
@@ -174,10 +189,8 @@ def runWithTimeout {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
         break
     IO.sleep 20
   let some code := code?
-    | try
-        Ideil.Rt.IO.killTree c.pid.toNat
-        discard c.wait
-      catch _ => pure ()
+    | try Ideil.Rt.IO.killTree c.pid.toNat catch _ => pure ()
+      try discard c.wait catch _ => pure ()
       return cut
   let out := match ← IO.wait outT with | .ok s => s | .error _ => ""
   let err := match ← IO.wait errT with | .ok s => s | .error _ => ""
@@ -547,11 +560,15 @@ def lakeUnbuilt (out : String) : Array String := Id.run do
 /-- The first module that the file at `file` imports that is not built. It is the first of its
 direct imports with no `.olean` in the library directories of the project (`projectLibDirs`) or of
 the toolchain. Else it is the first that the output of Lake (`lakeOut`, `lakeUnbuilt`) reports out
-of date. Else it is the first module that Lake reports. -/
-def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String) :
-    IO (Option String) := do
-  let text ← try Ideil.Rt.IO.readFile file catch _ => pure ""
-  let imps ← DefaultTarget.importsOf text file.toString
+of date. Else it is the first module that Lake reports. The direct imports are those of `header?`
+when Lake was asked about that header. -/
+def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String)
+    (header? : Option ModuleHeader := none) : IO (Option String) := do
+  let imps ← match header? with
+    | some h => pure (h.imports.map (·.module.toString (escape := false)))
+    | none => do
+      let text ← try Ideil.Rt.IO.readFile file catch _ => pure ""
+      DefaultTarget.importsOf text file.toString
   let tcLib := (← binDir (some ws)).parent.map (· / "lib" / "lean")
   let libs := (← projectLibDirs ws) ++ tcLib.toArray
   for m in imps do
@@ -563,10 +580,11 @@ def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String) :
   return reported[0]?
 
 /-- The warning for the imports of `file` that are not built (`notBuiltMessage`). It names the
-module, and tells if F7 builds it (`DefaultTarget.inDefault?`, for a module of the root package
-only). -/
-def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String) : IO String := do
-  let m? ← try firstUnbuilt? ws file lakeOut catch _ => pure none
+module (`firstUnbuilt?`), and tells if F7 builds it (`DefaultTarget.inDefault?`, for a module of the
+root package only). -/
+def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String)
+    (header? : Option ModuleHeader := none) : IO String := do
+  let m? ← try firstUnbuilt? ws file lakeOut header? catch _ => pure none
   let inDef ← match m? with
     | some m =>
       if ← Ideil.Rt.IO.fileExists (DefaultTarget.moduleFile ws.root m) then
@@ -987,40 +1005,63 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 private def untracked? (err : String) : Option String :=
   (err.splitOn "\n").find? (·.startsWith "cannot replay CAD output with untracked import ")
 
--- Stock Lake can reject a dependency whose own build had an extra CAD input.
--- Retry only its no-build check in the matching application driver. Keep the
--- project's Lake as the checked tool for the entire lookup and its deadline.
-private def cadLookup? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake file : System.FilePath) (q : Lookup)
-    (qos : Ideil.Rt.IO.SpawnQos) : IO (Option RunEnd) := do
+/-- The longest header that a lookup gives to Lake, in bytes of its JSON. It is one argument of the
+command line, for which Linux has a limit of 128 KiB. -/
+def headerArgCap : Nat := 120 * 1024
+
+-- The app's private Lake for a project whose Lake is `lake`, after the toolchain that it works
+-- for. The result is `none` when no engine of this app measures: it has no CAD library, or the
+-- toolchain is not the one that the library was made for. It is an error when an engine would,
+-- and the private Lake cannot be asked.
+private def cadDriver? (lake : System.FilePath) :
+    IO (Option (Except String (System.FilePath × System.FilePath))) := do
   let some root ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString | return none
   let tool := System.FilePath.mk root
   let .ok layout ← (Engine.CadInstall.Layout.ofApp tool).toBaseIO | return none
+  unless (← (Engine.CadInstall.verifyToolPrograms tool).toBaseIO).isOk do return none
   let driver := layout.bin / "cad-entry"
-  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do return none
+  unless (← ConfigDir.realPath? driver.toString) == some driver.toString do
+    return some (.error s!"IDEiL's program {driver}, which checks the imports of a CAD file, \
+      is missing")
   unless (← ConfigDir.realPath? lake.toString) == some (tool / "bin" / "lake").toString do
-    return none
-  Engine.CadInstall.verifyToolPrograms tool
-  let result ← runLakeLookup p ws
-    { cmd := lake.toString, args := #["--settings", tool.toString, file.toString],
-      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
-    q.deadline (some driver.toString)
-  match result with
-  | .exited 0 .. | .stopped .. | .timedOut => return some result
-  | .exited 3 _ err => return if (untracked? err).isSome then some result else none
-  | _ => return none
+    return some (.error s!"the project's Lake {lake} is not that of IDEiL's toolchain {tool}, \
+      which checks the imports of a CAD file")
+  return some (.ok (tool, driver))
 
+-- `cad`: the file imports the app's CAD library, so the answer is that of the private Lake
+-- alone. For another file, the private Lake is asked only when Lake finds an import out of date:
+-- a module of the project can be over the library. The project's Lake stays the checked tool for
+-- the entire lookup and its deadline.
 private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat) (q : Lookup)
-    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
-  let r ← runLakeLookup p ws
-    { cmd := lake.toString, args := #["--no-build", "setup-file", file.toString],
-      cwd := some ws.root, qos, env := ← lakeRunEnv lake }
-    q.deadline
-  let r ← match r with
-    | .exited 3 .. =>
-      pure ((← (cadLookup? p ws lake file q qos).toBaseIO).toOption.join.getD r)
-    | _ => pure r
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO SetupResult := do
+  let header := (header?.map fun h => (toJson h).compress).toArray
+  if header.any (·.utf8ByteSize > headerArgCap) then
+    return { warning? := some s!"the header of {file} is too long to ask Lake about it" }
+  let env ← lakeRunEnv lake
+  let run (first : Array String) (driver? : Option System.FilePath := none) : IO RunEnd :=
+    runLakeLookup p ws
+      { cmd := lake.toString, args := first ++ #[file.toString] ++ header,
+        cwd := some ws.root, qos, env }
+      q.deadline (driver?.map (·.toString))
+  let own := run #["--no-build", "setup-file"]
+  let r ← if cad then
+      match ← cadDriver? lake with
+      | none => own
+      | some (.error why) => return { warning? := some why }
+      | some (.ok (tool, driver)) => run #["--settings", tool.toString] (some driver)
+    else do
+      let r ← own
+      let .exited 3 .. := r | pure r
+      let .ok (some (.ok (tool, driver))) ← (cadDriver? lake).toBaseIO | pure r
+      match ← (run #["--settings", tool.toString] (some driver)).toBaseIO with
+      | .ok r' => match r' with
+        | .exited 0 .. | .stopped .. | .timedOut => pure r'
+        | .exited 3 _ err =>
+          pure (if (untracked? err).isSome || !(lakeUnbuilt err).isEmpty then r' else r)
+        | _ => pure r
+      | .error _ => pure r
   match r with
   | .exited 0 out _ =>
     match parseSetupFile out with
@@ -1028,7 +1069,7 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     | .error e => return { warning? := some s!"lake setup-file: bad output ({e})" }
   | .exited 3 out err =>
     if let some why := untracked? err then return { warning? := some s!"imports not built: {why}" }
-    return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err)) }
+    return { warning? := some (← notBuiltFor ws file (out ++ "\n" ++ err) header?) }
   | .exited c out err =>
     return { warning? := some s!"lake setup-file failed ({c}): {lastLines (out ++ err)}" }
   | .timedOut => return { warning? := some (lookupTimeoutMessage timeoutMs) }
@@ -1037,12 +1078,18 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 /-- `lake --no-build setup-file <file>` after manifest preparation. The result has the
 `.olean` roots and shared libraries of the imports of the file, or a warning. The warnings
 are for missing builds, failures, timeouts, refusals, changed settings and bad output.
-`qos` is the scheduling class of Lake (`.utility` for the check behind a fast start). -/
+
+* `qos` is the scheduling class of Lake (`.utility` for the check behind a fast start).
+* `header?` is the header that Lake answers for, instead of the one of the file on disk. The file
+  need not exist then.
+* `cad` says that the header names the CAD library of the app. The answer is then that of the
+  app's private Lake (see the module docstring). -/
 def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
-    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO SetupResult := do
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO SetupResult := do
   withLookup p ws lake timeoutMs (fun w => pure { warning? := some w }) fun q => do
-    let r ← setupFileAt p ws lake file timeoutMs q qos
+    let r ← setupFileAt p ws lake file timeoutMs q qos header? cad
     if r.warning?.isSome then return r
     if (← stampOf ws.root) != q.stamp then return { warning? := some (settingsChanged ws) }
     return { r with stamp := q.stamp }
@@ -1057,9 +1104,11 @@ The result is these parts:
 * the `LEAN_SRC_PATH` of Lake.
 
 `LEAN_PATH` replaces the roots when `setup-file` fails. No Lake runs when dependencies are missing
-(`setup-file` and `lake env` clone them), or when the toolchain cannot be used. -/
+(`setup-file` and `lake env` clone them), or when the toolchain cannot be used. `header?` and `cad`
+are as in `runSetupFile`. -/
 def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) :
     IO (SetupResult × Option ProjectRecord) := do
   let miss ← missingDeps ws
   if !miss.isEmpty then return ({ warning? := some (missingDepsMessage ws miss) }, none)
@@ -1069,7 +1118,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   let fail := fun w => pure ({ warning? := some w : SetupResult }, none)
   withLookup p ws lake timeoutMs fail fun q => do
     let env ← IO.asTask (prio := .dedicated) (envAt p ws lake q)
-    let r ← setupFileAt p ws lake file timeoutMs q
+    let r ← setupFileAt p ws lake file timeoutMs q (header? := header?) (cad := cad)
     let env? := match ← IO.wait env with
       | .ok e => e
       | .error _ => none
@@ -1095,23 +1144,26 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 
 /-- The uncached full lookup's result (`computeFull`). -/
 def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
-    IO SetupResult :=
-  (·.1) <$> computeFull p ws file timeoutMs
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult :=
+  (·.1) <$> computeFull p ws file timeoutMs header? cad
 
 /-- The search path of `file` in `ws`, from its own lookup (`computeFull`). It is cached for each
 (workspace root, file) when the settings of the workspace (`stampOf`) are what they were. The
 lookup also fills the project record. A result with a warning (for example not built yet) is not
-cached. This runs Lake, so call it from a background task, never from the UI thread. -/
+cached. This runs Lake, so call it from a background task, never from the UI thread. `header?` and
+`cad` are as in `runSetupFile`. The cached answers are those for the files on disk, so a lookup with
+a header neither takes nor leaves one. -/
 def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
-    IO SetupResult := do
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
-  if let some r ← cached? ws file then return r
+  if header?.isNone then
+    if let some r ← cached? ws file then return r
   let real ← Ideil.Rt.IO.physicalPath file
-  let (r, rec?) ← computeFull p ws file timeoutMs
+  let (r, rec?) ← computeFull p ws file timeoutMs header? cad
   if let some rec := rec? then putRecord rec
-  if r.warning?.isNone then putCache ws file real r
+  if header?.isNone && r.warning?.isNone then putCache ws file real r
   return r
 
 /-- The setup that an engine for `file` starts with, and if it came from the project record. `true`
@@ -1121,27 +1173,30 @@ The setup is the first of these:
 * the cached answer of the file itself, when there is one;
 * the record, when it serves the file (`ProjectRecord.serves`, with `servePrecompiled` for an
   engine that cannot load plugins) and no dependency is missing;
-* the full lookup (`searchPath`), which fills the record. -/
+* the full lookup (`searchPath`), which fills the record. A lookup with a header (`header?`, with
+  `cad` as in `runSetupFile`) is always this one. -/
 def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
-    (servePrecompiled : Bool := false) : IO (SetupResult × Bool) := do
+    (servePrecompiled : Bool := false) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO (SetupResult × Bool) := do
   let file ← absolutize file
-  if let some r ← cached? ws file then return ({ r with source := "cached" }, false)
-  if let some rec ← record? ws then
-    if rec.serves ws.root rec.stamp file servePrecompiled && (← missingDeps ws).isEmpty then
-      return (rec.setup, true)
-  return (← searchPath p ws file timeoutMs, false)
+  if header?.isNone then
+    if let some r ← cached? ws file then return ({ r with source := "cached" }, false)
+    if let some rec ← record? ws then
+      if rec.serves ws.root rec.stamp file servePrecompiled && (← missingDeps ws).isEmpty then
+        return (rec.setup, true)
+  return (← searchPath p ws file timeoutMs header? cad, false)
 
 /-- The check of the file itself behind an engine that started from the record: `setup-file` at
 utility class. An answer without a warning is cached for the file. As for a full lookup, it gets the
 library directories of the project and the source path of the record. It is also merged into
-the record (`ProjectRecord.merge`). -/
+the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) :
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) (cad : Bool := false) :
     IO SetupResult := do
   let file ← absolutize file
   let real ← Ideil.Rt.IO.physicalPath file
-  let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility)
+  let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility) (cad := cad)
   if r.warning?.isSome then return r
   let rec? ← record? ws
   let libs ← projectLibDirs ws

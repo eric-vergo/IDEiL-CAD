@@ -21,9 +21,9 @@ these checks open files that import it, in the embedded engine and in the superv
 1. **Paths** (`paths`): the one physical path of a file (`Ideil.Rt.IO.physicalPath`) and its URI,
    the absolute path without `.` and `..` (`absolutize`), and the project found from each spelling,
    also for workspace trust.
-2. **Projects** (`projects`): when two projects are one (`Workspace`'s `==`), the document that a
-   setup belongs to (`Engine.SetupDoc`, `setupDoc`, `setupServes`), and its way through the options
-   of an engine.
+2. **Projects** (`projects`): when two projects are one (`Workspace`'s `==`), where a setup holds
+   (`Engine.SetupScope`, `scopeAt`), what is said of an import there (`confirmImport`), and the way
+   of a scope through the options of an engine.
 3. **Spellings** (`spellings`): one engine is given its file by each spelling, and shows it with the
    file's own options each time. Then an edit during the first import, with exact sizes.
 4. **Neighbours** (`neighbours`): one file on disk in two projects and outside both. Each project
@@ -117,8 +117,10 @@ def settled (eng : Engine) : IO (Array String) := do
 /-- Whether some message contains `s`. -/
 def mentions (ms : Array String) (s : String) : Bool := ms.any fun m => (m.splitOn s).length > 1
 
-/-- The import was refused, and nothing else of the file is shown. -/
-def refused (ms : Array String) : Bool := ms == #[Embedded.cadSetupNeeded]
+/-- The import was refused because the engine has other settings than the file, and nothing else of
+the file is shown. -/
+def refused (ms : Array String) : Bool :=
+  ms.size == 1 && ms.all (·.startsWith Embedded.cadSetupNeeded)
 
 /-- The messages are those of `text n`, elaborated with `autoImplicit` set to `auto`. -/
 def shown (ms : Array String) (n : Nat) (auto : Bool) : Bool :=
@@ -200,7 +202,7 @@ def paths (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 2. Projects -/
 
-/-- Equality of workspaces, the document of a setup, and its way through the options. -/
+/-- Equality of workspaces, where a setup holds, and the way of that through the options. -/
 def projects (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let files := #[("Doc.lean", ""), ("Other.lean", "")]
@@ -216,44 +218,58 @@ def projects (check : Check) : IO Unit := withTempDir fun tmp => do
      link.map (·.root) == some (tmp / "link")) s!"{repr link}"
   check "workspaces: an equal project in another folder is another one"
     ((← ws "two/Doc.lean") != one) ""
-  let docAt (p : String) : IO SetupDoc := setupDoc (tmp / p)
-  let o ← docAt "one/Doc.lean"
-  let same ← ["one/./Doc.lean", "two/../one/Doc.lean", "link/Doc.lean", "two/../link/Doc.lean"].allM
-    fun p => return (← docAt p) == o
-  check "setup: it belongs to the file, whatever spelling opened it"
-    (same && (o matches .file ..)) s!"{repr o}"
-  check "setup: another file, another project and a loose file have their own"
-    (#[← docAt "one/Other.lean", ← docAt "two/Doc.lean", ← docAt "two/Guest.lean",
-       ← docAt "Outside.lean"].all (· != o) && (← docAt "Outside.lean") == .loose) ""
-  check "setup: only its own document is served"
-    ((← setupServes o (tmp / "link" / "Doc.lean")) &&
-     !(← setupServes o (tmp / "one" / "Other.lean")) &&
-     !(← setupServes o (tmp / "two" / "Guest.lean")) &&
-     !(← setupServes o (tmp / "Outside.lean")) &&
-     !(← setupServes .loose (tmp / "one" / "Doc.lean")) &&
-     !(← setupServes .unconfirmed (tmp / "one" / "Doc.lean")) &&
-     (← setupServes .loose (tmp / "Outside.lean"))) ""
+  let scopeOf (p : String) : IO SetupScope := return (← scopeAt (tmp / p)).1
+  let o ← scopeOf "one/Doc.lean"
+  let same ← ["one/./Doc.lean", "two/../one/Doc.lean", "link/Doc.lean", "two/../link/Doc.lean",
+    "one/Other.lean"].allM fun p => return (← scopeOf p) == o
+  check "setup: it holds for the files of its project, whatever spelling opens them"
+    (same && (o matches .project ..)) s!"{repr o}"
+  check "setup: another project has its own, also for a link to the file, and a loose file has none"
+    (#[← scopeOf "two/Doc.lean", ← scopeOf "two/Guest.lean", ← scopeOf "Outside.lean"].all
+      (· != o) && (← scopeOf "Outside.lean") == .loose) ""
+  -- (the header imports nothing of the project)
+  let ask (scope : SetupScope) (p : String) (over? : Option String := none) : IO ImportAnswer := do
+    confirmImport (← permit .engine)
+      { scope, path := tmp / p, header := { imports := #[{ module := `Init }], isModule := false }
+        over? := pure over? }
+  for p in ["one/Doc.lean", "link/Doc.lean", "two/../one/Other.lean"] do
+    let a ← ask o p
+    check s!"import: Lake confirms it in the project of the setup: {p}" (a matches .current _)
+      s!"{repr a}"
+  for (what, scope, p) in ([("a link to the file in another project", o, "two/Guest.lean"),
+      ("a loose link to the file", o, "Outside.lean"),
+      ("the file of a project, for the engine of a loose one", .loose, "one/Doc.lean"),
+      ("a setup that Lake did not confirm", .unconfirmed "why", "one/Doc.lean")] :
+      List (String × SetupScope × String)) do
+    let a ← ask scope p
+    check s!"import: it needs another setup: {what}" (a matches .moved _) s!"{repr a}"
+  check "import: a loose file has no answer of Lake"
+    ((← ask .loose "Outside.lean") matches .loose) ""
+  let over ← ask o "one/Doc.lean" (some "nobody waits")
+  check "import: the question ends when nobody waits for it"
+    (over matches .refused "nobody waits") s!"{repr over}"
   trusting (tmp / "trust") (tmp / "one") do
     check "trust: in a project it does not cover the project of a link to the same file"
       ((← permitted (tmp / "link" / "Doc.lean")) && !(← permitted (tmp / "two" / "Guest.lean"))) ""
   -- through the options of a worker
-  let through (o : SetupDoc) (opts : Lean.LeanOptions := {}) : Option SetupDoc :=
+  let through (o : SetupScope) (opts : Lean.LeanOptions := {}) : Option SetupScope :=
     let a : Worker.Args := { options := (Lean.toJson (o.addTo opts)).compress }
     match Worker.parseArgs {} (a.toList.toList.drop 1) with
-    | .ok b => SetupDoc.of? b.leanOptions.toOptions
+    | .ok b => SetupScope.of? b.leanOptions.toOptions
     | .error _ => none
-  let odd : SetupDoc := .file "/a b/\"é" "/a b/\"é/⟨x⟩.lean" 18446744073709551615
-  check "setup: its document comes back whole from the options of a worker"
-    (#[o, odd, .loose, .unconfirmed].all fun o => through o == some o) s!"{repr (through odd)}"
-  let forged := SetupDoc.loose.addTo {}
+  let odd : SetupScope := .project "/a b/\"é/⟨x⟩" 18446744073709551615
+  let not : SetupScope := .unconfirmed "a line,\n\"another\""
+  check "setup: its scope comes back whole from the options of a worker"
+    (#[o, odd, .loose, not].all fun o => through o == some o) s!"{repr (through odd)}"
+  let forged := SetupScope.loose.addTo {}
   check "setup: a value that a lakefile gives the option is replaced"
-    (through .unconfirmed forged == some .unconfirmed && through o forged == some o) ""
-  let of (v : Lean.LeanOptionValue) : Option SetupDoc :=
-    SetupDoc.of? (Lean.LeanOptions.mk (({} : Lean.LeanOptions).values.insert SetupDoc.key
+    (through not forged == some not && through o forged == some o) ""
+  let of (v : Lean.LeanOptionValue) : Option SetupScope :=
+    SetupScope.of? (Lean.LeanOptions.mk (({} : Lean.LeanOptions).values.insert SetupScope.key
       v)).toOptions
-  check "setup: a value of the option that is not a document confirms nothing"
-    (of "" == some .unconfirmed && of "{}" == some .unconfirmed && of true == some .unconfirmed &&
-     SetupDoc.of? {} == none) ""
+  check "setup: a value of the option that is not a scope confirms nothing"
+    ((#[of "", of "{}", of true].all fun o? => o? matches some (.unconfirmed _)) &&
+     SetupScope.of? {} == none) ""
   -- what the project layer says of the file by another spelling
   let file := tmp / "one" / "Doc.lean"
   let info : ProjectInfo := { ws? := one, setup? := some { stamp := ← stampOf (tmp / "one") } }
@@ -282,7 +298,7 @@ def projects (check : Check) : IO Unit := withTempDir fun tmp => do
   let before ← ws "one/Doc.lean"
   IO.FS.writeFile (tmp / "one" / "lean-toolchain") "leanprover/lean4:v4.35.0\n"
   check "workspaces: another toolchain makes another one, and ends its setups"
-    ((← ws "one/Doc.lean") != before && !(← setupServes o file)) ""
+    ((← ws "one/Doc.lean") != before && (← ask o "one/Doc.lean") matches .moved _) ""
 
 /-! ## 3. Spellings -/
 
