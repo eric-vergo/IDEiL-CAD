@@ -295,12 +295,17 @@ configurations, the launcher cannot predict the next search path without
 executing project code. A key survives only if every recorded compiler completed
 without consulting the host.
 
-Editor setup first runs the ordinary `lake --no-build setup-file`. An import
-that itself measures a solid can need its extra input even several layers down
-the import chain. On a stale-build exit the editor can retry inside the matching
-application's driver, within the same lookup and deadline, after checking the
-pinned toolchain. The driver also handles private `lake --no-build setup-file`.
-Both make the checks of the imports described above.
+Editor setup runs `lake --no-build setup-file`. For a file whose header names
+`CadView`, and before each import that leads to it (`project-settings.md`, "The
+question before an import of `CadView`"), the answer comes from the matching
+application's driver alone: it knows the traces described above, and Lake of the
+toolchain can take a module as current that ran old code while it was compiled. For
+every other file the editor runs Lake of the toolchain first. An import that itself
+measures a solid can need its extra input even several layers down the import chain,
+so on a stale-build exit the editor can retry inside the driver, within the same
+lookup and deadline. The pinned toolchain is checked before the driver runs. The
+driver also handles private `lake --no-build setup-file`. Both make the checks of the
+imports described above.
 It asks Lake for each module's actual trace path, including in a custom build
 directory. A trace within the workspace can supply a random salt. The driver
 reconstructs the expected label from its distribution record, pinned toolchain,
@@ -313,20 +318,19 @@ status. The label grants no authority to measure. Lake must accept the complete
 inputs of every dependency.
 The editor reads the resulting options and checks the document itself.
 
-The editor sends the names and expected files of modules covered by Lake
-through the import artifact preamble. An empty first group marks an ordinary
-search-path module. The second group gives its expected path.
-The engine separates these entries before
-calling Lean. It checks the project's compiled import graph against the
-covered names and paths when the file reaches the CAD command. An untracked import
+The answer before an import names each module that Lake checked for the file, with
+its compiled file. The engine follows the project's compiled import graph from the
+header and compares each module with these names and files. An untracked import
 such as an undeclared dependency of a wrapper stops the check with the name
-and a rebuild instruction. A successful stock lookup alone cannot certify
-what that wrapper read. Other Lean files retain their ordinary imports.
+and a rebuild instruction. Lake's success alone cannot certify what that wrapper
+read. The names come from this answer and not from the one that made the engine, so a
+module that was declared and built since then is a tracked one. Other Lean files
+retain their ordinary imports.
 
-A recognized project needs a successful setup for this file before the editor
-can import the CAD command, including through a compiled wrapper. An early engine
-using another file's settings waits for this check. Missing, invalid or stale
-settings keep the setup warning and withhold measurements. The terminal editor
+In a recognized project the CAD command, also behind a compiled wrapper, is thus
+imported only with a setup that Lake confirms at that moment. Missing, invalid or
+stale settings, and a source or build product that Lake takes as out of date, leave
+the reason in the file and no measurement. The terminal editor
 resolves the same application through the link to the bundled libraries. A project
 change during a diagnostic query discards its answer. This includes a new
 workspace for a loose file, a rebuild or removal of a module after import,
@@ -337,12 +341,12 @@ before giving the answer. The worker records geometry without running
 the evaluator, including when the project disables evaluation. Loose files use
 their ordinary defaults.
 
-The settings of an engine belong to one document: a loose file, or one file of one
-project with the settings files as Lake read them. The option `weak.ideilCadSetup`
-carries this document to the engine, and each import of `CadView` compares it with the
-file that is open then (`project-settings.md`, "The document of a setup"). Every engine
-that the app starts for a file has the option. An engine that somebody starts by hand
-without it (`ideil-engine --serve`) has nothing to compare. It does not refuse `CadView`,
+The settings of an engine hold for the loose files, or for the files of one project
+with the settings files as Lake read them. The option `weak.ideilCadSetup` carries this
+to the engine, and each import of `CadView` compares it with the file that is open then
+(`project-settings.md`, "Where a setup holds"). Every engine that the app starts for a
+file has the option. An engine that somebody starts by hand without it
+(`ideil-engine --serve`) asks nothing. It does not refuse `CadView`,
 not even with an untracked import, and its measurements are about the compiled imports on
 the search path of its command line, as with `lean FILE`.
 

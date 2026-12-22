@@ -115,6 +115,15 @@ version.
   newest text (`Session.ensure`); `Session.close` ends it when no viewport needs it.
 - **Newest request only.** A request waits for the one in flight and gives up when a newer one came
   meanwhile. While it waits for the elaboration, it follows the document to its newest version.
+- **Imports.** The worker asks Lake before it imports the CAD library, as each engine does
+  (`project-settings.md`, "The question before an import of `CadView`"). While Lake does not confirm
+  the import, a request fails with the reason, and the next request asks again with a new worker.
+  This is also so when the lookup for the worker ended with a warning: the worker starts, does not
+  import the library, and knows the files that it waits for.
+  Within a request the session replaces a worker once (`Session.ready`): one from before a change of
+  the project, one whose project changed while it worked, and one whose setup is not the one that Lake
+  gives now. A scene from before a refusal is not current. `Session.stale?` tells the viewport that a
+  new request can get another answer about the same text.
 - **Stale.** When the document moves on while a scene or a picture of an older version is computed,
   `Session.update` ends the worker at once (`SIGKILL` through `Supervised.Handle.kill`). The request
   fails as stale, and the next one starts a new worker. An answer is also refused when the document

@@ -985,9 +985,12 @@ every import, also when a process imports again after a module was rebuilt.
    proposal against the declarations that the kernel actually has. `lean FILE` and
    `lake env lean FILE` give the compiler whatever compiled imports are on the path, so every
    result of such a run, theorems included, is about those files; `lake lean FILE` checks the
-   imports first and is the one to use. The editor asks Lake too: in a project it shows no
-   measurement until Lake has confirmed the imports of the file, and it discards an answer when
-   an imported module changed in the meantime (`docs/design/bundled-libraries.md`). The scan
+   imports first and is the one to use. The editor asks Lake too, each time before it imports the
+   library: in a project it shows no measurement over imports that Lake does not take as up to
+   date, and it discards an answer when an imported module changed in the meantime
+   (`docs/design/project-settings.md`, "The question before an import of `CadView`"). An edit
+   below the header imports nothing, so its measurement is about the modules as they were at the
+   import. The scan
    reads declarations, not compiled code, so it cannot see the old code, and the times of the
    files do not tell either: Lake's caches unpack modules in no order of their imports (in a copy
    of Mathlib fetched that way, 6054 of 8712 modules are older than one of the modules they

@@ -123,6 +123,7 @@ IDEiL ends it in these cases:
 
 * The file changes while the CAD worker calculates a solid. The result would be old.
 * A scene or a picture takes more than 30 seconds.
+* A module that the file imports was built again, or the settings of the project changed.
 * The geometry is not necessary any more, or IDEiL quits.
 
 The next request starts a new CAD worker, in about one second. A CAD worker of a file that imports
@@ -434,6 +435,12 @@ The tab, a declaration and the check item do not show a dash or a tick, whatever
 ({ref "marks-editor"}[What the Marks Mean]). When a build finishes and the open file had that
 problem, IDEiL restarts its engine. Lean then uses the new build. {cmd}[Lean: Restart Engine] also
 asks Lake again.
+
+A file whose imports lead to the CAD library (`CadView`) gets no measurement in that state. IDEiL
+asks Lake each time before it imports the library, also after an edit of the `import` lines. If an
+import is not up to date, the file shows `CadView cannot measure over this file's imports` and the
+reason. When you build the module that the message names, IDEiL checks the file again. It also asks
+again after a save, and when you come back to the window.
 
 The lookup of a file by Lake has a limit of 30 seconds. A lookup that took longer tells you this.
 The trust of the folder can also be removed while a lookup runs. That lookup stops and tells you
