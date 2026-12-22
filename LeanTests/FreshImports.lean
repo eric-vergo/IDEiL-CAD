@@ -19,8 +19,9 @@ user sees. They run in the embedded engine and in the supervised one:
 1. **Old modules** (`old`): a source changes, one of two modules is built again, or a module
    imports one more. A restart and an edit of the header show the numbers of the build that Lake
    takes as current, or no number. So does the engine after its worker died (`died`).
-2. **Changes meanwhile** (`meanwhile`, `compared`, `setups`, `natives`): a compiled file is written
-   while Lake answers, or Lake gives the file another setup than the engine has.
+2. **Changes meanwhile** (`meanwhile`, `compared`, `setups`, `answers`, `rules`, `natives`): a
+   compiled file is written while Lake answers, or Lake gives the file another setup than the engine
+   has, or an answer that must not serve it.
 3. **Compiled code** (`compiled`): a module that ran another one while it was compiled is old, and
    only the Lake of the app knows it.
 4. **A copy in the project** (`copies`, `hidden`, `viewCopies`): the project gets its own copy of
@@ -341,6 +342,96 @@ def natives (check : Check) : IO Unit := withTempDir fun tmp => do
       (volumes first == ["6"] &&
         ms == #[s!"{Embedded.cadSetupNeeded}: Lake gives this file other plugins now"])
       s!"{first} {ms}"
+
+/-- The answers that another rule stops as well: each of them alone lets no number through. Lake's
+answer is given here in place of the question. -/
+def answers (check : Check) : IO Unit := withTempDir fun tmp => do
+  let root := (← IO.FS.realPath tmp) / "p"
+  dims root
+  build root
+  let file := root / "Doc.lean"
+  let built := root / ".lake" / "build" / "lib" / "lean"
+  let sized := "open LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\n"
+  let listed : ImportSetup := { pathModules :=
+    #[("Wrapper", built / "Wrapper.olean"), ("Dimensions", built / "Dimensions.olean")] }
+  let cases : List (String × String × ImportAnswer × Option String) :=
+    [("Lake lists each module", "import Wrapper\n", .current listed, none),
+     ("an answer for a file of no project", "", .loose, some Embedded.cadSetupNeeded),
+     ("a module that Lake does not list", "import Wrapper\n", .current {},
+       some (Embedded.cadUntracked `Wrapper)),
+     ("a module that is not found", "import Nowhere\n", .current {},
+       some (Embedded.cadUntracked `Nowhere))]
+  let bundled ← Bundled.offerFor none
+  for (what, imports, answer, refusal) in cases do
+    -- (the embedded engine imports a few times only)
+    Embedded.importCount.set 0
+    let text := "import CadView\n" ++ imports ++ sized
+    IO.FS.writeFile file text
+    let eng ← Embedded.create (← permit .engine) (searchPath := bundled.searchPathAfter #[built])
+      (rooted := bundled.plugins) (options := (SetupScope.project "/p" 0 true).addTo {})
+      (confirm := fun _ => return answer)
+    try
+      eng.openDoc file text
+      let ms ← settled eng
+      check s!"answers: {what}"
+        (match refusal with
+          | none => volumes ms == ["24"]
+          | some why => ms == #[why]) s!"{ms}"
+    finally eng.shutdown
+
+/-- What a question before an import rests on: the settings are compared before Lake is asked, an
+engine made while Lake refused its file stays without numbers, the records of builds are watched
+behind a refused import, and the header in the editor is the one asked about. -/
+def rules (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  -- other settings since the engine was made: no question to Lake
+  let some ws ← engineWorkspace? file | throw (IO.userError "no workspace found")
+  discard <| computeSearchPath (← permit .engine) ws file
+  let header ← Lean.parseImports' client "Client.lean"
+  let request : ImportRequest := { scope := (← scopeAt file).1, path := file, header }
+  IO.FS.writeFile (root / "lakefile.lean") (lakefile ++ "\n-- another text\n")
+  let n := (← runs root).size
+  let answer ← confirmImport (← permit .engine) request
+  check s!"{kind}: with other settings Lake is not asked"
+    (answer matches .moved _ && (← runs root).size == n) s!"{repr answer}"
+  IO.FS.writeFile (root / "lakefile.lean") lakefile
+  -- a source changes and is not built: the import is refused, and a record of a build is watched
+  build root
+  withEngine make file fun eng _ => do
+    eng.openDoc file client
+    discard <| settled eng
+    setHeight root 5
+    eng.restart
+    let ms ← settled eng
+    let before ← eng.inputs .all
+    let record := root / ".lake" / "build" / "lib" / "lean" / "Dimensions.trace"
+    IO.FS.writeFile record ((← IO.FS.readFile record) ++ "\n")
+    let after ← eng.inputs .all
+    check s!"{kind}: behind a refused import the records of the builds are watched"
+      (refused ms && before != .changed "Dimensions" && after == .changed "Dimensions")
+      s!"{ms} {repr before} {repr after}"
+  -- an engine made over a file that Lake refuses: a build does not give it numbers
+  withEngine make file fun eng _ => do
+    eng.openDoc file client
+    discard <| settled eng
+    build root
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: an engine made while Lake refused its file measures nothing after a build"
+      (ms.size == 1 && ms.all (·.startsWith Embedded.cadSetupNeeded)) s!"{ms}"
+  -- the file on disk imports a module that is not built, and the text in the editor does not
+  setHeight root 4
+  build root
+  IO.FS.writeFile file "import Extra\n"
+  let permit ← permit .engine
+  let edited (f : System.FilePath) : IO (Engine × ProjectInfo) := do
+    if kind == "embedded" then createEmbedded permit f (text? := some client)
+    else createSupervised permit f (interp := false) (text? := some client)
+  withEngine edited file fun eng _ => do
+    eng.openDoc file client
+    let ms ← settled eng
+    check s!"{kind}: the header in the editor is the one that Lake is asked about"
+      (shows "24" ms) s!"{ms}"
 
 /-! ## 3. Compiled code -/
 
@@ -983,6 +1074,8 @@ def run (check : Check) : IO Unit := do
   meanwhile check
   compared check
   setups check
+  answers check
+  rules check
   natives check
   compiled check
   typed check
