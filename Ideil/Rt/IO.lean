@@ -421,16 +421,25 @@ inductive UserRefusal where
   | failed (why : String)
   deriving Inhabited, BEq, Repr
 
-/-- `n` bytes as a message says them: a whole number of MiB as such, any other number in bytes, so
-two sizes that differ never read alike. -/
-def mibText (n : Nat) : String :=
-  if n < 1048576 || n % 1048576 != 0 then s!"{n} bytes" else s!"{n / 1048576} MiB"
+/-- `n` bytes as a message says them: a whole number of MiB or of KiB as such (`4 MiB`, `512 KiB`),
+any other number in bytes, so two sizes that differ never read alike. -/
+def sizeText (n : Nat) : String :=
+  if n ≥ 1048576 && n % 1048576 == 0 then s!"{n / 1048576} MiB"
+  else if n ≥ 1024 && n % 1024 == 0 then s!"{n / 1024} KiB"
+  else s!"{n} bytes"
+
+/-- Why a file of `size` bytes is over the limit `cap`, both in bytes when one of them is no whole
+number of KiB, so that the two compare at sight. -/
+def overLimitText (size cap : Nat) : String :=
+  let (a, b) := if size % 1024 == 0 && cap % 1024 == 0 then (sizeText size, sizeText cap)
+    else (s!"{size} bytes", s!"{cap} bytes")
+  s!"{a}; the limit is {b}"
 
 /-- The refusal as the end of a sentence about the file ("x.png is not a regular file"). -/
 def UserRefusal.text : UserRefusal → String
   | .dir => "is a directory"
   | .special => "is not a regular file (a pipe, a device or a socket)"
-  | .tooLarge size cap => s!"is too large to open ({mibText size}; the limit is {mibText cap})"
+  | .tooLarge size cap => s!"is too large to open ({overLimitText size cap})"
   | .badLink => "is a symbolic link that leads nowhere (a loop or a missing target)"
   | .failed why => s!"cannot be read: {why}"
 

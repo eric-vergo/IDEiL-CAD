@@ -198,12 +198,6 @@ inductive Found where
   | ok (text : String)
   deriving Inhabited
 
-/-- `n` bytes as a short size: `4 MiB`, `512 KiB`, `100 bytes`. -/
-def sizeText (n : Nat) : String :=
-  if n ≥ 1048576 && n % 1048576 == 0 then s!"{n / 1048576} MiB"
-  else if n ≥ 1024 && n % 1024 == 0 then s!"{n / 1024} KiB"
-  else s!"{n} bytes"
-
 /-- Reads the file `f` so that nothing at that path can stall or exhaust the reader. These are the
 steps:
 
@@ -220,10 +214,11 @@ def read (f : System.FilePath) (cap : Nat) : IO Found := do
   | .other => return .refused "it is not a regular file (a FIFO, a device or a socket)"
   | .link => return .refused "it is a symbolic link that changed while it was read"
   | .file =>
-    if st.size > cap then return .refused s!"it is larger than {sizeText cap}"
+    if st.size > cap then return .refused s!"it is larger than {Ideil.Rt.IO.sizeText cap}"
     match ← Ideil.Rt.IO.readControl real cap with
     | .absent => return .absent
-    | .refused _ => return .refused s!"it is larger than {sizeText cap} or not a regular file"
+    | .refused _ =>
+      return .refused s!"it is larger than {Ideil.Rt.IO.sizeText cap} or not a regular file"
     | .ok b =>
       match String.fromUTF8? b with
       | some t => return .ok t
