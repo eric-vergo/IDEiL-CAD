@@ -66,8 +66,8 @@ hbin="$root/.lake/build/bin/ideil-engine-hooks"
 tbin="$root/.lake/build/bin/ideil-engine-test"
 fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
-# lane <name>: succeed when this process runs that lane (every lane when ENGINE_LANE is unset).
 lane_found=""  # not empty once a block of the suite answered to ENGINE_LANE
+# lane <name>: succeed when this process runs that lane (every lane when ENGINE_LANE is unset).
 lane() { [ -z "${ENGINE_LANE:-}" ] || { [ "$ENGINE_LANE" = "$1" ] && lane_found=1; }; }
 # sketch_current LIBRARY: succeed when Lake calls this library of sketch/ and the libraries of the app
 # up to date. The private lean reads compiled imports as they are, so the measurement of a module
