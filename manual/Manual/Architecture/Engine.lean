@@ -324,7 +324,8 @@ project:
   number of the import that it asked about. An edit below the header asks nothing. The marks wait
   for this answer, so this question runs in the ordinary scheduling class: on a busy machine, the
   utility class makes Lake many times slower. Its limit is
-  {name}`Ideil.Project.behindTimeoutMs`.
+  {name}`Ideil.Project.behindTimeoutMs`, for both questions of a file with a `module` header
+  together. After it, the tab shows `L?`, and the message says that Restart Engine asks again.
 
 : An import that leads to the CAD library
 

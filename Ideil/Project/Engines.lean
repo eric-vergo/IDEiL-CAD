@@ -590,7 +590,7 @@ No kept answer is used, and none is kept. Lake runs with `permit`, until the req
 (`Ideil.Rt.Permit.withEnd`) or `timeoutMs` passed. A lookup that fails is `refused`. The function
 waits for Lake, so call it from a dedicated task. -/
 def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest)
-    (timeoutMs : Nat := 30000) : IO Engine.ImportAnswer := do
+    (timeoutMs : Nat := lookupLimitMs) : IO Engine.ImportAnswer := do
   let permit := permit.withEnd req.over?
   let ask : IO Engine.ImportAnswer := do
     if let some why ← permit.stillHeld then return .refused why

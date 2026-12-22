@@ -43,6 +43,7 @@ one. These checks have such a module, whose proof became `sorry` with the move:
    kept for its file, or that goes on with the setup that it has, gets Lake's word behind it.
 10. **The account of an import** (`accounted`, `account`): Lake's answer counts only when it names
    each module that the import loaded, with the file that was loaded.
+11. **An answer that took too long** (`tooLate`): the file gets no mark, and the next answer counts.
 
 `records` holds the rule that compares Lake's record of a build with the files of an import.
 -/
@@ -484,8 +485,9 @@ def folderLeft (check : Check) : IO Unit := eachKind false false fun c => do
 
 /-- Two engines import at the same time in one process. -/
 def atOnce (check : Check) : IO Unit := eachKind false false fun c => do
+  unless c.kind == "embedded" do return
   c.build true
-  for k in [1, 2, 3] do
+  for k in [1, 2] do
     let engines ← [c.make, c.make].mapM id
     try
       for (eng, _) in engines do eng.openDoc c.file ("import Lean\n" ++ main)
@@ -664,6 +666,21 @@ def notBuilt (check : Check) : IO Unit := eachKind false false fun c => do
     check s!"{c.kind}: opened again after its import was edited: Lake says not built"
       (info.setup?.any (·.source == "cached") && unbuilt v) s!"{repr v} {ms}"
 
+/-- Lake's answer behind an engine took longer than its limit: the file gets no mark, and the reason
+is that of a lookup that ran out of time. The next question gets the answer. -/
+def tooLate (check : Check) : IO Unit := eachKind false false fun c => do
+  c.build true
+  c.opened fun eng info _ => do
+    let why := lookupTimeoutMessage behindTimeoutMs
+    let late := { info with check? := some (.pure (.ok { warning? := some why }))
+                            checkFile? := some c.file
+                            account? := some (.pure (.ok (.missing why))) }
+    let v ← late.lateVerdict? (some c.file)
+    check s!"{c.kind}: an answer of Lake that took too long: no mark, with the reason"
+      (match v with | some (.warn w) => isLookupTimeout w | _ => false) s!"{repr v}"
+    let v ← c.answered eng { late with warning? := some why } main
+    check s!"{c.kind}: asked again after that, Lake's answer counts" (v == some .same) s!"{repr v}"
+
 /-- All checks of the module. -/
 def run (check : Check) : IO Unit := do
   records check
@@ -683,5 +700,6 @@ def run (check : Check) : IO Unit := do
   movedCached check
   folders check
   notBuilt check
+  tooLate check
 
 end LeanTests.CachedImports

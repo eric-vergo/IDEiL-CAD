@@ -199,6 +199,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.behindTimeoutMs}
 
+{apiDecl Ideil.Project.lookupLimitMs}
+
 {apiDecl Ideil.Project.checkFile}
 
 {apiDecl Ideil.Project.restartReason}

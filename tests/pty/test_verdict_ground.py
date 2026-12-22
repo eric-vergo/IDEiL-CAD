@@ -1087,6 +1087,7 @@ class VerdictGroundTest(unittest.TestCase):
 
     def private_import_that_no_library_has(self, engine):
         """All files have a `module` header. `Main.lean` imports `Mid`, which imports `A` for itself.
+        The theorem of `Main.lean` rests on no imported one, whose proof it would not see.
         `Main.lean` gets its double tick. Then `A` is taken out of the library, its source gets a
         `sorry`, and Lake builds `Mid` again over the old compiled file of `A`. No double tick, and
         the tab says that Lake has no answer."""
@@ -1097,7 +1098,7 @@ class VerdictGroundTest(unittest.TestCase):
         self.write("lakefile.toml", lakefile('"A", "Mid", "Main"'))
         self.write("A.lean", proved)
         self.write("Mid.lean", "module\nimport A\n\npublic theorem mid (n : Nat) : n + 0 = n := base n\n")
-        main = self.write("Main.lean", "module\nimport Mid\n\ntheorem top (n : Nat) : n + 0 = n := mid n\n")
+        main = self.write("Main.lean", "module\nimport Mid\n\ntheorem top (n : Nat) : n + 0 = n := by simp\n")
         self.lake_build()
         loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n",
                            root=os.path.join(self.tmp, "loose"))

@@ -52,6 +52,7 @@ are in progress.
 * `headerAgain`: the messages of the header again, when the processor of Lean used the header again.
 * `evalScratch`: the scratchpad.
 * `importCount`: how often this process imported a header.
+* `takeImportTurn`: one import of the process at a time.
 
 ## Implementation notes
 
@@ -110,6 +111,22 @@ environments (the language server restarts its worker on a change of the header 
 new import keeps its memory, about 0.4 GB for `Init` alone. `Ideil.UI.EngineBridge` changes to the
 external engine past `IDEIL_EMBEDDED_MAX_IMPORTS`. -/
 builtin_initialize importCount : IO.Ref Nat ← IO.mkRef 0
+
+-- Ends with the import of this process that took its turn last (`takeImportTurn`).
+private builtin_initialize importTurn : IO.Ref (Task Unit) ← IO.mkRef (.pure ())
+
+/-- Waits until every import of this process that took its turn earlier has ended. The turn is then
+the caller's, and the result ends it. A turn also ends when nothing can end it any more.
+
+`Lean.importModules` needs a flag of the process (`Lean.enableInitializersExecution`), and the end
+of each import clears that flag. So an import must not start while another one goes on, also when
+they are of two engines. That occurs, because Lean cannot stop an import: when an engine is closed,
+by a restart or by a switch to another file, its import goes on beside the next engine. -/
+def takeImportTurn : BaseIO (BaseIO Unit) := do
+  let turn ← IO.Promise.new
+  let before ← importTurn.swap (turn.resultD ())
+  IO.wait before
+  return turn.resolve ()
 
 /-- The real path of `p` (its symbolic links and `..` components resolved), or `none` when it
 cannot be resolved (a file that is not there, a folder that cannot be read). -/
@@ -375,17 +392,6 @@ private def ImportContext.problem? (c : ImportContext) (call : RunCall) (scope :
   | .ok (.current now) => c.differs? r now
   | .error e => return some s!"{cadRefused}: {e}"
 
-/-- Ends with the last import that took its turn (`takeTurn`). -/
-private builtin_initialize lastTurn : IO.Ref (Task (Option Unit)) ← IO.mkRef (.pure none)
-
--- Waits until no other import runs in this process, and holds the next ones back until the run
--- `call` says that its own is over (`RunCall.turn?`). An engine that was put away can still import
--- when another one starts, and what an import uses of Lean is global to the process: the flag for
--- the initializers, which the end of an import clears, and the folders of the packages.
-private def takeTurn (call : RunCall) : IO Unit := do
-  let some turn := call.turn? | return
-  discard <| IO.wait (← lastTurn.modifyGet fun before => (before, turn.result?))
-
 /-- `Lean.findOLean` keeps the folder of each package that it found, as long as the search path is
 the same. A module can have moved to another folder since then. This makes it look again: an answer
 for another search path takes the place of what it kept. The path that it adds for this holds no
@@ -409,9 +415,13 @@ asked at each such import, about this header, so a source, a build product or a 
 since the last one is seen. The options tell where the setup holds (`SetupScope.of?`). An engine
 that no lookup of a project made has no scope, and is not asked. The message of a refused header is
 one of `isCadRefusal`. An elaboration beside the current run (`RunCall.beside`) never makes such an
-import, because only the import of the current run is compared with its files. -/
+import, because only the import of the current run is compared with its files.
+
+Before anything of the project loads, the import takes its turn (`takeImportTurn`). `turn` gets the
+action that ends it, which the caller runs when Lean has the import, or the refusal. A header that
+nobody waits for any more when its turn comes is refused (`RunCall.over?`). -/
 def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCall)
-    (stx : Elab.HeaderSyntax) :
+    (turn : BaseIO Unit → BaseIO Unit) (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
   c.onImport call
@@ -432,12 +442,13 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
       if let some why ← c.problem? call scope reached stx then return ← refuse why
   let opts := opts.erase SetupScope.key
   let plugins := pluginsFor c.plugins c.rooted imports
+  turn (← takeImportTurn)
+  if let some why ← call.over? then return ← refuse why
   if let some why ← pluginClash? plugins then return ← refuse why
   c.admit imports plugins
   -- (a refused header is not imported, and keeps no memory)
   importCount.modify (· + 1)
-  takeTurn call
-  -- (another import can have looked since)
+  -- (another import can have looked since the first time)
   forgetFolders
   -- `importModules` (via `withImporting`) resets the initializer flag when it
   -- finishes, so a second import in this process (header change, restart)
@@ -457,8 +468,15 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
 (`setupImports`). -/
 def mkProcessor (mod : Name) (c : ImportContext := {}) : IO Proc := do
   let opts ← elabOpts c.options
-  return { process := fun call => Language.Lean.process (setupImports mod opts c call)
-           old := ← IO.mkRef none }
+  let process (call : RunCall) (old? : Option Lean.InitialSnapshot) :
+      ProcessingM Lean.InitialSnapshot := do
+    let turn ← IO.mkRef (pure () : BaseIO Unit)
+    let snap ← Language.Lean.process (setupImports mod opts c call turn.set) old?
+    if let some header := snap.result? then
+      -- (a header that this run took from the run before it has no turn)
+      BaseIO.chainTask (sync := true) header.processedSnap.task fun _ => do (← turn.get)
+    return snap
+  return { process, old := ← IO.mkRef none }
 
 /-- One run of processor `p` on `ictx` from the snapshot of its last run, as
 `Language.mkIncrementalProcessor` runs it. With `cut`, that snapshot is first cut back to its header
@@ -658,10 +676,8 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
   let prevImport ← st.lastImport.get
   let proc ← st.processor.get
   let epoch ← st.epoch.get
-  let turn ← IO.Promise.new
   let call : RunCall := {
-    over? := return if (← st.epoch.get) == epoch then none else some supersededReason
-    turn? := some turn }
+    over? := return if (← st.epoch.get) == epoch then none else some supersededReason }
   let ended : BaseIO Unit := if let some cad := cad? then cad.importEnded else pure ()
   -- Run the processor after the previous invocation returned (it is cheap:
   -- it only fast-forwards over reusable snapshots and spawns tasks) and after the previous
@@ -692,16 +708,13 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
                      diags := sortDiagnostics r.diags }
           else r
       let some header := snap.result? | do
-        turn.resolve ()
         ended
         return none
       return some (← BaseIO.mapTask (prio := .dedicated) (t := header.processedSnap.task)
         fun _ => do
-          turn.resolve ()
           ended
           noteInputs { path, dmeta := dm, snap, gen, proc })
     catch e =>
-      turn.resolve ()
       st.lastError.set (some s!"processor: {e}")
       st.report.modify fun r => if r.gen == gen then { r with done := true } else r
       return none
@@ -842,12 +855,7 @@ background. -/
 def sideRun (d : DocState) (text : String) : IO DocState := do
   let dm : DocumentMeta := { d.dmeta with text := text.toFileMap }
   let old := Language.Lean.truncateToHeader d.snap
-  let turn ← IO.Promise.new
-  let snap ← d.proc.process { beside := true, turn? := some turn } (some old)
-    { dm.mkInputContext with }
-  match snap.result? with
-  | some header => discard <| BaseIO.mapTask (fun _ => turn.resolve ()) header.processedSnap.task
-  | none => turn.resolve ()
+  let snap ← d.proc.process { beside := true } (some old) { dm.mkInputContext with }
   return { d with dmeta := dm, snap, gen := 0 }
 
 /-- Roots for a separate export of the declarations independent of placeholders. Only an

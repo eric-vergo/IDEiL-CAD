@@ -33,13 +33,10 @@ open Lean Lean.Language Lean.Server
 /-- What one run of a processor tells the engine's header callback (`Embedded.setupImports`). -/
 structure RunCall where
   /-- Why nobody waits for the run any more, when that is so. The callback then ends a question
-  about its import. -/
+  about its import, and it starts no import. -/
   over? : IO (Option String) := pure none
   /-- True for a fresh elaboration beside the current run (`Embedded.sideRun`). -/
   beside : Bool := false
-  /-- Resolved when the header of the run was processed, with its import if it has one. The next
-  import in this process waits for it (`Embedded.setupImports`). -/
-  turn? : Option (IO.Promise Unit) := none
 
 /-- An incremental processor of Lean, as `Language.mkIncrementalProcessor` builds it, that keeps the
 snapshot of its last run in `old`. Its next run takes from that snapshot what it can. A run from
@@ -209,8 +206,8 @@ structure State where
   /-- Puts the calls of the processor in sequence (the processor keeps the previous snapshot). -/
   lastRun : IO.Ref (Task Unit)
   /-- Ends when the header of the last run was processed (its import, if it imports). The next run
-  starts after it, because two imports in one process must not overlap. (The initializer flag of
-  Lean is global to the process, and an import clears it when it ends.) -/
+  of the engine starts after it. (An import also waits for those of other engines in the process:
+  `Embedded.takeImportTurn`.) -/
   lastImport : IO.Ref (Task Unit)
   /-- The last engine-level failure (an exception in the processor, reporter or a request). -/
   lastError : IO.Ref (Option String)
