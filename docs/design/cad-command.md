@@ -123,7 +123,9 @@ it cannot confirm an otherwise exact measurement.
 ## The labels
 
 The three labels of the CAD work are defined in `docs/proved/VOCABULARY.md` ("The labels of a CAD
-value"); this section says how the command decides them.
+value"); this section says how the command decides them. The editor shows a result with words before
+it, such as "from the last check", unless the engine says now that it finished this text
+(`proved-and-marks.md`, "A result of `#cad`").
 
 **Exact, not proved** requires a verified host and a separate measurement. On an ordinary
 import without that startup the command reports only approximate values and explains that

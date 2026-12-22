@@ -118,6 +118,7 @@ version.
 - **Imports.** The worker asks Lake before it imports the CAD library, as each engine does
   (`project-settings.md`, "The question before an import of `CadView`"). While Lake does not confirm
   the import, a request fails with the reason, and the next request asks again with a new worker.
+  In a project with a CAD library of its own that is not built, the reason names that copy.
   This is also so when the lookup for the worker ended with a warning: the worker starts, does not
   import the library, and knows the files that it waits for.
   Within a request the session replaces a worker once (`Session.ready`): one from before a change of
