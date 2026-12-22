@@ -67,7 +67,8 @@ tbin="$root/.lake/build/bin/ideil-engine-test"
 fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
 # lane <name>: succeed when this process runs that lane (every lane when ENGINE_LANE is unset).
-lane() { [ -z "${ENGINE_LANE:-}" ] || [ "$ENGINE_LANE" = "$1" ]; }
+lane_found=""  # not empty once a block of the suite answered to ENGINE_LANE
+lane() { [ -z "${ENGINE_LANE:-}" ] || { [ "$ENGINE_LANE" = "$1" ] && lane_found=1; }; }
 # sketch_current LIBRARY: succeed when Lake calls this library of sketch/ and the libraries of the app
 # up to date. The private lean reads compiled imports as they are, so the measurement of a module
 # older than its source would pass as exact.
@@ -92,7 +93,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(cadhosts)  # private compiler, Lake and both worker programs
   lanes+=(cad)  # the #cad command of the library that comes with the app
   lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
-  lanes+=(cadscan)  # the rules of the scan of #cad and the key of its memo, by data alone
+  lanes+=(cadscan)  # the rules of the scan of #cad, the key of its memo, the numbers it refuses, by data alone
   lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -1899,7 +1900,7 @@ else
 fi
 fi  # census
 
-if lane cadscan; then  # the rules of the scan of #cad and the key of its memo (tests/fixtures/cad/ScanRules.lean, MemoKeys.lean)
+if lane cadscan; then  # the rules of the scan of #cad, the key of its memo, the numbers it refuses (tests/fixtures/cad/ScanRules.lean, MoreRules.lean, MemoKeys.lean, NumberForms.lean)
 # Each file asks the functions of CadView.Cad about small terms, one rule at a time, in copies of the
 # environment that it throws away: no #cad command runs and no term is evaluated. The suite's own `lean`
 # reads it with the app's two libraries and nothing else on the path; it must end with its last message
@@ -1932,6 +1933,9 @@ else
   scan_rule ScanRules "CAD scan controls passed" "control: a plain term" \
     '"control: a plain term" []' '"control: a plain term" ["a reason"]'
   scan_rule MemoKeys "CAD memo key controls passed" "another depth" '(depth := 7)' '(depth := 8)'
+  scan_rule MoreRules "more CAD controls passed" "control: the budget" \
+    '"control: the budget" []' '"control: the budget" ["a reason"]'
+  scan_rule NumberForms "CAD number controls passed" "failed" '("0·√2", .flat ⟨[(2, 0)]⟩)' '("0·√2", raw)'
   rm -rf "$dt_"
 fi
 fi  # cadscan
@@ -2574,5 +2578,9 @@ if lane watchdog; then
 source "$here/watchdog.sh"
 fi  # watchdog
 
+# a name that no lane has (a typing error) would else pass with no check run
+if [ -n "${ENGINE_LANE:-}" ] && [ -z "$lane_found" ]; then
+  fail=$((fail+1)); echo "FAIL lane $ENGINE_LANE: the suite has no lane of this name"
+fi
 echo "engine tests: $pass passed, $fail failed"
 [ $fail -eq 0 ]
