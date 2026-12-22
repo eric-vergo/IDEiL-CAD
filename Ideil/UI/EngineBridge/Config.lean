@@ -511,7 +511,8 @@ are these:
 * each file of the settings of the workspace (`Project.settingsScan`). These are the
   `lean-toolchain`, `lakefile.lean`, `lakefile.toml` and `lake-manifest.json` of the workspace
   folder. They are also those of each package that Lake has on local disk for it (a path dependency
-  or a clone under `.lake/packages`).
+  or a clone under `.lake/packages`). The package overrides of the workspace folder
+  (`Project.overridesFile`) are one more.
 
 Each file comes with its name, a hash of its text, its modification time and its size. A file that
 the scan does not read is told apart by the time and size alone. The texts are compared by a 64-bit

@@ -106,8 +106,8 @@ process never stops the editor.
 
   IDEiL reads these files before the folder is trusted, so it reads them as untrusted input. Each
   control file goes through {name}`Ideil.Rt.IO.readControl`. These files are {file}`lean-toolchain`,
-  the probe of the lakefile, the probe of {file}`lake-manifest.json`, and the `settings.toml` of
-  elan.
+  the probe of the lakefile, the probes of {file}`lake-manifest.json` and of the package overrides,
+  and the `settings.toml` of elan.
 
   `readControl` reads only a regular file. It opens the file without following a link and without
   blocking. It reads up to a cap: {name}`Ideil.Rt.IO.controlFileMax` (4 KiB), or 64 KiB for the
@@ -144,8 +144,11 @@ process never stops the editor.
   IDEiL keeps the results in a cache for each workspace and file, and the records for each
   workspace, only in the process of the app. It compares the times, sizes and text hashes
   of {file}`lakefile.lean`, `lakefile.toml`, {file}`lake-manifest.json` and {file}`lean-toolchain`
-  in the root and local packages before and after the lookup. Only the first publication of
-  the root manifest can change during a successful lookup. The command line checks the same
+  in the root and local packages, and of the package overrides of the root
+  ({name Ideil.Project.overridesFile}`.lake/package-overrides.json`), before and after the lookup.
+  The overrides give a package another folder than the manifest does. IDEiL runs no Lake while it
+  cannot read them ({name}`Ideil.Project.readOverrides`), and says why. Only the first publication
+  of the root manifest can change during a successful lookup. The command line checks the same
   settings before giving a verdict or export. A changed configuration runs Lake again.
   Each call has a timeout. A workspace whose dependencies are not downloaded runs no Lake
   ({name}`Ideil.Project.missingDeps`). Lake starts a download in that case, and the download is

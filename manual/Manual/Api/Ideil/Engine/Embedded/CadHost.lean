@@ -39,6 +39,14 @@ tag := "api-Ideil.Engine.Embedded.CadHost-defs"
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.allowed}
 
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.expect}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.importEnded}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.changedImport?}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.foundChange?}
+
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.beginRun}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.close}

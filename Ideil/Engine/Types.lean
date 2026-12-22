@@ -1071,10 +1071,11 @@ def pathToUri (path : System.FilePath) : IO Lsp.DocumentUri :=
 
 /-! ### Where a setup holds, and the question about an import -/
 
-/-- Where the Lake settings of an engine hold. An engine keeps the options and the search path that
-it was created with, and it can be asked to elaborate again later, or to move to another file. An
-import of the CAD library compares this with the project of the document that is open then, and asks
-Lake about the document itself (`ImportRequest`, `Embedded.setupImports`). -/
+/-- Where the Lake settings of an engine hold. An engine keeps the options, the search path and the
+libraries of the app that it was created with, and it can be asked to elaborate again later, or to
+move to another file. An import of the CAD library compares this with the project of the document
+that is open then, and asks Lake about the document itself (`ImportRequest`,
+`Embedded.setupImports`). -/
 inductive SetupScope where
   /-- For the files outside each project. They have no Lake settings. -/
   | loose
@@ -1082,8 +1083,10 @@ inductive SetupScope where
   | unconfirmed (why : String)
   /-- For the files of the project whose folder has the physical path `root`
   (`Ideil.Rt.IO.physicalPath`), so that each spelling of the folder gives the same value.
-  `settings` is a hash of the project's settings files as Lake read them. -/
-  | project (root : String) (settings : UInt64)
+  `settings` is a hash of the project's settings files as Lake read them. `cad` is true if the
+  engine has the CAD library that comes with the app. A project with a copy of its own does not get
+  that one. -/
+  | project (root : String) (settings : UInt64) (cad : Bool)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 namespace SetupScope

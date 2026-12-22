@@ -3132,7 +3132,7 @@ file := "Test-suites-and-harness"
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
   `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
-  `stale_advice`, `stale_names`, `other_installation`.
+  `stale_advice`, `stale_names`, `other_installation`, `running_engine`.
 
 : `tests/engine/run.sh` (code)
 
@@ -4331,9 +4331,10 @@ file := "Test-suites-and-harness"
   A hidden tab among six loses its tick in less than 1.5 s after its worker is killed. The worker
   of the shown tab is stopped, and another tab is shown. No tick comes back, no mark stays beside
   the declaration, and the next tab does not wait. The lakefile of a package required by path
-  changes under a hidden tab and a shown tab. An import that did not load during its build clears
-  its error by itself after the build (both engines). The re-check of a stopped worker does not
-  delay the re-check of another tab.
+  changes under a hidden tab and a shown tab. The package overrides of Lake give an imported
+  package another folder, and the shown tab follows (both engines). An import that did not load
+  during its build clears its error by itself after the build (both engines). The re-check of a
+  stopped worker does not delay the re-check of another tab.
 
   A file with a carriage return that no line feed follows opens as a modified tab that gives the
   reason and shows no double tick, if Lake rejects or accepts the file on disk. For each kind of

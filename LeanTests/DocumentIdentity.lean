@@ -260,7 +260,7 @@ def projects (check : Check) : IO Unit := withTempDir fun tmp => do
     match Worker.parseArgs {} (a.toList.toList.drop 1) with
     | .ok b => SetupScope.of? b.leanOptions.toOptions
     | .error _ => none
-  let odd : SetupScope := .project "/a b/\"é/⟨x⟩" 18446744073709551615
+  let odd : SetupScope := .project "/a b/\"é/⟨x⟩" 18446744073709551615 true
   let not : SetupScope := .unconfirmed "a line,\n\"another\""
   check "setup: its scope comes back whole from the options of a worker"
     (#[o, odd, .loose, not].all fun o => through o == some o) s!"{repr (through odd)}"

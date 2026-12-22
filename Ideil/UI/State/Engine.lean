@@ -12,7 +12,7 @@ How the `EngineUpdate`s of the engine bridge reach the state:
 * the infoview of the active document (`infoWidth`, `infoBodyRows`, `infoState`, `setInfo`,
   `applyInfoUpdate`);
 * the queued navigation answers (`queueNavAnswers`);
-* `applyEngineUpdate`;
+* `applyEngineUpdate`, and the rule for a CAD result in the message line (`settleQuote`);
 * the diagnostics helpers (`diagsOnLine`, `mapPos`, `shiftDiags`), which keep stale diagnostics
   aligned until the engine is current.
 
@@ -56,8 +56,8 @@ def infoBodyRows (s : State) : Nat := (layout s).infoview.h - 1
 def infoLine (s : State) : Nat := (s.cur.info.pinned.map (·.line)).getD s.buf.cur.line
 
 /-- The infoview of the active document, with the message sections for `infoLine`, the focus flag,
-the fields of the title and the drawn formulas. This is what `render`, `rowToggles` and the pane
-keys see. -/
+the fields of the title and the drawn formulas. The messages are as IDEiL shows them (`shownDiags`).
+This is what `render`, `rowToggles` and the pane keys see. -/
 def infoState (s : State) : Infoview.InfoviewState :=
   let st := s.cur.info
   let l := s.infoLine
@@ -65,12 +65,13 @@ def infoState (s : State) : Infoview.InfoviewState :=
   let pos := if s.readOnly then st.pinned.getD s.buf.cur else st.pos
   -- the messages as the last layout took them while the diagnostics and the line are the same (the
   -- same arrays, so the layout fits by pointer: `Infoview.LayKey.fits`)
+  let ds := s.shownDiags s.cur
   let st := match st.lay? with
     | some c =>
-      if c.line == l && Ideil.Core.sameOrEq c.diags s.diagnostics then
+      if c.line == l && Ideil.Core.sameOrEq c.diags ds then
         { st with messagesAt := c.key.messagesAt, allMessages := c.key.allMessages }
-      else st.withDiags s.diagnostics l
-    | none => st.withDiags s.diagnostics l
+      else st.withDiags ds l
+    | none => st.withDiags ds l
   let st := { st with focused := s.focus == Focus.infoview, pos }
   -- the restart button only where there is an engine to restart; the pixel GUI's colours
   { st with buttons := s.prefs.chrome.infoButtons, file := s.cur.tabName,
@@ -150,14 +151,49 @@ engine side: `Ideil.Engine.External.Limits`). The value is `none` when the engin
 def engineRefusal? (s : State) (feature : String) : Option String :=
   (s.engineRefusals.find? (·.1 == feature)).map (·.2)
 
+/-- `s` without the text of the message line that quotes a CAD result (`quotesCadResult`), and
+without the toast that shows it. A key wrote such a text (F8, Enter on a row of the Problems list),
+and it stays as it was written. (An older toast never quotes one: `PxDialog.noteMessage`.) -/
+def dropCadQuotes (s : State) : State :=
+  { s with message := if quotesCadResult s.message then "" else s.message
+           toastSeen := if quotesCadResult s.toastSeen then "" else s.toastSeen }
+
+/-- `s` after a step: an event (`State.update`) or an update of the engine bridge
+(`applyEngineUpdate`). A text of the message line that quotes a CAD result stays as a key or a press
+wrote it. Thus it goes (`dropCadQuotes`) when what it was written for (`State.quoteOf?`) does: its
+tab is not the followed one any more, the text or the messages of that tab are others, or its
+results are not confirmed any more (`resultLead?`).
+
+A text that was written for a result that is not confirmed has words before that result
+(`shownDiags`), and it stays. -/
+def settleQuote (s : State) : State :=
+  let forget := if s.quoteOf?.isNone then s else { s with quoteOf? := none }
+  if !quotesCadResult s.message then forget else
+  let d := s.cur
+  let confirmed := (s.resultLead? d).isNone
+  match s.quoteOf?.filter (·.text == s.message) with
+  | some q =>
+    if confirmed && q.uid == d.uid && q.gen == d.editGen &&
+        Ideil.Core.sameOrEq q.diags d.diagnostics then s
+    else { s.dropCadQuotes with quoteOf? := none }
+  | none =>
+    if !confirmed then forget else
+    { s with quoteOf? := some { text := s.message, uid := d.uid, gen := d.editGen,
+                                diags := d.diagnostics } }
+
 /-- Merges an engine update into the state:
 
 * always the labels, the message, the build output and the blueprint mirror;
 * the board of the statements of the engines, as a whole, when the update carries one
   (`EngineUpdate.board`);
 * the fields at document level only when the update is for the active document
-  (`EngineUpdate.path`), with the infoview update and the navigation answers queued. -/
+  (`EngineUpdate.path`), with the infoview update and the navigation answers queued.
+
+When a CAD result of the active document was confirmed and is not any more, or changed, the message
+line does not go on quoting it (`settleQuote`). -/
 def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
+  -- (a text written since the last step belongs to the results before the update)
+  let s := s.settleQuote
   -- a new negative verdict after a save replaces "Saved …" with its full text: the status
   -- bar may only have room for `check: declined`. Not otherwise: the message row
   -- also shows the diagnostic under the cursor, which a late verdict must not hide.
@@ -232,6 +268,7 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
     overlay := match u.wsSymbols, s.overlay with
       | some a, some (.quickPick q) => some (.quickPick (q.withWsAnswer a))
       | _, o => o }
+  |> settleQuote
   -- build output (the panel opening or growing) keeps the editor's scroll, as a resize does
   -- (`State.resize`): the caret may leave the view
   |> fun s' => if u.build.isSome then s'.clampScroll else s'
@@ -243,9 +280,11 @@ later line does not cover that line. -/
 def _root_.Ideil.UI.Diag.lastLine (d : Diag) : Nat :=
   if d.stop.col == 0 && d.stop.line > d.start.line then d.stop.line - 1 else d.stop.line
 
-/-- The diagnostics that touch buffer line `l`, most severe first. -/
+/-- The diagnostics that touch buffer line `l`, most severe first, as IDEiL shows them
+(`shownDiags`). -/
 def diagsOnLine (s : State) (l : Nat) : Array Diag :=
-  let ds := s.diagnostics.filter fun d => d.start.line ≤ l && l ≤ d.lastLine
+  let ds := s.shownDiags s.cur <|
+    s.diagnostics.filter fun d => d.start.line ≤ l && l ≤ d.lastLine
   let rank : Severity → Nat := fun | .error => 0 | .warning => 1 | .info => 2
   ds.qsort fun a b => rank a.severity < rank b.severity
 

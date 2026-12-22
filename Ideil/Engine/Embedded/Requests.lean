@@ -227,8 +227,9 @@ structure State where
   `Embedded.setupImports` starts). `0` means never. -/
   importAt : IO.Ref Nat
   /-- A number that changes when nobody waits any more for the import that runs: at an open, at a
-  restart, at a version with other imports, and at the end of the engine. The question to Lake about
-  an import ends when the number is not that of its run any more (`RunCall.over?`). -/
+  restart, at a version whose header is another one or does not read, and at the end of the engine.
+  The question to Lake about an import ends when the number is not that of its run any more
+  (`RunCall.over?`). -/
   epoch : IO.Ref Nat
   /-- The build products the last import read, listed at the first `Embedded.inputs` after it. -/
   inputsBase : IO.Ref (Option InputsBase)

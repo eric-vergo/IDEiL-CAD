@@ -91,9 +91,12 @@ library is offered when all of these hold:
 
 An offered library's folder goes on the search path after the project's own entries (Lake's answer,
 then IDEiL's offer, then the toolchain's library; `Offer.searchPathAfter`, which both engines use),
-so a module of the project is never replaced by one of the app. The offer is not part of the project's setup record (`ProjectInfo.setup?`, Lake's
-answer), so a late answer of Lake does not restart the engine for it, and the embedded engine's
-refusal of precompiled imports does not apply to it: the library runs interpreted there.
+so a module of the project is never replaced by one of the app. The offer is not part of the
+project's setup record (`ProjectInfo.setup?`, Lake's answer), so a late answer of Lake does not
+restart the engine for it, and the embedded engine's refusal of precompiled imports does not apply
+to it: the library runs interpreted there. It is part of where the setup holds
+(`Engine.SetupScope`): an engine that has the CAD library does not import it for a project that has
+a copy of its own by then, and the document gets a new engine (`project-settings.md`).
 
 When the import of a withheld library fails, `Bundled.withNotes` adds one information diagnostic at
 the failed import with the reason and what to do: build the project (own copy), add the library to
@@ -504,8 +507,10 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
   modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
-  editor names, and the command that it advises, run as it stands) and `other-installation` (a
-  module of another installation's library in both editors).
+  editor names, and the command that it advises, run as it stands), `other-installation` (a
+  module of another installation's library in both editors) and `running-engine` (the next file of an
+  engine that runs, over a module that only the private Lake knows as old, also when the project gets
+  a folder with the library's name meanwhile).
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and

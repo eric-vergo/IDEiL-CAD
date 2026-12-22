@@ -80,9 +80,10 @@ a live permit. A server that needs only the manifest skips the path lookup. The 
 not control commands started outside IDEiL.
 
 `setup-file` lists only the roots of this file's imports, so the workspace's library directories
-are appended (`projectLibDirs`: the root's and every manifest package's `.lake/build/lib/lean` that
-exists). No Lake runs while dependencies are missing (`missingDeps`: `setup-file` and `lake env`
-would download them) or while the toolchain cannot be used. The lookup has a time limit
+are appended (`projectLibDirs`: the `.lake/build/lib/lean` of the root and of every package that Lake
+uses, those that exist). No Lake runs while dependencies are missing (`missingDeps`: `setup-file` and
+`lake env` would download them), while the toolchain cannot be used, or while the package overrides
+cannot be read (below). The lookup has a time limit
 (30 s). Each command runs through `runWithTimeout`, which says how it ended (`RunEnd.exited`, `timedOut`,
 `stopped why`); each ending has its own warning text (`lookupTimeoutMessage`,
 `lookupStoppedMessage`), never folded into one. The lookup's Lake runs get `LEAN_NUM_THREADS` =
@@ -98,9 +99,10 @@ workspace's settings as `settingsScan` read them: for each file its stamp (modif
 and nanoseconds, and size) and a hash of its text, so a settings file rewritten with its size and time
 kept is a change for the cache too. The files are `lakefile.lean`, `lakefile.toml`, `lake-manifest.json`
 and `lean-toolchain` (`watchedFiles`) in the root and in the folder of every package Lake has on local
-disk for the workspace (each package of the root's manifest: a path package, a clone under
-`.lake/packages`; and each folder a lakefile requires by path, followed through those packages'
-lakefiles), each also when it is created or removed. The scan is bounded (64 folders, 1 MiB of a file, 8
+disk for the workspace (each package of the root's manifest and package overrides: a path package, a
+clone under `.lake/packages`; and each folder a lakefile requires by path, followed through those
+packages' lakefiles), and the package overrides of the root, each also when it is created or removed.
+The scan is bounded (64 folders, 1 MiB of a file, 8
 MiB in all), reads with the bounded control-file reader and runs no Lake; a scan that reaches a bound,
 or meets a file the reader does not read (a link, another kind of file, one it cannot open), says so
 with the reader's cause (`SettingsScan.gap?`, `unreadWhy`), and no check of an engine created with such
@@ -109,6 +111,18 @@ stamp or text runs Lake again; a finished build forgets the workspace, for each 
 (`invalidate`), and so does **Restart Engine**, which therefore always asks Lake again. An answer with a
 warning is not cached. The number an engine is created for (`settingsToken`, `proved-and-marks.md`)
 reads the same list.
+
+**Package overrides.** Lake reads one more file of the workspace itself, `.lake/package-overrides.json`
+(`overridesFile`; that of a dependency is not read). Its entries have the form of the manifest's, and one
+of them takes the place of the manifest's entry with the same name, whichever package requires it. The
+overrides thus decide in which folder a package is, and `manifestEntries` gives the packages of the two
+files together for every use: the folders of the settings and of the compiled modules, the missing
+dependencies, a precompiled package, and the project of a file inside a package. The file is untrusted
+input. IDEiL reads a regular file of at most 1 MiB that holds a JSON object (`readOverrides`), through a
+link, as Lake does. With any other file it cannot know which folders Lake would use, or if Lake would
+download a package, so it runs no Lake and gives the reason: "cannot use Lake's package overrides: …"
+(`lakeRequestProblem?`). Errors inside the object, such as another version of the format, are for Lake to
+report.
 
 ### The project record
 
@@ -157,14 +171,16 @@ would show wrong diagnostics until the late answer restarted it (Measurements). 
 
 ### Where a setup holds
 
-An engine keeps the options and the search path that it was created with, and it can import again
-later: after an edit of the header, at a restart, or for another file. The engine's options
-therefore say where its setup holds (`Engine.SetupScope`, the option `weak.ideilCadSetup`):
+An engine keeps the options, the search path and the libraries of the app that it was created with,
+and it can import again later: after an edit of the header, at a restart, or for another file. The
+engine's options therefore say where its setup holds (`Engine.SetupScope`, the option
+`weak.ideilCadSetup`):
 
 - `loose`: for the files outside each project;
 - `unconfirmed`: for no file. The lookup for the engine ended with a warning, which is the reason;
-- `project`: for the files of one project, by the physical path of its folder and a hash of the
-  toolchain and of the stamps and texts of the settings files.
+- `project`: for the files of one project, by the physical path of its folder, a hash of the
+  toolchain and of the stamps and texts of the settings files, and whether the engine has the CAD
+  library of the app.
 
 Every engine that IDEiL starts for a file has the option. The import takes it away before any code
 of the file or of the project runs. An engine that somebody starts by hand without it
@@ -185,13 +201,18 @@ the same text again (`Engine.refresh`) imports nothing.
 
 1. **The place.** The project of the document is found again, with its settings files and its
    toolchain. When they are not those of the engine's setup, or when the setup is `unconfirmed`, the
-   engine cannot import `CadView`. The message starts with "CadView needs this file's confirmed Lake
+   engine cannot import `CadView`. The same holds for an engine with the app's library when the
+   project has a copy of its own now, and for an engine without it when there is no such copy any
+   more. This is looked at again after Lake's answer, whose search path can lead to a copy that the
+   settings files do not show. The message starts with "CadView needs this file's confirmed Lake
    settings".
 2. **The answer of Lake.** `lake --no-build setup-file` gets the header that is about to be
-   imported, which need not be the one on disk. The app's private Lake answers when the app offers
-   the library to the project (`bundled-libraries.md`). When it refuses, or gives no answer in 30 s,
-   nothing is imported. The message starts with "CadView cannot measure over this file's imports"
-   and gives Lake's reason. No answer is kept for the next import.
+   imported, which need not be the one on disk. The app's private Lake answers when the engine has
+   the app's library, and the project's own Lake when it does not. The engine as it was made decides
+   this, not what the project would get now: the project's Lake can take a module as current that
+   only the app's Lake knows as old (`bundled-libraries.md`). When Lake refuses, or gives no answer
+   in 30 s, nothing is imported. The message starts with "CadView cannot measure over this file's
+   imports" and gives Lake's reason. No answer is kept for the next import.
 3. **The comparison.** The options, shared libraries and plugins that Lake gives are compared with
    those of the engine, and the compiled file of each module behind the header with the one that
    Lake names. A module that Lake does not name is an untracked import, which the message names.
@@ -200,8 +221,9 @@ the same text again (`Engine.refresh`) imports nothing.
    without a number and names the module, which counts as a changed input.
 
 The question has its own thread. It ends with the engine, with its trust, and when a newer header
-replaces the one that it is about. Its Lake runs in a process group of its own, and ends with the
-process that asked, also when that is killed.
+replaces the one that it is about: other imports, the same imports at another place in the text, or a
+header that does not read. Lean takes over the import of none of these. The Lake of the question runs
+in a process group of its own, and ends with the process that asked, also when that is killed.
 
 **Asking again.** The editor asks again by itself (`EngineBridge.importRetry`), but not twice about
 one state:
@@ -451,11 +473,17 @@ Tested:
   `tests/engine/run.sh` a project whose file is named by each spelling of its path;
 - the question before an import: `LeanTests/FreshImports.lean` (with the real Lake, in both engines,
   in the editor's rounds and in the worker of the CAD view: changed sources, half a build, a module
-  that imports one more, a file written while Lake answers, compiled code that only the app's Lake
-  traces, headers that are typed, the time limit, a close, an edit and **Stop Trusting** during the
-  question, and what the editor asks again by itself), in the lane `lookup` an engine program that is
+  that imports one more, each part of a compiled module written while Lake answers, native libraries,
+  compiled code that only the app's Lake traces, a CAD library that appears in the project or goes
+  while an engine runs, headers that are typed, the time limit, a close, an edit and **Stop
+  Trusting** during the question, and what the editor asks again by itself), in
+  `tests/engine/cad_hosts.py` its group `running-engine`, in the lane `lookup` an engine program that is
   killed during the question, and `tests/scenarios/new_cad_file_explorer.txt` and
   `new_cad_file_named.txt` (a new file in the terminal editor, without Restart Engine);
+- the package overrides: `LeanTests/PackageOverrides.lean` (which folder each package has, the bounds of
+  the file, and with the real Lake the overrides that appear, change and are removed while a file is
+  open, in both engines and in the CAD view's worker), and `tests/pty/test_verdict_ground.py` in the
+  terminal editor;
 - the running lookup and its authority: `LeanTests/LookupPermit.lean` (a real child under a permit of
   the decision and one of the invocation); `tests/engine/run.sh` lane `lookup` (a project whose every
   Lake run takes over a second, in a folder no trust record covers, checked from the command line;

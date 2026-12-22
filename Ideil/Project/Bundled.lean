@@ -298,25 +298,28 @@ def lakefileDecls (lakefile : FilePath) (text : String) : Array String × Array 
 /-- True if the project of workspace `ws` has its own copy of `lib`. `searchPath` is the search path
 that the project gives its file (Lake's answer, or empty). It holds when one of these holds:
 
-* the workspace's package, a package of its manifest, or a package that its lakefile requires
-  (`lakefileDecls`; a manifest that Lake did not write yet) has the name of `lib`'s package;
+* the workspace's package, a package of its manifest or of its package overrides, or a package that
+  its lakefile requires (`lakefileDecls`; a manifest that Lake did not write yet) has the name of
+  `lib`'s package;
 * a folder of `searchPath`, or the build folder of the workspace or of one of its packages
   (`projectLibDirs`), leads to a root of `lib` (`leadsTo`);
 * the folder of the workspace, a source folder that its lakefile names (`srcDir`), or the folder
   of one of its packages holds the source of a root of `lib` (`holdsSource`).
 
-A manifest or lakefile that cannot be read counts as one that names nothing. A loose file (no
-workspace) provides nothing. -/
+A manifest, a lakefile or package overrides that cannot be read count as naming nothing. A loose
+file (no workspace) provides nothing. -/
 def provides (ws? : Option Workspace) (searchPath : Array FilePath) (lib : Library) : IO Bool := do
   let some ws := ws? | return false
   let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
+  let overrides := (← readOverrides ws.root).toOption.getD ""
   let lakefile ← Ideil.Rt.IO.readControlText ws.lakefile lakefileProbeBytes (truncate := true)
   let (requires, srcDirs) := lakefileDecls ws.lakefile lakefile
-  if ws.name == lib.package || (manifestNames manifest).contains lib.package ||
-      requires.contains lib.package then
+  if ws.name == lib.package || requires.contains lib.package ||
+      (manifestNames manifest ++ manifestNames overrides).contains lib.package then
     return true
   let built := appendNew searchPath (← projectLibDirs ws)
-  let sources := #[ws.root] ++ srcDirs.map (ws.root / ·) ++ manifestPackageDirs ws.root manifest
+  let sources := #[ws.root] ++ srcDirs.map (ws.root / ·) ++
+    manifestPackageDirs ws.root manifest overrides
   for root in lib.roots do
     for d in built do
       if ← leadsTo d root then return true

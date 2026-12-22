@@ -40,15 +40,16 @@ def invisibleMessage (f : Ideil.Core.Invisible.Found) : String :=
   s!"{what} (first: {Ideil.Core.Invisible.describe f.first}): the text may read differently \
     from what Lean reads"
 
-/-- Problems: the diagnostics of each open document, in tab order. A document can hold bidirectional
-or invisible characters (as of the last `prepareFrame`). Then there is also one warning at the first
-of them, by position. Then come the build entries about files that are not open. -/
+/-- Problems: the diagnostics of each open document, in tab order, as IDEiL shows them
+(`shownDiags`). A document can hold bidirectional or invisible characters (as of the last
+`prepareFrame`). Then there is also one warning at the first of them, by position. Then come the
+build entries about files that are not open. -/
 def problems (s : State) : Array Problem := Id.run do
   let mut out : Array Problem := #[]
   -- both groups' tabs
   for d in s.allDocs do
     let label := s.problemLabel d.doc.path
-    let mut rows : Array Problem := d.diagnostics.map fun x =>
+    let mut rows : Array Problem := (s.shownDiags d).map fun x =>
       { severity := x.severity, path := d.doc.path, label, pos := x.start, message := x.message }
     if d.kind == .text then
       if let some f := d.invisible.found then

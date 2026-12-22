@@ -82,6 +82,12 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
     ("lake-manifest.json created", fun r => IO.FS.writeFile (r / "lake-manifest.json") "{}"),
     ("lake-manifest.json changed", fun r =>
       IO.FS.writeFile (r / "lake-manifest.json") "{\"packages\": []}"),
+    ("package-overrides.json created", fun r => do
+      IO.FS.createDirAll (r / ".lake")
+      IO.FS.writeFile (overridesFile r) "{}"),
+    ("package-overrides.json changed", fun r =>
+      IO.FS.writeFile (overridesFile r) "{\"packages\": []}"),
+    ("package-overrides.json removed", fun r => IO.FS.removeFile (overridesFile r)),
     ("lean-toolchain changed", fun r =>
       IO.FS.writeFile (r / "lean-toolchain") s!"{ideilToolchain}\n\n"),
     ("lean-toolchain removed", fun r => IO.FS.removeFile (r / "lean-toolchain"))]

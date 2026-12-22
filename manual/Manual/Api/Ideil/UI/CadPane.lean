@@ -107,6 +107,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
+{apiDecl Ideil.UI.Cad.Pane.again}
+
 {apiDecl Ideil.UI.Cad.Pane.waitingText?}
 
 {apiDecl Ideil.UI.Cad.Pane.display}

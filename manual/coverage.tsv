@@ -658,8 +658,10 @@ behaviour	Generated blueprint site's kernel replay while it runs	blueprint-gener
 behaviour	A file is shown as checked only when it was checked with the options its project sets	marks-editor
 behaviour	One rule decides where a second checker's acceptance is shown	marks
 behaviour	A tab keeps no mark of an engine that no longer serves it	marks-editor
+behaviour	What the check of a saved text finds counts for that text	marks
 behaviour	What a tick rests on besides the text and the imports	marks-editor
 behaviour	An engine's record never says more than is known of the engine	marks-editor
+behaviour	A result of `#cad` that is not confirmed now	marks-editor
 behaviour	Only the tab you are working in shows a tick	marks-editor
 behaviour	A worker the engine replaced by itself	marks-editor
 behaviour	The gutter's dash and its mark of a declaration still being elaborated	marks-editor
@@ -714,6 +716,7 @@ behaviour	A project with its own copy of a library that comes with the app	arch-
 behaviour	The exact label needs a verified host	arch-engine-cad-measurement
 behaviour	`#cad t` in a file that imports `CadView`	marks
 behaviour	A solid that leancad refuses has its error at the smallest refused part	marks
+behaviour	An engine asks Lake before each import that leads to the CAD library	lake-build
 behaviour	Approximate values of `#cad` have a warning	marks
 behaviour	A document's CAD worker	engine-workers
 behaviour	The supervisor of a CAD worker	engine-workers

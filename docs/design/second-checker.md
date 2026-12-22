@@ -154,6 +154,11 @@ engine; the supervised engine's worker runs the embedded engine).
   elaboration finds is shown, and the tab's own conditions (no errors, no warnings) are of the fresh run. An
   edit makes the incremental run's diagnostics the ones shown again; an open, a restart or a refresh forgets
   them.
+- **What a re-check finds counts for one text over one import** (`sideEra` in `Embedded.create`). A run that
+  starts every command afresh, or gives the document another text or another import, raises a number. A
+  re-check takes that number when it starts, and its diagnostics count only while it is the present one. A
+  re-check can go on for a long time after a restart: it waits for the import before, or for a slow command.
+  Its messages are then those of the import before, such as a volume of `#cad` with the old height.
 - **The re-check answers with the declaration table it judged.** The verdict and the complete table
   arrive together. The bridge takes both at the same operation epoch. No later incremental reply
   can replace the table under that verdict. Matching by name or line number would let a command
@@ -163,8 +168,10 @@ engine; the supervised engine's worker runs the embedded engine).
 - **A later save supersedes the re-check in progress**: the bridge starts the new one in its place
   (`RecheckStep.supersede`), the engine cancels the earlier elaboration (`supersede`, a ticket), and the
   earlier `verify` answers an error that says so (`supersededReason`), never an acceptance. An update of
-  another text supersedes it too (its answer would be dropped: the bridge takes an answer only at the epoch
-  it was asked at). The bridge also takes an answer only from the re-check in flight (`Shared.checkOwner`).
+  another text supersedes it too, and so do an open, a restart, a refresh and another import, also while the
+  re-check still waits for the import (its answer would be dropped: the bridge takes an answer only at the
+  epoch it was asked at). The bridge also takes an answer only from the re-check in flight
+  (`Shared.checkOwner`).
 - **A file reloaded from the disk is elaborated afresh** (`Engine.refresh`): the active tab's reload
   (`Hooks.onDocReloaded`), a hidden tab's new text sent to its kept engine (`sendHidden`), and a hidden tab
   shown again with a text its engine does not hold (`switchOp` with `clean`) go out as a refresh (a run of
@@ -597,6 +604,10 @@ Where a figure below names no machine, it was not recorded.
   `side-run-keeps-commands`, `superseded-counts`, `processor-read-late`, `reload-incremental` and
   `audit-current-run` of `scripts/verdict-plants.py`; the theorems of
   `proofs/IdeilProofs/UI/EngineBridge/Kernel.lean` about `recheckStep`.
+- A re-check that goes on over an earlier import: `LeanTests/FreshImports.lean` `outlived` (a restart), `undone`
+  (an edit of the header and its undo) and `beside` (a re-check that would import the CAD library again);
+  `tests/pty/test_verdict_ground.py` `test_save_and_then_a_rebuilt_import_*` and
+  `test_rebuilt_import_and_then_a_save_*` (a module built again in a terminal, in both engines).
 - `LeanTests/Unit.lean`, `LeanTests/CheckedWords.lean`, `LeanTests/TabCheckStates.lean`: the diff, the audit,
   the merge of the verdict into the declarations, the labels and the words of every state.
 - `scripts/verdict-plants.py`: the plants `accept-without-count`, `short-count`, `no-answer-rejects` and

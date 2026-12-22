@@ -1012,7 +1012,7 @@ def loose_changes(work, terminal):
 
 
 def pending_edit(project, session, build):
-    """One elaboration and one worker through a pending edit, no answer after an import change."""
+    """One elaboration and one worker through a pending edit, and a new worker after an import change."""
     for changed in (False, True):
         build(4)
         ready, release = project / 'edit-ready', project / 'edit-release'
@@ -1022,7 +1022,8 @@ def pending_edit(project, session, build):
         edited = project / 'Next.lean'
         edited.write_text(waiting_command(PROJECT, ready, release,
                           f'  IO.FS.withFile "{meter}" .append fun h => h.putStrLn "edit"\n'))
-        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list', 'pid', 'starts']
+        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list', 'scene:0',
+                'pid', 'starts']
         with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as child:
             lines = []
@@ -1042,15 +1043,13 @@ def pending_edit(project, session, build):
             out, err = child.communicate(timeout=60)
             out = ''.join(lines) + out
             assert child.returncode == 0 and 'solids v=0 n=1' in out, (out, err)
-            assert 'edit v=1' in out and 'starts=1 ' in out, out
-            assert meter.read_text().splitlines() == ['edit'], out
+            assert 'edit v=1' in out and 'solids v=1 n=1' in out, out
+            height, workers = (5, 2) if changed else (4, 1)
+            assert re.search(rf'^scene v=1 .*\.\.2\.0+,3\.0+,{height}\.0+ .* current=true ', out, re.M), out
+            assert f'starts={workers} ' in out and meter.read_text().splitlines() == ['edit'] * workers, out
             pids = re.findall(r'worker pid=(\d+)', out)
-            assert pids and int(pids[0]) > 1, out
-            if changed:
-                assert 'solids v=1' not in out and 'Dimensions changed' in out, out
-            else:
-                assert 'solids v=1 n=1' in out and pids == [pids[0]] * 2, out
-    print('PASS one elaboration while the next list waits, including rejected stale inputs', flush=True)
+            assert len(pids) == 2 and int(pids[0]) > 1 and len(set(pids)) == workers, out
+    print('PASS one elaboration while the next list waits, and the new scene after a changed import', flush=True)
 
 
 def delayed_dependency(project, design, terminal, session, lake):
@@ -1246,8 +1245,9 @@ def project_settings(work, stage, terminal, build):
     try:
         diagnostics("confirmed Lake settings", stale=True)
         if len(sys.argv) == 1:
-            out = run(project, *session, "list")
-            assert "confirmed Lake settings" in out and "solids v=" not in out, out
+            out = run(project, *session, "list", "starts")
+            assert "confirmed Lake settings" in out and "(extra)" in out, out
+            assert "solids v=" not in out and "starts=1 " in out, out
     finally:
         absent.rename(extra)
     diagnostics("exact")
@@ -2375,6 +2375,56 @@ def meta_closure(work, stage, tc, terminal):
     checks.done("compiled code that runs at compilation in the trace")
 
 
+def running_engine(work, stage, tc, terminal):
+    """An engine that runs on asks the application's Lake about the next file, whatever else changed.
+
+    `Wrapper` ran the code of `Dimensions` while it was compiled. The stock Lake keeps it after a change
+    there, and only the application's Lake knows that it is old. An empty folder with the name of the
+    library is enough for a copy of the project's own. The engine that runs still has the library of the
+    application then, and the stock Lake must not answer for it.
+    """
+    checks = Checks("running-engine")
+    lake, stock = stage / "bin/lake", tc / "bin/lake"
+    height = "module\npublic def height : Nat := {}\n"
+    for mode in ("embedded", "supervised"):
+        for state, own in (("no copy in the project", False), ("a copy in the project", True)):
+            label = f"{mode}, {state}"
+            project = lake_project(work / f"running-{mode}-{own}", {
+                "lakefile.toml": libraries("Dimensions", "Parts", "Wrapper"),
+                "Dimensions.lean": height.format(4),
+                "Parts.lean": "module\nimport Dimensions\npublic def partHeight : Nat := height\n",
+                "Wrapper.lean": "module\npublic meta import Lean\nmeta import all Parts\n"
+                                "def pick : Nat := by\n  first\n  | run_tac guard (partHeight == 4)\n    exact 4\n"
+                                "  | exact 5\npublic def builtHeight : Nat := pick\n",
+                "Outside.lean": "import Wrapper\n" + BASE + BLOCK.format("(Surd.ofRat (builtHeight : Rat))")})
+            ready, release = project / "ready", project / "release"
+            first, outside = project / "First.lean", project / "Outside.lean"
+            first.write_text(waiting_command(DOC, ready, release))
+            answers(checks, f"{label}: the application's Lake", attempt(project, lake, "lean", outside),
+                    lambda text: reports(text, 4))
+            answers(checks, f"{label}: a new engine after it", editor_check(project, terminal, mode, outside),
+                    lambda text: reports(text, 4))
+            run(project, stock, "build", "Wrapper")
+            args = [terminal / "ideil-engine", "--engine", mode, "--timeout", "60000", "--diags", first,
+                    "--then", outside]
+            with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as child:
+                end = time.monotonic() + 60
+                while not ready.exists() and child.poll() is None and time.monotonic() < end:
+                    time.sleep(0.02)
+                (project / "Dimensions.lean").write_text(height.format(5))
+                run(project, stock, "build", "Wrapper")
+                if own:
+                    (project / "cadview").mkdir()
+                release.touch()
+                out, err = child.communicate(timeout=120)
+            result = subprocess.CompletedProcess(args, child.returncode, out, err)
+            reason = "this project has its own CadView" if own else "Wrapper"
+            checks(f"{label}: no number over the old module, and the reason",
+                   ready.exists() and silent(out + err) and reason in out + err, said(result))
+    checks.done("a running engine and the next file, over a module that only the application's Lake knows as old")
+
+
 def setup_header(work, stage, tc, terminal):
     """The header that a caller gives setup-file decides what is checked, not the file on disk."""
     checks = Checks("setup-header")
@@ -2747,6 +2797,7 @@ INPUT_GROUPS = {
     "left-by-lake": left_by_lake,
     "library-change": library_change,
     "meta-closure": meta_closure,
+    "running-engine": running_engine,
     "setup-header": setup_header,
     "own-leancad": own_leancad,
     "document-spellings": document_spellings,

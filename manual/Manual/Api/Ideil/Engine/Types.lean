@@ -105,6 +105,14 @@ tag := "api-Ideil.Engine.Types-types"
 
 {apiDecl Ideil.Engine.Engine}
 
+{apiDecl Ideil.Engine.SetupScope}
+
+{apiDecl Ideil.Engine.ImportRequest}
+
+{apiDecl Ideil.Engine.ImportSetup}
+
+{apiDecl Ideil.Engine.ImportAnswer}
+
 # Definitions
 %%%
 tag := "api-Ideil.Engine.Types-defs"
@@ -173,3 +181,9 @@ tag := "api-Ideil.Engine.Types-defs"
 {apiDecl Ideil.Engine.waitTimeout}
 
 {apiDecl Ideil.Engine.pathToUri}
+
+{apiDecl Ideil.Engine.SetupScope.key}
+
+{apiDecl Ideil.Engine.SetupScope.addTo}
+
+{apiDecl Ideil.Engine.SetupScope.of?}
