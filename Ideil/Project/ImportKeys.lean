@@ -198,6 +198,7 @@ def partsOf (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array N
   let known ← readings.get
   let mut parts : Std.HashMap Name (Option Part) := {}
   let mut places : Std.HashMap String Place := {}
+  let mut kept : Array (String × Reading) := #[]
   let mut todo := modules
   while !todo.isEmpty do
     let mut found := #[]
@@ -219,8 +220,10 @@ def partsOf (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array N
     for ((dir, m), r?) in found.zip new do
       let some r := r? | continue
       parts := parts.insert m (some { text := mark m ++ ";" ++ r.hashes, imports := r.imports })
-      readings.modify (·.insert (modToFilePath dir m "olean").toString r)
+      kept := kept.push ((modToFilePath dir m "olean").toString, r)
       todo := todo ++ r.imports.filter (!parts.contains ·)
+  -- one change for all of them: a change while `known` is in use copies the map
+  readings.modify (kept.foldl (fun rs (f, r) => rs.insert f r) ·)
   return parts
 
 /-- The key of each module of `modules` (see the module docstring). A module without a key is not in
