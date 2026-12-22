@@ -626,7 +626,9 @@ A package by path is source of the user, the same as the project. The answer of 
 points:
 
 * No declaration of a module that is not up to date has the status `proved`. The message line gives
-  the module and the command that builds it.
+  the module and the command that builds it. A module that imports one that Lake does not name is
+  not up to date.
+* No declaration that rests on one with a `sorry` in the data has the status `proved`.
 * The import reads the compiled files that Lake names.
 * A compiled module that the project does not hold any more is not in the data.
 
