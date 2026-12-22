@@ -15,6 +15,7 @@ This module also has these items:
 
 * what the engines say of a tab now (`verdictOf`), and the messages of a tab as IDEiL shows them
   (`shownDiags`);
+* the result of a Comparator audit as it stands now (`auditSettled`);
 * what names a tab: `EditorDoc.tabName`, `EditorDoc.withLang`, `EditorDoc.isBlank`, `anyDirty` and
   the window `title`.
 -/
@@ -213,6 +214,89 @@ def _root_.Ideil.UI.EditorDoc.tabName (d : EditorDoc) : String :=
 def title (s : State) : String :=
   let star := if s.doc.dirty then "*" else ""
   "IDEiL - " ++ s.cur.tabName ++ star
+
+/-! ### The result of a Comparator audit -/
+
+/-- The tab, text generation and line endings that identify one input of an audit. -/
+def auditVersion (d : EditorDoc) : AuditVersion :=
+  (d.uid, d.editGen, d.doc.finalNewline, d.doc.crlf)
+
+/-- True if what the audit answer `e` rests on is not what the engine of its tab `d` has now. These
+are the cases:
+
+* its import read other files than the import of the audit;
+* no verdict can rest on its imports, and one could in the audit;
+* a build or a change of the settings came after its check. -/
+def auditOutdated (s : State) (e : AuditCacheEntry) (d : EditorDoc) : Bool :=
+  (match e.importStamp?, d.importStamp? with
+    | some a, some b => a != b
+    | _, _ => false) ||
+  e.gap?.isNone && match (s.verdictOf d).engine with
+    | some (.noProject _, _) | some (.uncovered _, _) => true
+    | some (run, _) => run.outdated
+    | none => false
+
+/-- The message when the rows of the Audit tab go away because of the imports of tab `name`. -/
+def auditOutdatedMessage (name : String) : String :=
+  s!"Comparator: the imports of {name} changed after the audit; run it again"
+
+/-- **When a pass of the audit is shown as a pass.** Why the audit answer `e` does not stand for its
+tab `d` now, or `none` if it stands. It stands exactly when all of these are true:
+
+* the engine finished the present text of the tab against confirmed inputs, by the same verdict
+  that the mark of the tab is made of (`verdictOf`). For the followed tab this is `ready`, for a
+  different tab `seen`. Thus the folder is trusted, and an engine is kept for the tab;
+* that engine lists the files of its import, and they are those of the import of the audit
+  (`EditorDoc.importStamp?`). Thus Lake's answer for the audit is the one for the engine now, and
+  the engine can tell of a change.
+
+The engines of the two tabs are asked about their inputs while a result is shown, also when no tab
+of the pair is followed (`EngineBridge.askInputs`). -/
+def auditUnheld? (s : State) (e : AuditCacheEntry) (d : EditorDoc) : Option String :=
+  let name := d.tabName
+  match (s.verdictOf d).engine with
+  | some (.ready, gen) | some (.seen, gen) =>
+    if gen != d.editGen then some s!"{name} is being checked"
+    else match e.importStamp?, d.importStamp? with
+      | some a, some b => if a == b then none else some s!"the imports of {name} changed"
+      | _, none => some s!"no engine watches the imports of {name}"
+      | none, _ => some s!"no engine watched the imports of {name}"
+  | some (.busy, _) | some (.awaitingLake, _) | some (.unread, _) =>
+    some s!"{name} is being checked"
+  | some (.restricted, _) => some s!"{name} is in restricted mode"
+  | some (.stopped, _) => some s!"the engine of {name} stopped"
+  | some (.unconfirmed why, _) | some (.noProject why, _) | some (.uncovered why, _) =>
+    some s!"{name}: {why}"
+  | some (.none, _) | none => some s!"no engine is kept for {name}"
+
+/-- `s` with the result of the last audit as it stands now, in the rows and in the message line. It
+goes away when one of the two texts changed or a tab was closed, and when the engine of one says
+that what the audit rests on changed (`auditOutdated`). A pass that does not stand now for one of
+the two files (`auditUnheld?`) says so, with no `✓`. The `✓` is back when the pass stands again. -/
+def auditSettled (s : State) : State := Id.run do
+  if s.panel.auditRows.isEmpty then return s
+  let pass? (unheld? : Option String) : Option Comparator.Report := do
+    let a ← s.auditOf[0]?
+    let b ← s.auditOf[1]?
+    if (Comparator.incomplete? a b).isSome then none
+    some (Comparator.compare a.decls b.decls b.path unheld?)
+  -- (the comparison is made again only when the result changes, not on each update)
+  let said (_ : Unit) : Bool := (pass? s.auditSaid?).any (·.verdict == s.message)
+  let drop (_ : Unit) : State :=
+    { s with panel := { s.panel with auditRows := #[] }, auditCache := #[], auditOf := #[],
+             auditSaid? := none, message := if said () then "" else s.message }
+  let mut unheld? : Option String := none
+  for e in s.auditOf do
+    -- A displayed result belongs to both tab versions. A reload can leave all lines equal.
+    let some d := s.allDocs.find? fun d =>
+      Path.absOf d.doc.path s.tree.cwd == e.path && !d.doc.dirty &&
+      auditVersion d == e.version | return drop ()
+    if s.auditOutdated e d then return { drop () with message := auditOutdatedMessage d.tabName }
+    unheld? := unheld? <|> s.auditUnheld? e d
+  if unheld? == s.auditSaid? then return s
+  let some now := pass? unheld? | return s
+  return { s with auditSaid? := unheld?, panel := { s.panel with auditRows := now.rows }
+                  message := if said () then now.verdict else s.message }
 
 end State
 

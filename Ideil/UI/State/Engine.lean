@@ -268,6 +268,8 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
   -- build output (the panel opening or growing) keeps the editor's scroll, as a resize does
   -- (`State.resize`): the caret may leave the view
   |> fun s' => if u.build.isSome then s'.clampScroll else s'
+  -- no frame shows a pass of the audit that this update took the ground from
+  |> auditSettled
 
 /-! ### Diagnostics -/
 

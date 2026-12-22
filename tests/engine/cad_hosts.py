@@ -782,7 +782,8 @@ def computed_wrapper(work, stage, tc, terminal):
 
 
 def effective_path(work, stage, tc, terminal):
-    """A matching module name in a different search root does not confirm the import."""
+    """An import reads the file that Lake names, also when another search root holds a module of that
+    name."""
     project = work / 'effective-path'
     extra = project / 'extra'
     extra.mkdir(parents=True)
@@ -809,14 +810,11 @@ def effective_path(work, stage, tc, terminal):
         assert Path(setup['importArts']['Dimensions'][0][0]).samefile(extra / artifact), setup
         for mode in ('embedded', 'supervised'):
             text = run(project, terminal / 'ideil-engine', '--engine', mode,
-                       '--timeout', '60000', '--diags', sample, status=3 if duplicate else 0)
-            if duplicate:
-                assert 'the import finds Dimensions at' in text and 'another file' in text, text
-                assert 'volume' not in text and 'area' not in text, text
-            else:
-                exact(text, 5)
+                       '--timeout', '60000', '--diags', sample)
+            exact(text, 5)
     exact(run(project, lake, 'build', 'Sample'), 5)
-    print('PASS actual search-path file compared with the declared path dependency', flush=True)
+    print('PASS an import reads the file that Lake names, not another one of that module name',
+          flush=True)
 
 
 def settings_streams(work, stage, tc):

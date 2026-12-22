@@ -522,9 +522,11 @@ def draw (scr : Screen) (p : PanelState) (b : BuildPanel) (problems : Array Prob
   if p.tab == .search then return Panel.drawSearch scr p rc th gui
   let (rows, styles) : Array String × Array Style := match p.tab with
     | .problems => (problems.map (·.row), problems.map fun q => { fg := (th.diag q.severity).fg })
-    -- ✓ rows in the "added" colour, ✗ rows in the error colour, the verdict bold
+    -- ✓ rows in the "added" colour, ✗ rows in the error colour, `·` rows (a pass that does not
+    -- stand now) dim, the verdict bold
     | .audit => (p.auditRows.map (·.text), p.auditRows.zipIdx.map fun (r, i) =>
-        ({ fg := if r.ok then th.gitAdded.fg else (th.diag .error).fg, bold := i == 0 } : Style))
+        ({ fg := if !r.ok then (th.diag .error).fg else if r.held then th.gitAdded.fg else th.dim.fg
+           bold := i == 0 } : Style))
     -- `?` rows (a sorry) in the warning colour, `○` rows (not started) dim, `✓` added
     | .sorries => (p.sorryRows.map (·.text), p.sorryRows.map fun r => Panel.glyphStyle th r.text)
     | _ => (p.refs.map (·.row), p.refs.map fun _ => {})

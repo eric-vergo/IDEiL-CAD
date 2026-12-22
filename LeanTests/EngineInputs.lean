@@ -7,6 +7,7 @@ import Ideil.UI.EngineBridge
 import LeanTests.Support.Check
 import LeanTests.Support.TempDir
 import LeanTests.Support.Events
+import LeanTests.Support.Kept
 
 /-!
 # The inputs an engine lists for its check
@@ -57,7 +58,10 @@ Checks of the pure parts of `Ideil.Engine.Embedded.inputs` and of the stamps of 
     answer that confirms the inputs, a build that IDEiL ran and another import start the count
     again.
 12. a build that ends between the import and Lake's answer: the engine is asked about its inputs
-    after the answer, so the tab is never ready over the files from before.
+    after the answer, so the tab is never ready over the files from before;
+13. the kept engines of the tabs that a shown result of the Comparator audit rests on
+    (`askInputs`, `watched`): they are asked in each periodic round, also while the tab in front has
+    no engine, and the other kept engines are not.
 -/
 
 namespace LeanTests.EngineInputs
@@ -483,6 +487,43 @@ def checkOverrunCounts (check : Check) : IO Unit := do
       last round is still out"
     (n == 1) s!"{n}"
 
+open Ideil.UI.EngineBridge in
+/-- Item 13 of the module docstring: the kept engines of the tabs that the result of a Comparator
+audit rests on. -/
+def checkWatched (check : Check) : IO Unit := do
+  let br ← new {} "/w/a.diff"
+  let engines ← ["Challenge", "Solution", "Other"].toArray.mapIdxM fun i name => do
+    let asked ← IO.mkRef (#[] : Array Ideil.Engine.InputsScope)
+    let delay ← IO.mkRef (fun (_ : Ideil.Engine.InputsScope) => (0 : Nat))
+    let path := s!"/w/{name}.lean"
+    LeanTests.Support.keptEngine br path (scopeEngine asked delay) (some path) fun guard =>
+      { kind := .supervised, root := none, shown := path, uid := i + 1, guard }
+    let some m := (← br.sh.pool.get).members.find? (·.key == path) | return asked
+    let said ← Guard.say m.state.guard (← docIdentity path) (← Guard.serialOf m.state.guard)
+      { uid := i + 1, verdict := { engine := some (.ready, 0) }, run := 0, version := some 0,
+        lines := #[] }
+    check s!"engine inputs: the kept engine of {name} has a finished check" said ""
+    return asked
+  let ask (loc : Local) (now : Nat) (watched : Array Nat) : IO (String × Local) := do
+    for e in engines do e.set #[]
+    let l ← askInputs br loc now none watched
+    for _ in [0:1000] do
+      if !(← br.sh.inputsBusy.get) then break
+      IO.sleep 2
+    return (toString (repr (← engines.mapM (·.get))), l)
+  let said (scopes : Array (Array Ideil.Engine.InputsScope)) : String := toString (repr scopes)
+  let l := { ← br.loc.get with inputsEpoch? := some (← br.sh.opEpoch.get), lastOwnMs := 10000,
+                               lastPkgMs := 10000, lastSettingsMs := 10000 }
+  let (early, l) ← ask l 11000 #[1, 2]
+  let (own, l) ← ask l 12000 #[1, 2]
+  let (packages, l) ← ask l 12100 #[1, 2]
+  let (nobody, _) ← ask l 14000 #[]
+  check "engine inputs: the engines of the two tabs that a result of the audit rests on are asked \
+      in each periodic round while no tab with an engine is followed, and no other kept engine is"
+    (early == said #[#[], #[], #[]] && own == said #[#[.own], #[.own], #[]] &&
+     packages == said #[#[.packages], #[.packages], #[]] && nobody == said #[#[], #[], #[]])
+    s!"{early} {own} {packages} {nobody}"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   let parts := importParts "/w/.lake/build/lib/lean/A/B.olean"
@@ -531,6 +572,7 @@ def run (check : Check) : IO Unit := do
   checkOwnStretch check
   checkCostsFollowDoc check
   checkOverrunCounts check
+  checkWatched check
   withTempDir fun tmp => do
     let p := tmp / "libprobe.dylib"
     IO.FS.writeFile p "first"

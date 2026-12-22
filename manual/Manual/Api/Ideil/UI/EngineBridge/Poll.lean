@@ -134,6 +134,8 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 
 {apiDecl Ideil.UI.EngineBridge.takeInputs}
 
+{apiDecl Ideil.UI.EngineBridge.auditTabs}
+
 {apiDecl Ideil.UI.EngineBridge.askInputs}
 
 {apiDecl Ideil.UI.EngineBridge.afterBuild}

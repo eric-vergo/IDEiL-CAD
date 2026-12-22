@@ -4331,8 +4331,8 @@ file := "Test-suites-and-harness"
   from outside the process under test. They also run the `lake` of the toolchain beside it. In this
   repository, Lean has no replacement for the `pty/pexpect/pyte/unittest` stack of Python.
 
-  License: Apache-2.0. The file defines `marks`, `tabs_named`, `watch`, `gutter`,
-  `VerdictGroundTest`.
+  License: Apache-2.0. The file defines `marks`, `tabs_named`, `watch`, `gutter`, `quick_open`,
+  `close_shown`, `VerdictGroundTest`.
 
 : `tests/pty/test_gutter_confirmation.py` (code)
 

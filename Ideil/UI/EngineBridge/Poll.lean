@@ -581,6 +581,8 @@ def startInputs (br : Bridge) (asks : Array InputsAsk) (afterBuild : Bool)
             if !(← taken.modifyGet fun t => (t, true)) then
               let floor ← costFloor doc
               cost.modify (PartCosts.push br.cfg.inputsCostWindow · doc (max ms floor) epoch)
+      -- (a round without an engine in front has the time of the kept engines)
+      let timed (a : InputsAsk) : Bool := a.front || asks.all (!·.front)
       let mut waiting : Array (InputsAsk × IO.Ref (Option (Option Engine.InputsState))) := #[]
       for a in asks do
         let k := a.key
@@ -590,10 +592,10 @@ def startInputs (br : Bridge) (asks : Array InputsAsk) (afterBuild : Bool)
           let s0 ← IO.monoMsNow
           -- (an engine that throws gave no answer)
           let i ← try some <$> e.inputs a.scope catch _ => pure none
-          if a.front && i.isSome then measured.set (some ((← IO.monoMsNow) - s0))
+          if timed a && i.isSome then measured.set (some ((← IO.monoMsNow) - s0))
           cell.set (some i)
           -- (an answer after the round stopped waiting: its time is added here)
-          if a.front && (← over.get) then takeCost
+          if timed a && (← over.get) then takeCost
           br.sh.inputsSilent.modify (·.filter (· != k))
         waiting := waiting.push (a, cell)
       let deadline := (← IO.monoMsNow) + br.cfg.inputsAnswerMs
@@ -787,6 +789,11 @@ def takeInputs (br : Bridge) (_s : State) (loc : Local) (now : Nat) :
       if restart then restartWhenShown a.key
   return (loc, ups)
 
+/-- The tabs that the shown result of the Comparator audit rests on, or the answers that an audit in
+progress has already (`EditorDoc.uid`). -/
+def auditTabs (s : State) : Array Nat :=
+  (if s.panel.auditRows.isEmpty then s.auditCache else s.auditOf).map (·.version.1)
+
 /-- Starts the next round of questions about the inputs of the engines when one is due and none is
 in flight. It asks these engines:
 
@@ -806,7 +813,10 @@ in flight. It asks these engines:
   due; the part `packages` follows in the next round. Only these periodic rounds of one part are
   measured (`startInputs`, `cost?`);
 * after a build (`Local.inputsSweep`): each kept engine of a different tab that claims a finished
-  check (`Guard.claims`), about every input.
+  check (`Guard.claims`), about every input;
+* in each periodic round, about the same part: the kept engine of each tab of `watched` that claims
+  a finished check. These are the tabs that a shown result of the Comparator audit rests on
+  (`auditTabs`).
 
 A kept engine is asked at no other time. Its tab shows no positive mark (`State.verdictOf`), and the
 engine is asked before anything is said of it after its tab becomes the followed tab. Every
@@ -815,8 +825,8 @@ project of each kept engine and of the followed document (`startInputs`), with n
 engine when none is due. A round of every input that is asked for while no engine in front states
 a finished check is dropped: that engine is asked about every input when it states one, because its
 op epoch is then not confirmed. -/
-def askInputs (br : Bridge) (loc : Local) (now : Nat) (active? : Option Engine.Engine) :
-    IO Local := do
+def askInputs (br : Bridge) (loc : Local) (now : Nat) (active? : Option Engine.Engine)
+    (watched : Array Nat := #[]) : IO Local := do
   if ← br.sh.inputsBusy.get then return loc
   let loc := if active?.isNone && !loc.inputsSweep then { loc with inputsAllNow := false } else loc
   let epoch ← br.sh.opEpoch.get
@@ -856,8 +866,10 @@ def askInputs (br : Bridge) (loc : Local) (now : Nat) (active? : Option Engine.E
     some m.key != activeKey && !silent.contains m.key
   let hidden ← others.filterM fun m => Guard.claims m.state.guard
   -- the kept engines of the other tabs are asked only when a build ends: such a tab shows no
-  -- positive mark, and its engine is asked before anything is said of it once it is shown
-  let picked : Array (Engine.Pool.Member DocMember) := if sweep then hidden else #[]
+  -- positive mark, and its engine is asked before anything is said of it once it is shown. But the
+  -- result of an audit is shown while its two tabs are hidden
+  let picked : Array (Engine.Pool.Member DocMember) := if sweep then hidden
+    else if periodic then hidden.filter (watched.contains ·.state.uid) else #[]
   -- the settings of every project an engine was created for
   let mut tokens : Array (String × System.FilePath × UInt64) := #[]
   if periodic || settingsDue then
@@ -882,8 +894,8 @@ def askInputs (br : Bridge) (loc : Local) (now : Nat) (active? : Option Engine.E
     if counts then br.sh.inputsRounds.modify (· + 1)
     return loc
   let asks := front?.toArray ++ picked.map fun m =>
-    ({ key := m.key, front := false, epoch := 0, engine := m.engine,
-       guard? := some m.state.guard } : InputsAsk)
+    ({ key := m.key, front := false, epoch := 0, scope := if sweep then .all else scope,
+       engine := m.engine, guard? := some m.state.guard } : InputsAsk)
   -- only a periodic round of one part is measured, for the interval of that part
   let cost? := if whole then none
     else if scope == .own then some (br.sh.ownCosts, doc, epoch)
@@ -1206,7 +1218,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     let (loc1, d?, firstDone) ← pollBuild br s loc0
     let (loc2, bp?) ← pollBlueprint br s loc1
     let loc2 := if firstDone then afterBuild loc2 else loc2
-    let loc3 ← askInputs br loc2 now none
+    let loc3 ← askInputs br loc2 now none (auditTabs s)
     if firstDone then
       if let some r ← br.sh.build.get then
         Project.invalidate r.root
@@ -1706,7 +1718,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     out := { out with recheckWhy := some recheckWhy }
   -- the next round of questions about the inputs (the active engine only once it finished)
   loc ← askInputs br loc now
-    (if stated && !busy && !stopped && !switching then eng? else none)
+    (if stated && !busy && !stopped && !switching then eng? else none) (auditTabs s)
   -- a re-check's answer waiting now is taken in this poll, after the diagnostics are read (below):
   -- the engine's diagnostics of the text are then its fresh elaboration's
   let answer? ← br.sh.checkAnswer.swap none
@@ -2081,10 +2093,14 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     (some { path := loc.path.toString, uid := s.cur.uid, verdict := v })
   loc := locB
   if board?.isSome then out := { out with board := board? }
-  -- the files behind the check, for what else rests on them (the rows of the Audit tab)
-  if loc.importStampSent? != some loc.importStamp? then
-    loc := { loc with importStampSent? := some loc.importStamp? }
-    out := { out with importStamp := some loc.importStamp? }
+  -- the files behind the check, for what else rests on them (the rows of the Audit tab). A file
+  -- without a project has no answer of Lake: its imports are the toolchain's and the app's, and one
+  -- of IDEiL's own engines watches them
+  let noLake := item == .ready && loc.kind != .external && project?.any (·.ws?.isNone)
+  let importStamp? := loc.importStamp? <|> if noLake then some 0 else none
+  if loc.importStampSent? != some importStamp? then
+    loc := { loc with importStampSent? := some importStamp? }
+    out := { out with importStamp := some importStamp? }
   br.loc.set loc
   let empty := out.importStamp.isNone && out.board.isNone &&
     out.engineLabel.isNone && out.workers.isNone && out.diagnostics.isNone &&
