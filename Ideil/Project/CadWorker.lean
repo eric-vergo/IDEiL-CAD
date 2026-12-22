@@ -528,7 +528,7 @@ def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
   if let some r ← s.running.get then s.handOver r
 
 /-- The worker, started now when none runs, or when the one that runs has ended by itself
-(`Supervised.Handle.ended?`, for example while it was idle): the gate first (a refusal starts
+(`Supervised.Handle.hasEnded`, for example while it was idle): the gate first (a refusal starts
 nothing), then the worker with the newest text. -/
 def Session.ensure (s : Session) : IO (Except String Running) := do
   if ← s.closed.get then return .error closedText
@@ -536,7 +536,7 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
     | .ok p => pure p
     | .error e => return .error (toString e)
   if let some r ← s.running.get then
-    if (← r.handle.ended?).isSome then s.endWorker "the CAD worker stopped"
+    if ← r.handle.hasEnded then s.endWorker "the CAD worker stopped"
     else
       -- Inputs are untracked during an edit. Wait for that version instead
       -- of running the edited commands a second time in a new process.
@@ -662,8 +662,10 @@ def Session.ask (s : Session) (r : Running) (v : Nat) (req : Req) (ms : Nat) (wh
       if e == Supervised.noAnswerError then
         s.endWorker s!"no {what} within {ms} ms"
         return .error (lateText what ms)
-      s.endWorker s!"the CAD worker ended: {e}"
-      return .error s!"the CAD worker ended without an answer: {e}"
+      -- (the worker's end fails its requests after the report of the end is there)
+      let why := (← r.handle.ended?).getD e
+      s.endWorker s!"the CAD worker ended: {why}"
+      return .error s!"the CAD worker ended without an answer: {why}"
   finally
     if kernel then s.inFlight.set none
 

@@ -136,12 +136,15 @@ version.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
   (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine
-  reports (such as `stack overflow`, with the exit code and the tail of stderr). That report waits
+  reports, with the exit code and the tail of stderr (for a stack overflow, the line that Lean wrote
+  about it). A request for a scene or a picture that the end cuts short gets it too. That report waits
   for the end of the worker's output. When another process holds the output open, the exit code
   alone is the reason, once it is `Supervised.exitReportMs` (1 s) old. A worker that ended while it
-  was idle is replaced by the next request (`Session.ensure`).
-- **The pipes stay the worker's.** Before it reads a request, the CAD worker, like the main worker, moves the two pipes of
-  its protocol off descriptors 0 and 1, to descriptors that no child gets (close-on-exec,
+  was idle is replaced by the next request (`Session.ensure`), also in the time before that report
+  (`Supervised.Handle.hasEnded`).
+- **The pipes stay the worker's.** Before it reads a request, the CAD worker, like the main worker,
+  moves the two pipes of its protocol off descriptors 0 and 1, to descriptors that no child gets
+  (close-on-exec,
   `Ideil.Engine.Worker.protocolFds`); 0 then reads `/dev/null` and 1 writes to stderr. Otherwise a
   process that the folder's code starts with the default streams of `IO.Process.spawn` would hold
   them: the worker's output would stay open after its end, a write to a killed worker would stay
@@ -270,7 +273,9 @@ kept on 0 and 1; and a worker that ends while a picture is in flight and such a 
 the end of the output fails the request, so with the pipes kept the request waits for its bound. The
 process also states its own streams: `/dev/null` as its input and the worker's stderr as its output.
 Whether an end is noticed at once is read from the order of events (the process still runs), not
-from a clock, so the load of the machine does not decide it. The faults of the session are the test faults `cad-file-alter`, `cad-file-vanish` and
+from a clock, so the load of the machine does not decide it. Such a process also runs when a worker
+that ended while it was idle is replaced. The faults of the session are the test faults
+`cad-file-alter`, `cad-file-vanish` and
 `cad-start-pause` of `Ideil.Rt.TestHooks` (`fault`), which only the test build reads. Each of these
 checks fails with its mechanism taken out: the stale end, the late end, the hash, the label, the
 name check, the second read of `closed`, the signal before the lock, the write bound, the check of a

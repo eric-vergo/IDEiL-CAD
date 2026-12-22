@@ -552,7 +552,7 @@ private def supervisedTests (check : Check) (dir : System.FilePath) : IO Unit :=
   loadBoundTime check "engine client: supervised request to a dead worker answers at once" ms
     (msBound 500) (strict := true)
   eng3.shutdown
-  -- a worker that reports a stack overflow: the report replaces the backtrace
+  -- a worker that reports a stack overflow: its line replaces the backtrace
   let ovf ← writeSh dir "ovf-worker"
     "echo 'Stack overflow detected. Aborting.' >&2\necho 'frame 1' >&2\nexit 134"
   let eng4 ← Supervised.create ovf #[] 300
@@ -560,8 +560,41 @@ private def supervisedTests (check : Check) (dir : System.FilePath) : IO Unit :=
   let _ ← waitFor 5000 (return (← eng4.status).lastError.isSome)
   let st ← eng4.status
   check "engine client: supervised stack overflow reported as such"
-    (st.lastError == some "worker exited: stack overflow (exit code 134)") s!"{st.lastError}"
+    (st.lastError == some "worker exited (exit code 134): Stack overflow detected. Aborting.")
+      s!"{st.lastError}"
   eng4.shutdown
+  -- a process of the document can write such a line, and a long one: the exit code is the reason,
+  -- and the lines are quoted as output, each cut
+  check "engine client: another exit code is not reported as a stack overflow"
+    (Supervised.exitReport (some 3) (some "deep recursion was detected") "last line" ==
+        "worker exited (exit code 3): last line" &&
+      Supervised.exitReport none (some "Stack overflow") "frame" ==
+        "worker exited: Stack overflow") ""
+  let word ← writeSh dir "word-worker"
+    "printf '%05000d\\n' 7 >&2\necho 'note: deep recursion was detected' >&2\nexit 3"
+  let eng5 ← Supervised.create word #[] 300
+    (gate := LeanTests.Support.permit .engine)
+  let _ ← waitFor 5000 (return (← eng5.status).lastError.isSome)
+  let st ← eng5.status
+  check "engine client: a long line of the worker's output is cut in the exit report"
+    (st.lastError == some ("worker exited (exit code 3): " ++ "".pushn '0' 200 ++
+      "\nnote: deep recursion was detected")) s!"{st.lastError}"
+  eng5.shutdown
+  -- a worker that closes its input and ends half a second later: the write that fails before the
+  -- end does not stand for the reason, and the worker counts as ended at once
+  let closed := dir / "closed"
+  let shut ← writeSh dir "shut-worker"
+    s!"exec 0<&-\n: >'{closed}'\nsleep 0.5\necho boom >&2\nexit 3"
+  let (eng6, h) ← Supervised.createWith shut #[] 300
+    (gate := LeanTests.Support.permit .engine)
+  let _ ← waitFor 5000 closed.pathExists
+  eng6.openDoc "/tmp/ideil-shut.lean" ("".pushn '-' 200000)
+  let early ← h.hasEnded
+  let _ ← waitFor 10000 (return (← h.ended?).isSome)
+  let why? ← h.ended?
+  check "engine client: a failed write does not replace the reason of the worker's end"
+    (early && why? == some "worker exited (exit code 3): boom") s!"{early} {why?}"
+  eng6.shutdown
 
 /-- Every check of this file. -/
 def run (check : Check) : IO Unit :=
