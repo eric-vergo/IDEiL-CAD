@@ -717,11 +717,12 @@ def spreadSorry (entries : Array Entry) : Array Entry := Id.run do
   let found := onSorry
   let onSorryAx : AutoBlueprintCore.AxiomUse :=
     { name := ``sorryAx, «class» := AutoBlueprintCore.axiomClass ``sorryAx }
-  return entries.map fun e => { e with data := { e.data with nodes := e.data.nodes.map fun n =>
-    if n.status == "proved" && found.contains n.name then
-      { n with status := "depends-on-sorry"
-               axioms := #[onSorryAx] ++ n.axioms }
-    else n } }
+  return entries.map fun e =>
+    let nodes := e.data.nodes.map fun n =>
+      if n.status == "proved" && found.contains n.name then
+        { n with status := "depends-on-sorry", axioms := #[onSorryAx] ++ n.axioms }
+      else n
+    { e with data := { e.data with nodes } }
 
 /-- The project that a folder belongs to. This is the root of the Lake workspace whose code runs for
 the folder (`engineWorkspace?`). A path package with its own lakefile in a workspace belongs to

@@ -1969,15 +1969,18 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
           -- request is kept here, as automatic requests take the slot meanwhile
           loc := { loc with navSeen := r.id, refsWaiting := some r }
           if !r.auto then navOut0 := navOut0.push { message := some refsWaitMessage }
+        else if r.kind == .audit && loc.kind != .external then
+          -- an audit is a new judgement of the file, and it rests on the import of its engine: Lake
+          -- is asked again ("The answer of Lake", from the next poll on), and the request is kept
+          -- until it answered (6c). (A later request of the same audit takes the place of the one
+          -- that waits.)
+          if loc.auditWaiting.isNone then loc := { loc with lakeFor? := none }
+          loc := { loc with navSeen := r.id, auditWaiting := some r }
         else if ready && !(← br.sh.navBusy.get).contains r.kind.tag then
           if let some eng := eng? then
             loc := { loc with navSeen := r.id }
-            let audit := r.kind == .audit && source.isSome && loc.sentGen == some s.cur.editGen &&
-              sameLines loc.sentLines s.buf.lines
-            if audit then loc := { loc with auditSource? := source.map (r.id, ·) }
+            if r.kind == .audit then loc := { loc with auditSource? := source.map (r.id, ·) }
             startNav br eng r (← br.sh.opEpoch.get) loc.sentLines busy (goalWidth := gwidth)
-              (saved? := if audit then
-                some (stateTextLater s) else none)
   -- 6b. the references request kept while the file was checked starts once it is (dropped when
   -- the tab changed)
   if let some r := loc.refsWaiting then
@@ -1986,6 +1989,27 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       if let some eng := eng? then
         loc := { loc with refsWaiting := none }
         startNav br eng r (← br.sh.opEpoch.get) loc.sentLines false (goalWidth := gwidth)
+  -- 6c. the audit request that waits for Lake: it starts when the file counts as checked, and is
+  -- refused when no verdict can rest on the imports of the file
+  let auditGap? : Option String := match item with
+    | .noProject why | .uncovered why => some why
+    | _ => none
+  if let some r := loc.auditWaiting then
+    if r.path != loc.path then loc := { loc with auditWaiting := none }
+    else if loc.lakeFor?.isSome then
+      if auditGap?.isSome then
+        loc := { loc with auditWaiting := none }
+        navOut0 := navOut0.push { audit := some (r.id, #[]), auditReady := some true,
+                                  auditGap := some auditGap? }
+      else if item == .ready && !loc.pending && !(← br.sh.opBusy.get) &&
+          !(← br.sh.navBusy.get).contains r.kind.tag then
+        if let some eng := eng? then
+          loc := { loc with auditWaiting := none }
+          let audit := source.isSome && loc.sentGen == some s.cur.editGen &&
+            sameLines loc.sentLines s.buf.lines
+          if audit then loc := { loc with auditSource? := source.map (r.id, ·) }
+          startNav br eng r (← br.sh.opEpoch.get) loc.sentLines busy (goalWidth := gwidth)
+            (saved? := if audit then some (stateTextLater s) else none)
   let mut navOut : Array EngineUpdate := navOut0.map ({ · with path := some loc.path })
   for (epoch, u) in ← br.sh.navAnswers.swap #[] do
     -- rename edits are positions in the text they were computed for
@@ -1993,9 +2017,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       navOut := navOut.push { path := u.path, message := some "Rename cancelled: the file changed" }
     else if let some (id, _) := u.audit then
       if epoch != (← br.sh.opEpoch.get) || loc.pending || opBusy || switching ||
-          source.isNone || loc.auditSource? != source.map (id, ·) then
+          source.isNone || loc.auditSource? != source.map (id, ·) ||
+          !(item == .ready || auditGap?.isSome || loc.kind == .external) then
         navOut := navOut.push { path := u.path, audit := some (id, #[]), auditReady := some false }
-      else navOut := navOut.push u
+      else navOut := navOut.push { u with auditGap := some auditGap? }
     else navOut := navOut.push u
   -- the label this document shows, kept with it for a return (`restoreDoc`)
   if let some c := out.checkLabel then

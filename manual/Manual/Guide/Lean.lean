@@ -638,6 +638,9 @@ check of the file. The audit then compares the declarations of that check. If a 
 changes, the audit stops and tells you to save it. The two files must have no errors. If a file
 has errors, the verdict says "Audit incomplete" with the reason.
 Each audit asks again for both files.
+It also asks Lake again for the imports of each file, and the tab shows `⟳` until Lake has answered.
+If Lake does not confirm them, for example because the source of an import changed and was not
+built, the verdict says "Audit incomplete" with that reason.
 If the text of a file changes during the audit, the answer for that text cannot give a pass.
 
 A pass shows "✓ Printed statements match: …". The audit compares the types as Lean prints them,
