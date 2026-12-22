@@ -60,12 +60,15 @@ headers read and they are the same syntax at the same places. It keeps a command
 before it are kept and it is the same syntax at the same place, with the blanks and comments after
 it. So the result is the first byte that differs, and one byte past the end when nothing does. The
 blanks and comments between the header and the first command belong to no command. A difference
-there counts only when it moves the first command. -/
+there counts only when it moves the first command. The blanks and comments at the start of the file
+belong to the header, and to the first command of a file without a header. -/
 def changedFrom? (fileName old new : String) : IO (Option Nat) := do
   if old == new then return some (old.utf8ByteSize + 1)
+  -- the header, and the end of the text before the first command that belongs to no command
   let header? (text : String) : IO (Option (Syntax × String.Pos.Raw)) := do
     let (stx, state, msgs) ← Parser.parseHeader (Parser.mkInputContext text fileName)
-    return if msgs.hasErrors then none else some (stx.raw.unsetTrailing, state.pos)
+    if msgs.hasErrors then return none
+    return some (stx.raw.unsetTrailing, if state.hasLeading then 0 else state.pos)
   let (some (a, p), some (b, q)) := (← header? old, ← header? new) | return none
   unless b.eqWithInfo a do return none
   let first := old.firstDiffPos new

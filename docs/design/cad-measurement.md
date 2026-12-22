@@ -122,8 +122,9 @@ The command also asks the token that Lean sets for each command that it drops
 (`Measure.Session.commit`). It says nothing when the lease ended or the token is set.
 
 The text and Lean's syntax differ in three places. Lean compares the header without the comments
-and blanks around it, so a change there that leaves the first command at its place keeps every
-command, and it ends no lease. Text that the parser skips after an error is in no command. A change
+and blanks after it, so a change there that leaves the first command at its place keeps every
+command, and it ends no lease. (Those at the start of the file belong to the header, and to the
+first command of a file without a header.) Text that the parser skips after an error is in no command. A change
 of the same length there keeps the commands below, but not their leases: a measurement that was
 under way gives no result, and one that starts later in the run before gets the ordinary label,
 until the command is elaborated again. A command at the very end of its text can go on in what is
