@@ -238,37 +238,39 @@ def died (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 2. Changes meanwhile -/
 
-/-- A part of a compiled module is written after the engine asked Lake, and before it imports. A
-`module` file has more parts than another file, and each of them counts. -/
-def meanwhile (check : Check) : IO Unit := eachKind fun kind make root => do
-  let file := root / "Client.lean"
-  let lib : System.FilePath := ".lake" / "build" / "lib" / "lean"
-  withEngine make file fun eng _ => do
-    let touched (part : String) : IO Unit := do
-      let part := s!"Dimensions.{part}"
-      let there ← (root / lib / part).pathExists
-      IO.FS.writeFile (root / "touch") (lib / part).toString
-      eng.restart
-      let ms ← settled eng
-      check s!"{kind}: {part} is written while Lake answers, and there is no number"
-        (there && (volumes ms).isEmpty && ms.any (·.startsWith Embedded.cadRefused) &&
-          !(← (root / "touch").pathExists)) s!"{there} {ms}"
-      let inputs ← eng.inputs .all
-      check s!"{kind}: {part}: its module counts as changed" (inputs == .changed "Dimensions")
-        s!"{repr inputs}"
-    let again (what : String) : IO Unit := do
-      eng.restart
-      let ms ← settled eng
-      check s!"{kind}: {what}: the next import has the numbers again" (shows "24" ms) s!"{ms}"
-    eng.openDoc file client
-    let ms ← settled eng
-    check s!"{kind}: the numbers first" (shows "24" ms) s!"{ms}"
-    touched "olean"
-    again "an ordinary module"
-    IO.FS.writeFile (root / "Dimensions.lean") "module\npublic def height : Nat := 4\n"
-    build root
-    for part in ["olean.server", "olean.private", "ir.sig", "ir"] do touched part
-    again "a `module` file"
+/-- A part of the compiled module `Dimensions` is written after the engine asked Lake, and before it
+imports. A `module` file (`isModule`) has more parts than another file, and each of them counts. The
+document has one import after another, as `imports` says. During `some part` that part is written:
+there is no number, and the module counts as changed. During `none` nothing is written, and the
+numbers are there. -/
+def meanwhile (isModule : Bool) (imports : List (Option String)) (check : Check) : IO Unit :=
+  eachKind fun kind make root => do
+    if isModule then
+      IO.FS.writeFile (root / "Dimensions.lean") "module\npublic def height : Nat := 4\n"
+      build root
+    let file := root / "Client.lean"
+    let lib : System.FilePath := ".lake" / "build" / "lib" / "lean"
+    withEngine make file fun eng _ => do
+      let mut last := "nothing"
+      for part? in imports, i in [0:imports.length] do
+        let there ← match part? with
+          | some part =>
+            IO.FS.writeFile (root / "touch") (lib / s!"Dimensions.{part}").toString
+            (root / lib / s!"Dimensions.{part}").pathExists
+          | none => pure true
+        if i == 0 then eng.openDoc file client else eng.restart
+        let ms ← settled eng
+        let some part := part?
+          | check s!"{kind}: an import after {last} was written has the numbers" (shows "24" ms)
+              s!"{ms}"
+            continue
+        check s!"{kind}: {part} is written while Lake answers, and there is no number"
+          (there && (volumes ms).isEmpty && ms.any (·.startsWith Embedded.cadRefused) &&
+            !(← (root / "touch").pathExists)) s!"{there} {ms}"
+        let inputs ← eng.inputs .all
+        check s!"{kind}: {part}: its module counts as changed" (inputs == .changed "Dimensions")
+          s!"{repr inputs}"
+        last := part
 
 /-- The files behind an import are compared after it ended. A comparison before that is not kept,
 because the import can still read them. -/
@@ -996,11 +998,14 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check [
-    ("old", old), ("rebuilt", rebuilt), ("meanwhile", meanwhile), ("setups", setups),
-    ("compiled", compiled), ("copies", copies), ("hidden", hidden), ("typed", typed),
-    ("unsaved", unsaved), ("quiet", quiet), ("beside", beside), ("outlived", outlived),
-    ("undone", undone), ("closed", closed), ("untrusted", untrusted), ("editor", editor),
-    ("editor, unbuilt", editorUnbuilt)]
+    ("old", old), ("rebuilt", rebuilt),
+    ("meanwhile", meanwhile false [none, some "olean", none]),
+    ("meanwhile, module 1", meanwhile true [some "olean.server", some "olean.private", none]),
+    ("meanwhile, module 2", meanwhile true [some "ir.sig", some "ir", none]),
+    ("setups", setups), ("compiled", compiled), ("copies", copies), ("hidden", hidden),
+    ("typed", typed), ("unsaved", unsaved), ("quiet", quiet), ("beside", beside),
+    ("outlived", outlived), ("undone", undone), ("closed", closed), ("untrusted", untrusted),
+    ("editor", editor), ("editor, unbuilt", editorUnbuilt)]
   died check
   compared check
   natives check
