@@ -52,6 +52,8 @@ tag := "api-Ideil.Project.CodeSite-defs"
 
 {apiDecl Ideil.Project.CodeSite.shownName}
 
+{apiDecl Ideil.Project.CodeSite.leftOut}
+
 {apiDecl Ideil.Project.CodeSite.dataJson}
 
 {apiDecl Ideil.Project.CodeSite.folderIn}
@@ -121,6 +123,8 @@ tag := "api-Ideil.Project.CodeSite-defs"
 {apiDecl Ideil.Project.CodeSite.buildChallenges}
 
 {apiDecl Ideil.Project.CodeSite.comparisonOf}
+
+{apiDecl Ideil.Project.CodeSite.comparisonFor}
 
 {apiDecl Ideil.Project.CodeSite.layoutProblems?}
 

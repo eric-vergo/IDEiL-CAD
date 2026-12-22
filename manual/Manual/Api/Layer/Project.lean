@@ -12,6 +12,7 @@ import Manual.Api.Ideil.Project.BlueprintCache
 import Manual.Api.Ideil.Project.BlueprintManifest
 import Manual.Api.Ideil.Project.BookLinks
 import Manual.Api.Ideil.Project.Build
+import Manual.Api.Ideil.Project.BuildState
 import Manual.Api.Ideil.Project.BuildVerify
 import Manual.Api.Ideil.Project.Bundled
 import Manual.Api.Ideil.Project.BundledReach
@@ -85,6 +86,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.Project.BookLinks"}[`Ideil.Project.BookLinks`] — Open in Scratchpad links for the
   bundled books
 * {ref "api-Ideil.Project.Build"}[`Ideil.Project.Build`] — `lake build` runner
+* {ref "api-Ideil.Project.BuildState"}[`Ideil.Project.BuildState`] — Which compiled modules are up
+  to date, by Lake's judgement
 * {ref "api-Ideil.Project.BuildVerify"}[`Ideil.Project.BuildVerify`] — Verify This Build: an app
   checked against its build manifests
 * {ref "api-Ideil.Project.Bundled"}[`Ideil.Project.Bundled`] — Libraries that come with the app
@@ -163,6 +166,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.Project.BookLinks}
 
 {include 1 Manual.Api.Ideil.Project.Build}
+
+{include 1 Manual.Api.Ideil.Project.BuildState}
 
 {include 1 Manual.Api.Ideil.Project.BuildVerify}
 

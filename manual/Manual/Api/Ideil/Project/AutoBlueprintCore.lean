@@ -106,6 +106,8 @@ tag := "api-Ideil.Project.AutoBlueprintCore-defs"
 
 {apiDecl Ideil.Project.AutoBlueprintCore.extractFrom}
 
+{apiDecl Ideil.Project.AutoBlueprintCore.importArtifacts?}
+
 {apiDecl Ideil.Project.AutoBlueprintCore.extract}
 
 {apiDecl Ideil.Project.AutoBlueprintCore.scriptMain}

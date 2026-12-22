@@ -121,7 +121,11 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.privateCommand}
 
+{apiDecl Ideil.Project.lakeFailed}
+
 {apiDecl Ideil.Project.lakeUnbuilt}
+
+{apiDecl Ideil.Project.lakeUnread}
 
 {apiDecl Ideil.Project.firstUnbuilt?}
 
@@ -184,6 +188,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.headerArgCap}
 
 {apiDecl Ideil.Project.runSetupFile}
+
+{apiDecl Ideil.Project.moduleCurrent?}
 
 {apiDecl Ideil.Project.computeFull}
 

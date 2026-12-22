@@ -120,6 +120,12 @@ file the `Result` is written to. -/
 structure Request where
   /-- The modules to read (imported together). -/
   modules : Array Name
+  /-- The compiled files that Lake names for modules that the search path does not surely lead to:
+  each module with Lake's groups of files. The import reads these files. -/
+  arts : Array (Name × Array (Array String)) := #[]
+  /-- The `.ilean` file of each module to read. For a module without one here, the search path
+  gives it. -/
+  ileans : Array (Name × String) := #[]
   /-- Each module of the project. Their declarations are the nodes that an edge can reach, and the
   walk goes through their other constants. Modules that `modules` does not import are ignored. -/
   own : Array Name
@@ -437,11 +443,15 @@ def posLE (a b : Lsp.Position) : Bool :=
 def rangeContains (r : Lsp.Range) (p : Lsp.Position) : Bool :=
   posLE r.start p && posLE p r.end
 
-/-- The constant occurrences module `m`'s `.ilean` file records (none when it cannot be read). -/
-def occurrencesOf (m : Name) : IO (Array Occurrence) := do
+/-- The constant occurrences that the `.ilean` file of module `m` records (none when it cannot be
+read). `file?` is that file; without it, the search path gives the file. -/
+def occurrencesOf (m : Name) (file? : Option System.FilePath := none) :
+    IO (Array Occurrence) := do
   let ilean ← try
-      let olean ← findOLean m
-      some <$> Server.Ilean.load (olean.withExtension "ilean")
+      let file ← match file? with
+        | some f => pure f
+        | none => pure ((← findOLean m).withExtension "ilean")
+      some <$> Server.Ilean.load file
     catch _ => pure none
   let some ilean := ilean | return #[]
   let mut out := #[]
@@ -489,9 +499,10 @@ def compatOf (cx : WalkCtx) (names : Array Name) : Compat := Id.run do
     edges := edges ++ (used.toArray.filter isDecl).map (n, ·)
   return { declarations := decls, edges }
 
-/-- The data of `modules` in `env` (imported before). `own` is the set of modules of the project. -/
-def extractFrom (env : Environment) (modules own : Array Name) (compat : Bool) :
-    MetaM (Array ModuleOut) := do
+/-- The data of `modules` in `env` (imported before). `own` is the set of modules of the project,
+and `ileans` is that of the request. -/
+def extractFrom (env : Environment) (modules own : Array Name) (compat : Bool)
+    (ileans : Array (Name × String) := #[]) : MetaM (Array ModuleOut) := do
   let ownIdx : Std.HashSet Nat := own.foldl (init := {}) fun s m =>
     match env.getModuleIdx? m with
     | some i => s.insert i.toNat
@@ -513,7 +524,7 @@ def extractFrom (env : Environment) (modules own : Array Name) (compat : Bool) :
   let mut memo : NameMap Walk := {}
   let mut out := #[]
   for (m, ns) in perModule do
-    let occs ← occurrencesOf m
+    let occs ← occurrencesOf m ((ileans.find? (·.1 == m)).map (·.2))
     let mut ms := #[]
     let mut mentioned : NameSet := {}
     for n in ns do
@@ -541,15 +552,30 @@ def extractFrom (env : Environment) (modules own : Array Name) (compat : Bool) :
     out := out.push { module := m, nodes := sorted, hovers, compat := c? }
   return out
 
+/-- The files of one module of `Request.arts` as an import takes them. The JSON shape of Lake's
+answer is that of the `ImportArtifacts` of the same toolchain: groups of files, or one list of
+files. The result is `none` for another shape. -/
+def importArtifacts? (groups : Array (Array String)) : Option ImportArtifacts :=
+  match fromJson? (toJson groups) with
+  | .ok a => some a
+  | .error _ => (fromJson? (toJson groups.flatten)).toOption
+
 /-- Imports `req.modules` and writes the `Result` to `req.out`. The import runs the initializers of
 the modules, so use it only for a folder that the user trusts. The search path must already name
-the `.olean` directories of the project. Returns the result. -/
+the `.olean` directories of the project. A module of `req.arts` is imported from the files there.
+Returns the result. -/
 unsafe def extract (req : Request) : IO Result := do
   enableInitializersExecution
   let t0 ← IO.monoMsNow
+  let mut arts : NameMap ImportArtifacts := {}
+  for (m, groups) in req.arts do
+    let some a := importArtifacts? groups
+      | throw (IO.userError s!"the files that Lake names for {m} have an unknown form")
+    arts := arts.insert m a
   let env ← importModules (req.modules.map fun m => { module := m }) {} (loadExts := true)
+    (arts := arts)
   let t1 ← IO.monoMsNow
-  let x : MetaM (Array ModuleOut) := extractFrom env req.modules req.own req.compat
+  let x : MetaM (Array ModuleOut) := extractFrom env req.modules req.own req.compat req.ileans
   let (mods, _) ← (x.run' {} {}).toIO { fileName := "", fileMap := default } { env }
   let t2 ← IO.monoMsNow
   let r : Result := { toolchain := Lean.versionString, constants := env.constants.map₁.size,

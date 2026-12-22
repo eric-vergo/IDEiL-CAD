@@ -46,11 +46,7 @@ tag := "api-Ideil.Project.ImportKeys-defs"
 
 {apiDecl Ideil.Project.ImportKeys.isFileName}
 
-{apiDecl Ideil.Project.ImportKeys.hashFileMax}
-
-{apiDecl Ideil.Project.ImportKeys.hashesOf}
-
-{apiDecl Ideil.Project.ImportKeys.stampOf}
+{apiDecl Ideil.Project.ImportKeys.stateOf}
 
 {apiDecl Ideil.Project.ImportKeys.readings}
 
@@ -61,6 +57,8 @@ tag := "api-Ideil.Project.ImportKeys-defs"
 {apiDecl Ideil.Project.ImportKeys.readAll}
 
 {apiDecl Ideil.Project.ImportKeys.partsOf}
+
+{apiDecl Ideil.Project.ImportKeys.keysFrom}
 
 {apiDecl Ideil.Project.ImportKeys.keys}
 

@@ -122,12 +122,17 @@ inductive WalkLinks where
   | inside
   /-- Lists a link to a file inside the root (`walkEntry`). Never goes into a link to a folder. -/
   | files
+  /-- Lists a link to a file, also when the file is outside the root. Never goes into a link to a
+  folder. The coverage is incomplete when an entry is not listed (`walkWith`'s flag). This is for a
+  walk that reads the state of files and not their contents. -/
+  | targets
   /-- Leave every link out (`lstat` only). -/
   | none
   deriving BEq, Repr, Inhabited
 
 /-- The rules of one tree walk (`walkWith`). Whatever they say, an entry named `.git` is never
-entered, nothing outside the root is listed, a link cycle ends and the walk is bounded. -/
+entered, nothing outside the root is listed (except with the link rule `targets`), a link cycle ends
+and the walk is bounded. -/
 structure WalkRules where
   /-- True for a name whose entries the walk does not include. The walk reads nothing about such
   entries. -/
@@ -151,7 +156,8 @@ structure WalkRules where
 
 /-- How `walkWith` treats the entry `p` under the link rule `links`. For `inside`, it is
 `walkEntry`. For the others, a real file or directory is found by `lstat`. A link is treated as
-`walkEntry` says when `files` lists a linked file. Else it is not included. -/
+`walkEntry` says when `files` lists a linked file. For `targets`, it is a file when its target is
+one. Else it is not included. -/
 def walkEntryWith (links : WalkLinks) (rootReal : String) (p : System.FilePath) :
     IO WalkEntry := do
   if links == .inside then return ← walkEntry rootReal p
@@ -161,6 +167,9 @@ def walkEntryWith (links : WalkLinks) (rootReal : String) (p : System.FilePath) 
   | some { kind := .link, .. } =>
     if links == .files then
       return if (← walkEntry rootReal p) == .file then .file else .skip
+    if links == .targets then
+      let target ← try some <$> Ideil.Rt.IO.stat p catch _ => pure none
+      return if target.any (·.kind == .file) then .file else .skip
     pure .skip
   | _ => pure .skip
 
@@ -177,9 +186,10 @@ each real directory one time (the set of real paths walked). Thus these cases al
 cycle, a link to an ancestor, and two links to one folder. A folder that the walk visits for real
 is not listed again under the path of a link.
 
-The walk never goes into an entry named `.git`. It lists nothing outside the root. The work is
-bounded by `r.entryCap` examined entries, in any spread over the folders. The flag reports an entry,
-file or depth limit, a failed folder listing or, with `inside`, a failed metadata or link lookup.
+The walk never goes into an entry named `.git`. It lists nothing outside the root, except a linked
+file with `targets`. The work is bounded by `r.entryCap` examined entries, in any spread over the
+folders. The flag reports an entry, file or depth limit, a failed folder listing, with `inside` a
+failed metadata or link lookup, and with `targets` each entry that is not listed.
 A failure in one folder does not stop the walk in other folders. -/
 partial def walkWith (root : System.FilePath) (r : WalkRules := {}) :
     IO (Array String × Bool) := do
@@ -210,7 +220,9 @@ partial def walkWith (root : System.FilePath) (r : WalkRules := {}) :
       let rp := if rel.isEmpty then n else rel ++ "/" ++ n
       let e ← if r.links == .inside then inspectEntry rootReal (dir / n) (gaps.set true)
         else walkEntryWith r.links rootReal (dir / n)
-      if e == .skip then continue
+      if e == .skip then
+        if r.links == .targets then gaps.set true
+        continue
       if r.skip rp (e != .file) then continue
       match e with
       | .dir => dirs := dirs.push n

@@ -184,7 +184,7 @@ def metaFiles : Array (String × String) := #[
     "fd556d761f0be36376e41f5a048ff407141634a7226e738cbb8281dfdcd62a4d"),
   ("Ideil/Core/LineDiff.lean", "aee2cbfa6f88daace1430187700f38a8d0d77617b387c87de8cd2bea22413ab5"),
   ("Ideil/Project/AutoBlueprintCore.lean",
-    "9b82fe4261a4d44d9cca5ce9358d2bbc49e8e69ad5cd8faf510d85e2b705df7b"),
+    "1422758962f0bced90893bbf51decae5ee8e1a2a8d99a0edeee7157f60c51837"),
   ("Ideil/Engine/CadPins.lean",
     "56660bd834ce7dadc63939fd522d3154b172408625295c70a9f717bd44f6cc88"),
   ("Ideil/Engine/Embedded.lean",

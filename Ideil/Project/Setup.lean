@@ -150,6 +150,11 @@ structure SetupResult where
   of Lean does, and import every other module by the search path, which leads to the files that
   Lake names. -/
   importArts : Array (String × Array (Array System.FilePath)) := #[]
+  /-- When Lake gave no answer: the modules that it would build again (`lakeUnbuilt`). Lake does not
+  name the modules that import one of them. -/
+  outOfDate : Array String := #[]
+  /-- When Lake gave no answer: the modules whose imports it could not read (`lakeUnread`). -/
+  unread : Array String := #[]
   /-- Modules that Lake actually checked at their ordinary search-path locations, without those of
   `importArts`. An unlisted module found beside one of them need not be current. -/
   pathModules : Array (String × System.FilePath) := #[]
@@ -720,19 +725,24 @@ def privateCommand (bin tool root file : System.FilePath) : Except String String
     .ok s!"cd {quoted root} && {quoted (bin / "cad-entry")} --lake {quoted tool} lean {quoted file}"
   else .error "only the private Lake of an installed IDEiL builds it"
 
-/-- The modules that Lake reports out of date in the output of a `--no-build` run. These are the `M`
-of each `✖ [i/n] Building M` line, in order, each one time. -/
-def lakeUnbuilt (out : String) : Array String := Id.run do
+/-- The `M` of each `✖ [i/n] <verb> M` line in the output of Lake, in order, each one time. -/
+def lakeFailed (verb out : String) : Array String := Id.run do
   let mut ms := #[]
   for l in out.splitOn "\n" do
     let l := l.trimAscii.toString
     unless l.startsWith "✖" do continue
-    match l.splitOn "] Building " with
+    match l.splitOn s!"] {verb} " with
     | [_, m] =>
       let m := (m.trimAscii.toString.splitOn " ").headD ""
       if !m.isEmpty && !ms.contains m then ms := ms.push m
     | _ => pure ()
   return ms
+
+/-- The modules that Lake reports out of date in the output of a `--no-build` run. -/
+def lakeUnbuilt (out : String) : Array String := lakeFailed "Building" out
+
+/-- The modules whose imports Lake could not read: the source is gone, or it has a bad import. -/
+def lakeUnread (out : String) : Array String := lakeFailed "Running" out
 
 /-- The first module that the file at `file` imports that is not built. It is the first of its
 direct imports that the output of Lake (`lakeOut`, `lakeUnbuilt`) reports out of date. Else it is
@@ -1296,10 +1306,15 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     | .ok answer => return answer
     | .error e => return warn s!"lake setup-file: bad output ({e})"
   | .exited 3 out err =>
-    if let some why := untracked? err then return warn s!"imports not built: {why}"
-    return warn (← notBuiltFor ws file (out ++ "\n" ++ err) header?)
+    let text := out ++ "\n" ++ err
+    let (r, named) := warn (← match untracked? err with
+      | some why => pure s!"imports not built: {why}"
+      | none => notBuiltFor ws file text header?)
+    return ({ r with outOfDate := lakeUnbuilt text, unread := lakeUnread text }, named)
   | .exited c out err =>
-    return warn s!"lake setup-file failed ({c}): {lastLines (out ++ err)}"
+    let text := out ++ "\n" ++ err
+    let (r, named) := warn s!"lake setup-file failed ({c}): {lastLines (out ++ err)}"
+    return ({ r with outOfDate := lakeUnbuilt text, unread := lakeUnread text }, named)
   | .timedOut => return warn (lookupTimeoutMessage timeoutMs)
   | .stopped why => return warn (lookupStoppedMessage why)
 
@@ -1329,6 +1344,26 @@ def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (cad : Bool := false) : IO SetupResult := do
   let (r, named) ← askSetup p ws lake file timeoutMs qos header? cad
   r.exact (searchPathOf #[] r.searchPath (← projectLibDirs ws)) named
+
+/-- Lake's judgement of the build of the one module `m` of the workspace `ws`, without a build
+(`lake --no-build build +m`): `some true` when it is up to date, `some false` when Lake would build
+it or a module that it imports again. The result is `none` when Lake knows no such module or gives
+no answer. The root of an executable is a module that only this question finds. -/
+def moduleCurrent? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake : System.FilePath) (m : String) (timeoutMs : Nat)
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO (Option Bool) :=
+  withLookup p ws lake timeoutMs (fun _ => pure none) fun q => do
+    let r ← runLakeLookup p ws
+      { cmd := lake.toString, args := #["--no-build", "build", "+" ++ m], cwd := some ws.root, qos
+        env := ← lakeRunEnv lake } q.deadline
+    if (← stampOf ws.root) != q.stamp then return none
+    match r with
+    | .exited 0 .. => return some true
+    | .exited 3 .. => return some false
+    | .exited _ out err =>
+      let text := out ++ "\n" ++ err
+      return if (lakeUnbuilt text ++ lakeUnread text).isEmpty then none else some false
+    | _ => return none
 
 /-! ## Lookups -/
 

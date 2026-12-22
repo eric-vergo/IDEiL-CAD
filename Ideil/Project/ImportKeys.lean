@@ -14,27 +14,29 @@ proof of a theorem of an imported module becomes `sorry`. The files of the impor
 the same, byte for byte. Thus an answer read from an import is current only as long as none of these
 files changed.
 
-`keys` gives a module a key with that property. Two equal keys of a module mean the same content of
-all these files:
+`keys` gives a module a key with that property. Two equal keys of a module mean that no build wrote
+one of these files in the meantime:
 
-* **the module**: its `.olean`, `.olean.server`, `.olean.private` and `.ilean`, by the `.hash` file
-  that Lake writes next to each;
+* **the module**: its `.olean`, `.olean.server`, `.olean.private` and `.ilean`, and the `.trace`
+  that Lake writes at each build, by the state of each file itself (`stateOf`);
 * **each module that it imports**, directly or through others, in the project and in its packages,
-  by the same files. A module is looked for as Lean looks for it (`placeOf`: the first folder of the
-  search path that has the first component of its name).
+  by the same files, in each folder of the search path that holds the module (`placeOf`).
 
 The modules of the toolchain are not in the key. `toolchainStamp` covers them all together, and the
 caller adds it.
 
-A module has **no key** when it, or a module that it imports, is not known: it is not found, one of
-its files has no hash, its imports cannot be read, or it imports itself through others. Then no
+A module has **no key** when it, or a module that it imports, is not known: it is not found, its
+imports cannot be read, or it imports itself through others. Then no
 earlier answer about it can be shown to be current, and the caller calculates the answer again.
 
 ## Implementation notes
 
 The direct imports come from the `.ilean` file, not from the source, which can be newer than the
-build. The build record of Lake (`.trace`) cannot replace the hashes. With the module system, Lake
-does not build an importer again when only the private part of an import changed.
+build. The state of the importer alone is not enough. With the module system, Lake does not build an
+importer again when only the private part of an import changed.
+
+A key says that nothing was built, not that the build is up to date with the sources. Lake alone
+decides that (`Ideil.Project.BuildState`).
 
 `keys` reads the files of each module one time, for all the modules asked for together, and keeps
 what it read for the life of the process (`readings`). Later it opens only the files whose state
@@ -86,24 +88,28 @@ def digests (parts : Std.HashMap Name (Option Part)) : Std.HashMap Name UInt64 :
 
 /-! ### Reading the parts -/
 
-/-- Where the import of a module finds it. -/
+/-- Where the modules of one package are. -/
 inductive Place where
-  /-- In this folder of the project's search path. -/
-  | project (dir : FilePath)
+  /-- In these folders of the project's search path. -/
+  | project (dirs : Array FilePath)
   /-- In the library of the toolchain. -/
   | toolchain
   /-- Nowhere. -/
   | nowhere
   deriving Inhabited, Repr, BEq
 
-/-- Where Lean finds the modules whose first component is `root`, with the search path `dirs` and
-then the library folder `toolchainLib` of the toolchain. It is the first folder that has a folder
-`root` or a file `root.olean` (the rule of `Lean.SearchPath.findRootWithExt`). -/
+/-- Where the modules whose first component is `root` are, with the search path `dirs` and then the
+library folder `toolchainLib` of the toolchain. A folder holds them when it has a folder `root` or a
+file `root.olean`. An import by the search path takes the first such folder
+(`Lean.SearchPath.findRootWithExt`), but Lake can name a file in another one, thus the result has
+them all. A `root.ilean` counts too: Lake can keep the `.olean` in its artifact cache. -/
 def placeOf (dirs : Array FilePath) (toolchainLib : FilePath) (root : String) : IO Place := do
   let holds (d : FilePath) : IO Bool := do
     if ← isDir (d / root) then return true
-    fileExists (d / (root ++ ".olean"))
-  if let some d ← dirs.findM? holds then return .project d
+    if ← fileExists (d / (root ++ ".olean")) then return true
+    fileExists (d / (root ++ ".ilean"))
+  let found ← dirs.filterM holds
+  unless found.isEmpty do return .project found
   return if ← holds toolchainLib then .toolchain else .nowhere
 
 /-- True if each component of `m` is a name of one file or folder. The name of an import comes from
@@ -113,65 +119,51 @@ def isFileName : Name → Bool
   | .str p s => isOneComponent s && isFileName p
   | .num _ _ => false
 
-/-- The most bytes read of a `.hash` file. Lake writes 16 digits. -/
-def hashFileMax : Nat := 1024
-
-/-- The hashes of the compiled files of module `m` in the library folder `dir`, as Lake wrote them.
-The result is `none` when a file has no hash that can be read. Each module has an `.olean` and an
-`.ilean`. The other two are there only for a file with a `module` header. -/
-def hashesOf (dir : FilePath) (m : Name) : IO (Option String) := do
-  let mut out := #[]
-  for (ext, always) in [("olean", true), ("olean.server", false), ("olean.private", false),
-      ("ilean", true)] do
-    match ← readUser (modToFilePath dir m (ext ++ ".hash")) hashFileMax with
-    | .ok b _ =>
-      let some t := String.fromUTF8? b | return none
-      if t.trimAscii.isEmpty then return none
-      out := out.push s!"{ext}={t.trimAscii}"
-    | .absent => if always || (← fileExists (modToFilePath dir m ext)) then return none
-    | .refused _ => return none
-  return some (";".intercalate out.toList)
-
-/-- What was read from the build files of one module, with their state just before that. -/
+/-- What was read from the build files of one module in one folder, with their state just before
+that. -/
 structure Reading where
-  /-- The files read (`stampOf`). -/
-  stamp : Array (Option Stat)
-  /-- `hashesOf`. -/
-  hashes : String
+  /-- The state of the files (`stateOf`). -/
+  state : String
   /-- `Ilean.importsOf`. -/
   imports : Array Name
 
-/-- The state of the build files that a `Reading` of module `m` in the library folder `dir` comes
-from: device, inode, size and modification time of each `.hash` file and of the `.ilean`. The
-state is `none` for a file that does not exist. -/
-def stampOf (dir : FilePath) (m : Name) : IO (Array (Option Stat)) :=
-  #["olean.hash", "olean.server.hash", "olean.private.hash", "ilean.hash", "ilean"].mapM fun ext =>
-    try some <$> stat (modToFilePath dir m ext) catch _ => pure none
+/-- The state of the build files of module `m` in the library folder `dir`: inode, size and
+modification time of the `.olean`, `.olean.server`, `.olean.private` and `.ilean`, and of the
+`.trace`, or `-` for a file that is not there. A build that writes a file again changes its state.
 
-/-- The last reading of each module in this process, by its `.olean` path. To open a file costs much
-more than to look at its state. A project with Mathlib has 10,000 imported modules, and thus
-50,000 files. A reading is used again only when `stampOf` is the same (`read`). -/
+The result is `none` when the module has no `.ilean` there, or neither an `.olean` nor a `.trace`.
+With Lake's artifact cache, the compiled files can be in the cache only. The `.trace` is then the
+file that names them by their content, and Lake writes it at each build.
+
+The `.hash` files that Lake writes next to the compiled files are not the state: Lake can put
+another compiled file in the place of an earlier one and leave the earlier `.hash`. -/
+def stateOf (dir : FilePath) (m : Name) : IO (Option String) := do
+  let state (ext : String) : IO (Option String) := do
+    let some st ← (try some <$> stat (modToFilePath dir m ext) catch _ => pure none) | return none
+    return some s!"{st.ino}:{st.size}:{st.mtimeSec}.{st.mtimeNsec}"
+  let some ilean ← state "ilean" | return none
+  let olean? ← state "olean"
+  let trace? ← state "trace"
+  if olean?.isNone && trace?.isNone then return none
+  let parts := #[olean?, ← state "olean.server", ← state "olean.private", some ilean, trace?]
+  return some (" ".intercalate (parts.map (·.getD "-")).toList)
+
+/-- The last reading of each module in this process, by the path of its `.olean`. To open a file
+costs much more than to look at its state. A project with Mathlib has 10,000 imported modules. A
+reading is used again only when `stateOf` is the same (`read`). -/
 initialize readings : IO.Ref (Std.HashMap String Reading) ← IO.mkRef {}
 
 /-- The reading of module `m` in the library folder `dir`: that of `known` when its files did not
-change, else a new one. The result is `none` when a file has no hash or the imports cannot be
+change, else a new one. The result is `none` when the module is not there or its imports cannot be
 read. -/
 def read (known : Std.HashMap String Reading) (dir : FilePath) (m : Name) :
     IO (Option Reading) := do
   -- the state comes first: when a file changes during the reading, the next state is different
-  let stamp ← stampOf dir m
+  let some state ← stateOf dir m | return none
   if let some r := known.get? (modToFilePath dir m "olean").toString then
-    -- a part without a `.hash` file can appear later
-    if r.stamp == stamp && !(← partWithoutHash stamp) then return some r
-  let some hashes ← hashesOf dir m | return none
+    if r.state == state then return some r
   let some imports ← Ilean.importsOf (modToFilePath dir m "ilean") | return none
-  return some { stamp, hashes, imports }
-where
-  /-- True if a part that had no hash is there now. -/
-  partWithoutHash (stamp : Array (Option Stat)) : IO Bool := do
-    for (ext, i) in [("olean.server", 1), ("olean.private", 2)] do
-      if (stamp[i]?.join).isNone && (← fileExists (modToFilePath dir m ext)) then return true
-    return false
+  return some { state, imports }
 
 /-- The number of threads that read build files at the same time. -/
 def readers : Nat := 4
@@ -190,11 +182,12 @@ def readAll (known : Std.HashMap String Reading) (todo : Array (FilePath × Name
   return out
 
 /-- The parts of `modules` and of each module that they import, directly or through others. A
-module that is not known has the part `none`. A module of the toolchain has an empty part. `mark m`
-is more text for the part of `m`: what else an answer about an importer takes from `m`. The
-modules are read in rounds: first `modules`, then the imports of the last round that are new. -/
-def partsOf (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array Name)
-    (mark : Name → String := fun _ => "") : IO (Std.HashMap Name (Option Part)) := do
+module that is not known has the part `none`. A module of the toolchain has an empty part. When
+several folders hold a module, its part has the state and the imports of it in each of them, because
+these files alone do not say which one Lake uses. The modules are read in rounds: first `modules`,
+then the imports of the last round that are new. -/
+def partsOf (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array Name) :
+    IO (Std.HashMap Name (Option Part)) := do
   let known ← readings.get
   let mut parts : Std.HashMap Name (Option Part) := {}
   let mut places : Std.HashMap String Place := {}
@@ -214,41 +207,50 @@ def partsOf (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array N
       match place with
       | .nowhere => pure ()
       | .toolchain => parts := parts.insert m (some { text := "", imports := #[] })
-      | .project dir => found := found.push (dir, m)
+      | .project ds => found := found ++ ds.map (·, m)
     let new ← readAll known found
     todo := #[]
     for ((dir, m), r?) in found.zip new do
       let some r := r? | continue
-      parts := parts.insert m (some { text := mark m ++ ";" ++ r.hashes, imports := r.imports })
+      let before := ((parts.get? m).join).getD { text := "", imports := #[] }
+      parts := parts.insert m (some
+        { text := s!"{before.text}{dir} {r.state};", imports := before.imports ++ r.imports })
       kept := kept.push ((modToFilePath dir m "olean").toString, r)
       todo := todo ++ r.imports.filter (!parts.contains ·)
   -- one change for all of them: a change while `known` is in use copies the map
   readings.modify (kept.foldl (fun rs (f, r) => rs.insert f r) ·)
   return parts
 
-/-- The key of each module of `modules` (see the module docstring). A module without a key is not in
-the result. `dirs`, `toolchainLib` and `mark` are those of `partsOf`. -/
-def keys (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array Name)
-    (mark : Name → String := fun _ => "") : IO (Std.HashMap Name UInt64) := do
-  let all := digests (← partsOf dirs toolchainLib modules mark)
-  return modules.foldl (init := {}) fun out m =>
+/-- The key of each module of `modules` from `parts` (see the module docstring). A module without a
+key is not in the result. `mark m` is more text for the part of `m`: what else an answer about an
+importer takes from `m`. -/
+def keysFrom (parts : Std.HashMap Name (Option Part)) (modules : Array Name)
+    (mark : Name → String := fun _ => "") : Std.HashMap Name UInt64 :=
+  let all := digests <| parts.map fun m p? =>
+    p?.map fun p => { p with text := mark m ++ ";" ++ p.text }
+  modules.foldl (init := {}) fun out m =>
     match all.get? m with
     | some d => out.insert m d
     | none => out
 
+/-- `keysFrom` the parts that are on the disk now (`partsOf`). -/
+def keys (dirs : Array FilePath) (toolchainLib : FilePath) (modules : Array Name)
+    (mark : Name → String := fun _ => "") : IO (Std.HashMap Name UInt64) :=
+  return keysFrom (← partsOf dirs toolchainLib modules) modules mark
+
 /-! ### The toolchain -/
 
 /-- The identity of the compiled modules in the library folder `lib` of a toolchain: a hash of the
-path, size and modification time of each `.olean`, `.olean.server` and `.olean.private` file. A
-toolchain has no `.hash` files. Its name alone does not say which files it has: a toolchain linked
-under elan is built again under the same name. The result is `none` when the folder cannot be read
-in full, or has no `Init.olean`. -/
+path, size and modification time of each `.olean`, `.olean.server` and `.olean.private` file. For a
+link to a file, they are those of the file. Its name alone does not say which files it has: a
+toolchain linked under elan is built again under the same name. The result is `none` when the
+folder cannot be read in full, has a link to a folder, or has no `Init.olean`. -/
 def toolchainStamp (lib : FilePath) : IO (Option UInt64) := do
   unless ← fileExists (lib / "Init.olean") do return none
   let isPart (n : String) : Bool :=
     n.endsWith ".olean" || n.endsWith ".olean.server" || n.endsWith ".olean.private"
   let (files, partial_) ← Tree.walkWith lib
-    { keepFile := isPart, links := .files, cap := 200000, depthCap := 64 }
+    { keepFile := isPart, links := .targets, cap := 200000, depthCap := 64 }
   if partial_ then return none
   let mut h := hash lib.toString
   for f in files.qsort (· < ·) do
