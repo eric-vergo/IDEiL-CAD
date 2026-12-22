@@ -524,6 +524,7 @@ behaviour	A generated site is stale when	blueprint-generated-site
 behaviour	Workspace: Manage Trust… on a trusted folder	workspace-trust
 behaviour	Workspace trust is asked again at every engine start	workspace-trust
 behaviour	A file behind a symbolic link that leads out of its project	workspace-trust
+behaviour	A tab keeps its text when a symbolic link in its path	workspace-trust
 behaviour	A folder of sources in no project, a package elsewhere	opening
 behaviour	The restricted-mode banner is readable	workspace-trust
 behaviour	Names and texts IDEiL did not write show markers	abbreviations

@@ -249,11 +249,11 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
 behind a test's permit, or behind a gate that refuses (`restricted`), with the bounds `cfg`. -/
 def opener (w : Worker) (restricted : Bool := false)
     (cfg : Ideil.Project.CadWorker.Config := {}) : App.CadOpener :=
-  fun src v text => do
-    let gate : IO (Ideil.Rt.Permit .engine) :=
+  fun src v text readAt? => do
+    let gate (_ : Option System.FilePath) : IO (Ideil.Rt.Permit .engine) :=
       if restricted then throw (IO.userError "Restricted Mode: this folder is not trusted")
       else LeanTests.Support.permit .engine
-    let s ← Session.openFor src v text gate cfg
+    let s ← Session.openFor src v text readAt? gate cfg
     return { s with
       start := fun _ => w.start, settingsWarning? := w.refusal?.get
       changed? := w.changed.modifyGet (·, false) }
@@ -892,12 +892,13 @@ def embeddedTexts (check : Check) : IO Unit := LeanTests.Support.withTempDir fun
   try
     let plain := dir / "Proj" / "Plain.lean"
     let br ← EngineBridge.new cfg plain
-    EngineBridge.openOp br .embedded plain "import Std\n\ndef a := 1\n" none 0 none
+    EngineBridge.openOp br .embedded plain
+      { text := "import Std\n\ndef a := 1\n", readAt? := none } none 0 none
     let opened := (← got.get).size == 1
     -- a tab switch to a file of the same project that reaches the library
     let other := dir / "Proj" / "Other.lean"
-    let sw ← thrown <| EngineBridge.switchOp br .embedded other "import Proj.Part\n" 1 none 0 true
-      (← br.sh.engine.get)
+    let sw ← thrown <| EngineBridge.switchOp br .embedded other
+      { text := "import Proj.Part\n", readAt? := none } 1 none 0 true (← br.sh.engine.get)
     let some eng ← br.sh.engine.get | check "cad view: the built-in engine is made" false ""
     -- an edit below the header goes on; an edit that adds the import does not
     eng.update 2 "import Std\n\ndef a := 2\n"
@@ -921,7 +922,8 @@ def embeddedTexts (check : Check) : IO Unit := LeanTests.Support.withTempDir fun
     let got2 ← IO.mkRef (#[] : Array String)
     let br2 ← EngineBridge.new
       { cfg with spawn? := some fun _ _ => pure (recordingEngine got2, info) } plain
-    let un ← thrown <| EngineBridge.openOp br2 .embedded plain "import Proj.Part\n" none 0 none
+    let un ← thrown <| EngineBridge.openOp br2 .embedded plain
+      { text := "import Proj.Part\n", readAt? := none } none 0 none
     check "cad view: the built-in engine refuses an unsaved header that reaches the project's own \
         CadView" (un.contains "cadview" && (← got2.get).isEmpty) s!"{un} {← got2.get}"
   finally

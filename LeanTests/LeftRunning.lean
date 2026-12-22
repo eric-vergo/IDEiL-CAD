@@ -174,7 +174,7 @@ def eachDesk (beside text : String) (act : Desk → IO Unit) : IO Unit :=
       let hand (text : String) : IO Unit := do
         let v ← version.modifyGet fun v => (v + 1, v + 1)
         eng.update v text
-        if let some s := view? then s.update v text
+        if let some s := view? then s.update v text none
       eng.openDoc file text
       act { kind, eng, file, view?, hand }
     if kind == beside then withSession tmp file text fun s => at' (some s) else at' none

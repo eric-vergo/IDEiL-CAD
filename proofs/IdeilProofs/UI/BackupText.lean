@@ -15,6 +15,7 @@ bytes, a copy that is read back satisfies `Backup.valid`:
 * An untitled copy names a single tab name.
 * The root is empty or such a path.
 * The writer is empty or a name of ASCII letters, digits and `-`.
+* The place of its text, if it names one, is `/` or such a path.
 * The group is 0 or 1.
 * The text is at most `maxTextBytes` bytes.
 
@@ -34,6 +35,15 @@ private theorem size_of_fromUTF8 (b : ByteArray) (s : String) (h : String.fromUT
   split at h
   · simp only [Option.some.injEq] at h; subst h; rfl
   · simp at h
+
+/-- The place that a header gives is one that a copy can have. -/
+private theorem goodPlace_readPlace (o : Option String) :
+    (o.map Backup.readPlace).all Backup.goodPlace = true := by
+  cases o with
+  | none => rfl
+  | some p =>
+    simp only [Option.map_some, Option.all_some, Backup.goodPlace, Backup.readPlace]
+    split <;> simp_all
 
 -- (one more check in `decode`, the copy's writer, doubles the cases the `split`s unfold)
 set_option maxHeartbeats 800000 in
@@ -63,12 +73,13 @@ theorem decode_valid (raw : ByteArray) (b : Backup) (h : Backup.decode raw = .ok
     subst h
     have hs := size_of_fromUTF8 _ _ ‹String.fromUTF8? (raw.extract (_ + 2) raw.size) = some _›
     simp only [bne_iff_ne, ne_eq, Decidable.not_not] at *
-    simp_all [Backup.valid]
+    simp_all [Backup.valid, goodPlace_readPlace]
 
 /-- A file copy for the evaluated check below. -/
 private def sample : Backup :=
   { kind := .file, path := "/Users/me/proj/A.lean", root := "/Users/me/proj", time := 1794593781,
-    mtime := some (1794000000, 5), group := 1, index := 2, line := 10, col := 4,
+    mtime := some (1794000000, 5), place := some "/Users/me/other/A.lean",
+    group := 1, index := 2, line := 10, col := 4,
     text := "theorem t : True := trivial\n" }
 
 -- The hypothesis can be met: a copy as IDEiL writes it is read back unchanged (evaluated).

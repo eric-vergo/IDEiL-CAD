@@ -26,7 +26,8 @@ answers. Thus IDEiL asks about it on its next open, as for any new folder.
 * no other dialog or overlay is open;
 * the user opened the folder or the file, or restarted the engine. When the engine refuses an open
   file, because a link in its path leads to another place now, the banner names that place and the
-  prompt does not open by itself (`TrustView.quiet`).
+  prompt does not open by itself (`TrustView.quiet`). The same is true when the text of the open
+  file comes from another place now (`TrustView.docAt`).
 
 **Trust** (`Command.trustGrant`): the shell records the subjects (`AppJob.grantTrust`). The answer
 (`trustGrantedMsg`) does these steps:
@@ -79,8 +80,13 @@ def trustDocKey (s : State) : String :=
   if s.cur.kind != .text || !s.cur.lang.hasEngine || s.cur.isUntitled ||
     s.doc.path.toString.isEmpty then "" else (s.absPath s.doc.path).toString
 
-/-- Update hook: a check for a new root or active Lean file, and the prompt when nothing else is
-open. -/
+/-- The place at which the text of the active tab was read (`Document.readAt`), for the check of
+`trustDocKey`. -/
+def trustDocPlace (s : State) : Option System.FilePath :=
+  if s.trustDocKey.isEmpty then none else s.doc.readAt
+
+/-- Update hook: a check for a new root or active Lean file, or for the new place of its text, and
+the prompt when nothing else is open. -/
 def trustKick (s : State) : State × Array Cmd := Id.run do
   if !s.trust.enabled then return (s, #[])
   let mut v := s.trust
@@ -90,10 +96,16 @@ def trustKick (s : State) : State × Array Cmd := Id.run do
     v := { v with rootAsked := root, root? := none }
     unless root.isEmpty do out := out.push (.io (.checkTrust root false))
   let doc := s.trustDocKey
+  let place := s.trustDocPlace
   if doc != v.docAsked then
     -- (an engine's refusal clears `docAsked`: its check stays quiet, that of another file is not)
-    v := { v with docAsked := doc, doc? := none, quiet := v.quiet && v.docAsked.isEmpty }
-    unless doc.isEmpty do out := out.push (.io (.checkTrust doc true))
+    v := { v with docAsked := doc, docAt := place, doc? := none,
+                  quiet := v.quiet && v.docAsked.isEmpty }
+    unless doc.isEmpty do out := out.push (.io (.checkTrust doc true place))
+  else if place != v.docAt then
+    -- (the answer before stands until the new one comes)
+    v := { v with docAt := place, quiet := true }
+    out := out.push (.io (.checkTrust doc true place))
   let s := { s with trust := v }
   -- the prompt waits for a free screen (no dialog, menu, pick or other mode)
   if v.toAsk.isEmpty || s.overlay.isSome || s.mode != .normal then return (s, out)
@@ -106,7 +118,7 @@ a path that is not the path of the current check. -/
 def trustCheckedMsg (s : State) (i : TrustInfo) : State × Array Cmd :=
   let v := s.trust
   let v := if i.path == v.rootAsked then { v with root? := some i } else v
-  let v := if i.path == v.docAsked then { v with doc? := some i } else v
+  let v := if i.path == v.docAsked && i.readAt? == v.docAt then { v with doc? := some i } else v
   ({ s with trust := v }, #[])
 
 /-- The **Trust** of the prompt: records the subjects that the prompt named (`TrustView.prompting`),
@@ -191,7 +203,7 @@ def trustRevokedMsg (s : State) (rs : Array String) (ok : Bool) : State × Array
   let build : Array Cmd := if s.build.data.running then #[.blueprint .cancelBuild] else #[]
   let again : Array Cmd :=
     (if v.rootAsked.isEmpty then #[] else #[.io (.checkTrust v.rootAsked false)]) ++
-    (if v.docAsked.isEmpty then #[] else #[.io (.checkTrust v.docAsked true)])
+    (if v.docAsked.isEmpty then #[] else #[.io (.checkTrust v.docAsked true v.docAt)])
   (s.withMessage s!"Stopped trusting {names}: restricted mode",
     site ++ build ++ #[.restartEngine] ++ again ++ #[.redraw])
 

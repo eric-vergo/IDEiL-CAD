@@ -423,11 +423,11 @@ private def trustChange (check : Check) : IO Unit := do
   let second ← Worker.new
   let sample := LeanTests.CadView.samplePath
   let other : System.FilePath := "Allowed/Part.lean"
-  let openFor : App.CadOpener := fun src v text => do
-    let gate := do
+  let openFor : App.CadOpener := fun src v text readAt? => do
+    let gate (_ : Option System.FilePath) := do
       if src == sample && (← denied.get) then throw (IO.userError "Restricted Mode")
       LeanTests.Support.permit .engine
-    let session ← Ideil.Project.CadWorker.Session.openFor src v text gate
+    let session ← Ideil.Project.CadWorker.Session.openFor src v text readAt? gate
     let w := if src == sample then first else second
     return { session with start := fun _ => w.start }
   let initial := LeanTests.CadView.start (← sampleText)

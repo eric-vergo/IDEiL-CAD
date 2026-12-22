@@ -22,6 +22,7 @@ always the folder that was opened:
 * the root of the Lake workspace (its lakefile runs at `lake setup-file` and `lake build`);
 * the project or the folder in which the file or folder really lies, when a symbolic link leads
   there from the workspace (its text runs);
+* the place at which the text of an open file was read, when its path leads elsewhere now;
 * the top of the repository (git reads its configuration);
 * for a Lean file outside any Lake workspace, the file itself.
 
@@ -120,6 +121,8 @@ end TrustSubject
 structure TrustInfo where
   /-- The path that was checked: a workspace root or a file, as asked. -/
   path : String
+  /-- The place at which the text of the file was read, as asked (`Ideil.Core.Document.readAt`). -/
+  readAt? : Option System.FilePath := none
   /-- The subjects whose code will run for it, at most one for each path. None means that no code of
   the folder runs, as in a folder that is not a Lake workspace and not in a repository. -/
   subjects : Array TrustSubject := #[]
@@ -148,12 +151,16 @@ structure TrustView where
   rootAsked : String := ""
   /-- The active Lean file the last file check was sent for (`""`: none). -/
   docAsked : String := ""
+  /-- The place of the text that the last file check was sent with (`Ideil.Core.Document.readAt`).
+  -/
+  docAt : Option System.FilePath := none
   /-- The workspace root's answer (`none`: not answered yet, or no root). -/
   root? : Option TrustInfo := none
   /-- The active Lean file's answer (`none`: not answered yet, or no Lean file is active). -/
   doc? : Option TrustInfo := none
   /-- True if the last file check was sent because the engine refused the open file
-  (`State.applyEngineUpdate`), and not because the user opened a file or restarted the engine. The
+  (`State.applyEngineUpdate`), or because its text comes from another place now (`docAt`). The user
+  did not open a file or restart the engine then. The
   banner names the subjects of the file then, and the prompt does not open for them by itself: it
   would take the keys of a user who types. -/
   quiet : Bool := false

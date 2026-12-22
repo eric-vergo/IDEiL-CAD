@@ -1075,7 +1075,7 @@ def without (why : String) (r : Except String CadWorker.Answer) : Bool :=
 def withSession (tmp file : System.FilePath) (text : String) (act : CadWorker.Session → IO Unit) :
     IO Unit := do
   discard <| CadWorker.hold (tmp / "scenes")
-  let s ← CadWorker.Session.openFor file 0 text (permit .engine)
+  let s ← CadWorker.Session.openFor file 0 text none fun _ => permit .engine
   try act s
   finally
     s.close
@@ -1092,12 +1092,12 @@ def viewCopies (check : Check) : IO Unit := withTempDir fun tmp => do
   withSession tmp file (DocumentIdentity.block 1) fun s => do
     let first ← sceneOf s
     IO.FS.createDir own
-    s.update 1 (DocumentIdentity.block 2)
+    s.update 1 (DocumentIdentity.block 2) none
     let empty ← sceneOf s
     check "view: an empty folder with the library's name is no copy, and the scene is there"
       ((heightOf empty).toOption == some 2) (said empty)
     IO.FS.writeFile (own / "Basic.lean") ""
-    s.update 2 outside
+    s.update 2 outside none
     let copy ← sceneOf s
     check "view: it has no scene when the project has its own copy of the library, and says so"
       ((heightOf first).toOption == some 1 && without "this project has its own CadView" copy)
@@ -1128,7 +1128,7 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
     check "view: with nothing changed, there is no reason to ask again"
       (!(← s.stale? false) && !(← s.stale? true)) ""
     setHeight root 5
-    s.update 1 (client "\n")
+    s.update 1 (client "\n") none
     let stale ← scene
     check "view: over a changed source it has no scene, and gives the reason"
       (match stale with | .error e => Embedded.isCadRefusal e | .ok _ => false) (said stale)
