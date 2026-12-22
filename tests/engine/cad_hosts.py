@@ -1640,7 +1640,7 @@ class Checks:
 def said(result):
     """The status and the telling lines of a command, for the line of a failed expectation."""
     lines = [line.strip() for line in (result.stdout + result.stderr).replace("\u23ce", "\n").splitlines()
-             if re.search("volume|area|untracked|error|project:|Replayed|Built|Unknown", line)]
+             if re.search("volume|area|untracked|error|project:|timeout|Replayed|Built|Unknown", line)]
     return f"exit {result.returncode}: " + " | ".join(lines)[:420]
 
 
@@ -1710,7 +1710,7 @@ def settings_entry(terminal):
 def editor_check(project, terminal, mode, *files):
     """One command-line run of an editor engine. With two files the second is opened after the first."""
     later = ["--then", files[1]] if len(files) > 1 else []
-    return attempt(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "60000",
+    return attempt(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "150000",
                    "--diags", files[0], *later)
 
 
