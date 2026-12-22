@@ -1638,11 +1638,9 @@ kinds and names used by the serial shards without running any checks.
 (`LeanTests.SpawnClass`); `--document-pool` only the document pool's checks
 (`LeanTests.DocumentPool`); `--document-identity` only the checks of one file under each spelling of
 its path (`LeanTests.DocumentIdentity`); `--fresh-imports` only those of the question to Lake
-before each import of the CAD library (`LeanTests.FreshImports`); `--typed-below` only those of
-the text that is typed while a file is checked (`LeanTests.TypedBelow`); `--left-running` only those
-of the computations that go on after a check (`LeanTests.LeftRunning`); `--package-overrides` only
-those of Lake's package overrides (`LeanTests.PackageOverrides`); `--kept-engines` only the kept
-tabs' checks (`LeanTests.KeptEngines`);
+before each import of the CAD library (`LeanTests.FreshImports`); `--package-overrides` only those
+of Lake's package overrides (`LeanTests.PackageOverrides`); `--kept-engines` only the kept tabs'
+checks (`LeanTests.KeptEngines`);
 `--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--header-diags` only the
 header's diagnostics across edits (`LeanTests.HeaderDiags`); `--goals-slow-tail` only the goals
 answered while the rest of the file is checked (`LeanTests.GoalsSlowTail`); `--embedded-refusal`
@@ -1658,6 +1656,8 @@ route of a project under this process's elan home and `--toolchain-crash FILE L:
 that may crash an old server's worker (`LeanTests.OtherToolchains`); `--worker-stop` only a worker
 the server reports stopped (`LeanTests.WorkerStop`); `--project-toolchain` only
 which program runs for a project and the bounded reads before trust (`LeanTests.ProjectToolchain`);
+`--typed-below` only the text that is typed while a file is checked (`LeanTests.TypedBelow`);
+`--left-running` only the computations that go on after a check (`LeanTests.LeftRunning`);
 `--auto-blueprint` only the auto-blueprint extractor's, with its fixture builds
 (`LeanTests.AutoBlueprint`); `--workspace-symbols ROOT …` the workspace symbol index of a built
 project and `--workspace-symbols-server FILE …` the server's `workspace/symbol`, `--fuzzy-score
