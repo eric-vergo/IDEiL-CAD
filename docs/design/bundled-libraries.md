@@ -227,9 +227,10 @@ also stops if a module below it kept its ordinary trace over an untracked import
 No record of these checks outlives the command.
 
 The private compiler without Lake, `lean FILE` or `lake env lean FILE`, reads the
-compiled imports as they are. Checking them takes one of the commands above. Plugins,
-`needs`, custom targets and files that a module reads at elaboration (`include_str`)
-keep Lake's own rules, since they are not imports.
+compiled imports as they are, so it can call the measurement of an old definition
+exact. Checking the imports takes one of the commands above, for one file
+`lake lean FILE`. Plugins, `needs`, custom targets and files that a module reads at
+elaboration (`include_str`) keep Lake's own rules, since they are not imports.
 
 Only a successful standalone TOML build without dependencies, overrides or
 bootstrap can keep a record after a compiler used the CAD host. For dynamic
