@@ -46,7 +46,8 @@ theorem dot_self_sub_comm (a b : ℝ × ℝ) : dot (a - b) (a - b) = dot (b - a)
 theorem length_eq_iff (h : 0 ≤ r) : length u = r ↔ dot u u = r * r := by
   rw [length, Real.sqrt_eq_iff_mul_self_eq (dot_self_nonneg u) h, eq_comm]
 
-theorem distance_eq_iff (h : 0 ≤ r) : distance a b = r ↔ dot (b - a) (b - a) = r * r := length_eq_iff h
+theorem distance_eq_iff (h : 0 ≤ r) : distance a b = r ↔ dot (b - a) (b - a) = r * r :=
+  length_eq_iff h
 
 theorem distance_comm (a b : ℝ × ℝ) : distance a b = distance b a := by
   rw [distance, distance, length, length, dot_self_sub_comm]
@@ -89,7 +90,8 @@ theorem onLine_iff (h : a ≠ b) : OnLine x a b ↔ ∃ t : ℝ, x = a + t • (
     ring
 
 /-- No point of the line is nearer to `x` than `distLine`. -/
-theorem distLine_le (h : a ≠ b) (y : ℝ × ℝ) (hy : OnLine y a b) : distLine x a b ≤ distance x y := by
+theorem distLine_le (h : a ≠ b) (y : ℝ × ℝ) (hy : OnLine y a b) :
+    distLine x a b ≤ distance x y := by
   obtain ⟨t, rfl⟩ := (onLine_iff h).1 hy
   have p := dist_pos h
   rw [distLine, div_le_iff₀ p]
@@ -129,7 +131,8 @@ theorem rotate_quarter (u : ℝ × ℝ) : rotate (Real.pi / 2) u = (-u.2, u.1) :
   ext <;> simp [rotate]
 
 /-- Turning one vector back is turning the other forward. -/
-theorem cross_rotate_neg (t : ℝ) (u v : ℝ × ℝ) : cross (rotate (-t) u) v = cross u (rotate t v) := by
+theorem cross_rotate_neg (t : ℝ) (u v : ℝ × ℝ) :
+    cross (rotate (-t) u) v = cross u (rotate t v) := by
   simp only [cross, rotate, Real.cos_neg, Real.sin_neg]; ring
 
 /-- Turning both of two parallel vectors keeps them parallel. -/

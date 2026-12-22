@@ -9,8 +9,9 @@ import SketchSamples.InKernel
 # Two sketches, over the real numbers
 
 `SketchSamples.InKernel` has Lean's kernel compute that the exact checker accepts the values of a
-triangle and of a plate with two rounded corners. With what is proved of the checker, each of these
-computations is a theorem about real points: the drawing satisfies the sketch, and no other one does.
+triangle and of a plate with two rounded corners. With what is proved of the checker, each of
+these computations is a theorem about real points: the drawing satisfies the sketch, and no other
+one does.
 
 Each theorem has one short proof, so a sketch of one's own is proved in the same way: state that the
 checker accepts its proposal, prove that by `decide +kernel`, and apply `Sketch.check_sound` and

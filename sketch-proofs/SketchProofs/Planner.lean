@@ -359,7 +359,8 @@ theorem foot_has (S : s.Satisfies moot d) {l a b : ℕ} (h : s.Ends l a b) {D : 
 /-- Where a line touches a circle at one of its own ends, the radius is at a right angle to it. -/
 theorem foot_dot (S : s.Satisfies moot d) {l a b o c x : ℕ} (h : s.Ends l a b)
     (ho : s.Centre o c) (hx : x = a ∨ x = b)
-    (hc : Constraint.onObject x o ∈ s.all) (ht : cross (d.point b - d.point a) (d.point c - d.point a) *
+    (hc : Constraint.onObject x o ∈ s.all)
+    (ht : cross (d.point b - d.point a) (d.point c - d.point a) *
       cross (d.point b - d.point a) (d.point c - d.point a) =
       d.radius o * d.radius o * dot (d.point b - d.point a) (d.point b - d.point a)) :
     dot (d.point b - d.point a) (d.point x - d.point c) = 0 := by

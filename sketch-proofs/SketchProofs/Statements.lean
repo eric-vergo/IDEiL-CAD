@@ -39,9 +39,9 @@ formed. Proved by `Sketch.cosSin_spec`. -/
 def CosSin : Prop := ∀ (a : ℚ) (z : Surd × Surd), Exact.cosSin a = some z →
   Val.IsTurn Real.cos Real.sin z (a * Real.pi / 180)
 
-/-- **What the exact checker proves.** If the checker accepts the values `v` for the sketch `s`, with
-the choices `moot` allowed on their boundary, then the drawing they denote satisfies the sketch over
-the real numbers. Proved by `Sketch.check_sound`. -/
+/-- **What the exact checker proves.** If the checker accepts the values `v` for the sketch `s`,
+with the choices `moot` allowed on their boundary, then the drawing they denote satisfies the sketch
+over the real numbers. Proved by `Sketch.check_sound`. -/
 def CheckSound : Prop := ∀ (s : Sketch) (v : Values) (moot : List ℕ),
   s.check v moot = true → s.Satisfies moot v.drawing
 

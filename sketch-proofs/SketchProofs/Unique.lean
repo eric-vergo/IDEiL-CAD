@@ -289,7 +289,8 @@ theorem steps_spec (wf : s.malformed = none) {b : Budget} {moot : List ℕ}
           cases this
         · rw [now j hj c' hc' i hi] at f
           cases f)
-    refine ih h key.1 ⟨(by rw [after_placed, size_mark, hf.placed_size]), key.2.points_size.trans hf.points_size,
+    refine ih h key.1 ⟨(by rw [after_placed, size_mark, hf.placed_size]),
+      key.2.points_size.trans hf.points_size,
       key.2.radii_size.trans hf.radii_size, fun i hi => ?_, fun o ho => ?_⟩ ?_
     · rw [after_placed, flag_mark] at hi
       exact key.2.point i (hi.imp (hf.point i) (·.1))

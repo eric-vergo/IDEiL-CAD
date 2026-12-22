@@ -18,8 +18,8 @@ that were taken. No real number occurs in this file.
 * `Sketch.rejection_none`: the tests behind the checker's answer.
 * `Sketch.solve_ok`, `Sketch.plan_ok`: a solution is what the steps of a plan give, and a plan is
   what the planner reaches.
-* `Sketch.meet_ok`, `Sketch.touch_ok`, `Sketch.size_ok`, `Sketch.same_ok`, `Sketch.fix_ok`: what each
-  kind of step computes.
+* `Sketch.meet_ok`, `Sketch.touch_ok`, `Sketch.size_ok`, `Sketch.same_ok`, `Sketch.fix_ok`: what
+  each kind of step computes.
 * `Sketch.pick_ok`: the candidate picked is the only one, or the only one on which every choice is
   strict.
 -/
@@ -39,7 +39,6 @@ theorem orElse_some {α : Type} {o : Option α} {f : Unit → Option α} {a : α
   cases o <;> simp
 
 /-! ### The checker -/
-
 
 /-- A loop that stops at its first message, when it ends without one. -/
 theorem forIn_none {α β : Type} {l : List α} {g : α → ForInStep (Option (Option β) × Unit)}
