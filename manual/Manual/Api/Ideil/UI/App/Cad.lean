@@ -45,6 +45,10 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.answer}
 
+{apiDecl Ideil.UI.App.Cad.lookMs}
+
+{apiDecl Ideil.UI.App.Cad.outdated}
+
 {apiDecl Ideil.UI.App.Cad.sync}
 
 {apiDecl Ideil.UI.App.Cad.closeAll}

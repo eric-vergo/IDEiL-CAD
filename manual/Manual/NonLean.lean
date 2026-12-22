@@ -3127,7 +3127,12 @@ file := "Test-suites-and-harness"
   `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
   `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
   `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`.
+  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
+  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
+  `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
+  `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
+  `stale_advice`, `stale_names`, `other_installation`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3140,11 +3145,11 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it is the suite runner around the built `ideil-engine` binary and
   diff.
 
-  License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
-  `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`,
-  `gcrun`.
+  License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
+  `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
+  `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
+  `moved`, `kept`, `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 

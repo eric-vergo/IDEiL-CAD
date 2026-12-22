@@ -89,6 +89,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.staleLead}
 
+{apiDecl Ideil.UI.RunCad.staleFailedLead}
+
 {apiDecl Ideil.UI.RunCad.goneLead}
 
 {apiDecl Ideil.UI.RunCad.statusText}

@@ -28,6 +28,8 @@ shortTitle := "Engine.Embedded"
 tag := "api-Ideil.Engine.Embedded-types"
 %%%
 
+{apiDecl Ideil.Engine.Embedded.ImportContext}
+
 {apiDecl Ideil.Engine.Embedded.RunMode}
 
 {apiDecl Ideil.Engine.Embedded.ToolchainLib}
@@ -43,13 +45,23 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.cadSetupNeeded}
 
+{apiDecl Ideil.Engine.Embedded.cadRefused}
+
+{apiDecl Ideil.Engine.Embedded.cadUntracked}
+
+{apiDecl Ideil.Engine.Embedded.isCadRefusal}
+
+{apiDecl Ideil.Engine.Embedded.supersededReason}
+
+{apiDecl Ideil.Engine.Embedded.importArtsOf}
+
+{apiDecl Ideil.Engine.Embedded.importParts}
+
 {apiDecl Ideil.Engine.Embedded.setupImports}
 
 {apiDecl Ideil.Engine.Embedded.mkProcessor}
 
 {apiDecl Ideil.Engine.Embedded.Proc.run}
-
-{apiDecl Ideil.Engine.Embedded.importArtsOf}
 
 {apiDecl Ideil.Engine.Embedded.rangeLine}
 
@@ -87,8 +99,6 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.sideRun}
 
-{apiDecl Ideil.Engine.Embedded.supersededReason}
-
 {apiDecl Ideil.Engine.Embedded.independentRoots}
 
 {apiDecl Ideil.Engine.Embedded.judgeDoc}
@@ -106,8 +116,6 @@ tag := "api-Ideil.Engine.Embedded-defs"
 {apiDecl Ideil.Engine.Embedded.inPackagesOfAny}
 
 {apiDecl Ideil.Engine.Embedded.inPackagesOf}
-
-{apiDecl Ideil.Engine.Embedded.importParts}
 
 {apiDecl Ideil.Engine.Embedded.missingObjects}
 

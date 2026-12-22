@@ -70,6 +70,8 @@ tag := "api-Ideil.Project.Workspace-defs"
 
 {apiDecl Ideil.Project.toolchainAt}
 
+{apiDecl Ideil.Project.spelledIn}
+
 {apiDecl Ideil.Project.find?}
 
 {apiDecl Ideil.Project.toolchainBin?}
