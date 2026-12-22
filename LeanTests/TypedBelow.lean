@@ -380,10 +380,13 @@ def waiting (check : Check) : IO Unit := eachFolder fun kind make tmp => do
       shows s!"typed at the end while the imports load{what}"
 
 /-- The sample `Sponge.lean`, typed in while its second solid is measured. Only the supervised
-engine runs leancad as native code, so only this one measures these solids in seconds. -/
+engine runs leancad as native code, so only this one measures these solids in seconds. The commands
+wait longer than those of the sample, for a machine that has other work. -/
 def sponge (check : Check) : IO Unit := withTempDir fun tmp => do
   let file := (← IO.FS.realPath tmp) / "Sponge.lean"
-  let text ← IO.FS.readFile ("samples" / "Sponge.lean")
+  let sample ← IO.FS.readFile ("samples" / "Sponge.lean")
+  let text := sample.replace "\nopen LeanKernel Solid\n"
+    "\nopen LeanKernel Solid\nset_option cad.timeout 120000\n"
   IO.FS.writeFile file text
   let some line := (text.splitOn "\n").idxOf? "#cad spongeInBall 1"
     | throw (IO.userError "no such line in the sample")
