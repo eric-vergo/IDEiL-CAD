@@ -505,10 +505,10 @@ def replacedText (thms : Array Name) : String :=
 when leancad's word on the boundary is not exact, each sign of floating point at the smallest part
 of the term that holds its surfaces (or leancad's mark at the whole term when the boundary shows
 no sign); each angle of `a.marks` at every smallest part whose compiled code calls
-`LeanKernel.degrees` with it; and each function of the scan `a.scan` at every smallest part that uses it
-(a function used in two places has a warning at each), with the reason why no angle was asked
-about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad` evaluates no
-term whose scan stopped. -/
+`LeanKernel.degrees` with it; and each function of the scan `a.scan` at every smallest part that
+uses it (a function used in two places has a warning at each), with the reason why no angle was
+asked about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad`
+evaluates no term whose scan stopped. -/
 def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles)
     (surfs : Array (List Surf)) (other : Option KernelWord := none) :
     TermElabM (Array (Nat × Array String)) := do

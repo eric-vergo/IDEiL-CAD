@@ -224,8 +224,8 @@ def labelWords : Scene.Label → String
   | .approximate => "approximate"
 
 /-- The decimal of `v` that `#cad` shows: "about" it to `places` places, or the words that say that
-it is not determined to them. A decimal of zeros alone says "not zero" when the enclosure lies to one
-side of zero. A decimal is always approximate. It reads `v.decimal` and the ends of `v.iv`, and
+it is not determined to them. A decimal of zeros alone says "not zero" when the enclosure lies to
+one side of zero. A decimal is always approximate. It reads `v.decimal` and the ends of `v.iv`, and
 computes nothing from the value. -/
 def aboutText (v : Enclosed) : String :=
   match v.decimal with
