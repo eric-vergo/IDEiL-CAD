@@ -287,14 +287,16 @@ figure_audit() {
   local -a args=()
   man="$site/-verso-data/pilean-figures/manifest.json"
   [ -s "$man" ] || { echo "   FAIL: no manifest of figures ($man)"; return 1; }
-  out="$(mktemp -d "${TMPDIR:-/tmp}"/ideil-figure-audit.XXXXXX)" && out="$(cd "$out" && pwd -P)" && [ -n "$out" ] ||
-    { echo "   FAIL: no scratch folder for the audit in ${TMPDIR:-/tmp}"; return 1; }
   in_sandbox; l=$?
   if [ "$l" = 2 ]; then
     echo "   FAIL: no /usr/bin/sandbox-exec: PILean's audit cannot run, and this build cannot tell if it is in a sandbox"; return 1
   elif [ "$l" = 0 ]; then
     [ "$mode" = check ] || { echo "   FAIL: the record of the audit is not written in a sandbox"; return 1; }
     [ "$recordok" = 1 ] || { echo "   FAIL: this build is in a sandbox, where PILean's audit cannot run; only a release's step takes the audit's record in its place (--audit-record-in-sandbox)"; return 1; }
+  fi
+  out="$(mktemp -d "${TMPDIR:-/tmp}"/ideil-figure-audit.XXXXXX)" && out="$(cd "$out" && pwd -P)" && [ -n "$out" ] ||
+    { echo "   FAIL: no scratch folder for the audit in ${TMPDIR:-/tmp}"; return 1; }
+  if [ "$l" = 0 ]; then
     echo "   figure audit: not run (this build is in a sandbox, where PILean's audit cannot start its own); the site is compared with the audit's record $rec"
     grep -v '^#' "$rec" 2>/dev/null >"$out/record.txt"
     [ -s "$out/record.txt" ] || { echo "   FAIL: no record of the audit ($rec)"; return 1; }
@@ -414,6 +416,9 @@ figure_statements() {
 # exit 0 when each catches what it should and passes the rest.
 selftest() {
   local d ok=0; d="$(mktemp -d)"
+  # the checks' own scratch folders lie in this one, which goes at the end: a check whose output is cut off
+  # (`| grep -q`) does not come to remove its folder
+  mkdir "$d/tmp"; export TMPDIR="$d/tmp"
   printf 'Building pages\n' >"$d/clean.log"
   printf "No destination found for tag 'x' in Verso.Genre.Manual.section\nAn error was encountered!\n" >"$d/ref.log"
   mkdir -p "$d/s1/a" "$d/s2/a"
@@ -528,13 +533,13 @@ selftest() {
   else
     echo "  --   the folders of the copies in a sandbox without /dev/fd: not run (this run is in a sandbox, or has no sandbox-exec)"
   fi
-  rm -rf "$d"
   # the copies of compiled files that the audit reads (scripts/figure-audit.sh)
   bash scripts/figure-audit.sh --selftest | sed 's/^/  /' && [ "${PIPESTATUS[0]}" = 0 ] || ok=1
   bash tests/build/notice_check.sh || ok=1
   # the record of the site's files against their sources (tests/build/site_asset_sources.sh)
   bash tests/build/site_asset_sources.sh --selftest | sed 's/^/  /' && [ "${PIPESTATUS[0]}" = 0 ] || ok=1
   python3 -I scripts/docs-ratchet.py --selftest | sed 's/^/  /' && [ "${PIPESTATUS[0]}" = 0 ] || ok=1
+  rm -rf "$d"
   [ "$ok" = 0 ] && echo "docs-build selftest: PASS" || echo "docs-build selftest: FAIL"
   return "$ok"
 }

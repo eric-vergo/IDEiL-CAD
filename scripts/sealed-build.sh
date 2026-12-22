@@ -113,6 +113,7 @@
 # Shell, not Lean: it makes the directory and runs git, Lake and the checker before any IDEiL
 # program exists.
 set -u
+unset scan_only  # only scan_alone sets it: a build that a variable of the caller cut short would pass
 # The script itself runs with a clean environment: it starts again under `env -i` with the system's
 # bash (whose start-up the dynamic loader's variables do not reach), keeping only the thread count.
 # The toolchain is found under the account's home as the user database gives it (never HOME,
