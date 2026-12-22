@@ -483,9 +483,10 @@ Two further conditions apply to the label. Both reports must pass the first one.
    marked for it, as `Solid.slidEgg` does (`SurfaceKind.carried`, `makesSurface`, decided from the
    types and the values of leancad's functions). The solids that leancad's own constructors make
    keep the label (`ellipticCylinder`, `quadric`, `revolvePath`), and so does a term that only takes
-   a surface apart. The warning is at each smallest part that gives the surface, or that uses the
-   definition that does: "LeanKernel.Surf.eave gives the recipe a surface by hand, and leancad does
-   not check the axes of a slope round an ellipse", "handPlate gives the recipe a surface by hand
+   a surface apart (for one that puts it into a part of its own see "What is not detected", item 9).
+   The warning is at each smallest part that gives the surface, or that uses the definition that
+   does: "LeanKernel.Surf.eave gives the recipe a surface by hand, and leancad does not check the
+   axes of a slope round an ellipse", "handPlate gives the recipe a surface by hand
    (LeanKernel.Surf.plate), and leancad is not known to measure …".
 
    What the scan finds depends only on the set of constants that the term names, never on the
@@ -1078,9 +1079,12 @@ every import, also when a process imports again after a module was rebuilt.
    proposal against the declarations that the kernel actually has. `lean FILE` and
    `lake env lean FILE` give the compiler whatever compiled imports are on the path, so every
    result of such a run, theorems included, is about those files; `lake lean FILE` checks the
-   imports first and is the one to use. The editor asks Lake too: in a project it shows no
-   measurement until Lake has confirmed the imports of the file, and it discards an answer when
-   an imported module changed in the meantime (`docs/design/bundled-libraries.md`). The scan
+   imports first and is the one to use. The editor asks Lake too, each time before it imports the
+   library: in a project it shows no measurement over imports that Lake does not take as up to
+   date, and it discards an answer when an imported module changed in the meantime
+   (`docs/design/project-settings.md`, "The question before an import of `CadView`"). An edit
+   below the header imports nothing, so its measurement is about the modules as they were at the
+   import. The scan
    reads declarations, not compiled code, so it cannot see the old code, and the times of the
    files do not tell either: Lake's caches unpack modules in no order of their imports (in a copy
    of Mathlib fetched that way, 6054 of 8712 modules are older than one of the modules they
@@ -1091,6 +1095,10 @@ every import, also when a process imports again after a module was rebuilt.
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
 9. A box or a surface given by hand that `#cad` cannot see: one made by code that runs while the
    file is elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
+   A surface that a term takes out of a solid that leancad made, with a `match` or with a function
+   of leancad that lists them (`Solid.surfsOf`), and puts into a part of its own (`prim [s] none`)
+   keeps the label whatever its kind: the scan looks for the surfaces that a term writes, so there
+   the label is right only as far as leancad measures that kind of surface right in its new place.
 10. A proof inside leancad or Lean's own library that Lean's kernel did not check: `#cad` has the
     kernel check again every declaration that the term relies on outside them (section
     "Declarations that Lean's kernel checks again"), and trusts their modules as they were built

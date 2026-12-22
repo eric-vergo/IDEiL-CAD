@@ -123,6 +123,7 @@ IDEiL ends it in these cases:
 
 * The file changes while the CAD worker calculates a solid. The result would be old.
 * A scene or a picture takes more than 30 seconds.
+* A module that the file imports was built again, or the settings of the project changed.
 * The geometry is not necessary any more, or IDEiL quits.
 
 The next request starts a new CAD worker, in about one second. A CAD worker of a file that imports
@@ -407,12 +408,19 @@ ends in a different way (a crash, a kill), a running build ends immediately. Thi
 the `lean` processes that it started. Nothing that they wrote is completed after that.
 
 Lean cannot check a project file by file until its dependencies are built. The message of the file
-names the first import that is not built and tells you how to build it:
+names a module that is out of date or not built and tells you how to build it:
 
 * `imports not built: A.B; run build (F7)`, when a plain `lake build` builds it
 * `imports not built: A.C is outside the default target; run lake build A.C`, when it does not (a
   module that nothing in the default targets of the project imports)
 * `imports not built: A.D; run lake build A.D`, when IDEiL cannot tell.
+
+A file that measures with `CadView` can need more than that. Only the Lake of IDEiL builds a module
+that imports `CadView`, directly or through other modules, and a module whose compiled code Lean's
+Lake does not trace. The message then gives one command, `imports not built: A.B; run in a terminal:
+cd … && …/cad-entry --lake …`. Copy the whole command into a terminal. It prepares IDEiL's Lake
+once, in IDEiL's cache folder, and builds what the file imports. Build ({kbd}[F7]) runs the Lake of
+Lean, which cannot build a module over `CadView`.
 
 IDEiL reads the lakefile of the project to know what a plain `lake build` builds. It does not run
 the lakefile. It reads the default libraries and executables (`defaultTargets` in a
@@ -434,6 +442,12 @@ The tab, a declaration and the check item do not show a dash or a tick, whatever
 ({ref "marks-editor"}[What the Marks Mean]). When a build finishes and the open file had that
 problem, IDEiL restarts its engine. Lean then uses the new build. {cmd}[Lean: Restart Engine] also
 asks Lake again.
+
+A file whose imports lead to the CAD library (`CadView`) gets no measurement in that state. IDEiL
+asks Lake each time before it imports the library, also after an edit of the `import` lines. If an
+import is not up to date, the file shows `CadView cannot measure over this file's imports` and the
+reason. When you build the module that the message names, IDEiL checks the file again. It also asks
+again after a save, and when you come back to the window.
 
 The lookup of a file by Lake has a limit of 30 seconds. A lookup that took longer tells you this.
 The trust of the folder can also be removed while a lookup runs. That lookup stops and tells you

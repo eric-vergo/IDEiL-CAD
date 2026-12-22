@@ -198,8 +198,13 @@ def shownWords (t : String) : String :=
   Ideil.Term.Screen.safeText t
 
 /-- What the status of a view starts with while what it shows is of an older text of the document
-than its tab holds. -/
-def staleLead : String := "Out of date (the document changed; the new answer is coming): "
+than its tab holds, or of the project before it changed. -/
+def staleLead : String :=
+  "Out of date (the document or its project changed; the new answer is coming): "
+
+/-- What the status of a view starts with instead of `staleLead` when a request for the new answer
+failed. The worker's words say why. -/
+def staleFailedLead : String := "Out of date (there is no new answer): "
 
 /-- What the status of a view starts with while no tab holds its document. -/
 def goneLead : String :=
@@ -210,7 +215,9 @@ first when it is, then the solid by its place (`solidPlace`), then what is shown
 def statusText (p : Cad.Pane) : String :=
   if p.restricted.isSome then restrictedText else
   if p.listed == some p.version && p.solids.isEmpty then "This document has no #cad command" else
-  let lead := if p.srcGone then goneLead else if p.outOfDate then staleLead else ""
+  let lead := if p.srcGone then goneLead else
+    if !p.outOfDate then "" else
+    if p.dueAt.isNone && p.next?.isNone then staleFailedLead else staleLead
   let who := match p.pick with
     | some d =>
       let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }

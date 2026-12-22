@@ -155,29 +155,74 @@ a quick start would lack the plugins and, for a blueprint chapter, its library's
 would show wrong diagnostics until the late answer restarted it (Measurements). The rule is
 `servePrecompiled := !hostsPlugins` (`createSupervised`, `createEmbedded`).
 
-### The document of a setup
+### Where a setup holds
 
 An engine keeps the options and the search path that it was created with, and it can import again
-later: after an edit of the header, at a restart, or for another file. Lake's answer holds for one
-file of one project, with the settings files that Lake read. The engine's options therefore name the
-document that its setup belongs to (`Engine.SetupDoc`, the option `weak.ideilCadSetup`):
+later: after an edit of the header, at a restart, or for another file. The engine's options
+therefore say where its setup holds (`Engine.SetupScope`, the option `weak.ideilCadSetup`):
 
-- `loose`: a file outside each project;
-- `unconfirmed`: Lake did not confirm the setup when the engine started. It came from the project
-  record or from the cache, or Lake gave no answer;
-- `file`: the physical paths of the project's folder and of the file, with a hash of the toolchain
-  and of the stamps and texts of the settings files.
+- `loose`: for the files outside each project;
+- `unconfirmed`: for no file. The lookup for the engine ended with a warning, which is the reason;
+- `project`: for the files of one project, by the physical path of its folder and a hash of the
+  toolchain and of the stamps and texts of the settings files.
 
-At each import of `CadView` the engine finds the document that is open at that moment
-(`Ideil.Project.setupServes`). It refuses the import when the two differ, when the setup is
-unconfirmed or when the lookup fails, and a new engine asks Lake. The embedded engine can go on to
-another file of the same project. It asks Lake for that file first and compares the answers. The
-import takes the option away before any code of the file or of the project runs. Other imports and
-edits below the header do not ask.
-
-Every engine that IDEiL starts for a file has the option. An engine that somebody starts by hand
-without it (`ideil-engine --serve`) is not asked and does not refuse `CadView`
+Every engine that IDEiL starts for a file has the option. The import takes it away before any code
+of the file or of the project runs. An engine that somebody starts by hand without it
+(`ideil-engine --serve`) asks nothing before an import, and does not refuse `CadView`
 (`bundled-libraries.md`).
+
+### The question before an import of `CadView`
+
+A number of the CAD library depends on every module behind the header, and each of them can go out
+of date after the lookup that made the engine: a source is edited, one of two modules is built, a
+module imports one more. The stamps of the compiled files do not show the first of these. So an
+engine asks Lake before each import that leads to `CadView`, directly or through other modules
+(`Ideil.Project.confirmImport`): before the first one, after an edit of the header, at a restart in
+place, and in a worker that takes the place of another. The question goes out in the process that
+imports, so the embedded engine, the supervised one and the worker of the CAD view (`cad-worker.md`)
+all ask it. Other files are imported without a question, and an edit below the header or a check of
+the same text again (`Engine.refresh`) imports nothing.
+
+1. **The place.** The project of the document is found again, with its settings files and its
+   toolchain. When they are not those of the engine's setup, or when the setup is `unconfirmed`, the
+   engine cannot import `CadView`. The message starts with "CadView needs this file's confirmed Lake
+   settings".
+2. **The answer of Lake.** `lake --no-build setup-file` gets the header that is about to be
+   imported, which need not be the one on disk. The app's private Lake answers when the app offers
+   the library to the project (`bundled-libraries.md`). When it refuses, or gives no answer in 30 s,
+   nothing is imported. The message starts with "CadView cannot measure over this file's imports"
+   and gives Lake's reason. No answer is kept for the next import.
+3. **The comparison.** The options, shared libraries and plugins that Lake gives are compared with
+   those of the engine, and the compiled file of each module behind the header with the one that
+   Lake names. A module that Lake does not name is an untracked import, which the message names.
+4. **The files.** The engine lists the compiled files, and Lake's records of their builds, before it
+   asks. After the import it compares them once more. When one changed meanwhile, the check ends
+   without a number and names the module, which counts as a changed input.
+
+The question has its own thread. It ends with the engine, with its trust, and when a newer header
+replaces the one that it is about. Its Lake runs in a process group of its own, and ends with the
+process that asked, also when that is killed.
+
+**Asking again.** The editor asks again by itself (`EngineBridge.importRetry`), but not twice about
+one state:
+
+- An engine whose setup does not fit (item 1, or another setup in item 3) is replaced: the document
+  is opened again with a new lookup. This is done once for a state of the document, which is its
+  header and the count of its saves and of the returns to the window. A project whose settings
+  change at each lookup thus gets the reason, not a loop.
+- After every other refusal the engine is started again when something changed: a compiled file that
+  the import looked at, the header, a save (also the one that makes the file), a return to the
+  window, or a build that ends.
+
+A lookup when an engine is made gets the header of the text in the editor for a file that is not on
+disk, or that imports `CadView`. When a lookup succeeds, the warning of the one before it leaves the
+message line.
+
+Limits: a source that is edited while the document stays open changes nothing until the next import,
+as for each other file of Lean. A lakefile that writes one of its own settings files at each run
+changes the state each time.
+
+### The document
 
 A document is its physical path. Each spelling of a file (relative, with `.` or `..`, in another letter
 case, through `/tmp`, through a link to its folder) thus has the same settings, also before the first
@@ -379,6 +424,13 @@ Tested:
   each spelling of a path, links between projects, changed and removed settings, moved links, kept
   answers, the project of a package's file by each path to its folder), and in the lane `lookup` of
   `tests/engine/run.sh` a project whose file is named by each spelling of its path;
+- the question before an import: `LeanTests/FreshImports.lean` (with the real Lake, in both engines,
+  in the editor's rounds and in the worker of the CAD view: changed sources, half a build, a module
+  that imports one more, a file written while Lake answers, compiled code that only the app's Lake
+  traces, headers that are typed, the time limit, a close, an edit and **Stop Trusting** during the
+  question, and what the editor asks again by itself), in the lane `lookup` an engine program that is
+  killed during the question, and `tests/scenarios/new_cad_file_explorer.txt` and
+  `new_cad_file_named.txt` (a new file in the terminal editor, without Restart Engine);
 - the running lookup and its authority: `LeanTests/LookupPermit.lean` (a real child under a permit of
   the decision and one of the invocation); `tests/engine/run.sh` lane `lookup` (a project whose every
   Lake run takes over a second, in a folder no trust record covers, checked from the command line;

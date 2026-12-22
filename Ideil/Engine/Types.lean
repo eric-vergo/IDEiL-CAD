@@ -1069,44 +1069,82 @@ it when the first save makes its file. -/
 def pathToUri (path : System.FilePath) : IO Lsp.DocumentUri :=
   return System.Uri.pathToUri (← Ideil.Rt.IO.physicalPath path)
 
-/-! ### The document that a setup belongs to -/
+/-! ### Where a setup holds, and the question about an import -/
 
-/-- The document that the Lake settings of an engine belong to. An engine keeps the options and the
-search path that it was created with, and it can be asked to elaborate again later, or to move to
-another file. The answer of Lake holds for one file of one project with the settings that Lake read,
-so an import that depends on that answer compares this document with the one that is open then
-(`Embedded.setupImports`).
-
-The paths are physical (`Ideil.Rt.IO.physicalPath`). Thus each spelling of a file gives the same
-value, and one file that is opened in two projects gives two. -/
-inductive SetupDoc where
-  /-- A file outside each project. It has no Lake settings. -/
+/-- Where the Lake settings of an engine hold. An engine keeps the options and the search path that
+it was created with, and it can be asked to elaborate again later, or to move to another file. An
+import of the CAD library compares this with the project of the document that is open then, and asks
+Lake about the document itself (`ImportRequest`, `Embedded.setupImports`). -/
+inductive SetupScope where
+  /-- For the files outside each project. They have no Lake settings. -/
   | loose
-  /-- A file of a project whose settings Lake did not confirm: the engine started with the answer
-  for another file, an answer kept from before, or no answer. -/
-  | unconfirmed
-  /-- The file at `path` in the project at `root`. `settings` is a hash of the project's settings
-  files as Lake read them. -/
-  | file (root path : String) (settings : UInt64)
+  /-- For no file: Lake did not confirm them. `why` is its reason, as the user gets it. -/
+  | unconfirmed (why : String)
+  /-- For the files of the project whose folder has the physical path `root`
+  (`Ideil.Rt.IO.physicalPath`), so that each spelling of the folder gives the same value.
+  `settings` is a hash of the project's settings files as Lake read them. -/
+  | project (root : String) (settings : UInt64)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
-namespace SetupDoc
+namespace SetupScope
 
-/-- The option that takes the document to the import, beside the project's own options. The import
+/-- The option that takes the scope to the import, beside the project's own options. The import
 removes it before it runs anything of the file or of the project. -/
 def key : Name := `weak.ideilCadSetup
 
-/-- `opts` with the document `d`, in place of any value that a lakefile gives `key`. -/
-def addTo (d : SetupDoc) (opts : LeanOptions) : LeanOptions :=
-  ⟨opts.values.insert key (.ofString (toJson d).compress)⟩
+/-- `opts` with the scope `s`, in place of any value that a lakefile gives `key`. -/
+def addTo (s : SetupScope) (opts : LeanOptions) : LeanOptions :=
+  ⟨opts.values.insert key (.ofString (toJson s).compress)⟩
 
-/-- The document that `opts` carries (`addTo`). The result is `none` without one, for an engine that
-no lookup of a project made, and `unconfirmed` for a value that is not a document. -/
-def of? (opts : Options) : Option SetupDoc :=
+/-- The scope that `opts` carries (`addTo`). The result is `none` without one, for an engine that no
+lookup of a project made, and `unconfirmed` for a value that is not a scope. -/
+def of? (opts : Options) : Option SetupScope :=
   if opts.contains key then
-    some ((Json.parse (opts.get key "") >>= fromJson?).toOption.getD .unconfirmed)
+    some <| (Json.parse (opts.get key "") >>= fromJson?).toOption.getD <|
+      .unconfirmed "the engine's own record of them does not read"
   else none
 
-end SetupDoc
+end SetupScope
+
+/-- The question that an engine asks before an import that reaches the CAD library, about the header
+that it is about to import. -/
+structure ImportRequest where
+  /-- Where the settings of the engine hold. -/
+  scope : SetupScope
+  /-- The path that the document was opened at. -/
+  path : System.FilePath
+  /-- The header of the text, which need not be the one on disk. -/
+  header : ModuleHeader
+  /-- Why nobody waits for the answer any more, when that is so. The question ends then. -/
+  over? : IO (Option String) := pure none
+
+/-- What Lake gives a file, in the form in which an engine gets it when it is created. -/
+structure ImportSetup where
+  /-- The options of the file, without the scope (`SetupScope.key`). -/
+  options : LeanOptions := {}
+  /-- The plugin libraries of the file's imports. -/
+  plugins : Array System.FilePath := #[]
+  /-- The other shared libraries of the file's imports. -/
+  dynlibs : Array System.FilePath := #[]
+  /-- The modules that Lake checked for the file and has in its artifact cache, each with Lake's two
+  groups of files (`Ideil.Project.SetupResult.importArts`). -/
+  importArts : Array (String × Array (Array System.FilePath)) := #[]
+  /-- The other modules that Lake checked for the file, each with its `.olean` at the place where a
+  search path leads to it. -/
+  pathModules : Array (String × System.FilePath) := #[]
+  deriving Repr, Inhabited
+
+/-- The answer to an `ImportRequest`. -/
+inductive ImportAnswer where
+  /-- The document is outside each project, as the engine is: there is no answer of Lake. -/
+  | loose
+  /-- Lake takes every import of the header as up to date, and gives this setup. -/
+  | current (setup : ImportSetup)
+  /-- Lake does not, or it gave no answer. `why` is the reason, as the user gets it. -/
+  | refused (why : String)
+  /-- The settings of the engine are not those of the document. `why` is what differs. An engine
+  that is made afresh for the document can have them. -/
+  | moved (why : String)
+  deriving Repr, Inhabited
 
 end Ideil.Engine
