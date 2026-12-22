@@ -42,7 +42,8 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
   by its place), a rolled camera, the lines of `#cad` commands, a term on the line after its
   command; a picture over the picture store's bound;
 * a `#cad` that failed: the view opened from its line shows no other command's solid and says that
-  the command gave none; `]` shows another solid, and the command mended shows its own;
+  the command gave none; `]` shows the first solid of the file and `[` the last, and the command
+  mended shows its own;
 * two views side by side, each with more segments than it draws: the frame fits the op store;
 * the built-in engine, through the bridge with a stand-in engine: each text that would reach the
   project's own copy of the CAD view library (an open with an unsaved header, a tab switch, an
@@ -741,29 +742,31 @@ def words (check : Check) : IO Unit := do
       (RunCad.picked { u with pickLine := some 0 }).noneAt.isNone &&
       (RunCad.picked { u with pickLine := some 1 }).pick == some `rod) ""
 
-/-- A user opens the view from the line of a `#cad` whose term has an error, while another command
-of the file gives a solid. -/
+/-- A user opens the view from the line of a `#cad` whose term has an error, while two other
+commands of the file give a solid. -/
 def failedCommand (check : Check) : IO Unit := do
   let w ← Worker.new
-  let text := s!"open LeanKernel Solid\n#cad {misspelt}\n\n\n#cad rod\n"
+  let text := s!"open LeanKernel Solid\n#cad {misspelt}\n\n\n#cad rod\n#cad disk\n"
   let says := "The #cad command on line 2 gave no solid."
   let s := settle (cmd (start text) .cadViewSide).1
   let sh ← pump { st := s, cadOpen? := some (opener w) }
   check "cad view: from the line of a #cad that failed, no solid is shown and the view says so"
-    ((pane? sh.st).any (fun p => p.pick.isNone && p.solids.map (·.decl) == #[`rod]) &&
+    ((pane? sh.st).any (fun p => p.pick.isNone && p.solids.map (·.decl) == #[`rod, `disk]) &&
       (frame sh.st).images.isEmpty && (edgeLines (frame sh.st)).isEmpty &&
       shows (frame sh.st) says && !shows (frame sh.st) "[line 5")
     s!"{(pane? sh.st).map fun p => (p.pick, RunCad.statusText p)}"
-  -- `]` on the view shows the solid of the other command, and the words go
-  let rod ← pump { sh with st := settle (evs sh.st [.key (.char ']')]).1 }
-  check "cad view: from there ] shows the solid of the other command"
-    ((pane? rod.st).any (fun p => p.pick == some `rod && p.shownPicture?.isSome) &&
-      !shows (frame rod.st) says) s!"{(pane? rod.st).map RunCad.statusText}"
-  -- the view opened from the same line again
-  let again ← pump { rod with st := settle (cmd (settle rod.st.swapped) .cadViewSide).1 }
-  check "cad view: opened from the line of the failed #cad again, it shows none again"
-    ((pane? again.st).any (·.pick.isNone) && shows (frame again.st) says)
-    s!"{(pane? again.st).map RunCad.statusText}"
+  -- `]` on the view shows the first solid, `[` the last, and the words go; between them the view is
+  -- opened from the same line again
+  let mut again := sh
+  for (key, name, place) in [(']', `rod, "first"), ('[', `disk, "last")] do
+    let shown ← pump { again with st := settle (evs again.st [.key (.char key)]).1 }
+    check s!"cad view: from there {key} shows the {place} solid of the file"
+      ((pane? shown.st).any (fun p => p.pick == some name && p.shownPicture?.isSome) &&
+        !shows (frame shown.st) says) s!"{(pane? shown.st).map RunCad.statusText}"
+    again ← pump { shown with st := settle (cmd (settle shown.st.swapped) .cadViewSide).1 }
+    check s!"cad view: after {key}, opened from the line of the failed #cad again, it shows none"
+      ((pane? again.st).any (·.pick.isNone) && shows (frame again.st) says)
+      s!"{(pane? again.st).map RunCad.statusText}"
   -- the term mended: the command's own solid
   let fixed := Buffer.ofString (text.replace s!"#cad {misspelt}\n" "#cad plate\n")
   let s := again.st.swapped.modifyDoc (·.withText fixed) |>.swapped
