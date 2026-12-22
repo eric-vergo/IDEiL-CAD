@@ -3,7 +3,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Project.Engines
+import Ideil.Project.Tree
 import Ideil.Project.Trust
+import Ideil.UI.EngineBridge
 import LeanTests.Support.Check
 import LeanTests.Support.Permits
 import LeanTests.Support.TempDir
@@ -31,9 +33,16 @@ these checks open files that import it, in the embedded engine and in the superv
    new engine shows the file with its new settings.
 6. **Kept answers** (`answers`): the answers of Lake that IDEiL keeps for a path do not serve the
    project or the file that a moved link in the path leads to.
+7. **Places** (`places`, `placeSizes`): a file of a package that an enclosing project includes. It
+   has this project, and its sizes, by each path that leads to the folder of the file: another
+   letter case, the other form of an accent, and links to the folder from inside and outside the
+   project. The package alone has another dependency, which gives other sizes. A link to the file
+   alone belongs to the place where it is.
+8. **Trust** (`lentTrust`): a link in a trusted project to a folder of another project does not lend
+   it the trust, and a link to a trusted project keeps its trust.
 
-The projects are asked for with the real `lake`. They have no dependency, and only the last one has
-a module to build.
+The projects are asked for with the real `lake`. Only those of the last three parts have modules to
+build.
 -/
 
 namespace LeanTests.DocumentIdentity
@@ -153,7 +162,7 @@ def paths (check : Check) : IO Unit := withTempDir fun tmp => do
   check "physical path: a relative path is taken from the current folder"
     ((← Ideil.Rt.IO.physicalPath "lean-toolchain") == (← IO.FS.realPath (cwd / "lean-toolchain")))
     ""
-  -- (links stay in the absolute path: the project of a file is found from the path as opened)
+  -- (links stay in the absolute path: it is the name that the user gave)
   same "absolute path" absolutize #[
     ("/linked/Doc.lean", "/linked/Doc.lean"), ("/./linked/./Doc.lean", "/linked/Doc.lean"),
     ("//linked//Doc.lean/", "/linked/Doc.lean"), ("/linked/sub/../Doc.lean", "/linked/Doc.lean"),
@@ -455,6 +464,196 @@ def answers (check : Check) : IO Unit := withTempDir fun tmp => do
   check "kept answer: it does not serve another file that a moved link leads to"
     (link.1 != "cached") s!"{link}"
 
+/-! ## 7. Places -/
+
+/-- Two folders with a library `Dimensions` (heights 4 and 5), and a project `outer` that takes the
+first and includes the package `outer/inner` by the path `path`. The package itself names the
+second folder. `outer/inner/Client.lean` has a block of the sides 2, 3 and the height. -/
+def twoHeights (tmp : System.FilePath) (path : String := "inner") : IO Unit := do
+  let require (name path : String) := s!"\n[[require]]\nname = \"{name}\"\npath = \"{path}\"\n"
+  let make (dir : System.FilePath) (name lib : String) (requires : String) : IO Unit := do
+    IO.FS.createDirAll dir
+    IO.FS.writeFile (dir / "lakefile.toml")
+      (s!"name = \"{name}\"\n" ++ requires ++ s!"\n[[lean_lib]]\nname = \"{lib}\"\n")
+    IO.FS.writeFile (dir / "lean-toolchain") s!"{ideilToolchain}\n"
+  for (dir, height) in [("four", 4), ("five", 5)] do
+    make (tmp / dir) "dims" "Dimensions" ""
+    IO.FS.writeFile (tmp / dir / "Dimensions.lean") s!"def height : Nat := {height}\n"
+  make (tmp / "outer") "outer" "Outer" (require "dims" "../four" ++ require "inner" path)
+  make (tmp / "outer" / "inner") "inner" "Client" (require "dims" "../../five")
+  IO.FS.writeFile (tmp / "outer" / "inner" / "Client.lean")
+    "import CadView\nimport Dimensions\nopen LeanKernel Solid\n\
+      #cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (height : Rat)))\n"
+
+/-- The links to the package of `twoHeights` and to its project: the name of each way, and the path
+of `Client.lean`. `door` leads to the folder that holds all of them. -/
+def waysIn (tmp : System.FilePath) : IO (Array (String × System.FilePath)) := do
+  linkTo "inner" (tmp / "outer" / "link")
+  IO.FS.createDirAll (tmp / "else")
+  linkTo "../outer/inner" (tmp / "else" / "link")
+  linkTo "../outer" (tmp / "else" / "project")
+  linkTo "." (tmp / "door")
+  let ways := #[
+    ("its own path", tmp / "outer" / "inner"), ("a link in the project", tmp / "outer" / "link"),
+    ("a link from outside", tmp / "else" / "link"),
+    ("a link to the project", tmp / "else" / "project" / "inner"),
+    ("two links", tmp / "else" / "project" / "link"),
+    ("a link above the project", tmp / "door" / "outer" / "inner")]
+  -- (on a volume that tells letter cases apart, the other case is another folder)
+  let other := tmp / "outer" / "INNER"
+  let ways := if ← other.pathExists then ways.push ("another letter case", other) else ways
+  return ways.map fun (what, dir) => (what, dir / "Client.lean")
+
+/-- The project found for a file of an included package, by each path to its folder. -/
+def places (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root? (p : System.FilePath) : IO (Option System.FilePath) :=
+    return (← engineWorkspace? p).map (·.realRoot)
+  -- the package is named as it lies in the project, and by its full path
+  for (how, path) in [("by a relative path", "inner"), ("by its full path",
+      (tmp / "outer" / "inner").toString), ("through a link", "link"),
+      ("with dots", "./inner/../inner")] do
+    twoHeights tmp path
+    for (what, file) in ← waysIn tmp do
+      check s!"place: a package included {how}, opened by {what}, belongs to the project"
+        ((← root? file) == some (tmp / "outer")) s!"{← root? file}"
+  -- the spelling of the project's folder is that of the path, when the path goes through it
+  let spelled (p : System.FilePath) : IO (Option System.FilePath) :=
+    return (← engineWorkspace? p).map (·.root)
+  check "place: the project keeps the spelling of a path that goes through it"
+    ((← spelled (tmp / "else" / "project" / "link" / "Client.lean")) ==
+        some (tmp / "else" / "project") &&
+      (← spelled (tmp / "door" / "outer" / "link" / "Client.lean")) ==
+        some (tmp / "door" / "outer")) ""
+  check "place: the project has its physical path when a link leads into it from outside"
+    ((← spelled (tmp / "else" / "link" / "Client.lean")) == some (tmp / "outer")) ""
+  -- a package of `.lake/packages`, and a folder of a project without a lakefile of its own
+  project (tmp / "outer" / ".lake" / "packages" / "q") #[("Q", false)] #[("Q.lean", "")]
+  linkTo "../outer/.lake/packages/q" (tmp / "else" / "q")
+  linkTo "outer/.lake" (tmp / "lake")
+  for p in ["outer/.lake/packages/q/Q.lean", "else/q/Q.lean", "lake/packages/q/Q.lean"] do
+    check s!"place: a fetched package belongs to the project that fetched it: {p}"
+      ((← root? (tmp / p)) == some (tmp / "outer")) s!"{← root? (tmp / p)}"
+  IO.FS.createDirAll (tmp / "outer" / "deep" / "er")
+  linkTo "../outer/deep/er" (tmp / "else" / "er")
+  check "place: a folder of a project that is reached by a link belongs to the project"
+    ((← root? (tmp / "else" / "er" / "New.lean")) == some (tmp / "outer") &&
+      (← Tree.rootOfDir (tmp / "else" / "er")) == tmp / "outer") ""
+  -- a folder that a project reaches by a link belongs to the place where the folder is
+  IO.FS.createDirAll (tmp / "loose")
+  linkTo "../loose" (tmp / "outer" / "loose")
+  check "place: a folder outside each project does not become part of one that links to it"
+    ((← root? (tmp / "outer" / "loose" / "A.lean")).isNone) ""
+  -- a link to one file
+  linkTo "../outer/inner/Client.lean" (tmp / "else" / "Client.lean")
+  linkTo "../../outer/inner/Client.lean" (tmp / "outer" / "deep" / "Client.lean")
+  check "place: a link to the file alone belongs to the place where the link is"
+    ((← root? (tmp / "else" / "Client.lean")).isNone &&
+      (← root? (tmp / "outer" / "deep" / "Client.lean")) == some (tmp / "outer")) ""
+  -- the two forms of an accent: `é` in one character, and `e` with a combining accent
+  for (stored, asked) in [("caf\u00e9", "cafe\u0301"), ("cafe\u0301", "caf\u00e9")] do
+    let home := tmp / s!"home-{stored.length}"
+    twoHeights home stored
+    IO.FS.rename (home / "outer" / "inner") (home / "outer" / stored)
+    -- (on a volume that tells the two forms apart, the other form is another folder)
+    if ← (home / "outer" / asked).pathExists then
+      check s!"place: the other form of an accent leads to the same project ({stored.length})"
+        ((← root? (home / "outer" / asked / "Client.lean")) == some (home / "outer"))
+        s!"{← root? (home / "outer" / asked / "Client.lean")}"
+      IO.FS.writeFile (home / "outer" / "lakefile.toml")
+        s!"name = \"outer\"\n\n[[require]]\nname = \"inner\"\npath = \"{asked}\"\n"
+      check s!"place: so does the other form in the lakefile ({stored.length})"
+        ((← root? (home / "outer" / stored / "Client.lean")) == some (home / "outer")) ""
+  -- the folders of the settings, by their physical paths
+  project (tmp / "p") #[("P", false)]
+  project (tmp / "dep") #[("D", false)]
+  project (tmp / "else" / "dep") #[("E", false)]
+  IO.FS.writeFile (tmp / "p" / "lakefile.toml") <|
+    lakefile #[("P", false)] ++ "\n[[require]]\nname = \"dep\"\npath = \"../dep\"\n" ++
+      s!"\n[[require]]\nname = \"other\"\npath = \"{tmp / "else" / "dep"}\"\n"
+  linkTo "../p" (tmp / "else" / "p")
+  let scan ← settingsScan (tmp / "else" / "p")
+  let read ← scan.files.filterMapM fun f => do
+    if f.stamp.isNone then return none
+    return some (← Ideil.Rt.IO.physicalPath f.path)
+  check "settings: two package folders whose paths look equal through a link are both looked at"
+    (read.contains (tmp / "dep" / "lakefile.toml") &&
+      read.contains (tmp / "else" / "dep" / "lakefile.toml")) s!"{read}"
+  let roots (p : System.FilePath) : SetupResult := { searchPath := #[p] }
+  check "late answer: a folder beside a linked project is the folder that the link leads to"
+    ((← judge (roots s!"{tmp}/else/p/../dep") (roots (tmp / "dep"))) == .same &&
+      (← judge (roots s!"{tmp}/else/p/../dep") (roots (tmp / "else" / "dep"))) != .same) ""
+  -- a request for a project whose link moved since then
+  let some ws ← engineWorkspace? (tmp / "else" / "p" / "P.lean")
+    | throw (IO.userError "no workspace found")
+  let ask := lakeRequestProblem? (← permit .lake) ws (← lakeFor ws)
+  let before ← ask
+  project (tmp / "p2") #[("P", false)]
+  linkTo "../p2" (tmp / "else" / "p")
+  check "request to Lake: it does not run in the project that a moved link leads to"
+    (before.isNone && (← ask) == some s!"Lake project changed in {tmp / "else" / "p"}")
+    s!"{before} {← ask}"
+
+/-- The sizes of the file of the included package, by each path to its folder, in both engines. -/
+def placeSizes (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  twoHeights tmp (tmp / "outer" / "inner").toString
+  let some ws ← engineWorkspace? (tmp / "four" / "Dimensions.lean")
+    | throw (IO.userError "no workspace found")
+  -- (the project and the package alone each build the dependency that they name)
+  for dir in [tmp / "outer", tmp / "outer" / "inner"] do
+    let r ← IO.Process.output { cmd := (← lakeFor ws).toString, args := #["build", "Dimensions"],
+                                cwd := some dir }
+    unless r.exitCode == 0 do throw (IO.userError s!"lake build Dimensions: {r.stderr}")
+  for (what, file) in ← waysIn tmp do
+    for (kind, make) in kinds do
+      withEngine make file fun eng _ => do
+        eng.openDoc file (← IO.FS.readFile file)
+        let ms ← settled eng
+        check s!"{kind}: a file of an included package, opened by {what}, has the sizes of its \
+            project" (measured ms 4 && !measured ms 5) s!"{ms}"
+
+/-! ## 8. Trust -/
+
+/-- A link to a folder lends no trust, and takes none away. -/
+def lentTrust (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let text := "#eval 6 * 7\n"
+  project (tmp / "trusted") #[("Mine", false)] #[("Mine.lean", text)]
+  project (tmp / "other") #[("Sub", false)]
+  IO.FS.createDirAll (tmp / "other" / "sub")
+  IO.FS.writeFile (tmp / "other" / "sub" / "Y.lean") text
+  IO.FS.createDirAll (tmp / "loose")
+  IO.FS.writeFile (tmp / "loose" / "Z.lean") text
+  linkTo "../other/sub" (tmp / "trusted" / "out")
+  linkTo "../loose" (tmp / "trusted" / "loose")
+  linkTo "../trusted" (tmp / "other" / "back")
+  trusting (tmp / "store") (tmp / "trusted") do
+    for (kind, name) in [(Ideil.UI.EngineKind.embedded, "embedded"), (.supervised, "supervised")] do
+      -- what the editor shows of the file, or the reason why no engine runs
+      let shows (file : System.FilePath) : IO (Array String) := do
+        try
+          let (eng, _) ← Ideil.UI.EngineBridge.createEngine {} kind file
+          try
+            eng.openDoc file text
+            settled eng
+          finally eng.shutdown
+        catch e => return #[toString e]
+      let refusal := #[Ideil.UI.Trust.refusal .engine]
+      let out ← shows (tmp / "trusted" / "out" / "Y.lean")
+      check s!"trust: {name}: a file of another project does not run through a link in a trusted \
+          one" (out == refusal) s!"{out}"
+      let out ← shows (tmp / "trusted" / "loose" / "Z.lean")
+      check s!"trust: {name}: nor does a file of a folder outside each project" (out == refusal)
+        s!"{out}"
+      let out ← shows (tmp / "other" / "back" / "Mine.lean")
+      check s!"trust: {name}: a file of the trusted project runs, also through a link in another"
+        (mentions out "42") s!"{out}"
+    let asked ← Trust.subjectsOf (tmp / "trusted" / "out" / "Y.lean") true
+    check "trust: the question names the project that the folder belongs to"
+      (asked.map (fun t => (t.path, t.level)) == #[((tmp / "other").toString, .restricted)])
+      s!"{repr asked}"
+
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   paths check
@@ -463,5 +662,8 @@ def run (check : Check) : IO Unit := do
   neighbours check
   changes check
   answers check
+  places check
+  placeSizes check
+  lentTrust check
 
 end LeanTests.DocumentIdentity

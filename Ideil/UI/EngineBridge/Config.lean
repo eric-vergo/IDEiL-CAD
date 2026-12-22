@@ -496,7 +496,7 @@ def supervisedFallbackMessage (e : String) : String :=
 number, and why the scan of them is not complete when it is not (`Project.SettingsScan.gap?`). They
 are these:
 
-* the Lake workspace root of the package of the file (none for a loose file);
+* the physical path of the Lake workspace of the file (none for a loose file);
 * each file of the settings of the workspace (`Project.settingsScan`). These are the
   `lean-toolchain`, `lakefile.lean`, `lakefile.toml` and `lake-manifest.json` of the workspace
   folder. They are also those of each package that Lake has on local disk for it (a path dependency
@@ -514,7 +514,7 @@ def settingsReading (path : System.FilePath) : IO (UInt64 × Option String) := d
   let ws? ← try Project.engineWorkspace? path (toolchain := false) catch _ => pure none
   let some ws := ws? | return (0, none)
   let scan ← Project.settingsScan ws.root
-  let mut h : UInt64 := mixHash 7 (hash ws.root.toString)
+  let mut h : UInt64 := mixHash 7 (hash ws.realRoot.toString)
   for f in scan.files do
     h := mixHash h (hash f.path.toString)
     -- (the text, not the file's time alone: a rewrite that keeps size and time is another text)

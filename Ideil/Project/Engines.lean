@@ -411,10 +411,10 @@ private def setupDocIn (ws : Workspace) (doc : System.FilePath) (fs : Array Sett
   .file ws.realRoot.toString doc.toString (hash (ws.toolchain?, settingsState fs))
 
 /-- The document that a setup belongs to when Lake gives it now for the file that is opened at
-`path` (`Engine.SetupDoc`). The workspace is found from the path as it is spelled
-(`engineWorkspace?`), as for the engine itself and for workspace trust. Thus a symbolic link to a
-file of another project is a document of the project that holds the link. The function throws when a
-lookup fails, also that of the workspace. A failed search does not make a file loose. -/
+`path` (`Engine.SetupDoc`). The workspace is found from the physical folder that holds the file
+(`engineWorkspace?`), as for the engine itself and for workspace trust. Only a symbolic link to a
+file is not followed: it is a document of the project that holds the link. The function throws when
+a lookup fails, also that of the workspace. A failed search does not make a file loose. -/
 def setupDoc (path : System.FilePath) : IO Engine.SetupDoc := do
   let some ws ← engineWorkspace? path
     -- (`engineWorkspace?` gives `none` for a failed search too, and `find?` throws)
