@@ -278,8 +278,10 @@ import graphs of two to four modules, without the option. The second rests on th
 that the tests build. A module whose row the command does not have counts as leading
 to both kinds of statement. Other modules keep the trace of Lake, byte for byte, so a
 fetched package without these statements keeps its cached build. Pinned Lake, and a
-build that measures nothing with such a module, expect the trace of Lake and compile
-the module again.
+build that measures nothing with such a module, expect the trace of Lake: they compile
+the module again after a build that measured with it, and after a change of that code
+they can keep it as it was. A later build or run that measures compares the complete
+trace again, and so does a lookup of the private driver.
 
 `lean FILE` and `lake env lean FILE` give the private compiler whatever compiled
 imports are on the path, so every result of such a run, theorems included, is about
