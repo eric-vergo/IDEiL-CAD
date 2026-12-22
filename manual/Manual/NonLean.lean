@@ -1403,6 +1403,19 @@ file := "Build-bundle-and-gate-scripts"
   License: Apache-2.0. The file defines `usage`, `dirty`, `identity_of`, `link_ref`, `source_url`,
   `copy_source`, `entries`.
 
+: `scripts/cad-delivery.py` (code)
+
+  Signs the CAD measurement program and plugins in dependency order. Checks their inputs, the
+  compiled pins in the command and hosts, and the installed files against the build records.
+
+  Why not Lean: Python drives the system tools and reads Mach-O files and link responses between
+  Lake builds. No program under inspection has to run.
+
+  License: Apache-2.0. The file defines `release`, `require`, `regular`, `pin`, `encoded`, `write`,
+  `profile`, `signature`, `derivative`, `libraries`, `exports`, `plugin`, `response`, `objects`,
+  `initializers`, `evidence`, `helper_link`, `plugin_link`, `check_modules`, `tools`, `records`,
+  `hosts`, `host_link`, `finalize`, `installed`, `main`.
+
 : `scripts/build-manifest.py` (code)
 
   The build manifests of a bundle. BUILD-INPUTS.json lists the flavour, the selected components,
@@ -1676,6 +1689,16 @@ file := "Build-bundle-and-gate-scripts"
   `kill_group`, `kill_due`, `wait_group`, `end_group`, `cmd_run`, `take_abort`, `cmd_take`,
   `cmd_free`, `cmd_status`, `cmd_break`, `selftest`.
 
+: `scripts/cad-distribution.sh` (code)
+
+  Stages a private compiler and Lake in a new directory. Checks both plugin link maps, imported
+  libraries and symbols against the local build.
+
+  Why not Lean: Shell runs the system object and image tools and stages the programs before the
+  compiler entry can start.
+
+  License: Apache-2.0. The file defines `check_plugin`.
+
 : `scripts/cad-worktree.sh` (code)
 
   Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
@@ -1864,15 +1887,15 @@ file := "Build-bundle-and-gate-scripts"
   binary for four types of names. These are the name of a hook variable, a symbol of
   Ideil.Rt.TestBuild, a symbol that only the C test objects define, and the initializer of a module
   of a library that comes with the app (lakefile.lean's `bundledLibs`), which the app offers as a
-  plugin; the editor's programs may link exactly the modules of the CAD scene format (the layer
-  `Scene` of `scripts/layers.txt`), whose sources must declare no initializer, option, syntax
-  category, environment extension, attribute, export or extern. The names of the hook variables
-  come from `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the
-  names that the compiled test objects hold; those names and the symbols are read from
-  `scripts/c-symbols.txt` (not from a build folder). It must find none (with a self-test on the
-  test build and on a planted object). `--source ROOT` reads the names from the release checkout.
-  `names` compares each `IDEIL_*` variable that the sources of the product name with the
-  environment page of the manual.
+  plugin; the plugins and the separate measuring program each have an exact initializer list, and
+  the editor's programs may link exactly the modules of the CAD scene format (the layer `Scene` of
+  `scripts/layers.txt`), whose sources must declare no initializer, option, syntax category,
+  environment extension, attribute, export or extern. The names of the hook variables come from
+  `Ideil/Rt/TestBuild.lean`, from the getenv calls of the C test objects and from the names that
+  the compiled test objects hold; those names and the symbols are read from `scripts/c-symbols.txt`
+  (not from a build folder). It must find none (with a self-test on the test build and on a planted
+  object). `--source ROOT` reads the names from the release checkout. `names` compares each
+  `IDEIL_*` variable that the sources of the product name with the environment page of the manual.
 
   Each variable must be documented and must not be a test hook, and `names` does the same check on
   the strings of the binaries. `launch` starts the product once under the GUI lock with each hook
@@ -2359,9 +2382,10 @@ file := "Build-bundle-and-gate-scripts"
   `toolchain_dir`, `toolchain_files`, `toolchain_check`, `toolchain_pins`, `materialize`,
   `sealed_env`, `shown`, `run`, `checker_ok`, `check`, `texport`, `export_tree`, `tree_digest`,
   `pins_checked`, `resolve`, `rsp_args`, `sdk_place_ok`, `link_sdk`, `link_check`, `write_seal`,
-  `build`, `sealed_ok`, `verify`, `adopt`, `selftest`, `recheck`, `recheck_here`, `rules_selftest`,
-  `main`, `build_folders_fresh`, `toolchain_roots`, `searchpath_ok`, `root_named_sources`,
-  `sdk_version`, `sdk_id`, `figure_audit_identity`, `figure_audit`, `lean_lib_files`.
+  `build`, `sealed_ok`, `verify`, `verify_products`, `adopt`, `selftest`, `recheck`,
+  `recheck_here`, `rules_selftest`, `main`, `build_folders_fresh`, `toolchain_roots`,
+  `searchpath_ok`, `root_named_sources`, `sdk_version`, `sdk_id`, `figure_audit_identity`,
+  `figure_audit`, `lean_lib_files`.
 
 
 # GUI shims (C, CoreFoundation)
@@ -3088,6 +3112,28 @@ file := "Test-suites-and-harness"
   `extra_item`, `read_write_form`, `failure_detaches`, `scratch_outside_tmp`, `main`,
   `attachments`, `MountWatch`.
 
+: `tests/engine/cad_hosts.py` (code)
+
+  Checks a private compiler, Lake builds and replay, project settings, wrapper imports, the engine
+  protocol and withdrawal of workspace trust.
+
+  Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
+  pipes as the supervisor.
+
+  License: Apache-2.0. The file defines `capture`, `run`, `exact`, `approx`, `compilation`,
+  `snapshot`, `prepare`, `check_copy`, `owner_loss`, `aliases`, `lifetime`, `profiles`,
+  `lake_options`, `shadow_cad`, `lake_replay`, `query_replay`, `lake_programs`, `mixed_project`,
+  `selective_build`, `check_implicit`, `fallback_import`, `computed_wrapper`, `effective_path`,
+  `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
+  `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
+  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
+  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
+  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
+  `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
+  `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
+  `stale_advice`, `stale_names`, `other_installation`, `running_engine`.
+
 : `tests/engine/run.sh` (code)
 
   Engine acceptance tests. They run `ideil-engine` in all three engine modes against
@@ -3099,10 +3145,11 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it is the suite runner around the built `ideil-engine` binary and
   diff.
 
-  License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
-  `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`, `gcrun`.
+  License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
+  `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
+  `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
+  `moved`, `kept`, `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 
@@ -3169,6 +3216,15 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `fixture`, `flip`, `ok`, `run`, `runAs`, `runIn`, `ref`,
   `variant`, `says`, `slotat`, `sigat`.
+
+: `tests/build/cad_delivery.sh` (code)
+
+  Checks that an edit or a change to ad hoc signing rebuilds the affected CAD pins and launcher,
+  that an unchanged build replays, and that stale inputs fail.
+
+  Why not Lean: Shell runs Lake and the verifier in a private copy, varying one input at a time.
+
+  License: Apache-2.0. The file defines `delivery`, `build`, `trial`, `changes`, `refused`.
 
 : `tests/build/rebuild-compare.sh` (code)
 
@@ -4261,9 +4317,10 @@ file := "Test-suites-and-harness"
   A hidden tab among six loses its tick in less than 1.5 s after its worker is killed. The worker
   of the shown tab is stopped, and another tab is shown. No tick comes back, no mark stays beside
   the declaration, and the next tab does not wait. The lakefile of a package required by path
-  changes under a hidden tab and a shown tab. An import that did not load during its build clears
-  its error by itself after the build (both engines). The re-check of a stopped worker does not
-  delay the re-check of another tab.
+  changes under a hidden tab and a shown tab. The package overrides of Lake give an imported
+  package another folder, and the shown tab follows (both engines). An import that did not load
+  during its build clears its error by itself after the build (both engines). The re-check of a
+  stopped worker does not delay the re-check of another tab.
 
   A file with a carriage return that no line feed follows opens as a modified tab that gives the
   reason and shows no double tick, if Lake rejects or accepts the file on disk. For each kind of
@@ -5287,9 +5344,9 @@ file := "Configuration"
 
 : `cadview/lakefile.toml` (config)
 
-  The Lake configuration of the cadview package: its one library `CadView` (the `#cad` command and
-  the CAD scene format) and its one dependency, leancad at the root's revision. The root package
-  requires it by path.
+  The Lake configuration of the cadview package specifies the `CadView` library (the `#cad` command
+  and the CAD scene format), the `cad-measure` program and the dependency on leancad at the root's
+  revision. The root package requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.

@@ -56,9 +56,10 @@ FEATURES = os.path.join(ROOT, "docs", "FEATURES.md")
 LAYERS = ["unit", "stub", "pty", "gui script", "real QA"]
 UNIT_FILES = {"Unit", "Engine", "Kernel", "Rt", "Interp", "SpawnClass", "LakeReuse", "LakeServerSetup",
               "SharedRuntime", "NotBuiltImports", "ProjectToolchain", "WorkerStop", "ToolchainSources",
-              "KeptEngines", "ExternalProbe", "GoalsSlowTail", "WorkerPreamble"}
+              "KeptEngines", "ExternalProbe", "GoalsSlowTail", "WorkerPreamble", "FreshImports"}
 # SpawnClass, LakeReuse, LakeServerSetup, SharedRuntime, ProjectToolchain, WorkerStop, ToolchainSources,
-# KeptEngines, ExternalProbe, GoalsSlowTail, WorkerPreamble: run by Engine; NotBuiltImports by LakeServerSetup
+# KeptEngines, ExternalProbe, GoalsSlowTail, WorkerPreamble, FreshImports: run by Engine; NotBuiltImports by
+# LakeServerSetup
 SECTIONS = OrderedDict([
     ("Commands", "command"), ("Menu items", "menu"), ("Key bindings", "key"),
     ("Mouse targets", "mouse"), ("Settings and environment", "setting"), ("Behaviours", "behaviour"),
@@ -100,7 +101,7 @@ def load_registry(dump_text):
             for fn in fs:
                 if fn.endswith((".lean", ".c", ".m", ".h")):
                     env.update(re.findall(r'"(IDEIL_[A-Z0-9_]+)"', read(os.path.join(dp, fn))))
-    for fn in ["Main.lean", "EngineMain.lean"]:
+    for fn in ["Main.lean", "EngineMain.lean", "CadEntry.lean", "CadEntry/Driver.lean"]:
         p = os.path.join(ROOT, fn)
         if os.path.exists(p):
             env.update(re.findall(r'"(IDEIL_[A-Z0-9_]+)"', read(p)))

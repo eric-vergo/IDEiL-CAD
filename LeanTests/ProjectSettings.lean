@@ -10,7 +10,7 @@ import LeanTests.Support.TempDir
 /-!
 # The settings of a project reach into the packages it has on disk
 
-What Lake gives a file depends on more than the four files in the workspace's own folder: a
+What Lake gives a file depends on more than the files in the workspace's own folder: a
 package required by path, or cloned under `.lake/packages`, has a lakefile, a manifest and a
 toolchain file of its own. `Project.settingsScan` lists them all, and the number an engine is
 created for (`EngineBridge.settingsToken`) and the key Lake's cached answers are kept under
@@ -19,7 +19,8 @@ folder:
 
 1. the list: the workspace's folder, a package the lakefile requires by path, a package that
    package requires by path (a dependency of a dependency, with no manifest that names it), a
-   path package and a cloned package the root's manifest names;
+   path package and a cloned package the root's manifest names, and the package overrides of the
+   workspace alone;
 2. the number moves when any one of those files changes: a dependency's lakefile, a dependency of
    a dependency's `lean-toolchain`, a cloned package's lakefile, a manifest created in a
    dependency, the root's manifest edited; and so does the stamp Lake's answers are kept under;
@@ -131,11 +132,11 @@ def run (check : Check) : IO Unit :=
     let norm (p : System.FilePath) := (Ideil.Core.Path.normPathRooted p).toString
     let folders : Array System.FilePath :=
       #[root, root / "sub", root / "deep", root / "vendored", root / ".lake" / "packages" / "g"]
-    let want := folders.flatMap fun d => (watchedFiles d).map norm
+    let want := folders.flatMap (fun d => (watchedFiles d).map norm) ++ #[norm (overridesFile root)]
     check "settings: the files of the workspace's folder, of a package required by path, of the \
         package that one requires by path, and of the path package and the clone its manifest \
-        names: four files of each folder"
-      (files.size == 20 && want.all fun w => files.any fun f => norm f.path == w)
+        names: four files of each folder, and the package overrides of the workspace"
+      (files.size == 21 && want.all fun w => files.any fun f => norm f.path == w)
       s!"{files.map (·.path)}"
     check "settings: a file that exists is listed with its time and size and a hash of its text, \
         one that does not with neither"
@@ -180,7 +181,8 @@ def run (check : Check) : IO Unit :=
     stamp ← stampOf root
     let ws : Workspace :=
       { root, lakefile := root / "lakefile.toml", name := "p", toolchain? := some ideilToolchain }
-    putRecord { root, stamp, leanPath := #["/l/a"], srcPath := #[], precompiled := false }
+    putRecord { root, realRoot := ws.realRoot, stamp, leanPath := #["/l/a"], srcPath := #[],
+                precompiled := false }
     let served ← record? ws
     let kept ← rewriteKeepingTime (root / "sub" / "lakefile.toml")
       "name = \"sub\"\n# option = false\n"
@@ -200,8 +202,8 @@ def run (check : Check) : IO Unit :=
     let manyScan ← settingsScan root
     let n := manyScan.files.size
     check "settings: a lakefile that requires eighty folders by path: no more folders are looked \
-        at than the cap, four files of each"
-      (n == 4 * settingsPackageCap) s!"{n}"
+        at than the cap, four files of each and the package overrides"
+      (n == 4 * settingsPackageCap + 1) s!"{n}"
     check "settings: that scan says it is not complete: it left folders out"
       (manyScan.gap?.any (·.contains "package folders")) s!"{manyScan.gap?}"
     let big := String.ofList (List.replicate (settingsTextCap + 1) 'x')

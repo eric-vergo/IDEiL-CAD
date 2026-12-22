@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Rt.IO
 import Ideil.Rt.SharedRuntime
@@ -31,8 +31,8 @@ import of the process only (`takePlugins`). An import that would load two plugin
 name (two builds of one library from two folders) fails with the reason (`pluginClash?`).
 
 A plugin of a library that comes with the app is a `RootedPlugin`: an import loads it only when
-the header imports a module under one of its roots (`pluginsFor`). A file that does not import the
-library does not load its native code.
+the header imports a module under one of its roots, directly or through a compiled wrapper
+(`pluginsFor`). A file that does not import the library does not load its native code.
 
 A native library that a check runs is one of its inputs. The process keeps the stamp of each library
 that it loads, taken before the load (`loadedLibs`). `Embedded.inputs` compares it with the file on

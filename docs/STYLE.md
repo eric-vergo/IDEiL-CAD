@@ -95,7 +95,8 @@ The same author lines apply to the code that the purity ledger lists, with the c
 of each language. Keep third-party notices unchanged.
 
 A file without imports has a blank line, then the module docstring. A file using the module system
-(`manual/Manual/Meta.lean`) has `module` on the line after the header, as in Mathlib. The header is
+(such as `manual/Manual/Meta.lean` or `CadEntry/Driver.lean`) has `module` on the line after the
+header, as in Mathlib. The header is
 literal: the gate compares the four lines, so a different name or a stray line is "malformed" and
 fixed by hand. There is no copyright line: the header names the licence (the `LICENSE` file) and the
 authors (`docs/design/gates.md`). `--fix-safe` inserts the block into a file that has
@@ -539,7 +540,7 @@ Where the STE form would lose precision, the precise wording stays. Code blocks,
 
 | Mathlib | IDEiL | Why |
 |---|---|---|
-| Every file is a `module` with `public import`s | plain `import` (the manual's `Meta.lean` excepted) | Moving 230 files to the module system means a visibility annotation on every declaration that crosses a file: a refactor with semantic weight, not a style pass. |
+| Every file is a `module` with `public import`s | plain `import`; excepted are the manual's metaprogram modules (`manual/Manual/Meta.lean`, `ApiMeta.lean`, `Meta/`) and `CadEntry/Driver.lean`, which needs `import all` to reach private declarations of the pinned Lake CLI | Moving 230 files to the module system means a visibility annotation on every declaration that crosses a file: a refactor with semantic weight, not a style pass. |
 | Theorem docstrings expected (`docBlameThm`) | theorems exempt in IDEiL's own code (the `proofs/` package documents every theorem) | IDEiL's own modules hold no theorems; exemptions match Lean core's `linter.missingDocs`, which the build switches on. |
 | `fun x ↦` preferred | `fun x =>` (2,500 uses) and `↦` both fine | Lean core writes `=>`; converting is churn with no gain for readers. |
 | No empty lines inside declarations (linter) | allowed | IDEiL's long `do` blocks (reducers, effect runners) use blank lines to separate steps. |

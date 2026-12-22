@@ -52,6 +52,14 @@ tag := "api-Ideil.UI.State.Groups-defs"
 
 {apiDecl Ideil.UI.State.verdictOf}
 
+{apiDecl Ideil.UI.State.quotesCadResult}
+
+{apiDecl Ideil.UI.State.isCadResult}
+
+{apiDecl Ideil.UI.State.resultLead?}
+
+{apiDecl Ideil.UI.State.shownDiags}
+
 {apiDecl Ideil.UI.State.toGroupWith}
 
 {apiDecl Ideil.UI.State.dropFocusedGroup}

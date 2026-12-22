@@ -1,5 +1,5 @@
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 # The trusted base of the proofs check and of the release (docs/design/proofs-package.md, "The
 # trusted base"): the check's own sources and build, the sealed build that makes the checked and
 # the shipped binaries the same bytes, and every script, profile and pin file that the release's
@@ -57,6 +57,8 @@ scripts/bundle-app.sh
 scripts/identity.sh
 scripts/build-manifest.py
 scripts/release-data.py
+scripts/cad-delivery.py
+scripts/CadInventory.lean
 scripts/site-assets.txt
 scripts/proved-pages.py
 mac/Info.plist

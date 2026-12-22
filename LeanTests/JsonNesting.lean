@@ -103,6 +103,8 @@ def run (check : Check) : IO Unit := withTempDir fun tmp => do
     (pure (AutoBlueprint.pathPackages tmp (nestedIn "packages" deep))) (·.isEmpty)
   quick check "lake-manifest.json (package entries)"
     (pure (manifestEntries tmp (nestedIn "packages" deep))) (·.isEmpty)
+  quick check "package-overrides.json (package entries)"
+    (pure (manifestEntries tmp "{}" (nestedIn "packages" deep))) (·.isEmpty)
   quick check "Lake's setup-file answer" (pure (parseSetupFile (nestedIn "paths" deep))) (!·.isOk)
 
 end LeanTests.JsonNesting

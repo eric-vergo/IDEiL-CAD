@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.Reach.Allow
 import LeanTests.Reach.Clocks
@@ -47,7 +47,7 @@ lists: `LeanTests/Reach/Allow.lean`.
 ## Implementation notes
 
 The modules checked are the programs' roots (the `*Main.lean` files at the top and under
-`Ideil/` and `IdeilGui/`: both builds' programs) and every module they import, which is what the
+`Ideil/` and `IdeilGui/`, plus `cadRoots`) and every module they import, which is what the
 programs link. The packages they import (LeAnTeX, PILean) are checked with them, as they are
 linked with them. A module that no program imports is not read: its `.olean` is not one that a
 gate's build brings up to date (the `IdeilGui` library's root is no default target), and an old
@@ -60,21 +60,29 @@ open Lean
 
 namespace LeanTests.Reach
 
-/-- The groups of modules to import together: each program root (a file named `…Main.lean`) on
-its own, with what it imports. -/
+/-- The standalone launcher, measurement process, command and compiler initializer. -/
+def cadRoots : Array String :=
+  #["CadEntry.lean", "cadview/MeasureMain.lean", "cadview/CadView.lean", "cadview/CadStartup.lean"]
+
+/-- The package and the file relative to the package for each root. -/
+def packageFile (f : String) : System.FilePath × String :=
+  if f.startsWith "cadview/" then ("cadview", (f.drop 8).toString) else (".", f)
+
+/-- Check each program and each compiler plugin root in its own environment. -/
 def groups : IO (Array (Array String)) := do
   let mut files := (← leanFilesIn "Ideil") ++ (← leanFilesIn "IdeilGui")
   for e in ← System.FilePath.readDir "." do
     if e.fileName.endsWith ".lean" && e.fileName != "lakefile.lean" then
       files := files.push e.fileName
   let isRoot := fun (f : String) => f.endsWith "Main.lean"
-  return (files.filter isRoot).map (#[·])
+  return (files.filter isRoot ++ cadRoots).map (#[·])
 
 /-- The source files without an `.olean`. Whether an `.olean` is current is Lake's to say: the
 gates build every target before they run this. -/
 def unbuilt (files : Array String) : IO (Array String) :=
   files.filterM fun f => do
-    return !(← ((System.FilePath.mk ".lake/build/lib/lean" / f).withExtension "olean").pathExists)
+    let (pkg, rel) := packageFile f
+    return !(← ((pkg / ".lake/build/lib/lean" / rel).withExtension "olean").pathExists)
 
 /-- A declaration with a compiler attribute, as the inventory lists it. -/
 structure Attr where
@@ -430,7 +438,10 @@ def selftest : IO UInt32 := do
     -- the modules read: the programs' roots, each on its own; a library's root (whose `.olean`
     -- no gate's build brings up to date, and which can import an orphaned `.olean`) is not one
     let gs ← groups
-    unless gs.all (fun g => g.size == 1 && g.all (·.endsWith "Main.lean")) &&
+    unless gs.all (fun g => g.size == 1 && g.all fun f =>
+        f.endsWith "Main.lean" || cadRoots.contains f) &&
+        cadRoots.all (fun f => gs.contains #[f]) &&
+        moduleOfFile (packageFile "cadview/MeasureMain.lean").2 == `MeasureMain &&
         gs.any (· == #["IdeilGui/ProductMain.lean"]) &&
         !gs.any (fun g => g.contains "IdeilGui.lean" || g.contains "Ideil.lean") do
       IO.println s!"  selftest: the groups are not the programs' roots: {gs}"
@@ -572,7 +583,7 @@ def run (args : List String) : IO UInt32 := do
   initSearchPath sysroot [".lake/build/lib/lean"]
   match args with
   | "--group" :: files =>
-    let w ← World.load sysroot (files.toArray.map moduleOfFile)
+    let w ← World.load sysroot (files.toArray.map fun f => moduleOfFile (packageFile f).2)
     for l in (analyse w classes).lines do IO.println l
     return 0
   | ["clocks"] => Clocks.check

@@ -101,8 +101,10 @@ first `import` line of the file and waits for idle. It prints
 3. It prints every 250 ms for N seconds:
    `t=<ms> pid=<worker pid> busy=<bool> cpu=<worker CPU ms> note=<one-shot note or ->`.
 
-`--then FILE2` with any other query opens FILE, waits for idle, and opens FILE2 in the same engine
-(as a tab switch does). Then it answers the query for FILE2. `--scenario` runs a fixed sequence (an
+`--then FILE2` with any other query opens FILE, waits for idle, then opens FILE2. The embedded
+and supervised engines resolve a new project before opening the second file. Within one
+workspace they retain the engine if the settings apply. The query concerns FILE2.
+`--scenario` runs a fixed sequence (an
 edit, its revert, a header change, its revert, a restart), and prints the state after each step.
 
 ## Auto-blueprint
@@ -218,7 +220,8 @@ codes:
 * 2: engine failure or timeout;
 * 3: answered, but without the settings of the project. Lake gave no answer for the file: its
   lookup failed, took too long, or named imports that are not built. Two `project:` lines on
-  standard error say so.
+  standard error say so. `--diags` also gives 3, with one such line and no messages, when the
+  settings or the imports changed meanwhile, or when `CadView` cannot measure over the imports.
 
 Every line that the program prints (but the NDJSON of `--export`, which is meant for a file and
 whose strings JSON escapes) goes through `printSafe` or `eprintSafe`: the names, messages, goals
@@ -636,22 +639,9 @@ def runKernel (a : Args) (file : System.FilePath) : IO UInt32 := do
     eprintSafe s!"elaborated in {t1 - t0} ms, {n} commands"
   -- Elaboration and verification can both outlive the settings used at setup.
   let current : IO Bool := do
-    let now ← Ideil.Project.engineWorkspace? file
-    if now != info.ws? then
-      let tc := (now.bind (·.toolchain?)).getD "no toolchain"
-      eprintSafe s!"project: the project or its toolchain changed during the check ({tc})"
+    if let some why ← info.settingsWarning? file (some eng) then
+      eprintSafe s!"project: {why}"
       return false
-    if let some ws := now then
-      if let some why ← ws.toolchainProblem? then
-        eprintSafe s!"project: {why}"
-        return false
-      let scan ← Ideil.Project.settingsScan ws.root
-      if let some why := scan.gap? then
-        eprintSafe s!"project: cannot confirm the settings ({why})"
-        return false
-      unless info.setup?.any (·.stamp == scan.files) do
-        eprintSafe "project: the project settings changed during the check"
-        return false
     return true
   unless ← current do return ← finish (if a.check then 3 else 2)
   if a.exportOnly then
@@ -770,14 +760,15 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
   -- inside a Lake workspace the external server runs in the root with the project's toolchain,
   -- and the embedded engine gets Lake's search path; outside one, the server runs next to the
   -- file and embedded uses the sysroot
-  let (eng, info) ← if a.engine == "external" then
-      Ideil.Project.createExternal (← cliPermit file) file (goalTimeoutMs := a.timeoutMs)
+  let create (path : System.FilePath) := do
+    let permit ← cliPermit path
+    if a.engine == "external" then
+      Ideil.Project.createExternal permit path (goalTimeoutMs := a.timeoutMs)
     else if a.engine == "supervised" then
-      -- same as embedded, in a worker; the tool's embedded engine has no `#eval` display
-      Ideil.Project.createSupervised (← cliPermit file) file (goalTimeoutMs := a.timeoutMs)
-        (interp := false)
+      Ideil.Project.createSupervised permit path (goalTimeoutMs := a.timeoutMs) (interp := false)
     else
-      Ideil.Project.createEmbedded (← cliPermit file) file (goalTimeoutMs := a.timeoutMs)
+      Ideil.Project.createEmbedded permit path (goalTimeoutMs := a.timeoutMs)
+  let (eng, info) ← create file
   if a.verbose then
     if let some ws := info.ws? then
       eprintSafe s!"[project] {ws.name} at {ws.root} toolchain={ws.toolchain?.getD "-"}"
@@ -802,25 +793,52 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
       eprintSafe s!"engine timeout after {a.timeoutMs} ms"
       eng.shutdown
       return 2
-    -- `--then FILE2` without `--watch` opens FILE2 next in the same engine (a tab
-    -- switch: the supervised engine respawns its worker with the search path computed for FILE)
-    -- and every query below is about FILE2
-    let file ← match a.then?, a.watch? with
-      | some f2, none => do
-        eng.openDoc f2 (← IO.FS.readFile f2)
-        unless ← eng.waitIdle a.timeoutMs do
-          eprintSafe s!"engine timeout after {a.timeoutMs} ms (second file)"
-          eng.shutdown
-          return 2
-        pure f2
-      | _, _ => pure file
+    -- A tab switch in the same workspace exercises the running engine. Different
+    -- workspaces need their own lookup before the second import can start.
+    let file := if a.watch?.isNone then a.then?.getD file else file
+    let second := a.then?.isSome && a.watch?.isNone
+    let text ← if second then IO.FS.readFile file else pure text
+    let changed ← if second && a.engine != "external" then
+        pure ((← Ideil.Project.engineWorkspace? file) != info.ws?)
+      else pure false
+    if second && !changed then
+      eng.openDoc file text
+      unless ← eng.waitIdle a.timeoutMs do
+        eprintSafe s!"engine timeout after {a.timeoutMs} ms (second file)"
+        eng.shutdown
+        return 2
+    let retry ← if second && !changed && a.engine != "external" then
+        pure ((← eng.diagnostics).any
+          (·.message.startsWith Ideil.Engine.Embedded.cadSetupNeeded))
+      else pure false
+    let (eng, info) ← if changed || retry then do
+      eng.shutdown
+      if let some ws := info.ws? then Ideil.Project.invalidate ws.root
+      let (next, current) ← create file
+      if let some why := current.warning? then
+        eprintSafe s!"project: {why}"
+        eprintSafe noProjectNote
+      next.openDoc file text
+      unless ← next.waitIdle a.timeoutMs do
+        eprintSafe s!"engine timeout after {a.timeoutMs} ms (project lookup)"
+        next.shutdown
+        return 2
+      pure (next, current)
+    else pure (eng, info)
     if let some n := a.headerCycles? then return ← headerCycles eng a n text
     if a.scenario then
       let ok ← scenario eng a text
       eng.shutdown
       return if ok then 0 else 2
     if a.diags then
-      for d in ← eng.diagnostics do
+      let ds ← eng.diagnostics
+      if info.warning?.isNone && (a.engine != "external" || info.setup?.isSome) then
+        let own := if a.engine == "external" then none else some eng
+        if let some why ← info.settingsWarning? file own then
+          eprintSafe s!"project: {why}"
+          eng.shutdown
+          return 3
+      for d in ds do
         printSafe (fmtDiag d)
     if a.inputs then printSafe (inputsLine (← eng.inputs .all))
     if a.loadedLibs then
@@ -1069,6 +1087,7 @@ def serve (args : List String) : IO UInt32 := do
     try
       Ideil.Engine.Worker.serve permit wa (← IO.Process.getPID).toNat
         (fun c => IO.Process.exit c) (extra := autoBlueprintHandler permit wa.plugins)
+        (confirm := Ideil.Project.confirmImport permit)
     catch e =>
       eprintSafe s!"worker: {e}"
       IO.Process.exit 1

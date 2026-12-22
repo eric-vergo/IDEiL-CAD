@@ -420,8 +420,9 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   library for the imports of the user's files (`docs/design/bundled-libraries.md`): the compiled
   modules in `Contents/Resources/lean-libs/leancad/` and the library compiled as a plugin,
   `Contents/Frameworks/libleancad_LeanKernel.dylib`, which the supervised engine's worker loads for
-  a file that imports the library. No
-  program of the app links it (`scripts/product-check.sh static`); the stub suite's test program
+  a file that imports the library. The separate measuring program links the kernel
+  statically. The private compiler copies the compiled modules, plugin, measuring program
+  and both leancad licence texts from the application. The stub suite's test program
   `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library, its
   programs and its `proofs/` package, which carry material from other projects, are not built or
   shipped.
@@ -468,6 +469,9 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - What: every Lean executable links the toolchain's runtime and the libraries it uses; `IDEiL` and
   `ideil-engine` contain the Lean 4 v4.36.0 runtime, `Init`, `Std` and `Lean` (the elaborator and the
   embedded engine run in-process), linked statically from `~/.elan/toolchains/leanprover--lean4---v4.36.0/lib`.
+  The optional private compiler uses a local copy of the pinned toolchain's unmodified
+  `bin/lean`, `LICENSE` and `LICENSES`. The original Lake executable and the shared runtime stay in
+  the toolchain. The private entry links the pinned Lake library.
 - Source: <https://github.com/leanprover/lean4>, release v4.36.0.
 - Copyright: Microsoft Corporation, Lean FRO LLC and contributors. Licence: Apache License 2.0 (text
   above; the toolchain's `LICENSE`).
@@ -487,6 +491,27 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     the toolchain's files; `vendor/licenses/` has them from the projects' repositories
     (2026-11-12; the exact versions the toolchain links are not pinned there).
 - Modifications: none. Ships in: both executables.
+
+## Lake command handlers
+
+`CadEntry/Driver.lean` adapts parts of
+[`Lake/CLI/Main.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/lake/Lake/CLI/Main.lean)
+and [`Lake/CLI/Serve.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/lake/Lake/CLI/Serve.lean)
+to supply a workspace with a per-module CAD input. Mac Malone wrote the originals
+(© 2021 and 2022 respectively). Both carry the Apache 2.0 licence in Lean v4.36.0.
+The application and private compiler include `vendor/licenses/Lake-adaptations.txt`
+and `vendor/licenses/Lean-4-Apache-2.0.txt`.
+
+## Lean 4 constructor indices
+
+`CadView.Cad.generatedCtorIdx?` in `cadview/CadView/Cad/Weaker.lean` adapts the construction
+of a constructor index and its compiled implementation from Lean 4 v4.36.0,
+[`Lean/Meta/Constructions/CtorIdx.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/lean/Lean/Meta/Constructions/CtorIdx.lean).
+The original is by Leonardo de Moura and Joachim Breitner.
+Copyright (c) 2025 Lean FRO, LLC. All rights reserved. Apache License 2.0
+(`vendor/licenses/Lean-4-Apache-2.0.txt`, included with the private compiler).
+The adaptation constructs the expected types and terms for comparison with existing
+declarations. It neither adds declarations to Lean nor installs compiled code.
 
 ## GLFW's key table (data)
 

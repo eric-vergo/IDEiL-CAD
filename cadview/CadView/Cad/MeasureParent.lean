@@ -1,0 +1,210 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+-/
+import CadView.Cad.MeasurePolicy
+
+/-!
+# The host of a CAD measurement
+
+A trusted startup callback supplies a lease for this command. The host keeps both paths
+private and stable until every child has exited. No project option selects a program.
+The supervising task reserves one slot until it has reaped the child and joined all pipe tasks.
+-/
+
+namespace CadView.Cad.Measure
+
+open Lean System
+
+/-- Authorization for this generation. A change can only remove permission. -/
+inductive Access where
+  /-- The host authorizes measurement and publication. -/
+  | live
+  /-- No verified startup, or loss of its guarantee. Only ordinary diagnostics are allowed. -/
+  | ordinary
+  /-- An edit, cancellation or loss of permission. Publish nothing. -/
+  | stale
+  deriving BEq
+
+/-- The verified measuring program and a private parent directory for scratch space. -/
+structure Tool where
+  /-- Absolute path to the immutable executable. -/
+  executable : FilePath
+  /-- Absolute directory for this host process, outside all workspaces. -/
+  scratch : FilePath
+
+/-- One lease from the host, bound to the current import and document generation. -/
+structure Lease where
+  /-- The host generation in this process. -/
+  generation : UInt64
+  /-- Identity of the verified installation, including its measuring program. -/
+  build : ByteArray
+  /-- Absent if the verified measuring program is unavailable. -/
+  tool : Option (IO (Tool × IO Unit))
+  /-- Run the action exactly once under the host's guard against revocation and edits.
+  The access level must never increase during this lease. The first argument is true only
+  for publication to the command message log. -/
+  guardAccess : Bool → (Access → BaseIO Unit) → BaseIO Unit
+
+/-- Match the current elaboration to its host permission, before any computation starts. -/
+abbrev Host := Environment → Core.Context → BaseIO Lease
+
+/-- An ordinary import has no permission to start a program or issue an exact label. -/
+def ordinary : Lease := ⟨0, {}, none, fun _ f => f .ordinary⟩
+
+/-- The host lease and the cancellation token of the command. -/
+structure Session where
+  /-- Lease of the current command. -/
+  lease : Lease
+  /-- Lean's own cancellation token. -/
+  cancel : Option IO.CancelToken
+  /-- Lowest permission seen, including during pipe operations. -/
+  private access : IO.Ref Access
+
+/-- Obtain the lease once. Losing it cannot be repaired by a later host response. -/
+def beginSession (host : Host) : CoreM Session := do
+  let ctx ← read
+  let lease ← host (← getEnv) ctx
+  return ⟨lease, ctx.cancelTk?, ← IO.mkRef .live⟩
+
+/-- Commit a short action at the current access level. Do no blocking work in the action. -/
+def Session.commit (s : Session) (f : Access → BaseIO Unit) (publishing := false) :
+    BaseIO Unit :=
+  s.lease.guardAccess publishing fun level => do
+    let canceled ← match s.cancel with
+      | some tk => tk.isSet
+      | none => pure false
+    let status ← s.access.modifyGet fun old =>
+      let next := if canceled || level == .stale || old == .stale then Access.stale
+        else if level == .ordinary || old == .ordinary then .ordinary else .live
+      (next, next)
+    f status
+
+/-- Poll the same guard used at publication. Fail closed if it declines the action. -/
+def Session.status (s : Session) : BaseIO Access := do
+  let result ← IO.mkRef Access.stale
+  s.commit result.set
+  result.get
+
+private def drain (h : IO.FS.Handle) (cap : Nat) : IO ByteArray := do
+  let mut b := ByteArray.empty
+  for _ in [:cap + 1] do
+    let bs ← h.read (min 4096 (cap + 1 - b.size)).toUSize
+    if bs.isEmpty then return b
+    if b.size + bs.size > cap then throw (IO.userError "output cap")
+    b := b ++ bs
+  throw (IO.userError "read limit")
+
+private def failed {α : Type} (t : Task (Except IO.Error α)) : BaseIO Bool := do
+  unless ← IO.hasFinished t do return false
+  return !t.get.isOk
+
+private def exchange (s : Session) (tool : Tool) (dir : FilePath) (deadline : Nat)
+    (bytes : ByteArray) : IO (Except Failure ByteArray) := do
+  let args := #["-i", s!"HOME={dir}", s!"CFFIXED_USER_HOME={dir}", s!"TMPDIR={dir}",
+    "LEAN_NUM_THREADS=4", tool.executable.toString]
+  unless (← s.status) == .live do return .error .origin
+  if (← IO.monoMsNow) ≥ deadline then return .error .timeout
+  let (input, child) ← (← IO.Process.spawn {
+    cmd := "/usr/bin/env", args, inheritEnv := false, cwd := some dir
+    stdin := .piped, stdout := .piped, stderr := .piped }).takeStdin
+  let out ← IO.asTask (prio := .dedicated) (drain child.stdout maxReply)
+  let err ← IO.asTask (prio := .dedicated) (drain child.stderr 16384)
+  let keep ← IO.mkRef (some input)
+  let writer ← IO.asTask (prio := .dedicated) (do
+    input.write bytes
+    input.flush : IO Unit)
+  let reaped ← IO.mkRef false
+  try
+    repeat
+      unless (← s.status) == .live do return .error .origin
+      if (← IO.monoMsNow) ≥ deadline then return .error .timeout
+      if (← failed out) || (← failed err) || (← failed writer) then return .error .reply
+      if let some code ← child.tryWait then
+        reaped.set true
+        if code == 42 then return .error .timeout
+        if code == 127 || code == 126 then return .error .unavailable
+        unless code == 0 do return .error .reply
+        break
+      IO.sleep 2
+    let .ok () := writer.get | return .error .reply
+    let .ok stderr := err.get | return .error .reply
+    let .ok stdout := out.get | return .error .reply
+    unless stderr.isEmpty do return .error .reply
+    return .ok stdout
+  finally
+    keep.set none
+    try
+      unless ← reaped.get do
+        try child.kill catch _ => pure ()
+        discard child.wait
+    finally
+      discard <| IO.wait writer
+      discard <| IO.wait out
+      discard <| IO.wait err
+
+private def run (s : Session) (bound : BoundRequest) (a : Attempt) :
+    IO (Except Failure Completed) := do
+  let some stage := s.lease.tool | return .error .unavailable
+  let (tool, cleanup) ← stage
+  try
+    unless tool.executable.isAbsolute && tool.scratch.isAbsolute do return .error .unavailable
+    let some bytes := requestFrame? a bound.bytes | return .error .data
+    let dir := tool.scratch / s!"measure-{a.id}"
+    IO.FS.createDir dir
+    try
+      match ← exchange s tool dir a.deadline.toNat bytes with
+      | .error why => return .error why
+      | .ok response =>
+        let some done := accept? bound a response | return .error .reply
+        return .ok done
+    finally
+      IO.FS.removeDir dir
+  finally cleanup
+
+/-- One lock for reservations and short cache updates. Never wait for a task under it. -/
+private initialize stateLock : Std.BaseMutex ← Std.BaseMutex.new
+
+/-- Protect a short update of reservation or cache state. -/
+def locked {α : Type} (act : BaseIO α) : BaseIO α := do
+  stateLock.lock
+  try act finally stateLock.unlock
+
+private initialize slot : IO.Ref (Nat × Bool) ← IO.mkRef (0, false)
+
+private def reserve : BaseIO (Option UInt64) := locked do
+  let (n, busy) ← slot.get
+  if busy || n ≥ UInt64.size then return none
+  slot.set (n + 1, true)
+  return some n.toUInt64
+
+private def ownChild (s : Session) (bound : BoundRequest) (a : Attempt) :
+    BaseIO (Except Failure Completed) := do
+  try
+    match ← (run s bound a).toBaseIO with
+    | .ok r => return r
+    | .error _ => return .error .unavailable
+  finally
+    locked <| slot.modify fun (n, _) => (n, false)
+
+/-- Start one clean calculation. Wait through teardown even if the generation expires.
+An expired request, even one that eventually succeeds, cannot supply a result. -/
+def calculate (s : Session) (bound : BoundRequest) (deadline : Nat) :
+    ExceptT Failure CoreM Completed := do
+  if deadline ≥ UInt64.size then throwThe Failure .timeout
+  repeat
+    Core.checkInterrupted
+    unless (← s.status) == .live do throwThe Failure .origin
+    if (← IO.monoMsNow) ≥ deadline then throwThe Failure .timeout
+    if let some id ← reserve then
+      let a := Attempt.mk id s.lease.generation deadline.toUInt64
+      let task ← BaseIO.asTask (prio := .dedicated) (ownChild s bound a)
+      let result ← IO.wait task
+      Core.checkInterrupted
+      unless (← s.status) == .live do throwThe Failure .origin
+      if (← IO.monoMsNow) ≥ deadline then throwThe Failure .timeout
+      return ← ExceptT.mk (pure result)
+    IO.sleep 2
+  throwThe Failure .timeout
+
+end CadView.Cad.Measure

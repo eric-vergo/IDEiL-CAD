@@ -37,6 +37,9 @@ is on the machine, and a missing piece stops the build with its name. In outline
 
 | Path | What |
 |---|---|
+| `Contents/MacOS/cad-entry`, `Contents/MacOS/cad-measure` | the CAD launcher and the separate measuring program |
+| `Contents/Frameworks/libleancad_LeanKernel.dylib`, `Contents/Frameworks/libcadview_CadView.dylib` | kernel and command plugins |
+| `Contents/Resources/lean-libs/`, `Contents/Resources/cad-inventory.json` | compiled modules, the library list and the verified CAD file identities |
 | `Contents/MacOS/IDEiL` | the GUI (`lake build ideil-gui-product`, renamed), the bundle's only `CFBundleExecutable`; system frameworks only |
 | `Contents/MacOS/ideil-engine` | the built-in engine worker, statically linked: the supervised engine's fallback |
 | `Contents/MacOS/ideil-engine-rt` | the shared-runtime launcher (`c/ideil_engine_rt.c`, plain C, system libraries only, no rpath) |
@@ -49,7 +52,7 @@ is on the machine, and a missing piece stops the build with its name. In outline
 `NSHighResolutionCapable`, the `.lean` document type (`org.leanprover.lean-source`, exported) and folders as
 documents with `LSHandlerRank` `Alternate` (so the app appears under Open With without taking over `.lean`
 files), and `NSAllowsLocalNetworking` for the loopback site server. The bundle is signed ad hoc
-(`CODESIGN_IDENTITY` or `IDEIL_SIGN_IDENTITY` for a real identity). The Lean toolchain is not inside: the
+(named signing overrides are refused). The Lean toolchain is not inside: the
 app needs elan with Lean 4.36.0, as the terminal `ideil` does, and runs project toolchains by full path in
 elan's toolchain folder, never through `PATH`. `bundle-app.sh` refuses a binary that holds a `/Users/` path
 other than the Lean toolchain's own.

@@ -334,7 +334,8 @@ and coordinates whose rounded integers could lose precision. The term retains it
 floating-point computation, which makes `#cad` label all values approximate. Copying
 rounded coordinates into Lean source would lose that evidence. The numeric library
 does not emit source. The sketcher is a separate package, so the numeric diagnostic
-fixture runs under plain Lean with the extra library on the search path.
+fixture runs under the matching private `lean` with the extra library on the search path,
+once Lake calls that library up to date.
 
 ## Alternatives not taken
 

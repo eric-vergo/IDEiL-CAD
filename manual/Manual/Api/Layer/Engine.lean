@@ -7,8 +7,11 @@ import Manual.Meta
 import Manual.Api.Ideil.Engine
 import Manual.Api.Ideil.Engine.Beam
 import Manual.Api.Ideil.Engine.CadAnswer
+import Manual.Api.Ideil.Engine.CadInstall
+import Manual.Api.Ideil.Engine.CadPins
 import Manual.Api.Ideil.Engine.Client
 import Manual.Api.Ideil.Engine.Embedded
+import Manual.Api.Ideil.Engine.Embedded.CadHost
 import Manual.Api.Ideil.Engine.Embedded.CodeActions
 import Manual.Api.Ideil.Engine.Embedded.Completion
 import Manual.Api.Ideil.Engine.Embedded.GoTo
@@ -49,8 +52,13 @@ module's docstring:
 * {ref "api-Ideil.Engine"}[`Ideil.Engine`] — Engines
 * {ref "api-Ideil.Engine.Beam"}[`Ideil.Engine.Beam`] — lean-beam over the external engine
 * {ref "api-Ideil.Engine.CadAnswer"}[`Ideil.Engine.CadAnswer`] — The CAD worker's answers
+* {ref "api-Ideil.Engine.CadInstall"}[`Ideil.Engine.CadInstall`] — The installed CAD command and its
+  dependencies
+* {ref "api-Ideil.Engine.CadPins"}[`Ideil.Engine.CadPins`] — Protected inputs of the CAD command
 * {ref "api-Ideil.Engine.Client"}[`Ideil.Engine.Client`] — Engine client core
 * {ref "api-Ideil.Engine.Embedded"}[`Ideil.Engine.Embedded`] — Embedded engine
+* {ref "api-Ideil.Engine.Embedded.CadHost"}[`Ideil.Engine.Embedded.CadHost`] — Authorization of the
+  measurement command in the embedded engine
 * {ref "api-Ideil.Engine.Embedded.CodeActions"}[`Ideil.Engine.Embedded.CodeActions`] — Embedded
   engine: code actions
 * {ref "api-Ideil.Engine.Embedded.Completion"}[`Ideil.Engine.Embedded.Completion`] — Embedded
@@ -93,9 +101,15 @@ module's docstring:
 
 {include 1 Manual.Api.Ideil.Engine.CadAnswer}
 
+{include 1 Manual.Api.Ideil.Engine.CadInstall}
+
+{include 1 Manual.Api.Ideil.Engine.CadPins}
+
 {include 1 Manual.Api.Ideil.Engine.Client}
 
 {include 1 Manual.Api.Ideil.Engine.Embedded}
+
+{include 1 Manual.Api.Ideil.Engine.Embedded.CadHost}
 
 {include 1 Manual.Api.Ideil.Engine.Embedded.CodeActions}
 

@@ -24,6 +24,8 @@ the source repository of IDEiL tells where each component comes from and what ID
 
 * [`IDEiL-Apache-2.0.txt`](licenses/IDEiL-Apache-2.0.txt): IDEiL.
 * [`Lean-4-Apache-2.0.txt`](licenses/Lean-4-Apache-2.0.txt): Lean 4 runtime and libraries.
+* [`Lake-adaptations.txt`](licenses/Lake-adaptations.txt) credits the Lake commands used
+  by the private compiler entry.
 * [`Lean-4-bundled-LICENSES.txt`](licenses/Lean-4-bundled-LICENSES.txt): what the Lean toolchain
   bundles, among it GMP's GNU LGPL v3.
 * [`GNU-GPL-3.0.txt`](licenses/GNU-GPL-3.0.txt): the GNU GPL v3, which the LGPL v3 (GMP) refers
@@ -92,7 +94,8 @@ the source repository of IDEiL tells where each component comes from and what ID
   Its license is MIT or Apache 2.0, at the choice of the user. IDEiL uses it under the Apache
   License 2.0. The MIT text has the copyright line. The app holds the compiled modules of its
   `LeanKernel` library and that library as a plugin. The worker of the engine loads the plugin for
-  a file that imports the library. No program of the app links leancad.
+  a file that imports the library. The separate measuring program, `cad-measure`, links leancad.
+  A private compiler installation includes both license files.
 * [`reveal.js-MIT.txt`](licenses/reveal.js-MIT.txt),
   [`highlight.js-BSD-3-Clause.txt`](licenses/highlight.js-BSD-3-Clause.txt): reveal.js and
   highlight.js styles, which verso-slides compiles into the generator.

@@ -371,7 +371,7 @@ def build_settings(environ):
     reproducible date, the kind of signing identity, the deployment target, and the lakefile's
     override of the link SDK (`IDEIL_MACOS_SDK`). `SDKROOT` is not recorded (see the module
     docstring)."""
-    sign = environ.get("CODESIGN_IDENTITY") or environ.get("IDEIL_SIGN_IDENTITY") or "-"
+    sign = environ.get("IDEIL_SIGN") or environ.get("CODESIGN_IDENTITY") or environ.get("IDEIL_SIGN_IDENTITY") or "-"
     override = environ.get("IDEIL_MACOS_SDK", "")
     return {"SOURCE_DATE_EPOCH": environ.get("SOURCE_DATE_EPOCH", ""),
             "signing": "ad-hoc" if sign == "-" else "named identity",
@@ -443,6 +443,13 @@ def inputs(args):
     if os.path.exists(sdk_settings):
         sdk_version = json.load(open(sdk_settings, encoding="utf-8")).get("Version", "")
     manual = None
+    cad = None
+    if args.rsp and args.trusted_digest:
+        policy = os.path.join(os.path.dirname(os.path.dirname(args.rsp)), "cad-policy.json")
+        with open(policy, encoding="utf-8") as f:
+            cad = json.load(f)
+        if cad["flavour"] != args.flavour or cad["signing"] != "ad-hoc":
+            raise ValueError("inconsistent CAD signing profile")
     if args.docs_fingerprint:
         manual = {"fingerprint": args.docs_fingerprint,
                   "lake_manifest_sha256": sha256_file(os.path.join(ROOT, "manual/lake-manifest.json"))}
@@ -475,6 +482,7 @@ def inputs(args):
                 "settings_sha256": sha256_file(sdk_settings) if os.path.exists(sdk_settings) else ""},
         "manual": manual,
         "settings": build_settings(os.environ),
+        **({"cad": cad} if cad else {}),
         "host": {"macos": run(["/usr/bin/sw_vers", "-productVersion"]), "macos_build": run(["/usr/bin/sw_vers", "-buildVersion"]),
                  "cpu": run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"]), "arch": run(["/usr/bin/uname", "-m"])},
     }

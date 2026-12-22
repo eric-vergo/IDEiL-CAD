@@ -21,7 +21,8 @@ its numbered comments, and merges the results into `EngineUpdate`s:
   file itself;
 * (2) the debounced edit;
 * (3) the status, error and engine label;
-* (4) the diagnostics, semantic tokens, declaration status and kernel checks;
+* (4) the diagnostics, semantic tokens, declaration status and kernel checks. Here Lake is asked
+  again about an import of the CAD library that was refused (`importRetry`);
 * the answers that the background tasks left, and the Lake build and blueprint mirror;
 * (5) the goals at the cursor;
 * (6) the navigation requests.
@@ -176,7 +177,8 @@ def restoreDoc (cur snap : Local) : Local :=
     toolchain := snap.toolchain,
     projectWarning := snap.projectWarning,
     lastCheckLabel := snap.lastCheckLabel,
-    lastCheckRun := snap.lastCheckRun, restartAt := snap.restartAt }
+    lastCheckRun := snap.lastCheckRun, restartAt := snap.restartAt,
+    importedAt := snap.importedAt, reopenedAt? := snap.reopenedAt? }
 
 /-- Equality of engine strings alone does not identify a saved file. A different physical
 layout, publication or lifetime also invalidates a result. -/
@@ -446,14 +448,17 @@ no later reader must notice it. These are the things that take a statement back:
 The row of the followed tab is made from that same record when its engine is not confirmed
 (`takenBack?`). -/
 
+/-- The message when the active document is opened and checked again because of `why`. -/
+def checkingAgain (why : String) : String := s!"Checking again: {why}"
+
 /-- The message when the active document is checked again because an import was rebuilt. -/
 def inputsChangedMessage (what : String) : String :=
   s!"Checking again: {what} was rebuilt since this file was checked"
 
-/-- Why the check of a document is not confirmed when the `lean-toolchain` or lakefile of its
-project changed after its engine was created. -/
+/-- Why the check of a document is not confirmed when a settings file of its project changed after
+its engine was created. -/
 def settingsWhy : String :=
-  "its project's toolchain or lakefile changed since this file was checked"
+  "its project's settings changed since this file was checked"
 
 /-- Why the check of a document is not confirmed after its path leads to a different file than its
 engine opened. A symbolic link on the path was given a different target. -/
@@ -1096,6 +1101,39 @@ def projectWarningMessage (w key : String) : String :=
   if Project.isLookupTimeout w then s!"project: {w}; Restart Engine ({key}) looks it up again"
   else s!"project: {w}"
 
+/-- What the bridge does about an import of the CAD library that the engine did not make
+(`importRetry`). -/
+inductive ImportRetry where
+  /-- Nothing: the reason stands as it is shown. -/
+  | none
+  /-- The engine starts again in place, and asks Lake about the import again. -/
+  | restart
+  /-- The document is opened again with a new lookup of its project. -/
+  | reopen
+  deriving DecidableEq, Repr
+
+/-- What follows from the messages `ms` of a finished check, when one of them says that an import of
+the CAD library was refused (`Engine.Embedded.isCadRefusal`).
+
+* The engine has another setup than the file needs (`Engine.Embedded.cadSetupNeeded`). The document
+  is opened again, because a new lookup can give the engine the right one.
+* Every other refusal is what Lake just answered for this header. Lake is asked again after a save
+  or a return to the window, since what was missing can have been built or declared meanwhile. (An
+  edit of the header imports again by itself, and a build that ends or a compiled file that changes
+  restarts the engine.)
+
+Each is done once for a state `now` of the document. Lake can keep its refusal, or answer something
+else each time, and then the reason stays shown until the state changes. `asked` is the state when
+the engine was given its last order to import, and `reopened?` the one when the document was last
+opened again. With `warned`, the lookup for the engine ended with a warning, and a new one in the
+same state has nothing to add. -/
+def importRetry (ms : Array String) (now asked : ImportState) (reopened? : Option ImportState)
+    (warned : Bool) : ImportRetry :=
+  if ms.any (·.startsWith Engine.Embedded.cadSetupNeeded) then
+    if reopened?.any now.same || (warned && now.same asked) then .none else .reopen
+  else if ms.any Engine.Embedded.isCadRefusal && now.wanted != asked.wanted then .restart
+  else .none
+
 /-- True if the supervised engine does not respond. That is, its worker never said `hello` (the
 status label ends in `Supervised.noAnswerTag`), or it is still in creation after `stallMs`
 (`creatingStalled`). -/
@@ -1183,16 +1221,17 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
         if let some e ← br.sh.engine.get then
           detach br
           release br e
+      let reopenedAt? := loc.reopenedAt?
       br.loc.set { loc with reopen? := none, switchWanted := true }
       onDocSwitched br s
-      loc ← br.loc.get
+      loc := { ← br.loc.get with reopenedAt? }
       -- (no mark of the engine that went stays beside a declaration)
       if loc.noEngine then
         -- (no engine may start for it as things are now: the next poll says so)
-        return inputUps.push { path := some loc.path, message := some s!"Checking again: {why}",
-                               declStatus := some forgotStatuses }
-      out := { out with message := some s!"Checking again: {why}",
-                        declStatus := some forgotStatuses }
+        return inputUps.push { path := some loc.path, message := some (checkingAgain why),
+                               declStatus := some forgotStatuses, diagnostics := some #[] }
+      out := { out with message := some (checkingAgain why),
+                        declStatus := some forgotStatuses, diagnostics := some #[] }
       -- (the reason stays where the check state is described while that check runs)
       loc := { loc with recheckWhy := why }
   -- too many imports in this process; move this tab to the external engine
@@ -1213,6 +1252,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     if let some m := (poolKey loc.kind key none).bind (← br.sh.pool.get).find? then
       if m.state.stale then
         if let some r := m.state.root then Project.invalidate r
+        out := { out with diagnostics := some #[] }
         closeMember br m.key
     let pool ← br.sh.pool.get
     let kept? := (poolKey loc.kind key none).bind pool.find?
@@ -1234,7 +1274,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     | none =>
       loc :=
         { loc with switchWanted := false, pending := false, version := 0, switchEpoch := epoch + 1,
-                        sentLines := s.buf.lines, sentGen := gen }
+                        sentLines := s.buf.lines, sentGen := gen, importedAt := importStateOf s }
     -- the run its kept engine was in when the document was last the shown one: another one by
     -- now is found at the first read of its status after the switch
     loc := { loc with runSeen := kept?.bind (·.state.run) }
@@ -1292,7 +1332,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
           Project.invalidate (← realOr ws.root)
       loc := { fresh with
                         restartAt := none, relookup := false, pending := false, version := v,
-                        sentLines := s.buf.lines,
+                        importedAt := importStateOf s, sentLines := s.buf.lines,
                         sentGen := gen, staleUntilIdle := loc.staleUntilIdle || died }
       -- the text made in the op's task (`stateTextLater`)
       let later := stateTextLater s
@@ -1300,7 +1340,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- whenever the user asked for the restart, the file is looked up again: a new engine (a
       -- pooled one replaces the document's member, which is shut down)
       let relookup := asked || (← br.sh.project.get).any (·.warning?.isSome)
-      if relookup then loc := { loc with projectShown := false, projectWarning := false }
+      if relookup then
+        out := { out with diagnostics := some #[] }
+        loc := { loc with projectShown := false, projectWarning := false, lastDiags := #[] }
       runOp br fun eng? => do
         let text ← later
         match eng? with
@@ -1338,8 +1380,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
           out := { out with message := some s!"project: {why}" }
           let epoch ← br.sh.opEpoch.get
           let fresh := forgetCheck loc
-          out := { out with declStatus := some forgotStatuses }
+          out := { out with declStatus := some forgotStatuses, diagnostics := some #[] }
           loc := { fresh with pending := false, version := 0, switchEpoch := epoch + 1,
+                              importedAt := importStateOf s,
                               sentLines := s.buf.lines, sentGen := some s.cur.editGen,
                               runSeen := none }
           let later := stateTextLater s
@@ -1579,6 +1622,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- once it states a finished check, stops, fails, has no engine, is taken back or waits for
   -- Lake's answer; the message line may say something else meanwhile)
   let recheckWhy := if item matches .busy then loc.recheckWhy else ""
+  -- (that the import needed another setup is over with that check: the file says what is left)
+  if recheckWhy.isEmpty && loc.recheckWhy == Engine.Embedded.cadSetupNeeded &&
+      s.message == checkingAgain loc.recheckWhy && out.message.isNone then
+    out := { out with message := some "" }
   loc := { loc with recheckWhy }
   if loc.recheckWhySent != some recheckWhy then
     loc := { loc with recheckWhySent := some recheckWhy }
@@ -1601,6 +1648,18 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     -- a replaced worker's document keeps its last diagnostics until the new worker is idle
     if due && !loc.staleUntilIdle then
       let ds ← eng.diagnostics
+      -- Lake is asked again about an import of the CAD library that was refused, once for each
+      -- state of the document (of a finished check only, and not before Lake answered for the file
+      -- that the engine has)
+      if stated && !busy && !stopped && !awaiting && loc.restartAt.isNone && loc.reopen?.isNone then
+        let state := ImportState.of s.inputsWanted loc.sentLines
+        match importRetry (ds.map (·.message)) state loc.importedAt loc.reopenedAt?
+          projectWhy?.isSome with
+        | .none => pure ()
+        | .restart => loc := { loc with restartAt := some now }
+        | .reopen =>
+          loc := { loc with reopen? := some Engine.Embedded.cadSetupNeeded
+                            reopenedAt? := some state }
       loc := { loc with lastDiagPollMs := now }
       if finished || ds != loc.lastDiags then
         loc := { loc with lastDiags := ds }
@@ -1753,10 +1812,16 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
         if cfg.checker != .off then
           out := { out with checkLabel := some (Engine.External.Limits.checkLabel tc),
                             checkRun := some (externalCheckRun tc) }
+      -- (the warning of the lookup before this one says nothing any more)
+      if info.warning?.isNone && !loc.projectMessage.isEmpty then
+        if s.message == loc.projectMessage && out.message.isNone then
+          out := { out with message := some "" }
+        loc := { loc with projectMessage := "" }
       if let some w := info.warning? then
         if out.message.isNone then
-          out := { out with
-            message := some (projectWarningMessage w (KeyMap.keyName cfg.gui .restartEngine)) }
+          let message := projectWarningMessage w (KeyMap.keyName cfg.gui .restartEngine)
+          out := { out with message := some message }
+          loc := { loc with projectMessage := message }
       else if let some b := Engine.External.Limits.banner route tc
           ((info.ws?.map (·.elanReason)).getD "") then
         -- once per project and run

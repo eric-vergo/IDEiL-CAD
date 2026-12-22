@@ -50,6 +50,8 @@ tag := "api-Ideil.Rt.Permit-defs"
 
 {apiDecl Ideil.Rt.Permit.stillHeld}
 
+{apiDecl Ideil.Rt.Permit.withEnd}
+
 {apiDecl Ideil.Rt.Permit.spawn}
 
 {apiDecl Ideil.Rt.Permit.run}

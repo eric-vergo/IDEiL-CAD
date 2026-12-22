@@ -44,6 +44,8 @@ tag := "api-Ideil.Project.CadWorker-types"
 
 {apiDecl Ideil.Project.CadWorker.Session}
 
+{apiDecl Ideil.Project.CadWorker.NotReady}
+
 # Definitions
 %%%
 tag := "api-Ideil.Project.CadWorker-defs"
@@ -121,6 +123,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.Session.waitFinished}
 
+{apiDecl Ideil.Project.CadWorker.Session.ready}
+
 {apiDecl Ideil.Project.CadWorker.Session.ask}
 
 {apiDecl Ideil.Project.CadWorker.Session.newest}
@@ -132,6 +136,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 {apiDecl Ideil.Project.CadWorker.Session.fetch}
 
 {apiDecl Ideil.Project.CadWorker.Session.isCurrent}
+
+{apiDecl Ideil.Project.CadWorker.Session.stale?}
 
 {apiDecl Ideil.Project.CadWorker.Session.close}
 

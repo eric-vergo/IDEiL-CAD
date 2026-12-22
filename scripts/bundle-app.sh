@@ -38,8 +38,8 @@
 # app with the hooks, for the suites and the bundle's own checks (--test). Only the product goes into a
 # disk image or /Applications.
 #
-# Contents/MacOS/IDEiL      lake build ideil-gui-product (test build: ideil-gui), renamed: the only
-#                           executable (CFBundleExecutable).
+# Contents/MacOS/IDEiL      lake build ideil-gui-product (test build: ideil-gui), renamed: the
+#                           executable that CFBundleExecutable names.
 #                           c/ideil_gui_cocoa.m takes the Finder document (Apple Event: a file or
 #                           a folder; none: the Welcome tab) before the Lean thread starts
 #                           (docs/MAC-APP.md). It links system frameworks only (AppKit, Metal,
@@ -154,8 +154,7 @@
 #          it a pinned package of the generator missing from this machine stops the build
 # --provenance-only  the provenance checks on the existing bundle in --out (both manifests against
 #          the bundle, no home path in a binary, the manual's Source links); scripts/accept.sh
-# Environment: CODESIGN_IDENTITY (or IDEIL_SIGN_IDENTITY) overrides the ad-hoc signature ("-"), see
-# docs/MAC-APP.md.
+# Local ad hoc signing only. A named CODESIGN_IDENTITY or IDEIL_SIGN_IDENTITY is refused.
 # Exit status: 0 on success, 1 on a failed step, 2 on a bad option or off macOS.
 # Shell, not Lean: it orchestrates lake, install_name_tool, codesign, hdiutil, open and cp to
 # assemble a bundle, and must work before any IDEiL binary exists.
@@ -249,19 +248,30 @@ if kind("tpil") != "link": print("the catalogue does not list Theorem Proving in
 # links where BUILD-INPUTS.json says, at the commit for a clean tree, while manual/_out links `main`.
 # Prints one `provenance:` line; status 1 on a failure.
 provenance_check() {
-  local app="$1" out="$2" bins want got b=.
+  local app="$1" out="$2" bins want got b=. flavour=test
+  [ "$4" != ideil-gui-product ] || flavour=product
+  local reference=()
   # the product's binaries are the sealed build's (the one this bundle was made from)
   if [ "$4" = ideil-gui-product ]; then
     b="$(awk '{ print $2 }' "$out/.sealed" 2>/dev/null)/src"
     [ -d "$b/.lake/build/bin" ] || { echo "   provenance: FAIL (the sealed build this product bundle came from is gone: $b)"; return 1; }
+    reference=(--reference "$b/.lake/build/cad-inventory.json")
+  fi
+  python3 -I -S scripts/cad-delivery.py installed "$flavour" "$IDEIL_SUITE_TOOLCHAIN_DIR" \
+    --app "$app" --terminal "$out/ideil" ${reference[@]+"${reference[@]}"} \
+    || { echo "   provenance: FAIL (CAD inputs)"; return 1; }
+  # Test hosts pin signed inputs in the private assembly. Compare with its recorded links.
+  local same=()
+  if [ "$flavour" = product ]; then
+    same=(--same "Contents/MacOS/IDEiL=$b/.lake/build/bin/$4" --same "Contents/MacOS/ideil-engine=$b/.lake/build/bin/ideil-engine"
+      --same "Contents/MacOS/cad-entry=$b/.lake/build/bin/cad-entry" --same "Contents/MacOS/cad-measure=$b/.lake/build/bin/cad-measure"
+      --same "Contents/Frameworks/libideil_engine.dylib=$b/.lake/build/lib/libideil_engine.dylib" --same "ideil=$b/.lake/build/bin/$5")
   fi
   python3 -I scripts/build-manifest.py check "$app" --current --extra "ideil=$out/ideil" \
-    --same "Contents/MacOS/IDEiL=$b/.lake/build/bin/$4" --same "Contents/MacOS/ideil-engine=$b/.lake/build/bin/ideil-engine" \
-    --same "Contents/MacOS/ideil-engine-rt=$b/.lake/build/bin/ideil-engine-rt" \
-    --same "Contents/Frameworks/libideil_engine.dylib=$b/.lake/build/lib/libideil_engine.dylib" \
-    --same "ideil=$b/.lake/build/bin/$5" | sed 's/^/   /'
+    ${same[@]+"${same[@]}"} \
+    --same "Contents/MacOS/ideil-engine-rt=$b/.lake/build/bin/ideil-engine-rt" | sed 's/^/   /'
   [ "${PIPESTATUS[0]}" = 0 ] || { echo "   provenance: FAIL (the manifests do not match the bundle)"; return 1; }
-  bins=("$app/Contents/MacOS/IDEiL" "$app/Contents/MacOS/ideil-engine" "$app/Contents/MacOS/ideil-engine-rt" "$out/ideil")
+  bins=("$app/Contents/MacOS/cad-entry" "$app/Contents/MacOS/cad-measure" "$app/Contents/MacOS/IDEiL" "$app/Contents/MacOS/ideil-engine" "$app/Contents/MacOS/ideil-engine-rt" "$out/ideil")
   if [ -d "$app/Contents/Frameworks" ]; then
     while IFS= read -r f; do bins+=("$f"); done < <(find "$app/Contents/Frameworks" -type f)
   fi
@@ -415,7 +425,7 @@ if [ "$only" = 1 ]; then
 fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-out="$(mkdir -p "$out" && cd "$out" && pwd)"
+out="$(mkdir -p "$out" && cd "$out" && pwd -P)"
 # the assembly: scripts/release-build.sh --bundle, before this script sources anything (phase A in
 # the sandbox, the sealed build, phase C by trusted scripts with the final verification)
 if [ "$only" = 0 ]; then

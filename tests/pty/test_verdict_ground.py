@@ -35,6 +35,9 @@ change what a tick rests on in ways the editor is not told about, with the real 
   the tab shown next is not held up.
 * **The lakefile of a package required by path.** An option changed there changes a file's
   result: the hidden tab leaves the double tick, the shown one is checked again by itself.
+* **Lake's package overrides.** `.lake/package-overrides.json` appears, changes and is removed under
+  a shown tab, and each time gives a package that the tab's file imports another folder: the tab is
+  checked again by itself and shows what a new engine shows, on both of IDEiL's engines.
 * **A hidden tab's worker that is killed.** With six hidden tabs, the tab whose worker was killed
   leaves its mark within a bound that does not grow with the number of tabs.
 * **Only the tab in front shows a tick.** A checked tab that is hidden shows the neutral mark `·`;
@@ -77,6 +80,15 @@ change what a tick rests on in ways the editor is not told about, with the real 
 * **A project module named under a toolchain library's name.** A module of the project under
   `Lean.` or `LeanSearchClient.`, rebuilt outside the editor so that Lake rejects the proof that
   imports it: the tab leaves the double tick and shows the error, on both of IDEiL's engines.
+* **The number of a drawing that is not in front.** The module with the dimensions of a drawing is
+  built again, in a terminal or with F7, while the drawing is in a hidden tab or in the other half
+  of a split. Its old volume never stands on the screen as "exact, not proved" without words of
+  IDEiL before it, neither in the list of problems nor after its line. In front again, the drawing
+  gets its new volume.
+* **A save beside a rebuilt import.** The check that the save of a drawing starts goes on over the old
+  import while the engine takes the new one. With nothing done after the save, the drawing gets its
+  new volume and the errors of a theorem that the new height breaks, it keeps them, and it has no
+  tick.
 
 Each test starts the real `ideil` under the pty harness. Python because the tests drive the app from
 outside as a black box through a pseudo-terminal (harness_py.py) and run the toolchain's `lake`
@@ -651,6 +663,240 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"S\.lean ✓✓", timeout=90)
         self.write("sub/lakefile.toml", sub % "false")
         app.wait_for(r"S\.lean ⊗\d", timeout=90)
+
+    def package_moved_by_the_overrides(self, engine):
+        """`A.lean` proves `n = 1` with the `n` of the package `dep`, which is 1 in the folder of the
+        lakefile and in `three`, and 2 in `two`. The overrides send Lake to `two`, then to `three`, then
+        to `two` again, and are removed. Nothing is typed, and the tab follows each time."""
+        dep = 'name = "dep"\n[[lean_lib]]\nname = "Dep"\n'
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["A"]\n[[require]]\n'
+                   'name = "dep"\npath = "../one"\n[[lean_lib]]\nname = "A"\n')
+        a = self.write("A.lean", "import Dep\ntheorem ta : n = 1 := rfl\n")
+        other = self.write("C.lean", "theorem c : 1 = 1 := rfl\n")
+        for name, n in (("one", 1), ("two", 2), ("three", 1)):
+            root = os.path.join(self.tmp, name)
+            self.write("lean-toolchain", TOOLCHAIN, root)
+            self.write("lakefile.toml", dep, root)
+            self.write("Dep.lean", "def n : Nat := %d\n" % n, root)
+            self.assertEqual(self.build("Dep", root=root), 0)
+        self.assertEqual(self.build("+A"), 0)
+        file = os.path.join(self.proj, ".lake", "package-overrides.json")
+
+        def send_to(name):
+            """The overrides with the one entry that gives `dep` the folder `name`."""
+            self.write(".lake/package-overrides.json", '{"version": "1.1.0", "packages": [{"type": "path", '
+                       '"name": "dep", "dir": "../%s", "inherited": false}]}\n' % name)
+
+        # (one load of the imports at the start and one for each step: the built-in engine takes 4 by
+        # default, and with one load too many it says so and leaves the file to the external engine)
+        app = self.start([a, other], env={"IDEIL_ENGINE": engine, "IDEIL_EMBEDDED_MAX_IMPORTS": "5"})
+        app.wait_for(r"A\.lean ✓✓", timeout=180)
+        for what, act, mark in (("appear", lambda: send_to("two"), r"⊗\d"),
+                                ("change", lambda: send_to("three"), "✓✓"),
+                                ("change back", lambda: send_to("two"), r"⊗\d"),
+                                ("are removed", lambda: os.remove(file), "✓✓")):
+            act()
+            t0 = time.time()
+            while time.time() - t0 < 90 and not re.fullmatch(mark, marks(app, ["A.lean"])[0] or ""):
+                time.sleep(0.05)
+            took = time.time() - t0
+            self.assertRegex(marks(app, ["A.lean"])[0] or "", mark,
+                             "the overrides %s and the tab keeps what it said: %s"
+                             % (what, app.row(0).rstrip()))
+            self.assertNotIn("Imports loaded", app.text(), "the overrides %s: a needless load" % what)
+            sys.stderr.write("the overrides %s: noticed and checked in %.2f s\n" % (what, took))
+
+    def test_package_moved_by_the_overrides_supervised(self):
+        """The supervised engine."""
+        self.package_moved_by_the_overrides("supervised")
+
+    def test_package_moved_by_the_overrides_embedded(self):
+        """The embedded engine, in the editor's own process."""
+        self.package_moved_by_the_overrides("embedded")
+
+    def drawings(self):
+        """`Dimensions.lean` with the height 4, built, and two drawings over it: the volume of
+        `Client.lean` is 6 times the height, and that of `Other.lean` 12 times. Their paths."""
+        names = ("Dimensions", "Client", "Other")
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["Dimensions"]\n'
+                   + "".join('[[lean_lib]]\nname = "%s"\n' % n for n in names))
+        text = ("import CadView\nimport Dimensions\nopen LeanKernel Solid\n"
+                "#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (%s : Rat)))\n")
+        files = [self.write(name + ".lean", text) for name, text in
+                 zip(names, ("def height : Nat := 4\n", text % "height", text % "2 * height"))]
+        self.assertEqual(self.build("Dimensions"), 0)
+        return files
+
+    def start_with_messages(self, files, engine):
+        """The app on `files`, drawn, with the message after the line, as a user has it by default, and
+        wide enough for all of its words. (Each check loads the imports again, and the built-in
+        engine takes 4 loads by default.)"""
+        app = self.start(files, env={"IDEIL_ENGINE": engine, "IDEIL_ERROR_LENS": "on",
+                                     "IDEIL_EMBEDDED_MAX_IMPORTS": "12"}, cols=280)
+        with open(files[0]) as f:
+            app.wait_for(re.escape(f.readline().strip()), timeout=60)
+        return app
+
+    def volume_rows(self, app, volume):
+        """The rows of the screen that show `volume`: those with words of IDEiL before such a number
+        ("from the last check: ", or the reason why it is not confirmed now), and those without. (The
+        list of problems has "info: " before each result.)"""
+        app.pump()
+        words = r"(?<!info): $"
+        led, bare = [], []
+        for row in app.text().split("\n"):
+            for before in row.split("volume %d:" % volume)[:-1]:
+                (led if re.search(words, before) else bare).append(row.rstrip())
+        return led, bare
+
+    def old_volume_has_words(self, app, volume, until=None, secs=120):
+        """On each reading, no row shows the old `volume` without words before it: until the screen
+        shows `until`, or for `secs` seconds without it."""
+        end = time.time() + secs
+        while time.time() < end:
+            _, bare = self.volume_rows(app, volume)
+            self.assertEqual(bare, [], "an old volume is shown as if it was confirmed")
+            if until and re.search(until, app.text()):
+                return
+            time.sleep(0.02)
+        self.assertIsNone(until, "not shown within %d s: %s\n%s" % (secs, until, app.text()))
+
+    def old_volume_in_a_hidden_tab(self, engine):
+        """`Client.lean` is in a hidden tab and `Other.lean` in front. `Dimensions` is built again in
+        a terminal. The drawing in front follows by itself, and the other one once it is in front."""
+        _, client, other = self.drawings()
+        app = self.start_with_messages([client, other], engine)
+        app.send_keys("<F10>")
+        app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=180)
+        app.wait_for(r"Client\.lean ✓✓", timeout=60)
+        app.send_keys(NEXT_TAB)
+        app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24: exact", timeout=30)
+        self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 48: exact, not proved", 180)
+        self.write("Dimensions.lean", "def height : Nat := 5\n")
+        self.assertEqual(self.build("Dimensions"), 0)
+        self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 60: exact, not proved", 180)
+        led, _ = self.volume_rows(app, 24)
+        self.assertEqual(len(led), 1, app.text())
+        app.send_keys(NEXT_TAB)
+        self.old_volume_has_words(app, 24, r"Client\.lean:4:6 info: volume 30: exact, not proved", 180)
+
+    def test_old_volume_in_a_hidden_tab_supervised(self):
+        """The supervised engine."""
+        self.old_volume_in_a_hidden_tab("supervised")
+
+    def test_old_volume_in_a_hidden_tab_embedded(self):
+        """The embedded engine, in the editor's own process."""
+        self.old_volume_in_a_hidden_tab("embedded")
+
+    def old_volume_in_the_other_group(self, engine):
+        """`Dimensions.lean` is in one half of a split and `Client.lean` in the other, which stays on
+        the screen. The height is edited, saved and built with F7."""
+        dimensions, _, _ = self.drawings()
+        app = self.start_with_messages([dimensions], engine)
+        app.send_keys("<C-Backslash>")
+        app.wait_for("Open a file in this group", timeout=30)
+        app.send_keys("<C-p>")
+        app.send_keys("Client.lean")
+        app.wait_for(r"Client\.lean", timeout=30)
+        app.send_keys("<Enter>")
+        app.wait_for(r"#cad block.*volume 24: exact", timeout=180)
+        app.send_keys("<F10>")
+        app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=30)
+        app.wait_for(r"Client\.lean ✓✓", timeout=60)
+        app.send_keys("<C-k>o")
+        app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24: exact", timeout=30)
+        led, bare = self.volume_rows(app, 24)
+        self.assertEqual((len(led), bare), (2, []), app.text())
+        app.send_keys("<C-Home><End><BS>5")
+        self.old_volume_has_words(app, 24, "height : Nat := 5", 30)
+        app.send_keys("<C-s>")
+        self.old_volume_has_words(app, 24, "Saved", 30)
+        app.send_keys("<F7>")
+        self.old_volume_has_words(app, 24, r"Build: exit 0", 180)
+        app.send_keys("<F10>")
+        # (the editor looks at the imports of the tabs that are not in front every few seconds)
+        self.old_volume_has_words(app, 24, secs=8)
+        led, _ = self.volume_rows(app, 24)
+        self.assertEqual(len(led), 2, app.text())
+        app.send_keys("<C-k>o")
+        self.old_volume_has_words(app, 24, r"Client\.lean:4:6 info: volume 30: exact, not proved", 180)
+
+    def test_old_volume_in_the_other_group_supervised(self):
+        """The supervised engine."""
+        self.old_volume_in_the_other_group("supervised")
+
+    def test_old_volume_in_the_other_group_embedded(self):
+        """The embedded engine, in the editor's own process."""
+        self.old_volume_in_the_other_group("embedded")
+
+    def save_beside_a_rebuilt_import(self, engine, build_first):
+        """A comment is typed at the end of `Client.lean`, and the drawing is saved. The check of the
+        saved text is at the last command of the file while the engine takes the import with a new
+        `Dimensions`. That module is built in a terminal before the save (`build_first`), or during
+        the check, when nothing more is done in the editor.
+
+        The last command writes the file `at`, and it goes on when there is no file `closed`."""
+        _, client, other = self.drawings()
+        at, closed = (os.path.join(self.proj, name) for name in ("at", "closed"))
+        with open(client, "a") as f:
+            f.write('theorem four : height = 4 := rfl\n#eval show IO Unit from do\n'
+                    '  IO.FS.writeFile "%s" ""\n'
+                    '  while (← System.FilePath.pathExists "%s") do IO.sleep 20\n' % (at, closed))
+        app = self.start_with_messages([client, other], engine)
+        app.wait_for(r"Client\.lean ✓", timeout=180)
+        app.send_keys("<C-End>-- a comment<F10>")
+        app.wait_for(r"Client\.lean\*", timeout=30)
+        app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=60)
+
+        def build():
+            """Gives `Dimensions` the height 5 and builds it, as in a terminal."""
+            self.write("Dimensions.lean", "def height : Nat := 5\n")
+            self.assertEqual(self.build("Dimensions"), 0)
+
+        self.write("closed", "")
+        os.unlink(at)
+        if build_first:
+            build()
+        app.send_keys("<C-s>")
+        end = time.time() + 60
+        while not os.path.exists(at) and time.time() < end:
+            app.pump()
+            time.sleep(0.02)
+        self.assertTrue(os.path.exists(at), "no check of the saved text within 60 s: " + app.text())
+        if not build_first:
+            build()
+        # (IDEiL looks at the compiled files at intervals. Then the old volume loses its confirmation,
+        # and the first command of the new check can give the new one, which has none yet)
+        app.wait_for(r"(since this file was checked|not confirmed yet): volume (24|30)", timeout=60)
+        os.unlink(closed)
+        errors = r"(?s)Client\.lean:4:6 info: volume 30: exact, not proved.*Client\.lean:5:\d+ error"
+        self.old_volume_has_words(app, 24, errors, 180)
+        end = time.time() + 8
+        while time.time() < end:
+            app.pump()
+            self.assertRegex(app.text(), r"Client\.lean:5:\d+ error")
+            self.assertNotRegex(app.row(0), r"Client\.lean ✓", "a tick beside the errors")
+            self.assertEqual(self.volume_rows(app, 24), ([], []), app.text())
+            time.sleep(0.05)
+
+    def test_save_and_then_a_rebuilt_import_supervised(self):
+        """The supervised engine, with the module built during the check of the saved text."""
+        self.save_beside_a_rebuilt_import("supervised", build_first=False)
+
+    def test_save_and_then_a_rebuilt_import_embedded(self):
+        """The embedded engine, in the editor's own process, with the module built during the check
+        of the saved text."""
+        self.save_beside_a_rebuilt_import("embedded", build_first=False)
+
+    def test_rebuilt_import_and_then_a_save_supervised(self):
+        """The supervised engine, with the module built before the save."""
+        self.save_beside_a_rebuilt_import("supervised", build_first=True)
+
+    def test_rebuilt_import_and_then_a_save_embedded(self):
+        """The embedded engine, in the editor's own process, with the module built before the save."""
+        self.save_beside_a_rebuilt_import("embedded", build_first=True)
 
     def test_hidden_tab_shows_no_tick_and_none_before_its_engine_confirms(self):
         """Only the tab in front shows a tick. A checked tab that is hidden shows the neutral mark.
