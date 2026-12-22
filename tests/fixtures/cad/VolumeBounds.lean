@@ -497,4 +497,5 @@ def outsideNamed (v : Rat) : Option (Bool × Bool) :=
 
 -- a recipe that Lean does not confirm, with an angle that leancad marks exact: the warning says
 -- that the mark could not be confirmed, not that `degrees` rounds the angle
-#cad (block (vec 0 0 0) (vec 3 1 1)).turned (degrees 22.5).1 (degrees 22.5).2
+def tipped (s : Solid) (cos sin : Surd) : Res Solid := s.turned cos sin
+#cad tipped (block (vec 0 0 0) (vec 3 1 1)) (degrees 22.5).1 (degrees 22.5).2
