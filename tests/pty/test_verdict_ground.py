@@ -646,7 +646,8 @@ class VerdictGroundTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
         self.write("Apart.lean", "def apart := 1\n", root=dep)
-        self.write("Mid.lean", "import %s\nimport Apart\n" % name)
+        # (Lake gives the package of a module that is imported a place on the path)
+        self.write("Mid.lean", "import %s\n" % name + ("" if into_package else "import Apart\n"))
         main = self.write("Main.lean", "import Mid\n\ntheorem top (n : Nat) : n + 0 = n := base n\n\n"
                           "#print axioms top\n")
         state(not into_package, proved)
