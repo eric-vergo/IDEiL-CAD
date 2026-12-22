@@ -16,7 +16,8 @@ The code is in `cadview/CadView/Cad/`:
 - `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`): its mark, and the
   signs of floating point that say where;
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
-  the boxes given by hand (`handBoxUses`) and the scan of a term (`scan`);
+  the boxes and the surfaces given by hand (`handBoxUses`, `surfaceKinds`) and the scan of a term
+  (`scan`);
 - `Recheck.lean`: Lean's kernel checks again the declarations that a term relies on (`recheck`);
 - `ClosedForm.lean`: the closed form of an exact value, as text (`closedForm`), with the theorem that
   the formula written stands for the value;
@@ -95,12 +96,13 @@ error at the term that names its type.
   that leancad computed that does not hold its part), unless a box given by hand in the recipe does
   not hold its part. No value of this solid is shown: …"; where the term gives a part a box by hand,
   the error adds "This recipe gives a part a box by hand (NAMES): check first that the box holds the
-  part." A negative value gets its own error, which blames no box of leancad: "leancad measured a
-  negative volume for this solid, about -4.188790, which is wrong for every recipe.", with the
-  bounds where the recipe has them, and the same advice to check a box given by hand where the term
-  gives one, since leancad measures a part by such a box and computes the bounds by it. Every number
-  in these errors is a decimal; the reported value is never called exact there, and the bounds are
-  never called proved.
+  part."; where it gives a surface by hand, "This recipe gives a surface by hand (NAMES): check
+  first that its numbers are those of a surface of its kind." A negative value gets its own error,
+  which blames no box of leancad: "leancad measured a negative volume for this solid, about
+  -4.188790, which is wrong for every recipe.", with the bounds where the recipe has them, and the
+  same advice to check a box given by hand where the term gives one, since leancad measures a part
+  by such a box and computes the bounds by it. Every number in these errors is a decimal; the
+  reported value is never called exact there, and the bounds are never called proved.
 - **A volume not compared.** When the comparison does not decide at its depth, the values are shown
   with their labels and a warning at the term: "The volume of this solid was not compared with
   bounds: at depth 8, the comparison with the bounds that leancad computes for this recipe, from LO
@@ -443,6 +445,34 @@ Two further conditions apply to the label. Both reports must pass the first one.
    part as well: at the pinned leancad, `Solid.boxed` gives a part without end the box of its
    boundary, and `boxed` is on the list above.
 
+   A surface given by hand weakens the label for most kinds of surface. leancad refuses a surface
+   whose numbers are not those of its kind (`LeanKernel.Surf.proper`), but for some kinds that check
+   leaves out what its measures take for granted, and some kinds it measures by a rule that does not
+   hold for every part of such a surface. The ellipsoid
+   `.egg (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 0 1)`, whose semi-axes are not perpendicular to
+   each other, is accepted, and its volume is reported as 4/3·π, marked exact. A saddle cut by a
+   plane is measured as if the cut were one of its straight lines. So `surfaceKinds` names every
+   constructor of `LeanKernel.Surf`, with the reason for which a surface of that kind loses the
+   label when a term gives it by hand. A plane, a sphere, a cylinder, a cone, a torus and a quadric
+   have none and keep the label: leancad checks all their numbers, and its own constructors make
+   the same surfaces from the same numbers. Every other kind has one. When the module is built it
+   compares the list with the constructors of `LeanKernel.Surf`, so it does not build with a leancad
+   that has another kind of surface.
+
+   Where a term gives a surface is read from the same values as for a box: the term itself, and the
+   value of each constant outside leancad and Lean's own library that the scan reaches, without
+   what compiled code erases and without the definitions that Lean makes for a `match`. The label is
+   approximate where one names the constructor of a kind with a reason, or a function of leancad
+   that gives its caller such a surface, as `Surf.placed`, `Surf.turned`, `Solid.cubicWall` and
+   `Solid.turnedCubic` do, or that puts the numbers it is given into a surface of a kind whose
+   numbers leancad does not check, as `Solid.slidEgg` does (`makesSurface`, decided from the types
+   and the values of leancad's functions). The solids that leancad's own constructors make keep the
+   label (`ellipticCylinder`, `quadric`, `revolvePath`), and so does a term that only takes a
+   surface apart. The warning is at each smallest part that gives the surface, or that uses the
+   definition that does: "LeanKernel.Surf.egg gives the recipe a surface by hand, and leancad does
+   not check that the semi-axes of an ellipsoid are perpendicular to each other", "skewEgg gives the
+   recipe a surface by hand (LeanKernel.Surf.egg), and leancad does not check …".
+
    What the scan finds depends only on the set of constants that the term names, never on the
    order in which it meets them: it walks the constants with the kind of code that names each (the
    term's code, compiled now, or a definition's, compiled before), so a constant met first inside a
@@ -745,8 +775,8 @@ leancad: its constructors compute their boxes, and leancad proves those of `bloc
 outside wrong bounds (the unit ball given the box [0, 1]³ reports 4π/3 against the bounds about 0.50
 and 0.57 at depth 8). So the error says that the reported volume lies outside the bounds that
 leancad computes, and that this is a defect of leancad unless a box given by hand does not hold its
-part; where the term gives a box by hand (the check of the section "The labels"), it says to check
-that box first.
+part; where the term gives a box or a surface by hand (the checks of the section "The labels"), it
+says to check that first.
 
 What the comparison shows, and what it does not:
 
@@ -1010,8 +1040,8 @@ every import, also when a process imports again after a module was rebuilt.
    its bounds"): one within the bounds at the depth used, one of a recipe whose box misses its part
    (a box given by hand weakens the label; one that `Solid.boxed` computes does through the list),
    one that is not negative in a recipe without a box; and any wrong area that is not negative.
-9. A box given by hand that `#cad` cannot see: one made by code that runs while the file is
-   elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
+9. A box or a surface given by hand that `#cad` cannot see: one made by code that runs while the
+   file is elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
 10. A proof inside leancad or Lean's own library that Lean's kernel did not check: `#cad` has the
     kernel check again every declaration that the term relies on outside them (section
     "Declarations that Lean's kernel checks again"), and trusts their modules as they were built
@@ -1293,8 +1323,13 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     solids, a name for the equation); a union of `prim … none` and a `prim` given a box, with the
     warning at the second part only and the warning of a recipe with no box of its whole; a block
     beside a ball with no box, with that warning; a box given by hand whose lower corner lies above
-    its upper one, with the same warning; and the largest depth, 16, with the values, and 17,
-    refused with an error;
+    its upper one, with the same warning; the largest depth, 16, with the values, and 17,
+    refused with an error; and surfaces given by hand: a skew ellipsoid and a saddle, each cut by a
+    block and approximate with its reason at the part, one surface of each other kind that loses the
+    label, one given in a definition, through functions of leancad and beside a box given by hand,
+    the two errors of a contradiction with the advice to check the surface, and, with the label
+    exact, a cone, a cylinder, a sphere, a torus and a quadric given by hand, the elliptic cylinder
+    of leancad's own constructor and a term that takes a surface apart;
   - `ProofsAndTypes.lean`: the unit block with four proofs of `True` (one plain, one with a box
     given by hand, one with floating point and one with a function of the list in the types of its
     proof), a box given by hand only in the type of a bound variable, a proof that splits a match

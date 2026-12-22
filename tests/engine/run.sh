@@ -1320,6 +1320,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
 #                 mapped; in the term, a definition, a let, an instance) makes the label approximate,
 #                 with the warning at the part that gives it, and a match on prim of any shape does not;
+#                 so does a surface given by hand, one of each kind that leancad does not check or
+#                 measure in full, and none of the six other kinds;
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
@@ -1464,7 +1466,7 @@ cad_fixture Labels "cad: values with their labels, refusals at the refused part,
 if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
-cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
+cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
 if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
 fi

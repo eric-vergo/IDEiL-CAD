@@ -272,14 +272,25 @@ def byHandAdvice (byHand : Array Lean.Name) : String :=
     let names := ", ".intercalate (byHand.map (·.toString)).toList
     s!" This recipe gives a part a box by hand ({names}): check first that the box holds the part."
 
+/-- The advice to check a surface given by hand first, when `surfaces` names places where the term
+gives the recipe one (`CadView.Cad.Scan.surfaces`), with a space before it; else empty. -/
+def surfacesAdvice (surfaces : Array Lean.Name) : String :=
+  if surfaces.isEmpty then "" else
+    let names := ", ".intercalate (surfaces.map (·.toString)).toList
+    s!" This recipe gives a surface by hand ({names}): check first that its numbers are those of a \
+      surface of its kind."
+
 /-- The error for the contradiction `c`, found at the depth `depth` (`compareWithBounds`).
 `byHand` names the places where the recipe gives a part a box by hand (`CadView.Cad.Scan.byHand`),
 if any: the message then says to check that box first (`byHandAdvice`), since leancad measures a
-part by such a box and computes the bounds by it. The message gives the reported value as a decimal
-and never calls it exact, and never calls the bounds proved. A negative value is wrong for every
-recipe, so its message blames no box of leancad. It reads the texts of the values (`Enclosed`)
-and computes nothing from them. -/
-def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Name) : String :=
+part by such a box and computes the bounds by it. `surfaces` names those where the term gives a
+surface by hand (`CadView.Cad.Scan.surfaces`), whose numbers the message says to check in the same
+way (`surfacesAdvice`). The message gives the reported value as a decimal and never calls it exact,
+and never calls the bounds proved. A negative value is wrong for every recipe, so its message blames
+no box of leancad. It reads the texts of the values (`Enclosed`) and computes nothing from them. -/
+def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Name)
+    (surfaces : Array Lean.Name := #[]) : String :=
+  let advice := byHandAdvice byHand ++ surfacesAdvice surfaces
   match c with
   | .negative what v bounds =>
     let at_ := match bounds with
@@ -287,13 +298,12 @@ def contradictionText (c : Contradiction) (depth : Nat) (byHand : Array Lean.Nam
           depth {depth} are {boundsText lo hi}."
       | none => ""
     s!"leancad measured a negative {what.words} for this solid, {aboutText v}, which is \
-      wrong for every recipe.{at_}{byHandAdvice byHand} {noValueText}"
+      wrong for every recipe.{at_}{advice} {noValueText}"
   | .outside v lo hi =>
     s!"leancad's reported volume of this solid, {aboutText v}, lies outside the bounds that \
       leancad computes for this recipe at depth {depth}, {boundsText lo hi}. This is a defect of \
       leancad (a wrong volume, or a box that leancad computed that does not hold its part), \
-      unless a box given by hand in the recipe does not hold its part.{byHandAdvice byHand} \
-      {noValueText}"
+      unless a box given by hand in the recipe does not hold its part.{advice} {noValueText}"
 
 /-- The largest depth of the bounds on the volume that `#cad` accepts (`cad.boundsDepth`). The
 cost of the bounds multiplies with each step of the depth, and leancad's computation cannot be

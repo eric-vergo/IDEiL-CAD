@@ -823,7 +823,7 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
   | .failed why => reportFailure whole why all surfs
-  | .contradicted c => logErrorAt t (contradictionText c depth s.byHand)
+  | .contradicted c => logErrorAt t (contradictionText c depth s.byHand s.surfaces)
   | .measured m word check =>
     let angles ← finalScan env e s forms budget p sel.marks
     let allows := angles.scan.complete && angles.scan.hits.isEmpty
@@ -985,7 +985,7 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
       let all ← piecesOf whole trees
       let surfaces ← if why.surfs.isEmpty then pure #[] else surfsOfPieces all win
       reportFailure whole why all surfaces
-    | .contradicted why => logErrorAt t (contradictionText why depth s.byHand)
+    | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>
       confirmAndReport session (← piecesOf whole trees) s forms budget depth deadline c
       return

@@ -392,6 +392,14 @@ index that the type of a constructor fixes, which is the solid taken apart unles
 (a term that rests on a false proof is judged by its axioms); a box that an alternative of the
 match gives counts.
 
+A term that gives its recipe a surface by hand (a constructor of `LeanKernel.Surf`, or a function of
+leancad that makes a surface of what it is given, in the term or in a definition it reaches;
+`cadview/CadView/Cad/Weaker.lean` `surfaceKinds`, `givesSurface`) keeps its label for a plane, a
+sphere, a cylinder, a cone, a torus and a quadric. For every other kind the label is approximate:
+leancad does not check all the numbers of such a surface, or is not known to measure every part of
+one right. The warning says which, at the part. A solid that leancad's own constructors make of such
+surfaces keeps its label.
+
 What compiled code erases does not change a label: the scan of `#cad` reads the term, and the
 definitions it reaches outside leancad and Lean's own library, without their proofs and types
 (`keptParts`). A box given by hand, floating point or a function of the weakening list named only
@@ -410,11 +418,13 @@ stronger, and no word of it says that a value is proved, checked or exact:
   given by hand in the recipe does not hold its part.", or "leancad measured a negative volume for
   this solid, about V, which is wrong for every recipe.", and no value of the solid: it has no label.
   Where the term gives a part a box by hand, either error adds "This recipe gives a part a box by
-  hand (NAMES): check first that the box holds the part." The numbers are decimals (the bounds
-  rounded outward). The bounds are never called proved: they are computed by compiled code, and
-  leancad's theorem that makes them bounds (`Solid.volumeBetween_spec`) holds for recipes whose
-  numbers are well formed (`Fit`) and whose boxes hold their parts (`Boxed`), which `#cad` does
-  not establish. A depth above 16 is refused with an error at the term, and no value.
+  hand (NAMES): check first that the box holds the part."; where it gives a surface by hand, "This
+  recipe gives a surface by hand (NAMES): check first that its numbers are those of a surface of its
+  kind." The numbers are decimals (the bounds rounded outward). The bounds are never called proved:
+  they are computed by compiled code, and leancad's theorem that makes them bounds
+  (`Solid.volumeBetween_spec`) holds for recipes whose numbers are well formed (`Fit`) and whose
+  boxes hold their parts (`Boxed`), which `#cad` does not establish. A depth above 16 is refused
+  with an error at the term, and no value.
 - **Not compared.** A comparison that does not decide at its depth, and a recipe for which leancad
   has no box that holds the whole of it (a part of a union, both parts of an intersection, or the
   first part of a difference gives none), or one that holds no point (a box given by hand whose
