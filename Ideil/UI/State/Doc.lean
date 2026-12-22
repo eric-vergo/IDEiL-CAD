@@ -135,6 +135,9 @@ structure EngineUpdate where
   auditReady : Option Bool := none
   /-- Error count of the elaboration that produced the audit answer. -/
   auditErrors : Option Nat := none
+  /-- With `audit`: why no verdict can rest on the imports of the file (`some none`: one can). Lake
+  gave no answer for them, or IDEiL cannot watch all of them. -/
+  auditGap : Option (Option String) := none
   /-- The answer to `NavKind.goalHover` (request id, hover). -/
   goalHover : Option (Nat × Option UIGoalTermHover) := none
   /-- The answer to `NavKind.codeActions` (request id, actions). -/
@@ -227,6 +230,8 @@ structure EditorDoc where
   auditReady : Bool := true
   /-- Errors of the elaboration of the last audit answer. -/
   auditErrors : Nat := 0
+  /-- Why no verdict can rest on the imports of the file, from the last audit answer. -/
+  auditGap? : Option String := none
   /-- The buffer lines as last loaded or saved. The first edit (or undo) after a clean state
   records them, and a load or a save that leaves the document with a change to save records them
   at once (`EditorDoc.asLoaded`). An edit, undo or redo that comes back to them clears `dirty`,

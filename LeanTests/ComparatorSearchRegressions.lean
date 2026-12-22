@@ -72,6 +72,12 @@ def auditTests (check : Check) : IO Unit := do
   check "Comparator: a Challenge with errors gives no match verdict"
     (Comparator.incomplete? (e chal (errors := 1)) (e chal) == some "Challenge.lean has errors: 1")
       ""
+  let gap := some "imports not built: A"
+  check "Comparator: a file whose imports Lake does not confirm gives no verdict"
+    (Comparator.incomplete? { e chal with gap? := gap } (e chal) ==
+        some "Challenge.lean: imports not built: A" &&
+      Comparator.incomplete? (e chal) { e chal with gap? := gap } ==
+        some "Solution.lean: imports not built: A") ""
   check "comparator: complete answers compare as complete"
       (Comparator.incomplete? (e chal) (e chal) == none) ""
   -- a save drops the kept answers of the other files (they may name what it defined)
@@ -93,6 +99,15 @@ def auditTests (check : Check) : IO Unit := do
   let (s4, _) := s3.update (.tick 20)
   check "comparator: the audit is asked once when the engine is idle"
       ((s4.navReq?.map (·.kind)) == some .audit) ""
+  -- only Lake's answer about the file is missing: that wait does not end the audit
+  let late := Comparator.waitCapMs + 1000
+  let (w1, _) := { s4 with engineRun := .awaitingLake }.update (.tick late)
+  let (w2, _) := { w1 with engineRun := .ready }.update (.tick (late + 1000))
+  let (w3, _) := w2.update (.tick (late + Comparator.waitCapMs + 2000))
+  check "the audit waits for Lake's answer longer than for an engine"
+    (w1.message == "Comparator: waiting for Lake's answer about Challenge.lean…" &&
+      w2.navReqId == s4.navReqId && w2.auditCache.isEmpty && w3.auditCache.any (!·.ready))
+    s!"{w1.message} {w2.auditCache.size} {w3.auditCache.size}"
   let (s5, _) := (answer s4 #[] (ready := false)).update (.tick 30)
   let (s6, _) := s5.update (.tick 40)
   check "an unready answer is asked again"

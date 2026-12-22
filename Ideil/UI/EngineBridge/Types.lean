@@ -219,6 +219,8 @@ structure Local where
   /-- A references request taken when the file was in its check. It starts after the file is checked
   (automatic requests can take `State.navReq?` in this time). -/
   refsWaiting : Option NavRequest := none
+  /-- An audit request that waits for the answer of Lake that was asked for it. -/
+  auditWaiting : Option NavRequest := none
   /-- The last `State.wsSymReq?` id started. -/
   wsSeen : Nat := 0
   /-- When the last `declStatus` request went out (ms). -/
