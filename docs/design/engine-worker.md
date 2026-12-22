@@ -177,9 +177,18 @@ outputs of the embedded and supervised engines byte-identical.
 The worker ends with exit code 0 on `shutdown` (after answering), on end of input (the parent died: no
 orphan workers) and on a failed write to standard output. Process exit and the pid are passed in by the
 caller, which keeps the module off the list of users of the toolchain's process API (`docs/PURITY.md`).
-Two faults for tests (`worker-exit-on-goals`: exit 3 on the first `goalsAt`; `worker-hang-hello`: sleep
-before `hello`) are read only by the test build `ideil-engine-hooks` (`EngineTestMain.lean`), never by
-the shipped program.
+Before it reads anything, the worker moves the two pipes of the protocol off descriptors 0 and 1, to
+descriptors that no child gets (`Worker.protocolFds`); 0 then reads `/dev/null` and 1 writes to stderr.
+So a process that the document's code starts with the default streams of `IO.Process.spawn`, and that
+outlives the worker, does not keep the output of the ended worker open (its supervisor would wait for
+that end and show no stop), does not keep a write to it blocked, and does not read or write lines of the
+protocol. Native code of the folder (a plugin of its project) can still give a child the descriptors on
+purpose. The engine suite's lane `helpers` runs a document with such a process, with the pipes moved and
+with them kept on 0 and 1.
+
+Three faults for tests (`worker-exit-on-goals`: exit 3 on the first `goalsAt`; `worker-hang-hello`: sleep
+before `hello`; `worker-keep-stdio`: the pipes stay on 0 and 1) are read only by the test build
+`ideil-engine-hooks` (`EngineTestMain.lean`), never by the shipped program.
 
 **Bounded writes.** The parent reads each line with a cap (`Ideil.Rt.IO.maxLineBytes`, 16 MiB), so the
 worker cuts message texts first (`Worker.capMessages`): each message at most `msgMaxBytes` (256 KiB),
@@ -323,7 +332,10 @@ each keeps its transport and its document model. It is generic in the id type (`
   spawn generations, the 20-line stderr tail;
 - `Link`: one child's generation, alive flag, exit code (set by one waiter task, the only caller of
   `wait`, because a second reap of the same child fails), end of stderr; `watchWrites` kills the child
-  when one frame has waited `writeDeadlineMs` (10 s), so a blocked write fails and frees the write lock;
+  when one frame has waited `writeDeadlineMs` (10 s; the external engine, and the CAD worker's supervisor
+  through `State.writeDeadlineMs?`). The blocked write then fails and frees the write lock if no other
+  process holds the child's input. That holds for a CAD worker, which moves its pipes; the language
+  server of the external engine is not IDEiL's program, and a process that it started can hold its input;
 - `readLoop`, `background`, `stop` (orderly shutdown with bounded waits, the kill last), `exitReport`.
 
 What differs is kept: the worker refuses a request to a dead child at once and has no cancellation; the

@@ -118,8 +118,8 @@ file := "Terminal-and-system-shims-C"
   runs under the crash reporter of a terminal (a task-level `EXC_CRASH` handler, as VS Code's
   Crashpad sets). Then the file resets the crash, resource and guard exception ports. Thus a child
   that aborts gets the small report of the system, not a dump of up to 2 GiB. The file also moves
-  the protocol pipes of a CAD worker off descriptors 0 and 1, to close-on-exec descriptors, so that
-  no process that the elaboration starts gets them.
+  the protocol pipes of a worker off descriptors 0 and 1, to close-on-exec descriptors, so that no
+  process that the elaboration starts gets them.
 
   Why not Lean: C: `posix_spawnattr_set_qos_class_np`, `posix_spawnattr_setexceptionports_np` and
   `task_get_exception_ports` are Darwin C APIs that IO.Process of the toolchain does not reach, and
@@ -3148,8 +3148,9 @@ file := "Test-suites-and-harness"
   License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
   `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
   `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
-  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
-  `moved`, `kept`, `gcrun`.
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `moved`, `kept`, `helper_doc`,
+  `helper_lives`, `helper_end`, `helper_watch`, `expect_lives`, `streams_script`, `streams_doc`,
+  `cadrun`, `stopdoc`, `gcdoc`, `gcrun`, `cadend`, `inflight`, `mainrun`.
 
 : `tests/build/provenance.sh` (code)
 

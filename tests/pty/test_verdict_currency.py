@@ -15,6 +15,9 @@ must be a statement of a running engine about the text the tab holds and the bui
   worker's output open for a while, so the exit is reported late), followed by a theorem that is never
   reached. The tab must never show a positive mark, and the automatic restart must stop after one try
   with the stopped mark.
+* **The same with a process on the default streams.** The document's code starts a process with the
+  default streams that outlives the watch. It holds none of the worker's pipes, so the tab shows the
+  stopped mark while that process still runs.
 * **A worker that stops again.** A file that ends the worker on every start: after the one automatic
   restart the message line says "stopped again after its one automatic restart", the engine item and
   the tab say stopped, no worker is started again until Restart Engine.
@@ -67,6 +70,7 @@ them runs the toolchain's `lake` beside it; Lean has no pty test stack here.
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -163,6 +167,7 @@ class VerdictCurrencyTest(unittest.TestCase):
         os.makedirs(self.proj)
         self.app = None
         self.ctl = None
+        self.helpers = None
 
     def tearDown(self):
         """Let a held checker go, close the app and remove the folder."""
@@ -183,7 +188,19 @@ class VerdictCurrencyTest(unittest.TestCase):
                 time.sleep(0.05)
         if self.app is not None:
             self.app.close()
+        for pid in self.helpers_alive():
+            os.kill(pid, signal.SIGTERM)
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def helpers_alive(self):
+        """The ids in the file `helpers` whose process is still the `sleep` that a document started."""
+        if self.helpers is None or not os.path.exists(self.helpers):
+            return []
+        with open(self.helpers) as f:
+            pids = [int(x) for x in f.read().split()]
+        return [p for p in pids if subprocess.run(
+            ["ps", "-o", "command=", "-p", str(p)], capture_output=True, text=True).stdout.strip()
+            == "/bin/sleep 120"]
 
     def write(self, rel, text):
         """`text` into `rel` of the project."""
@@ -370,6 +387,30 @@ class VerdictCurrencyTest(unittest.TestCase):
         self.assertEqual(marks[-1], "✗", "the tab does not end stopped: %r" % marks)
         self.assertLessEqual(marks.count("✗"), 2, "the restart did not stop after one try: %r" % marks)
         # nothing claims the goals are done while no worker checks the file
+        self.assertNotIn("Goals accomplished", app.text())
+        self.assertNotIn("No goals", app.text())
+
+    def test_dead_worker_with_a_process_on_its_default_streams(self):
+        """The same with a process that the document's code starts with the default streams and that
+        outlives the watch: it holds none of the worker's pipes, so the stop is shown meanwhile."""
+        self.helpers = os.path.join(self.tmp, "helpers")
+        k = self.write("K.lean", "import Lean\n#eval show IO Unit from do\n"
+                       "  let _ ← IO.Process.spawn { cmd := \"/bin/sh\", args := #[\"-c\", "
+                       "\"echo $$ >>'%s'; exec /bin/sleep 120\"] }\n"
+                       "  while !(← System.FilePath.pathExists \"%s\") do IO.sleep 10\n"
+                       "  IO.Process.exit 0\ntheorem never : False := by simp\n"
+                       % (self.helpers, self.helpers))
+        self.write("lean-toolchain", TOOLCHAIN)
+        c = self.write("C.lean", "theorem c2 : 1 = 1 := rfl\n")
+        app = self.open([k, c], quiet_crash=True)
+        app.wait_for(r"K\.lean", timeout=30)
+        app.send_keys(HIDE_BAR)
+        marks = watch_marks(app, "K.lean", 22)
+        self.assertTrue(self.helpers_alive(), "the document's process ended before the watch did")
+        self.assertFalse([m for m in marks if "✓" in m], "a positive mark was shown: %r" % marks)
+        self.assertIn("✗", marks, "the stopped mark never showed: %r" % marks)
+        self.assertEqual(marks[-1], "✗", "the tab does not end stopped: %r" % marks)
+        self.assertLessEqual(marks.count("✗"), 2, "the restart did not stop after one try: %r" % marks)
         self.assertNotIn("Goals accomplished", app.text())
         self.assertNotIn("No goals", app.text())
 

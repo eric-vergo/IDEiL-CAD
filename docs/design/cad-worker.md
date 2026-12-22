@@ -140,13 +140,13 @@ version.
   for the end of the worker's output. When another process holds the output open, the exit code
   alone is the reason, once it is `Supervised.exitReportMs` (1 s) old. A worker that ended while it
   was idle is replaced by the next request (`Session.ensure`).
-- **The pipes stay the worker's.** Before it reads a request, the CAD worker moves the two pipes of
+- **The pipes stay the worker's.** Before it reads a request, the CAD worker, like the main worker, moves the two pipes of
   its protocol off descriptors 0 and 1, to descriptors that no child gets (close-on-exec,
   `Ideil.Engine.Worker.protocolFds`); 0 then reads `/dev/null` and 1 writes to stderr. Otherwise a
   process that the folder's code starts with the default streams of `IO.Process.spawn` would hold
   them: the worker's output would stay open after its end, a write to a killed worker would stay
   blocked for as long as that process lives, and the process could read or write lines of the
-  protocol. The main worker keeps its protocol on 0 and 1.
+  protocol.
 - **The end does not depend on the worker.** Every end is the supervisor's `SIGKILL`
   (`Supervised.Handle.signal`), sent before anything takes a lock. The rest of the end (the
   requests failed with the reason, the engine's shutdown) runs in a task of its own
@@ -259,7 +259,7 @@ bound of 2 s with the worker ended and the request failed with that reason, and 
 text waits (with a write bound of 60 s) ends the worker at once; the close also with a process that
 the document's code starts with the default streams and that lives on for 40 s, with the worker of the
 app (the text's write fails at the worker's end) and with the hooks' worker and its protocol kept on
-0 and 1 by the test fault `cad-keep-stdio` (the close still returns at once); a document whose code
+0 and 1 by the test fault `worker-keep-stdio` (the close still returns at once); a document whose code
 kills its idle worker, the next request answered by a new worker.
 
 The selection `cadends` runs the part of that lane about a worker that ends while it works: a document

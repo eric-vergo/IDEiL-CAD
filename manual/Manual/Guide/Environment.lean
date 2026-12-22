@@ -527,7 +527,8 @@ The {file}`docs/QA-GUI.md` of the repository describes the format in full.
   * Test build only: a fault to inject. It applies in the test build of the editor, and in the
     test build of the engine program (`ideil-engine-hooks`). `worker-hang-hello` makes the engine
     worker hang before it starts. `worker-exit-on-goals` makes it exit on the first goal request.
-    `cad-keep-stdio` keeps the messages of the CAD worker on its standard input and output.
+    `worker-keep-stdio` keeps the messages of an engine worker or a CAD worker on its standard
+    input and output.
     `cad-file-alter` changes one byte of each file that the CAD worker wrote. `cad-file-vanish`
     removes each such file before IDEiL reads it. `cad-start-pause` makes the CAD view wait after
     it starts its worker. `cad-no-metal` makes the CAD view of the GUI use the picture of the CAD

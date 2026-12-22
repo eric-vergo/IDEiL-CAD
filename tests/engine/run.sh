@@ -1943,7 +1943,7 @@ fi  # census
 # moved: the worker as the app runs it, which moves the pipes of its protocol off fd 0 and 1; kept: the hooks' worker
 # with the protocol kept there (a test fault), the control that shows what the move is for.
 moved() { "$@"; }
-kept() { IDEIL_FAULT=cad-keep-stdio IDEIL_WORKER_EXE="$hbin" "$@"; }
+kept() { IDEIL_FAULT=worker-keep-stdio IDEIL_WORKER_EXE="$hbin" "$@"; }
 # helper_doc PIDFILE [CODE]: a command of a document that starts such a process (it writes its id to PIDFILE and
 # sleeps for minutes), waits for that file, then runs CODE (lines of a `do` block).
 helper_doc() {

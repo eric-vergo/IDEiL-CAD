@@ -141,7 +141,8 @@ inductive Hook where
 
   * `worker-hang-hello`: the worker of the engine sleeps before it starts;
   * `worker-exit-on-goals`: the worker exits on the first goals request;
-  * `cad-keep-stdio`: the CAD worker keeps the pipes of its protocol on fd 0 and fd 1;
+  * `worker-keep-stdio`: the worker (also a CAD worker) keeps the pipes of its protocol on fd 0
+    and fd 1;
   * `cad-file-alter`: one byte of each file of the CAD worker is changed after it is read;
   * `cad-file-vanish`: each file of the CAD worker is removed before it is read;
   * `cad-start-pause`: the session of a CAD worker waits after the worker's process started;

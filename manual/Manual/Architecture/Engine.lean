@@ -858,11 +858,13 @@ open, there is no report, and the handle gives the exit code after 1 second
 of a CAD worker also ends the worker when a message waits too long for the worker to read it
 ({name}`Ideil.Engine.Supervised.stoppedReadingNote`).
 
-Before it reads a request, a CAD worker moves the two pipes of its protocol from descriptors 0 and 1
-to descriptors that no child process gets ({name}`Ideil.Engine.Worker.protocolFds`). Then descriptor
-0 reads `/dev/null` and descriptor 1 writes to stderr. Thus a process that the code of the folder
-starts does not get the pipes. When the worker ends, its output ends, and a write to the worker
-fails. The design is in {file}`docs/design/cad-worker.md`.
+Before it reads a request, each worker (also the worker of a document) moves the two pipes of its
+protocol from descriptors 0 and 1 to descriptors that no child process gets
+({name}`Ideil.Engine.Worker.protocolFds`). Then descriptor 0 reads `/dev/null` and descriptor 1
+writes to stderr. Thus a process that the code of the folder starts with the default streams does
+not get the pipes. When the worker ends, its output ends, and a write to the worker fails. Only
+native code of the folder can give the pipes to a child process. The design is in
+{file}`docs/design/cad-worker.md`.
 
 # The External Engine
 %%%
