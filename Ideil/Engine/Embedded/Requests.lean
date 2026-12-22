@@ -159,6 +159,8 @@ structure InputsBase where
   (`InputsScope`). It stays a change for the rest of the import. Thus a question about the other
   part alone still answers `changed`. -/
   changed? : Option String := none
+  /-- The modules of the import outside the toolchain's own library, each with its `.olean`. -/
+  loaded : LoadedModules := { importAt }
   deriving Inhabited
 
 /-- A declaration as written (or as Lean elaborated it), before status. -/
@@ -259,7 +261,8 @@ structure State where
   The question to Lake about an import ends when the number is not that of its run any more
   (`RunCall.over?`). -/
   epoch : IO.Ref Nat
-  /-- The build products the last import read, listed at the first `Embedded.inputs` after it. -/
+  /-- The build products that the last import read, listed when it was over
+  (`Embedded.inputsOf`). -/
   inputsBase : IO.Ref (Option InputsBase)
   /-- The files behind the last header that led to the CAD library, as they were before Lake was
   asked about it (`Embedded.ImportContext.expect`): each `.olean` of the project, and Lake's record
@@ -271,6 +274,11 @@ structure State where
   libs : Array System.FilePath := #[]
   /-- The source folders of the project, when Lake gave them (`Embedded.listInputs`). -/
   sources? : Option (Array System.FilePath) := none
+  /-- The folders of the search path when the last import started, each with what it was
+  (`Embedded.folderId`). -/
+  folders : IO.Ref (Array (System.FilePath × Option (Nat × Nat)))
+  /-- The folders of the libraries that come with the app (`Embedded.listInputs`). -/
+  offered : Array System.FilePath := #[]
   /-- The build products that Lake names for modules that the search path does not surely lead to
   (its artifact cache, a second file in another build folder): the import reads these files for
   those modules (`Lean.importModules`'s `arts`), and they are the inputs of those modules

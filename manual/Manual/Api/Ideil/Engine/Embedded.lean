@@ -117,6 +117,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.inToolchainLib}
 
+{apiDecl Ideil.Engine.Embedded.folderId}
+
 {apiDecl Ideil.Engine.Embedded.inPackagesOfAny}
 
 {apiDecl Ideil.Engine.Embedded.inPackagesOf}
@@ -153,7 +155,13 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.InputsBase.check}
 
+{apiDecl Ideil.Engine.Embedded.inputsOf}
+
+{apiDecl Ideil.Engine.Embedded.noteInputs}
+
 {apiDecl Ideil.Engine.Embedded.inputs}
+
+{apiDecl Ideil.Engine.Embedded.loadedModules}
 
 {apiDecl Ideil.Engine.Embedded.cancelDoc}
 

@@ -178,9 +178,11 @@ same way (`ProjectInfo.recheck`).
 **The answer that the marks rest on.** The question above finds early that an engine needs another setup.
 No mark rests on its answer. A mark rests on an answer that Lake gave after the engine made its import,
 for the header of that import. The bridge asks for it in the first poll that finds the check of the import
-finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. An engine imports when
-it is created, when it starts again, and when it gets a text with another header, typed or read from the
-disk; each of these is a new question. An edit below the header is none.
+finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. The engine tells which
+import that is (`EngineStatus.imported?`). It imports when it is created, when it starts again, and when it
+gets a text with another header, typed or read from the disk. A header with the same modules at other places
+is another one: a comment or an empty line above the imports makes the engine import again. Each import is a
+new question. An edit below the header is none.
 
 An answer from before the import does not do, whatever it was: a kept one, the project record, the one the
 engine was created with, or the one for the header before an edit. The source of an import can have been
@@ -188,6 +190,34 @@ edited since then and not built, or the module can be in another package now, or
 written the files between the answer and the import. What a build writes after the question is a change of
 the inputs of the engine, which imports again. An engine that is created for a text with another header than
 the file on disk has is created with Lake's answer for that header, which is not kept.
+
+**The account of an import.** Lake answers for the modules that it names. It ends without an error and says
+nothing about a module that no library of the project has, and it leaves the compiled file of a module whose
+source was taken away or whose library was dropped. So an answer counts only when it accounts for every module
+that the import loaded. The engine tells which modules these are and from which `.olean` each came
+(`Engine.loadedModules`), with the number of the import. It leaves out those of the toolchain, by the real path
+of the file. `SetupResult.unaccounted?` compares the rest with the answer: each must be named, with the same file
+by its real path. Only a module from the app's own libraries (also by the real path) needs no name. The comparison goes the other
+way too: a module that Lake names and that the import took from the toolchain, because the project's own module of
+that name was not built yet, is a reason. Whatever is missing is the reason of a warning
+(`Account.missing`), and the tab shows `L?`. An answer about another import than the engine has now is none
+(`Account.void`): the new import gets its own question.
+
+*What Lake names.* For a header without `module`, `lake setup-file` names every module behind it that a library
+of the workspace has. For a header with `module`, it names those that `public`, `meta` and `import all` lead to.
+Lean's server also loads the compiled code of the others, which are imported privately further down. Asked for
+the same imports without `module`, Lake names them all. So a file with a `module` header has a second question
+beside the first (`setupFileAt`), when an engine starts and when its marks wait. The two count only with the same
+settings and the same file for each module that both name (`SetupResult.agrees`). The engine gets the files of
+all modules, so it reads no older file for one that the first answer leaves out, and with Lake's artifact cache
+it finds a module that is only there. A build after the question changes the files that the engine watches.
+
+**When the files are looked at.** The embedded engine lists the files of an import, with their times and sizes,
+when the import is over (`noteInputs`), and the marks compare with this list. A change during the import is
+seen by the modification time and the change time of the file (a file with an older time that takes the place of
+another has a new change time), and by the identity of each folder of the search path, before and after. A volume
+that keeps whole seconds gives a time from before the write, so such a time counts for two seconds more
+(`writtenSince`).
 
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a

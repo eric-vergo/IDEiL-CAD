@@ -282,9 +282,9 @@ of the module, so it can read the old file, whatever the order of the path is. T
 - An edit of the header imports modules that Lake was not asked about. The bridge asks it then
   (`project-settings.md`, "The answer that the marks rest on"), and no mark comes before the answer. Until then, and for a
   caller that has no bridge, the engine tells what it sees itself. When two folders hold a compiled
-  file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when it is in
-  the build folder of a package and no source folder of the project holds its source
-  (`Embedded.noSourceWhy`; only when Lake gave the source folders). Lake's answer then
+  file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when
+  no source folder of the project holds its source (`Embedded.noSourceWhy`; only when Lake gave the source
+  folders, and not for a library that comes with the app). Lake's answer then
   names the right file, and the engine starts again with it, or says that the import is not built.
 - A kept answer is for the header Lake was asked about (`Setup.kept?`).
 

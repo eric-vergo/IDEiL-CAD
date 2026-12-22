@@ -109,13 +109,27 @@ def hostsPlugins : IO Bool := do
   hostsRef.set (some h)
   return h
 
+/-- The modification time (ns after the Unix epoch), the size and the change time (ns, `ctime`) of a
+file. The result is `none` when it cannot be read. -/
+def fileTimes (p : System.FilePath) : IO (Option (Nat × Nat × Nat)) := do
+  try
+    let s ← Ideil.Rt.IO.stat p
+    let ns (sec nsec : Nat) : Nat := sec * 1000000000 + nsec
+    return some (ns s.mtimeSec s.mtimeNsec, s.size, ns s.ctimeSec s.ctimeNsec)
+  catch _ => return none
+
+/-- True if a file with these times (`fileTimes`) can have been written, or put in its place, at
+`since` or later. A volume that keeps whole seconds only (Mac OS Extended, or every second one of
+them on FAT) gives a time from before the write. So a time without a fraction of a second counts for
+the two seconds after it. -/
+def writtenSince (since mtimeNs ctimeNs : Nat) : Bool :=
+  let last := max mtimeNs ctimeNs
+  last ≥ since || (last % 1000000000 == 0 && last + 2000000000 > since)
+
 /-- The modification time (ns after the Unix epoch) and the size of a file. The result is `none`
 when it cannot be read. -/
-def fileStamp (p : System.FilePath) : IO (Option (Nat × Nat)) := do
-  try
-    let m ← p.metadata
-    return some (m.modified.sec.toNat * 1000000000 + m.modified.nsec.toNat, m.byteSize.toNat)
-  catch _ => return none
+def fileStamp (p : System.FilePath) : IO (Option (Nat × Nat)) :=
+  return (← fileTimes p).map fun (mtimeNs, size, _) => (mtimeNs, size)
 
 /-- The native libraries that this process loaded (the `dynlibs`), or gave to an import to load
 (the plugins, `takePlugins`), each with its stamp (`fileStamp`) as it was before the load. A

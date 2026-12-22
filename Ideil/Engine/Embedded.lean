@@ -392,6 +392,16 @@ private def ImportContext.problem? (c : ImportContext) (call : RunCall) (scope :
   | .ok (.current now) => c.differs? r now
   | .error e => return some s!"{cadRefused}: {e}"
 
+/-- `Lean.findOLean` keeps the folder of each package that it found, as long as the search path is
+the same. A module can have moved to another folder since then. This makes it look again: an answer
+for another search path takes the place of what it kept. The path that it adds for this holds no
+module, and a search path that another engine sets meanwhile stays. -/
+private def forgetFolders : IO Unit := do
+  let none : System.FilePath := "/dev/null"
+  Lean.searchPathRef.modify (· ++ [none])
+  try discard <| Lean.findOLean `Init
+  finally Lean.searchPathRef.modify fun sp => if sp.getLast? == some none then sp.dropLast else sp
+
 /-- The header callback. It imports directly from the header, without `lake setup-file`. It runs
 `ImportContext.onImport` (the engine records when the import started: `inputs`), and counts the
 import in `importCount` when it does not refuse the header. The import loads the plugins of the
@@ -418,6 +428,7 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
   let refuse (why : String) := return .error {
     diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none, metaSnap := default }
   let scope? := SetupScope.of? opts
+  forgetFolders
   let reached ← pluginImports c.importArts (stx.imports.map (·.module))
     (whole := scope?.any (· != .loose))
   let imports := reached.roots
@@ -438,6 +449,8 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
   c.admit imports plugins
   -- (a refused header is not imported, and keeps no memory)
   importCount.modify (· + 1)
+  -- (another import can have looked since the first time)
+  forgetFolders
   -- `importModules` (via `withImporting`) resets the initializer flag when it
   -- finishes, so a second import in this process (header change, restart)
   -- needs it set again, as `Lean.Elab.runFrontend` sets it.
@@ -632,14 +645,17 @@ processor, and a run of theirs must not start from this run's snapshots (nor thi
 a run reading the processor when it starts, behind an import, took the snapshots of the run queued
 before it into the new processor.
 
+`noteInputs` runs with the document when the import is over, and before the next one of this engine
+starts.
+
 The run belongs to the epoch that `st.epoch` has now. A question of its import ends when that
 number changes. The run says to `cad?` when its import ended, before the next one can start.
 
 `first?` is the first byte at which the run can differ from the run before it whose import it takes
 (`changedFrom?`), and `none` when it makes an import of its own. `cad?` gets it with the text. -/
 def startRun (st : State) (path : System.FilePath) (version : Nat) (text : String)
-    (cut : Bool := false) (cad? : Option CadHost.Session := none) (first? : Option Nat := none) :
-    IO Unit := do
+    (cut : Bool := false) (cad? : Option CadHost.Session := none) (first? : Option Nat := none)
+    (noteInputs : DocState → BaseIO Unit := fun _ => pure ()) : IO Unit := do
   let gen ← st.genCounter.modifyGet fun g => (g + 1, g + 1)
   st.report.set { gen, done := false }
   -- superseded requests end with `requestCancelled` instead of burning CPU
@@ -693,7 +709,10 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
       let some header := snap.result? | do
         ended
         return none
-      return some (← BaseIO.mapTask (fun _ => ended) header.processedSnap.task)
+      return some (← BaseIO.mapTask (prio := .dedicated) (t := header.processedSnap.task)
+        fun _ => do
+          ended
+          noteInputs { path, dmeta := dm, snap, gen, proc })
     catch e =>
       st.lastError.set (some s!"processor: {e}")
       st.report.modify fun r => if r.gen == gen then { r with done := true } else r
@@ -996,6 +1015,11 @@ def inToolchainLib (lib : ToolchainLib) (p : System.FilePath) : IO Bool := do
   let some rp ← realPath? p | return false
   return Ideil.Core.Path.within real rp.toString
 
+/-- What the folder at `dir` is, whatever its name: its device and its inode. The result is `none`
+when it is not there. -/
+def folderId (dir : System.FilePath) : IO (Option (Nat × Nat)) := do
+  try let s ← Ideil.Rt.IO.stat dir; return some (s.dev, s.ino) catch _ => return none
+
 /-- True if the build product `f` is of the part `InputsScope.packages` for the document whose
 path is spelled in each of the ways `docs` (as written, as its real path): `f` is under
 `A/.lake/packages/` for a folder `A` that holds the document in one of those spellings, and the
@@ -1072,9 +1096,10 @@ def listLookedFor (d : DocState) (msgs : List String) (lib : ToolchainLib) (impo
     match ← sp.findWithExt "olean" m with
     | some path =>
       if ← inToolchainLib lib path then continue
-      match ← fileStamp path with
-      | some (mtimeNs, size) =>
-        if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+      match ← fileTimes path with
+      | some (mtimeNs, size, ctimeNs) =>
+        if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+          tainted? := some (toString m)
         files := files.push { module := toString m, path, mtimeNs, size,
                               inPackages := inPkgs path }
       | none => files := files.push (absent (toString m) path)
@@ -1121,9 +1146,9 @@ leaves the old file when a module moves to another package. -/
 def twoFilesWhy (m : Name) : String :=
   s!"two build folders hold a compiled file of {m}, and Lake was not asked which one is its own"
 
-/-- Why the check of a file is not confirmed as current when the `.olean` of module `m` is in the
-build folder of a package and no source folder of the project holds `m`: the source was taken away,
-and Lake left the compiled file. -/
+/-- Why the check of a file is not confirmed as current when the search path leads to an `.olean` of
+module `m` and no source folder of the project holds `m`: the source was taken away, and Lake left
+the compiled file. -/
 def noSourceWhy (m : Name) : String :=
   s!"the compiled file of {m} is an old one: no folder of the project holds its source"
 
@@ -1195,13 +1220,21 @@ other file of a build folder.
 A header can be edited after Lake's answer. The import of a module that Lake did not name reads what
 the search path leads to, and that can be an old file: `finder` tells if another folder holds a file
 of the module too (`twoFilesWhy`), and `sources?`, the source folders of the project when Lake gave
-them, if its source is gone (`noSourceWhy`). The list is not complete then.
+them, if its source is gone (`noSourceWhy`). The list is not complete then. The libraries that come
+with the app have no source in the project: `offered` are their folders.
 
 A module of the build folder can also have older files than the import read. Lake puts a file of
 its cache back as a link, with the modification time of its first build. Lake writes the record of
 the module then, so a record from `importAt` or later taints the list too. The record of a module of
 the part `own` is listed also: Lake writes it after the files of the module, so an engine that
 imports between the two, and asks Lake then, is asked again when the build of the module is over.
+
+A file that was written before the import can take the place of the one that was read. So the list
+is made as soon as the import is over. A file that was put into its folder during the import has a
+new change time (`fileTimes`), and one that came with its folder is seen by the folder: a folder of
+the search path that is another than before the import (`State.folders`) taints the list. The
+modules of the list, with the `.olean` of each, are `InputsBase.loaded`, for the comparison with
+Lake's answer.
 
 Each file is marked with its part (`InputFile.inPackages`, `inPackagesOf`): the files under the
 `.lake/packages` folder of the workspace, and the files of the cache of a module whose record is
@@ -1211,15 +1244,15 @@ The list says why it is not complete (`InputsBase.gap?`) when the header was not
 search path does not lead to the build product of a module that the import read, or, for a module
 of the cache, to the record of its build (`noTraceWhy`, `twoTracesWhy`) or to one that tells its
 files (`badTraceWhy`). -/
-def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts := {})
-    (reached : Array InputFile := #[]) (sources? : Option (Array System.FilePath) := none) :
-    IO InputsBase := do
-  let some parsed := d.snap.result? | return { importAt, gap? := some headerNotReadWhy }
+def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := do
+  let (arts, sources?) := (st.importArts, st.sources?)
+  let some parsed := d.snap.result?
+    | return { importAt, gap? := some headerNotReadWhy, loaded := { importAt } }
   let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
   let processed := parsed.processedSnap.get
   let some hps := processed.result? | do
     let msgs ← processed.diagnostics.msgLog.toList.mapM (·.data.toString)
-    listLookedFor d msgs lib importAt reached
+    listLookedFor d msgs lib importAt (← st.reached.get)
   let mut files : Array InputFile := #[]
   let mut tainted? : Option String := none
   let mut gap? : Option String := none
@@ -1228,8 +1261,16 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
   let inPkgs ← packagesTest d.path
   let finder ← SrcPath.Finder.of (sp.toArray.filter (·.toString != lib.spelled))
   let sources? ← sources?.mapM SrcPath.Finder.of
+  let offered ← st.offered.mapM Ideil.Rt.IO.physicalPath
+  let mut folders : Std.HashMap String (Array String) := {}
+  let mut loaded : LoadedModules := { importAt, imported := true }
   for h : i in [0:header.moduleNames.size] do
     let m := header.moduleNames[i]
+    if let some path := (arts.find? m).bind (·.olean?) then
+      if SrcPath.atModulePath m path then
+        folders := folders.alter (SrcPath.oleanRoot m path).toString fun ms? =>
+          some ((ms?.getD #[]).push (toString m))
+      else loaded := { loaded with files := loaded.files.push (toString m, path) }
     -- a module of Lake's artifact cache: the files the import read, and the record of the build
     let built? := builtFile? arts m
     if let some a := if built?.isSome then none else arts.find? m then
@@ -1247,10 +1288,11 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
       -- (the stamp first: a build that writes the record from here on is a change)
       let mut parts := a.toArrays.flatten
       for record in records do
-        if let some (mtimeNs, size) ← fileStamp record then
+        if let some (mtimeNs, size, ctimeNs) ← fileTimes record then
           files := files.push { module := toString m, path := record, mtimeNs, size,
                                 inPackages := inPkgs record }
-          if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+          if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+            tainted? := some (toString m)
         else parts := parts.push record
       if let some record := record? then
         let text ← Ideil.Rt.IO.readControlText record recordMax
@@ -1259,9 +1301,10 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
         | some false => if tainted?.isNone then tainted? := some (toString m)
         | none => if gap?.isNone then gap? := some (badTraceWhy m)
       for part in parts do
-        match ← fileStamp part with
-        | some (mtimeNs, size) =>
-          if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+        match ← fileTimes part with
+        | some (mtimeNs, size, ctimeNs) =>
+          if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+            tainted? := some (toString m)
           files := files.push { module := toString m, path := part, mtimeNs, size, inPackages }
         -- (a file the import read that is gone)
         | none => if tainted?.isNone then tainted? := some (toString m)
@@ -1271,13 +1314,23 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
       | none => try some <$> Lean.findOLean m catch _ => pure none
     let some path := path? | do
       if gap?.isNone then gap? := some (notFoundWhy m)
+      loaded := { loaded with files := loaded.files.push (toString m, "") }
       continue
     if ← inToolchainLib lib path then continue
+    let folder ← finder.physical (SrcPath.oleanRoot m path)
+    let own ← if offered.contains folder then
+        pure (Ideil.Core.Path.within folder.toString (← Ideil.Rt.IO.physicalPath path).toString)
+      else pure false
+    if own then loaded := { loaded with app := loaded.app.push (toString m, path) }
+    else if (arts.find? m).isNone then
+      folders := folders.alter (SrcPath.oleanRoot m path).toString fun ms? =>
+        some ((ms?.getD #[]).push (toString m))
     if built?.isNone && gap?.isNone then
       let dir := SrcPath.oleanRoot m path
       if ← finder.another m dir then gap? := some (twoFilesWhy m)
       else if let some sources := sources? then
-        if SrcPath.isBuildFolder dir && !(← sources.hasSource m) then gap? := some (noSourceWhy m)
+        unless own || (← sources.hasSource m) do
+          gap? := some (noSourceWhy m)
     -- (the `.olean` the import read records whether the module is a `module` file)
     let parts := importParts path ((header.moduleData[i]?.map (·.isModule)).getD true)
     let inPackages := inPkgs path
@@ -1286,9 +1339,10 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
       let part := parts[k]
       -- (`.ir` is read only when `.ir.sig` is there, whose arrival is watched)
       if k + 1 == parts.size && !irSig then continue
-      match ← fileStamp part with
-      | some (mtimeNs, size) =>
-        if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+      match ← fileTimes part with
+      | some (mtimeNs, size, ctimeNs) =>
+        if writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+          tainted? := some (toString m)
         files := files.push { module := toString m, path := part, mtimeNs, size, inPackages }
       -- a part the module does not have is watched for its arrival; the `.olean` itself was
       -- read, so without it the list is of files no longer there
@@ -1300,13 +1354,19 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
         else if tainted?.isNone then tainted? := some (toString m)
     -- (after its files: Lake writes the record before it puts a file back)
     let record := path.withExtension "trace"
-    let stamp? ← fileStamp record
-    if stamp?.any (·.1 ≥ importAt) && tainted?.isNone then tainted? := some (toString m)
+    let times? ← fileTimes record
+    let (mtimeNs, size, ctimeNs) := times?.getD (0, 0, 0)
+    if times?.isSome && writtenSince importAt mtimeNs ctimeNs && tainted?.isNone then
+      tainted? := some (toString m)
     if !inPackages then
-      let (mtimeNs, size) := stamp?.getD (0, 0)
       files := files.push { module := toString m, path := record, mtimeNs, size,
-                            absent := stamp?.isNone, inPackages }
-  return { importAt, files, tainted?, gap? }
+                            absent := times?.isNone, inPackages }
+  -- (another folder in the place of one that the import looked in: its files can be of any time)
+  for (dir, before) in ← st.folders.get do
+    if (← folderId dir) != before && tainted?.isNone then tainted? := some s!"(all of {dir})"
+  loaded := { loaded with
+    folders := folders.toArray.map fun (dir, ms) => ((dir : System.FilePath), ms) }
+  return { importAt, files, tainted?, gap?, loaded }
 
 /-- The files of the part `scope` of `base` (`InputFile.inPackages`) looked at again: the module of
 the first that is not as it was listed (a file listed as absent that is there now, or a file whose
@@ -1335,9 +1395,30 @@ def InputsBase.check (base : InputsBase) (scope : InputsScope) :
   | some m => return ({ base with changed? := some m }, some m)
   | none => return (base, none)
 
+/-- The list of the inputs of the import that the engine has (`listInputs`). It is made one time for
+each import, when the import is over (`startRun`), so the files are those that the import read,
+and not files that took their place during the check. The result is `none` while the import runs. -/
+def inputsOf (st : State) : IO (Option InputsBase) := do
+  unless ← IO.hasFinished (← st.lastImport.get) do return none
+  let some base ← st.inputsBase.get | return none
+  return if base.importAt == (← st.importAt.get) then some base else none
+
+/-- Makes the list of the inputs of the import of `d`, unless there is one: a run whose header is
+that of the run before takes the import of that run (`startRun`). -/
+def noteInputs (st : State) (d : DocState) : BaseIO Unit := do
+  let importAt ← st.importAt.get
+  if (← st.inputsBase.get).any (·.importAt == importAt) then return
+  let base ← match ← (listInputs d st importAt).toBaseIO with
+    | .ok base => pure base
+    -- (a list made later can have other files than the import read)
+    | .error e =>
+      let gap? := some s!"the imported files could not be listed: {e}"
+      pure { importAt, gap?, loaded := { importAt } }
+  st.inputsBase.set (some base)
+
 /-- `Engine.inputs`: the build products that the current, finished check imported are still the
-files on disk (`InputsState`). The function makes the list one time for each import (`listInputs`),
-which reads the stamp of every file of both parts. Each later call is one `stat` for each listed
+files on disk (`InputsState`). The list is made one time for each import, at its end (`listInputs`,
+`startRun`), with the stamp of every file of both parts. Each call is one `stat` for each listed
 file of the part `scope` (`changedIn`) and for each native library of the project that the process
 loaded (`State.libs`, `loadedLibs`). A file that the import looked for and did not find is listed as
 absent, and its arrival is a change. (This occurs for a part that a module does not have, and for a
@@ -1361,11 +1442,11 @@ def inputs (st : State) (scope : InputsScope)
   let r ← st.report.get
   unless r.finished && r.gen == d.gen do return .untracked
   let list : IO InputsBase := do
-    let base ← listInputs d importAt st.importArts (← st.reached.get) st.sources?
+    let base ← match ← inputsOf st with
+      | some base => pure base
+      | none => listInputs d st importAt
     return { base with tainted? := base.tainted? <|> (← changedImport?) }
-  let base ← match ← st.inputsBase.get with
-    | some b => if b.importAt == importAt then pure b else list
-    | none => list
+  let base ← list
   let (base, changed?) ← base.check scope
   st.inputsBase.set (some base)
   if let some m := changed? then return .changed m
@@ -1376,6 +1457,15 @@ def inputs (st : State) (scope : InputsScope)
     if (← fileStamp p) != before then return .incomplete (libChangedWhy p)
   if let some why := base.gap? then return .incomplete why
   return .unchanged (base.files.filter (!·.absent)).size
+
+/-- `Engine.loadedModules`: the modules of the list of the inputs (`InputsBase.loaded`). Nothing is
+loaded when the header did not parse or an import failed, and the document has the error then. A
+run that started since the check was over can still have to find out that it keeps the import, so
+the function waits for it. When the run makes an import that takes longer, the answer is one of no
+import (`importAt` 0). -/
+def loadedModules (st : State) : IO LoadedModules := do
+  discard <| waitTimeout (← st.lastImport.get) 1000
+  return ((← inputsOf st).map (·.loaded)).getD { importAt := 0 }
 
 /-- Cancels all elaboration of `d` that is not finished (in the background: `cancelRec` walks the
 tree). The cancellation is cooperative. It stops the elaboration at its next `checkInterrupted`, but
@@ -1416,6 +1506,7 @@ def initProcess : IO Unit := do
   lead to (its artifact cache, a second file in another build folder; `importArtsOf`).
 * `lakeSources`: `srcRoots` are those of Lake's answer, so a module of the project whose source is
   in none of them has none (`listInputs`).
+* `offered`: the folders of `searchPath` that have the libraries that come with the app.
 * `permit`: the proof that workspace trust permits an engine for the folder whose files this engine
   elaborates (`Ideil.Rt.Permit.ask .engine`). An elaboration runs the code of the file in this
   process and loads the native code of the project into it. Thus, no embedded engine exists without
@@ -1425,6 +1516,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
     (rooted : Array RootedPlugin := #[]) (lakeSources : Bool := false)
+    (offered : Array System.FilePath := #[])
     (confirm : ImportRequest → IO ImportAnswer := ({} : ImportContext).confirm) :
     IO Engine := do
   initProcess
@@ -1436,13 +1528,17 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     cad.admit importArts imports ps (← pending.swap #[])
   let importAt ← IO.mkRef 0
   let reached ← IO.mkRef #[]
+  let folders ← IO.mkRef #[]
   -- what each import of the document at `path` gets
   let context (path : System.FilePath) : ImportContext := {
     options, plugins, dynlibs, rooted, importArts, admit, confirm, path
     onImport := fun call => do
       unless ← cad.allowed do throw (IO.userError "workspace permission expired")
       -- (the inputs of the current run stay those of its own import)
-      unless call.beside do importAt.set (← nowNs)
+      unless call.beside do
+        importAt.set (← nowNs)
+        folders.set (← (← Lean.searchPathRef.get).toArray.mapM fun dir =>
+          return (dir, ← folderId dir))
     expect := fun reads records => do
       cad.expect reads
       reached.set records }
@@ -1465,6 +1561,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     nextReq := ← IO.mkRef 0
     srcRoots := ← Ideil.Engine.SrcPath.roots srcRoots
     sources? := if lakeSources then some srcRoots else none
+    offered
+    folders
     statusCache := ← IO.mkRef {}
     headerDiags := ← IO.mkRef ("", #[], #[])
     libs := dynlibs ++ plugins ++ rooted.map (·.path)
@@ -1537,6 +1635,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     | .update => pure ()
     current.set (some (path, version, text))
     startRun st path version text (cut := mode == .refresh) (cad? := some cad) (first? := first?)
+      (noteInputs := noteInputs st)
     -- (again: a re-check that started meanwhile has the new number, but it did not wait for this
     -- run, so it can have the document of the run before)
     unless counts do voidSide
@@ -1578,6 +1677,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         | throw <| .userError "Engine.refresh before openDoc"
       run path version text .refresh
     status := do
+      -- (read before and after `finished`: a check is stated only with its own import)
+      let importAt ← st.importAt.get
       let r ← st.report.get
       let lastError ← st.lastError.get
       -- finished: the reporter of the current document's generation said so, and nothing failed
@@ -1586,10 +1687,13 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
           pure (if r.finished && r.gen == d.gen && lastError.isNone && !(← down.get) then
             some version else none)
         | _, _ => pure none
+      let finished := if (← st.importAt.get) == importAt then finished else none
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
-               finished, computing := ← cad.computing }
+               finished, imported? := finished.map fun _ => importAt,
+               computing := ← cad.computing }
     inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
+    loadedModules := some <$> loadedModules st
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
     -- finished one; and why the CAD library measured nothing, when a file changed during the import
     diagnostics := do

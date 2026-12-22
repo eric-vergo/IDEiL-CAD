@@ -33,6 +33,10 @@ tag := "api-Ideil.Project.Engines-types"
 
 {apiDecl Ideil.Project.ProjectInfo}
 
+{apiDecl Ideil.Project.Account}
+
+{apiDecl Ideil.Project.Imported}
+
 # Definitions
 %%%
 tag := "api-Ideil.Project.Engines-defs"
@@ -67,6 +71,8 @@ tag := "api-Ideil.Project.Engines-defs"
 {apiDecl Ideil.Project.bundledFor}
 
 {apiDecl Ideil.Project.ProjectInfo.recheck}
+
+{apiDecl Ideil.Project.ProjectInfo.checkIsVoid}
 
 {apiDecl Ideil.Project.ProjectInfo.lateVerdict?}
 

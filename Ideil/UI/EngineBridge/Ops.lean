@@ -282,12 +282,12 @@ def switchKeepsDoc (tag : Option (EngineKind × Option System.FilePath))
 engine (`Project.ProjectInfo.recheck`), which has the setup of an answer from before. The tick waits
 for the answer (`ProjectInfo.check?`), also when the tab is left and shown again, so the member of
 the pool gets it too. Lake runs only where the engine may: the same trust question as `openOp`.
-`waits` is as in `ProjectInfo.recheck`. -/
-def recheckProject (br : Bridge) (abs : System.FilePath) (text : String) (waits : Bool := true) :
-    IO Unit := do
+`waits` and `made?` are as in `ProjectInfo.recheck`. -/
+def recheckProject (br : Bridge) (abs : System.FilePath) (text : String) (waits : Bool := true)
+    (made? : Option Project.Imported := none) : IO Unit := do
   let some info ← br.sh.project.get | return
   let some permit ← (try some <$> Ideil.Rt.Permit.ask .engine abs catch _ => pure none) | return
-  let info ← info.recheck permit abs (some text) waits
+  let info ← info.recheck permit abs (some text) waits made?
   br.sh.project.set (some info)
   if let some key ← br.sh.activeKey.get then
     br.sh.pool.modify (·.modifyState key fun st => { st with info })
@@ -514,7 +514,7 @@ def onDocSwitched (br : Bridge) (s : State) : IO Unit := do
     -- the check badge belongs to the previous document: re-sent (`check: -`) by the next
     -- `poll`, then the new tab's check runs
     restartAt := none, relookup := false, rebuilt? := none, importedAt := {}, reopenedAt? := none,
-    lakeFor? := none, lakeEpoch? := none,
+    lakeFor? := none,
     checkLabelSent := false,
     projectShown := false, toolchainTag := "", toolchain := "", projectWarning := false,
     lastDecl? := none, lastDeclGen? := none, lastDeclRun? := none, declWanted := false,

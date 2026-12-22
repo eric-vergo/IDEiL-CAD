@@ -236,7 +236,7 @@ file, or the file runs on IDEiL's own Lean outside its project, a finished check
 item, from `ProjectInfo.warning?` and `ProjectInfo.check?`; design: `docs/design/project-settings.md`).
 
 - **When.** Lake's lookup of the file (`lake --no-build setup-file`) named imports that are not built, failed,
-  took longer than its 30 s limit, was stopped because trust was taken back, or printed output that could not
+  took longer than its limit, was stopped because trust was taken back, or printed output that could not
   be read; the dependencies are not downloaded; or the project's toolchain is not installed (route `missing`,
   below). When the engine started from an earlier answer (the project record, or the one kept for this file,
   also when it imports again) and Lake's own answer for this file now is still to come, the file reads as in

@@ -98,7 +98,7 @@ offset. If 2, it counts from the end. The result is the new offset. -/
 @[extern "ideil_sys_lseek"]
 opaque sysLseek (fd : UInt64) (off : Int64) (whence : UInt32) : IO UInt64
 /-- The C binding of `stat(2)`: `#[kind (0 file, 1 directory, 2 other), size in bytes, mtime
-seconds, mtime nanoseconds, device, inode, link count]`. -/
+seconds, mtime nanoseconds, device, inode, link count, ctime seconds, ctime nanoseconds]`. -/
 @[extern "ideil_sys_stat"] opaque sysStat (path : @& String) : IO (Array UInt64)
 /-- The C binding of `lstat(2)`, with the layout of `sysStat` and kind 3 for a symbolic link (the
 link itself, not what it names). -/
@@ -247,13 +247,20 @@ structure Stat where
   ino : Nat := 0
   /-- The number of names (hard links) the file has. -/
   nlink : Nat := 1
+  /-- The time of the last change of the file or of what is recorded about it, in seconds and
+  nanoseconds after the epoch. No program can set it to an earlier one, so a file that got an old
+  modification time, or that was moved, has a new one. -/
+  ctimeSec : Nat := 0
+  /-- The nanoseconds part of that time. -/
+  ctimeNsec : Nat := 0
   deriving BEq, Inhabited, Repr
 
 private def decodeStat (a : Array UInt64) : Stat :=
   { kind := match a[0]! with | 0 => .file | 1 => .dir | 3 => .link | _ => .other
     size := a[1]!.toNat, mtimeSec := a[2]!.toNat, mtimeNsec := a[3]!.toNat,
     dev := (a[4]?.map (·.toNat)).getD 0, ino := (a[5]?.map (·.toNat)).getD 0,
-    nlink := (a[6]?.map (·.toNat)).getD 1 }
+    nlink := (a[6]?.map (·.toNat)).getD 1,
+    ctimeSec := (a[7]?.map (·.toNat)).getD 0, ctimeNsec := (a[8]?.map (·.toNat)).getD 0 }
 
 /-- Metadata of the file at `p` (symbolic links are followed). -/
 def stat (p : System.FilePath) : IO Stat := return decodeStat (← sysStat p.toString)
