@@ -426,7 +426,8 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
 To use the command outside the editor, start with a trusted app, its matching toolchain
 and a new directory in a private folder. Give absolute paths for all three. Keep the
 installation and toolchain unchanged while they are in use. Then work in the folder of
-a project. For a single file, a `lakefile.toml` that only gives a name is enough.
+a project. For a single file, a `lakefile.toml` that only gives a name is enough: the editor asks
+Lake nothing about a file outside each project, so such a file gets no warning about its imports.
 
 ```sh
 "$app/Contents/MacOS/cad-entry" --prepare "$new" "$toolchain"
@@ -450,8 +451,7 @@ the settings lookup of the private Lake says in a line of its own when either st
 private compiler once for each installation and toolchain in `cad-lake/` of the app's cache
 folder, puts it in place in one step, checks that the program there is the installation's own,
 and gives it the remaining arguments. Only an installed app can prepare it, so the warning of a
-development build gives no command. Lake is not asked about a file outside each project, so such a
-file gets no such warning.
+development build gives no command.
 
 ## The release and its checks
 
