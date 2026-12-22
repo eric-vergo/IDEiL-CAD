@@ -627,7 +627,8 @@ def toolchainRealPaths (check : Check) : IO Unit := withTempDir fun tmp0 => do
     check s!"engine inputs: a link in a project or a package into the toolchain, which is reached \
         {how}, makes no file the toolchain's"
       (into && (← (depDir / "Init" / "Prelude.olean").pathExists) &&
-        !(← inToolchainLib l ownFile) && !(← inToolchainLib l (depDir / "Init" / "Prelude.olean")) &&
+        !(← inToolchainLib l ownFile) &&
+        !(← inToolchainLib l (depDir / "Init" / "Prelude.olean")) &&
         !(← inToolchainLib l depDir)) s!"{l.spellings}"
     check s!"engine inputs: a link in the toolchain, which is reached {how}, to a file of a \
         project makes no file the toolchain's"

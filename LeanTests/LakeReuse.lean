@@ -226,7 +226,8 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
       (tmp / "tc" / "lib" / "lean")
     check "parseEnvDump: LEAN_PATH without the toolchain's, when a link leads to the toolchain, \
         and with a folder of the project that is a link into it"
-      (r.exitCode == 0 && r2.exitCode == 0 && got == some (fps #["/p/a", own.toString], #[])) s!"{repr got}"
+      (r.exitCode == 0 && r2.exitCode == 0 && got == some (fps #["/p/a", own.toString], #[]))
+      s!"{repr got}"
   check "parseEnvDump: no LEAN_PATH: none" ((← parseEnvDump "HOME=/h\n" sys) == none) ""
   check "lakefilePrecompiles: on, off, commented, extern_lib"
     (lakefilePrecompiles "package x where\n  precompileModules := true\n" &&
