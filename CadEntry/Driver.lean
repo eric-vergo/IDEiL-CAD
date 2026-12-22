@@ -68,8 +68,8 @@ public abbrev Begin := FilePath → FilePath → Bool → Bool → IO (Select ×
 public structure Supplied where
   /-- The first untracked file on the way: the import itself, or one that it reads. -/
   gap? : Option Lean.Name := none
-  /-- An untracked module and another module of the project that it was compiled against.
-  No rebuild can bring the first up to date with the second. -/
+  /-- An untracked module and another module, of the project or bundled, that it was compiled
+  against. No rebuild can bring the first up to date with the second. -/
   unchecked? : Option (Lean.Name × Lean.Name) := none
   /-- An untracked module that Lake compiled, and its compiled file. -/
   left? : Option (Lean.Name × FilePath) := none

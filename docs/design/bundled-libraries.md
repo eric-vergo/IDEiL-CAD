@@ -166,10 +166,12 @@ does not exist. The job of such a module examines the source that Lake selected,
 up to eight MiB. When the editor lexer finds a possible `#cad` command outside a
 comment or string, the job mixes one extra input into this module's trace. Lake
 tracks all the usual inputs and dependencies. A private build of one target leaves
-the ordinary modules of the project compatible with each other, with pinned Lake
-and with editor setup when the imports have corresponding Lake jobs or use the
-verified libraries. Verified libraries stay on the module path for ordinary
-wrappers importing `CadView`. A private weak option in each module setup withdraws
+the modules that lead to no bundled module compatible with each other, with pinned
+Lake and with editor setup when the imports have corresponding Lake jobs or use the
+verified libraries. A module whose imports lead to a bundled module also carries the
+identity of the installed library (below), so pinned Lake finds it out of date and the
+editor's lookup asks the private driver. Verified libraries stay on the module path
+for ordinary wrappers importing `CadView`. A private weak option in each module setup withdraws
 startup for ordinary jobs. If a macro generates a command the scan missed, or the
 source is unavailable to the scan, the command can give at most an approximate
 report with the reason. The scan cannot authorize a result, and the checks of the
