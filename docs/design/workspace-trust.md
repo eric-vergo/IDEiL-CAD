@@ -350,7 +350,7 @@ Lake never runs under a toolchain other than the project's, whichever path start
   checks the file outside the project (in `/`) with a warning that says the toolchain is not
   installed and how to install it. IDEiL never installs a toolchain and never runs `elan` to resolve
   one; no file lookup and no engine start lets Lake fetch missing packages (neither runs Lake while they
-  are missing; the blueprint extraction's plugin query, `AutoBlueprint.pluginsFor`, is not held to that
+  are missing; the blueprint extraction's question about the build, `BuildState.judge`, is held to the same
   check), and a build the user starts in a trusted folder fetches them (`docs/SECURITY.md` S-7). An
   empty, malformed or unread
   `lean-toolchain` is route `missing` too. No `lean-toolchain` and no usable elan default is route

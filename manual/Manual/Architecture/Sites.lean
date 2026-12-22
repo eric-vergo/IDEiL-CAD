@@ -580,14 +580,15 @@ imported environment (2–3 GB with Mathlib) never stays in the worker of a docu
 
 The worker is the one that a supervised engine starts
 ({name}`Ideil.Engine.SharedRuntime.workerCommand`). It runs on the shared runtime of the toolchain,
-after its runtime libraries passed the check. Thus the import gets the plugins of Lake, as the
-server of Lean gives them to a file ({name}`Ideil.Project.AutoBlueprint.pluginsFor`). The
-precompiled initializers of the packages run natively.
+after its runtime libraries passed the check. Thus the import gets the plugins of Lake, and the
+precompiled initializers of the packages run natively, as in the server of Lean.
 
-{name}`Ideil.Project.AutoBlueprint.pluginsFor` gives what `lake --no-build setup-file` lists for a
-header that imports the modules. IDEiL asks for it only when a lakefile of the project precompiles.
-When the check fails, the worker is the built-in engine. When the shared runtime does not load, the
-worker is also the built-in engine.
+The plugins, and the exact compiled file of each module
+({name}`Ideil.Project.AutoBlueprintCore.Request.arts`), come from the answer that Lake gives about
+the modules before the read ({name}`Ideil.Project.BuildState.judge`, "What is up to date" below).
+
+When the check of the runtime libraries fails, the worker is the built-in engine. When the shared
+runtime does not load, the worker is also the built-in engine.
 
 For another toolchain, IDEiL uses the extractor's own source, compiled into IDEiL as text
 ({name}`Ideil.Project.AutoBlueprint.coreSource`). This source runs under the `lean --run` of that
