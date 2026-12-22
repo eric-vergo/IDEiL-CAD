@@ -218,6 +218,7 @@ this program): using the embedded engine.` The message then gives the difference
 
 * Lean checks one file at a time, so it checks a hidden tab again when the tab comes into view.
 * The Scratchpad runs no `#eval` and no `#cad`.
+* No restart stops a computation that does not end.
 * A crash in the code of a file stops the editor.
 
 The `ideil` in `.lake/build/bin` has the worker next to it and runs the supervised engine.

@@ -655,7 +655,8 @@ IDEiL has three ways to run Lean, the *engines*:
   engine checks one file at a time.
 
   A tab that is not shown says `?`, and Lean checks it again when it is shown. Its Scratchpad runs
-  no `#eval` and no `#cad`, and a crash in the code of a file ends the editor. IDEiL uses this
+  no `#eval` and no `#cad`, and a crash in the code of a file ends the editor. A restart does not
+  stop an `#eval` or a solid that does not end. Only the end of the editor does. IDEiL uses this
   engine automatically when it cannot start a worker, and it then gives these differences on the
   message line. The terminal editor that `bundle-app.sh` writes next to the app has no worker next
   to it.

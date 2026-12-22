@@ -259,6 +259,11 @@ project was given (`Project.startSetup`). The file counts as still in the check 
 them. -/
 def awaitingLakeTag : String := " [awaiting Lake]"
 
+/-- The tag after the mark of the engine item when the file is checked and leancad still computes in
+the process of the engine (`Engine.EngineStatus.computing`). That process uses a core, and in the
+embedded engine it is the editor. -/
+def computingTag : String := " [leancad computing]"
+
 /-- The status detail `supervised ○ (not answering)`. It shows when the engine of the followed
 document states a finished check, but gave no answer about its inputs. Its worker is stopped or
 hangs. -/
@@ -1312,6 +1317,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- stay, marked stale, until the new worker has checked the file
       let died := loc.kind == .supervised && loc.shownError.isSome
       if died then out := { out with message := some workerRestartedMessage }
+      -- (the engine in the editor's own process: what leancad computes there goes on)
+      if loc.kind == .embedded then
+        if let some e ← br.sh.engine.get then
+          if (← e.status).computing.any then
+            out := { out with message := some (cadRestartMessage cfg.gui) }
       -- `shownError` stays: the old error is still in the refs until the restart
       -- op clears it, and must not be re-announced as a new one
       let gen := some s.cur.editGen
@@ -1602,8 +1612,9 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   let projectTag := if finished && projectWhy?.isSome then noProjectTag
     else if awaitingOnly then awaitingLakeTag
     else if finished then (coverWhy?.map uncoveredTag).getD "" else ""
+  let cadTag := if finished && st?.any (·.computing.any) then computingTag else ""
   let label :=
-    s!"{loc.kind.name} {mark}{progressTag}{staleTag}{projectTag}{loc.toolchainTag}{detail}"
+    s!"{loc.kind.name} {mark}{progressTag}{staleTag}{projectTag}{cadTag}{loc.toolchainTag}{detail}"
   -- the same facts as data, read on every poll: the followed tab's row and its engine's record
   -- say this (below), and the status bar's colours read it when the label changes
   let item : EngineRun := if err.isSome || stopped then .stopped

@@ -93,19 +93,31 @@ outside a `--` comment) starts with `#cad`, at the start of the line, after `…
 def lineHasCad (l : String) : Bool :=
   l.contains '#' && (Engine.codeWords l).any (·.startsWith "#cad")
 
+/-- What works for code that nothing can stop inside the editor: the engine that runs the code of a
+file in a process of its own. It names the key of Restart Engine in the terminal (`gui` false) or in
+the GUI (`KeyMap.keyName`). -/
+def supervisedStops (gui : Bool) : String :=
+  s!"the supervised engine (IDEIL_ENGINE=supervised, the default) runs it in a process of its own, \
+    which {KeyMap.keyName gui .restartEngine} ends"
+
 /-- The `IDEIL_EVAL_GUARD=warn` message (the default). It names the key of Restart Engine in the
-terminal (`gui` false) or in the GUI (`KeyMap.keyName`). -/
+terminal (`gui` false) or in the GUI (`KeyMap.keyName`), and what works (`supervisedStops`). -/
 def evalWarnMessage (gui : Bool := false) : String :=
   s!"#eval runs inside the editor; a runaway #eval cannot be stopped by \
-    {KeyMap.keyName gui .restartEngine} (IDEIL_EVAL_GUARD=external checks such a file with the \
-    external engine)"
+    {KeyMap.keyName gui .restartEngine}; {supervisedStops gui}"
 
 /-- The `IDEIL_EVAL_GUARD=warn` message for a file with `#cad` and no `#eval`. It names the key
-of Restart Engine in the terminal (`gui` false) or in the GUI (`KeyMap.keyName`). -/
+of Restart Engine in the terminal (`gui` false) or in the GUI (`KeyMap.keyName`), and what works
+(`supervisedStops`). -/
 def cadWarnMessage (gui : Bool := false) : String :=
   s!"#cad runs leancad inside the editor; a slow #cad goes on after its wait and cannot be stopped \
-    by {KeyMap.keyName gui .restartEngine} (IDEIL_EVAL_GUARD=external checks such a file with the \
-    external engine)"
+    by {KeyMap.keyName gui .restartEngine}; {supervisedStops gui}"
+
+/-- The message of Restart Engine when leancad computes inside the editor
+(`Engine.EngineStatus.computing` of the embedded engine): a restart does not end that. -/
+def cadRestartMessage (gui : Bool := false) : String :=
+  s!"Restarting engine; leancad's computation goes on inside the editor and cannot be stopped; \
+    {supervisedStops gui}"
 
 /-- The embedded engine can import at most this many headers in one process
 (`IDEIL_EMBEDDED_MAX_IMPORTS`, default 4, 0 = no limit). Each header change, tab switch to a
@@ -484,8 +496,8 @@ the message below. Lean runs in the process of the editor itself. This process f
 (`Engine.guardEmbeddedScratch`). It ends with a crash of the code of the file. -/
 def embeddedDiffers : String :=
   "Lean runs inside the editor's own process: one file is checked at a time (a hidden tab is \
-    checked again when shown), the Scratchpad runs no #eval or #cad, and a crash in a file's code \
-    ends the editor"
+    checked again when shown), the Scratchpad runs no #eval or #cad, no restart stops a \
+    computation that does not end, and a crash in a file's code ends the editor"
 
 /-- The message, said one time, when the supervised engine cannot be started. `e` is the reason. A
 terminal editor can have no worker next to it (as the one that `scripts/bundle-app.sh` writes next
