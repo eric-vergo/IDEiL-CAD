@@ -691,6 +691,7 @@ behaviour	Text an input method composes is never lost at a quit	quitting
 behaviour	A tick only when IDEiL watches every input of the check	marks-editor
 behaviour	A build outside IDEiL takes the double tick away by where the rebuilt import lives	marks-editor
 behaviour	A worker given lines of Lake's artifact cache it cannot use	engine-workers
+behaviour	An import that Lake takes from its artifact cache, or puts back from it, is never read from an earlier build	marks-editor
 behaviour	The line ends of a file are kept	line-endings
 mouse	6 Status bar | End of line	line-endings
 behaviour	Line breaks, undo, Page Down and a paste of 10,000 lines	arch-core-undo

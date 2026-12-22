@@ -1579,12 +1579,12 @@ its path (`LeanTests.DocumentIdentity`); `--fresh-imports` only those of the que
 before each import of the CAD library (`LeanTests.FreshImports`); `--package-overrides` only those
 of Lake's package overrides (`LeanTests.PackageOverrides`); `--kept-engines` only the kept tabs'
 checks (`LeanTests.KeptEngines`);
-`--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--cached-imports` only those
-of an import from Lake's artifact cache that is built again (`LeanTests.CachedImports`);
-`--header-diags` only the header's diagnostics across edits (`LeanTests.HeaderDiags`);
-`--goals-slow-tail` only the goals answered while the rest of the file is checked
-(`LeanTests.GoalsSlowTail`); `--embedded-refusal` only the embedded engine's refusal of precompiled
-code (`LeanTests.EmbeddedRefusal`);
+`--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--header-diags` only the
+header's diagnostics across edits (`LeanTests.HeaderDiags`); `--goals-slow-tail` only the goals
+answered while the rest of the file is checked (`LeanTests.GoalsSlowTail`); `--embedded-refusal`
+only the embedded engine's refusal of precompiled code (`LeanTests.EmbeddedRefusal`);
+`--cached-imports` only those of an import from Lake's artifact cache that is built again
+(`LeanTests.CachedImports`);
 `--shared-runtime` only the shared-runtime worker's (`LeanTests.SharedRuntime`); `--lake-setup` only
 the checks of what Lake's file setup gives the engines (`LeanTests.LakeServerSetup`); `--external`
 only the external engine's and the client's (`LeanTests.ExternalEngine`, `LeanTests.EngineClient`);

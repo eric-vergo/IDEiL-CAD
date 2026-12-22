@@ -185,8 +185,9 @@ def cleared (check : Check) : IO Unit := eachKind false true fun c => do
 (`Embedded.recordNames?`). -/
 def records (check : Check) : IO Unit := do
   let arts (oleans code : Array System.FilePath) : Lean.ImportArtifacts := .ofArrays #[oleans, code]
-  let says (record : String) (oleans : Array System.FilePath) (code : Array System.FilePath := #[]) :
-      Option Bool := Embedded.recordNames? record `D.A (arts oleans code)
+  let says (record : String) (oleans : Array System.FilePath)
+      (code : Array System.FilePath := #[]) : Option Bool :=
+    Embedded.recordNames? record `D.A (arts oleans code)
   let plain := "{\"outputs\": {\"o\": [\"1.olean\"], \"i\": \"9.ilean\"}}"
   let parts := "{\"outputs\": {\"o\": [\"1.olean\", \"2.olean.server\", \"3.olean.private\"], \
     \"rs\": \"4.ir.sig\", \"r\": \"5.ir\"}}"
