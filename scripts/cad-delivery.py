@@ -57,7 +57,7 @@ DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exact
                                         "Cad/MeasureData")]
 CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Scene/Encode",
                           "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
-Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Dispatch Command Cast View
+Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Start Dispatch Command Cast View
 Mesh/Chart Mesh/Curve Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin""".split()]
 MODULES = {f"{pkg}/{n}.olean": root / "lib/lean" / (n + ".olean")
            for pkg, root, names in [("leancad", KERNEL, KERNEL_NAMES), ("cadview", CAD, CAD_NAMES)]
@@ -183,7 +183,8 @@ def plugin(file, index):
     needed = {n.encode() for n in required} if not index else {
         b"_initialize_cadview_CadView_Cad_Cast",
         b"_initialize_cadview_CadStartup", b"_initialize_cadview_CadView",
-        b"_initialize_cadview_CadView_Cad_Dispatch", b"_initialize_cadview_CadView_Cad_MeasurePin"}
+        b"_initialize_cadview_CadView_Cad_Dispatch", b"_initialize_cadview_CadView_Cad_MeasurePin",
+        b"_initialize_cadview_CadView_Cad_Start"}
     require(needed <= symbols, f"missing initializer in {file}")
     return symbols
 
