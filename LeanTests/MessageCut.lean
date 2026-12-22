@@ -217,6 +217,20 @@ private def recent (check : Check) : IO Unit := do
   check "recent messages: in the window the dialog's body is the message on one line"
     ((g.dialog?.map (·.body)) == some #[msg]) ""
 
+/-- A CAD result in the list says how old it is, and another message does not. -/
+private def ages (check : Check) : IO Unit := do
+  let result := "volume 24: exact, not proved (about 24.000000: approximate)"
+  let at_ (ms : Nat) (s : State) := { s with nowMs := ms }
+  let s := at_ 5000 { PixelChrome.guiDocs 1100 800 #["/w/a.lean"] with message := result }
+  let s := s.noteRecentMessage
+  let s := (at_ 6000 { s with message := "Saved a.lean" }).noteRecentMessage
+  for (now, words) in [(30000, "less than a minute ago"), (5000 + 7 * 60000, "7 min ago"),
+      (5000 + 3 * 3600000, "3 h ago")] do
+    let (d, _) := update (at_ now s) (.app (.command .showRecentMessages))
+    check s!"recent messages: a CAD result says that it was shown {words}"
+      ((d.dialog?.map (·.body)) == some #["Saved a.lean", "", s!"Shown {words}: {result}"])
+      s!"{d.dialog?.map (·.body)}"
+
 private def others (check : Check) : IO Unit := do
   let sig : VerifyBuild.Group := { name := "Signature", verdict := .notChecked, detail := "" }
   let ok : VerifyBuild.Group := { name := "Programs", verdict := .matches, detail := "" }
@@ -240,5 +254,6 @@ def run (check : Check) : IO Unit := do
   hoverRule check
   recent check
   others check
+  ages check
 
 end LeanTests.MessageCut
