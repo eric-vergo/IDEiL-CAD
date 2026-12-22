@@ -23,7 +23,7 @@ the check chose:
   has `k` free places again.
 * **own group**: a child spawned with `ownGroup` (and the two `sleep` processes it starts) is in
   the group led by its stopped placeholder; when the probe is killed with `SIGKILL`, no process
-  of that group is left a second later.
+  of that group is left a second later. The leader is created stopped (macOS).
 
 In this process: a child given `.null` for its standard output or error writes there and ends
 normally (`/dev/null` opened to write for those streams); a child with `ownGroup` that exits, and
@@ -198,6 +198,18 @@ def run (r : IO.Ref Result) : IO Unit := do
     p.kill 9
     discard p.wait
   p.stdout?.get!.close
+  -- the leader of a new group is created stopped (macOS): no signal is sent to it here, so a
+  -- parent that is killed directly after the start leaves nothing that runs
+  if System.Platform.isOSX then
+    let null ← Fd.openRead "/dev/null"
+    let n := null.fd.toUInt32
+    let g ← sysSpawn #["/bin/sleep", "30"] #[] "" n n n 0 1
+    null.close
+    let stat ← psField "stat" g.toNat
+    discard <| sysKill g 9
+    discard <| sysWait g false
+    check r "spawn ownGroup: the leader of a new group is created stopped"
+      (stat.any (·.startsWith "T")) s!"{stat}"
   -- in this process: the placeholder goes when the child is reaped
   let c ← spawnUngated
     { cmd := "/bin/sh", args := #["-c", "exit 3"], stdout := .null, stderr := .null,

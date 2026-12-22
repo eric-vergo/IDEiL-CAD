@@ -86,7 +86,7 @@ class CrashPortsTest(unittest.TestCase):
             self.assertEqual(c.count, 1, "the stand-in reporter saw no crash of the control")
             r = subprocess.run([ENGINE, "--engine", "supervised", "--timeout", "60000", "--diags",
                                 DEEP], capture_output=True, text=True, timeout=120)
-            self.assertIn("worker exited: stack overflow", r.stderr, r.stderr[-400:])
+            self.assertIn("worker exited (exit code 134): Stack overflow", r.stderr, r.stderr[-400:])
             time.sleep(1)
             self.assertEqual(sorted(os.listdir(folder)), ["dump-1"],
                              "dumps from IDEiL's children: %s" % os.listdir(folder))

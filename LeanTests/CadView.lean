@@ -241,7 +241,8 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
       answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr hash marks
     | _ => return .error "the stand-in answers only CAD requests"
   let h : Ideil.Engine.Supervised.Handle := {
-    call, signal := pure (), kill := fun _ => pure (), pid? := pure none, ended? := pure none }
+    call, signal := pure (), kill := fun _ => pure (), pid? := pure none, ended? := pure none,
+    hasEnded := pure false }
   return (eng, h)
 
 /-- The opener of the shell for the stand-in `w`: a real session whose worker is the stand-in,

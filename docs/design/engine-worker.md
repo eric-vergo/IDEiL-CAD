@@ -179,9 +179,9 @@ worker never runs Lake. The options name the document that they belong to, and a
 compares it with the open file (`project-settings.md`, "The document of a setup"). Mutations (`openDoc`,
 `update`) run inline on the reader thread, in order; queries run on dedicated tasks, so a slow goal
 request never delays an update. Every line to standard output is written under one mutex. A 50 ms poller
-pushes `Notify.status` and `Notify.diagnostics` when they change (diagnostics at most every 100 ms while
-busy), and the same push runs, forced, right before every response; so when `waitIdle` answers `true`,
-the parent already holds the final diagnostics and `busy = false`. This ordering is what makes the CLI
+pushes `Notify.diagnostics` and `Notify.status` when they change (diagnostics at most every 100 ms while
+busy). The diagnostics go first, so a parent that reads a finished check already has its messages.
+The same push runs, forced, right before every response; so when `waitIdle` answers `true`, the parent already holds the final diagnostics and `busy = false`. This ordering is what makes the CLI
 outputs of the embedded and supervised engines byte-identical.
 
 The worker ends with exit code 0 on `shutdown` (after answering), on end of input (the parent died: no
@@ -310,9 +310,11 @@ made-up samples:
 ### Failure and crash handling
 
 At the end of a worker's output the reader waits up to `exitReportMs` (1000 ms) for the exit code and
-the rest of stderr, then sets `lastError` to `worker exited (exit code N): <stderr tail>` (or `worker
-exited: stack overflow (exit code N)` when stderr reported one), ends `busy` and fails every pending
-request. Until that report the status is busy and states nothing finished, so a dead worker never reads
+the rest of stderr, then sets `lastError` to `worker exited (exit code N): <stderr tail>`, ends `busy` and
+fails every pending request. The reason is the exit code only. The worker and the processes that the
+document's code starts write to the same stderr, so no line there can be known to be the worker's: the
+report quotes the lines as output, each cut to 200 characters. After an abort (exit code 134) a line of
+Lean's stack overflow report stands for the tail, which a backtrace can fill (`exitReport`). Until that report the status is busy and states nothing finished, so a dead worker never reads
 as idle and clean. A failed write (the pipe closed) sets `lastError` only if none is set and leaves the
 report to the reader; the Lean runtime ignores SIGPIPE, so a write to a dead worker returns an error
 instead of ending the parent.

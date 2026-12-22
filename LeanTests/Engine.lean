@@ -1073,6 +1073,21 @@ def bigMessageTests (r : IO.Ref Result) : IO Unit := do
     (capped.size == 20 && capped.all (·.message.utf8ByteSize ≤ Worker.msgMaxBytes + 120) &&
       total ≤ Worker.pushMaxBytes + Worker.msgMaxBytes + 20 * 400 &&
       (capped.back?.any (·.message.utf8ByteSize ≤ Worker.msgTailBytes + 120))) s!"{total}"
+  -- the order of one push: a parent that reads a finished check already has its diagnostics
+  let lines ← LeanTests.Support.withTempDir fun dir => do
+    let f := dir / "push"
+    let out ← Ideil.Rt.IO.Fd.openWrite f.toString
+    let o : Worker.Out := {
+      out, lock := ← Std.Mutex.new (), seq := ← IO.mkRef 3, sentStatus := ← IO.mkRef none
+      sentDiags := ← IO.mkRef none, lastDiagMs := ← IO.mkRef 0, exit := fun _ => pure () }
+    Worker.pushState o { LeanTests.DocumentPool.nullEngine with diagnostics := pure #[big] } false
+    out.close
+    return (← IO.FS.lines f).map (Protocol.decodeLine (α := Protocol.Msg) ·)
+  check r "one push sends the diagnostics before the status of the finished check"
+    (match lines with
+      | #[.ok (.notify (.diagnostics 3 ds)), .ok (.notify (.status 3 st))] =>
+        ds.size == 1 && st.finished == some 0
+      | _ => false) s!"{lines.size} lines"
   let exe? ← try some <$> Supervised.findWorker catch _ => pure none
   let some exe := exe? | check r "big message: ideil-engine worker found" false ""; return
   let eng ← Supervised.create exe ({} : Worker.Args).toList 60000

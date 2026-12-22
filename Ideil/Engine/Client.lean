@@ -226,8 +226,8 @@ frame. If its write started more than `deadlineMs` ago, the watch marks `l` dead
 blocked write then fails and frees the write lock, when no other process holds the input of the
 child. (IDEiL's own workers move their pipes away from the processes that they start,
 `Ideil.Engine.Worker.protocolFds`. A process that a language server started can hold its input.)
-Thus, the other writers, a restart and the quit
-continue. -/
+Thus, the other
+writers, a restart and the quit continue. -/
 def Link.watchWrites (l : Link) (onStuck : IO Unit) (deadlineMs : Nat := writeDeadlineMs) :
     IO Unit :=
   background do

@@ -2543,6 +2543,8 @@ if lane cadworker || lane cadends; then
 #              process still runs, also with the pipes kept on fd 0 and 1, where only the exit code tells of the end;
 #   inflight   the worker ends while a picture is computed and such a process runs: the end of the output fails the
 #              request at once; with the pipes kept, that process holds the output and the request waits for its bound;
+#   idle       the worker ends after its answer while such a process runs: a request 300 ms later, before the report of
+#              the end (up to 1 s), is answered by a second worker;
 #   streams    what such a process has as its streams.
 ce="$(cd "$(mktemp -d /tmp/ideil-cadends.XXXXXX)" && pwd -P)"
 mkdir "$ce/docs"; rm -f "$out"/cade-*
@@ -2558,7 +2560,7 @@ cadend() {
 cp "$root/tests/fixtures/faults/deep_recursion.lean" "$ce/docs/Deep.lean"
 cadend overflow "$ce/docs/Deep.lean" scene:@x gone:60000
 expect_line "cadworker: a worker that overflows the stack fails the request with that reason" \
-  "^error: the CAD worker stopped: worker exited: stack overflow \(exit code 134\)" "$out/cade-overflow.out"
+  "^error: the CAD worker stopped: worker exited \(exit code 134\): Stack overflow detected" "$out/cade-overflow.out"
 { cat "$plate"; printf '\n#eval show IO Unit from IO.Process.exit 3\n'; } >"$ce/docs/Exit.lean"
 cadend exit "$ce/docs/Exit.lean" scene:@x gone:60000
 expect_line "cadworker: a worker that ends while it elaborates fails the request with why" \
@@ -2592,7 +2594,7 @@ inflight() {
 inflight moved 240000
 expect_line "cadworker: a picture is in flight when the worker ends" "^pending=true$" "$out/cade-inflight-moved.out"
 expect_line "cadworker: with a process of the document's code holding its streams, an exit fails the picture in flight" \
-  "^error: the CAD worker ended without an answer: worker exited" "$out/cade-inflight-moved.out"
+  "^error: the CAD worker ended without an answer: worker exited \(exit code 3\)" "$out/cade-inflight-moved.out"
 expect_lives "cadworker: with a process of the document's code holding its streams, the picture in flight fails at once" \
   "$out/cade-inflight-moved.out"
 inflight kept 15000
@@ -2600,6 +2602,21 @@ expect_line "cadworker: with the protocol kept on fd 0 and 1, the picture in fli
   "^error: the CAD worker gave no picture within 15000 ms" "$out/cade-inflight-kept.out"
 expect_lives "cadworker: with the protocol kept on fd 0 and 1, the process of the document's code runs at the picture's bound" \
   "$out/cade-inflight-kept.out"
+# the first worker ends when the lane writes `go`; the second one finds `dead` and starts no process
+rm -f "$ce/go" "$ce/dead"
+{ cat "$plate"; helper_doc "$ce/helper.pid" "$(printf '  discard <| IO.asTask (prio := .dedicated) do\n    while !(← System.FilePath.pathExists "%s") do IO.sleep 20\n    IO.FS.writeFile "%s" ""\n    (IO.Process.exit 3 : IO Unit)' "$ce/go" "$ce/dead")" |
+  awk -v guard="  if ← System.FilePath.pathExists \"$ce/dead\" then return" '{ print } /^#eval show IO Unit/ { print guard }'
+} >"$ce/docs/Idle.lean"
+moved cadend idle "$ce/docs/Idle.lean" list scene:0 "wait-file:$ce/dead:60000" sleep:300 scene:0 starts &
+while kill -0 $! 2>/dev/null && ! grep -qs '^scene ' "$out/cade-idle.out"; do sleep 0.1; done
+: >"$ce/go"
+helper_watch "$ce/helper.pid" "$out/cade-idle.out" '^starts='
+expect_line "cadworker: with a process of the document's code holding its streams, a worker that ended while idle is replaced" \
+  "^starts=2 " "$out/cade-idle.out"
+echo "scenes=$(grep -c '^scene v=0 edges=16 faces=8 ' "$out/cade-idle.out")" >>"$out/cade-idle.out"
+expect_line "cadworker: with a process of the document's code holding its streams, the request after an idle end is answered" \
+  "^scenes=2$" "$out/cade-idle.out"
+expect_lives "cadworker: the process of the document's code runs when that request is answered" "$out/cade-idle.out"
 streams_script "$ce/streams.sh"
 { cat "$plate"; streams_doc "$ce/streams.sh" "$ce/streams.out"; } >"$ce/docs/Streams.lean"
 for mode in moved kept; do
@@ -2620,7 +2637,7 @@ if lane helpers; then  # the worker of a document whose code starts a process wi
 # The process outlives the worker (see helper_doc above). moved: the worker as the app runs it; kept: the control with
 # the pipes of the protocol on fd 0 and 1, where the process holds them.
 #   exit     the document's code ends the worker: its end is reported with why while that process still runs (kept: the
-#            supervisor hears of no end, and the run stops at its time limit);
+#            supervisor hears of the end only when that process has ended);
 #   streams  such a process reads an empty input and writes to the worker's stderr; after it wrote a line, the
 #            document's diagnostics and the next answer (goals) are right.
 hw="$(cd "$(mktemp -d /tmp/ideil-helpers.XXXXXX)" && pwd -P)"; rm -f "$out"/helpers-*
@@ -2637,12 +2654,17 @@ expect_line "helpers: the end of the worker is reported with why" \
   "^engine error: worker exited \(exit code 3\)" "$out/helpers-exit-moved.err"
 expect_lives "helpers: the end of the worker is reported while a process of the document's code runs" \
   "$out/helpers-exit-moved.err"
-kept mainrun exit-kept --timeout 15000 --diags "$hw/Exit.lean" &
-helper_watch "$hw/helper.pid" "$out/helpers-exit-kept.err" '^engine '
-expect_line "helpers: with the protocol kept on fd 0 and 1, the end of the worker is not reported in the time limit" \
-  "^engine timeout after 15000 ms" "$out/helpers-exit-kept.err"
-expect_lives "helpers: with the protocol kept on fd 0 and 1, the process of the document's code runs at the time limit" \
-  "$out/helpers-exit-kept.err"
+kept mainrun exit-kept --timeout 240000 --diags "$hw/Exit.lean" &
+# (the 15 s start when the worker is up and its document's code runs)
+while kill -0 $! 2>/dev/null && ! [ -s "$hw/helper.pid" ]; do sleep 0.1; done
+sleep 15
+{ echo "lives=$(helper_lives "$hw/helper.pid" && echo 1) reports=$(grep -c '^engine ' "$out/helpers-exit-kept.err")"
+  cat "$out/helpers-exit-kept.err"; } >"$out/helpers-exit-kept.15s"
+expect_line "helpers: with the protocol kept on fd 0 and 1, the end of the worker is not reported while that process runs" \
+  "^lives=1 reports=0$" "$out/helpers-exit-kept.15s"
+helper_end "$hw/helper.pid"; wait $!
+expect_line "helpers: with the protocol kept on fd 0 and 1, the end of the worker is reported after that process ended" \
+  "^engine error: worker exited \(exit code 3\)" "$out/helpers-exit-kept.err"
 streams_script "$hw/streams.sh"
 { printf 'theorem two (h : 1 = 1) : 1 = 1 := by\n  exact h\n\nexample : Nat := "x"\n'
   streams_doc "$hw/streams.sh" "$hw/streams.txt"; } >"$hw/Streams.lean"
@@ -2794,7 +2816,7 @@ if lane overflow; then
 "$bin" --engine supervised --timeout 60000 --diags "$root/tests/fixtures/faults/deep_recursion.lean" \
   >"$out/overflow.out" 2>"$out/overflow.err"
 rc=$?
-if [ $rc -eq 2 ] && grep -q "^engine error: worker exited: stack overflow (exit code" "$out/overflow.err"; then
+if [ $rc -eq 2 ] && grep -q "^engine error: worker exited (exit code 134): Stack overflow detected" "$out/overflow.err"; then
   pass=$((pass+1))
 else
   fail=$((fail+1)); echo "FAIL worker stack overflow message: exit $rc"; head -3 "$out/overflow.err" | sed 's/^/    /'

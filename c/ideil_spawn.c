@@ -24,6 +24,7 @@ extern char **environ;
 #ifndef POSIX_SPAWN_CLOEXEC_DEFAULT  /* not Darwin: descriptors without close-on-exec still reach the child */
 #define POSIX_SPAWN_CLOEXEC_DEFAULT 0
 #define posix_spawn_file_actions_addinherit_np(fa, i) 0
+#define POSIX_SPAWN_START_SUSPENDED 0  /* the caller stops it (startGuard) */
 #endif
 #define S(o) lean_string_cstr(o)
 #ifdef __APPLE__
@@ -55,7 +56,7 @@ static void child_attrs(posix_spawnattr_t *at, uint32_t qos) { (void)at; (void)q
 /* posix_spawnp: argv (argv[0] looked up on PATH), envp (empty: inherit), cwd ("": inherit), child fds 0/1/2
  * (f_i == i: this process's own stream i, inherited as itself), qos (0 inherit, 1 utility, 2 background;
  * plus 0x100: an inherited crash handler kept, never set by the product),
- * pg (0 this process's group, 1 a new group of its own, else the group pg); the pid */
+ * pg (0 this process's group, 1 a new group of its own, whose leader starts stopped, else the group pg); the pid */
 LEAN_EXPORT lean_obj_res ideil_sys_spawn(b_lean_obj_arg argv, b_lean_obj_arg envp, b_lean_obj_arg cwd,
     uint32_t f0, uint32_t f1, uint32_t f2, uint32_t qos, uint64_t pg) {
   size_t n = lean_array_size(argv), m = lean_array_size(envp);
@@ -73,6 +74,7 @@ LEAN_EXPORT lean_obj_res ideil_sys_spawn(b_lean_obj_arg argv, b_lean_obj_arg env
   posix_spawnattr_setsigdefault(&at, &all); posix_spawnattr_setsigmask(&at, &none);
   short fl = POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT;
   if (pg) { fl |= POSIX_SPAWN_SETPGROUP; posix_spawnattr_setpgroup(&at, pg == 1 ? 0 : (pid_t)pg); }
+  if (pg == 1) fl |= POSIX_SPAWN_START_SUSPENDED;  /* a leader is created stopped: no moment in which it runs */
   posix_spawnattr_setflags(&at, fl);
   pid_t pid; int e = n ? posix_spawnp(&pid, av[0], &fa, &at, av, m ? ev : environ) : EINVAL;
   posix_spawnattr_destroy(&at); posix_spawn_file_actions_destroy(&fa); free(av); free(ev);

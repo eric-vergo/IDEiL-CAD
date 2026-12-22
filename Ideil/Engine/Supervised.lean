@@ -109,6 +109,8 @@ structure Conn extends Client.Link where
   /-- When the waiter saw the worker exit (ms, `IO.monoMsNow`). It is set before
   `Client.Link.exitCode`. -/
   exitedMs : IO.Ref (Option Nat)
+  /-- When a write to the worker failed (`IO.monoMsNow`), before the exit report. -/
+  writeFailedMs : IO.Ref (Option Nat)
   /-- RSS (MB) when its first elaboration after an import went idle. -/
   baseline : IO.Ref (Option Nat)
   /-- The RSS (MB) at the last idle poll that came after work (an update or a request). The growth
@@ -205,8 +207,9 @@ structure State where
   /-- Each mutation and each request sent increases it by one. The watchdog measures its reference
   RSS again at the first idle poll after a change. -/
   workEpoch : IO.Ref Nat
-  /-- True if the current worker printed Lean's stack overflow (or deep recursion) report. -/
-  sawOverflow : IO.Ref Bool
+  /-- The first line in the output of the current worker that reads as Lean's stack overflow (or
+  deep recursion) report. A process that the worker started can write such a line too. -/
+  overflowLine : IO.Ref (Option String)
   /-- A worker that did not say `hello` this long after its spawn is reported as not responsive
   (`IDEIL_WORKER_HELLO_MS`, default 10 000). -/
   helloMs : Nat := 10000
@@ -269,12 +272,18 @@ def noAnswerNoteFor (pid elapsedMs : Nat) : IO String := do
 def isCurrent (st : State) (c : Conn) : IO Bool :=
   return (← st.conn.get).map (·.gen) == some c.gen
 
+/-- The start of the error of the engine after a failed write to the worker. The exit report
+replaces that error. -/
+def writeFailedText : String := "write to worker failed"
+
 /-- Writes one line to the stdin of `c` under the write lock. A failed write sets `lastError`,
 unless it is already set. -/
 def writeLine (st : State) (c : Conn) (line : String) : IO Unit :=
   st.client.write c.toLink (c.stdin.writeAll (Client.lineFrame line)) fun e => do
     -- the reader reports the exit; a write error alone (EPIPE) means the same
-    if (← st.lastError.get).isNone then st.lastError.set (some s!"write to worker failed: {e}")
+    if (← st.lastError.get).isNone then
+      c.writeFailedMs.set (some (← IO.monoMsNow))
+      st.lastError.set (some s!"{writeFailedText}: {e}")
 
 /-- Sends request `id` to the current worker. Without a current worker, it sends nothing. -/
 def send (st : State) (id : Nat) (req : Req) : IO Unit := do
@@ -359,15 +368,28 @@ waited `ms` milliseconds for it. -/
 def stoppedReadingNote (ms : Nat) : String :=
   s!"worker stopped reading its input (a message waited {ms} ms), so it was ended"
 
-/-- The stderr of the worker goes into the tail until it ends, and the result tells if the worker
-reported a stack overflow. -/
+/-- What the tail keeps of one line of the worker's output: its first 200 characters. -/
+def tailLine (line : String) : String :=
+  (line.take 200).trimAsciiEnd.copy
+
+/-- The report of a worker that ended: its exit code and the tail of its output. After an abort
+(exit code 134), or with no exit code, the line of a stack overflow report stands for the tail,
+because a backtrace can fill the tail. The line is quoted as output, and the report does not state
+it as the reason: the worker and the processes that it started write to the same stderr. -/
+def exitReport (code? : Option UInt32) (overflow? : Option String) (tail : String) : String :=
+  let overflow? := if code?.all (· == 134) then overflow? else none
+  Client.exitReport "worker" code? (overflow?.getD tail)
+
+/-- The stderr of the worker goes into the tail until it ends (`tailLine`), and the first line of a
+stack overflow report is kept (`State.overflowLine`). -/
 def stderrLoop (st : State) (c : Conn) (rd : LineReader) (fd : Fd) : IO Unit :=
   Client.readLoop rd.next (s := ()) (fun () line => do
       if ← isCurrent st c then
-        st.client.pushTail line.trimAsciiEnd.copy
-        if (line.splitOn "Stack overflow").length > 1 ||
-            (line.splitOn "deep recursion was detected").length > 1 then
-          st.sawOverflow.set true)
+        let line := tailLine line
+        st.client.pushTail line
+        if (← st.overflowLine.get).isNone && (line.contains "Stack overflow" ||
+            line.contains "deep recursion was detected") then
+          st.overflowLine.set (some line))
     (do
       fd.close
       c.stderrDone.set true)
@@ -414,7 +436,7 @@ partial def spawn (st : State) : IO Unit := do
   let permit ← st.gate
   let gen ← st.client.nextGen
   st.client.stderrTail.set #[]
-  st.sawOverflow.set false
+  st.overflowLine.set none
   let (cmd, args) ← st.cmd.get
   let sa : SpawnArgs := {
     cmd
@@ -431,6 +453,7 @@ partial def spawn (st : State) : IO Unit := do
   let c : Conn := { toLink := ← Client.Link.new gen, permit, child, stdin, seq := ← IO.mkRef 0,
                     revoked := ← IO.mkRef none, hasDoc := ← IO.mkRef false,
                     spawnedMs := ← IO.monoMsNow, exitedMs := ← IO.mkRef none,
+                    writeFailedMs := ← IO.mkRef none,
                     baseline := ← IO.mkRef none, idleRef := ← IO.mkRef none,
                     hello := ← IO.mkRef false, pid := ← IO.mkRef child.pid.toNat }
   st.helloWarned.set false
@@ -513,8 +536,7 @@ partial def relaunchAfter (st : State) (c : Conn) : IO Unit := do
   finally st.switching.set false
 
 /-- The stdout of the worker, one message on each line, until it ends. Then comes the exit report.
-(A backtrace that fills the tail follows the stack overflow report of Lean, so the report names the
-stack overflow.)
+(`exitReport`.)
 
 * Lines that are not messages are stray output of the worker, and they go to the tail.
 * A message cut at the line limit replaces the diagnostics with `lostMessagesDiag`, and ends the
@@ -531,7 +553,7 @@ partial def readerLoop (st : State) (c : Conn) (rd : LineReader) (fd : Fd) : IO 
               st.diags.set (c.gen, ← c.seq.get, #[lostMessagesDiag])
               st.busy.set false
               st.progressLine.set none
-            st.client.pushTail (line.take 200).copy)
+            st.client.pushTail (tailLine line))
     (do
       c.alive.set false
       if ← isCurrent st c then st.finished.set none
@@ -539,10 +561,7 @@ partial def readerLoop (st : State) (c : Conn) (rd : LineReader) (fd : Fd) : IO 
       st.client.endOfOutput c.toLink (isCurrent st c) exitReportMs (stderr := true)
         (fun code tail => do
           if ← switchToFallback st c code tail then return
-          if ← st.sawOverflow.get then
-            st.lastError.set (some s!"worker exited: stack overflow{Client.exitSuffix code}")
-          else
-            st.lastError.set (some (Client.exitReport "worker" code tail))
+          st.lastError.set (some (exitReport code (← st.overflowLine.get) tail))
           st.busy.set false
           st.progressLine.set none)
         "worker exited"
@@ -864,6 +883,10 @@ structure Handle where
   while the worker runs, for the short time from its exit to the report, while its start can still
   go to the fallback (`Fallback`), and when there is no worker and no reason. -/
   ended? : IO (Option String)
+  /-- True if the current worker ended by itself, also before the reason is known (`ended?`). It is
+  false while its start can still go to the fallback. A request that finds an ended worker uses it
+  to start another one at once. -/
+  hasEnded : IO Bool
 
 /-- What `Handle.call` gives when the time ran out before the answer. -/
 def noAnswerError : String := "no answer in time"
@@ -919,7 +942,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     stopped := ← IO.mkRef false
     updateSentMs := ← IO.mkRef none
     workEpoch := ← IO.mkRef 0
-    sawOverflow := ← IO.mkRef false
+    overflowLine := ← IO.mkRef none
   }
   spawn st
   -- Trust can change even while a worker is silent and the memory watchdog is off.
@@ -1151,6 +1174,13 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
   let signal : IO Unit := do
     if let some c ← st.conn.get then
       if (← c.exitCode.get).isNone then try c.child.kill catch _ => pure ()
+  -- an end in the launch can still be the switch to the fallback, which starts the next worker
+  -- (`fallback` is read before `switching`: `switchToFallback` writes them in the other order)
+  let mayRelaunch : IO Bool := do
+    let mayFallBack := (← st.fallback.get).isSome
+    if (← st.switching.get) || (← st.relaunch.get).isSome then return true
+    let some c ← st.conn.get | return false
+    return mayFallBack && !(← c.hello.get)
   let handle : Handle := {
     call := fun req t => do
       let (id, p) ← request st req
@@ -1181,20 +1211,27 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
         ids.reverse.mapM readPid
       return (← readPid first, finish)
     ended? := do
-      -- an end in the launch can still be the switch to the fallback, which starts the next worker
-      -- (`fallback` is read before `switching`: `switchToFallback` writes them in the other order)
-      let mayFallBack := (← st.fallback.get).isSome
-      if (← st.switching.get) || (← st.relaunch.get).isSome then return none
+      if ← mayRelaunch then return none
       let some c ← st.conn.get | st.lastError.get
-      if mayFallBack && !(← c.hello.get) then return none
       -- after the end of the output, the reader sets `lastError` within `exitReportMs`
-      unless ← c.alive.get do return ← st.lastError.get
+      unless ← c.alive.get do
+        let err? ← st.lastError.get
+        -- a failed write is noticed before the reader reports the exit, and does not give the
+        -- reason: the report has the time to replace it
+        if let some t ← c.writeFailedMs.get then
+          if err?.any (·.startsWith writeFailedText) &&
+              (← IO.monoMsNow) < t + 2 * exitReportMs then return none
+        return err?
       -- a process that the worker started can hold the output open: then only the exit code tells
       -- of the end, and it is the reason when the output did not end soon after it
       let some code ← c.exitCode.get | return none
       let some t ← c.exitedMs.get | return none
       if (← IO.monoMsNow) < t + exitReportMs then return none
-      return some (Client.exitReport "worker" (some code) "")
+      return some (exitReport (some code) none "")
+    hasEnded := do
+      if ← mayRelaunch then return false
+      let some c ← st.conn.get | return (← st.lastError.get).isSome
+      return !(← c.alive.get) || (← c.exitCode.get).isSome
   }
   return (eng, handle)
 

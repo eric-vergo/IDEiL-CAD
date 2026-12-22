@@ -275,22 +275,23 @@ def writeMsg (o : Out) (m : Msg) : IO Unit := do
   try o.out.writeAll (encodeLine m ++ "\n").toUTF8
   catch _ => o.exit 0
 
-/-- Pushes the status and diagnostics that changed after the last push. Call it under `o.lock`. -/
+/-- Pushes the diagnostics and the status that changed after the last push, in this order. Thus a
+parent that reads a finished check already has its diagnostics. Call it under `o.lock`. -/
 def pushState (o : Out) (eng : Engine) (force : Bool) : IO Unit := do
   let s1 ← o.seq.get
   let st ← eng.status
   let ds ← eng.diagnostics
   -- a mutation in between: these values may belong to either version, push next time
   if (← o.seq.get) != s1 then return
-  if (← o.sentStatus.get) != some (s1, st) then
-    writeMsg o (.notify (.status s1 st))
-    o.sentStatus.set (some (s1, st))
   if (← o.sentDiags.get) != some (s1, ds) then
     let now ← IO.monoMsNow
     if force || !st.busy || now ≥ (← o.lastDiagMs.get) + 100 then
       writeMsg o (.notify (.diagnostics s1 (capMessages ds)))
       o.sentDiags.set (some (s1, ds))
       o.lastDiagMs.set now
+  if (← o.sentStatus.get) != some (s1, st) then
+    writeMsg o (.notify (.status s1 st))
+    o.sentStatus.set (some (s1, st))
 
 /-- Sends the answer `r` to request `id`, after a forced push of the status and diagnostics. -/
 def respond (o : Out) (eng : Engine) (id : Nat) (r : Resp) : IO Unit :=
