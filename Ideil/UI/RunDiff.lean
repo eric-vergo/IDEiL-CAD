@@ -280,8 +280,13 @@ def comparatorKick (s : State) : State × Array Cmd := Id.run do
     let t0 := match r.waitFrom? with
       | some (p, w) => if p == t then w else now
       | none => now
+    -- (the wait for Lake's answer about the file is not a wait for its engine)
+    let forLake := ti == s.active && s.engineRun == .awaitingLake
+    let t0 := if forLake then now else t0
     let over := now ≥ t0 + Comparator.waitCapMs
-    let waiting := s!"Comparator: waiting for {t.fileName.getD t.toString} to elaborate…"
+    let waiting := if forLake then
+        s!"Comparator: waiting for Lake's answer about {t.fileName.getD t.toString}…"
+      else s!"Comparator: waiting for {t.fileName.getD t.toString} to elaborate…"
     let ask (s : State) (r : ComparatorRun) : State :=
       let s := s.navRequest .audit (auto := true)
       { s with comparator? := some
@@ -323,7 +328,8 @@ def comparatorKick (s : State) : State × Array Cmd := Id.run do
             return ({ s with comparator? := some { r with req? := none, waitFrom? := some (t, t0) },
                              message := waiting }, #[])
           let e : AuditCacheEntry :=
-            { path := t, version, decls := ds, errors := s.cur.auditErrors }
+            { path := t, version, decls := ds, errors := s.cur.auditErrors,
+              gap? := s.cur.auditGap? }
           let cache := (s.auditCache.filter (·.path != t)).push e
           return ({ s with auditCache := cache,
                            comparator? := some { r with req? := none, waitFrom? := none } }, #[])
@@ -331,6 +337,9 @@ def comparatorKick (s : State) : State × Array Cmd := Id.run do
       -- another request took the slot (a hover, a completion): ask again
       if s.navReqId != id then return (ask s r, #[])
       if over then return (giveUp s #[], #[])
+      if forLake then
+        return ({ s with comparator? := some { r with waitFrom? := some (t, now) },
+                         message := waiting }, #[])
       return (s, #[])
     | none => return (ask s r, #[])
 

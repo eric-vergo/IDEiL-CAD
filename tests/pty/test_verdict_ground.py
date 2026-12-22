@@ -1091,6 +1091,7 @@ class VerdictGroundTest(unittest.TestCase):
         of the library, its source gets a `sorry`, and Lake builds `Mid` again over the old compiled
         file of `A`. Neither mark comes back, and the tab says that Lake has no answer."""
         def lakefile(roots):
+            """The lakefile of a library with these roots."""
             return 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\nroots = [%s]\n' % roots
         proved = "module\n\npublic theorem base (n : Nat) : n + 0 = n := by simp\n"
         self.write("lean-toolchain", TOOLCHAIN)
@@ -2529,6 +2530,87 @@ class VerdictGroundTest(unittest.TestCase):
         r = subprocess.run([self.lake, "build", "Solution"], cwd=self.proj, capture_output=True,
                            text=True)
         self.assertIn("sorry", r.stdout + r.stderr)
+
+    def audit_over_an_import_without_lake(self, engine, way):
+        """`Solution.lean` proves its theorem by `A.lean`, which gets a `sorry` that nobody builds.
+        The Comparator audit gives no pass, and names the import. The edit is made while the tab is
+        closed (`way="reopened"`), or while it is shown with its double tick (`way="shown"`). With
+        `way="typed"` no library has `A` any more, and the import is typed after that. Before the
+        edit the same audit passes (not for `typed`)."""
+        roots = '[[lean_lib]]\nname = "P"\nroots = [%s]\n'
+        head = 'name = "p"\ndefaultTargets = ["P"]\n'
+        whole = "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n"
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", head + roots % '"A", "Challenge", "Solution"')
+        a = self.write("A.lean", "theorem base (n : Nat) : n + 0 = n := by simp\n")
+        challenge = self.write("Challenge.lean", "theorem top (n : Nat) : n + 0 = n := sorry\n")
+        solution = self.write("Solution.lean", whole)
+        self.lake_build()
+        if way == "typed":
+            self.write("Solution.lean", "theorem top (n : Nat) : n + 0 = n := by\n"
+                       "  first | exact base n | simp\n")
+            self.write("lakefile.toml", head + roots % '"Challenge", "Solution"')
+            self.lake_build()
+        app = self.start([challenge, solution], cols=250, env={
+            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
+
+        def open_solution():
+            """Quick Open of `Solution.lean`."""
+            app.send_keys("<C-p>")
+            app.send_keys("Solution.lean<Enter>")
+
+        def verdict():
+            """The verdict of a new audit."""
+            app.send_keys("<F1>Comparator: Audit<Enter>")
+            app.wait_for(r"Comparator: ", timeout=20)
+            app.wait_until(lambda x: "Comparator: " not in x.text() and re.search(
+                r"Printed statements match|Audit incomplete|Solution differs", x.text()),
+                "the audit's verdict", timeout=120)
+            return re.search(r"[✓✗] (Printed|Audit|Solution)[^\n]*", app.text()).group(0)
+
+        open_solution()
+        app.wait_for(r"Solution\.lean ✓✓", timeout=120)
+        if way == "typed":
+            app.send_keys("<C-Home>import A <Enter><C-s>")
+            why = r"Lake does not name the imported module A"
+        else:
+            self.assertIn("Printed statements match", verdict())
+            open_solution()
+            app.wait_for(r"Solution\.lean ✓✓", timeout=120)
+            if way == "reopened":
+                app.send_keys("<C-w>")
+            with open(a, "w") as f:
+                f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
+            if way == "reopened":
+                open_solution()
+            why = r"imports not built: A"
+        if way != "shown":
+            app.wait_for(r"Solution\.lean L\?", timeout=120)
+        self.assertRegex(verdict(), r"✗ Audit incomplete: Solution\.lean: .*" + why)
+
+    def test_audit_over_an_import_edited_while_closed_supervised(self):
+        """The supervised engine."""
+        self.audit_over_an_import_without_lake("supervised", "reopened")
+
+    def test_audit_over_an_import_edited_while_closed_embedded(self):
+        """The embedded engine."""
+        self.audit_over_an_import_without_lake("embedded", "reopened")
+
+    def test_audit_over_an_import_edited_while_shown_supervised(self):
+        """The supervised engine."""
+        self.audit_over_an_import_without_lake("supervised", "shown")
+
+    def test_audit_over_an_import_edited_while_shown_embedded(self):
+        """The embedded engine."""
+        self.audit_over_an_import_without_lake("embedded", "shown")
+
+    def test_audit_over_an_import_that_no_library_has_supervised(self):
+        """The supervised engine."""
+        self.audit_over_an_import_without_lake("supervised", "typed")
+
+    def test_audit_over_an_import_that_no_library_has_embedded(self):
+        """The embedded engine."""
+        self.audit_over_an_import_without_lake("embedded", "typed")
 
     def test_checked_declaration_belongs_to_the_saved_run(self):
         """An earlier command can declare the same name with another type after a later edit.

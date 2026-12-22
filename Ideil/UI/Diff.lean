@@ -421,17 +421,23 @@ structure AuditCacheEntry where
   ready : Bool := true
   /-- The error count from this audit elaboration. -/
   errors : Nat := 0
+  /-- Why no verdict can rest on the imports of the file (`EngineUpdate.auditGap`). -/
+  gap? : Option String := none
 deriving Repr, BEq, Inhabited
 
 namespace Comparator
 
-/-- How long the audit waits for each file for an idle engine and an answer. -/
+/-- How long the audit waits for each file for an idle engine and an answer. The time in which only
+Lake's answer is missing does not count: that question has a limit of its own. -/
 def waitCapMs : Nat := 60000
 
 /-- Why the two answers cannot give a verdict (`none`: compare them). A ✓ needs a Challenge that is
-not empty and a Solution, both elaborated without errors. -/
+not empty and a Solution, both elaborated without errors, each over the imports that Lake names for
+it now. -/
 def incomplete? (chal sol : AuditCacheEntry) : Option String :=
-  if !chal.ready then some "engine answered nothing for Challenge.lean (still elaborating?)"
+  if let some why := chal.gap? then some s!"Challenge.lean: {why}"
+  else if let some why := sol.gap? then some s!"Solution.lean: {why}"
+  else if !chal.ready then some "engine answered nothing for Challenge.lean (still elaborating?)"
   else if chal.decls.isEmpty then some "Challenge.lean has no declarations"
   else if chal.errors > 0 then some s!"Challenge.lean has errors: {chal.errors}"
   else if !sol.ready then some "engine answered nothing for Solution.lean (still elaborating?)"

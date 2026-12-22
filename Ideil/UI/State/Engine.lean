@@ -236,7 +236,8 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
                                      progressLine := u.progressLine.getD d.progressLine,
                                      audit := u.audit.orElse fun _ => d.audit,
                                      auditReady := u.auditReady.getD d.auditReady,
-                                     auditErrors := u.auditErrors.getD d.auditErrors })
+                                     auditErrors := u.auditErrors.getD d.auditErrors,
+                                     auditGap? := u.auditGap.getD d.auditGap? })
       |>.applyInfoUpdate u |>.queueNavAnswers u
     else s
   { s with
