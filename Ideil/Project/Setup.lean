@@ -312,9 +312,10 @@ def lakePackageDirName (name : String) : String :=
   | n => n.toString (escape := false)
 
 /-- The directory candidates of one manifest entry. The first is that of Lake: `dir` when the entry
-has one, else `packagesDir / <unescaped name> / subDir?`. Then comes the name as written. For a path
-package that Lake copies (`copy`), the first is the copy under `packagesDir`, and then comes `dir`.
-The result is `none` for an entry that the check does not understand (no name and no `dir`). -/
+has one and is not of the type `git`, else `packagesDir / <unescaped name> / subDir?`. Then comes
+the name as written. For a path package that Lake copies (`copy`), the first is the copy under
+`packagesDir`, and then comes `dir`. The result is `none` for an entry that the check does not
+understand (no name and no `dir`). -/
 def manifestEntryDirs (root pkgDir : System.FilePath) (p : Json) : Option (Array System.FilePath) :=
   let abs (p : System.FilePath) : System.FilePath := if p.isAbsolute then p else root / p
   let sub (b : System.FilePath) : System.FilePath :=
@@ -322,7 +323,9 @@ def manifestEntryDirs (root pkgDir : System.FilePath) (p : Json) : Option (Array
     | some sd => b / sd
     | none => b
   let copied := (p.getObjValAs? Bool "copy").toOption == some true
-  match (p.getObjValAs? String "dir").toOption, (p.getObjValAs? String "name").toOption with
+  let dir := if (p.getObjValAs? String "type").toOption == some "git" then none
+    else (p.getObjValAs? String "dir").toOption
+  match dir, (p.getObjValAs? String "name").toOption with
   | some d, some n =>
     some (if copied then #[abs (pkgDir / lakePackageDirName n), abs d] else #[abs d])
   | some d, none => some #[abs d]
@@ -343,6 +346,10 @@ structure PackageEntry where
   fetched : Bool
   /-- The entry is one of the package overrides (`overridesFile`). -/
   override : Bool := false
+  /-- The name as written. Lake tells two packages apart by it: `«a.b»` is not `a.b`. -/
+  written : String := ""
+  /-- The lakefile of the package, under its folder, when the entry names one. -/
+  configFile? : Option String := none
   deriving Repr, Inhabited, BEq
 
 /-- **The packages that Lake uses** in the workspace at `root`, from the texts of its
@@ -369,16 +376,20 @@ def manifestEntries (root : System.FilePath) (manifest : String) (overrides : St
       let name := (p.getObjValAs? String "name").toOption.map lakePackageDirName
       (manifestEntryDirs root pkgDir p).map fun dirs =>
         { name := name.getD "", dirs, override,
-          fetched := (p.getObjValAs? String "dir").toOption.isNone }
+          written := (p.getObjValAs? String "name").toOption.getD "",
+          configFile? := (p.getObjValAs? String "configFile").toOption,
+          fetched := match (p.getObjValAs? String "type").toOption with
+            | some kind => kind != "path"
+            | none => (p.getObjValAs? String "dir").toOption.isNone }
     | _ => #[]
   let mut seen : Std.HashSet String := {}
   let mut out := #[]
   -- (from the last override on: an earlier one with the same name does not count)
   for e in (entries (read overrides) true).reverse do
-    if !seen.contains e.name then
+    if !seen.contains e.written then
       out := out.push e
-      unless e.name.isEmpty do seen := seen.insert e.name
-  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.name)
+      unless e.written.isEmpty do seen := seen.insert e.written
+  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.written)
 
 /-- The package directories of the workspace at `root`, from the texts of `lake-manifest.json` and
 of the package overrides (`manifestEntries`). For a remote package, it is `packagesDir`/name, with
@@ -438,7 +449,9 @@ def readOverrides (root : System.FilePath) : IO (Except String String) := do
   match ← Ideil.Rt.IO.readUser file manifestProbeBytes with
   | .absent => return .ok ""
   | .refused (.tooLarge ..) => refuse s!"is over {Ideil.Rt.IO.mibText manifestProbeBytes}"
-  | .refused r => refuse r.text
+  | .refused r =>
+    -- (a link that leads to nothing is no file for Lake)
+    if !(← Ideil.Rt.IO.fileExists file) then return .ok "" else refuse r.text
   | .ok bytes _ =>
     match JsonCap.parseBytes bytes with
     | .ok (.obj _) => return .ok (Ideil.Rt.IO.decodeLossy bytes)
@@ -894,10 +907,15 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
   let mut gap? : Option String := none
   let mut manifest := ""
   let mut overrides := ""
+  -- the lakefiles with a name of their own, each with the physical path of its package's folder
+  let mut named' : Array (System.FilePath × String) := #[]
   for i in [0:settingsPackageCap] do
     let some d := dirs[i]? | break
     let mut found : Array System.FilePath := #[]
-    let own := if i == 0 then #[overridesFile d] else #[]
+    let k ← Ideil.Rt.IO.physicalPath d
+    let configs := named'.filterMap fun (folder, config) =>
+      if folder == k && !(watchedFiles d).contains (d / config) then some (d / config) else none
+    let own := if i == 0 then #[overridesFile d] else configs
     for p in watchedFiles d ++ own do
       let stamp ← fileStamp p
       let some (_, _, size) := stamp | do
@@ -928,7 +946,11 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
       | _ => found := found ++ lakefilePathRequires d text
     -- the root's manifest names every package Lake resolved, with its folder, and the overrides
     -- give some of them another one
-    if i == 0 then found := found ++ manifestPackageDirs d manifest overrides
+    if i == 0 then
+      found := found ++ manifestPackageDirs d manifest overrides
+      for e in manifestEntries d manifest overrides do
+        if let (some config, some dir) := (e.configFile?, e.dirs[0]?) then
+          named' := named'.push (← Ideil.Rt.IO.physicalPath dir, config)
     for f in found do
       let k ← Ideil.Rt.IO.physicalPath f
       if !seen.contains k then
