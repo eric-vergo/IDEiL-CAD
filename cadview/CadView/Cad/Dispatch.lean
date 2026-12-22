@@ -13,6 +13,7 @@ import CadView.Cad.Record
 import CadView.Cad.Link
 import CadView.Cad.MeasureMemo
 import CadView.Cad.MeasurePin
+import CadView.Cad.Start
 
 /-!
 # The `#cad` command
@@ -1011,16 +1012,6 @@ def installCadHost (host : Measure.Host) : IO Unit := do
     throw (IO.userError "Duplicate CAD startup")
   commandElabAttribute.addBuiltin `CadView.Cad.cad `CadView.Cad.elabCad (elabCadWith host)
 
-/-- Startup type for a host that does not link the CAD library. The host supplies the
-generation, build identity, optional verified executable and scratch paths, and an action
-that serializes each access check. Its two answers are currency and authorization. -/
-abbrev HostBridge := Nat × String → Environment → Core.Context → BaseIO
-  (UInt64 × ByteArray × Option (IO (System.FilePath × System.FilePath × IO Unit)) ×
-    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
-
-/-- Entry type for a host that resolves the installer in a private environment. -/
-abbrev Installer := HostBridge → IO Unit
-
 /-- Install a callback from the verified startup environment before the first user import.
 The bridge lets a host use the same guard in a runtime that interprets this module. -/
 def installCadBridge : Installer := fun bridge =>
@@ -1032,5 +1023,7 @@ def installCadBridge : Installer := fun bridge =>
     return ⟨generation, build, tool, fun publishing f =>
       guardAccess publishing fun current verified =>
         f (if !current then .stale else if verified then .live else .ordinary)⟩
+
+initialize offer installCadBridge
 
 end CadView.Cad

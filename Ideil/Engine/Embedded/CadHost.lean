@@ -36,8 +36,14 @@ open Lean System Ideil.Engine.CadInstall
 
 private abbrev Stage := IO (FilePath × FilePath × IO Unit)
 
-private abbrev Bridge := Nat × String → Environment → Core.Context → BaseIO
-  (UInt64 × ByteArray × Option Stage × (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
+/-- The callback that the engine gives to the library. It is `CadView.Cad.HostBridge`, written out
+again, because no program of the engine contains a module of the library
+(`docs/design/bundled-libraries.md`, "Two copies in one process"). When the engine takes the
+library's function, Lean compares only the name of its type. So `LeanTests.CadBridge` has the proof
+that the two types are the same. -/
+abbrev Bridge := Nat × String → Environment → Core.Context → BaseIO
+  (UInt64 × ByteArray × Option (IO (FilePath × FilePath × IO Unit)) ×
+    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
 
 /-- The option `internal.ideil.cadDocument`, the number of the document for which an import was made
 (`Session.beginRun`). The engine puts it in the options of each import that leads to the CAD
@@ -296,12 +302,16 @@ private unsafe def installUnsafe (permit : Ideil.Rt.Permit .engine) (d : Layout)
     if fresh == d.libraries then plugins := #[Plugin.ofFilePath fresh[0]!]
     plugins := plugins.push
       { path := d.libraries[1]!, initFn? := some "initialize_cadview_CadView_Cad_Dispatch" }
+  -- The compiled code of the library offered its installer when the plugin was initialized
+  -- (`CadView.Cad.offer`), so the small module that has `start` is enough to call it. Without the
+  -- plugins, the installer itself is interpreted, from the module of the command.
+  let (home, entry) := if shared then (`CadView.Cad.Start, `CadView.Cad.start)
+    else (`CadView.Cad.Dispatch, `CadView.Cad.installCadBridge)
   enableInitializersExecution
-  let env ← importModules #[{ module := `CadView.Cad.Dispatch }] {} (plugins := plugins)
-    (loadExts := true) (leakEnv := true)
-  let entry := `CadView.Cad.installCadBridge
+  let env ← importModules #[{ module := home }] {} (plugins := plugins)
+    (loadExts := !shared) (leakEnv := true)
   let some idx := env.getModuleIdxFor? entry | throw (IO.userError "missing CAD startup")
-  unless env.allImportedModuleNames[idx.toNat]? == some `CadView.Cad.Dispatch do
+  unless env.allImportedModuleNames[idx.toNat]? == some home do
     throw (IO.userError "invalid CAD startup")
   let start ← IO.ofExcept <| env.evalConstCheck (Bridge → IO Unit) {}
     `CadView.Cad.Installer entry
