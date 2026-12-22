@@ -8,6 +8,7 @@ import Ideil.Project.CodeSite
 import Ideil.Project.Links
 import LeanTests.DocumentIdentity
 import LeanTests.KeptEngines
+import LeanTests.Support.Parts
 
 /-!
 # Links that lead out of a project
@@ -32,14 +33,15 @@ the settings, and the text comes from the other place:
    opened from, and a server for a project stays while a tab holds such a file.
 
 The projects are asked for with the real `lake`, and the packages of `fetchedSizes` come from
-repositories that the test makes.
+repositories that the test makes. The groups whose embedded engine imports run in processes of their
+own (`LeanTests.Support.runParts`).
 -/
 
 namespace LeanTests.LinkedFolders
 
 open Ideil.Engine Ideil.Project
 open Ideil.UI (EngineKind State TrustSubjectKind)
-open LeanTests.Support (Check permit withTempDir)
+open LeanTests.Support (Check permit runParts withTempDir)
 open LeanTests.DocumentIdentity (kinds linkTo measured mentions permitted project settled twoHeights
   withEngine)
 
@@ -572,15 +574,12 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
+  runParts decl_name% check [
+    ("runs", runs), ("moves", moves), ("shared sizes", sharedSizes),
+    ("package sizes", packageSizes), ("fetched sizes", fetchedSizes), ("notes", notes)]
   subjects check
-  runs check
-  moves check
   commands check
   projects check
-  sharedSizes check
-  packageSizes check
-  fetchedSizes check
-  notes check
   keptTabs check
 
 end LeanTests.LinkedFolders
