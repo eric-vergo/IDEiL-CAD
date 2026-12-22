@@ -23,9 +23,10 @@ Each of these functions takes a `Permit`. This is a value whose constructor is p
 module. Safe Lean code gets a permit only from `Permit.ask` or from `Permit.ofInvocation`.
 `Permit.ask` asks the one trust decision of the process (`Permit.installTrustDecision`, which
 `Ideil.Project.Trust` calls one time). `Permit.ofInvocation` is for the engine program's own
-invocation. A start site that calls one of these functions, and whose trust check was removed, has
-no `Permit` to give, and does not compile. Unsafe code can make a permit from nothing. The reach
-gate lists each such route that it knows (below).
+invocation. `Permit.withEnd` makes a permit end earlier, never later. A start site that calls one of
+these functions, and whose trust check was removed, has no `Permit` to give, and does not compile.
+Unsafe code can make a permit from nothing. The reach gate lists each such route that it knows
+(below).
 
 ## Main definitions
 
@@ -35,6 +36,7 @@ gate lists each such route that it knows (below).
 * `Permit.ofInvocation`: the permit of the engine program (a worker, the command line).
 * `Permit.stillHeld`: a check that the authority that made a permit is still valid. It is for a
   process that runs long enough for trust to be taken back during its run.
+* `Permit.withEnd`: a permit that also ends when nobody waits for its process any more.
 * `Permit.spawn`, `Permit.run`, `Permit.loadDynlib`, `Permit.loadPlugin`: the gated starts.
 
 ## Implementation notes
@@ -46,9 +48,9 @@ IDEiL's own tools by full path, and the shell of the user. These primitives are
 ## What holds the rule, and what does not
 
 The type holds this much: a call of `Permit.spawn`, `run`, `loadDynlib` or `loadPlugin` must have a
-`Permit`. Only `ask` and `ofInvocation` make one. The type does not prevent a declaration that calls
-a different function instead. That function can be the primitive without a gate, Lean's own process
-start, or `Lean.loadDynlib`.
+`Permit`. Only `ask` and `ofInvocation` make one from nothing. The type does not prevent a
+declaration that calls a different function instead. That function can be the primitive without a
+gate, Lean's own process start, or `Lean.loadDynlib`.
 
 The reach gate (`lake exe ideil-reach check`, `LeanTests/Reach.lean`) checks this on the built
 program, after elaboration. It examines each declaration of IDEiL, and of the packages linked with
@@ -83,6 +85,8 @@ the authority that made the permit, never to a different one:
 * a permit of the process's own invocation is valid while the process runs, because the trust
   store never permitted it. (The supervisor of the worker ends the worker when trust is taken back,
   and a command line is the user's own order.)
+
+`Permit.withEnd` adds a second question, which can only end the permit.
 -/
 
 namespace Ideil.Rt
@@ -109,6 +113,8 @@ structure Permit (e : Permit.For) where
   /-- The path that the trust decision was asked about (`Permit.ask`). It is `none` for a permit of
   the process's own invocation (`Permit.ofInvocation`), which no trust decision made. -/
   private asked? : Option System.FilePath
+  /-- The reason that ends the permit although its authority is still valid (`Permit.withEnd`). -/
+  private ended : IO (Option String) := pure none
 
 namespace Permit
 
@@ -136,7 +142,7 @@ the decision (or `notInstalled`) when the decision does not permit it. This is t
 def ask (e : Permit.For) (path : System.FilePath) : IO (Permit e) := do
   let some d ← decider.get | throw (IO.userError notInstalled)
   match ← d e path with
-  | .ok subject => return ⟨subject, some path⟩
+  | .ok subject => return { subject, asked? := some path }
   | .error why => throw (IO.userError why)
 
 /-- The permit of a process whose own start is the authority. These processes are:
@@ -150,7 +156,7 @@ This is not a trust decision. The reach gate (`LeanTests/Reach/Allow.lean`, clas
 reference to it only in two declarations of the engine program. -/
 def ofInvocation (e : Permit.For) (subject : String := "this process's own invocation") :
     IO (Permit e) :=
-  return ⟨subject, none⟩
+  return { subject, asked? := none }
 
 /-- A check that the authority that made `p` is still valid. The result is `none` when it is, or
 else the refusal to show.
@@ -159,16 +165,26 @@ else the refusal to show.
   effect. Thus, it ends when trust is taken back.
 * A permit of the process's own invocation (`Permit.ofInvocation`) is valid while the process
   runs.
+* A permit that was made to end earlier (`Permit.withEnd`) also ends for that reason.
 
 A decision that throws counts as a refusal, with the text of the error. -/
 def stillHeld {e : Permit.For} (p : Permit e) : IO (Option String) := do
-  let some path := p.asked? | return none
-  let some d ← decider.get | return some notInstalled
   try
+    if let some why ← p.ended then return some why
+    let some path := p.asked? | return none
+    let some d ← decider.get | return some notInstalled
     match ← d e path with
     | .ok _ => return none
     | .error why => return some why
   catch err => return some (toString err)
+
+/-- `p`, until `ended` gives a reason. The new permit ends with the authority of `p`, and also when
+nobody waits for its process any more (a file that was closed, a newer text). It never holds when
+`p` does not, so it takes the place of `p` everywhere. -/
+def withEnd {e : Permit.For} (p : Permit e) (ended : IO (Option String)) : Permit e :=
+  { p with ended := do
+      if let some why ← ended then return some why
+      p.ended }
 
 /-- Starts a process that runs a folder's code (`Ideil.Rt.IO.spawnUngated` behind a permit). -/
 def spawn {e : Permit.For} (_p : Permit e) (a : IO.SpawnArgs) : IO IO.Child :=

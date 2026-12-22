@@ -99,11 +99,21 @@ private def merge (a b : Supplied) : Supplied where
   needs := b.needs.foldl (fun ns n => if ns.contains n then ns else ns.push n) a.needs
   measures := a.measures || b.measures
 
-/-- Whether a build of Lake wrote this compiled file: its trace lies beside it, or beside the file
-that it links to. -/
-private def builtByLake (found real : FilePath) : IO Bool := do
-  if ← (found.withExtension "trace").pathExists then return true
-  (real.withExtension "trace").pathExists
+/-- The traces that show that a build of Lake wrote this compiled file or a part of it, beside it
+or beside the file that it links to. Lake names the trace of a file that it builds after the whole
+file, and the traces of a module after the module. -/
+private def lakeTraces (found real : FilePath) : IO (Array FilePath) := do
+  let mut traces := #[]
+  for file in [found, real] do
+    let stem := file.withExtension ""
+    for ext in ["trace", "olean.trace", "olean.server.trace", "olean.private.trace", "ir.trace",
+        "ir.sig.trace"] do
+      let trace := stem.addExtension ext
+      if ← trace.pathExists then
+        -- One file can be found twice, under a link or under another spelling.
+        let trace ← IO.FS.realPath trace
+        unless traces.contains trace do traces := traces.push trace
+  return traces
 
 /-- Follow the compiled imports of a module, each module once. A file that cannot be read could
 import the command. -/
@@ -118,7 +128,8 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   let mut own := false
   let mut left? := none
   let file? : IO (Option (FilePath × FilePath)) := do
-    (← p.path.findModuleWithExt "olean" name).mapM fun found => return (found, ← IO.FS.realPath found)
+    (← p.path.findModuleWithExt "olean" name).mapM fun found =>
+      return (found, ← IO.FS.realPath found)
   if let some (found, file) := (← file?.toBaseIO).toOption.join then
     let within (dir : FilePath) := Ideil.Core.Path.within dir.toString file.toString
     own := p.own.any within
@@ -128,7 +139,8 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
       own := ofLibrary
     if ofLibrary then all := { all with library? := some name }
     unless own do
-      if ← builtByLake found file then left? := some (name, file)
+      let traces ← lakeTraces found file
+      unless traces.isEmpty do left? := some (name, file, traces)
     match ← (compiledImports file).toBaseIO with
     | .ok names => for name in names do all := merge all (← p.follow name)
     | .error _ => all := { all with measures := true }
@@ -146,6 +158,7 @@ adds the bundled modules to its search path. -/
 def reader (layout : Layout) (bundled : Bool) : Driver.Imports where
   header
   library := identity
+  privateOnly := privateLakeHint
   supplied path declared := return (← Places.make layout bundled path declared).follow
 
 end CadEntry.Imports

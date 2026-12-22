@@ -220,7 +220,8 @@ codes:
 * 2: engine failure or timeout;
 * 3: answered, but without the settings of the project. Lake gave no answer for the file: its
   lookup failed, took too long, or named imports that are not built. Two `project:` lines on
-  standard error say so.
+  standard error say so. `--diags` also gives 3, with one such line and no messages, when the
+  settings or the imports changed meanwhile, or when `CadView` cannot measure over the imports.
 
 Every line that the program prints (but the NDJSON of `--export`, which is meant for a file and
 whose strings JSON escapes) goes through `printSafe` or `eprintSafe`: the names, messages, goals
@@ -807,7 +808,8 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
         eng.shutdown
         return 2
     let retry ← if second && !changed && a.engine != "external" then
-        pure ((← eng.diagnostics).any (·.message == Ideil.Engine.Embedded.cadSetupNeeded))
+        pure ((← eng.diagnostics).any
+          (·.message.startsWith Ideil.Engine.Embedded.cadSetupNeeded))
       else pure false
     let (eng, info) ← if changed || retry then do
       eng.shutdown
@@ -1085,7 +1087,7 @@ def serve (args : List String) : IO UInt32 := do
     try
       Ideil.Engine.Worker.serve permit wa (← IO.Process.getPID).toNat
         (fun c => IO.Process.exit c) (extra := autoBlueprintHandler permit wa.plugins)
-        (serves := Ideil.Project.setupServes)
+        (confirm := Ideil.Project.confirmImport permit)
     catch e =>
       eprintSafe s!"worker: {e}"
       IO.Process.exit 1

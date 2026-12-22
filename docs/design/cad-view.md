@@ -66,6 +66,16 @@ a preview and a refinement for the CPU path only (`Cad.Pane.next?`). The answer 
 the reducer. Nothing of the worker runs on the GUI's thread. A request that failed is not asked
 again for the same version, solid and direction; **Refresh** asks again.
 
+The view also follows the project behind its document. A view that waits for nothing looks whether
+its answers still hold (`App.Cad.outdated`, `Session.stale?`), every two seconds and at once after a
+save or a return to the window. They do not when a settings file changed, or a compiled file behind
+the worker's imports. After a request that the project refused, a save or a return to the window is
+enough. The view then asks for everything again under its next version (`Cad.Pane.again`), and marks
+what it shows as out of date until the new answer comes. When a request for the new answer fails, the
+old drawing stays marked, and the status says that there is no new answer. A look that takes long is
+made less often. An imported source that is edited and not built is seen at the next import
+(`project-settings.md`, "The question before an import of `CadView`").
+
 The session of a closed view is closed, which ends its worker. A view that is open but not shown
 (another tab of its group in front) keeps its session and its worker, so that showing it again
 needs no worker restart. A mesh evicted while hidden uploads again when shown.
@@ -314,7 +324,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   stand-in worker behind a real session writing recorded answers (a PNG, a scene encoded with
   `CadView.Scene.encode`) into the session's folder; the picture's quad and the twelve edges of the
   plate's block at positions worked out by hand, front and isometric; the word "approximate"; Top
-  with a preview, then the full picture; an edit (out of date, an older answer dropped, the new one shown); a tab that
+  with a preview, then the full picture; an edit (out of date, an older answer dropped, the new one shown); a project
+  that changes behind the same text (out of date, asked again, refused with the reason, asked again after a save); a tab that
   repeats its version; each refusal (hash, name, cap, frame, missing, a header of another size, a
   restricted folder with no worker started); a scene labelled exact still shown approximate; the
   built-in engine's refusal, through the bridge, of each text that reaches a project's own copy of

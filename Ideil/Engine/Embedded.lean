@@ -58,6 +58,12 @@ The imports come directly from the header (`setupImports`), without `lake setup-
 resolves the search path of the project itself before it creates the engine. The search path is
 global to the process, so the last `create` wins.
 
+An import that reaches the CAD library is the exception. A number of the library depends on every
+module below it, and each of them can be out of date. So the engine asks before each such import if
+Lake takes the modules as up to date (`create`'s `confirm`), about exactly the header that it
+imports. It imports nothing that Lake refused, or that is another file than Lake named. The files
+are compared again after the import (`CadHost.Session.changedImport?`).
+
 The process never frees imported environments. Thus, each change of the header keeps its memory. The
 editor counts imports (`importCount`) and changes engines past a limit. The supervised engine does
 not have this problem, because it replaces its worker.
@@ -65,6 +71,7 @@ not have this problem, because it replaces its worker.
 ## References
 
 * `docs/design/engine-worker.md`: imports from the header only.
+* `docs/design/project-settings.md`: the question to Lake before an import of the CAD library.
 * `docs/design/engine-worker.md`: memory of repeated imports.
 * `docs/design/engine-worker.md`: the `#eval` display.
 * `docs/design/engine-worker.md`: what a cancellation cannot stop.
@@ -119,118 +126,284 @@ where
     | .num .. => .anonymous -- not a module name
 
 -- Read the public part, which contains the imports even for split modules. Do not
--- initialize the environment, extensions or any native code of the project.
-private def moduleImports (file : System.FilePath) : IO (Array Name) := do
+-- initialize the environment, extensions or any native code of the project. The second
+-- result says if the module is a `module` file.
+private def moduleImports (file : System.FilePath) : IO (Array Name × Bool) := do
   let (data, region) ← readModuleData file
-  let result := copyImports data
+  let imports := copyImports data
+  let isModule := data.isModule
   unsafe region.free
-  return result
+  return (imports, isModule)
 
-/-- A project engine may have started on another file's options or a provisional path.
-The editor retries a withheld import after the file's own lookup succeeds. -/
+/-- The start of the message of a header whose import of the CAD library needs another setup than
+the engine has (`Ideil.Engine.ImportAnswer.moved`), or for which Lake never confirmed one. The
+reason follows. A new engine for the file can have the right setup, so the editor makes one. -/
 def cadSetupNeeded := "CadView needs this file's confirmed Lake settings"
+
+/-- The start of the message of a header whose import of the CAD library Lake does not confirm: a
+module behind it is not built, or out of date, or Lake did not answer. The reason follows. -/
+def cadRefused := "CadView cannot measure over this file's imports"
+
+/-- The message of a header behind which the CAD library is imported, and also the module `m` that
+Lake does not list among the file's imports. Nobody checks then whether `m` is up to date. -/
+def cadUntracked (m : Name) : String :=
+  s!"CadView cannot verify untracked import {m}. Check its declaration in Lake and rebuild."
+
+/-- True if the message `m` is that of an import of the CAD library that was not made:
+`cadSetupNeeded`, `cadRefused` or `cadUntracked`. -/
+def isCadRefusal (m : String) : Bool :=
+  m.startsWith cadSetupNeeded || m.startsWith cadRefused ||
+    m.startsWith "CadView cannot verify untracked import "
+
+/-- The reason in the re-check's verdict (an error, never an acceptance) for a re-check that a later
+one, or a version of another text, superseded: its elaboration was cancelled or describes a text
+that is no longer the one to check. -/
+def supersededReason : String :=
+  "superseded by a later save or edit; the re-check of the newer text decides"
+
+/-- The build products of `SetupResult.importArts` as the import takes them: for each module, Lake's
+two groups of files (`[[olean, olean.server?, olean.private?], [ir.sig, ir?]]`). -/
+def importArtsOf (xs : Array (String × Array (Array System.FilePath))) :
+    NameMap ImportArtifacts :=
+  xs.foldl (init := {}) fun m (mod, groups) => m.insert mod.toName (.ofArrays groups)
+
+/-- The files that an import of a module reads, from the `.olean` file `olean` that the search path
+leads to (`Lean.importModules` in Lean 4.36: `readModuleDataPartsOfMod` and `readIRPartsOfMod` of
+`Lean.Environment`):
+
+* the `.olean` file itself;
+* for a `module` file (`isModule`, which the `.olean` records), the parts of the other levels
+  (`Lean.OLeanLevel.adjustFileName`): `.olean.server` and `.olean.private`, read with it whenever
+  the module is one. For any other file the import reads the `.olean` alone, so they are not
+  listed: a rebuild as a `module` file changes the `.olean` itself;
+* the compiled code: `.ir.sig`, and `.ir` when `.ir.sig` is there (for any file: the import looks
+  for `.ir.sig` by its existence).
+
+The `.olean` file comes first, the compiled code last. A part that is not there is not read, and
+its arrival is a change. -/
+def importParts (olean : System.FilePath) (isModule : Bool := true) : Array System.FilePath :=
+  if isModule then
+    #[olean, OLeanLevel.server.adjustFileName olean, OLeanLevel.private.adjustFileName olean,
+      olean.withExtension "ir.sig", olean.withExtension "ir"]
+  else #[olean, olean.withExtension "ir.sig", olean.withExtension "ir"]
+
+/-- What a header leads to, read from the compiled files that the import will read
+(`pluginImports`). -/
+private structure Reached where
+  /-- The modules that the header names, and those of the app's libraries that the modules of the
+  project import. They decide which plugins the import loads (`pluginsFor`). -/
+  roots : Array Name
+  /-- The modules of the project, each with its `.olean` as the import finds it, and if it is a
+  `module` file. -/
+  modules : Array (Name × System.FilePath × Bool) := #[]
+  /-- The `.olean` files of the project as they were before their imports were read, also those
+  that are not there. -/
+  files : Array InputFile := #[]
+  /-- The first module whose file was not found or not read. What it imports is not known. -/
+  gap? : Option Name := none
 
 -- Resolve wrapper imports from the same compiled artifacts that Lean will open.
 -- The toolchain's own files cannot import a bundled library. A similarly named
--- project file can, so skip by physical location only.
-private def pluginImports (arts : NameMap ImportArtifacts) (imports : Array Name)
-    (covered? : Option (NameMap System.FilePath)) : IO (Array Name × Option Name) := do
-  if covered?.isNone && imports.any (·.getRoot == `CadView) then return (imports, none)
+-- project file can, so skip by physical location only. Without `whole`, the walk
+-- ends at the first import of the CAD library.
+private def pluginImports (arts : NameMap ImportArtifacts) (imports : Array Name) (whole : Bool) :
+    IO Reached := do
+  if !whole && imports.any (·.getRoot == `CadView) then return { roots := imports }
   let lib ← realPath? ((← Ideil.Rt.sysroot) / "lib" / "lean")
   let mut seen : NameSet := imports.foldl (·.insert ·) {}
   let mut todo := imports
   let mut index := 0
-  let mut roots := imports
-  let mut gap : Option Name := none
+  let mut out : Reached := { roots := imports }
   while index < todo.size do
     let mod := todo[index]!
     index := index + 1
     if mod.isAnonymous then continue
     if mod.getRoot == `CadView then continue
     if mod.getRoot == `LeanKernel then
-      roots := roots.push mod
+      out := { out with roots := out.roots.push mod }
       continue
     let path ← match arts.find? mod with
       | some files => pure files.olean?
       | none => pure (← (findOLean mod).toBaseIO).toOption
     let some path := path | do
-      gap := gap <|> some mod
+      out := { out with gap? := out.gap? <|> some mod }
       continue
-    let some file ← realPath? path | do
-      gap := gap <|> some mod
+    let real? ← realPath? path
+    if real?.any (fun file => lib.any (Ideil.Core.Path.within ·.toString file.toString)) then
       continue
-    let system := lib.any (fun d => Ideil.Core.Path.within d.toString file.toString)
-    if let some covered := covered? then
-      if let some expected := covered.find? mod then
-        if expected != path && (← realPath? expected) != some file then gap := gap <|> some mod
-      else if !system then gap := gap <|> some mod
-    if system then continue
-    let read : IO (Option (Array Name)) := do
-      let st ← Ideil.Rt.IO.stat file
+    -- (before the file is read: a build that writes it from here on is a change)
+    out := { out with files := out.files.push (← InputFile.at mod.toString path) }
+    let read : IO (Option (Array Name × Bool)) := do
+      let st ← Ideil.Rt.IO.stat path
       if st.kind != .file || st.size > 512 * 1024 * 1024 then return none
-      return some (← moduleImports file)
-    let .ok (some deps) ← read.toBaseIO | do
-      gap := gap <|> some mod
+      return some (← moduleImports path)
+    let .ok (some (deps, isModule)) ← read.toBaseIO | do
+      out := { out with gap? := out.gap? <|> some mod }
       continue
+    out := { out with modules := out.modules.push (mod, path, isModule) }
     for dep in deps do
       if dep.getRoot == `CadView then
-        if covered?.isNone then return (roots.push dep, none)
-        unless roots.contains dep do roots := roots.push dep
+        unless out.roots.contains dep do out := { out with roots := out.roots.push dep }
+        if !whole then return out
         continue
       unless seen.contains dep do
         seen := seen.insert dep
         todo := todo.push dep
-  return (roots, gap)
+  return out
 
--- Why a setup that belongs to `doc` does not let the open document import CadView. `serves` tells
--- if it is the setup of the open document now. A loose file has no Lake answer that could list its
--- imports.
-private def cadImportProblem? (doc : SetupDoc) (gap : Option Name) (serves : SetupDoc → IO Bool) :
+/-- What an engine gives each of its imports (`setupImports`). The fields are those of `create`,
+unless their docstring says something else. -/
+structure ImportContext where
+  /-- The options of the project from Lake, with the scope of the setup (`SetupScope.addTo`). -/
+  options : LeanOptions := {}
+  /-- The plugin libraries of the project (the `plugins` of Lake). -/
+  plugins : Array System.FilePath := #[]
+  /-- The other shared libraries of the project, which the engine loads one time. -/
+  dynlibs : Array System.FilePath := #[]
+  /-- The plugins that an import gets only for a header that leads to one of their roots. -/
+  rooted : Array RootedPlugin := #[]
+  /-- The build products of the modules in Lake's artifact cache. -/
+  importArts : NameMap ImportArtifacts := {}
+  /-- Runs when an import starts, before a file of the project is read. An error of it ends the
+  import. -/
+  onImport : RunCall → IO Unit := fun _ => pure ()
+  /-- Runs with the modules and the plugins of an import, before the plugins load
+  (`CadHost.Session.admit`). -/
+  admit : Array Name → Array System.FilePath → IO Unit := fun _ _ => pure ()
+  /-- Gets the files of the project behind an import, as they were before Lake is asked: those that
+  the import reads (`CadHost.Session.expect`), and those that change when Lake builds one of the
+  modules (`State.reached`). Both are empty for an import that is not asked about. -/
+  expect : Array InputFile → Array InputFile → IO Unit := fun _ _ => pure ()
+  /-- The question about an import that reaches the CAD library. -/
+  confirm : ImportRequest → IO ImportAnswer :=
+    fun _ => pure (.refused "this engine has no way to ask Lake")
+  /-- The path that the document was opened at. -/
+  path : System.FilePath := ""
+
+-- The files of `r` that the import reads, and those that change when Lake builds one of its
+-- modules: Lake writes the record `M.trace` with each build of `M`. The native libraries of the
+-- import count as read too. One that this process loaded earlier counts as it was then.
+private def ImportContext.inputs (c : ImportContext) (r : Reached) :
+    IO (Array InputFile × Array InputFile) := do
+  let sp ← Lean.searchPathRef.get
+  let name (lib : System.FilePath) : String := lib.fileName.getD lib.toString
+  let loaded ← loadedLibs.get
+  let mut reads := loaded.map fun (lib, stamp?) =>
+    let (mtimeNs, size) := stamp?.getD (0, 0)
+    { module := name lib, path := lib, mtimeNs, size, absent := stamp?.isNone }
+  for lib in c.dynlibs ++ pluginsFor c.plugins c.rooted r.roots do
+    unless loaded.any (·.1 == lib) do reads := reads.push (← InputFile.at (name lib) lib)
+  reads := reads ++ r.files
+  let mut records := r.files
+  for (m, path, isModule) in r.modules do
+    let cached? := c.importArts.find? m
+    let parts := match cached? with
+      | some a => a.toArrays.flatten
+      | none => importParts path isModule
+    for part in parts do
+      unless part == path do reads := reads.push (← InputFile.at m.toString part)
+    let record? ← if cached?.isSome then sp.findModuleWithExt "trace" m
+      else pure (some (path.withExtension "trace"))
+    if let some record := record? then
+      records := records.push (← InputFile.at m.toString record)
+  return (reads, records)
+
+-- Why the import of `r` is not the one that Lake confirmed with `now`, as the message of the
+-- header. The setup of the engine is compared as a whole, by physical paths, and without an order
+-- where the order means nothing. Then each module of the project must come from the file that Lake
+-- names now.
+private def ImportContext.differs? (c : ImportContext) (r : Reached) (now : ImportSetup) :
     IO (Option String) := do
-  unless doc != .unconfirmed && (← serves doc) do return some cadSetupNeeded
-  if doc == .loose then return none
-  return gap.map fun name =>
-    s!"CadView cannot verify untracked import {name}. Check its declaration in Lake and rebuild."
+  let needs (what : String) : Option String := some s!"{cadSetupNeeded}: Lake gives {what} now"
+  let same (ps qs : Array System.FilePath) : IO Bool := do
+    let real (ps : Array System.FilePath) : IO (Array String) :=
+      ps.mapM fun p => return (← Ideil.Rt.IO.physicalPath p).toString
+    let (ps, qs) := (← real ps, ← real qs)
+    return ps.all qs.contains && qs.all ps.contains
+  let own : LeanOptions := ⟨c.options.values.erase SetupScope.key⟩
+  if toJson own != toJson now.options then return needs "this file other options"
+  unless ← same c.dynlibs now.dynlibs do return needs "this file other shared libraries"
+  if ← hostsPlugins then
+    unless ← same c.plugins now.plugins do return needs "this file other plugins"
+  let arts := importArtsOf now.importArts
+  let paths : NameMap System.FilePath :=
+    now.pathModules.foldl (init := {}) fun m (name, p) => m.insert name.toName p
+  for (m, path, _) in r.modules do
+    let same? ← match arts.find? m, paths.find? m, c.importArts.find? m with
+      | some a, _, some b => pure (some (a.toArrays == b.toArrays))
+      | some _, _, none | none, some _, some _ => pure (some false)
+      | none, some p, none => if p == path then pure (some true) else some <$> same #[p] #[path]
+      | none, none, _ => pure none
+    match same? with
+    | none => return some (cadUntracked m)
+    | some false =>
+      return some s!"{cadSetupNeeded}: the import finds {m} at {path}, and Lake gives another file"
+    | some true => pure ()
+  let some m := r.gap? | return none
+  -- (a module that Lake found and this engine did not: its search path is not that of the file)
+  if arts.contains m || paths.contains m then
+    return some s!"{cadSetupNeeded}: Lake gives a file for {m} that the import does not find"
+  return some (cadUntracked m)
 
-/-- The header callback. It imports directly from the header, without `lake setup-file`. It counts
-the import in `importCount` and runs `onImport` (the engine records when the import started:
-`inputs`). `plugins` are the plugin libraries of the project (the `plugins` of Lake), and
-`rooted` the plugins of the roots imported directly or through a compiled wrapper (`pluginsFor`).
-The import loads them as the language server does when this process can host them, each one time
+-- Why the header `stx` cannot import the CAD library now, which it reaches through `r`. The files
+-- of the project are listed before the question, and the question runs beside the threads of the
+-- elaboration, because Lake can take long to answer.
+private def ImportContext.problem? (c : ImportContext) (call : RunCall) (scope : SetupScope)
+    (r : Reached) (stx : Elab.HeaderSyntax) : IO (Option String) := do
+  if scope != .loose then
+    let (reads, records) ← c.inputs r
+    c.expect reads records
+  let request := { scope, path := c.path, header := stx.toModuleHeader, over? := call.over? }
+  let asked ← IO.asTask (prio := .dedicated) (c.confirm request)
+  match ← IO.wait asked with
+  | .ok .loose => return if scope == .loose then none else some cadSetupNeeded
+  | .ok (.moved why) => return some s!"{cadSetupNeeded}: {why}"
+  | .ok (.refused why) => return some s!"{cadRefused}: {why}"
+  | .ok (.current now) => c.differs? r now
+  | .error e => return some s!"{cadRefused}: {e}"
+
+/-- The header callback. It imports directly from the header, without `lake setup-file`. It runs
+`ImportContext.onImport` (the engine records when the import started: `inputs`), and counts the
+import in `importCount` when it does not refuse the header. The import loads the plugins of the
+project, and those of the roots that the header leads to directly or through a compiled wrapper
+(`pluginsFor`), as the language server does. It loads each one time, when this process can host them
 (`Ideil.Engine.Embedded.Plugins`).
 
-An import of `CadView` needs the document's own Lake settings. The options tell which document the
-setup of the engine belongs to (`SetupDoc.of?`), and `serves` tells if that is the document that
-is open now. It is asked at each import, so settings that changed meanwhile are refused too
-(`cadSetupNeeded`). -/
-def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
-    (rooted : Array RootedPlugin) (importArts : NameMap ImportArtifacts) (onImport : IO Unit)
-    (admit : Array Name → Array System.FilePath → IO Unit)
-    (serves : SetupDoc → IO Bool) (covered : NameMap System.FilePath)
+A header that leads to `CadView` is imported only when the setup of the engine is that of the
+document, and Lake takes everything behind the header as up to date (`ImportContext.confirm`). It is
+asked at each such import, about this header, so a source, a build product or a setting that changed
+since the last one is seen. The options tell where the setup holds (`SetupScope.of?`). An engine
+that no lookup of a project made has no scope, and is not asked. The message of a refused header is
+one of `isCadRefusal`. An elaboration beside the current run (`RunCall.beside`) never makes such an
+import, because only the import of the current run is compared with its files. -/
+def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCall)
     (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
+  c.onImport call
+  let refuse (why : String) := return .error {
+    diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none, metaSnap := default }
+  let scope? := SetupScope.of? opts
+  let reached ← pluginImports c.importArts (stx.imports.map (·.module))
+    (whole := scope?.any (· != .loose))
+  let imports := reached.roots
+  let cad := imports.any (·.getRoot == `CadView)
+  if cad && call.beside then return ← refuse supersededReason
+  unless call.beside do c.expect #[] #[]
+  -- Project metadata travels with the worker's options. Consume it before any
+  -- project initializer, or a local set_option could undo the refusal.
+  if let some scope := scope? then
+    if cad then
+      if let some why ← c.problem? call scope reached stx then return ← refuse why
+  let opts := opts.erase SetupScope.key
+  let plugins := pluginsFor c.plugins c.rooted imports
+  if let some why ← pluginClash? plugins then return ← refuse why
+  c.admit imports plugins
+  -- (a refused header is not imported, and keeps no memory)
+  importCount.modify (· + 1)
   -- `importModules` (via `withImporting`) resets the initializer flag when it
   -- finishes, so a second import in this process (header change, restart)
   -- needs it set again, as `Lean.Elab.runFrontend` sets it.
-  importCount.modify (· + 1)
-  onImport
-  let doc? := SetupDoc.of? opts
-  let (imports, gap) ← pluginImports importArts (stx.imports.map (·.module))
-    (if doc?.all (· == .loose) then none else some covered)
-  -- Project metadata travels with the worker's options. Consume it before any
-  -- project initializer, or a local set_option could undo the refusal.
-  if let some doc := doc? then
-    if imports.any (·.getRoot == `CadView) then
-      if let some why ← cadImportProblem? doc gap serves then
-        return .error { diagnostics := ← Language.diagnosticsOfHeaderError why,
-                        result? := none, metaSnap := default }
-  let opts := opts.erase SetupDoc.key
-  let plugins := pluginsFor plugins rooted imports
-  if let some why ← pluginClash? plugins then
-    return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
-                    metaSnap := default }
-  admit imports plugins
   unsafe Lean.enableInitializersExecution
   let plugins ← takePlugins plugins
   return .ok {
@@ -239,40 +412,27 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
     imports := stx.imports
     opts
     plugins := plugins.map Lean.Plugin.ofFilePath
-    importArts
+    importArts := c.importArts
   }
 
-/-- A new incremental processor for the main module `mod`, with the options, plugins and build
-products in Lake's artifact cache of the project (`create`). `onImport` runs when each import
-starts, and `serves` tells if the setup of the engine is that of the document (`setupImports`). -/
-def mkProcessor (mod : Name) (project : LeanOptions := {})
-    (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
-    (onImport : IO Unit := pure ()) (rooted : Array RootedPlugin := #[])
-    (admit : Array Name → Array System.FilePath → IO Unit := fun _ _ => pure ())
-    (serves : SetupDoc → IO Bool := fun _ => pure false)
-    (covered : NameMap System.FilePath := {}) : IO Proc := do
-  let opts ← elabOpts project
-  let setup := setupImports mod opts plugins rooted importArts onImport admit serves covered
-  return { process := Language.Lean.process setup
+/-- A new incremental processor for the main module `mod`, whose imports get `c`
+(`setupImports`). -/
+def mkProcessor (mod : Name) (c : ImportContext := {}) : IO Proc := do
+  let opts ← elabOpts c.options
+  return { process := fun call => Language.Lean.process (setupImports mod opts c call)
            old := ← IO.mkRef none }
 
 /-- One run of processor `p` on `ictx` from the snapshot of its last run, as
 `Language.mkIncrementalProcessor` runs it. With `cut`, that snapshot is first cut back to its header
 (`Language.Lean.truncateToHeader`): the run takes the header's import when the header is unchanged
 and elaborates every command afresh. -/
-def Proc.run (p : Proc) (ictx : Parser.InputContext) (cut : Bool := false) :
+def Proc.run (p : Proc) (ictx : Parser.InputContext) (cut : Bool := false) (call : RunCall := {}) :
     BaseIO Lean.InitialSnapshot := do
   let old ← p.old.get
   let old := if cut then old.map Language.Lean.truncateToHeader else old
-  let snap ← p.process old { ictx with }
+  let snap ← p.process call old { ictx with }
   p.old.set (some snap)
   return snap
-
-/-- The build products of `SetupResult.importArts` as the import takes them: for each module, Lake's
-two groups of files (`[[olean, olean.server?, olean.private?], [ir.sig, ir?]]`). -/
-def importArtsOf (xs : Array (String × Array (Array System.FilePath))) :
-    NameMap ImportArtifacts :=
-  xs.foldl (init := {}) fun m (mod, groups) => m.insert mod.toName (.ofArrays groups)
 
 -- `tagOf` and `convertMessages` (visible + tagged silent diagnostics) are in
 -- `Ideil.Engine.Embedded.Status`, which `declStatus` shares.
@@ -426,7 +586,10 @@ returns at once. `st.report.done` is set when the reporter finished.
 The run takes the processor when it is queued. An open or a restart queued after it replaces the
 processor, and a run of theirs must not start from this run's snapshots (nor this run from theirs):
 a run reading the processor when it starts, behind an import, took the snapshots of the run queued
-before it into the new processor. -/
+before it into the new processor.
+
+The run belongs to the epoch that `st.epoch` has now. A question of its import ends when that
+number changes. The run says to `cad?` when its import ended, before the next one can start. -/
 def startRun (st : State) (path : System.FilePath) (version : Nat) (text : String)
     (cut : Bool := false) (cad? : Option CadHost.Session := none) : IO Unit := do
   let gen ← st.genCounter.modifyGet fun g => (g + 1, g + 1)
@@ -442,13 +605,17 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
   let prev ← st.lastRun.get
   let prevImport ← st.lastImport.get
   let proc ← st.processor.get
+  let epoch ← st.epoch.get
+  let call : RunCall := { over? := do
+    return if (← st.epoch.get) == epoch then none else some supersededReason }
+  let ended : BaseIO Unit := if let some cad := cad? then cad.importEnded else pure ()
   -- Run the processor after the previous invocation returned (it is cheap:
   -- it only fast-forwards over reusable snapshots and spawns tasks) and after the previous
   -- run's import ended: a tab switch during an import must not start a second one.
   let run ← IO.mapTask (t := prev) (prio := .dedicated) fun _ => do
     let _ ← IO.wait prevImport
     try
-      let snap ← proc.run dm.mkInputContext cut
+      let snap ← proc.run dm.mkInputContext cut call
       st.doc.set (some { path, dmeta := dm, snap, gen, proc })
       let _ ← IO.asTask (prio := .dedicated) do
         try
@@ -470,7 +637,10 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
             { r with done := true, finished := !failed, progressLine := none,
                      diags := sortDiagnostics r.diags }
           else r
-      return snap.result?.map (·.processedSnap.task.map fun _ => ())
+      let some header := snap.result? | do
+        ended
+        return none
+      return some (← BaseIO.mapTask (fun _ => ended) header.processedSnap.task)
     catch e =>
       st.lastError.set (some s!"processor: {e}")
       st.report.modify fun r => if r.gen == gen then { r with done := true } else r
@@ -574,8 +744,9 @@ reads the whole file) then keeps a result that the text no longer gives. The fre
 beside the current run, in Lean's processor of the current document (`Proc.process`), from the
 current run's snapshot cut back to its header (`Language.Lean.truncateToHeader`, the mechanism of
 `lean --incr-header-load`). The header's import is shared when the saved text's header is unchanged
-(the imported environment is immutable); another header imports again. The current run is not
-touched: it goes on serving goals, diagnostics and the gutter. -/
+(the imported environment is immutable); another header imports again, unless it leads to the CAD
+library (`setupImports`). The current run is not touched: it goes on serving goals, diagnostics and
+the gutter. -/
 
 /-- The diagnostics of the finished run `d` (every snapshot task finished), as the reporter makes
 them: the messages of its tree in preorder, the header's messages again when the processor took
@@ -611,14 +782,8 @@ background. -/
 def sideRun (d : DocState) (text : String) : IO DocState := do
   let dm : DocumentMeta := { d.dmeta with text := text.toFileMap }
   let old := Language.Lean.truncateToHeader d.snap
-  let snap ← d.proc.process (some old) { dm.mkInputContext with }
+  let snap ← d.proc.process { beside := true } (some old) { dm.mkInputContext with }
   return { d with dmeta := dm, snap, gen := 0 }
-
-/-- The reason in the re-check's verdict (an error, never an acceptance) for a re-check that a later
-one, or a version of another text, superseded: its elaboration was cancelled or describes a text
-that is no longer the one to check. -/
-def supersededReason : String :=
-  "superseded by a later save or edit; the re-check of the newer text decides"
 
 /-- Roots for a separate export of the declarations independent of placeholders. Only an
 unambiguous, complete and axiom-free declaration can supply roots. For each local constant
@@ -805,26 +970,6 @@ def inPackagesOfAny (docs : Array System.FilePath) (f : System.FilePath) : Bool 
 `A/.lake/packages/`. -/
 def inPackagesOf (doc f : System.FilePath) : Bool := inPackagesOfAny #[doc] f
 
-/-- The files that an import of a module reads, from the `.olean` file `olean` that the search path
-leads to (`Lean.importModules` in Lean 4.36: `readModuleDataPartsOfMod` and `readIRPartsOfMod` of
-`Lean.Environment`):
-
-* the `.olean` file itself;
-* for a `module` file (`isModule`, which the `.olean` records), the parts of the other levels
-  (`Lean.OLeanLevel.adjustFileName`): `.olean.server` and `.olean.private`, read with it whenever
-  the module is one. For any other file the import reads the `.olean` alone, so they are not
-  listed: a rebuild as a `module` file changes the `.olean` itself;
-* the compiled code: `.ir.sig`, and `.ir` when `.ir.sig` is there (for any file: the import looks
-  for `.ir.sig` by its existence).
-
-The `.olean` file comes first, the compiled code last. A part that is not there is not read, and
-its arrival is a change. -/
-def importParts (olean : System.FilePath) (isModule : Bool := true) : Array System.FilePath :=
-  if isModule then
-    #[olean, OLeanLevel.server.adjustFileName olean, OLeanLevel.private.adjustFileName olean,
-      olean.withExtension "ir.sig", olean.withExtension "ir"]
-  else #[olean, olean.withExtension "ir.sig", olean.withExtension "ir"]
-
 /-- The `.olean` files that the messages of a header name when its imports did not load
 ("object file 'F' of module M does not exist"), as (module, file). -/
 def missingObjects (msgs : List String) : Array (String × System.FilePath) := Id.run do
@@ -855,12 +1000,14 @@ never by the name of its module: a project may name its own modules under `Lean`
   time and size when it exists, or else it is an absent file;
 * when no entry of the search path holds its package, the file that it is expected to be in, for
   each entry;
-* the files that the messages of the header name as not there (`missingObjects`).
+* the files that the messages of the header name as not there (`missingObjects`);
+* the files behind the header that are in `reached` (`State.reached`): for an import of the CAD
+  library that was refused, those that a build of a module behind it writes.
 
 Each absent file counts as changed when it comes into existence. Thus, the next question about the
 inputs finds a build that finishes after the failed import. -/
-def listLookedFor (d : DocState) (msgs : List String) (lib : ToolchainLib) (importAt : Nat) :
-    IO InputsBase := do
+def listLookedFor (d : DocState) (msgs : List String) (lib : ToolchainLib) (importAt : Nat)
+    (reached : Array InputFile := #[]) : IO InputsBase := do
   let sp ← Lean.searchPathRef.get
   let inPkgs ← packagesTest d.path
   let mut files : Array InputFile := #[]
@@ -885,6 +1032,8 @@ def listLookedFor (d : DocState) (msgs : List String) (lib : ToolchainLib) (impo
   for (m, path) in missingObjects msgs do
     if !(← inToolchainLib lib path) && (← fileStamp path).isNone then
       files := files.push (absent m path)
+  -- (listed before the import was refused, so they count as they were then)
+  files := files ++ reached.map fun f => { f with inPackages := inPkgs f.path }
   return { importAt, files, tainted? }
 
 /-- Why the inputs of a check are not all listed when its header was not read. -/
@@ -915,8 +1064,8 @@ or as absent. A file is the toolchain's by the folder that it is in (the `lib/le
 sysroot, spelled and real: `inToolchainLib`), never by the name of its module: a project may name
 its own modules under `Lean`, `Std` or the name of a package that it depends on. A file modified
 at or after `importAt` (the start of the import) taints the list, because it is possible that the
-import read either version. A header whose imports did not load lists what it looked for
-(`listLookedFor`).
+import read either version. A header whose imports did not load lists what it looked for, with the
+files of `reached` (`listLookedFor`).
 
 A module of `arts` (Lake's artifact cache, `State.importArts`) was imported from the files that
 Lake names, so those are listed, each present (a file of the cache is named by its content, so it
@@ -932,14 +1081,14 @@ there, are of the part `packages`; every other file is of the part `own`.
 The list says why it is not complete (`InputsBase.gap?`) when the header was not read, when the
 search path does not lead to the build product of a module that the import read, or, for a module
 of the cache, to the record of its build (`noTraceWhy`). -/
-def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts := {}) :
-    IO InputsBase := do
+def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts := {})
+    (reached : Array InputFile := #[]) : IO InputsBase := do
   let some parsed := d.snap.result? | return { importAt, gap? := some headerNotReadWhy }
   let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
   let processed := parsed.processedSnap.get
   let some hps := processed.result? | do
     let msgs ← processed.diagnostics.msgLog.toList.mapM (·.data.toString)
-    listLookedFor d msgs lib importAt
+    listLookedFor d msgs lib importAt reached
   let mut files : Array InputFile := #[]
   let mut tainted? : Option String := none
   let mut gap? : Option String := none
@@ -1029,15 +1178,22 @@ that it loaded, so a new check in it does not help. Else a list that is not comp
 `incomplete` with the reason (`InputsBase.gap?`), never `unchanged`. Thus `unchanged` says that the
 part asked is as it was listed now, and that the other part was so when it was last looked at (by
 the list or by a question). The count of `unchanged` is the number of listed files that are there.
-The result is `untracked` during the elaboration, or without a document. -/
-def inputs (st : State) (scope : InputsScope) : IO InputsState := do
+The result is `untracked` during the elaboration, or without a document.
+
+`changedImport?` names a module of which a file changed between the question to Lake and the end of
+the import (`CadHost.Session.changedImport?`). It counts as a change of the list. -/
+def inputs (st : State) (scope : InputsScope)
+    (changedImport? : BaseIO (Option String) := pure none) : IO InputsState := do
   let some d ← st.doc.get | return .untracked
   let r ← st.report.get
   unless r.finished && r.gen == d.gen do return .untracked
   let importAt ← st.importAt.get
+  let list : IO InputsBase := do
+    let base ← listInputs d importAt st.importArts (← st.reached.get)
+    return { base with tainted? := base.tainted? <|> (← changedImport?) }
   let base ← match ← st.inputsBase.get with
-    | some b => if b.importAt == importAt then pure b else listInputs d importAt st.importArts
-    | none => listInputs d importAt st.importArts
+    | some b => if b.importAt == importAt then pure b else list
+    | none => list
   let (base, changed?) ← base.check scope
   st.inputsBase.set (some base)
   if let some m := changed? then return .changed m
@@ -1075,17 +1231,17 @@ def initProcess : IO Unit := do
 * `srcRoots`: the source directories of the project for go-to-definition
   (`Ideil.Engine.SrcPath.projectRoots`). `LEAN_SRC_PATH` and the `src/lean{/lake,}` of the sysroot
   are added around them.
-* `options`: the options of the project from Lake (`elabOpts`), with the document that they and the
-  search path belong to (`SetupDoc.addTo`).
-* `serves`: tells if the setup of that document is the setup of the one that was opened at a path,
-  now. The engine asks it at each import of `CadView`, with the path as `openDoc` got it, because
-  the project of a file is found from that path. The default confirms nothing.
+* `options`: the options of the project from Lake (`elabOpts`), with the scope in which they and
+  the search path hold (`SetupScope.addTo`).
+* `confirm`: what Lake says now about an import of the document. The engine asks it before each
+  import that leads to `CadView`, on a thread of its own, with the path as `openDoc` got it,
+  because the project of a file is found from that path (`setupImports`). The default confirms
+  nothing.
 * `plugins`: its plugin libraries (`setupImports`).
 * `rooted`: the plugins that an import gets only when its header imports one of their roots (the
   libraries that come with the app, `pluginsFor`).
 * `importArts`: the build products that Lake names for modules outside the search path (its
-  artifact cache, `importArtsOf`). An empty first group in a project records a module
-  which Lean should find on its ordinary search path at the path in the second group.
+  artifact cache, `importArtsOf`).
 * `permit`: the proof that workspace trust permits an engine for the folder whose files this engine
   elaborates (`Ideil.Rt.Permit.ask .engine`). An elaboration runs the code of the file in this
   process and loads the native code of the project into it. Thus, no embedded engine exists without
@@ -1095,36 +1251,35 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
     (rooted : Array RootedPlugin := #[])
-    (serves : SetupDoc → System.FilePath → IO Bool := fun _ _ => pure false) :
+    (confirm : ImportRequest → IO ImportAnswer := ({} : ImportContext).confirm) :
     IO Engine := do
   initProcess
   unless searchPath.isEmpty do
     Lean.initSearchPath (← Ideil.Rt.sysroot) searchPath.toList
   let cad ← CadHost.create permit
-  -- An entry without an artifact override records Lake's expected path.
-  -- Compare it with the effective resolution without changing Lean's lookup.
-  let covered := importArts.foldl (init := ({} : NameMap System.FilePath)) fun s m a =>
-    match a.olean? <|> a.toArrays[1]?.bind (·[0]?) with
-    | some p => s.insert m p
-    | none => s
-  let importArts := if options.values.contains SetupDoc.key then
-      importArts.filter fun _ a => a.olean?.isSome
-    else importArts
   let pending ← IO.mkRef dynlibs
   let admit (imports : Array Name) (ps : Array System.FilePath) : IO Unit := do
     cad.admit importArts imports ps (← pending.swap #[])
   let importAt ← IO.mkRef 0
-  let noteImport : IO Unit := do
-    unless ← cad.allowed do throw (IO.userError "workspace permission expired")
-    importAt.set (← nowNs)
+  let reached ← IO.mkRef #[]
+  -- what each import of the document at `path` gets
+  let context (path : System.FilePath) : ImportContext := {
+    options, plugins, dynlibs, rooted, importArts, admit, confirm, path
+    onImport := fun call => do
+      unless ← cad.allowed do throw (IO.userError "workspace permission expired")
+      -- (the inputs of the current run stay those of its own import)
+      unless call.beside do importAt.set (← nowNs)
+    expect := fun reads records => do
+      cad.expect reads
+      reached.set records }
   -- set by `shutdown`: a stopped engine never states a finished check
   let down ← IO.mkRef false
   let st : State := {
-    processor := ← IO.mkRef
-      (← mkProcessor `_root_ options plugins importArts noteImport rooted admit
-        (covered := covered))
+    processor := ← IO.mkRef (← mkProcessor `_root_ (context ""))
     importAt
+    epoch := ← IO.mkRef 0
     inputsBase := ← IO.mkRef none
+    reached
     doc := ← IO.mkRef none
     report := ← IO.mkRef {}
     genCounter := ← IO.mkRef 0
@@ -1174,14 +1329,24 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     if mode != .update then sideResult.set none
     else if let some (p, t, _) ← sideResult.get then
       if p != path || t != text.crlfToLf then sideResult.set none
+    -- nobody waits any more for an import of a header that this run imports anew
+    let imports (text : String) : IO (Option Json) :=
+      return (← (parseImports' text path.toString).toBaseIO).toOption.map toJson
+    let anew ← match mode, ← current.get with
+      | .start, _ | _, none => pure true
+      | _, some (_, _, old) =>
+        if old == text || (← IO.hasFinished (← st.lastImport.get)) then pure false
+        else match ← imports old, ← imports text with
+          | some a, some b => pure (a != b)
+          -- (a header that does not read: Lean decides if it takes the import of the run before)
+          | _, _ => pure false
+    if anew then st.epoch.modify (· + 1)
     match mode with
     | .start =>
       -- a fresh processor does not know the old snapshots: cancel them
       if let some d ← st.doc.get then cancelDoc d
       let mod ← moduleFromDocumentUri (← pathToUri path)
-      st.processor.set
-        (← mkProcessor mod options plugins importArts noteImport rooted admit (serves · path)
-          covered)
+      st.processor.set (← mkProcessor mod (context path))
     | .refresh =>
       -- every command afresh: the old commands' elaboration is not needed
       if let some d ← st.doc.get then cancelDoc d
@@ -1196,6 +1361,9 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   -- with its diagnostics; `ticket` none for one that no later re-check supersedes (the audit)
   let freshDoc (text : String) (ticket : Option Nat) :
       IO (Option (DocState × Option (Array Diagnostic))) := do
+    -- (the newest version's own import first: a run beside it shares it, and makes none of the CAD
+    -- library)
+    let _ ← IO.wait (← st.lastRun.get)
     let some d ← st.doc.get | return none
     let r ← st.report.get
     if (← freshGen.get) == some d.gen && d.dmeta.text.source == text && r.done &&
@@ -1233,17 +1401,20 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         | _, _ => pure none
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
                finished }
-    inputs := inputs st
+    inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
-    -- finished one
+    -- finished one; and why the CAD library measured nothing, when a file changed during the import
     diagnostics := do
       if (← down.get) || !(← cad.allowed) then return #[]
-      match ← sideResult.get, ← current.get with
-      | some (p, t, ds), some (cp, _, ct) =>
-        if p == cp && t == ct.crlfToLf then return ds
-        return sortDiagnostics (← st.report.get).diags
-      | _, _ => return sortDiagnostics (← st.report.get).diags
+      let ds ← match ← sideResult.get, ← current.get with
+        | some (p, t, ds), some (cp, _, ct) =>
+          if p == cp && t == ct.crlfToLf then pure ds else pure (← st.report.get).diags
+        | _, _ => pure (← st.report.get).diags
+      let changed := (← cad.foundChange?).toArray.map fun m =>
+        { range := { start := ⟨0, 0⟩, stop := ⟨0, 0⟩ }, severity := .error,
+          message := s!"{cadRefused}: the compiled file of {m} changed meanwhile" }
+      return sortDiagnostics (ds ++ changed)
     goalsAt := goalsAt st
     waitIdle := waitIdle st
     restart := do
@@ -1252,6 +1423,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         run path version text .start
     shutdown := do
       down.set true
+      st.epoch.modify (· + 1)
       cad.close
       supersede
       if let some d ← st.doc.get then cancelDoc d
