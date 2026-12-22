@@ -64,8 +64,8 @@ never shows the state of the tab that you left.
 The first time that you open a file of a project, Lake finds how to check the file
 (`lake setup-file`). During this lookup, the status shows `(waiting for Lake's lookup)`. After
 10 s, the message line says "Engine: still starting: Lake's lookup of this file (lake setup-file)
-has taken more than 10 s". A lookup that continues past its 30 s limit tells you this ("Lake's
-lookup of this file (lake setup-file) took longer than its 30 s limit"). It also names
+has taken more than 10 s". A lookup that continues past its limit of ten minutes tells you this
+("Lake's lookup of this file (lake setup-file) took longer than its 600 s limit"). It also names
 {cmd}[Lean: Restart Engine], which creates the engine again with a new lookup.
 
 The goals come into view while Lean still checks the file, when the check is past the line of the
@@ -449,7 +449,7 @@ import is not up to date, the file shows `CadView cannot measure over this file'
 reason. When you build the module that the message names, IDEiL checks the file again. It also asks
 again after a save, and when you come back to the window.
 
-The lookup of a file by Lake has a limit of 30 seconds. A lookup that took longer tells you this.
+The lookup of a file by Lake has a limit of ten minutes. A lookup that took longer tells you this.
 The trust of the folder can also be removed while a lookup runs. That lookup stops and tells you
 the reason. The file is in the same state in the two cases.
 
