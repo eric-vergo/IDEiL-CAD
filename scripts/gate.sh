@@ -153,10 +153,10 @@ step() {
   names+=("$name")
 }
 
+beside_names=(); beside_pids=()
 # beside <name> <command…>: start one step beside the steps that follow, its output in $logs/<name>.log;
 # `joined <name>` waits for it and records it. Only a step that builds nothing in this checkout and reads
 # none of its build folders may run so: a build of the steps beside it would change them under it.
-beside_names=(); beside_pids=()
 beside() {
   local name="$1"; shift
   echo "gate: $name (beside the next steps) ..."
