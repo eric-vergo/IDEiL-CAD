@@ -337,7 +337,8 @@ them:
   ({name}`Ideil.Project.SetupResult.importArts`). The import reads their files, as the server of
   Lean does. The worker reads them from its standard input before the first request, because they
   can be too long for a command line. A restart of such an engine asks Lake again, because a new
-  build puts new files in the cache.
+  build puts new files in the cache. IDEiL does not keep such an answer for the next time that the
+  file opens ({name}`Ideil.Project.SetupResult.keeps`).
 
 A plugin is linked against the shared Lean runtime of the toolchain, `libleanshared.dylib`. Thus
 only a process that runs on that runtime can load it. The default worker of the supervised engine

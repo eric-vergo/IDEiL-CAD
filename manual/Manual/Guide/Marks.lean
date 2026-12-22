@@ -537,7 +537,8 @@ These are the things that the marks above leave out. They do not change:
   from the cache in the build folder of the project. Lake names the files in the cache, and the
   engines of IDEiL import the module from these files. IDEiL also watches the record that Lake
   writes for each build of the module. A new build puts new files in the cache, and Lake writes the
-  record again. IDEiL then checks the file again with the new files.
+  record again. IDEiL then checks the file again with the new files. Each time that you open a file
+  of such a project, IDEiL asks Lake for the files of the last build.
 * IDEiL does not watch the files that a check reads while Lean elaborates the file. Examples are a
   file that `include_str` reads and a file that an elaborator or a tactic of the project opens.
   IDEiL also does not watch what an `#eval`, `run_cmd` or `initialize` block reads when it runs.

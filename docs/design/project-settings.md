@@ -109,8 +109,13 @@ with the reader's cause (`SettingsScan.gap?`, `unreadWhy`), and no check of an e
 settings is shown as current (`proved-and-marks.md`, "A tick needs every input watched"). A changed
 stamp or text runs Lake again; a finished build forgets the workspace, for each spelling of its folder
 (`invalidate`), and so does **Restart Engine**, which therefore always asks Lake again. An answer with a
-warning is not cached. The number an engine is created for (`settingsToken`, `proved-and-marks.md`)
-reads the same list.
+warning is not cached. Nor is one that names files of Lake's artifact cache (`SetupResult.keeps`): they
+are the files of one build, named by their content, and the next build leaves them as they are, so an
+engine, a re-check or a lookup that starts with a kept answer would read the earlier build and see no
+change. Lake is asked at each opening of such a file. A kept answer is also not used when an `.olean` it
+leads to is gone (`cached?`): a build in a terminal that has the cache on can take a module from the
+cache and remove its files from the build folder, and Lake puts them back when it is asked. The
+number an engine is created for (`settingsToken`, `proved-and-marks.md`) reads the same list.
 
 **Package overrides.** Lake reads one more file of the workspace itself, `.lake/package-overrides.json`
 (`overridesFile`; that of a dependency is not read). Its entries have the form of the manifest's, and one
@@ -136,10 +141,11 @@ their stamps and texts: the project-wide roots (Lake's `LEAN_PATH` plus `project
 `LEAN_SRC_PATH`, the options of the file whose lookup made it, and whether the project has precompiled
 libraries. The record is made only from a successful `lake env`.
 
-`Setup.startSetup` decides what an engine starts with: the file's own cached answer if there is one;
-else the record, when it serves the file (`ProjectRecord.serves`: the same root, unchanged stamps,
-the file inside the root, and not precompiled unless `servePrecompiled`) and no dependency is
-missing; else the full lookup. When the record was used, the file's own `setup-file` runs behind the
+`Setup.startSetup` decides what an engine starts with: the file's own cached answer if there is one
+that can be used (above); else the record, when it serves the file (`ProjectRecord.serves`: the same
+root, unchanged stamps, the file inside the root, and not precompiled unless `servePrecompiled`), no
+dependency is missing and no answer is kept for the file (a kept one that cannot be used leads to an
+`.olean` that is gone, which an engine started from the record would not find either); else the full lookup. When the record was used, the file's own `setup-file` runs behind the
 engine on a dedicated task at utility class (`Setup.checkFile`, `ProjectInfo.check?`); its answer is
 cached for the file and merged into the record (`ProjectRecord.merge`: roots added; shared libraries
 or plugins in it mark the project as precompiled). The bridge reads the verdict once the task has

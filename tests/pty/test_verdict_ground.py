@@ -56,7 +56,10 @@ change what a tick rests on in ways the editor is not told about, with the real 
   and gets the double tick; the module built anew elsewhere and taken from the cache again leaves
   the files that were read as they were, and the tab leaves the double tick and shows the error.
   A second file of such a project, shown after the first was checked, starts from its own answer
-  of Lake: no error flash, no restart, and the double tick.
+  of Lake: no error flash, no restart, and the double tick. A file that is closed, or hidden behind
+  a file outside the project, while its import is built again (with `sorry`, or with another number)
+  shows the new build when it is opened or shown again, and never the double tick of the old one;
+  so it does without the cache.
 * **A file that Lean reads differently than the editor shows it.** A carriage return that no line
   feed follows is a line end in the editor and is none for Lean. Such a file that Lake rejects
   (the character in white space) and one that Lake accepts (the character in a comment, with a
@@ -481,6 +484,138 @@ class VerdictGroundTest(unittest.TestCase):
             app.pump()
             time.sleep(0.05)
         self.fail("the file opened again never showed its error: " + app.row(0).rstrip())
+
+    def import_rebuilt_while_away(self, engine, number=False, away="closed", cached=True):
+        """`Main.lean` rests on `A.lean` and holds the double tick; it leaves the front, closed
+        (`away="closed"`) or hidden behind a file outside the project (`"hidden"`), or it stays
+        (`"shown"`, where the double tick must go in 20 s). Then `A` is
+        changed and `lake build` runs in a terminal: the proof of `base` becomes `sorry`, or with
+        `number` the definition `f` becomes 2, which makes `Main.lean` an error. Shown again,
+        `Main.lean` says so: `[sorryAx]` or an error count, and no reading of the tab row in the
+        next 8 s has the double tick. With `cached` Lake's artifact cache is on (a line of the
+        lakefile), so its files of the build before are still there, unchanged. With
+        `cached="terminal"` only the environment of the terminal turns it on, and both builds were
+        made before: the last build takes `A` from the cache and removes its files from the build
+        folder."""
+        cache = os.path.join(self.tmp, "cache")
+        env = dict(os.environ, LAKE_CACHE_DIR=cache, GIT_ALLOW_PROTOCOL="file")
+        env.pop("LAKE_ARTIFACT_CACHE", None)
+        if cached == "terminal":
+            env["LAKE_ARTIFACT_CACHE"] = "true"
+        if number:
+            good, bad = "def f : Nat := 1\n", "def f : Nat := 2\n"
+            text, wrong = "import A\n\ntheorem top : f = 1 := rfl\n\n#print axioms top\n", r"⊗\d"
+        else:
+            good, bad = ("theorem base (n : Nat) : n + 0 = n := %s\n" % p for p in ("by simp", "sorry"))
+            text = "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n\n#print axioms top\n"
+            wrong = r"(K-|–|\?|⚠\d)"
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n'
+                   + ("enableArtifactCache = true\n" if cached is True else "")
+                   + '[[lean_lib]]\nname = "P"\nroots = ["A", "Main"]\n')
+        self.write("A.lean", good)
+        main = self.write("Main.lean", text)
+        loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n", root=os.path.join(self.tmp, "loose"))
+
+        def build():
+            """The toolchain's `lake build` in a terminal; its return code."""
+            return subprocess.run([self.lake, "build"], cwd=self.proj, env=env, capture_output=True,
+                                  text=True, timeout=600).returncode
+
+        if cached == "terminal":
+            self.write("A.lean", bad)
+            self.assertEqual(build(), 0)
+            self.write("A.lean", good)
+        self.assertEqual(build(), 0)
+        app = self.start([main, loose], env={"IDEIL_ENGINE": engine, "LAKE_CACHE_DIR": cache,
+                                             "LAKE_ARTIFACT_CACHE": None,
+                                             "GIT_ALLOW_PROTOCOL": "file"})
+        app.wait_for(r"Main\.lean ✓✓", timeout=180)
+        if away == "closed":
+            app.send_keys("<C-w>")
+            app.wait_until(lambda x: "Main.lean" not in x.row(0), "Main.lean closed", timeout=10)
+        elif away == "hidden":
+            app.send_keys(NEXT_TAB)
+            app.wait_for(r"O\.lean ✓✓", timeout=120)
+        time.sleep(1.5)
+        self.write("A.lean", bad)
+        self.assertEqual(build() != 0, number, "lake build judges Main.lean over the new A")
+        if cached == "terminal":
+            self.assertFalse(os.path.exists(os.path.join(self.proj, ".lake/build/lib/lean/A.olean")),
+                             "the build took A from the cache")
+        if away == "closed":
+            app.send_keys("<C-p>")
+            time.sleep(0.5)
+            app.send_keys("Main.lean")
+            time.sleep(1.0)
+            app.send_keys("<Enter>")
+        elif away == "hidden":
+            app.send_keys(NEXT_TAB)
+        else:
+            app.wait_until(lambda x: marks(x, ["Main.lean"])[0] != "✓✓",
+                           "the double tick gone after the build", timeout=20)
+        said, end = None, time.time() + 60
+        while time.time() < end and (said is None or time.time() < said + 8):
+            mark = marks(app, ["Main.lean"])[0] or ""
+            self.assertNotEqual(mark, "✓✓", "a tick over a build that is gone: " + app.row(0).rstrip())
+            if said is None and re.fullmatch(wrong, mark):
+                said = time.time()
+            time.sleep(0.05)
+        self.assertIsNotNone(said, "Main.lean never showed what its import is now: "
+                             + app.row(0).rstrip())
+        if not number:
+            app.send_keys("<F1>Lean: Toggle Infoview<Enter>")
+            time.sleep(0.6)
+            app.send_keys("<C-End>")
+            app.wait_for(r"sorryAx", timeout=20)
+
+    def test_import_from_the_cache_given_a_sorry_while_closed_supervised(self):
+        """The supervised engine; the import's proof becomes `sorry`."""
+        self.import_rebuilt_while_away("supervised")
+
+    def test_import_from_the_cache_given_a_sorry_while_closed_embedded(self):
+        """The embedded engine; the import's proof becomes `sorry`."""
+        self.import_rebuilt_while_away("embedded")
+
+    def test_import_from_the_cache_given_another_number_while_closed_supervised(self):
+        """The supervised engine; Lake rejects the file."""
+        self.import_rebuilt_while_away("supervised", number=True)
+
+    def test_import_from_the_cache_given_another_number_while_closed_embedded(self):
+        """The embedded engine; Lake rejects the file."""
+        self.import_rebuilt_while_away("embedded", number=True)
+
+    def test_import_from_the_cache_given_a_sorry_behind_a_loose_file_supervised(self):
+        """The supervised engine; no tab is closed."""
+        self.import_rebuilt_while_away("supervised", away="hidden")
+
+    def test_import_from_the_cache_given_a_sorry_behind_a_loose_file_embedded(self):
+        """The embedded engine, which leaves the project for the loose file; no tab is closed."""
+        self.import_rebuilt_while_away("embedded", away="hidden")
+
+    def test_import_taken_away_by_a_terminal_with_the_cache_while_closed_supervised(self):
+        """The supervised engine; the editor's Lake has no cache of its own."""
+        self.import_rebuilt_while_away("supervised", cached="terminal")
+
+    def test_import_taken_away_by_a_terminal_with_the_cache_while_closed_embedded(self):
+        """The embedded engine; the editor's Lake has no cache of its own."""
+        self.import_rebuilt_while_away("embedded", cached="terminal")
+
+    def test_import_taken_away_by_a_terminal_with_the_cache_while_shown_supervised(self):
+        """The supervised engine; the tab stays in front."""
+        self.import_rebuilt_while_away("supervised", away="shown", cached="terminal")
+
+    def test_import_taken_away_by_a_terminal_with_the_cache_while_shown_embedded(self):
+        """The embedded engine; the tab stays in front."""
+        self.import_rebuilt_while_away("embedded", away="shown", cached="terminal")
+
+    def test_import_without_the_cache_given_a_sorry_while_closed_supervised(self):
+        """The supervised engine without the cache: the same steps, the same result."""
+        self.import_rebuilt_while_away("supervised", cached=False)
+
+    def test_import_without_the_cache_given_a_sorry_while_closed_embedded(self):
+        """The embedded engine without the cache: the same steps, the same result."""
+        self.import_rebuilt_while_away("embedded", cached=False)
 
     def test_hidden_tab_written_again_with_the_same_text(self):
         """A re-checked tab hidden, its file written again with the very same text (a new

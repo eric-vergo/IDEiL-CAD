@@ -246,7 +246,17 @@ imported by the search path, which leads to the files Lake names, so a project w
 as before. The inputs of a module of the cache are the files Lake named and its record: a new build names
 other files and leaves the old ones as they were, so only the record's change shows it, and a restart of an
 engine with such imports asks Lake again (a restart with the setup kept would import the old files and
-find the record unchanged). A late setup whose `importArts` differ from the started one restarts the engine
+find the record unchanged). For the same reason no answer that names such files is kept for the next
+opening of a file (`project-settings.md`). A build can also come between Lake's answer and an import, and
+an edit of the header imports again with the answer the engine was created with. So the engine reads the
+record when it makes its list: the record names the files of the last build (`outputs`), and when they are
+not the ones the engine imported, the list says `changed` from the start (`Embedded.recordNames?`); a
+record that cannot be read, or names no files, makes it `incomplete` (`badTraceWhy`). Lake can also put
+files of the cache back into the build folder (it does so when the project does not turn the cache on and
+a build in a terminal did). It puts them back with the modification time of their first build, so their
+own time does not show that they came after the import; Lake writes the record at that moment, and a
+record as new as the import counts as a change for every module. A
+late setup whose `importArts` differ from the started one restarts the engine
 (`lateVerdict`). Weighed and not taken: stamping only the cache files (a new build is never found);
 watching the cache's folder (every build of any project writes there); `restoreAllArtifacts`, which makes
 Lake copy every module into the build folder (it is the project's choice, and the engines must follow

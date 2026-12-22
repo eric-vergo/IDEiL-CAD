@@ -922,8 +922,12 @@ Two of them bound what every tick means, so they come first:
    under the build folder the search path leads to), which Lake writes again with every build. A new
    build of the module names other files in the cache and leaves the old ones as they were, so it is
    found by the record's change: the shown tab is checked again with Lake asked anew (every restart of
-   an engine with such imports asks Lake again), and a hidden tab's engine is no longer confirmed. A
-   setup whose `importArts` differ from the ones the engine started with is another build: Lake's late
+   an engine with such imports asks Lake again), and a hidden tab's engine is no longer confirmed. The
+   record also names the files of the last build. The engine compares them with the ones it imported when
+   it first lists its inputs, so a build between Lake's answer and the import counts as changed, and a
+   record that does not name them makes the answer `incomplete` ("Lake's record of its build of M does not
+   name its files"). Lake's answer for such a file is never kept: a file closed and opened again asks Lake.
+   A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late
    answer for the file restarts the engine with it (`lateVerdict`). A module of the cache whose record
    the search path does not lead to makes the answer `incomplete` ("no record of Lake's build of M on the
    search path", T16b). The followed tab's engine is asked about the workspace's own build products
