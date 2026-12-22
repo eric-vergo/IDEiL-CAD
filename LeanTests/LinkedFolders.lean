@@ -535,6 +535,7 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
     fun (f : String) => LeanTests.KeptEngines.load (tmp / f)
   let state (docs : Array EditorDoc) : State :=
     { docs, active := 0, cols := 120, rows := 30, tree := { root := tmp } }
+  let calls ← IO.mkRef #[]
   let within (kind : EngineKind) (s : State)
       (act : EngineBridge.Bridge → Hooks → IO (Array String) → IO Unit) : IO Unit := do
     let log ← IO.mkRef #[]
@@ -542,7 +543,7 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
       let some ws ← engineWorkspace? f | throw (IO.userError "no workspace found")
       let name := ws.root.fileName.getD ""
       log.modify (·.push s!"start {name}")
-      let eng := LeanTests.KeptEngines.textEngine (← IO.mkRef #[]) (← IO.mkRef "")
+      let eng := LeanTests.KeptEngines.textEngine calls (← IO.mkRef "") s!"{name}: "
       return ({ eng with shutdown := log.modify (·.push s!"stop {name}") }, { ws? := some ws })
     let br ← EngineBridge.new { kind, checker := .off, spawn? := some spawn } s.doc.path
     let hk := EngineBridge.hooks br
@@ -553,11 +554,13 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
   let seen ← IO.mkRef {}
   -- one engine for each document: the other project's engine for the same file is not used
   let one := state (tabs.extract 0 1)
-  let two := state (tabs.extract 1 2)
+  -- (with an edit that is not saved, so an engine that is used again would get this text)
+  let two := LeanTests.KeptEngines.withText (state (tabs.extract 1 2)) "#eval 6 * 7\n"
   within .supervised one fun br hk log => do
     LeanTests.KeptEngines.pollN hk br one 6 seen
     let roots : IO (Array (Option System.FilePath)) :=
       return (← br.sh.pool.get).members.map (·.state.root)
+    calls.set #[]
     hk.onDocSwitched two
     -- (later polls compare the settings of the projects too, so the first one is read by itself)
     LeanTests.KeptEngines.pollN hk br two 1 seen
@@ -569,6 +572,9 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
     check "kept engine: a file opened from another project does not use the engine of the first"
       (l.filter (·.startsWith "start") == #["start p", "start p2"] && l.contains "stop p" &&
         (← roots) == #[some (tmp / "p2")]) s!"{l}"
+    let sent := (← calls.get).filter fun c => !c.contains "parked"
+    check "kept engine: the engine of the first project gets no text of a file opened from another"
+      (sent == #["p2: openDoc"]) s!"{sent}"
   -- one server for a project: a tab of a file outside the project's folder keeps it
   within .external one fun br hk log => do
     LeanTests.KeptEngines.pollN hk br one 30 seen
