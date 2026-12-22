@@ -1463,7 +1463,11 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       let superseded : Checked :=
         { outcome := .error, checker, reason := supersededReason }
       if (← sideTicket.get) != ticket then return some superseded
-      if let some ds := ds? then sideResult.set (some (d.path, text, ds))
+      if let some ds := ds? then
+        -- (a run beside the current one makes no import of the CAD library (`setupImports`), so it
+        -- says nothing of `text`, also when the document gets that text again)
+        if ds.any (·.message.startsWith supersededReason) then return some superseded
+        sideResult.set (some (d.path, text, ds))
       let v ← judgeDoc st d checker timeoutMs
       if (← sideTicket.get) != ticket then return some superseded
       return some v
