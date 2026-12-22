@@ -742,7 +742,8 @@ def slow (check : Check) : IO Unit := eachKind fun kind make root => do
     IO.ofExcept (← IO.wait held)
     eng.openDoc file client
     let ms ← settled eng
-    check s!"slow: {kind}: the numbers, when the first answer of Lake takes long" (shows "24" ms) s!"{ms}"
+    check s!"slow: {kind}: the numbers, when the first answer of Lake takes long" (shows "24" ms)
+      s!"{ms}"
     let n := (← runs root).size
     IO.FS.writeFile (root / "pause") ""
     eng.restart
