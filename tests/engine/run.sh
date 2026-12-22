@@ -1991,14 +1991,14 @@ fi  # cadscan
 moved() { "$@"; }
 kept() { IDEIL_FAULT=worker-keep-stdio IDEIL_WORKER_EXE="$hbin" "$@"; }
 # helper_doc PIDFILE [CODE]: a command of a document that starts such a process (it writes its id to PIDFILE and
-# sleeps for minutes), waits for that file, then runs CODE (lines of a `do` block).
+# sleeps for 120 s), waits for that file, then runs CODE (lines of a `do` block).
 helper_doc() {
   printf '\n#eval show IO Unit from do\n'
-  printf '  discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["-c", "echo $$ >\\"%s.new\\"; mv \\"%s.new\\" \\"%s\\"; exec /bin/sleep 300"] }\n' "$1" "$1" "$1"
+  printf '  discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["-c", "echo $$ >\\"%s.new\\"; mv \\"%s.new\\" \\"%s\\"; exec /bin/sleep 120"] }\n' "$1" "$1" "$1"
   printf '  for _ in [0:6000] do\n    if ← System.FilePath.pathExists "%s" then break\n    IO.sleep 10\n%s\n' "$1" "${2:-}"
 }
 # helper_lives PIDFILE: the process of PIDFILE still sleeps.
-helper_lives() { [ -s "$1" ] && [ "$(ps -o command= -p "$(cat "$1")" 2>/dev/null)" = "/bin/sleep 300" ]; }
+helper_lives() { [ -s "$1" ] && [ "$(ps -o command= -p "$(cat "$1")" 2>/dev/null)" = "/bin/sleep 120" ]; }
 # helper_end PIDFILE: ends the process of PIDFILE, when it still sleeps, and removes the file.
 helper_end() { if helper_lives "$1"; then kill "$(cat "$1")"; fi; rm -f "$1"; }
 # helper_watch PIDFILE LOG REGEX: waits until the last background job wrote a line that matches REGEX to LOG, or
@@ -2011,7 +2011,8 @@ helper_watch() {
   helper_end "$1"; wait $job
 }
 # expect_lives NAME LOG: the line that helper_watch waited for came before the end of the process that the document's
-# code started. It holds at any load of the machine, because it compares two events and no clock.
+# code started. The line comes within seconds of that process's start, and the process lives for 120 s, well under
+# the elaboration bound (300 s): a busy machine does not fail the check, and an end that only that bound notices does.
 expect_lives() {
   if [ "$lives" = 1 ]; then pass=$((pass+1)); else
     fail=$((fail+1)); echo "FAIL $1 (the process of the document's code had ended)"; sed 's/^/    /' "$2" | head -30; fi
@@ -2622,7 +2623,7 @@ mainrun() { # NAME ARGS...: the supervised engine on a document, its output in $
     >"$out/helpers-$n.out" 2>"$out/helpers-$n.err"
 }
 { printf 'theorem before : 1 = 1 := rfl\n'; helper_doc "$hw/helper.pid" '  IO.Process.exit 3'; } >"$hw/Exit.lean"
-moved mainrun exit-moved --timeout 120000 --diags "$hw/Exit.lean" &
+moved mainrun exit-moved --timeout 240000 --diags "$hw/Exit.lean" &
 helper_watch "$hw/helper.pid" "$out/helpers-exit-moved.err" '^engine '
 expect_line "helpers: the end of the worker is reported with why" \
   "^engine error: worker exited \(exit code 3\)" "$out/helpers-exit-moved.err"
