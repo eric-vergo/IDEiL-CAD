@@ -972,3 +972,7 @@ marks exact.
 #cad cylinder (vec 0 0 0) (vec 0 0 (LeanKernel.degrees 22.5).1) 1
 
 #cad block (vec 0 0 0) (vec (LeanKernel.degrees 36).1 1 1)
+
+#cad (block (vec 0 0 0) (vec 1 1 1)).turned (LeanKernel.degrees 22.5).1 (LeanKernel.degrees 22.5).2
+
+#cad (block (vec 0 0 0) (vec 1 1 1)).turned (LeanKernel.degrees 36).1 (LeanKernel.degrees 36).2

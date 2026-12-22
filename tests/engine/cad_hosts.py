@@ -17,7 +17,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -2381,9 +2380,6 @@ def meta_closure(work, stage, tc, terminal):
         words = f"-f 'renamed.toml' -K 'mark=1' --packages '{(project / 'overrides.json').resolve()}' lean"
         checks(f"{state}: the command keeps the options of the run",
                len(kept) == 1 and words in kept[0], said(chosen))
-        if kept:
-            answers(checks, f"{state}: the command with the options reads the changed code",
-                    attempt(work, "/bin/sh", "-c", kept[0]), lambda text: reports(text, 4))
         # An editor's settings lookup names the pinned toolchain, whose `lake` cannot build over CadView.
         lookup = attempt(project, settings_entry(terminal), "--settings", tc, outside)
         checks(f"{state}: the editor's lookup names the module and gives no command",
@@ -2392,12 +2388,13 @@ def meta_closure(work, stage, tc, terminal):
         if given:
             answers(checks, f"{state}: the command reads the changed code",
                     attempt(work, "/bin/sh", "-c", given[0]), lambda text: reports(text, 4))
-            # The program that the command names keeps the folder it is run in and Lake's status.
-            entry, _, tool = shlex.split(given[0])[3:6]
-            inside = attempt(project, entry, "--lake", tool, "env", "/bin/sh", "-c", "pwd -P; exit 7")
-            checks(f"{state}: --lake runs in the folder of the call and ends as Lake does",
-                   inside.returncode == 7 and inside.stdout.split() == [str(project.resolve())],
-                   said(inside))
+        if kept:
+            answers(checks, f"{state}: the command with the options runs and reads the changed code",
+                    attempt(work, "/bin/sh", "-c", kept[0]), lambda text: reports(text, 4))
+        # The private Lake of an editor's command keeps the folder it is run in and Lake's status.
+        inside = attempt(project, settings_entry(terminal), "--lake", tc, "env", "/bin/sh", "-c", "pwd -P; exit 7")
+        checks(f"{state}: --lake runs in the folder of the call and ends as Lake does",
+               inside.returncode == 7 and inside.stdout.split() == [str(project.resolve())], said(inside))
 
     head = 'name = "computed"\nleanOptions = {compiler.postponeCompile = true}\n'
     inline = "module\n@[inline] public def height : Nat := {}\n"
