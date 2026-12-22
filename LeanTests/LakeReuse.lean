@@ -877,7 +877,7 @@ def slowList (check : Check) : IO Unit := withTempDir fun tmp => do
   invalidate root
 
 /-- A header that Lean cannot read has no import, so the engine lists none. That is its answer, and
-the file does not wait for another one. -/
+the file does not wait for another one: it says that its header was not read. -/
 def brokenHeader (check : Check) (kind : EngineKind) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let root := tmp / "proj"
@@ -889,9 +889,10 @@ def brokenHeader (check : Check) (kind : EngineKind) : IO Unit := withTempDir fu
     IO.FS.writeFile (tmp / "release-A.lean") ""
     Ideil.Engine.Embedded.importCount.set 0
     let (s, w) ← watchFile root (root / "A.lean") kind
-    waitUntil (do w.step s; return (← w.items.get).contains .ready) 60000
+    let over : EngineRun := .uncovered Ideil.Engine.Embedded.headerNotReadWhy
+    waitUntil (do w.step s; return (← w.items.get).contains over) 60000
     check s!"questions: a header that Lean cannot read does not keep the file waiting ({how})"
-      ((← w.items.get).contains .ready) s!"{← w.label.get} {repr (← w.items.get)}"
+      ((← w.items.get).contains over) s!"{← w.label.get} {repr (← w.items.get)}"
     w.hk.onQuit
   invalidate root
 
