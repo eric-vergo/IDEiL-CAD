@@ -399,7 +399,7 @@ def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (t : Doc
       br.sh.engineDoc.set (some abs)
       -- the engine's setup is another file's: this file's own Lake answer is judged behind it, as
       -- early as it comes (the marks wait for the one after the import, `poll`)
-      recheckProject br abs text (waits := false)
+      recheckProject br abs t.text (waits := false)
     else
       release br e (background := false)
       detach br
