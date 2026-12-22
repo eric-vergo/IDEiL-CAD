@@ -630,9 +630,11 @@ def words (check : Check) : IO Unit := do
     (r.way == (#[0, 1, 0, 1, 0, 0] : Array Float).map Float.toBits && r.next?.isSome)
     (RunCad.statusText r)
   -- the lines of `#cad` commands, and the solid of a command whose term starts on a later line
-  check "cad view: a #cad command is a token at the start of a line"
+  check "cad view: a #cad command is a word of the line's code"
     (Cad.lineHasCad "#cad plate" && Cad.lineHasCad "  #cad" && !Cad.lineHasCad "-- see #cad" &&
-      !Cad.lineHasCad "#cadence x" && !Cad.lineHasCad "def x := 1 #cad") ""
+      !Cad.lineHasCad "#cadence x" && Cad.lineHasCad "#cad(plate)" &&
+      Cad.lineHasCad "#cad«my part»" &&
+      Cad.lineHasCad "set_option cad.timeout 60000 in #cad plate") ""
   let t : Cad.Pane :=
     { text := "open X\n#cad\n  plate\n#cad\n\n  other\n",
       solids := #[{ decl := `plate, line? := some 2 }, { decl := `other, line? := some 5 }] }

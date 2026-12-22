@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Lang.Lex
 import Ideil.UI.CadCamera
 import Ideil.UI.Ndof
 
@@ -47,11 +48,16 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-/-- True if the line `l` starts a `#cad` command: after any space, the token `#cad` and then a
-space or the line's end (`-- see #cad` and `#cadence` do not). -/
+/-- True if the line `l` holds a `#cad` command: the token `#cad` with no character of a name
+(`Lang.Lex.isIdRest`, or a dot) after it, before the first `--` of the line. The token can be at the
+start of the line, after `… in` (`set_option cad.timeout 60000 in #cad part`) or have its term glued
+to it (`#cad(part)`). `#cadence` is another token. -/
 def lineHasCad (l : String) : Bool :=
-  let t := (l.dropWhile (·.isWhitespace)).toString
-  t.startsWith "#cad" && (t.length == 4 || ((t.drop 4).toString.front).isWhitespace)
+  l.contains '#' &&
+    match (((l.splitOn "--").headD "").splitOn "#cad") with
+    | [] => false
+    | _ :: after => after.any fun t =>
+      t.toList.head?.all fun c => !(Lang.Lex.isIdRest c || c == '.')
 
 /-- Preview side in pixels. -/
 def previewSize : Nat := 96
