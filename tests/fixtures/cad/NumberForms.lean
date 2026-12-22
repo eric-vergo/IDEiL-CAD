@@ -69,7 +69,8 @@ def notCovered : List (String × Surd) := [
 def covered : List (String × Surd) := [
   ("a flat sum in any order", .flat ⟨[(3, 1), (2, 1)]⟩), ("√4 written so", .flat ⟨[(4, 1)]⟩),
   ("0·√2", .flat ⟨[(2, 0)]⟩), ("√(1 + √2)", .ext 0 1 (1 + Surd.sqrtRat 2)),
-  ("two roots in order", .ext (.ext 0 1 2) 1 3), ("the cosine of 47.25°", (degrees 47.25).1)]
+  ("two roots in order", .ext (.ext 0 1 2) 1 3),
+  ("the cosine of 47.25°", (degrees 47.25).1)]
 
 /-- A block without such a number. -/
 def plain : Solid := block (vec 0 0 0) (vec 1 1 1)

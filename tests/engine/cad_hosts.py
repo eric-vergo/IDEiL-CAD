@@ -1336,7 +1336,9 @@ def compiler(work, stage, tc, terminal):
     approx(run(work, stock, plain, env={"LEAN_PATH": path}))
     run(work, lean, "--run", suite, "managed")
     run(work, stock, "--run", suite, env={"LEAN_PATH": path})
-    for fixture, result in (("MeasureCache", "cache"), ("MeasureControls", "measurement")):
+    for fixture, result in (("MeasureCache", "cache"), ("MeasureControls", "measurement"),
+                            ("ScanRules", "scan"), ("MemoKeys", "memo key"),
+                            ("NumberForms", "number")):
         file = suite.with_name(fixture + ".lean")
         label = f"CAD {result} controls passed"
         assert label in run(work, lean, file)
