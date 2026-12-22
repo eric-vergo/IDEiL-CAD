@@ -13,6 +13,9 @@ The real `ideil` under the pty harness, on Lake projects made here:
 * `slow` keeps every Lake run busy (a target that sleeps) and sets `warn.sorry=false`; `Slow/Open.lean`
   has a `sorry`. In a trusted folder, in one trusted while the editor runs, and on the built-in engine,
   the lookup runs to its end: no project warning, no `sorry` warning, no `[no project settings]`.
+* `InstalledAppTest` has an application folder with the CAD view, and projects whose modules import it:
+  the settings come through the editor's library link, and Build (F7) runs the app's own Lake for a
+  module over the view, the toolchain's for every other project.
 * Trust taken back while the lookup runs (the record removed, as Stop Trusting in another window
   does): Lake is ended (its target never finishes), nothing says the lookup "took longer" than a limit,
   and no engine checks the file.
@@ -107,61 +110,6 @@ class ProjectSettingsTest(unittest.TestCase):
         self.app = App(paths, 160, 30, env=e)
         self.app.wait_start(r"IDEiL")
         return self.app
-
-    def test_private_dependency_through_terminal_links(self):
-        """Only the application has cad-entry. Follow the editor's library link."""
-        root = Path(__file__).resolve().parents[2]
-        sys.path.insert(0, str(root / 'tests/engine'))
-        try:
-            import cad_hosts as cad
-        finally:
-            sys.path.pop(0)
-        work = Path(self.tmp)
-        stage = work / 'dist'
-        source = work / 'application'
-        terminal = work / 'terminal'
-        cad.run(root, 'bash', 'scripts/cad-distribution.sh', stage, source)
-        build = source / 'Contents'
-        cad.stage_terminal(terminal, build)
-        shutil.copy(cad.BUILD / "bin/ideil", terminal)
-        project = work / "terminal-settings"
-        project.mkdir()
-        shutil.copy(root / "lean-toolchain", project)
-        (project / 'lakefile.toml').write_text(
-            'name="terminal"\n[leanOptions]\nautoImplicit=false\n'
-            '[[lean_lib]]\nname="Design"\n[[lean_lib]]\nname="Wrapped"\n')
-        design = project / "Design.lean"
-        design.write_text(cad.DOC)
-        (project / 'Wrapped.lean').write_text('import Design\n')
-        check = project / 'Check.lean'
-        check.write_text('import Wrapped\ntheorem check (x : α) : x = x := rfl\n')
-        private = stage / 'bin/lake'
-        cad.exact(cad.run(project, private, 'build', 'Wrapped'))
-        args = ['--no-build', 'setup-file', check]
-        cad.run(project, LAKE, *args, status=3)
-        setup = json.loads(cad.run(project, private, *args))
-        self.assertIs(setup['options']['autoImplicit'], False)
-        for stale in (False, True):
-            if stale:
-                design.write_text(cad.DOC + '-- source changed\n')
-                cad.run(project, private, *args, status=3)
-            for mode in ('embedded', 'supervised'):
-                with self.subTest(stale=stale, mode=mode):
-                    home = work / f'home-{mode}-{stale}'
-                    env = {'IDEIL_ENGINE': mode, 'IDEIL_HOME': str(home)}
-                    app = App([str(check), str(design)], 160, 30, env=env, binary=str(terminal / 'ideil'))
-                    try:
-                        app.wait_start(r'IDEiL')
-                        if stale:
-                            app.wait_for(r'idle \[no project settings\]', timeout=120)
-                            self.assertNotIn('✓', app.text())
-                        else:
-                            app.wait_for(r'2 Etheorem check', timeout=120)
-                            app.wait_for(f'{mode} idle', timeout=120)
-                            self.assertNotIn('[no project settings]', app.text())
-                            self.assertNotIn('Eimport Wrapped', app.text())
-                    finally:
-                        app.close()
 
     def test_no_tick_without_the_projects_options(self):
         """An import edited and not rebuilt: no positive mark anywhere; built again, Lean's error."""
@@ -260,6 +208,114 @@ class ProjectSettingsTest(unittest.TestCase):
         self.assertFalse(any("took longer" in s for s in seen), "a stopped lookup shown as a timeout")
         self.assertNotRegex(seen[-1], r"Open\.lean (✓✓|–|⚠)", "a check state from no check")
         self.assertIn("Restricted mode: the Lean engine is off until you trust this folder", seen[-1])
+
+
+class InstalledAppTest(unittest.TestCase):
+    """The terminal programs beside an application folder, on projects whose modules import the CAD view.
+    Only the application has the view and `cad-entry`. The tests share one application."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Stage the application and the terminal programs of this build."""
+        root = Path(__file__).resolve().parents[2]
+        sys.path.insert(0, str(root / 'tests/engine'))
+        try:
+            import cad_hosts as cad
+        finally:
+            sys.path.pop(0)
+        cls.cad, cls.root = cad, root
+        cls.work = Path(os.path.realpath(tempfile.mkdtemp(prefix="ideil-installed-app-")))
+        cls.addClassCleanup(shutil.rmtree, cls.work, ignore_errors=True)
+        cls.stage = cls.work / 'dist'
+        application = cls.work / 'application'
+        cad.run(root, 'bash', 'scripts/cad-distribution.sh', cls.stage, application)
+        cad.stage_terminal(cls.work / 'terminal', application / 'Contents')
+        shutil.copy(cad.BUILD / "bin/ideil", cls.work / 'terminal')
+
+    def project(self, name, files):
+        """A new project with the pinned toolchain and these files."""
+        return self.cad.lake_project(self.work / name, files)
+
+    def start(self, files, mode, home, cols=160, rows=30):
+        """The terminal editor on `files`, with the engine `mode` and IDEiL's own files in `home`."""
+        env = {'IDEIL_ENGINE': mode, 'IDEIL_HOME': str(self.work / home)}
+        app = App([str(f) for f in files], cols, rows, env=env,
+                  binary=str(self.work / 'terminal/ideil'))
+        self.addCleanup(app.close)
+        app.wait_start(r'IDEiL')
+        return app
+
+    def test_private_dependency_through_terminal_links(self):
+        """The settings of a file over a private import come through the editor's library link."""
+        cad, private = self.cad, self.stage / 'bin/lake'
+        project = self.project("terminal-settings", {
+            'lakefile.toml': 'name="terminal"\n[leanOptions]\nautoImplicit=false\n'
+                             '[[lean_lib]]\nname="Design"\n[[lean_lib]]\nname="Wrapped"\n',
+            'Design.lean': cad.DOC, 'Wrapped.lean': 'import Design\n',
+            'Check.lean': 'import Wrapped\ntheorem check (x : α) : x = x := rfl\n'})
+        design, check = project / "Design.lean", project / 'Check.lean'
+        cad.exact(cad.run(project, private, 'build', 'Wrapped'))
+        args = ['--no-build', 'setup-file', check]
+        cad.run(project, LAKE, *args, status=3)
+        setup = json.loads(cad.run(project, private, *args))
+        self.assertIs(setup['options']['autoImplicit'], False)
+        for stale in (False, True):
+            if stale:
+                design.write_text(cad.DOC + '-- source changed\n')
+                cad.run(project, private, *args, status=3)
+            for mode in ('embedded', 'supervised'):
+                with self.subTest(stale=stale, mode=mode):
+                    app = self.start([check, design], mode, f'home-{mode}-{stale}')
+                    if stale:
+                        app.wait_for(r'idle \[no project settings\]', timeout=120)
+                        self.assertNotIn('✓', app.text())
+                    else:
+                        app.wait_for(r'2 Etheorem check', timeout=120)
+                        app.wait_for(f'{mode} idle', timeout=120)
+                        self.assertNotIn('[no project settings]', app.text())
+                        self.assertNotIn('Eimport Wrapped', app.text())
+                    app.close()
+
+    def test_build_over_the_cad_view(self):
+        """A module that the project builds by default imports the view and is not built. The editor
+        advises Build. F7 runs the app's own Lake, and says why. Then the solid that uses the module
+        gets its exact volume, without another step."""
+        cad = self.cad
+        for mode in ('supervised', 'embedded'):
+            with self.subTest(mode=mode):
+                project = self.project(f"over-{mode}", {
+                    'lakefile.toml': 'name="over"\ndefaultTargets=["Parts"]\n[[lean_lib]]\nname="Parts"\n',
+                    'Parts.lean': 'import CadView\ndef wall : Nat := 4\n',
+                    'Client.lean': 'import CadView\nimport Parts\nopen LeanKernel Solid\n'
+                                   + cad.BLOCK.format('(Surd.ofRat (wall : Rat))')})
+                app = self.start([project / 'Client.lean'], mode, 'home-build', 240, 60)
+                app.wait_for(r'imports not built: Parts; run build \(F7\)', timeout=180)
+                self.assertNotRegex(app.text(), r'volume \d')
+                app.send_keys('<F7>')
+                app.wait_for(r"Parts imports CadView, which comes with IDEiL, so IDEiL's own Lake runs "
+                             r"this build", timeout=60)
+                app.wait_for(r'\$ \S+/Contents/MacOS/cad-entry --lake \S+ build --no-ansi', timeout=60)
+                app.wait_for(r'Build: exit 0 in', timeout=600)
+                app.send_keys('<Esc><F10>')
+                app.wait_for(r'Client\.lean:4:6 info: volume 24: exact, not proved', timeout=180)
+                self.assertNotIn('imports not built', app.text())
+                app.close()
+        # One private Lake serves both projects.
+        self.assertEqual(len(list((self.work / 'home-build/cad-lake').iterdir())), 1)
+
+    def test_build_without_the_cad_view(self):
+        """No module that the project builds imports the view: F7 runs the Lake of the toolchain, and
+        the app prepares nothing."""
+        project = self.project("without", {
+            'lakefile.toml': 'name="without"\ndefaultTargets=["Parts"]\n[[lean_lib]]\nname="Parts"\n',
+            'Parts.lean': 'def wall : Nat := 4\n', 'Client.lean': 'import CadView\nimport Parts\n'})
+        app = self.start([project / 'Client.lean'], 'supervised', 'home-without', 200, 50)
+        app.wait_for(r'imports not built: Parts; run build \(F7\)', timeout=180)
+        app.send_keys('<F7>')
+        app.wait_for(r'Build: exit 0 in', timeout=300)
+        self.assertIn('$ lake build --no-ansi', app.text())
+        self.assertNotIn('--lake', app.text())
+        self.assertFalse((self.work / 'home-without/cad-lake').exists())
 
 
 if __name__ == "__main__":

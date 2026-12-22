@@ -7,6 +7,7 @@ import Ideil.Engine.Worker
 import Ideil.Project.Engines
 import LeanTests.LakeReuse
 import LeanTests.NotBuiltImports
+import LeanTests.PrivateLake
 import LeanTests.Support.Check
 import LeanTests.Support.TempDir
 import LeanTests.Support.Permits
@@ -29,6 +30,8 @@ file with what `lake setup-file` reports for it; these checks hold IDEiL's engin
    `lookupThreads` unless it is set.
 4. **Imports not built** (`LeanTests.NotBuiltImports`): the warning names the first unbuilt module
    and the command that builds it, early and late.
+5. **The app's private Lake** (`LeanTests.PrivateLake`): the builds that need it, and the advice
+   that names it.
 -/
 
 namespace LeanTests.LakeServerSetup
@@ -218,5 +221,7 @@ def run (check : Check) : IO Unit := do
   threads check
   -- the "imports not built" warning: the module and the command (LeanTests/NotBuiltImports.lean)
   LeanTests.NotBuiltImports.run check
+  -- the builds that need the app's private Lake (LeanTests/PrivateLake.lean)
+  LeanTests.PrivateLake.run check
 
 end LeanTests.LakeServerSetup

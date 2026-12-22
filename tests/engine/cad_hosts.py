@@ -2450,16 +2450,18 @@ def stale_names(work, stage, tc, terminal):
 
     The stock Lake is enough for a module that leads to no bundled module. The private one is needed
     for a module over the bundled CadView, also when the module that is out of date is below it, and
-    for a wrapper whose trace holds the compiled code of its imports.
+    for a wrapper whose trace holds the compiled code of its imports. Build (F7) is the advice for a
+    module over CadView among the default targets, since Build runs the private Lake for it. That build
+    leaves the wrapper as it is, so the advice for the wrapper stays the command.
     """
     checks = Checks("stale-names")
+    names = ("Dimensions", "Below", "Parts", "Base", "Mid", "Wrapper", "Client", "Outside", "Chained")
     lake = stage / "bin/lake"
     wrapper = ("module\npublic meta import Lean\nmeta import all Mid\ndef pick : Nat := by\n  first\n"
                "  | run_tac guard (midHeight == 4)\n    exact 4\n  | exact 5\n"
                "public def builtHeight : Nat := pick\n")
     project = lake_project(work / "it's a $stale one", {
-        "lakefile.toml": libraries("Dimensions", "Below", "Parts", "Base", "Mid", "Wrapper", "Client",
-                                   "Outside", "Chained"),
+        "lakefile.toml": libraries(*names),
         "Dimensions.lean": "def height : Nat := 4\n", "Below.lean": "def below : Nat := 4\n",
         "Parts.lean": "import CadView\nimport Below\ndef wall : Nat := below\n",
         "Base.lean": "module\npublic def baseHeight : Nat := 4\n",
@@ -2487,9 +2489,24 @@ def stale_names(work, stage, tc, terminal):
     stale_advice(checks, work, project, terminal, "Outside.lean", "Below", 5)
     (project / "Parts.lean").write_text("import CadView\nimport Below\ndef wall : Nat := below - 1\n")
     stale_advice(checks, work, project, terminal, "Outside.lean", "Parts", 4)
-    # The stock Lake leaves the wrapper as it was built, over the changed code.
+    (project / "lakefile.toml").write_text(
+        libraries(*names, head='name = "computed"\ndefaultTargets = ["Parts", "Wrapper"]\n'))
+    (project / "Parts.lean").write_text("import CadView\nimport Below\ndef wall : Nat := below + 1\n")
+    for mode in ("embedded", "supervised"):
+        result = editor_check(project, terminal, mode, project / "Outside.lean")
+        out = result.stdout + result.stderr
+        checks(f"{mode} Outside.lean: names Parts and Build",
+               silent(out) and "imports not built: Parts; run build (F7)" in out and advised(out) is None,
+               said(result))
+    build = ((terminal / "ideil-engine").resolve().parent / "cad-entry", "--lake", tc, "build", "--no-ansi")
+    run(project, *build)
+    for mode in ("embedded", "supervised"):
+        answers(checks, f"{mode} Outside.lean: the number after the private Lake's build",
+                editor_check(project, terminal, mode, project / "Outside.lean"), lambda text: reports(text, 6))
+    # Both builds of the default targets leave the wrapper as it was built, over the changed code.
     (project / "Base.lean").write_text("module\npublic def baseHeight : Nat := 5\n")
     run(project, tc / "bin/lake", "build", "Wrapper")
+    run(project, *build)
     stale_advice(checks, work, project, terminal, "Chained.lean", "Wrapper", 5)
     checks.done("out-of-date imports named, with advice that works")
 
