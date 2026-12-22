@@ -42,7 +42,8 @@
 #    command line looks a file up to the end and applies its project's options. And, after the reach
 #    step, its `census` lane (step engine-census): every symbol of compiled Lean code in the programs
 #    that run `#cad` and the libraries they load is one that the rule of `#cad` weakens or that no
-#    file can declare.
+#    file can declare; and its `cadscan` lane (step engine-cadscan): each rule by which the scan of
+#    `#cad` gives the weaker label or refuses a term, and each field of the memo's key, by data alone.
 # 3. Every fast static and documentation check of `qa.sh --quick`, every time (STATIC_STAGES: the
 #    checks and their self-tests, the syncs, doc-check with the builds it reads, feature-coverage,
 #    the API pages, docs-coverage). The proofs (scripts/proofs-check.sh: the sealed build, the
@@ -581,6 +582,9 @@ step reach bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail && "$IDE
 # that #cad's rule does not list and on a name that a file can declare and the rule leaves exact
 step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-engine ideil-engine-lib ideil-engine-rt lean-libs \
   ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
+# the rules of #cad's scan and the key of its memo, every time (the engine suite's `cadscan` lane): no #cad command
+# runs and no term is evaluated, and a rule that is gone or that finds nothing fails its entry
+step engine-cadscan bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build lean-libs >/dev/null && ENGINE_LANE=cadscan bash tests/engine/run.sh'
 # From here two steps run beside the rest: the proofs, every time (scripts/proofs-check.sh works in a sealed
 # directory of its own and reads no build folder of this checkout; $proofs is kept for the callers that still
 # pass --proofs), and the self-tests of the tools (scratch folders of their own). The steps that read a clock,
