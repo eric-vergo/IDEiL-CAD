@@ -2,13 +2,14 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Engine.CadPrepared
 import Ideil.Project.Build
 import LeanTests.LakeReuse
 import LeanTests.Support.Check
 import LeanTests.Support.TempDir
 
 /-!
-# The app's private Lake: the builds that need it
+# The app's private Lake: the builds that need it, and its folder in the cache
 
 Run from `LeanTests/LakeServerSetup.lean`'s `run` (`ideil-engine-test`).
 
@@ -17,8 +18,11 @@ Run from `LeanTests/LakeServerSetup.lean`'s `run` (`ideil-engine-test`).
    lakefile that cannot be read whole, and a project with its own copy.
 2. **The advice** (`advice`): the warning about imports that are not built names Build (F7) when
    Build runs the private Lake and brings them up to date, else the command for a terminal.
+3. **The cache folder** (`folder`): which folders a preparation removes there, with small stand-ins
+   for the private Lakes: names, links, launchers, holds and running programs.
 
-Build itself with an application folder is in `tests/pty/test_project_settings.py`.
+Build itself with an application folder is in `tests/pty/test_project_settings.py`, and the folder
+of a real private Lake in `tests/engine/cad_hosts.py`.
 -/
 
 namespace LeanTests.PrivateLake
@@ -132,9 +136,74 @@ def advice (check : Check) : IO Unit := do
   expect "the usual words when the private Lake says nothing" (said ["✖ A"] (some false))
     "imports not built: A is outside the default target; run lake build A"
 
+/-! ## 3. The cache folder -/
+
+/-- The folders that a preparation removes from the cache folder, and those that it leaves. -/
+def folder (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let cache := tmp / "cad-lake"
+  let a := CadPrepared.folderName "launcher one" "/t"
+  check "private Lake: another launcher, and another toolchain, have folders of their own"
+    (a != CadPrepared.folderName "launcher two" "/t" &&
+      a != CadPrepared.folderName "launcher one" "/u" &&
+      a == CadPrepared.folderName "launcher one" "/t") a
+  let entries := #["0123456789abcdef-0123456789abcdef", "0123456789abcdef-0123456789abcdef.12",
+    "0123456789abcdef-0123456789abcdeF", "0123456789abcdef-0123456789abcde",
+    "0123456789abcdef-0123456789abcdef.x", "0123456789abcdef-0123456789abcdef.1.2",
+    "0123456789abcdef", "notes", ".", ""].map CadPrepared.entry?
+  check "private Lake: only names of the app's own form are read"
+    (CadPrepared.entry? a == some .lake &&
+      entries == #[some .lake, some (.part 12)] ++ Array.replicate 8 none) s!"{repr entries}"
+  -- Two launchers: one that is still in its place, and one that an update replaced.
+  write tmp #[("app/cad-entry", "present"), ("old/cad-entry", "after the update")]
+  let hash (text : String) := Ideil.Rt.sha256Bytes text.toUTF8
+  let name (c : Char) := String.ofList (List.replicate 16 c ++ '-' :: List.replicate 16 c)
+  let lake (c : Char) (launcher : String) (origin? : Option System.FilePath) : IO Unit := do
+    write (cache / name c) #[("bin/lake", "a program"), ("launcher.sha256", hash launcher)]
+    if let some origin := origin? then
+      IO.FS.writeFile (cache / name c / CadPrepared.originName) origin.toString
+  lake '0' "new" (tmp / "new" / "cad-entry")
+  lake '1' "before the update" (tmp / "old" / "cad-entry")
+  lake '2' "gone" (tmp / "gone" / "cad-entry")
+  lake '3' "present" (tmp / "app" / "cad-entry")
+  lake '4' "names no launcher" none
+  lake '5' "held" none
+  lake '6' "runs" none
+  write (cache / name '7') #[("bin/lake", "a program")]
+  -- not the app's: another name, a link out of the cache folder, a file
+  write tmp #[("cad-lake/notes/bin/lake", "a program"), ("outside/launcher.sha256", hash "x"),
+    ("outside/bin/lake", "a program")]
+  makeLink (tmp / "outside") (cache / name '8')
+  IO.FS.writeFile (cache / name '9') "a file"
+  let me ← IO.Process.getPID
+  write (cache / s!"{name 'a'}.{me}") #[("bin/lean", "half made")]
+  write (cache / s!"{name 'b'}.{Ideil.Rt.IO.maxPid}") #[("bin/lean", "half made")]
+  let some held ← CadPrepared.hold? (cache / name '5')
+    | check "private Lake: a run holds its folder" false ""
+  check "private Lake: a run gets no hold of a folder that is not there, or has no program"
+    ((← CadPrepared.hold? (cache / name 'c')).isNone &&
+      (← CadPrepared.hold? (tmp / "app")).isNone) ""
+  let programs := #["/usr/bin/other", (cache / name '6' / "bin" / "lake").toString]
+  let gone ← CadPrepared.clean cache (name '0') programs
+  let want := #[name '1', name '2', name '4', s!"{name 'b'}.{Ideil.Rt.IO.maxPid}"]
+  check "private Lake: a preparation removes what no installation, run or process uses"
+    (gone == want) s!"{gone}"
+  let left ← Ideil.Rt.IO.listDir cache
+  let keep := #[name '0', name '3', name '5', name '6', name '7', name '8', name '9',
+    s!"{name 'a'}.{me}", "notes"]
+  check "private Lake: it leaves the rest, and nothing of its own" (left == keep) s!"{left}"
+  check "private Lake: nothing outside the folder is touched"
+    ((← IO.FS.readFile (tmp / "outside" / "bin" / "lake")) == "a program" &&
+      (← Ideil.Rt.IO.isLink (cache / name '8'))) ""
+  held.unlock
+  let later ← CadPrepared.clean cache (name '0') #[]
+  check "private Lake: a folder goes after its run has ended" (later == #[name '5', name '6'])
+    s!"{later}"
+
 /-- Every check of the module. -/
 def run (check : Check) : IO Unit := do
   needs check
   advice check
+  folder check
 
 end LeanTests.PrivateLake

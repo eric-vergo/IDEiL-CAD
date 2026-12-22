@@ -12,6 +12,7 @@ No package download, installation or change to a toolchain.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import hashlib
 import json
 import os
@@ -2755,6 +2756,60 @@ def plain_project(work, stage, tc, terminal):
     checks.done("a project without CAD behaves as under the pinned stock Lake")
 
 
+def prepared_lakes(work, stage, tc, terminal):
+    """A new private Lake takes the place of those that no installation uses, and of nothing else.
+
+    The other folders are stand-ins of a few small files, and none of them is run.
+    """
+    checks = Checks("prepared-lakes")
+    driver = (terminal / "ideil-engine").resolve().parent / "cad-entry"
+    cache = work / "prepared-home/cad-lake"
+    env = {"IDEIL_HOME": str(cache.parent)}
+    project = lake_project(work / "prepared", {"lakefile.toml": libraries("Plain"), "Plain.lean": ""})
+    earlier = hashlib.sha256(b"an earlier program").hexdigest()
+
+    def lake(letter, origin):
+        """A folder in the form of a private Lake that an earlier program at the path `origin` made."""
+        root = cache / f"{letter * 16}-{letter * 16}"
+        (root / "bin").mkdir(parents=True)
+        (root / "bin/lake").write_text("not a program\n")
+        (root / "launcher.sha256").write_text(earlier)
+        (root / "launcher.path").write_text(str(origin))
+        return root
+
+    other, outside, notes = work / "other-app", work / "outside", cache / "notes"
+    for folder in (other, outside):
+        folder.mkdir()
+    (other / "cad-entry").write_bytes(b"an earlier program")
+    (outside / "launcher.sha256").write_text(earlier)
+    updated, removed = lake("a", driver), lake("b", work / "no-app/cad-entry")
+    in_use, installed = lake("c", driver), lake("d", other / "cad-entry")
+    notes.mkdir()
+    link = cache / f"{'e' * 16}-{'e' * 16}"
+    link.symlink_to(outside)
+    held = os.open(in_use, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_SH)
+        first = run(project, driver, "--lake", tc, "--version", env=env)
+    finally:
+        os.close(held)
+    checks("the private Lakes of an updated app and of a removed one are gone, and the run says so",
+           not updated.exists() and not removed.exists()
+           and all(f"Removed {folder}," in first for folder in (updated, removed)), first)
+    left = {p.name for p in cache.iterdir()}
+    kept = {in_use.name, installed.name, link.name, notes.name}
+    made = left - kept
+    checks("one in use, that of another installed app, a link and a folder of the user stay",
+           kept < left and len(made) == 1 and (outside / "launcher.sha256").exists(), str(sorted(left)))
+    checks("the new one names the program that made it",
+           [(cache / name / "launcher.path").read_text() for name in made] == [str(driver)], str(made))
+    second = run(project, driver, "--lake", tc, "--version", env=env)
+    checks("a later run prepares and removes nothing",
+           "Preparing" in first and "Preparing" not in second
+           and {p.name for p in cache.iterdir()} == left, second)
+    checks.done("private Lakes that no installation uses removed")
+
+
 INPUT_GROUPS = {
     "generated-wrapper": generated_wrapper,
     "toolchain-import": toolchain_import,
@@ -2770,6 +2825,7 @@ INPUT_GROUPS = {
     "plain-project": plain_project,
     "stale-names": stale_names,
     "other-installation": other_installation,
+    "prepared-lakes": prepared_lakes,
 }
 
 
