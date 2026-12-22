@@ -75,9 +75,10 @@ inductive ToolchainOrigin where
   | notRead
   deriving Repr, Inhabited, BEq
 
-/-- A Lake workspace: the directory that holds a lakefile, and what was read there. -/
+/-- A Lake workspace: the directory that holds a lakefile, and what was read there. Two of them are
+equal when they are one directory with the same toolchain (`Workspace.instBEq`). -/
 structure Workspace where
-  /-- Absolute directory that holds the lakefile. -/
+  /-- Absolute directory that holds the lakefile, in the spelling that led to it. -/
   root : System.FilePath
   /-- `lakefile.lean` or `lakefile.toml`. -/
   lakefile : System.FilePath
@@ -90,9 +91,20 @@ structure Workspace where
   toolchain? : Option String
   /-- Where `toolchain?` comes from. -/
   origin : ToolchainOrigin := .file
-  deriving Repr, Inhabited, BEq
+  /-- The physical path of `root` when the workspace was found (`Ideil.Rt.IO.physicalPath`): the
+  directory itself, for each spelling of `root`. A record made without `find?` has `root` here. -/
+  realRoot : System.FilePath := root
+  deriving Repr, Inhabited
 
 namespace Workspace
+
+/-- Two workspaces are equal when they are the same directory (`realRoot`) with the same lakefile
+and the same toolchain from the same place. The spelling of `root` does not count, nor does `name`,
+which can come from that spelling. Thus `/tmp/p` and `/private/tmp/p` are one workspace, and a
+symbolic link that leads to a different directory than before gives a different one. -/
+instance instBEq : BEq Workspace where
+  beq a b := a.realRoot == b.realRoot && a.lakefile.fileName == b.lakefile.fileName &&
+    a.toolchain? == b.toolchain? && a.origin == b.origin
 
 /-- The path of the `lake-manifest.json` of the workspace (the file possibly does not exist). -/
 def manifest (w : Workspace) : System.FilePath := w.root / "lake-manifest.json"
@@ -118,10 +130,30 @@ def elanReason (w : Workspace) : String :=
 
 end Workspace
 
-/-- `p` as an absolute path (a relative one is taken from the current directory). -/
+/-- `p` as an absolute path (a relative one is taken from the current directory), without empty, `.`
+and `..` components. The other components stay as they are spelled, also a symbolic link. IDEiL
+follows a `..` as the system does: after a link, it leaves the directory that the link leads to.
+Thus the parents of the result are the directories that hold the file, and `proj/../A.lean` is not
+in `proj`. A path with a `..` after something that is not a directory leads nowhere, and is only
+made absolute. -/
 def absolutize (p : System.FilePath) : IO System.FilePath := do
-  if p.isAbsolute then return p
-  return (← IO.currentDir) / p
+  let abs ← if p.isAbsolute then pure p else pure ((← IO.currentDir) / p)
+  let parts := abs.components.drop 1
+  unless parts.any fun c => c.isEmpty || c == "." || c == ".." do return abs
+  -- the components kept so far, the last one first
+  let mut kept : List String := []
+  let path (cs : List String) : System.FilePath := "/" ++ "/".intercalate cs.reverse
+  for c in parts do
+    if c.isEmpty || c == "." then continue
+    if c != ".." then
+      kept := c :: kept
+      continue
+    let dir := path kept
+    unless ← Ideil.Rt.IO.isDir dir do return abs
+    if ← Ideil.Rt.IO.isLink dir then
+      kept := ((← Ideil.Rt.IO.physicalPath dir).components.drop 1).reverse
+    kept := kept.drop 1
+  return path kept
 
 /-- IDEiL reads at most this many bytes of a lakefile for the package name (`parsePackageName`). The
 name comes before the first table or declaration. -/
@@ -220,6 +252,7 @@ partial def find? (file : System.FilePath) (toolchain : Bool := true) :
           else pure (none, ToolchainOrigin.notRead)
         let dirName := (dir.fileName.getD "")
         return some { root := dir, lakefile := p, toolchain?, origin,
+                      realRoot := ← Ideil.Rt.IO.physicalPath dir,
                       name := (parsePackageName p text).getD dirName }
     match dir.parent with
     | some d => if d == dir then return none else go d (fuel - 1)

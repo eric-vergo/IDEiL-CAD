@@ -182,9 +182,13 @@ private def pluginImports (arts : NameMap ImportArtifacts) (imports : Array Name
         todo := todo.push dep
   return (roots, gap)
 
-private def cadImportProblem? (file current : String) (gap : Option Name)
-    (sameSetup : System.FilePath → IO Bool) : IO (Option String) := do
-  if file.isEmpty || (file != current && !(← sameSetup current)) then return some cadSetupNeeded
+-- Why a setup that belongs to `doc` does not let the open document import CadView. `serves` tells
+-- if it is the setup of the open document now. A loose file has no Lake answer that could list its
+-- imports.
+private def cadImportProblem? (doc : SetupDoc) (gap : Option Name) (serves : SetupDoc → IO Bool) :
+    IO (Option String) := do
+  unless doc != .unconfirmed && (← serves doc) do return some cadSetupNeeded
+  if doc == .loose then return none
   return gap.map fun name =>
     s!"CadView cannot verify untracked import {name}. Check its declaration in Lake and rebuild."
 
@@ -193,11 +197,16 @@ the import in `importCount` and runs `onImport` (the engine records when the imp
 `inputs`). `plugins` are the plugin libraries of the project (the `plugins` of Lake), and
 `rooted` the plugins of the roots imported directly or through a compiled wrapper (`pluginsFor`).
 The import loads them as the language server does when this process can host them, each one time
-(`Ideil.Engine.Embedded.Plugins`). -/
+(`Ideil.Engine.Embedded.Plugins`).
+
+An import of `CadView` needs the document's own Lake settings. The options tell which document the
+setup of the engine belongs to (`SetupDoc.of?`), and `serves` tells if that is the document that
+is open now. It is asked at each import, so settings that changed meanwhile are refused too
+(`cadSetupNeeded`). -/
 def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
     (rooted : Array RootedPlugin) (importArts : NameMap ImportArtifacts) (onImport : IO Unit)
     (admit : Array Name → Array System.FilePath → IO Unit)
-    (sameSetup : System.FilePath → IO Bool) (covered : NameMap System.FilePath)
+    (serves : SetupDoc → IO Bool) (covered : NameMap System.FilePath)
     (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
@@ -206,18 +215,17 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   -- needs it set again, as `Lean.Elab.runFrontend` sets it.
   importCount.modify (· + 1)
   onImport
-  let key := `weak.ideilCadProjectFile
+  let doc? := SetupDoc.of? opts
   let (imports, gap) ← pluginImports importArts (stx.imports.map (·.module))
-    (if opts.contains key then some covered else none)
+    (if doc?.all (· == .loose) then none else some covered)
   -- Project metadata travels with the worker's options. Consume it before any
   -- project initializer, or a local set_option could undo the refusal.
-  if opts.contains key && imports.any (·.getRoot == `CadView) then
-    let file := opts.get key ""
-    let current := (← read).fileName
-    if let some why ← cadImportProblem? file current gap sameSetup then
-      return .error { diagnostics := ← Language.diagnosticsOfHeaderError why,
-                      result? := none, metaSnap := default }
-  let opts := opts.erase key
+  if let some doc := doc? then
+    if imports.any (·.getRoot == `CadView) then
+      if let some why ← cadImportProblem? doc gap serves then
+        return .error { diagnostics := ← Language.diagnosticsOfHeaderError why,
+                        result? := none, metaSnap := default }
+  let opts := opts.erase SetupDoc.key
   let plugins := pluginsFor plugins rooted imports
   if let some why ← pluginClash? plugins then
     return .error { diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none,
@@ -235,16 +243,16 @@ def setupImports (mod : Name) (opts : Options) (plugins : Array System.FilePath)
   }
 
 /-- A new incremental processor for the main module `mod`, with the options, plugins and build
-products in Lake's artifact cache of the project (`create`). `onImport` runs when each import starts
-(`setupImports`). -/
+products in Lake's artifact cache of the project (`create`). `onImport` runs when each import
+starts, and `serves` tells if the setup of the engine is that of the document (`setupImports`). -/
 def mkProcessor (mod : Name) (project : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
     (onImport : IO Unit := pure ()) (rooted : Array RootedPlugin := #[])
     (admit : Array Name → Array System.FilePath → IO Unit := fun _ _ => pure ())
-    (sameSetup : System.FilePath → IO Bool := fun _ => pure false)
+    (serves : SetupDoc → IO Bool := fun _ => pure false)
     (covered : NameMap System.FilePath := {}) : IO Proc := do
   let opts ← elabOpts project
-  let setup := setupImports mod opts plugins rooted importArts onImport admit sameSetup covered
+  let setup := setupImports mod opts plugins rooted importArts onImport admit serves covered
   return { process := Language.Lean.process setup
            old := ← IO.mkRef none }
 
@@ -1067,8 +1075,11 @@ def initProcess : IO Unit := do
 * `srcRoots`: the source directories of the project for go-to-definition
   (`Ideil.Engine.SrcPath.projectRoots`). `LEAN_SRC_PATH` and the `src/lean{/lake,}` of the sysroot
   are added around them.
-* `options`: the options of the project from Lake (`elabOpts`).
-* `sameSetup`: confirm that a new document importing CadView can use this setup.
+* `options`: the options of the project from Lake (`elabOpts`), with the document that they and the
+  search path belong to (`SetupDoc.addTo`).
+* `serves`: tells if the setup of that document is the setup of the one that was opened at a path,
+  now. The engine asks it at each import of `CadView`, with the path as `openDoc` got it, because
+  the project of a file is found from that path. The default confirms nothing.
 * `plugins`: its plugin libraries (`setupImports`).
 * `rooted`: the plugins that an import gets only when its header imports one of their roots (the
   libraries that come with the app, `pluginsFor`).
@@ -1084,7 +1095,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     (srcRoots : Array System.FilePath := #[]) (options : LeanOptions := {})
     (plugins : Array System.FilePath := #[]) (importArts : NameMap ImportArtifacts := {})
     (rooted : Array RootedPlugin := #[])
-    (sameSetup : System.FilePath → IO Bool := fun _ => pure false) :
+    (serves : SetupDoc → System.FilePath → IO Bool := fun _ _ => pure false) :
     IO Engine := do
   initProcess
   unless searchPath.isEmpty do
@@ -1096,7 +1107,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     match a.olean? <|> a.toArrays[1]?.bind (·[0]?) with
     | some p => s.insert m p
     | none => s
-  let importArts := if options.values.contains `weak.ideilCadProjectFile then
+  let importArts := if options.values.contains SetupDoc.key then
       importArts.filter fun _ a => a.olean?.isSome
     else importArts
   let pending ← IO.mkRef dynlibs
@@ -1110,7 +1121,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   let down ← IO.mkRef false
   let st : State := {
     processor := ← IO.mkRef
-      (← mkProcessor `_root_ options plugins importArts noteImport rooted admit sameSetup covered)
+      (← mkProcessor `_root_ options plugins importArts noteImport rooted admit
+        (covered := covered))
     importAt
     inputsBase := ← IO.mkRef none
     doc := ← IO.mkRef none
@@ -1168,7 +1180,8 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       if let some d ← st.doc.get then cancelDoc d
       let mod ← moduleFromDocumentUri (← pathToUri path)
       st.processor.set
-        (← mkProcessor mod options plugins importArts noteImport rooted admit sameSetup covered)
+        (← mkProcessor mod options plugins importArts noteImport rooted admit (serves · path)
+          covered)
     | .refresh =>
       -- every command afresh: the old commands' elaboration is not needed
       if let some d ← st.doc.get then cancelDoc d

@@ -1,0 +1,417 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.Project.Engines
+import Ideil.Project.Trust
+import LeanTests.Support.Check
+import LeanTests.Support.Permits
+import LeanTests.Support.TempDir
+
+/-!
+# A document has one identity
+
+Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`, alone with `--document-identity`).
+The settings that Lake confirms belong to the file that is open, inside the project that Lake was
+asked for, whatever spelling of the path names it. The import of the CAD library asks for them, so
+these checks open files that import it, in the embedded engine and in the supervised one:
+
+1. **Paths** (`paths`): the one physical path of a file (`Ideil.Rt.IO.physicalPath`) and its URI,
+   the absolute path without `.` and `..` (`absolutize`), and the project found from each spelling,
+   also for workspace trust.
+2. **Projects** (`projects`): when two projects are one (`Workspace`'s `==`), the document that a
+   setup belongs to (`Engine.SetupDoc`, `setupDoc`, `setupServes`), and its way through the options
+   of an engine.
+3. **Spellings** (`spellings`): one engine is given its file by each spelling, and shows it with the
+   file's own options each time. Then an edit during the first import, with exact sizes.
+4. **Neighbours** (`neighbours`): one file on disk in two projects and outside both. Each project
+   gives it its own options, and the engine of one refuses it as the file of another.
+5. **Changes** (`changes`): the settings change, a loose file becomes part of a project, and a link
+   to the file or to the project moves, while the file is open. The next import is refused, and a
+   new engine shows the file with its new settings.
+
+The projects are asked for with the real `lake`. They have no dependency and nothing to build.
+-/
+
+namespace LeanTests.DocumentIdentity
+
+open Ideil.Engine Ideil.Project
+open LeanTests.Support (Check permit withTempDir)
+
+/-! ## Files -/
+
+/-- Makes the symbolic link `link` that leads to `target`, in place of a link that is there. -/
+def linkTo (target : String) (link : System.FilePath) : IO Unit := do
+  let r ← IO.Process.output { cmd := "ln", args := #["-sfn", target, link.toString] }
+  unless r.exitCode == 0 do throw (IO.userError s!"ln -s {target} {link}: {r.stderr}")
+
+/-- `act` while `dir` is the only trusted folder. The record is kept in `store`. -/
+def trusting {α : Type} (store dir : System.FilePath) (act : IO α) : IO α := do
+  let old ← Trust.override.get
+  IO.FS.writeFile store (Ideil.UI.TrustStore.add "" (← Trust.canonical dir))
+  Trust.override.set (some (.store (some store)))
+  try act finally Trust.override.set old
+
+/-- True if workspace trust lets an engine run for `file`. -/
+def permitted (file : System.FilePath) : IO Bool :=
+  return (← Trust.decide .engine file) matches .ok _
+
+/-- A lakefile with the libraries `libs`: the name of each, and its `autoImplicit`. -/
+def lakefile (libs : Array (String × Bool)) : String :=
+  libs.foldl (init := "name = \"identity\"\n") fun s (lib, auto) =>
+    s ++ s!"\n[[lean_lib]]\nname = \"{lib}\"\nleanOptions = \{ autoImplicit = {auto} }\n"
+
+/-- A project at `root` with the libraries `libs` (`lakefile`) and the files `files`: the name and
+the text of each. -/
+def project (root : System.FilePath) (libs : Array (String × Bool))
+    (files : Array (String × String) := #[]) : IO Unit := do
+  IO.FS.createDirAll root
+  IO.FS.writeFile (root / "lakefile.toml") (lakefile libs)
+  IO.FS.writeFile (root / "lean-toolchain") s!"{ideilToolchain}\n"
+  for (n, t) in files do IO.FS.writeFile (root / n) t
+
+/-- A file that imports `mods`, modules of the CAD library. It has a theorem that needs
+`autoImplicit`, and a command whose answer is `6 * n`. -/
+def text (n : Nat) (mods : List String := ["CadView.Scene.Basic"]) : String :=
+  "\n".intercalate (mods.map ("import " ++ ·)) ++
+    s!"\ntheorem free (x : α) : x = x := rfl\n#eval {n} * 6\n"
+
+/-- A file with a block of the sides 2, 3 and `n`. The volume is `6 * n`, and the area is
+`12 + 10 * n`. `more` is put at the end of the header. -/
+def block (n : Nat) (more : String := "") : String :=
+  s!"import CadView\n{more}open LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 {n})\n"
+
+/-! ## Engines -/
+
+/-- The two engines, created as the editor and the engine program create them. -/
+def kinds : Array (String × (System.FilePath → IO (Engine × ProjectInfo))) := #[
+  ("embedded", fun f => do createEmbedded (← permit .engine) f),
+  ("supervised", fun f => do createSupervised (← permit .engine) f (interp := false))]
+
+/-- `act` with a new engine for `file` that Lake is asked for afresh: the answers kept for the
+project are dropped first, as the editor drops them for a restart. -/
+def withEngine {α : Type} (make : System.FilePath → IO (Engine × ProjectInfo))
+    (file : System.FilePath) (act : Engine → ProjectInfo → IO α) : IO α := do
+  if let some ws ← engineWorkspace? file then invalidate ws.root
+  let (eng, info) ← make file
+  try act eng info finally eng.shutdown
+
+/-- The messages of `eng` once it is idle. It throws when the engine is not idle within 120 s, so no
+check reads the messages of an elaboration that did not end. -/
+def settled (eng : Engine) : IO (Array String) := do
+  unless ← eng.waitIdle 120000 do throw (IO.userError "the engine was not idle within 120 s")
+  return (← eng.diagnostics).map (·.message.trimAscii.toString)
+
+/-- Whether some message contains `s`. -/
+def mentions (ms : Array String) (s : String) : Bool := ms.any fun m => (m.splitOn s).length > 1
+
+/-- The import was refused, and nothing else of the file is shown. -/
+def refused (ms : Array String) : Bool := ms == #[Embedded.cadSetupNeeded]
+
+/-- The messages are those of `text n`, elaborated with `autoImplicit` set to `auto`. -/
+def shown (ms : Array String) (n : Nat) (auto : Bool) : Bool :=
+  ms.contains (toString (6 * n)) && mentions ms "Unknown identifier `α`" != auto &&
+    !mentions ms Embedded.cadSetupNeeded
+
+/-- The messages have the exact sizes of `block n`. -/
+def measured (ms : Array String) (n : Nat) : Bool :=
+  mentions ms s!"volume {6 * n}: exact, not proved" &&
+    mentions ms s!"area {12 + 10 * n}: exact, not proved"
+
+/-! ## 1. Paths -/
+
+/-- The physical path, the URI, the absolute path, and the project found, also for trust. -/
+def paths (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  project (tmp / "tool") #[("Doc", false)] #[("Doc.lean", ""), ("sub.txt", "")]
+  IO.FS.createDirAll (tmp / "tool" / "sub")
+  IO.FS.writeFile (tmp / "Loose.lean") ""
+  linkTo "tool" (tmp / "linked")
+  linkTo "tool/sub" (tmp / "inner")
+  linkTo "Doc.lean" (tmp / "tool" / "Alias.lean")
+  linkTo "nowhere" (tmp / "dangling")
+  let same (what : String) (f : System.FilePath → IO System.FilePath)
+      (cases : Array (String × String)) : IO Unit := do
+    for (given, want) in cases do
+      let got ← f s!"{tmp}{given}"
+      check s!"{what}: {given}" (got == (s!"{tmp}{want}" : System.FilePath)) s!"{got}"
+  same "physical path" Ideil.Rt.IO.physicalPath #[
+    ("/tool/Doc.lean", "/tool/Doc.lean"), ("/tool/./Doc.lean", "/tool/Doc.lean"),
+    ("/tool/sub/../Doc.lean", "/tool/Doc.lean"), ("//linked//Doc.lean", "/tool/Doc.lean"),
+    ("/inner/../Doc.lean", "/tool/Doc.lean"), ("/linked/Alias.lean", "/tool/Doc.lean"),
+    ("/linked/New.lean", "/tool/New.lean"), ("/inner/a/b/New.lean", "/tool/sub/a/b/New.lean"),
+    ("/dangling", "/dangling")]
+  let nul : System.FilePath := s!"{tmp}/tool/Doc.lean\u0000x"
+  check "physical path: one that holds a NUL is not cut there"
+    ((← Ideil.Rt.IO.physicalPath nul) == nul) ""
+  check "physical path: a path below the root that is not there"
+    ((← Ideil.Rt.IO.physicalPath "/no-such-folder/A.lean") == "/no-such-folder/A.lean") ""
+  let cwd ← IO.currentDir
+  check "physical path: a relative path is taken from the current folder"
+    ((← Ideil.Rt.IO.physicalPath "lean-toolchain") == (← IO.FS.realPath (cwd / "lean-toolchain")))
+    ""
+  -- (links stay in the absolute path: the project of a file is found from the path as opened)
+  same "absolute path" absolutize #[
+    ("/linked/Doc.lean", "/linked/Doc.lean"), ("/./linked/./Doc.lean", "/linked/Doc.lean"),
+    ("//linked//Doc.lean/", "/linked/Doc.lean"), ("/linked/sub/../Doc.lean", "/linked/Doc.lean"),
+    ("/tool/../Loose.lean", "/Loose.lean"), ("/inner/../Doc.lean", "/tool/Doc.lean"),
+    ("/gone/../Loose.lean", "/gone/../Loose.lean"),
+    ("/tool/sub.txt/../Doc.lean", "/tool/sub.txt/../Doc.lean")]
+  check "absolute path: the root and its parents"
+    ((← absolutize "/") == "/" && (← absolutize "/../..") == "/" && (← absolutize "/../a") == "/a")
+    s!"{← absolutize "/../a"}"
+  check "absolute path: relative, with and without a dot"
+    ((← absolutize "A.lean") == cwd / "A.lean" && (← absolutize "./A.lean") == cwd / "A.lean") ""
+  -- a file's address does not change when its first save makes it
+  let new := tmp / "linked" / "New.lean"
+  let before ← pathToUri new
+  IO.FS.writeFile new ""
+  let after ← pathToUri new
+  check "document address: a new file in a linked folder keeps it when its first save makes it"
+    (before == after && after == System.Uri.pathToUri (tmp / "tool" / "New.lean"))
+    s!"{before} {after}"
+  -- the project, also for trust
+  let root? (p : String) : IO (Option System.FilePath) :=
+    return (← engineWorkspace? s!"{tmp}{p}").map (·.root)
+  for p in ["/tool/./Doc.lean", "/tool/sub/../Doc.lean", "/linked/../tool/Doc.lean"] do
+    check s!"project: found without dots: {p}" ((← root? p) == some (tmp / "tool"))
+      s!"{← root? p}"
+  check "project: a file beside it that is named through it is loose"
+    ((← root? "/tool/../Loose.lean").isNone && (← root? "/tool/sub/../../Loose.lean").isNone &&
+     (← root? "/linked/../Loose.lean").isNone) s!"{← root? "/tool/../Loose.lean"}"
+  trusting (tmp / "trust") (tmp / "tool") do
+    check "trust: a trusted project is trusted for each spelling of its file"
+      (← ["/tool/Doc.lean", "/tool/sub/../Doc.lean", "/linked/Doc.lean", "/linked/Alias.lean"].allM
+        fun p => permitted s!"{tmp}{p}") ""
+    check "trust: a file beside a trusted project is not trusted by a path through the project"
+      (!(← permitted s!"{tmp}/tool/../Loose.lean") && !(← permitted s!"{tmp}/Loose.lean")) ""
+
+/-! ## 2. Projects -/
+
+/-- Equality of workspaces, the document of a setup, and its way through the options. -/
+def projects (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let files := #[("Doc.lean", ""), ("Other.lean", "")]
+  for p in ["one", "two"] do project (tmp / p) #[("Doc", false)] files
+  linkTo "one" (tmp / "link")
+  linkTo "one/Doc.lean" (tmp / "Outside.lean")
+  linkTo "../one/Doc.lean" (tmp / "two" / "Guest.lean")
+  let ws (p : String) : IO (Option Workspace) := engineWorkspace? (tmp / p)
+  let one ← ws "one/Doc.lean"
+  let link ← ws "link/Doc.lean"
+  check "workspaces: a project and a link to it are one, each with its spelling"
+    (one.isSome && one == link && one.map (·.root) == some (tmp / "one") &&
+     link.map (·.root) == some (tmp / "link")) s!"{repr link}"
+  check "workspaces: an equal project in another folder is another one"
+    ((← ws "two/Doc.lean") != one) ""
+  let docAt (p : String) : IO SetupDoc := setupDoc (tmp / p)
+  let o ← docAt "one/Doc.lean"
+  let same ← ["one/./Doc.lean", "two/../one/Doc.lean", "link/Doc.lean", "two/../link/Doc.lean"].allM
+    fun p => return (← docAt p) == o
+  check "setup: it belongs to the file, whatever spelling opened it"
+    (same && (o matches .file ..)) s!"{repr o}"
+  check "setup: another file, another project and a loose file have their own"
+    (#[← docAt "one/Other.lean", ← docAt "two/Doc.lean", ← docAt "two/Guest.lean",
+       ← docAt "Outside.lean"].all (· != o) && (← docAt "Outside.lean") == .loose) ""
+  check "setup: only its own document is served"
+    ((← setupServes o (tmp / "link" / "Doc.lean")) &&
+     !(← setupServes o (tmp / "one" / "Other.lean")) &&
+     !(← setupServes o (tmp / "two" / "Guest.lean")) &&
+     !(← setupServes o (tmp / "Outside.lean")) &&
+     !(← setupServes .loose (tmp / "one" / "Doc.lean")) &&
+     !(← setupServes .unconfirmed (tmp / "one" / "Doc.lean")) &&
+     (← setupServes .loose (tmp / "Outside.lean"))) ""
+  trusting (tmp / "trust") (tmp / "one") do
+    check "trust: in a project it does not cover the project of a link to the same file"
+      ((← permitted (tmp / "link" / "Doc.lean")) && !(← permitted (tmp / "two" / "Guest.lean"))) ""
+  -- through the options of a worker
+  let through (o : SetupDoc) (opts : Lean.LeanOptions := {}) : Option SetupDoc :=
+    let a : Worker.Args := { options := (Lean.toJson (o.addTo opts)).compress }
+    match Worker.parseArgs {} (a.toList.toList.drop 1) with
+    | .ok b => SetupDoc.of? b.leanOptions.toOptions
+    | .error _ => none
+  let odd : SetupDoc := .file "/a b/\"é" "/a b/\"é/⟨x⟩.lean" 18446744073709551615
+  check "setup: its document comes back whole from the options of a worker"
+    (#[o, odd, .loose, .unconfirmed].all fun o => through o == some o) s!"{repr (through odd)}"
+  let forged := SetupDoc.loose.addTo {}
+  check "setup: a value that a lakefile gives the option is replaced"
+    (through .unconfirmed forged == some .unconfirmed && through o forged == some o) ""
+  let of (v : Lean.LeanOptionValue) : Option SetupDoc :=
+    SetupDoc.of? (Lean.LeanOptions.mk (({} : Lean.LeanOptions).values.insert SetupDoc.key
+      v)).toOptions
+  check "setup: a value of the option that is not a document confirms nothing"
+    (of "" == some .unconfirmed && of "{}" == some .unconfirmed && of true == some .unconfirmed &&
+     SetupDoc.of? {} == none) ""
+  -- what the project layer says of the file by another spelling
+  let file := tmp / "one" / "Doc.lean"
+  let info : ProjectInfo := { ws? := one, setup? := some { stamp := ← stampOf (tmp / "one") } }
+  check "settings: they are current for each spelling of the file"
+    ((← info.settingsWarning? file).isNone &&
+     (← info.settingsWarning? (tmp / "link" / "Doc.lean")).isNone)
+    s!"{← info.settingsWarning? (tmp / "link" / "Doc.lean")}"
+  check "settings: they are not those of an equal project"
+    ((← info.settingsWarning? (tmp / "two" / "Doc.lean")) ==
+      some s!"the project or its toolchain changed during the check ({ideilToolchain})") ""
+  let late := { info with
+    checkFile? := some file, check? := some (Task.pure (.ok (info.setup?.getD {}))) }
+  check "late answer: it is for the open file, whatever spelling opened it"
+    ((← late.lateVerdict? (some file)) == some .same &&
+     (← late.lateVerdict? (some (tmp / "link" / "Doc.lean"))) == some .same) ""
+  check "late answer: it is for no other file, and not for the file in another project"
+    ((← late.lateVerdict? (some (tmp / "one" / "Other.lean"))).isNone &&
+     (← late.lateVerdict? (some (tmp / "two" / "Guest.lean"))).isNone &&
+     (← late.lateVerdict? (some (tmp / "Outside.lean"))).isNone &&
+     (← late.lateVerdict? none).isNone) ""
+  -- a link to the project that moves
+  linkTo "two" (tmp / "link")
+  check "workspaces: a link that leads to another folder than before is another project"
+    ((← ws "link/Doc.lean") != link && (← ws "link/Doc.lean") == (← ws "two/Doc.lean")) ""
+  -- the toolchain counts
+  let before ← ws "one/Doc.lean"
+  IO.FS.writeFile (tmp / "one" / "lean-toolchain") "leanprover/lean4:v4.35.0\n"
+  check "workspaces: another toolchain makes another one, and ends its setups"
+    ((← ws "one/Doc.lean") != before && !(← setupServes o file)) ""
+
+/-! ## 3. Spellings -/
+
+/-- Each spelling of one file in one engine, then an edit during the first import. -/
+def spellings (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let house := tmp / "house"
+  project (house / "tool") #[("Doc", false)] #[("Doc.lean", text 4)]
+  IO.FS.createDirAll (house / "tool" / "sub")
+  linkTo "Doc.lean" (house / "tool" / "Alias.lean")
+  linkTo "tool" (house / "linked")
+  linkTo "house" (tmp / "door")
+  -- (relative to the folder of the test program, which stays where it is)
+  let up := "../".intercalate ((← IO.FS.realPath ".").components.map fun _ => "")
+  let relative : System.FilePath := s!"{up}{(tmp.toString.drop 1).toString}/house/tool/Doc.lean"
+  let ways : Array (String × System.FilePath) := #[
+    ("the physical path", house / "tool" / "Doc.lean"), ("a relative path", relative),
+    ("a dot", s!"{house}/tool/./Doc.lean"), ("two dots", s!"{house}/tool/sub/../Doc.lean"),
+    ("a linked folder above the project", tmp / "door" / "tool" / "Doc.lean"),
+    ("a linked project", house / "linked" / "Doc.lean"),
+    ("both links and two dots", s!"{tmp}/door/tool/../linked/Doc.lean"),
+    ("a linked file", house / "tool" / "Alias.lean")]
+  for (kind, make) in kinds do
+    let first := tmp / "door" / "linked" / "Alias.lean"
+    withEngine make first fun eng _ => do
+      for (what, path) in ways do
+        eng.openDoc path (text 4)
+        let ms ← settled eng
+        check s!"{kind}: opened by {what}, the file has its own settings" (shown ms 4 false)
+          s!"{ms}"
+    -- the text changes before the first import ends, once below the header and once in it
+    let path : System.FilePath := s!"{tmp}/door/tool/./Doc.lean"
+    for (what, more) in [("the text", ""), ("the header", "import CadView.Scene.Basic\n")] do
+      withEngine make path fun eng info => do
+        eng.openDoc path (block 4)
+        eng.update 1 (block 5 more)
+        let ms ← settled eng
+        check s!"{kind}: {what} edited during the first import: the sizes of the new text alone"
+          (measured ms 5 && !measured ms 4 && !mentions ms Embedded.cadSetupNeeded) s!"{ms}"
+        check s!"{kind}: {what} edited during the first import: the settings are still current"
+          ((← info.settingsWarning? path (some eng)).isNone)
+          s!"{← info.settingsWarning? path (some eng)}"
+
+/-! ## 4. Neighbours -/
+
+/-- One file on disk that is a document of two projects, and a loose one. -/
+def neighbours (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  project (tmp / "strict") #[("Doc", false)] #[("Doc.lean", text 4)]
+  project (tmp / "free") #[("Doc", true)]
+  linkTo "../strict/Doc.lean" (tmp / "free" / "Doc.lean")
+  linkTo "strict/Doc.lean" (tmp / "Doc.lean")
+  let docs : Array (String × System.FilePath × Bool) := #[
+    ("the strict project", tmp / "strict" / "Doc.lean", false),
+    ("the free project", tmp / "free" / "Doc.lean", true),
+    ("no project", tmp / "Doc.lean", true)]
+  for (kind, make) in kinds do
+    for (mine, file, auto) in docs do
+      withEngine make file fun eng _ => do
+        eng.openDoc file (text 4)
+        let ms ← settled eng
+        check s!"{kind}: the file in {mine} has the settings of that place" (shown ms 4 auto)
+          s!"{ms}"
+        for (other, path, _) in docs do
+          if other == mine then continue
+          eng.openDoc path (text 4)
+          let ms ← settled eng
+          check s!"{kind}: the engine for {mine} refuses the same file in {other}" (refused ms)
+            s!"{ms}"
+        eng.openDoc file (text 5)
+        let ms ← settled eng
+        check s!"{kind}: back in {mine}, the file is shown again" (shown ms 5 auto) s!"{ms}"
+
+/-! ## 5. Changes -/
+
+/-- `change` happens while `file` is open, with `autoImplicit` set to `before`. The next import, for
+an edit of the header and for a restart, is refused. A new engine shows the file with `after`. -/
+def changing (check : Check) (kind : String) (make : System.FilePath → IO (Engine × ProjectInfo))
+    (what : String) (file : System.FilePath) (before after : Bool) (change : IO Unit)
+    (warns : Option String := none) : IO Unit := do
+  withEngine make file fun eng info => do
+    eng.openDoc file (text 4)
+    let ms ← settled eng
+    check s!"{kind}: {what}: the file has its settings first" (shown ms 4 before) s!"{ms}"
+    change
+    eng.update 1 (text 5 ["CadView.Scene.Basic", "CadView.Scene.Decode"])
+    let ms ← settled eng
+    check s!"{kind}: {what}: the next import is refused" (refused ms) s!"{ms}"
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: {what}: a restart does not bring the old settings back" (refused ms) s!"{ms}"
+    if let some why := warns then
+      let w ← info.settingsWarning? file (some eng)
+      check s!"{kind}: {what}: the check is not confirmed" (w == some why) s!"{w}"
+  withEngine make file fun eng _ => do
+    eng.openDoc file (text 5)
+    let ms ← settled eng
+    check s!"{kind}: {what}: a new engine has the new settings" (shown ms 5 after) s!"{ms}"
+
+/-- What changes while the file is open. -/
+def changes (check : Check) : IO Unit := do
+  for (kind, make) in kinds do
+    withTempDir fun tmp => do
+      let root := (← IO.FS.realPath tmp) / "p"
+      project root #[("Doc", false)] #[("Doc.lean", text 4)]
+      changing check kind make "changed settings" (root / "Doc.lean") false true
+        (IO.FS.writeFile (root / "lakefile.toml") (lakefile #[("Doc", true)]))
+        (warns := some "the project settings changed during the check")
+      changing check kind make "a project that is taken away" (root / "Doc.lean") true true
+        (IO.FS.removeFile (root / "lakefile.toml"))
+        (warns := some "the project or its toolchain changed during the check (no toolchain)")
+      changing check kind make "a loose file that becomes part of a project" (root / "Doc.lean")
+        true false (project root #[("Doc", false)])
+    withTempDir fun tmp => do
+      let tmp ← IO.FS.realPath tmp
+      project (tmp / "p") #[("Strict", false), ("Free", true)]
+        #[("Strict.lean", text 4), ("Free.lean", text 4)]
+      linkTo "Strict.lean" (tmp / "p" / "Doc.lean")
+      changing check kind make "a link to the file that moves" (tmp / "p" / "Doc.lean") false true
+        (linkTo "Free.lean" (tmp / "p" / "Doc.lean"))
+    withTempDir fun tmp => do
+      let tmp ← IO.FS.realPath tmp
+      project (tmp / "one") #[("Doc", false)] #[("Doc.lean", text 4)]
+      linkTo "one" (tmp / "link")
+      -- (the same settings files to the last bit, with their times: only the folder is another)
+      let move : IO Unit := do
+        IO.FS.createDirAll (tmp / "two")
+        for f in ["lakefile.toml", "lean-toolchain", "lake-manifest.json", "Doc.lean"] do
+          if ← (tmp / "one" / f).pathExists then
+            IO.FS.hardLink (tmp / "one" / f) (tmp / "two" / f)
+        linkTo "two" (tmp / "link")
+      changing check kind make "a link to the project that moves to an equal one"
+        (tmp / "link" / "Doc.lean") false false move
+        (warns := some s!"the project or its toolchain changed during the check ({ideilToolchain})")
+
+/-- Every check. -/
+def run (check : Check) : IO Unit := do
+  paths check
+  projects check
+  spellings check
+  neighbours check
+  changes check
+
+end LeanTests.DocumentIdentity

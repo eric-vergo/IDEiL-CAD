@@ -40,6 +40,9 @@ it found with what the tab recorded. Then:
 
 The tab next records the identity of the new file, read from its own descriptor. Thus, IDEiL sees a
 change that a different program makes after the save as a change.
+
+`physicalPath` is the one path of a file for each of its spellings, also before the first save makes
+the file.
 -/
 
 namespace Ideil.Rt.IO
@@ -59,6 +62,29 @@ open Ideil.Core
 @[extern "ideil_sys_realpath"] opaque sysRealPath (p : @& String) : IO String
 /-- The C binding of `access(2)` with `W_OK`. -/
 @[extern "ideil_sys_writable"] opaque sysWritable (p : @& String) : IO Bool
+
+/-- The physical path of `p`: absolute (a relative `p` is taken from the current directory), with
+each symbolic link and each `.` and `..` resolved (`realpath(3)`). Thus each spelling of one file
+has the same physical path, `/tmp/x` and `/private/tmp/x` for example. A path that does not exist (a
+new file not saved) gets the physical path of its nearest existing ancestor, followed by the rest.
+Thus the save that makes the file does not change its physical path. -/
+def physicalPath (p : System.FilePath) : IO System.FilePath := do
+  -- (the current directory is asked for only by a relative path, and a path that leads somewhere
+  -- is resolved in one call: this runs for every open tab several times a second)
+  let abs ← if p.isAbsolute then pure p else pure ((← IO.currentDir) / p)
+  let mut d := abs
+  let mut rest : List String := []
+  for _ in [0:64] do
+    -- (the system reads a path up to a NUL: a path that holds one leads nowhere)
+    unless d.toString.contains '\u0000' do
+      if let .ok real ← (sysRealPath d.toString).toBaseIO then
+        return ⟨rest.foldl (init := real) fun acc name =>
+          if acc.endsWith "/" then acc ++ name else s!"{acc}/{name}"⟩
+    let (some up, some name) := (d.parent, d.fileName) | break
+    if up == d then break
+    rest := name :: rest
+    d := up
+  return abs
 
 /-- The identity of the file `s` describes. -/
 def Stat.fileId (s : Stat) : FileId :=
