@@ -20,7 +20,8 @@ the constraints together with the choices.
 
 * `Sketch.Spec.Fits`: a number that `Sketch.fits` accepts has the form leancad's proofs ask for.
 * `Sketch.Spec.CosSin`: wherever the sketcher gives an exact cosine and sine, they are right.
-* `Sketch.Spec.CheckSound`: values that the exact checker accepts satisfy the sketch.
+* `Sketch.Spec.CheckSound`: values that the exact checker accepts satisfy the sketch, with the
+  choices given as exceptions allowed on their boundary.
 * `Sketch.Spec.SolveUnique`: the solver's values satisfy a solved sketch, and no other drawing does,
   with the choices that the solver lists as exceptions allowed on their boundary.
 * `Sketch.Spec.ProposalUnique`: a proposal that the checker accepts is the one drawing that

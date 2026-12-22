@@ -11,10 +11,11 @@ planner cannot construct a sketch.
 An exact solution carries the label "exact, not proved". A file can also prove that the
 independent checker accepts particular values. That theorem concerns the checker alone. The
 package `sketch-proofs/` proves what acceptance means: the values satisfy the sketch over the real
-numbers and, when they are the solver's own proposal, no other drawing does, with the choices that
-the solver lists as exceptions allowed on their boundary ("What the checker proves over the real
-numbers" below). A sketch with a free point shows why the second half needs the
-proposal: the checker accepts the point at `(0, 0)`, and at `(1, 0)` as well.
+numbers and, when they are the solver's own proposal, no other drawing does. In both, the choices
+that the theorem lists as exceptions may be on their boundary; for the proposal this is the solver's
+own list ("What the checker proves over the real numbers" below). A sketch with a free point shows
+why the second half needs the proposal: the checker accepts the point at `(0, 0)`, and at `(1, 0)`
+as well.
 Numeric fits, drag previews and solids made from rounded fits remain approximate.
 
 ## The package
@@ -303,7 +304,7 @@ them are proved, on Lean's three standard axioms.
 |---|---|---|
 | `Spec.Fits` | a number that `Sketch.fits` accepts is well formed as leancad's proofs ask, so its exact sign and equality are those of the real number | `Sketch.fits_spec` |
 | `Spec.CosSin` | wherever `Sketch.Exact.cosSin` answers, it gives the cosine and the sine of the angle | `Sketch.cosSin_spec` |
-| `Spec.CheckSound` | if the checker accepts the values, the drawing they denote satisfies the sketch, angles included | `Sketch.check_sound` |
+| `Spec.CheckSound` | if the checker accepts the values, the drawing they denote satisfies the sketch, angles included, with the choices that the theorem lists as exceptions allowed on their boundary | `Sketch.check_sound` |
 | `Spec.SolveUnique` | if the solver solves the sketch, its values satisfy the sketch, and every drawing that satisfies it agrees with them: there is exactly one solution, with the choices that the solver lists as exceptions allowed on their boundary | `Sketch.solve_unique` |
 | `Spec.ProposalUnique` | if the checker accepts the solver's own proposal, the proposal satisfies the sketch and is the only drawing that does, with the same exceptions allowed | `Sketch.proposal_unique` |
 

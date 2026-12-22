@@ -10,7 +10,7 @@ import SketchProofs.Plane
 # What the exact checker's answer means
 
 `Sketch.check_sound`: values that the exact checker accepts are a drawing that satisfies the sketch
-over the real numbers.
+over the real numbers, with the choices given as exceptions allowed on their boundary.
 
 ## Main definitions
 
@@ -415,7 +415,8 @@ theorem satisfies_drawing {moot : List ℕ} (wf : s.malformed = none) (hv : v.Fi
     simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at g
     exact degenerate_ne hr points nd he (.inr ⟨n, c, ccw, rfl⟩) g.1.2 g.2
 
-/-- **The checker is sound.** Values that it accepts are a drawing that satisfies the sketch. -/
+/-- **The checker is sound.** Values that it accepts are a drawing that satisfies the sketch, with
+the choices given as exceptions allowed on their boundary. -/
 theorem check_sound : Spec.CheckSound := by
   intro s v moot h
   obtain ⟨hc, wf, valid, nd, cons, choices⟩ := rejection_none (Option.isNone_iff_eq_none.1 h)

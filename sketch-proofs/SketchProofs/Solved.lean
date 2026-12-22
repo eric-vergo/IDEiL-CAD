@@ -283,7 +283,8 @@ theorem solve_filled {b : Budget} {sol : Solution} (h : s.solve b = .ok sol) :
   have hf := steps_filled wf hl hs (filled_first s _)
   exact ⟨fun i hi => hf.point i (hpts i hi), fun o ho => hf.radius o (hrad o ho)⟩
 
-/-- The values of a solved sketch satisfy it. -/
+/-- The values of a solved sketch satisfy it, with the choices that the solver lists as exceptions
+allowed on their boundary. -/
 theorem solve_satisfies {b : Budget} {sol : Solution} (h : s.solve b = .ok sol) :
     s.Satisfies sol.moot sol.values.drawing := by
   obtain ⟨p, gs, used, hp, hs⟩ := solve_ok h

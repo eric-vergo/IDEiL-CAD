@@ -192,7 +192,7 @@ copy_packages() {
     else
       cp -c -R "$src" "$tmp/$n" || die 1 "the clone of $n failed"
     fi
-    mv -h "$tmp/$n" "$folder/$n" || return 1
+    rm -rf "${folder:?}/$n" && mv -h "$tmp/$n" "$folder/$n" || return 1
     echo "sketch-proofs: $n at $(printf '%.12s' "$rev"), from $src"
   done
 }
@@ -212,7 +212,6 @@ fill() {
         echo "sketch-proofs: $f" >&2; bad=1; continue
       fi
       echo "sketch-proofs: $f; it is made again"
-      rm -rf "${folder:?}/$n"
     fi
     case "$n" in leancad|leancad_proofs) ours="$ours $n" ;; *) theirs="$theirs $n" ;; esac
   done <<<"$PINS"
@@ -250,7 +249,7 @@ check() {
   done <<<"$PINS"
   [ "$bad" = 0 ] || die 1 "the package folder is not as the manifest says (bash scripts/sketch-proofs.sh fill)"
   lake_in build --no-build mathlib/Mathlib >/dev/null ||
-    die 1 "Lake would build Mathlib again, which this machine does not do"
+    die 1 "Lake would build Mathlib again, which this machine does not do. When Mathlib was not built as fill made $STORE: build it in $LEANCAD/proofs, delete that folder (chmod -R u+w, then rm -rf) and run fill --replace"
   echo "sketch-proofs: every package is at its revision, and Mathlib is built and current"
 }
 
