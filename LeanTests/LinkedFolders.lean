@@ -556,12 +556,19 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
   let two := state (tabs.extract 1 2)
   within .supervised one fun br hk log => do
     LeanTests.KeptEngines.pollN hk br one 6 seen
+    let roots : IO (Array (Option System.FilePath)) :=
+      return (← br.sh.pool.get).members.map (·.state.root)
     hk.onDocSwitched two
+    -- (later polls compare the settings of the projects too, so the first one is read by itself)
+    LeanTests.KeptEngines.pollN hk br two 1 seen
+    let first ← roots
+    check "kept engine: a file opened from another project has the engine of that one at once"
+      (first == #[some (tmp / "p2")]) s!"{first}"
     LeanTests.KeptEngines.pollN hk br two 12 seen
     let l ← log
     check "kept engine: a file opened from another project does not use the engine of the first"
       (l.filter (·.startsWith "start") == #["start p", "start p2"] && l.contains "stop p" &&
-        (← br.sh.pool.get).members.map (·.state.root) == #[some (tmp / "p2")]) s!"{l}"
+        (← roots) == #[some (tmp / "p2")]) s!"{l}"
   -- one server for a project: a tab of a file outside the project's folder keeps it
   within .external one fun br hk log => do
     LeanTests.KeptEngines.pollN hk br one 30 seen
@@ -572,11 +579,18 @@ def keptTabs (check : Check) : IO Unit := withTempDir fun tmp => do
     LeanTests.KeptEngines.pollN hk br none' 12 seen
     check "kept server: it stops with that tab" ((← log) == #["start p", "stop p"]) s!"{← log}"
 
+/-- `act` with the scenes of the CAD view's workers in a temporary folder, and not in the cache
+folder of `HOME`. -/
+def withScenes (act : Check → IO Unit) (check : Check) : IO Unit := withTempDir fun tmp => do
+  discard <| IO.ofExcept (← CadWorker.hold (tmp / "cad-scenes"))
+  try act check finally CadWorker.closeAll
+
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check [
-    ("runs", runs), ("moves", moves), ("shared sizes", sharedSizes),
-    ("package sizes", packageSizes), ("fetched sizes", fetchedSizes), ("notes", notes)]
+    ("runs", withScenes runs), ("moves", withScenes moves),
+    ("shared sizes", withScenes sharedSizes), ("package sizes", withScenes packageSizes),
+    ("fetched sizes", withScenes fetchedSizes), ("notes", notes)]
   subjects check
   commands check
   projects check
