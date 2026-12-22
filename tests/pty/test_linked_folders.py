@@ -65,13 +65,13 @@ class LinkedFoldersTest(unittest.TestCase):
         with open(self.trust) as f:
             return f.read().split()
 
-    def open_link(self, engine, target, trusted):
-        """Open `proj/way/A.lean` with `engine`, where `way` leads to `target` and the folders `trusted`
-        are recorded."""
-        os.symlink(target, self.path("proj", "way"))
+    def open_link(self, engine, target, trusted, link="way", file="way/A.lean"):
+        """Open `proj/<file>` with `engine`, where `proj/<link>` leads to `target` and the folders
+        `trusted` are recorded."""
+        os.symlink(target, self.path("proj", link))
         with open(self.trust, "w") as f:
             f.writelines(self.path(d) + "\n" for d in trusted)
-        self.app = a = App([self.proj, self.path("proj", "way", "A.lean")], 160, 40,
+        self.app = a = App([self.proj, self.path("proj", file)], 160, 40,
                            env={"IDEIL_TRUST": self.trust, "IDEIL_ENGINE": engine,
                                 "IDEIL_HOME": self.path("home")})
         a.wait_start(r"IDEiL")
@@ -94,6 +94,20 @@ class LinkedFoldersTest(unittest.TestCase):
         a.send_keys("<Enter>")
         self.wait_mark("loose")
         self.assertEqual(self.records(), [self.path("proj"), self.path("loose")])
+
+    def asks_for_file(self, engine):
+        """The project behind a link to a single file is asked about, and the file runs after Trust
+        alone."""
+        a = self.open_link(engine, "../other/sub/A.lean", ["proj"], "One.lean", "One.lean")
+        a.wait_for(r"Lake project behind a link: ", timeout=30)
+        self.assertIn(self.path("other"), a.text())
+        self.assertNotIn("Lake project: ", a.text(), "the trusted project is asked about")
+        time.sleep(5)
+        self.assertEqual(self.marks(), [], "the file ran before Trust")
+        a.send_keys("<Left>")
+        a.send_keys("<Enter>")
+        self.wait_mark("other")
+        self.assertEqual(self.records(), [self.path("proj"), self.path("other")])
 
     def asks_for_moved_link(self, engine):
         """A link that leads to another project while the file is open: the banner names the project,
@@ -125,6 +139,14 @@ class LinkedFoldersTest(unittest.TestCase):
     def test_embedded_folder(self):
         """The built-in engine: a link to an untrusted folder."""
         self.asks_for_folder("embedded")
+
+    def test_supervised_file(self):
+        """The supervised engine: a link to a single file of an untrusted project."""
+        self.asks_for_file("supervised")
+
+    def test_embedded_file(self):
+        """The built-in engine: a link to a single file of an untrusted project."""
+        self.asks_for_file("embedded")
 
     def test_supervised_moved_link(self):
         """The supervised engine: a link that gets another target."""
