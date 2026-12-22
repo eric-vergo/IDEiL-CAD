@@ -1724,20 +1724,21 @@ file := "Build-bundle-and-gate-scripts"
 
   The package sketch-proofs/ (what the sketcher's exact checker proves over the real numbers).
   `fill` makes its package folder from what is on this machine: a copy of the built leancad of this
-  checkout, a git clone of it for leancad's proofs, and links to the packages of the proofs in the
-  leancad checkout beside this one, Mathlib with its build among them. It compares each revision
-  with the manifest first, and holds the build lock of this checkout while it copies. `check`
-  compares the folder with the manifest and makes sure that Lake would not build Mathlib. `gate`
-  runs the check, builds the library, refuses a warning in its own files, and runs the axiom check,
-  which also compares the statements with their record. `record` writes that record. The self-test
-  runs these cases on stand-in repositories.
+  checkout, a git clone of it for leancad's proofs, and links to Mathlib and the packages it needs
+  in a store beside the main checkout. It makes the folder of the store once, from the built
+  packages of the proofs in the leancad checkout beside this one, and takes its write permission
+  away. It compares each revision with the manifest first, and holds the build lock of the tree
+  that it copies from. `check` compares the folder with the manifest and makes sure that Lake would
+  not build Mathlib. `gate` runs the check, builds the library, refuses a warning in its own files,
+  and runs the axiom check, which also compares the statements with their record. `record` writes
+  that record. The self-test runs these cases on stand-in repositories.
 
   Why not Lean: Shell, not Lean: it drives git, cp and Lake before anything in the package is
   built.
 
-  License: Apache-2.0. The file defines `die`, `usage`, `leancad_dir`, `pins`, `source_of`,
-  `fault`, `linked`, `copy_packages`, `fill`, `check`, `lake_in`, `built`, `axioms`, `gate`,
-  `record`, `selftest`.
+  License: Apache-2.0. The file defines `die`, `usage`, `main_checkout`, `store_dir`, `pins`,
+  `linked`, `source_of`, `strayed`, `fault`, `make_store`, `copy_packages`, `fill`, `check`,
+  `lake_in`, `built`, `axioms`, `gate`, `record`, `selftest`.
 
 : `scripts/gate.sh` (code)
 
@@ -5458,9 +5459,9 @@ file := "Configuration"
 : `sketch-proofs/statements.txt` (data)
 
   The record of what the sketch-proofs package states: each definition of its files Drawing.lean
-  and Statements.lean, as Lean prints it from the compiled library, and the theorem of each
-  statement. The gate of the package compares it with the library, so a changed statement is a
-  difference in a tracked file.
+  and Statements.lean and each definition of sketch/ and leancad that their meaning uses, as Lean
+  prints it from the compiled library, and the theorem of each statement. The gate of the package
+  compares it with the library, so a changed statement is a difference in a tracked file.
 
   Why not Lean: Data that a Lean program (`sketch-proofs/axioms.lean`) writes and reads.
 

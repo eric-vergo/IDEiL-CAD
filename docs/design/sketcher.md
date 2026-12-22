@@ -11,8 +11,9 @@ planner cannot construct a sketch.
 An exact solution carries the label "exact, not proved". A file can also prove that the
 independent checker accepts particular values. That theorem concerns the checker alone. The
 package `sketch-proofs/` proves what acceptance means: the values satisfy the sketch over the real
-numbers and, when they are the solver's own proposal, no other drawing does ("What the checker
-proves over the real numbers" below). A sketch with a free point shows why the second half needs the
+numbers and, when they are the solver's own proposal, no other drawing does, with the choices that
+the solver lists as exceptions allowed on their boundary ("What the checker proves over the real
+numbers" below). A sketch with a free point shows why the second half needs the
 proposal: the checker accepts the point at `(0, 0)`, and at `(1, 0)` as well.
 Numeric fits, drag previews and solids made from rounded fits remain approximate.
 
@@ -303,8 +304,8 @@ them are proved, on Lean's three standard axioms.
 | `Spec.Fits` | a number that `Sketch.fits` accepts is well formed as leancad's proofs ask, so its exact sign and equality are those of the real number | `Sketch.fits_spec` |
 | `Spec.CosSin` | wherever `Sketch.Exact.cosSin` answers, it gives the cosine and the sine of the angle | `Sketch.cosSin_spec` |
 | `Spec.CheckSound` | if the checker accepts the values, the drawing they denote satisfies the sketch, angles included | `Sketch.check_sound` |
-| `Spec.SolveUnique` | if the solver solves the sketch, its values satisfy the sketch, and every drawing that satisfies it agrees with them: there is exactly one solution | `Sketch.solve_unique` |
-| `Spec.ProposalUnique` | if the checker accepts the solver's own proposal, the proposal satisfies the sketch and is the only drawing that does | `Sketch.proposal_unique` |
+| `Spec.SolveUnique` | if the solver solves the sketch, its values satisfy the sketch, and every drawing that satisfies it agrees with them: there is exactly one solution, with the choices that the solver lists as exceptions allowed on their boundary | `Sketch.solve_unique` |
+| `Spec.ProposalUnique` | if the checker accepts the solver's own proposal, the proposal satisfies the sketch and is the only drawing that does, with the same exceptions allowed | `Sketch.proposal_unique` |
 
 `SketchProofs/Samples.lean` applies them to the triangle and the plate of
 `SketchSamples/InKernel.lean`. For a sketch of one's own, prove by `decide +kernel` that the checker
@@ -374,12 +375,17 @@ copy of leancad is used, the one in `sketch-proofs/.lake/packages/leancad`.
 
 Mathlib is neither fetched nor built. `bash scripts/sketch-proofs.sh fill` makes the package folder
 from what is on the same machine: a copy of the root's built leancad, a git clone of it for
-leancad's proofs, and links to the packages of the proofs in the leancad checkout beside this one,
-Mathlib with its build among them. It compares each revision with the manifest first. After a move of
-a pin, `fill --replace` makes the folders at another revision again. `scripts/cad-worktree.sh` clones
-the folder into a new worktree, and with it the links, so all worktrees read one copy of Mathlib.
-The package cannot be checked without such a leancad checkout: `fill`, `check` and `gate` then fail
-and say what is missing, because a check that is left out can be mistaken for a proof.
+leancad's proofs, and links to Mathlib and the packages it needs. The links lead to a store beside
+the main checkout (`<main checkout>-packages`), which has one folder for each set of revisions.
+`fill` makes that folder once, from the built packages of the proofs in the leancad checkout beside
+this one, and takes its write permission away. So `lake clean` fails there, and so does Lake after a
+move of the pin, started by hand or by an editor; neither changes the store or leancad's own
+packages, though `lake clean` can remove this checkout's own builds. After a move of a pin, run
+`fill --replace` before anything else in the folder. `scripts/cad-worktree.sh` clones the folder
+into a new worktree, and with it the links, so all worktrees read one copy of Mathlib. Without the
+store's folder and without such a leancad checkout the package cannot be checked: `fill`, `check`
+and `gate` then fail and say what is missing, because a check that is left out can be mistaken for a
+proof.
 
 `bash scripts/sketch-proofs.sh gate` is the package's check, a stage of `scripts/qa.sh` and a step of
 `scripts/gate.sh`. It runs every time, because the sketch package, leancad's pin and the package itself
@@ -392,12 +398,16 @@ unfinished proof and a proof by compiled code both do), when a file is not part 
 when a statement of `Statements.lean` has no theorem that proves it for all values of its
 parameters.
 
-The program also compares the statements, and the definitions of `Drawing.lean` that they use, with
-the record `sketch-proofs/statements.txt`: names, binders, types and bodies, as Lean prints them from
-the compiled library. So a statement that is weakened, takes a new parameter or is left out fails the
-gate. After a change that is meant, `bash scripts/sketch-proofs.sh record` writes the record again,
-and its diff shows what the change does to the statements. The record does not cover the definitions of
-the checker and the solver in `sketch/`, which the statements name.
+The program also compares the statements, and every definition that their meaning uses, with the
+record `sketch-proofs/statements.txt`: names, binders, types and bodies, as Lean prints them from
+the compiled library. These are the definitions of `Drawing.lean` and those that it uses from
+`sketch/` (which constraints the arcs imply, what a point is) and from leancad (the real number that
+an exact number denotes). So a statement that is weakened, takes a new parameter or is left out
+fails the gate. After a change that is meant, `bash scripts/sketch-proofs.sh record` writes the
+record again, and its diff shows what the change does to the statements. The functions that the
+statements are about (`Sketch.check`, `Sketch.solve`, `Sketch.proposal`, `Sketch.fits` and
+`Sketch.Exact.cosSin`) are in the record by name only: the theorems are proved of what they compute.
+Lean's and Mathlib's own definitions are not in it.
 
 ## Numeric fits and dragging
 

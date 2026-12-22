@@ -16,15 +16,18 @@ Run by `scripts/sketch-proofs.sh gate` once the library is built, as
   proof (`sorryAx`) or a proof by compiled code (`Lean.ofReduceBool`) does;
 * a statement (a declaration of the namespace `Sketch.Spec` that is a proposition, or one for each
   value of its parameters) has no theorem that proves it for all values of its parameters;
-* the statements are not those of the record `statements.txt`.
+* a statement is outside the two files `trusted`, or the statements are not those of the record
+  `statements.txt`.
 
-The record holds what a reader must trust: each definition of `SketchProofs/Drawing.lean` and
-`SketchProofs/Statements.lean` with its name, its binders, its type and its body, as Lean prints
-them from the compiled library, and the theorem that proves each statement. A statement that is
-weakened, takes a new parameter or is left out is a difference, and so is a changed definition that
-a statement uses. After a change that is meant, `lake env lean --run axioms.lean record`
-(`scripts/sketch-proofs.sh record`) writes the record again, and the change is then read in its
-diff.
+The record holds the meaning of the statements: each definition of `SketchProofs/Drawing.lean` and
+`SketchProofs/Statements.lean`, and each definition that these use from `sketch/`, from leancad and
+from the other files, with its name, its binders, its type and its body, as Lean prints them from
+the compiled library, and the theorem that proves each statement. The functions that the statements
+are about (`subjects` below) are in it by name only, and the definitions of Lean and Mathlib are not
+in it. A statement that is weakened, takes a new parameter or is left out is a difference, and so is
+a changed definition that a statement uses. After a change that is meant, `lake env lean --run
+axioms.lean record` (`scripts/sketch-proofs.sh record`) writes the record again, and the change is
+then read in its diff.
 
 The check prints the names of the declarations it read, and for each statement its theorem.
 -/
@@ -37,6 +40,14 @@ def standard : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
 /-- The files whose definitions a reader must trust. -/
 def trusted : Array Name := #[`SketchProofs.Drawing, `SketchProofs.Statements]
 
+/-- The functions that the statements are about. What they compute is proved here, so the record
+names them without their bodies. -/
+def subjects : Array Name :=
+  #[`Sketch.check, `Sketch.solve, `Sketch.proposal, `Sketch.fits, `Sketch.Exact.cosSin]
+
+/-- The packages besides Lean and Mathlib whose definitions can be part of the meaning. -/
+def packages : Array Name := #[`SketchProofs, `Sketch, `LeanKernel, `Proofs]
+
 /-- The file that holds the record. -/
 def recordFile : System.FilePath := "statements.txt"
 
@@ -45,7 +56,8 @@ def recordHead : String :=
   "-- Released under Apache 2.0 license as described in the file LICENSE.\n\
    -- Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)\n\
    -- What sketch-proofs/ states: the definitions of SketchProofs/Drawing.lean and\n\
-   -- SketchProofs/Statements.lean, as Lean prints them, and the theorem of each statement.\n\
+   -- SketchProofs/Statements.lean and those they use, as Lean prints them, and the theorem of\n\
+   -- each statement.\n\
    -- Written by `bash scripts/sketch-proofs.sh record`; the gate fails when it differs.\n"
 
 /-- How the record prints: every binder with its type, every name in full, nothing left out. -/
@@ -62,21 +74,45 @@ def shown (e : Expr) (column indent : Nat) : MetaM String := do
 /-- What the record says of one constant, or nothing for one that Lean made itself. -/
 def entry (c : ConstantInfo) : MetaM (Option String) := do
   let env ← getEnv
-  let n := c.name
-  if n.isInternalDetail || isAuxRecursor env n || isNoConfusion env n ||
+  let n := privateToUserName c.name
+  -- a definition by recursion prints as a call of its body, which has the name `_f`
+  if (n.isInternalDetail && n.getString! != "_f") || isAuxRecursor env c.name ||
+      isAuxRecursor env c.name.getPrefix || isNoConfusion env c.name ||
       n.getString! matches "ctorIdx" | "noConfusionType" then return none
   let head := fun (kind : String) => do
     let start := s!"{kind} {n} : "
     return start ++ (← shown c.type start.length 4)
   match c with
   | .defnInfo d =>
-    if env.isProjectionFn n || (← isInstance n) then return none
+    if env.isProjectionFn c.name then return none
     return some s!"{← head "def"} :=\n  {← shown d.value 2 2}"
   | .inductInfo _ => return some (← head "inductive")
   | .ctorInfo _ => return some (← head "constructor")
   | .axiomInfo _ => return some (← head "axiom")
   | .opaqueInfo _ => return some (← head "opaque")
   | _ => return none
+
+/-- What the constants `start` use from `packages`, themselves or through others, without going into
+`subjects`. -/
+def meaning (env : Environment) (start : Array ConstantInfo) : Array ConstantInfo := Id.run do
+  let ours := fun (n : Name) => (env.getModuleIdxFor? n).any fun i =>
+    packages.contains env.header.moduleNames[i]!.getRoot
+  let mut seen : NameSet := {}
+  let mut todo := start
+  let mut found := #[]
+  while h : todo.size > 0 do
+    let c := todo[todo.size - 1]
+    todo := todo.pop
+    let mut used := c.type.getUsedConstants ++ (c.value?.map (·.getUsedConstants)).getD #[]
+    if let .inductInfo i := c then used := used ++ i.ctors.toArray
+    for n in used do
+      if ours n && !seen.contains n && !subjects.contains n then
+        seen := seen.insert n
+        if let some c := env.find? n then
+          unless c matches .thmInfo _ do
+            todo := todo.push c
+            found := found.push c
+  return found
 
 /-- Whether the declaration is a proposition, or one for each value of its parameters. -/
 def isStatement (c : ConstantInfo) : MetaM Bool :=
@@ -131,8 +167,17 @@ unsafe def main (args : List String) : IO UInt32 := do
     record := record ++ s!"\n-- {m}\n"
     for c in mine.filter (from? · == some m) do
       if let some t ← inMeta env (entry c) then record := record ++ s!"\n{t}\n"
+  let start := mine.filter fun c => (from? c).any trusted.contains && !(c matches .thmInfo _)
+  record := record ++
+    "\n-- What they use from elsewhere: sketch/, leancad and the other files of this package\n"
+  for c in (meaning env start).qsort fun a b => a.name.lt b.name do
+    unless (from? c).any trusted.contains do
+      if let some t ← inMeta env (entry c) then record := record ++ s!"\n{t}\n"
   record := record ++ "\n-- The theorem of each statement\n\n"
   for g in goals do
+    unless (from? g).any trusted.contains do
+      IO.println s!"axioms: the statement {g.name} is outside the files that the record holds"
+      bad := true
     let p ← inMeta env (proved g)
     match mine.find? fun c => (c matches .thmInfo _) && c.type.eqv p with
     | some t =>

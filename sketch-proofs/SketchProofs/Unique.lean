@@ -12,7 +12,9 @@ sketch. Each step of the plan is true of it (`Sketch.NextOk`), and a step finds 
 that its loci allow, so the drawing's own position is among the candidates; the choices, which the
 drawing satisfies, leave only that one. So after each step the values found are the drawing's, and
 after the last they are all of it. With the values themselves a solution (`Sketch.solve_satisfies`),
-there is exactly one.
+there is exactly one. All of this is with the choices that the solver lists as exceptions allowed on
+their boundary: a sketch with such a choice can have no drawing that satisfies every choice
+strictly.
 
 A choice may be on its boundary in the drawing only where the solver made it moot. `moot_spec` shows
 that a choice which picked a position is never one of those.
@@ -220,7 +222,8 @@ theorem steps_spec (wf : s.malformed = none) {b : Budget} {moot : List ℕ}
     · exact placed_mono (old j hj c hc i hi)
     · exact now j (step_moot hD j hj) c hc i hi
 
-/-- **A solved sketch has exactly one solution**: the solver's values. -/
+/-- **A solved sketch has exactly one solution**, the solver's values, when the choices that the
+solver lists as exceptions may be on their boundary. -/
 theorem solve_unique : Spec.SolveUnique := by
   intro s b sol h
   refine ⟨solve_satisfies h, fun d S => ?_⟩
@@ -241,7 +244,8 @@ theorem solve_unique : Spec.SolveUnique := by
     simp only [Values.drawing, hr, Option.map_some, Option.getD_some]
     exact (hv.radius hr).2.symm
 
-/-- A proposal that the checker accepts is the one drawing that satisfies the sketch. -/
+/-- A proposal that the checker accepts is the one drawing that satisfies the sketch, when the
+choices that the solver lists as exceptions may be on their boundary. -/
 theorem proposal_unique : Spec.ProposalUnique := by
   intro s h
   refine ⟨check_sound s _ _ h, fun d S => ?_⟩

@@ -1,7 +1,8 @@
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -- What sketch-proofs/ states: the definitions of SketchProofs/Drawing.lean and
--- SketchProofs/Statements.lean, as Lean prints them, and the theorem of each statement.
+-- SketchProofs/Statements.lean and those they use, as Lean prints them, and the theorem of
+-- each statement.
 -- Written by `bash scripts/sketch-proofs.sh record`; the gate fails when it differs.
 
 -- SketchProofs.Drawing
@@ -167,6 +168,472 @@ def Sketch.Spec.SolveUnique : Prop :=
     s.solve b = Except.ok sol →
       s.Satisfies sol.moot sol.values.drawing ∧
         ∀ (d : Sketch.Drawing), s.Satisfies sol.moot d → s.Agree d sol.values.drawing
+
+-- What they use from elsewhere: sketch/, leancad and the other files of this package
+
+inductive Sketch : Type
+
+inductive LeanKernel.Flat : Type
+
+inductive LeanKernel.Surd : Type
+
+def LeanKernel.instDecidableEqFlat : DecidableEq LeanKernel.Flat :=
+  LeanKernel.instDecidableEqFlat.decEq
+
+def LeanKernel.instDecidableEqSurd : DecidableEq LeanKernel.Surd :=
+  LeanKernel.instDecidableEqSurd.decEq
+
+def LeanKernel.termsVal : List (ℕ × ℚ) → ℝ :=
+  fun (l : List (ℕ × ℚ)) => (List.map (fun (t : ℕ × ℚ) => (↑t.2 : ℝ) * √(↑t.1 : ℝ)) l).sum
+
+inductive Sketch.Budget : Type
+
+inductive Sketch.Choice : Type
+
+inductive Sketch.Constraint : Type
+
+inductive Sketch.Dir : Type
+
+inductive Sketch.Entity : Type
+
+inductive Sketch.Growth : Type
+
+inductive Sketch.Len : Type
+
+inductive Sketch.Line : Type
+
+inductive Sketch.Locus : Type
+
+inductive Sketch.Plan : Type
+
+inductive Sketch.Refusal : Type
+
+inductive Sketch.Solution : Type
+
+inductive Sketch.Step : Type
+
+inductive Sketch.Unknown : Type
+
+inductive Sketch.Values : Type
+
+def Sketch.all : Sketch → List Sketch.Constraint :=
+  fun (s : Sketch) => s.constraints ++ s.implied
+
+def Sketch.entity? : Sketch → ℕ → Option Sketch.Entity :=
+  fun (s : Sketch) (i : ℕ) => s.entities[i]?
+
+def Sketch.implied : Sketch → List Sketch.Constraint :=
+  fun (s : Sketch) =>
+    List.flatMap
+      (fun (x : Sketch.Entity × ℕ) =>
+        match x with
+        | (e, i) =>
+          match e with
+          | Sketch.Entity.arc name centre a b ccw =>
+            [Sketch.Constraint.onObject a i, Sketch.Constraint.onObject b i]
+          | x => [])
+      s.entities.zipIdx
+
+def Sketch.isPoint : Sketch → ℕ → Bool :=
+  fun (s : Sketch) (i : ℕ) => Option.any Sketch.Entity.isPoint (s.entity? i)
+
+def Sketch.isRound : Sketch → ℕ → Bool :=
+  fun (s : Sketch) (i : ℕ) => Option.any (fun (x : Sketch.Entity) => x.centre?.isSome) (s.entity? i)
+
+def Sketch.isStraight : Sketch → ℕ → Bool :=
+  fun (s : Sketch) (i : ℕ) => Option.any (fun (x : Sketch.Entity) => x.ends?.isSome) (s.entity? i)
+
+constructor Sketch.mk : List Sketch.Entity → List Sketch.Constraint → List Sketch.Choice → Sketch
+
+def LeanKernel.Flat.Fit : LeanKernel.Flat → Prop :=
+  fun (x : LeanKernel.Flat) => ∀ t ∈ x.terms, t.1 ≠ (0 : ℕ)
+
+constructor LeanKernel.Flat.mk : List (ℕ × ℚ) → LeanKernel.Flat
+
+def LeanKernel.Flat.val : LeanKernel.Flat → ℝ :=
+  fun (a : LeanKernel.Flat) => LeanKernel.termsVal a.terms
+
+def LeanKernel.Solid.P2 : Type :=
+  LeanKernel.Surd × LeanKernel.Surd
+
+def LeanKernel.Surd.Fit : LeanKernel.Surd → Prop :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.Fit._f
+
+def LeanKernel.Surd.before : LeanKernel.Surd → LeanKernel.Surd → Bool :=
+  fun (r s : LeanKernel.Surd) =>
+    Decidable.decide (r.depth < s.depth) || r.depth == s.depth && r.order s == Ordering.lt
+
+def LeanKernel.Surd.depth : LeanKernel.Surd → ℕ :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.depth._f
+
+constructor LeanKernel.Surd.ext : LeanKernel.Surd →
+      LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd
+
+constructor LeanKernel.Surd.flat : LeanKernel.Flat → LeanKernel.Surd
+
+def LeanKernel.Surd.flatOrder : List (ℕ × ℚ) → List (ℕ × ℚ) → Ordering :=
+  fun (x x_1 : List (ℕ × ℚ)) =>
+    List.brecOn (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x
+      LeanKernel.Surd.flatOrder._f x_1
+
+def LeanKernel.Surd.order : LeanKernel.Surd → LeanKernel.Surd → Ordering :=
+  fun (x x_1 : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Ordering) x
+      LeanKernel.Surd.order._f x_1
+
+def LeanKernel.Surd.roots : LeanKernel.Surd → Finset LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.roots._f
+
+def LeanKernel.Surd.val : LeanKernel.Surd → ℝ :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.val._f
+
+def LeanKernel.Val.IsTurn : (ℝ → ℝ) → (ℝ → ℝ) → LeanKernel.Surd × LeanKernel.Surd → ℝ → Prop :=
+  fun (C S : ℝ → ℝ) (z : LeanKernel.Surd × LeanKernel.Surd) (t : ℝ) =>
+    z.1.Fit ∧ z.2.Fit ∧ z.1.val = C t ∧ z.2.val = S t
+
+def LeanKernel.instDecidableEqFlat.decEq : (x x_1 : LeanKernel.Flat) → Decidable (x = x_1) :=
+  fun (x x_1 : LeanKernel.Flat) =>
+    match x, x_1 with
+    | { terms := a }, { terms := b } =>
+      if h : a = b then h ▸ Decidable.isTrue (LeanKernel.instDecidableEqFlat.decEq._proof_1 a)
+      else Decidable.isFalse (LeanKernel.instDecidableEqFlat.decEq._proof_2 a b h)
+
+def LeanKernel.instDecidableEqSurd.decEq : (x x_1 : LeanKernel.Surd) → Decidable (x = x_1) :=
+  fun (x x_1 : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) =>
+      (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) x LeanKernel.instDecidableEqSurd.decEq._f x_1
+
+constructor Sketch.Budget.mk : ℕ → ℕ → ℕ → Sketch.Budget
+
+constructor Sketch.Choice.ahead : ℕ → ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.behind : ℕ → ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.east : ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.left : ℕ → ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.north : ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.right : ℕ → ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.south : ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Choice.west : ℕ → ℕ → Sketch.Choice
+
+constructor Sketch.Constraint.angle : ℕ → ℕ → ℚ → Sketch.Constraint
+
+constructor Sketch.Constraint.coincident : ℕ → ℕ → Sketch.Constraint
+
+constructor Sketch.Constraint.distance : ℕ → ℕ → LeanKernel.Surd → Sketch.Constraint
+
+constructor Sketch.Constraint.equal : ℕ → ℕ → Sketch.Constraint
+
+constructor Sketch.Constraint.fixed : ℕ → LeanKernel.Surd → LeanKernel.Surd → Sketch.Constraint
+
+constructor Sketch.Constraint.horizontal : ℕ → Sketch.Constraint
+
+constructor Sketch.Constraint.onObject : ℕ → ℕ → Sketch.Constraint
+
+constructor Sketch.Constraint.parallel : ℕ → ℕ → Sketch.Constraint
+
+constructor Sketch.Constraint.perpendicular : ℕ → ℕ → Sketch.Constraint
+
+constructor Sketch.Constraint.radius : ℕ → LeanKernel.Surd → Sketch.Constraint
+
+constructor Sketch.Constraint.tangent : ℕ → ℕ → Bool → Sketch.Constraint
+
+constructor Sketch.Constraint.vertical : ℕ → Sketch.Constraint
+
+constructor Sketch.Dir.axis : Sketch.Dir
+
+constructor Sketch.Dir.of : ℕ → ℕ → Sketch.Dir
+
+constructor Sketch.Dir.turn : Sketch.Dir → ℚ → Sketch.Dir
+
+constructor Sketch.Entity.arc : String → ℕ → ℕ → ℕ → Bool → Sketch.Entity
+
+def Sketch.Entity.centre? : Sketch.Entity → Option ℕ :=
+  fun (x : Sketch.Entity) =>
+    match x with
+    | Sketch.Entity.circle name c => Option.some c
+    | Sketch.Entity.arc name c start stop ccw => Option.some c
+    | x => Option.none
+
+constructor Sketch.Entity.circle : String → ℕ → Sketch.Entity
+
+def Sketch.Entity.ends? : Sketch.Entity → Option (ℕ × ℕ) :=
+  fun (x : Sketch.Entity) =>
+    match x with
+    | Sketch.Entity.line name a b => Option.some (a, b)
+    | Sketch.Entity.segment name a b => Option.some (a, b)
+    | x => Option.none
+
+def Sketch.Entity.isPoint : Sketch.Entity → Bool :=
+  fun (x : Sketch.Entity) =>
+    match x with
+    | Sketch.Entity.point name => Bool.true
+    | x => Bool.false
+
+constructor Sketch.Entity.line : String → ℕ → ℕ → Sketch.Entity
+
+constructor Sketch.Entity.point : String → Sketch.Entity
+
+constructor Sketch.Entity.segment : String → ℕ → ℕ → Sketch.Entity
+
+constructor Sketch.Growth.mk : ℕ → ℕ → ℕ → ℕ → Sketch.Growth
+
+constructor Sketch.Len.add : Sketch.Len → Sketch.Len → Sketch.Len
+
+constructor Sketch.Len.between : ℕ → ℕ → Sketch.Len
+
+constructor Sketch.Len.fromLine : ℕ → Sketch.Line → Sketch.Len
+
+constructor Sketch.Len.given : LeanKernel.Surd → Sketch.Len
+
+constructor Sketch.Len.radius : ℕ → Sketch.Len
+
+constructor Sketch.Len.sub : Sketch.Len → Sketch.Len → Sketch.Len
+
+constructor Sketch.Line.mk : ℕ → Sketch.Dir → Sketch.Line
+
+constructor Sketch.Locus.circle : ℕ → Sketch.Len → Sketch.Locus
+
+constructor Sketch.Locus.line : Sketch.Line → Sketch.Locus
+
+constructor Sketch.Locus.offset : Sketch.Line → Sketch.Len → Sketch.Locus
+
+constructor Sketch.Locus.thales : ℕ → ℕ → Sketch.Locus
+
+constructor Sketch.Plan.mk : List Sketch.Step → List ℕ → Sketch.Plan
+
+inductive Sketch.Refusal.Kind : Type
+
+constructor Sketch.Refusal.mk : Sketch.Refusal.Kind →
+      String → List Sketch.Unknown → List ℕ → ℤ → Sketch.Refusal
+
+constructor Sketch.Solution.mk : Sketch →
+      Sketch.Plan → Sketch.Values → List Sketch.Growth → List ℕ → Sketch.Budget → Sketch.Solution
+
+constructor Sketch.Step.fix : ℕ → LeanKernel.Surd → LeanKernel.Surd → List ℕ → Sketch.Step
+
+constructor Sketch.Step.meet : ℕ →
+      Sketch.Locus →
+        Sketch.Locus → List ℕ → List ℕ → List (Sketch.Locus × Sketch.Locus × List ℕ) → Sketch.Step
+
+constructor Sketch.Step.same : ℕ → ℕ → List ℕ → Sketch.Step
+
+constructor Sketch.Step.size : ℕ → Sketch.Len → List ℕ → Sketch.Step
+
+constructor Sketch.Step.touch : ℕ →
+      ℕ → ℕ → Sketch.Len → ℕ → Sketch.Len → List ℕ → List ℕ → Sketch.Step
+
+constructor Sketch.Unknown.point : ℕ → Sketch.Unknown
+
+constructor Sketch.Unknown.radius : ℕ → Sketch.Unknown
+
+constructor Sketch.Values.mk : Array (Option LeanKernel.Solid.P2) →
+      Array (Option LeanKernel.Surd) → Sketch.Values
+
+def Sketch.Values.point? : Sketch.Values → ℕ → Option LeanKernel.Solid.P2 :=
+  fun (v : Sketch.Values) (i : ℕ) => v.points.getD i Option.none
+
+def Sketch.Values.radius? : Sketch.Values → ℕ → Option LeanKernel.Surd :=
+  fun (v : Sketch.Values) (i : ℕ) => v.radii.getD i Option.none
+
+def LeanKernel.Surd.Fit._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Prop :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Prop) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        x.Fit
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        x.1.1 ∧
+          x.2.1.1 ∧ x.2.2.1 ∧ (0 : ℝ) < r.val ∧ ∀ g ∈ a.roots ∪ b.roots, g.before r = Bool.true)
+      f
+
+def LeanKernel.Surd.depth._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℕ :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℕ) x with
+      | LeanKernel.Surd.flat x => fun (x : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        (0 : ℕ)
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        Max.max (Max.max x.1.1 x.2.1.1) (x.2.2.1 + (1 : ℕ)))
+      f
+
+def LeanKernel.Surd.flatOrder._f : (x : List (ℕ × ℚ)) →
+      List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x →
+        List (ℕ × ℚ) → Ordering :=
+  fun (x : List (ℕ × ℚ))
+      (f : List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x)
+      (x_1 : List (ℕ × ℚ)) =>
+    (match (motive :=
+        (x : List (ℕ × ℚ)) →
+          List (ℕ × ℚ) →
+            List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x → Ordering)
+        x, x_1 with
+      | [], [] =>
+        fun (x : List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) []) =>
+        Ordering.eq
+      | [], x =>
+        fun (x : List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) []) =>
+        Ordering.lt
+      | x, [] =>
+        fun (x : List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x) =>
+        Ordering.gt
+      | (n, p) :: a, (m, q) :: b =>
+        fun
+          (x :
+            List.below (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering)
+              ((n, p) :: a)) =>
+        (Ord.compare n m).then
+          ((Ord.compare p.num q.num).then ((Ord.compare p.den q.den).then (x.1 b))))
+      f
+
+def LeanKernel.Surd.order._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Ordering) x →
+        LeanKernel.Surd → Ordering :=
+  fun (x : LeanKernel.Surd)
+      (f :
+        LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Ordering) x)
+      (x_1 : LeanKernel.Surd) =>
+    (match (motive :=
+        (x : LeanKernel.Surd) →
+          LeanKernel.Surd →
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+                LeanKernel.Surd → Ordering) x →
+              Ordering)
+        x, x_1 with
+      | LeanKernel.Surd.flat x, LeanKernel.Surd.flat y =>
+        fun
+          (x_2 :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → Ordering) (LeanKernel.Surd.flat x)) =>
+        LeanKernel.Surd.flatOrder x.terms y.terms
+      | LeanKernel.Surd.flat x, a.ext b r =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → Ordering) (LeanKernel.Surd.flat x)) =>
+        Ordering.lt
+      | a.ext b r, LeanKernel.Surd.flat x =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → Ordering) (a.ext b r)) =>
+        Ordering.gt
+      | a.ext b r, c.ext d s =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → Ordering) (a.ext b r)) =>
+        (x.2.2.1 s).then ((x.1.1 c).then (x.2.1.1 d)))
+      f
+
+def LeanKernel.Surd.roots._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below x → Finset LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Finset LeanKernel.Surd)
+        x with
+      | LeanKernel.Surd.flat x => fun (x : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) => ∅
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        Insert.insert r (x.1.1 ∪ x.2.1.1 ∪ x.2.2.1))
+      f
+
+def LeanKernel.Surd.val._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℝ :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℝ) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        x.val
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) => x.1.1 + x.2.1.1 * √x.2.2.1)
+      f
+
+def LeanKernel.instDecidableEqSurd.decEq._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+          (x_1 : LeanKernel.Surd) → Decidable (x = x_1)) x →
+        (x_1 : LeanKernel.Surd) → Decidable (x = x_1) :=
+  fun (x : LeanKernel.Surd)
+      (f :
+        LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+          (x_1 : LeanKernel.Surd) → Decidable (x = x_1)) x)
+      (x_1 : LeanKernel.Surd) =>
+    (match (motive :=
+        (x x_2 : LeanKernel.Surd) →
+          LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              (x_3 : LeanKernel.Surd) → Decidable (x = x_3)) x →
+            Decidable (x = x_2))
+        x, x_1 with
+      | LeanKernel.Surd.flat a, LeanKernel.Surd.flat b =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (LeanKernel.Surd.flat a)) =>
+        if h : a = b then h ▸ Decidable.isTrue rfl
+        else
+          Decidable.isFalse fun (n : LeanKernel.Surd.flat a = LeanKernel.Surd.flat b) =>
+            LeanKernel.Surd.flat.noConfusion n fun (x_eq : a = b) => h x_eq
+      | LeanKernel.Surd.flat x, a.ext b r =>
+        fun
+          (x_2 :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (LeanKernel.Surd.flat x)) =>
+        Decidable.isFalse fun (h : LeanKernel.Surd.flat x = a.ext b r) =>
+          False.elim (noConfusion_of_Nat LeanKernel.Surd.ctorIdx h)
+      | a.ext b r, LeanKernel.Surd.flat x =>
+        fun
+          (x_2 :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (a.ext b r)) =>
+        Decidable.isFalse fun (h : a.ext b r = LeanKernel.Surd.flat x) =>
+          False.elim (noConfusion_of_Nat LeanKernel.Surd.ctorIdx h)
+      | a.ext a_1 a_2, b.ext b_1 b_2 =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (a.ext a_1 a_2)) =>
+        let inst : Decidable (a = b) := x.1.1 b;
+        if h : a = b then
+          h ▸
+            let inst : Decidable (a = a) := x.1.1 a;
+            let inst : Decidable (a_1 = b_1) := x.2.1.1 b_1;
+            if h : a_1 = b_1 then
+              h ▸
+                let inst : Decidable (a_1 = a_1) := x.2.1.1 a_1;
+                let inst : Decidable (a_2 = b_2) := x.2.2.1 b_2;
+                if h : a_2 = b_2 then
+                  h ▸
+                    let inst : Decidable (a_2 = a_2) := x.2.2.1 a_2;
+                    Decidable.isTrue rfl
+                else
+                  Decidable.isFalse fun (n : a.ext a_1 a_2 = a.ext a_1 b_2) =>
+                    LeanKernel.Surd.ext.noConfusion n
+                      fun (a_eq : a = a) (b_eq : a_1 = a_1) (r_eq : a_2 = b_2) => h r_eq
+            else
+              Decidable.isFalse fun (n : a.ext a_1 a_2 = a.ext b_1 b_2) =>
+                LeanKernel.Surd.ext.noConfusion n
+                  fun (a_eq : a = a) (b_eq : a_1 = b_1) (r_eq : a_2 = b_2) => h b_eq
+        else
+          Decidable.isFalse fun (n : a.ext a_1 a_2 = b.ext b_1 b_2) =>
+            LeanKernel.Surd.ext.noConfusion n
+              fun (a_eq : a = b) (b_eq : a_1 = b_1) (r_eq : a_2 = b_2) => h a_eq)
+      f
+
+constructor Sketch.Refusal.Kind.ambiguous : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.fault : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.inconsistent : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.malformed : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.notConstructible : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.notExact : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.overDetermined : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.tooLarge : Sketch.Refusal.Kind
+
+constructor Sketch.Refusal.Kind.underDetermined : Sketch.Refusal.Kind
 
 -- The theorem of each statement
 

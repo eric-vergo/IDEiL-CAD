@@ -21,9 +21,10 @@ the constraints together with the choices.
 * `Sketch.Spec.Fits`: a number that `Sketch.fits` accepts has the form leancad's proofs ask for.
 * `Sketch.Spec.CosSin`: wherever the sketcher gives an exact cosine and sine, they are right.
 * `Sketch.Spec.CheckSound`: values that the exact checker accepts satisfy the sketch.
-* `Sketch.Spec.SolveUnique`: the solver's values satisfy a solved sketch, and no other drawing does.
+* `Sketch.Spec.SolveUnique`: the solver's values satisfy a solved sketch, and no other drawing does,
+  with the choices that the solver lists as exceptions allowed on their boundary.
 * `Sketch.Spec.ProposalUnique`: a proposal that the checker accepts is the one drawing that
-  satisfies the sketch.
+  satisfies the sketch, with the same exceptions allowed.
 -/
 
 namespace Sketch.Spec
@@ -56,7 +57,8 @@ def SolveUnique : Prop := ∀ (s : Sketch) (b : Budget) (sol : Solution), s.solv
     ∀ d : Drawing, s.Satisfies sol.moot d → s.Agree d sol.values.drawing
 
 /-- If the checker accepts the solver's own proposal for `s`, the proposal satisfies `s` and is, up
-to `Sketch.Agree`, the only drawing that does. Proved by `Sketch.proposal_unique`. -/
+to `Sketch.Agree`, the only drawing that does, with the choices that the solver lists as exceptions
+(`s.proposal.2`) allowed on their boundary. Proved by `Sketch.proposal_unique`. -/
 def ProposalUnique : Prop := ∀ s : Sketch, s.check s.proposal.1 s.proposal.2 = true →
   s.Satisfies s.proposal.2 s.proposal.1.drawing ∧
     ∀ d : Drawing, s.Satisfies s.proposal.2 d → s.Agree d s.proposal.1.drawing

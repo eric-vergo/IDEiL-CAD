@@ -3,8 +3,8 @@
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 # The package sketch-proofs/ (what the sketcher's exact checker proves over the real numbers,
 # docs/design/sketcher.md): its package folder filled from what is on this machine, and its check.
-# Nothing is fetched, and Mathlib is not built: the package uses the one built copy that leancad's
-# own proofs use, through links.
+# Nothing is fetched, and Mathlib is not built: all worktrees of this repository
+# read one built copy of it, through links.
 #
 #   bash scripts/sketch-proofs.sh fill [--replace] [--wait SECS]
 #   bash scripts/sketch-proofs.sh check
@@ -18,21 +18,26 @@
 #     leancad_proofs  a git clone of that same folder at the manifest's revision, its origin set to
 #                     the manifest's URL (leancad's own repository, whose folder proofs/ is the
 #                     package; it is built in place by the first gate);
-#     any other       (Mathlib and what it needs) a symbolic link to the folder of that name in
-#                     leancad's proofs package, <leancad>/proofs/.lake/packages (<leancad>:
-#                     LEANCAD_DIR, default the folder leancad beside this repository's main
-#                     checkout). That proofs package must have been built there once.
-#   The linked folders are only read, by every checkout that has the links: a clone of
-#   sketch-proofs/.lake (scripts/cad-worktree.sh add) copies the links and not Mathlib, whose copies
-#   would fill the machine's table of open files. When leancad moves to another Mathlib, check and
-#   gate stop and name the revisions, until the manifest here moves too.
+#     any other       (Mathlib and what it needs) a symbolic link to the folder of that name in the
+#                     store, <main checkout>-packages/KEY, where KEY comes from the names, the
+#                     revisions and the URLs of these packages in the manifest.
+#   When the store has no folder KEY, fill makes it first: clones (cp -c -R -p) of the packages of
+#   leancad's proofs, <leancad>/proofs/.lake/packages (<leancad>: LEANCAD_DIR, default the folder
+#   leancad beside this repository's main checkout), with their builds. That proofs package must
+#   have been built there once. Then it takes the write permission of the whole folder away: a
+#   command that would change it (lake clean, a Lake command after a move of the pin, rm -rf through
+#   a link) stops with an error and changes nothing, neither there nor in leancad's own folder.
+#   A clone of sketch-proofs/.lake (scripts/cad-worktree.sh add) copies the links and not Mathlib,
+#   whose copies would fill the machine's table of open files. A folder KEY that no worktree links
+#   to any more is deleted by hand: chmod -R u+w DIR, then rm -rf DIR.
 #   Every source is first compared with the manifest: at another revision or with changed tracked
-#   files, it is named with both revisions and nothing at all is made. This checkout's packages are
-#   read under its build lock (scripts/build-lock.sh run, waiting at most SECS, default 7200), so do
-#   not run fill while you hold it. A folder or link that is as described is left as it is; when all
+#   files, it is named with both revisions and nothing at all is made. The two trees are read under
+#   their build locks (scripts/build-lock.sh run, waiting at most SECS, default 7200), so do not run
+#   fill while you hold the lock of either. A folder or link that is as described is left as it is; when all
 #   are, no lock is taken and nothing is written. One at another revision stops fill; with --replace
 #   it is removed and made again, unless it has changed tracked files, and so is a copy that stands
-#   where a link belongs. Removing a link leaves its folder alone. Last, fill runs check.
+#   where a link belongs. A link to another folder than the store's counts as a difference.
+#   Removing a link leaves its folder alone. Last, fill runs check.
 # check: each git package's folder is a checkout of its own at the manifest's revision and URL
 #   without changed tracked files, and `lake build --no-build` says that Mathlib is built and
 #   current. It fills and builds nothing.
@@ -69,12 +74,17 @@ die() { echo "sketch-proofs: $2" >&2; exit "$1"; }
 # usage: print the commands of the header and exit 2.
 usage() { sed -n '9,13s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
-# leancad_dir: print leancad's checkout (LEANCAD_DIR, else the folder beside the main checkout).
-leancad_dir() {
+# main_checkout: print the main checkout of this repository.
+main_checkout() {
   local gd
-  if [ -n "${LEANCAD_DIR:-}" ]; then printf '%s\n' "$LEANCAD_DIR"; return; fi
   gd="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" || return 1
-  printf '%s\n' "$(dirname "$(dirname "$gd")")/leancad"
+  dirname "$gd"
+}
+
+# store_dir: print the store's folder for the packages that the manifest pins (see the header).
+store_dir() {
+  printf '%s\n' "$MAIN-packages/$(printf '%s\n' "$PINS" | awk '$1 != "leancad" && $1 != "leancad_proofs"' |
+    shasum -a 256 | cut -c1-12)"
 }
 
 # pins: print name, revision and URL of each git package of the manifest, separated by blanks;
@@ -93,12 +103,19 @@ for p in json.load(open(sys.argv[1], encoding="utf-8"))["packages"]:
 PY
 }
 
-# source_of NAME: print the folder that the package NAME is copied from.
+# linked NAME: whether the package NAME is a link into the store and not a copy of its own.
+linked() { case "$1" in leancad|leancad_proofs) return 1 ;; esac; }
+
+# source_of NAME: print the folder that the package NAME is copied from or linked to.
 source_of() {
-  case "$1" in
-    leancad|leancad_proofs) printf '%s\n' "$own/leancad" ;;
-    *) printf '%s\n' "$LEANCAD/proofs/.lake/packages/$1" ;;
-  esac
+  if linked "$1"; then printf '%s\n' "$STORE/$1"; else printf '%s\n' "$own/leancad"; fi
+}
+
+# strayed NAME: print why the folder of the package NAME is a link to another place than the store;
+# nothing when it is the store's link or no link at all.
+strayed() {
+  [ ! -L "$folder/$1" ] || [ "$(readlink "$folder/$1")" = "$(source_of "$1")" ] ||
+    echo "$folder/$1 is a link to $(readlink "$folder/$1"), not to $(source_of "$1")"
 }
 
 # fault DIR REV: print why DIR is not a git checkout of its own at REV with unchanged tracked
@@ -115,8 +132,38 @@ fault() {
     echo "$1 has changed tracked files"
 }
 
-# linked NAME: whether the package NAME is a link to leancad's folder and not a copy of its own.
-linked() { case "$1" in leancad|leancad_proofs) return 1 ;; esac; }
+# make_store: make the store's folder for the manifest from the packages of leancad's proofs, each
+# first compared with the manifest; run by fill under leancad's build lock. The folder is made beside
+# its place, loses its write permission and is then renamed, so it is never seen half made; when
+# another fill was first, its folder stays. Each index is written again after the files lost their
+# permission, because git status reads every file whose times differ from the index.
+make_store() {
+  local n rev url from bad=0 f tmp
+  while read -r n rev url; do
+    linked "$n" || continue
+    from="$LEANCAD/proofs/.lake/packages/$n"
+    f="$(fault "$from" "$rev")"
+    [ -n "$f" ] || [ "$(git -C "$from" config --get remote.origin.url)" = "$url" ] ||
+      f="$from does not have the origin $url"
+    [ -z "$f" ] || { echo "sketch-proofs: $n: $f" >&2; bad=1; }
+  done <<<"$PINS"
+  [ "$bad" = 0 ] || die 1 "a source differs from the manifest; nothing was made. Mathlib is not built or fetched here: leancad's proofs package ($LEANCAD/proofs) must be at the revisions of the manifest and built there (in that folder: lake exe cache get, then lake build)"
+  mkdir -p "$(dirname "$STORE")" || return 1
+  tmp="$(mktemp -d "$STORE.new.XXXXXX")" || return 1
+  # shellcheck disable=SC2064
+  trap "[ ! -e '$tmp' ] || { chmod -R u+w '$tmp'; rm -rf '$tmp'; }" EXIT
+  while read -r n rev url; do
+    linked "$n" || continue
+    from="$LEANCAD/proofs/.lake/packages/$n"
+    cp -c -R -p "$from/" "$tmp/$n" || die 1 "the clone of $n failed"
+    chmod -R a-w "$tmp/$n" && chmod u+w "$tmp/$n/.git" &&
+      git -C "$tmp/$n" status --porcelain --untracked-files=no >/dev/null || die 1 "the index of $n was not written"
+  done <<<"$PINS"
+  chmod -R a-w "$tmp" || return 1
+  python3 -I -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$tmp" "$STORE" 2>/dev/null ||
+    [ -d "$STORE" ] || die 1 "the new folder could not be put at $STORE"
+  echo "sketch-proofs: made $STORE from $LEANCAD/proofs/.lake/packages, without write permission"
+}
 
 # copy_packages NAME...: make each package NAME from its source, first compared with the manifest;
 # run by fill, for copies under the build lock of this checkout. Each folder or link is made beside
@@ -128,7 +175,7 @@ copy_packages() {
     f="$(fault "$(source_of "$n")" "$rev")"
     [ -z "$f" ] || { echo "sketch-proofs: $n: $f" >&2; bad=1; }
   done
-  [ "$bad" = 0 ] || die 1 "a source differs from the manifest; nothing was made. Mathlib is not built or fetched here: leancad's proofs package ($LEANCAD/proofs) must be at the revisions of the manifest and built there (in that folder: lake exe cache get, then lake build)"
+  [ "$bad" = 0 ] || die 1 "a source differs from the manifest; nothing was made"
   mkdir -p "$folder" || return 1
   tmp="$(mktemp -d "$folder/.new.XXXXXX")" || return 1
   # shellcheck disable=SC2064
@@ -155,7 +202,7 @@ fill() {
   local n rev url f bad=0 ours="" theirs="" rc
   while read -r n rev url; do
     if [ -e "$folder/$n" ] || [ -L "$folder/$n" ]; then
-      f="$(fault "$folder/$n" "$rev")"
+      f="$(strayed "$n")"; [ -n "$f" ] || f="$(fault "$folder/$n" "$rev")"
       if [ -z "$f" ] && [ "$REPLACE" = 1 ] && linked "$n" && [ ! -L "$folder/$n" ]; then
         f="$folder/$n is a copy where a link belongs"
       fi
@@ -172,7 +219,13 @@ fill() {
   [ "$bad" = 0 ] || die 1 "a folder of $folder differs from the manifest (fill --replace makes one at another revision again); nothing was made"
   # shellcheck disable=SC2086
   if [ -n "$theirs" ]; then
-    [ -d "$LEANCAD" ] || die 1 "there is no leancad checkout at $LEANCAD: this package needs one there (or at LEANCAD_DIR), its folder proofs/ at the revisions of $pkg/lake-manifest.json and built, because Mathlib is not built or fetched here"
+    if [ ! -d "$STORE" ]; then
+      [ -d "$LEANCAD" ] || die 1 "there is no leancad checkout at $LEANCAD: this package needs one there (or at LEANCAD_DIR), its folder proofs/ at the revisions of $pkg/lake-manifest.json and built, because Mathlib is not built or fetched here"
+      bash "$here/build-lock.sh" run --tree "$LEANCAD" --wait "$WAIT" --why "copies for $STORE" -- \
+        bash "$here/sketch-proofs.sh" make-store
+      rc=$?
+      [ "$rc" = 0 ] || exit "$rc"
+    fi
     bash "$here/sketch-proofs.sh" copy-packages $theirs || exit
   fi
   # shellcheck disable=SC2086
@@ -189,7 +242,7 @@ fill() {
 check() {
   local n rev url f bad=0
   while read -r n rev url; do
-    f="$(fault "$folder/$n" "$rev")"
+    f="$(strayed "$n")"; [ -n "$f" ] || f="$(fault "$folder/$n" "$rev")"
     [ -n "$f" ] || [ "$(git -C "$folder/$n" config --get remote.origin.url)" = "$url" ] ||
       f="$folder/$n does not have the origin $url"
     if [ -n "$f" ]; then echo "sketch-proofs: $f" >&2; bad=1
@@ -235,11 +288,11 @@ record() {
 # stand-in `lake` that records its arguments, prints LAKE_SAYS and refuses the arguments that match
 # LAKE_REFUSES.
 selftest() {
-  local t c l bad=0 rev1 rev2 before out st
+  local t c l bad=0 rev1 rev2 rev3 before out st link=""
   t="$(mktemp -d "${TMPDIR:-/tmp}/ideil-sketch-proofs.XXXXXX")" || exit 1
   t="$(cd "$t" && pwd -P)"
   # shellcheck disable=SC2064
-  trap "rm -rf '$t'" EXIT
+  trap "chmod -R u+w '$t'; rm -rf '$t'" EXIT
   c="$t/checkout"; l="$t/leancad"
   unset LEANCAD_DIR
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -290,6 +343,11 @@ selftest() {
   [ "$st" = 1 ] && echo "$out" | grep -q "is at .*, the manifest pins $rev2" &&
     [ -z "$(ls "$c/sketch-proofs/.lake/packages" 2>/dev/null)" ] || say "a differing revision did not stop fill: $out"
   git -C "$l/proofs/.lake/packages/mathlib" checkout -q --detach "$rev2"
+  # another origin than the manifest's: Lake would set it, which it cannot do in the store
+  git -C "$l/proofs/.lake/packages/mathlib" remote set-url origin https://example.com/other
+  run fill
+  [ "$st" = 1 ] && echo "$out" | grep -q "does not have the origin" && [ -z "$(ls "$c-packages" 2>/dev/null)" ] || say "another origin did not stop fill: $out"
+  git -C "$l/proofs/.lake/packages/mathlib" remote set-url origin https://example.com/mathlib
   # changed tracked files in a folder to copy
   echo changed >"$l/proofs/.lake/packages/mathlib/f"
   run fill
@@ -300,7 +358,7 @@ selftest() {
     [ "$(git -C "$c/sketch-proofs/.lake/packages/leancad_proofs" rev-parse HEAD)" = "$rev1" ] &&
     [ "$(git -C "$c/sketch-proofs/.lake/packages/leancad_proofs" remote get-url origin)" = https://example.com/leancad.git ] &&
     [ "$(git -C "$c/sketch-proofs/.lake/packages/mathlib" rev-parse HEAD)" = "$rev2" ] &&
-    [ "$(readlink "$c/sketch-proofs/.lake/packages/mathlib")" = "$l/proofs/.lake/packages/mathlib" ] &&
+    link="$(readlink "$c/sketch-proofs/.lake/packages/mathlib")" && [ "${link%/*/mathlib}" = "$c-packages" ] &&
     [ "$(cat "$t/lake.log")" = "build --no-build mathlib/Mathlib" ] || say "fill did not fill: $out"
   bash "$c/scripts/build-lock.sh" status --tree "$l" >/dev/null &&
     bash "$c/scripts/build-lock.sh" status --tree "$c" >/dev/null || say "fill left a build lock"
@@ -320,17 +378,34 @@ selftest() {
   run check; [ "$st" = 1 ] || say "check passed with a link that leads nowhere: $out"
   run fill --replace
   [ "$st" = 0 ] && [ -d "$c/sketch-proofs/.lake/packages/mathlib/.git" ] || say "fill --replace did not mend a link: $out"
-  # leancad's Mathlib moves: check names both revisions, and fill --replace leaves leancad alone
+  # a link to leancad's own folder is a difference, and becomes the store's link
+  ln -shf "$l/proofs/.lake/packages/mathlib" "$c/sketch-proofs/.lake/packages/mathlib"
+  run check; [ "$st" = 1 ] && echo "$out" | grep -q "is a link to" || say "check passed a link to leancad's own folder: $out"
+  run fill --replace
+  [ "$st" = 0 ] && [ "$(readlink "$c/sketch-proofs/.lake/packages/mathlib")" = "$link" ] || say "fill --replace left a link to leancad's own folder: $out"
+  # the store is protected: a removal and a new file both fail
+  rm -rf "$link" 2>/dev/null
+  ! touch "$link/new" 2>/dev/null && [ "$(cat "$link/f")" = one ] && [ -d "$link/.git" ] || say "the store could be changed"
+  run fill --replace; [ "$st" = 0 ] || say "fill --replace after a refused removal: $out"
+  # leancad's Mathlib moves, or leancad is gone: nothing changes here, because the store stays
   change "$l/proofs/.lake/packages/mathlib" three
-  run check; [ "$st" = 1 ] && echo "$out" | grep -q "the manifest pins $rev2" || say "check passed a moved Mathlib: $out"
-  run fill --replace; [ "$st" = 1 ] && [ -d "$l/proofs/.lake/packages/mathlib/.git" ] || say "fill --replace took a moved Mathlib or removed it: $out"
-  git -C "$l/proofs/.lake/packages/mathlib" checkout -q --detach "$rev2"
-  run fill --replace; [ "$st" = 0 ] || say "fill --replace did not link again: $out"
-  # no leancad: one sentence says what is needed, with the status of a failed step
+  rev3="$(git -C "$l/proofs/.lake/packages/mathlib" rev-parse HEAD)"
+  run check; [ "$st" = 0 ] || say "check failed after leancad's Mathlib moved: $out"
   mv "$l" "$l.away"
+  run fill --replace; [ "$st" = 0 ] || say "fill needs leancad although the store has the packages: $out"
+  # the pin moves: check and fill stop; without leancad one sentence says what is needed
+  manifest "$rev1" "$rev3"
+  run check; [ "$st" = 1 ] || say "check passed at another revision of Mathlib: $out"
+  run fill; [ "$st" = 1 ] || say "fill took a link to another revision: $out"
   run fill --replace; [ "$st" = 1 ] && echo "$out" | grep -q "there is no leancad checkout at" || say "fill without leancad: $st $out"
   mv "$l.away" "$l"
-  run fill --replace; [ "$st" = 0 ] || say "fill did not recover: $out"
+  run fill --replace
+  [ "$st" = 0 ] && [ "$(git -C "$c/sketch-proofs/.lake/packages/mathlib" rev-parse HEAD)" = "$rev3" ] &&
+    [ "$(git -C "$link" rev-parse HEAD)" = "$rev2" ] && [ "$(ls "$c-packages" | wc -l | tr -d ' ')" = 2 ] ||
+    say "a moved pin did not get a store folder of its own: $out"
+  bash "$c/scripts/build-lock.sh" status --tree "$l" >/dev/null || say "fill left leancad's build lock"
+  manifest "$rev1" "$rev2"
+  run fill --replace; [ "$st" = 0 ] || say "fill --replace did not go back: $out"
   run gate
   [ "$st" = 0 ] && [ "$(sed -n 2p "$t/lake.log")" = build ] && sed -n 3p "$t/lake.log" | grep -q axioms.lean ||
     say "gate did not check, build and read the axioms in this order: $(cat "$t/lake.log")"
@@ -372,8 +447,13 @@ selftest() {
 cmd="${1:-}"; [ $# = 0 ] || shift
 [ "$cmd" != selftest ] || selftest
 PINS="$(pins)" && [ -n "$PINS" ] || die 1 "cannot read $pkg/lake-manifest.json"
-LEANCAD="$(leancad_dir)" || die 2 "no repository holds $root"
-if [ "$cmd" = copy-packages ]; then copy_packages "$@"; exit; fi
+MAIN="$(main_checkout)" || die 2 "no repository holds $root"
+LEANCAD="${LEANCAD_DIR:-$(dirname "$MAIN")/leancad}"
+STORE="$(store_dir)"
+case "$cmd" in
+  copy-packages) copy_packages "$@"; exit ;;
+  make-store) make_store; exit ;;
+esac
 while [ $# -gt 0 ]; do
   case "$cmd $1" in
     "fill --replace") REPLACE=1 ;;

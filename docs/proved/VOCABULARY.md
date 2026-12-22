@@ -305,7 +305,9 @@ stated and proved there, or in a file that imports it, and never for the checker
   and "tangent to" an arc mean its whole circle: the direction of an arc is not covered.
 - **"this is the only solution with these choices"**: the values satisfy the sketch and every drawing
   that does agrees with them, from `Sketch.solve_unique` (the solver solved the sketch) or
-  `Sketch.proposal_unique` (the checker accepts the solver's proposal). Never from
+  `Sketch.proposal_unique` (the checker accepts the solver's proposal). Both allow the choices that
+  the solver lists as exceptions on their boundary. Say so when the list is not empty: such a sketch
+  can have no drawing that meets every written choice. Never from
   `Sketch.check_sound`: the checker accepts many values for a sketch with a free point. Never without
   "with these choices": the constraints alone can have infinitely many solutions.
 
