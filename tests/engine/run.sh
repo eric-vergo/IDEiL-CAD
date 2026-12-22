@@ -1543,7 +1543,7 @@ ordinary_cad() {
   fi
   cad_fixture "$n" "cad: ordinary examples in $n" "$cd_/$n.expected"
 }
-ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909 935-979" 183
+ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909 935-978" 183
 ordinary_cad ConstructorIndex "1-129" 11
 ordinary_cad ErasedProofs "1-34 58-59 172-187" 1
 ordinary_cad KernelRecheck "1-23 75-75 148-157 160-165 214-218 251-259" 11
