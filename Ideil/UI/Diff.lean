@@ -288,6 +288,9 @@ structure Report where
   rows : Array AuditRow
 deriving Repr, Inhabited
 
+/-- The words that a verdict starts with when the audit passed and the pass stands. -/
+def passWords : String := "✓ Printed statements match"
+
 /-- Compares the declarations `sol` of the Solution (in `solPath`) with the declarations `chal` of
 the Challenge. `unheld?` is the reason why a pass does not stand now (`State.auditUnheld?`). Then no
 row and no verdict has a `✓`. -/
@@ -368,7 +371,7 @@ def compare (chal sol : Array UIAuditDecl) (solPath : System.FilePath := "")
         | none => "none"
       let mainName := (main?.map (·.name)).getD "-"
       let what := match unheld? with
-        | none => "✓ Printed statements match"
+        | none => passWords
         | some why => s!"· Matched when the audit ran, not confirmed now ({why})"
       s!"{what}: {chal.size} declarations, 0 sorry, axioms of {mainName}: {axs}"
     else
@@ -431,7 +434,7 @@ structure AuditCacheEntry where
   errors : Nat := 0
   /-- Why no verdict can rest on the imports of the file (`EngineUpdate.auditGap`). -/
   gap? : Option String := none
-  /-- The files that the import read, as one number (`EditorDoc.importStamp?`). -/
+  /-- The files that the import read and the settings, as one number (`EditorDoc.importStamp?`). -/
   importStamp? : Option UInt64 := none
 deriving Repr, BEq, Inhabited
 

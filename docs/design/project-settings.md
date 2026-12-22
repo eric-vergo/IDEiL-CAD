@@ -352,6 +352,30 @@ The folder commands of `ideil-engine` (`--auto-blueprint DIR`, `--code-site DIR`
 `--create-blueprint DIR`) keep asking the trust decision: they write into the project and generate a
 site from it.
 
+### How many lookups run
+
+A lookup over an `import Mathlib` takes tens of seconds and much of a core on a busy machine, so lookups
+beside each other make each other slower. Each one waits for its turn (`LakeTurns.withTurn`, inside
+`withLookup`):
+
+- a document has one question at a time, and the app has two (`LakeTurns.limit`). The document in front
+  has the next turn, then the newest question. The wait does not count for the time limit;
+- a question that nobody waits for any more ends with all that it started, also while it waits for its
+  turn. That is so when the header is edited, the engine starts again or goes, or Lake is asked again for
+  the same engine (`ProjectInfo.endCheck`), when the tab is closed (`EngineBridge.lakeUpkeep`,
+  `LakeTurns.endFor`), and when trust is taken back (the permit). An ended question has no verdict: the
+  file waits for the next one;
+- to be slow is no reason to ask again. An engine can need longer to list the modules of its import than
+  Lake to answer. It is then asked again for the list, and Lake is not (`loadedBy`). A file whose import
+  has another number than the question is about waits until its engine states that import, and Lake is
+  asked once for it;
+- after Lake's answer the engine is asked about its inputs once more. Only an input that changed makes it
+  import again, at most `maxRebuilt` times for the same reason, and then the tab says so without a tick.
+
+One question can be two Lakes for a while: the first lookup of a project reads its search path beside it,
+and a file with a `module` header has a second `setup-file`. A question from the worker of an engine before
+an import of `CadView` belongs to another process and is not counted.
+
 ### What a check without the project's settings may show
 
 "The setup is the file's own" is carried as data beside the engine's statement that it finished a
@@ -504,7 +528,8 @@ Tested:
   changes to directory permissions, toolchains
   and project options while a request is queued or running.
 - the lookup and the record: `LeanTests/LakeReuse.lean` (the record's key and invalidation by each
-  watched file, the late verdict, the restart), `LeanTests/LakeServerSetup.lean`,
+  watched file, the late verdict, the restart, and the number of Lake's processes under edits, saves,
+  restarts and tab changes over a Lake that does not answer), `LeanTests/LakeServerSetup.lean`,
   `LeanTests/NotBuiltImports.lean` (the warning names the module and the command),
   `LeanTests/EngineStartMessages.lean` (what the status line says while the lookup runs or runs
   over its limit);

@@ -389,6 +389,19 @@ def poolUpkeep (br : Bridge) (s : State) (loc : Local) (now : Nat) : IO Local :=
   sendHidden br s focus
   return loc
 
+/-- Tells the questions to Lake which document is in front (`LakeTurns.setFront`), and ends those
+about a document whose tab was closed since the last poll. -/
+def lakeUpkeep (br : Bridge) (s : State) (loc : Local) : IO Local := do
+  Project.LakeTurns.setFront (← Project.absolutize loc.path)
+  let tabs := s.allDocs.map (·.doc.path)
+  if tabs == loc.tabs then return loc
+  for path in loc.tabs do
+    if tabs.contains path then continue
+    let file ← Project.absolutize path
+    Project.LakeTurns.endFor file
+    if let some info := (← br.sh.project.get).filter (·.checkFile? == some file) then info.endCheck
+  return { loc with tabs }
+
 /-- The kept workers and their memory (`EngineUpdate.workers`), when they changed after `loc` last
 sent them, at most every `memoryPollMs`. Also the total for the engine label. -/
 def poolMemory (br : Bridge) (loc : Local) (now : Nat) :
@@ -1197,7 +1210,7 @@ the active document (`path`) and the navigation answers. -/
 def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   let now ← IO.monoMsNow
   let cfg := br.cfg
-  let mut loc ← br.loc.get
+  let mut loc ← lakeUpkeep br s (← br.loc.get)
   -- a round of every input is asked for (the window came back to the front, a save)
   if s.inputsWanted != loc.wantedSeen then
     loc := { loc with wantedSeen := s.inputsWanted, inputsAllNow := true }
@@ -1358,6 +1371,8 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       -- unsent edits ride along with the restart
       let edited := loc.pending
       let v := loc.version + 1
+      -- (the import after the restart needs an answer of its own)
+      if let some info ← br.sh.project.get then info.endCheck
       -- a supervised worker that died is replaced for this document only; its last diagnostics
       -- stay, marked stale, until the new worker has checked the file
       let died := loc.kind == .supervised && loc.shownError.isSome
@@ -1425,10 +1440,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   let roundOver := !(← br.sh.inputsBusy.get) && (← br.sh.inputsAnswers.get).isEmpty
   if !(← br.sh.opBusy.get) && !switching && roundOver then
     if let some info ← br.sh.project.get then
-      -- (the last answer is about another import: "The answer of Lake" asks about this one)
+      -- (the last question is about an import that the engine does not have any more. "The answer
+      -- of Lake" asks about the new one when the engine states its check, and the tab waits)
       if ← info.checkIsVoid then
-        br.sh.project.set (some { info with check? := none, account? := none })
-        loc := { loc with lakeFor? := none }
+        info.endCheck
       else if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
         -- (Lake's answer is about the files that it found, and the import read the ones that were
         -- there before. So the engine is asked about all of them after the answer, and the tab is
@@ -1476,6 +1491,12 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
         -- the file's text, loaded again from the disk: elaborated afresh, and checked again as
         -- after an open (`onDocReloaded`)
         let fresh := loc.reloaded && source.isSome
+        -- a question to Lake about the header before the edit has no use any more: it ends now, and
+        -- the next one is asked when the engine states the check of this text
+        if let some info := (← br.sh.project.get).filter (·.check?.isSome) then
+          unless (ImportState.of 0 loc.sentLines).same (.of 0 s.buf.lines) do
+            info.endCheck
+            loc := { loc with lakeFor? := none }
         loc := { loc with pending := false, version := v, sentLines := s.buf.lines,
                           sentGen := gen, reloaded := false,
                           openCheckDone := loc.openCheckDone && !fresh }
@@ -2093,11 +2114,13 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     (some { path := loc.path.toString, uid := s.cur.uid, verdict := v })
   loc := locB
   if board?.isSome then out := { out with board := board? }
-  -- the files behind the check, for what else rests on them (the rows of the Audit tab). A file
-  -- without a project has no answer of Lake: its imports are the toolchain's and the app's, and one
-  -- of IDEiL's own engines watches them
+  -- the files behind the check and the settings that its engine was created with, for what else
+  -- rests on them (the rows of the Audit tab). A file without a project has no answer of Lake: its
+  -- imports are the toolchain's and the app's, and one of IDEiL's own engines watches them
   let noLake := item == .ready && loc.kind != .external && project?.any (·.ws?.isNone)
-  let importStamp? := loc.importStamp? <|> if noLake then some 0 else none
+  let importStamp? ← match loc.importStamp? <|> if noLake then some 0 else none, guard? with
+    | some files, some g => pure (some (mixHash (← Guard.tokenOf g) files))
+    | _, _ => pure none
   if loc.importStampSent? != some importStamp? then
     loc := { loc with importStampSent? := some importStamp? }
     out := { out with importStamp := some importStamp? }

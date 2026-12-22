@@ -95,6 +95,8 @@ tag := "api-Ideil.UI.Diff-defs"
 
 {apiDecl Ideil.UI.Comparator.mainOf}
 
+{apiDecl Ideil.UI.Comparator.passWords}
+
 {apiDecl Ideil.UI.Comparator.compare}
 
 {apiDecl Ideil.UI.AuditVersion}

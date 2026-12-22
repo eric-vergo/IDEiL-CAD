@@ -205,6 +205,8 @@ structure ProjectInfo where
   /-- What the answer of `check?` says about the modules that the import loaded, when the marks rest
   on that answer. -/
   account? : Option (Task (Except IO.Error Account)) := none
+  /-- Set to true when nobody waits for the answer of `check?` any more (`ProjectInfo.endCheck`). -/
+  checkOver? : Option (IO.Ref Bool) := none
   /-- The file `check?` is for (absolute). -/
   checkFile? : Option System.FilePath := none
   /-- The route of the external engine (`route`). It is `none` for the other engines and loose
@@ -218,6 +220,17 @@ structure ProjectInfo where
   answer only. -/
   bundled : Bundled.Offer := {}
   deriving Inhabited
+
+/-- Ends the question of `check?`, because nobody can use its answer any more. The engine imports
+again, or it goes. The Lake of the question ends with all that it started, and its verdict is none
+(`lateVerdict?`). The marks go on waiting for the next question. -/
+def ProjectInfo.endCheck (info : ProjectInfo) : BaseIO Unit := do
+  if let some over := info.checkOver? then over.set true
+
+/-- True if the question of `check?` was ended (`endCheck`). -/
+def ProjectInfo.checkEnded (info : ProjectInfo) : BaseIO Bool := do
+  let some over := info.checkOver? | return false
+  over.get
 
 /-- The state of the settings files `fs`: the stamp and the hash of the text of each file, in the
 order of the scan. The paths are left out, because they repeat the spelling of the workspace's
@@ -441,11 +454,30 @@ structure Imported where
   /-- The number of the import, as the engine stated it. -/
   number? : Option Nat
 
+-- The modules of the last import of `engine` (`Engine.loadedModules`). An answer without an import
+-- (`importAt` 0) says that the list is not made yet: on a busy machine or a slow disk that takes a
+-- long time over Mathlib. It does not say that there is another import. So the engine is asked
+-- again then, and also when it did not answer in time, until the question is `over` or for
+-- `limitMs`.
+private def loadedBy (engine : Engine.Engine) (limitMs : Nat) (over : BaseIO Bool) :
+    IO (Option Engine.LoadedModules) := do
+  let stop := (← IO.monoMsNow) + limitMs
+  repeat
+    let (loaded?, why) ← match ← engine.loadedModules.toBaseIO with
+      | .ok none => return none
+      | .ok (some l) => pure (some l, "the engine did not end the list of the modules it imported")
+      | .error e => pure (none, toString e)
+    if loaded?.any (·.importAt != 0) || (← over) then
+      return some (loaded?.getD { importAt := 0 })
+    if (← IO.monoMsNow) ≥ stop then throw (IO.userError why)
+    IO.sleep 250
+  return none
+
 -- What Lake's `answer`, for the header of the import `made`, says about the modules that this
--- import loaded.
-private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupResult)) :
-    IO Account := do
-  let some loaded ← made.engine.loadedModules
+-- import loaded. `limitMs` and `over` are as in `loadedBy`.
+private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupResult))
+    (limitMs : Nat) (over : BaseIO Bool) : IO Account := do
+  let some loaded ← loadedBy made.engine limitMs over
     | return .missing "the engine does not tell which modules it imported"
   if loaded.importAt != 0 && made.number?.isNone then
     return .missing "the engine does not tell which import its check is of"
@@ -458,17 +490,21 @@ private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupRes
 -- on a dedicated task). With `waits`, the marks of the file wait for the answer: Lake runs in the
 -- ordinary scheduling class then, because the utility class makes it many times slower on a busy
 -- machine. The answer must account for the modules of the import `made?` then (`accountOf`).
+-- `ProjectInfo.endCheck` ends the question.
 private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (info : ProjectInfo) (ws : Workspace) (file : System.FilePath) (asked : Asked)
     (waits : Bool) (made? : Option Imported := none) : IO ProjectInfo := do
   let file ← absolutize file
+  let over ← IO.mkRef false
+  let permit := permit.withEnd do
+    return if ← over.get then some LakeTurns.endedWhy else none
   let t ← IO.asTask (prio := .dedicated) do
     if waits then
       checkFile permit ws file (behindLimitMs asked.cad) asked.header? asked.cad .inherit
     else checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
   let account? ← made?.mapM fun made =>
-    IO.asTask (prio := .dedicated) (accountOf made t)
-  return { info with check? := some t, checkFile? := some file, account? }
+    IO.asTask (prio := .dedicated) (accountOf made t (behindLimitMs asked.cad) over.get)
+  return { info with check? := some t, checkFile? := some file, account?, checkOver? := some over }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace, or started to
 import again for the file that it has. Lake is asked about `file` behind the engine (`checkFile`),
@@ -478,11 +514,13 @@ outside a project). In a workspace whose dependencies are missing no Lake runs, 
 the warning that says so. `text?` is the text that the engine has, when it can be another one than
 that on disk: its header is the one that Lake is asked about. With `waits`, the marks of the file
 wait for this answer (`behindLimitMs`). `made?` is the import that they are for. The answer counts
-only when it accounts for each module that this import loaded (`Account`). -/
+only when it accounts for each module that this import loaded (`Account`). The question before it
+for the same engine ends (`ProjectInfo.endCheck`). -/
 def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (info : ProjectInfo)
     (file : System.FilePath) (text? : Option String := none) (waits : Bool := true)
     (made? : Option Imported := none) : IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
+  info.endCheck
   withCheck permit info ws file (← askedFor ws file text?) waits made?
 
 -- `info` of an engine that starts with the setup `r`. `fast` tells if `r` is one from before
@@ -520,7 +558,7 @@ def ProjectInfo.importStamp? (info : ProjectInfo) : IO (Option UInt64) := do
 against `info.setup?`). The result is `none` in these cases:
 
 * when the check runs;
-* when there is no check;
+* when there is no check, or it was ended (`ProjectInfo.endCheck`);
 * when the engine moved on to a different file (the answer is kept for the next start of that
   file);
 * when the engine has another import than the one of the check (`Account.void`).
@@ -530,7 +568,7 @@ A check that threw counts as a warning. An answer that leaves out a module of th
 def ProjectInfo.lateVerdict? (info : ProjectInfo) (doc? : Option System.FilePath) :
     IO (Option LateVerdict) := do
   let (some t, some f, some started) := (info.check?, info.checkFile?, info.setup?) | return none
-  if !(← IO.hasFinished t) then return none
+  if !(← IO.hasFinished t) || (← info.checkEnded) then return none
   if let some a := info.account? then
     if !(← IO.hasFinished a) then return none
     if ← info.checkIsVoid then return none

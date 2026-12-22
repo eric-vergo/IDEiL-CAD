@@ -246,9 +246,9 @@ tab `d` now, or `none` if it stands. It stands exactly when all of these are tru
 * the engine finished the present text of the tab against confirmed inputs, by the same verdict
   that the mark of the tab is made of (`verdictOf`). For the followed tab this is `ready`, for a
   different tab `seen`. Thus the folder is trusted, and an engine is kept for the tab;
-* that engine lists the files of its import, and they are those of the import of the audit
-  (`EditorDoc.importStamp?`). Thus Lake's answer for the audit is the one for the engine now, and
-  the engine can tell of a change.
+* that engine lists the files of its import, and they and the settings of the project are those of
+  the audit (`EditorDoc.importStamp?`). Thus Lake's answer for the audit is the one for the engine
+  now, and the engine can tell of a change.
 
 The engines of the two tabs are asked about their inputs while a result is shown, also when no tab
 of the pair is followed (`EngineBridge.askInputs`). -/

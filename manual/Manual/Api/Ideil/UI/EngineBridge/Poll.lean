@@ -92,6 +92,8 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 
 {apiDecl Ideil.UI.EngineBridge.poolUpkeep}
 
+{apiDecl Ideil.UI.EngineBridge.lakeUpkeep}
+
 {apiDecl Ideil.UI.EngineBridge.poolMemory}
 
 {apiDecl Ideil.UI.EngineBridge.checkingAgain}

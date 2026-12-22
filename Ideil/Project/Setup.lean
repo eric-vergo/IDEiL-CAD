@@ -10,6 +10,7 @@ import Ideil.Engine.Types
 import Ideil.Project.Workspace
 import Ideil.Project.ConfigDir
 import Ideil.Project.DefaultTarget
+import Ideil.Project.LakeTurns
 import Ideil.Rt.IO
 import Ideil.Rt.Permit
 import Ideil.Core.Path
@@ -1241,10 +1242,12 @@ private structure Lookup where
 
 /-- Wait before taking the settings snapshot. If this request must create the manifest,
 discard the creating command's output. It cannot tell which version a second save replaced.
-Keep the lock through the commands when the project writes no root manifest. -/
+Keep the lock through the commands when the project writes no root manifest. The question is about
+`document`, and waits for its turn (`LakeTurns.withTurn`) with the lock, never the other way round.
+That time does not count for its limit. `use` gets the permit that ends with the question. -/
 private def withLookup {α : Type} {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) (fail : String → IO α)
-    (use : Lookup → IO α) : IO α := do
+    (ws : Workspace) (lake document : System.FilePath) (timeoutMs : Nat) (fail : String → IO α)
+    (use : Ideil.Rt.Permit e → Lookup → IO α) : IO α := do
   let deadline := (← Ideil.Rt.IO.monoMs) + timeoutMs
   let mut release? := none
   let mut waited := false
@@ -1257,7 +1260,10 @@ private def withLookup {α : Type} {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permi
     if waited then IO.sleep 20
     waited := true
   let some release := release? | return ← fail (lookupTimeoutMessage timeoutMs)
-  try
+  let locked ← Ideil.Rt.IO.monoMs
+  try LakeTurns.withTurn p document (fail <| lookupStoppedMessage ·) fun p => do
+    let deadline := deadline + ((← Ideil.Rt.IO.monoMs) - locked)
+    let use := use p
     let stamp ← stampOf ws.root
     if stamp.any (fun f => f.path == ws.manifest && f.stamp.isSome) then
       return ← use { stamp, deadline }
@@ -1295,7 +1301,7 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake : System.FilePath) (timeoutMs : Nat) (server : Bool := false)
     (own : Bool := false) : IO (Option (Array System.FilePath × Array System.FilePath)) := do
   let fail := fun why => if server then throw (IO.userError why) else pure none
-  withLookup p ws lake timeoutMs fail fun q => do
+  withLookup p ws lake ws.root timeoutMs fail fun p q => do
     let miss ← missingDeps ws
     if !miss.isEmpty then return ← fail (missingDepsMessage ws miss)
     if let some why ← lakeRequestProblem? p ws lake then return ← fail why
@@ -1421,7 +1427,7 @@ private def askSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat)
     (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
     (cad : Bool := false) : IO (SetupResult × Named) := do
-  withLookup p ws lake timeoutMs (fun w => pure ({ warning? := some w }, #[])) fun q => do
+  withLookup p ws lake file timeoutMs (fun w => pure ({ warning? := some w }, #[])) fun p q => do
     let (r, named) ← setupFileAt p ws lake file timeoutMs q qos header? cad
     if r.warning?.isSome then return (r, #[])
     if (← stampOf ws.root) != q.stamp then return ({ warning? := some (settingsChanged ws) }, #[])
@@ -1475,7 +1481,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   if let some why ← ws.toolchainProblem? then return ← fail before why
   let lake ← lakeFor ws
   let file ← absolutize file
-  withLookup p ws lake timeoutMs (fail before) fun q => do
+  withLookup p ws lake file timeoutMs (fail before) fun p q => do
     let env ← IO.asTask (prio := .dedicated) (envAt p ws lake q)
     let (r, named) ← setupFileAt p ws lake file timeoutMs q (header? := header?) (cad := cad)
     let env? := match ← IO.wait env with

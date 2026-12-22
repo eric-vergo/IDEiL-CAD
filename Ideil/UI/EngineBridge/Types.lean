@@ -339,6 +339,8 @@ structure Local where
   `Poll.lean`): the run of the engine and the number of the import in it (`EngineStatus.run`,
   `EngineStatus.imported?`). No two imports have the same, thus nothing takes it back. -/
   lakeFor? : Option (Nat × Option Nat) := none
+  /-- The files of the open tabs at the last poll (`lakeUpkeep`). -/
+  tabs : Array System.FilePath := #[]
   /-- The state in which the engine of the document was last given an order to import (an open or a
   restart). -/
   importedAt : ImportState := {}
