@@ -253,12 +253,11 @@ record when it makes its list: the record names the files of the last build (`ou
 not the ones the engine imported, the list says `changed` from the start (`Embedded.recordNames?`); a
 record that cannot be read, or names no files, makes it `incomplete` (`badTraceWhy`). The records are
 read one time for each import: about 30 ms more for 400 modules in the cache (`ideil-engine-test
---inputs-cost`, its line `listed`), nothing for a project without it. Lake can also put
-files of the cache back into the build folder (it does so when the project does not turn the cache on and
-a build in a terminal did). It puts them back with the modification time of their first build, so their
-own time does not show that they came after the import; Lake writes the record at that moment, and a
-record as new as the import counts as a change for every module. A
-late setup whose `importArts` differ from the started one restarts the engine
+--inputs-cost`, its line `listed`), nothing for a project without it. Lake can also put files of the cache back into the build folder (it
+does so when the project does not turn the cache on and a build in a terminal did). It puts them back
+with the modification time of their first build, so their own time does not show that they came after the
+import; Lake writes the record at that moment, and a record as new as the import counts as a change for
+every module. A late setup whose `importArts` differ from the started one restarts the engine
 (`lateVerdict`). Weighed and not taken: stamping only the cache files (a new build is never found);
 watching the cache's folder (every build of any project writes there); `restoreAllArtifacts`, which makes
 Lake copy every module into the build folder (it is the project's choice, and the engines must follow
