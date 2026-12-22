@@ -421,9 +421,10 @@ inductive UserRefusal where
   | failed (why : String)
   deriving Inhabited, BEq, Repr
 
-/-- `n` bytes as a message says them: whole MiB, or bytes below one. -/
+/-- `n` bytes as a message says them: a whole number of MiB as such, any other number in bytes, so
+two sizes that differ never read alike. -/
 def mibText (n : Nat) : String :=
-  if n < 1048576 then s!"{n} bytes" else s!"{n / 1048576} MiB"
+  if n < 1048576 || n % 1048576 != 0 then s!"{n} bytes" else s!"{n / 1048576} MiB"
 
 /-- The refusal as the end of a sentence about the file ("x.png is not a regular file"). -/
 def UserRefusal.text : UserRefusal → String

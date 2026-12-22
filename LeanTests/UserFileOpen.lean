@@ -97,6 +97,10 @@ def run (check : Check) : IO Unit := withRtTempDir fun dir => do
   let v ← within (do
     try discard <| Ideil.Rt.IO.readBytes fifo; pure "read" catch e => pure (toString e))
   check "open: readBytes fails on a FIFO at once" (v.any (·.endsWith "or a socket)")) s!"{v}"
+  check "open: two sizes that differ never read alike: whole MiB only when exact, else bytes"
+    (Ideil.Rt.IO.mibText (32 * 1048576) == "32 MiB" &&
+      Ideil.Rt.IO.mibText (32 * 1048576 + 1) == "33554433 bytes" &&
+      Ideil.Rt.IO.mibText 10 == "10 bytes") ""
   -- 2. a text tab's load
   let d ← within (do return (← Document.load fifoText).1.loadError)
   check "open: a FIFO named like a source file loads with the reason, at once"
