@@ -1402,14 +1402,26 @@ def wrap_imports(work, stage, tc, build):
     (project / "lakefile.toml").write_text('name = "wrappers"\n[leanOptions]\nautoImplicit = false\n'
                                           '[[lean_lib]]\nname = "Wrap"\n'
                                           '[[lean_lib]]\nname = "Nested"\n'
+                                          '[[lean_lib]]\nname = "Plain"\n'
                                           '[[lean_lib]]\nname = "Use"\n')
     (project / "Wrap.lean").write_text("import CadView\nopen LeanKernel Solid\n")
     (project / "Nested.lean").write_text("import Wrap\n")
-    run(project, stage / "bin/lake", "build", "Nested")
+    (project / "Plain.lean").write_text("def plain := 1\n")
+    run(project, stage / "bin/lake", "build", "Nested", "Plain")
     client = project / "Use.lean"
     client.write_text("import Nested\nopen LeanKernel Solid\n" + BLOCK.format(6))
-    setup = json.loads(run(project, tc / "bin/lake", "--no-build", "setup-file", client))
-    assert setup["options"]["autoImplicit"] is False, setup
+    # The trace of a module that leads to the installed library holds the identity of that library, which only the
+    # private Lake knows. The stock Lake takes Wrap for out of date and gives no settings. An editor then asks the
+    # program of its installation. The stock Lake accepts a module that leads to no bundled module.
+    refused = capture(project, tc / "bin/lake", "--no-build", "setup-file", client, status=3)
+    assert not refused.stdout and "target is out-of-date" in refused.stderr, refused
+    assert refused.stderr.endswith("Some required targets logged failures:\n- Wrap\n"), refused
+    plain = project / "Other.lean"
+    plain.write_text("import Plain\n")
+    for answer in (run(project, stage / "bin/lake", "--no-build", "setup-file", client),
+                   capture(project, build / "MacOS/cad-entry", "--settings", tc, client).stdout,
+                   run(project, tc / "bin/lake", "--no-build", "setup-file", plain)):
+        assert json.loads(answer)["options"]["autoImplicit"] is False, answer
     exact(run(project, stage / "bin/lake", "build", "Use"), 6)
     setup = json.loads(run(project, stage / "bin/lake", "--no-build", "setup-file", client))
     assert setup["options"]["autoImplicit"] is False, setup
@@ -1419,6 +1431,12 @@ def wrap_imports(work, stage, tc, build):
         exact(out, 6)
         assert "project:" not in out and "could not confirm" not in out, out
         assert ("libcadview_CadView.dylib" in out) == (rt == "shared"), out
+    # The project's option reaches a file of the editor that no target names.
+    probe = project / "Probe.lean"
+    probe.write_text("import Nested\ntheorem probe (x : α) : x = x := rfl\n")
+    for engine in ("embedded", "supervised"):
+        out = run(project, build / "MacOS/ideil-engine", "--engine", engine, "--timeout", "150000", "--diags", probe)
+        assert "project:" not in out and "Unknown identifier" in out and "autoImplicit" in out, out
     # Leave only compiled imports for the worker.
     for mod in ("Wrap", "Nested"):
         (project / f"{mod}.lean").rename(project / f"{mod}.saved")
