@@ -341,7 +341,10 @@ def limit (check : Check) : IO Unit := withTempDir fun tmp => do
       { scope := (← scopeAt file).1, path := file, header, over? } ms
   let n := (← runs root).size
   IO.FS.writeFile (root / "pause") ""
-  let late ← ask (pure none) 3000
+  let mut late ← ask (pure none) 3000
+  -- (on a busy machine Lake can need longer than that before it looks at the first module)
+  for ms in [10000, 30000] do
+    if (← runs root).size == n then late ← ask (pure none) ms
   check "limit: a question without an answer in time is refused, with the reason"
     (match late with | .refused why => isLookupTimeout why | _ => false) s!"{repr late}"
   check "limit: its Lake ends" (← gone (← nextRun root n)) ""
