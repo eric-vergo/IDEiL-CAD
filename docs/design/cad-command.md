@@ -885,6 +885,28 @@ longer gets a warning at the term, "leancad has not finished this solid after N 
 shown", which says that the computation goes on, that the command shows the result when it is
 elaborated again after the computation ended, and how to wait longer (`set_option cad.timeout`).
 
+The wait bounds the command, not the computation. Lean checks the rest of the file, and leancad goes
+on in the process of the engine, also when an edit has removed the command. The engine counts the
+commands of which a computation still runs (`Session.computing` of
+`Ideil.Engine.Embedded.CadHost`): those of the present text, and those that no document has any
+more. When the file is checked and one of them runs, the engine item of the status bar says
+`[leancad computing]`.
+
+- The default supervised engine keeps its worker as long as leancad computes for the present text
+  only: a new worker would start the same solids again from the start, after each edit below them.
+  When an edit takes the command away, the worker has work that nobody waits for, and the
+  supervisor replaces it (`docs/design/engine-worker.md`, "A worker that does not stop"). Restart
+  Engine and closing the file end it at once.
+- In the embedded engine nothing ends it but the end of the editor, which does not wait for it. The
+  editor says so when it opens such a file and at Restart Engine, and names the engine that helps
+  (`cadWarnMessage`, `cadRestartMessage`).
+
+The count sees a command by the function that the host gives it for its answer: the computation has
+it, and Lean releases it when the computation ends (`whileHeld`). It does not see the parts of a
+solid that `#cad` measures one by one after a refusal, to find the smallest part that is refused
+(`evalPart`). When such a part takes longer than the wait, the supervisor replaces the worker as for
+any other work that did not stop.
+
 The results are kept in a memo of the import, keyed by the elaborated term, by every constant
 outside leancad and Lean's library that the term reaches, with its type and, for a definition or an
 opaque constant, its value and what gives its compiled code (`implemented_by`, `extern`, an
@@ -1008,13 +1030,14 @@ In the embedded engine these computations run in the editor's own process. The e
 one with `#eval`, wherever the word stands in a line's code (also after `set_option … in`, the form
 that the timeout warning suggests, and glued to the words around it): with
 `IDEIL_EVAL_GUARD=external` the file goes to the external engine, and by default the editor says
-once that a slow `#cad` cannot be stopped there. The embedded engine's Scratchpad refuses `#cad` as
-it refuses `#eval` (`Ideil.Engine.scratchRunsCode`). The default supervised engine runs them in its
-worker, which Restart Engine replaces.
+once that a slow `#cad` cannot be stopped there, and that the supervised engine can end it. The
+embedded engine's Scratchpad refuses `#cad` as it refuses `#eval`
+(`Ideil.Engine.scratchRunsCode`). The default supervised engine runs them in its worker, which
+Restart Engine replaces.
 
-The command-line run of the embedded engine (`ideil-engine --engine embedded --diags`) waits, as it
-exits, for the computations still running, so a file that leaves one running ends that run only when
-the computation ends; the tests run such a file in the worker and in the verified private `lean`.
+The engine program (`ideil-engine`) gives its answer and then ends its own process (`engineMain`). A
+return from `main` would wait for each task that still runs, and a program that waits for leancad
+has its answer and does not give it.
 
 ## State kept between commands
 
@@ -1043,6 +1066,7 @@ every import, also when a process imports again after a module was rebuilt.
 | the constants of an import, and those that a module outside leancad and Lean's library declares under a name that Lean's table gives to one of their modules (`importedOwnersExt`, `displacedConsts`) | none: one value for each import | with the import | made from the environment of that import when its modules are imported, and nothing of a module's data is read later; a constant of the file is never among the imported ones, so it is never trusted |
 | the records and links (`records`, `cad_proves`) | in the environment | with the environment | no label is read from them |
 | computations still running | the memo entry that holds them | with the import | their result is served only from the memo of the import that started them |
+| the count of the computations that run (`CadHost.running`) | one entry for each command that got an answer from the host, with its lease | the entry when the computation of the command has ended | no label is read from it: the engine item and the supervisor read it |
 
 ## What is not detected
 
