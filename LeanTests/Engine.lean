@@ -619,37 +619,65 @@ def watchdogTests (r : IO.Ref Result) : IO Unit := do
       .rebase 9000 &&
      watchDecide cfg { base with rssMb := 15000, worked := true, lastKillMs? := some 50000 } ==
        .rebase 15000)
-  -- stuck worker
+  -- a worker that does not stop
   let hot : StuckRun := { polls := 2, cpuMs := 2400 }
-  check r "stuck: idle, 2 s of CPU over two polls, 5 s after an update"
-    (stuckDecide cfg 10000 (some 4000) true false hot &&
-     !stuckDecide cfg 10000 (some 6000) true false hot &&
-     !stuckDecide cfg 10000 (some 4000) true false { polls := 1, cpuMs := 2400 } &&
-     !stuckDecide cfg 10000 (some 4000) true false { polls := 3, cpuMs := 1900 } &&
-     !stuckDecide cfg 10000 none true false hot &&
-     !stuckDecide cfg 10000 (some 4000) false false hot &&
-     !stuckDecide cfg 10000 (some 4000) true true hot)
-  check r "stuck: not while leancad computes for the present text only"
-    (!stuckDecide cfg 10000 (some 4000) true false hot { present := 1 } &&
-     stuckDecide cfg 10000 (some 4000) true false hot { past := 1 } &&
-     stuckDecide cfg 10000 (some 4000) true false hot { present := 2, past := 1 })
+  check r "stuck: 2 s of CPU over two polls, 5 s after an update"
+    (stuckDecide cfg 10000 (some 4000) hot && !stuckDecide cfg 10000 (some 6000) hot &&
+     !stuckDecide cfg 10000 (some 4000) { hot with polls := 1 } &&
+     !stuckDecide cfg 10000 (some 4000) { hot with cpuMs := 1900 } &&
+     !stuckDecide cfg 10000 none hot)
+  -- polls, each with its wall time and its CPU time, long after the last update: the number of the
+  -- poll after which the worker is replaced
+  let fold (ps : List (StuckPoll × Nat × Nat)) : StuckRun :=
+    ps.foldl (fun run (now, wall, cpu) => stuckStep cfg run now wall cpu) {}
+  let found (ps : List (StuckPoll × Nat × Nat)) : Option Nat :=
+    (List.range (ps.length + 1)).find? fun n =>
+      stuckDecide cfg 100000 (some 4000) (fold (ps.take n))
+  let quiet : StuckPoll := {}
+  let busy : StuckPoll := { idle := false }
+  let asked : StuckPoll := { inFlight := true }
+  let update : StuckPoll := { updated := true }
+  let computes (present past : Nat) : StuckPoll := { computing := { present, past } }
+  check r "stuck: a deleted loop is found, after two whole polls that nothing explains"
+    (found [(update, 3000, 3000), (quiet, 3000, 3000), (quiet, 3000, 3000)] == some 3 &&
+     found [(busy, 3000, 3000), (quiet, 3000, 3000), (quiet, 3000, 1500), (quiet, 3000, 1500)] ==
+       some 4 &&
+     found [(asked, 3000, 3000), (quiet, 3000, 3000), (quiet, 3000, 3000), (quiet, 3000, 3000)] ==
+       some 4) s!"{repr (fold [(update, 3000, 3000), (quiet, 3000, 3000), (quiet, 3000, 3000)])}"
+  check r "stuck: the end of an elaboration, of a request or of a solid is no loop"
+    ([busy, asked, computes 1 0].all fun work =>
+      found [(work, 3000, 3000), (work, 3000, 3000), (quiet, 3000, 2900), (quiet, 3000, 300),
+        (quiet, 3000, 20)] == none)
+  check r "stuck: a solid of the present text computes for a long time, and nothing is replaced"
+    (found (List.replicate 40 (computes 1 0, 3000, 3000)) == none &&
+     found (List.replicate 40 (computes 2 0, 3000, 6000) ++ [(computes 1 0, 3000, 5000)] ++
+       List.replicate 40 (computes 1 0, 3000, 3000)) == none)
+  check r "stuck: a solid of a command that is gone is found, also beside one of the present text"
+    (found [(update, 3000, 3000), (computes 0 1, 3000, 3000), (computes 0 1, 3000, 3000)] ==
+       some 3 &&
+     found [(update, 3000, 3000), (computes 2 1, 3000, 3000), (computes 2 1, 3000, 3000)] ==
+       some 3)
+  check r "stuck: such a solid that ends by itself is no loop"
+    (found [(update, 3000, 3000), (computes 0 1, 3000, 1900), (quiet, 3000, 1900),
+        (quiet, 3000, 300), (quiet, 3000, 20)] == none &&
+     found [(update, 3000, 3000), (computes 1 1, 3000, 1900), (computes 1 0, 3000, 3000),
+        (quiet, 3000, 1900), (quiet, 3000, 300)] == none)
+  check r "stuck: a loop is found when the solids beside it have ended"
+    (found [(computes 1 0, 3000, 6000), (quiet, 3000, 4000), (quiet, 3000, 3000),
+      (quiet, 3000, 3000)] == some 4)
   -- the run adds CPU time: a loop that gets 30 % of a core on a saturated machine
   -- (measured: 72 busy processes on 24 cores) reaches 2 s of CPU after seven 1 s polls
-  let fold (ps : List (Bool × Bool × Nat × Nat)) : StuckRun :=
-    ps.foldl (fun run (i, f, w, c) => stuckStep cfg run i f w c) {}
-  let starved := List.replicate 7 (true, false, 1000, 300)
+  let starved := List.replicate 7 (quiet, 1000, 300)
   check r "stuck: a loop starved to 30 % of a core is still found"
-    (fold starved == { polls := 7, cpuMs := 2100 } &&
-     stuckDecide cfg 20000 (some 4000) true false (fold starved) &&
-     !stuckDecide cfg 20000 (some 4000) true false (fold (starved.take 6)))
+    (fold starved == { polls := 7, cpuMs := 2100 } && found starved == some 7)
   check r "stuck: an idle worker on a busy machine never adds up"
-    (fold (List.replicate 600 (true, false, 3000, 20)) == {} &&
+    (fold (List.replicate 600 (quiet, 3000, 20)) == {} &&
      -- a short burst (a push, a GC) then quiet ends the run
-     fold [(true, false, 1000, 900), (true, false, 1000, 10)] == {} &&
-     -- busy, a request in flight, or a new worker (wall 0) end it too
-     fold [(true, false, 1000, 900), (false, false, 1000, 900)] == {} &&
-     fold [(true, false, 1000, 900), (true, true, 1000, 900)] == {} &&
-     fold [(true, false, 1000, 900), (true, false, 0, 0)] == {})
+     fold [(quiet, 1000, 900), (quiet, 1000, 10)] == {} &&
+     -- busy, a request in flight, an update or a new worker (wall 0) end it too
+     [busy, asked, update].all (fun work =>
+       fold [(quiet, 1000, 900), (work, 1000, 900)] == { last := work }) &&
+     fold [(quiet, 1000, 900), (quiet, 0, 0)] == {})
   check r "ps: CPU times parse to milliseconds"
     (parseCpuTime "0:01.23" == some 1230 && parseCpuTime " 12:00.5\n" == some 720500 &&
      parseCpuTime "1:02:03.45" == some 3723450 && parseCpuTime "1-00:00:00" == some 86400000)

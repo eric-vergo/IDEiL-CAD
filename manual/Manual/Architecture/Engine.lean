@@ -573,7 +573,9 @@ almost no CPU, for any load of the machine, so its total never grows.
 leancad can continue to compute a solid after its `#cad` stopped waiting. The worker counts these
 computations ({name}`Ideil.Engine.Computing`). While one of them is for a solid of the present text,
 the rule does not replace the worker, because a new worker would start the same computation again.
-When the text no longer has the solid, the rule replaces the worker.
+This also applies when you type around the solid: the computation goes on for the new text, and
+leancad computes the solid one time. When the text no longer has the solid, the rule replaces the
+worker.
 
 During a scratchpad evaluation, the watchdog samples the worker more frequently. It replaces the
 worker when it grows by more than a cap (8 GB by default). Each replacement leaves a one-line note
@@ -818,8 +820,8 @@ tag := "arch-engine-cad-measurement"
 A process that starts the command checks its installation before the first CAD import.
 {api}`Ideil.Engine.CadPins` records the files and their digests at build time.
 {api}`Ideil.Engine.CadInstall` checks the installed programs, modules and libraries.
-{api}`Ideil.Engine.CadPrepared` names the folder in the cache of the app that has its private copy of
-Lake, and removes such folders that no installation uses.
+{api}`Ideil.Engine.CadPrepared` names the folder in the cache of the app that has its private copy
+of Lake, and removes such folders that no installation uses.
 The private compiler starts the command with a plugin. In the editor,
 {api}`Ideil.Engine.Embedded.CadHost` gives each command of a document its permission. A document is
 the file of one engine over one import. The shared worker loads the command before project plugins.
