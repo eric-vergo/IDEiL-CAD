@@ -1147,10 +1147,11 @@ def twoFilesWhy (m : Name) : String :=
   s!"two build folders hold a compiled file of {m}, and Lake was not asked which one is its own"
 
 /-- Why the check of a file is not confirmed as current when the search path leads to an `.olean` of
-module `m` and no source folder of the project holds `m`: the source was taken away, and Lake left
-the compiled file. -/
+module `m` and no source folder of the project holds `m`. The source was taken away and Lake left
+the compiled file, or the file was compiled without Lake. Nothing tells the two apart, and nothing
+can say that the file is current. -/
 def noSourceWhy (m : Name) : String :=
-  s!"the compiled file of {m} is an old one: no folder of the project holds its source"
+  s!"no folder of the project holds the source of {m}, so its compiled file can be an old one"
 
 /-- True if the files `arts` of module `m`, which is in Lake's artifact cache, are those of the last
 build, whose record is the text `record` (`M.trace`). Its `outputs` name each file by its content:
