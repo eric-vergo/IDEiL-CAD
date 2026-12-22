@@ -1458,7 +1458,7 @@ file := "Build-bundle-and-gate-scripts"
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
   finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
-  isolated (sketch/, cadview/). It compares the result with `lean --deps-json`.
+  isolated (sketch/, sketch-proofs/, cadview/). It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
@@ -1735,8 +1735,9 @@ file := "Build-bundle-and-gate-scripts"
   process; the shared per-user temporary folder is not read, because another checkout's run can
   write there at the same time. It runs each fast static and documentation check of
   `qa.sh --quick`, and the proofs (in a sealed build) each time; the source scan of the proofs
-  comes first, before any build, and a fault of it ends the gate. A gate that is told to stop ends
-  each program of its steps by its id, and no other.
+  comes first, before any build, and a fault of it ends the gate. It also builds and checks the
+  sketch-proofs package each time. A gate that is told to stop ends each program of its steps by
+  its id, and no other.
 
   On request, it runs the guards of the digests and the manual build. The summary names the
   `qa.sh --quick` stages that did not run, and has one PASS or FAIL line. A self-test makes sure
@@ -1747,6 +1748,26 @@ file := "Build-bundle-and-gate-scripts"
   License: Apache-2.0. The file defines `step`, `cover`, `gate_targets`, `stale_programs`,
   `stub_suite`, `tmp_left`, `left_after`, `tmp_leak`, `qa_stages`, `not_run`, `summary`,
   `main_branch`, `claim_logs`, `start`, `beside`, `joined`, `under`, `stop_steps`.
+
+: `scripts/sketch-proofs.sh` (code)
+
+  The package sketch-proofs/ (what the sketcher's exact checker proves over the real numbers).
+  `fill` makes its package folder from what is on this machine: a copy of the built leancad of this
+  checkout, a git clone of it for leancad's proofs, and links to Mathlib and the packages it needs
+  in a store beside the main checkout. It makes the folder of the store once, from the built
+  packages of the proofs in the leancad checkout beside this one, and takes its write permission
+  away. It compares each revision with the manifest first, and holds the build lock of the tree
+  that it copies from. `check` compares the folder with the manifest and makes sure that Lake would
+  not build Mathlib. `gate` runs the check, builds the library, refuses a warning in its own files,
+  and runs the axiom check, which also compares the statements with their record. `record` writes
+  that record. The self-test runs these cases on stand-in repositories.
+
+  Why not Lean: Shell, not Lean: it drives git, cp and Lake before anything in the package is
+  built.
+
+  License: Apache-2.0. The file defines `die`, `usage`, `main_checkout`, `store_dir`, `pins`,
+  `linked`, `source_of`, `strayed`, `fault`, `make_store`, `copy_packages`, `fill`, `check`,
+  `lake_in`, `built`, `axioms`, `gate`, `record`, `selftest`.
 
 : `scripts/merge-marker-check.py` (code)
 
@@ -2157,8 +2178,9 @@ file := "Build-bundle-and-gate-scripts"
   `elan default` in any script, and runs the toolchain step of the bootstrap under a scratch
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
-  (proofs/, manual/, and sketch/ and cadview/, which the checkout requires by path) pin the
-  toolchain of the checkout and shared git revisions, in their manifests and in the `rev` of each
+  (proofs/, manual/, sketch/ and cadview/, which the checkout requires by path, and sketch-proofs/,
+  which requires sketch/ by path) pin the toolchain of the checkout and shared git revisions, also
+  those of another package in the same repository, in their manifests and in the `rev` of each
   requirement of a `lakefile.toml`.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
@@ -2166,8 +2188,8 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `strip_comment`, `code_lines`, `bare_calls`,
   `scratch_findings`, `scripts`, `script_findings`, `fixture_findings`, `nested_findings`,
-  `toml_requires`, `default_findings`, `write`, `setup_findings`, `fail_closed_findings`,
-  `gate_findings`, `check`, `selftest`, `main`.
+  `repository`, `toml_requires`, `default_findings`, `write`, `setup_findings`,
+  `fail_closed_findings`, `gate_findings`, `check`, `selftest`, `main`.
 
 : `scripts/elan-default-check.sh` (code)
 
@@ -5415,6 +5437,45 @@ file := "Configuration"
 : `sketch/lean-toolchain` (config)
 
   The Lean version of the sketch package, the same as the version of IDEiL.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/lakefile.toml` (config)
+
+  The Lake configuration of the sketch-proofs package: its library `SketchProofs`, and its
+  dependencies leancad and leancad's proofs (both at the revision that the root's manifest pins)
+  and the sketch package by path. No package requires it.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/lake-manifest.json` (config)
+
+  The pinned dependencies of the sketch-proofs package: leancad and its proofs at the root's
+  revision, and Mathlib with its dependencies at the revisions of leancad's proofs.
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/statements.txt` (data)
+
+  The record of what the sketch-proofs package states: each definition of its files Drawing.lean
+  and Statements.lean and each definition of sketch/ and leancad that their meaning uses, as Lean
+  prints it from the compiled library, and the theorem of each statement. The gate of the package
+  compares it with the library, so a changed statement is a difference in a tracked file.
+
+  Why not Lean: Data that a Lean program (`sketch-proofs/axioms.lean`) writes and reads.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/lean-toolchain` (config)
+
+  The Lean version of the sketch-proofs package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

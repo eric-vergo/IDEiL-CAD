@@ -45,11 +45,12 @@ elan. This check fails, naming the file and line, when a suite could still reach
      (`"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake"`); a command given to a stage runner (`stage <name>
      <seconds> lake …`, `step <name> lake …`) or to `bash -c '…'` counts as a call;
   H. the checkout's nested Lake packages (a folder with a manifest that requires the checkout by
-     the path `..`: proofs/, manual/; or a folder that the checkout's manifest requires by path:
-     sketch/ and cadview/) pin what the checkout pins: their lean-toolchain equals the checkout's,
-     and every git package their manifest shares with the checkout's manifest (LeAnTeX, leancad)
-     is at the checkout's revision, and so is every `rev` their `lakefile.toml` requires such a
-     package at. Lake copies these pins when a package is added; nothing updates them afterwards, so a
+     the path `..`: proofs/, manual/; a folder that the checkout's manifest requires by path:
+     sketch/ and cadview/; or one that requires such a folder by path: sketch-proofs/) pin what the
+     checkout pins: their lean-toolchain equals the checkout's, and every git package their
+     manifest shares with the checkout's manifest (LeAnTeX, leancad), by its name or by its
+     repository's URL (leancad_proofs, a package in leancad's repository), is at the checkout's
+     revision, and so is every `rev` their `lakefile.toml` requires such a package at. Lake copies these pins when a package is added; nothing updates them afterwards, so a
      toolchain, LeAnTeX or leancad bump must touch each copy.
 
 The Lean test mains run the product's own resolution (IDEiL's toolchain by its folder, another one
@@ -288,7 +289,13 @@ def nested_findings(root):
             own_pkgs = json.load(fh).get("packages", [])
     except (OSError, ValueError):
         own_pkgs = []
-    revs = {p["name"]: p.get("rev") for p in own_pkgs if p.get("type") == "git"}
+    git = [p for p in own_pkgs if p.get("type") == "git"]
+    revs = {p["name"]: p.get("rev") for p in git}
+    by_url = {repository(p.get("url")): p.get("rev") for p in git if p.get("url")}
+
+    def pinned(name, url):
+        """The checkout's revision of the package `name`, or of another one in its repository."""
+        return revs[name] if name in revs else by_url.get(repository(url))
     # the folders the checkout requires by path (`./sketch`, `./cadview`), by their first component
     required = {os.path.normpath(str(p.get("dir"))).split(os.sep)[0] for p in own_pkgs
                 if p.get("type") == "path" and p.get("dir")}
@@ -304,8 +311,10 @@ def nested_findings(root):
         except (OSError, ValueError):
             bad.append(f"{name}/lake-manifest.json: not readable JSON")
             continue
-        if name not in required and \
-                not any(p.get("type") == "path" and p.get("dir") == ".." for p in pkgs):
+        # the folders it requires by path, from the checkout's folder (`.` is the checkout itself)
+        paths = {os.path.normpath(os.path.join(name, str(p.get("dir")))) for p in pkgs
+                 if p.get("type") == "path"}
+        if name not in required and not paths & (required | {"."}):
             continue
         n += 1
         try:
@@ -316,19 +325,26 @@ def nested_findings(root):
         if tc is not None and tc != own:
             bad.append(f"{name}/lean-toolchain: names {tc!r}, the checkout pins {own!r}")
         for p in pkgs:
-            if p.get("type") == "git" and p.get("name") in revs and p.get("rev") != revs[p["name"]]:
+            own_rev = pinned(p.get("name"), p.get("url")) if p.get("type") == "git" else None
+            if own_rev is not None and p.get("rev") != own_rev:
                 bad.append(f"{name}/lake-manifest.json: {p['name']} at {str(p.get('rev'))[:12]}, "
-                           f"the checkout's manifest pins {str(revs[p['name']])[:12]}")
-        for req, rev in toml_requires(os.path.join(dp, "lakefile.toml")):
-            if req in revs and rev is not None and rev != revs[req]:
+                           f"the checkout's manifest pins {str(own_rev)[:12]}")
+        for req, url, rev in toml_requires(os.path.join(dp, "lakefile.toml")):
+            own_rev = pinned(req, url)
+            if own_rev is not None and rev is not None and rev != own_rev:
                 bad.append(f"{name}/lakefile.toml: requires {req} at {str(rev)[:12]}, "
-                           f"the checkout's manifest pins {str(revs[req])[:12]}")
+                           f"the checkout's manifest pins {str(own_rev)[:12]}")
     return bad, n
 
 
+def repository(url):
+    """The URL `url` of a git repository without the end `.git` and a last slash (None for None)."""
+    return url.rstrip("/").removesuffix(".git") if isinstance(url, str) else None
+
+
 def toml_requires(path):
-    """The `(name, rev)` of each `[[require]]` table of the Lake configuration `path` (`rev` is
-    None where the table gives none); nothing when the file is absent. TOML is read as data."""
+    """The `(name, git URL, rev)` of each `[[require]]` table of the Lake configuration `path` (the
+    URL and `rev` are None where the table gives none); nothing when the file is absent. TOML is read as data."""
     import tomllib
     try:
         with open(path, "rb") as fh:
@@ -336,8 +352,8 @@ def toml_requires(path):
     except OSError:
         return []
     except tomllib.TOMLDecodeError as e:
-        return [(f"<unreadable: {e}>", None)]
-    return [(r.get("name"), r.get("rev")) for r in data.get("require", []) if isinstance(r, dict)]
+        return [(f"<unreadable: {e}>", None, None)]
+    return [(r.get("name"), r.get("git"), r.get("rev")) for r in data.get("require", []) if isinstance(r, dict)]
 
 
 def default_findings(root):
@@ -599,7 +615,8 @@ def selftest():
                                        '"$lake" build\n',
             "scripts/qa.sh": 'source "$HERE/scripts/env.sh"\nlake build\n',
             # H: a nested package's pins drifted from the checkout's
-            "lake-manifest.json": ('{"packages": [{"name": "leantex", "type": "git", "rev": "aaa"},'
+            "lake-manifest.json": ('{"packages": [{"name": "leantex", "type": "git", "rev": "aaa",'
+                                   ' "url": "https://example.com/leantex.git"},'
                                    ' {"name": "sketch", "type": "path", "dir": "./sketch"}]}\n'),
             # H: a package the checkout requires by path, its pin drifted
             "sketch/lakefile.toml": ('name = "sketch"\n[[require]]\nname = "leantex"\n'
@@ -615,6 +632,16 @@ def selftest():
             "manual/lake-manifest.json": ('{"packages": [{"name": "ideil", "type": "path", "dir": ".."},'
                                           ' {"name": "leantex", "type": "git", "rev": "bbb"},'
                                           ' {"name": "verso", "type": "git", "rev": "ccc"}]}\n'),
+            # H: a package that requires a required one by path: the pin of the checkout's package
+            # and of a second package in that package's repository drifted, and its toolchain
+            "sketch-proofs/lakefile.toml": ('name = "x"\n[[require]]\nname = "leantex_proofs"\n'
+                                            'git = "https://example.com/leantex"\nrev = "fff"\n'),
+            "sketch-proofs/lean-toolchain": "leanprover/lean4:v4.34.1\n",
+            "sketch-proofs/lake-manifest.json": (
+                '{"packages": [{"name": "sketch", "type": "path", "dir": "../sketch"},'
+                ' {"name": "leantex_proofs", "type": "git", "rev": "fff",'
+                ' "url": "https://example.com/leantex.git"},'
+                ' {"name": "mathlib", "type": "git", "rev": "x", "url": "https://example.com/m"}]}\n'),
             "other/lake-manifest.json": '{"packages": [{"name": "leantex", "type": "git", "rev": "x"}]}\n',
         }
         for rel, text in files.items():
@@ -629,7 +656,9 @@ def selftest():
                        "tests/fixtures/garbage/lean-toolchain", "scripts/env.sh",
                        "scripts/home-isolate.sh", "scripts/proofs-check.sh", "scripts/qa.sh",
                        "proofs/lean-toolchain", "manual/lake-manifest.json",
-                       "sketch/lake-manifest.json", "sketch/lakefile.toml"])
+                       "sketch/lake-manifest.json", "sketch/lakefile.toml",
+                       "sketch-proofs/lake-manifest.json", "sketch-proofs/lakefile.toml",
+                       "sketch-proofs/lean-toolchain"])
         if sys.platform != "darwin":
             want = [w for w in want if not w.startswith("scripts/") or w == "scripts/bootstrap.sh"]
         if got != want:

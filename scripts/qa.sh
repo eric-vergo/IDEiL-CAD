@@ -261,6 +261,10 @@ if [ $FAILED -eq 0 ]; then
   # its own, not queued: it runs lake on the root package's build as the build stages do.
   stage proofs 900 bash scripts/proofs-check.sh
   # proofs stage end
+  # what the sketcher's exact checker proves over the real numbers (sketch-proofs/, its own Lake package with
+  # Mathlib, which scripts/sketch-proofs.sh fill copies and links on this machine and which is never built here). Not queued:
+  # it runs lake on the sketch package's build
+  stage sketch-proofs 3600 bash -c 'bash scripts/sketch-proofs.sh selftest && bash scripts/sketch-proofs.sh gate'
   # the engine suite, each of its units with its time in the log (LeanTests/Engine.lean). Its bound: about
   # 105 s on an idle machine and in two runs beside the other stages of this gate (its costliest units
   # start real Lean workers and Lake: the document pool, kept engines, a worker that stops, other

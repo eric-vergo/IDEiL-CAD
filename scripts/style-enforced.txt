@@ -320,6 +320,7 @@ Ideil/UI/EngineBridge/Goals.lean
 Ideil/UI/EngineBridge/GoalsPace.lean
 LeanTests/GoalTiming.lean
 sketch/
+sketch-proofs/
 cadview/
 LeanTests/CadScene.lean
 LeanTests/Fuzz/CadScene.lean

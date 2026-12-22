@@ -291,8 +291,27 @@ every input watched"). What is not watched at all is stated in `MARKS.md`, "What
 The `Sketch` library computes exact values without a proof. A theorem of the form
 `s.check values moot = true` states that the exact checker accepts these values with
 these boundary exceptions. Only a current positive verdict for that theorem justifies
-"proved" for this statement, at its ordinary theorem mark. It establishes no theorem
-about real coordinates, uniqueness, a profile or a solid. A fit from `SketchNumeric`,
+"proved" for this statement, at its ordinary theorem mark. By itself it establishes no theorem
+about real coordinates, uniqueness, a profile or a solid. The words for it are "the exact checker
+accepts these values".
+
+The package `sketch-proofs/` proves what follows from it. The words below are for a theorem that is
+stated and proved there, or in a file that imports it, and never for the checker equation alone.
+
+- **"the constraints hold over the real numbers"**: `s.Satisfies moot values.drawing`, from
+  `Sketch.check_sound`. Each choice holds too, or has its point on the boundary if it is listed as an
+  exception (`moot`). Say so when the list is not empty. The two points of each line, segment and arc
+  are at two places, and every radius is above zero. An angle is meant up to a half turn, and "on"
+  and "tangent to" an arc mean its whole circle: the direction of an arc is not covered.
+- **"this is the only solution with these choices"**: the values satisfy the sketch and every drawing
+  that does agrees with them, from `Sketch.solve_unique` (the solver solved the sketch) or
+  `Sketch.proposal_unique` (the checker accepts the solver's proposal). Both allow the choices that
+  the solver lists as exceptions on their boundary. Say so when the list is not empty: such a sketch
+  can have no drawing that meets every written choice. Never from
+  `Sketch.check_sound`: the checker accepts many values for a sketch with a free point. Never without
+  "with these choices": the constraints alone can have infinitely many solutions.
+
+Neither says anything about a profile or a solid, and the app shows neither on its own. A fit from `SketchNumeric`,
 its residual and degrees of freedom, and every drag preview are approximate.
 A solid made from the rounded fit has approximate values in `#cad`, with the floating-point
 warning. See `docs/design/sketcher.md`.
