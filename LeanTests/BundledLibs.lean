@@ -188,6 +188,17 @@ def folders (check : Check) : IO Unit := withTempDir fun tmp => do
   IO.FS.writeFile (src.root / "LeanKernel.lean") "def x := 1\n"
   check "bundled: a project with the source of a root provides it, built or not"
     (← provides (some src) #[] kernel) ""
+  -- a folder with the name of a root that holds nothing is no copy of the library
+  let empty ← proj "empty"
+  IO.FS.createDirAll (empty.root / "LeanKernel")
+  check "bundled: an empty folder with the name of a root provides nothing"
+    (!(← provides (some empty) #[] kernel)) ""
+  IO.FS.writeFile (empty.root / "LeanKernel" / ".DS_Store") ""
+  check "bundled: nor does one with only the Finder's own file"
+    (!(← provides (some empty) #[] kernel)) ""
+  IO.FS.writeFile (empty.root / "LeanKernel" / "Surf.lean") "def x := 1\n"
+  check "bundled: a folder of a root with a module in it provides the library"
+    (← provides (some empty) #[] kernel) ""
   let dep ← proj "dep"
   IO.FS.createDirAll (tmp / "olean" / "LeanKernel")
   check "bundled: a folder of the project's search path with a root provides it"
