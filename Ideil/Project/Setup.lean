@@ -311,6 +311,13 @@ def lakePackageDirName (name : String) : String :=
   | .anonymous => name
   | n => n.toString (escape := false)
 
+/-- The name that tells the package `name` of a manifest from others: what Lean reads it as, and the
+text as one component when Lean reads no name in it. -/
+private def nameKey (name : String) : Lean.Name :=
+  match name.toName with
+  | .anonymous => .str .anonymous name
+  | n => n
+
 /-- The directory candidates of one manifest entry. The first is that of Lake: `dir` when the entry
 has one and is not of the type `git`, else `packagesDir / <unescaped name> / subDir?`. Then comes
 the name as written. For a path package that Lake copies (`copy`), the first is the copy under
@@ -377,7 +384,7 @@ def manifestEntries (root : System.FilePath) (manifest : String) (overrides : St
       let name := (p.getObjValAs? String "name").toOption.map lakePackageDirName
       (manifestEntryDirs root pkgDir p).map fun dirs =>
         { name := name.getD "", dirs, override,
-          lakeName := (p.getObjValAs? String "name").toOption.map (·.toName) |>.getD .anonymous,
+          lakeName := (p.getObjValAs? String "name").toOption.map nameKey |>.getD .anonymous,
           configFile? := (p.getObjValAs? String "configFile").toOption,
           fetched := match (p.getObjValAs? String "type").toOption with
             | some kind => kind != "path"
@@ -670,8 +677,12 @@ def notBuiltMessage (m? : Option String) (inDefault? : Option Bool)
   | some (.error why), _, _ => named ++ why
   | none, none, _ => notBuiltWarning
   | none, some m, inDefault? =>
-    -- (Lake names a job of one facet of a module `M:c.o`, and `lake build` takes it as `+M:c.o`)
-    if m.contains ':' then named ++ s!"run lake build +{m}" else
+    -- (Lake names a job of one facet `M:c.o`. `lake build` takes it as `+M:c.o` when `M` is a
+    -- module. The facets that a library has are asked for as they are named.)
+    let ofModule := match m.splitOn ":" with
+      | [_, facet] => !["static", "static.export", "shared"].contains facet
+      | _ => false
+    if ofModule then named ++ s!"run lake build +{m}" else
     match inDefault? with
     | some true => named ++ "run build (F7)"
     | some false => s!"imports not built: {m} is outside the default target; run lake build {m}"

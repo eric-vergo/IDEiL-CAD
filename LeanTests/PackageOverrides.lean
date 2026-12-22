@@ -252,6 +252,7 @@ def bounds (check : Check) : IO Unit := withTempDir fun tmp => do
   check "bounds: a link that leads to nothing is taken for no file, as Lake does it"
     ((← problem).isNone) s!"{← problem}"
   clear root
+  override root text
   -- a link: Lake follows it
   IO.FS.rename (overridesFile root) (tmp / "o.json")
   linkTo "../../o.json" (overridesFile root)
