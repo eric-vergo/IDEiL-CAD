@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Project.CadScene
 import Ideil.Project.CadWorker
+import Ideil.Project.CodeSite
 import Ideil.Project.Links
 import LeanTests.DocumentIdentity
 import LeanTests.KeptEngines
@@ -20,7 +21,8 @@ the settings, and the text comes from the other place:
 2. **Runs** (`runs`): with each choice of trusted places, the files that run in the embedded engine,
    in the supervised one and in the worker of the CAD view.
 3. **Moves** (`moves`): a link that leads to another folder while the file is open is asked about
-   again, and Stop Trusting of either place ends the work.
+   again, and Stop Trusting of either place ends the work. A build, a blueprint command and the
+   generators of a site (`commands`) ask about both places too.
 4. **Projects** (`projects`): the project of a folder of sources that two projects link to, of a
    package behind a link, and of a packages folder that is shared.
 5. **Sizes** (`sharedSizes`, `packageSizes`, `fetchedSizes`): a `#cad` file in such a place has the
@@ -36,7 +38,7 @@ repositories that the test makes.
 namespace LeanTests.LinkedFolders
 
 open Ideil.Engine Ideil.Project
-open Ideil.UI (EngineKind TrustSubjectKind)
+open Ideil.UI (EngineKind State TrustSubjectKind)
 open LeanTests.Support (Check permit withTempDir)
 open LeanTests.DocumentIdentity (kinds linkTo measured mentions permitted project settled twoHeights
   withEngine)
@@ -238,6 +240,47 @@ def moves (check : Check) : IO Unit := withTempDir fun tmp => do
           (started && kept == 0 && ended == 1 && (← s.running.get).isNone)
           s!"{started} {kept} {ended}"
       finally s.close
+
+/-- A build, a blueprint command and the generators of a site ask about both places too, for the
+file or the folder that they run for. -/
+def commands (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  neighbours tmp
+  let store := tmp / "store"
+  let folder := tmp / "trusted" / "loose"
+  let data (dir : System.FilePath) : IO AutoBlueprint.Summary :=
+    return (← AutoBlueprint.run dir (cacheDir? := some none)).1
+  let off := Ideil.UI.Trust.refusal .blueprint
+  trusting store #[tmp / "trusted"] do
+    let file := tmp / "trusted" / "Link.lean"
+    let s : State := { docs := #[← LeanTests.KeptEngines.load file], tree := { root := folder } }
+    let br ← Ideil.UI.EngineBridge.new { kind := .supervised } file
+    let hk := Ideil.UI.EngineBridge.hooks br
+    let said : IO (Array String) := do
+      let some r ← br.sh.build.get | return #[]
+      return (← r.snapshot).lines
+    try
+      hk.onBuild s
+      let ms ← said
+      check "trust: a build for a file behind a link is refused"
+        (mentions ms "Lake builds are off") s!"{ms}"
+      hk.onBlueprint s .build
+      let ms ← said
+      check "trust: a blueprint build for a folder behind a link is refused"
+        (mentions ms "blueprint builds are off") s!"{ms}"
+    finally hk.onQuit
+    check "trust: the blueprint data of a folder behind a link is refused"
+      (← data folder).refused ""
+    check "trust: a site for a folder behind a link is refused"
+      (← CodeSite.generate folder (cache? := some (tmp / "cache"))).refused ""
+    check "trust: a migration for a folder behind a link is refused"
+      ((← CodeSite.migrate folder false).2 == #[off]) ""
+    check "trust: the project itself is not refused"
+      (!(← data (tmp / "trusted")).refused &&
+        (← CodeSite.migrate (tmp / "trusted") false).2 != #[off]) ""
+  trusting store #[tmp / "trusted", tmp / "loose"] do
+    check "trust: with both places trusted, the folder behind the link is not refused"
+      (!(← data folder).refused && (← CodeSite.migrate folder false).2 != #[off]) ""
 
 /-! ## 4. Projects -/
 
@@ -532,6 +575,7 @@ def run (check : Check) : IO Unit := do
   subjects check
   runs check
   moves check
+  commands check
   projects check
   sharedSizes check
   packageSizes check
