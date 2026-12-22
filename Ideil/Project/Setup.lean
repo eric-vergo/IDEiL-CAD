@@ -1074,13 +1074,17 @@ private structure CacheEntry where
   header : String
   result : SetupResult
 
--- The header of the file on disk, for the comparison with that of a kept answer. A header that
--- does not read is one of its own.
-private def headerOf (file : System.FilePath) : IO String := do
-  let .ok text ← (Ideil.Rt.IO.readFile file).toBaseIO | return "no file"
+/-- The header of the text `text` of `file`, for the comparison with the one that Lake was asked
+about. A header that does not read is one of its own. -/
+def headerKey (file : System.FilePath) (text : String) : IO String := do
   match ← (parseImports' text file.toString).toBaseIO with
   | .ok h => return (toJson h).compress
   | .error _ => return "no header"
+
+-- The header of the file on disk, for the comparison with that of a kept answer.
+private def headerOf (file : System.FilePath) : IO String := do
+  let .ok text ← (Ideil.Rt.IO.readFile file).toBaseIO | return "no file"
+  headerKey file text
 
 private builtin_initialize cache : IO.Ref (Array CacheEntry) ← IO.mkRef #[]
 
@@ -1438,15 +1442,16 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 /-- The check of the file itself behind an engine that started from a kept answer or from the
 record: `setup-file` at utility class. An answer without a warning is cached for the file
 (`SetupResult.keeps`). As for a full lookup, it gets the library directories of the project and the
-source path of the record. It is also merged into the record (`ProjectRecord.merge`). `cad` is as in
-`runSetupFile`. -/
+source path of the record. It is also merged into the record (`ProjectRecord.merge`). `header?` and
+`cad` are as in `runSetupFile`, and an answer for a header is not kept. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) (cad : Bool := false) :
-    IO SetupResult := do
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
   let real ← Ideil.Rt.IO.physicalPath file
   let header ← headerOf file
-  let (r, named) ← askSetup p ws (← lakeFor ws) file timeoutMs (qos := .utility) (cad := cad)
+  let (r, named) ← askSetup p ws (← lakeFor ws) file timeoutMs (qos := .utility)
+    (header? := header?) (cad := cad)
   if r.warning?.isSome then return r
   let rec? ← record? ws
   let libs ← projectLibDirs ws
@@ -1454,7 +1459,7 @@ def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   let path := searchPathOf ((rec?.map (·.leanPath)).getD #[]) r.searchPath libs
   let r ← r.exact path named
   let r := { r with searchPath := path, srcPath := (rec?.map (·.srcPath)).getD #[] }
-  putCache ws file real header r
+  if header?.isNone then putCache ws file real header r
   if let some rec := rec? then putRecord (rec.merge r)
   return r
 

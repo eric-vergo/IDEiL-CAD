@@ -1400,7 +1400,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
               noteActive br text gen uid
             -- (the engine imports again with the setup it has: another import can have a source
             -- that is not built)
-            recheckProject br (← Project.absolutize loc.path)
+            recheckProject br (← Project.absolutize loc.path) text
         | none => openOp br loc.kind loc.path text gen uid none
   -- 1b. the file's own Lake answer, late: its engine started from the project record
   if !(← br.sh.opBusy.get) && !switching then
@@ -1408,7 +1408,12 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
         br.sh.project.set (some { info with check? := none })
         match v with
-        | .same => pure ()
+        | .same =>
+          -- (the engine was created for a file without an answer of Lake, for example because an
+          -- import was not built: now there is one, and a new engine starts with it)
+          if info.warning?.isSome && info.ws?.all (·.foreignToolchain?.isNone) &&
+              loc.restartAt.isNone then
+            loc := { loc with restartAt := some now }
         | .warn w =>
           br.sh.project.set (some { info with check? := none, warning? := some w })
           loc := { loc with projectShown := false }
@@ -1564,6 +1569,16 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- and its setup is the file's own: an engine started from the project record runs with the
   -- options Lake gave another file until Lake's answer for this one arrives
   -- (`ProjectInfo.check?`), and is still checking until then
+  -- (an edit of the header imports modules that this answer says nothing about: Lake is asked about
+  -- the new header, one time for each text that the engine finished)
+  if stated && !busy && !stopped && !switching && !opBusy then
+    let epoch ← br.sh.opEpoch.get
+    if loc.headerEpoch? != some epoch then
+      loc := { loc with headerEpoch? := some epoch }
+      if let some asked := (← br.sh.project.get).bind (·.header?) then
+        let text := "\n".intercalate loc.sentLines.toList
+        if (← Project.headerKey loc.path text) != asked then
+          recheckProject br (← Project.absolutize loc.path) text
   let project? ← br.sh.project.get
   let awaiting := !switching && project?.any (·.check?.isSome)
   let ready := stated && !busy && !stopped && confirmed && !awaiting

@@ -279,11 +279,13 @@ of the module, so it can read the old file, whatever the order of the path is. T
   cache does (`SetupResult.exact`). The answer that says so is not kept, and no later file of the project
   starts from the project record. An engine that started from the record is restarted when its search path
   leads to another file than Lake names (`Setup.judge`, `SetupResult.ledBy`).
-- An edit of the header imports modules that Lake was not asked about. When two folders hold a compiled
+- An edit of the header imports modules that Lake was not asked about. The bridge asks it then
+  (`project-settings.md`, "The project record"), and no mark comes before the answer. Until then, and for a
+  caller that has no bridge, the engine tells what it sees itself. When two folders hold a compiled
   file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when it is in
   the build folder of a package and no source folder of the project holds its source
-  (`Embedded.noSourceWhy`; only when Lake gave the source folders). The mark is the dot with the reason,
-  and Restart Engine asks Lake.
+  (`Embedded.noSourceWhy`; only when Lake gave the source folders). Lake's answer then
+  names the right file, and the engine starts again with it, or says that the import is not built.
 - A kept answer is for the header Lake was asked about (`Setup.kept?`).
 
 **An import that is edited and not built.** Lean imports the build that is there, so no input changes and

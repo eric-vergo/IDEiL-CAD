@@ -326,6 +326,9 @@ structure Local where
   last confirmed its inputs. When there were `maxRebuilt`, the next one would find the same state
   (`takeInputs`). -/
   rebuilt? : Option (String × Nat) := none
+  /-- The op epoch at which the header of the text that the engine has was last compared with the
+  one that Lake was asked about (`Project.ProjectInfo.header?`). -/
+  headerEpoch? : Option Nat := none
   /-- The state in which the engine of the document was last given an order to import (an open or a
   restart). -/
   importedAt : ImportState := {}

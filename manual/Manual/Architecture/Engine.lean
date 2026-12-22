@@ -311,7 +311,8 @@ project:
   A tab switch in one workspace keeps the engine (the `switchOp` of the bridge), whose setup is the
   setup of the first file. {name}`Ideil.Project.ProjectInfo.recheck` asks Lake about the new file
   and judges the answer in the same way. The bridge also uses it for an engine that imports again
-  because an import was built (`recheckProject`).
+  because an import was built, and for a text whose header is not the one that Lake was asked about
+  (`recheckProject`).
 
 : An import that leads to the CAD library
 

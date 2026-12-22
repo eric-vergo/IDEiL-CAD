@@ -910,7 +910,7 @@ Two of them bound what every tick means, so they come first:
 2. **An imported source edited but not rebuilt** changes no mark of a tab that is already checked: Lean itself
    would still import the old `.olean`, so the mark keeps saying what Lean would say; it changes once the import
    is built (the module docstring of `TabCheck.lean`). A file whose engine starts in that state (opened then, also
-   for a second time, or Restart Engine), or imports again because another import was built, asks Lake, gets
+   for a second time, or Restart Engine), or imports again because another import was built or the header was edited, asks Lake, gets
    no answer ("imports not built") and shows `L?`: no dash and no tick. A kept answer of Lake lets the engine
    start, but Lake is asked again behind it, and there is no dash and no tick before it answers.
 3. **Imports are identified by modification time and size** of the files Lean read for them (every part
@@ -930,8 +930,8 @@ Two of them bound what every tick means, so they come first:
    record that does not name them makes the answer `incomplete` ("Lake's record of its build of M does not
    name its files"). Lake's answer for such a file is never kept: a file closed and opened again asks Lake.
    Lake also leaves the compiled file of a module that moved to another package or was taken away. A module
-   that Lake names is imported from the file it names when two build folders hold one. An import written
-   into the header after Lake's answer makes the answer `incomplete` (T16b) when two folders hold a compiled
+   that Lake names is imported from the file it names when two build folders hold one. For an import written
+   into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer `incomplete` (T16b) when two folders hold a compiled
    file of the module, or when no source folder of the project holds its source.
    The same move leaves an old record of a build. The record in the package that has the module's source is
    the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of

@@ -193,6 +193,9 @@ structure ProjectInfo where
   check? : Option (Task (Except IO.Error SetupResult)) := none
   /-- The file `check?` is for (absolute). -/
   checkFile? : Option System.FilePath := none
+  /-- The header (`headerKey`) that Lake was last asked about for the file of the engine. The import
+  of another header is one that Lake said nothing about. It is `none` when Lake was not asked. -/
+  header? : Option String := none
   /-- The route of the external engine (`route`). It is `none` for the other engines and loose
   files. -/
   route? : Option Route := none
@@ -401,34 +404,38 @@ private structure Asked where
   header? : Option Lean.ModuleHeader := none
   /-- The header names the CAD library of the app. -/
   cad : Bool := false
+  /-- The header of the text that is open, or of the file (`headerKey`). -/
+  key : String
 
--- `text?` is the text of the open document, when the caller has one. Its header counts when the
--- file is not there yet, or when it imports the CAD library, whose numbers must not rest on the
--- answer for another header. Every other lookup is that of the file on disk, whose answer is kept
--- (`cached?`, `record?`), also for a header that does not parse.
+-- `text?` is the text of the open document, when the caller has one. Its header counts when it is
+-- not that of the file on disk: what the engine imports must not rest on the answer for another
+-- header. The lookup is that of the file on disk, whose answer is kept (`kept?`), when the two are
+-- the same, and for a header that does not parse.
 private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option String := none) :
     IO Asked := do
   let header? (text : String) : IO (Option Lean.ModuleHeader) :=
     return (← (Lean.parseImports' text file.toString).toBaseIO).toOption
   let saved? := (← (Ideil.Rt.IO.readFile file).toBaseIO).toOption
   let disk? := (← saved?.mapM header?).join
+  let key ← headerKey file ((text? <|> saved?).getD "")
   if let some h := (← text?.mapM header?).join then
     unless disk?.any (Lean.toJson · == Lean.toJson h) do
-      let cad ← importsCad ws h
-      if saved?.isNone || cad then return { header? := some h, cad }
+      return { header? := some h, cad := ← importsCad ws h, key }
   match disk? with
-  | some h => return { cad := ← importsCad ws h }
-  | none => return {}
+  | some h => return { cad := ← importsCad ws h, key }
+  | none => return { key }
 
-/-- `info` with `file`'s own check started behind its engine (`checkFile` on a dedicated task)
-when `fast` (the engine started from a kept answer or from the project record). -/
-def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
-    (info : ProjectInfo) (ws : Workspace)
-    (file : System.FilePath) (fast : Bool) : IO ProjectInfo := do
+-- `info` with `file`'s own check, for the header of `asked`, started behind its engine (`checkFile`
+-- on a dedicated task) when `fast` (the engine started from a kept answer or from the project
+-- record).
+private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
+    (info : ProjectInfo) (ws : Workspace) (file : System.FilePath) (asked : Asked)
+    (fast : Bool) : IO ProjectInfo := do
+  let info := { info with header? := some asked.key }
   if !fast then return info
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do
-    checkFile permit ws file (cad := (← askedFor ws file).cad)
+    checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
   return { info with check? := some t, checkFile? := some file }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace, or started to
@@ -436,11 +443,12 @@ import again for the file that it has. Lake is asked about `file` behind the eng
 and its answer is judged against the setup of the engine. A kept answer does not do: the source of
 an import can have changed since then. IDEiL does not change an engine without a setup (external,
 outside a project). In a workspace whose dependencies are missing no Lake runs, and the answer is
-the warning that says so. -/
+the warning that says so. `text?` is the text that the engine has, when it can be another one than
+that on disk: its header is the one that Lake is asked about. -/
 def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (info : ProjectInfo)
-    (file : System.FilePath) : IO ProjectInfo := do
+    (file : System.FilePath) (text? : Option String := none) : IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
-  withCheck permit info ws file true
+  withCheck permit info ws file (← askedFor ws file text?) true
 
 /-- True if `doc` is the file `file` in the workspace of `info`: the same path, or another spelling
 that leads to the same file (`Ideil.Rt.IO.physicalPath`) from the same workspace. -/
@@ -559,8 +567,7 @@ def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
 its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. `text?` is the text
 that the engine will be opened with, when it can be another one than that on disk. Its header then
-decides what Lake is asked about, for a file that is not there yet and for one that imports the CAD
-library. -/
+decides what Lake is asked about. -/
 def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat := 5000) (text? : Option String := none) :
     IO (Engine.Engine × ProjectInfo) := do
@@ -593,7 +600,7 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       (importArts := Engine.Embedded.importArtsOf r.importArts) (confirm := confirmImport permit)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
-    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
+    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file asked fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
 `args` of the worker itself, with its `Engine.Supervised.Handle`. The arguments of the launcher come
@@ -682,7 +689,7 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
       (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
-    return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file fast)
+    return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file asked fast)
 
 /-- `createSupervisedWith` without the handle of the worker. -/
 def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)

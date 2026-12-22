@@ -177,6 +177,15 @@ same way (`ProjectInfo.recheck`). So is the answer for the same file when its en
 the setup it has, after an import was built: the source of another import can be edited and not built
 (`EngineBridge.recheckProject`).
 
+An answer belongs to the header that Lake was asked about (`ProjectInfo.header?`, `headerKey`). When the
+engine finished a text with another header, typed or read from the disk, the bridge asks Lake about that
+header, and the marks wait for the answer as above. The setup of the engine is only good enough to start
+the import. It tells nothing about a module that the answer did not name: its source can be edited and not
+built, in another package now, or gone. The header is compared one time for each text that the engine
+finished, and an answer for the header before an edit does not end the wait for the new one. An engine that
+is created for a text with another header than the file on disk has is created with Lake's answer for that
+header, which is not kept.
+
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a
 different elaboration (an `extern` implemented only in the library cannot run interpreted). A

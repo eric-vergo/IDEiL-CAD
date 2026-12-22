@@ -278,14 +278,14 @@ def switchKeepsDoc (tag : Option (EngineKind × Option System.FilePath))
     (abs : System.FilePath) : Bool :=
   tag == some (kind, root) && engineDoc == some abs
 
-/-- Asks Lake about `abs`, the file of the active engine, behind the engine
-(`Project.ProjectInfo.recheck`), which has the setup of an answer from before. The tick waits for
-the answer (`ProjectInfo.check?`), also when the tab is left and shown again, so the member of the
-pool gets it too. Lake runs only where the engine may: the same trust question as `openOp`. -/
-def recheckProject (br : Bridge) (abs : System.FilePath) : IO Unit := do
+/-- Asks Lake about `abs`, the file of the active engine, with the header of `text`, behind the
+engine (`Project.ProjectInfo.recheck`), which has the setup of an answer from before. The tick waits
+for the answer (`ProjectInfo.check?`), also when the tab is left and shown again, so the member of
+the pool gets it too. Lake runs only where the engine may: the same trust question as `openOp`. -/
+def recheckProject (br : Bridge) (abs : System.FilePath) (text : String) : IO Unit := do
   let some info ← br.sh.project.get | return
   let some permit ← (try some <$> Ideil.Rt.Permit.ask .engine abs catch _ => pure none) | return
-  let info ← info.recheck permit abs
+  let info ← info.recheck permit abs (some text)
   br.sh.project.set (some info)
   if let some key ← br.sh.activeKey.get then
     br.sh.pool.modify (·.modifyState key fun st => { st with info })
@@ -359,7 +359,7 @@ def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : 
       e.openDoc abs text
       br.sh.engineDoc.set (some abs)
       -- the engine's setup is another file's: this file's own Lake answer is judged behind it
-      recheckProject br abs
+      recheckProject br abs text
     else
       release br e (background := false)
       detach br

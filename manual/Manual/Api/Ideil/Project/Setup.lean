@@ -171,6 +171,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.ProjectRecord.merge}
 
+{apiDecl Ideil.Project.headerKey}
+
 {apiDecl Ideil.Project.record?}
 
 {apiDecl Ideil.Project.putRecord}
