@@ -151,13 +151,12 @@ engine side: `Ideil.Engine.External.Limits`). The value is `none` when the engin
 def engineRefusal? (s : State) (feature : String) : Option String :=
   (s.engineRefusals.find? (·.1 == feature)).map (·.2)
 
-/-- `s` without the texts of the message line and of the toasts that quote a CAD result
-(`quotesCadResult`). A key wrote such a text (F8, Enter on a row of the Problems list), and it stays
-as it was written. -/
+/-- `s` without the text of the message line that quotes a CAD result (`quotesCadResult`), and
+without the toast that shows it. A key wrote such a text (F8, Enter on a row of the Problems list),
+and it stays as it was written. (An older toast never quotes one: `PxDialog.noteMessage`.) -/
 def dropCadQuotes (s : State) : State :=
   { s with message := if quotesCadResult s.message then "" else s.message
-           toastSeen := if quotesCadResult s.toastSeen then "" else s.toastSeen
-           toastStack := s.toastStack.filter fun (m, _) => !quotesCadResult m }
+           toastSeen := if quotesCadResult s.toastSeen then "" else s.toastSeen }
 
 /-- Merges an engine update into the state:
 
@@ -168,8 +167,11 @@ def dropCadQuotes (s : State) : State :=
   (`EngineUpdate.path`), with the infoview update and the navigation answers queued.
 
 When a CAD result of the active document was confirmed and is not any more, or changed, the message
-line and the toasts do not go on quoting it (`dropCadQuotes`). -/
+line does not go on quoting it (`dropCadQuotes`). -/
 def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
+  -- before the update: whether the results are confirmed, and the messages that have them
+  let confirmed := (s.resultLead? s.cur).isNone
+  let messages := s.cur.diagnostics
   -- a new negative verdict after a save replaces "Saved …" with its full text: the status
   -- bar may only have room for `check: declined`. Not otherwise: the message row
   -- also shows the diagnostic under the cursor, which a late verdict must not hide.
@@ -239,8 +241,8 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
       | _, o => o }
   |> fun s' =>
     let same := (s'.resultLead? s'.cur).isNone &&
-      Ideil.Core.sameOrEq s'.cur.diagnostics s.cur.diagnostics
-    if (s.resultLead? s.cur).isNone && !same then s'.dropCadQuotes else s'
+      Ideil.Core.sameOrEq s'.cur.diagnostics messages
+    if confirmed && !same then s'.dropCadQuotes else s'
   -- build output (the panel opening or growing) keeps the editor's scroll, as a resize does
   -- (`State.resize`): the caret may leave the view
   |> fun s' => if u.build.isSome then s'.clampScroll else s'
