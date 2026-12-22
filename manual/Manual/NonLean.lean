@@ -3132,7 +3132,7 @@ file := "Test-suites-and-harness"
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
   `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
-  `stale_advice`, `stale_names`, `other_installation`, `running_engine`.
+  `stale_advice`, `stale_names`, `other_installation`, `prepared_lakes`, `running_engine`.
 
 : `tests/engine/run.sh` (code)
 
@@ -4284,11 +4284,15 @@ file := "Test-suites-and-harness"
   taken back during the lookup, the editor ends Lake. It then claims no timeout and starts no
   engine.
 
+  With an application folder beside the terminal editor, a build (F7) runs the Lake of the app when
+  a module imports the CAD library, and the Lake of the toolchain for each other project.
+
   Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
   from outside the process under test. They also run the `lake` of the toolchain beside it. In this
   repository, Lean has no replacement for the `pty/pexpect/pyte/unittest` stack of Python.
 
-  License: Apache-2.0. The file defines `write`, `lake`, `make_slow`, `ProjectSettingsTest`.
+  License: Apache-2.0. The file defines `write`, `lake`, `make_slow`, `ProjectSettingsTest`,
+  `InstalledAppTest`.
 
 : `tests/pty/test_verdict_currency.py` (code)
 
