@@ -822,7 +822,7 @@ duplicate or inconclusive results fail the stage. `IDEIL_TEST_RESERVE_GIB` sets 
 space in GiB on the checkout's volume during this stage (zero by default).
 
 An import stays in the memory of its process until the process ends. Thus a unit of the engine suite
-that imports `Lean` or the CAD library many times has parts ({file}`LeanTests/Support/Parts.lean`).
+that imports `Lean` or `CadView` many times has parts ({file}`LeanTests/Support/Parts.lean`).
 Each part runs in a process of its own, with not more than three of these imports. The checks of a
 part count as checks of the unit. A part whose process ends too early is a failed check.
 

@@ -281,8 +281,8 @@ stages: `unit` and `unit-timing` (the unit suite's untimed and timing units), th
   embedded engine imports in the process that creates it. A unit that makes many such imports gives
   its checks in parts to `runParts` (`LeanTests/Support/Parts.lean`). Each part runs in a new process of
   the test program, and its checks count as the unit's. A process that ends too early is a failed
-  check. A part has at most three imports of `Lean` or of the CAD library, about 2 GB each, so its
-  process stays below 8 GB in every run, with `--low-memory` and without it.
+  check. A part has at most three imports of `Lean` or of `CadView`, about 2 GB each, so its process
+  stays below 8 GB in every run, with `--low-memory` and without it.
 - **Shards that claim units.** The stub suite's `main` is written `units% do`
   (`LeanTests/Support/Units.lean`): every top-level line that calls a test module with the check
   callback is a numbered unit, so a new module adds one line and nothing else. The gate runs four
