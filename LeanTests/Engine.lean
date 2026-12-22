@@ -987,8 +987,10 @@ open Ideil.Engine in
 /-- A message longer than the parent's line cap (16 MiB) does not lose the file's diagnostics:
 through the supervised engine, an `#eval` whose output is 17.5 MB, then an edit that adds a type
 error. The info message comes cut with the marker that says how much is not shown, the type error
-is there after the edit, and a scratch answer of that size arrives cut too. The cut and the cap
-themselves (`Worker.cutText`, `Worker.capMessages`) on small sizes. -/
+is there after the edit, and a scratch answer of that size arrives cut too. A process of the
+document that writes 20 MB to its standard output does not reach the protocol; when it does (a test
+fault), the file says that a report was lost. The cut and the cap themselves (`Worker.cutText`,
+`Worker.capMessages`) on small sizes. -/
 def bigMessageTests (r : IO.Ref Result) : IO Unit := do
   check r "cutText: a text that fits is unchanged; a longer one cut at a character boundary"
     (Worker.cutText "abc" 3 == "abc" &&
@@ -1025,25 +1027,42 @@ def bigMessageTests (r : IO.Ref Result) : IO Unit := do
     (sc.any fun d => (d.message.splitOn "more bytes of this message not shown").length == 2)
     s!"{repr (sc.map (·.message.length))}"
   eng.shutdown
-  -- a child of the `#eval` writing 20 MB into the worker's output (no line break): the report that
-  -- line swallowed is lost, the file says so, and the status is not left busy
+  -- a child of the `#eval` that writes 20 MB without a line break to its standard output, after an
+  -- error in the document. The worker keeps the protocol away from the child, so the document's
+  -- messages stay, and none is lost
+  let flood := "example : Nat := \"x\"\ndef flood : IO Unit := do\n  let c ← IO.Process.spawn { \
+    cmd := \"/bin/sh\", args := #[\"-c\", \"head -c 20000000 /dev/zero | tr '\\\\000' a\"], \
+    stdout := .inherit }\n  discard c.wait\n\n#eval flood\n"
   let eng2 ← Supervised.create exe ({} : Worker.Args).toList 60000
     (gate := LeanTests.Support.permit .engine)
-  eng2.openDoc "/tmp/ideil-flood.lean"
-    "def flood : IO Unit := do\n  let c ← IO.Process.spawn { cmd := \"/bin/sh\", args := #[\"-c\", \
-      \"head -c 20000000 /dev/zero | tr '\\\\000' a\"], stdout := .inherit }\n  discard c.wait\n\n\
-      #eval flood\n"
-  -- no `waitIdle`: its answer may be the message the long line swallows
-  let mut st2 ← eng2.status
-  let mut ds3 ← eng2.diagnostics
-  for _ in [0:900] do
-    if ds3 == #[Supervised.lostMessagesDiag] && !st2.busy then break
-    IO.sleep 100
-    st2 ← eng2.status
-    ds3 ← eng2.diagnostics
-  check r "a line over the cap: the file shows the lost report and the status is not busy"
-    (ds3 == #[Supervised.lostMessagesDiag] && !st2.busy) s!"busy={st2.busy} {ds3.size}"
+  eng2.openDoc "/tmp/ideil-flood.lean" flood
+  let idle ← eng2.waitIdle 120000
+  let st2 ← eng2.status
+  let ds3 ← eng2.diagnostics
+  check r "a child that writes 20 MB: the document's error is shown, and no report is lost"
+    (idle && !st2.busy && ds3.size == 1 && ds3.all fun d =>
+      d.severity == .error && d.range.start.line == 0 && d != Supervised.lostMessagesDiag)
+    s!"idle={idle} busy={st2.busy} {repr (ds3.map (·.message.length))}"
   eng2.shutdown
+  -- the same with the protocol on fd 1 (a test fault, in the engine program's test build): the
+  -- report that the long line swallowed is lost, the file says so, and the status is not left busy
+  let hooked := ((System.FilePath.mk exe).parent.getD ".") / "ideil-engine-hooks"
+  unless ← hooked.pathExists do
+    check r "big message: ideil-engine-hooks built (lake build ideil-engine-hooks)" false; return
+  let eng3 ← Supervised.create hooked.toString ({} : Worker.Args).toList 60000
+    (gate := LeanTests.Support.permit .engine) (env := #[("IDEIL_FAULT", some "worker-keep-stdio")])
+  eng3.openDoc "/tmp/ideil-flood-kept.lean" flood
+  -- no `waitIdle`: its answer may be the message the long line swallows
+  let mut st4 ← eng3.status
+  let mut ds4 ← eng3.diagnostics
+  for _ in [0:900] do
+    if ds4 == #[Supervised.lostMessagesDiag] && !st4.busy then break
+    IO.sleep 100
+    st4 ← eng3.status
+    ds4 ← eng3.diagnostics
+  check r "a line over the cap: the file shows the lost report and the status is not busy"
+    (ds4 == #[Supervised.lostMessagesDiag] && !st4.busy) s!"busy={st4.busy} {ds4.size}"
+  eng3.shutdown
   check r "the diagnostic shown when a report was lost all the same says so"
     (Supervised.lostMessagesDiag.severity == .error &&
       Supervised.lostMessagesDiag.message.startsWith "The engine's report for this file was larger \
