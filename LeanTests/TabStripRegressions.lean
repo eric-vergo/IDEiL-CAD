@@ -58,11 +58,13 @@ def packageDirs (check : Check) : IO Unit := do
   let m :=
     "{\"packagesDir\": \"deps\", \"packages\": [{\"type\": \"git\", \"name\": \"«x-y»\", \
     \"subDir\": \"lib\"}," ++
-    "{\"type\": \"git\", \"name\": \"z\", \"dir\": \"vendor/z\"}, {\"type\": \"git\"}]}"
+    "{\"type\": \"git\", \"name\": \"z\", \"dir\": \"vendor/z\"}, " ++
+    "{\"type\": \"path\", \"name\": \"p\", \"dir\": \"vendor/p\"}, {\"type\": \"git\"}]}"
   let md := Ideil.Project.manifestPackageDirs "/r" m
   check
-    "packagesDir override, subDir, an entry's own `dir`, an entry without a name skipped"
-    (md == #[("/r/deps/x-y/lib" : System.FilePath), "/r/vendor/z"]) s!"{md}"
+    "packagesDir override, subDir, a path entry's own `dir` and not a git entry's, an entry \
+    without a name skipped"
+    (md == #[("/r/deps/x-y/lib" : System.FilePath), "/r/deps/z", "/r/vendor/p"]) s!"{md}"
   -- a workspace with Lake's directories present: nothing missing; one absent: reported by name
   withTempDir fun tmp => do
     IO.FS.writeFile (tmp / "lakefile.toml") "name = \"r\"\n"
