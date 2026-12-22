@@ -126,11 +126,11 @@ class ProjectSettingsTest(unittest.TestCase):
         write(proj, "Lost/A.lean", "def Lost.a : Nat := 1\n-- edited, not rebuilt\n")
         app = self.start([b, a], IDEIL_ENGINE="supervised")
         app.wait_for(r"supervised idle \[no project settings\]", timeout=180)
-        # the re-check and the declaration marks have had their time
-        time.sleep(8)
+        # the re-check ended, and the declaration marks have had their time
+        app.wait_for(r"check: - \(no project settings\)", timeout=120)
+        time.sleep(4)
         app.pump()
         screen = app.text()
-        self.assertIn("check: - (no project settings)", screen, "the re-check item")
         self.assertNotIn("✓", screen, "a tick in the status bar")
         # the tabs show their marks while the status bar is hidden
         app.send_keys(HIDE_BAR)

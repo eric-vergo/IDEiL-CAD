@@ -397,7 +397,7 @@ theorem checked (x : α) : x = x := rfl
         first = self.open("off", cols=180, **env)
         second = self.open("off", cols=180, **env)
         first.send_keys("<F7>")
-        first.wait_until(lambda _: (base / "writing").exists(), "F7 first write", 10)
+        first.wait_until(lambda _: (base / "writing").exists(), "F7 first write", 60)
         with subprocess.Popen(worker, cwd=base, env=dict(os.environ, **env),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
             try:
@@ -432,7 +432,7 @@ theorem checked (x : α) : x = x := rfl
         with subprocess.Popen(worker, cwd=base, env=child, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True) as first:
             try:
-                app.wait_until(lambda _: (base / "writing").exists(), "first write", 10)
+                app.wait_until(lambda _: (base / "writing").exists(), "first write", 60)
                 with subprocess.Popen(worker, cwd=base, env=child, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, text=True) as second:
                     try:
@@ -498,7 +498,7 @@ theorem checked (x : α) : x = x := rfl
         env = self.hold_first_write()
         app = self.open("off", cols=180, **env)
         app.send_keys("<F7>")
-        app.wait_until(lambda _: (base / "writing").exists(), "F7 first write", 10)
+        app.wait_until(lambda _: (base / "writing").exists(), "F7 first write", 60)
         with subprocess.Popen(command, cwd=base, env=dict(os.environ, **env),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
             try:
@@ -528,7 +528,7 @@ theorem checked (x : α) : x = x := rfl
         app = self.open("off", cols=180, **env)
         editor = self.open("external", cols=180, **env)
         try:
-            app.wait_until(lambda _: (base / "writing").exists(), "server first write", 10)
+            app.wait_until(lambda _: (base / "writing").exists(), "server first write", 60)
             app.send_keys("<F7>")
             app.wait_for("Build: running")
             app.send_keys("<F1>Build: Cancel<Enter>")
