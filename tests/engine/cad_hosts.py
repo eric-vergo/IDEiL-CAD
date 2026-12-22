@@ -809,7 +809,7 @@ def effective_path(work, stage, tc, terminal):
         assert Path(setup['importArts']['Dimensions'][0][0]).samefile(extra / artifact), setup
         for mode in ('embedded', 'supervised'):
             text = run(project, terminal / 'ideil-engine', '--engine', mode,
-                       '--timeout', '60000', '--diags', sample)
+                       '--timeout', '60000', '--diags', sample, status=3 if duplicate else 0)
             if duplicate:
                 assert 'the import finds Dimensions at' in text and 'another file' in text, text
                 assert 'volume' not in text and 'area' not in text, text

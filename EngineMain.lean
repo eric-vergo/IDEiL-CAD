@@ -220,7 +220,8 @@ codes:
 * 2: engine failure or timeout;
 * 3: answered, but without the settings of the project. Lake gave no answer for the file: its
   lookup failed, took too long, or named imports that are not built. Two `project:` lines on
-  standard error say so.
+  standard error say so. `--diags` also gives 3, with one such line and no messages, when the
+  settings or the imports changed meanwhile, or when `CadView` cannot measure over the imports.
 
 Every line that the program prints (but the NDJSON of `--export`, which is meant for a file and
 whose strings JSON escapes) goes through `printSafe` or `eprintSafe`: the names, messages, goals
@@ -834,11 +835,9 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
       if info.warning?.isNone && (a.engine != "external" || info.setup?.isSome) then
         let own := if a.engine == "external" then none else some eng
         if let some why ← info.settingsWarning? file own then
-          -- a refused import is one of the messages below
-          unless Ideil.Engine.Embedded.isCadRefusal why do
-            eprintSafe s!"project: {why}"
-            eng.shutdown
-            return 3
+          eprintSafe s!"project: {why}"
+          eng.shutdown
+          return 3
       for d in ds do
         printSafe (fmtDiag d)
     if a.inputs then printSafe (inputsLine (← eng.inputs .all))
