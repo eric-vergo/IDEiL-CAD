@@ -151,6 +151,10 @@ def drawObjects : Array String :=
     "ideil_r_metal_rec.o", "ideil_r_metal_prim.o", "ideil_r_metal_msl.o", "ideil_r_metal_msl_3d.o",
     "ideil_r_metal_mesh.o", "ideil_r_metal_3d.o"]
 
+/-- The symbols of the backend that a test object names, by object: the text of the 3D pass's
+shaders, which the GPU test replaces with text that does not compile. It is no Metal object. -/
+def drawExceptions : Array (String × String) := #[("ideil_gpu_probe.o", "_ideil_m_msl_3d")]
+
 /-- Whether `sym` (as `nm` prints it) is a Metal symbol: a function (`MTL` and a capital), an
 Objective-C class of Metal or its layer (`OBJC_CLASS_$_MTL…`, `OBJC_CLASS_$_CAMetalLayer`), or a
 function of the backend that gives out its Metal objects (`ideil_m_…`: the device, the queue, the
@@ -375,7 +379,8 @@ def Objects.problems (o : Objects) (lines : Array String) (sites strs : Array CE
         out := out.push s!"c: {x.name} imports {sym}, a symbol of raylib, GLFW or OpenGL: the \
           app draws with Metal and takes its window and input from AppKit (c/ideil_r.h, \
           c/ideil_native.h)"
-      if isDrawSymbol sym && !drawObjects.contains x.name then
+      if isDrawSymbol sym && !drawObjects.contains x.name &&
+          !drawExceptions.contains (x.name, sym) then
         out := out.push s!"c: {x.name} imports {sym}, a Metal symbol: only the backend \
           (c/ideil_r_metal*) draws; this file draws through c/ideil_r.h"
       if let some cls := sensitive sym then

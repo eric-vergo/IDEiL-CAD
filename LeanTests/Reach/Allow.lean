@@ -482,6 +482,10 @@ def classes : Array Class := #[
       ⟨`Ideil.Project.CadWorker, `Ideil.Project.CadWorker.sweep, .ownRules,
         "one listing of the folder of the CAD files (IDEiL's own cache folder), never recursive: \
         each folder named <pid>-<8 hex digits> whose process is gone is removed (removeAll)"⟩,
+      ⟨`Ideil.Kernel.Verify, `Ideil.Kernel.Verify.removeCheckDirs, .ownRules,
+        "one listing of the temporary folder, never recursive: each real folder named \
+        ideil-check-<pid>-<time>-<count> whose process is gone, or was ended by the quit, is \
+        removed (removeAll)"⟩,
       ⟨`Ideil.Project.BlueprintAnchors, `Ideil.Project.BlueprintAnchors.resolveSource, .flat,
         "a source file in the root's folders, then in each .lake/packages folder"⟩,
       ⟨`Ideil.Project.BlueprintCache, `Ideil.Project.BlueprintCache.findGenerator, .flat,

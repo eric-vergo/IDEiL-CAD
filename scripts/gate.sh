@@ -27,8 +27,8 @@
 #    `gui-<k>` stages run them, each under a home that must stay empty; the step fails when a shard
 #    fails or the claims do not cover every untimed unit (no retry: a shard holds no timing unit).
 #    Each shard runs with a TMPDIR of its own, which must hold no `ideil-<digits>-<digits>` folder
-#    (Ideil.Rt.IO.createTempDir's) and no file of one process (`ideil-stderr-<pid>.log` and the like) when the
-#    shards end. Every time, also the step tmp-leak: the test
+#    (Ideil.Rt.IO.createTempDir's), no private folder of a re-check (`ideil-check-<pid>-…`) and no file of
+#    one process (`ideil-stderr-<pid>.log` and the like) when the shards end. Every time, also the step tmp-leak: the test
 #    mains that end with a failed check or an error leave no such folder either (tmp_leak).
 #    Each --test is one shell command run from the checkout (a unit-suite selector, a
 #    terminal scenario, a hidden GUI flow, an engine-suite flag), in order, with pipefail (a command
@@ -64,7 +64,8 @@
 # Every step runs; the summary lists each with ok or FAIL and the log under /tmp/<ID>-gate/ (a folder that a gate
 # still running owns is refused; one left by an earlier run is moved aside to /tmp/<ID>-gate.old-<date-time>), then the
 # `qa.sh --quick` stages this run did not cover (`not run: ...`), and the
-# last line is `GATE PASS` (exit 0) or `GATE FAIL` (exit 1). Start it as an ordinary
+# last line is `GATE PASS` (exit 0) or `GATE FAIL` (exit 1). A gate that is told to stop (a signal INT, TERM or
+# HUP to its process) ends every program of its steps, and only those, before it ends (stop_steps). Start it as an ordinary
 # command of your shell (in the background if it is long), never under nohup or a detached `&`.
 # --selftest checks the argument parsing, the summary, the exit status on stand-in steps, and that
 # every stage of scripts/qa.sh is named here as run or as left to a full `qa.sh --quick` run.
@@ -145,24 +146,36 @@ stale_programs() {
   echo "${out# }"
 }
 
-# step <name> <command…>: run one step, its output in $logs/<name>.log; record ok or FAIL
+# start <log> <command…>: start a command as a job of this shell, its output in <log>, its process in $job. The
+# job is a process group of its own, and this shell waits for it with `wait`, which a signal interrupts: so a
+# gate that is told to stop does so at once, whatever step runs (stop_steps).
+start() {
+  local log="$1"; shift
+  set -m; "$@" >"$log" 2>&1 </dev/null & job=$!; set +m
+}
+
+# step <name> <command…>: run one step, its output in $logs/<name>.log; record ok or FAIL. A function runs in a
+# subshell here, so it can set nothing for the steps after it.
 step() {
   local name="$1"; shift
   local log="$logs/$name.log"
   echo "gate: $name ..."
-  if "$@" >"$log" 2>&1; then results+=("ok"); else results+=("FAIL"); tail -20 "$log" | sed 's/^/    /'; fi
+  start "$log" "$@"
+  if wait "$job"; then results+=("ok"); else results+=("FAIL"); tail -20 "$log" | sed 's/^/    /'; fi
   names+=("$name")
 }
 
 beside_names=(); beside_pids=()
 # beside <name> <command…>: start one step beside the steps that follow, its output in $logs/<name>.log;
-# `joined <name>` waits for it and records it. Only a step that builds nothing in this checkout and reads
-# none of its build folders may run so: a build of the steps beside it would change them under it.
+# `joined <name>` waits for it and records it. Only a step that builds nothing in this checkout and changes
+# nothing in its build folders may run so, and it may read there only what no step beside it builds: a step that
+# builds would change the rest under it. (The self-test of scripts/fresh-binary.sh reads .lake/build/bin/ideil-gui
+# and changes copies of it; the reach step built that program, and no later step builds it again.)
 beside() {
   local name="$1"; shift
   echo "gate: $name (beside the next steps) ..."
-  "$@" >"$logs/$name.log" 2>&1 &
-  beside_names+=("$name"); beside_pids+=("$!")
+  start "$logs/$name.log" "$@"
+  beside_names+=("$name"); beside_pids+=("$job")
 }
 
 # joined <name>: wait for the step that `beside <name>` started; record ok or FAIL as `step` does. A name
@@ -179,12 +192,58 @@ joined() {
   names+=("$1")
 }
 
-# stop_beside: end the steps still running beside the others (the gate ends before it joined them)
-stop_beside() {
-  local p
-  for p in "${beside_pids[@]+"${beside_pids[@]}"}"; do kill "$p" 2>/dev/null; done
+# under <known>: the processes of <known> that still run and every process under them, one line `<pid> <start
+# time>` for each. A line of <known> has the same form, or is a pid alone: a job that this shell has not waited
+# for, whose id no other process can have. A pid with another start time is another process. A process is under
+# another when its parent is, or when it is in the process group of one that is (never this shell's own group).
+under() {
+  { ps -o pgid= -p "$$"; printf '%s\n' "$1"; echo ==; LC_ALL=C ps -axo pid=,ppid=,pgid=,stat=,lstart=; } | awk '
+    NR == 1 { own = $1; next }
+    $1 == "==" { body = 1; next }
+    ! body { p = $1; $1 = ""; sub(/^ +/, ""); known[p] = $0; next }
+    $4 !~ /^Z/ { p = $1; parent[p] = $2; group[p] = $3; $1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); start[p] = $0 }
+    END {
+      for (p in known) if (p in start && (known[p] == "" || known[p] == start[p])) in_it[p] = 1
+      do {
+        more = 0
+        for (p in in_it) if (group[p] != own) groups[group[p]] = 1
+        for (p in start) if (!(p in in_it) && ((parent[p] in in_it) || (group[p] in groups))) { in_it[p] = 1; more = 1 }
+      } while (more)
+      for (p in in_it) print p, start[p]
+    }'
 }
-trap stop_beside EXIT
+
+stop_grace=30  # the seconds that a step's programs have to end by themselves (their cleanup) after TERM
+place=""       # the id under which this gate holds or waits for a place (scripts/gate-slot.py)
+# stop_steps: at the end of the gate, end every process of the steps that still run and only those, by their ids
+# (`under`): programs in a session of their own too. Each is sent TERM once, so that a script removes its folders;
+# what is there after stop_grace seconds is killed. When no step runs there is nothing to do. What this cannot
+# reach: a program that was in a session of its own and whose parent had ended before the gate was stopped (nothing
+# links it to the gate), and the steps of a gate that was itself ended by KILL, which no program sees.
+stop_steps() {
+  local known now p rest end killed=0
+  trap : INT TERM HUP  # a second signal does not end the cleanup
+  known="$(jobs -pr)"
+  if [ -n "$known" ]; then
+    echo "gate: ending the programs of the steps that still run"
+    known="$(under "$known")"
+    while read -r p rest; do kill -TERM "$p" 2>/dev/null; done <<<"$known"
+    end=$((SECONDS + stop_grace))
+    while now="$(under "$known")"; [ -n "$now" ]; do
+      known="$now"
+      if [ "$SECONDS" -ge "$((end + 10))" ]; then echo "gate: these programs did not end: $now" >&2; break; fi
+      if [ "$SECONDS" -ge "$end" ]; then
+        [ "$killed" = 1 ] || echo "gate: killed after $stop_grace s: $(echo "$now" | cut -d' ' -f1 | tr '\n' ' ')"
+        killed=1
+        while read -r p rest; do kill -KILL "$p" 2>/dev/null; done <<<"$now"
+      fi
+      sleep 0.1
+    done
+  fi
+  [ -z "$place" ] || python3 -I scripts/gate-slot.py free "$place"
+}
+trap stop_steps EXIT
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 
 # cover <stage>…: record qa.sh stages this run covered
 cover() { covered="$covered $*"; }
@@ -225,13 +284,14 @@ stub_suite() {
   return "$bad"
 }
 
-# tmp_left <dir>: the names of the folders `ideil-<digits>-<digits>` (Ideil.Rt.IO.createTempDir's) and
+# tmp_left <dir>: the names of the folders `ideil-<digits>-<digits>` (Ideil.Rt.IO.createTempDir's),
+# `ideil-check-<pid>-<digits>-<digits>` (a re-check's own, Ideil.Kernel.Verify.checkDirPid?) and
 # `ideil-gui-drive.XXXXXX` with its `.run` (scripts/gui-drive.sh's own), and of the files of one process
 # (`ideil-stderr-<pid>.log`, `ideil-gui-stderr-<pid>.log`, `ideil-gui-targets-<pid>.txt`, `ideil-gui-geometry-<pid>.txt`,
 # a log also `…-<pid>-<k>.log`: Ideil.UI.Launch.processFilePid?) directly in <dir>, space-separated (empty: none)
 tmp_left() {
   { find "$1" -mindepth 1 -maxdepth 1 -type d -name 'ideil-*' 2>/dev/null | sed 's|.*/||' |
-      grep -E '^ideil-([0-9]+-[0-9]+|gui-drive\.[A-Za-z0-9]{6}(\.run)?)$'
+      grep -E '^ideil-((check-[0-9]+-)?[0-9]+-[0-9]+|gui-drive\.[A-Za-z0-9]{6}(\.run)?)$'
     find "$1" -mindepth 1 -maxdepth 1 -type f -name 'ideil-*' 2>/dev/null | sed 's|.*/||' |
       grep -E '^ideil-((gui-)?stderr-[0-9]+(-[0-9]+)?\.log|gui-(targets|geometry)-[0-9]+\.txt)$'
   } | tr '\n' ' ' | sed 's/ $//'
@@ -302,6 +362,7 @@ summary() {
     printf '  %-16s %s\n' "${names[$i]}" "${results[$i]}"
     [ "${results[$i]}" = ok ] || fail=1
   done
+  for i in "${!beside_names[@]}"; do printf '  %-16s %s\n' "${beside_names[$i]}" "not joined"; fail=1; done
   echo "  logs: $logs"
   echo "  not run (qa.sh --quick stages): $(not_run)"
   if [ "$fail" = 0 ] && [ "${#names[@]}" -gt 0 ]; then echo "GATE PASS"; return 0; fi
@@ -363,6 +424,10 @@ if [ "$selftest" = 1 ]; then
     { echo "selftest: a failed step beside the others did not fail the gate: $out"; bad=1; }
   names=(); results=(); joined never >/dev/null 2>&1; summary >/dev/null &&
     { echo "selftest: a join of a step that was not started passed"; bad=1; }
+  # a step that was started beside the others and never joined fails the gate
+  names=(); results=(); step only true; beside lost true; summary >/dev/null &&
+    { echo "selftest: a step that was not joined passed"; bad=1; }
+  joined lost
   # each step that the main path starts beside the others is joined there
   main_steps="$(awk '/^\[ -n "\$id" \]/ { m = 1 } m' "$0" | grep -v '^[[:space:]]*#')"
   [ "$(echo "$main_steps" | sed -n 's/^ *beside \([a-z-]*\) .*/\1/p' | sort)" = "$(echo "$main_steps" | grep -o 'joined [a-z-]*' | cut -d' ' -f2 | sort -u)" ] ||
@@ -383,11 +448,11 @@ if [ "$selftest" = 1 ]; then
     { echo "selftest: a unit no shard claimed must fail the stub suite"; bad=1; }
   # the leftovers of a TMPDIR: a temporary folder and the files of a process are named, other names are not
   lt="$logs/left"; mkdir -p "$lt/ideil-12-34" "$lt/ideil-x-1" "$lt/ideil-gui-drive.aB3dE9" "$lt/ideil-gui-drive.aB3dE9.run" \
-    "$lt/ideil-gui-drive.short"
+    "$lt/ideil-gui-drive.short" "$lt/ideil-check-41-12-0" "$lt/ideil-check-41-12"
   touch "$lt/ideil-stderr-77.log" "$lt/ideil-stderr-77-2.log" "$lt/ideil-gui-geometry-5.txt" "$lt/ideil-stderr-x.log" \
     "$lt/ideil-gui-stderr-8-1.log" "$lt/other.log"
   [ "$(tmp_left "$lt" | tr ' ' '\n' | sort | tr '\n' ' ')" = \
-    "ideil-12-34 ideil-gui-drive.aB3dE9 ideil-gui-drive.aB3dE9.run ideil-gui-geometry-5.txt ideil-gui-stderr-8-1.log ideil-stderr-77-2.log ideil-stderr-77.log " ] ||
+    "ideil-12-34 ideil-check-41-12-0 ideil-gui-drive.aB3dE9 ideil-gui-drive.aB3dE9.run ideil-gui-geometry-5.txt ideil-gui-stderr-8-1.log ideil-stderr-77-2.log ideil-stderr-77.log " ] ||
     { echo "selftest: the leftovers of a TMPDIR are not named exactly: $(tmp_left "$lt")"; bad=1; }
   # a runner's recorded folder that is gone passes, one that is left fails; a file left in a test's private TMPDIR
   # fails, a clean one passes; a file of an unrelated process in the shared folder is not read, even when that
@@ -466,6 +531,35 @@ if [ "$selftest" = 1 ]; then
   out="$(GATE_STALE= entry fresh --no-build)"; st=$?
   [ "$st" = 0 ] && [ "$(echo "$out" | grep '^step: ' | cut -d' ' -f2)" = stub-units ] ||
     { echo "selftest: --no-build with every program built did not start its first step: $out"; bad=1; }
+  # a gate that is stopped by a signal to its own process ends every program of its steps, of the one that it waits
+  # for and of the one beside it, and no other: in the same copy, whose scripts/env.sh starts the program `long`
+  # beside the steps and whose lake is `long` too. `long` has a child, a program under a child, and one in a session
+  # of its own that takes no notice of TERM, which is killed; it writes a file when it is told to end
+  printf '%s\n' '#!/usr/bin/env bash' 'd="$(dirname "$0")"; trap '"'"'sleep 0.3; echo x >>"$d/cleaned"; exit 1'"'"' TERM' \
+    'sleep 600 & echo $! >>"$d/pids"' 'bash -c '"'"'sleep 600 & echo $! >>"$1"; wait'"'"' _ "$d/pids" & echo $! >>"$d/pids"' \
+    'python3 -I -c "import os, signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); os.setsid()
+print(os.getpid(), file=open(sys.argv[1], \"a\")); time.sleep(600)" "$d/pids" &' 'wait' >"$tree/tc/bin/long"
+  chmod +x "$tree/tc/bin/long"; cp "$tree/tc/bin/long" "$tree/tc/bin/lake"
+  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" 'stop_grace=2' "beside other '$tree/tc/bin/long'" >"$tree/scripts/env.sh"
+  sleep 600 & other=$!
+  for sig in TERM HUP; do
+    pids="$tree/tc/bin/pids"; : >"$pids"; : >"$tree/tc/bin/cleaned"
+    bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$logs/stop.out" 2>&1 & gate=$!
+    for _ in $(seq 1 200); do [ "$(wc -l <"$pids")" -ge 8 ] && break; sleep 0.1; done
+    kill -"$sig" "$gate"; wait "$gate" 2>/dev/null; st=$?
+    [ "$(wc -l <"$pids" | tr -d ' ')" = 8 ] && [ "$st" = "$([ "$sig" = TERM ] && echo 143 || echo 129)" ] ||
+      { echo "selftest: a gate that was sent $sig ended with $st, its programs: $(tr '\n' ' ' <"$pids"); $(cat "$logs/stop.out")"; bad=1; }
+    for p in $(cat "$pids"); do
+      kill -0 "$p" 2>/dev/null && { echo "selftest: the program $p of a gate that was sent $sig still runs"; bad=1; kill -KILL "$p"; }
+    done
+    [ "$(wc -l <"$tree/tc/bin/cleaned" | tr -d ' ')" = 2 ] ||
+      { echo "selftest: the steps of a gate that was sent $sig did not clean up"; bad=1; }
+    rm -rf "/tmp/${logs##*/}-stop-gate"
+  done
+  kill -0 "$other" 2>/dev/null || { echo "selftest: a gate that was stopped ended a program that it did not start"; bad=1; }
+  kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
+  # a pid that belongs to another process than the one that was seen is no program of the gate
+  [ -z "$(under "$$ Thu Jan 1 00:00:00 1970")" ] || { echo "selftest: a pid with another start time was taken"; bad=1; }
   bash "$0" --bogus >/dev/null 2>&1; [ $? = 2 ] || { echo "selftest: an unknown argument must exit 2"; bad=1; }
   bash "$0" >/dev/null 2>&1; [ $? = 2 ] || { echo "selftest: --id is required"; bad=1; }
   # an id names a folder under /tmp: one that could reach another folder, or a hidden or overlong name, is refused
@@ -634,9 +728,10 @@ step docs-coverage bash scripts/docs-coverage.sh
 cover $STATIC_STAGES
 if [ "$manual" = 1 ]; then
   # the full manual build is a heavy run: it starts only with a gate place, and fails without one
-  slot=0
+  slot=0; place="$id"
   for _ in $(seq 1 40); do
-    if python3 -I scripts/gate-slot.py take "$id"; then slot=1; break; fi
+    start "$logs/gate-place.log" python3 -I scripts/gate-slot.py take "$id"
+    if wait "$job"; then slot=1; break; fi
   done
   if [ "$slot" = 1 ]; then
     step manual bash scripts/docs-build.sh
@@ -644,7 +739,7 @@ if [ "$manual" = 1 ]; then
     joined selftests
     # and the manual's step of a release, in phase A's sandbox, on this checkout's build folders
     step release-manual bash tests/build/phase_a_manual.sh
-    python3 -I scripts/gate-slot.py free "$id"
+    python3 -I scripts/gate-slot.py free "$id"; place=""
   else
     step manual bash -c 'echo "gate: no gate place after 40 waits (scripts/gate-slot.py status); the manual was not built" >&2; exit 1'
   fi

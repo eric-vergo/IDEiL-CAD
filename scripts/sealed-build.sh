@@ -262,7 +262,7 @@ shown() { /usr/bin/tail -n "$2" "$1" | /usr/bin/sed 's/^/   | /'; }
 # log's order, prefixed as by `shown`.
 judged() {
   /usr/bin/awk -v n="$2" '{ l[NR] = $0 }
-    END { for (i = 1; i <= NR; i++) if (i > NR - n || l[i] ~ /^FAIL /) print "   | " l[i] }' "$1"
+    END { for (i = 1; i <= NR; i++) if (i >= NR - n + 1 || l[i] ~ /^FAIL /) print "   | " l[i] }' "$1"
 }
 # run <name> <dir> <args...>: runs ARGS in DIR (under src/) with the clean environment, its output
 # in logs/NAME.log, the last lines printed (prefixed); returns its status.
