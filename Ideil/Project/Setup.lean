@@ -388,8 +388,10 @@ def splitPathList (v : String) : Array System.FilePath :=
     (·: String → System.FilePath)
 
 /-- `LEAN_PATH` and `LEAN_SRC_PATH` from the output of `printenv` without arguments (one
-`NAME=value` on each line). `sysLib` (the `lib/lean` of the toolchain itself) is not included in
-`LEAN_PATH`. The result is `none` when the output has no `LEAN_PATH` line. -/
+`NAME=value` on each line). Lake adds the library of its own toolchain to `LEAN_PATH`. This library
+(`LEAN_SYSROOT`) and `sysLib` (the `lib/lean` of IDEiL's toolchain) are not in the result: each
+engine finds the core modules in the toolchain that it runs, also in a project on another one. The
+result is `none` when the output has no `LEAN_PATH` line. -/
 def parseEnvDump (out : String) (sysLib : System.FilePath) :
     Option (Array System.FilePath × Array System.FilePath) :=
   let lines := out.splitOn "\n"
@@ -398,7 +400,9 @@ def parseEnvDump (out : String) (sysLib : System.FilePath) :
   match val "LEAN_PATH" with
   | none => none
   | some lp =>
-    some ((splitPathList lp).filter (· != sysLib),
+    let lakeLib? : Option System.FilePath :=
+      (val "LEAN_SYSROOT").map fun (d : System.FilePath) => d / "lib" / "lean"
+    some ((splitPathList lp).filter (fun d => d != sysLib && some d != lakeLib?),
       ((val "LEAN_SRC_PATH").map splitPathList).getD #[])
 
 /-- The threads that the lookups of Lake run with (`LEAN_NUM_THREADS`), unless the user set that

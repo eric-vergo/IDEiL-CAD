@@ -237,7 +237,8 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
                                      audit := u.audit.orElse fun _ => d.audit,
                                      auditReady := u.auditReady.getD d.auditReady,
                                      auditErrors := u.auditErrors.getD d.auditErrors,
-                                     auditGap? := u.auditGap.getD d.auditGap? })
+                                     auditGap? := u.auditGap.getD d.auditGap?,
+                                     importStamp? := u.importStamp.getD d.importStamp? })
       |>.applyInfoUpdate u |>.queueNavAnswers u
     else s
   -- workspace trust refused the active document, and its last answer names nothing restricted: a

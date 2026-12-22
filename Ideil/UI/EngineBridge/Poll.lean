@@ -160,6 +160,9 @@ def supervisedDetail (label : String) : String :=
   | _ :: rest :: _ => s!" (pid {rest}"
   | _ => ""
 
+/-- Why the Comparator audit gives no verdict for a file whose engine does not run. -/
+def auditStoppedWhy : String := "its engine stopped; Restart Engine checks the file again"
+
 /-- The message when a references request waits for the file to be checked. -/
 def refsWaitMessage : String := "Finding references when the file is checked…"
 
@@ -179,7 +182,7 @@ def restoreDoc (cur snap : Local) : Local :=
     lastCheckLabel := snap.lastCheckLabel,
     lastCheckRun := snap.lastCheckRun, restartAt := snap.restartAt,
     rebuilt? := snap.rebuilt?, importedAt := snap.importedAt, reopenedAt? := snap.reopenedAt?,
-    lakeFor? := snap.lakeFor? }
+    lakeFor? := snap.lakeFor?, importStamp? := snap.importStamp? }
 
 /-- Equality of engine strings alone does not identify a saved file. A different physical
 layout, publication or lifetime also invalidates a result. -/
@@ -1423,13 +1426,21 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
               noteActive br text gen uid
         | none => openOp br loc.kind loc.path text gen uid none
   -- 1b. the file's own Lake answer, late: its engine started from the project record
-  if !(← br.sh.opBusy.get) && !switching then
+  -- (not while a round of questions about the inputs is out or its answer is not taken: that round
+  -- can have looked at the files before Lake did. Each round adds its answer before it ends)
+  let roundOver := !(← br.sh.inputsBusy.get) && (← br.sh.inputsAnswers.get).isEmpty
+  if !(← br.sh.opBusy.get) && !switching && roundOver then
     if let some info ← br.sh.project.get then
       -- (the last answer is about another import: "The answer of Lake" asks about this one)
       if ← info.checkIsVoid then
         br.sh.project.set (some { info with check? := none, account? := none })
         loc := { loc with lakeFor? := none }
       else if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
+        -- (Lake's answer is about the files that it found, and the import read the ones that were
+        -- there before. So the engine is asked about all of them after the answer, and the tab is
+        -- not ready before it says that they are unchanged)
+        if v == .same then
+          loc := { loc with importStamp? := ← info.importStamp?, inputsEpoch? := none }
         let info := { info with check? := none, account? := none }
         br.sh.project.set (some info)
         match v with
@@ -1598,12 +1609,13 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- have written its files between the answer and the import. So Lake is asked here, one time for
   -- each import, in the first poll that finds its check stated. The engine tells which import that
   -- is, not the words of the header: an engine imports the same modules again when a line above
-  -- them moves them. What is built after the question is a change of the inputs. Until the answer
-  -- arrives (`ProjectInfo.check?`), the file is still in the check
+  -- them moves them. What is built after the import is a change of the inputs, and the engine is
+  -- asked about them again when Lake's answer is there (step 1b). Until then the file is still in
+  -- the check (`ProjectInfo.check?`, `confirmed`)
   if stated && !busy && !stopped then
     let made := st?.map fun st => (st.run, st.imported?)
     if loc.lakeFor? != made then
-      loc := { loc with lakeFor? := made }
+      loc := { loc with lakeFor? := made, importStamp? := none }
       recheckProject br (← Project.absolutize loc.path) ("\n".intercalate loc.sentLines.toList)
         (made? := eng?.map ({ engine := ·, number? := st?.bind (·.imported?) }))
   let project? ← br.sh.project.get
@@ -1972,9 +1984,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
         else if r.kind == .audit && loc.kind != .external then
           -- an audit is a new judgement of the file, and it rests on the import of its engine: Lake
           -- is asked again ("The answer of Lake", from the next poll on), and the request is kept
-          -- until it answered (6c). (A later request of the same audit takes the place of the one
-          -- that waits.)
-          if loc.auditWaiting.isNone then loc := { loc with lakeFor? := none }
+          -- until it answered (6c). One time for each audit: a later request of the same audit (its
+          -- first answer was of no use, or another request took its place) has that answer
+          if loc.auditAsked? != some r.audit then
+            loc := { loc with lakeFor? := none, auditAsked? := some r.audit }
           loc := { loc with navSeen := r.id, auditWaiting := some r }
         else if ready && !(← br.sh.navBusy.get).contains r.kind.tag then
           if let some eng := eng? then
@@ -1990,13 +2003,15 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
         loc := { loc with refsWaiting := none }
         startNav br eng r (← br.sh.opEpoch.get) loc.sentLines false (goalWidth := gwidth)
   -- 6c. the audit request that waits for Lake: it starts when the file counts as checked, and is
-  -- refused when no verdict can rest on the imports of the file
-  let auditGap? : Option String := match item with
+  -- refused when no verdict can rest on the imports of the file, or when its engine stopped. (An
+  -- engine that is about to start again has its answer still to come)
+  let auditGap? : Option String := if loc.restartAt.isSome then none else match item with
     | .noProject why | .uncovered why => some why
+    | .stopped => some auditStoppedWhy
     | _ => none
   if let some r := loc.auditWaiting then
     if r.path != loc.path then loc := { loc with auditWaiting := none }
-    else if loc.lakeFor?.isSome then
+    else if loc.lakeFor?.isSome || item == .stopped then
       if auditGap?.isSome then
         loc := { loc with auditWaiting := none }
         navOut0 := navOut0.push { audit := some (r.id, #[]), auditReady := some true,
@@ -2085,8 +2100,12 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     (some { path := loc.path.toString, uid := s.cur.uid, verdict := v })
   loc := locB
   if board?.isSome then out := { out with board := board? }
+  -- the files behind the check, for what else rests on them (the rows of the Audit tab)
+  if loc.importStampSent? != some loc.importStamp? then
+    loc := { loc with importStampSent? := some loc.importStamp? }
+    out := { out with importStamp := some loc.importStamp? }
   br.loc.set loc
-  let empty := out.board.isNone &&
+  let empty := out.importStamp.isNone && out.board.isNone &&
     out.engineLabel.isNone && out.workers.isNone && out.diagnostics.isNone &&
     out.goalsText.isNone && out.goals.isNone && out.infoStale.isNone &&
     out.message.isNone && out.checkLabel.isNone && out.build.isNone &&

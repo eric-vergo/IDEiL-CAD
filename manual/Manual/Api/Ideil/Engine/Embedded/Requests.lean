@@ -61,6 +61,8 @@ tag := "api-Ideil.Engine.Embedded.Requests-defs"
 
 {apiDecl Ideil.Engine.Embedded.InputFile.same}
 
+{apiDecl Ideil.Engine.Embedded.InputsBase.stamp}
+
 {apiDecl Ideil.Engine.Range.containsPos}
 
 {apiDecl Ideil.Engine.Embedded.toEditableDocument}

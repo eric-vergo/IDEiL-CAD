@@ -356,6 +356,15 @@ def importsOf (p : Plan) (b : Built) : IO (Std.HashMap Name (Array Name)) := do
     out := out.insert m.file.module (out.getD m.file.module #[] ++ is)
   return out
 
+/-- `b` with the parts of the modules that `imports` names and `b` does not have, and of the modules
+below them. Only a source names these. One of them is `Init`: each file without `prelude` imports
+it, and the build does not record that. -/
+def Built.withImports (b : Built) (toolchain : String × Option FilePath) (p : Plan)
+    (imports : Std.HashMap Name (Array Name)) : IO Built := do
+  let new := imports.fold (init := #[]) fun out _ is => out ++ is.filter (!b.parts.contains ·)
+  let more ← ImportKeys.partsOf p.searchPath (toolchain.2.getD "/nonexistent-toolchain") new
+  return { b with parts := more.fold (init := b.parts) fun ps m part? => ps.insertIfNew m part? }
+
 /-- The compiled modules of `p` that the project does not hold any more, by Lake's judgement `j`,
 each with the reason. Lake leaves the compiled file of a module that is taken away, or that moves to
 another package. -/
@@ -767,8 +776,9 @@ def run (root : FilePath) (opts : Options := {}) (cacheDir? : Option (Option Fil
     let before ← builtOf tc p
     let mut judged : BuildState.Judged := { why? := some "the folder is in no Lake project" }
     if let some ws := ws? then
+      let named ← before.withImports tc p (← importsOf p before)
       judged ← BuildState.judge permit ws (p.candidates.map (·.file.module))
-        (← importsOf p before) before.ofToolchain work (← timeoutMs)
+        (← importsOf p named) named.ofToolchain work (← timeoutMs)
     let gone ← goneOf p judged
     let now ← if gone.isEmpty then pure p else plan root gone
     let base := { base with documents := now.documents, skipped := now.skipped

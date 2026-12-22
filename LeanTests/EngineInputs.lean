@@ -56,12 +56,14 @@ Checks of the pure parts of `Ideil.Engine.Embedded.inputs` and of the stamps of 
     restart gets `maxRebuilt` restarts, each later than the one before, and then the reason. An
     answer that confirms the inputs, a build that IDEiL ran and another import start the count
     again.
+12. a build that ends between the import and Lake's answer: the engine is asked about its inputs
+    after the answer, so the tab is never ready over the files from before.
 -/
 
 namespace LeanTests.EngineInputs
 
 open Ideil.Engine.Embedded
-open LeanTests.Support (Check withTempDir)
+open LeanTests.Support (Check waitUntil withTempDir)
 
 /-- Item 4 of the module docstring: the part of a file, and the answers about one part. -/
 def checkParts (check : Check) : IO Unit := do
@@ -281,6 +283,55 @@ def checkRebuiltAgain (check : Check) : IO Unit := do
     (other.restartAt == some 1000 && built.restartAt == some 1000 && settled.inputsGap?.isNone &&
      after.restartAt == some 1000) s!"{other.restartAt} {built.restartAt} {after.restartAt}"
 
+open Ideil.UI Ideil.UI.EngineBridge in
+/-- Item 12 of the module docstring: the engine states its check, its inputs are unchanged, and
+Lake's answer is still out. With `built`, a build then writes an import again, and Lake's answer is
+that all is up to date. -/
+def checkBuildBeforeAnswer (check : Check) (built : Bool) : IO Unit := do
+  let path : System.FilePath := "/w/a.lean"
+  let asked ← IO.mkRef 0
+  let changed ← IO.mkRef false
+  let status : Ideil.Engine.EngineStatus :=
+    { busy := false, label := "embedded", progressLine := none, lastError := none,
+      finished := some 0 }
+  let eng : Ideil.Engine.Engine :=
+    { scopeEngine (← IO.mkRef #[]) (← IO.mkRef fun _ => 0) with
+      status := pure status
+      inputs := fun _ => do
+        asked.modify (· + 1)
+        return if ← changed.get then .changed "A" else .unchanged 1 }
+  let br ← new { checker := .off } path
+  let answer ← IO.Promise.new (α := Except IO.Error Ideil.Project.SetupResult)
+  let account ← IO.Promise.new (α := Except IO.Error Ideil.Project.Account)
+  br.sh.engine.set (some eng)
+  br.sh.engineDoc.set (some path)
+  br.sh.project.set (some
+    { setup? := some {}, checkFile? := some path, check? := some answer.result!,
+      account? := some account.result! })
+  let doc : Ideil.Core.Document := { path, existed := true }
+  let s : Ideil.UI.State :=
+    { docs := #[{ buf := Ideil.Core.Buffer.ofString "def a := 1\n", doc }] }
+  br.loc.modify fun l =>
+    { l with sentGen := some s.cur.editGen, lakeFor? := some (status.run, status.imported?) }
+  let ready ← IO.mkRef false
+  let step : IO Unit := do
+    for u in ← (hooks br).poll s do
+      if u.engineRun == some .ready then ready.set true
+    IO.sleep 5
+  waitUntil (do step; return (← asked.get) > 0 && !(← br.sh.inputsBusy.get)) 20000
+  for _ in [0:5] do step
+  let before ← ready.get
+  let n ← asked.get
+  changed.set built
+  answer.resolve (.ok {})
+  account.resolve (.ok (.all 1))
+  waitUntil (do step; return (← asked.get) > n && !(← br.sh.inputsBusy.get)) 1000
+  for _ in [0:20] do step
+  check s!"engine inputs: Lake's answer {if built then "after a build" else "without a build"}: \
+      the inputs are asked about once more before the tab is ready"
+    (n == 1 && !before && (← asked.get) > n && (← ready.get) == !built)
+    s!"{n} {before} {← asked.get} {← ready.get}"
+
 open Ideil.UI.EngineBridge in
 /-- Item 7 of the module docstring: the interval of the part `own` under rounds of injected
 durations. The part `packages` is never due here, so every round asked is one of the part `own`. -/
@@ -476,6 +527,7 @@ def run (check : Check) : IO Unit := do
   checkParts check
   checkSchedule check
   checkRebuiltAgain check
+  for built in [false, true] do checkBuildBeforeAnswer check built
   checkOwnStretch check
   checkCostsFollowDoc check
   checkOverrunCounts check

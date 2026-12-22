@@ -1409,7 +1409,7 @@ def noteInputs (st : State) (d : DocState) : BaseIO Unit := do
   let importAt ← st.importAt.get
   if (← st.inputsBase.get).any (·.importAt == importAt) then return
   let base ← match ← (listInputs d st importAt).toBaseIO with
-    | .ok base => pure base
+    | .ok base => pure { base with loaded := { base.loaded with stamp := base.stamp } }
     -- (a list made later can have other files than the import read)
     | .error e =>
       let gap? := some s!"the imported files could not be listed: {e}"

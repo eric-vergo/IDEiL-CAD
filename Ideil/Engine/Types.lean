@@ -255,6 +255,11 @@ structure LoadedModules where
   files : Array (String × System.FilePath) := #[]
   /-- The modules that came from the libraries of the app, each with its `.olean`. -/
   app : Array (String × System.FilePath) := #[]
+  /-- A number made from the files outside the toolchain that the import read, in the order in which
+  Lean lists the modules, each with its modification time and size. Two imports with different
+  files, or with the same files in another order, have different numbers. It is `0` when the files
+  are not known. -/
+  stamp : UInt64 := 0
   deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-! ### Editor-feature data -/

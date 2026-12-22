@@ -450,6 +450,8 @@ structure State where
   comparator? : Option ComparatorRun := none
   /-- Audit answers per file and text version. -/
   auditCache : Array AuditCacheEntry := #[]
+  /-- The two answers that the rows of the Audit tab were made of. -/
+  auditOf : Array AuditCacheEntry := #[]
   /-- The largest navigation answer id handled. The automatic code-action request waits for
   the slot: it never replaces a request that has not been answered yet. -/
   navAnswered : Nat := 0

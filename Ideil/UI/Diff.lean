@@ -395,6 +395,8 @@ structure ComparatorRun where
   solution : System.FilePath
   /-- The tab that was active when the audit started (absolute path). -/
   returnTo : System.FilePath
+  /-- The number of the audit: two audits that ask something have different numbers. -/
+  number : Nat := 0
   /-- The `NavKind.audit` request in progress: the file, request id and input version. -/
   req? : Option (System.FilePath × Nat × AuditVersion) := none
   /-- True if IDEiL asked for the files that were not open (`Cmd.openFile`). -/
@@ -423,6 +425,8 @@ structure AuditCacheEntry where
   errors : Nat := 0
   /-- Why no verdict can rest on the imports of the file (`EngineUpdate.auditGap`). -/
   gap? : Option String := none
+  /-- The files that the import read, as one number (`EditorDoc.importStamp?`). -/
+  importStamp? : Option UInt64 := none
 deriving Repr, BEq, Inhabited
 
 namespace Comparator
