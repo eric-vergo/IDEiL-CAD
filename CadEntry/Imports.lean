@@ -47,8 +47,12 @@ private structure Places where
   declared : Name → Bool
   /-- The real library folders of the toolchain and the installation. -/
   own : Array FilePath
+  /-- The real folders of the bundled modules, when the compiler adds them. -/
+  bundled : Array FilePath
   /-- The roots that only these folders can supply, for the root and for everything below it. -/
   closed : NameSet
+  /-- Those of `closed` that the folders of the bundled modules supply. -/
+  installed : NameSet
   /-- The answers so far. -/
   known : IO.Ref (NameMap Supplied)
 
@@ -77,42 +81,75 @@ private def Places.make (layout : Layout) (bundled : Bool) (path : Lean.SearchPa
   let installed ← (if bundled then #["cadview", "leancad"] else #[]).mapM fun name : String =>
     IO.FS.realPath (layout.modules / name)
   let mut closed : NameSet := {}
+  let mut fromInstallation : NameSet := {}
   if let some roots ← closedRoots? path declared #[tool] then
     closed := roots
     -- The bundled modules import the toolchain's and each other, never the other way round.
-    if let some more ← closedRoots? path declared installed then closed := closed ++ more
-  return { layout, path, declared, closed, own := installed.push tool, known := ← IO.mkRef {} }
+    if let some more ← closedRoots? path declared installed then
+      closed := closed ++ more
+      fromInstallation := more
+  return { layout, path, declared, closed, installed := fromInstallation, bundled := installed,
+           own := installed.push tool, known := ← IO.mkRef {} }
 
 private def merge (a b : Supplied) : Supplied where
   gap? := a.gap? <|> b.gap?
   unchecked? := a.unchecked? <|> b.unchecked?
+  left? := a.left? <|> b.left?
+  library? := a.library? <|> b.library?
   needs := b.needs.foldl (fun ns n => if ns.contains n then ns else ns.push n) a.needs
   measures := a.measures || b.measures
+
+/-- The traces that show that a build of Lake wrote this compiled file or a part of it, beside it
+or beside the file that it links to. Lake names the trace of a file that it builds after the whole
+file, and the traces of a module after the module. -/
+private def lakeTraces (found real : FilePath) : IO (Array FilePath) := do
+  let mut traces := #[]
+  for file in [found, real] do
+    let stem := file.withExtension ""
+    for ext in ["trace", "olean.trace", "olean.server.trace", "olean.private.trace", "ir.trace",
+        "ir.sig.trace"] do
+      let trace := stem.addExtension ext
+      if ← trace.pathExists then
+        -- One file can be found twice, under a link or under another spelling.
+        let trace ← IO.FS.realPath trace
+        unless traces.contains trace do traces := traces.push trace
+  return traces
 
 /-- Follow the compiled imports of a module, each module once. A file that cannot be read could
 import the command. -/
 private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
   let measures := name.getRoot == `CadView
-  if p.closed.contains name.getRoot then return { measures }
+  if p.closed.contains name.getRoot then
+    return { measures, library? := if p.installed.contains name.getRoot then some name else none }
   if let some known := (← p.known.get).find? name then return known
   -- Compiled modules have no import cycle. An entry stops one all the same.
   p.known.modify (·.insert name {})
   let mut all : Supplied := { measures }
   let mut own := false
-  let file? : IO (Option FilePath) := do
-    (← p.path.findModuleWithExt "olean" name).mapM fun file => IO.FS.realPath file
-  if let some file := (← file?.toBaseIO).toOption.join then
-    own := p.own.any fun dir => Ideil.Core.Path.within dir.toString file.toString
-    unless own do own ← p.layout.isBundled name file
+  let mut left? := none
+  let file? : IO (Option (FilePath × FilePath)) := do
+    (← p.path.findModuleWithExt "olean" name).mapM fun found =>
+      return (found, ← IO.FS.realPath found)
+  if let some (found, file) := (← file?.toBaseIO).toOption.join then
+    let within (dir : FilePath) := Ideil.Core.Path.within dir.toString file.toString
+    own := p.own.any within
+    let mut ofLibrary := p.bundled.any within
+    unless own do
+      ofLibrary ← p.layout.isBundled name file
+      own := ofLibrary
+    if ofLibrary then all := { all with library? := some name }
+    unless own do
+      let traces ← lakeTraces found file
+      unless traces.isEmpty do left? := some (name, file, traces)
     match ← (compiledImports file).toBaseIO with
     | .ok names => for name in names do all := merge all (← p.follow name)
     | .error _ => all := { all with measures := true }
   if p.declared name then
     all := { needs := #[name], measures := all.measures }
   else unless own do
-    let other := all.gap? <|> all.needs[0]?
+    let other := all.gap? <|> all.needs[0]? <|> all.library?
     all := { gap? := some name, unchecked? := all.unchecked? <|> other.map (name, ·),
-             measures := all.measures }
+             left? := left? <|> all.left?, measures := all.measures }
   p.known.modify (·.insert name all)
   return all
 
@@ -120,6 +157,7 @@ private partial def Places.follow (p : Places) (name : Name) : IO Supplied := do
 adds the bundled modules to its search path. -/
 def reader (layout : Layout) (bundled : Bool) : Driver.Imports where
   header
+  library := identity
   supplied path declared := return (← Places.make layout bundled path declared).follow
 
 end CadEntry.Imports

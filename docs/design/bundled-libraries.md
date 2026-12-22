@@ -166,10 +166,12 @@ does not exist. The job of such a module examines the source that Lake selected,
 up to eight MiB. When the editor lexer finds a possible `#cad` command outside a
 comment or string, the job mixes one extra input into this module's trace. Lake
 tracks all the usual inputs and dependencies. A private build of one target leaves
-the ordinary modules of the project compatible with each other, with pinned Lake
-and with editor setup when the imports have corresponding Lake jobs or use the
-verified libraries. Verified libraries stay on the module path for ordinary
-wrappers importing `CadView`. A private weak option in each module setup withdraws
+the modules that lead to no bundled module compatible with each other, with pinned
+Lake and with editor setup when the imports have corresponding Lake jobs or use the
+verified libraries. A module whose imports lead to a bundled module also carries the
+identity of the installed library (below), so pinned Lake finds it out of date and the
+editor's lookup asks the private driver. Verified libraries stay on the module path
+for ordinary wrappers importing `CadView`. A private weak option in each module setup withdraws
 startup for ordinary jobs. If a macro generates a command the scan missed, or the
 source is unavailable to the scan, the command can give at most an approximate
 report with the reason. The scan cannot authorize a result, and the checks of the
@@ -218,13 +220,66 @@ command names the untracked import and the remedy, prints no measurement, compil
 nothing and exits with status 3. Declare the import in Lake and rebuild to restore
 ordinary checks and reuse.
 
-A build takes the untracked file as supplied. If that file was itself compiled
-against another module of the project, tracked or not, nothing shows that the two
-agree, and Lake cannot compile it again. The command then names both and stops, in a
-build too. The same holds for a module of the workspace that a bundled module reads
-under a name of the installation, unless the client imports it as well. A client
-also stops if a module below it kept its ordinary trace over an untracked import.
+A build takes the untracked file as supplied, unless a build of Lake made it: a trace
+of Lake then stands beside it or beside one of its parts, or beside the file that it
+links to. Lake names the trace of a file that a target builds after the whole file
+(`.olean.trace`), and those of a module after the module (`.trace`, `.ir.trace`). Lake
+made the file from a source, and no job of the command checks it against that source,
+so it can be out of date. It is so for the root of an executable, which Lake does not
+build for an import; for an import that the file system matched although it is spelled
+differently from a module of a library; for a module whose library has left the
+lakefile, or whose source is gone; for a module that a custom target compiled; and for
+a module that another project built, found through `LEAN_PATH`. A requested module or
+file that can measure stops and names the import with its remedy, in a build too, also
+when the file happens to be current.
+
+A file that was compiled by hand has no trace and stays as supplied: every build that
+measures with it compiles the measuring module again from the file as it is, and a run
+that may not build refuses. No source is known for it, so its numbers are about the
+file alone. A target that writes a compiled file and no trace at all cannot be told
+from this, and its file is not checked against its source.
+
+If that file was itself compiled against another module of the project, tracked or
+not, nothing shows that the two agree, and Lake cannot compile it again. The command
+then names both and stops, in a build too. The same holds for a module of the
+workspace that a bundled module reads under a name of the installation, unless the
+client imports it as well. A client also stops if a module below it kept its ordinary
+trace over an untracked import.
 No record of these checks outlives the command.
+
+A module of the project that was compiled without a trace record of the installation
+can have values of an earlier library built into it. Lake records nothing of the
+bundled modules, so the driver does: the trace of every module whose imports lead to
+one takes the identity of the installed files (`CadInstall.identity`). After the
+installation changes, a build repeats these modules and a run that may not build
+refuses them, the editor's lookup included. A project none of whose imports lead to a
+bundled module keeps its traces, and so does the part of a project that uses only its
+own copy of leancad. An untracked module that was compiled against a bundled module
+cannot be repeated: a requested module or file that can measure stops and names it, in
+a build too.
+
+Lake's trace of a module of the module system does not always hold the compiled code
+that runs while the module is compiled. A wrapper can then pick a number through such
+code and keep the old one after the code changes. Lake drops compiled code only
+behind an `import all`: for an importer of such a module it traces the public file
+alone of each plain import below. Code runs through what an `import all` reaches only
+where some statement is `meta import all`, in the module itself or below it. With
+`compiler.postponeCompile` a second step compiles after elaboration, under a trace of
+its own that lacks compiled code behind any `import all`. So a module below a
+requested measurement also takes the complete trace of its direct imports, which
+holds the compiled code of every module below them, in two cases:
+
+- its header or its imports lead to a `meta import all`;
+- its own options postpone compilation, and its header or its imports lead to an
+  `import all`.
+
+The first case rests on a comparison of what Lean loads with what Lake traces over all
+import graphs of two to four modules, without the option. The second rests on the case
+that the tests build. A module whose row the command does not have counts as leading
+to both kinds of statement. Other modules keep the trace of Lake, byte for byte, so a
+fetched package without these statements keeps its cached build. Pinned Lake, and a
+build that measures nothing with such a module, expect the trace of Lake and compile
+the module again.
 
 `lean FILE` and `lake env lean FILE` give the private compiler whatever compiled
 imports are on the path, so every result of such a run, theorems included, is about
