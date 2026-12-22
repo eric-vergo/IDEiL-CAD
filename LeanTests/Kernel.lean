@@ -175,6 +175,25 @@ def main : IO UInt32 := do
      (Verify.pinMismatch? "con-leche" "/x" "abd".toUTF8 #[pin]).isSome &&
      (Verify.pinMismatch? "con-leche" "/x" "abcd".toUTF8 #[pin]).isSome &&
      (Verify.pinMismatch? "con-leche" "/x" "abc".toUTF8 #[]).isSome)
+  -- the private folders of runs: which names are theirs, and which ones a removal takes
+  report "check folders: the process of a folder's name"
+    (Verify.checkDirPid? "ideil-check-41-1234-0" == some 41 &&
+      [ "ideil-41-0", "ideil-check-41", "ideil-check-41-1234", "ideil-check-x-1234-0",
+        "ideil-check-41-1234-0-1", "ideil-check-41-x-0", "xideil-check-41-1234-0", "" ].all
+        (Verify.checkDirPid? · |>.isNone))
+  let base ← Ideil.Rt.IO.createTempDir (mode := 0o700)
+  for name in ["ideil-check-41-1-0", "ideil-check-42-1-0", "ideil-41-0", "kept"] do
+    IO.FS.createDirAll (base / name)
+    IO.FS.writeFile (base / name / "check.ndjson") "x"
+  IO.FS.writeFile (base / "ideil-check-41-2-0") "a file"
+  discard <| IO.Process.run
+    { cmd := "/bin/ln", args := #["-s", "kept", (base / "ideil-check-41-3-0").toString] }
+  Verify.removeCheckDirs base fun pid => return pid == 41
+  let left := (← Ideil.Rt.IO.listDir base).qsort (· < ·)
+  report "check folders: a removal takes the folders of the processes that are gone, nothing else"
+    (left == #["ideil-41-0", "ideil-check-41-2-0", "ideil-check-41-3-0", "ideil-check-42-1-0",
+        "kept"] && (← System.FilePath.pathExists (base / "kept" / "check.ndjson"))) s!"{left}"
+  Ideil.Rt.IO.removeAll base
   -- 4. the program that runs is a private copy of the bytes compared with the pin
   let dir ← Ideil.Rt.IO.createTempDir (mode := 0o700)
   let staged ← Verify.stageChecker "con-leche" dir

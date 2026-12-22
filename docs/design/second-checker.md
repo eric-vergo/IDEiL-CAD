@@ -432,6 +432,12 @@ the editor shows as "no second checker" and never as a tick. In the test build o
 `IDEIL_TOOLCHAIN` names a folder of stand-in checkers, which are run where they are and not compared
 (`product-build.md`).
 
+The run's private folder is `ideil-check-<process>-<time>-<count>` in the folder of temporary files, and holds
+the export and the copy of the checker. The run removes it. A process that is killed during a run cannot, so
+the app removes the folders of its own processes when it quits, after it has killed them, and each run
+first removes the folders whose process is gone (`Verify.removeCheckDirs`; never through a link, and a
+folder whose process cannot be probed stays).
+
 What remains open: between the write of the copy and its start, a process running as the same user could replace
 the file in the folder (mode 0700 keeps other users out, not the user's own processes, which `docs/SECURITY.md`
 does not defend against). Nothing between the comparison and the start reads the toolchain's file again.

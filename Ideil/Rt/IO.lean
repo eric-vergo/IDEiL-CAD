@@ -667,16 +667,21 @@ def homeDir? : IO (Option String) := do
 
 private builtin_initialize tempCounter : IO.Ref Nat ← IO.mkRef 0
 
-/-- A new directory under `$TMPDIR` (or `/tmp`), made with `mode` (0o700: for this user only). The
-function throws when it cannot make the directory there (for example, `TMPDIR` names a folder that
-does not exist or cannot be written). The error names the folder and the variable. -/
-partial def createTempDir (mode : UInt32 := 0o755) : IO System.FilePath := do
-  let base : System.FilePath := ((← getEnv "TMPDIR").filter (!·.isEmpty)).getD "/tmp"
+/-- The folder of temporary files: `$TMPDIR`, or `/tmp` when that is unset or empty. -/
+def tempBase : IO System.FilePath :=
+  return ((← getEnv "TMPDIR").filter (!·.isEmpty)).getD "/tmp"
+
+/-- A new directory `<stem>-<time>-<count>` in `tempBase`, made with `mode` (0o700: for this user
+only). The function throws when it cannot make the directory there (for example, `TMPDIR` names a
+folder that does not exist or cannot be written). The error names the folder and the variable. -/
+partial def createTempDir (mode : UInt32 := 0o755) (stem : String := "ideil") :
+    IO System.FilePath := do
+  let base ← tempBase
   let n ← tempCounter.modifyGet fun n => (n, n + 1)
-  let d := base / s!"ideil-{← monoNanos}-{n}"
+  let d := base / s!"{stem}-{← monoNanos}-{n}"
   try mkdir d mode; return d
   catch e =>
-    if ← fileExists d then createTempDir mode else
+    if ← fileExists d then createTempDir mode stem else
     throw <| IO.userError s!"cannot make a temporary folder in {base} (TMPDIR, else /tmp): {e}"
 
 /-! ## Processes -/
