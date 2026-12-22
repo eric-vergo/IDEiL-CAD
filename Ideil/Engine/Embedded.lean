@@ -1194,10 +1194,12 @@ The result is `untracked` during the elaboration, or without a document.
 the import (`CadHost.Session.changedImport?`). It counts as a change of the list. -/
 def inputs (st : State) (scope : InputsScope)
     (changedImport? : BaseIO (Option String) := pure none) : IO InputsState := do
+  -- (the time first: when another import starts meanwhile, the list of this document has the time
+  -- of the import before, and the next call makes it again)
+  let importAt ← st.importAt.get
   let some d ← st.doc.get | return .untracked
   let r ← st.report.get
   unless r.finished && r.gen == d.gen do return .untracked
-  let importAt ← st.importAt.get
   let list : IO InputsBase := do
     let base ← listInputs d importAt st.importArts (← st.reached.get)
     return { base with tainted? := base.tainted? <|> (← changedImport?) }
@@ -1310,16 +1312,31 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   -- command (an open, a restart, a refresh): `verify` judges such a run of its text as it is
   let freshGen : IO.Ref (Option Nat) ← IO.mkRef none
   -- the re-check in progress (its number) and its elaboration beside the current run, which a
-  -- later re-check or a version of another text cancels
+  -- later re-check or a run that makes it void (`sideEra`) cancels
   let sideTicket : IO.Ref Nat ← IO.mkRef 0
-  let sideDoc : IO.Ref (Option (Nat × String × DocState)) ← IO.mkRef none
-  -- the path and text of the last fresh elaboration that a re-check finished, with its
-  -- diagnostics: they are the engine's diagnostics while the current version is that text
-  let sideResult : IO.Ref (Option (System.FilePath × String × Array Diagnostic)) ← IO.mkRef none
+  let sideDoc : IO.Ref (Option (Nat × DocState)) ← IO.mkRef none
+  -- a re-check judges one text over one import, and this is the number of the present ones: a run
+  -- raises it that starts every command afresh, or gives the document another text or another
+  -- import. A re-check takes the number when it starts, and its diagnostics count only while it is
+  -- the present one (they are compared when they are read, so it does not matter when a re-check
+  -- of an earlier import writes them)
+  let sideEra : IO.Ref Nat ← IO.mkRef 0
+  -- the text of the re-check that started last
+  let sideText : IO.Ref (Option String) ← IO.mkRef none
+  -- the last fresh elaboration that a re-check finished: its number (`sideEra`), its path and
+  -- text, and its diagnostics, which are the engine's diagnostics while the current version is that
+  -- text
+  let sideResult : IO.Ref (Option (Nat × System.FilePath × String × Array Diagnostic)) ←
+    IO.mkRef none
   -- supersedes the re-check in progress (its verdict is then never an acceptance)
   let supersede : IO Unit := do
     sideTicket.modify (· + 1)
-    if let some (_, _, d) ← sideDoc.swap none then cancelDoc d
+    if let some (_, d) ← sideDoc.swap none then cancelDoc d
+  -- the same, and nothing that a re-check found or still finds counts any more
+  let voidSide : IO Unit := do
+    sideEra.modify (· + 1)
+    supersede
+    sideResult.set none
   let run (path : System.FilePath) (version : Nat) (text : String) (mode : RunMode) :
       IO Unit := do
     -- an update that hands again exactly the text of the fresh run before it (the supervised
@@ -1327,18 +1344,22 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     let again ← match ← current.get, ← freshGen.get with
       | some (_, _, t), some g => pure (mode == .update && g == (← st.genCounter.get) && t == text)
       | _, _ => pure false
-    -- a re-check of another text in progress no longer decides anything
-    if let some (_, t, _) ← sideDoc.get then
-      if t != text.crlfToLf then supersede
     -- a refresh of exactly the text whose current run is fresh redoes nothing
     let fresh ← match ← current.get, ← freshGen.get with
       | some (_, _, t), some g => pure (g == (← st.genCounter.get) && t == text)
       | _, _ => pure false
     let mode := if mode == .refresh && fresh then .update else mode
-    -- a run afresh is the truth of its text (against the imports it reads now)
-    if mode != .update then sideResult.set none
-    else if let some (p, t, _) ← sideResult.get then
-      if p != path || t != text.crlfToLf then sideResult.set none
+    -- a re-check goes on counting for the same text again, and for exactly its own text after an
+    -- edit that did not change the header. For another text, or over another import, it decides
+    -- nothing, and a run afresh is the truth of its text (against the imports it reads now).
+    let counts ← match mode, ← current.get with
+      | .update, some (p, _, old) =>
+        if p != path then pure false
+        else if old == text then pure true
+        else if (← sideText.get) != some text.crlfToLf then pure false
+        else sameHeader path old text
+      | _, _ => pure false
+    unless counts do voidSide
     -- nobody waits any more for an import of a header that this run does not take
     let anew ← match mode, ← current.get with
       | .start, _ | _, none => pure true
@@ -1358,6 +1379,9 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     | .update => pure ()
     current.set (some (path, version, text))
     startRun st path version text (cut := mode == .refresh) (cad? := some cad)
+    -- (again: a re-check that started meanwhile has the new number, but it did not wait for this
+    -- run, so it can have the document of the run before)
+    unless counts do voidSide
     -- (`startRun` takes the run's generation before it returns)
     let gen ← st.genCounter.get
     freshGen.set (if mode != .update || again then some gen else none)
@@ -1377,7 +1401,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     let side ← IO.asTask (prio := .dedicated) do
       let sd ← sideRun d text
       if let some t := ticket then
-        if (← sideTicket.get) == t then sideDoc.set (some (t, text, sd)) else cancelDoc sd
+        if (← sideTicket.get) == t then sideDoc.set (some (t, sd)) else cancelDoc sd
       -- (every task of the run finished, a cancelled one too)
       let ds ← docDiagnostics st sd
       return (sd, ds)
@@ -1413,8 +1437,9 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     diagnostics := do
       if (← down.get) || !(← cad.allowed) then return #[]
       let ds ← match ← sideResult.get, ← current.get with
-        | some (p, t, ds), some (cp, _, ct) =>
-          if p == cp && t == ct.crlfToLf then pure ds else pure (← st.report.get).diags
+        | some (era, p, t, ds), some (cp, _, ct) =>
+          if era == (← sideEra.get) && p == cp && t == ct.crlfToLf then pure ds
+          else pure (← st.report.get).diags
         | _, _ => pure (← st.report.get).diags
       let changed := (← cad.foundChange?).toArray.map fun m =>
         { range := { start := ⟨0, 0⟩, stop := ⟨0, 0⟩ }, severity := .error,
@@ -1457,8 +1482,11 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     -- the re-check of the saved text: a fresh elaboration of exactly it, judged
     verify := fun text checker timeoutMs => do
       let text := text.crlfToLf
+      let era ← sideEra.get
       supersede
       let ticket ← sideTicket.get
+      -- (before the wait of `freshDoc` for the import, in which the text can change)
+      sideText.set (some text)
       let some (d, ds?) ← freshDoc text (some ticket) | return none
       let superseded : Checked :=
         { outcome := .error, checker, reason := supersededReason }
@@ -1467,7 +1495,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         -- (a run beside the current one makes no import of the CAD library (`setupImports`), so it
         -- says nothing of `text`, also when the document gets that text again)
         if ds.any (·.message.startsWith supersededReason) then return some superseded
-        sideResult.set (some (d.path, text, ds))
+        sideResult.set (some (era, d.path, text, ds))
       let v ← judgeDoc st d checker timeoutMs
       if (← sideTicket.get) != ticket then return some superseded
       return some v

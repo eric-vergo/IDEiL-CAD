@@ -12,7 +12,7 @@ How the `EngineUpdate`s of the engine bridge reach the state:
 * the infoview of the active document (`infoWidth`, `infoBodyRows`, `infoState`, `setInfo`,
   `applyInfoUpdate`);
 * the queued navigation answers (`queueNavAnswers`);
-* `applyEngineUpdate`;
+* `applyEngineUpdate`, and the rule for a CAD result in the message line (`settleQuote`);
 * the diagnostics helpers (`diagsOnLine`, `mapPos`, `shiftDiags`), which keep stale diagnostics
   aligned until the engine is current.
 
@@ -158,6 +158,29 @@ def dropCadQuotes (s : State) : State :=
   { s with message := if quotesCadResult s.message then "" else s.message
            toastSeen := if quotesCadResult s.toastSeen then "" else s.toastSeen }
 
+/-- `s` after a step: an event (`State.update`) or an update of the engine bridge
+(`applyEngineUpdate`). A text of the message line that quotes a CAD result stays as a key or a press
+wrote it. Thus it goes (`dropCadQuotes`) when what it was written for (`State.quoteOf?`) does: its
+tab is not the followed one any more, the text or the messages of that tab are others, or its
+results are not confirmed any more (`resultLead?`).
+
+A text that was written for a result that is not confirmed has words before that result
+(`shownDiags`), and it stays. -/
+def settleQuote (s : State) : State :=
+  let forget := if s.quoteOf?.isNone then s else { s with quoteOf? := none }
+  if !quotesCadResult s.message then forget else
+  let d := s.cur
+  let confirmed := (s.resultLead? d).isNone
+  match s.quoteOf?.filter (·.text == s.message) with
+  | some q =>
+    if confirmed && q.uid == d.uid && q.gen == d.editGen &&
+        Ideil.Core.sameOrEq q.diags d.diagnostics then s
+    else { s.dropCadQuotes with quoteOf? := none }
+  | none =>
+    if !confirmed then forget else
+    { s with quoteOf? := some { text := s.message, uid := d.uid, gen := d.editGen,
+                                diags := d.diagnostics } }
+
 /-- Merges an engine update into the state:
 
 * always the labels, the message, the build output and the blueprint mirror;
@@ -167,11 +190,10 @@ def dropCadQuotes (s : State) : State :=
   (`EngineUpdate.path`), with the infoview update and the navigation answers queued.
 
 When a CAD result of the active document was confirmed and is not any more, or changed, the message
-line does not go on quoting it (`dropCadQuotes`). -/
+line does not go on quoting it (`settleQuote`). -/
 def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
-  -- before the update: whether the results are confirmed, and the messages that have them
-  let confirmed := (s.resultLead? s.cur).isNone
-  let messages := s.cur.diagnostics
+  -- (a text written since the last step belongs to the results before the update)
+  let s := s.settleQuote
   -- a new negative verdict after a save replaces "Saved …" with its full text: the status
   -- bar may only have room for `check: declined`. Not otherwise: the message row
   -- also shows the diagnostic under the cursor, which a late verdict must not hide.
@@ -239,10 +261,7 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
     overlay := match u.wsSymbols, s.overlay with
       | some a, some (.quickPick q) => some (.quickPick (q.withWsAnswer a))
       | _, o => o }
-  |> fun s' =>
-    let same := (s'.resultLead? s'.cur).isNone &&
-      Ideil.Core.sameOrEq s'.cur.diagnostics messages
-    if confirmed && !same then s'.dropCadQuotes else s'
+  |> settleQuote
   -- build output (the panel opening or growing) keeps the editor's scroll, as a resize does
   -- (`State.resize`): the caret may leave the view
   |> fun s' => if u.build.isSome then s'.clampScroll else s'
