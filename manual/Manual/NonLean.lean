@@ -1457,7 +1457,7 @@ file := "Build-bundle-and-gate-scripts"
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
   finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
-  isolated (sketch/, cadview/). It compares the result with `lean --deps-json`.
+  isolated (sketch/, sketch-proofs/, cadview/). It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
@@ -1720,6 +1720,23 @@ file := "Build-bundle-and-gate-scripts"
   `drop_new`, `stop_add`, `warn_base`, `packages`, `manifest_dir`, `is_extra`, `check_tree`,
   `cmd_add`, `cmd_remove`, `selftest`.
 
+: `scripts/sketch-proofs.sh` (code)
+
+  The package sketch-proofs/ (what the sketcher's exact checker proves over the real numbers).
+  `fill` makes its package folder from copies on this machine: the built leancad of this checkout,
+  a git clone of it for leancad's proofs, and the packages of the proofs in the leancad checkout
+  beside this one, Mathlib with its build among them. It compares each revision with the manifest
+  before it copies anything, and holds the build lock of the tree it reads. `check` compares the
+  folder with the manifest and makes sure that Lake would not build Mathlib. `gate` runs the check,
+  builds the library with warnings as errors and runs the axiom check. The self-test runs these
+  cases on stand-in repositories.
+
+  Why not Lean: Shell, not Lean: it drives git, cp and Lake before anything in the package is
+  built.
+
+  License: Apache-2.0. The file defines `die`, `usage`, `leancad_dir`, `pins`, `source_of`,
+  `fault`, `copy_packages`, `fill`, `check`, `lake_in`, `gate`, `selftest`.
+
 : `scripts/gate.sh` (code)
 
   The one gate that a change runs before it lands. It does the build with warnings as errors
@@ -1733,7 +1750,8 @@ file := "Build-bundle-and-gate-scripts"
   made for them is left, and those private folders hold no temporary folder and no file of one
   process; the shared per-user temporary folder is not read, because another checkout's run can
   write there at the same time. It runs each fast static and documentation check of
-  `qa.sh --quick`, and the proofs (in a sealed build) each time.
+  `qa.sh --quick`, and the proofs (in a sealed build) each time. It also builds and checks the
+  sketch-proofs package each time.
 
   On request, it runs the guards of the digests and the manual build. The summary names the
   `qa.sh --quick` stages that did not run, and has one PASS or FAIL line. A self-test makes sure
@@ -2153,8 +2171,9 @@ file := "Build-bundle-and-gate-scripts"
   `elan default` in any script, and runs the toolchain step of the bootstrap under a scratch
   `ELAN_HOME`. It runs the proofs gate under recording elan proxies with the toolchain missing. It
   makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
-  (proofs/, manual/, and sketch/ and cadview/, which the checkout requires by path) pin the
-  toolchain of the checkout and shared git revisions, in their manifests and in the `rev` of each
+  (proofs/, manual/, sketch/ and cadview/, which the checkout requires by path, and sketch-proofs/,
+  which requires sketch/ by path) pin the toolchain of the checkout and shared git revisions, also
+  those of another package in the same repository, in their manifests and in the `rev` of each
   requirement of a `lakefile.toml`.
 
   Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
@@ -2162,8 +2181,8 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `strip_comment`, `code_lines`, `bare_calls`,
   `scratch_findings`, `scripts`, `script_findings`, `fixture_findings`, `nested_findings`,
-  `toml_requires`, `default_findings`, `write`, `setup_findings`, `fail_closed_findings`,
-  `gate_findings`, `check`, `selftest`, `main`.
+  `repository`, `toml_requires`, `default_findings`, `write`, `setup_findings`,
+  `fail_closed_findings`, `gate_findings`, `check`, `selftest`, `main`.
 
 : `scripts/elan-default-check.sh` (code)
 
@@ -3127,7 +3146,11 @@ file := "Test-suites-and-harness"
   `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
   `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
   `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`.
+  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
+  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
+  `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
+  `plain_project`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3140,11 +3163,11 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it is the suite runner around the built `ideil-engine` binary and
   diff.
 
-  License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
-  `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`,
-  `gcrun`.
+  License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
+  `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
+  `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
+  `moved`, `kept`, `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 
@@ -5405,6 +5428,34 @@ file := "Configuration"
 : `sketch/lean-toolchain` (config)
 
   The Lean version of the sketch package, the same as the version of IDEiL.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/lakefile.toml` (config)
+
+  The Lake configuration of the sketch-proofs package: its library `SketchProofs`, and its
+  dependencies leancad and leancad's proofs (both at the revision that the root's manifest pins)
+  and the sketch package by path. No package requires it.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/lake-manifest.json` (config)
+
+  The pinned dependencies of the sketch-proofs package: leancad and its proofs at the root's
+  revision, and Mathlib with its dependencies at the revisions of leancad's proofs.
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `sketch-proofs/lean-toolchain` (config)
+
+  The Lean version of the sketch-proofs package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

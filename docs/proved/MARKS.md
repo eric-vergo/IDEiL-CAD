@@ -623,8 +623,11 @@ declaration with the same name. Absent or incomplete statuses cannot give an acc
 A theorem such as `SketchSamples.triangle_accepted` in `sketch/SketchSamples/InKernel.lean`
 uses this same gutter mark. The followed tab shows its ordinary verdict for the file.
 The equation says that the exact checker accepts the given values with the specified
-boundary exceptions. It makes no claim about real coordinates. A numeric preview has
-no proof mark. See `docs/design/sketcher.md`.
+boundary exceptions. It makes no claim about real coordinates. A theorem such as
+`SketchSamples.triangle_satisfies` or `SketchSamples.triangle_unique` in
+`sketch-proofs/SketchProofs/Samples.lean` does: that the drawing satisfies the sketch over the real
+numbers, and that no other drawing does. It has the same mark, for its own statement
+(`VOCABULARY.md`, "Sketch values"). A numeric preview has no proof mark. See `docs/design/sketcher.md`.
 
 **The tab and the gutter agree about an acceptance, in this sense:** a tick beside a declaration is shown
 only while the document's rule of the judged part holds (the rule of the tick, or the acceptance of what the

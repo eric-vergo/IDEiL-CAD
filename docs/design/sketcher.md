@@ -9,7 +9,9 @@ A separate numeric solver previews motion and can find approximate values when t
 planner cannot construct a sketch.
 
 An exact solution carries the label "exact, not proved". A file can also prove that the
-independent checker accepts particular values. That theorem concerns the checker alone.
+independent checker accepts particular values. That theorem concerns the checker alone. The
+package `sketch-proofs/` proves what acceptance means: the values satisfy the sketch over the real
+numbers, and no other drawing does ("What the checker proves over the real numbers" below).
 Numeric fits, drag previews and solids made from rounded fits remain approximate.
 
 ## The package
@@ -266,11 +268,110 @@ supplied rational values at the three list caps took 5002 ms. This sketch had 10
 single runs of `#time example` with `decide +kernel`. The list caps do not bound the
 arithmetic cost.
 
-A theorem relating acceptance to the real constraints remains separate. Such a theorem
-must interpret the given exceptions over the reals and use the checked form
-(`Surd.Fit`) for the sign and equality laws. For angles, `LeanKernel.Spec.rooted_holds`
-proves the value wherever `rooted` answers. Neither uniqueness nor rigidity follows from
-the checker equation.
+The equation alone says that the checker accepts the values. What this means for points of the real
+plane is the subject of the next section.
+
+## What the checker proves over the real numbers
+
+`sketch-proofs/` is a Lake package of its own. It requires the sketch package, leancad's own proofs
+and, through them, Mathlib. No other package requires it. Nothing of it is in the app, in the root's
+package folder or in the sealed build. A file that uses its theorems belongs to a workspace that
+requires it.
+
+### The statements
+
+`SketchProofs/Drawing.lean` says what a drawing is (a real position for each point and a real radius
+for each circle and arc) and when it satisfies a sketch (`Sketch.Satisfies`). It uses real numbers
+only. It asks four things.
+
+- Every written and implied constraint holds. Lines, segments, circles and arcs are read as whole
+  lines and whole circles. An angle is one up to a half turn, so the second segment may be drawn
+  either way along its line. Two circles that touch are two circles.
+- Every choice holds strictly. A choice in the list of exceptions may have its point on the boundary.
+- The two points of each line, segment and arc are at two places.
+- Every radius is above zero.
+
+`SketchProofs/Statements.lean` holds the statements, each a proposition to read on its own. All of
+them are proved, on Lean's three standard axioms.
+
+| Statement | What it says | Theorem |
+|---|---|---|
+| `Spec.Fits` | a number that `Sketch.fits` accepts is well formed as leancad's proofs ask, so its exact sign and equality are those of the real number | `Sketch.fits_spec` |
+| `Spec.CosSin` | wherever `Sketch.Exact.cosSin` answers, it gives the cosine and the sine of the angle | `Sketch.cosSin_spec` |
+| `Spec.CheckSound` | if the checker accepts the values, the drawing they denote satisfies the sketch, angles included | `Sketch.check_sound` |
+| `Spec.SolveUnique` | if the solver solves the sketch, every drawing that satisfies it agrees with the solver's values | `Sketch.solve_unique` |
+| `Spec.ProposalUnique` | if the checker accepts the solver's own proposal, the proposal satisfies the sketch and is the only drawing that does | `Sketch.proposal_unique` |
+
+`SketchProofs/Samples.lean` applies them to the triangle and the plate of
+`SketchSamples/InKernel.lean`. For a sketch of one's own, prove by `decide +kernel` that the checker
+accepts the proposal, and apply `Sketch.check_sound` and `Sketch.proposal_unique`.
+
+### What the proofs follow
+
+Soundness goes clause by clause through `Sketch.check`: leancad's theorems turn each exact sign and
+equality into one of real numbers, which holds for numbers in the checked form.
+
+Uniqueness follows the planner. Each step of a plan holds in every drawing that satisfies the sketch:
+the two loci of a meeting both pass through the point, so the point is one of the positions that the
+step computes, and the choices that picked one position rule out the others. By induction over the
+plan every drawing has the solver's points and radii. The proof covers every kind of step and every
+locus that the planner uses. It relies on no property of the plan beyond what the solver tested.
+
+### What is not proved
+
+- That the solver finds the solution of a sketch that has one. A refusal is not a theorem.
+- That a drawing exists when the solver refuses, or that none does.
+- Uniqueness for values that the checker accepts but the solver did not propose. `Spec.CheckSound`
+  alone says that they satisfy the sketch.
+- Rigidity, a bound on the solver's time, and anything about a profile, a solid or a numeric fit.
+
+### Why the statements are worded so
+
+These sketches decided the wording.
+
+- Constraints alone can leave infinitely many drawings, even for a sketch that the solver solves with
+  its choices. Fix `A = (0, 0)`, `B = (2, 0)` and `D = (1, 1)`. Let `C` be at the distance `√2` from
+  `A` and `B`, and `E` at the distance 1 from `C` and `D`. With `C = (1, 1)` the two circles about `C`
+  and `D` are one, and `E` can be anywhere on it. The choice "`C` south of `A`" leaves one drawing.
+  So uniqueness is about the constraints together with the choices.
+- A line whose two points coincide is parallel to every line and at every distance from every point,
+  if the equations are read without a condition. So the points must be at two places.
+- A circle about `(0, 0)` through `(3, 4)` meets every squared equation with the radius -5 as with 5.
+  So a radius is above zero.
+- Two circles with one centre and one radius meet the equation of an inner tangency. So two circles
+  that touch are two circles.
+- `√-1` written as an exact number is not in the checked form. Mathlib reads the square root of a
+  negative number as 0, so its exact and its real equality differ. So the checker's test of the form is
+  a hypothesis of every law used.
+- A segment drawn the other way meets an angle constraint too. So an angle is one up to a half turn.
+- Fix `A = (0, 0)` and `C = (1, 1)`, and let `B` be on the circle about `C` through `A`, with `AB`
+  parallel to a given direction. The exact step finds `A` itself as one of the two positions of `B`.
+  The condition on the two points of a segment rules it out over the real numbers as well.
+
+### The set-up
+
+The package has a manifest and a package folder of its own (`sketch-proofs/.lake/packages`).
+`leancad` and `leancad_proofs` are pinned at the root's revision of leancad, and rule H of
+`scripts/toolchain-suites-check.py` compares both with the root's manifest. The two come from one
+repository: `leancad_proofs` is the package in its folder `proofs`. The sketch package requires
+leancad by git, and leancad's proofs require it by the path `..`. The package requires leancad by name
+itself. Lake takes the requirement of the package it builds before those of its dependencies, so one
+copy of leancad is used, the one in `sketch-proofs/.lake/packages/leancad`.
+
+Mathlib is neither fetched nor built. `bash scripts/sketch-proofs.sh fill` makes the package folder
+from copies on the same machine: the root's built leancad, and the packages of the proofs in the
+leancad checkout beside this one, Mathlib with its build among them. It compares each revision with
+the manifest before it copies anything. After a move of a pin, `fill --replace` makes the folders at
+another revision again. `scripts/cad-worktree.sh` clones the folder into a new worktree.
+
+`bash scripts/sketch-proofs.sh gate` is the package's check, a stage of `scripts/qa.sh` and a step of
+`scripts/gate.sh`. It runs every time, because the sketch package, leancad's pin and the package itself
+can each break a proof. Lake decides what to build again. The check stops when a package differs
+from its pin or when Lake would build a module of Mathlib. Otherwise it builds the library with
+warnings as errors and runs `sketch-proofs/axioms.lean`. This program reads every declaration of the
+compiled library and fails when one rests on another axiom than Lean's three standard ones (an unfinished proof
+and a proof by compiled code both do), when a file is not part of the library, or when a statement of
+`Statements.lean` has no theorem.
 
 ## Numeric fits and dragging
 
