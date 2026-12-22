@@ -1407,7 +1407,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- 1b. the file's own Lake answer, late: its engine started from the project record
   if !(← br.sh.opBusy.get) && !switching then
     if let some info ← br.sh.project.get then
-      if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
+      -- (the last answer is about another import: "The answer of Lake" asks about this one)
+      if ← info.checkIsVoid then
+        br.sh.project.set (some { info with check? := none, account? := none })
+        loc := { loc with lakeFor? := none }
+      else if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
         let info := { info with check? := none, account? := none }
         br.sh.project.set (some info)
         match v with

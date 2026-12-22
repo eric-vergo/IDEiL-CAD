@@ -415,8 +415,6 @@ private structure Asked where
   header? : Option Lean.ModuleHeader := none
   /-- The header names the CAD library of the app. -/
   cad : Bool := false
-  /-- The header without its `module`, when it has one (`accountOf`). -/
-  whole? : Option Lean.ModuleHeader := none
 
 -- `text?` is the text of the open document, when the caller has one. Its header counts when it is
 -- not that of the file on disk: what the engine imports must not rest on the answer for another
@@ -426,15 +424,13 @@ private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option S
     IO Asked := do
   let header? (text : String) : IO (Option Lean.ModuleHeader) :=
     return (← (Lean.parseImports' text file.toString).toBaseIO).toOption
-  let whole? (h : Lean.ModuleHeader) : Option Lean.ModuleHeader :=
-    if h.isModule then some { h with isModule := false } else none
   let saved? := (← (Ideil.Rt.IO.readFile file).toBaseIO).toOption
   let disk? := (← saved?.mapM header?).join
   if let some h := (← text?.mapM header?).join then
     unless disk?.any (Lean.toJson · == Lean.toJson h) do
-      return { header? := some h, cad := ← importsCad ws h, whole? := whole? h }
+      return { header? := some h, cad := ← importsCad ws h }
   match disk? with
-  | some h => return { cad := ← importsCad ws h, whole? := whole? h }
+  | some h => return { cad := ← importsCad ws h }
   | none => return {}
 
 /-- An import that the marks wait for Lake's answer about: the engine that made it, and its number
@@ -445,18 +441,10 @@ structure Imported where
   /-- The number of the import, as the engine stated it. -/
   number? : Option Nat
 
--- What Lake says about the modules that the import `made` loaded, in `file` with the header of
--- `asked`. `answer` is the one for that header. It names every module behind a header without
--- `module`. For one with it, Lake names only the modules that `public`, `meta` and `import all`
--- lead to, and Lean's server also loads the compiled code of the others. Asked for the same imports
--- without `module`, Lake names them all, so that is a second question, beside the first. The two
--- answers count only when they have the same settings and the same file for each module.
-private def accountOf {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (ws : Workspace)
-    (file : System.FilePath) (asked : Asked) (made : Imported)
-    (answer : Task (Except IO.Error SetupResult)) : IO Account := do
-  let whole? ← asked.whole?.mapM fun h => IO.asTask (prio := .dedicated) do
-    runSetupFile permit ws (← lakeFor ws) file behindTimeoutMs (header? := some h)
-      (cad := asked.cad)
+-- What Lake's `answer`, for the header of the import `made`, says about the modules that this
+-- import loaded.
+private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupResult)) :
+    IO Account := do
   let some loaded ← made.engine.loadedModules
     | return .missing "the engine does not tell which modules it imported"
   if loaded.importAt != 0 && made.number?.isNone then
@@ -464,12 +452,7 @@ private def accountOf {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (ws
   if made.number? != some loaded.importAt then return .void
   let r ← IO.ofExcept (← IO.wait answer)
   if let some why := r.warning? then return .missing why
-  let some whole := whole? | return (← r.unaccounted? loaded).elim .all .missing
-  let all ← IO.ofExcept (← IO.wait whole)
-  if let some why := all.warning? then return .missing why
-  unless all.stamp == r.stamp && (← all.agrees r) do
-    return .missing "the files of the project changed while Lake answered"
-  return (← all.unaccounted? loaded).elim .all .missing
+  return (← r.unaccounted? loaded).elim .all .missing
 
 -- `info` with `file`'s own check, for the header of `asked`, started behind its engine (`checkFile`
 -- on a dedicated task). With `waits`, the marks of the file wait for the answer: Lake runs in the
@@ -483,7 +466,7 @@ private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     if waits then checkFile permit ws file behindTimeoutMs asked.header? asked.cad .inherit
     else checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
   let account? ← made?.mapM fun made =>
-    IO.asTask (prio := .dedicated) (accountOf permit ws file asked made t)
+    IO.asTask (prio := .dedicated) (accountOf made t)
   return { info with check? := some t, checkFile? := some file, account? }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace, or started to
@@ -517,6 +500,12 @@ private def ProjectInfo.isFile (info : ProjectInfo) (file doc : System.FilePath)
   return (← Ideil.Rt.IO.physicalPath doc) == (← Ideil.Rt.IO.physicalPath file) &&
     (← engineWorkspace? doc) == info.ws?
 
+/-- True if the check of `info` is over and was about another import than the engine has now
+(`Account.void`): the import that the engine has needs a question of its own. -/
+def ProjectInfo.checkIsVoid (info : ProjectInfo) : IO Bool := do
+  let some a := info.account? | return false
+  return (← IO.hasFinished a) && a.get matches .ok .void
+
 /-- The verdict of the finished check of `info` for the document `doc?` of the engine (`judge`
 against `info.setup?`). The result is `none` in these cases:
 
@@ -534,7 +523,7 @@ def ProjectInfo.lateVerdict? (info : ProjectInfo) (doc? : Option System.FilePath
   if !(← IO.hasFinished t) then return none
   if let some a := info.account? then
     if !(← IO.hasFinished a) then return none
-    if a.get matches .ok .void then return none
+    if ← info.checkIsVoid then return none
   let some doc := doc? | return none
   unless ← info.isFile f doc do return none
   match t.get with

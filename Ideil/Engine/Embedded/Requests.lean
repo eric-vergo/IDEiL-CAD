@@ -37,6 +37,9 @@ structure RunCall where
   over? : IO (Option String) := pure none
   /-- True for a fresh elaboration beside the current run (`Embedded.sideRun`). -/
   beside : Bool := false
+  /-- Resolved when the header of the run was processed, with its import if it has one. The next
+  import in this process waits for it (`Embedded.setupImports`). -/
+  turn? : Option (IO.Promise Unit) := none
 
 /-- An incremental processor of Lean, as `Language.mkIncrementalProcessor` builds it, that keeps the
 snapshot of its last run in `old`. Its next run takes from that snapshot what it can. A run from
@@ -131,6 +134,8 @@ structure InputsBase where
   (`InputsScope`). It stays a change for the rest of the import. Thus a question about the other
   part alone still answers `changed`. -/
   changed? : Option String := none
+  /-- The modules of the import outside the toolchain's own library, each with its `.olean`. -/
+  loaded : LoadedModules := { importAt }
   deriving Inhabited
 
 /-- A declaration as written (or as Lean elaborated it), before status. -/
@@ -231,7 +236,8 @@ structure State where
   The question to Lake about an import ends when the number is not that of its run any more
   (`RunCall.over?`). -/
   epoch : IO.Ref Nat
-  /-- The build products the last import read, listed at the first `Embedded.inputs` after it. -/
+  /-- The build products that the last import read, listed when it was over
+  (`Embedded.inputsOf`). -/
   inputsBase : IO.Ref (Option InputsBase)
   /-- The files behind the last header that led to the CAD library, as they were before Lake was
   asked about it (`Embedded.ImportContext.expect`): each `.olean` of the project, and Lake's record
@@ -243,6 +249,9 @@ structure State where
   libs : Array System.FilePath := #[]
   /-- The source folders of the project, when Lake gave them (`Embedded.listInputs`). -/
   sources? : Option (Array System.FilePath) := none
+  /-- The folders of the search path when the last import started, each with what it was
+  (`Embedded.folderId`). -/
+  folders : IO.Ref (Array (System.FilePath × Option (Nat × Nat)))
   /-- The folders of the libraries that come with the app (`Embedded.listInputs`). -/
   offered : Array System.FilePath := #[]
   /-- The build products that Lake names for modules that the search path does not surely lead to

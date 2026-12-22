@@ -45,6 +45,8 @@ tag := "api-Ideil.Engine.Embedded.Plugins-defs"
 
 {apiDecl Ideil.Engine.Embedded.hostsPlugins}
 
+{apiDecl Ideil.Engine.Embedded.fileTimes}
+
 {apiDecl Ideil.Engine.Embedded.fileStamp}
 
 {apiDecl Ideil.Engine.Embedded.loadedLibs}

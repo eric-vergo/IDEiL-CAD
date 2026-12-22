@@ -195,9 +195,9 @@ the file on disk has is created with Lake's answer for that header, which is not
 nothing about a module that no library of the project has, and it leaves the compiled file of a module whose
 source was taken away or whose library was dropped. So an answer counts only when it accounts for every module
 that the import loaded. The engine tells which modules these are and from which `.olean` each came
-(`Engine.loadedModules`), with the number of the import. It leaves out those of the toolchain and of the app's
-libraries, by the real path of the file. `SetupResult.unaccounted?` compares the rest with the answer: each must
-be named, with the same file by its real path. Whatever is missing is the reason of a warning
+(`Engine.loadedModules`), with the number of the import. It leaves out those of the toolchain, by the real path
+of the file. `SetupResult.unaccounted?` compares the rest with the answer: each must be named, with the same file
+by its real path. Only a module from the app's own libraries (also by the real path) needs no name. Whatever is missing is the reason of a warning
 (`Account.missing`), and the tab shows `L?`. An answer about another import than the engine has now is none
 (`Account.void`): the new import gets its own question.
 
@@ -205,8 +205,15 @@ be named, with the same file by its real path. Whatever is missing is the reason
 of the workspace has. For a header with `module`, it names those that `public`, `meta` and `import all` lead to.
 Lean's server also loads the compiled code of the others, which are imported privately further down. Asked for
 the same imports without `module`, Lake names them all. So a file with a `module` header has a second question
-beside the first (`accountOf`). The two count only with the same settings and the same file for each module that
-both name (`SetupResult.agrees`). A build after the question changes the files that the engine watches.
+beside the first (`setupFileAt`), when an engine starts and when its marks wait. The two count only with the same
+settings and the same file for each module that both name (`SetupResult.agrees`). The engine gets the files of
+all modules, so it reads no older file for one that the first answer leaves out, and with Lake's artifact cache
+it finds a module that is only there. A build after the question changes the files that the engine watches.
+
+**When the files are looked at.** The embedded engine lists the files of an import, with their times and sizes,
+when the import is over (`noteInputs`), and the marks compare with this list. A change during the import is
+seen by the time of the file, and by the identity of each folder of the search path, before and after. One case
+is left: a file with an older time that takes the place of another inside such a folder, during the import.
 
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a

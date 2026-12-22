@@ -72,6 +72,8 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.ProjectInfo.recheck}
 
+{apiDecl Ideil.Project.ProjectInfo.checkIsVoid}
+
 {apiDecl Ideil.Project.ProjectInfo.lateVerdict?}
 
 {apiDecl Ideil.Project.scopeAt}

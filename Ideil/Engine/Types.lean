@@ -222,8 +222,8 @@ inductive InputsScope where
   deriving BEq, DecidableEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-- The modules that an import loaded, direct and transitive, each with its `.olean`
-(`Engine.loadedModules`). Those of the toolchain and of the libraries that come with the app are not
-in it. A file counts as one of theirs only by its real path. -/
+(`Engine.loadedModules`). Those of the toolchain are not in it, and those of the libraries that come
+with the app are named apart. A file counts as one of theirs only by its real path. -/
 structure LoadedModules where
   /-- The number of the import (`EngineStatus.imported?`), or `0` when the import that the engine
   has is not over. -/
@@ -233,6 +233,8 @@ structure LoadedModules where
   /-- Each other module, and its `.olean`. The path is empty when the search path does not lead to
   one. -/
   files : Array (String × System.FilePath) := #[]
+  /-- The modules that came from the libraries of the app, each with its `.olean`. -/
+  app : Array (String × System.FilePath) := #[]
   deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-! ### Editor-feature data -/

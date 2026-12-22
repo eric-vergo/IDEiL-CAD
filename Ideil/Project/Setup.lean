@@ -33,7 +33,8 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    import is out of date. Thus a project that was never built reports "run build", and does not hang
    in a long build. A lookup can give Lake the header to answer for (`setup-file <file> <header>`),
    which is then not read from the file. This is for a text that is not saved, or that has no file
-   yet.
+   yet. A file with a `module` header has a second question beside the first (`setupFileAt`),
+   because Lake does not name every module behind such a header.
 2. `lake env printenv` (`lakeEnv`) can run beside `setup-file` once Lake has written the
    manifest (`tryLakeStart`). This gives the `LEAN_PATH` of Lake (the library
    directory of each package: the project-wide roots) and `LEAN_SRC_PATH` (for go-to-definition,
@@ -207,7 +208,8 @@ def SetupResult.agrees (r part : SetupResult) : IO Bool := do
 /-- Why the answer does not account for each module of `loaded`, or `none` when it does. It accounts
 for a module that it names when the file it names is the one that was loaded, by its physical path.
 Lake says nothing about a module that it does not name. It can be one that no library has any more,
-whose old compiled file is still in a folder of the search path. -/
+whose old compiled file is still in a folder of the search path. Only a module that came from the
+libraries of the app needs no name. When Lake names it, it is a module of the project. -/
 def SetupResult.unaccounted? (r : SetupResult) (loaded : Engine.LoadedModules) :
     IO (Option String) := do
   let named := r.named
@@ -227,6 +229,10 @@ def SetupResult.unaccounted? (r : SetupResult) (loaded : Engine.LoadedModules) :
         return some (other m file olean)
   for (m, file) in loaded.files do
     let some olean := named[m.toName]? | return some (missing m)
+    unless (← Ideil.Rt.IO.physicalPath olean) == (← Ideil.Rt.IO.physicalPath file) do
+      return some (other m file olean)
+  for (m, file) in loaded.app do
+    let some olean := named[m.toName]? | continue
     unless (← Ideil.Rt.IO.physicalPath olean) == (← Ideil.Rt.IO.physicalPath file) do
       return some (other m file olean)
   return none
@@ -262,11 +268,17 @@ back. A permit of the invocation of the engine program itself does not end, unle
 end with the wait for its answer (`Ideil.Rt.Permit.withEnd`). When the permit is not valid, and at
 the deadline, IDEiL kills the child and all that it started (`Ideil.Rt.IO.killTree`). The child also
 ends with this process, however that ends (`Ideil.Rt.IO.SpawnArgs.ownGroup`): an engine's worker
-that asks Lake is killed when its file is closed or trust is taken back. -/
+that asks Lake is killed when its file is closed or trust is taken back. `input?` is what the child
+can read from its standard input. -/
 def runWithTimeout {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) : IO RunEnd := do
-  let c ← p.spawn
-    { cfg with stdin := .null, stdout := .piped, stderr := .piped, ownGroup := true }
+    (cfg : Ideil.Rt.IO.SpawnArgs) (timeoutMs : Nat) (input? : Option String := none) :
+    IO RunEnd := do
+  let stdin := if input?.isSome then .piped else .null
+  let c ← p.spawn { cfg with stdin, stdout := .piped, stderr := .piped, ownGroup := true }
+  if let (some input, some to) := (input?, c.stdin?) then
+    -- (beside the wait: a child that does not read must not hold the lookup)
+    discard <| IO.asTask (prio := .dedicated) do
+      try to.writeAll input.toUTF8 finally to.close
   let outT ← Ideil.Rt.IO.drainTask c.stdout?
   let errT ← Ideil.Rt.IO.drainTask c.stderr?
   let t0 ← Ideil.Rt.IO.monoMs
@@ -1187,14 +1199,14 @@ private def settingsChanged (ws : Workspace) : String :=
 wait or a first write. Check them and the selected project before each start. -/
 private def runLakeLookup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (cfg : Ideil.Rt.IO.SpawnArgs) (deadline : Nat)
-    (settingsDriver? : Option String := none) : IO RunEnd := do
+    (settingsDriver? : Option String := none) (input? : Option String := none) : IO RunEnd := do
   let miss ← missingDeps ws
   if !miss.isEmpty then return .stopped (missingDepsMessage ws miss)
   if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
   let left := deadline - (← Ideil.Rt.IO.monoMs)
   if left == 0 then return .timedOut
   let cmd := settingsDriver?.getD cfg.cmd
-  let result ← runWithTimeout p { cfg with cmd } left
+  let result ← runWithTimeout p { cfg with cmd } left input?
   if let .exited .. := result then
     if let some why ← lakeRequestProblem? p ws cfg.cmd then return .stopped why
   return result
@@ -1282,8 +1294,9 @@ def lakeEnv {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 private def untracked? (err : String) : Option String :=
   (err.splitOn "\n").find? (·.startsWith "cannot replay CAD output with untracked import ")
 
-/-- The longest header that a lookup gives to Lake, in bytes of its JSON. It is one argument of the
-command line, for which Linux has a limit of 128 KiB. -/
+/-- The longest header that a lookup gives to Lake on the command line, in bytes of its JSON. It is
+one argument, for which Linux has a limit of 128 KiB. Lake reads a longer one from its standard
+input. -/
 def headerArgCap : Nat := 120 * 1024
 
 -- The app's private Lake for a project whose Lake is `lake`, after the toolchain that it works
@@ -1309,20 +1322,20 @@ private def cadDriver? (lake : System.FilePath) :
 -- alone. For another file, the private Lake is asked only when Lake finds an import out of date:
 -- a module of the project can be over the library. The project's Lake stays the checked tool for
 -- the entire lookup and its deadline.
-private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+private def askLake {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat) (q : Lookup)
     (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
     (cad : Bool := false) : IO (SetupResult × Named) := do
   let warn (why : String) : SetupResult × Named := ({ warning? := some why }, #[])
-  let header := (header?.map fun h => (toJson h).compress).toArray
-  if header.any (·.utf8ByteSize > headerArgCap) then
-    return warn s!"the header of {file} is too long to ask Lake about it"
+  let json? := header?.map fun h => (toJson h).compress
+  let long? := json?.filter (·.utf8ByteSize > headerArgCap)
+  let header := if long?.isSome then #["-"] else json?.toArray
   let env ← lakeRunEnv lake
   let run (first : Array String) (driver? : Option System.FilePath := none) : IO RunEnd :=
     runLakeLookup p ws
       { cmd := lake.toString, args := first ++ #[file.toString] ++ header,
         cwd := some ws.root, qos, env }
-      q.deadline (driver?.map (·.toString))
+      q.deadline (driver?.map (·.toString)) (long?.map (· ++ "\n"))
   let own := run #["--no-build", "setup-file"]
   let r ← if cad then
       match ← cadDriver? lake with
@@ -1352,6 +1365,42 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     return warn s!"lake setup-file failed ({c}): {lastLines (out ++ err)}"
   | .timedOut => return warn (lookupTimeoutMessage timeoutMs)
   | .stopped why => return warn (lookupStoppedMessage why)
+
+-- `r` with the modules that only `all` names. The import by an engine loads no more of such a
+-- module than its compiled code, and never the private part of its data.
+private def withOthers (r all : SetupResult × Named) : SetupResult × Named :=
+  let own := r.1.named
+  let new (m : String) : Bool := !own.contains m.toName
+  let shared (groups : Array (Array System.FilePath)) := groups.modify 0 (·.take 2)
+  ({ r.1 with
+      searchPath := r.1.searchPath ++ all.1.searchPath.filter (!r.1.searchPath.contains ·)
+      pathModules := r.1.pathModules ++ all.1.pathModules.filter (new ·.1)
+      importArts := r.1.importArts ++
+        (all.1.importArts.filter (new ·.1)).map fun (m, groups) => (m, shared groups) },
+    r.2 ++ (all.2.filter (new ·.1)).map fun (m, groups) => (m, shared groups))
+
+-- The answer of Lake, which names every module behind the imports. For a header without `module`,
+-- one question gives that. For one with it, Lake names only the modules that `public`, `meta` and
+-- `import all` lead to, and an engine also loads the compiled code of the others. Asked for the
+-- same imports without `module`, Lake names them all, so that is a second question beside the first
+-- (`withOthers`). The two answers count only when they give the same file for each module.
+private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
+    (ws : Workspace) (lake file : System.FilePath) (timeoutMs : Nat) (q : Lookup)
+    (qos : Ideil.Rt.IO.SpawnQos := .inherit) (header? : Option ModuleHeader := none)
+    (cad : Bool := false) : IO (SetupResult × Named) := do
+  let ask (header? : Option ModuleHeader) := askLake p ws lake file timeoutMs q qos header? cad
+  let saved : IO ModuleHeader := do parseImports' (← Ideil.Rt.IO.readFile file) file.toString
+  let read? ← if header?.isSome then pure header? else pure (← saved.toBaseIO).toOption
+  let some h := read?.filter (·.isModule) | return ← ask header?
+  let whole ← IO.asTask (prio := .dedicated) (ask (some { h with isModule := false }))
+  let r ← (ask header?).toBaseIO
+  let all ← IO.ofExcept (← IO.wait whole)
+  let r ← IO.ofExcept r
+  if r.1.warning?.isSome then return r
+  if all.1.warning?.isSome then return all
+  unless ← all.1.agrees r.1 do
+    return ({ warning? := some s!"compiled files of {ws.root} changed while Lake answered" }, #[])
+  return withOthers r all
 
 -- `runSetupFile`, before the files are compared with the search path.
 private def askSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)

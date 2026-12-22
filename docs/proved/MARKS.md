@@ -940,10 +940,12 @@ Two of them bound what every tick means, so they come first:
    project holds its source. Lake's answer counts for the mark only when it accounts for every
    module that the import loaded, direct and transitive (`Account`): it names the module, and the file it names
    is the one that was loaded, by its real path. Only the modules of the toolchain and of the app's own
-   libraries need no name, and the real path of the file decides that. Anything else is `L?` with the reason: a
+   libraries need no name, and the real path of the file decides that. (When Lake names a module that came from
+   the app, the files are compared.) Anything else is `L?` with the reason: a
    module that no library of the project has any more, another file, an answer that is not there or cannot be
    read. For a header with `module`, Lake names only a part of what Lean loads, so it is asked for the same
-   imports without `module` too, and the two answers must agree. A file outside each project has no Lake to
+   imports without `module` too, and the two answers must agree. The files that an import read are listed when
+   it is over, so other files that take their place during the check, also older ones, are a change. A file outside each project has no Lake to
    ask, and its mark rests on the files that the search path leads to.
    The same move leaves an old record of a build. The record in the package that has the module's source is
    the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of
