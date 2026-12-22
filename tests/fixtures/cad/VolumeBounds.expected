@@ -102,3 +102,17 @@
 339:6-340:41 info: volume 8/3·π: exact, not proved (about 8.377580: approximate)⏎area (4 + 2·√3)·π + √2·π·acosh(√3): exact, not proved (about 28.541670: approximate)⏎boundary 1 quadric face, 2 plane faces, 2 edges, 0 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
 343:6-343:30 info: volume 2·π: exact, not proved (about 6.283185: approximate)⏎area 2·√3·∫[cos θ: -1..1] √((-1)cos²θ + (0)cos θ + 4/3)dθ + 4·π: exact, not proved (about 22.254819: approximate)⏎boundary 1 elliptic cylinder face, 2 plane faces, 2 edges, 0 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
 351:6-351:77 info: volume 1: exact, not proved (about 1.000000: approximate)⏎area 6: exact, not proved (about 6.000000: approximate)⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+360:6-360:13 info: volume √14·π: exact, not proved (about 11.754763: approximate)⏎area (2 + 2·√14)·π: exact, not proved (about 29.792712: approximate)⏎boundary 1 cylinder face, 2 plane faces, 2 edges, 0 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+361:6-361:41 info: volume 7/3·√14·π: exact, not proved (about 27.427781: approximate)⏎area (5 + 3·√15)·π: exact, not proved (about 52.209971: approximate)⏎boundary 1 cone face, 2 plane faces, 2 edges, 0 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+362:6-362:79 info: volume 2·π: exact, not proved (about 6.283185: approximate)⏎area 6·π: exact, not proved (about 18.849556: approximate)⏎boundary 1 cylinder face, 2 plane faces, 2 edges, 0 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+371:1-371:6 info: some false
+372:1-372:6 info: true
+375:1-375:6 info: (-1 / 2, 1 / 2)
+376:1-376:6 info: (-1 / 4, 3 / 4)
+377:1-377:6 info: some true
+394:1-394:6 info: some (true, true)
+395:1-395:6 info: some (true, true)
+396:1-396:6 info: none
+400:6-400:78 warning: Lean could not confirm that this recipe is the value of the term.
+400:6-400:78 warning: Not exact here, so the values of this solid are approximate: leancad's mark for the angle 22.5 of LeanKernel.degrees (LeanKernel.degreesExactness) could not be confirmed.
+400:6-400:78 info: volume about 3.000000: approximate⏎area about 14.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.

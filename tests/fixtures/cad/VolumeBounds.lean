@@ -349,3 +349,52 @@ def isEgg : Surf → Bool
 
 -- and a term that takes a surface apart
 #cad if isEgg (.sphere (vec 0 0 0) 1) then ball (vec 0 0 0) 1 else unitBlock
+
+/-! ### Bounds that are longer than a report holds -/
+
+/-- A cylinder about a slanted line. -/
+def slanted : Solid := cylinder (vec 0 0 0) (vec 1 2 3) 1
+
+-- parts that lie aslant keep the label: a cylinder, a frustum, and a cylinder turned by an angle
+-- whose cosine and sine are square roots
+#cad slanted
+#cad frustum (vec 0 0 0) (vec 1 2 3) 2 1
+#cad (cylinder (vec 0 0 0) (vec 2 0 0) 1).turned (degrees 45).1 (degrees 45).2
+
+/-- True if each number of the bounds `lo` and `hi` has at most 4096 bits, as many as a report
+holds. -/
+def fits (lo hi : Rat) : Bool :=
+  [lo.num.natAbs, lo.den, hi.num.natAbs, hi.den].all (· < 2 ^ 4096)
+
+-- leancad's own bounds on the slanted cylinder are longer; its outcome holds them rounded outward,
+-- so a report holds it
+#eval (slanted.volumeBetween 8).map fun (lo, hi) => fits lo hi
+#eval (Measure.comparable? (measureSolid 8 slanted)).isSome
+
+-- outward: the lower bound down and the upper bound up, each by less than one unit of the last place
+#eval outward 2 (-3 / 8) (3 / 8)
+#eval outward 2 (-1 / 4) (3 / 4)
+#eval (slanted.volumeBetween 8).map fun (lo, hi) =>
+  let (a, b) := outward 64 lo hi
+  decide (a ≤ lo ∧ lo < a + 1 / 2 ^ 64 ∧ hi ≤ b ∧ b < hi + 1 / 2 ^ 64)
+
+/-- The comparison of the slanted cylinder with its volume replaced by `v`: when `v` contradicts the
+bounds, whether it lies outside those that the outcome names, and whether a report holds these. -/
+def outsideNamed (v : Rat) : Option (Bool × Bool) :=
+  match slanted.report with
+  | .error _ => none
+  | .ok r =>
+    let m := Measured.of { r with volume := Val.ofSurd (Surd.ofRat v) }
+    match compareWithBounds slanted m 8 with
+    | .error (.outside _ lo hi) => some (v < lo || hi < v, fits lo hi)
+    | _ => none
+
+-- a volume 2⁻¹⁰⁰ outside leancad's own bounds, less than they are rounded by at first, lies outside
+-- the bounds that the outcome names too; one of the bounds themselves does not
+#eval (slanted.volumeBetween 8).bind fun (lo, _) => outsideNamed (lo - 1 / 2 ^ 100)
+#eval (slanted.volumeBetween 8).bind fun (_, hi) => outsideNamed (hi + 1 / 2 ^ 100)
+#eval (slanted.volumeBetween 8).bind fun (lo, _) => outsideNamed lo
+
+-- a recipe that Lean does not confirm, with an angle that leancad marks exact: the warning says
+-- that the mark could not be confirmed, not that `degrees` rounds the angle
+#cad (block (vec 0 0 0) (vec 3 1 1)).turned (degrees 22.5).1 (degrees 22.5).2

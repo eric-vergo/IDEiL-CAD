@@ -509,8 +509,10 @@ Two further conditions apply to the label. Both reports must pass the first one.
      unless the term names such a function. A call whose angle leancad marks rounded keeps the
      weaker label and gets a warning with leancad's mark ("leancad marks the angle 20 of
      LeanKernel.degrees rounded (LeanKernel.degreesExactness): …"); so does a call whose mark was not
-     computed in time. Every other use of `degrees` (a variable angle, a call in a definition, the
-     function passed on) weakens the label;
+     computed in time. A call that leancad marks exact in a recipe that was not confirmed has the
+     warning that this mark could not be confirmed, and none that `degrees` rounds. Every other use
+     of `degrees` (a variable angle, a call in a definition, the function passed on) weakens the
+     label;
    - operations that read the boundary of the solid they are given and take it as exact even when
      leancad found it in floating point: the chamfers (`bevelled`, `bevelledEach`, `bevelledTo`),
      the rounds (`blended`, `filleted`, `eased`, `rounded`, `opened`, `filled`), drafts
@@ -764,10 +766,19 @@ or lowered by 10⁻³⁰ from its lower bound, which the exact comparison does. 
 decimals and the closed forms of the values are computed once, in the task, with the report
 (`CadView.Cad.Enclosed`); a contradiction holds them too, and a message only reads them, so an
 elaboration served from the memo computes nothing from a value. The outcome depends only on the
-recipe and the depth, never on the time or the machine. The depth is an option (`cad.boundsDepth`,
-default 8), not a time budget, and it is part of the memo's key. A depth above 16
-(`CadView.Cad.maxBoundsDepth`) is refused with an error at the term before anything is computed
-(section "Cost").
+recipe and the depth, never on the time or the machine.
+
+leancad's bounds on a part that lies aslant, as `cylinder (vec 0 0 0) (vec 1 2 3) 1`, are fractions
+of thousands of digits, more than a report of the measuring program holds
+(`docs/design/cad-measurement.md`, "Wire format"). They are compared as they are; the outcome names
+them rounded outward to 64 binary places, the lower one down and the upper one up (`outward`). A
+volume that lies outside leancad's bounds and within the rounded ones is a contradiction all the
+same: they are then rounded to more places, until the volume lies outside the bounds that the
+outcome names too (`outsideRounded`).
+
+The depth is an option (`cad.boundsDepth`, default 8), not a time budget, and it is part of the
+memo's key. A depth above 16 (`CadView.Cad.maxBoundsDepth`) is refused with an error at the term
+before anything is computed (section "Cost").
 
 Who is wrong. A contradiction is a defect of leancad when every box of the recipe was made by
 leancad: its constructors compute their boxes, and leancad proves those of `block`, `ball`,
@@ -1329,7 +1340,10 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     label, one given in a definition, through functions of leancad and beside a box given by hand,
     the two errors of a contradiction with the advice to check the surface, and, with the label
     exact, a cone, a cylinder, a sphere, a torus and a quadric given by hand, the elliptic cylinder
-    of leancad's own constructor and a term that takes a surface apart;
+    of leancad's own constructor and a term that takes a surface apart; and bounds longer than a
+    report holds: a slanted cylinder, a slanted frustum and a cylinder turned by 45°, exact, with
+    `#eval`s that a volume 2⁻¹⁰⁰ outside leancad's own bounds lies outside the ones that the outcome
+    names, and a block turned by 22.5°, whose warnings do not say that `degrees` rounds that angle;
   - `ProofsAndTypes.lean`: the unit block with four proofs of `True` (one plain, one with a box
     given by hand, one with floating point and one with a function of the list in the types of its
     proof), a box given by hand only in the type of a bound variable, a proof that splits a match

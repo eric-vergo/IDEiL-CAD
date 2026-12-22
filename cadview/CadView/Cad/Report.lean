@@ -101,21 +101,22 @@ the report's values is shown for it: they come from the same boundary. Each valu
 texts that the error shows of it (`Enclosed`), computed with the report. -/
 inductive Contradiction where
   /-- leancad measured the negative value `value` for the quantity `what`, which is wrong for every
-  recipe; `bounds` are the bounds on the volume that leancad computes for the recipe, where it
-  computes any. -/
+  recipe; `bounds` are the bounds on the volume that leancad computes for the recipe, rounded
+  outward (`outward`), where it computes any. -/
   | negative (what : Quantity) (value : Enclosed) (bounds : Option (Rat × Rat))
-  /-- The reported volume `volume` is not negative and lies outside the bounds `lo` and `hi` that
-  leancad computes for the recipe. -/
+  /-- The reported volume `volume` is not negative and lies outside the bounds that leancad computes
+  for the recipe, and outside `lo` and `hi`, those bounds rounded outward (`outsideRounded`). -/
   | outside (volume : Enclosed) (lo hi : Rat)
   deriving Inhabited
 
 /-- How the reported volume of a solid stands against the bounds that leancad computes for its
-recipe, when nothing contradicts them. None of these says that a value is proved or checked. -/
+recipe, when nothing contradicts them. None of these says that a value is proved or checked. The
+bounds held are leancad's, rounded outward (`outward`). -/
 inductive BoundsCheck where
-  /-- The reported volume lies within the bounds `lo` and `hi`. -/
+  /-- The reported volume lies within the bounds that `lo` and `hi` round. -/
   | within (lo hi : Rat)
-  /-- The comparison did not decide whether the reported volume lies within the bounds `lo` and
-  `hi`. -/
+  /-- The comparison did not decide whether the reported volume lies within the bounds that `lo` and
+  `hi` round. -/
   | undecided (lo hi : Rat)
   /-- leancad computes no bounds for the recipe (`LeanKernel.Solid.volumeBetween` gives none:
   leancad has no box that holds the whole recipe, `LeanKernel.Solid.extent`, or the one it has
@@ -123,6 +124,24 @@ inductive BoundsCheck where
   the volume was not compared with any. -/
   | noBounds
   deriving Inhabited
+
+/-- The bounds `lo` and `hi` rounded outward to multiples of `2⁻ⁿ`: `lo` down and `hi` up, so that
+the rounded ones hold whatever `lo` and `hi` hold. A bound that is such a multiple stays as it is.
+leancad's own bounds on a part that lies aslant are fractions of tens of thousands of bits, more
+than a report can hold (`CadView.Cad.Measure.comparable?`) and far more than a message shows. -/
+def outward (n : Nat) (lo hi : Rat) : Rat × Rat :=
+  let unit : Rat := ((2 ^ n : Nat) : Rat)
+  (((lo * unit).floor : Rat) / unit, ((hi * unit).ceil : Rat) / unit)
+
+/-- The contradiction of the volume `v`, which was shown to lie below `lo` or above `hi`, with these
+bounds rounded outward (`outward`) to the first of 64, 128, 256, 512 and 1024 binary places at
+which `v` is shown to lie outside them still; with `lo` and `hi` as they are when it is at none. So
+the bounds that the message names contradict the volume whenever leancad's own do. -/
+def outsideRounded (v : Enclosed) (lo hi : Rat) : Contradiction := Id.run do
+  for n in [64, 128, 256, 512, 1024] do
+    let (a, b) := outward n lo hi
+    if v.signAgainst a == some (-1) || v.signAgainst b == some 1 then return .outside v a b
+  return .outside v lo hi
 
 /-- The reported volume and area `m` of the solid `s` against the bounds on its volume that leancad
 computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s depth`):
@@ -132,24 +151,27 @@ computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s 
 * else `.within` when the volume is shown to lie within the bounds, `.undecided` when neither is
   shown at this depth, and `.noBounds` when leancad computes no bounds for the recipe.
 
-Every comparison is exact: the sign of the volume, of the area and of the volume's difference from
-each bound, from the enclosure (`LeanKernel.Val.enclose`) where it decides and by
-`LeanKernel.Val.sign?` where it does not; never floating point. The result depends on the recipe,
-its report and `depth` alone. It bounds the volume only, and of the area it checks only the sign.
-The bounds go by the boxes of the recipe, so a box that does not hold its part gives bounds that
-need not hold the volume, whether the reported volume is right or wrong. -/
+Every comparison is exact and with the bounds as leancad gives them: the sign of the volume, of the
+area and of the volume's difference from each bound, from the enclosure (`LeanKernel.Val.enclose`)
+where it decides and by `LeanKernel.Val.sign?` where it does not; never floating point. The result
+names the bounds rounded outward to 64 binary places (`outward`), or to more where a contradiction
+needs them (`outsideRounded`). It depends on the recipe, its report and `depth` alone. It bounds the
+volume only, and of the area it checks only the sign. The bounds go by the boxes of the recipe, so a
+box that does not hold its part gives bounds that need not hold the volume, whether the reported
+volume is right or wrong. -/
 def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
     Except Contradiction BoundsCheck := do
   let bounds := s.volumeBetween depth
-  if m.volume.sign? == some (-1) then throw (.negative .volume m.volume bounds)
+  let named := bounds.map fun (lo, hi) => outward 64 lo hi
+  if m.volume.sign? == some (-1) then throw (.negative .volume m.volume named)
   if let some a := m.area then
-    if a.sign? == some (-1) then throw (.negative .area a bounds)
-  let some (lo, hi) := bounds | return .noBounds
+    if a.sign? == some (-1) then throw (.negative .area a named)
+  let (some (lo, hi), some (a, b)) := (bounds, named) | return .noBounds
   let fromLo := m.volume.signAgainst lo
   let fromHi := m.volume.signAgainst hi
-  if fromLo == some (-1) || fromHi == some 1 then throw (.outside m.volume lo hi)
-  if fromLo.any (· ≥ 0) && fromHi.any (· ≤ 0) then return .within lo hi
-  return .undecided lo hi
+  if fromLo == some (-1) || fromHi == some 1 then throw (outsideRounded m.volume lo hi)
+  if fromLo.any (· ≥ 0) && fromHi.any (· ≤ 0) then return .within a b
+  return .undecided a b
 
 /-- What leancad gives for a solid. -/
 inductive Outcome where

@@ -841,7 +841,11 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
       logWarningAt t "The ordinary CAD result differs from the independent measurement. \
         The values shown are from the independent measurement."
     if l == .approximate then
-      for (i, ws) in ← warningsFor all word angles surfs sel.otherWord do
+      -- An angle that leancad marks exact in this process, and that nothing confirmed, has a
+      -- warning of its own. The one that `degrees` rounds some angles is not about it.
+      let named ← if sel.failure.isNone then pure angles.scan
+        else (·.scan) <$> finalScan env e s forms budget p p.marks
+      for (i, ws) in ← warningsFor all word { angles with scan := named } surfs sel.otherWord do
         logWarningAt all[i]!.stx m!"Not exact here, so the values of this solid are \
           approximate: {reasonsText ws}."
 

@@ -69,8 +69,10 @@ milliseconds (eight bytes each). The payload excludes those 28 bytes.
 A frame is limited to 4 MiB for input or 1 MiB for output, including the frame header. Each
 read and write permits 65,536 nodes, counting each solid, radical, surface, list element and
 integer magnitude. The combined depth of solid and radical trees is at most 256, each integer
-has at most 4,096 bits, and each request has at most 256 angles. The depth for the volume
-comparison is at most 16. These caps limit the data. They give no hard limit on process memory.
+has at most 4,096 bits, and each request has at most 256 angles. leancad's bounds on a volume can
+be longer: the comparison uses them as they are, and the response holds them rounded outward
+(`outward` and `outsideRounded` in `Report.lean`). The depth for the volume comparison is at most
+16. These caps limit the data. They give no hard limit on process memory.
 
 ## Lifetime and use of results
 
