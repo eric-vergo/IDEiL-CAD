@@ -160,13 +160,14 @@ and serves one request per line on standard input:
                          [--src-root R]* [--interp] [--goal-timeout MS]
 
 The parent resolves the project once and passes the result as arguments (`Worker.Args.toList`), so the
-worker never runs Lake. Mutations (`openDoc`, `update`) run inline on the reader thread, in order;
-queries run on dedicated tasks, so a slow goal request never delays an update. Every line to standard
-output is written under one mutex. A 50 ms poller pushes `Notify.status` and `Notify.diagnostics` when
-they change (diagnostics at most every 100 ms while busy), and the same push runs, forced, right before
-every response; so when `waitIdle` answers `true`, the parent already holds the final diagnostics and
-`busy = false`. This ordering is what makes the CLI outputs of the embedded and supervised engines
-byte-identical.
+worker never runs Lake. The options name the document that they belong to, and an import of `CadView`
+compares it with the open file (`project-settings.md`, "The document of a setup"). Mutations (`openDoc`,
+`update`) run inline on the reader thread, in order; queries run on dedicated tasks, so a slow goal
+request never delays an update. Every line to standard output is written under one mutex. A 50 ms poller
+pushes `Notify.status` and `Notify.diagnostics` when they change (diagnostics at most every 100 ms while
+busy), and the same push runs, forced, right before every response; so when `waitIdle` answers `true`,
+the parent already holds the final diagnostics and `busy = false`. This ordering is what makes the CLI
+outputs of the embedded and supervised engines byte-identical.
 
 The worker ends with exit code 0 on `shutdown` (after answering), on end of input (the parent died: no
 orphan workers) and on a failed write to standard output. Process exit and the pid are passed in by the

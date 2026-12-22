@@ -280,6 +280,15 @@ before giving the answer. The worker records geometry without running
 the evaluator, including when the project disables evaluation. Loose files use
 their ordinary defaults.
 
+The settings of an engine belong to one document: a loose file, or one file of one
+project with the settings files as Lake read them. The option `weak.ideilCadSetup`
+carries this document to the engine, and each import of `CadView` compares it with the
+file that is open then (`project-settings.md`, "The document of a setup"). Every engine
+that the app starts for a file has the option. An engine that somebody starts by hand
+without it (`ideil-engine --serve`) has nothing to compare. It does not refuse `CadView`,
+not even with an untracked import, and its measurements are about the compiled imports on
+the search path of its command line, as with `lean FILE`.
+
 Sixteen slots hold up to one MiB each with at most 128 setup records per build.
 Exceeding a limit or replacing a slot costs a rebuild.
 
