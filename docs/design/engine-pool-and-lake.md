@@ -142,8 +142,8 @@ The first lookup in a workspace fills its project record; a later file of the sa
 it, and a file that was open before starts from the answer kept for it. In both cases its own
 `setup-file` runs behind the engine, which is replaced once when the late answer needs it
 (`project-settings.md`, "The project record"). Until that answer arrives the engine item carries
-` [awaiting Lake]`, and a file Lake gave no answer for shows ` [no project settings]`
-(`EngineRun.noProject`). Whether a precompiled project's files may start from the record depends on the
+` [awaiting Lake]` (`EngineRun.awaitingLake`), and a file Lake gave no answer for shows
+` [no project settings]` (`EngineRun.noProject`). Whether a precompiled project's files may start from the record depends on the
 engine: `servePrecompiled := !hostsPlugins` (`createSupervised`, `createEmbedded`), so the built-in
 worker and the embedded engine do, and the shared-runtime worker, which loads plugins, takes the full
 lookup for each of them.

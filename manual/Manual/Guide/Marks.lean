@@ -308,9 +308,10 @@ tag := "marks-editor"
   * The engine of the file started immediately with the settings that Lake gave before, for this
     file or for a different file of the project, and it finished. The answer of Lake for the state
     of now did not arrive yet. For example, an import can be edited and not built since then. Until
-    the answer arrives, IDEiL shows the file as a file for which Lake gave no answer. It shows
-    errors as errors. It shows no dash and no tick on the tab, beside a declaration or in the check
-    item. If the answer is different, the engine starts again with it.
+    the answer arrives, IDEiL shows the file as a file in the check. The tab says `⟳`. The errors
+    that the engine found are in the list of problems. IDEiL shows no dash and no tick on the tab,
+    beside a declaration or in the check item. If the answer is different, the engine starts again
+    with it.
 
     While the lookup of Lake itself
     runs, the engine is not started yet (as after a change of the settings of the project). The tab

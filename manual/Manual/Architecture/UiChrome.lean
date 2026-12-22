@@ -207,9 +207,11 @@ sets:
   import is not built, or a lookup failed, took too long or was stopped.
 
 In these cases, IDEiL reports the finished check as
+{name Ideil.UI.EngineRun.awaitingLake}`EngineRun.awaitingLake` or
 {name Ideil.UI.EngineRun.noProject}`EngineRun.noProject`, never as ready. Then:
 
-* The tab shows the errors found or `L?`.
+* The tab shows `⟳`, as in a check, while the answer is still to come. Without an answer it shows
+  the errors found or `L?`.
 * The gutter shows no dash and no tick ({name}`Ideil.UI.Chrome.declMark`). It shows the tick only
   while the engine item is ready for the generation of the text.
 * The check item shows no tick ({name}`Ideil.UI.checkShown`).

@@ -197,7 +197,8 @@ def qualify (g : IO.Ref Guard) (why : String) (key? : Option String := none) : I
     (x.rev, { x with said := x.said.map fun (k, sd) =>
       if (key?.any (· != k)) then (k, sd) else
       match sd.verdict.engine with
-      | some (.ready, n) | some (.busy, n) | some (.noProject _, n) | some (.uncovered _, n) =>
+      | some (.ready, n) | some (.busy, n) | some (.noProject _, n) | some (.uncovered _, n)
+      | some (.awaitingLake, n) =>
         (k, { sd with verdict := { sd.verdict with engine := some (.unconfirmed why, n) } })
       | _ => (k, sd) })
   rev.modify (· + 1)
@@ -207,12 +208,13 @@ def saidOf (g : IO.Ref Guard) (key : String) : IO (Option Said) :=
   return ((← g.get).said.find? (·.1 == key)).map (·.2)
 
 /-- True if a statement of the engine claims a finished check (`ready`, finished without the
-settings of the project, or finished with inputs that are not all watched). This is what a question
-about its inputs can confirm or take back. -/
+settings of the project, before the answer of Lake, or with inputs that are not all watched). This
+is what a question about its inputs can confirm or take back. -/
 def claims (g : IO.Ref Guard) : IO Bool :=
   return (← g.get).said.any fun (_, sd) =>
     match sd.verdict.engine with
-    | some (.ready, _) | some (.noProject _, _) | some (.uncovered _, _) => true
+    | some (.ready, _) | some (.noProject _, _) | some (.uncovered _, _)
+    | some (.awaitingLake, _) => true
     | _ => false
 
 /-- True if the engine is pointed at document `key`. -/

@@ -35,7 +35,11 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    is missing, and once the held `setup-file` answers the engine is restarted once, the message
    line says why, and the diagnostics end clean. With the on-save checker on, the check made before
    the restart is not left shown (`check: -` again) and a new one runs on the new engine.
-4. **Trust** (`trust`): in restricted mode the bridge runs no `lake` and leaves no record.
+4. **An edited header** (`headerEdited`): the answer for the header before an edit arrives after the
+   engine finished the edited text. The file is not reported as checked before Lake answered for the
+   new header too. **An answer from before the import** (`askedAfterImport`): Lake is asked again
+   after each import, and only that answer counts.
+5. **Trust** (`trust`): in restricted mode the bridge runs no `lake` and leaves no record.
 -/
 
 namespace LeanTests.LakeReuse
@@ -215,8 +219,9 @@ one, logs `publish` and returns different paths. Other runs append `start …` a
 line (a file held until a `lake env` has started); `setup-file F` waits (at most 20 s) for
 `dir/release-<name of F>`, then prints
 `dir/answer-<name>` (else an answer with no imports), or, when `dir/unbuilt-<name>` exists, prints
-that file to its error output and exits 3 as Lake does for imports that are not built. Returns
-its path. -/
+that file to its error output and exits 3 as Lake does for imports that are not built. A question
+with a header of its own (`setup-file F HEADER`) has the name `F-header` in all of this when
+`dir/name-headers` exists. Returns its path. -/
 def standIn (dir : System.FilePath) (leanPath : Array System.FilePath) : IO System.FilePath := do
   let sysLib := (← Ideil.Rt.sysroot) / "lib" / "lean"
   let lp := ":".intercalate ((leanPath.push sysLib).map (·.toString)).toList
@@ -237,6 +242,7 @@ case \"$1 $2\" in
     echo 'end env' >> '{log}' ;;
   '--no-build setup-file')
     f=$(basename \"$3\")
+    [ -n \"$4\" ] && [ -e '{dir}/name-headers' ] && f=\"$f-header\"
     echo \"start setup-file $f\" >> '{log}'
     i=0
     while [ ! -e \"{dir}/release-$f\" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done
@@ -533,6 +539,110 @@ def restart (check : Check) : IO Unit := withTempDir fun tmp => do
     hk.onQuit
   invalidate root
 
+/-- What a bridge without a re-check said of a file, step by step (`watchFile`). -/
+structure Watched where
+  /-- The bridge. -/
+  hk : Hooks
+  /-- The last label of the engine item. -/
+  label : IO.Ref String
+  /-- Each engine item that was reported, in order. -/
+  items : IO.Ref (Array EngineRun)
+
+/-- One poll of the editor with the state `s`. -/
+def Watched.step (w : Watched) (s : State) : IO Unit := do
+  for u in ← w.hk.poll s do
+    if let some l := u.engineLabel then w.label.set l
+    if let some r := u.engineRun then w.items.modify (·.push r)
+
+/-- True when the engine finished the text and only the answer of Lake is missing. -/
+def Watched.waits (w : Watched) : IO Bool :=
+  return (← w.label.get).contains EngineBridge.awaitingLakeTag
+
+/-- A supervised engine on `file` of the project at `root`, whose tab is the only one. -/
+def watchFile (root file : System.FilePath) : IO (State × Watched) := do
+  let (doc, buf) ← Ideil.Core.Document.load file
+  let s : State := { docs := #[({ doc, buf } : EditorDoc).withLang], cols := 120, rows := 30,
+                     tree := { root } }
+  let br ← EngineBridge.new { kind := .supervised, checker := .off } file
+  let hk := EngineBridge.hooks br
+  hk.onOpen s
+  return (s, { hk, label := ← IO.mkRef "", items := ← IO.mkRef #[] })
+
+/-- The header of a file is edited while Lake is still asked about it. The answers for the old
+header do not count for the text: Lake is asked about the new one, and only its answer makes the
+engine item `ready`. -/
+def headerEdited (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  project root #[("A.lean", "def a := 1\n"), ("B.lean", "def b := 1\n")]
+  let lake ← standIn tmp #[]
+  withLake lake do
+    IO.FS.writeFile (tmp / "name-headers") ""
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    discard <| searchPath (← LeanTests.Support.permit .engine) (wsAt root) (root / "A.lean")
+    let (s, w) ← watchFile root (root / "B.lean")
+    let count (l : String) : IO Nat := return ((← logLines tmp).filter (· == l)).size
+    let ready : IO Bool := return (← w.items.get).contains .ready
+    waitUntil (do w.step s; w.waits) 60000
+    let first ← w.waits
+    w.label.set ""
+    let edited := s.modifyDoc fun d =>
+      { d with buf := Ideil.Core.Buffer.ofString "import Std.Data.HashMap\n\ndef b := 1\n" }
+    w.hk.onDocChanged edited
+    waitUntil (do w.step edited; return (← count "start setup-file B.lean-header") > 0) 60000
+    check "edited header: the finished text waits for Lake, before and after the edit"
+      (first && (← count "start setup-file B.lean-header") == 1 && !(← ready))
+      s!"{first} {← logLines tmp} {repr (← w.items.get)}"
+    IO.FS.writeFile (tmp / "release-B.lean") ""
+    waitUntil (do
+      w.step edited
+      return (← count "end setup-file B.lean") == (← count "start setup-file B.lean")) 60000
+    for _ in [0:80] do w.step edited; IO.sleep 25
+    check "edited header: Lake's answers for the header before do not count for the new one"
+      (!(← ready) && (← w.waits)) s!"{← logLines tmp} {repr (← w.items.get)}"
+    IO.FS.writeFile (tmp / "release-B.lean-header") ""
+    waitUntil (do w.step edited; ready) 60000
+    check "edited header: with the answer for the new header the file is checked"
+      (← ready) s!"{← logLines tmp} {repr (← w.items.get)}"
+    w.hk.onQuit
+  invalidate root
+
+/-- A build runs between an answer of Lake and the import of the engine that it is for. The answer
+says nothing about the files that were imported, so Lake is asked again after the import, and its
+last answer counts: with `built` the import was not built before and is now, and without it the
+other way round. -/
+def askedAfterImport (check : Check) (built : Bool) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  project root #[("A.lean", "def a := 1\n")]
+  let lake ← standIn tmp #[]
+  let notBuilt := tmp / "unbuilt-A.lean"
+  let write := IO.FS.writeFile notBuilt "error: target is out-of-date and needs to be rebuilt\n"
+  withLake lake do
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    if built then write
+    let answers : IO Nat := return ((← logLines tmp).filter (· == "end setup-file A.lean")).size
+    let (s, w) ← watchFile root (root / "A.lean")
+    waitUntil (do w.step s; return (← answers) > 0) 60000
+    let n ← answers
+    if built then IO.FS.removeFile notBuilt else write
+    let settled : IO Bool := return (← w.items.get).any fun
+      | .ready | .noProject _ => true
+      | _ => false
+    waitUntil (do w.step s; settled) 60000
+    for _ in [0:120] do w.step s; IO.sleep 25
+    let items ← w.items.get
+    let last := items.back?
+    if built then
+      check "asked after the import: a build that ends after Lake's first answer is seen"
+        (n == 1 && last == some .ready) s!"{n} {← logLines tmp} {repr items}"
+    else
+      check "asked after the import: an answer from before the import gives no finished check"
+        (n == 1 && !items.contains .ready && last matches some (.noProject _))
+        s!"{n} {← logLines tmp} {repr items}"
+    w.hk.onQuit
+  invalidate root
+
 /-- Whether `c` is a check verdict (not `check: -`, `pending` or `running`). -/
 def isVerdict (c : String) : Bool :=
   c.startsWith "check: " && !["check: -", "check: pending", "check: running"].contains c
@@ -636,6 +746,9 @@ def run (check : Check) : IO Unit := do
   fastStart check
   restart check
   restartCheck check
+  headerEdited check
+  askedAfterImport check (built := true)
+  askedAfterImport check (built := false)
   trust check
 
 end LeanTests.LakeReuse

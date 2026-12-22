@@ -280,7 +280,7 @@ of the module, so it can read the old file, whatever the order of the path is. T
   starts from the project record. An engine that started from the record is restarted when its search path
   leads to another file than Lake names (`Setup.judge`, `SetupResult.ledBy`).
 - An edit of the header imports modules that Lake was not asked about. The bridge asks it then
-  (`project-settings.md`, "The project record"), and no mark comes before the answer. Until then, and for a
+  (`project-settings.md`, "The answer that the marks rest on"), and no mark comes before the answer. Until then, and for a
   caller that has no bridge, the engine tells what it sees itself. When two folders hold a compiled
   file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when it is in
   the build folder of a package and no source folder of the project holds its source
@@ -289,9 +289,9 @@ of the module, so it can read the old file, whatever the order of the path is. T
 - A kept answer is for the header Lake was asked about (`Setup.kept?`).
 
 **An import that is edited and not built.** Lean imports the build that is there, so no input changes and
-no message shows it. Lake says it: each engine that starts, and each that imports again, has Lake's answer
-for its file before it, or behind it with the marks held back until it is there (`project-settings.md`, "The
-project record"). A tab that is checked already keeps its mark until then.
+no message shows it. Lake says it: the bridge asks it after each import that an
+engine makes, and holds the marks back until the answer is there (`project-settings.md`, "The answer that the
+marks rest on"). A tab that is checked already keeps its mark until then.
 
 **Imports that do not settle.** When an engine names a changed import, it imports again. A file whose
 modification time is in the future, for example, looks changed after each import. So the restarts for one

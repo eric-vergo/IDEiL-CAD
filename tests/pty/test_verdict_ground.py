@@ -817,6 +817,43 @@ class VerdictGroundTest(unittest.TestCase):
         self.assertIsNotNone(said, "Main.lean never said that its import is not built: "
                              + app.row(0).rstrip())
 
+    def reopened_reads_as_checking(self, engine):
+        """Nothing changed since `Main.lean` was closed. When it is opened again, its engine starts
+        from the kept answer and Lake is asked behind it. Until the double tick is back, the tab
+        only says that the check runs: no error, no question mark and no tick before."""
+        main, _ = self.edited_import_project()
+        loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n",
+                           root=os.path.join(self.tmp, "loose"))
+        app = self.start([main, loose], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
+                                             "GIT_ALLOW_PROTOCOL": "file"})
+        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        app.send_keys("<C-w>")
+        app.wait_until(lambda x: "Main.lean" not in x.row(0), "Main.lean closed", timeout=10)
+        self.open_main(app)
+        seen, end = [], time.time() + 60
+        while time.time() < end and "✓✓" not in seen:
+            mark = marks(app, ["Main.lean"])[0]
+            if mark and mark not in seen:
+                seen.append(mark)
+            time.sleep(0.02)
+        self.assertEqual([m for m in seen if m not in ("⟳", "K⟳", "–")], ["✓✓"], str(seen))
+
+    def open_main(self, app):
+        """`Main.lean` is opened with quick open."""
+        app.send_keys("<C-p>")
+        time.sleep(0.5)
+        app.send_keys("Main.lean")
+        time.sleep(1.0)
+        app.send_keys("<Enter>")
+
+    def test_reopened_file_reads_as_checking_until_lake_answers_supervised(self):
+        """The supervised engine."""
+        self.reopened_reads_as_checking("supervised")
+
+    def test_reopened_file_reads_as_checking_until_lake_answers_embedded(self):
+        """The embedded engine."""
+        self.reopened_reads_as_checking("embedded")
+
     def import_edited_not_built(self, engine, in_package=False, away="closed"):
         """`Main.lean` has the double tick, and its tab is closed or hidden behind a file outside the
         project. Another program gives the proof in `A.lean` a `sorry`, and nobody builds it. When
@@ -837,11 +874,7 @@ class VerdictGroundTest(unittest.TestCase):
         with open(a, "w") as f:
             f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
         if away == "closed":
-            app.send_keys("<C-p>")
-            time.sleep(0.5)
-            app.send_keys("Main.lean")
-            time.sleep(1.0)
-            app.send_keys("<Enter>")
+            self.open_main(app)
         else:
             app.send_keys(NEXT_TAB)
         self.no_tick_and_not_built(app)
@@ -941,7 +974,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.send_keys("<C-Home>")
         app.send_keys("import A<Enter>")
         time.sleep(0.5)
-        app.send_keys("<C-End>")
+        app.send_keys("<C-End><Enter>")
         app.send_keys("theorem top (n : Nat) : n + 0 = n := base n<Enter>")
         app.wait_until(lambda x: marks(x, ["Main.lean"])[0] != "✓✓", "the tick gone", timeout=10)
         time.sleep(1.0)

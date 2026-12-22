@@ -173,18 +173,21 @@ finished (`ProjectInfo.lateVerdict?`, `Setup.judge`, paths compared after `realp
   folders, M precompiled libraries its quick start did not have` (or that its Lake options differ).
 
 A tab switch inside one workspace keeps the running engine; the new file's own answer is judged the
-same way (`ProjectInfo.recheck`). So is the answer for the same file when its engine imports again with
-the setup it has, after an import was built: the source of another import can be edited and not built
-(`EngineBridge.recheckProject`).
+same way (`ProjectInfo.recheck`).
 
-An answer belongs to the header that Lake was asked about (`ProjectInfo.header?`, `headerKey`). When the
-engine finished a text with another header, typed or read from the disk, the bridge asks Lake about that
-header, and the marks wait for the answer as above. The setup of the engine is only good enough to start
-the import. It tells nothing about a module that the answer did not name: its source can be edited and not
-built, in another package now, or gone. The header is compared one time for each text that the engine
-finished, and an answer for the header before an edit does not end the wait for the new one. An engine that
-is created for a text with another header than the file on disk has is created with Lake's answer for that
-header, which is not kept.
+**The answer that the marks rest on.** The questions above find early that an engine needs another setup.
+No mark rests on their answers. A mark rests on an answer that Lake gave after the engine made its import,
+for the header of that import. The bridge asks for it in the first poll that finds the check of the import
+finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. An engine imports when
+it is created, when it starts again, and when it gets a text with another header, typed or read from the
+disk; each of these is a new question. An edit below the header is none.
+
+An answer from before the import does not do, whatever it was: a kept one, the project record, the one the
+engine was created with, or the one for the header before an edit. The source of an import can have been
+edited since then and not built, or the module can be in another package now, or gone. A build can also have
+written the files between the answer and the import. What a build writes after the question is a change of
+the inputs of the engine, which imports again. An engine that is created for a text with another header than
+the file on disk has is created with Lake's answer for that header, which is not kept.
 
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a
@@ -324,16 +327,18 @@ site from it.
 "The setup is the file's own" is carried as data beside the engine's statement that it finished a
 version of the text: `ProjectInfo.warning?` (Lake gave no answer) and `ProjectInfo.check?` (the
 file's own answer is still to come). While either holds, the bridge never reports the document as
-`ready`; what the engine has finished is reported as `EngineRun.noProject why` (Poll's step that
-builds the engine item):
+`ready`; what the engine has finished is reported as `EngineRun.noProject why` or as
+`EngineRun.awaitingLake` (Poll's step that builds the engine item):
 
 - with a warning, the engine item shows `idle [no project settings]` (`noProjectTag`) in the warning
   slot, and `why` is Lake's reason;
 - with the answer still to come, the engine item keeps its busy mark with ` [awaiting Lake]`
-  (`awaitingLakeTag`), and `why` is `awaitingLakeWhy` ("Lake has not answered for this file yet; its
-  engine started with the settings of an earlier answer").
+  (`awaitingLakeTag`). The file reads as in the check: its tab shows `⟳`, also when the engine found
+  errors, because the answer can make the engine start again. The errors are in the list of problems. A
+  tab that is hidden before the answer is not confirmed (`awaitingLakeWhy`).
 
-What each place then shows:
+In both cases the gutter has no dash and no tick, and the check item has no tick. With a warning, each
+place shows:
 
 | Place | Shown |
 |---|---|
@@ -514,8 +519,8 @@ established by the tests above and documented in `docs/proved/VOCABULARY.md` and
 - `ideil-engine … --then FILE2` resolves a new workspace before opening FILE2 in the
   embedded and supervised engines. Within one workspace they can reuse the engine
   when the settings apply. The external server keeps its initial workspace.
-- A file that starts from a kept answer or from the project record shows the busy mark with ` [awaiting Lake]`, and no
-  dash or tick, until its own answer arrives: in most projects a moment, at most the length of one
+- A file that starts from a kept answer or from the project record shows the busy mark with ` [awaiting Lake]`, `⟳` on
+  its tab, and no dash or tick, until its own answer arrives: in most projects a moment, at most the length of one
   Lake lookup.
 - The record is made only from a successful `lake env`; when that run fails or times out, every file
   takes the full lookup until one succeeds.

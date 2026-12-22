@@ -193,9 +193,6 @@ structure ProjectInfo where
   check? : Option (Task (Except IO.Error SetupResult)) := none
   /-- The file `check?` is for (absolute). -/
   checkFile? : Option System.FilePath := none
-  /-- The header (`headerKey`) that Lake was last asked about for the file of the engine. The import
-  of another header is one that Lake said nothing about. It is `none` when Lake was not asked. -/
-  header? : Option String := none
   /-- The route of the external engine (`route`). It is `none` for the other engines and loose
   files. -/
   route? : Option Route := none
@@ -404,8 +401,6 @@ private structure Asked where
   header? : Option Lean.ModuleHeader := none
   /-- The header names the CAD library of the app. -/
   cad : Bool := false
-  /-- The header of the text that is open, or of the file (`headerKey`). -/
-  key : String
 
 -- `text?` is the text of the open document, when the caller has one. Its header counts when it is
 -- not that of the file on disk: what the engine imports must not rest on the answer for another
@@ -417,13 +412,12 @@ private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option S
     return (← (Lean.parseImports' text file.toString).toBaseIO).toOption
   let saved? := (← (Ideil.Rt.IO.readFile file).toBaseIO).toOption
   let disk? := (← saved?.mapM header?).join
-  let key ← headerKey file ((text? <|> saved?).getD "")
   if let some h := (← text?.mapM header?).join then
     unless disk?.any (Lean.toJson · == Lean.toJson h) do
-      return { header? := some h, cad := ← importsCad ws h, key }
+      return { header? := some h, cad := ← importsCad ws h }
   match disk? with
-  | some h => return { cad := ← importsCad ws h, key }
-  | none => return { key }
+  | some h => return { cad := ← importsCad ws h }
+  | none => return {}
 
 -- `info` with `file`'s own check, for the header of `asked`, started behind its engine (`checkFile`
 -- on a dedicated task) when `fast` (the engine started from a kept answer or from the project
@@ -431,7 +425,6 @@ private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option S
 private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (info : ProjectInfo) (ws : Workspace) (file : System.FilePath) (asked : Asked)
     (fast : Bool) : IO ProjectInfo := do
-  let info := { info with header? := some asked.key }
   if !fast then return info
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do

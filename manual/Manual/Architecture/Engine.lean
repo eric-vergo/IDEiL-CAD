@@ -310,9 +310,15 @@ project:
 
   A tab switch in one workspace keeps the engine (the `switchOp` of the bridge), whose setup is the
   setup of the first file. {name}`Ideil.Project.ProjectInfo.recheck` asks Lake about the new file
-  and judges the answer in the same way. The bridge also uses it for an engine that imports again
-  because an import was built, and for a text whose header is not the one that Lake was asked about
-  (`recheckProject`).
+  and judges the answer in the same way.
+
+: Each import that an engine made
+
+  No mark rests on an answer from before the import. The source of an import can be edited and not
+  built since then, or a build can write its files between the answer and the import. So the bridge
+  asks Lake again when the engine finished the first check after an import, with the header of that
+  import (`recheckProject`). An engine imports when it is created, when it starts again, and when
+  it gets a text with another header. An edit below the header asks nothing.
 
 : An import that leads to the CAD library
 
@@ -333,10 +339,11 @@ them:
   package and the library of the file. Examples are `autoImplicit`, `warn.sorry` and the linter set
   of Mathlib. A later file starts with the options of the record. A late answer with different
   options restarts its engine.
-* Until that answer arrives, the editor shows the results of the engine as found without the
-  settings of the project, with no positive mark
-  ({name Ideil.UI.EngineRun.noProject}`EngineRun.noProject`). It does the same each time that Lake
-  gives no answer for a file. In this case, the `ideil-engine`
+* Until that answer arrives, the editor shows the file as in the check, with no positive mark
+  ({name Ideil.UI.EngineRun.awaitingLake}`EngineRun.awaitingLake`). Each time that Lake gives no
+  answer for a file, the editor shows the results of the engine as found without the settings of
+  the project ({name Ideil.UI.EngineRun.noProject}`EngineRun.noProject`). In this case, the
+  `ideil-engine`
   program exits with 3 and gives no verdict in its kernel modes.
 * Its `plugins` are the shared libraries of precompiled packages. A Verso blueprint chapter imports
   fourteen of them. The import gets each plugin one time for each process, when the process can

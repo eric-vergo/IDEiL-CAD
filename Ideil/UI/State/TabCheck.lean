@@ -442,7 +442,8 @@ def tabCheck? (s : State) (i : Nat) : Option TabCheck := do
     if eg != gen then return (if active then .checking none else .outdated)
     let (e, w) := diagCounts d.diagnostics
     return (if e > 0 then .errors e w else .noProject why)
-  | .busy => return .checking line?
+  -- (the answer of Lake that is to come can replace all that the engine found)
+  | .busy | .awaitingLake => return .checking line?
   | .seen =>
     -- not the followed tab: the problems its diagnostics name are shown (they err on the safe
     -- side); anything else its engine found when it was last in front is one neutral state

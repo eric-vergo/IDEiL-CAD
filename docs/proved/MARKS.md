@@ -304,10 +304,13 @@ handed the engine (`EngineUpdate.gen`). `Ideil/UI/EngineBridge/Poll.lean` (the s
   says that. A statement `uncovered` is recorded, published and taken back as `ready` is (`Guard.say`,
   `Guard.qualify`, `liveVerdict`), and a tab that is not followed shows the same dot.
 - `noProject why` ⇔ the conditions of `ready` hold except that Lake gave no answer for the file
-  (`ProjectInfo.warning?`), or the engine has finished and Lake's own answer for the file is still to come
-  (`ProjectInfo.check?`, `awaitingLakeWhy`). It is read before the report in the same poll, so no poll states
+  (`ProjectInfo.warning?`). It is read before the report in the same poll, so no poll states
   `ready` first. `VOCABULARY.md`, "A qualifier: checked without the project's settings", lists the causes,
   among them a project whose toolchain is not installed (route `missing`).
+- `awaitingLake` ⇔ the engine has finished and Lake's own answer for the file is still to come
+  (`ProjectInfo.check?`). The tab reads `⟳`, as in the check, whatever the engine found. The gutter shows
+  what was found wrong and neither the dash nor the tick, and the confirmation of the visit is taken back
+  (`DocVerdict.record`). A tab that was hidden in this state is `unconfirmed` (`awaitingLakeWhy`).
 - `unconfirmed why` ⇔ no running engine's statement stands behind the tab now. The followed tab says `busy`
   while its engine's finished check is being confirmed, and `unconfirmed why` once what its engine said was
   taken back in its record and is not confirmed again (`takenBack?` in the status step: its engine gave no
@@ -714,7 +717,7 @@ fixtures under both engines; `tests/engine/fixtures/unjudged.lean` with `unjudge
 | | `✗`, ` stopped`, ` stale` | an engine error or stopped; ` stale` while a replaced worker's old diagnostics are shown | |
 | | `○ (…)` | the engine is still being created or its worker never answered (the reason in brackets) | `supervisedStalled`, `lookupWaitNote`, `Supervised.noAnswerNote` |
 | | `idle [no project settings]`, the item in the warning slot | the engine item is `noProject` with a warning | `Poll.lean` `noProjectTag`; `StatusBar.lean` `statusItemSlot?` |
-| | `⟳ [awaiting Lake]` | the engine finished and Lake's own answer for the file is still to come: the engine item is `noProject` with `awaitingLakeWhy` | `Poll.lean` `awaitingLakeTag` |
+| | `⟳ [awaiting Lake]` | the engine finished and Lake's own answer for the file is still to come: the engine item is `awaitingLake`, and the tab reads `⟳` | `Poll.lean` `awaitingLakeTag` |
 | | `idle [not confirmed: WHY]`, the item in the warning slot | the engine item is `uncovered why`: not every input of the finished check is watched (the reasons of T16b) | `Poll.lean` `uncoveredTag`; `StatusBar.lean` `statusItemSlot?` |
 | Check | `check: -`, `check: off`, `check: pending`, `check: running`, `check: con-leche ✓ N (T ms)`, `check: partly judged: con-leche accepted N, M not judged (T ms)`, `check: skipped: the file uses sorry`, `check: skipped: error recovery`, `check: partial · 1 declaration accepted · file declined (error recovery and sorry)`, `check: declined: …`, `check: rejected: …`, `check: no answer: …`, `check: error: …`, `check: timeout`, `check: n/a (…)` | the re-check's last answer for this document, of the current epoch | `Ideil/Kernel/Verify.lean` `Verdict.label`, `Ideil/UI/EngineBridge/Kernel.lean` `checkedResult` |
 | | `check: partly judged: con-leche accepted N, M not judged (T ms)` | con-leche accepted an export and the file holds M items it does not judge; **no tick**; shown under the rule of the judged part (`checkShown` reads `State.checkRun`, `acceptedExcept`), and replaced by the same `- (unsaved)`, `- (text changed)` and `- (not confirmed)` forms when that rule does not hold | `Verdict.label`; `StatusBar.lean` `checkShown` |
@@ -912,7 +915,8 @@ Two of them bound what every tick means, so they come first:
    is built (the module docstring of `TabCheck.lean`). A file whose engine starts in that state (opened then, also
    for a second time, or Restart Engine), or imports again because another import was built or the header was edited, asks Lake, gets
    no answer ("imports not built") and shows `L?`: no dash and no tick. A kept answer of Lake lets the engine
-   start, but Lake is asked again behind it, and there is no dash and no tick before it answers.
+   start, but no mark rests on it: Lake is asked after each import that an engine makes, for the header of
+   that import, and there is no dash and no tick before it answers (`Local.lakeFor?`).
 3. **Imports are identified by modification time and size** of the files Lean read for them (every part
    of each module's build product, "inputs confirmed" at the top), not by contents. Every module of the
    header is resolved again through the search path to its `.olean`; a module the search path no longer
@@ -931,8 +935,9 @@ Two of them bound what every tick means, so they come first:
    name its files"). Lake's answer for such a file is never kept: a file closed and opened again asks Lake.
    Lake also leaves the compiled file of a module that moved to another package or was taken away. A module
    that Lake names is imported from the file it names when two build folders hold one. For an import written
-   into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer `incomplete` (T16b) when two folders hold a compiled
-   file of the module, or when no source folder of the project holds its source.
+   into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer
+   `incomplete` (T16b) when two folders hold a compiled file of the module, or when no source folder of the
+   project holds its source.
    The same move leaves an old record of a build. The record in the package that has the module's source is
    the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of
    Lake's build of M, …"). A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late
