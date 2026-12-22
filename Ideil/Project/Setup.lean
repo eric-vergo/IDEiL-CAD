@@ -419,6 +419,15 @@ before the folder is trusted. There, a larger manifest counts as none. It is als
 file of package overrides (`readOverrides`). -/
 def manifestProbeBytes : Nat := 1024 * 1024
 
+/-- The physical path of the folder in which the workspace `ws` has its fetched packages, by the
+text `manifest` of its manifest: its `packagesDir`, else `.lake/packages`. The folder is outside
+the workspace when a symbolic link leads out of it. -/
+def packagesFolder (ws : Workspace) (manifest : String) : IO System.FilePath :=
+  let dir : System.FilePath :=
+    match JsonCap.parse manifest >>= (·.getObjValAs? String "packagesDir") with
+    | .ok d => d | .error _ => ".lake/packages"
+  Ideil.Rt.IO.physicalPath (ws.root / dir)
+
 /-- Lake's file of **package overrides** for the workspace at `root`,
 `.lake/package-overrides.json`. It has entries of the form of a manifest, and each says where Lake
 takes one package from, in place of what the manifest says (`manifestEntries`). Lake reads only that
@@ -452,18 +461,16 @@ def packageDirs (root : System.FilePath) : IO (Array System.FilePath) := do
   return manifestPackageDirs root manifest ((← readOverrides root).toOption.getD "")
 
 /-- True if the workspace `outer` already includes the package `inner`. That is, the folder of
-`inner` is that of a path package of its manifest or lakefile, or it is under its `packagesDir`
-(`.lake/packages`). When the package overrides of `outer` name the package, their folder counts, and
-not the one that the manifest or the lakefile names. The folders are compared by their physical
-paths (`Ideil.Rt.IO.physicalPath`), whatever the spelling in the files. IDEiL reads the three files
-with `Ideil.Rt.IO.readControl` (bounded, never a FIFO or a link). -/
+`inner` is that of a package of its manifest or of a path package of its lakefile, or it is under
+its `packagesDir` (`packagesFolder`). When the package overrides of `outer` name the package, their
+folder counts, and not the one that the manifest or the lakefile names. The folders are compared by
+their physical paths (`Ideil.Rt.IO.physicalPath`), whatever the spelling in the files, and also when
+a symbolic link of `outer` leads to a folder outside it. IDEiL reads the three files with
+`Ideil.Rt.IO.readControl` (bounded, never a FIFO or a link). -/
 def includesPackage (outer inner : Workspace) : IO Bool := do
   let manifest ← Ideil.Rt.IO.readControlText outer.manifest manifestProbeBytes
   -- the packages directory only (`.lake/packages`), not all of `.lake` (build output, test copies)
-  let pkgDir : System.FilePath :=
-    match JsonCap.parse manifest >>= (·.getObjValAs? String "packagesDir") with
-    | .ok d => d | .error _ => ".lake/packages"
-  let packages ← Ideil.Rt.IO.physicalPath (outer.root / pkgDir)
+  let packages ← packagesFolder outer manifest
   if Ideil.Core.Path.within packages.toString inner.realRoot.toString then return true
   let overrides ← Ideil.Rt.IO.readControlText (overridesFile outer.root) manifestProbeBytes
   let entries := manifestEntries outer.root manifest overrides
@@ -483,25 +490,43 @@ package under its `.lake/packages`.
 
 This is the workspace that `lake env` and the Lean server use from the root. Thus IDEiL never
 resolves the manifest of the nested package itself (no second `.lake/packages`). A nested project
-that the enclosing one does not include keeps its own workspace. The enclosing folders are those of
-the physical path (`Workspace.realRoot`), so a file of the package has one workspace whatever path
-leads to it. A symbolic link to the package from another place is such a path. With
-`toolchain := false`, IDEiL does not look for the toolchain of the workspace found (`find?`). This
-is for callers that use only the root (the trust check). -/
+that the enclosing one does not include keeps its own workspace.
+
+The enclosing workspace is looked for first on the path to `file` as it is spelled, and then on the
+physical path of the package (`Workspace.realRoot`). In each case it is the nearest one, and it
+counts only when it includes the package. Thus a package that a project reaches by a symbolic link
+(a shared packages folder, a path dependency) has the settings of that project, and a package in the
+folder of its project has them by each path that leads to it.
+
+With `toolchain := false`, IDEiL does not look for the toolchain of the workspace found (`find?`).
+This is for callers that use only the root (the trust check). -/
 partial def engineWorkspace? (file : System.FilePath) (toolchain : Bool := true) :
     IO (Option Workspace) := do
   let some ws ← (try find? file toolchain catch _ => pure none) | return none
-  let rec up (ws : Workspace) (fuel : Nat) : IO Workspace := do
+  let start ← folderOf file
+  -- the nearest workspace on the spelled path from `dir` upwards that is not at `inner`
+  let rec onPath? (dir inner : System.FilePath) : IO (Option Workspace) := do
+    let some (d, lf) ← lakeFolder? dir | return none
+    let real ← Ideil.Rt.IO.physicalPath d
+    if real != inner then return some (← workspaceAt d real lf (toolchain := false))
+    let some above := d.parent | return none
+    if above == d then return none else onPath? above inner
+  -- `dir?`: where the spelled path goes on above the workspaces found on it
+  let rec up (ws : Workspace) (dir? : Option System.FilePath) (fuel : Nat) : IO Workspace := do
     if fuel == 0 then return ws
+    let spelled? ← dir?.bindM (onPath? · ws.realRoot)
+    if let some outer := spelled? then
+      if ← includesPackage outer ws then return ← up outer outer.root.parent (fuel - 1)
     let some parent := ws.realRoot.parent | return ws
     if parent == ws.realRoot then return ws
-    let some outer ← (try find? parent (toolchain := false) catch _ => pure none) | return ws
-    if ← includesPackage outer ws then up outer (fuel - 1) else return ws
-  let top ← up ws 16
+    let some (real, lf) ← lakeFolder? parent | return ws
+    if spelled?.any (·.realRoot == real) then return ws
+    let outer ← workspaceAt (← spelledIn start real) real lf (toolchain := false)
+    if ← includesPackage outer ws then up outer dir? (fuel - 1) else return ws
+  -- (a path without a link is its physical path, and is looked at once)
+  let top ← up ws (if (← Ideil.Rt.IO.physicalPath start) == start then none else some start) 16
   if top.realRoot == ws.realRoot then return some ws
-  -- the enclosing workspace was found from the physical path, and without its toolchain
-  let root ← spelledIn (← absolutize file) top.realRoot
-  let top := { top with root, lakefile := root / (top.lakefile.fileName.getD "") }
+  -- the enclosing workspace was found without its toolchain
   unless toolchain do return some top
   let (toolchain?, origin) ← toolchainAt top.realRoot
   return some { top with toolchain?, origin }

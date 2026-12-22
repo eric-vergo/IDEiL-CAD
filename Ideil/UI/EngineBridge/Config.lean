@@ -264,8 +264,9 @@ def kindFor (cfg : Config) (path : System.FilePath) (lines? : Option (Array Stri
   return ((EngineKind.parse? name).getD cfg.kind, msg)
 
 /-- Workspace trust at the start path of the engine: an engine can elaborate `path`. This is true
-when the root of its Lake workspace, else the loose file, is not in restricted mode
-(`Project.Trust.forWorkspace`). -/
+when none of the places whose code runs is in restricted mode (`Project.Trust.forWorkspace`). These
+are the root of its Lake workspace, else the loose file, and the place behind a symbolic link in
+`path`. -/
 def engineAllowed (path : System.FilePath) : IO Bool := do
   Project.Trust.lets (← Project.Trust.forWorkspace path) .engine
 
@@ -447,9 +448,10 @@ private def createUngated (permit : Ideil.Rt.Permit .engine) (kind : EngineKind)
 /-- Creates the engine of `kind` for `path`, with knowledge of Lake projects. It throws
 `Trust.refusal .engine` before anything runs when `engineAllowed` says no. The engine asks the same
 gate (`engineGate`) before each later start of its worker or server, and before each restart. It
-also asks it before each text that it must elaborate (`openDoc`, `update`, `refresh`). `text?` is
-the text that the engine will be opened with. Lake is asked about its header when the file is not
-there yet, or when it imports the CAD library (`Project.createEmbedded`).
+also asks it before each text that it must elaborate (`openDoc`, `update`, `refresh`), for `path`
+and for the document that the text is of (the last one opened). `text?` is the text that the engine
+will be opened with. Lake is asked about its header when the file is not there yet, or when it
+imports the CAD library (`Project.createEmbedded`).
 
 `.supervised` throws when the worker cannot be started (`openOp` then falls back to embedded). The
 embedded engine runs in the process of the editor itself. Thus, before anything is elaborated, it
@@ -467,16 +469,22 @@ def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath)
   let eng ← if kind == .embedded then guardEmbeddedCad info eng else pure eng
   -- a text given to an engine is elaborated (in IDEiL's own process for the built-in engine): a
   -- file reloaded after its folder was replaced by a link to an untrusted one is refused too
+  -- (the document is asked about beside the path that the engine was made for: an engine is never
+  -- handed a text of a restricted folder, whatever file it started with)
+  let doc ← IO.mkRef path
+  let ask : IO Unit := do
+    discard <| engineGate path
+    let d ← doc.get
+    if d != path then discard <| engineGate d
   return ({ eng with
-    -- the document opened is asked about too: an engine is never handed a file of a folder that is
-    -- restricted, whatever path the engine was made for
     openDoc := fun p t => do
       discard <| engineGate path
       discard <| engineGate p
+      doc.set p
       eng.openDoc p t
-    update := fun v t => do discard <| engineGate path; eng.update v t
-    refresh := fun v t => do discard <| engineGate path; eng.refresh v t
-    restart := do discard <| engineGate path; eng.restart }, info)
+    update := fun v t => do ask; eng.update v t
+    refresh := fun v t => do ask; eng.refresh v t
+    restart := do ask; eng.restart }, info)
 
 /-- What is different when the embedded engine stands in for the supervised engine, in the words of
 the message below. Lean runs in the process of the editor itself. This process follows the shown tab

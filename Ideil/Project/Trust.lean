@@ -32,16 +32,18 @@ settings directory. Sometimes there is no settings directory (`IDEIL_HOME=off`, 
 run (`sessionGrants`). The editor says one time that it keeps the trust until it quits. The test
 suites name their own file (`scripts/home-isolate.sh`).
 
-**The subject of a check** is the directory whose code runs, which is not always the folder that
-is open:
+**The subjects of a check** are the directories whose code runs, which are not always the folder
+that is open:
 
-* for the engine and `lake build`, it is the root of the Lake workspace, because
-  `lake setup-file` and `lake build` elaborate that lakefile. Else it is the loose file itself
-  (`workspaceSubject`).
+* for the engine and `lake build` (`codeSubjects`), there are two places. The first is the root of
+  the Lake workspace, because `lake setup-file` and `lake build` elaborate that lakefile. Else it is
+  the loose file itself. The second is the project, or the folder, in which the file really lies,
+  because the text there runs. The two are one place unless a symbolic link in the path leads out of
+  the workspace.
 * for git, it is the top of the repository: the nearest directory at or above the folder with a
   `.git`. Git reads that configuration (`gitSubject`).
 
-A record on a folder below the subject does not cover it.
+A record on a folder below the subject does not cover it. All subjects must be covered.
 
 The checks read the store on each call (a few hundred bytes). Thus a record that a different
 window writes counts immediately.
@@ -49,7 +51,8 @@ window writes counts immediately.
 **The subjects of the prompt** (`subjectsOf`): the trust prompt and banner
 (`Ideil/UI/RunTrust.lean`) name the directories above. For an opened folder, these are its Lake
 root and the top of its repository (when it has them). For an active Lean file, this is its Lake
-root (else the file). **Trust** records exactly those (`grant`).
+root (else the file). In each case, the place behind a link comes after the Lake root. **Trust**
+records exactly those (`grant`).
 
 **A remembered Stay restricted** (`rememberRestricted`, `remembered`). The **Stay restricted** of
 the prompt writes the subjects that it named to a second file next to the trust file. This is
@@ -147,14 +150,62 @@ def toolchainSource (path : System.FilePath) : IO Bool := do
       if under src then return true
   return false
 
-/-- The directory whose code an elaboration or a build of `path` runs. It is the root of its Lake
-workspace (`engineWorkspace?`, without a search for its toolchain), else `path` itself (a loose
-file). The workspace is that of the physical folder that holds `path`. Thus a symbolic link in a
-trusted project to a folder of another project does not lend it the trust. -/
-def workspaceSubject (path : System.FilePath) : IO System.FilePath := do
-  match ← (try engineWorkspace? path (toolchain := false) catch _ => pure none) with
-  | some ws => return ws.root
-  | none => return path
+/-- The folder outside each Lake workspace in which `real` lies, as the subject of a check for the
+path `abs` that leads to it from the workspace with the physical path `root`. It is the folder that
+the first symbolic link on the way leads to. Thus IDEiL asks one time for a folder of sources, and
+not for each folder in it. For a link to a single file, it is the folder that holds the file. A
+folder that also holds the workspace is not named for a file: the file itself is. -/
+private def linkedFolder (root abs real : System.FilePath) :
+    IO (System.FilePath × TrustSubjectKind) := do
+  let holds (d p : System.FilePath) : Bool :=
+    Ideil.Core.Path.within d.toString p.toString
+  let mut found? : Option System.FilePath := none
+  let mut d := abs
+  for _ in [0:64] do
+    let target ← Ideil.Rt.IO.physicalPath d
+    if holds target real && !holds target root && (← target.isDir) then found? := some target
+    let some up := d.parent | break
+    if up == d then break
+    d := up
+  if let some target := found? then return (target, .linkedFolder)
+  let folder ← folderOf real
+  return if folder != real && holds folder root then (real, .file) else (folder, .linkedFolder)
+
+/-- The place where the file or folder with the physical path `real` lies, as the subject of a
+check for the path `abs`, which leads to it and belongs to the workspace `ws`. The result is `none`
+when that place is in `ws`, whose trust covers it. Else it is one of these:
+
+* the shared packages folder of `ws` (`packagesFolder`), when a symbolic link in `abs` leads to it
+  and `real` is in a package directly in it. Thus IDEiL asks one time for the folder, and not for
+  each package. A folder that holds `ws` itself is never this subject;
+* the root of the Lake workspace of `real`;
+* a folder, when `real` is in no workspace (`linkedFolder`). -/
+private def placeBehindLink? (ws : Workspace) (abs real : System.FilePath) :
+    IO (Option (System.FilePath × TrustSubjectKind)) := do
+  if Ideil.Core.Path.within ws.realRoot.toString real.toString then return none
+  let some there ← (try engineWorkspace? real (toolchain := false) catch _ => pure none)
+    | return some (← linkedFolder ws.realRoot abs real)
+  let packages ← packagesFolder ws (← Ideil.Rt.IO.readControlText ws.manifest manifestProbeBytes)
+  if there.realRoot.parent == some packages && (← spelledIn abs packages) != packages &&
+      !Ideil.Core.Path.within packages.toString ws.realRoot.toString then
+    return some (packages, .linkedFolder)
+  return some (there.realRoot, .linkedProject)
+
+/-- The places whose code an elaboration or a build of `path` runs, each with its kind. All of them
+must be trusted. The first is the root of the Lake workspace of `path` (`engineWorkspace?`, without
+a search for its toolchain), else `path` itself (a loose file). The second is the project or the
+folder in which `path` really lies, when a symbolic link anywhere in `path` leads out of that
+workspace (`placeBehindLink?`). The physical path is read from the disk at each call.
+
+Thus neither place lends its trust to the other. A link in a trusted project does not run a file of
+another folder, and a trusted file does not run with the lakefile of another project. -/
+def codeSubjects (path : System.FilePath) :
+    IO (Array (System.FilePath × TrustSubjectKind)) := do
+  let abs ← absolutize path
+  let some ws ← (try engineWorkspace? abs (toolchain := false) catch _ => pure none)
+    | return #[(path, .file)]
+  let real ← Ideil.Rt.IO.physicalPath abs
+  return #[(ws.root, .lakeRoot)] ++ (← placeBehindLink? ws abs real).toArray
 
 /-- The directory whose configuration git reads in `root`. It is the nearest directory with a `.git`
 at or above the real path of `root`. The `.git` is a directory, or a file for a worktree or
@@ -175,10 +226,14 @@ def gitSubject (root : System.FilePath) : IO System.FilePath := do
     | none => break
   return abs
 
-/-- The trust for an elaboration or a build of `path` (`workspaceSubject`). -/
+/-- The trust for an elaboration or a build of `path`: that of its subjects (`codeSubjects`), and
+restricted when one of them is. -/
 def forWorkspace (path : System.FilePath) : IO Trust := do
   if (← mode) == .off then return .unchecked
-  levelOf (← workspaceSubject path)
+  for (p, _) in ← codeSubjects path do
+    let t ← levelOf p
+    if t == .restricted then return t
+  return .trusted
 
 /-- The trust for git in `root` (`gitSubject`). -/
 def forGit (root : System.FilePath) : IO Trust := do
@@ -212,7 +267,7 @@ def lets (t : Trust) (e : Effect) : IO Bool := do
   Ideil.Rt.TestHooks.holeOpen g
 
 /-- The trust decision of the process (`Ideil.Rt.Permit.Decider`). `e` at `path` is permitted when
-the trust of its subject permits the effect (`forGit` for git, `forWorkspace` for the rest). Else
+the trust of its subjects permits the effect (`forGit` for git, `forWorkspace` for the rest). Else
 the result is the refusal. IDEiL asks it through `Ideil.Rt.Permit.ask` at each start of a process
 that runs the code of a folder, before any of that code is loaded. -/
 def decide (e : Ideil.Rt.Permit.For) (path : System.FilePath) : IO (Except String String) := do
@@ -355,9 +410,9 @@ def revoke (p : System.FilePath) : IO Bool := do
 
 /-- The subjects of a trust check of `path` (`AppJob.checkTrust`):
 
-* for a workspace root (`file = false`): the root of its Lake workspace and the top of its
-  repository, each when there is one;
-* for a file: the root of its Lake workspace, else the file itself;
+* for a workspace root (`file = false`): the places whose code runs (`codeSubjects`) when it is in a
+  Lake workspace, and the top of its repository when there is one;
+* for a file: the places whose code runs, which is the file itself outside each Lake workspace;
 * none for the source of a toolchain (`toolchainSource`).
 
 There is one subject for each canonical path. A Lake root that is also the top of the repository
@@ -369,12 +424,10 @@ def subjectsOf (path : System.FilePath) (file : Bool) : IO (Array TrustSubject) 
   -- open read-only with no engine: nothing of theirs runs, so nothing is asked
   if file then
     if ← toolchainSource path then return #[]
-  let lake? ← (try engineWorkspace? path (toolchain := false) catch _ => pure none)
-  let mut cands : Array (System.FilePath × TrustSubjectKind) := #[]
-  match lake? with
-  | some ws => cands := cands.push (ws.root, .lakeRoot)
-  | none => if file then cands := cands.push (path, .file)
+  let mut cands ← codeSubjects path
   unless file do
+    -- (a folder outside each Lake workspace runs no code)
+    cands := cands.filter (·.2 != .file)
     if let some top ← gitTop? path then cands := cands.push (top, .gitTop)
   let mut out : Array TrustSubject := #[]
   for (p, kind) in cands do

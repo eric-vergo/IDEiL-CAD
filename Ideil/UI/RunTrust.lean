@@ -23,7 +23,10 @@ answers. Thus IDEiL asks about it on its next open, as for any new folder.
 **The prompt** opens from the hook as soon as these conditions are true (`State.openTrustPrompt?`):
 
 * IDEiL did not yet ask the user about a restricted subject in this session;
-* no other dialog or overlay is open.
+* no other dialog or overlay is open;
+* the user opened the folder or the file, or restarted the engine. When the engine refuses an open
+  file, because a link in its path leads to another place now, the banner names that place and the
+  prompt does not open by itself (`TrustView.quiet`).
 
 **Trust** (`Command.trustGrant`): the shell records the subjects (`AppJob.grantTrust`). The answer
 (`trustGrantedMsg`) does these steps:
@@ -88,7 +91,8 @@ def trustKick (s : State) : State × Array Cmd := Id.run do
     unless root.isEmpty do out := out.push (.io (.checkTrust root false))
   let doc := s.trustDocKey
   if doc != v.docAsked then
-    v := { v with docAsked := doc, doc? := none }
+    -- (an engine's refusal clears `docAsked`: its check stays quiet, that of another file is not)
+    v := { v with docAsked := doc, doc? := none, quiet := v.quiet && v.docAsked.isEmpty }
     unless doc.isEmpty do out := out.push (.io (.checkTrust doc true))
   let s := { s with trust := v }
   -- the prompt waits for a free screen (no dialog, menu, pick or other mode)
@@ -128,7 +132,7 @@ def trustGrantedMsg (s : State) (ps : Array String) (ok : Bool) : State × Array
                if ps.contains t.path then { t with level := .trusted } else t }
   let v := s.trust
   let s := { s with trust := { v with root? := v.root?.map up, doc? := v.doc?.map up,
-                                      rootAsked := "", docAsked := "" } }
+                                      rootAsked := "", docAsked := "", quiet := false } }
   let msg := s!"Trusted {names}: Lean, Lake, Git and the blueprint site are on"
   -- with no settings folder the trust is this run's (`Project.Trust.sessionGrants`), said once
   let s := match s.noSettingsNote "Trust is" with

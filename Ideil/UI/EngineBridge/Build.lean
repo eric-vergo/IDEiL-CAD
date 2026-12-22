@@ -23,8 +23,9 @@ the panel or the blueprint mirror only when it changed (`Local.buildSent`, `Loca
 idle tick sends nothing.
 
 Workspace trust: before anything starts, `onBuild` and `onBlueprint` check `Ideil.UI.allowed` for
-their command against the trust of the root of the workspace (`Project.Trust.levelOf`). A refused
-run puts `Trust.refusal` in the Build panel instead (`refuse`).
+their command against the trust of the file or folder that they run for
+(`Project.Trust.forWorkspace`: its Lake workspace, and the place behind a symbolic link in its
+path). A refused run puts `Trust.refusal` in the Build panel instead (`refuse`).
 -/
 
 namespace Ideil.UI
@@ -56,10 +57,10 @@ def onBuild (br : Bridge) (s : State) : IO Unit := do
       #[s!"{s.doc.displayName} is not in a Lake project (no lakefile.lean/lakefile.toml above it)"]
     br.sh.build.set (some r)
   | some ws =>
-    unless ← Project.Trust.lets (← Project.Trust.levelOf ws.root) Cmd.build.effect do
+    unless ← Project.Trust.lets (← Project.Trust.forWorkspace path) Cmd.build.effect do
       return ← refuse br ws.root .build .lake
     -- the proof that Lake may run this workspace's lakefile: no build starts without it
-    let some permit ← (try some <$> Ideil.Rt.Permit.ask .lake ws.root catch _ => pure none)
+    let some permit ← (try some <$> Ideil.Rt.Permit.ask .lake path catch _ => pure none)
       | return ← refuse br ws.root .build .lake
     let r ← Project.start permit ws
     if s.dirty then
@@ -68,12 +69,12 @@ def onBuild (br : Bridge) (s : State) : IO Unit := do
     br.sh.build.set (some r)
     br.loc.modify fun l => { l with buildSent := none }
 
-/-- The Lake workspace a blueprint operation runs in: the open folder's, else the
-active document's. -/
-def blueprintWs (s : State) : IO (Option Project.Workspace) := do
+/-- The Lake workspace a blueprint operation runs in, with the path that it was found from: the open
+folder's, else the active document's. Workspace trust is asked for that path. -/
+def blueprintWs (s : State) : IO (Option (Project.Workspace × System.FilePath)) := do
   if !s.tree.root.toString.isEmpty then
-    if let some ws ← Project.find? s.tree.root then return some ws
-  Project.find? s.doc.path
+    if let some ws ← Project.find? s.tree.root then return some (ws, s.tree.root)
+  return (← Project.find? s.doc.path).map (·, s.doc.path)
 
 /-- Starts a blueprint build in the build slot. `onBlueprint` runs it on its own thread, so the UI
 loop never waits for it. The steps are these:
@@ -170,8 +171,8 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
     throw (IO.userError "the test fault blueprint-throws")
   -- workspace trust: a build, a serve run or a file sent to a build session runs the folder's code
   if (Cmd.blueprint op).effect.runsFolderCode then
-    if let some ws ← blueprintWs s then
-      unless ← Project.Trust.lets (← Project.Trust.levelOf ws.root) (Cmd.blueprint op).effect do
+    if let some (ws, asked) ← blueprintWs s then
+      unless ← Project.Trust.lets (← Project.Trust.forWorkspace asked) (Cmd.blueprint op).effect do
         -- a file for a build session is sent on every switch: refused without a word
         if op matches .prepare _ then return
         return ← refuse br ws.root (.blueprint op)
@@ -199,7 +200,7 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
       if (← r.running) && r.kind != .blueprintServe then return
     match ← blueprintWs s with
     | none => noProject .blueprint
-    | some ws =>
+    | some (ws, asked) =>
       if ← noVerso ws .blueprint then return
       -- the fingerprint reads and hashes the project's files: off the UI loop, one at a time
       if ← br.sh.bpStarting.modifyGet fun b => (b, true) then return
@@ -208,7 +209,7 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
       discard <| IO.asTask (prio := .dedicated) do
         try
           -- the proof that the generator may run in this workspace, asked as the build starts
-          let permit ← Ideil.Rt.Permit.ask .blueprint ws.root
+          let permit ← Ideil.Rt.Permit.ask .blueprint asked
           startBlueprintBuild br permit ws (force := op == .buildForce)
             (byHand := op != .buildAuto)
         catch e => Project.BlueprintCache.trace s!"build start failed: {e}"
@@ -218,10 +219,10 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
       if ← r.running then return
     match ← blueprintWs s with
     | none => noProject .blueprintServe
-    | some ws =>
+    | some (ws, asked) =>
       if ← noVerso ws .blueprintServe then return
       let some permit ←
-          (try some <$> Ideil.Rt.Permit.ask .blueprint ws.root catch _ => pure none)
+          (try some <$> Ideil.Rt.Permit.ask .blueprint asked catch _ => pure none)
         | return ← refuse br ws.root (.blueprint op) .blueprintServe
       let r ← Project.startWith permit ws .blueprintServe (Project.vbpArgs .blueprintServe)
       br.sh.serve.set (some r)
@@ -234,7 +235,7 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
   | .stop => if let some r ← br.sh.serve.get then r.cancel
   | .cancelBuild => if let some r ← br.sh.build.get then r.cancel
   | .prepare path =>
-    if let some ws ← blueprintWs s then
+    if let some (ws, _) ← blueprintWs s then
       let sent ← Project.prepareResident ws.root path
       if sent then Project.BlueprintCache.trace s!"prepare {path}: sent to the resident session"
 

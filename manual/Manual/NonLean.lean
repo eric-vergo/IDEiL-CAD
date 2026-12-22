@@ -4269,6 +4269,20 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `make_project`, `TrustAtRestartTest`.
 
+: `tests/pty/test_linked_folders.py` (code)
+
+  Terminal tests of a file behind a symbolic link that leads out of a trusted project. The prompt
+  names the folder that the link leads to, and the file runs after Trust alone. When the link gets
+  a different target while the file is open, the editor asks again by itself and runs nothing
+  (supervised and built-in engine). Stop Trusting of Workspace: Manage Trust… names the two places
+  and ends the worker.
+
+  Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
+  from outside the process under test. In this repository, Lean has no replacement for the
+  `pty/pexpect/pyte/unittest` stack of Python.
+
+  License: Apache-2.0. The file defines `LinkedFoldersTest`.
+
 : `tests/pty/test_import_watch.py` (code)
 
   Terminal tests of how soon a build outside IDEiL takes the double tick away, by where the rebuilt

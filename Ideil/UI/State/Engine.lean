@@ -238,6 +238,13 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
                                      auditErrors := u.auditErrors.getD d.auditErrors })
       |>.applyInfoUpdate u |>.queueNavAnswers u
     else s
+  -- workspace trust refused the active document, and its last answer names nothing restricted: a
+  -- link in its path leads to another place now. The place is looked up again (`trustKick`) for
+  -- the banner. The prompt waits for the user (`TrustView.quiet`)
+  let s := if forActive && u.engineRun matches some .restricted &&
+      s.trust.doc?.any (·.restricted.isEmpty) then
+      { s with trust := { s.trust with docAsked := "", quiet := true } }
+    else s
   { s with
     engineLabel := u.engineLabel.getD s.engineLabel
     engineRefusals := u.engineRefusals.getD s.engineRefusals

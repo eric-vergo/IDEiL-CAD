@@ -35,6 +35,7 @@ import Manual.Api.Ideil.Project.Ilean
 import Manual.Api.Ideil.Project.IleanRefs
 import Manual.Api.Ideil.Project.JsonCap
 import Manual.Api.Ideil.Project.Library
+import Manual.Api.Ideil.Project.Links
 import Manual.Api.Ideil.Project.OwnSource
 import Manual.Api.Ideil.Project.Recovery
 import Manual.Api.Ideil.Project.Scaffold
@@ -117,6 +118,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.Project.JsonCap"}[`Ideil.Project.JsonCap`] — JSON read from a project
 * {ref "api-Ideil.Project.Library"}[`Ideil.Project.Library`] — The Library on disk: its folder, the
   catalog, Get, Update and Remove
+* {ref "api-Ideil.Project.Links"}[`Ideil.Project.Links`] — A symbolic link that leads out of a
+  project
 * {ref "api-Ideil.Project.OwnSource"}[`Ideil.Project.OwnSource`] — IDEiL's own source
 * {ref "api-Ideil.Project.Recovery"}[`Ideil.Project.Recovery`] — Where crash-recovery copies live
 * {ref "api-Ideil.Project.Scaffold"}[`Ideil.Project.Scaffold`] — Blueprint: Create from Code
@@ -206,6 +209,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.Project.JsonCap}
 
 {include 1 Manual.Api.Ideil.Project.Library}
+
+{include 1 Manual.Api.Ideil.Project.Links}
 
 {include 1 Manual.Api.Ideil.Project.OwnSource}
 
