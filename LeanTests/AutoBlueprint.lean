@@ -117,6 +117,20 @@ def pure' (check : Check) : IO Unit := do
       AutoBlueprintCore.axiomClass `my_axiom == "other" &&
       AutoBlueprintCore.sortAxioms #[``propext, `x._native.d.ax_1, `my_axiom, ``sorryAx,
           ``propext] == #[``sorryAx, `my_axiom, `x._native.d.ax_1, ``propext])
+  let node (n : Lean.Name) (status : String) (uses : Array Lean.Name) : AutoBlueprintCore.Node :=
+    { name := n, display := n, kind := "theorem", status
+      uses := uses.map fun u => { name := u, kind := "proof" } }
+  let entry (m : Lean.Name) (nodes : Array AutoBlueprintCore.Node) : Entry :=
+    { key := "", module := m, package := "", source := "", refs := #[]
+      data := { module := m, nodes } }
+  let spread := spreadSorry #[entry `M #[node `a "proved" #[`b], node `b "proved" #[`c, `d]],
+    entry `N #[node `c "sorry-here" #[], node `d "proved" #[], node `e "unverified" #[`c],
+      node `f "depends-on-sorry" #[], node `g "proved" #[`f]]]
+  ck check "autobp rests on sorry: no declaration above a `sorry` of the data is called proved"
+    (spread.flatMap (·.data.nodes.map (·.status)) == #["depends-on-sorry", "depends-on-sorry",
+        "sorry-here", "proved", "unverified", "depends-on-sorry", "depends-on-sorry"] &&
+      (spread[0]!.data.nodes[0]!.axioms.map (·.name)) == #[``sorryAx])
+    s!"{spread.map (·.data.nodes.map (·.status))}"
   let mk (n : Lean.Name) (imports : Array Lean.Name) : Mod :=
     { file := { module := n, ilean := "", source := "", pkgDir := "", package := "" }
       package := "", imports, declared := #[], ilean := none }
@@ -1355,10 +1369,12 @@ def outOfDate (check : Check) : IO Unit := do
       else
         -- the same package built elsewhere, its outputs packed
         let far := tmp / "far" / "dep"
+        let there := { p with env := #[("LAKE_CACHE_DIR", some (tmp / "far-artifacts").toString),
+          ("LAKE_ARTIFACT_CACHE", none)] }
         p.lakefile far "dep" (libText "D") on
         p.base far "D/Base.lean" "sorry"
-        ok := ok && (← p.lake #["build", "D", "-o", (tmp / "map.jsonl").toString] far)
-        ok := ok && (← p.lake #["cache", "stage", (tmp / "map.jsonl").toString,
+        ok := ok && (← there.lake #["build", "D", "-o", (tmp / "map.jsonl").toString] far)
+        ok := ok && (← there.lake #["cache", "stage", (tmp / "map.jsonl").toString,
           (tmp / "stage").toString] far)
       p.base p.dep "D/Base.lean" "omega"
       ok := ok && (← p.lake #["build", "P"])

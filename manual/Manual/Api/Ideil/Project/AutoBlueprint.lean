@@ -118,6 +118,8 @@ tag := "api-Ideil.Project.AutoBlueprint-defs"
 
 {apiDecl Ideil.Project.AutoBlueprint.Entry.unproved}
 
+{apiDecl Ideil.Project.AutoBlueprint.spreadSorry}
+
 {apiDecl Ideil.Project.AutoBlueprint.projectRoot}
 
 {apiDecl Ideil.Project.AutoBlueprint.run}

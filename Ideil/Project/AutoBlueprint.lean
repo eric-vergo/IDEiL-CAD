@@ -54,6 +54,8 @@ blueprint, and this module writes nothing into it. For each module, the data has
    declaration of any other module is called proved (`Entry.unproved`): its status is
    `unverified`, and the message names the module and the command that builds it. Without an answer
    of Lake, this holds for all modules. The cache keeps the data as read, never this judgement.
+   Also, no declaration that rests on one with a `sorry` in this data is called proved
+   (`spreadSorry`).
 4. **The cache** (`dir`, `IDEIL_AUTOBP`) has one JSON file for each module under
    `<cache>/<hash of the root's real path>/modules/`, and an `index.json`. The key of each file
    (`Built.keys`) covers all that its data depends on:
@@ -660,8 +662,8 @@ def Summary.reason (s : Summary) : String :=
     s!"the build is older than a source, or it holds a module that no library has \
       ({someNames s.unnamed})"
 
-/-- The command that brings the modules of `s.outOfDate` up to date. Lake builds nothing when only an
-old compiled file is the reason, so that file goes first. -/
+/-- The command that brings the modules of `s.outOfDate` up to date. Lake builds nothing when
+only an old compiled file is the reason, so that file goes first. -/
 def Summary.command (s : Summary) : String :=
   if !s.unnamed.isEmpty then "lake clean and lake build"
   else if s.toBuild.isEmpty || s.toBuild.size > 3 then "lake build"
@@ -691,6 +693,35 @@ something that it rests on. -/
 def Entry.unproved (e : Entry) : Entry :=
   { e with data := { e.data with nodes := e.data.nodes.map fun n =>
       if n.status == "proved" then { n with status := "unverified" } else n } }
+
+/-- `entries` without a proved declaration that rests on one with a `sorry`, directly or through
+others: such a declaration depends on `sorry`. Lean records the axioms of a theorem in its compiled
+file, and a stale record can lack a `sorry` that came with a later build of an import. Lake builds
+the importer again then, but not always: a compiled file that was unpacked over another one can
+leave the hash of the earlier one beside it, and Lake compares the hashes. -/
+def spreadSorry (entries : Array Entry) : Array Entry := Id.run do
+  let mut users : Std.HashMap Name (Array Name) := {}
+  let mut todo := #[]
+  for e in entries do
+    for n in e.data.nodes do
+      for u in n.uses do
+        users := users.alter u.name fun ns? => some ((ns?.getD #[]).push n.name)
+      if n.status == "sorry-here" || n.status == "depends-on-sorry" then todo := todo.push n.name
+  let mut onSorry : NameSet := {}
+  repeat
+    let some n := todo.back? | break
+    todo := todo.pop
+    if onSorry.contains n then continue
+    onSorry := onSorry.insert n
+    todo := todo ++ users.getD n #[]
+  let found := onSorry
+  let onSorryAx : AutoBlueprintCore.AxiomUse :=
+    { name := ``sorryAx, «class» := AutoBlueprintCore.axiomClass ``sorryAx }
+  return entries.map fun e => { e with data := { e.data with nodes := e.data.nodes.map fun n =>
+    if n.status == "proved" && found.contains n.name then
+      { n with status := "depends-on-sorry"
+               axioms := #[onSorryAx] ++ n.axioms }
+    else n } }
 
 /-- The project that a folder belongs to. This is the root of the Lake workspace whose code runs for
 the folder (`engineWorkspace?`). A path package with its own lakefile in a workspace belongs to
@@ -834,7 +865,8 @@ where
   let toBuild := old.filter fun m =>
     !old.any fun i => i != m && (imports.getD i #[]).contains m
   s := { s with outOfDate := old, toBuild, outOfDateBelow := old.filter below.contains }
-  let ordered := stored.map fun e => if old.contains e.module then e.unproved else e
+  let ordered := spreadSorry <| stored.map fun e =>
+    if old.contains e.module then e.unproved else e
   let fin := { s.withTotals ordered with ok := ordered.size == p.code.size, dir := cache?,
                                          totalMs := (← IO.monoMsNow) - t0 }
   let fin := { fin with message := if fin.ok then fin.line else
