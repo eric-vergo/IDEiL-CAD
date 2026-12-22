@@ -131,6 +131,8 @@ structure NavRequest where
   /-- A code-action request for the empty range at `pos` (not the whole line):
   the engine runs `exact?` on a `sorry` there. -/
   point : Bool := false
+  /-- With `NavKind.audit`: the number of the audit (`ComparatorRun.number`). -/
+  audit : Nat := 0
 deriving Repr, BEq, Inhabited
 
 /-- An answer, queued by `applyEngineUpdate` and handled on the next `.tick`. The reducer must emit

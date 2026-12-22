@@ -221,6 +221,13 @@ structure Local where
   refsWaiting : Option NavRequest := none
   /-- An audit request that waits for the answer of Lake that was asked for it. -/
   auditWaiting : Option NavRequest := none
+  /-- The audit for which Lake was last asked again (`NavRequest.audit`). -/
+  auditAsked? : Option Nat := none
+  /-- The files that the import read, as one number, when Lake's answer accounts for each of them
+  (`ProjectInfo.importStamp?`). -/
+  importStamp? : Option UInt64 := none
+  /-- The value that the reducer has for the shown document (`none`: not told since it is shown). -/
+  importStampSent? : Option (Option UInt64) := none
   /-- The last `State.wsSymReq?` id started. -/
   wsSeen : Nat := 0
   /-- When the last `declStatus` request went out (ms). -/

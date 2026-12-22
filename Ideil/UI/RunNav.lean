@@ -55,10 +55,11 @@ namespace State
 
 /-! ### Requests -/
 
-/-- Puts a new request for the engine (the bridge starts it on its next poll). -/
-def navRequest (s : State) (kind : NavKind) (pos : Pos := s.buf.cur) (auto : Bool := false) :
-    State :=
-  { s with navReq? := some { id := s.navNextId, kind, pos, path := s.doc.path, auto },
+/-- Puts a new request for the engine (the bridge starts it on its next poll). `audit` is the number
+of the audit that asks. -/
+def navRequest (s : State) (kind : NavKind) (pos : Pos := s.buf.cur) (auto : Bool := false)
+    (audit : Nat := 0) : State :=
+  { s with navReq? := some { id := s.navNextId, kind, pos, path := s.doc.path, auto, audit },
            navNextId := s.navNextId + 1 }
 
 /-- The id of the latest request (0 if there is none). -/

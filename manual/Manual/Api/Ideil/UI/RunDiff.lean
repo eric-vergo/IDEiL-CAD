@@ -58,6 +58,10 @@ tag := "api-Ideil.UI.RunDiff-defs"
 
 {apiDecl Ideil.UI.State.auditVersion}
 
+{apiDecl Ideil.UI.State.auditOutdated}
+
+{apiDecl Ideil.UI.State.auditOutdatedMessage}
+
 {apiDecl Ideil.UI.State.comparatorFinish}
 
 {apiDecl Ideil.UI.State.comparatorKick}

@@ -515,6 +515,8 @@ def onDocSwitched (br : Bridge) (s : State) : IO Unit := do
     -- `poll`, then the new tab's check runs
     restartAt := none, relookup := false, rebuilt? := none, importedAt := {}, reopenedAt? := none,
     lakeFor? := none,
+    -- (an audit asks Lake again for each of its files)
+    auditWaiting := none, auditAsked? := none, importStamp? := none, importStampSent? := none,
     checkLabelSent := false,
     projectShown := false, toolchainTag := "", toolchain := "", projectWarning := false,
     lastDecl? := none, lastDeclGen? := none, lastDeclRun? := none, declWanted := false,

@@ -64,7 +64,8 @@ never shows the state of the tab that you left.
 The first time that you open a file of a project, Lake finds how to check the file
 (`lake setup-file`). During this lookup, the status shows `(waiting for Lake's lookup)`. After
 10 s, the message line says "Engine: still starting: Lake's lookup of this file (lake setup-file)
-has taken more than 10 s". A lookup that continues past its limit of ten minutes tells you this
+has taken more than 10 s". The embedded engine does not give this message; its status shows `⟳`
+until Lake answers. A lookup that continues past its limit of ten minutes tells you this
 ("Lake's lookup of this file (lake setup-file) took longer than its 600 s limit"). It also names
 {cmd}[Lean: Restart Engine], which creates the engine again with a new lookup.
 
@@ -635,6 +636,9 @@ It also asks Lake again for the imports of each file, and the tab shows `⟳` un
 If Lake does not confirm them, for example because the source of an import changed and was not
 built, the verdict says "Audit incomplete" with that reason.
 If the text of a file changes during the audit, the answer for that text cannot give a pass.
+The result goes away when you edit one of the two files, and when one of them is checked over
+imports that were built again. IDEiL sees a build in a terminal when it shows one of the two files,
+so run the audit again after such a build.
 
 A pass shows "✓ Printed statements match: …". The audit compares the types as Lean prints them,
 and two different terms can print the same. Thus the audit is an aid while you write, not a
