@@ -16,8 +16,9 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    (the verso-blueprint fork's), the Verso documents, the path packages of a manifest, the
    script route's text; the keys of the cache (`digests`, `keys`: made-up build files).
 2. **The fixture** (`fixture`, `ideil-engine-test --auto-blueprint` alone: it builds Lake
-   projects. The lane runs in a second process that has an artifact cache of Lake of its own,
-   `inOwnCache`, and ends with a check that no toolchain's folder got a file): a copy of `tests/fixtures/autobp` built with IDEiL's toolchain;
+   projects. The lane runs in a second process with an artifact cache of Lake of its own,
+   `inOwnCache`, and ends with a check that the folders of the toolchains got no new file):
+   a copy of `tests/fixtures/autobp` built with IDEiL's toolchain;
    - restricted mode refuses the request and starts nothing;
    - a trusted run through the worker: the declarations, kinds, statuses (`sorry` here, depending
      on a `sorry`, an axiom, a compiler-trusted axiom), private declarations, an edge only through
@@ -1226,8 +1227,8 @@ def small (act : Small → String → IO Unit) : IO Unit := do
       act { root := tmp / "p", dep := tmp / "dep", header }
         (if header then "module files" else "ordinary files")
 
-/-- The checks with a build that is older than a source (see the module docstring). `store` is Lake's
-artifact cache of this process (`inOwnCache`). -/
+/-- The checks with a build that is older than a source (see the module docstring). `store` is
+Lake's artifact cache of this process (`inOwnCache`). -/
 def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
   let exe := (← elanHome) / "toolchains" / elanDirName ideilToolchain / "bin" / "lake"
   unless ← exe.pathExists do
