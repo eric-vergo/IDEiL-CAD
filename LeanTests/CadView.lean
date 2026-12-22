@@ -538,8 +538,9 @@ def refusals (check : Check) : IO Unit := do
         after.all before.contains)
       s!"{reprStr ((pane? sh.st).map (·.failed))}"
     App.Cad.closeAll sh
-  -- a picture within the session's bounds but over the picture store's, its header the size
-  -- asked: the view's own check refuses it before anything decodes it
+  -- a picture over the picture store's bound, its header the size asked: the view's own check
+  -- refuses it before anything decodes it (a session refuses one of this size too, by its smaller
+  -- bound)
   let chunk := ByteArray.mk (Array.replicate 65536 0)
   let mut big := png 512
   while big.size ≤ ImageSource.maxInput do big := big ++ chunk
