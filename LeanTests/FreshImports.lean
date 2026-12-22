@@ -19,18 +19,23 @@ user sees. They run in the embedded engine and in the supervised one:
 1. **Old modules** (`old`): a source changes, one of two modules is built again, or a module
    imports one more. A restart and an edit of the header show the numbers of the build that Lake
    takes as current, or no number. So does the engine after its worker died (`died`).
-2. **Changes meanwhile** (`meanwhile`, `setups`): a compiled file is written while Lake answers, or
-   Lake gives the file another setup than the engine has.
+2. **Changes meanwhile** (`meanwhile`, `compared`, `setups`, `natives`): a compiled file is written
+   while Lake answers, or Lake gives the file another setup than the engine has.
 3. **Compiled code** (`compiled`): a module that ran another one while it was compiled is old, and
    only the Lake of the app knows it.
-4. **New files** (`typed`): Lake is asked about the header in the editor. The file on disk can have
+4. **A copy in the project** (`copies`, `hidden`, `viewCopies`): the project gets its own copy of
+   the library while an engine runs, or loses it.
+5. **New files** (`typed`): Lake is asked about the header in the editor. The file on disk can have
    another header, or not be there yet.
-5. **Files without the library** (`quiet`): they are imported again without a question.
-6. **The end of a question** (`limit`, `closed`, `untrusted`): its time limit, the end of the
+6. **Other imports** (`quiet`, `beside`, `outlived`, `undone`): a file without the library is
+   imported again without a question. The check of the saved text runs beside the document. It
+   imports no library of its own, and what it finds over an earlier import does not reach the
+   document.
+7. **The end of a question** (`limit`, `closed`, `untrusted`): its time limit, the end of the
    engine, the end of trust, and an edit. No `lake` stays behind.
-7. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
+8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
    shows an old number beside a new one.
-8. **The CAD view** (`view`): its own worker shows no old scene, and gives the reason.
+9. **The CAD view** (`view`): its own worker shows no old scene, and gives the reason.
 -/
 
 namespace LeanTests.FreshImports
@@ -45,7 +50,7 @@ open LeanTests.Support (Check permit waitUntil withTempDir)
 `Dimensions`:
 
 * it writes the id of its process to `pids`, so the lines are the questions and builds so far;
-* it touches the compiled `Dimensions` when there is a file `touch`, and removes that file;
+* it touches the file that the file `touch` names, when there is one, and removes `touch`;
 * it waits as long as there is a file `pause`. -/
 def lakefile : String := "import Lake
 open Lake DSL
@@ -57,9 +62,9 @@ target probe : Unit := Job.async do
   h.putStrLn (toString (← IO.Process.getPID))
   h.flush
   if ← System.FilePath.pathExists \"touch\" then
+    let file ← IO.FS.readFile \"touch\"
     IO.FS.removeFile \"touch\"
-    discard <| IO.Process.output
-      { cmd := \"touch\", args := #[\".lake/build/lib/lean/Dimensions.olean\"] }
+    discard <| IO.Process.output { cmd := \"touch\", args := #[file] }
   while ← System.FilePath.pathExists \"pause\" do IO.sleep 50
 
 lean_lib Dimensions where
@@ -214,25 +219,56 @@ def died (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 2. Changes meanwhile -/
 
-/-- The compiled file of a module is written after the engine asked Lake, and before it imports. -/
+/-- A part of a compiled module is written after the engine asked Lake, and before it imports. A
+`module` file has more parts than another file, and each of them counts. -/
 def meanwhile (check : Check) : IO Unit := eachKind fun kind make root => do
   let file := root / "Client.lean"
+  let lib : System.FilePath := ".lake" / "build" / "lib" / "lean"
   withEngine make file fun eng _ => do
+    let touched (part : String) : IO Unit := do
+      let part := s!"Dimensions.{part}"
+      let there ← (root / lib / part).pathExists
+      IO.FS.writeFile (root / "touch") (lib / part).toString
+      eng.restart
+      let ms ← settled eng
+      check s!"{kind}: {part} is written while Lake answers, and there is no number"
+        (there && (volumes ms).isEmpty && ms.any (·.startsWith Embedded.cadRefused) &&
+          !(← (root / "touch").pathExists)) s!"{there} {ms}"
+      let inputs ← eng.inputs .all
+      check s!"{kind}: {part}: its module counts as changed" (inputs == .changed "Dimensions")
+        s!"{repr inputs}"
+    let again (what : String) : IO Unit := do
+      eng.restart
+      let ms ← settled eng
+      check s!"{kind}: {what}: the next import has the numbers again" (shows "24" ms) s!"{ms}"
     eng.openDoc file client
     let ms ← settled eng
     check s!"{kind}: the numbers first" (shows "24" ms) s!"{ms}"
-    IO.FS.writeFile (root / "touch") ""
-    eng.restart
-    let ms ← settled eng
-    check s!"{kind}: a module that is written while Lake answers leaves no number"
-      ((volumes ms).isEmpty && ms.any (·.startsWith Embedded.cadRefused) &&
-        !(← (root / "touch").pathExists)) s!"{ms}"
-    let inputs ← eng.inputs .all
-    check s!"{kind}: that module counts as changed" (inputs == .changed "Dimensions")
-      s!"{repr inputs}"
-    eng.restart
-    let ms ← settled eng
-    check s!"{kind}: the next import has the numbers again" (shows "24" ms) s!"{ms}"
+    touched "olean"
+    again "an ordinary module"
+    IO.FS.writeFile (root / "Dimensions.lean") "module\npublic def height : Nat := 4\n"
+    build root
+    for part in ["olean.server", "olean.private", "ir.sig", "ir"] do touched part
+    again "a `module` file"
+
+/-- The files behind an import are compared after it ended. A comparison before that is not kept,
+because the import can still read them. -/
+def compared (check : Check) : IO Unit := withTempDir fun tmp => do
+  let file := tmp / "A.olean"
+  IO.FS.writeFile file "one"
+  let s ← Embedded.CadHost.create (← permit .engine)
+  try
+    s.expect #[← Embedded.InputFile.at "A" file]
+    let early ← s.changedImport?
+    IO.FS.writeFile file "another"
+    s.importEnded
+    check "files: one that is written during the import counts, also after an earlier comparison"
+      (early.isNone && (← s.changedImport?) == some "A" && (← s.foundChange?) == some "A") ""
+    s.expect #[← Embedded.InputFile.at "A" file]
+    s.importEnded
+    check "files: the next import has a comparison of its own"
+      ((← s.foundChange?).isNone && (← s.changedImport?).isNone) ""
+  finally s.close
 
 /-- Lake gives the file another setup than the engine has, although no settings file changed.
 Nothing is measured, and the message says what differs. -/
@@ -266,43 +302,163 @@ def setups (check : Check) : IO Unit := withTempDir fun tmp => do
     check "setup: with its own setup the number is there again" (volumes ms == ["24"]) s!"{ms}"
   finally eng.shutdown
 
+/-- Native code of the project, which only a worker with the shared runtime loads. The document has
+another setup with it, and a library that is written while Lake answers counts as changed. The next
+worker loads the library as it is then. -/
+def natives (check : Check) : IO Unit := withTempDir fun tmp => do
+  let root := (← IO.FS.realPath tmp) / "p"
+  dims root
+  IO.FS.writeFile (root / "lakefile.lean")
+    (lakefile.replace "lean_lib Dimensions where" "lean_lib Dimensions where
+  precompileModules := true")
+  build root
+  let file := root / "Client.lean"
+  let make (f : System.FilePath) : IO (Engine × ProjectInfo) := do
+    createSupervised (← permit .engine) f (interp := false)
+  withEngine make file fun eng info => do
+    let some lib := (info.setup?.map (·.plugins)).bind (·[0]?)
+      | throw (IO.userError "Lake gives the document no plugin")
+    eng.openDoc file client
+    let ms ← settled eng
+    check "native code: the numbers over a precompiled module" (shows "24" ms) s!"{ms}"
+    IO.FS.writeFile (root / "touch") lib.toString
+    eng.restart
+    let ms ← settled eng
+    check "native code: a library that is written while Lake answers leaves no number"
+      ((volumes ms).isEmpty && ms.any fun m => m.startsWith Embedded.cadRefused &&
+        m.contains (lib.fileName.getD "")) s!"{ms}"
+    eng.restart
+    let ms ← settled eng
+    check "native code: the next worker has the numbers again" (shows "24" ms) s!"{ms}"
+  let text := DocumentIdentity.block 1
+  IO.FS.writeFile file text
+  withEngine make file fun eng _ => do
+    eng.openDoc file text
+    let first ← settled eng
+    eng.update 1 client
+    let ms ← settled eng
+    check "native code: an import that needs another plugin needs another engine"
+      (volumes first == ["6"] &&
+        ms == #[s!"{Embedded.cadSetupNeeded}: Lake gives this file other plugins now"])
+      s!"{first} {ms}"
+
 /-! ## 3. Compiled code -/
 
-/-- A module of the module system that runs another one while it is compiled, through a
-`meta import all`. The Lake of the toolchain does not see that the module is old after a change
-below the other one, and builds nothing. -/
-def compiled (check : Check) : IO Unit := do
-  let height (n : Nat) := s!"module\npublic def height : Nat := {n}\n"
-  let doc := "import CadView\nimport Wrapper\nopen LeanKernel Solid\n\
-    #cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (builtHeight : Rat)))\n"
-  eachFolder fun kind make tmp => do
-    let root := tmp / "p"
-    DocumentIdentity.project root
-      #[("Dimensions", true), ("Parts", true), ("Wrapper", true), ("Client", true)]
-      #[("Dimensions.lean", height 4), ("Client.lean", doc), ("Outside.lean", doc),
-        ("Parts.lean", "module\nimport Dimensions\npublic def partHeight : Nat := height\n"),
-        ("Wrapper.lean", "module\npublic meta import Lean\nmeta import all Parts\n\
-          def pick : Nat := by\n  first\n  | run_tac guard (partHeight == 4)\n    exact 4\n  \
-          | exact 5\npublic def builtHeight : Nat := pick\n")]
-    build root
-    let file := root / "Outside.lean"
-    withEngine make file fun eng _ => do
-      eng.openDoc file doc
-      let first ← settled eng
-      IO.FS.writeFile (root / "Dimensions.lean") (height 5)
-      build root
-      eng.restart
-      let ms ← settled eng
-      check s!"{kind}: a module that ran old code when it was compiled is not measured over"
-        ([[], ["24"]].contains (volumes first) && (volumes ms).isEmpty &&
-          ms.any Embedded.isCadRefusal) s!"{first} {ms}"
-    withEngine make file fun eng _ => do
-      eng.openDoc file doc
-      let ms ← settled eng
-      check s!"{kind}: nor in a new engine"
-        ((volumes ms).isEmpty && ms.any Embedded.isCadRefusal) s!"{ms}"
+/-- The document of `computed`. The height of its block comes from `Wrapper`. -/
+def outside : String := "import CadView\nimport Wrapper\nopen LeanKernel Solid\n\
+  #cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (builtHeight : Rat)))\n"
 
-/-! ## 4. New files -/
+/-- Gives `Dimensions` in the project of `computed` the height `n`, and builds the project. -/
+def computeWith (root : System.FilePath) (n : Nat) : IO Unit := do
+  IO.FS.writeFile (root / "Dimensions.lean") s!"module\npublic def height : Nat := {n}\n"
+  build root
+
+/-- A project at `root`, built with the height 4. Its `Wrapper` is a module of the module system
+that runs another one while it is compiled, through a `meta import all`. After a change below the
+other one, the Lake of the toolchain does not see that `Wrapper` is old, and keeps it. -/
+def computed (root : System.FilePath) : IO Unit := do
+  DocumentIdentity.project root
+    #[("Dimensions", true), ("Parts", true), ("Wrapper", true), ("Client", true)]
+    #[("Client.lean", outside), ("Outside.lean", outside),
+      ("Parts.lean", "module\nimport Dimensions\npublic def partHeight : Nat := height\n"),
+      ("Wrapper.lean", "module\npublic meta import Lean\nmeta import all Parts\n\
+        def pick : Nat := by\n  first\n  | run_tac guard (partHeight == 4)\n    exact 4\n  \
+        | exact 5\npublic def builtHeight : Nat := pick\n")]
+  computeWith root 4
+
+/-- The numbers over an old `Wrapper` are not shown: after a restart, in a new engine, and in one
+that measured something else before. -/
+def compiled (check : Check) : IO Unit := eachFolder fun kind make tmp => do
+  let root := tmp / "p"
+  computed root
+  let file := root / "Outside.lean"
+  withEngine make file fun eng _ => do
+    eng.openDoc file outside
+    let first ← settled eng
+    computeWith root 5
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: a module that ran old code when it was compiled is not measured over"
+      ([[], ["24"]].contains (volumes first) && (volumes ms).isEmpty &&
+        ms.any Embedded.isCadRefusal) s!"{first} {ms}"
+  withEngine make file fun eng _ => do
+    eng.openDoc file outside
+    let ms ← settled eng
+    check s!"{kind}: nor in a new engine"
+      ((volumes ms).isEmpty && ms.any Embedded.isCadRefusal) s!"{ms}"
+  let text := DocumentIdentity.block 1
+  IO.FS.writeFile file text
+  withEngine make file fun eng _ => do
+    eng.openDoc file text
+    let first ← settled eng
+    eng.update 1 outside
+    let ms ← settled eng
+    check s!"{kind}: nor when its import is typed in an engine that measured before"
+      (volumes first == ["6"] && refused ms) s!"{first} {ms}"
+
+/-! ## 4. A copy in the project -/
+
+/-- A folder with the name of the library is enough for a copy of the project's own, and then the
+project does not get the library of the app. An engine keeps what it got when it was made. When that
+is not what the project would get now, it measures nothing and the file needs a new engine. The
+module behind the document is old all the time, and only the Lake of the app knows it. -/
+def copies (check : Check) : IO Unit := eachFolder fun kind make tmp => do
+  let root := tmp / "p"
+  computed root
+  computeWith root 5
+  let file := root / "Outside.lean"
+  let own := root / "cadview"
+  let engine (text : String) (act : Engine → Array String → IO Unit) : IO Unit := do
+    IO.FS.writeFile file text
+    withEngine make file fun eng _ => do
+      eng.openDoc file text
+      act eng (← settled eng)
+  let needs (what : String) (ms : Array String) : Bool :=
+    ms == #[s!"{Embedded.cadSetupNeeded}: the project {root} has {what} copy of \
+      the CAD library now"]
+  engine (DocumentIdentity.block 1) fun eng first => do
+    IO.FS.createDir own
+    eng.update 1 outside
+    let ms ← settled eng
+    check s!"{kind}: an engine with the library measures nothing when the project has its own copy"
+      (volumes first == ["6"] && needs "its own" ms) s!"{first} {ms}"
+  engine outside fun eng first => do
+    IO.FS.removeDir own
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: an engine without it does not get it when that copy is gone"
+      ((volumes first).isEmpty && first.any (·.contains "unknown module prefix 'CadView'") &&
+        needs "no" ms) s!"{first} {ms}"
+  engine outside fun _ ms =>
+    check s!"{kind}: the next engine has it, and the old module is not measured over"
+      ((volumes ms).isEmpty && ms.any Embedded.isCadRefusal) s!"{ms}"
+
+/-- A copy of the project's own that only the answer of Lake leads to: a dependency with folders of
+its own for the sources and for the build. It is the one that the file imports, each time. -/
+def hidden (check : Check) : IO Unit := eachFolder fun kind make tmp => do
+  let root := tmp / "p"
+  let text := "import CadView\n#eval own * 6\n"
+  DocumentIdentity.project root #[("Doc", true)] #[("Doc.lean", text)]
+  let config := root / "lakefile.toml"
+  IO.FS.writeFile config
+    ((← IO.FS.readFile config) ++ "[[require]]\nname = \"more\"\npath = \"more\"\n")
+  IO.FS.createDirAll (root / "more" / "src")
+  IO.FS.writeFile (root / "more" / "lakefile.toml")
+    "name = \"more\"\nsrcDir = \"src\"\nbuildDir = \"out\"\n[[lean_lib]]\nname = \"CadView\"\n"
+  IO.FS.writeFile (root / "more" / "src" / "CadView.lean") "def own : Nat := 7\n"
+  build root #["more/CadView"]
+  let file := root / "Doc.lean"
+  -- (after an editor in this process, a value says that our interpreter also gives it)
+  let its (ms : Array String) : Bool := ms == #["42"] || ms == #["interp: 42"]
+  withEngine make file fun eng _ => do
+    eng.openDoc file text
+    let first ← settled eng
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: a copy of the library that only Lake finds is the one that is imported"
+      (its first && its ms) s!"{first} {ms}"
+
+/-! ## 5. New files -/
 
 /-- A file whose text in the editor is not the one on disk. The engine starts with the text of the
 tab, as the editor gives it. -/
@@ -338,7 +494,7 @@ def typed (check : Check) : IO Unit := eachKind fun kind _ root => do
     let ms ← settled eng
     check s!"{kind}: built, it has its numbers" (shows "24" ms) s!"{ms}"
 
-/-! ## 5. Files without the library -/
+/-! ## 6. Other imports -/
 
 /-- A file without the library: Lake is asked when its engine is made, and not again. -/
 def quiet (check : Check) : IO Unit := eachKind fun kind make root => do
@@ -357,7 +513,93 @@ def quiet (check : Check) : IO Unit := eachKind fun kind make root => do
       ([first, again, edited].all (· == #["42"]) && (← runs root) == before)
       s!"{before} {← runs root} {first} {again} {edited}"
 
-/-! ## 6. The end of a question -/
+/-- The check of a saved text runs beside the document (`Engine.verify`). With another header than
+the document has, it would need an import of the library whose files nobody compares. It makes none,
+and the document has its own numbers when it gets that text. -/
+def beside (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  withEngine make file fun eng _ => do
+    let text := DocumentIdentity.block 1
+    eng.openDoc file text
+    let first ← settled eng
+    let before ← runs root
+    let v ← eng.verify client .conLeche 60000
+    check s!"{kind}: the check of a text with another header is no acceptance, and asks nothing"
+      (volumes first == ["6"] && (← runs root) == before &&
+        v.any fun v => v.outcome == .error && v.reason == Embedded.supersededReason)
+      s!"{first} {repr (v.map fun v => (v.outcome, v.reason))} {before} {← runs root}"
+    eng.update 1 client
+    let ms ← settled eng
+    check s!"{kind}: that text in the document has its own numbers, for which Lake was asked"
+      (shows "24" ms && (← runs root) != before) s!"{ms} {before} {← runs root}"
+
+/-- Lines of a `do` block that write the file `at` in `root`, and then wait until there is a file
+`open`. -/
+def gate (root : System.FilePath) : String :=
+  let file (name : String) := (toString (root / name)).quote
+  s!"  IO.FS.writeFile {file "at"} \"\"\n" ++
+    s!"  while !(← System.FilePath.pathExists {file "open"}) do IO.sleep 20\n"
+
+/-- `eng` checks the saved text `text`. The elaboration of that check, or the import before it, is
+at the `gate` of `root` while `Dimensions` gets the height 5 and `change` happens. The verdict is no
+acceptance, and the messages of the document are those that a restart gives. These have the new
+volume, and the errors of a theorem `four` that holds only for the height 4. -/
+def overtaken (check : Check) (what : String) (eng : Engine) (root : System.FilePath)
+    (text : String) (change : IO Unit) : IO Unit := do
+  let verdict ← IO.asTask (prio := .dedicated) (eng.verify text .conLeche 60000)
+  waitUntil (root / "at").pathExists 60000
+  setHeight root 5
+  build root
+  change
+  IO.FS.writeFile (root / "open") ""
+  -- (a worker that ends at the restart gives an error, which is no acceptance either)
+  let v := (← IO.wait verdict).toOption.join
+  let ms ← settled eng
+  check s!"the check of a saved text over the import before accepts nothing: {what}"
+    (!v.any (·.outcome == .accepted)) s!"{repr (v.map fun v => (v.outcome, v.reason))}"
+  eng.restart
+  let new ← settled eng
+  check s!"the document has the messages of its own import: {what}"
+    (ms == new && shows "30" new && 2 < new.size) s!"{ms} {new}"
+
+/-- The engine starts anew while the check of the saved text goes on over the import before. -/
+def outlived (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  let text := client ++ "theorem four : height = 4 := rfl\n" ++
+    "#eval show IO Unit from do\n" ++ gate root
+  let saved := text ++ "-- saved\n"
+  IO.FS.writeFile (root / "open") ""
+  withEngine make file fun eng _ => do
+    eng.openDoc file text
+    let first ← settled eng
+    check s!"{kind}: the volume first, and no error" (shows "24" first && first.size == 2)
+      s!"{first}"
+    -- (an edit, so the check of the saved text does not take the run of the document)
+    eng.update 1 saved
+    discard <| settled eng
+    for name in ["open", "at"] do IO.FS.removeFile (root / name)
+    overtaken check s!"{kind}, a restart" eng root saved eng.restart
+
+/-- The header is edited, saved, edited again and set back while the first import goes on. The check
+of the saved text is over that import, and the document over a later one. -/
+def undone (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  -- (a process runs the initializers of a module one time, so only the first import waits)
+  IO.FS.writeFile (root / "lakefile.lean") (lakefile ++ "\nlean_lib Gate\n")
+  IO.FS.writeFile (root / "Gate.lean") ("initialize\n" ++ gate root)
+  build root #["Wrapper", "Gate"]
+  let text (top : String) := client top ++ "theorem four : height = 4 := rfl\n"
+  let saved := text "import Gate\n"
+  withEngine make file fun eng _ => do
+    eng.openDoc file (text "")
+    discard <| settled eng
+    eng.update 1 saved
+    waitUntil (root / "at").pathExists 60000
+    overtaken check s!"{kind}, an edit of the header and its undo" eng root saved do
+      eng.update 2 (text "")
+      eng.update 3 saved
+
+/-! ## 7. The end of a question -/
 
 /-- A question that Lake does not answer in time. -/
 def limit (check : Check) : IO Unit := withTempDir fun tmp => do
@@ -456,11 +698,13 @@ def untrusted (check : Check) : IO Unit := do
           let revoked ← Trust.revoke root
           check s!"{kind}: no Lake is left when the folder is not trusted any more"
             (revoked && (← gone pid)) ""
-          check s!"{kind}: and nothing of the file is shown" (← eng.diagnostics).isEmpty
-            s!"{(← eng.diagnostics).map (·.message)}"
+          -- (an import that went on would show its numbers later, when the engine is idle again)
+          discard <| eng.waitIdle 10000
+          let ms := (← eng.diagnostics).map (·.message)
+          check s!"{kind}: and nothing of the file is measured" (volumes ms == []) s!"{ms}"
         finally eng.shutdown
 
-/-! ## 7. The editor -/
+/-! ## 8. The editor -/
 
 /-- When the editor asks again about an import that was refused (`EngineBridge.importRetry`). -/
 def retries (check : Check) : IO Unit := do
@@ -557,7 +801,7 @@ def editor (check : Check) : IO Unit := do
           s!"{← mixed.get}"
       finally hooks.onQuit
 
-/-! ## 8. The CAD view -/
+/-! ## 9. The CAD view -/
 
 /-- Gives the project at `root` the dependency `more`, a folder beside its files, as Lake records
 it. -/
@@ -571,6 +815,62 @@ def withDependency (root : System.FilePath) : IO Unit := do
       \"manifestFile\": \"lake-manifest.json\", \"inherited\": false, \
       \"configFile\": \"lakefile.toml\"}], \"name\": \"dims\", \"lakeDir\": \".lake\"}\n"
 
+/-- The answer for the scene of the first solid of `s`. -/
+def sceneOf (s : CadWorker.Session) : IO (Except String CadWorker.Answer) := do
+  match ← s.solids with
+  | .error e => return .error e
+  | .ok (_, solids) =>
+    let some c := solids[0]? | return .error "no solid"
+    s.fetch (.scene c.decl CadWorker.sceneDivisions)
+
+/-- The height of the scene `r`, or the reason why there is none. -/
+def heightOf (r : Except String CadWorker.Answer) : Except String Float := do
+  return (← (← r).scene).box.hi.z
+
+/-- `heightOf` as the detail of a check. -/
+def said (r : Except String CadWorker.Answer) : String :=
+  match heightOf r with
+  | .ok z => s!"height {z}"
+  | .error e => e
+
+/-- The reason why there is no scene has the text `why`. -/
+def without (why : String) (r : Except String CadWorker.Answer) : Bool :=
+  match r with
+  | .ok _ => false
+  | .error e => e.contains why
+
+/-- `act` with the session of the CAD view for `text` as the text of `file`. -/
+def withSession (tmp file : System.FilePath) (text : String) (act : CadWorker.Session → IO Unit) :
+    IO Unit := do
+  discard <| CadWorker.hold (tmp / "scenes")
+  let s ← CadWorker.Session.openFor file 0 text (permit .engine)
+  try act s
+  finally
+    s.close
+    CadWorker.closeAll
+
+/-- A copy of the library in the project (`copies`), while the worker of the CAD view runs. -/
+def viewCopies (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "p"
+  computed root
+  computeWith root 5
+  let file := root / "Outside.lean"
+  let own := root / "cadview"
+  withSession tmp file (DocumentIdentity.block 1) fun s => do
+    let first ← sceneOf s
+    IO.FS.createDir own
+    s.update 1 outside
+    let copy ← sceneOf s
+    check "view: it has no scene when the project has its own copy of the library, and says so"
+      ((heightOf first).toOption == some 1 && without "this project has its own CadView" copy)
+      s!"{said first}; {said copy}"
+    IO.FS.removeDir own
+    check "view: a save is a reason to ask again when that copy is gone" (← s.stale? true) ""
+    let old ← sceneOf s
+    check "view: then the old module behind the document is refused"
+      ((heightOf old).toOption.isNone && !without "its own CadView" old) (said old)
+
 /-- The CAD view's own worker, through the session that the view uses. -/
 def view (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
@@ -578,30 +878,14 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
   dims root
   build root
   let file := root / "Client.lean"
-  discard <| CadWorker.hold (tmp / "scenes")
-  let s ← CadWorker.Session.openFor file 0 client (permit .engine)
-  -- the scene of the first solid
-  let scene : IO (Except String CadWorker.Answer) := do
-    match ← s.solids with
-    | .error e => return .error e
-    | .ok (_, solids) =>
-      let some c := solids[0]? | return .error "no solid"
-      s.fetch (.scene c.decl CadWorker.sceneDivisions)
-  let height (r : Except String CadWorker.Answer) : Except String Float := do
-    return (← (← r).scene).box.hi.z
-  let said (r : Except String CadWorker.Answer) : String :=
-    match height r with
-    | .ok z => s!"height {z}"
-    | .error e => e
-  let shows (r : Except String CadWorker.Answer) (z : Float) : Bool :=
-    match height r with
-    | .ok z' => z' == z
-    | .error _ => false
-  let current (r : Except String CadWorker.Answer) : IO Bool :=
-    match r with
-    | .ok a => s.isCurrent a
-    | .error _ => return false
-  try
+  withSession tmp file client fun s => do
+    let scene := sceneOf s
+    let shows (r : Except String CadWorker.Answer) (z : Float) : Bool :=
+      (heightOf r).toOption == some z
+    let current (r : Except String CadWorker.Answer) : IO Bool :=
+      match r with
+      | .ok a => s.isCurrent a
+      | .error _ => return false
     let first ← scene
     check "view: the scene of the project" (shows first 4 && (← current first)) (said first)
     check "view: with nothing changed, there is no reason to ask again"
@@ -614,8 +898,10 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
     check "view: the scene before the change is not current" (!(← current first)) ""
     check "view: after the refusal, a save is a reason to ask again, and time is none"
       (!(← s.stale? false) && (← s.stale? true)) ""
+    let n := (← runs root).size
     let again ← scene
-    check "view: the next request asks again, and has none" (again matches .error _) (said again)
+    check "view: the next request asks Lake again, and has none"
+      (again matches .error _ && (← runs root).size > n) (said again)
     build root
     check "view: the build is a reason to ask again" (← s.stale? false) ""
     let new ← scene
@@ -644,11 +930,11 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
     IO.FS.rename (root / "more") (tmp / "more")
     check "view: a dependency that is gone is a reason to ask again" (← s.stale? false) ""
     let n ← s.starts.get
-    let without ← scene
+    let gone ← scene
     check "view: then it has no scene, and the reason names the dependency"
-      (match without with
+      (match gone with
         | .error e => e.startsWith Embedded.cadSetupNeeded && (e.splitOn "(more)").length == 2
-        | .ok _ => false) (said without)
+        | .ok _ => false) (said gone)
     check "view: one worker was started for that answer, and time is no reason for another"
       ((← s.starts.get) == n + 1 && !(← s.stale? false)) s!"{(← s.starts.get) - n}"
     IO.FS.rename (tmp / "more") (root / "more")
@@ -661,9 +947,6 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
     check "view: with a toolchain that is not installed it has none, and one worker was started"
       (foreign matches .error _ && (← s.starts.get) == n + 1)
       s!"{said foreign} ({(← s.starts.get) - n})"
-  finally
-    s.close
-    CadWorker.closeAll
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
@@ -671,14 +954,24 @@ def run (check : Check) : IO Unit := do
   old check
   died check
   meanwhile check
+  compared check
   setups check
+  natives check
   compiled check
   typed check
   quiet check
+  beside check
+  outlived check
+  undone check
   limit check
   closed check
   untrusted check
   editor check
   view check
+  viewCopies check
+  -- (last: when the built-in engine imports a library of a project's own, this process gives no
+  -- exact value any more)
+  copies check
+  hidden check
 
 end LeanTests.FreshImports

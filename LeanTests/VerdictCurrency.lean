@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.TabCheckStates
+import LeanTests.Support.Mouse
 import LeanTests.Support.Said
 import Ideil.UI.EngineBridge
 import Ideil.Engine.Pool
@@ -35,6 +36,9 @@ rule:
 5. The gutter's declaration marks: no tick for a document of which no engine item
    was reported, whatever its statuses say; a declaration below an edit loses its mark until the
    next statuses (`EditorDoc.declFresh`); one above keeps it.
+6. The results of the `#cad` commands (`State.shownDiags`). A label such as "exact, not proved"
+   stands alone only when the engine reported a finished check of the text as it is now, by the same
+   rule as the tick. Else words stand before the result in each place that shows it.
 -/
 
 namespace LeanTests.VerdictCurrency
@@ -499,6 +503,143 @@ def boardRules (check : Check) : IO Unit := do
       (({ two with active := 1 }).verdictOf two.docs[0]!).engine == some (.seen, 0))
     s!"{repr (two.verdictOf two.docs[0]!).engine} {repr (two.verdictOf two.docs[1]!).engine}"
 
+/-- Two results of `#cad` with the labels that `CadView.Cad.reportText` gives them. -/
+def cadResults : Array String :=
+  #["volume 24: exact, not proved (about 24.000000: approximate)\narea 52: exact, not proved",
+    "volume about 0.181985: approximate\narea about 3.1: approximate"]
+
+/-- Messages that are no such results: without a label, without the volume at the start, or with
+the label on another line. -/
+def notResults : Array String :=
+  #["volume 24", "the volume 24: exact, not proved", "volume control\n8: exact, not proved"]
+
+/-- Messages of a document, with `lead` before each result: the results, the others, and the texts
+of the results as errors. -/
+def cadMessages (lead : String := "") : Array Diag :=
+  let message (severity : Severity) (l : Nat) (m : String) : Diag :=
+    { start := ⟨l, 0⟩, stop := ⟨l, 4⟩, severity, message := m }
+  cadResults.mapIdx (fun i m => message .info i (lead ++ m)) ++
+    notResults.map (message .info 2) ++ cadResults.map (message .error 3)
+
+/-- A terminal editor with `a.lean` in front of `b.lean`, the infoview, and the Problems list. The
+engine finished `a.lean`, which has the two results of `cadResults`. -/
+def drawing : State :=
+  let doc (p : String) : EditorDoc :=
+    { buf := Buffer.ofString "#cad a\n#cad b\n", doc := { path := s!"/w/{p}" } }
+  let s : State := { docs := #[doc "a.lean", doc "b.lean"], cols := 360, rows := 40 }
+  let s := (Command.run .problems
+    { s with prefs := { s.prefs with infoview := true, infoWidth := 130 } }).1
+  let d := s.docs[0]!
+  s.reported (report d.doc.path (some d.editGen) (some .ready)
+    (ds? := some (cadMessages.extract 0 cadResults.size)))
+
+/-- What stands before each "volume 24" in the rows of the screen that `s` draws. -/
+def beforeVolumes (s : State) : List String :=
+  let scr := render s s.cols s.rows
+  (List.range s.rows).flatMap fun r => ((scr.rowText r).splitOn "volume 24").dropLast
+
+/-- 6. The results of the `#cad` commands. -/
+def cad (check : Check) : IO Unit := do
+  let a := base.docs[0]!.doc.path
+  let g := base.docs[0]!.editGen
+  let ready := base.reported (report a (some g) (some .ready) (ds? := some cadMessages))
+  let shown (s : State) : Array Diag := s.shownDiags s.docs[0]!
+  let texts (s : State) : Array String := (shown s).map (·.message)
+  let last := "from the last check: "
+  let why := "Dimensions was rebuilt since this file was checked"
+  check "cad: the results of a finished check of this text stand as they are"
+    (shown ready == cadMessages) s!"{texts ready}"
+  let cases : List (String × State × String) :=
+    [("a finished check of another text",
+        ready.reported (report a (some (g + 1)) (some .ready)), last),
+      ("an edit", ready.modifyDoc fun d => { d with editGen := d.editGen + 1 }, last),
+      ("another tab in front", showTab ready 1, last),
+      ("nothing reported", withDoc base 0 cadMessages none, last),
+      ("an import that was built again", ready.reported (report a none (some (.unconfirmed why))),
+        s!"{why}: "),
+      ("a finished check without the project's settings",
+        ready.reported (report a (some g) (some (.noProject "p"))), "p: "),
+      ("such a check of another text",
+        ready.reported (report a (some (g + 1)) (some (.noProject "p"))), last),
+      ("inputs that are not all watched",
+        ready.reported (report a (some g) (some (.uncovered "c"))), "c: "),
+      ("a check that runs", ready.reported (report a none (some .busy)), "not confirmed yet: ")] ++
+    ([.stopped, .restricted, .unread, .seen, .none] : List EngineRun).map fun e =>
+      (s!"{repr e}", ready.reported (report a none (some e)), last)
+  for (what, s, lead) in cases do
+    check s!"cad: {what}: words stand before each result, and before no other message"
+      (shown s == cadMessages lead) s!"{texts s}"
+  -- what is drawn: the message after the line, the infoview, the Problems list, the message line
+  -- (F8 goes to the second result, and then to the first)
+  let first (s : State) : State := ((s.diagNav true).1.diagNav true).1
+  let front := first drawing
+  let drawn := beforeVolumes front
+  check "cad: the screen shows a confirmed result in each place as it is"
+    (drawn.length == 4 && drawn.all fun x => !x.endsWith ": from the last check: ") s!"{drawn}"
+  let path := drawing.docs[0]!.doc.path
+  let outdated := drawing.reported (report path none (some (.unconfirmed why)))
+  let led := beforeVolumes (first outdated)
+  check "cad: the screen has the words before the result in each of these places"
+    (led.length == drawn.length && led.all (·.endsWith s!"{why}: ")) s!"{led}"
+  let hidden := beforeVolumes (showTab drawing 1)
+  check "cad: the list has them before the result of a hidden tab"
+    (hidden.length == 1 && hidden.all (·.endsWith last)) s!"{hidden}"
+  let split := (drawing.moveTabToOther 1).1
+  let beside := beforeVolumes split
+  check "cad: the list and the line have them in the other half of a split"
+    (split.isSplit && split.cur.doc.path != path && beside.length == 2 &&
+      beside.all (·.endsWith last)) s!"{beside}"
+  -- a text that a key wrote, and then an update of the engine bridge, which has the new board
+  let quote := front.message
+  let after (message : String) (then_ : State) (ds? : Option (Array Diag)) : String :=
+    (({ drawing with message, toastSeen := message }).applyEngineUpdate
+      { path := some path, board := some then_.board, diagnostics := ds? }).message
+  check "cad: the message line quotes a confirmed result while it is confirmed"
+    (quote.contains "volume 24: exact, not proved" && after quote drawing none == quote)
+    s!"{quote} | {after quote drawing none}"
+  check "cad: the message line does not keep a result that is not confirmed any more"
+    (after quote outdated none == "") (after quote outdated none)
+  check "cad: the message line does not keep a result when the check has others"
+    (after quote drawing (some #[]) == "") (after quote drawing (some #[]))
+  check "cad: the message line keeps another text"
+    (after "Saved a.lean" outdated (some #[]) == "Saved a.lean")
+    (after "Saved a.lean" outdated (some #[]))
+  -- a text that a key or a press on the gutter wrote, and then the tab is left with the mouse,
+  -- which does not clear the message line
+  let step (s : State) (e : Event) : State := (update s e).1
+  let press (s : State) (at_ : Layout → Nat × Nat) : State :=
+    let (x, y) := at_ (layout s)
+    step s (LeanTests.Support.Mouse.press x y)
+  let key (s : State) : State := step (step s (.key (.fn 8))) (.key (.fn 8))
+  let mark (s : State) : State := press s fun l => (l.gutter.x + l.gutter.w - 1, l.gutter.y)
+  let halves := ((drawing.moveTabToOther 1).1.focusGroup 0).1
+  let toTab (s : State) : State := press s fun l =>
+    let items := (s.tabBarItems l.tabBar.w).2.2
+    (l.tabBar.x + ((items.find? (·.1 == 1)).map (·.2.1)).getD 0 + 2, l.tabBar.y)
+  let toHalf (s : State) : State := press s fun l => (l.splitBorder.x + 20, l.gutter.y + 9)
+  for (written, write) in [("F8", key), ("the gutter", mark)] do
+    for (left, s, leave) in [("another tab", drawing, toTab), ("the other half", halves, toHalf)] do
+      let s := PxDialog.noteMessage (write s)
+      let s' := leave s
+      check s!"cad: {written}, then a press on {left}: the message line does not keep the result"
+        (State.quotesCadResult s.message && s.cur.doc.path == path && s'.cur.doc.path != path &&
+          s'.message == "" && s'.toastSeen == "") s!"{s.message} | {s'.message} | {s'.toastSeen}"
+  -- the text of the tab changes without a key: its file is loaded again
+  let again := (key drawing).modifyDoc fun d => { d with editGen := d.editGen + 1 }
+  let ready := again.reported (report path (some again.cur.editGen) (some .ready))
+  let checked := again.applyEngineUpdate
+    { path := some path, board := some ready.board, diagnostics := some (cadMessages.extract 1 2) }
+  check "cad: the message line does not keep a result of the text before"
+    (State.quotesCadResult again.message && checked.message == "")
+    s!"{again.message} | {checked.message}"
+  -- the older toasts of the pixel window
+  let stacked (message : String) : Array String :=
+    let s := PxDialog.noteMessage { drawing with message, nowMs := 1000 }
+    (PxDialog.noteMessage { s with message := "Reloaded", nowMs := 9000 }).toastStack.map (·.1)
+  check "cad: no older toast quotes a result, and one with another text stays"
+    (stacked quote == #[] && stacked "Saved a.lean" == #["Saved a.lean"])
+    s!"{stacked quote} {stacked "Saved a.lean"}"
+
 /-- All checks of the unit. -/
 def run (check : Check) : IO Unit := do
   boardRules check
@@ -508,5 +649,6 @@ def run (check : Check) : IO Unit := do
   bridge check
   gutter check
   problemsText check
+  cad check
 
 end LeanTests.VerdictCurrency
