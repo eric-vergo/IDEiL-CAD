@@ -366,7 +366,14 @@ def poolUpkeep (br : Bridge) (s : State) (loc : Local) (now : Nat) : IO Local :=
   let pool ← br.sh.pool.get
   if pool.size == 0 then return loc
   let (held, shown) ← openEngineDocs br s
-  for key in pool.unheld held do closeMember br key
+  -- a document that a link in the project leads to is outside the project's folder: the engine for
+  -- each project that holds it is found by its list, and stands in with the project's folder
+  let withProjects (docs : Array String) : Array String :=
+    docs ++ pool.members.filterMap fun m =>
+      if m.key.startsWith "project:" && m.state.docs.any docs.contains then
+        some (m.key.drop 8).toString else none
+  let (heldIn, shownIn) := (withProjects held, withProjects shown)
+  for key in pool.unheld heldIn do closeMember br key
   -- a per-project engine closes the documents of its project no tab holds any more
   for m in (← br.sh.pool.get).members do
     let gone := m.state.docs.filter (!held.contains ·)
@@ -374,7 +381,7 @@ def poolUpkeep (br : Bridge) (s : State) (loc : Local) (now : Nat) : IO Local :=
     for d in gone do releaseDoc br m.engine d
     br.sh.pool.modify (·.modifyState m.key fun st =>
       { st with docs := st.docs.filter (held.contains ·) })
-  for (key, parked) in (← br.sh.pool.get).levelChanges shown do
+  for (key, parked) in (← br.sh.pool.get).levelChanges shownIn do
     if let some m := (← br.sh.pool.get).find? key then
       m.engine.setParked parked
       br.sh.pool.modify (·.setLevel key parked)
@@ -1209,9 +1216,10 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     -- the document's kept engine, if the pool has one, and its view state from when it was left
     -- (a per-document key needs no workspace root)
     let key ← rekey br loc.path
-    -- a kept engine created for other settings than its project has now is not used again
+    -- a kept engine created for other settings than its project has now is not used again, nor is
+    -- that of the same file opened from another project (a folder of sources that both link to)
     if let some m := (poolKey loc.kind key none).bind (← br.sh.pool.get).find? then
-      if m.state.stale then
+      if m.state.stale || m.state.root != (← poolRoot loc.path) then
         if let some r := m.state.root then Project.invalidate r
         out := { out with diagnostics := some #[] }
         closeMember br m.key

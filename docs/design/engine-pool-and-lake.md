@@ -115,7 +115,11 @@ regular file, never through a link, without blocking, bounded, because this runs
 trusted). `engineWorkspace?` resolves a path package of an enclosing workspace to that workspace.
 The walk follows the physical path of the folder that holds the file, so a file has one workspace
 whatever path leads to its folder, and only a symbolic link to a file belongs to the folder that holds
-the link. The workspace's folder keeps the spelling of the file's path when that path goes through it
+the link. Where the place decides (a folder of sources in no project, a package behind a link), the
+walk follows the path as it is spelled (`project-settings.md`, "The document of a setup"). The pool keys
+a document by its physical path, so a kept engine whose workspace is not that of the path being shown is
+closed, not used again. A server for a whole project counts as used while a tab holds a document that it
+has open, also one outside the project's folder. The workspace's folder keeps the spelling of the file's path when that path goes through it
 (`spelledIn`), for the messages and the file tree. Two workspaces are equal when
 their folders have one physical path (`Workspace.realRoot`) and their lakefile and toolchain agree:
 `/tmp/p` and `/private/tmp/p` are one workspace.

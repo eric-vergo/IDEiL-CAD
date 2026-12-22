@@ -16,9 +16,11 @@ import Ideil.Lang.Toml
 `lakefile.lean` or `lakefile.toml`. The walk follows the physical path of that directory
 (`Ideil.Rt.IO.physicalPath`), so a file has one workspace for each spelling of the path to it. Only
 the name of the file itself is not followed when it is a symbolic link: a link to a file belongs to
-the directory that holds the link. `find?` reads `lean-toolchain` there. It resolves the name as
-elan resolves it (`ElanToolchain.resolveName`: the short form `v4.34.1`, a channel such as
-`stable`). A workspace without that file takes the toolchain that elan uses for its folder
+the directory that holds the link. When the physical path goes through no workspace, the walk
+follows the path as it is spelled. Thus a folder of sources outside each project belongs to the
+project that reaches it by a link, as for Lake. `find?` reads `lean-toolchain` there. It resolves
+the name as elan resolves it (`ElanToolchain.resolveName`: the short form `v4.34.1`, a channel such
+as `stable`). A workspace without that file takes the toolchain that elan uses for its folder
 (`Ideil.Project.ElanToolchain.forDir`: the default of elan, an override, a `lean-toolchain` above
 it). This is what `lake build` in a terminal and VS Code do. `Workspace.origin` records where the
 toolchain came from. A caller that uses only the root (the trust check) gives
@@ -252,32 +254,56 @@ def spelledIn (path real : System.FilePath) : IO System.FilePath := do
     d := up
   return real
 
+/-- The directory of `path` as an absolute path (`absolutize`): `path` itself when it is a directory
+(or a symbolic link to one), else the directory that holds it. -/
+def folderOf (path : System.FilePath) : IO System.FilePath := do
+  let abs ← absolutize path
+  if ← abs.isDir then return abs
+  return abs.parent.getD (← IO.currentDir)
+
+/-- The nearest of `dir` and its parents that holds a lakefile, with the name of the lakefile. The
+parents are those of `dir` as it is spelled. A symbolic link in `dir` is not resolved for them. -/
+def lakeFolder? (dir : System.FilePath) : IO (Option (System.FilePath × String)) := do
+  let mut d := dir
+  for _ in [0:64] do
+    for lf in ["lakefile.lean", "lakefile.toml"] do
+      if ← (d / lf).pathExists then return some (d, lf)
+    let some up := d.parent | break
+    if up == d then break
+    d := up
+  return none
+
+/-- The Lake workspace in the directory with the physical path `realRoot`, spelled `root`, whose
+lakefile has the name `lakefile`. With `toolchain := false`, IDEiL does not look for the toolchain
+(`ToolchainOrigin.notRead`). -/
+def workspaceAt (root realRoot : System.FilePath) (lakefile : String) (toolchain : Bool := true) :
+    IO Workspace := do
+  let text ← Ideil.Rt.IO.readControlText (realRoot / lakefile) lakefileProbeBytes
+    (truncate := true)
+  let (toolchain?, origin) ← if toolchain then toolchainAt realRoot
+    else pure (none, ToolchainOrigin.notRead)
+  return { root, lakefile := root / lakefile, toolchain?, origin, realRoot,
+           name := (parsePackageName lakefile text).getD (realRoot.fileName.getD "") }
+
 /-- The nearest enclosing Lake workspace of `file` (a directory: itself or an ancestor), or `none`.
 The search starts at the physical path of the directory that holds `file` and follows the parents of
 that path. Thus the letter case, an accent, `/tmp` and a symbolic link to a directory make no
 difference: one file in one place has one workspace. A `file` that is itself a symbolic link to a
-file is not followed. It belongs to the directory that holds the link. With `toolchain := false`,
-IDEiL does not look for the toolchain (`ToolchainOrigin.notRead`). This is for callers that use only
-the root. -/
-partial def find? (file : System.FilePath) (toolchain : Bool := true) :
-    IO (Option Workspace) := do
-  let abs ← absolutize file
-  -- a directory is searched from itself (a folder with its own lakefile is its root)
-  let start ← if (← abs.isDir) then pure abs else pure (abs.parent.getD (← IO.currentDir))
-  let rec go (dir : System.FilePath) (fuel : Nat) : IO (Option Workspace) := do
-    if fuel == 0 then return none
-    for lf in ["lakefile.lean", "lakefile.toml"] do
-      if ← (dir / lf).pathExists then
-        let text ← Ideil.Rt.IO.readControlText (dir / lf) lakefileProbeBytes (truncate := true)
-        let (toolchain?, origin) ← if toolchain then toolchainAt dir
-          else pure (none, ToolchainOrigin.notRead)
-        let root ← spelledIn start dir
-        return some { root, lakefile := root / lf, toolchain?, origin, realRoot := dir,
-                      name := (parsePackageName lf text).getD (dir.fileName.getD "") }
-    match dir.parent with
-    | some d => if d == dir then return none else go d (fuel - 1)
-    | none => return none
-  go (← Ideil.Rt.IO.physicalPath start) 64
+file is not followed. It belongs to the directory that holds the link.
+
+When that directory is in no workspace, the search follows the parents of the path as it is spelled.
+Thus a folder outside each project that a project reaches by a symbolic link belongs to that
+project, as it does for Lake. The code of such a file comes from another place than the project, so
+workspace trust asks about the two (`Ideil.Project.Trust.codeSubjects`).
+
+With `toolchain := false`, IDEiL does not look for the toolchain (`ToolchainOrigin.notRead`). This
+is for callers that use only the root. -/
+def find? (file : System.FilePath) (toolchain : Bool := true) : IO (Option Workspace) := do
+  let start ← folderOf file
+  if let some (dir, lf) ← lakeFolder? (← Ideil.Rt.IO.physicalPath start) then
+    return some (← workspaceAt (← spelledIn start dir) dir lf toolchain)
+  let some (dir, lf) ← lakeFolder? start | return none
+  return some (← workspaceAt dir (← Ideil.Rt.IO.physicalPath dir) lf toolchain)
 
 /-- The installed tools for the project's release. For IDEiL's release use the validated
 root of the engine, even when a different installation occupies the pinned elan directory.

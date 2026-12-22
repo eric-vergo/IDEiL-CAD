@@ -539,11 +539,6 @@ def places (check : Check) : IO Unit := withTempDir fun tmp => do
   check "place: a folder of a project that is reached by a link belongs to the project"
     ((← root? (tmp / "else" / "er" / "New.lean")) == some (tmp / "outer") &&
       (← Tree.rootOfDir (tmp / "else" / "er")) == tmp / "outer") ""
-  -- a folder that a project reaches by a link belongs to the place where the folder is
-  IO.FS.createDirAll (tmp / "loose")
-  linkTo "../loose" (tmp / "outer" / "loose")
-  check "place: a folder outside each project does not become part of one that links to it"
-    ((← root? (tmp / "outer" / "loose" / "A.lean")).isNone) ""
   -- a link to one file
   linkTo "../outer/inner/Client.lean" (tmp / "else" / "Client.lean")
   linkTo "../../outer/inner/Client.lean" (tmp / "outer" / "deep" / "Client.lean")

@@ -596,8 +596,9 @@ single-challenge layout (`ComparatorLayout.legacy?`), the migration of the gener
 (`migrateWith`, its dry run unless `apply`). Without that layout, or without a generator, nothing
 runs and the one line gives the reason. -/
 def migrate (root : FilePath) (apply : Bool) : IO (Bool × Array String) := do
-  let root ← AutoBlueprint.projectRoot root
-  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint root catch _ => pure none)
+  let folder := root
+  let root ← AutoBlueprint.projectRoot folder
+  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => pure none)
     | return (false, #[Ideil.UI.Trust.refusal .blueprint])
   if (← ComparatorLayout.legacy? root).isNone then
     return (false, #["Blueprint: the project has no single-challenge Comparator layout to migrate \
@@ -732,9 +733,10 @@ def generate (root : FilePath) (force : Bool := false)
     (gen? : Option SiteGenerator.Generator := none) (cache? : Option FilePath := none)
     (onBusy : Option Owner → IO Bool := fun _ => pure true)
     (onLine : String → IO Unit := fun _ => pure ()) : IO Result := do
-  let root ← AutoBlueprint.projectRoot root
+  let folder := root
+  let root ← AutoBlueprint.projectRoot folder
   -- the challenge's build runs the folder's lakefile: nothing before the trust check
-  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint root catch _ => pure none)
+  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => pure none)
     | return { ok := false, refused := true, message := Ideil.UI.Trust.refusal .blueprint }
   let cache ← match cache? with | some d => pure (some d) | none => AutoBlueprint.dir
   match cache with

@@ -14,6 +14,7 @@ import Ideil.Engine.Beam
 import Ideil.Engine.External.Nav
 import Ideil.Engine.SharedRuntime
 import Ideil.Project.Bundled
+import Ideil.Project.Links
 
 /-!
 # Project-aware engine creation
@@ -340,7 +341,7 @@ def createExternal (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       | .own => .external
       | _ => .toolchain (ws.toolchain?.getD "")
     let bundled ← Bundled.offerFor (some ws) (all? := some refusal)
-    return (Bundled.withNotes bundled.refused eng,
+    return (← withLinkNote (Bundled.withNotes bundled.refused eng) file,
       { ws? := some ws, toolchainTag? := tag, warning?, route? := some r, bundled })
 
 /-- `info` with `file`'s own check started behind its engine (`checkFile` on a dedicated task)
@@ -499,7 +500,8 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
         provisional := r.source == "cached" }
-    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file fast)
+    return (← withLinkNote (Bundled.withNotes bundled.refused eng) file,
+      ← withCheck permit info ws file fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
 `args` of the worker itself, with its `Engine.Supervised.Handle`. The arguments of the launcher come
@@ -585,7 +587,8 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled,
         provisional := r.source == "cached" }
-    return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file fast)
+    return (← withLinkNote (Bundled.withNotes bundled.refused eng) file, h,
+      ← withCheck permit info ws file fast)
 
 /-- `createSupervisedWith` without the handle of the worker. -/
 def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)

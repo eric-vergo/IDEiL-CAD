@@ -224,6 +224,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
       (if t.docAsked.isEmpty then #[] else #[.io (.checkTrust t.docAsked true)])
     -- the marks beside the declarations are the run's that ends here: none stays for the next
     let s := s.modifyDoc fun d => { d with declStatus := none, declFresh := none }
+    let s := { s with trust := { t with quiet := false } }
     some (s.withMessage "Restarting engine", #[.restartEngine] ++ again)
   | .showEngineWorkers => some (s.withMessage (EngineWorkers.message s), #[])
   | .showRecentMessages => some s.showRecentMessages

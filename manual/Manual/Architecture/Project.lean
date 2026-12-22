@@ -11,6 +11,7 @@ import Ideil.Project.Setup
 import Ideil.Project.DefaultTarget
 import Ideil.Project.Engines
 import Ideil.Project.Bundled
+import Ideil.Project.Links
 import Ideil.Project.Build
 import Ideil.Project.Tree
 import Ideil.Project.Ignore
@@ -78,6 +79,13 @@ process never stops the editor.
   the found workspace as a package (a path dependency, or a package under `.lake/packages`). That
   is the workspace that Lake and the Lean server use from the root. Thus IDEiL never resolves the
   manifest of a nested package itself by mistake.
+
+  The walk of `find?` uses the physical path of the folder. When this path goes through no
+  workspace, the walk uses the path as it is spelled. `engineWorkspace?` looks on the spelled path
+  first, and then on the physical path. Thus a folder of sources outside each project, or a package
+  behind a symbolic link, gets the settings of the project that links to it. Workspace trust then
+  asks about the two places. When an import fails behind a link that leads into a different project,
+  {name}`Ideil.Project.withLinkNote` adds a note that names the link and the two projects.
 
 : The toolchain
 
@@ -209,6 +217,8 @@ process never stops the editor.
   the search path of the project. The import of a file loads the plugin of such a library only when
   the file imports the library. A project that has its own copy, a project on another toolchain and
   the external engine do not get them. A failed import then gets a note with the reason.
+* {api}`Ideil.Project.Links` adds a note to a failed import of a file behind a symbolic link into a
+  different project.
 
 Each JSON text that IDEiL reads from a project or its build products goes through
 {name}`Ideil.Project.JsonCap.parse` or {name}`Ideil.Project.JsonCap.parsePruned`. These texts are
@@ -579,10 +589,11 @@ absolute, with no control character and no blank at an edge, and `/` is recorded
 record never names a folder to which the user did not agree. With no settings folder, IDEiL keeps a
 trusted folder in memory for the run.
 
-The subject of a check is the directory whose code can run:
+The subjects of a check are the directories whose code can run. All of them must be trusted:
 
-* for the engine and builds, the root of the Lake workspace
-  ({name}`Ideil.Project.Trust.workspaceSubject`)
+* for the engine and builds ({name}`Ideil.Project.Trust.codeSubjects`), the root of the Lake
+  workspace. When a symbolic link in the path leads out of the workspace, the place where the file
+  really lies is a second subject
 * for git, the top of the repository ({name}`Ideil.Project.Trust.gitSubject`, which walks the
   parents of the real path).
 
@@ -659,8 +670,10 @@ The user answers in a dialog that IDEiL draws itself, in the two front ends
 ({api}`Ideil.UI.TrustPrompt`, {api}`Ideil.UI.RunTrust`). With trust on ({name}`Ideil.UI.TrustView`,
 set at start), an update hook asks the shell for subjects. It asks for the subjects of each new
 workspace root and each new active Lean file ({name}`Ideil.UI.AppJob.checkTrust`,
-{name}`Ideil.Project.Trust.subjectsOf`). A subject is the Lake root, the top of the repository, or
-else the loose file. The hook opens the prompt for the restricted subjects that it did not ask about
+{name}`Ideil.Project.Trust.subjectsOf`). A subject is the Lake root, the place behind a link that
+leads out of it, the top of the repository, or else the loose file. When the engine bridge reports a
+restricted document whose last answer was trusted, a link in its path has a new target, and the hook
+asks again. The hook opens the prompt for the restricted subjects that it did not ask about
 in this session.
 
 * *Trust* records exactly those subjects ({name}`Ideil.UI.AppJob.grantTrust`). Its answer sends
@@ -972,6 +985,11 @@ tag := "arch-project-modules"
   The libraries that come with the app: where the app has them, which file gets them, and the note
   on a failed import. Whether a file's imports reach the modules of a project's own copy of a
   library, read from the project's source headers.
+
+: {api}`Ideil.Project.Links`
+
+  The note on a failed import that names the symbolic link in the path of the file, the project
+  whose settings are used, and the project whose settings are not used.
 
 : {api}`Ideil.Project.CadWorker`, {api}`Ideil.Project.CadScene`
 

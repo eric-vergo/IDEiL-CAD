@@ -17,6 +17,7 @@ import LeanTests.EngineClient
 import LeanTests.SpawnClass
 import LeanTests.LakeReuse
 import LeanTests.DocumentIdentity
+import LeanTests.LinkedFolders
 import LeanTests.DocumentPool
 import LeanTests.KeptEngines
 import LeanTests.HeaderDiags
@@ -1491,6 +1492,14 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"document-identity: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if args == ["--linked-folders"] then
+    -- the files behind a symbolic link that leads out of a project, alone
+    let r ← IO.mkRef ({} : Result)
+    LeanTests.Support.trustFixtureRoots
+    LeanTests.LinkedFolders.run (fun n ok d => check r n ok d)
+    let res ← r.get
+    IO.println s!"linked-folders: {res.passed} passed, {res.failed} failed"
+    return some (if res.failed == 0 then 0 else 1)
   if args == ["--worker-preamble"] then
     -- the worker's start with lines of Lake's artifact cache it cannot use
     let r ← IO.mkRef ({} : Result)
@@ -1548,7 +1557,8 @@ kinds and names used by the serial shards without running any checks.
 `--scratch` only the scratchpad's checks; `--spawn-class` only the scheduling classes'
 (`LeanTests.SpawnClass`); `--document-pool` only the document pool's checks
 (`LeanTests.DocumentPool`); `--document-identity` only the checks of one file under each spelling of
-its path (`LeanTests.DocumentIdentity`); `--kept-engines` only the kept tabs' checks
+its path (`LeanTests.DocumentIdentity`); `--linked-folders` only those of the files behind a link
+that leads out of a project (`LeanTests.LinkedFolders`); `--kept-engines` only the kept tabs' checks
 (`LeanTests.KeptEngines`);
 `--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--header-diags` only the
 header's diagnostics across edits (`LeanTests.HeaderDiags`); `--goals-slow-tail` only the goals
@@ -1614,6 +1624,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   LeanTests.LakeReuse.run ck  -- the Lake lookup reused in a project
   LeanTests.LakeServerSetup.run ck  -- Lake's options, plugins
   LeanTests.DocumentIdentity.run ck  -- one document for each spelling of its path
+  LeanTests.LinkedFolders.run ck  -- files behind a link that leads out of a project
   LeanTests.ExternalEngine.run ck  -- routing, framing, Beam, trust
   LeanTests.ExternalNav.run ck  -- navigation over the LSP client
   LeanTests.WorkspaceSymbolsEngine.run ck  -- workspace/symbol

@@ -3127,7 +3127,11 @@ file := "Test-suites-and-harness"
   `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
   `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
   `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`.
+  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
+  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
+  `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
+  `plain_project`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3140,11 +3144,11 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it is the suite runner around the built `ideil-engine` binary and
   diff.
 
-  License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
-  `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`,
-  `gcrun`.
+  License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
+  `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
+  `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
+  `moved`, `kept`, `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 
@@ -4237,6 +4241,20 @@ file := "Test-suites-and-harness"
   `pty/pexpect/pyte/unittest` stack of Python.
 
   License: Apache-2.0. The file defines `make_project`, `TrustAtRestartTest`.
+
+: `tests/pty/test_linked_folders.py` (code)
+
+  Terminal tests of a file behind a symbolic link that leads out of a trusted project. The prompt
+  names the folder that the link leads to, and the file runs after Trust alone. When the link gets
+  a different target while the file is open, the editor asks again by itself and runs nothing
+  (supervised and built-in engine). Stop Trusting of Workspace: Manage Trust… names the two places
+  and ends the worker.
+
+  Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
+  from outside the process under test. In this repository, Lean has no replacement for the
+  `pty/pexpect/pyte/unittest` stack of Python.
+
+  License: Apache-2.0. The file defines `LinkedFoldersTest`.
 
 : `tests/pty/test_import_watch.py` (code)
 
