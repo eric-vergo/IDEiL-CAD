@@ -129,6 +129,12 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.noTraceWhy}
 
+{apiDecl Ideil.Engine.Embedded.badTraceWhy}
+
+{apiDecl Ideil.Engine.Embedded.recordNames?}
+
+{apiDecl Ideil.Engine.Embedded.recordMax}
+
 {apiDecl Ideil.Engine.Embedded.libChangedWhy}
 
 {apiDecl Ideil.Engine.Embedded.listInputs}

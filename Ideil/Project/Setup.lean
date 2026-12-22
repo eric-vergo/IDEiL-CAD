@@ -66,7 +66,9 @@ IDEiL caches answers for each (workspace root, file) and records for each root, 
 the app only. It keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
 the root and of each package that Lake has on local disk, and the package overrides of the root
 (`overridesFile`), each with its time, its size and a hash of its text. A change of one of them runs
-Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
+Lake again. An answer that names files of Lake's artifact cache is not kept (`SetupResult.keeps`),
+because only Lake knows which files belong to the last build. `invalidate` forgets a workspace after
+a build. A lookup has one deadline
 (`timeoutMs`), including the wait for a writer or a separate run of `lake env printenv` to create
 the manifest. Call these functions from a background task, never from the UI thread.
 
@@ -140,6 +142,20 @@ structure SetupResult where
   An unlisted module found beside one of them need not be current. -/
   pathModules : Array (String × System.FilePath) := #[]
   deriving Repr, Inhabited, BEq
+
+/-- True if a later opening of the file can start with this answer, without a question to Lake.
+
+A search path holds for each build, because Lake writes a module that it builds to the same place.
+The files of Lake's artifact cache (`importArts`) are those of one build. Each is named by its
+content, so the next build of the module names others and leaves these as they are. An engine that
+starts with them imports the earlier build, and no file that it read ever changes. -/
+def SetupResult.keeps (r : SetupResult) : Bool := r.importArts.isEmpty
+
+/-- True if each `.olean` that the answer leads to is there. A build with the cache on, for example
+in a terminal whose environment turns it on, can take a module from the cache and remove its files
+from the build folder. Lake puts them back when it is asked. -/
+def SetupResult.filesThere (r : SetupResult) : IO Bool :=
+  r.pathModules.allM (Ideil.Rt.IO.fileExists ·.2)
 
 /-- How often (ms) a Lake lookup that runs asks again if its permit is still valid. -/
 def trustRecheckMs : Nat := 250
@@ -790,10 +806,13 @@ def lakefileCaches (text : String) : Bool :=
     let code := (((l.splitOn "--").headD "").splitOn " #").headD ""
     !l.startsWith "#" && hasSub code "enableArtifactCache" && hasSub code "true"
 
+/-- True if Lake reads the value `v` of a variable as "on" (`Lake.envToBool?`). -/
+def envOn (v : String) : Bool := ["y", "yes", "t", "true", "on", "1"].contains v.toLower
+
 /-- Lake's artifact cache is on for the workspace: its lakefile turns it on (`lakefileCaches`), or
-the environment that Lake inherits from IDEiL does (`LAKE_ARTIFACT_CACHE` set to `true` or `1`). -/
+the environment that Lake inherits from IDEiL does (`LAKE_ARTIFACT_CACHE`, `envOn`). -/
 def workspaceCaches (ws : Workspace) : IO Bool := do
-  if (← IO.getEnv "LAKE_ARTIFACT_CACHE").any (fun v => v == "true" || v == "1") then return true
+  if (← IO.getEnv "LAKE_ARTIFACT_CACHE").any envOn then return true
   #[ws.root / "lakefile.lean", ws.root / "lakefile.toml"].anyM fun f => do
     let t ← try Ideil.Rt.IO.readFile f catch _ => pure ""
     return lakefileCaches t
@@ -1035,19 +1054,29 @@ def putRecord (r : ProjectRecord) : IO Unit :=
                       cacheArts := r.cacheArts || (old?.map (·.cacheArts)).getD false }
     (rs.filter (·.root != r.root)).push r
 
-/-- The cached answer of `file` itself in `ws`, when the settings are what they were, text included
-(`file` absolute). -/
-def cached? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
+/-- The answer kept for `file` itself in `ws`, when the settings are what they were, text included
+(`file` absolute). An answer that names files of Lake's artifact cache is never one
+(`SetupResult.keeps`). -/
+def kept? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
   let stamp ← stampOf ws.root
   let real := (ws.realRoot, ← Ideil.Rt.IO.physicalPath file)
   let e? := (← cache.get).find? fun e =>
     e.root == ws.root && e.file == file && e.real == real && e.result.stamp == stamp
   return e?.map (·.result)
 
--- `real`: the physical path of `file` before Lake was asked.
+/-- The answer kept for `file` (`kept?`), when each `.olean` that it leads to is there
+(`SetupResult.filesThere`). -/
+def cached? (ws : Workspace) (file : System.FilePath) : IO (Option SetupResult) := do
+  let some r ← kept? ws file | return none
+  return if ← r.filesThere then some r else none
+
+-- `real`: the physical path of `file` before Lake was asked. An earlier answer for the file goes in
+-- each case.
 private def putCache (ws : Workspace) (file real : System.FilePath) (r : SetupResult) : IO Unit :=
-  cache.modify fun c => (c.filter (fun e => !(e.root == ws.root && e.file == file))).push
-    { root := ws.root, file, real := (ws.realRoot, real), result := r }
+  cache.modify fun c =>
+    let c := c.filter fun e => !(e.root == ws.root && e.file == file)
+    if r.keeps then c.push { root := ws.root, file, real := (ws.realRoot, real), result := r }
+    else c
 
 /-! ## First publication -/
 
@@ -1302,7 +1331,8 @@ def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 /-- The search path of `file` in `ws`, from its own lookup (`computeFull`). It is cached for each
 (workspace root, file) when the settings of the workspace (`stampOf`) are what they were. The
 lookup also fills the project record. A result with a warning (for example not built yet) is not
-cached. This runs Lake, so call it from a background task, never from the UI thread. `header?` and
+cached, nor one that names files of Lake's artifact cache (`SetupResult.keeps`). This runs Lake, so
+call it from a background task, never from the UI thread. `header?` and
 `cad` are as in `runSetupFile`. The cached answers are those for the files on disk, so a lookup with
 a header neither takes nor leaves one. -/
 def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
@@ -1323,7 +1353,9 @@ The setup is the first of these:
 
 * the cached answer of the file itself, when there is one;
 * the record, when it serves the file (`ProjectRecord.serves`, with `servePrecompiled` for an
-  engine that cannot load plugins) and no dependency is missing;
+  engine that cannot load plugins), no dependency is missing, and no answer is kept for the file.
+  A kept answer that cannot be used leads to an `.olean` that is gone: only Lake can put it back,
+  and an engine that starts from the record would not find it;
 * the full lookup (`searchPath`), which fills the record. A lookup with a header (`header?`, with
   `cad` as in `runSetupFile`) is always this one. -/
 def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
@@ -1332,16 +1364,19 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (cad : Bool := false) : IO (SetupResult × Bool) := do
   let file ← absolutize file
   if header?.isNone then
-    if let some r ← cached? ws file then return ({ r with source := "cached" }, false)
+    let kept? ← kept? ws file
+    if let some r := kept? then
+      if ← r.filesThere then return ({ r with source := "cached" }, false)
     if let some rec ← record? ws then
-      if rec.serves ws.root rec.stamp file servePrecompiled && (← missingDeps ws).isEmpty then
+      if kept?.isNone && rec.serves ws.root rec.stamp file servePrecompiled &&
+          (← missingDeps ws).isEmpty then
         return (rec.setup, true)
   return (← searchPath p ws file timeoutMs header? cad, false)
 
 /-- The check of the file itself behind an engine that started from the record: `setup-file` at
-utility class. An answer without a warning is cached for the file. As for a full lookup, it gets the
-library directories of the project and the source path of the record. It is also merged into
-the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
+utility class. An answer without a warning is cached for the file (`SetupResult.keeps`). As for a
+full lookup, it gets the library directories of the project and the source path of the record. It is
+also merged into the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) (cad : Bool := false) :
     IO SetupResult := do

@@ -49,6 +49,10 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.FileStamp}
 
+{apiDecl Ideil.Project.SetupResult.keeps}
+
+{apiDecl Ideil.Project.SetupResult.filesThere}
+
 {apiDecl Ideil.Project.trustRecheckMs}
 
 {apiDecl Ideil.Project.runWithTimeout}
@@ -139,6 +143,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.lakefileCaches}
 
+{apiDecl Ideil.Project.envOn}
+
 {apiDecl Ideil.Project.workspaceCaches}
 
 {apiDecl Ideil.Project.watchedFiles}
@@ -166,6 +172,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.record?}
 
 {apiDecl Ideil.Project.putRecord}
+
+{apiDecl Ideil.Project.kept?}
 
 {apiDecl Ideil.Project.cached?}
 

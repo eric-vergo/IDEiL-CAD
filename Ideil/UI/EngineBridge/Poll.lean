@@ -1354,7 +1354,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
             | some k => pure ((← br.sh.pool.get).contains k)
             | none => pure false
           let orphan := pooled && !kept
-          if relookup || orphan then
+          -- (a build product of an import is gone: a new engine asks Lake, which can put it back)
+          let gone ← match (← br.sh.project.get).bind (·.setup?) with
+            | some r => pure (loc.kind != .external && !(← r.filesThere))
+            | none => pure false
+          if relookup || orphan || gone then
             if (poolSharing loc.kind).isNone || orphan then release br e (background := false)
             detach br
             openOp br loc.kind loc.path text gen uid none

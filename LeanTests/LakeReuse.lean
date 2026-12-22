@@ -22,7 +22,8 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    the merge of a late per-file answer, `lateVerdict`, `parseEnvDump`, `lakefilePrecompiles`;
    a project whose files Lake answers with build products in its artifact cache (or whose
    lakefile turns that cache on, `lakefileCaches`) serves no file from its record, and the second
-   file of such a project starts from its own lookup (`cacheSecond`).
+   file of such a project starts from its own lookup (`cacheSecond`). An answer that names files of
+   that cache, or whose files are gone, is not used a second time (`keptAnswers`).
 2. **The fast start** (`fastStart`), with a logging stand-in `lake` (`Setup.lakeOverride`, the
    seam the product's own toolchain lookup leaves for tests) whose `setup-file` waits for a
    release file: the first file of a project pays the lookup and fills the record; a second
@@ -139,6 +140,9 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
      !lakefileCaches "name = \"p\"\n# enableArtifactCache = true\n" &&
      !lakefileCaches "enableArtifactCache = false\n" &&
      !lakefileCaches "name = \"p\"\n") ""
+  check "record: the values that turn the artifact cache on are those of Lake"
+    (["1", "true", "TRUE", "yes", "Y", "on", "t"].all envOn &&
+     !["", "0", "false", "no", "off", "2"].any envOn) ""
   -- verdicts
   let started : SetupResult := { searchPath := (fps #["/l/a", "/l/b"]) }
   check "verdict: the same roots, no library: nothing"
@@ -397,6 +401,62 @@ def cacheSecond (check : Check) : IO Unit := withTempDir fun tmp => do
           s!"{quick} {setup.source}"
     invalidate root
 
+/-- What Lake answered for a file is asked again when the answer names files of its artifact cache:
+they are the files of one build, and only Lake knows the next one. So it is when an `.olean` that
+the answer leads to is gone. In each case the start of an engine (`startSetup`), the lookup
+(`searchPath`) and the judgement of an engine that moved to the file (`ProjectInfo.recheck`) give
+the second answer. Any other answer is kept. -/
+def keptAnswers (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let lib := tmp / "lib"
+  IO.FS.createDirAll lib
+  let root := tmp / "proj"
+  project root #[("A.lean", "import Dep\n")]
+  let file := root / "A.lean"
+  let lake ← standIn tmp #[lib]
+  let ws := wsAt root
+  let answer (olean : System.FilePath) : IO Unit := IO.FS.writeFile (tmp / "answer-A.lean")
+    s!"\{\"importArts\": \{\"Dep\": [[\"{olean}\"]]}, \"dynlibs\": []}\n"
+  let asked : IO Nat := return ((← logLines tmp).filter (· == "start setup-file A.lean")).size
+  withLake lake do
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    let permit ← LeanTests.Support.permit .engine
+    let art (n : Nat) : System.FilePath := tmp / "cache" / s!"{n}.olean"
+    let named (r : SetupResult) : Array System.FilePath := r.importArts.flatMap (·.2.flatten)
+    answer (art 1)
+    let first ← searchPath permit ws file
+    check "kept answers: the first answer names a file of the cache" (named first == #[art 1]) ""
+    answer (art 2)
+    let (setup, quick) ← startSetup permit ws file
+    check "kept answers: an engine starts with the files that Lake names now"
+      (named setup == #[art 2] && !quick && setup.source == "setup-file")
+      s!"{setup.source} {named setup}"
+    answer (art 3)
+    let again ← searchPath permit ws file
+    check "kept answers: a lookup gives the files that Lake names now" (named again == #[art 3])
+      s!"{again.source} {named again}"
+    answer (art 4)
+    let info ← ({ ws? := some ws, setup? := some again } : ProjectInfo).recheck permit file
+    let late ← match info.check? with
+      | some t => pure (← IO.wait t).toOption
+      | none => pure none
+    check "kept answers: an engine that moved to the file is judged by what Lake names now"
+      (late.map named == some #[art 4]) s!"{late.map named}"
+    -- a file of the build folder: kept while it is there
+    IO.FS.writeFile (lib / "Dep.olean") ""
+    answer (lib / "Dep.olean")
+    invalidate root
+    discard <| searchPath permit ws file
+    let n ← asked
+    let (setup, _) ← startSetup permit ws file
+    check "kept answers: an answer without files of the cache is kept"
+      (setup.source == "cached" && (← asked) == n) s!"{setup.source}"
+    IO.FS.removeFile (lib / "Dep.olean")
+    let (setup, _) ← startSetup permit ws file
+    check "kept answers: Lake is asked again when a file that the answer leads to is gone"
+      (setup.source == "setup-file" && (← asked) == n + 1) s!"{setup.source}"
+  invalidate root
+
 /-! ## 3. The restart -/
 
 /-- The bridge on a second file whose import only its own answer names: wrong first, then one
@@ -560,6 +620,7 @@ def trust (check : Check) : IO Unit := withTempDir fun tmp => do
 def run (check : Check) : IO Unit := do
   record check
   cacheSecond check
+  keptAnswers check
   publishedPaths check
   fastStart check
   restart check

@@ -20,6 +20,7 @@ import Ideil.Rt.Interp.Env
 import Ideil.Rt.Interp.Value
 import Ideil.Rt.Interp.Eval
 import Ideil.Rt.Permit
+import Ideil.Core.JsonDepth
 import Ideil.Core.Path
 import Ideil.Kernel.Verify
 import Std.Time
@@ -1060,6 +1061,40 @@ Lake names in its artifact cache and the search path leads to no record of Lake'
 (`<root>/M.trace`): a new build of `m` names other files, and nothing would tell. -/
 def noTraceWhy (m : Name) : String := s!"no record of Lake's build of {m} on the search path"
 
+/-- Why the check of a file is never confirmed as current when Lake's record of the build of `m`,
+which it took from its artifact cache, cannot be read or does not name its files. -/
+def badTraceWhy (m : Name) : String := s!"Lake's record of its build of {m} does not name its files"
+
+/-- True if the files `arts` of module `m`, which is in Lake's artifact cache, are those of the last
+build, whose record is the text `record` (`M.trace`). Its `outputs` name each file by its content:
+the `.olean` and its parts (`o`), and the compiled code (`rs`, `ir.sig`; `r`, `ir`). Lake can give
+an import fewer parts than there are: a `module` file does not read the private part. Compiled code
+that Lake builds apart is not in the record. Lake writes it to its place in the build folder, under
+the name of the module, so its own stamp shows a change. The result is `none` for a text that is not
+such a record. -/
+def recordNames? (record : String) (m : Name) (arts : ImportArtifacts) : Option Bool := do
+  guard (Ideil.Core.JsonDepth.textWithin record)
+  let outputs ← ((Json.parse record).toOption.bind (·.getObjVal? "outputs" |>.toOption))
+  let names (key : String) : Option (Array String) :=
+    match outputs.getObjVal? key with
+    | .ok (.arr xs) => xs.mapM fun | .str s => some s | _ => none
+    | .ok (.str s) => some #[s]
+    | _ => none
+  let oleans ← names "o"
+  let files (group : Nat) : Array String :=
+    (arts.toArrays[group]?.getD #[]).filterMap (·.fileName)
+  let code := files 1
+  let same (file? : Option String) (key : String) : Bool :=
+    file?.all fun file => match names key with
+      | some ns => ns.contains file
+      | none => file.startsWith s!"{m.getString!}."
+  return !(files 0).isEmpty && (files 0).isPrefixOf oleans && same code[0]? "rs" &&
+    same code[1]? "r"
+
+/-- The most bytes that are read of Lake's record of the build of one module. It holds the messages
+of the build. -/
+def recordMax : Nat := 64 * 1024 * 1024
+
 /-- Why a check is not confirmed as current when the native library `p` of the project (a
 `dynlib` or a plugin of Lake) changed after this process loaded it. A process loads a library one
 time, so its code stays what was loaded until the process ends. -/
@@ -1082,7 +1117,13 @@ Lake names, so those are listed, each present (a file of the cache is named by i
 is not rewritten). Beside them is Lake's record of its build, `M.trace`, as the search path finds
 it: Lake writes it again with every build of the module, which names other files in the cache. Its
 change is a change of the inputs, so a new build is found although the files that were read stay
-as they were.
+as they were. The record is also read (`recordNames?`), because the build can be newer than the
+answer of Lake that the engine was created with, and older than the import. When it names other
+files than those of `arts`, the import read an earlier build, and the list is tainted.
+
+A module of the build folder can also have older files than the import read. Lake puts a file of
+its cache back as a link, with the modification time of its first build. Lake writes the record of
+the module then, so a record from `importAt` or later taints the list too.
 
 Each file is marked with its part (`InputFile.inPackages`, `inPackagesOf`): the files under the
 `.lake/packages` folder of the workspace, and the files of the cache of a module whose record is
@@ -1090,7 +1131,8 @@ there, are of the part `packages`; every other file is of the part `own`.
 
 The list says why it is not complete (`InputsBase.gap?`) when the header was not read, when the
 search path does not lead to the build product of a module that the import read, or, for a module
-of the cache, to the record of its build (`noTraceWhy`). -/
+of the cache, to the record of its build (`noTraceWhy`) or to one that tells its files
+(`badTraceWhy`). -/
 def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts := {})
     (reached : Array InputFile := #[]) : IO InputsBase := do
   let some parsed := d.snap.result? | return { importAt, gap? := some headerNotReadWhy }
@@ -1113,7 +1155,19 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
       if record?.isNone && gap?.isNone then gap? := some (noTraceWhy m)
       -- (the files of the cache are of the part of the module's record)
       let inPackages := record?.any inPkgs
-      for part in a.toArrays.flatten ++ record?.toArray do
+      -- (the stamp first: a build that writes the record from here on is a change)
+      let mut parts := a.toArrays.flatten
+      if let some record := record? then
+        if let some (mtimeNs, size) ← fileStamp record then
+          files := files.push { module := toString m, path := record, mtimeNs, size, inPackages }
+          if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
+        else parts := parts.push record
+        let text ← Ideil.Rt.IO.readControlText record recordMax
+        match recordNames? text m a with
+        | some true => pure ()
+        | some false => if tainted?.isNone then tainted? := some (toString m)
+        | none => if gap?.isNone then gap? := some (badTraceWhy m)
+      for part in parts do
         match ← fileStamp part with
         | some (mtimeNs, size) =>
           if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
@@ -1146,6 +1200,9 @@ def listInputs (d : DocState) (importAt : Nat) (arts : NameMap ImportArtifacts :
           files := files.push { module := toString m, path := part, mtimeNs := 0, size := 0,
                                 absent := true, inPackages }
         else if tainted?.isNone then tainted? := some (toString m)
+    -- (after its files: Lake writes the record before it puts a file back)
+    if let some (mtimeNs, _) ← fileStamp (path.withExtension "trace") then
+      if mtimeNs ≥ importAt && tainted?.isNone then tainted? := some (toString m)
   return { importAt, files, tainted?, gap? }
 
 /-- The files of the part `scope` of `base` (`InputFile.inPackages`) looked at again: the module of
