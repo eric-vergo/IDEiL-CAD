@@ -154,6 +154,7 @@ def Path.of? (e : Edge) : Except String Path := do
              bend := len u * (1 + m * d.abs), closed := true }
   | .beside .., _ => throw "a partial curve beside an ellipse"
   | .crossed .., _ => throw "an intersection curve of two quadrics"
+  | .tubed .., _ => throw "a crossing around a torus tube"
   | .traced _, _ => throw "a traced curve"
   | _, _ => throw "a curve without ends"
 

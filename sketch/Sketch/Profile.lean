@@ -79,7 +79,8 @@ def Solution.edges (sol : Solution) : List Edge :=
     | _ => none
 
 /-- A refusal of a profile. -/
-def Outline.refuse (msg : String) : Refusal := { kind := .malformed, message := s!"profile: {msg}" }
+def Outline.refuse (msg : String) : Refusal :=
+  { kind := .malformed, message := s!"sketch profile: {msg}" }
 
 /-- The legs from `at_` along the edges `rest` until the loop is back at `home`, at most
 `fuel` of them: at each end exactly one unused edge must go on. -/

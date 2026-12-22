@@ -25,6 +25,11 @@ private def otherBox : Solid :=
   match sample with
   | .prim sides _ => .prim sides (some ⟨(0, 0, 0), (2, 3, 5)⟩)
   | s => s
+private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"]⟩ sample
+private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"]⟩ sample
+private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"]⟩ sample
+private def nestedMarks : Solid := .note ⟨.approximate, []⟩ (namedBlock ∪ otherMark)
+
 private def success : Res Solid := .ok sample
 private def failureResult : Res Solid := .error "No solid"
 private def badPart : Solid := sample ∪ ball origin 0
@@ -154,6 +159,15 @@ private def nestedAngle : CoreM Unit := do
     if let .error why := r then
       unless expected == some why do throwError "angle failure {name}"
 
+run_cmd Elab.Command.liftTermElabM do
+  let env ← getEnv
+  let ms := env.header.moduleNames.filter (·.getRoot == `LeanKernel)
+  unless ms.size == 49 && kernelModules.size == ms.size && ms.all isKernel &&
+      isKernel `LeanKernel.Tags && isKernel `LeanKernel.Tubed do
+    throwError "unexpected kernel modules {ms}"
+  let missing ← uncoveredReaders env
+  unless missing.isEmpty do throwError "uncovered readers {missing}"
+
 run_cmd Elab.Command.liftCoreM do
   nestedAngle
   check ``clipped (← proposal ``nested false) (some .recipe)
@@ -161,10 +175,15 @@ run_cmd Elab.Command.liftCoreM do
 run_cmd Elab.Command.liftCoreM do
   limits (← proposal ``sample false)
   for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
+      ``namedBlock, ``otherNames, ``otherMark, ``nestedMarks,
       ``awkward, ``right, ``eqBlock, ``beqBlock, ``indexBlock, ``elseBlock, ``listBlock] do
     check n (← proposal n false)
   for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)
   let original ← proposal ``sample false
+  let named ← proposal ``namedBlock false
+  check ``otherNames named (some .recipe)
+  check ``otherMark named (some .recipe)
+  check ``namedBlock original (some .recipe)
   check ``changed original (some .recipe)
   check ``otherBox original (some .recipe)
   check ``hidden original (some .recipe)

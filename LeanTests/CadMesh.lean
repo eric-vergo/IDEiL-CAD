@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.View
 import CadView.Scene.Decode
@@ -46,7 +46,8 @@ in `docs/design/cad-mesh.md`.
   below 0, NaN or infinite draws no faces and states no bound, and the message says why.
 * **The scene**: it is written and read back; each face is the face of the boundary at its place,
   its identifier gives its surface's index and side, also for a whole face beside faces with
-  edges; every part is labeled approximate, with no tag and no source range.
+  edges. Every part is labeled approximate. A named solid passes the names on to its faces
+  and edges. Unnamed parts have empty tags. Source ranges are empty.
 * **Time** (`LeanTests.CadMesh.timing`, a timing unit): a ball cut close to its pole at a deviation
   of 0.003, some 40,000 triangles, in at most 10 s of CPU time.
 -/
@@ -855,7 +856,12 @@ private def axisChecks (check : Check) : IO Unit := do
     radii (.quad o (vec 0 0 a) 3 0 k) n r 2.5e-8
     radii (.quad o z 3 0 (k / (a * a))) n r 2.5e-8
   for (m, h) in [(a, 2.5e-162), (tiny, 1e-200)] do
-    radii (.spun o (vec 0 0 m) ⟨1, 0, 1, 0, 0, -3⟩) 100 r (r * h)
+    -- The full conic equals its reflection. Turning it squares the polynomial, so
+    -- the kernel refuses it. Check the same radii on a proper turned ellipse.
+    let bad := Surf.spun o (vec 0 0 m) ⟨1, 0, 1, 0, 0, -3⟩
+    check "cad mesh: a turned conic equal to its reflection is refused"
+      ((scene bad 100).toOption.isNone && !bad.proper) ""
+    radii (.spun o (vec 0 0 m) ⟨9, 0, 1, -12 * Surd.sqrtRat 3, 0, 9⟩) 100 r (r * h)
     radii (.spun o (vec 0 0 m) ⟨1, 0, 1, -6, 0, 8⟩) 100 4 h
   for m in [tiny, big] do
     radii (.quad o (vec 0 0 m) 3 0 (-(m * m))) 100 r r
@@ -922,8 +928,49 @@ private def budgetChecks (check : Check) : IO Unit := do
   check "cad mesh: the fallback counts the kernel trails before allocation"
     ((CadView.Cad.Mesh.fallback b 0.02 "unsupported" { points := 32 }).toOption.isNone) ""
 
+/-- Exercise the worker's encoded scene, including the kernel's names and tube points. -/
+private def recipeChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let z := vec 0 0 1
+  let cut := ring o z 4 1 ∩ halfSpace (vec 1 0 0) 1
+  let decode := fun s => do
+    let bytes ← CadView.Cad.View.sceneBytesOf (.ok s) 32
+    (CadView.Scene.decode bytes).mapError CadView.Scene.Refusal.text
+  let .ok b := boundary cut | check "cad mesh: a tube has a boundary" false ""
+  let .ok s := decode cut | check "cad mesh: a tube reads back" false ""
+  let mut ok := !s.edges.isEmpty && s.edges.size == b.edges.length
+  for edge in s.edges do
+    let some e := b.edges[edge.id.toNat]? | ok := false; continue
+    unless e.curve matches .tubed .. do ok := false
+    let mut prev : Option (Float × Float) := none
+    let ps := edge.points
+    unless ps.size ≥ 6 do ok := false
+    for i in [:ps.size / 3] do
+      let x := ps[3 * i]!
+      let y := ps[3 * i + 1]!
+      let h := ps[3 * i + 2]!
+      let r := (x * x + y * y).sqrt - 4
+      unless (x - 1).abs ≤ 1e-10 && (r * r + h * h - 1).abs ≤ 1e-10 do ok := false
+      if let some (u, v) := prev then
+        unless u * r + v * h ≥ 0 do ok := false
+      prev := some (r, h)
+  check "cad mesh: tube points lie on the plane and ring within a quarter turn"
+    (ok && s.deviation == 0 && s.faces.all (·.triangles.isEmpty) &&
+      s.message.contains "torus tube") s.message
+  let block := block o (vec 1 2 3)
+  let named := (block.tagged "x|:").tagged "α"
+  let .ok faces := decode named | check "cad mesh: a tagged block reads back" false ""
+  check "cad mesh: ordered names reach faces and their edges"
+    (faces.faces.size == 6 && faces.faces.all (·.tag == "2:α3:x|:") &&
+      faces.edges.size == 12 && faces.edges.all fun e =>
+        e.tag.startsWith "0|" && (e.tag.splitOn "/2:α3:x|:").length == 3) ""
+  check "cad mesh: invalid or oversized names are refused"
+    ((decode (block.tagged "a\nb")).toOption.isNone &&
+     (decode (block.tagged (String.ofList (List.replicate 257 'a')))).toOption.isNone) ""
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
+  recipeChecks check
   let δ := 0.02
   let o := vec 0 0 0
   -- Each kind against closed forms.

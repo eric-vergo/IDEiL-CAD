@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "a5bddfb9f405e1217450103b7aa75234f42b4417"
+def kernelRevision : String := "61b2cc3336a088376ba9d5c692b4f91036976bbb"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -527,31 +527,6 @@ private def putBox (b : Box) : Put Unit := do
 private def getBox : Get Box := do
   return ⟨(← getRat, ← getRat, ← getRat), (← getRat, ← getRat, ← getRat)⟩
 
-private def putSolid : Solid → Put Unit :=
-  putTree (fun d s => do
-    match s with
-    | .prim sides box =>
-      emit 0
-      putList (fun (a, flip) => do putSurf (d + 1) a; putBool flip) sides
-      putOpt putBox box
-      return []
-    | .union a b => emit 1; return [a, b]
-    | .inter a b => emit 2; return [a, b]
-    | .diff a b => emit 3; return [a, b]
-    | .refused why => emit 4; putRefusal (d + 1) why; return []) 0
-
-private def getSolid : Get Solid :=
-  getTree (fun d => do
-    match ← takeByte with
-    | 0 =>
-      let sides ← getList (do return (← getSurf (d + 1), ← getBool))
-      return .leaf (.prim sides (← getOpt getBox))
-    | 1 => return .next fun a => .next fun b => .leaf (.union a b)
-    | 2 => return .next fun a => .next fun b => .leaf (.inter a b)
-    | 3 => return .next fun a => .next fun b => .leaf (.diff a b)
-    | 4 => return .leaf (.refused (← getRefusal (d + 1)))
-    | _ => failure) 0
-
 private def putMark : Exactness → Put Unit
   | .exact => emit 0
   | .rounded => emit 1
@@ -564,11 +539,46 @@ private def getMark : Get Exactness := do
   | 2 => return .approximate
   | _ => failure
 
+private def putSolid : Solid → Put Unit :=
+  putTree (fun d s => do
+    match s with
+    | .prim sides box =>
+      emit 0
+      putList (fun (a, flip) => do putSurf (d + 1) a; putBool flip) sides
+      putOpt putBox box
+      return []
+    | .union a b => emit 1; return [a, b]
+    | .inter a b => emit 2; return [a, b]
+    | .diff a b => emit 3; return [a, b]
+    | .refused why => emit 4; putRefusal (d + 1) why; return []
+    | .note ⟨mark, tags⟩ child =>
+      emit 5
+      putMark mark
+      putList putText tags
+      return [child]) 0
+
+private def getSolid : Get Solid :=
+  getTree (fun d => do
+    match ← takeByte with
+    | 0 =>
+      let sides ← getList (do return (← getSurf (d + 1), ← getBool))
+      return .leaf (.prim sides (← getOpt getBox))
+    | 1 => return .next fun a => .next fun b => .leaf (.union a b)
+    | 2 => return .next fun a => .next fun b => .leaf (.inter a b)
+    | 3 => return .next fun a => .next fun b => .leaf (.diff a b)
+    | 4 => return .leaf (.refused (← getRefusal (d + 1)))
+    | 5 =>
+      let note : Note := ⟨← getMark, ← getList getText⟩
+      return .next fun child => .leaf (.note note child)
+    | _ => failure) 0
+
 private def putSign : Inexact → Put Unit
   | .traced a b => do emit 0; putSurf 0 a; putSurf 0 b
   | .tips ss => do emit 1; putList (putSurf 0) ss
   | .tracer a b => do emit 2; putSurf 0 a; putSurf 0 b
   | .vertex ss => do emit 3; putList (putSurf 0) ss
+  | .tube a b => do emit 4; putSurf 0 a; putSurf 0 b
+  | .saddle a b => do emit 5; putSurf 0 a; putSurf 0 b
 
 private def getSign : Get Inexact := do
   match ← takeByte with
@@ -576,6 +586,8 @@ private def getSign : Get Inexact := do
   | 1 => return .tips (← getList (getSurf 0))
   | 2 => return .tracer (← getSurf 0) (← getSurf 0)
   | 3 => return .vertex (← getList (getSurf 0))
+  | 4 => return .tube (← getSurf 0) (← getSurf 0)
+  | 5 => return .saddle (← getSurf 0) (← getSurf 0)
   | _ => failure
 
 private def putBounds (b : Rat × Rat) : Put Unit := do
@@ -746,7 +758,7 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 1 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 2 ++ kernelRevision.toUTF8
 
 private def putHeader (r : Request) : Put Unit := do
   guard (r.build.size == 32 && r.depth ≤ maxBoundsDepth && r.angles.size ≤ maxAngles)

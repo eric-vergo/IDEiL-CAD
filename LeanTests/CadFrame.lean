@@ -25,9 +25,9 @@ is opaque while every pixel whose centre lies outside it by more than a pixel is
 (leancad writes palette indices uncompressed, index 0 transparent). The same comparison with the
 width of a pixel halved, and with `up` reversed, fails: the check sees a wrong frame.
 
-A solid that leancad refuses (`LeanKernel.Solid.no`) has no picture, with leancad's reason, as it
-has no scene. Neither has a solid with a number that leancad's exact arithmetic does not cover, with
-the reason of `CadView.Cad.badNumber?`.
+A solid that `LeanKernel.Brep.checked` refuses, including a half-space with no end, has no picture,
+with leancad's reason, as it has no scene. Neither has a solid with a number that leancad's exact
+arithmetic does not cover, with the reason of `CadView.Cad.badNumber?`.
 -/
 
 namespace LeanTests.CadFrame
@@ -249,6 +249,12 @@ def run (check : Check) : IO Unit := do
       ("traced cut", ringA ∩ halfSpace (vec 1 0 1) 0), ("small cut", small)] do
     samePicture check part (name ++ " front") (vec 0 1 0)
     samePicture check part (name ++ " oblique") (vec (-1) 2 (-1))
+  let openPart := halfSpace (vec 1 0 0) 0
+  let picture := CadView.Cad.View.pictureOf (.ok openPart) #[0, 0, -1, 0, 1, 0] 64
+  let refused := match Brep.checked openPart, picture with
+    | .error why, .error e => why.kind == .unclosed && e == toString why
+    | _, _ => false
+  check "cad frame: an open part keeps the kernel refusal before the box check" refused ""
   -- a solid that leancad refuses has no picture, with leancad's reason
   let bad := block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec 0 0 0) 0
   let why := (bad.no.map toString).getD ""

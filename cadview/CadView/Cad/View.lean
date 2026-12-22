@@ -120,7 +120,7 @@ def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := 
   if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
   let room ← budget b divisions δ
   let m ← Mesh.tessellateWithin b δ room
-  match Scene.encodeChecked m.scene with
+  match Scene.encodeChecked (← m.namedScene b s) with
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
 
