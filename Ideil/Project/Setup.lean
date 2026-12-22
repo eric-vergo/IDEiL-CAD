@@ -1439,18 +1439,24 @@ def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
         return (rec.setup, true)
   return (← searchPath p ws file timeoutMs header? cad, false)
 
+/-- The limit for a question to Lake that runs behind an engine and that the marks of the file wait
+for. The engine works meanwhile, so the limit is longer than that of a lookup before an engine
+starts: over Mathlib, Lake can need more than half a minute on a machine that is busy. -/
+def behindTimeoutMs : Nat := 180000
+
 /-- The check of the file itself behind an engine that started from a kept answer or from the
-record: `setup-file` at utility class. An answer without a warning is cached for the file
-(`SetupResult.keeps`). As for a full lookup, it gets the library directories of the project and the
-source path of the record. It is also merged into the record (`ProjectRecord.merge`). `header?` and
-`cad` are as in `runSetupFile`, and an answer for a header is not kept. -/
+record: `setup-file` in the scheduling class `qos`. An answer without a warning is cached for the
+file (`SetupResult.keeps`). As for a full lookup, it gets the library directories of the project and
+the source path of the record. It is also merged into the record (`ProjectRecord.merge`). `header?`
+and `cad` are as in `runSetupFile`, and an answer for a header is not kept. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
-    (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
+    (header? : Option ModuleHeader := none) (cad : Bool := false)
+    (qos : Ideil.Rt.IO.SpawnQos := .utility) : IO SetupResult := do
   let file ← absolutize file
   let real ← Ideil.Rt.IO.physicalPath file
   let header ← headerOf file
-  let (r, named) ← askSetup p ws (← lakeFor ws) file timeoutMs (qos := .utility)
+  let (r, named) ← askSetup p ws (← lakeFor ws) file timeoutMs (qos := qos)
     (header? := header?) (cad := cad)
   if r.warning?.isSome then return r
   let rec? ← record? ws

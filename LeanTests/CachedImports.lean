@@ -464,7 +464,7 @@ def notBuilt (check : Check) : IO Unit := eachKind false false fun c => do
     check s!"{c.kind}: an engine that goes on after its import was edited: Lake says not built"
       (unbuilt v) s!"{repr v}"
   c.opened fun _ info ms => do
-    let v ← late info
+    let v ← late (← info.recheck (← LeanTests.Support.permit .engine) c.file)
     check s!"{c.kind}: opened again after its import was edited: Lake says not built"
       (info.setup?.any (·.source == "cached") && unbuilt v) s!"{repr v} {ms}"
 

@@ -76,10 +76,10 @@ project on any toolchain other than that of IDEiL. Thus its route decides betwee
 plain server. A project on the toolchain of IDEiL keeps the engines of IDEiL.
 
 A later file of a project starts from the project record, and a file that was open before starts
-from the answer kept for it (`startSetup`). In both cases its own `setup-file` runs behind the
-engine (`ProjectInfo.check?`), and the bridge acts on its verdict (`ProjectInfo.lateVerdict?`).
-`ProjectInfo.recheck` starts the same check when an engine that runs moves to a different file of
-its project, or imports again.
+from the answer kept for it (`startSetup`). For a later file, its own `setup-file` runs behind the
+engine at once (`ProjectInfo.check?`), and the bridge acts on its verdict
+(`ProjectInfo.lateVerdict?`). `ProjectInfo.recheck` starts the same check when an engine that runs
+moves to a different file of its project, and after each import that an engine made.
 
 The workspace is that of `engineWorkspace?` (a path package of an enclosing workspace uses that
 workspace). A workspace whose dependencies are not downloaded runs no Lake. The warning says so,
@@ -420,15 +420,16 @@ private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option S
   | none => return {}
 
 -- `info` with `file`'s own check, for the header of `asked`, started behind its engine (`checkFile`
--- on a dedicated task) when `fast` (the engine started from a kept answer or from the project
--- record).
+-- on a dedicated task). With `waits`, the marks of the file wait for the answer: Lake runs in the
+-- ordinary scheduling class then, because the utility class makes it many times slower on a busy
+-- machine.
 private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (info : ProjectInfo) (ws : Workspace) (file : System.FilePath) (asked : Asked)
-    (fast : Bool) : IO ProjectInfo := do
-  if !fast then return info
+    (waits : Bool) : IO ProjectInfo := do
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do
-    checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
+    if waits then checkFile permit ws file behindTimeoutMs asked.header? asked.cad .inherit
+    else checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
   return { info with check? := some t, checkFile? := some file }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace, or started to
@@ -437,11 +438,22 @@ and its answer is judged against the setup of the engine. A kept answer does not
 an import can have changed since then. IDEiL does not change an engine without a setup (external,
 outside a project). In a workspace whose dependencies are missing no Lake runs, and the answer is
 the warning that says so. `text?` is the text that the engine has, when it can be another one than
-that on disk: its header is the one that Lake is asked about. -/
+that on disk: its header is the one that Lake is asked about. With `waits`, the marks of the file
+wait for this answer (`behindTimeoutMs`). -/
 def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (info : ProjectInfo)
-    (file : System.FilePath) (text? : Option String := none) : IO ProjectInfo := do
+    (file : System.FilePath) (text? : Option String := none) (waits : Bool := true) :
+    IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
-  withCheck permit info ws file (← askedFor ws file text?) true
+  withCheck permit info ws file (← askedFor ws file text?) waits
+
+-- `info` of an engine that starts with the setup `r`. `fast` tells if `r` is one from before
+-- (`startSetup`). The project record is that of another file, so Lake is asked immediately if this
+-- file needs another setup. A kept answer is that of this file and this header: nothing would come
+-- of a question before the import, and the caller asks after it (`ProjectInfo.recheck`).
+private def withEarlyCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
+    (info : ProjectInfo) (ws : Workspace) (file : System.FilePath) (asked : Asked)
+    (r : SetupResult) (fast : Bool) : IO ProjectInfo := do
+  if fast && r.source != "cached" then withCheck permit info ws file asked false else return info
 
 /-- True if `doc` is the file `file` in the workspace of `info`: the same path, or another spelling
 that leads to the same file (`Ideil.Rt.IO.physicalPath`) from the same workspace. -/
@@ -593,7 +605,8 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
       (importArts := Engine.Embedded.importArtsOf r.importArts) (confirm := confirmImport permit)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
-    return (Bundled.withNotes bundled.refused eng, ← withCheck permit info ws file asked fast)
+    return (Bundled.withNotes bundled.refused eng,
+      ← withEarlyCheck permit info ws file asked r fast)
 
 /-- The supervised engine for worker `cmd` (`SharedRuntime.workerCommand`), with the command line
 `args` of the worker itself, with its `Engine.Supervised.Handle`. The arguments of the launcher come
@@ -682,7 +695,8 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
       (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=
       { ws? := some ws, toolchainTag? := tag, warning?, setup? := some r, hostsPlugins, bundled }
-    return (Bundled.withNotes bundled.refused eng, h, ← withCheck permit info ws file asked fast)
+    return (Bundled.withNotes bundled.refused eng, h,
+      ← withEarlyCheck permit info ws file asked r fast)
 
 /-- `createSupervisedWith` without the handle of the worker. -/
 def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)

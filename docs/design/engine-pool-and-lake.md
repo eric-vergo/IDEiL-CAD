@@ -139,8 +139,8 @@ import of `CadView`").
 ### Reusing the lookup across a project's files
 
 The first lookup in a workspace fills its project record; a later file of the same project starts from
-it, and a file that was open before starts from the answer kept for it. In both cases its own
-`setup-file` runs behind the engine, which is replaced once when the late answer needs it
+it, and a file that was open before starts from the answer kept for it. Lake is asked about the file
+itself behind the engine, which is replaced once when the late answer needs it
 (`project-settings.md`, "The project record"). Until that answer arrives the engine item carries
 ` [awaiting Lake]` (`EngineRun.awaitingLake`), and a file Lake gave no answer for shows
 ` [no project settings]` (`EngineRun.noProject`). Whether a precompiled project's files may start from the record depends on the

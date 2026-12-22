@@ -302,9 +302,9 @@ project:
 : A file that was open before
 
   The answer of Lake for the file is kept while the settings of the project and the header of the
-  file are the same. The engine starts from it immediately, and {name}`Ideil.Project.checkFile` asks
-  Lake behind it as for a later file: the source of an import can be edited and not built since
-  then. Until Lake answers, the file has no dash and no tick.
+  file are the same. The engine starts from it immediately. Lake is asked after the import (below):
+  the source of an import can be edited and not built since then. Until Lake answers, the file has
+  no dash and no tick.
 
 : A running engine that changes to a different file
 
@@ -318,7 +318,10 @@ project:
   built since then, or a build can write its files between the answer and the import. So the bridge
   asks Lake again when the engine finished the first check after an import, with the header of that
   import (`recheckProject`). An engine imports when it is created, when it starts again, and when
-  it gets a text with another header. An edit below the header asks nothing.
+  it gets a text with another header. An edit below the header asks nothing. The marks wait for
+  this answer, so this question runs in the ordinary scheduling class: on a busy machine, the
+  utility class makes Lake many times slower. Its limit is
+  {name}`Ideil.Project.behindTimeoutMs`.
 
 : An import that leads to the CAD library
 

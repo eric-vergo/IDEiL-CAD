@@ -281,11 +281,13 @@ def switchKeepsDoc (tag : Option (EngineKind × Option System.FilePath))
 /-- Asks Lake about `abs`, the file of the active engine, with the header of `text`, behind the
 engine (`Project.ProjectInfo.recheck`), which has the setup of an answer from before. The tick waits
 for the answer (`ProjectInfo.check?`), also when the tab is left and shown again, so the member of
-the pool gets it too. Lake runs only where the engine may: the same trust question as `openOp`. -/
-def recheckProject (br : Bridge) (abs : System.FilePath) (text : String) : IO Unit := do
+the pool gets it too. Lake runs only where the engine may: the same trust question as `openOp`.
+`waits` is as in `ProjectInfo.recheck`. -/
+def recheckProject (br : Bridge) (abs : System.FilePath) (text : String) (waits : Bool := true) :
+    IO Unit := do
   let some info ← br.sh.project.get | return
   let some permit ← (try some <$> Ideil.Rt.Permit.ask .engine abs catch _ => pure none) | return
-  let info ← info.recheck permit abs (some text)
+  let info ← info.recheck permit abs (some text) waits
   br.sh.project.set (some info)
   if let some key ← br.sh.activeKey.get then
     br.sh.pool.modify (·.modifyState key fun st => { st with info })
@@ -358,8 +360,9 @@ def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : 
     else if k == kind && r == root then
       e.openDoc abs text
       br.sh.engineDoc.set (some abs)
-      -- the engine's setup is another file's: this file's own Lake answer is judged behind it
-      recheckProject br abs text
+      -- the engine's setup is another file's: this file's own Lake answer is judged behind it, as
+      -- early as it comes (the marks wait for the one after the import, `poll`)
+      recheckProject br abs text (waits := false)
     else
       release br e (background := false)
       detach br

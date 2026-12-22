@@ -159,7 +159,7 @@ that can be used (above); else the record, when it serves the file (`ProjectReco
 root, unchanged stamps, the file inside the root, and not precompiled unless `servePrecompiled`), no
 dependency is missing and no answer is kept for the file (a kept one that cannot be used leads to an
 `.olean` that is gone, which an engine started from the record would not find either); else the full
-lookup. When a kept answer or the record was used, the file's own `setup-file` runs behind the
+lookup. When the record was used, the file's own `setup-file` runs behind the
 engine on a dedicated task at utility class (`Setup.checkFile`, `ProjectInfo.check?`); its answer is
 cached for the file and merged into the record (`ProjectRecord.merge`: roots added; shared libraries
 or plugins in it mark the project as precompiled). The bridge reads the verdict once the task has
@@ -175,8 +175,8 @@ finished (`ProjectInfo.lateVerdict?`, `Setup.judge`, paths compared after `realp
 A tab switch inside one workspace keeps the running engine; the new file's own answer is judged the
 same way (`ProjectInfo.recheck`).
 
-**The answer that the marks rest on.** The questions above find early that an engine needs another setup.
-No mark rests on their answers. A mark rests on an answer that Lake gave after the engine made its import,
+**The answer that the marks rest on.** The question above finds early that an engine needs another setup.
+No mark rests on its answer. A mark rests on an answer that Lake gave after the engine made its import,
 for the header of that import. The bridge asks for it in the first poll that finds the check of the import
 finished (`Local.lakeFor?`, `EngineBridge.recheckProject`), and the marks wait for it. An engine imports when
 it is created, when it starts again, and when it gets a text with another header, typed or read from the
