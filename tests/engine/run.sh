@@ -39,9 +39,9 @@ if [ -z "${IDEIL_SUITE_TOOLCHAIN_DIR:-}" ]; then
 fi
 lake="$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake"
 
-# The numeric sketch fixture is a plain Lean client of a separate library.
+# The sketch fixtures are clients of a separate package.
 if [ -z "${ENGINE_LANE:-}" ]; then
-  "$lake" build sketch/SketchNumeric || { echo "numeric sketch build failed"; exit 1; }
+  "$lake" build sketch/SketchNumeric sketch/SketchSamples || { echo "sketch build failed"; exit 1; }
 fi
 update=0; serial=0
 [ "${1:-}" = "--update" ] && update=1
@@ -68,6 +68,16 @@ fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
 # lane <name>: succeed when this process runs that lane (every lane when ENGINE_LANE is unset).
 lane() { [ -z "${ENGINE_LANE:-}" ] || [ "$ENGINE_LANE" = "$1" ]; }
+# sketch_current LIBRARY: succeed when Lake calls this library of sketch/ and the libraries of the app
+# up to date. The private lean reads compiled imports as they are, so the measurement of a module
+# older than its source would pass as exact.
+sketch_current() {
+  local log="$out/sketch-current-$1-${ENGINE_LANE:-all}.log"
+  (cd "$root" && "$lake" --no-build build lean-libs "sketch/$1") >"$log" 2>&1 && return 0
+  echo "FAIL $1: not up to date; run: lake build lean-libs sketch/$1"
+  sed 's/^/    /' "$log" | tail -5
+  return 1
+}
 if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the lanes at once
   rm -rf "$out"; mkdir -p "$out/par"; jobs="$out/par/jobs.tsv"; : >"$jobs"; lanes=()
   for f in "$fx"/*.lean; do lanes+=("fx:$(basename "$f" .lean)"); done
@@ -1139,8 +1149,7 @@ if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ] || [ "${ENGINE_LANE:-}" = cadv
   sketch_stage=$(mktemp -d /tmp/ideil-sketch-cad.XXXXXXXX) || exit 1
   sketch_dist="$sketch_stage/compiler"
   plain_path="$sketch_dist/lean-libs/leancad:$sketch_dist/lean-libs/cadview"
-  if [ ! -f "$sketch_path/SketchNumeric.olean" ]; then
-    echo "FAIL numeric sketch: build sketch/SketchNumeric first"
+  if ! sketch_current SketchNumeric; then
     fail=$((fail+1))
   elif (cd "$root" && bash scripts/cad-distribution.sh "$sketch_dist") >"$out/sketch-build" 2>&1 &&
       (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
@@ -1357,7 +1366,8 @@ cp "$root"/tests/fixtures/cad/*.lean "$root"/samples/*.lean "$cd_/"
 # Compare with the compiler of the matching distribution. Deliberately different
 # roots below, and the independent symbol census, still use the stock toolchain.
 # plain_lean, and "plain lean" in the name of a check that runs it, is that private
-# compiler run outside the engines.
+# compiler run outside the engines. It checks no import: each block compiles the
+# modules of a project in the same run, or asks Lake first (sketch_current).
 cad_dist="$cd_/compiler"
 if ! (cd "$root" && bash scripts/cad-distribution.sh "$cad_dist") >"$out/cad-distribution.log" 2>&1; then
   cat "$out/cad-distribution.log" >&2
@@ -1721,8 +1731,8 @@ fi
 # a solid that the sketcher makes (tests/fixtures/cad/sketched), in the private lean with the sketcher's
 # modules on the search path, which #cad looks into as a project's own: exact, not proved.
 sk="$root/sketch/.lake/build/lib/lean"
-if [ ! -f "$sk/SketchSamples/Slot.olean" ]; then
-  fail=$((fail+1)); echo "FAIL cad: the sketcher's modules are not built ($sk; lake build sketch/SketchSamples)"
+if ! sketch_current SketchSamples; then
+  fail=$((fail+1))
 else
   (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedSlot.lean) \
     >"$out/cad-sketched.out" 2>&1

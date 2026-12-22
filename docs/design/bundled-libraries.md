@@ -226,11 +226,11 @@ under a name of the installation, unless the client imports it as well. A client
 also stops if a module below it kept its ordinary trace over an untracked import.
 No record of these checks outlives the command.
 
-The private compiler without Lake, `lean FILE` or `lake env lean FILE`, reads the
-compiled imports as they are, so it can call the measurement of an old definition
-exact. Checking the imports takes one of the commands above, for one file
-`lake lean FILE`. Plugins, `needs`, custom targets and files that a module reads at
-elaboration (`include_str`) keep Lake's own rules, since they are not imports.
+`lean FILE` and `lake env lean FILE` give the private compiler whatever compiled
+imports are on the path, so every result of such a run, theorems included, is about
+those files; `lake lean FILE` checks the imports first and is the one to use. Plugins,
+`needs`, custom targets and files that a module reads at elaboration (`include_str`)
+keep Lake's own rules, since they are not imports.
 
 Only a successful standalone TOML build without dependencies, overrides or
 bootstrap can keep a record after a compiler used the CAD host. For dynamic
@@ -352,17 +352,21 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
 
 To use the command outside the editor, start with a trusted app, its matching toolchain
 and a new directory in a private folder. Give absolute paths for all three. Keep the
-installation and toolchain unchanged while they are in use.
+installation and toolchain unchanged while they are in use. Then work in the folder of
+a project. For a single file, a `lakefile.toml` that only gives a name is enough.
 
 ```sh
 "$app/Contents/MacOS/cad-entry" --prepare "$new" "$toolchain"
-LEAN_PATH="$new/lean-libs/leancad:$new/lean-libs/cadview" "$new/bin/lean" Example.lean
+cd "$project"
+"$new/bin/lake" lean Example.lean
 "$new/bin/lake" build
 ```
 
 The launcher checks the files and prepares two private entry points outside the app.
-The project for the last command must provide its imports. Stock Lean remains available.
-With an ordinary import it can report only approximate measurements.
+The first Lake command measures one file and the second builds the project. Both check
+the imports first. The installation supplies `CadView` and leancad. A project that
+declares leancad itself imports `LeanKernel` beside `CadView`. Stock Lean remains
+available. With an ordinary import it can report only approximate measurements.
 
 ## The release and its checks
 

@@ -982,15 +982,16 @@ every import, also when a process imports again after a module was rebuilt.
    When an imported module is built again and the module that imports it is not, the code that
    runs is that of the old version while the scan reads the declarations of the new one, and the
    declarations alone cannot diagnose an inconsistent build. The binding still checks the
-   proposal against the declarations that the kernel actually has. IDEiL's engines ask Lake
-   about the imports of a file with `lake --no-build setup-file` (`Ideil.Project.Setup`), which
-   reports such a module as not built: the editor shows the warning "imports not built", and the
-   engine imports the files on disk as they are. An answer without a warning is kept for the file
-   while the settings of the project are unchanged, so a module built again after that answer is
-   not asked about. The scan reads declarations, not compiled code, so it cannot see the old
-   code, and the times of the files do not tell either: Lake's caches unpack modules in no order of
-   their imports (in a copy of Mathlib fetched that way, 6054 of 8712 modules are older than one of
-   the modules they import), so a check of the times would weaken correct labels everywhere.
+   proposal against the declarations that the kernel actually has. `lean FILE` and
+   `lake env lean FILE` give the compiler whatever compiled imports are on the path, so every
+   result of such a run, theorems included, is about those files; `lake lean FILE` checks the
+   imports first and is the one to use. The editor asks Lake too: in a project it shows no
+   measurement until Lake has confirmed the imports of the file, and it discards an answer when
+   an imported module changed in the meantime (`docs/design/bundled-libraries.md`). The scan
+   reads declarations, not compiled code, so it cannot see the old code, and the times of the
+   files do not tell either: Lake's caches unpack modules in no order of their imports (in a copy
+   of Mathlib fetched that way, 6054 of 8712 modules are older than one of the modules they
+   import), so a check of the times would weaken correct labels everywhere.
 8. A wrong volume that the comparison with the bounds does not see (section "The volume against
    its bounds"): one within the bounds at the depth used, one of a recipe whose box misses its part
    (a box given by hand weakens the label; one that `Solid.boxed` computes does through the list),
@@ -1242,9 +1243,9 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
     own library, approximate in a size of the module, and a constant exported under the symbol of a
     definition of the importing file, which makes that definition approximate;
   - `sketched/SketchedSlot.lean`: the slot of the sketcher's samples, solved and extruded, in the
-    verified private `lean` with the sketcher's modules: volume 600 + 50·π, exact, not proved. Stock
-    `lean` with the same modules reports approximate values with the warning about the origin of the
-    command;
+    verified private `lean` with the sketcher's modules, which Lake must call up to date first:
+    volume 600 + 50·π, exact, not proved. Stock `lean` with the same modules reports approximate
+    values with the warning about the origin of the command;
   - `VolumeBounds.lean`: the recipe `rounded` (a block cut by a cone, less a post with a round
     notch) with the error for a volume outside its bounds at the default depth and its values at
     depth 4 (one process, so the depth is part of the memo's key); two negative volumes, with and
