@@ -89,6 +89,9 @@ change what a tick rests on in ways the editor is not told about, with the real 
   import while the engine takes the new one. With nothing done after the save, the drawing gets its
   new volume and the errors of a theorem that the new height breaks, it keeps them, and it has no
   tick.
+* **Drawings in a file that is typed in while it is checked.** Lines are typed at the end of the
+  file while a command before its two drawings waits, and while the first drawing is measured. Both
+  get their volumes, and both are "exact, not proved".
 
 Each test starts the real `ideil` under the pty harness. Python because the tests drive the app from
 outside as a black box through a pseudo-terminal (harness_py.py) and run the toolchain's `lake`
@@ -896,6 +899,56 @@ class VerdictGroundTest(unittest.TestCase):
     def test_rebuilt_import_and_then_a_save_embedded(self):
         """The embedded engine, in the editor's own process, with the module built before the save."""
         self.save_beside_a_rebuilt_import("embedded", build_first=True)
+
+    def typed_while_checked(self, engine):
+        """A line is typed at the end of a file while a command before its two drawings waits, and
+        another line while the first drawing is measured. Both drawings get their exact volumes.
+
+        The command writes the file `at`, and it goes on when there is no file `closed`. The height
+        of the first drawing takes seconds to compute."""
+        at, closed = (os.path.join(self.proj, name) for name in ("at", "closed"))
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\n[[lean_lib]]\nname = "Typed"\n')
+        typed = self.write(
+            "Typed.lean",
+            "import CadView\nopen LeanKernel Solid\nset_option cad.timeout 60000\n"
+            "def late (n : Nat) : Nat := Nat.gcd (n * 3 ^ 9000000) (n * 5 ^ 6000000)\n"
+            '#eval show IO Unit from do\n  IO.FS.writeFile "%s" ""\n'
+            '  while (← System.FilePath.pathExists "%s") do IO.sleep 20\n'
+            "#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (late 4 : Rat)))\n"
+            "#cad block (vec 0 0 0) (vec 2 3 5)\n" % (at, closed))
+        self.write("closed", "")
+        app = self.start_with_messages([typed], engine)
+
+        def no_volume_for(secs):
+            end = time.time() + secs
+            while time.time() < end:
+                app.pump()
+                self.assertNotRegex(app.text(), r"volume \d", "a drawing was measured too early")
+                time.sleep(0.02)
+
+        app.wait_until(lambda _: os.path.exists(at), "the command before the drawings", 180)
+        app.send_keys("<C-End>-- one")
+        app.wait_for("-- one", timeout=30)
+        no_volume_for(1)
+        os.unlink(closed)
+        no_volume_for(1)
+        app.send_keys("<Enter>-- two")
+        app.wait_for("-- two", timeout=30)
+        no_volume_for(0.5)
+        app.send_keys("<F10>")
+        for line, volume in ((8, 24), (9, 30)):
+            app.wait_for(r"Typed\.lean:%d:6 info: volume %d: exact, not proved" % (line, volume),
+                         timeout=180)
+        self.assertNotIn("approximate", app.text())
+
+    def test_typed_while_checked_supervised(self):
+        """The supervised engine."""
+        self.typed_while_checked("supervised")
+
+    def test_typed_while_checked_embedded(self):
+        """The embedded engine, in the editor's own process."""
+        self.typed_while_checked("embedded")
 
     def test_hidden_tab_shows_no_tick_and_none_before_its_engine_confirms(self):
         """Only the tab in front shows a tick. A checked tab that is hidden shows the neutral mark.

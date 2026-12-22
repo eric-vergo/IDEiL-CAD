@@ -121,12 +121,17 @@ and it does not rest on what is shown:
 The command also asks the token that Lean sets for each command that it drops
 (`Measure.Session.commit`). It says nothing when the lease ended or the token is set.
 
-The text and Lean's syntax differ in two places. Lean compares the header without the comments and
-blanks around it, so a change there that leaves the first command at its place keeps every command,
-and it ends no lease. Text that the parser skips after an error is in no command. A change of the
-same length there keeps the commands below, but not their leases: a measurement that was under way
-gives no result, and one that starts later in the run before gets the ordinary label, until the
-command is elaborated again.
+The text and Lean's syntax differ in three places. Lean compares the header without the comments
+and blanks around it, so a change there that leaves the first command at its place keeps every
+command, and it ends no lease. Text that the parser skips after an error is in no command. A change
+of the same length there keeps the commands below, but not their leases: a measurement that was
+under way gives no result, and one that starts later in the run before gets the ordinary label,
+until the command is elaborated again. A command at the very end of its text can go on in what is
+typed there: `#cad s` becomes `#cad s2`. Its lease holds, because each byte of it is still there,
+but Lean drops the command and sets its token, so its result is not shown.
+
+`LeanTests/TypedBelow.lean` compares `changedFrom?` with Lean's own processor for random edits, asks
+the leases one by one, and types in files while both engines and the worker check them.
 
 The worker of the CAD view has no lease, because its `#cad` measures nothing. A scene and a
 picture have the version of the text that they show (`cad-worker.md`, "The supervisor").
