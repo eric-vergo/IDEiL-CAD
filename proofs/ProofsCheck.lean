@@ -1214,12 +1214,12 @@ def allowedReplacements : Array Replacement :=
       why := "release a compacted module after copying the names of its imports",
       declDigest := Pins.digestOf "Ideil.Engine.Embedded.moduleImports.unsafe_impl_2",
       implDigest := Pins.digestOf "Ideil.Engine.Embedded.moduleImports.unsafe_1" },
-    { decl := "Ideil.Engine.Embedded.setupImports.unsafe_impl_4",
-      impl := "Ideil.Engine.Embedded.setupImports.unsafe_3",
+    { decl := "Ideil.Engine.Embedded.setupImports.unsafe_impl_6",
+      impl := "Ideil.Engine.Embedded.setupImports.unsafe_5",
       why := "an `unsafe` block (`Lean.enableInitializersExecution`) before the engine imports a \
         project",
-      declDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_impl_4",
-      implDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_3" },
+      declDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_impl_6",
+      implDigest := Pins.digestOf "Ideil.Engine.Embedded.setupImports.unsafe_5" },
     { decl := "Ideil.Engine.Embedded.CadHost.install",
       impl := "Ideil.Engine.Embedded.CadHost.installUnsafe",
       why := "the verified CAD dispatch import and its checked installer, under an engine \
