@@ -913,7 +913,7 @@ Two of them bound what every tick means, so they come first:
 2. **An imported source edited but not rebuilt** changes no mark of a tab that is already checked: Lean itself
    would still import the old `.olean`, so the mark keeps saying what Lean would say; it changes once the import
    is built (the module docstring of `TabCheck.lean`). A file whose engine starts in that state (opened then, also
-   for a second time, or Restart Engine), or imports again because another import was built or the header was edited, asks Lake, gets
+   for a second time, or Restart Engine), or imports again because another import was built, the header was edited or a line above the imports was typed, asks Lake, gets
    no answer ("imports not built") and shows `L?`: no dash and no tick. A kept answer of Lake lets the engine
    start, but no mark rests on it: Lake is asked after each import that an engine makes, for the header of
    that import, and there is no dash and no tick before it answers (`Local.lakeFor?`).
@@ -937,7 +937,16 @@ Two of them bound what every tick means, so they come first:
    that Lake names is imported from the file it names when two build folders hold one. For an import written
    into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer
    `incomplete` (T16b) when two folders hold a compiled file of the module, or when no source folder of the
-   project holds its source.
+   project holds its source. Lake's answer counts for the mark only when it accounts for every
+   module that the import loaded, direct and transitive (`Account`): it names the module, and the file it names
+   is the one that was loaded, by its real path. Only the modules of the toolchain and of the app's own
+   libraries need no name, and the real path of the file decides that. (When Lake names a module that came from
+   the app, the files are compared.) Anything else is `L?` with the reason: a
+   module that no library of the project has any more, another file, an answer that is not there or cannot be
+   read. For a header with `module`, Lake names only a part of what Lean loads, so it is asked for the same
+   imports without `module` too, and the two answers must agree. The files that an import read are listed when
+   it is over, so other files that take their place during the check, also older ones, are a change. A file outside each project has no Lake to
+   ask, and its mark rests on the files that the search path leads to.
    The same move leaves an old record of a build. The record in the package that has the module's source is
    the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of
    Lake's build of M, …"). A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late

@@ -55,6 +55,10 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.SetupResult.ledBy}
 
+{apiDecl Ideil.Project.SetupResult.agrees}
+
+{apiDecl Ideil.Project.SetupResult.unaccounted?}
+
 {apiDecl Ideil.Project.SetupResult.filesThere}
 
 {apiDecl Ideil.Project.trustRecheckMs}
@@ -175,8 +179,6 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.ProjectRecord.merge}
 
-{apiDecl Ideil.Project.headerKey}
-
 {apiDecl Ideil.Project.record?}
 
 {apiDecl Ideil.Project.putRecord}
@@ -202,6 +204,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.startSetup}
 
 {apiDecl Ideil.Project.behindTimeoutMs}
+
+{apiDecl Ideil.Project.lookupLimitMs}
 
 {apiDecl Ideil.Project.checkFile}
 

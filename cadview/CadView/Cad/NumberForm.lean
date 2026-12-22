@@ -94,7 +94,8 @@ def numbersOf : Surf → List Surd
 /-- The refusal of the recipe `s` when it has a number that is not of leancad's form
 (`formFault?`), with the surface that has it. Every constructor is here with all that it holds. The
 corners of a box are rational numbers, which have no root, and their type is written so that a
-change of it stops the build. A refused part has no surface. -/
+change of it stops the build. A refused part has no surface. A note holds a mark and names, which
+are written with their types too, and no number. -/
 def badNumber? : Solid → Option Refusal
   | .prim sides box =>
     let _ : Option ((Rat × Rat × Rat) × (Rat × Rat × Rat)) := box.map fun ⟨lo, hi⟩ => (lo, hi)
@@ -106,6 +107,7 @@ def badNumber? : Solid → Option Refusal
             Surd.sqrtRat? give)" }
   | .union a b | .inter a b | .diff a b => (badNumber? a).orElse fun _ => badNumber? b
   | .refused _ => none
+  | .note ⟨(_ : Exactness), (_ : List String)⟩ s => badNumber? s
 
 /-- The boundary that leancad builds for the recipe `s`, or its refusal. A recipe with a number that
 is not of leancad's form is refused, and leancad is not asked (`badNumber?`). -/

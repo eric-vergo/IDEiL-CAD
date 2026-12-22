@@ -49,6 +49,8 @@ tag := "api-Ideil.Engine.Types-types"
 
 {apiDecl Ideil.Engine.InputsScope}
 
+{apiDecl Ideil.Engine.LoadedModules}
+
 {apiDecl Ideil.Engine.HoverInfo}
 
 {apiDecl Ideil.Engine.Location}

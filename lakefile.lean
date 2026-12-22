@@ -137,19 +137,18 @@ require cadview from "cadview"
 option; used here under the Apache License 2.0, `docs/THIRD-PARTY.md`). Its `LeanKernel` library
 computes solids from CSG recipes, with exact volumes and areas where a closed form exists. It is a
 git dependency, set to one commit: the upstream repository `netrondev/leancad` with the changes
-that `docs/THIRD-PARTY.md` lists (no compiler warnings, the `kernel` program's root moved out of
-`Main`, refusals of degenerate surfaces, a cone's face through its apex measured, signs that are
-not decided refused, an exactness mark on every report, refusals as structures with a kind, and
-exact halved angles). The URL below is that
-of the planned fork, which is to hold this commit; it is not published yet, so the URL does not
-resolve. The cadview package uses it for `#cad`, as do the kernel tests
-(`LeanTests/CadKernel.lean`). The app carries `LeanKernel` for imports in the user's files
-(`bundledLibs`). The shipped `cad-measure` program links it separately from the editors and
-engines. The package folder
+that `docs/THIRD-PARTY.md` lists. These include warning cleanup, the program root moved out
+of `Main`, checks of surfaces, outlines, edits and boundedness, structured refusals, repairs to
+corners, faces, boxes, cavities, measures and angles, algebraic arithmetic, torus curves, a cache
+of intersections, recipe marks and face and edge names. The URL below is that of the planned
+fork. The local commit is unpublished. The sketcher, tests and CAD tools import the kernel.
+The app carries `LeanKernel` for imports in the user's files (`bundledLibs`). The shipped
+`cad-measure` program links the kernel separately from the editors and engines to compute
+the values for `#cad`. The package folder
 `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
 the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
 its `proofs/` package are not built. -/
-require leancad from git "https://github.com/eric-vergo/leancad.git" @ "a5bddfb9f405e1217450103b7aa75234f42b4417"
+require leancad from git "https://github.com/eric-vergo/leancad.git" @ "61b2cc3336a088376ba9d5c692b4f91036976bbb"
 
 /-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
 that turns a sketch into ruler-and-compass construction steps, and the exact solver that runs

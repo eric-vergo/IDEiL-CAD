@@ -21,9 +21,15 @@ def rings : Solid :=
 
 #cad rings
 
-/-- A ring cut by an inclined plane through its centre. leancad traces the two curves in which the
-plane cuts the ring in floating point and builds the boundary, but it measures no solid with an
-edge on a ring, so `#cad` gives leancad's reason as an error at the term. -/
+/-- A ring cut by an inclined plane through its centre. leancad calculates the curves around
+the tube and builds the boundary. It cannot measure the faces along these curves, so
+`#cad` gives leancad's reason as an error at the term. -/
 def cutRing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∩ halfSpace (vec 1 0 1) 0
 
 #cad cutRing
+
+/-- An oblique cylinder and a ring. The crossing still needs leancad's tracer. -/
+def slant : Solid :=
+  cylinder (vec (-1) (-4) 1) (vec 0 6 1) 3 ∪ ring (vec (-2) 2 1) (vec 0 1 0) 4 2
+
+#cad slant

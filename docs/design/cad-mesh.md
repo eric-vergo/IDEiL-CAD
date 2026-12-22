@@ -321,7 +321,7 @@ use leancad's drawing points (`Coedge.trail`).
   every sampled trim point to within `10⁻¹² (1 + |point|)`. Saddle trims outside
   their square, and profiles outside the intervals above, are refused.
 * An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, an intersection
-  curve of two quadrics, a traced curve) or whose ends leancad placed approximately
+  curve of two quadrics, a crossing around a torus tube, a traced curve) or whose ends leancad placed approximately
   (`Edge.tips`, where vertices were moved to others by their distance) uses the fallback,
   and the faces along it get no triangles. A traced curve has no bound on
   its error at all (leancad says so in its mark), and an edge whose ends were moved does not end at
@@ -348,8 +348,13 @@ A scene with any of these states no bound (deviation 0) and says why in its mess
   computed the part exactly and the term that made the solid to be free of what weakens a label
   (`docs/design/cad-command.md`); the conversion receives a solid, not its term, so it cannot say
   that. The scene as a whole is always approximate.
-* Tags stay empty: `tagOf` is the one place where a lasting name will be read. Source ranges stay
-  empty.
+* The worker joins the recipe and boundary in `Mesh.namedScene`. For a face, encode each
+  name in `Brep.faceTags` as a decimal byte count, a colon and the UTF-8 text, in order.
+  For an edge that touches any named face, start with the decimal index among edges between
+  these faces. Append each face from `Brep.edgeTags` as a vertical bar, decimal face identifier,
+  slash and encoded names. Lengths keep punctuation and empty names unambiguous. The worker
+  checks the scene text rule and the 256-byte limit and refuses invalid names. Unnamed parts
+  have empty tags. A mesh alone has no recipe to supply tags. Source ranges stay empty.
 
 ## The counterexamples, as tests
 

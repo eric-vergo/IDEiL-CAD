@@ -78,7 +78,7 @@ The label comes from leancad's mark on the boundary, and the signs of floating p
 boundary shows say where: an edge whose ends leancad knows only approximately (one warning on a part
 of the term, one on the whole), and a pair of surfaces whose crossing leancad traces (on the part
 that holds them). A curve split at points on two surfaces only is exact by leancad's mark, and so
-are its values. Traced edges come next: leancad builds them but does not measure a solid that has
+are its values. Tube crossings come next: leancad builds them but does not measure a solid that has
 them, so their check is shown on the boundary itself; where the solid is part of a larger term,
 leancad's reason names the ring, and the part that makes the ring has an error too. Then a term that
 reaches more constants than the scan looks through. Last, a boundary that leancad marks exact with
@@ -94,7 +94,7 @@ an edge whose ends it knows only approximately: the certain signs of floating po
 
 #cad block (vec 5 5 5) (vec 6 6 6) ∪ rings
 
-/-- A ring cut by an inclined plane through its centre: two edges on traced curves. -/
+/-- A ring cut by an inclined plane through its centre: edges around the tube. -/
 def cutRing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∩ halfSpace (vec 1 0 1) 0
 
 #cad cutRing
@@ -106,7 +106,7 @@ open CadView.Cad in
 #eval match Brep.make cutRing with
   | .ok b => (kernelWord b).inexact.toList.map fun
     | Inexact.traced .. => "traced" | Inexact.tips .. => "tips" | Inexact.tracer .. => "tracer"
-    | Inexact.vertex .. => "vertex"
+    | .vertex .. => "vertex" | .tube .. => "tube" | .saddle .. => "saddle"
   | .error e => [e.why]
 
 set_option cad.scanBudget 3 in
@@ -156,6 +156,15 @@ theorem plate_points :
 
 #cad plate
 
+-- Check the tracer independently of the parameterized curves of a plane cutting a ring.
+open CadView.Cad in
+#eval match Brep.make
+    (cylinder (vec (-1) (-4) 1) (vec 0 6 1) 3 ∪ ring (vec (-2) 2 1) (vec 0 1 0) 4 2) with
+  | .ok b =>
+    let w := kernelWord b
+    (!w.exact, w.inexact.any (· matches .traced ..), w.inexact.any (· matches .tracer ..))
+  | .error _ => (false, false, false)
+
 -- A coefficient of one nested root keeps its brackets with the sign inside them, in the last term
 -- and in the first. The sign of a coefficient without a nested root is the sign of its term.
 #cad block (vec 0 0 0) (vec 3 3 3) \
@@ -185,6 +194,9 @@ def rawRadius : Surd := .ext 2 1 (-1)
 -- by a definition: in a part of a union, and in a solid that leancad moved
 #cad block (vec 5 5 5) (vec 6 6 6) ∪ ball (vec 0 0 0) rawRadius
 #cad (ball (vec 0 0 0) rawRadius).moved (vec 1 0 0)
+
+-- under a note of leancad, which holds a mark and names and no number
+#cad (ball (vec 0 0 0) rawRadius).tagged "ball"
 
 /-- The number 2 with the root of `1 - √2`, which `Surd.bare` writes whatever its sign is. -/
 def bareRadius : Surd := 2 + ((1 - Surd.sqrtRat 2).bare).getD 0

@@ -9,23 +9,23 @@ import CadView.Cad.Link
 /-!
 # Where leancad's own word is not enough
 
-Some functions of leancad give a result that its report calls exact, although it is not:
+These functions can introduce approximations. The command keeps a conservative label for each:
 
 * a function that rounds its input: `LeanKernel.degrees` turns an angle whose cosine and sine are
   not square roots into a nearby rational rotation, `LeanKernel.acosDeg` gives an angle to about
   thirty places, `LeanKernel.sinCos` gives a sine and a cosine from a series cut at forty places,
   and `LeanKernel.floatRat` turns a floating-point number into a rational;
 * an operation that reads the boundary of the solid it is given (chamfers, rounds, drafts, shells,
-  offsets, the edits of single faces, and the functions built on them): it takes that boundary as
-  exact even when leancad found it in floating point, and the solid it makes is then reported exact;
+  offsets, the edits of single faces, and the functions built on them), even where the recipe
+  records a mark for the operation;
 * a function that is given a boundary, or a part of one, and computes the solid it makes from it in
   floating point (`LeanKernel.Solid.filletedOnce`, `LeanKernel.Solid.slab` and others), and
   `LeanKernel.Brep.make`, which builds the boundary that such a function is given.
 
 The rule for the list: it holds the functions whose result stands for an exact quantity that they
 only approximate, without saying so in their result (an angle in degrees, a sine, a number in
-floating point), and the operations whose result leancad calls exact although it rests on such a
-quantity or on a boundary found in floating point. A function whose name and contract say that it
+floating point), and operations that can depend on such a quantity or on a boundary
+found in floating point. A function whose name and contract say that it
 gives a bound or an approximation as a rational (`LeanKernel.Iv.sqrtLo`, `LeanKernel.Iv.sqrtHi`,
 `LeanKernel.Iv.pi`, `LeanKernel.Iv.piTo` and the other ends of enclosures, `LeanKernel.Alg.rat`,
 `LeanKernel.simplest`, `LeanKernel.amid`) is not on it: the solid made from that rational is the
@@ -155,13 +155,13 @@ The definitions that Lean makes for a `match` are not looked into
 (`CadView.Cad.madeForMatch`): they only hand on what the value they take apart holds.
 
 leancad also takes the numbers of a surface that it is given. It refuses one whose numbers are not
-those of its kind (`LeanKernel.Surf.proper`), but that check is not complete for every kind: an
-ellipsoid whose semi-axes are not perpendicular to each other passes it and is measured as if they
-were. And some kinds leancad measures by a rule that does not hold for every part of such a surface:
-a saddle cut by a plane is measured as if the cut were one of its straight lines. So a term that
-gives the recipe a surface of such a kind by hand gets the weaker label
-(`CadView.Cad.Scan.surfaces`): where the term itself, or the value of a constant outside leancad and
-Lean's own library that it reaches, names the constructor of such a kind
+those of its kind (`LeanKernel.Surf.proper`), but that check is not complete for every kind: a slope
+round an ellipse whose semi-axes are not perpendicular to each other passes it, and a part of one
+that holds points can be measured as 0. And some kinds leancad measures by a rule that does not hold
+for every part of such a surface: of a cone on both sides of its apex it takes the area of one side
+from that of the other. So a term that gives the recipe a surface of such a kind by hand gets the
+weaker label (`CadView.Cad.Scan.surfaces`): where the term itself, or the value of a constant
+outside leancad and Lean's own library that it reaches, names the constructor of such a kind
 (`CadView.Cad.surfaceKinds`) or a function of leancad that gives one to its caller
 (`CadView.Cad.makesSurface`), outside the proofs and types that compiled code erases. The solids
 that leancad's own constructors make keep the label.
@@ -226,18 +226,18 @@ structure Weaker where
 
 /-- The reason of a function that rounds its input. -/
 def roundsWhy (what : String) : String :=
-  s!"{what}, and leancad reports what is made from it as exact"
+  s!"{what}, so the command keeps the weaker label even if the recipe is marked exact"
 
 /-- The reason of an operation that reads the boundary of the solid it is given. -/
 def readsWhy (what : String) : String :=
-  s!"{what} from the boundary that leancad found for the solid it is given, and leancad reports \
-    the result as exact even when that boundary is approximate"
+  s!"{what} from the boundary that leancad found for the solid it is given, so the command keeps \
+    the weaker label even if the recipe is marked exact"
 
 /-- The reason of a function that is given a boundary, or a part of one, and computes from it in
 floating point. -/
 def givenWhy (what : String) : String :=
-  s!"{what} from a boundary that it is given, in floating point, and leancad reports the result \
-    as exact"
+  s!"{what} from a boundary that it is given, in floating point, so the command keeps the \
+    weaker label even if the recipe is marked exact"
 
 /-- The functions of leancad whose use makes the label approximate, each with its reason (see the
 module docstring). An entry is taken off when leancad closes its gap. -/
@@ -1053,9 +1053,9 @@ structure SurfaceKind where
   /-- What leancad takes for granted of such a surface, as the end of a sentence that starts with
   "leancad"; `none` for a kind whose surfaces keep the label when a term gives them by hand. -/
   why? : Option String := none
-  /-- True when leancad checks all the numbers of such a surface. A function of leancad that puts
-  the numbers it is given into a surface of any other kind gives such a surface by hand too. -/
-  checked : Bool := true
+  /-- True when a function of leancad that puts the numbers it is given into a surface of this kind,
+  and gives the solid, is taken to give the surface by hand too. -/
+  carried : Bool := false
 
 /-- The kinds of surface of leancad, in the order of the constructors of `LeanKernel.Surf`. A term
 that gives a surface by hand keeps the label only for a kind without a reason here. Two questions
@@ -1065,22 +1065,29 @@ one right, however the solid cuts it?
 The first is answered from `LeanKernel.Surf.proper` at the pinned leancad, read constructor by
 constructor beside what the constructor's own text asks for:
 
-* `plane` to `horn` and `saddle`: it checks everything that the text asks for;
-* `egg`, `husk`, `plate`, `eave` and `bead`: the text asks for semi-axes that are perpendicular to
-  each other, the longer one first, and for an offset or a radius that ends before the normals of
-  the ellipse meet; it checks only that the axes span what they should and are not zero;
-* `spun` and `lathe`: the numbers of any conic and of nearly any cubic pass, so the curve that is
-  turned can be empty, a pair of lines, one with a cusp, or one that crosses the axis.
+* `plane` to `plate` and `saddle`: it checks everything that the text asks for, for an `egg` that
+  the semi-axes are perpendicular to each other, and for a `husk` and a `plate` also which one is
+  the longer and how far the offset reaches;
+* `eave` and `bead`: the text asks for axes that are perpendicular to each other, the longer
+  semi-axis first, and for a `bead` a radius that ends before the normals of the ellipse meet; it
+  checks only that the semi-axes span a plane and that the third axis is not zero;
+* `spun` and `lathe`: a conic passes when a point of it off the axis has a gradient, and nearly any
+  cubic does, so the curve that is turned can still be a pair of lines, one with a cusp, or one that
+  crosses the axis.
 
 The second is answered from leancad's measures beside volumes and areas from numerical integration:
 
 * `plane` to `torus` were measured right wherever the two were compared;
-* `quad`: the two sheets of a hyperboloid are not measured apart. leancad's own `quadric` makes the
-  same surface from the same numbers, so a reason here would not keep such a value from the label;
+* `quad`: each of the two sheets of a hyperboloid is measured by itself, but two caps of one
+  ellipsoid beside other material are not. leancad's own `quadric` makes the same surface from the
+  same numbers, so a reason here would not keep such a value from the label;
 * `tube`, `trough` and `wall` were too, but the two were not compared for every way to cut one with
   the skew axes that only a surface given by hand has;
 * `horn`: the two parts of a cone on both sides of its apex are not measured apart;
-* `saddle`: each edge of a face is taken for one of the saddle's straight lines, whatever it is.
+* `egg`: a whole ellipsoid and one half of it, cut through its centre, were measured right, and two
+  caps of one were refused; the two were not compared for every way to cut one;
+* `husk`, `plate` and `saddle`: the two were not compared for every way to cut one either. leancad
+  can also count separate patches of a saddle as one (`CadView.Cad.Inexact.saddle`).
 
 leancad's own constructors make a `horn` and a `saddle` only in functions of `weakerList`. A reason
 is taken off when both questions are answered with yes. -/
@@ -1100,25 +1107,24 @@ def surfaceKinds : Array SurfaceKind := #[
   { name := ``LeanKernel.Surf.horn,
     why? := "measures a face of an oblique cone without checking that it lies on one side of the \
       apex" },
-  { name := ``LeanKernel.Surf.egg, checked := false,
-    why? := "does not check that the semi-axes of an ellipsoid are perpendicular to each other" },
-  { name := ``LeanKernel.Surf.husk, checked := false,
-    why? := "does not check the semi-axes and the distance of a parallel of an ellipse" },
-  { name := ``LeanKernel.Surf.plate, checked := false,
-    why? := "does not check the semi-axes of a parallel of an elliptic plate" },
-  { name := ``LeanKernel.Surf.eave, checked := false,
+  { name := ``LeanKernel.Surf.egg, carried := true,
+    why? := "is not known to measure an ellipsoid right however it is cut" },
+  { name := ``LeanKernel.Surf.husk, carried := true,
+    why? := "is not known to measure a parallel of an ellipse right however it is cut" },
+  { name := ``LeanKernel.Surf.plate, carried := true,
+    why? := "is not known to measure a parallel of an elliptic plate right however it is cut" },
+  { name := ``LeanKernel.Surf.eave, carried := true,
     why? := "does not check the axes of a slope round an ellipse" },
-  { name := ``LeanKernel.Surf.bead, checked := false,
+  { name := ``LeanKernel.Surf.bead, carried := true,
     why? := "does not check the axes and the radius of a round along an ellipse" },
-  { name := ``LeanKernel.Surf.spun, checked := false,
+  { name := ``LeanKernel.Surf.spun, carried := true,
     why? := "does not check that the numbers of a turned conic describe a smooth surface on one \
       side of its axis" },
-  { name := ``LeanKernel.Surf.lathe, checked := false,
+  { name := ``LeanKernel.Surf.lathe, carried := true,
     why? := "does not check that the numbers of a turned cubic describe a smooth surface on one \
       side of its axis" },
   { name := ``LeanKernel.Surf.saddle,
-    why? := "measures a face of a saddle without checking that its edges are straight lines of \
-      the saddle" }
+    why? := "is not known to measure a saddle right however it is cut" }
 ]
 
 -- Every constructor of `LeanKernel.Surf` has its entry, in the same order: this module does not
@@ -1143,8 +1149,8 @@ its own reason, that either
 * gives its caller a surface (`LeanKernel.Surf` in its result, which is no comparison of two) and
   names the constructor of a kind with a reason (`handSurface?`), itself or through other functions
   of leancad, as `LeanKernel.Surf.placed` and `LeanKernel.Surf.turned` do; or
-* gives a solid and names itself the constructor of a kind whose numbers leancad does not check
-  (`SurfaceKind.checked`), as `LeanKernel.Solid.slidEgg` does, which puts the semi-axes that it is
+* gives a solid and names itself the constructor of a kind that is marked for it
+  (`SurfaceKind.carried`), as `LeanKernel.Solid.slidEgg` does, which puts the semi-axes that it is
   given into an ellipsoid.
 
 leancad's other functions that give a solid reach such a surface only with numbers that leancad
@@ -1157,7 +1163,7 @@ def makesSurface (env : Environment) (c : Name) : Bool := Id.run do
   let mentions (n : Name) : Bool := (result.find? (·.isConstOf n)).isSome
   let own := runs env c
   if mentions ``LeanKernel.Solid then
-    return own.any fun k => surfaceKinds.any fun s => s.name == k && !s.checked
+    return own.any fun k => surfaceKinds.any fun s => s.name == k && s.carried
   if !mentions ``LeanKernel.Surf || mentions ``Decidable || mentions ``DecidableEq then return false
   let mut seen : Std.HashSet Name := {}
   let mut todo := own

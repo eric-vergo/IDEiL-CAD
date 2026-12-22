@@ -208,8 +208,9 @@ blank, a combining mark shows on the character before it, letters of different s
 shape (`a` and `а`), and an unassigned code point is drawn by a font as a placeholder or as
 nothing (on macOS, U+0E00, U+181A to U+181F, U+FB0F and some others draw as nothing; refusing them
 would need a table of the assigned characters of one version of Unicode). A display that must tell
-two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. Until
-lasting names exist, a writer leaves tags empty (T = 0).
+two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. The CAD worker writes
+the names from the recipe in kernel order (see [Mesh](cad-mesh.md#identifiers-labels-tags)).
+An unnamed part has T = 0. A tag need not be unique across faces.
 
 ## The decoder
 

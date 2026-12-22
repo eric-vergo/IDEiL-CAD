@@ -167,12 +167,13 @@ The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
 The CAD worker prepares an orthographic camera in `CadView.Cad.Cast.make`. It takes the view
 direction and up as six binary64 words, including at either pole and with any roll. A camera with
 non-unit or non-perpendicular axes outside a tolerance of 10⁻¹² is refused. The worker first
-checks `Solid.no` and the form of every number of the recipe (`badNumber?`; section "The numbers of
-a recipe" of `cad-command.md`), and returns the reason on refusal. A scene has the same two checks.
-The picture is traced with `Draw.Sight.of` and `Draw.Sight.spans`. The four samples of each pixel,
-the light, palette and PNG encoding follow `Solid.picture` so the two pictures agree byte for byte
-on the kernel's cameras. The transparent index is 0. The view displays no volume or other computed
-value.
+checks the numbers of the recipe (`badNumber?`; section "The numbers of a recipe" of
+`cad-command.md`) and calls `Brep.checked` before looking for a box. A refused part, a number
+outside leancad's exact arithmetic or a solid with no demonstrated end gets the reason in place of a
+picture. A scene has the same checks. The worker traces with `Draw.Sight.of` and `Draw.Sight.spans`.
+The four samples of each pixel, the light, palette and PNG encoding follow `Solid.picture` so the two
+pictures agree byte for byte on the kernel's cameras. The transparent index is 0. The view displays
+no volume or other computed value.
 
 The frame comes from the very cast used for the pixels. It records the right, up and view axes,
 then the centre `x` and `y` of the projected recipe box, the half side `half` and the pixel width

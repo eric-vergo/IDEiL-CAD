@@ -172,6 +172,12 @@ structure EngineStatus where
   earlier status and then find a different number. The reader then knows that all that the engine
   said before came from a process that is gone (the imports were loaded again after it). -/
   run : Nat := 0
+  /-- The import that the check in `finished` rests on: the time (ns) at which the engine started
+  it. Each import of the document has another number, also one for the same modules: an engine
+  imports again when a comment or an empty line above an import moves it. An edit below the header
+  and a refresh keep the import. It is `none` without a finished check, and for an engine that does
+  not know its imports (the external one). -/
+  imported? : Option Nat := none
   deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-- The state that tells if the build products that the current check of an engine was calculated
@@ -214,6 +220,22 @@ inductive InputsScope where
   /-- The files under the `.lake/packages` folder of the workspace. -/
   | packages
   deriving BEq, DecidableEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
+
+/-- The modules that an import loaded, direct and transitive, each with its `.olean`
+(`Engine.loadedModules`). Those of the toolchain are not in it, and those of the libraries that come
+with the app are named apart. A file counts as one of theirs only by its real path. -/
+structure LoadedModules where
+  /-- The number of the import (`EngineStatus.imported?`), or `0` when the import that the engine
+  has is not over. -/
+  importAt : Nat
+  /-- The modules whose `.olean` is at the module's path under a folder, for each such folder. -/
+  folders : Array (System.FilePath × Array String) := #[]
+  /-- Each other module, and its `.olean`. The path is empty when the search path does not lead to
+  one. -/
+  files : Array (String × System.FilePath) := #[]
+  /-- The modules that came from the libraries of the app, each with its `.olean`. -/
+  app : Array (String × System.FilePath) := #[]
+  deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
 /-! ### Editor-feature data -/
 
@@ -815,6 +837,10 @@ structure Engine where
   has the error of the load. The result is empty for the external engine. It throws when a
   supervised worker gives no answer. -/
   loadedLibs : IO (Array System.FilePath) := pure #[]
+  /-- Embedded and supervised. The modules that the import of the current document loaded, with
+  their files (`LoadedModules`). A mark needs an answer of Lake that names each of them. The result
+  is `none` for the external engine. It throws when a supervised worker gives no answer. -/
+  loadedModules : IO (Option LoadedModules) := pure none
   /-- The number of processes that this engine started for its document up to now. This is the
   number of its present run (`EngineStatus.run` is this number as of that status). The supervised
   engine counts its workers. Each of these starts a new run, whose process imports the modules of

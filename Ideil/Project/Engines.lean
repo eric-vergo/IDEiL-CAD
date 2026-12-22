@@ -177,6 +177,17 @@ def noEngineWhy? (ws : Workspace) : IO (Option String) := do
       | _ => pure none
     return some ((project.map (· ++ ". ")).getD "" ++ Ideil.Rt.sysrootMissing why)
 
+/-- What Lake's answer says about the modules that an import loaded. -/
+inductive Account where
+  /-- Lake names each module that is not of the toolchain or of the app, with the file that was
+  loaded. -/
+  | all
+  /-- One is not accounted for, with the reason, or nothing tells which modules were loaded. -/
+  | missing (why : String)
+  /-- The engine has another import now, which gets a question of its own. -/
+  | void
+  deriving Repr, Inhabited, BEq
+
 /-- What the UI shows about the project (status bar / message line). -/
 structure ProjectInfo where
   /-- The workspace of the file (`none` for a file outside any Lake project). -/
@@ -191,6 +202,9 @@ structure ProjectInfo where
   /-- The `setup-file` of the file itself, which runs behind an engine that started without it
   (`checkFile`). It is `none` after the bridge read its verdict. -/
   check? : Option (Task (Except IO.Error SetupResult)) := none
+  /-- What the answer of `check?` says about the modules that the import loaded, when the marks rest
+  on that answer. -/
+  account? : Option (Task (Except IO.Error Account)) := none
   /-- The file `check?` is for (absolute). -/
   checkFile? : Option System.FilePath := none
   /-- The route of the external engine (`route`). It is `none` for the other engines and loose
@@ -419,18 +433,41 @@ private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option S
   | some h => return { cad := ← importsCad ws h }
   | none => return {}
 
+/-- An import that the marks wait for Lake's answer about: the engine that made it, and its number
+(`Engine.EngineStatus.imported?`). -/
+structure Imported where
+  /-- The engine. -/
+  engine : Engine.Engine
+  /-- The number of the import, as the engine stated it. -/
+  number? : Option Nat
+
+-- What Lake's `answer`, for the header of the import `made`, says about the modules that this
+-- import loaded.
+private def accountOf (made : Imported) (answer : Task (Except IO.Error SetupResult)) :
+    IO Account := do
+  let some loaded ← made.engine.loadedModules
+    | return .missing "the engine does not tell which modules it imported"
+  if loaded.importAt != 0 && made.number?.isNone then
+    return .missing "the engine does not tell which import its check is of"
+  if made.number? != some loaded.importAt then return .void
+  let r ← IO.ofExcept (← IO.wait answer)
+  if let some why := r.warning? then return .missing why
+  return (← r.unaccounted? loaded).elim .all .missing
+
 -- `info` with `file`'s own check, for the header of `asked`, started behind its engine (`checkFile`
 -- on a dedicated task). With `waits`, the marks of the file wait for the answer: Lake runs in the
 -- ordinary scheduling class then, because the utility class makes it many times slower on a busy
--- machine.
+-- machine. The answer must account for the modules of the import `made?` then (`accountOf`).
 private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (info : ProjectInfo) (ws : Workspace) (file : System.FilePath) (asked : Asked)
-    (waits : Bool) : IO ProjectInfo := do
+    (waits : Bool) (made? : Option Imported := none) : IO ProjectInfo := do
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do
     if waits then checkFile permit ws file behindTimeoutMs asked.header? asked.cad .inherit
     else checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
-  return { info with check? := some t, checkFile? := some file }
+  let account? ← made?.mapM fun made =>
+    IO.asTask (prio := .dedicated) (accountOf made t)
+  return { info with check? := some t, checkFile? := some file, account? }
 
 /-- `info` after its engine moved to `file`, a different file of the same workspace, or started to
 import again for the file that it has. Lake is asked about `file` behind the engine (`checkFile`),
@@ -439,12 +476,13 @@ an import can have changed since then. IDEiL does not change an engine without a
 outside a project). In a workspace whose dependencies are missing no Lake runs, and the answer is
 the warning that says so. `text?` is the text that the engine has, when it can be another one than
 that on disk: its header is the one that Lake is asked about. With `waits`, the marks of the file
-wait for this answer (`behindTimeoutMs`). -/
+wait for this answer (`behindTimeoutMs`). `made?` is the import that they are for. The answer counts
+only when it accounts for each module that this import loaded (`Account`). -/
 def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (info : ProjectInfo)
-    (file : System.FilePath) (text? : Option String := none) (waits : Bool := true) :
-    IO ProjectInfo := do
+    (file : System.FilePath) (text? : Option String := none) (waits : Bool := true)
+    (made? : Option Imported := none) : IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
-  withCheck permit info ws file (← askedFor ws file text?) waits
+  withCheck permit info ws file (← askedFor ws file text?) waits made?
 
 -- `info` of an engine that starts with the setup `r`. `fast` tells if `r` is one from before
 -- (`startSetup`). The project record is that of another file, so Lake is asked immediately if this
@@ -462,24 +500,40 @@ private def ProjectInfo.isFile (info : ProjectInfo) (file doc : System.FilePath)
   return (← Ideil.Rt.IO.physicalPath doc) == (← Ideil.Rt.IO.physicalPath file) &&
     (← engineWorkspace? doc) == info.ws?
 
+/-- True if the check of `info` is over and was about another import than the engine has now
+(`Account.void`): the import that the engine has needs a question of its own. -/
+def ProjectInfo.checkIsVoid (info : ProjectInfo) : IO Bool := do
+  let some a := info.account? | return false
+  return (← IO.hasFinished a) && a.get matches .ok .void
+
 /-- The verdict of the finished check of `info` for the document `doc?` of the engine (`judge`
 against `info.setup?`). The result is `none` in these cases:
 
 * when the check runs;
 * when there is no check;
 * when the engine moved on to a different file (the answer is kept for the next start of that
-  file).
+  file);
+* when the engine has another import than the one of the check (`Account.void`).
 
-A check that threw counts as a warning. -/
+A check that threw counts as a warning. An answer that leaves out a module of the import does too
+(`Account.missing`), unless the engine starts again with that answer. -/
 def ProjectInfo.lateVerdict? (info : ProjectInfo) (doc? : Option System.FilePath) :
     IO (Option LateVerdict) := do
   let (some t, some f, some started) := (info.check?, info.checkFile?, info.setup?) | return none
   if !(← IO.hasFinished t) then return none
+  if let some a := info.account? then
+    if !(← IO.hasFinished a) then return none
+    if ← info.checkIsVoid then return none
   let some doc := doc? | return none
   unless ← info.isFile f doc do return none
   match t.get with
   | .ok late =>
-    return some (← judge started (if info.hostsPlugins then late else { late with plugins := #[] }))
+    let v ← judge started (if info.hostsPlugins then late else { late with plugins := #[] })
+    let some a := info.account? | return some v
+    match v, a.get with
+    | .same, .ok (.missing why) => return some (.warn why)
+    | .same, .error e => return some (.warn (toString e))
+    | v, _ => return some v
   | .error e => return some (.warn s!"lake setup-file: {e}")
 
 /-! ### Where a setup holds -/
@@ -536,7 +590,7 @@ No kept answer is used, and none is kept. Lake runs with `permit`, until the req
 (`Ideil.Rt.Permit.withEnd`) or `timeoutMs` passed. A lookup that fails is `refused`. The function
 waits for Lake, so call it from a dedicated task. -/
 def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest)
-    (timeoutMs : Nat := 30000) : IO Engine.ImportAnswer := do
+    (timeoutMs : Nat := lookupLimitMs) : IO Engine.ImportAnswer := do
   let permit := permit.withEnd req.over?
   let ask : IO Engine.ImportAnswer := do
     if let some why ← permit.stillHeld then return .refused why
@@ -600,7 +654,7 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     let eng ← Engine.Embedded.create permit goalTimeoutMs
       (searchPath := bundled.searchPathAfter r.searchPath)
       (dynlibs := r.dynlibs) (srcRoots := srcRoots) (lakeSources := !r.srcPath.isEmpty)
-      (plugins := r.plugins)
+      (plugins := r.plugins) (offered := bundled.searchPath)
       (rooted := bundled.plugins) (options := ← projectOptions ws r bundled warning?)
       (importArts := Engine.Embedded.importArtsOf r.importArts) (confirm := confirmImport permit)
     let info : ProjectInfo :=
@@ -690,7 +744,8 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     let args : Engine.Worker.Args :=
       { base with searchPath := bundled.searchPathAfter r.searchPath, dynlibs := r.dynlibs,
                   srcRoots, lakeSources := !r.srcPath.isEmpty, plugins := r.plugins,
-                  rooted := bundled.plugins, options, importArts := arts.size }
+                  offered := bundled.searchPath, rooted := bundled.plugins, options,
+                  importArts := arts.size }
     let (eng, h) ← startWorker cmd args.toList goalTimeoutMs gate (preamble := arts)
       (writeDeadlineMs? := writeDeadlineMs?)
     let info : ProjectInfo :=

@@ -928,16 +928,86 @@ class VerdictGroundTest(unittest.TestCase):
         """The embedded engine."""
         self.import_edited_beside_a_rebuilt_one("embedded")
 
+    def import_built_while_typing_above(self, engine, what):
+        """`Main.lean` has its double tick. It imports `Mid`, whose theorem is proved by a macro of
+        `A`. The macro gets a `sorry`, and a terminal builds `A`, but not `Mid`, while a comment, empty
+        lines, or an import that is undone again (`what`) are typed above the import of `Mid`. The
+        header names the same module as before, and the engine imports it again. After a save there
+        is no double tick: Lake would build `Mid` again."""
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\n'
+                   'roots = ["Main", "Mid", "A"]\n')
+        macro = 'macro "trick" : tactic => `(tactic| %s)\n'
+        self.write("A.lean", macro % "simp")
+        self.write("Mid.lean", "import A\n\ntheorem mid (n : Nat) : n + 0 = n := by trick\n")
+        main = self.write("Main.lean", "import Mid\n\ntheorem top (n : Nat) : n + 0 = n := mid n\n")
+        self.lake_build()
+        app = self.start([main, self.write("Z.lean", "")],
+                         env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
+                              "GIT_ALLOW_PROTOCOL": "file"})
+        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        self.write("A.lean", macro % "sorry")
+        env = dict(os.environ, GIT_ALLOW_PROTOCOL="file")
+        env.pop("LAKE_ARTIFACT_CACHE", None)
+        key = "<Enter>" if what == "lines" else "x"
+        # (on a line of its own, so that `import Mid` is in the header all the time)
+        app.send_keys("<C-Home><Enter><C-Home>")
+        app.send_keys({"comment": "-- ", "lines": "<Enter>", "undone": "import Std.Data.HashMap -- "}[what])
+        build = subprocess.Popen([self.lake, "build", "A"], cwd=self.proj, env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # (a key each 0.1 s: no question about the inputs runs before the typing ends)
+        while build.poll() is None:
+            app.send_keys(key)
+            time.sleep(0.1)
+        self.assertEqual(build.returncode, 0)
+        app.send_keys(key)
+        if what == "undone":
+            for _ in range(400):
+                app.pump()
+                if "HashMap" not in app.text():
+                    break
+                app.send_keys("<C-z>")
+                time.sleep(0.02)
+            self.assertNotIn("HashMap", app.text())
+        app.wait_until(lambda x: marks(x, ["Main.lean"])[0] != "✓✓", "the tick gone", timeout=10)
+        app.send_keys("<C-s>")
+        self.no_tick_and_not_built(app)
+
+    def test_import_built_while_a_comment_is_typed_above_supervised(self):
+        """The supervised engine."""
+        self.import_built_while_typing_above("supervised", "comment")
+
+    def test_import_built_while_a_comment_is_typed_above_embedded(self):
+        """The embedded engine."""
+        self.import_built_while_typing_above("embedded", "comment")
+
+    def test_import_built_while_empty_lines_are_typed_above_supervised(self):
+        """The supervised engine."""
+        self.import_built_while_typing_above("supervised", "lines")
+
+    def test_import_built_while_empty_lines_are_typed_above_embedded(self):
+        """The embedded engine."""
+        self.import_built_while_typing_above("embedded", "lines")
+
+    def test_import_built_while_another_is_typed_and_undone_supervised(self):
+        """The supervised engine, which starts a new worker for each header."""
+        self.import_built_while_typing_above("supervised", "undone")
+
+    def test_import_built_while_another_is_typed_and_undone_embedded(self):
+        """The embedded engine, which imports again in the same process."""
+        self.import_built_while_typing_above("embedded", "undone")
+
     def import_typed(self, engine, state):
         """`Main.lean` is open with its double tick and imports nothing. The compiled file of `A` proves
         `base`, and Lake would not import it: the source of `A` has a `sorry` that nobody built
         (`"edited"`), or it moved from a package by path into the project with a `sorry` and is not
         built there (`"moved"`), or it was taken away from a package that has a build folder of its
-        own (`"gone"`). `import A` is typed and saved: no double tick, and the tab says that Lake has
+        own (`"gone"`), or no library has it any more, and its source was edited (`"dropped"`).
+        `import A` is typed and saved: no double tick, and the tab says that Lake has
         no answer."""
         dep = os.path.join(self.tmp, "dep")
         proved = "theorem base (n : Nat) : n + 0 = n := by simp\n"
-        in_package = state != "edited"
+        in_package = state in ("moved", "gone")
         for root in (self.proj, dep):
             self.write("lean-toolchain", TOOLCHAIN, root=root)
 
@@ -964,6 +1034,8 @@ class VerdictGroundTest(unittest.TestCase):
             settle(False, proved.replace("by simp", "sorry"), "project")
         elif state == "gone":
             settle(False, None, None)
+        elif state == "dropped":
+            settle(False, proved.replace("by simp", "sorry"), None)
         app = self.start([main, self.write("Z.lean", "")],
                          env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
                               "GIT_ALLOW_PROTOCOL": "file"})
@@ -1004,6 +1076,113 @@ class VerdictGroundTest(unittest.TestCase):
     def test_import_typed_of_a_module_gone_from_another_build_folder_embedded(self):
         """The embedded engine; the old file is not in the default folder."""
         self.import_typed("embedded", "gone")
+
+    def test_import_typed_of_a_module_that_no_library_has_supervised(self):
+        """The supervised engine; the edited source is there, and Lake says nothing about it."""
+        self.import_typed("supervised", "dropped")
+
+    def test_import_typed_of_a_module_that_no_library_has_embedded(self):
+        """The embedded engine; the edited source is there, and Lake says nothing about it."""
+        self.import_typed("embedded", "dropped")
+
+    def private_import_that_no_library_has(self, engine):
+        """All files have a `module` header. `Main.lean` imports `Mid`, which imports `A` for itself.
+        The theorem of `Main.lean` rests on no imported one, whose proof it would not see.
+        `Main.lean` gets its double tick. Then `A` is taken out of the library, its source gets a
+        `sorry`, and Lake builds `Mid` again over the old compiled file of `A`. No double tick, and
+        the tab says that Lake has no answer."""
+        def lakefile(roots):
+            return 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\nroots = [%s]\n' % roots
+        proved = "module\n\npublic theorem base (n : Nat) : n + 0 = n := by simp\n"
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", lakefile('"A", "Mid", "Main"'))
+        self.write("A.lean", proved)
+        self.write("Mid.lean", "module\nimport A\n\npublic theorem mid (n : Nat) : n + 0 = n := base n\n")
+        main = self.write("Main.lean", "module\nimport Mid\n\ntheorem top (n : Nat) : n + 0 = n := by simp\n")
+        self.lake_build()
+        loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n",
+                           root=os.path.join(self.tmp, "loose"))
+        app = self.start([main, loose], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None})
+        app.wait_for(r"Main\.lean ✓✓", timeout=120)
+        app.send_keys("<C-w>")
+        app.wait_until(lambda x: "Main.lean" not in x.row(0), "Main.lean closed", timeout=10)
+        self.write("A.lean", proved.replace("by simp", "sorry"))
+        self.write("lakefile.toml", lakefile('"Mid", "Main"'))
+        self.lake_build()
+        self.open_main(app)
+        self.no_tick_and_not_built(app)
+
+    def test_private_import_that_no_library_has_supervised(self):
+        """The supervised engine."""
+        self.private_import_that_no_library_has("supervised")
+
+    def test_private_import_that_no_library_has_embedded(self):
+        """The embedded engine."""
+        self.private_import_that_no_library_has("embedded")
+
+    def compiled_files_exchanged(self, engine):
+        """The project has two build folders for two states of `A.lean`, one with a proof and one with
+        a `sorry`, both older than the start of the program. During the check of `Main.lean`, the
+        second takes the place of the first, with its source. Lake takes all as built. The tab ends
+        without a double tick, because a build of now gives `sorryAx`."""
+        proved = "theorem base (n : Nat) : n + 0 = n := by simp\n"
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\n'
+                                    'roots = ["A", "Main"]\n')
+        main = self.write("Main.lean", "import A\n\n#eval IO.sleep 8000\n\n"
+                                       "theorem top (n : Nat) : n + 0 = n := base n\n")
+        self.write("A.lean", proved.replace("by simp", "sorry"))
+        self.lake_build()
+        lake = os.path.join(self.proj, ".lake")
+        os.rename(lake, lake + "-two")
+        self.write("A.lean", proved)
+        self.lake_build()
+        loose = self.write("O.lean", "theorem o : 1 = 1 := rfl\n",
+                           root=os.path.join(self.tmp, "loose"))
+        app = self.start([main, loose], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None})
+        time.sleep(4)
+        self.assertNotIn("✓", marks(app, ["Main.lean"])[0] or "")
+        os.rename(lake, lake + "-one")
+        os.rename(lake + "-two", lake)
+        self.write("A.lean", proved.replace("by simp", "sorry"))
+        end = time.time() + 45
+        while time.time() < end:
+            self.assertNotEqual(marks(app, ["Main.lean"])[0], "✓✓", app.text())
+            time.sleep(0.05)
+
+    def test_compiled_files_exchanged_during_the_check_supervised(self):
+        """The supervised engine."""
+        self.compiled_files_exchanged("supervised")
+
+    def test_compiled_files_exchanged_during_the_check_embedded(self):
+        """The embedded engine."""
+        self.compiled_files_exchanged("embedded")
+
+    def typed_while_the_check_ends(self, engine):
+        """A comment is typed at the end of the file from before the first check is over until after
+        Lake's answer about its import, and then the file is saved. The import stays the same. The tab
+        gets its double tick."""
+        self.write("lean-toolchain", TOOLCHAIN)
+        self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\n'
+                                    'roots = ["A", "Main"]\n')
+        self.write("A.lean", "theorem base (n : Nat) : n + 0 = n := by simp\n")
+        main = self.write("Main.lean", "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n")
+        self.lake_build()
+        app = self.start([main], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None})
+        app.send_keys("<C-End><Enter>-- ")
+        for k in range(150):
+            app.send_keys("x" if k % 7 else " ")
+            time.sleep(0.02 + 0.01 * (k % 9))
+        app.send_keys("<C-s>")
+        app.wait_until(lambda x: marks(x, ["Main.lean"])[0] == "✓✓", "the double tick", timeout=60)
+
+    def test_typed_while_the_check_ends_supervised(self):
+        """The supervised engine."""
+        self.typed_while_the_check_ends("supervised")
+
+    def test_typed_while_the_check_ends_embedded(self):
+        """The embedded engine."""
+        self.typed_while_the_check_ends("embedded")
 
     def import_moved_out_from_the_cache(self, engine):
         """With Lake's artifact cache on, the module `Base` was built in a package by path, and then

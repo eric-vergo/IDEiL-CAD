@@ -109,13 +109,19 @@ def hostsPlugins : IO Bool := do
   hostsRef.set (some h)
   return h
 
+/-- The modification time (ns after the Unix epoch), the size and the change time (ns, `ctime`) of a
+file. The result is `none` when it cannot be read. -/
+def fileTimes (p : System.FilePath) : IO (Option (Nat × Nat × Nat)) := do
+  try
+    let s ← Ideil.Rt.IO.stat p
+    let ns (sec nsec : Nat) : Nat := sec * 1000000000 + nsec
+    return some (ns s.mtimeSec s.mtimeNsec, s.size, ns s.ctimeSec s.ctimeNsec)
+  catch _ => return none
+
 /-- The modification time (ns after the Unix epoch) and the size of a file. The result is `none`
 when it cannot be read. -/
-def fileStamp (p : System.FilePath) : IO (Option (Nat × Nat)) := do
-  try
-    let m ← p.metadata
-    return some (m.modified.sec.toNat * 1000000000 + m.modified.nsec.toNat, m.byteSize.toNat)
-  catch _ => return none
+def fileStamp (p : System.FilePath) : IO (Option (Nat × Nat)) :=
+  return (← fileTimes p).map fun (mtimeNs, size, _) => (mtimeNs, size)
 
 /-- The native libraries that this process loaded (the `dynlibs`), or gave to an import to load
 (the plugins, `takePlugins`), each with its stamp (`fileStamp`) as it was before the load. A

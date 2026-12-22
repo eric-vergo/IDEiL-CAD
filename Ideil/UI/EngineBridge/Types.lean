@@ -326,13 +326,10 @@ structure Local where
   last confirmed its inputs. When there were `maxRebuilt`, the next one would find the same state
   (`takeInputs`). -/
   rebuilt? : Option (String × Nat) := none
-  /-- The header (`Project.headerKey`) of the import that Lake was asked about after the engine made
-  it (**The answer of Lake** in `Poll.lean`). It is `none` for an import that Lake was not asked
-  about: that of a new engine, of a restart, or of a run that the engine started by itself. -/
-  lakeFor? : Option String := none
-  /-- The op epoch at which `lakeFor?` was last compared with the header of the text that the
-  engine has. -/
-  lakeEpoch? : Option Nat := none
+  /-- The import that Lake was asked about after the engine made it (**The answer of Lake** in
+  `Poll.lean`): the run of the engine and the number of the import in it (`EngineStatus.run`,
+  `EngineStatus.imported?`). No two imports have the same, thus nothing takes it back. -/
+  lakeFor? : Option (Nat × Option Nat) := none
   /-- The state in which the engine of the document was last given an order to import (an open or a
   restart). -/
   importedAt : ImportState := {}
