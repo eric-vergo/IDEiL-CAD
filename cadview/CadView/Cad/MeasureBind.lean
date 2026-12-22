@@ -254,7 +254,7 @@ private abbrev Expansion := Std.HashMap Name (Option Expr)
 private def replaceDefs (e : Expr) (seen : Expansion) : Expr :=
   e.replace fun x => if x.isConst then (seen[x.constName!]? |>.join) else none
 
--- Only expand the definition of degrees and its dependencies in LeanKernel. Preserve
+-- Only expand definitions of LeanKernel and their dependencies in it. Preserve
 -- sharing and leave unrelated definitions untouched. No project declaration is expanded.
 private def expand (env : Environment) : Nat → Name → StateM Expansion Unit
   | 0, _ => pure ()
@@ -270,7 +270,9 @@ private def expand (env : Environment) : Nat → Name → StateM Expansion Unit
 
 -- A candidate proof of exactly the original equality. Its two sides must reduce to e
 -- and q in the same kernel environment. The binder stands only for termination evidence.
-private def angleProof? (env : Environment) (ty e : Expr) : Option Expr := do
+-- The constants `roots` of e are expanded.
+private def angleProof? (env : Environment) (ty e : Expr) (roots : Array Name) :
+    Option Expr := do
   guard (e.find? (·.isConstOf ``degrees)).isSome
   let key := `LeanKernel.Surd.addIn._unary._proof_1
   let some wf := env.find? key | none
@@ -278,9 +280,10 @@ private def angleProof? (env : Environment) (ty e : Expr) : Option Expr := do
   let h := mkFVar ⟨`terminationEvidence⟩
   let start : Expansion := ({} : Expansion).insert key (some h)
   let start := start.insert `LeanKernel.Surd.mulOut._unary._proof_1 (some h)
-  let (_, seen) := (expand env 64 ``degrees).run start
-  let some body := seen[``degrees]? |>.join | none
-  let expanded := e.replace fun x => if x.isConstOf ``degrees then some body else none
+  let (_, seen) := (roots.forM (expand env 64)).run start
+  let expanded := e.replace fun x =>
+    if x.isConst && roots.contains x.constName! then seen[x.constName!]?.join else none
+  guard (expanded != e)
   let f := mkLambda `h .default wf.type (expanded.abstract #[h])
   let #[α, r] := wf.type.getAppArgs | none
   return mkApp5 (mkConst ``unroll_eq) α ty r (mkConst key) f
@@ -363,8 +366,12 @@ private def checkEq (b : Budget) (ty e q : Expr) (bad : Failure) : Check Unit :=
   discard <| fuel b
   if let some proof := step then
     if ← accepts b ty e q proof bad then return
-  let some proof := angleProof? (← getEnv) ty e | throwThe Failure bad
+  let some proof := angleProof? (← getEnv) ty e #[``degrees] | throwThe Failure bad
   if ← accepts b ty e q proof bad then return
+  -- A part built from a cosine or sine with a root inside a root computes with it in other
+  -- functions of leancad too, which need the same steps. The kernel judges this proof alike.
+  if let some proof := angleProof? (← getEnv) ty e e.getUsedConstants then
+    if ← accepts b ty e q proof bad then return
   throwThe Failure bad
 
 /-- Data accepted by Lean's kernel for this invocation only. Do not cache this record. -/

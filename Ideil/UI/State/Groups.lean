@@ -123,11 +123,14 @@ that reads these words. -/
 def quotesCadResult (t : String) : Bool :=
   t.contains ": exact, not proved" || t.contains ": approximate"
 
-/-- True if the message `x` is the result of a `#cad` command. Its first line is the volume of the
-solid and the label of the volume (`quotesCadResult`). -/
+/-- True if the message `x` is the result of a `#cad` command, or a failed `#guard_msgs` that quotes
+one. The first line of a result is the volume of the solid and the label of the volume
+(`quotesCadResult`). -/
 def isCadResult (x : Diag) : Bool :=
-  x.severity == .info && x.message.startsWith "volume " &&
-    quotesCadResult (x.message.takeWhile (· != '\n')).toString
+  (x.severity == .info && x.message.startsWith "volume " &&
+    quotesCadResult (x.message.takeWhile (· != '\n')).toString) ||
+  (x.severity == .error && x.message.startsWith "❌️ Docstring on `#guard_msgs`" &&
+    quotesCadResult x.message)
 
 /-- The words that IDEiL puts before a CAD result of tab `d`, when that result is not confirmed now.
 They are these:

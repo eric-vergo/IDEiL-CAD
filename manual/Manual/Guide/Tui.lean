@@ -131,7 +131,8 @@ tag := "tui-differences"
 
   {cmd}[Notifications: Show Recent Messages], or a click on the message line, shows the recent
   messages whole. The newest message is first. The list also has a message that the next message
-  replaced at once. {kbd}[Page Down] and {kbd}[Page Up] scroll a long list.
+  replaced at once. A message that quotes a result of `#cad` begins with how long ago it was first
+  shown. {kbd}[Page Down] and {kbd}[Page Up] scroll a long list.
 
 : Mouse
 

@@ -931,3 +931,44 @@ def routedSizes : Array Rat := #[1, 2, 3, 4, 5, 6]
 def routedPick : Rat := routedSizes[routedThree]'(by decide)
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat routedPick) 1 1)
+
+/-!
+Two parts that reach different constants which work in floating point: each has a warning.
+-/
+
+/-- A fifth, in floating point. -/
+def fifth : Float := 0.2
+
+/-- The whole part of `x`, computed in floating point. -/
+def wholeOf (x : Float) : Rat := (x.floor.toUInt64.toNat : Rat)
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (thousandths tenth)) 1 1) ∪
+  block (vec 5 0 0) (vec (6 + Surd.ofRat (wholeOf fifth)) 1 1)
+
+/-!
+A warning about an angle stands where compiled code calls `degrees` with it: not at a part that
+names the call only in a type, and the sentence on rounding not at a part whose angle leancad
+marks exact.
+-/
+
+#cad (fun (_ : LeanKernel.degrees 20 = LeanKernel.degrees 20) =>
+    block (vec 5 0 0) (vec 6 1 1)) rfl ∪
+  (block (vec 0 0 0) (vec 1 1 1) ∩
+    halfSpace (vec (-(LeanKernel.degrees 20).2) (LeanKernel.degrees 20).1 0) 0) ∪
+  (block (vec 8 0 0) (vec 9 1 1) ∩
+    halfSpace (vec (-(LeanKernel.degrees 47.25).2) (LeanKernel.degrees 47.25).1 0) 0)
+
+/-!
+A value that is not zero and reads as zero in six places says so.
+-/
+
+#cad block (vec 0 0 0) (vec (Surd.ofRat (1 / 10 ^ 40)) 1 1)
+
+/-!
+A cosine with a root inside a root: the recipe is confirmed, as for the other angles that leancad
+marks exact.
+-/
+
+#cad cylinder (vec 0 0 0) (vec 0 0 (LeanKernel.degrees 22.5).1) 1
+
+#cad block (vec 0 0 0) (vec (LeanKernel.degrees 36).1 1 1)

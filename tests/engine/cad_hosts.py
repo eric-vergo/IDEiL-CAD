@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1023,8 +1024,8 @@ def pending_edit(project, session, build):
         edited = project / 'Next.lean'
         edited.write_text(waiting_command(PROJECT, ready, release,
                           f'  IO.FS.withFile "{meter}" .append fun h => h.putStrLn "edit"\n'))
-        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list', 'scene:0',
-                'pid', 'starts']
+        args = [*session, 'list', 'pid', f'edit:{edited}', f'wait-file:{ready}:30000', 'list',
+                'starts', 'scene:0', 'pid', 'starts']
         with subprocess.Popen(args, cwd=project, text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as child:
             lines = []
@@ -1047,7 +1048,9 @@ def pending_edit(project, session, build):
             assert 'edit v=1' in out and 'solids v=1 n=1' in out, out
             height, workers = (5, 2) if changed else (4, 1)
             assert re.search(rf'^scene v=1 .*\.\.2\.0+,3\.0+,{height}\.0+ .* current=true ', out, re.M), out
-            assert f'starts={workers} ' in out and meter.read_text().splitlines() == ['edit'] * workers, out
+            # (the first count is that of the answer to `list`: a new worker's after a changed import)
+            assert re.findall(r'^starts=(\d+) ', out, re.M) == [str(workers)] * 2, out
+            assert meter.read_text().splitlines() == ['edit'] * workers, out
             pids = re.findall(r'worker pid=(\d+)', out)
             assert len(pids) == 2 and int(pids[0]) > 1 and len(set(pids)) == workers, out
     print('PASS one elaboration while the next list waits, and the new scene after a changed import', flush=True)
@@ -1335,7 +1338,9 @@ def compiler(work, stage, tc, terminal):
     approx(run(work, stock, plain, env={"LEAN_PATH": path}))
     run(work, lean, "--run", suite, "managed")
     run(work, stock, "--run", suite, env={"LEAN_PATH": path})
-    for fixture, result in (("MeasureCache", "cache"), ("MeasureControls", "measurement")):
+    for fixture, result in (("MeasureCache", "cache"), ("MeasureControls", "measurement"),
+                            ("ScanRules", "scan"), ("MemoKeys", "memo key"),
+                            ("NumberForms", "number")):
         file = suite.with_name(fixture + ".lean")
         label = f"CAD {result} controls passed"
         assert label in run(work, lean, file)
@@ -2366,6 +2371,20 @@ def meta_closure(work, stage, tc, terminal):
         given = [line.partition(": ")[2] for line in result.stderr.splitlines()
                  if line.startswith("To rebuild what this file imports: ")]
         checks(f"{state}: --no-build setup-file gives one command", len(given) == 1, said(result))
+        # The options that chose what Lake loaded are in the command: here another configuration
+        # file, a setting of it and a file of package overrides.
+        shutil.copy(project / "lakefile.toml", project / "renamed.toml")
+        (project / "overrides.json").write_text('{"version": "1.1.0", "packages": []}\n')
+        chosen = attempt(project, lake, "-f", "renamed.toml", "-K", "mark=1", "--packages", "overrides.json",
+                         "--no-build", "setup-file", outside)
+        kept = [line.partition(": ")[2] for line in chosen.stderr.splitlines()
+                if line.startswith("To rebuild what this file imports: ")]
+        words = f"-f 'renamed.toml' -K 'mark=1' --packages '{(project / 'overrides.json').resolve()}' lean"
+        checks(f"{state}: the command keeps the options of the run",
+               len(kept) == 1 and words in kept[0], said(chosen))
+        if kept:
+            answers(checks, f"{state}: the command with the options reads the changed code",
+                    attempt(work, "/bin/sh", "-c", kept[0]), lambda text: reports(text, 4))
         # An editor's settings lookup names the pinned toolchain, whose `lake` cannot build over CadView.
         lookup = attempt(project, settings_entry(terminal), "--settings", tc, outside)
         checks(f"{state}: the editor's lookup names the module and gives no command",
@@ -2374,6 +2393,12 @@ def meta_closure(work, stage, tc, terminal):
         if given:
             answers(checks, f"{state}: the command reads the changed code",
                     attempt(work, "/bin/sh", "-c", given[0]), lambda text: reports(text, 4))
+            # The program that the command names keeps the folder it is run in and Lake's status.
+            entry, _, tool = shlex.split(given[0])[3:6]
+            inside = attempt(project, entry, "--lake", tool, "env", "/bin/sh", "-c", "pwd -P; exit 7")
+            checks(f"{state}: --lake runs in the folder of the call and ends as Lake does",
+                   inside.returncode == 7 and inside.stdout.split() == [str(project.resolve())],
+                   said(inside))
 
     head = 'name = "computed"\nleanOptions = {compiler.postponeCompile = true}\n'
     inline = "module\n@[inline] public def height : Nat := {}\n"

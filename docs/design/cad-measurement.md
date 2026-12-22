@@ -25,8 +25,10 @@ recursion in the addition and multiplication of radicals. Its termination proof 
 to reduction. On a type mismatch the command can try another proof. It expands only
 dependencies of `degrees` in `LeanKernel`, exposing at most 32 steps of the same
 well-founded relation. Proof irrelevance makes that evidence interchangeable with the
-original proof. The kernel still has to check the original term against the entire
-quoted recipe. All attempts use the same remaining budget. The temporary declaration and
+original proof. A part can also compute with such a root outside the call, as a cylinder
+whose radius is the cosine of 22.5° does. For that the command tries a third time and expands
+in the same way every definition of `LeanKernel` that the term names. The kernel still has to
+check the original term against the entire quoted recipe. All attempts use the same remaining budget. The temporary declaration and
 the resulting environment are discarded. Each eligible closed angle has its own check at type
 `Rat`. A part used for localization requires the same check against that part. All these checks
 share a budget of 200,000,000 raw heartbeats on one task, with a recursion limit of 4,000 per

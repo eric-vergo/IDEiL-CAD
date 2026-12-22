@@ -237,9 +237,15 @@ def leadsTo (d : FilePath) (root : String) : IO Bool := do
   return (← Ideil.Rt.IO.isDir (d / root)) || (← Ideil.Rt.IO.fileExists (d / s!"{root}.olean"))
 
 /-- True if the folder `d` of a package holds the source of the module root `root`: `d/root.lean`
-or a folder `d/root`. A module of the project that is not built yet still counts. -/
+or a folder `d/root` with something in it. A module of the project that is not built yet still
+counts. An empty folder holds no module, also one with only the `.DS_Store` that the Finder writes.
+A folder that cannot be listed counts. -/
 def holdsSource (d : FilePath) (root : String) : IO Bool := do
-  return (← Ideil.Rt.IO.fileExists (d / s!"{root}.lean")) || (← Ideil.Rt.IO.isDir (d / root))
+  if ← Ideil.Rt.IO.fileExists (d / s!"{root}.lean") then return true
+  unless ← Ideil.Rt.IO.isDir (d / root) do return false
+  try
+    return (← (d / root).readDir).any (·.fileName != ".DS_Store")
+  catch _ => return true
 
 /-- The relative folder of a `srcDir` value `s`, when `s` is a relative path and each of its
 components is one path component (`isComponent`, `.` parts left out): a folder inside the

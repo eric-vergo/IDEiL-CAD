@@ -25,6 +25,8 @@ targets has its own checks in the stub suite (`LeanTests.LakefileDefaults`).
 3. **Early and late** (`paths`), with the stand-in `lake` exiting 3: the first file's own lookup
    shows the named warning; a later file whose engine started from the project record gets it
    late, from its `setup-file` behind the engine, and the editor's message line shows it.
+4. **Facets** (`facets`), with the toolchain's `lake`: after a build of a precompiled library alone,
+   the advised commands bring its shared libraries, and each of them is one that Lake runs.
 -/
 
 namespace LeanTests.NotBuiltImports
@@ -52,6 +54,13 @@ def message (check : Check) : IO Unit := do
        "imports not built: A.C is outside the default target; run lake build A.C" &&
      notBuiltMessage (some "D.E") none == "imports not built: D.E; run lake build D.E" &&
      notBuiltMessage none (some true) == notBuiltWarning) ""
+  check "notBuiltMessage: a job of one facet of a module is asked for as such"
+    ([some true, some false, none].all fun d =>
+      notBuiltMessage (some "A.B:c.o") d ==
+        "imports not built: A.B:c.o; run lake build +A.B:c.o") ""
+  check "notBuiltMessage: a job of a facet of a library is asked for as it is named"
+    (notBuiltMessage (some "Ab:shared") none ==
+      "imports not built: Ab:shared; run lake build Ab:shared") ""
   check "notBuiltMessage: what the stock Lake cannot do gets the private command, or why not"
     (notBuiltMessage (some "A.B") (some true) (some (.ok "cmd")) ==
        "imports not built: A.B; run in a terminal: cmd" &&
@@ -191,10 +200,40 @@ def paths (check : Check) : IO Unit := withTempDir fun tmp => do
       shown s!"{← msgs.get}"
   invalidate root
 
+/-! ## 4. Facets -/
+
+/-- A precompiled library that is built without its shared libraries. -/
+def facets (check : Check) : IO Unit := withTempDir fun tmp => do
+  let root := (← IO.FS.realPath tmp) / "p"
+  IO.FS.createDirAll root
+  IO.FS.writeFile (root / "lakefile.toml")
+    "name = \"p\"\n\n[[lean_lib]]\nname = \"Dimensions\"\nprecompileModules = true\n"
+  IO.FS.writeFile (root / "lean-toolchain") s!"{ideilToolchain}\n"
+  IO.FS.writeFile (root / "Dimensions.lean") "def height : Nat := 4\n"
+  IO.FS.writeFile (root / "A.lean") "import Dimensions\n"
+  let some ws ← engineWorkspace? (root / "A.lean") | throw (IO.userError "no workspace found")
+  let lake := (← lakeFor ws).toString
+  let run (args : Array String) : IO UInt32 := do
+    return (← IO.Process.output { cmd := lake, args, cwd := some root }).exitCode
+  unless (← run #["build", "Dimensions"]) == 0 do throw (IO.userError "lake build Dimensions")
+  let mut advised : Array String := #[]
+  let mut warning := none
+  for _ in [:4] do
+    invalidate root
+    let r ← computeSearchPath (← LeanTests.Support.permit .engine) ws (root / "A.lean")
+    warning := r.warning?
+    let some w := warning | break
+    let [_, target] := w.splitOn "; run lake build " | break
+    advised := advised.push target
+    unless (← run #["build", target]) == 0 do break
+  check "facets: each advised command is one that Lake runs, and the last one leaves no warning"
+    (warning.isNone && advised.any (·.startsWith "+Dimensions:")) s!"{advised} {warning}"
+
 /-- Every check of the module. -/
 def run (check : Check) : IO Unit := do
   message check
   project check
   paths check
+  facets check
 
 end LeanTests.NotBuiltImports

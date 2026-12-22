@@ -183,11 +183,26 @@ def awaitFor {α : Type} (t : Task α) (ms : Nat) (session : Option Measure.Sess
 `Compiler.mkUnsafeRecName (base_i)`: the compiler runs the value of a twin in the place of a
 definition that has one, so a twin that a file declared in advance would replace the code of the
 definition that `#cad` adds. -/
-def freshName (env : Environment) (base : Name) : Name := Id.run do
-  let taken (n : Name) := env.contains n || env.contains (Compiler.mkUnsafeRecName n)
-  let mut i := 1
-  while taken (base.appendIndexAfter i) do i := i + 1
-  return base.appendIndexAfter i
+def freshName (env : Environment) (base : Name) : Name :=
+  base.appendIndexAfter (freshIndex env base 1)
+where
+  /-- The least index from `first` on whose name and twin `env` does not hold. -/
+  freshIndex (env : Environment) (base : Name) (first : Nat) : Nat := Id.run do
+    let taken (n : Name) := env.contains n || env.contains (Compiler.mkUnsafeRecName n)
+    let mut i := first
+    while taken (base.appendIndexAfter i) do i := i + 1
+    return i
+
+/-- The least index that the next temporary definition of `#cad` may take in this process. -/
+private initialize nextTemporary : IO.Ref Nat ← IO.mkRef 1
+
+/-- A name as `freshName` gives, for a definition that `#cad` drops after its use. No two calls in
+one process give the same name, whatever their environments, so nothing that a process keeps by
+name, as the interpreter keeps the native code of a name, can serve a later definition. -/
+def temporaryName (env : Environment) (base : Name) : BaseIO Name :=
+  nextTemporary.modifyGet fun first =>
+    let i := freshName.freshIndex env base first
+    (base.appendIndexAfter i, i + 1)
 
 /-- Add the definition `n : ty := e` and compile it. -/
 def addSolidDecl (n : Name) (ty e : Expr) : CoreM Unit :=
@@ -207,7 +222,7 @@ def evalPart {α : Type} (e ty : Expr) (result : Bool) (w : Window) (f : Res Sol
     CoreM (Option (Except String α)) := do
   if (← IO.monoMsNow) ≥ w.deadline || (← w.session.status) == .stale then return none
   let t ← withoutModifyingEnv do
-    let n := freshName (← getEnv) `_cadPart
+    let n ← temporaryName (← getEnv) `_cadPart
     addSolidDecl n ty e
     return spawnWith (← getEnv) (← getOptions) n result f
   awaitFor t (w.deadline - (← IO.monoMsNow)) (some w.session)
@@ -347,7 +362,7 @@ opaque evalMark (env : Environment) (opts : Options) (decl : Name) :
 def spawnMark (a : Expr) : CoreM (Task (Except String (Rat × Exactness))) := do
   try
     withoutModifyingEnv do
-      let n := freshName (← getEnv) `_cadAngle
+      let n ← temporaryName (← getEnv) `_cadAngle
       let rat := Lean.mkConst ``Rat
       let mark := Lean.mkConst ``Exactness
       let ty := mkApp2 (Lean.mkConst ``Prod [0, 0]) rat mark
@@ -377,6 +392,8 @@ structure Angles where
   /-- The lemmas that can put other code in the place of a constant that the code computing the
   solid or leancad's mark names (`angleBlockers`). When there is one, no angle is asked about. -/
   replaced : Array Name := #[]
+  /-- The angles that leancad marks exact, whose calls `scan` takes for the angle alone. -/
+  exact : Array Expr := #[]
   deriving Inhabited
 
 private structure Proposals where
@@ -426,7 +443,7 @@ private def finalScan (env : Environment) (e : Expr) (s : Scan) (forms : CsimpFo
   let rows := p.args.zip marks
   let exact := rows.filterMap fun (a, m) => if m == some .exact then some a else none
   let cleared ← if exact.isEmpty then pure s else scanTerm env e budget forms exact
-  return ⟨cleared, rows.filter (·.2 != some .exact), p.replaced⟩
+  return ⟨cleared, rows.filter (·.2 != some .exact), p.replaced, exact⟩
 
 /-! ### Labels and warnings -/
 
@@ -487,11 +504,11 @@ def replacedText (thms : Array Name) : String :=
 /-- The warnings for a report whose label is approximate, grouped by part, as (part, sentences):
 when leancad's word on the boundary is not exact, each sign of floating point at the smallest part
 of the term that holds its surfaces (or leancad's mark at the whole term when the boundary shows
-no sign); each angle of `a.marks` at every smallest part that holds its call of
-`LeanKernel.degrees`; and each function of the scan `a.scan` at every smallest part that uses it
-(a function used in two places has a warning at each), with the reason why no angle was asked
-about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad` evaluates no
-term whose scan stopped. -/
+no sign); each angle of `a.marks` at every smallest part whose compiled code calls
+`LeanKernel.degrees` with it; and each function of the scan `a.scan` at every smallest part that
+uses it (a function used in two places has a warning at each), with the reason why no angle was
+asked about (`a.replaced`) beside each use of `degrees`. The scan is complete here: `#cad`
+evaluates no term whose scan stopped. -/
 def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles)
     (surfs : Array (List Surf)) (other : Option KernelWord := none) :
     TermElabM (Array (Nat × Array String)) := do
@@ -512,14 +529,13 @@ def warningsFor (all : Array Piece) (word : KernelWord) (a : Angles)
       for r in w.inexact do
         let i := smallest all fun j => holdsAll (surfs[j]!) r.surfs
         out := add out i r.words
-  for (angle, m) in a.marks do
-    let text ← angleText angle m
-    let call (t : Expr) : Bool := t.isAppOfArity ``degrees 1 && t.appArg! == angle
-    for i in smallestEach all fun j => (all[j]!.expr.find? call).isSome do
-      out := add out i text
   let env ← getEnv
   -- what compiled code keeps of each part: a warning goes only where the part runs what it names
-  let kept ← all.mapM fun p => keptParts p.expr
+  let kept ← all.mapM fun p => keptParts p.expr a.exact
+  for (angle, m) in a.marks do
+    let text ← angleText angle m
+    for i in smallestEach all fun j => kept[j]!.angles.contains angle do
+      out := add out i text
   for (w, origin) in s.hits do
     let what := if origin == w.name then s!"{userName w.name} {w.why}"
       else s!"{userName origin} uses {userName w.name}, which {w.why}"
@@ -693,10 +709,21 @@ def proofReasons (decl : Name) (unproved : Array (Name × Array Name × Array Na
 /-- The most reasons that one warning gives in full. -/
 def reasonsShown : Nat := 4
 
+/-- `t` with each name `«n_external:file:...»` as `n`. Lean ends the name that it makes for an
+instance in a file outside each package with `_external:file:` and the path of the file. -/
+def withoutPaths (t : String) : String :=
+  match t.splitOn "_external:file:" with
+  | [] => t
+  | first :: rest => rest.foldl (init := first) fun out seg =>
+    match (out.splitOn "«").reverse, seg.splitOn "»" with
+    | name :: before@(_ :: _), _ :: after@(_ :: _) =>
+      "«".intercalate before.reverse ++ name ++ "»".intercalate after
+    | _, _ => out ++ "_external:file:" ++ seg
+
 /-- The reasons `ws` of one warning as one text: the first `reasonsShown` of them, and how many
 more there are. -/
 def reasonsText (ws : Array String) : String :=
-  let shown := "; ".intercalate (ws.extract 0 reasonsShown).toList
+  let shown := withoutPaths ("; ".intercalate (ws.extract 0 reasonsShown).toList)
   if ws.size ≤ reasonsShown then shown
   else
     let more := ws.size - reasonsShown

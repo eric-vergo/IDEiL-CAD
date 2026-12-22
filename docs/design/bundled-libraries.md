@@ -42,7 +42,7 @@ A change to either list requires a review of both.
 Lean's `.ilean` files and the sources are not shipped: an import reads only `.olean` files, and
 go-to-definition into the library has no source to show.
 
-The app carries 47 kernel and 28 command modules in `Contents/Resources/lean-libs`,
+The app carries 47 kernel and 31 command modules in `Contents/Resources/lean-libs`,
 the plugins in `Contents/Frameworks`, and `cad-measure` and `cad-entry` in `Contents/MacOS`.
 The CAD plugin also links the startup object, which has no module in the installed set.
 
@@ -428,7 +428,8 @@ decides only whether IDEiL offers its copy, never where IDEiL's copy is read fro
 To use the command outside the editor, start with a trusted app, its matching toolchain
 and a new directory in a private folder. Give absolute paths for all three. Keep the
 installation and toolchain unchanged while they are in use. Then work in the folder of
-a project. For a single file, a `lakefile.toml` that only gives a name is enough.
+a project. For a single file, a `lakefile.toml` that only gives a name is enough: the editor asks
+Lake nothing about a file outside each project, so such a file gets no warning about its imports.
 
 ```sh
 "$app/Contents/MacOS/cad-entry" --prepare "$new" "$toolchain"

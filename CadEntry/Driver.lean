@@ -512,11 +512,36 @@ private def silent : IO.FS.Stream where
   putStr _ := pure ()
   isTty := pure false
 
-/-- One shell command that rebuilds what a file imports, with the Lake of a prepared installation. A
-build of a module alone measures nothing, so it can keep a trace of Lake over changed code. -/
-private def rebuildBy (lake project file : FilePath) : String :=
-  let quoted (path : FilePath) := "'" ++ path.toString.replace "'" "'\\''" ++ "'"
-  s!"To rebuild what this file imports: cd {quoted project} && {quoted lake} lean {quoted file}"
+private def quoted (word : String) : String := "'" ++ word.replace "'" "'\\''" ++ "'"
+
+/-- The options of a run of Lake that choose what it loads: a configuration file of another name
+(`-f`), the settings of the configuration (`-K`) and the files of package overrides (`--packages`,
+among the arguments `args`, by their paths from the folder that Lake ran in). Each is a word of a
+shell command after a space. -/
+private def loadWords (o : LakeOptions) (args : List String) : IO String := do
+  let mut words := ""
+  unless o.configFile == ({} : LakeOptions).configFile do
+    words := words ++ s!" -f {quoted o.configFile.toString}"
+  for (key, value) in o.configOpts.toList do
+    let setting := key.toString (escape := false)
+    let setting := if value.isEmpty then setting else s!"{setting}={value}"
+    words := words ++ s!" -K {quoted setting}"
+  let rec files : List String → List String
+    | "--packages" :: path :: rest => path :: files rest
+    | word :: rest =>
+      if word.startsWith "--packages=" then (word.drop "--packages=".length).toString :: files rest
+      else files rest
+    | [] => []
+  for path in files args do
+    words := words ++ s!" --packages {quoted (← IO.FS.realPath path).toString}"
+  return words
+
+/-- One shell command that rebuilds what a file imports, with the Lake of a prepared installation
+and the options `words` (`loadWords`). A build of a module alone measures nothing, so it can keep a
+trace of Lake over changed code. -/
+private def rebuildBy (lake project file : FilePath) (words : String) : String :=
+  s!"To rebuild what this file imports: cd {quoted project.toString} && \
+    {quoted lake.toString}{words} lean {quoted file.toString}"
 
 /-- A stream that passes on the headers of the jobs that failed, with the remedy after the first
 unless a refusal gave a remedy of its own. Lake writes each header alone, and ends a run that may
@@ -531,7 +556,8 @@ private def failures (g : Guarded) (remedy? : Option String) (first : IO.Ref Boo
 
 -- `lake?` is the Lake of this installation, when it is not the toolchain's own.
 private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (lake? : Option FilePath)
-    (cmd : String) (o : LakeOptions) (cfg : Lake.LoadConfig) : Lake.CliM PUnit := do
+    (words : String) (cmd : String) (o : LakeOptions) (cfg : Lake.LoadConfig) :
+    Lake.CliM PUnit := do
   match cmd with
   | "setup-file" =>
     let file ← Lake.takeArg "file path"
@@ -555,7 +581,7 @@ private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (lake? 
       | none => imports.header path
     let asked ← g.askFile names o.noBuild
     let first ← IO.mkRef true
-    let remedy? := lake?.map (rebuildBy · g.ws.root.dir path)
+    let remedy? := lake?.map (rebuildBy · g.ws.root.dir path words)
     let jobConfig := if o.noBuild then o.mkBuildConfig (.stream (failures g remedy? first))
       else jobConfig
     let action := g.ws.runBuild (Lake.setupServerModule file path header?) jobConfig
@@ -612,7 +638,8 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Im
   let stock ← Lake.LeanInstall.get tc (collocated := true)
   let original := Lake.LakeInstall.ofLean stock
   modifyThe LakeOptions fun o => {o with leanInstall? := some stock, lakeInstall? := some original}
-  match ← getArgs with
+  let args ← getArgs
+  match args with
   | [] | ["--version"] => return ← Lake.lake
   | _ => pure ()
   Lake.processLeadingOptions Lake.lakeOption
@@ -644,7 +671,7 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Im
     guarded (← Lake.loadWorkspace config) select imports
   -- The settings lookup has the toolchain as its root, whose `lake` cannot build over `CadView`.
   let lake? := if root == tc then none else some (root / "bin" / "lake")
-  runBuild load imports lake? cmd opts config
+  runBuild load imports lake? (← loadWords opts args) cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/

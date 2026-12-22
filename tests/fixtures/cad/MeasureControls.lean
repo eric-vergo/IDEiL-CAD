@@ -25,6 +25,11 @@ private def sameVolume : Solid := block (vec 0 0 0) (vec 1 4 6)
 private theorem corner : sample.holds (vec 0 0 0) = true := by decide +kernel
 
 private def angle : Rat := 90
+
+-- an angle whose cosine has a root inside a root, and a solid with another such angle
+private def turned : Solid := cylinder (vec 0 0 0) (vec 0 0 (degrees 22.5).1) 1
+private def turnedFurther : Solid := cylinder (vec 0 0 0) (vec 0 0 (degrees 36).1) 1
+private def eighth : Rat := 45 / 2
 private def build := ByteArray.mk (Array.replicate 32 17)
 private def attempt : Attempt := ⟨10, 27, 1000⟩
 
@@ -174,7 +179,43 @@ private def policy : CoreM Unit := do
   let mismatch := Outcome.measured { m with report.volume := 9 } w bounds
   check "different enclosed volume" ((comparable? mismatch).isNone)
 
+private def nestedRoots : CoreM Unit := do
+  let task := spawnWith (← getEnv) (← getOptions) ``turned false (capture 8 false)
+  let some (.ok c) ← awaitFor task 60000 | throwError "candidate"
+  let some key := proposed? build 8 false c #[eighth] | throwError "proposal"
+  let term (name : Name) : CoreM Expr := return (← getConstInfo name).value!
+  let .ok _ ← (bindRequest (← Budget.start) build 8 false (← term ``turned) #[mkConst ``eighth]
+      key).run | throwError "a root inside a root is not confirmed"
+  let .error why ← (bindRequest (← Budget.start) build 8 false (← term ``turnedFurther)
+      #[mkConst ``eighth] key).run | throwError "accepted a solid of another angle"
+  check "another angle" (why == .recipe)
+
+-- the names of temporary definitions: none twice, and none whose twin the environment holds
+private def temporaryNames : CoreM Unit := withoutModifyingEnv do
+  let env ← getEnv
+  let first ← temporaryName env `_cadAngle
+  let second ← temporaryName env `_cadAngle
+  check "two temporary names" (first != second)
+  check "the least free name" (freshName.freshIndex env `_cadAngle 1 == 1)
+  let .str _ text := second | throwError "a name without text"
+  let some i := (text.drop "_cadAngle_".length).toString.toNat? | throwError "the name {second}"
+  let twinned := (`_cadAngle).appendIndexAfter (i + 1)
+  addDecl <| .defnDecl
+    { name := Compiler.mkUnsafeRecName twinned, levelParams := [], type := mkConst ``Nat,
+      value := mkRawNatLit 0, hints := .abbrev, safety := .unsafe }
+  let third ← temporaryName (← getEnv) `_cadAngle
+  check "a name with a twin is left out" (third != twinned && third != second)
+
+-- the path of a file is not part of a name in a warning
+private def namesWithoutPaths : CoreM Unit := do
+  let t := withoutPaths
+    "«instX_external:file:///tmp/a.lean» and «a b» and «instY_external:file:/b»"
+  check "no path in a name" (t == "instX and «a b» and instY")
+
 run_cmd Elab.Command.liftCoreM do
+  temporaryNames
+  namesWithoutPaths
+  nestedRoots
   policy
   inputs
   logInfo "CAD measurement controls passed"

@@ -20,7 +20,8 @@ The code is in `cadview/CadView/Cad/`:
   (`scan`);
 - `Recheck.lean`: Lean's kernel checks again the declarations that a term relies on (`recheck`);
 - `ClosedForm.lean`: the closed form of an exact value, as text (`closedForm`), with the theorem that
-  the formula written stands for the value;
+  the tree of the formula stands for the value (the test `ClosedForms.lean` holds the text to the
+  tree);
 - `NumberForm.lean`: the form of a number that leancad's exact arithmetic covers (`formFault?`), and
   the refusal of a recipe that has a number of another form (`badNumber?`, `boundary?`);
 - `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
@@ -47,6 +48,10 @@ error at the term that names its type.
   boundary 6 plane faces, 2 cylinder faces, 16 edges, 8 vertices: exact, not proved
   Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
   ```
+
+  The counts are those of the boundary as leancad holds it, so what two pieces of a solid that
+  touches itself share is counted once for each: two blocks that share only an edge have 24 edges
+  and 16 vertices.
 
   Every value says what was computed and carries its label; no number stands alone. A decimal is
   always "approximate", also beside an exact closed form. When the label is approximate, the closed
@@ -1082,7 +1087,7 @@ every import, also when a process imports again after a module was rebuilt.
    an irrational number), in a function of Lean's own library whose type mentions no `Float`, in
    code that `extern` names, or through leancad's functions whose names and contracts say that they
    give a bound or an approximation as a rational (`Iv.sqrtLo`, `Iv.sqrtHi`, `Iv.pi`, `Iv.piTo` and
-   the other ends of enclosures, `Alg.rat`, `simplest`, `amid`): leancad then computes exactly for
+   the other ends of enclosures, `Alg.rat`, `simplest`, `amid`, `up`): leancad then computes exactly for
    the solid as given, which is not the solid that was meant, and the label is about the solid as
    given (a block sized by `Iv.pi.lo` is "exact, not proved"). Floating point in the user's
    code is detected (above).
@@ -1121,7 +1126,8 @@ every import, also when a process imports again after a module was rebuilt.
 8. A wrong volume that the comparison with the bounds does not see (section "The volume against
    its bounds"): one within the bounds at the depth used, one of a recipe whose box misses its part
    (a box given by hand weakens the label; one that `Solid.boxed` computes does through the list),
-   one that is not negative in a recipe without a box; and any wrong area that is not negative.
+   one that is not negative in a recipe without a box; any wrong area that is not negative; and
+   any wrong count of faces, edges or vertices, which nothing compares.
 9. A box or a surface given by hand that `#cad` cannot see: one made by code that runs while the
    file is elaborated (item 4), or one inside leancad or Lean's own library, which `#cad` trusts.
    A surface that a term takes out of a solid that leancad made, with a `match` or with a function

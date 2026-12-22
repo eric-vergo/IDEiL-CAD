@@ -362,10 +362,18 @@ def lakePackageDirName (name : String) : String :=
   | .anonymous => name
   | n => n.toString (escape := false)
 
+/-- The name that tells the package `name` of a manifest from others: what Lean reads it as, and the
+text as one component when Lean reads no name in it. -/
+private def nameKey (name : String) : Lean.Name :=
+  match name.toName with
+  | .anonymous => .str .anonymous name
+  | n => n
+
 /-- The directory candidates of one manifest entry. The first is that of Lake: `dir` when the entry
-has one, else `packagesDir / <unescaped name> / subDir?`. Then comes the name as written. For a path
-package that Lake copies (`copy`), the first is the copy under `packagesDir`, and then comes `dir`.
-The result is `none` for an entry that the check does not understand (no name and no `dir`). -/
+has one and is not of the type `git`, else `packagesDir / <unescaped name> / subDir?`. Then comes
+the name as written. For a path package that Lake copies (`copy`), the first is the copy under
+`packagesDir`, and then comes `dir`. The result is `none` for an entry that the check does not
+understand (no name and no `dir`). -/
 def manifestEntryDirs (root pkgDir : System.FilePath) (p : Json) : Option (Array System.FilePath) :=
   let abs (p : System.FilePath) : System.FilePath := if p.isAbsolute then p else root / p
   let sub (b : System.FilePath) : System.FilePath :=
@@ -373,7 +381,9 @@ def manifestEntryDirs (root pkgDir : System.FilePath) (p : Json) : Option (Array
     | some sd => b / sd
     | none => b
   let copied := (p.getObjValAs? Bool "copy").toOption == some true
-  match (p.getObjValAs? String "dir").toOption, (p.getObjValAs? String "name").toOption with
+  let dir := if (p.getObjValAs? String "type").toOption == some "git" then none
+    else (p.getObjValAs? String "dir").toOption
+  match dir, (p.getObjValAs? String "name").toOption with
   | some d, some n =>
     some (if copied then #[abs (pkgDir / lakePackageDirName n), abs d] else #[abs d])
   | some d, none => some #[abs d]
@@ -394,6 +404,11 @@ structure PackageEntry where
   fetched : Bool
   /-- The entry is one of the package overrides (`overridesFile`). -/
   override : Bool := false
+  /-- The name as Lake reads it, which tells two packages apart: `«a.b»` is one component and not
+  `a.b`, while `«a-b»` is `a-b`. It is `.anonymous` for an entry without a name. -/
+  lakeName : Lean.Name := .anonymous
+  /-- The lakefile of the package, under its folder, when the entry names one. -/
+  configFile? : Option String := none
   deriving Repr, Inhabited, BEq
 
 /-- **The packages that Lake uses** in the workspace at `root`, from the texts of its
@@ -420,16 +435,20 @@ def manifestEntries (root : System.FilePath) (manifest : String) (overrides : St
       let name := (p.getObjValAs? String "name").toOption.map lakePackageDirName
       (manifestEntryDirs root pkgDir p).map fun dirs =>
         { name := name.getD "", dirs, override,
-          fetched := (p.getObjValAs? String "dir").toOption.isNone }
+          lakeName := (p.getObjValAs? String "name").toOption.map nameKey |>.getD .anonymous,
+          configFile? := (p.getObjValAs? String "configFile").toOption,
+          fetched := match (p.getObjValAs? String "type").toOption with
+            | some kind => kind != "path"
+            | none => (p.getObjValAs? String "dir").toOption.isNone }
     | _ => #[]
-  let mut seen : Std.HashSet String := {}
+  let mut seen : Std.HashSet Lean.Name := {}
   let mut out := #[]
   -- (from the last override on: an earlier one with the same name does not count)
   for e in (entries (read overrides) true).reverse do
-    if !seen.contains e.name then
+    if !seen.contains e.lakeName then
       out := out.push e
-      unless e.name.isEmpty do seen := seen.insert e.name
-  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.name)
+      unless e.lakeName.isAnonymous do seen := seen.insert e.lakeName
+  return out.reverse ++ (entries manifest false).filter (!seen.contains ·.lakeName)
 
 /-- The package directories of the workspace at `root`, from the texts of `lake-manifest.json` and
 of the package overrides (`manifestEntries`). For a remote package, it is `packagesDir`/name, with
@@ -498,7 +517,9 @@ def readOverrides (root : System.FilePath) : IO (Except String String) := do
   match ← Ideil.Rt.IO.readUser file manifestProbeBytes with
   | .absent => return .ok ""
   | .refused (.tooLarge ..) => refuse s!"is over {Ideil.Rt.IO.sizeText manifestProbeBytes}"
-  | .refused r => refuse r.text
+  | .refused r =>
+    -- (a link that leads to nothing is no file for Lake)
+    if !(← Ideil.Rt.IO.fileExists file) then return .ok "" else refuse r.text
   | .ok bytes _ =>
     match JsonCap.parseBytes bytes with
     | .ok (.obj _) => return .ok (Ideil.Rt.IO.decodeLossy bytes)
@@ -738,10 +759,17 @@ def notBuiltMessage (m? : Option String) (inDefault? : Option Bool)
   | some (.ok command), _, _ => s!"{named}run in a terminal: {command}"
   | some (.error why), _, _ => named ++ why
   | none, none, _ => notBuiltWarning
-  | none, some _, some true => named ++ "run build (F7)"
-  | none, some m, some false =>
-    s!"imports not built: {m} is outside the default target; run lake build {m}"
-  | none, some m, none => named ++ s!"run lake build {m}"
+  | none, some m, inDefault? =>
+    -- (Lake names a job of one facet `M:c.o`. `lake build` takes it as `+M:c.o` when `M` is a
+    -- module. The facets that a library has are asked for as they are named.)
+    let ofModule := match m.splitOn ":" with
+      | [_, facet] => !["static", "static.export", "shared"].contains facet
+      | _ => false
+    if ofModule then named ++ s!"run lake build +{m}" else
+    match inDefault? with
+    | some true => named ++ "run build (F7)"
+    | some false => s!"imports not built: {m} is outside the default target; run lake build {m}"
+    | none => named ++ s!"run lake build {m}"
 
 /-- True if `bin` is the program folder of an installed app, `…/Contents/MacOS`. Only such an app
 can prepare its private Lake (`cad-entry --lake`). -/
@@ -998,10 +1026,15 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
   let mut gap? : Option String := none
   let mut manifest := ""
   let mut overrides := ""
+  -- the lakefiles with a name of their own, each with the physical path of its package's folder
+  let mut named' : Array (System.FilePath × String) := #[]
   for i in [0:settingsPackageCap] do
     let some d := dirs[i]? | break
     let mut found : Array System.FilePath := #[]
-    let own := if i == 0 then #[overridesFile d] else #[]
+    let k ← Ideil.Rt.IO.physicalPath d
+    let configs := named'.filterMap fun (folder, config) =>
+      if folder == k && !(watchedFiles d).contains (d / config) then some (d / config) else none
+    let own := if i == 0 then #[overridesFile d] else configs
     for p in watchedFiles d ++ own do
       let stamp ← fileStamp p
       let some (_, _, size) := stamp | do
@@ -1032,7 +1065,11 @@ def settingsScan (root : System.FilePath) : IO SettingsScan := do
       | _ => found := found ++ lakefilePathRequires d text
     -- the root's manifest names every package Lake resolved, with its folder, and the overrides
     -- give some of them another one
-    if i == 0 then found := found ++ manifestPackageDirs d manifest overrides
+    if i == 0 then
+      found := found ++ manifestPackageDirs d manifest overrides
+      for e in manifestEntries d manifest overrides do
+        if let (some config, some dir) := (e.configFile?, e.dirs[0]?) then
+          named' := named'.push (← Ideil.Rt.IO.physicalPath dir, config)
     for f in found do
       let k ← Ideil.Rt.IO.physicalPath f
       if !seen.contains k then
@@ -1414,6 +1451,13 @@ def moduleCurrent? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 
 /-! ## Lookups -/
 
+/-- How long (ms) IDEiL waits for Lake's answer about a file. Lake reads the trace of each import
+for it, which takes tens of seconds for a project with all of Mathlib on a busy machine, and a file
+without an answer has no CAD result. So the limit only ends a Lake that hangs or waits: Stop
+Trusting ends a lookup before it, and so do a newer header and a close for the question before an
+import (`confirmImport`). -/
+def lookupLimitMs : Nat := 600000
+
 /-- The full lookup for `file`, not cached, and the project record that it fills. It runs
 `setup-file` and one `lake env printenv` side by side once the workspace has a manifest.
 The result is these parts:
@@ -1426,7 +1470,7 @@ The result is these parts:
 settings that the lookup read in each case, so a later change of them is seen, and nothing else
 counts as one. `header?` and `cad` are as in `runSetupFile`. -/
 def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false) :
     IO (SetupResult × Option ProjectRecord) := do
   let fail (stamp : Array SettingsFile) (why : String) :
@@ -1466,7 +1510,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 
 /-- The uncached full lookup's result (`computeFull`). -/
 def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult :=
   (·.1) <$> computeFull p ws file timeoutMs header? cad
 
@@ -1477,7 +1521,7 @@ outside the search path (`SetupResult.keeps`). This runs Lake, so call it from a
 never from the UI thread. `header?` and `cad` are as in `runSetupFile`. The kept answers are those
 for the files on disk, so a lookup with a header leaves none. -/
 def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
   let real ← Ideil.Rt.IO.physicalPath file
@@ -1501,7 +1545,7 @@ these:
 * the full lookup (`searchPath`), which fills the record. A lookup with a header (`header?`, with
   `cad` as in `runSetupFile`) is always this one (`false`). -/
 def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (servePrecompiled : Bool := false) (header? : Option ModuleHeader := none)
     (cad : Bool := false) : IO (SetupResult × Bool) := do
   let file ← absolutize file
@@ -1520,13 +1564,18 @@ for. The engine works meanwhile, so the limit is longer than that of a lookup be
 starts: over Mathlib, Lake can need more than half a minute on a machine that is busy. -/
 def behindTimeoutMs : Nat := 180000
 
+/-- The limit for a question behind an engine that the marks of the file wait for. With `cad` (the
+file has the CAD library of the app) it is that of the other lookups, because a CAD result waits
+for it too. -/
+def behindLimitMs (cad : Bool) : Nat := if cad then lookupLimitMs else behindTimeoutMs
+
 /-- The check of the file itself behind an engine that started from a kept answer or from the
 record: `setup-file` in the scheduling class `qos`. An answer without a warning is cached for the
 file (`SetupResult.keeps`). As for a full lookup, it gets the library directories of the project and
 the source path of the record. It is also merged into the record (`ProjectRecord.merge`). `header?`
 and `cad` are as in `runSetupFile`, and an answer for a header is not kept. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false)
     (qos : Ideil.Rt.IO.SpawnQos := .utility) : IO SetupResult := do
   let file ← absolutize file

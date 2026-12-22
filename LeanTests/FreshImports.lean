@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Project.CadScene
 import Ideil.Project.CadWorker
 import LeanTests.DocumentIdentity
+import LeanTests.Support.Parts
 import LeanTests.Support.Timing
 
 /-!
@@ -19,8 +20,9 @@ user sees. They run in the embedded engine and in the supervised one:
 1. **Old modules** (`old`): a source changes, one of two modules is built again, or a module
    imports one more. A restart and an edit of the header show the numbers of the build that Lake
    takes as current, or no number. So does the engine after its worker died (`died`).
-2. **Changes meanwhile** (`meanwhile`, `compared`, `setups`, `natives`): a compiled file is written
-   while Lake answers, or Lake gives the file another setup than the engine has.
+2. **Changes meanwhile** (`meanwhile`, `compared`, `setups`, `answers`, `rules`, `natives`): a
+   compiled file is written while Lake answers, or Lake gives the file another setup than the engine
+   has, or an answer that must not serve it.
 3. **Compiled code** (`compiled`): a module that ran another one while it was compiled is old, and
    only the Lake of the app knows it.
 4. **A copy in the project** (`copies`, `hidden`, `viewCopies`): the project gets its own copy of
@@ -31,7 +33,7 @@ user sees. They run in the embedded engine and in the supervised one:
    imported again without a question. The check of the saved text runs beside the document. It
    imports no library of its own, and what it finds over an earlier import does not reach the
    document.
-7. **The end of a question** (`limit`, `closed`, `untrusted`): its time limit, the end of the
+7. **The end of a question** (`limit`, `slow`, `closed`, `untrusted`): its limit, the end of the
    engine, the end of trust, and an edit. No `lake` stays behind.
 8. **The editor** (`retries`, `editor`): it asks again by itself, once for each change, and it never
    shows an old number beside a new one.
@@ -363,6 +365,96 @@ def natives (check : Check) : IO Unit := withTempDir fun tmp => do
         ms == #[s!"{Embedded.cadSetupNeeded}: Lake gives this file other plugins now"])
       s!"{first} {ms}"
 
+/-- The answers that another rule stops as well: each of them alone lets no number through. Lake's
+answer is given here in place of the question. -/
+def answers (check : Check) : IO Unit := withTempDir fun tmp => do
+  let root := (← IO.FS.realPath tmp) / "p"
+  dims root
+  build root
+  let file := root / "Doc.lean"
+  let built := root / ".lake" / "build" / "lib" / "lean"
+  let sized := "open LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\n"
+  let listed : ImportSetup := { pathModules :=
+    #[("Wrapper", built / "Wrapper.olean"), ("Dimensions", built / "Dimensions.olean")] }
+  let cases : List (String × String × ImportAnswer × Option String) :=
+    [("Lake lists each module", "import Wrapper\n", .current listed, none),
+     ("an answer for a file of no project", "", .loose, some Embedded.cadSetupNeeded),
+     ("a module that Lake does not list", "import Wrapper\n", .current {},
+       some (Embedded.cadUntracked `Wrapper)),
+     ("a module that is not found", "import Nowhere\n", .current {},
+       some (Embedded.cadUntracked `Nowhere))]
+  let bundled ← Bundled.offerFor none
+  for (what, imports, answer, refusal) in cases do
+    -- (the embedded engine imports a few times only)
+    Embedded.importCount.set 0
+    let text := "import CadView\n" ++ imports ++ sized
+    IO.FS.writeFile file text
+    let eng ← Embedded.create (← permit .engine) (searchPath := bundled.searchPathAfter #[built])
+      (rooted := bundled.plugins) (options := (SetupScope.project "/p" 0 true).addTo {})
+      (confirm := fun _ => return answer)
+    try
+      eng.openDoc file text
+      let ms ← settled eng
+      check s!"answers: {what}"
+        (match refusal with
+          | none => volumes ms == ["24"]
+          | some why => ms == #[why]) s!"{ms}"
+    finally eng.shutdown
+
+/-- What a question before an import rests on: the settings are compared before Lake is asked, an
+engine made while Lake refused its file stays without numbers, the records of builds are watched
+behind a refused import, and the header in the editor is the one asked about. -/
+def rules (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  -- other settings since the engine was made: no question to Lake
+  let some ws ← engineWorkspace? file | throw (IO.userError "no workspace found")
+  discard <| computeSearchPath (← permit .engine) ws file
+  let header ← Lean.parseImports' client "Client.lean"
+  let request : ImportRequest := { scope := (← scopeAt file).1, path := file, header }
+  IO.FS.writeFile (root / "lakefile.lean") (lakefile ++ "\n-- another text\n")
+  let n := (← runs root).size
+  let answer ← confirmImport (← permit .engine) request
+  check s!"{kind}: with other settings Lake is not asked"
+    (answer matches .moved _ && (← runs root).size == n) s!"{repr answer}"
+  IO.FS.writeFile (root / "lakefile.lean") lakefile
+  -- a source changes and is not built: the import is refused, and a record of a build is watched
+  build root
+  withEngine make file fun eng _ => do
+    eng.openDoc file client
+    discard <| settled eng
+    setHeight root 5
+    eng.restart
+    let ms ← settled eng
+    let before ← eng.inputs .all
+    let record := root / ".lake" / "build" / "lib" / "lean" / "Dimensions.trace"
+    IO.FS.writeFile record ((← IO.FS.readFile record) ++ "\n")
+    let after ← eng.inputs .all
+    check s!"{kind}: behind a refused import the records of the builds are watched"
+      (refused ms && before != .changed "Dimensions" && after == .changed "Dimensions")
+      s!"{ms} {repr before} {repr after}"
+  -- an engine made over a file that Lake refuses: a build does not give it numbers
+  withEngine make file fun eng _ => do
+    eng.openDoc file client
+    discard <| settled eng
+    build root
+    eng.restart
+    let ms ← settled eng
+    check s!"{kind}: an engine made while Lake refused its file measures nothing after a build"
+      (ms.size == 1 && ms.all (·.startsWith Embedded.cadSetupNeeded)) s!"{ms}"
+  -- the file on disk imports a module that is not built, and the text in the editor does not
+  setHeight root 4
+  build root
+  IO.FS.writeFile file "import Extra\n"
+  let permit ← permit .engine
+  let edited (f : System.FilePath) : IO (Engine × ProjectInfo) := do
+    if kind == "embedded" then createEmbedded permit f (text? := some client)
+    else createSupervised permit f (interp := false) (text? := some client)
+  withEngine edited file fun eng _ => do
+    eng.openDoc file client
+    let ms ← settled eng
+    check s!"{kind}: the header in the editor is the one that Lake is asked about"
+      (shows "24" ms) s!"{ms}"
+
 /-! ## 3. Compiled code -/
 
 /-- The document of `computed`. The height of its block comes from `Wrapper`. -/
@@ -624,6 +716,25 @@ def undone (check : Check) : IO Unit := eachKind fun kind make root => do
 
 /-! ## 7. The end of a question -/
 
+section Limits
+
+variable {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e) (ws : Workspace)
+  (file : System.FilePath)
+
+/-! Each lookup of a file that a CAD result waits for has the limit `lookupLimitMs`: the lookup
+before an engine starts, the one behind it, and the question before an import. -/
+
+example : computeFull p ws file = computeFull p ws file lookupLimitMs := rfl
+example : computeSearchPath p ws file = computeSearchPath p ws file lookupLimitMs := rfl
+example : searchPath p ws file = searchPath p ws file lookupLimitMs := rfl
+example : startSetup p ws file = startSetup p ws file lookupLimitMs := rfl
+example : checkFile p ws file = checkFile p ws file lookupLimitMs := rfl
+example : behindLimitMs true = lookupLimitMs := rfl
+example (engine : Ideil.Rt.Permit .engine) (req : ImportRequest) :
+    confirmImport engine req = confirmImport engine req lookupLimitMs := rfl
+
+end Limits
+
 /-- A question that Lake does not answer in time. -/
 def limit (check : Check) : IO Unit := withTempDir fun tmp => do
   let root := (← IO.FS.realPath tmp) / "p"
@@ -643,8 +754,10 @@ def limit (check : Check) : IO Unit := withTempDir fun tmp => do
   -- (on a busy machine Lake can need longer than that before it looks at the first module)
   for ms in [10000, 30000] do
     if (← runs root).size == n then late ← ask (pure none) ms
-  check "limit: a question without an answer in time is refused, with the reason"
-    (match late with | .refused why => isLookupTimeout why | _ => false) s!"{repr late}"
+  check "limit: a question without an answer in time is refused, with the reason and a way on"
+    (match late with
+      | .refused why => isLookupTimeout why && why.endsWith "Restart Engine asks Lake again"
+      | _ => false) s!"{repr late}"
   check "limit: its Lake ends" (← gone (← nextRun root n)) ""
   let n := (← runs root).size
   let left ← IO.mkRef (none : Option String)
@@ -655,6 +768,32 @@ def limit (check : Check) : IO Unit := withTempDir fun tmp => do
   check "limit: a question that nobody waits for ends"
     (match r with | .refused why => why.endsWith "nobody waits" | _ => false) s!"{repr r}"
   check "limit: so does its Lake" (← gone pid) ""
+
+/-- Lake's answers take more than half a minute, as with all of Mathlib on a busy machine: the one
+that the engine is made with, and the one before an import. -/
+def slow (check : Check) : IO Unit := eachKind fun kind make root => do
+  let file := root / "Client.lean"
+  -- holds the run of Lake after the first `n` for a while, then lets it answer
+  let hold (n : Nat) : IO Unit := do
+    discard <| nextRun root n
+    IO.sleep 31000
+    IO.FS.removeFile (root / "pause")
+  let n := (← runs root).size
+  IO.FS.writeFile (root / "pause") ""
+  let held ← IO.asTask (prio := .dedicated) (hold n)
+  withEngine make file fun eng _ => do
+    IO.ofExcept (← IO.wait held)
+    eng.openDoc file client
+    let ms ← settled eng
+    check s!"slow: {kind}: the numbers, when the first answer of Lake takes long" (shows "24" ms)
+      s!"{ms}"
+    let n := (← runs root).size
+    IO.FS.writeFile (root / "pause") ""
+    eng.restart
+    hold n
+    let ms ← settled eng
+    check s!"slow: {kind}: the numbers, when the answer before an import takes long" (shows "24" ms)
+      s!"{ms}"
 
 /-- The engine closes, or another header replaces the one that was asked about, while Lake is
 asked. An edit below the header changes nothing about the question. -/
@@ -1006,10 +1145,11 @@ def run (check : Check) : IO Unit := do
     ("meanwhile", meanwhile false [none, some "olean", none]),
     ("meanwhile, module 1", meanwhile true [some "olean.server", some "olean.private", none]),
     ("meanwhile, module 2", meanwhile true [some "ir.sig", some "ir", none]),
-    ("setups", setups), ("compiled", compiled), ("copies", copies), ("hidden", hidden),
-    ("typed", typed), ("unsaved", unsaved), ("quiet", quiet), ("beside", beside),
-    ("outlived", outlived), ("undone", undone), ("closed", closed), ("untrusted", untrusted),
-    ("editor", editor), ("editor, unbuilt", editorUnbuilt)]
+    ("setups", setups), ("answers", answers), ("rules", rules), ("slow", slow),
+    ("compiled", compiled), ("copies", copies), ("hidden", hidden), ("typed", typed),
+    ("unsaved", unsaved), ("quiet", quiet), ("beside", beside), ("outlived", outlived),
+    ("undone", undone), ("closed", closed), ("untrusted", untrusted), ("editor", editor),
+    ("editor, unbuilt", editorUnbuilt)]
   died check
   compared check
   natives check

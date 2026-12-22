@@ -164,7 +164,9 @@ where
   /-- `s` with `m` the newest of at most `recentMax` recent messages. -/
   add (s : State) (m : String) : State :=
     let rs := s.recentMessages.push m
-    { s with recentMessages := rs.extract (rs.size - min rs.size recentMax) rs.size }
+    let ts := s.recentTimes.push s.nowMs
+    { s with recentMessages := rs.extract (rs.size - min rs.size recentMax) rs.size
+             recentTimes := ts.extract (ts.size - min ts.size recentMax) ts.size }
 
 /-- With no settings folder (`settingsNote` tells why), the note that `what` is kept only until
 IDEiL quits. It is given one time in each run for each `what`: the result is the note and `s`,

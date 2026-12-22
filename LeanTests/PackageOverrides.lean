@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Project.CadWorker
 import LeanTests.DocumentIdentity
+import LeanTests.Support.Parts
 
 /-!
 # Lake's package overrides
@@ -121,6 +122,14 @@ def packages (check : Check) : IO Unit := do
   is "the last of two overrides with one name counts"
     (dirs [path "a" "a"] [path "a" "x", path "b" "b", path "a" "y"]) ["/w/b", "/w/y"]
   is "a name in quotes is that without them" (dirs [path "a-b" "a"] [path "«a-b»" "b"]) ["/w/b"]
+  is "a name of one part with a dot and a name of two parts are two packages"
+    (dirs [] [path "a.b" "x", path "«a.b»" "y"]) ["/w/x", "/w/y"]
+  is "an entry of the type git is a clone, also when it names a folder"
+    (texts (manifest []) (manifest ["{\"type\": \"git\", \"name\": \"g\", \"dir\": \"../x\", \
+      \"url\": \"u\", \"rev\": \"0\"}"])) ["/w/.lake/packages/g"]
+  check "packages: and Lake fetches it when it is not there"
+    ((manifestEntries root (manifest ["{\"type\": \"git\", \"name\": \"g\", \"dir\": \"../x\", \
+      \"url\": \"u\", \"rev\": \"0\"}"])).map (·.fetched) == #[true]) ""
   is "a full path stays" (dirs [path "a" "a"] [path "a" "/other/a"]) ["/other/a"]
   let clones (dir : String) (entries : String) : String :=
     s!"\{\"version\": \"1.1.0\", \"packagesDir\": \"{dir}\", \"packages\": [{entries}]}"
@@ -178,6 +187,15 @@ def settings (check : Check) : IO Unit := withTempDir fun tmp => do
         ((← EngineBridge.settingsToken file) != now && (← stampOf root) != next) ""
     token ← EngineBridge.settingsToken file
     stamp ← stampOf root
+  -- a lakefile with a name of its own
+  let own := "{\"type\": \"path\", \"name\": \"dims\", \"dir\": \"../four\", \
+    \"configFile\": \"other.lean\"}"
+  IO.FS.writeFile (tmp / "four" / "other.lean") "-- one\n"
+  override root (manifest [own])
+  let before ← stampOf root
+  IO.FS.writeFile (tmp / "four" / "other.lean") "-- two\n"
+  check "settings: a lakefile that an entry names under another name is one of them"
+    ((← lists (tmp / "four" / "other.lean")) && (← stampOf root) != before) ""
   invalidate root
 
 /-! ## 3. Bounds -/
@@ -230,6 +248,13 @@ def bounds (check : Check) : IO Unit := withTempDir fun tmp => do
   override root (text ++ String.ofList blanks)
   check "bounds: a file of 1 MiB is taken"
     ((← problem).isNone && (← packageDirs root) == #[root / "../five"]) s!"{← problem}"
+  -- a link that leads to nothing is no file
+  clear root
+  linkTo "../../gone.json" (overridesFile root)
+  check "bounds: a link that leads to nothing is taken for no file, as Lake does it"
+    ((← problem).isNone) s!"{← problem}"
+  clear root
+  override root text
   -- a link: Lake follows it
   IO.FS.rename (overridesFile root) (tmp / "o.json")
   linkTo "../../o.json" (overridesFile root)

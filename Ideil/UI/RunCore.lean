@@ -35,16 +35,27 @@ open Ideil.Core Ideil.Term
 
 namespace State
 
+/-- How long ago `ms` milliseconds were, in words. -/
+private def ago (ms : Nat) : String :=
+  if ms < 60000 then "less than a minute ago"
+  else if ms < 3600000 then s!"{ms / 60000} min ago"
+  else s!"{ms / 3600000} h ago"
+
 /-- Notifications: Show Recent Messages. It shows the recent messages in a dialog with a Close
 button (`State.recentMessages`, with the message on the line among them). The newest comes first.
-Each message is whole, with a blank line between messages.
+Each message is whole, with a blank line between messages. A message that quotes a CAD result has
+before it how long ago it was first on the line.
 
 * In the GUI, each message is one body line, which the dialog wraps to its width.
 * In the terminal, each message is wrapped here to the width of the dialog (at most 76 columns). A
   body taller than the terminal scrolls with Page Up, Page Down and the wheel
   (`Dialog.cellScrollMax`). -/
 def showRecentMessages (s : State) : State × Array Cmd :=
-  let ms := s.noteRecentMessage.recentMessages.reverse
+  let noted := s.noteRecentMessage
+  -- A CAD result in the list can be of a text or an import that is gone: it says how old it is.
+  let ms := (noted.recentMessages.mapIdx fun i m =>
+    if !quotesCadResult m then m else
+      s!"Shown {ago (s.nowMs - noted.recentTimes[i]?.getD s.nowMs)}: {m}").reverse
   if ms.isEmpty then s.say "No message has been shown yet" else
   let w := max 20 (min 76 (s.cols - min s.cols 6))
   let one (m : String) : Array String :=

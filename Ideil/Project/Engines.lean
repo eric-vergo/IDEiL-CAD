@@ -429,7 +429,8 @@ private def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (waits : Bool) : IO ProjectInfo := do
   let file ← absolutize file
   let t ← IO.asTask (prio := .dedicated) do
-    if waits then checkFile permit ws file behindTimeoutMs asked.header? asked.cad .inherit
+    if waits then
+      checkFile permit ws file (behindLimitMs asked.cad) asked.header? asked.cad .inherit
     else checkFile permit ws file (header? := asked.header?) (cad := asked.cad)
   return { info with check? := some t, checkFile? := some file }
 
@@ -537,7 +538,7 @@ No kept answer is used, and none is kept. Lake runs with `permit`, until the req
 (`Ideil.Rt.Permit.withEnd`) or `timeoutMs` passed. A lookup that fails is `refused`. The function
 waits for Lake, so call it from a dedicated task. -/
 def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest)
-    (timeoutMs : Nat := 30000) : IO Engine.ImportAnswer := do
+    (timeoutMs : Nat := lookupLimitMs) : IO Engine.ImportAnswer := do
   let permit := permit.withEnd req.over?
   let ask : IO Engine.ImportAnswer := do
     if let some why ← permit.stillHeld then return .refused why
@@ -558,7 +559,10 @@ def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest
       if !miss.isEmpty then return .refused (missingDepsMessage ws miss)
       let r ← runSetupFile permit ws (← lakeFor ws) (← absolutize req.path) timeoutMs
         (header? := some req.header) (cad := cad)
-      if let some why := r.warning? then return .refused why
+      if let some why := r.warning? then
+        -- (the reason alone leaves the reader without a way on)
+        return .refused <| if !isLookupTimeout why then why else
+          s!"{why}; when no build of the project runs, Restart Engine asks Lake again"
       if scopeIn ws r.stamp cad != req.scope then return changed
       -- (only the search path of this answer tells that a project has no copy)
       if (← offersCad ws r) != cad then return copy

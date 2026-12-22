@@ -285,6 +285,8 @@ structure State where
   kept after the message line is cleared or replaced, for Notifications: Show Recent Messages
   (`State.noteRecentMessage`). -/
   recentMessages : Array String := #[]
+  /-- When each of `recentMessages` was added (`State.nowMs`), in the same order. -/
+  recentTimes : Array Nat := #[]
   /-- Pane visibility and sizes (the goals pane is `prefs.infoview`). -/
   prefs : LayoutPrefs := {}
   /-- Which pane gets the keys. -/

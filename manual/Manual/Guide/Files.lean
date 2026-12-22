@@ -927,6 +927,10 @@ command gave no solid, because its term has an error for example, the view says 
 use the key `]`, or press the name of another solid, to see that one. The terminal
 editor draws no picture, so the commands are in the app only.
 
+The message of a `#cad` command counts the faces, edges and vertices of the boundary. Where a solid
+touches itself, what two of its pieces share is counted once for each: two blocks that share only an
+edge have 24 edges and 16 vertices.
+
 The row under the picture says how the view draws the solid. If the scene has triangles,
 the graphics processor (GPU) draws the faces and the visible edges. A note from the CAD worker
 can name faces that have no triangles. If there are no triangles, or if the GPU cannot draw the
