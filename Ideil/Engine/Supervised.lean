@@ -53,7 +53,8 @@ A new worker gets the current document again (`openDoc`, then `update` to the cu
 
 The same poll replaces a worker that continues to use CPU when it is idle after an update. An
 example is an `#eval` loop, which never checks for cancellation. The poll counts CPU time. Thus, it
-also finds a loop that gets only part of a core on a busy machine (`stuckStep`).
+also finds a loop that gets only part of a core on a busy machine (`stuckStep`). It does not replace
+a worker in which leancad only computes solids of the present text (`stuckDecide`).
 
 When a scratch evaluation is pending, `evalScratch` samples the RSS of the worker every
 `IDEIL_SCRATCH_RSS_POLL_MS` (500). It replaces the worker when the RSS grew by more than
@@ -184,6 +185,8 @@ structure State where
   progressLine : IO.Ref (Option Nat)
   /-- The worker's own `lastError` (from `Notify.status`). -/
   workerError : IO.Ref (Option String)
+  /-- The computations of leancad that run in the worker, from its latest current push. -/
+  computing : IO.Ref Computing
   /-- The worker's diagnostics, from its latest current push (`Engine.diagnostics`). -/
   diags : IO.Ref (Nat × Nat × Array Diagnostic)
   /-- A failure at the level of the supervisor (the worker stopped, or the spawn failed). -/
@@ -316,6 +319,7 @@ def handleMsg (st : State) (c : Conn) : Msg → IO Unit
     st.busy.set s.busy
     st.progressLine.set s.progressLine
     st.workerError.set s.lastError
+    st.computing.set s.computing
     -- the worker's statement, kept only for the version this side last gave it
     let version? := (← st.current.get).map (·.2.1)
     -- (with the worker that made it: a statement of a worker since replaced is never read as
@@ -434,6 +438,7 @@ partial def spawn (st : State) : IO Unit := do
   st.conn.set (some c)
   st.progressLine.set none
   st.workerError.set none
+  st.computing.set {}
   st.diags.set (gen, 0, #[])
   st.rssMb.set none
   st.updateSentMs.set none
@@ -699,14 +704,19 @@ def stuckStep (cfg : WatchCfg) (run : StuckRun) (idle inFlight : Bool) (wallMs c
 * it reports the current version idle;
 * nothing is in progress;
 * it used at least `stuckCpuMs` of CPU over two or more consecutive polls (`stuckStep`);
-* the last update went out `stuckMs` or more ago.
+* the last update went out `stuckMs` or more ago;
+* the present text does not explain the CPU: no `#cad` command of it still computes, or one that is
+  gone does too (`computing`). A new worker would compute the solids of the present text again from
+  the start.
 
-That is, the previous elaboration did not stop (an interpreted loop never checks for cancellation).
+That is, the previous elaboration did not stop (an interpreted loop never checks for cancellation,
+and nothing stops a computation of leancad).
 -/
 def stuckDecide (cfg : WatchCfg) (nowMs : Nat) (updateSentMs? : Option Nat)
-    (idle inFlight : Bool) (run : StuckRun) : Bool :=
+    (idle inFlight : Bool) (run : StuckRun) (computing : Computing := {}) : Bool :=
   idle && !inFlight && run.polls ≥ 2 && run.cpuMs ≥ cfg.stuckCpuMs &&
-    updateSentMs?.any (fun u => nowMs ≥ u + cfg.stuckMs)
+    updateSentMs?.any (fun u => nowMs ≥ u + cfg.stuckMs) &&
+    (computing.present == 0 || computing.past > 0)
 
 export Ideil.Rt.Proc (parseCpuTime)
 
@@ -763,7 +773,7 @@ partial def watchdog (st : State) (pollMs : Nat) (cfg : WatchCfg) : IO Unit := d
       | none => (0, 0)
     prev? := some (c.gen, now, cpu)
     run := stuckStep cfg run idle inFlight wallMs cpuMs
-    if stuckDecide cfg now (← st.updateSentMs.get) idle inFlight run then
+    if stuckDecide cfg now (← st.updateSentMs.get) idle inFlight run (← st.computing.get) then
       st.mutLock.atomically (m := IO) do
         if (← isCurrent st c) && !(← st.client.inFlight) then
           respawn st
@@ -894,6 +904,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     finished := ← IO.mkRef none
     progressLine := ← IO.mkRef none
     workerError := ← IO.mkRef none
+    computing := ← IO.mkRef {}
     diags := ← IO.mkRef (0, 0, #[])
     lastError := ← IO.mkRef none
     note := ← IO.mkRef note?
@@ -974,10 +985,11 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       let finished ← if alive && lastError.isNone then
           pure (((← st.finished.get).filter (·.2 == run)).map (·.1))
         else pure none
+      let computing ← if alive then st.computing.get else pure {}
       return { busy := (alive && (← st.busy.get)) || ending,
                progressLine := ← st.progressLine.get,
                lastError, label := s!"supervised{pid}{rss}{if noAnswer then noAnswerTag else ""}",
-               note?, finished, run }
+               note?, finished, run, computing }
     runs := st.client.genCounter.get
     inputs := fun scope => do
       match ← call st (.inputs scope) q with

@@ -227,8 +227,49 @@ before the end of the command, the engine is open and has its permit, and no fil
 changed while it was read. Once it is false it stays false. -/
 def Lease.holds (l : Lease) : BaseIO Bool := l.guarded fun holds _ => pure holds
 
+/-- A command that got its lease from `bridge` (or none) and may still compute. -/
+private structure Running where
+  /-- Its lease. It is `none` for a command that no document has. -/
+  lease? : Option Lease
+  /-- Ends when nothing has the answer of `bridge` any more (`whileHeld`). Then the command has
+  ended, and so has the computation whose result it keeps. -/
+  ended : Task (Option Unit)
+
+private builtin_initialize running : IO.Ref (Array Running) ← IO.mkRef #[]
+
+-- The commands that may still compute, without those that ended. Call it under the lock.
+private def stillRunning : BaseIO (Array Running) := do
+  let mut now := #[]
+  for r in (← running.get) do
+    unless ← IO.hasFinished r.ended do now := now.push r
+  running.set now
+  return now
+
+-- Does `act`, for a function that has the promise `held` as long as it exists. Nobody resolves the
+-- promise, and Lean ends the task of a promise that is gone. So the task tells when the last copy
+-- of the function is gone. (Not inlined: the function must have the promise, not only its task.)
+@[noinline] private def whileHeld (held : IO.Promise Unit) (act : BaseIO Unit) : BaseIO Unit := do
+  unless ← held.isResolved do act
+
+/-- The `#cad` commands of which a computation still runs in this process, for the status of the
+engine. A command of a document that another engine has open is left out. -/
+def Session.computing (session : Session) : BaseIO Computing := do
+  if (← running.get).isEmpty then return {}
+  let mut c : Computing := {}
+  for r in (← locked stillRunning) do
+    match r.lease? with
+    | some l =>
+      if ← l.holds then
+        if l.key == session.key then c := { c with present := c.present + 1 }
+      else c := { c with past := c.past + 1 }
+    | none => c := { c with past := c.past + 1 }
+  return c
+
 private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
-  let some lease ← lease? ctx | return (0, {}, none, fun _ f => f true false)
+  let lease? ← lease? ctx
+  let held ← IO.Promise.new
+  locked do running.set ((← stillRunning).push { lease?, ended := held.result? })
+  let some lease := lease? | return (0, {}, none, fun _ f => whileHeld held (f true false))
   let s ← control.get
   let home := (env.getModuleIdxFor? `CadView.Cad.installCadBridge).bind fun i =>
     env.allImportedModuleNames[i.toNat]?
@@ -238,8 +279,9 @@ private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
   let valid := valid && (← lease.doc.allowed) &&
     (← layout.canReplay.toBaseIO).toOption == some true
   let paths := if valid then some (stage layout) else none
-  return (id.toUInt64, identityBytes, paths, fun _ f => lease.guarded fun holds now =>
-    f holds (holds && valid && !now.retired && now.eligible.contains lease.key))
+  return (id.toUInt64, identityBytes, paths, fun _ f => whileHeld held <|
+    lease.guarded fun holds now =>
+      f holds (holds && valid && !now.retired && now.eligible.contains lease.key))
 
 private unsafe def installUnsafe (permit : Ideil.Rt.Permit .engine) (d : Layout)
     (shared : Bool) : IO Unit := do

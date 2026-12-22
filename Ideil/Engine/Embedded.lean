@@ -1454,7 +1454,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
             some version else none)
         | _, _ => pure none
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
-               finished }
+               finished, computing := ← cad.computing }
     inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
