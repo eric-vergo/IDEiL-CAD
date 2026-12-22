@@ -435,7 +435,8 @@ def envWriterUsers : Array String := #[
 
 /-- Regular initializers of the separate compiler plugin. Each row binds the module,
 the name being initialized and the digest of the initialization code. These install the
-command, its options and attribute, import state, host lease and reservation guards. -/
+command, its options and attribute, import state, host lease and reservation guards, and the
+counter that keeps the names of temporary definitions apart. -/
 def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.linkExt",
     "4a84893a5de8966fb707505cf5a0eade40972459c82ae797c9db4dff9140de43"),
@@ -481,6 +482,8 @@ def cadInitializers : Array (String × String × String) := #[
     "ec23be170d5014c51e202bb5aaefb60af9d8fccbe15266c570e055b1b37dfd35"),
   ("CadView.Cad.Dispatch", "CadView.Cad.retired",
     "02682f68bbb8254b14a7ad1151a7c0dcf7b8e7591a8e1324aa9d9d0785f28d23"),
+  ("CadView.Cad.Dispatch", "CadView.Cad.nextTemporary",
+    "c02a2740f5a25fa268d78b0c1c708543afe6e135ee67772fe08619eb44291f02"),
   ("CadView.Cad.Command", "CadView.Cad.initFn",
     "129f4cdda0309578810e81cbc7c4b811b0784b71dbe55c11ca8fcbe6521f74d3"),
   ("CadStartup", "initFn",
