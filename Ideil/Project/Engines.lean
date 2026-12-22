@@ -210,12 +210,10 @@ folder. That folder and the texts determine them (`settingsScan`). -/
 private def settingsState (fs : Array SettingsFile) : Array (FileStamp × UInt64) :=
   fs.map fun f => (f.stamp, f.text)
 
-/-- Why a project result must not be published after a long check or worker request.
-Compare the settings used at setup, then check the engine's imported build products
-against the start of the import. Rebuilding a module need not change any settings.
-The project and its settings are the same for each spelling of `file`. -/
-def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
-    (engine? : Option Engine.Engine := none) :
+/-- Why the settings that an engine started with are not those of the project of `file` now: the
+file is in another project, or a settings file changed or cannot be read. The project and its
+settings are the same for each spelling of `file`. -/
+def ProjectInfo.settingsMoved? (info : ProjectInfo) (file : System.FilePath) :
     IO (Option String) := do
   let now ← engineWorkspace? file
   if now != info.ws? then
@@ -225,8 +223,21 @@ def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
   if let some why ← ws.toolchainProblem? then return some why
   let scan ← settingsScan ws.root
   if let some why := scan.gap? then return some s!"cannot confirm the settings ({why})"
-  unless info.setup?.any (settingsState ·.stamp == settingsState scan.files) do
-    return some "the project settings changed during the check"
+  if info.setup?.any (settingsState ·.stamp == settingsState scan.files) then return none
+  return some "the project settings changed during the check"
+
+/-- Why a project result must not be published after a long check or worker request.
+Compare the settings used at setup (`settingsMoved?`), then check the engine's imported build
+products against the start of the import. Rebuilding a module need not change any settings.
+An engine that refused to import the CAD library (`Embedded.isCadRefusal`) has no result. -/
+def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
+    (engine? : Option Engine.Engine := none) :
+    IO (Option String) := do
+  if let some why ← info.settingsMoved? file then return some why
+  let some ws := info.ws? | return none
+  if let some eng := engine? then
+    if let some d := (← eng.diagnostics).find? (Engine.Embedded.isCadRefusal ·.message) then
+      return some d.message
   let miss ← missingDeps ws
   if !miss.isEmpty then return some (missingDepsMessage ws miss)
   if let some why := info.warning? then return some why
@@ -236,6 +247,14 @@ def ProjectInfo.settingsWarning? (info : ProjectInfo) (file : System.FilePath)
   | .ok (.changed m) => return some s!"the imported module {m} changed during the check"
   | .ok (.incomplete why) => return some s!"cannot confirm imported modules ({why})"
   | .ok .untracked | .error _ => return some "cannot confirm imported modules"
+
+/-- True if something behind the check of `file` by `eng` changed since: the settings that the
+engine started with (`settingsMoved?`), or a file of the project that its import read or looked for
+(`Engine.inputs`). What was wrong from the start, and still is, is no change. -/
+def ProjectInfo.changed? (info : ProjectInfo) (file : System.FilePath) (eng : Engine.Engine) :
+    IO Bool := do
+  if (← info.settingsMoved? file).isSome then return true
+  return (← (eng.inputs .all).toBaseIO) matches .ok (.changed _)
 
 /-- The directory of `file`, made absolute. It is the current directory when `file` has no parent.
 -/
@@ -621,10 +640,9 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
   | some ws =>
     let hostsPlugins := cmd.shared
     let asked ← askedFor ws file text?
-    let (r, fast) ← if cad then do
-        let r ← computeSearchPath permit ws file (header? := asked.header?) (cad := asked.cad)
-        if let some why := r.warning? then throw (IO.userError why)
-        pure (r, false)
+    let (r, fast) ← if cad then
+        (·, false) <$>
+          computeSearchPath permit ws file (header? := asked.header?) (cad := asked.cad)
       else
         startSetup permit ws file (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
           (header? := asked.header?) (cad := asked.cad)
@@ -662,7 +680,11 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
 /-- The CAD worker of `file`: `createSupervisedWith` with `cad` (`Engine.Worker.Args.cad`) and no
 `#eval` display, with its handle. IDEiL asks `gate` before each start of the worker, and ends the
 worker when a message waits longer than `writeDeadlineMs` for it to read it. `text?` is as in
-`createEmbedded`. -/
+`createEmbedded`.
+
+Its setup is always the full lookup of the file, never the project's record. When the lookup ends
+with a warning, the worker starts as well. It does not import the CAD library (`projectOptions`),
+and it knows the files that the import looked at, so a change of them is seen (`Engine.inputs`). -/
 def createCadWorker (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat) (gate : IO (Ideil.Rt.Permit .engine)) (writeDeadlineMs : Nat)
     (text? : Option String := none) :

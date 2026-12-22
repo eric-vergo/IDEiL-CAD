@@ -332,15 +332,17 @@ private def ImportContext.differs? (c : ImportContext) (r : Reached) (now : Impo
     let same? ← match arts.find? m, paths.find? m, c.importArts.find? m with
       | some a, _, some b => pure (some (a.toArrays == b.toArrays))
       | some _, _, none | none, some _, some _ => pure (some false)
-      | none, some p, none => some <$> (pure (p == path) <||> same #[p] #[path])
+      | none, some p, none => if p == path then pure (some true) else some <$> same #[p] #[path]
       | none, none, _ => pure none
     match same? with
     | none => return some (cadUntracked m)
-    | some false => return needs s!"another file for {m}"
+    | some false =>
+      return some s!"{cadSetupNeeded}: the import finds {m} at {path}, and Lake gives another file"
     | some true => pure ()
   let some m := r.gap? | return none
   -- (a module that Lake found and this engine did not: its search path is not that of the file)
-  if arts.contains m || paths.contains m then return needs s!"another file for {m}"
+  if arts.contains m || paths.contains m then
+    return some s!"{cadSetupNeeded}: Lake gives a file for {m} that the import does not find"
   return some (cadUntracked m)
 
 -- Why the header `stx` cannot import the CAD library now, which it reaches through `r`. The files
@@ -360,11 +362,12 @@ private def ImportContext.problem? (c : ImportContext) (call : RunCall) (scope :
   | .ok (.current now) => c.differs? r now
   | .error e => return some s!"{cadRefused}: {e}"
 
-/-- The header callback. It imports directly from the header, without `lake setup-file`. It counts
-the import in `importCount` and runs `ImportContext.onImport` (the engine records when the import
-started: `inputs`). The import loads the plugins of the project, and those of the roots that the
-header leads to directly or through a compiled wrapper (`pluginsFor`), as the language server does.
-It loads each one time, when this process can host them (`Ideil.Engine.Embedded.Plugins`).
+/-- The header callback. It imports directly from the header, without `lake setup-file`. It runs
+`ImportContext.onImport` (the engine records when the import started: `inputs`), and counts the
+import in `importCount` when it does not refuse the header. The import loads the plugins of the
+project, and those of the roots that the header leads to directly or through a compiled wrapper
+(`pluginsFor`), as the language server does. It loads each one time, when this process can host them
+(`Ideil.Engine.Embedded.Plugins`).
 
 A header that leads to `CadView` is imported only when the setup of the engine is that of the
 document, and Lake takes everything behind the header as up to date (`ImportContext.confirm`). It is
@@ -377,10 +380,6 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
     (stx : Elab.HeaderSyntax) :
     ProcessingT IO (Except Lean.Language.Lean.HeaderProcessedSnapshot
       Lean.Language.Lean.SetupImportsResult) := do
-  -- `importModules` (via `withImporting`) resets the initializer flag when it
-  -- finishes, so a second import in this process (header change, restart)
-  -- needs it set again, as `Lean.Elab.runFrontend` sets it.
-  importCount.modify (· + 1)
   c.onImport call
   let refuse (why : String) := return .error {
     diagnostics := ← Language.diagnosticsOfHeaderError why, result? := none, metaSnap := default }
@@ -400,6 +399,11 @@ def setupImports (mod : Name) (opts : Options) (c : ImportContext) (call : RunCa
   let plugins := pluginsFor c.plugins c.rooted imports
   if let some why ← pluginClash? plugins then return ← refuse why
   c.admit imports plugins
+  -- (a refused header is not imported, and keeps no memory)
+  importCount.modify (· + 1)
+  -- `importModules` (via `withImporting`) resets the initializer flag when it
+  -- finishes, so a second import in this process (header change, restart)
+  -- needs it set again, as `Lean.Elab.runFrontend` sets it.
   unsafe Lean.enableInitializersExecution
   let plugins ← takePlugins plugins
   return .ok {

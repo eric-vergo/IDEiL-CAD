@@ -834,9 +834,11 @@ def run (a : Args) (file : System.FilePath) : IO UInt32 := do
       if info.warning?.isNone && (a.engine != "external" || info.setup?.isSome) then
         let own := if a.engine == "external" then none else some eng
         if let some why ← info.settingsWarning? file own then
-          eprintSafe s!"project: {why}"
-          eng.shutdown
-          return 3
+          -- a refused import is one of the messages below
+          unless Ideil.Engine.Embedded.isCadRefusal why do
+            eprintSafe s!"project: {why}"
+            eng.shutdown
+            return 3
       for d in ds do
         printSafe (fmtDiag d)
     if a.inputs then printSafe (inputsLine (← eng.inputs .all))

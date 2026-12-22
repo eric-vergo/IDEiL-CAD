@@ -536,6 +536,8 @@ def classes : Array Class := #[
         apart, none makes one"⟩,
       ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.ask, .own,
         "the one way to a permit: it asks the installed trust decision"⟩,
+      ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.withEnd, .own,
+        "takes a permit and gives the same one with a question that can only end it earlier"⟩,
       ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.installTrustDecision, .primitive, "its definition"⟩,
       ⟨`Ideil.Rt.Permit, `Ideil.Rt.Permit.ofInvocation, .primitive, "its definition"⟩,
       ⟨`Ideil.Project.Trust, `Ideil.Project.Trust.override, .primitive,
