@@ -30,6 +30,7 @@ import LeanTests.ExternalEngine
 import LeanTests.ExternalProbe
 import LeanTests.ExternalNav
 import LeanTests.FreshImports
+import LeanTests.LeftRunning
 import LeanTests.Initializers
 import LeanTests.OtherToolchains
 import LeanTests.PackageOverrides
@@ -627,6 +628,10 @@ def watchdogTests (r : IO.Ref Result) : IO Unit := do
      !stuckDecide cfg 10000 none true false hot &&
      !stuckDecide cfg 10000 (some 4000) false false hot &&
      !stuckDecide cfg 10000 (some 4000) true true hot)
+  check r "stuck: not while leancad computes for the present text only"
+    (!stuckDecide cfg 10000 (some 4000) true false hot { present := 1 } &&
+     stuckDecide cfg 10000 (some 4000) true false hot { past := 1 } &&
+     stuckDecide cfg 10000 (some 4000) true false hot { present := 2, past := 1 })
   -- the run adds CPU time: a loop that gets 30 % of a core on a saturated machine
   -- (measured: 72 busy processes on 24 cores) reaches 2 s of CPU after seven 1 s polls
   let fold (ps : List (Bool × Bool × Nat × Nat)) : StuckRun :=
@@ -1558,6 +1563,14 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"typed-below: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if args == ["--left-running"] then
+    -- computations that go on after the check of their file, in both engines, alone
+    let r ← IO.mkRef ({} : Result)
+    LeanTests.Support.trustFixtureRoots
+    LeanTests.LeftRunning.run (fun n ok d => check r n ok d)
+    let res ← r.get
+    IO.println s!"left-running: {res.passed} passed, {res.failed} failed"
+    return some (if res.failed == 0 then 0 else 1)
   if args == ["--package-overrides"] then
     -- Lake's package overrides, in both engines and in the CAD view's worker, alone
     let r ← IO.mkRef ({} : Result)
@@ -1625,7 +1638,8 @@ kinds and names used by the serial shards without running any checks.
 (`LeanTests.DocumentPool`); `--document-identity` only the checks of one file under each spelling of
 its path (`LeanTests.DocumentIdentity`); `--fresh-imports` only those of the question to Lake
 before each import of the CAD library (`LeanTests.FreshImports`); `--typed-below` only those of
-the text that is typed while a file is checked (`LeanTests.TypedBelow`); `--package-overrides` only
+the text that is typed while a file is checked (`LeanTests.TypedBelow`); `--left-running` only those
+of the computations that go on after a check (`LeanTests.LeftRunning`); `--package-overrides` only
 those of Lake's package overrides (`LeanTests.PackageOverrides`); `--kept-engines` only the kept
 tabs' checks (`LeanTests.KeptEngines`);
 `--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--header-diags` only the
@@ -1695,6 +1709,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   LeanTests.DocumentIdentity.run ck  -- one document for each spelling of its path
   LeanTests.FreshImports.run ck  -- Lake is asked before each import of the CAD library
   LeanTests.TypedBelow.run ck  -- text typed while a file is checked
+  LeanTests.LeftRunning.run ck  -- computations that go on after a check
   LeanTests.PackageOverrides.run ck  -- Lake's package overrides
   LeanTests.ExternalEngine.run ck  -- routing, framing, Beam, trust
   LeanTests.ExternalNav.run ck  -- navigation over the LSP client
