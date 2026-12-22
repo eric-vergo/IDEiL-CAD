@@ -655,6 +655,12 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
     check "view: the dependency is a reason to ask again when it is back" (← s.stale? false) ""
     let back ← scene
     check "view: and the scene is there again" (shows back 4 && (← current back)) (said back)
+    IO.FS.writeFile (root / "lean-toolchain") "leanprover/lean4:v4.0.0-none\n"
+    let n ← s.starts.get
+    let foreign ← scene
+    check "view: with a toolchain that is not installed it has none, and one worker was started"
+      (foreign matches .error _ && (← s.starts.get) == n + 1)
+      s!"{said foreign} ({(← s.starts.get) - n})"
   finally
     s.close
     CadWorker.closeAll

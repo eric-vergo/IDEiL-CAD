@@ -37,8 +37,8 @@ lookup runs Lake in the workspace root (`lakeFor`: the `lake` of the workspace t
    Mathlib, the search path does not have the `.lake/build/lib/lean` of the project. A later file
    of the project (that imports a module of the project) then fails with `unknown module prefix` in
    that worker. Thus IDEiL adds the library directories of the workspace (`projectLibDirs`). These
-   are each `.lake/build/lib/lean` that exists, of the root and of each package of
-   `lake-manifest.json`. This applies for any first file.
+   are each `.lake/build/lib/lean` that exists, of the root and of each package that Lake uses
+   (`packageDirs`). This applies for any first file.
 
 ## The project record
 
@@ -63,9 +63,10 @@ server of Lean does. The Lake runs of the lookup use `lookupThreads` threads, un
 `LEAN_NUM_THREADS` is set.
 
 IDEiL caches answers for each (workspace root, file) and records for each root, in the process of
-the app only. It also keeps the stamps (modification time and size) of the `watchedFiles`:
-`lakefile.lean`, `lakefile.toml`, `lake-manifest.json` and `lean-toolchain` in the root. A changed
-stamp runs Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
+the app only. It keeps the settings of the workspace with them (`stampOf`): the `watchedFiles` of
+the root and of each package that Lake has on local disk, and the package overrides of the root
+(`overridesFile`), each with its time, its size and a hash of its text. A change of one of them runs
+Lake again. `invalidate` forgets a workspace after a build. A lookup has one deadline
 (`timeoutMs`), including the wait for a writer or a separate run of `lake env printenv` to create
 the manifest. Call these functions from a background task, never from the UI thread.
 

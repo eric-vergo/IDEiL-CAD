@@ -214,8 +214,9 @@ the same text again (`Engine.refresh`) imports nothing.
    without a number and names the module, which counts as a changed input.
 
 The question has its own thread. It ends with the engine, with its trust, and when a newer header
-replaces the one that it is about. Its Lake runs in a process group of its own, and ends with the
-process that asked, also when that is killed.
+replaces the one that it is about: other imports, the same imports at another place in the text, or a
+header that does not read. Lean takes over the import of none of these. The Lake of the question runs
+in a process group of its own, and ends with the process that asked, also when that is killed.
 
 **Asking again.** The editor asks again by itself (`EngineBridge.importRetry`), but not twice about
 one state:
