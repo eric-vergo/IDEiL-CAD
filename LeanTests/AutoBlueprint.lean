@@ -16,7 +16,8 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    (the verso-blueprint fork's), the Verso documents, the path packages of a manifest, the
    script route's text; the keys of the cache (`digests`, `keys`: made-up build files).
 2. **The fixture** (`fixture`, `ideil-engine-test --auto-blueprint` alone: it builds Lake
-   projects): a copy of `tests/fixtures/autobp` built with IDEiL's toolchain;
+   projects. The lane runs in a second process that has an artifact cache of Lake of its own,
+   `inOwnCache`, and ends with a check that no toolchain's folder got a file): a copy of `tests/fixtures/autobp` built with IDEiL's toolchain;
    - restricted mode refuses the request and starts nothing;
    - a trusted run through the worker: the declarations, kinds, statuses (`sorry` here, depending
      on a `sorry`, an axiom, a compiler-trusted axiom), private declarations, an edge only through
@@ -90,6 +91,39 @@ open Ideil.Project.AutoBlueprintCore (Node)
 
 /-- elan's home (`Ideil.Rt.elanHome?`), or a folder that does not exist. -/
 def elanHome : IO System.FilePath := return (← Ideil.Rt.elanHome?).getD "/nonexistent-elan"
+
+/-! ## Lake's artifact cache -/
+
+/-- What is in the folder of each toolchain of elan, and all that is below its folder `lake`. Lake
+has its artifact cache there when `LAKE_CACHE_DIR` names no other folder. -/
+def toolchainEntries : IO (Array String) := do
+  let mut out := #[]
+  let all := (← elanHome) / "toolchains"
+  unless ← all.isDir do return out
+  for t in ← all.readDir do
+    if ← t.path.isDir then
+      for e in ← t.path.readDir do
+        out := out.push e.path.toString
+        if e.fileName == "lake" && (← e.path.isDir) then
+          out := out ++ (← e.path.walkDir).map (·.toString)
+  return out
+
+/-- Runs this program again with the arguments `--auto-blueprint-in DIR`, where `DIR` is Lake's
+artifact cache for that process and all that it starts: a new folder, which is removed at the end.
+Lean cannot set a variable of its own process, and the product starts Lake inside the program. -/
+def inOwnCache : IO UInt32 := LeanTests.Support.withTempDir fun tmp => do
+  let store := (tmp / "lake-cache").toString
+  let child ← IO.Process.spawn {
+    cmd := (← IO.appPath).toString, args := #["--auto-blueprint-in", store]
+    env := #[("LAKE_CACHE_DIR", some store), ("LAKE_ARTIFACT_CACHE", none)] }
+  child.wait
+
+/-- Runs `act`, then checks that it left nothing new in the folders of the toolchains. -/
+def leavesToolchains (check : Check) (act : IO Unit) : IO Unit := do
+  let before ← toolchainEntries
+  act
+  let new := (← toolchainEntries).filter (!before.contains ·)
+  check "autobp: nothing new in the folders of the toolchains" new.isEmpty s!"{new.toList.take 5}"
 
 /-- `check` with an empty detail by default. -/
 def ck (check : Check) (name : String) (ok : Bool) (detail : String := "") : IO Unit :=
@@ -1192,8 +1226,9 @@ def small (act : Small → String → IO Unit) : IO Unit := do
       act { root := tmp / "p", dep := tmp / "dep", header }
         (if header then "module files" else "ordinary files")
 
-/-- The checks with a build that is older than a source (see the module docstring). -/
-def outOfDate (check : Check) : IO Unit := do
+/-- The checks with a build that is older than a source (see the module docstring). `store` is Lake's
+artifact cache of this process (`inOwnCache`). -/
+def outOfDate (check : Check) (store : System.FilePath) : IO Unit := do
   let exe := (← elanHome) / "toolchains" / elanDirName ideilToolchain / "bin" / "lake"
   unless ← exe.pathExists do
     IO.println "skipped: autobp out of date (IDEiL's toolchain is not under elan)"
@@ -1354,8 +1389,7 @@ def outOfDate (check : Check) : IO Unit := do
   for way in ["cache", "unpack"] do
     small fun p kind => do
       let tmp := p.root.parent.getD p.root
-      let p := { p with env := #[("LAKE_CACHE_DIR", some (tmp / "artifacts").toString),
-        ("LAKE_ARTIFACT_CACHE", none)] }
+      if ← store.pathExists then Ideil.Rt.IO.removeAll store
       let on := "enableArtifactCache = true\n"
       let settings := if way == "cache" then on else ""
       p.lakefile p.dep "dep" (libText "D") settings
@@ -1369,8 +1403,8 @@ def outOfDate (check : Check) : IO Unit := do
       else
         -- the same package built elsewhere, its outputs packed
         let far := tmp / "far" / "dep"
-        let there := { p with env := #[("LAKE_CACHE_DIR", some (tmp / "far-artifacts").toString),
-          ("LAKE_ARTIFACT_CACHE", none)] }
+        let other := (tmp / "far-artifacts").toString
+        let there := { p with env := #[("LAKE_CACHE_DIR", some other)] }
         p.lakefile far "dep" (libText "D") on
         p.base far "D/Base.lean" "sorry"
         ok := ok && (← there.lake #["build", "D", "-o", (tmp / "map.jsonl").toString] far)

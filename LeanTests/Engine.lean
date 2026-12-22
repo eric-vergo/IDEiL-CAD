@@ -1401,21 +1401,24 @@ def selected? (args : List String) : IO (Option UInt32) := do
     return some (← LeanTests.ExternalNav.probe rest)
   if let ["--autobp-keys", root] := args then
     return some (← LeanTests.AutoBlueprint.keysCost root)
-  if args == ["--auto-blueprint"] then
+  if args == ["--auto-blueprint"] then return some (← LeanTests.AutoBlueprint.inOwnCache)
+  if let ["--auto-blueprint-in", store] := args then
     -- the extractor's checks alone: they build Lake projects
     let r ← IO.mkRef ({} : Result)
+    let ck : LeanTests.Support.Check := fun n ok d => check r n ok d
     LeanTests.Support.disableHomeFiles
-    LeanTests.AutoBlueprint.pure' (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.keys (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.fixture (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.plugins (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.statements (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.challenge (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.moduleDocs (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.realLayoutCheck (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.imports (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.buildMeanwhile (fun n ok d => check r n ok d)
-    LeanTests.AutoBlueprint.outOfDate (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.leavesToolchains ck do
+      LeanTests.AutoBlueprint.pure' ck
+      LeanTests.AutoBlueprint.keys ck
+      LeanTests.AutoBlueprint.fixture ck
+      LeanTests.AutoBlueprint.plugins ck
+      LeanTests.AutoBlueprint.statements ck
+      LeanTests.AutoBlueprint.challenge ck
+      LeanTests.AutoBlueprint.moduleDocs ck
+      LeanTests.AutoBlueprint.realLayoutCheck ck
+      LeanTests.AutoBlueprint.imports ck
+      LeanTests.AutoBlueprint.buildMeanwhile ck
+      LeanTests.AutoBlueprint.outOfDate ck store
     let res ← r.get
     IO.println s!"auto-blueprint: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
