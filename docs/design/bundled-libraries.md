@@ -258,6 +258,29 @@ own copy of leancad. An untracked module that was compiled against a bundled mod
 cannot be repeated: a requested module or file that can measure stops and names it, in
 a build too.
 
+Lake's trace of a module of the module system does not always hold the compiled code
+that runs while the module is compiled. A wrapper can then pick a number through such
+code and keep the old one after the code changes. Lake drops compiled code only
+behind an `import all`: for an importer of such a module it traces the public file
+alone of each plain import below. Code runs through what an `import all` reaches only
+where some statement is `meta import all`, in the module itself or below it. With
+`compiler.postponeCompile` a second step compiles after elaboration, under a trace of
+its own that lacks compiled code behind any `import all`. So a module below a
+requested measurement also takes the complete trace of its direct imports, which
+holds the compiled code of every module below them, in two cases:
+
+- its header or its imports lead to a `meta import all`;
+- its own options postpone compilation, and its header or its imports lead to an
+  `import all`.
+
+The first case rests on a comparison of what Lean loads with what Lake traces over all
+import graphs of two to four modules, without the option. The second rests on the case
+that the tests build. A module whose row the command does not have counts as leading
+to both kinds of statement. Other modules keep the trace of Lake, byte for byte, so a
+fetched package without these statements keeps its cached build. Pinned Lake, and a
+build that measures nothing with such a module, expect the trace of Lake and compile
+the module again.
+
 `lean FILE` and `lake env lean FILE` give the private compiler whatever compiled
 imports are on the path, so every result of such a run, theorems included, is about
 those files; `lake lean FILE` checks the imports first and is the one to use. Plugins,

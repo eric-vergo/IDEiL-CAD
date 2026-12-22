@@ -41,6 +41,15 @@ be out of date. A requested module that can measure refuses it, in a build too.
 Lake knows nothing of the bundled modules either, which change when the installation does. The trace
 of every module whose imports lead to one takes the identity of the installed library, so that a
 build repeats the module after a change and `--no-build` refuses it. Other traces stay as they are.
+
+Lake's trace of the imports of a module of the module system can leave out compiled code that runs
+while the module is compiled. It does so only behind an `import all`, where it keeps the trace of
+the public file alone for each plain import below, and such code runs only through a
+`meta import all`. The step that compiles after elaboration (`compiler.postponeCompile`) has its own
+trace, which lacks compiled code behind any `import all`. So a module below a requested measurement
+takes the complete trace of its direct imports when, in it or anywhere below it, there is a
+`meta import all`, or an `import all` while the module's own options postpone compilation. An
+unbuilt module counts as having both.
 -/
 
 /-
@@ -108,6 +117,10 @@ private structure Row where
   measures : Bool := false
   /-- The imports lead to a bundled module. -/
   library : Bool := false
+  /-- An `import all` stands in the module or somewhere below it. -/
+  importsAll : Bool := false
+  /-- A `meta import all` stands in the module or somewhere below it. -/
+  metaAll : Bool := false
   /-- The first import, direct or not, that Lake does not check, and the remedy. -/
   gap? : Option (Lean.Name × String) := none
   /-- Why this command cannot bring the imports up to date. -/
@@ -191,7 +204,7 @@ private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
       | some m => do
         row := { row with deps := row.deps.push m.traceFile }
         pure <| rows.getD m.traceFile {
-          measures := true, gap? := some (name, "Rebuild it.")
+          measures := true, importsAll := true, metaAll := true, gap? := some (name, "Rebuild it.")
           fault? := s!"cannot check import {name}, which this command did not build." }
       | none => do
         let s ← supplied name
@@ -208,6 +221,8 @@ private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
     row := { row with
       measures := row.measures || below.measures || name.getRoot == `CadView
       library := row.library || below.library
+      importsAll := row.importsAll || below.importsAll
+      metaAll := row.metaAll || below.metaAll
       gap? := row.gap? <|> below.gap?
       fault? := row.fault? <|> below.fault? }
   unless needs.isEmpty do
@@ -306,10 +321,17 @@ private def Guarded.announce (g : Guarded) (file : FilePath) (header : Header) :
       if let some (gap, remedy) := gapOf g.ws (← header.supplied name) then
         if ← g.needed file then g.say (untracked gap remedy)
 
-/-- Check the imports of a module after their jobs. The second result asks for a fresh output. -/
-private def Guarded.check (g : Guarded) (m : Lake.Module) (imports : Array Lean.Name) :
-    IO (Row × Bool) := g.checks.atomically do
-  let mut row ← join g.ws (← get).rows g.supplied imports
+/-- Check the imports of a module after their jobs. The second result asks for a fresh output, the
+third for the complete trace of the direct imports. -/
+private def Guarded.check (g : Guarded) (m : Lake.Module) (imports : Array Lean.Import) :
+    IO (Row × Bool × Bool) := g.checks.atomically do
+  let mut row ← join g.ws (← get).rows g.supplied (imports.map (·.module))
+  row := { row with
+    importsAll := row.importsAll || imports.any (·.importAll)
+    metaAll := row.metaAll || imports.any fun i => i.isMeta && i.importAll }
+  let mut complete := false
+  if row.metaAll || row.importsAll && m.postponeCompile then
+    complete := row.measures || (← g.needed m.traceFile)
   let mut fresh := false
   if let some (name, _) := row.gap? then
     fresh := row.measures || (← g.needed m.traceFile)
@@ -318,7 +340,7 @@ private def Guarded.check (g : Guarded) (m : Lake.Module) (imports : Array Lean.
         Declare the import in Lake and rebuild."
       row := { row with fault? := row.fault? <|> some why }
   modify fun s => { s with rows := s.rows.insert m.traceFile row }
-  return (row, fresh)
+  return (row, fresh, complete)
 
 -- Keep the normal trace for ordinary modules. The private compiler consumes the
 -- weak option in the setup it actually receives. No trace or setup file is patched.
@@ -337,13 +359,15 @@ private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
     Lake.mkFacetJobConfig (buildable := facet.buildable) (memoize := facet.memoize)
       fun (m : Lake.Module) => do
         let job ← facet.run m
+        -- The presetup waits for this job, so it is complete when the continuation runs.
+        let imported ← m.importInfo.fetch
         let noBuild ← Lake.getNoBuild
         let job ← job.bindTask fun task => BaseIO.mapTask (t := task) (sync := true) fun r => do
           if noBuild && r matches .error .. then
             discard (g.announce m.traceFile (g.header m)).toBaseIO
           return r
         job.mapM fun input => do
-          let (row, fresh) ← g.check m (input.directImports.map (·.module))
+          let (row, fresh, complete) ← g.check m (input.directImports.map (·.toImport))
           let key ← if row.measures then select input.srcFile m.traceFile else pure none
           let mut trace := match key with
             | none => input.trace
@@ -351,6 +375,11 @@ private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
           if row.library then
             let library := imports.library
             trace := trace.mix (.ofHash (Lake.pureHash library) "installed CAD library")
+          -- A file without `module` has this trace from Lake already.
+          if complete && input.isModule then
+            let info ← imported.await
+            trace := trace.mix
+              (.ofHash info.legacyTransTrace.hash "imports with their compiled code")
           if let (true, some (name, remedy)) := (fresh, row.gap?) then
             if noBuild then
               (g.checks.atomically (g.say (untracked name remedy)) : IO Unit)

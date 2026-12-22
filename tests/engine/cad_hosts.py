@@ -2241,6 +2241,111 @@ def library_change(work, stage, tc, terminal):
     checks.done("modules compiled without the installed library's identity")
 
 
+def meta_closure(work, stage, tc, terminal):
+    """Code that runs while a module is compiled is part of its trace below a measurement.
+
+    Lake's own trace of a module of the module system can leave such code out, so that an old height
+    would stay. `Wrapper` states a `meta import all` itself. `Chain` reaches one through a plain
+    `import all`, in a fetched package. A fetched package without the statement keeps its traces. In
+    the last project compilation runs after elaboration, where an `import all` alone leaves code out.
+    """
+    checks = Checks("meta-closure")
+    lake, stock = stage / "bin/lake", tc / "bin/lake"
+    wrapper = ("module\npublic meta import Lean\n{}def pick : Nat := by\n  first\n"
+               "  | run_tac guard ({} == 4)\n    exact 4\n  | exact 5\n"
+               "public def builtHeight : Nat := pick\n")
+    client = "import {}\n" + BASE + BLOCK.format("(Surd.ofRat (builtHeight : Rat))")
+    base = "module\npublic def baseHeight : Nat := {}\n"
+    height = "module\npublic def height : Nat := {}\n"
+
+    def package(name, files, *libs):
+        """A package that the project fetches with git."""
+        folder = lake_project(work / name, {"lakefile.toml": libraries(*libs, head=f'name = "{name}"\n')})
+        for file, text in files.items():
+            (folder / file).parent.mkdir(exist_ok=True)
+            (folder / file).write_text(text)
+        run(folder, "git", "init", "-q", "-b", "main")
+        run(folder, "git", "add", "-A")
+        run(folder, "git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", name)
+        return f'[[require]]\nname = "{name}"\ngit = "{folder}"\nrev = "main"\n'
+
+    requires = package("loud", {
+        "Base0.lean": base.format(4),
+        "D.lean": "module\nimport Base0\npublic def dHeight : Nat := baseHeight\n",
+        "P.lean": "module\nmeta import all D\nmeta def pHeight : Nat := dHeight\n"}, "Base0", "D", "P")
+    requires += package("quiet", {
+        "Still/Base.lean": "module\npublic def stillBase : Nat := 1\n",
+        "Still.lean": "module\nimport all Still.Base\npublic def still : Nat := 1\n"}, "Still")
+    project = lake_project(work / "meta", {
+        "lakefile.toml": libraries("Dimensions", "Parts", "Wrapper", "Chain", "Client", "Other") + requires,
+        "Dimensions.lean": height.format(4),
+        "Parts.lean": "module\nimport Dimensions\npublic def partHeight : Nat := height\n",
+        "Wrapper.lean": wrapper.format("meta import all Parts\n", "partHeight"),
+        "Chain.lean": wrapper.format("import all P\nimport Still\n", "pHeight"),
+        "Client.lean": client.format("Wrapper"), "Outside.lean": client.format("Wrapper"),
+        "Other.lean": client.format("Chain"), "Beyond.lean": client.format("Chain")})
+    fetched = project / ".lake/packages"
+    pairs = (("the statement in the header", "Client", "Outside.lean"),
+             ("the statement below, in a fetched package", "Other", "Beyond.lean"))
+
+    def complete(path):
+        """Whether the trace of a module holds the compiled code of its imports."""
+        trace = json.loads(path.with_suffix(".trace").read_text())
+        return "imports with their compiled code" in [row[0] for row in trace["inputs"]]
+
+    run(project, stock, "build", "Wrapper", "Chain")
+    quiet = snapshot(fetched / "quiet/.lake/build")
+    for state, module, outside in pairs:
+        answers(checks, f"{state}: build", attempt(project, lake, "build", module),
+                lambda text: numbers(text, 4))
+        answers(checks, f"{state}: lean", attempt(project, lake, "lean", outside),
+                lambda text: reports(text, 4))
+    checks("a fetched package without the statement is not compiled again",
+           snapshot(fetched / "quiet/.lake/build") == quiet)
+    built = project / ".lake/build/lib/lean"
+    for module in (built / "Wrapper", built / "Chain", fetched / "loud/.lake/build/lib/lean/P"):
+        checks(f"{module.name} records the compiled code", complete(module))
+    for module in (built / "Parts", fetched / "quiet/.lake/build/lib/lean/Still"):
+        checks(f"{module.name} keeps the trace of Lake", not complete(module))
+
+    (project / "Dimensions.lean").write_text(height.format(5))
+    (fetched / "loud/Base0.lean").write_text(base.format(5))
+    run(project, stock, "build", "Parts", "+P")
+    for state, module, outside in pairs:
+        for args in (("build", module), ("lean", outside), ("setup-file", outside)):
+            answers(checks, f"{state}: --no-build {' '.join(args)} after the change",
+                    attempt(project, lake, "--no-build", *args), silent, 3)
+        for mode in ("embedded", "supervised"):
+            result = editor_check(project, terminal, mode, project / outside)
+            checks(f"{state}: {mode} engine after the change",
+                   result.returncode in (0, 3) and silent(result.stdout + result.stderr), said(result))
+    for state, module, outside in pairs:
+        answers(checks, f"{state}: build after the change", attempt(project, lake, "build", module),
+                lambda text: numbers(text, 5))
+        answers(checks, f"{state}: --no-build lean after the build",
+                attempt(project, lake, "--no-build", "lean", outside), lambda text: reports(text, 5))
+    checks("a fetched package without the statement is still not compiled again",
+           snapshot(fetched / "quiet/.lake/build") == quiet)
+
+    head = 'name = "computed"\nleanOptions = {compiler.postponeCompile = true}\n'
+    inline = "module\n@[inline] public def height : Nat := {}\n"
+    project = lake_project(work / "postponed", {
+        "lakefile.toml": libraries("Dimensions", "Parts", "Wrapper", "Pick", "Client", head=head),
+        "Dimensions.lean": inline.format(4),
+        "Parts.lean": "module\nimport Dimensions\npublic def partHeight : Nat := 1\n",
+        "Wrapper.lean": "module\nimport all Parts\npublic def wrapperHeight : Nat := height\n",
+        "Pick.lean": wrapper.format("meta import Wrapper\n", "wrapperHeight"),
+        "Client.lean": client.format("Pick"), "Outside.lean": client.format("Pick")})
+    state = "compilation after elaboration"
+    answers(checks, f"{state}: build", attempt(project, lake, "build", "Client"), lambda text: numbers(text, 4))
+    (project / "Dimensions.lean").write_text(inline.format(5))
+    answers(checks, f"{state}: build after the change", attempt(project, lake, "build", "Client"),
+            lambda text: numbers(text, 5))
+    answers(checks, f"{state}: --no-build lean after the build",
+            attempt(project, lake, "--no-build", "lean", "Outside.lean"), lambda text: reports(text, 5))
+    checks.done("compiled code that runs at compilation in the trace")
+
+
 def setup_header(work, stage, tc, terminal):
     """The header that a caller gives setup-file decides what is checked, not the file on disk."""
     checks = Checks("setup-header")
@@ -2491,6 +2596,7 @@ INPUT_GROUPS = {
     "outer-path": outer_path,
     "left-by-lake": left_by_lake,
     "library-change": library_change,
+    "meta-closure": meta_closure,
     "setup-header": setup_header,
     "own-leancad": own_leancad,
     "document-spellings": document_spellings,
