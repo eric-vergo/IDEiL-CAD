@@ -441,10 +441,10 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
 def main (args : List String) : IO UInt32 := do
   let file ← IO.appPath
   if file.fileName == some "cad-entry" then
-    if let ["--settings", root, source] := args then
+    if let "--settings" :: root :: source :: header := args then
       let tool ← IO.FS.realPath root
       verifyToolPrograms tool
-      return ← CadEntry.Driver.run tool tool ["--no-build", "setup-file", source]
+      return ← CadEntry.Driver.run tool tool (["--no-build", "setup-file", source] ++ header)
         (settings tool) (settings tool) (CadEntry.Imports.reader (← Layout.ofApp tool) true)
     let ["--prepare", root, tool] := args
       | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN")

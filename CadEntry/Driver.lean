@@ -480,8 +480,26 @@ private def silent : IO.FS.Stream where
   putStr _ := pure ()
   isTty := pure false
 
-private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (cmd : String)
-    (o : LakeOptions) (cfg : Lake.LoadConfig) : Lake.CliM PUnit := do
+/-- One shell command that rebuilds what a file imports, with the Lake of a prepared installation. A
+build of a module alone measures nothing, so it can keep a trace of Lake over changed code. -/
+private def rebuildBy (lake project file : FilePath) : String :=
+  let quoted (path : FilePath) := "'" ++ path.toString.replace "'" "'\\''" ++ "'"
+  s!"To rebuild what this file imports: cd {quoted project} && {quoted lake} lean {quoted file}"
+
+/-- A stream that passes on the headers of the jobs that failed, with the remedy after the first
+unless a refusal gave a remedy of its own. Lake writes each header alone, and ends a run that may
+not build without returning. -/
+private def failures (g : Guarded) (remedy? : Option String) (first : IO.Ref Bool) : IO.FS.Stream :=
+  { silent with putStr := fun s => do
+      unless s.startsWith "✖ [" do return
+      g.err.putStr s
+      if ← first.modifyGet ((·, false)) then
+        if let some remedy := remedy? then
+          if (← (g.checks.atomically get : IO Checks)).said.isEmpty then g.err.putStrLn remedy }
+
+-- `lake?` is the Lake of this installation, when it is not the toolchain's own.
+private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (lake? : Option FilePath)
+    (cmd : String) (o : LakeOptions) (cfg : Lake.LoadConfig) : Lake.CliM PUnit := do
   match cmd with
   | "setup-file" =>
     let file ← Lake.takeArg "file path"
@@ -502,6 +520,10 @@ private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (cmd : 
       | some header => pure (header.imports.map (·.module))
       | none => imports.header path
     let asked ← g.askFile names o.noBuild
+    let first ← IO.mkRef true
+    let remedy? := lake?.map (rebuildBy · g.ws.root.dir path)
+    let jobConfig := if o.noBuild then o.mkBuildConfig (.stream (failures g remedy? first))
+      else jobConfig
     let action := g.ws.runBuild (Lake.setupServerModule file path header?) jobConfig
     let setup ← if o.noBuild then
         match ← action.toBaseIO with
@@ -586,7 +608,9 @@ private def dispatch (root tc : FilePath) (begin settings : Begin) (imports : Im
       (!opts.packageOverrides.isEmpty) opts.noBuild
     finish.set close
     guarded (← Lake.loadWorkspace config) select imports
-  runBuild load imports cmd opts config
+  -- The settings lookup has the toolchain as its root, whose `lake` cannot build over `CadView`.
+  let lake? := if root == tc then none else some (root / "bin" / "lake")
+  runBuild load imports lake? cmd opts config
 
 /-- Use the pinned CLI's option grammar and action handlers. Build routes consume
 the workspace with the additional input. Other commands keep the original installation. -/

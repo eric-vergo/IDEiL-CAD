@@ -2285,8 +2285,8 @@ def meta_closure(work, stage, tc, terminal):
         "Client.lean": client.format("Wrapper"), "Outside.lean": client.format("Wrapper"),
         "Other.lean": client.format("Chain"), "Beyond.lean": client.format("Chain")})
     fetched = project / ".lake/packages"
-    pairs = (("the statement in the header", "Client", "Outside.lean"),
-             ("the statement below, in a fetched package", "Other", "Beyond.lean"))
+    pairs = (("the statement in the header", "Client", "Outside.lean", "Wrapper"),
+             ("the statement below, in a fetched package", "Other", "Beyond.lean", "P"))
 
     def complete(path):
         """Whether the trace of a module holds the compiled code of its imports."""
@@ -2295,7 +2295,7 @@ def meta_closure(work, stage, tc, terminal):
 
     run(project, stock, "build", "Wrapper", "Chain")
     quiet = snapshot(fetched / "quiet/.lake/build")
-    for state, module, outside in pairs:
+    for state, module, outside, _ in pairs:
         answers(checks, f"{state}: build", attempt(project, lake, "build", module),
                 lambda text: numbers(text, 4))
         answers(checks, f"{state}: lean", attempt(project, lake, "lean", outside),
@@ -2311,7 +2311,11 @@ def meta_closure(work, stage, tc, terminal):
     (project / "Dimensions.lean").write_text(height.format(5))
     (fetched / "loud/Base0.lean").write_text(base.format(5))
     run(project, stock, "build", "Parts", "+P")
-    for state, module, outside in pairs:
+    for state, module, outside, stale in pairs:
+        result = attempt(project, lake, "--no-build", "setup-file", outside)
+        named = [line for line in result.stderr.splitlines() if line.startswith("\u2716 [")]
+        checks(f"{state}: --no-build setup-file names the stale module",
+               any(line.endswith(f"Building {stale}") for line in named), said(result))
         for args in (("build", module), ("lean", outside), ("setup-file", outside)):
             answers(checks, f"{state}: --no-build {' '.join(args)} after the change",
                     attempt(project, lake, "--no-build", *args), silent, 3)
@@ -2319,13 +2323,35 @@ def meta_closure(work, stage, tc, terminal):
             result = editor_check(project, terminal, mode, project / outside)
             checks(f"{state}: {mode} engine after the change",
                    result.returncode in (0, 3) and silent(result.stdout + result.stderr), said(result))
-    for state, module, outside in pairs:
+    for state, module, outside, _ in pairs:
         answers(checks, f"{state}: build after the change", attempt(project, lake, "build", module),
                 lambda text: numbers(text, 5))
         answers(checks, f"{state}: --no-build lean after the build",
                 attempt(project, lake, "--no-build", "lean", outside), lambda text: reports(text, 5))
     checks("a fetched package without the statement is still not compiled again",
            snapshot(fetched / "quiet/.lake/build") == quiet)
+
+    # A build that measures nothing keeps the trace of Lake, also over changed code. A file outside
+    # the targets that measures is still refused without a build.
+    run(project, lake, "build", "Wrapper", "Chain")
+    (project / "Dimensions.lean").write_text(height.format(4))
+    (fetched / "loud/Base0.lean").write_text(base.format(4))
+    run(project, lake, "build", "Wrapper", "Chain")
+    for state, module, outside, _ in pairs:
+        answers(checks, f"{state}: --no-build lean after builds of the wrappers alone",
+                attempt(project, lake, "--no-build", "lean", outside), silent, 3)
+        result = attempt(project, lake, "--no-build", "setup-file", outside)
+        given = [line.partition(": ")[2] for line in result.stderr.splitlines()
+                 if line.startswith("To rebuild what this file imports: ")]
+        checks(f"{state}: --no-build setup-file gives one command", len(given) == 1, said(result))
+        # An editor's settings lookup names the pinned toolchain, whose `lake` cannot build over CadView.
+        lookup = attempt(project, lake.resolve(), "--settings", tc, outside)
+        checks(f"{state}: the editor's lookup names the module and gives no command",
+               lookup.returncode == 3 and "\u2716 [" in lookup.stderr and "To rebuild" not in lookup.stderr,
+               said(lookup))
+        if given:
+            answers(checks, f"{state}: the command reads the changed code",
+                    attempt(work, "/bin/sh", "-c", given[0]), lambda text: reports(text, 4))
 
     head = 'name = "computed"\nleanOptions = {compiler.postponeCompile = true}\n'
     inline = "module\n@[inline] public def height : Nat := {}\n"
@@ -2370,6 +2396,9 @@ def setup_header(work, stage, tc, terminal):
     ):
         compile_height(project, tc, "Dimensions", height)
         answers(checks, f"{label}: --no-build", attempt(project, lake, "--no-build", "setup-file", *args, stdin=stdin),
+                lambda text: withheld(text, "Dimensions"), 3)
+        answers(checks, f"{label}: the editor's lookup",
+                attempt(project, lake.resolve(), "--settings", tc, *args, stdin=stdin),
                 lambda text: withheld(text, "Dimensions"), 3)
         result = attempt(project, lake, "setup-file", *args, stdin=stdin)
         arts = json.loads(result.stdout or "{}").get("importArts", {})
