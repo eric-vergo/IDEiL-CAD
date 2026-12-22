@@ -86,8 +86,9 @@ class StressTest(unittest.TestCase):
     def _last_number(self, a):
         """The largest number on a row of the terminal panel's body (rows 15 to 21 at 80x24), or
         0 when there is none."""
-        nums = [int(a.row(r).strip()) for r in range(15, 22) if a.row(r).strip().isdigit()]
-        return max(nums or [0])
+        # (each row is read once: the program prints on between two readings)
+        rows = [a.row(r).strip() for r in range(15, 22)]
+        return max([int(t) for t in rows if t.isdigit()] or [0])
 
     def test_terminal_endless_output_memory_bound(self):
         """A program in the terminal panel that prints without end (`jot 0`: 1, 2, 3, ...) does
