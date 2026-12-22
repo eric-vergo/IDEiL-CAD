@@ -951,7 +951,8 @@ names the call only in a type, and the sentence on rounding not at a part whose 
 marks exact.
 -/
 
-#cad (fun (_ : LeanKernel.degrees 20 = LeanKernel.degrees 20) => block (vec 5 0 0) (vec 6 1 1)) rfl ∪
+#cad (fun (_ : LeanKernel.degrees 20 = LeanKernel.degrees 20) =>
+    block (vec 5 0 0) (vec 6 1 1)) rfl ∪
   (block (vec 0 0 0) (vec 1 1 1) ∩
     halfSpace (vec (-(LeanKernel.degrees 20).2) (LeanKernel.degrees 20).1 0) 0) ∪
   (block (vec 8 0 0) (vec 9 1 1) ∩
