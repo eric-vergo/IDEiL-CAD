@@ -183,11 +183,26 @@ def awaitFor {α : Type} (t : Task α) (ms : Nat) (session : Option Measure.Sess
 `Compiler.mkUnsafeRecName (base_i)`: the compiler runs the value of a twin in the place of a
 definition that has one, so a twin that a file declared in advance would replace the code of the
 definition that `#cad` adds. -/
-def freshName (env : Environment) (base : Name) : Name := Id.run do
-  let taken (n : Name) := env.contains n || env.contains (Compiler.mkUnsafeRecName n)
-  let mut i := 1
-  while taken (base.appendIndexAfter i) do i := i + 1
-  return base.appendIndexAfter i
+def freshName (env : Environment) (base : Name) : Name :=
+  base.appendIndexAfter (freshIndex env base 1)
+where
+  /-- The least index from `first` on whose name and twin `env` does not hold. -/
+  freshIndex (env : Environment) (base : Name) (first : Nat) : Nat := Id.run do
+    let taken (n : Name) := env.contains n || env.contains (Compiler.mkUnsafeRecName n)
+    let mut i := first
+    while taken (base.appendIndexAfter i) do i := i + 1
+    return i
+
+/-- The least index that the next temporary definition of `#cad` may take in this process. -/
+private initialize nextTemporary : IO.Ref Nat ← IO.mkRef 1
+
+/-- A name as `freshName` gives, for a definition that `#cad` drops after its use. No two calls in
+one process give the same name, whatever their environments, so nothing that a process keeps by
+name, as the interpreter keeps the native code of a name, can serve a later definition. -/
+def temporaryName (env : Environment) (base : Name) : BaseIO Name :=
+  nextTemporary.modifyGet fun first =>
+    let i := freshName.freshIndex env base first
+    (base.appendIndexAfter i, i + 1)
 
 /-- Add the definition `n : ty := e` and compile it. -/
 def addSolidDecl (n : Name) (ty e : Expr) : CoreM Unit :=
@@ -207,7 +222,7 @@ def evalPart {α : Type} (e ty : Expr) (result : Bool) (w : Window) (f : Res Sol
     CoreM (Option (Except String α)) := do
   if (← IO.monoMsNow) ≥ w.deadline || (← w.session.status) == .stale then return none
   let t ← withoutModifyingEnv do
-    let n := freshName (← getEnv) `_cadPart
+    let n ← temporaryName (← getEnv) `_cadPart
     addSolidDecl n ty e
     return spawnWith (← getEnv) (← getOptions) n result f
   awaitFor t (w.deadline - (← IO.monoMsNow)) (some w.session)
@@ -347,7 +362,7 @@ opaque evalMark (env : Environment) (opts : Options) (decl : Name) :
 def spawnMark (a : Expr) : CoreM (Task (Except String (Rat × Exactness))) := do
   try
     withoutModifyingEnv do
-      let n := freshName (← getEnv) `_cadAngle
+      let n ← temporaryName (← getEnv) `_cadAngle
       let rat := Lean.mkConst ``Rat
       let mark := Lean.mkConst ``Exactness
       let ty := mkApp2 (Lean.mkConst ``Prod [0, 0]) rat mark

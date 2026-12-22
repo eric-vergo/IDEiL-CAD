@@ -179,5 +179,20 @@ set_option warn.sorry false in
     return ", ".intercalate <| (← recheck #[``tower] 5000).toList.map (uncheckedText ``tower)
   expect "a reach beyond the budget" ["the term relies on 2 declarations outside leancad"] do
     return ", ".intercalate <| (← recheck #[``tower] 1).toList.map (uncheckedText ``tower)
+  -- the names of temporary definitions
+  expect "no temporary name is given twice, and a name with a twin is left out" [] do
+    let env ← getEnv
+    let first ← temporaryName env `_cadAngle
+    let second ← temporaryName env `_cadAngle
+    let next := freshName.freshIndex env `_cadAngle 1
+    let .str _ text := second | return "a name without text"
+    let some i := (text.drop "_cadAngle_".length).toString.toNat? | return s!"the name {second}"
+    let twinned := (`_cadAngle).appendIndexAfter (i + 1)
+    addDecl <| .defnDecl
+      { name := Compiler.mkUnsafeRecName twinned, levelParams := [], type := mkConst ``Nat,
+        value := mkRawNatLit 0, hints := .abbrev, safety := .unsafe }
+    let third ← temporaryName (← getEnv) `_cadAngle
+    let wrong := first == second || third == twinned || third == second || next != 1
+    return if wrong then s!"{first} {second} {third}, least {next}" else ""
   otherCodeNames.set {}
   unless (← Core.getMessageLog).hasErrors do logInfo "CAD scan controls passed"
