@@ -878,6 +878,34 @@ class VerdictGroundTest(unittest.TestCase):
         """The embedded engine."""
         self.reopened_reads_as_checking("embedded")
 
+    def ticked_over_a_linked_toolchain(self, engine):
+        """The folder of elan's toolchains is a link, as when they are on another disk. Lake names the
+        library of the toolchain by its physical path. A file of a built project has its double tick,
+        and the double tick goes away when an import is edited, not built, and the file opened again."""
+        b = self.importing_project()
+        a = os.path.join(self.proj, "A.lean")
+        elan = os.path.join(self.tmp, "elan")
+        os.makedirs(elan)
+        real = os.path.join(os.environ.get("ELAN_HOME") or os.path.expanduser("~/.elan"), "toolchains")
+        os.symlink(os.path.realpath(real), os.path.join(elan, "toolchains"))
+        app = self.start([b, self.other], env={"IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None,
+                                               "GIT_ALLOW_PROTOCOL": "file", "ELAN_HOME": elan,
+                                               "LEAN_SYSROOT": None})
+        app.wait_for(r"B\.lean ✓✓", timeout=120)
+        close_shown(app, "B.lean")
+        with open(a, "w") as f:
+            f.write("def n : Nat := 2\n")
+        quick_open(app, "B.lean")
+        app.wait_for(r"B\.lean L\?", timeout=120)
+
+    def test_file_over_a_linked_toolchain_supervised(self):
+        """The supervised engine."""
+        self.ticked_over_a_linked_toolchain("supervised")
+
+    def test_file_over_a_linked_toolchain_embedded(self):
+        """The embedded engine."""
+        self.ticked_over_a_linked_toolchain("embedded")
+
     def import_edited_not_built(self, engine, in_package=False, away="closed"):
         """`Main.lean` has the double tick, and its tab is closed or hidden behind a file outside the
         project. Another program gives the proof in `A.lean` a `sorry`, and nobody builds it. When

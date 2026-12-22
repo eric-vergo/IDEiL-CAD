@@ -986,24 +986,29 @@ def evalScratch (st : State) (text : String) : IO (Array Diagnostic) := do
 def nowNs : IO Nat :=
   return (← Std.Time.Timestamp.now).toNanosecondsSinceUnixEpoch.val.toNat
 
-/-- The library of the toolchain as `inToolchainLib` compares a file with it: the folder as the
-search path spells it, and its real path (its symbolic links and `..` components resolved). -/
+/-- The library of the toolchain as `inToolchainLib` compares a file with it: the folder in each of
+its spellings, and its real path (its symbolic links and `..` components resolved). -/
 structure ToolchainLib where
-  /-- The folder as the search path spells it (`<sysroot>/lib/lean`). -/
-  spelled : String
+  /-- The spellings of the folder that a path to one of its files can start with. -/
+  spellings : Array String
   /-- Its real path, or `none` when it cannot be resolved. -/
   real? : Option String
 
 /-- The library of the toolchain at `sysLib` (`<sysroot>/lib/lean`), with its real path resolved
-one time. -/
-def ToolchainLib.of (sysLib : String) : IO ToolchainLib := do
-  return { spelled := sysLib, real? := (← realPath? sysLib).map (·.toString) }
+one time. IDEiL and Lake can spell the folder in different ways when a link leads to the toolchain,
+so the real path and each entry of the search path `sp` that leads to the same folder are spellings
+of it too. -/
+def ToolchainLib.of (sysLib : String) (sp : Lean.SearchPath := []) : IO ToolchainLib := do
+  let some real ← realPath? sysLib | return { spellings := #[sysLib], real? := none }
+  let others ← sp.toArray.filterM fun e => return (← realPath? e) == some real
+  return { spellings := #[sysLib, real.toString] ++ others.map (·.toString)
+           real? := some real.toString }
 
 /-- True if the file `p` is in the library of the toolchain `lib` or below it. Both tests must
 pass, each by whole path components (`<sysroot>/lib/lean-x/F` is not in `<sysroot>/lib/lean`):
 
-* `p` as it is spelled is under the folder as the search path spells it. Only such a path is
-  examined further, so the files of a project cost no system call here;
+* `p` as it is spelled is under the folder in one of its spellings. Only such a path is examined
+  further, so the files of a project cost no system call here;
 * the real path of `p`, with its symbolic links and `..` components resolved, is under the real
   path of the folder. So a spelling such as `<sysroot>/lib/lean/../../../x/M.olean`, or a link in
   the folder to a folder outside it, does not make a file the toolchain's.
@@ -1011,7 +1016,7 @@ pass, each by whole path components (`<sysroot>/lib/lean-x/F` is not in `<sysroo
 The answer is `false` when a real path cannot be resolved (a file that is not there, a folder that
 cannot be read): such a file is listed and looked at again, never left out. -/
 def inToolchainLib (lib : ToolchainLib) (p : System.FilePath) : IO Bool := do
-  if !Ideil.Core.Path.within lib.spelled p.toString then return false
+  if !lib.spellings.any (Ideil.Core.Path.within · p.toString) then return false
   let some real := lib.real? | return false
   let some rp ← realPath? p | return false
   return Ideil.Core.Path.within real rp.toString
@@ -1250,7 +1255,8 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
   let (arts, sources?) := (st.importArts, st.sources?)
   let some parsed := d.snap.result?
     | return { importAt, gap? := some headerNotReadWhy, loaded := { importAt } }
-  let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
+  let sp ← Lean.searchPathRef.get
+  let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString sp
   let processed := parsed.processedSnap.get
   let some hps := processed.result? | do
     let msgs ← processed.diagnostics.msgLog.toList.mapM (·.data.toString)
@@ -1259,9 +1265,8 @@ def listInputs (d : DocState) (st : State) (importAt : Nat) : IO InputsBase := d
   let mut tainted? : Option String := none
   let mut gap? : Option String := none
   let header := hps.cmdState.env.header
-  let sp ← Lean.searchPathRef.get
   let inPkgs ← packagesTest d.path
-  let finder ← SrcPath.Finder.of (sp.toArray.filter (·.toString != lib.spelled))
+  let finder ← SrcPath.Finder.of (sp.toArray.filter (!lib.spellings.contains ·.toString))
   let sources? ← sources?.mapM SrcPath.Finder.of
   let offered ← st.offered.mapM Ideil.Rt.IO.physicalPath
   let mut folders : Std.HashMap String (Array String) := {}
