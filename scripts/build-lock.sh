@@ -181,9 +181,11 @@ try_take() {
 }
 
 # release: remove the lock when this process made it (its record carries our token, or it has no
-# record yet).
+# record yet), at the end of this script. From here on INT, TERM and HUP are ignored: a terminal
+# sends them to `rm` and `rmdir` as well, which would end and leave the lock behind.
 release() {
   [ "$MINE" = 1 ] || return 0
+  trap '' INT TERM HUP
   if [ ! -f "$LOCK/record" ] || [ "$(field token)" = "$TOKEN" ]; then
     rm -f "$LOCK/record" "$LOCK/record.$$"; rmdir "$LOCK" 2>/dev/null
   fi
