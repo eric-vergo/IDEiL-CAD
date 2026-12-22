@@ -409,7 +409,7 @@ class CrashTest(unittest.TestCase):
         # the rule of a worker that does not stop needs 2 s of its CPU time in two polls: it has
         # more than twice that, and the worker is still there
         c0 = self.cpu_seconds(a)
-        a.wait_until(lambda: self.cpu_seconds(a) - c0 > 5, "5 s of CPU time", timeout=90)
+        a.wait_until(lambda _: self.cpu_seconds(a) - c0 > 5, "5 s of CPU time", timeout=90)
         self.assertEqual(self.workers(a), old, "the worker was replaced")
         a.wait_for(r"\| supervised idle \[leancad computing\]")
         self.assertNotIn("worker restarted", a.text())

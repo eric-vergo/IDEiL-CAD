@@ -941,7 +941,8 @@ class VerdictGroundTest(unittest.TestCase):
         for line, volume in ((8, 24), (9, 30)):
             app.wait_for(r"Typed\.lean:%d:6 info: volume %d: exact, not proved" % (line, volume),
                          timeout=180)
-        self.assertNotIn("approximate", app.text())
+        # (the label of a command that has no document, and its warning)
+        self.assertNotRegex(app.text(), r"volume about|could not confirm the origin")
 
     def test_typed_while_checked_supervised(self):
         """The supervised engine."""
