@@ -531,9 +531,9 @@ The {file}`docs/QA-GUI.md` of the repository describes the format in full.
     `cad-file-alter` changes one byte of each file that the CAD worker wrote. `cad-file-vanish`
     removes each such file before IDEiL reads it. `cad-start-pause` makes the CAD view wait after
     it starts its worker. `cad-no-metal` makes the CAD view of the GUI use the picture of the CAD
-    worker, as on a Mac without the Metal pass. `blueprint-throws` makes the blueprint command fail as an unforeseen error
-    does. These are all the values. The shipped app, with its engine, reads none of the three
-    variables.
+    worker, as on a Mac without the Metal pass. `blueprint-throws` makes the blueprint command
+    fail as an unforeseen error does. These are all the values. The shipped app, with its engine,
+    reads none of the three variables.
 * * {env}`IDEIL_FAULT_HANG_MS`
   * Test build only: how long `worker-hang-hello` hangs and `cad-start-pause` waits (default
     60000 ms).

@@ -81,15 +81,17 @@ LEAN_EXPORT lean_obj_res ideil_sys_spawn(b_lean_obj_arg argv, b_lean_obj_arg env
 }
 /* The protocol's pipes on descriptors 0 and 1 moved to new close-on-exec descriptors (at least 3), so that
  * no child inherits them; then 0 reads /dev/null and 1 writes to 2 (stderr; /dev/null when 2 is not open).
- * The two new descriptors as (in << 32) | out. Nothing is changed when a descriptor cannot be made. */
+ * The two new descriptors as (in << 32) | out. On an error, 0 and 1 are the protocol's pipes as before. */
 LEAN_EXPORT lean_obj_res ideil_sys_protocol_fds(void) {
   int in = fcntl(0, F_DUPFD_CLOEXEC, 3), out = fcntl(1, F_DUPFD_CLOEXEC, 3);
   int nul = open("/dev/null", O_RDWR | O_CLOEXEC);
-  if (in < 0 || out < 0 || nul < 0 || dup2(nul, 0) < 0) {
-    int e = errno; if (in >= 0) close(in); if (out >= 0) close(out); if (nul >= 0) close(nul); errno = e;
+  if (in < 0 || out < 0 || nul < 0 || dup2(nul, 0) < 0 || (dup2(2, 1) < 0 && dup2(nul, 1) < 0)) {
+    int e = errno; if (in >= 0) { dup2(in, 0); close(in); }  /* 0 again what it was; a dup2 onto 1 that fails keeps 1 */
+    if (out >= 0) close(out);
+    if (nul >= 0) close(nul);
+    errno = e;
     return lean_io_result_mk_error(lean_decode_io_error(errno, NULL));
   }
-  if (dup2(2, 1) < 0) dup2(nul, 1);
   close(nul);
   return lean_io_result_mk_ok(lean_box_uint64(((uint64_t)in << 32) | (uint32_t)out));
 }
