@@ -4,6 +4,9 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import SketchProofs.Drawing
 import SketchProofs.Statements
+import SketchProofs.Check
+import SketchProofs.Unique
+import SketchProofs.Samples
 
 /-!
 # What the sketcher's exact checker proves
