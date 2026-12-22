@@ -55,11 +55,13 @@ ideil_gpu_probe.o	U	__NSConcreteGlobalBlock
 ideil_gpu_probe.o	U	__NSConcreteStackBlock
 ideil_gpu_probe.o	U	_ideil_gui_on_main
 ideil_gpu_probe.o	U	_ideil_gui_tex
+ideil_gpu_probe.o	U	_ideil_m_msl_3d
 ideil_gpu_probe.o	U	_ideil_r_clear
 ideil_gpu_probe.o	U	_ideil_r_flush
 ideil_gpu_probe.o	U	_ideil_r_frame_begin
 ideil_gpu_probe.o	U	_ideil_r_image_free
 ideil_gpu_probe.o	U	_ideil_r_init
+ideil_gpu_probe.o	U	_ideil_r_pass3d_shutdown
 ideil_gpu_probe.o	U	_ideil_r_pass3d_wait
 ideil_gpu_probe.o	U	_ideil_r_quad
 ideil_gpu_probe.o	U	_ideil_r_readback
@@ -74,6 +76,7 @@ ideil_gpu_probe.o	D	___copy_helper_block_8_32r40r
 ideil_gpu_probe.o	D	___destroy_helper_block_8_32r40r
 ideil_gpu_probe.o	D	_ideil_gpu_probe_frame
 ideil_gpu_probe.o	D	_ideil_gpu_probe_init
+ideil_gpu_probe.o	D	_ideil_gpu_probe_shaders
 ideil_gpu_probe.o	D	_ideil_gpu_probe_wait
 ideil_gpu_probe.o	D	_ideil_gui_trace_presented
 ideil_gpu_probe.o	D	_ideil_gui_trace_tag

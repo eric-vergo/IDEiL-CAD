@@ -320,14 +320,15 @@ file := "Test-only-native-code-C"
   A test object of ideil-pass3d-test (`LeanTests/Pass3DGpu.lean`), linked into no product: the
   drawing backend started without a window, and a frame that shows a 3D target of
   `c/ideil_gui_imgmem.c`'s table by one quad into a target of its own, flushed and read back, so
-  that the test checks the pixels of the 3D pass on the GPU with no window and no input. It holds
-  the backend's hooks of the frame trace (no trace here) and a wait for the last 3D draw, for the
-  timings.
+  that the test checks the pixels of the 3D pass on the GPU with no window and no input. It also
+  starts the pass afresh on shaders that do not compile. It holds the backend's hooks of the frame
+  trace (no trace here) and a wait for the last 3D draw, for the timings.
 
   Why not Lean: C: the test drives the C interfaces `c/ideil_r.h` and `c/ideil_r_3d.h`.
 
   License: Apache-2.0. The file defines `ideil_gui_trace_tag`, `ideil_gui_trace_presented`,
-  `ideil_gpu_probe_init`, `ideil_gpu_probe_frame`, `ideil_gpu_probe_wait`.
+  `ideil_gpu_probe_init`, `ideil_gpu_probe_frame`, `ideil_gpu_probe_wait`,
+  `ideil_gpu_probe_shaders`.
 
 : `tests/build/ndof_ring.c` (code)
 
@@ -1092,7 +1093,7 @@ file := "Build-bundle-and-gate-scripts"
   `fingerprint`, `hl_modules`, `hl_stamp`, `checking_pages`, `checks_stamp`, `shown_figures`,
   `figure_audit`, `figure_statements`, `verso_manual_alias`, `highlight`, `role_checks`,
   `audit_folder`, `audit_here`, `audit_lines`, `manifest_lines`, `in_sandbox`, `site_record`,
-  `diff_texts`, `generate`, `audit_libs`, `standing_words`.
+  `diff_texts`, `generate`, `audit_libs`, `standing_words`, `audit_lib_args`.
 
 : `scripts/figure-audit.sh` (code)
 
@@ -1743,7 +1744,7 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0. The file defines `step`, `cover`, `gate_targets`, `stale_programs`,
   `stub_suite`, `tmp_left`, `left_after`, `tmp_leak`, `qa_stages`, `not_run`, `summary`,
-  `main_branch`, `claim_logs`.
+  `main_branch`, `claim_logs`, `beside`, `joined`, `stop_beside`.
 
 : `scripts/merge-marker-check.py` (code)
 
@@ -2385,7 +2386,7 @@ file := "Build-bundle-and-gate-scripts"
   `build`, `sealed_ok`, `verify`, `verify_products`, `adopt`, `selftest`, `recheck`,
   `recheck_here`, `rules_selftest`, `main`, `build_folders_fresh`, `toolchain_roots`,
   `searchpath_ok`, `root_named_sources`, `sdk_version`, `sdk_id`, `figure_audit_identity`,
-  `figure_audit`, `lean_lib_files`.
+  `figure_audit`, `lean_lib_files`, `judged`, `scan_alone`.
 
 
 # GUI shims (C, CoreFoundation)
@@ -3127,7 +3128,11 @@ file := "Test-suites-and-harness"
   `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
   `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
   `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`.
+  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
+  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
+  `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
+  `plain_project`.
 
 : `tests/engine/run.sh` (code)
 
@@ -3140,11 +3145,11 @@ file := "Test-suites-and-harness"
   Why not Lean: Shell, not Lean: it is the suite runner around the built `ideil-engine` binary and
   diff.
 
-  License: Apache-2.0. The file defines `lane`, `norm`, `check`, `run_one`, `expect_line`,
-  `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`, `route_rows`,
-  `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`, `cad_fixture`,
-  `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`, `moved`, `kept`,
-  `gcrun`.
+  License: Apache-2.0. The file defines `lane`, `sketch_current`, `norm`, `check`, `run_one`,
+  `expect_line`, `expect_proj`, `feature_flag`, `suite_rows`, `probe_lane`, `nav_rows`, `nav_copy`,
+  `route_rows`, `standin`, `ws_row`, `snapshot`, `olean_version`, `engine_cad`, `plain_cad`,
+  `cad_fixture`, `ordinary_cad`, `census_read`, `census_check`, `cadrun`, `stopdoc`, `gcdoc`,
+  `moved`, `kept`, `gcrun`.
 
 : `tests/build/provenance.sh` (code)
 

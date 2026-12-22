@@ -31,7 +31,10 @@ no input is sent. The checks:
 * a second frame of the same draw is the same, pixel for pixel;
 * hostile commands (an index past the vertex count, a count past the bytes, an unknown mesh, a
   target that is not a 3D target, a width that is not a number) are refused, draw nothing and do not
-  crash.
+  crash;
+* shaders that do not compile: the pass says that it is not ready, an upload and a draw are answered
+  "unavailable", a free is done, the target keeps its pixels, and a pass started afresh on its own
+  shaders draws the frame of before.
 
 With `--measure` it prints the times of the upload and of a frame for meshes of about `10 ^ 4` and
 `10 ^ 6` triangles instead. With `--measure-cad` it prints, for the scenes that the tessellator
@@ -51,6 +54,10 @@ open IdeilGui IdeilGui.Pass3D IdeilGui.Pass3DCamera IdeilGui.Pass3DMeshes LeanTe
 
 /-- A frame of `w × h` pixels showing texture `id` by a quad, read back as RGBA rows. -/
 @[extern "ideil_gpu_probe_frame"] opaque probeFrame (id w h : UInt32) : IO ByteArray
+
+/-- Ends the 3D pass. Its next use compiles a text that is no shader (`broken`) or its own
+shaders. -/
+@[extern "ideil_gpu_probe_shaders"] opaque probeShaders (broken : Bool) : IO Unit
 
 /-- The last 3D draw finished on the GPU. -/
 @[extern "ideil_gpu_probe_wait"] opaque probeWait : IO Unit
@@ -261,6 +268,22 @@ def checks : IO Nat := do
   let (a7, p7) ← at0 (slanted x0 1 false (dz := -0.3))
   ck "edges: an edge 0.3 behind a face at 45° is hidden (its color transparent)"
     (a7 == #[.done, .done, .done] && !near p7 red 60) s!"{repr a7} {p7}"
+  -- shaders that do not compile, then the pass on its own shaders again
+  let _ ← run #[.upload 2 (scene false), drawOf 2 (style 0)]
+  let f5 ← frame
+  probeShaders true
+  let ready ← Pass3DNative.rlPass3dReady
+  let a8 ← run #[.upload 2 (scene false), drawOf 2 (style 0x0000FF80), .free 2]
+  let f6 ← frame
+  ck "shaders that do not compile: not ready, an upload and a draw unavailable, a free done, the \
+    target as it was"
+    (!ready && a8 == #[.unavailable, .unavailable, .done] && f6 == f5)
+    s!"ready {ready}, {repr a8}, same pixels: {f6 == f5}"
+  probeShaders false
+  let ready ← Pass3DNative.rlPass3dReady
+  let a9 ← run #[.upload 2 (scene false), drawOf 2 (style 0)]
+  ck "shaders that do not compile: the pass started afresh on its own shaders draws again"
+    (ready && a9 == #[.done, .done] && (← frame) == f5) s!"ready {ready}, {repr a9}"
   return (← r.get).failed
 
 /-- A grid of `n × n` squares (two triangles each) over the box, with its border as one polyline. -/
