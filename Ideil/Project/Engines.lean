@@ -75,10 +75,11 @@ The guards of the editor (`Ideil.UI.EngineBridge.guardEngine`) give the external
 project on any toolchain other than that of IDEiL. Thus its route decides between Beam and the
 plain server. A project on the toolchain of IDEiL keeps the engines of IDEiL.
 
-A later file of a project starts from the project record (`startSetup`). Its own `setup-file` runs
-behind the engine (`ProjectInfo.check?`), and the bridge acts on its verdict
-(`ProjectInfo.lateVerdict?`). `ProjectInfo.recheck` starts the same check when an engine that runs
-moves to a different file of its project.
+A later file of a project starts from the project record, and a file that was open before starts from
+the answer kept for it (`startSetup`). In both cases its own `setup-file` runs behind the engine
+(`ProjectInfo.check?`), and the bridge acts on its verdict (`ProjectInfo.lateVerdict?`).
+`ProjectInfo.recheck` starts the same check when an engine that runs moves to a different file of its
+project, or imports again.
 
 The workspace is that of `engineWorkspace?` (a path package of an enclosing workspace uses that
 workspace). A workspace whose dependencies are not downloaded runs no Lake. The warning says so,
@@ -420,7 +421,7 @@ private def askedFor (ws : Workspace) (file : System.FilePath) (text? : Option S
   | none => return {}
 
 /-- `info` with `file`'s own check started behind its engine (`checkFile` on a dedicated task)
-when `fast` (the engine started from the project record). -/
+when `fast` (the engine started from a kept answer or from the project record). -/
 def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     (info : ProjectInfo) (ws : Workspace)
     (file : System.FilePath) (fast : Bool) : IO ProjectInfo := do
@@ -430,18 +431,15 @@ def withCheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e)
     checkFile permit ws file (cad := (← askedFor ws file).cad)
   return { info with check? := some t, checkFile? := some file }
 
-/-- `info` after its engine moved to `file`, a different file of the same workspace. The answer of
-`file` itself is judged against the setup of the engine. This occurs immediately when the answer is
-cached, else through `checkFile` behind the engine. IDEiL does not change an engine without a
-setup (external, outside a project). It also does not change a workspace whose dependencies are
-missing (no Lake runs there). -/
+/-- `info` after its engine moved to `file`, a different file of the same workspace, or started to
+import again for the file that it has. Lake is asked about `file` behind the engine (`checkFile`),
+and its answer is judged against the setup of the engine. A kept answer does not do: the source of
+an import can have changed since then. IDEiL does not change an engine without a setup (external,
+outside a project). In a workspace whose dependencies are missing no Lake runs, and the answer is
+the warning that says so. -/
 def ProjectInfo.recheck {e : Ideil.Rt.Permit.For} (permit : Ideil.Rt.Permit e) (info : ProjectInfo)
     (file : System.FilePath) : IO ProjectInfo := do
   let (some ws, some _) := (info.ws?, info.setup?) | return info
-  let file ← absolutize file
-  if let some r ← cached? ws file then
-    return { info with check? := some (Task.pure (.ok r)), checkFile? := some file }
-  if !(← missingDeps ws).isEmpty then return { info with check? := none, checkFile? := none }
   withCheck permit info ws file true
 
 /-- True if `doc` is the file `file` in the workspace of `info`: the same path, or another spelling
@@ -456,7 +454,7 @@ against `info.setup?`). The result is `none` in these cases:
 
 * when the check runs;
 * when there is no check;
-* when the engine moved on to a different file (the answer is cached for the next start of that
+* when the engine moved on to a different file (the answer is kept for the next start of that
   file).
 
 A check that threw counts as a warning. -/

@@ -278,6 +278,18 @@ def switchKeepsDoc (tag : Option (EngineKind × Option System.FilePath))
     (abs : System.FilePath) : Bool :=
   tag == some (kind, root) && engineDoc == some abs
 
+/-- Asks Lake about `abs`, the file of the active engine, behind the engine
+(`Project.ProjectInfo.recheck`), which has the setup of an answer from before. The tick waits for
+the answer (`ProjectInfo.check?`), also when the tab is left and shown again, so the member of the
+pool gets it too. Lake runs only where the engine may: the same trust question as `openOp`. -/
+def recheckProject (br : Bridge) (abs : System.FilePath) : IO Unit := do
+  let some info ← br.sh.project.get | return
+  let some permit ← (try some <$> Ideil.Rt.Permit.ask .engine abs catch _ => pure none) | return
+  let info ← info.recheck permit abs
+  br.sh.project.set (some info)
+  if let some key ← br.sh.activeKey.get then
+    br.sh.pool.modify (·.modifyState key fun st => { st with info })
+
 /-- The tab switch op. The active engine of a pooled kind stays in the pool with its project (the
 poll sets its parked level: `poolUpkeep`). The steps are these:
 
@@ -347,10 +359,7 @@ def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : 
       e.openDoc abs text
       br.sh.engineDoc.set (some abs)
       -- the engine's setup is another file's: this file's own Lake answer is judged behind it
-      -- (Lake runs only where the engine may: the same trust question as `openOp`)
-      if let some info ← br.sh.project.get then
-        if let some permit ← (try some <$> Ideil.Rt.Permit.ask .engine abs catch _ => pure none)
-          then br.sh.project.set (some (← info.recheck permit abs))
+      recheckProject br abs
     else
       release br e (background := false)
       detach br
@@ -501,7 +510,7 @@ def onDocSwitched (br : Bridge) (s : State) : IO Unit := do
     checkWanted := false, checkSource? := none,
     -- the check badge belongs to the previous document: re-sent (`check: -`) by the next
     -- `poll`, then the new tab's check runs
-    restartAt := none, relookup := false, importedAt := {}, reopenedAt? := none,
+    restartAt := none, relookup := false, rebuilt? := none, importedAt := {}, reopenedAt? := none,
     checkLabelSent := false,
     projectShown := false, toolchainTag := "", toolchain := "", projectWarning := false,
     lastDecl? := none, lastDeclGen? := none, lastDeclRun? := none, declWanted := false,
