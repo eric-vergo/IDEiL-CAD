@@ -524,19 +524,23 @@ done
 
 # a server that dies immediately must surface as exit 2 with a lastError (IDEiL never runs a
 # `lean` from PATH, so the dying server is a project's toolchain: a scratch elan home whose v4.30.0 is
-# a script that exits at once)
+# a script that exits at once). In a project without a manifest IDEiL asks its Lake first, to write one,
+# and it is Lake that dies.
 fake="$out/fakeelan"; ftc="$fake/elan/toolchains/leanprover--lean4---v4.30.0"; rm -rf "$fake"
 mkdir -p "$ftc/bin" "$ftc/lib/lean" "$fake/p/P"
 printf '#!/bin/sh\necho "simulated crash" >&2\nexit 3\n' >"$ftc/bin/lean"; cp "$ftc/bin/lean" "$ftc/bin/lake"; chmod +x "$ftc/bin/lean" "$ftc/bin/lake"
 printf 'version = "12"\n' >"$fake/elan/settings.toml"; printf 'name = "p"\n' >"$fake/p/lakefile.toml"
 printf 'leanprover/lean4:v4.30.0\n' >"$fake/p/lean-toolchain"; printf 'def x := 1\n' >"$fake/p/P/A.lean"
-ELAN_HOME="$fake/elan" "$bin" --engine external --timeout 5000 --diags "$fake/p/P/A.lean" >"$out/crash.out" 2>"$out/crash.err"
-rc=$?
-if [ $rc -eq 2 ] && grep -q "lean --server exited" "$out/crash.err"; then
-  pass=$((pass+1))
-else
-  fail=$((fail+1)); echo "FAIL dead-server handling: exit $rc"; sed 's/^/    /' "$out/crash.err"
-fi
+for dead in "lake env failed (3)" "lean --server exited (exit code 3)"; do
+  ELAN_HOME="$fake/elan" "$bin" --engine external --timeout 5000 --diags "$fake/p/P/A.lean" >"$out/crash.out" 2>"$out/crash.err"
+  rc=$?
+  if [ $rc -eq 2 ] && grep -qF "$dead: simulated crash" "$out/crash.err"; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL dead-server handling: $dead: exit $rc"; sed 's/^/    /' "$out/crash.err"
+  fi
+  printf '{"version": "1.1.0", "packagesDir": ".lake/packages", "packages": [], "name": "p"}\n' >"$fake/p/lake-manifest.json"
+done
 
 # a worker that dies mid-request surfaces as exit 2 with its exit code in lastError
 IDEIL_FAULT=worker-exit-on-goals IDEIL_WORKER_EXE="$hbin" "$hbin" --engine supervised --timeout 60000 --goals 3:5 "$fx/ok.lean" \
