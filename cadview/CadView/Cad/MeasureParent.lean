@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.MeasurePolicy
 
@@ -35,7 +35,8 @@ structure Tool where
 
 /-- One lease from the host, bound to the current import and document generation. -/
 structure Lease where
-  /-- The host generation in this process. -/
+  /-- The number of the document that has the command, for this process, and 0 when no document has
+  it. -/
   generation : UInt64
   /-- Identity of the verified installation, including its measuring program. -/
   build : ByteArray
@@ -45,6 +46,20 @@ structure Lease where
   The access level must never increase during this lease. The first argument is true only
   for publication to the command message log. -/
   guardAccess : Bool → (Access → BaseIO Unit) → BaseIO Unit
+
+/-- Does the short action `act` under the host's guard if a document has the command: it still has
+the import of the command and the same text up to its end, and its engine is open and permitted.
+Once this has ended it does not hold again. The token of the command is not asked
+(`Session.commit`), because Lean also sets it for the last command that it keeps. -/
+def Lease.whileHeld (l : Lease) (act : BaseIO Unit) : BaseIO Unit := do
+  unless l.generation == 0 do
+    l.guardAccess false fun level => unless level == .stale do act
+
+/-- True as long as a document has the command (`Lease.whileHeld`). -/
+def Lease.held (l : Lease) : BaseIO Bool := do
+  let held ← IO.mkRef false
+  l.whileHeld (held.set true)
+  held.get
 
 /-- Match the current elaboration to its host permission, before any computation starts. -/
 abbrev Host := Environment → Core.Context → BaseIO Lease
