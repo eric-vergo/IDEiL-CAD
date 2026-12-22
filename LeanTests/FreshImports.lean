@@ -739,16 +739,18 @@ variable {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e) (ws : Workspace)
   (file : System.FilePath)
 
 /-! Each lookup of a file that a CAD result waits for has the limit `lookupLimitMs`: the lookup
-before an engine starts, the one behind it, and the question before an import. -/
+before an engine starts, the one behind it, and the question before an import. The two sides are
+compared as written, so that another default is told at once. -/
 
-example : computeFull p ws file = computeFull p ws file lookupLimitMs := rfl
-example : computeSearchPath p ws file = computeSearchPath p ws file lookupLimitMs := rfl
-example : searchPath p ws file = searchPath p ws file lookupLimitMs := rfl
-example : startSetup p ws file = startSetup p ws file lookupLimitMs := rfl
-example : checkFile p ws file = checkFile p ws file lookupLimitMs := rfl
+example : computeFull p ws file = computeFull p ws file lookupLimitMs := by with_reducible rfl
+example : computeSearchPath p ws file = computeSearchPath p ws file lookupLimitMs := by
+  with_reducible rfl
+example : searchPath p ws file = searchPath p ws file lookupLimitMs := by with_reducible rfl
+example : startSetup p ws file = startSetup p ws file lookupLimitMs := by with_reducible rfl
+example : checkFile p ws file = checkFile p ws file lookupLimitMs := by with_reducible rfl
 example : behindLimitMs true = lookupLimitMs := rfl
 example (engine : Ideil.Rt.Permit .engine) (req : ImportRequest) :
-    confirmImport engine req = confirmImport engine req lookupLimitMs := rfl
+    confirmImport engine req = confirmImport engine req lookupLimitMs := by with_reducible rfl
 
 end Limits
 
