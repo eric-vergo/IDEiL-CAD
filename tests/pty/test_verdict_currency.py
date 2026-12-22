@@ -36,6 +36,9 @@ must be a statement of a running engine about the text the tab holds and the bui
   everything they use, so con-leche checks the forged constant and rejects it: the tab shows `K✗`, and
   no tick anywhere.
 
+* **A quit while the re-check runs.** Its checker holds a private folder in the temporary folder: after
+  the quit none is left.
+
 * **A re-check in flight after a restart.** The import is rebuilt with the file still true and the
   re-check's answer held: while the re-check of the new run runs, neither the tab nor the theorem's line
   shows a tick; with the answer both do.

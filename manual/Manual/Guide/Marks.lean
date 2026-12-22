@@ -168,11 +168,14 @@ tag := "marks-editor"
 * * `approximate` beside the measurement of a solid
   * Read the warning at the term or at the part that caused it. An ordinary import in
     stock Lean has no confirmation. A definition whose name the command saw exported
-    can keep this weaker label until the engine process restarts. Two forms always get this label,
+    can keep this weaker label until the engine process restarts. Some forms always get this label,
     although Lean gives them an exact value. One is a comparison of an enumeration that another
-    module of your project declares, for example `==` from `deriving BEq`. The other is a `for`
-    loop over a range written `a...<b`. Declare the enumeration in the same file, or write the
-    range as `[a:b]`, to keep the exact label.
+    module of your project declares, for example `==` from `deriving BEq`: declare the enumeration
+    in the same file to keep the exact label. Another is a loop through an iterator of Lean's
+    library, such as a `for` loop over a range written `a...<b`: write the range as `[a:b]`. A
+    third is an angle from `degrees` inside a definition: it gets the weaker label at every angle,
+    because `degrees` rounds most of them. Written in the term after `#cad` itself, an angle whose
+    cosine and sine leancad has exactly keeps the exact label.
   * That the displayed decimal has a certified error bound. A refusal or a contradiction
     with the bounds gives an error and no value.
 * * A theorem under "Theorems linked to this solid" in a `#cad` message
