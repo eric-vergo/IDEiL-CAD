@@ -50,7 +50,7 @@
 #    folders) run every time (about five minutes): what decides their result (the walked
 #    modules, the lakefiles, manifests and pins, .gitattributes, the toolchain, the trusted base,
 #    the generated files) is most of the tree, so no list of paths is kept; --proofs is accepted
-#    and changes nothing. After them, every time too, what the sketcher's exact checker proves over the
+#    and changes nothing. Every time too, what the sketcher's exact checker proves over the
 #    real numbers (step sketch-proofs, scripts/sketch-proofs.sh gate: the package sketch-proofs/, whose
 #    package folder with Mathlib must have been filled on this machine by scripts/sketch-proofs.sh fill).
 # 4. --frames (the change alters what a frame draws): the stub units that guard the recorded digests
@@ -570,6 +570,12 @@ step doc-check bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail $1 &
 # the site generator the bundle ships, built when its inputs changed (a library built at other pins says
 # "proved" by other rules: a stale one once passed every other check)
 step generator bash scripts/generator-build.sh --fresh
+# what the sketcher's exact checker proves over the real numbers (the package sketch-proofs/, with Mathlib), every
+# time: a change to the sketch package, to leancad's pin or to the package itself can break it, and Lake finds
+# which; when none of them changed, nothing is built and the axioms are read again. Its package folder is
+# filled on this machine beforehand (scripts/sketch-proofs.sh fill); without it the step fails and names that command
+step sketch-proofs bash -c 'bash scripts/sketch-proofs.sh selftest && bash scripts/sketch-proofs.sh gate'
+cover sketch-proofs
 step features bash scripts/feature-coverage.sh
 step api bash scripts/api-coverage.sh
 step docs-coverage bash scripts/docs-coverage.sh
@@ -578,12 +584,6 @@ cover $STATIC_STAGES
 # the proofs, every time ($proofs is kept for the callers that still pass --proofs)
 step proofs bash scripts/proofs-check.sh
 cover proofs
-# what the sketcher's exact checker proves over the real numbers (the package sketch-proofs/, with Mathlib), every
-# time: a change to the sketch package, to leancad's pin or to the package itself can break it, and Lake finds
-# which; when none of them changed, nothing is built and the axioms are read again. Its package folder is
-# filled on this machine beforehand (scripts/sketch-proofs.sh fill); without it the step fails and names that command
-step sketch-proofs bash -c 'bash scripts/sketch-proofs.sh selftest && bash scripts/sketch-proofs.sh gate'
-cover sketch-proofs
 if [ "$manual" = 1 ]; then
   # the full manual build is a heavy run: it starts only with a gate place, and fails without one
   slot=0

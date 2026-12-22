@@ -13,8 +13,8 @@ Run by `scripts/sketch-proofs.sh gate` once the library is built, as
 * a file of `SketchProofs/` is not in the library, so that Lake did not build it;
 * a declaration of the library depends on more than Lean's three standard axioms, as an unfinished
   proof (`sorryAx`) or a proof by compiled code (`Lean.ofReduceBool`) does;
-* a statement of `SketchProofs/Statements.lean` (a proposition in the namespace `Sketch.Spec`) is not
-  the type of a theorem of the library.
+* a statement of `SketchProofs/Statements.lean` (a proposition in the namespace `Sketch.Spec`) is
+  not the type of a theorem of the library.
 
 It prints the names of the declarations it read, and for each statement its theorem.
 -/
@@ -54,7 +54,7 @@ unsafe def main : IO UInt32 := do
     IO.eprintln "axioms: no statement was found in the namespace Sketch.Spec"
     bad := true
   for g in goals do
-    match mine.find? fun c => c.isThm && c.type.isConstOf g.name with
+    match mine.find? fun c => (c matches .thmInfo _) && c.type.isConstOf g.name with
     | some t => IO.println s!"{g.name} is proved by {t.name}"
     | none => IO.eprintln s!"axioms: no theorem proves {g.name}"; bad := true
   if mine.isEmpty then bad := true
