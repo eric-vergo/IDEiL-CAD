@@ -17,7 +17,8 @@ IDEiL does then (`docs/design/cad-command.md`, "Cost"):
 2. **The engine program** (`program`) gives its answer and ends.
 
 The watchdog of the supervised engine, and what the editor says, have tests of their own
-(`stuckDecide` in `LeanTests/Engine.lean`, `tests/pty/test_crash.py`).
+(`stuckDecide` in `LeanTests/Engine.lean`, `tests/pty/test_crash.py`). The checks with an embedded
+engine run in a process of their own (`LeanTests.Support.runParts`).
 -/
 
 namespace LeanTests.LeftRunning
@@ -25,7 +26,7 @@ namespace LeanTests.LeftRunning
 open Ideil.Engine
 open LeanTests.DocumentIdentity (mentions settled withEngine)
 open LeanTests.FreshImports (eachFolder volumes)
-open LeanTests.Support (Check waitCheck waitUntil withTempDir)
+open LeanTests.Support (Check runParts waitCheck waitUntil withTempDir)
 
 /-- What the warning of a `#cad` command says that did not wait for its solid to the end. -/
 def notFinished : String := "leancad has not finished this solid after 100 ms"
@@ -97,7 +98,7 @@ def program (check : Check) : IO Unit := do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
-  engines check
+  runParts decl_name% check [("engines", engines)]
   program check
 
 end LeanTests.LeftRunning

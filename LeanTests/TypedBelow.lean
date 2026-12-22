@@ -16,10 +16,12 @@ is shown (`docs/design/cad-measurement.md`, "The text and the import of a result
 2. **The lease** (`texts`, `leases`): how long a command of a text has the right to publish. The
    checks of the engines cannot see this from outside, because an engine shows no command that Lean
    dropped.
-3. **The engines** (`measured`, `waiting`, `sponge`): text is typed while a block is measured, while
-   a command before two blocks takes its time, and while the imports load. The checks run in the
-   embedded engine and in the supervised one.
+3. **The engines** (`measured`, `reimported`, `waiting`, `sponge`): text is typed while a block is
+   measured, while a command before two blocks takes its time, and while the imports load. The
+   checks run in the embedded engine and in the supervised one.
 4. **The CAD view** (`view`): its own worker, for the same edits.
+
+The checks with an embedded engine run in processes of their own (`LeanTests.Support.runParts`).
 -/
 
 namespace LeanTests.TypedBelow
@@ -28,7 +30,7 @@ open Ideil.Engine Ideil.Project
 open Ideil.Engine.Embedded (CadHost.Texts CadHost.lease? CadHost.Lease changedFrom?)
 open LeanTests.DocumentIdentity (kinds settled trusting withEngine)
 open LeanTests.FreshImports (eachFolder gate heightOf said sceneOf volumes withSession)
-open LeanTests.Support (Check permit waitUntil withTempDir)
+open LeanTests.Support (Check permit runParts waitUntil withTempDir)
 
 /-! ## 1. The rule -/
 
@@ -90,17 +92,18 @@ def Draft.edit (d : Draft) : StateM StdGen Draft := do
   | 4 | 5 => return { d with body := d.body.insertIdxIfInBounds i line }
   | _ => return { d with body := d.body.setIfInBounds i line }
 
-/-- Random edits, each while nothing is under way. Lean imports again exactly when `changedFrom?`
-gives nothing. It keeps a command exactly when the text before and the text after the edit both have
-it at the same bytes, and it ends at the byte that `changedFrom?` gives, or before it. -/
-def rule (check : Check) : IO Unit := withTempDir fun tmp => do
+/-- Random edits from `seed`, each while nothing is under way. Lean imports again exactly when
+`changedFrom?` gives nothing. It keeps a command exactly when the text before and the text after the
+edit both have it at the same bytes, and it ends at the byte that `changedFrom?` gives, or before
+it. -/
+def rule (seed : Nat) (check : Check) : IO Unit := withTempDir fun tmp => do
   let file := (← IO.FS.realPath tmp) / "Draft.lean"
   let eng ← Embedded.create (← permit .engine) 60000
   try
     let numbers : IO (Array (Nat × String)) := do
       discard <| settled eng
       return (← eng.diagnostics).map fun d => (d.range.start.line, d.message)
-    let mut gen := mkStdGen 36
+    let mut gen := mkStdGen seed
     let mut old : Draft := { header := "", body := #[draw, "-- one", draw, "", draw] }
     eng.openDoc file old.text
     let mut before ← numbers
@@ -108,7 +111,7 @@ def rule (check : Check) : IO Unit := withTempDir fun tmp => do
     let mut kept := 0
     let mut dropped := 0
     let mut imports := 0
-    for i in [0:240] do
+    for i in [0:120] do
       let (new, next) := old.edit.run gen
       let new := new.readable
       gen := next
@@ -130,9 +133,10 @@ def rule (check : Check) : IO Unit := withTempDir fun tmp => do
         bad := bad.push s!"{why} {repr old.text} {repr new.text} {first?}"
       old := new
       before := after
-    check "rule: what Lean keeps after an edit, and when it imports again" bad.isEmpty s!"{bad}"
-    check "rule: the edits kept commands, dropped commands and changed the header"
-      (kept > 100 && dropped > 100 && imports > 10) s!"{kept} {dropped} {imports}"
+    check s!"rule, {seed}: what Lean keeps after an edit, and when it imports again" bad.isEmpty
+      s!"{bad}"
+    check s!"rule, {seed}: the edits kept commands, dropped commands and changed the header"
+      (kept > 50 && dropped > 50 && imports > 5) s!"{kept} {dropped} {imports}"
   finally eng.shutdown
 
 /-! ## 2. The lease -/
@@ -280,23 +284,41 @@ def seen (eng : Engine) : IO (Array (List String)) := do
   look
   all.get
 
+/-- The file `Slow.lean` with the text `slow n` in an engine, once its first block is measured. -/
+structure Slow where
+  /-- The kind of the engine. -/
+  kind : String
+  /-- The engine. -/
+  eng : Engine
+  /-- Gives the engine the next text. -/
+  hand : String → IO Unit
+  /-- The same for a check afresh (`Engine.refresh`). -/
+  handAfresh : String → IO Unit
+  /-- Checks that the messages are those of the file when it is left alone, whose first volume is
+  the number. `there` says that the first block was under way before (`underWay`). -/
+  shows : (what : String) → (there : Bool) → (volume : Nat) → IO Unit
+
+/-- `act` in both engines with `Slow.lean`, whose text is `slow n`. -/
+def eachSlow (check : Check) (n : Nat) (act : Slow → IO Unit) : IO Unit :=
+  eachFolder fun kind make tmp => do
+    let file := tmp / "Slow.lean"
+    IO.FS.writeFile file (slow n)
+    withEngine make file fun eng _ => do
+      let version ← IO.mkRef 0
+      let next : IO Nat := version.modifyGet fun v => (v + 1, v + 1)
+      let hand (text : String) : IO Unit := do eng.update (← next) text
+      let handAfresh (text : String) : IO Unit := do eng.refresh (← next) text
+      let shows (what : String) (there : Bool) (volume : Nat) : IO Unit := do
+        let ms ← settled eng
+        check s!"{kind}: {what}: the volumes come, and they are exact"
+          (there && ms.size == 2 && volumes ms == [toString volume, "1"]) s!"{there} {ms}"
+      eng.openDoc file (slow n)
+      act { kind, eng, hand, handAfresh, shows }
+
 /-- Text is typed while the first block of `slow` is measured. Nothing asks for a second check of
 the file before its messages are read. -/
-def measured (check : Check) : IO Unit := eachFolder fun kind make tmp => do
-  let file := tmp / "Slow.lean"
-  IO.FS.writeFile file (slow 4)
-  withEngine make file fun eng _ => do
-    let version ← IO.mkRef 0
-    let hand (text : String) (again : Bool := false) : IO Unit := do
-      let v ← version.modifyGet fun v => (v + 1, v + 1)
-      if again then eng.refresh v text else eng.update v text
-    let holds (what : String) := check s!"{kind}: {what}"
-    -- the messages are those of the file when it is left alone, whose first volume is `v`
-    let shows (what : String) (there : Bool) (v : Nat) : IO Unit := do
-      let ms ← settled eng
-      holds s!"{what}: the volumes come, and they are exact"
-        (there && ms.size == 2 && volumes ms == [toString v, "1"]) s!"{there} {ms}"
-    eng.openDoc file (slow 4)
+def measured (check : Check) : IO Unit :=
+  eachSlow check 4 fun { kind, eng, hand, handAfresh, shows } => do
     let there ← underWay eng
     hand (slow 4 "-- typed\n")
     shows "a line typed at the end while a block is measured" there 24
@@ -312,24 +334,26 @@ def measured (check : Check) : IO Unit := eachFolder fun kind make tmp => do
     let first ← underWay eng
     eng.restart
     let there ← underWay eng
-    hand (slow 7) (again := true)
+    handAfresh (slow 7)
     shows "a restart, and the same text for a check afresh" (first && there) 42
     hand (slow 8)
     let there ← underWay eng
     hand (slow 8 (side := 3))
     let all ← seen eng
-    holds "an edit above the block: its old volume is never shown"
+    check s!"{kind}: an edit above the block: its old volume is never shown"
       (there && all.all (!·.contains "48") && all.back? == some ["72", "1"]) s!"{there} {all}"
     hand (slow 9)
     let there ← underWay eng
     hand (slow 9 (side := 3))
     hand (slow 9)
     shows "an edit above the block, and its undo" there 54
-    hand (slow 10)
-    let there ← underWay eng
-    hand (slow 10 (top := "\n"))
-    hand (slow 10)
-    shows "an edit of the header, and its undo" there 60
+
+/-- The header is edited while the first block is measured, and the edit is undone. -/
+def reimported (check : Check) : IO Unit := eachSlow check 10 fun { eng, hand, shows, .. } => do
+  let there ← underWay eng
+  hand (slow 10 (top := "\n"))
+  hand (slow 10)
+  shows "an edit of the header, and its undo" there 60
 
 /-- A command before two blocks takes its time, and text is typed at the end of the file meanwhile.
 Then the same while the imports load, with both kinds of line ends. -/
@@ -421,11 +445,11 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
-  rule check
+  runParts decl_name% check [
+    ("rule 1", rule 36), ("rule 2", rule 37), ("measured", measured), ("reimported", reimported),
+    ("waiting", waiting)]
   texts check
   leases check
-  measured check
-  waiting check
   sponge check
   view check
 
