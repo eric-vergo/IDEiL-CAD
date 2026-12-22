@@ -702,6 +702,7 @@ behaviour	An import that Lake takes from its artifact cache, or puts back from i
 behaviour	The old compiled file of a module that moved to another package, or was taken away, gives no double tick	marks-editor
 behaviour	A kept answer of Lake starts the engine	marks-editor
 behaviour	A file is not checked again and again for one import	marks-editor
+behaviour	Lake is asked no more than needed	lake-build
 behaviour	The line ends of a file are kept	line-endings
 mouse	6 Status bar | End of line	line-endings
 behaviour	Line breaks, undo, Page Down and a paste of 10,000 lines	arch-core-undo
