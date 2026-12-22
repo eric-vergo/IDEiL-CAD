@@ -2864,15 +2864,24 @@ class VerdictGroundTest(unittest.TestCase):
     def test_audit_result_under_the_external_engine(self):
         """A passed audit, then the embedded engine reaches its limit of imports, and the external
         engine takes over. It does not list the files of its import. No `✓` stays for the pass."""
-        app, a, show, verdict = self.audited_pair("embedded", {"IDEIL_EMBEDDED_MAX_IMPORTS": "2"})
+        app, a, show, verdict = self.audited_pair("embedded", {"IDEIL_EMBEDDED_MAX_IMPORTS": "8"})
         self.assert_audit_passed(verdict(), "embedded")
         show()
         app.wait_for(r"Solution\.lean ✓✓", timeout=120)
         self.assertNotIn("Printed statements match", app.text())
-        with open(a, "w") as f:
-            f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
-        self.lake_build()
-        app.wait_for(r"using the external engine", timeout=60)
+        # (each build makes the tab import again. How many imports there were before is not fixed)
+        limit = r"using the external engine"
+        for n in range(20):
+            with open(a, "w") as f:
+                f.write("theorem base (n : Nat) : n + 0 = n := sorry\n" + "-- again\n" * n)
+            self.lake_build()
+            app.wait_until(lambda x: re.search(limit, x.text()) or re.search(r"Solution\.lean ⚠", x.text()),
+                           "the check of Solution.lean after a build", timeout=120)
+            self.assertNotIn("Printed statements match", app.text())
+            if re.search(limit, app.text()):
+                break
+            time.sleep(2)
+        self.assertRegex(app.text(), limit)
         time.sleep(3)
         self.assertNotIn("Printed statements match", app.text())
 
