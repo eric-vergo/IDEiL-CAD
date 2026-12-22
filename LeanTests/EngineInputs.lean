@@ -615,15 +615,25 @@ def toolchainRealPaths (check : Check) : IO Unit := withTempDir fun tmp0 => do
     (linkedSys && (← inToolchainLib lib prelude) && (← inToolchainLib lib libDir) &&
       (← inToolchainLib viaLink (tmp / "syslink" / "lib" / "lean" / "Init" / "Prelude.olean")))
     s!"{lib.real?} {viaLink.real?}"
-  let other := tmp / "syslink2" / "lib" / "lean"
-  let linkedTwice ← ln (tmp / "sys") (tmp / "syslink2")
-  let file (d : System.FilePath) : System.FilePath := d / "Init" / "Prelude.olean"
-  let onPath ← ToolchainLib.of (tmp / "syslink" / "lib" / "lean").toString [other, ownBuild]
-  check "engine inputs: a file is the toolchain's also when the search path spells the library in \
-      another way than the sysroot does"
-    (linkedTwice && (← inToolchainLib viaLink (file libDir)) &&
-      (← inToolchainLib onPath (file other)) && !(← inToolchainLib onPath ownBuild))
-    s!"{viaLink.spellings} {onPath.spellings}"
+  check "engine inputs: a file of the toolchain is the toolchain's by its real path, when a link \
+      leads to the toolchain"
+    (← inToolchainLib viaLink prelude) s!"{viaLink.spellings}"
+  -- links the other way: from a project or a package into the toolchain
+  let ownFile := tmp / "w" / ".lake" / "build" / "lib" / "lean" / "Own.olean"
+  let depDir := tmp / "w" / ".lake" / "packages" / "dep" / "lib"
+  IO.FS.createDirAll (depDir.parent.getD "")
+  let into := (← ln prelude ownFile) && (← ln libDir depDir)
+  for (how, l) in [("directly", lib), ("through a link", viaLink)] do
+    check s!"engine inputs: a link in a project or a package into the toolchain, which is reached \
+        {how}, makes no file the toolchain's"
+      (into && (← (depDir / "Init" / "Prelude.olean").pathExists) &&
+        !(← inToolchainLib l ownFile) && !(← inToolchainLib l (depDir / "Init" / "Prelude.olean")) &&
+        !(← inToolchainLib l depDir)) s!"{l.spellings}"
+    check s!"engine inputs: a link in the toolchain, which is reached {how}, to a file of a \
+        project makes no file the toolchain's"
+      (!(← inToolchainLib l (libDir / "ext" / "build" / "M.olean")) &&
+        !(← inToolchainLib l (tmp / "syslink" / "lib" / "lean" / "ext" / "build" / "M.olean")))
+      s!"{l.spellings}"
   check "engine inputs: a sibling folder named like the library and a project's build product \
       are not the toolchain's"
     (!(← inToolchainLib lib sibling) && !(← inToolchainLib lib ownBuild)) ""

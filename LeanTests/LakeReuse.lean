@@ -217,10 +217,16 @@ def record (check : Check) : IO Unit := withTempDir fun tmp => do
     IO.FS.createDirAll (tmp / "disk" / "tc" / "lib" / "lean")
     let r ← IO.Process.output { cmd := "/bin/ln", args := #["-s", (tmp / "disk" / "tc").toString,
       (tmp / "tc").toString] }
-    let got ← parseEnvDump s!"LEAN_SYSROOT={tmp}/tc\nLEAN_PATH=/p/a:{tmp}/disk/tc/lib/lean\n"
+    -- a build folder that is itself a link into the toolchain stays a folder of the project
+    let own := tmp / "own"
+    let r2 ← IO.Process.output { cmd := "/bin/ln", args := #["-s",
+      (tmp / "disk" / "tc" / "lib" / "lean").toString, own.toString] }
+    let got ← parseEnvDump
+      s!"LEAN_SYSROOT={tmp}/tc\nLEAN_PATH=/p/a:{own}:{tmp}/disk/tc/lib/lean:{tmp}/tc/lib/lean\n"
       (tmp / "tc" / "lib" / "lean")
-    check "parseEnvDump: LEAN_PATH without the toolchain's, when a link leads to the toolchain"
-      (r.exitCode == 0 && got == some (fps #["/p/a"], #[])) s!"{repr got}"
+    check "parseEnvDump: LEAN_PATH without the toolchain's, when a link leads to the toolchain, \
+        and with a folder of the project that is a link into it"
+      (r.exitCode == 0 && r2.exitCode == 0 && got == some (fps #["/p/a", own.toString], #[])) s!"{repr got}"
   check "parseEnvDump: no LEAN_PATH: none" ((← parseEnvDump "HOME=/h\n" sys) == none) ""
   check "lakefilePrecompiles: on, off, commented, extern_lib"
     (lakefilePrecompiles "package x where\n  precompileModules := true\n" &&
