@@ -1129,10 +1129,8 @@ def checkExport (file names : System.FilePath) : IO UInt32 := do
   printSafe v.line
   return v.exitCode
 
-/-- The entry of the engine program. `--serve` runs the worker, and anything else runs one query
-(`run`). The roots call it: `EngineProductMain.lean` (the `ideil-engine` that IDEiL includes) and
-`EngineTestMain.lean` (`ideil-engine-hooks`, with the test hooks installed first). -/
-def engineMain (args : List String) : IO UInt32 := do
+/-- The command of `args`. `--serve` runs the worker, and anything else runs one query (`run`). -/
+def engineCommand (args : List String) : IO UInt32 := do
   -- the build identity (`Ideil.versionLine`) and the usage text, on stdout
   if args == ["--version"] then printSafe s!"IDEiL {Ideil.versionLine}"; return 0
   if args == ["--help"] then printSafe usage; return 0
@@ -1161,3 +1159,15 @@ def engineMain (args : List String) : IO UInt32 := do
     catch e =>
       eprintSafe s!"engine failure: {e}"
       return 2
+
+/-- The entry of the engine program: the command of `args` (`engineCommand`), and then the end of
+the process. A return from `main` would first wait for each task that still runs. Nothing stops a
+computation of leancad that goes on after the wait of its `#cad` command, or a loop of an `#eval`.
+The program would then have its answer and never give it.
+
+The roots call it: `EngineProductMain.lean` (the `ideil-engine` that IDEiL includes) and
+`EngineTestMain.lean` (`ideil-engine-hooks`, with the test hooks installed first). -/
+def engineMain (args : List String) : IO UInt32 := do
+  let code ← engineCommand args
+  -- (this writes what the standard streams still hold)
+  IO.Process.exit code.toUInt8
