@@ -469,6 +469,20 @@ the app's cache folder, puts it in place in one step, checks that the program th
 installation's own, and gives it the remaining arguments. Only an installed app can prepare it. A
 development build runs the toolchain's Lake for every build, and its warning gives no command.
 
+A private Lake is a folder of some hundred MB. Its name has the identity of the library, and one
+hash of the launcher and of the toolchain's path (`CadPrepared.folderName`), so an app that was
+updated prepares another one. It then removes the folders with such a name whose launcher is gone
+or is another program now (`CadPrepared.clean`). These stay:
+
+- the folder of an app that is still installed;
+- one that is in use: each run of `--lake` holds a lock on its folder, and no folder goes while a
+  program runs from it;
+- everything else in the cache folder, every link, and what a link leads to.
+
+A preparation works in a folder with its process id after the name. The next preparation removes
+such a folder when that process is gone. The run says on its error output when it prepares a
+private Lake and which folders it removes.
+
 ## The release and its checks
 
 The product uses the sealed build. The test flavour uses the private sandbox of phase A.
@@ -524,12 +538,13 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   given to `setup-file`), `toolchain-import` and `toolchain-names` (toolchain modules, and project
   modules in their names), `own-leancad`, `document-spellings` (one file, one project's settings),
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
-  editor names, and the command or the build that it advises, run as it stands) and
-  `other-installation` (a module of another installation's library in both editors).
+  editor names, and the command or the build that it advises, run as it stands),
+  `other-installation` (a module of another installation's library in both editors) and
+  `prepared-lakes` (which folders of private Lakes a new one replaces).
 - `LeanTests/PrivateLake.lean` (`ideil-engine-test --lake-setup`): which builds need the private
-  Lake, and when the warning says Build (F7). `tests/pty/test_project_settings.py`,
-  `InstalledAppTest`: F7 in the terminal editor beside an application folder, with a module over
-  `CadView` and without one.
+  Lake, when the warning says Build (F7), and the rules of the folder of private Lakes on small
+  stand-ins. `tests/pty/test_project_settings.py`, `InstalledAppTest`: F7 in the terminal editor
+  beside an application folder, with a module over `CadView` and without one.
 - `LeanTests/BundledLibs.lean` (stub suite): the list's form, where the app finds its libraries
   (the bundle, Lake's build folder, the terminal editor's link, a list that is a link), the rules of
   `decide` and `provides` (package name, manifest, a malformed manifest, the lakefile's requires and

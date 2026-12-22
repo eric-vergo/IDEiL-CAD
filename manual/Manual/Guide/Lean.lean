@@ -420,7 +420,8 @@ A module that imports `CadView`, directly or through other modules, needs the La
 the Lake of Lean cannot build it. In the installed app, Build ({kbd}[F7]) uses IDEiL's Lake when a
 module of the build needs it. The *Build* tab then says which module it is and shows the command.
 The first such build after an installation or an update takes longer, because IDEiL puts a copy of
-its Lake into its cache folder (some hundred MB).
+its Lake into its cache folder (some hundred MB). IDEiL then removes the copies that no installation
+uses.
 
 A file that measures with `CadView` can need more than a plain `lake build` gives. For a module that
 is outside the default target, and for one whose compiled code Lean's Lake does not trace, the
