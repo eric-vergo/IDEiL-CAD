@@ -241,6 +241,15 @@ def died (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 2. Changes meanwhile -/
 
+/-- Lake touches `file` of the project `root` the next time that it looks at `Dimensions`
+(`lakefile`). The setup that Lake gives a file names files of the toolchain too, and a test does not
+change them. So this refuses a file that does not lie in the project, also behind a link. -/
+def touchNext (root file : System.FilePath) : IO Unit := do
+  let real ← IO.FS.realPath (root / file)
+  unless real.toString.startsWith s!"{← IO.FS.realPath root}/" do
+    throw <| IO.userError s!"{real} is not in the project {root}: the test does not touch it"
+  IO.FS.writeFile (root / "touch") real.toString
+
 /-- A part of the compiled module `Dimensions` is written after the engine asked Lake, and before it
 imports. A `module` file (`isModule`) has more parts than another file, and each of them counts. The
 document has one import after another, as `imports` says. During `some part` that part is written:
@@ -258,7 +267,7 @@ def meanwhile (isModule : Bool) (imports : List (Option String)) (check : Check)
       for part? in imports, i in [0:imports.length] do
         let there ← match part? with
           | some part =>
-            IO.FS.writeFile (root / "touch") (lib / s!"Dimensions.{part}").toString
+            touchNext root (lib / s!"Dimensions.{part}")
             (root / lib / s!"Dimensions.{part}").pathExists
           | none => pure true
         if i == 0 then eng.openDoc file client else eng.restart
@@ -347,7 +356,7 @@ def natives (check : Check) : IO Unit := withTempDir fun tmp => do
     eng.openDoc file client
     let ms ← settled eng
     check "native code: the numbers over a precompiled module" (shows "24" ms) s!"{ms}"
-    IO.FS.writeFile (root / "touch") lib.toString
+    touchNext root lib
     eng.restart
     let ms ← settled eng
     check "native code: a library that is written while Lake answers leaves no number"
