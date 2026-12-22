@@ -30,6 +30,9 @@ open tabs. Thus the Comparator audit and the diff view never certify stale text.
   `<name>: file changed on disk (Revert File to reload)`, one time for each disk change.
   `File: Revert File` reloads it, and removes the changes. Its next save asks (Overwrite, Revert or
   Cancel).
+* The path of a tab can lead to another place although the file is the same (a folder was moved, and
+  the link to it follows). An unmodified tab then reads its file again, because workspace trust asks
+  about the place at which the text was read (`Document.readAt`).
 * A tab whose file IDEiL renamed has not read the file under its new path. IDEiL reads it when the
   tab is shown (`reread`). The same bytes as the saved image of the tab acknowledge the file, so a
   new check can start. Other bytes are a change on disk as above.
@@ -93,15 +96,21 @@ def decide (d : EditorDoc) (now : Found) (force : Bool := false) : DiskAction :=
     else if d.doc.dirty then (if d.diskNoticed == some id.mtime then .keep else .notice)
     else .reload
 
-/-- What a read of the file at the new path of tab `d` gives, when the read found the text `raw`:
+/-- What a read of the file at the new path of tab `d` gives, when the read found the text `raw` at
+the place `readAt?`:
 
 * the same bytes as the saved image of the tab: the tab with that image acknowledged. Its text, its
-  unsaved changes and its undo history stay;
+  unsaved changes and its undo history stay. An unmodified tab records the place. A modified tab
+  keeps the place that it recorded, because its text is not that of the file;
 * other bytes: an external change. An unmodified tab reloads (`none`). A modified tab keeps its text
   and records no file, so its next save asks, and it shows the notice of `noticeText`. -/
-def reread (d : EditorDoc) (now : Found) (raw : String) : Option (EditorDoc × Bool) :=
+def reread (d : EditorDoc) (now : Found) (raw : String) (readAt? : Option System.FilePath) :
+    Option (EditorDoc × Bool) :=
   match d.savedTab.bind (·.reread raw) with
-  | some t => some ({ d.installTab t with unreadPath := false }, false)
+  | some t =>
+    let d := { d.installTab t with unreadPath := false }
+    let readAt := if d.doc.dirty then d.doc.readAt else readAt?
+    some ({ d with doc := { d.doc with readAt } }, false)
   | none =>
     if !d.doc.dirty then none else
     let seen := match now with | .file id | .other id => some id.mtime | .absent => none

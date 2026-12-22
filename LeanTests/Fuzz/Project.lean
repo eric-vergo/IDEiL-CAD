@@ -206,7 +206,8 @@ text. -/
 private def copyToks : Array String :=
   #[Backup.magic ++ "\n", "kind = file\n", "kind = untitled\n", "kind = scratch\n",
     "kind = dir\n", "path = /a/b.lean\n", "path = untitled-1.lean\n", "path = a/../b\n",
-    "path = /a/./b\n", "root = /a\n", "root = \n", "time = 5\n", "time = -5\n", "mtime = none\n",
+    "path = /a/./b\n", "root = /a\n", "root = \n", "place = /b/c.lean\n", "place = x\n",
+    "time = 5\n", "time = -5\n", "mtime = none\n",
     "mtime = 1 2\n", "tab = 0 1\n", "tab = 2 0\n", "cursor = 1 1\n", "bytes = 0\n",
     "bytes = 1\n", "bytes = 2\n", "bytes = 3\n", "bytes = 99999999999999999999999\n",
     "colour = blue\n", "\n", "x", "é", "=", " ", "\x00", "\r", "\u202e"]
@@ -256,8 +257,10 @@ private def copyValue : Gen Backup := do
   let root ← do if (← Gen.below 3) == 0 then pure "" else copyPath
   let mtime ← do
     if (← Gen.below 3) == 0 then pure none else pure (some (← copyNum, ← copyNum))
+  let place ← do
+    if (← Gen.below 3) == 0 then pure none else pure (some (← mostly #[← copyPath, "/"] #["x", ""]))
   let group ← do if (← Gen.below 25) == 0 then pure 2 else Gen.below 2
-  return { kind, path, root, time := ← copyNum, mtime, group,
+  return { kind, path, root, time := ← copyNum, mtime, place, group,
            index := ← copyNum, line := ← copyNum, col := ← copyNum, text := ← copyText }
 
 /-- A recovery copy's bytes: five times in eight a copy with random fields encoded (`copyValue`),

@@ -471,28 +471,30 @@ def runJob (pf : Platform) (sh : Shell) (job : AppJob) : IO Shell := do
     let (ok, f) ← Ideil.Project.Session.save sess
     sh := pushEvent sh (.app (.sessionSaved ok f))
   -- workspace trust: a check (small reads; synchronous) and the prompt's Trust
-  | .checkTrust path file =>
-    let subjects ← try Ideil.Project.Trust.subjectsOf path file catch _ => pure #[]
-    sh := pushEvent sh (.app (.trustChecked { path := path.toString, subjects }))
+  | .checkTrust path file readAt? =>
+    let subjects ← try Ideil.Project.Trust.subjectsOf path file readAt? catch _ => pure #[]
+    sh := pushEvent sh (.app (.trustChecked { path := path.toString, readAt?, subjects }))
   | .grantTrust paths =>
-    let mut ok := !paths.isEmpty
-    for p in paths do
-      ok := (← try Ideil.Project.Trust.grant p catch _ => pure false) && ok
+    -- (exactly the paths that the prompt named, and none when one of them cannot be recorded)
+    let mut ok := !paths.isEmpty && paths.all TrustStore.recordable
+    if ok then
+      for p in paths do
+        ok := (← try Ideil.Project.Trust.grantNamed p catch _ => pure false) && ok
     sh := pushEvent sh (.app (.trustGranted paths ok))
   | .revokeTrust records =>
     let mut ok := !records.isEmpty
     for r in records do
-      ok := (← try Ideil.Project.Trust.revoke r catch _ => pure false) && ok
+      ok := (← try Ideil.Project.Trust.revokeNamed r catch _ => pure false) && ok
     sh := pushEvent sh (.app (.trustRevoked records ok))
   | .rememberRestricted paths =>
     let mut ok := !paths.isEmpty
     for p in paths do
-      ok := (← try Ideil.Project.Trust.rememberRestricted p catch _ => pure false) && ok
+      ok := (← try Ideil.Project.Trust.rememberNamed p catch _ => pure false) && ok
     sh := pushEvent sh (.app (.restrictedRemembered paths ok))
   | .forgetRestricted paths =>
     let mut ok := !paths.isEmpty
     for p in paths do
-      ok := (← try Ideil.Project.Trust.forgetRestricted p catch _ => pure false) && ok
+      ok := (← try Ideil.Project.Trust.forgetNamed p catch _ => pure false) && ok
     sh := pushEvent sh (.app (.restrictedForgotten paths ok))
   -- web tabs, the site server, Reveal in Blueprint, the terminal's viewer
   | .webTabGo id verb => if let some go := pf.webTabGo then go id verb

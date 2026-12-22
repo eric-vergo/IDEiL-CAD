@@ -355,7 +355,8 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   let line := d.buf.cur.line
   let pickLine := if Cad.lineHasCad (d.buf.lines.getD line "") then some line else none
   let pane : Cad.Pane :=
-    { src, version := 1, text := tabText d, srcGen := some (d.uid, d.editGen), pickLine }
+    { src, version := 1, text := tabText d, readAt := d.doc.readAt,
+      srcGen := some (d.uid, d.editGen), pickLine }
   let newDoc : EditorDoc :=
     { doc :=
         { path := RunCad.viewPath src, displayName := RunCad.displayName src, existed := true },
@@ -383,7 +384,8 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
 
 /-- Update hook: each CAD view of the focused group follows its document tab, taking its text
 `RunCad.debounceMs` after the last edit under its next version: each edit moves the time on
-(`Cad.Pane.dueGen`), and the view is out of date from the edit on (`Cad.Pane.outOfDate`). A view
+(`Cad.Pane.dueGen`), and the view is out of date from the edit on (`Cad.Pane.outOfDate`). When the
+same text has another place now (`Document.readAt`), the view takes it at once. A view
 whose document no tab holds (closed, or its file renamed) keeps its last text and says so
 (`Cad.Pane.srcGone`). -/
 def refreshCadGroup (s : State) : State := Id.run do
@@ -398,14 +400,17 @@ def refreshCadGroup (s : State) : State := Id.run do
         continue
     let p := { d.cad with srcGone := false }
     let gen := (sd.uid, sd.editGen)
-    if p.srcGen == some gen then
+    if p.srcGen == some gen && p.readAt == sd.doc.readAt then
       if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
       continue
-    let due := if p.dueGen == some gen then p.dueAt.getD (s.nowMs + RunCad.debounceMs)
+    let due := if p.srcGen == some gen then s.nowMs
+      else if p.dueGen == some gen then p.dueAt.getD (s.nowMs + RunCad.debounceMs)
       else s.nowMs + RunCad.debounceMs
     let p := if s.nowMs ≥ due then
-        { p with version := p.version + 1, text := tabText sd, srcGen := some gen,
-                 dueAt := none, dueGen := none, failed := #[] }
+        { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
+                 -- (trust is asked again for a text from another place)
+                 restricted := if p.readAt == sd.doc.readAt then p.restricted else none,
+                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s

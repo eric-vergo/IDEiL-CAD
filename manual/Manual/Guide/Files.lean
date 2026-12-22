@@ -122,13 +122,18 @@ The first time that you open an untrusted folder (or a Lean file outside any pro
 {file}`lakefile.lean` or `lakefile.toml`, which can be above the folder that you opened. The *Git
 repository* is the folder with `.git`. If a symbolic link in the project leads to the file that you
 opened, the dialog also names the place where the file really is: a *Lake project behind a link*, or
-a *Folder behind a link*. The file runs only when you trust the project and that place. For a
+a *Folder behind a link*. Lean checks the file only when you trust the project and that place. But a
+build of a trusted project compiles each module that its lakefile names, also behind a link. For a
 folder, the dialog adds "Trusting a folder also trusts every folder inside it." In the terminal
 editor, the message line asks the same question.
 
 A symbolic link in the path of an open file can get another target. If IDEiL has no trust for the
 new place, Lean stops for the file and a banner names the place. No dialog opens while you type.
 {menu}[Trust…] on the banner or {cmd}[Lean: Restart Engine] opens the dialog.
+
+The tab can still show the text of the old place, for example when you have unsaved changes or when
+the link is gone. IDEiL keeps the place where it read the text. Lean runs the text only when you
+trust that place too. {cmd}[File: Revert File] reads the file again.
 
 :::annotated IdeilManual.Figures.Shots.trustPrompt
 The trust prompt when you open a Lean file of a folder that IDEiL has no trust for.

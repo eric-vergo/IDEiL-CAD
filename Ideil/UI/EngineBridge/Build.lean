@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import Ideil.UI.EngineBridge.Types
+import Ideil.UI.EngineBridge.Ops
 import Ideil.UI.State.Layout
 
 /-!
@@ -23,9 +23,13 @@ the panel or the blueprint mirror only when it changed (`Local.buildSent`, `Loca
 idle tick sends nothing.
 
 Workspace trust: before anything starts, `onBuild` and `onBlueprint` check `Ideil.UI.allowed` for
-their command against the trust of the file or folder that they run for
-(`Project.Trust.forWorkspace`: its Lake workspace, and the place behind a symbolic link in its
-path). A refused run puts `Trust.refusal` in the Build panel instead (`refuse`).
+their command against the trust of the file or folder that they run for (`Asked`,
+`Project.Trust.forText`: its Lake workspace, the place behind a symbolic link in its path, and the
+place at which the text of the tab was read). A tab without an engine runs nothing of its file, so
+its workspace alone counts (`askedFor`). The permit of the run is about the root of the workspace,
+the folder in which Lake runs, and it asks about the file or folder too
+(`Project.Trust.permitFor`). A refused run puts `Trust.refusal` and the places that are not trusted
+in the Build panel instead (`refuse`).
 -/
 
 namespace Ideil.UI
@@ -34,12 +38,42 @@ open Ideil.Core
 
 namespace EngineBridge
 
-/-- A run refused by workspace trust: its reason, as a finished run in the build slot (the Build
-panel shows it). -/
-def refuse (br : Bridge) (root : System.FilePath) (c : Cmd) (kind : Project.BuildKind) :
-    IO Unit := do
-  br.sh.build.set (some (← Project.Run.message root #[Trust.refusal c.effect] kind))
+/-- The file or folder that a build runs for, about which workspace trust is asked. -/
+structure Asked where
+  /-- Its path. -/
+  path : System.FilePath
+  /-- The place at which the text of its tab was read (`Document.readAt`). -/
+  readAt? : Option System.FilePath := none
+
+namespace Asked
+
+/-- True if workspace trust permits the effect of `c` for it now. -/
+def lets (a : Asked) (c : Cmd) : IO Bool := do
+  Project.Trust.lets (← Project.Trust.forText a.path a.readAt?) c.effect
+
+/-- The permit of a run in `root` for it, or `none` when trust refuses the run. -/
+def permit? (a : Asked) (e : Ideil.Rt.Permit.For) (root : System.FilePath) :
+    IO (Option (Ideil.Rt.Permit e)) := do
+  try some <$> Project.Trust.permitFor e root a.path a.readAt? catch _ => pure none
+
+end Asked
+
+/-- A run in `root` refused by workspace trust, as a finished run in the build slot (the Build panel
+shows it): the reason, and each place that `asked` needs and that is not trusted. -/
+def refuse (br : Bridge) (root : System.FilePath) (c : Cmd) (kind : Project.BuildKind)
+    (asked : Asked) : IO Unit := do
+  let subjects ← Project.Trust.subjectsOf asked.path true asked.readAt?
+  let missing := subjects.filter (·.level == .restricted)
+  let lines := #[Trust.refusal c.effect] ++ missing.map fun t => s!"{t.kind.noun}: {t.path}"
+  br.sh.build.set (some (← Project.Run.message root lines kind))
   br.loc.modify fun l => { l with buildSent := none }
+
+/-- What a build for the active tab asks workspace trust about. It is the file of the tab when an
+engine can run it (`noEngineFor`), so the place behind a symbolic link in its path counts. Else it
+is the root of the workspace: the build runs nothing of a licence or a note that lies elsewhere, and
+no banner or dialog names its place. -/
+def askedFor (s : State) (root : System.FilePath) : Asked :=
+  if noEngineFor s then { path := root } else { path := s.doc.path, readAt? := s.doc.readAt }
 
 /-- F7: starts `lake build` in the workspace root. It only starts the process. Background tasks
 collect the output, and `poll` reads it. It is refused in restricted mode (`refuse`). -/
@@ -57,11 +91,11 @@ def onBuild (br : Bridge) (s : State) : IO Unit := do
       #[s!"{s.doc.displayName} is not in a Lake project (no lakefile.lean/lakefile.toml above it)"]
     br.sh.build.set (some r)
   | some ws =>
-    unless ← Project.Trust.lets (← Project.Trust.forWorkspace path) Cmd.build.effect do
-      return ← refuse br ws.root .build .lake
+    let asked := askedFor s ws.root
+    unless ← asked.lets .build do return ← refuse br ws.root .build .lake asked
     -- the proof that Lake may run this workspace's lakefile: no build starts without it
-    let some permit ← (try some <$> Ideil.Rt.Permit.ask .lake path catch _ => pure none)
-      | return ← refuse br ws.root .build .lake
+    let some permit ← asked.permit? .lake ws.root
+      | return ← refuse br ws.root .build .lake asked
     let r ← Project.start permit ws
     if s.dirty then
       let save := KeyMap.keyName br.cfg.gui .save
@@ -69,12 +103,12 @@ def onBuild (br : Bridge) (s : State) : IO Unit := do
     br.sh.build.set (some r)
     br.loc.modify fun l => { l with buildSent := none }
 
-/-- The Lake workspace a blueprint operation runs in, with the path that it was found from: the open
-folder's, else the active document's. Workspace trust is asked for that path. -/
-def blueprintWs (s : State) : IO (Option (Project.Workspace × System.FilePath)) := do
+/-- The Lake workspace a blueprint operation runs in, with what workspace trust is asked about: that
+of the open folder with the folder, else that of the active document (`askedFor`). -/
+def blueprintWs (s : State) : IO (Option (Project.Workspace × Asked)) := do
   if !s.tree.root.toString.isEmpty then
-    if let some ws ← Project.find? s.tree.root then return some (ws, s.tree.root)
-  return (← Project.find? s.doc.path).map (·, s.doc.path)
+    if let some ws ← Project.find? s.tree.root then return some (ws, { path := s.tree.root })
+  return (← Project.find? s.doc.path).map fun ws => (ws, askedFor s ws.root)
 
 /-- Starts a blueprint build in the build slot. `onBlueprint` runs it on its own thread, so the UI
 loop never waits for it. The steps are these:
@@ -172,11 +206,11 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
   -- workspace trust: a build, a serve run or a file sent to a build session runs the folder's code
   if (Cmd.blueprint op).effect.runsFolderCode then
     if let some (ws, asked) ← blueprintWs s then
-      unless ← Project.Trust.lets (← Project.Trust.forWorkspace asked) (Cmd.blueprint op).effect do
+      unless ← asked.lets (.blueprint op) do
         -- a file for a build session is sent on every switch: refused without a word
         if op matches .prepare _ then return
         return ← refuse br ws.root (.blueprint op)
-          (if op == .serve then .blueprintServe else .blueprint)
+          (if op == .serve then .blueprintServe else .blueprint) asked
   let noProject (kind : Project.BuildKind) : IO Unit := do
     let r ← Project.Run.message (← Project.fileDir s.doc.path)
       #["no Lake project: open a folder with a lakefile (and a Verso blueprint)"]
@@ -209,7 +243,8 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
       discard <| IO.asTask (prio := .dedicated) do
         try
           -- the proof that the generator may run in this workspace, asked as the build starts
-          let permit ← Ideil.Rt.Permit.ask .blueprint asked
+          let some permit ← asked.permit? .blueprint ws.root
+            | throw (IO.userError (Trust.refusal .blueprint))
           startBlueprintBuild br permit ws (force := op == .buildForce)
             (byHand := op != .buildAuto)
         catch e => Project.BlueprintCache.trace s!"build start failed: {e}"
@@ -221,9 +256,8 @@ def onBlueprint (br : Bridge) (s : State) (op : BlueprintOp) : IO Unit := do
     | none => noProject .blueprintServe
     | some (ws, asked) =>
       if ← noVerso ws .blueprintServe then return
-      let some permit ←
-          (try some <$> Ideil.Rt.Permit.ask .blueprint asked catch _ => pure none)
-        | return ← refuse br ws.root (.blueprint op) .blueprintServe
+      let some permit ← asked.permit? .blueprint ws.root
+        | return ← refuse br ws.root (.blueprint op) .blueprintServe asked
       let r ← Project.startWith permit ws .blueprintServe (Project.vbpArgs .blueprintServe)
       br.sh.serve.set (some r)
       let free ← match ← br.sh.build.get with

@@ -105,7 +105,8 @@ def restoreFresh (s : State) (it : RestoreItem) : EditorDoc :=
     match it.disk with
     | some t =>
       let x := Document.decode t
-      ({ buf := x.buf, doc := { x.doc b.path displayName with mtime := it.diskMtime } } :
+      ({ buf := x.buf, doc := { x.doc b.path displayName with
+                                mtime := it.diskMtime, readAt := it.diskAt } } :
         EditorDoc).readText t |>.withLang
     | none =>
       ({ doc := { path := b.path, displayName, existed := it.diskMtime.isSome } } :
@@ -131,7 +132,10 @@ the text of the copy as a change to save (`EditorDoc.holdsChange`): a copy with 
 newline and the end-of-line sequence of the file restores nothing. Never restores into a tab that
 did not load its file (`restoreBlocked`), nor into a tab that holds a change already. A tab that is
 unsaved only because Lean reads its file as a different text holds no change, and takes the copy.
--/
+
+The tab records the place of the text of the copy (`Backup.readAt?`), because workspace trust asks
+about it. When that is not the place of the text before, the undo history is removed: an undo would
+bring that text back with the place of the other one. -/
 def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let b := it.backup
   let p := s.restoreTarget b
@@ -150,10 +154,12 @@ def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   if !s.cur.holdsChange then (s, false) else
   -- a file changed on disk since: the notice says so already, the disk check need not again
   let noticed := if b.kind == .file && it.diskMtime != b.mtime then it.diskMtime else none
+  let readAt := b.readAt? it.diskMtime it.diskAt
   let s := s.modifyDoc fun d =>
-    { d with restored := some (restoreNotice it), undo := d.undo.breakGroup,
+    { d with restored := some (restoreNotice it),
+             undo := if d.doc.readAt == readAt then d.undo.breakGroup else {},
              diskNoticed := noticed.orElse fun _ => d.diskNoticed,
-             doc := { d.doc with mtime := if b.kind == .file && it.disk.isSome then b.mtime
+             doc := { d.doc with readAt, mtime := if b.kind == .file && it.disk.isSome then b.mtime
                                    else d.doc.mtime } }
   (s, true)
 

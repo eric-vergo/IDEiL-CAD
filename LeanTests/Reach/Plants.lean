@@ -323,8 +323,8 @@ then fail to compile, since no permit is left to pass (`ideil-reach plants`). -/
 def compile : List (String × String × String × String) := [
   ("the engine's trust check removed before it is created",
    "Ideil/UI/EngineBridge/Config.lean",
-   "  let permit ← engineGate path\n  let (eng, info) ← match cfg.spawn? with",
-   "  let (eng, info) ← match cfg.spawn? with"),
+   "  let permit ← engineGate path readAt?\n  let held : HeldTexts :=\n",
+   "  let held : HeldTexts :=\n"),
   ("the worker's gate removed from its start, a local named gate left",
    "Ideil/Engine/Supervised.lean",
    "  let permit ← st.gate\n  let gen ← st.client.nextGen\n",
@@ -337,17 +337,17 @@ def compile : List (String × String × String × String) := [
    "    let some p := gitPermit? | return refusedJob sh job\n", ""),
   ("Lake's trust check removed from the build",
    "Ideil/UI/EngineBridge/Build.lean",
-   "    let some permit ← (try some <$> Ideil.Rt.Permit.ask .lake path catch _ => \
-    pure none)\n      | return ← refuse br ws.root .build .lake\n", ""),
+   "    let some permit ← asked.permit? .lake ws.root\n      | return ← refuse br ws.root \
+    .build .lake asked\n", ""),
   ("the generator's trust check removed",
    "Ideil/Project/CodeSite.lean",
-   "  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => \
+   "  let some permit ← (try some <$> Trust.permitFor .blueprint root folder catch _ => \
     pure none)\n    | return { ok := false, refused := true, message := \
     Ideil.UI.Trust.refusal .blueprint }\n",
    ""),
   ("the extraction's trust check removed",
    "Ideil/Project/AutoBlueprint.lean",
-   "  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => \
+   "  let some permit ← (try some <$> Trust.permitFor .blueprint root folder catch _ => \
     pure none)\n    | return ({ base with refused := true, message := \
     Ideil.UI.Trust.refusal .blueprint }, #[])\n",
    ""),

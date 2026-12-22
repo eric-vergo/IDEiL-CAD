@@ -564,8 +564,9 @@ def run (root : FilePath) (opts : Options := {}) (cacheDir? : Option (Option Fil
   let root ← projectRoot folder
   let base : Summary := { ok := false, message := "", root }
   -- the proof that workspace trust allows the extraction (it runs the project's Lean and, through
-  -- Lake's lookup, its lakefile), asked for the folder as it was given: every start below takes it
-  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => pure none)
+  -- Lake's lookup, its lakefile), about the project in which it runs and about the folder as it was
+  -- given: every start below takes it
+  let some permit ← (try some <$> Trust.permitFor .blueprint root folder catch _ => pure none)
     | return ({ base with refused := true, message := Ideil.UI.Trust.refusal .blueprint }, #[])
   let ws? : Option Workspace ← (try find? root catch _ => pure none)
   let toolchain := ((ws?.bind (·.toolchain?)).getD ideilToolchain).trimAscii.toString

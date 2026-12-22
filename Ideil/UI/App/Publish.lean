@@ -25,12 +25,14 @@ inductive Publication where
   /-- Nothing was acknowledged. -/
   | failed (d : EditorDoc) (error : IO.Error)
 
-private def published (d : EditorDoc) (t : SavedTab) (id : FileId) : Publication :=
+private def published (d : EditorDoc) (t : SavedTab) (id : FileId) : IO Publication := do
   let saved := t.file.saved
+  -- the user put the text at this place: workspace trust asks about it from now on
+  let place ← placeOfSaved d.doc.path id
   let doc := { d.doc.withFile id with
-    existed := true, savedFinalNewline := saved.layout.finalNewline,
+    existed := true, readAt := some place, savedFinalNewline := saved.layout.finalNewline,
     savedCrlf := saved.layout.crlf, leanDiffers := !saved.baseline.inputAgrees t.file.current }
-  .saved (installTab { d with
+  return .saved (installTab { d with
     doc, overwriteArmed := false, conflictFound := none,
     restored := none, reloadFailed := none, diskNoticed := none, unreadPath := false } t)
 
@@ -52,7 +54,7 @@ def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) : IO Publica
       let finish (ok : Bool) := pending.step (.finish key pending.serial ok)
       try
         match ← d.doc.savePending pending key pending.serial recorded with
-        | .ok id => return published d (finish true) id
+        | .ok id => return ← published d (finish true) id
         | .error found => return .conflict (d.installTab (finish false)) found
       catch e => return .failed (d.installTab (finish false)) e
     let .ok image := FileImage.prepare x | return .failed d invalid
@@ -61,7 +63,7 @@ def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) : IO Publica
       | .error found => return .conflict d found
       | .ok id =>
         let t := SavedTab.load key image.baseline.text x.finalNewline
-        return published d (t.step (.replace d.buf x.finalNewline x.crlf x.separators)) id
+        return ← published d (t.step (.replace d.buf x.finalNewline x.crlf x.separators)) id
     catch e => return .failed d e
 
 end Ideil.UI.EditorDoc

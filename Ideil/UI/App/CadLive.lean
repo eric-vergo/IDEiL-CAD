@@ -15,9 +15,10 @@ them in step with the views.
 
 namespace Ideil.UI.App
 
-/-- Opens the session of a document's CAD worker: the document, the view's version and its text. -/
+/-- Opens the session of a document's CAD worker: the document, the view's version, its text and the
+place at which the text was read (`Ideil.Core.Document.readAt`). -/
 abbrev CadOpener :=
-  System.FilePath → Nat → String → IO Ideil.Project.CadWorker.Session
+  System.FilePath → Nat → String → Option System.FilePath → IO Ideil.Project.CadWorker.Session
 
 /-- What the shell knows about the last look at whether the answers of a session still hold
 (`Session.stale?`). -/

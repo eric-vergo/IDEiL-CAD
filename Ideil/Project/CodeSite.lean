@@ -598,7 +598,7 @@ runs and the one line gives the reason. -/
 def migrate (root : FilePath) (apply : Bool) : IO (Bool × Array String) := do
   let folder := root
   let root ← AutoBlueprint.projectRoot folder
-  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => pure none)
+  let some permit ← (try some <$> Trust.permitFor .blueprint root folder catch _ => pure none)
     | return (false, #[Ideil.UI.Trust.refusal .blueprint])
   if (← ComparatorLayout.legacy? root).isNone then
     return (false, #["Blueprint: the project has no single-challenge Comparator layout to migrate \
@@ -735,8 +735,9 @@ def generate (root : FilePath) (force : Bool := false)
     (onLine : String → IO Unit := fun _ => pure ()) : IO Result := do
   let folder := root
   let root ← AutoBlueprint.projectRoot folder
-  -- the challenge's build runs the folder's lakefile: nothing before the trust check
-  let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint folder catch _ => pure none)
+  -- the challenge's build runs the project's lakefile: nothing before the trust check of the
+  -- project and of the folder as it was given
+  let some permit ← (try some <$> Trust.permitFor .blueprint root folder catch _ => pure none)
     | return { ok := false, refused := true, message := Ideil.UI.Trust.refusal .blueprint }
   let cache ← match cache? with | some d => pure (some d) | none => AutoBlueprint.dir
   match cache with

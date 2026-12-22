@@ -363,15 +363,25 @@ structure WorkerEnd where
   in order. A failed start has no id. The outer `none` means cleanup is still pending. -/
   completed : IO.Ref (Option (List (Option Nat)))
 
+/-- A version of the document of a session. -/
+structure DocVersion where
+  /-- Its number. -/
+  version : Nat
+  /-- Its text. -/
+  text : String
+  /-- The place at which the text was read (`Ideil.Core.Document.readAt`), which workspace trust
+  asks about before the worker gets the text. -/
+  readAt? : Option System.FilePath
+
 /-- The session of one document's CAD worker (see the module docstring). -/
 structure Session where
   /-- The session's number in this process. -/
   id : Nat
   /-- The document. -/
   file : System.FilePath
-  /-- The engine gate of the document's folder (`EngineBridge.engineGate`): the permit that trust
-  gives for it now, or the refusal. -/
-  gate : IO (Ideil.Rt.Permit .engine)
+  /-- The engine gate of the document for a text that was read at a place
+  (`EngineBridge.engineGate`): the permit that trust gives for it now, or the refusal. -/
+  gateFor : Option System.FilePath → IO (Ideil.Rt.Permit .engine)
   /-- Starts a worker with the permit (`Project.createCadWorker` with the gate). -/
   start : Ideil.Rt.Permit .engine → IO (Engine × Supervised.Handle)
   /-- Recheck the workspace and options while the worker is still elaborating. -/
@@ -385,8 +395,8 @@ structure Session where
   changed? : IO Bool := pure false
   /-- The bounds. -/
   cfg : Config
-  /-- The newest version of the document and its text. -/
-  doc : IO.Ref (Nat × String)
+  /-- The newest version of the document. -/
+  doc : IO.Ref DocVersion
   /-- The worker, when one runs. -/
   running : IO.Ref (Option Running)
   /-- One request at a time. -/
@@ -437,20 +447,24 @@ def lateText (what : String) (ms : Nat) : String :=
 /-- The refusal of a closed session. -/
 def closedText : String := "the CAD view of this document is closed"
 
-/-- A new session for the document `file` at `version` with `text`, which starts no process.
-`gate` is the engine gate of its folder, asked before each start and each text handed over. -/
+/-- A new session for the document `file` at `version` with `text`, which was read at `readAt?`. It
+starts no process. `gateFor` is the engine gate of the document, asked before each start and each
+text handed over, with the place of the text. -/
 def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
-    (gate : IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) : IO Session := do
+    (readAt? : Option System.FilePath)
+    (gateFor : Option System.FilePath → IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) :
+    IO Session := do
   let project ← IO.mkRef (none : Option (ProjectInfo × Engine))
-  let doc ← IO.mkRef (version, text)
+  let doc ← IO.mkRef { version, text, readAt? : DocVersion }
+  let gate := do gateFor (← doc.get).readAt?
   let start := fun permit => do
     let (eng, h, info) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
-      (text? := some (← doc.get).2)
+      (text? := some (← doc.get).text)
     project.set (some (info, eng))
     return (eng, h)
   let s : Session := {
     id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)
-    file, gate, start, cfg
+    file, gateFor, start, cfg
     setupWarning? := do
       let some (info, _) ← project.get | return none
       info.settingsWarning? file
@@ -478,7 +492,11 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
   sessions.modify (·.push s)
   return s
 
-/-- Why the document's folder gets no worker and no geometry now (the gate's refusal), or `none`. -/
+/-- The engine gate for the newest text of the document. -/
+def Session.gate (s : Session) : IO (Ideil.Rt.Permit .engine) := do
+  s.gateFor (← s.doc.get).readAt?
+
+/-- Why the document gets no worker and no geometry now (the gate's refusal), or `none`. -/
 def Session.refusal (s : Session) : IO (Option String) := do
   try discard s.gate; return none catch e => return some (toString e)
 
@@ -503,24 +521,25 @@ def Session.endWorker (s : Session) (why : String) : IO Unit := do
 ends the worker. -/
 def Session.handOver (s : Session) (r : Running) : IO Unit :=
   s.handLock.atomically (m := IO) do
-    let (v, text) ← s.doc.get
-    if (← r.given.get) == v then return
-    match ← s.gate.toBaseIO with
+    let d ← s.doc.get
+    if (← r.given.get) == d.version then return
+    match ← (s.gateFor d.readAt?).toBaseIO with
     | .ok _ =>
-      r.given.set v
-      r.eng.update v text
+      r.given.set d.version
+      r.eng.update d.version d.text
     | .error e => s.endWorker s!"workspace trust refuses the folder: {e}"
 
-/-- The document is now at `version` with `text`. When a scene or a picture of an older version is
-being computed, the worker is ended at once (its answer would be stale); else a running worker gets
-the text (after the gate).
+/-- The document is now at `version` with `text`, which was read at `readAt?`. When a scene
+or a picture of an older version is being computed, the worker is ended at once (its answer would be
+stale); else a running worker gets the text (after the gate).
 
 The caller gives each new text a version greater than any it gave before: an answer is current
 for the version it names (`Session.isCurrent`), and a text under a version that the worker already
 has is not handed over. The call writes the text to the worker and can take up to
 `Config.writeMs`, so it runs off the UI thread. -/
-def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
-  s.doc.set (version, text)
+def Session.update (s : Session) (version : Nat) (text : String)
+    (readAt? : Option System.FilePath) : IO Unit := do
+  s.doc.set { version, text, readAt? }
   if let some v ← s.inFlight.get then
     if v < version then
       s.endWorker "the document moved on"
@@ -549,12 +568,16 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
   let (eng, handle) ← match ← (s.start permit).toBaseIO with
     | .ok x => pure x
     | .error e => return .error s!"the CAD worker did not start: {e}"
-  let (v, text) ← s.doc.get
-  eng.openDoc s.file text
-  if v > 0 then eng.update v text
+  -- (a newer text can have come from another place while the worker started)
+  let d ← s.doc.get
+  if let .error e ← (s.gateFor d.readAt?).toBaseIO then
+    eng.shutdown
+    return .error (toString e)
+  eng.openDoc s.file d.text
+  if d.version > 0 then eng.update d.version d.text
   if (← fault?) == some "cad-start-pause" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
-  let r : Running := { eng, handle, given := ← IO.mkRef v, startMs := t0 }
+  let r : Running := { eng, handle, given := ← IO.mkRef d.version, startMs := t0 }
   s.running.set (some r)
   s.starts.modify (· + 1)
   -- a `close` (also Stop Trusting's) that came while the worker started found no worker to end:
@@ -594,7 +617,7 @@ def Session.waitFinished (s : Session) (r : Running) : IO (Except NotReady Nat) 
     if ← s.closed.get then
       s.endWorker "the CAD view closed"
       return .error { why := closedText }
-    let v := (← s.doc.get).1
+    let v := (← s.doc.get).version
     let st ← r.eng.status
     if st.finished == some v && (← r.given.get) == v then
       if let some why ← s.settingsWarning? then
@@ -651,12 +674,12 @@ def Session.ask (s : Session) (r : Running) (v : Nat) (req : Req) (ms : Nat) (wh
   if kernel then s.inFlight.set (some v)
   try
     -- (after `inFlight` is set: an `update` from here on ends the worker)
-    if (← s.doc.get).1 != v then return .error staleText
+    if (← s.doc.get).version != v then return .error staleText
     match ← r.handle.call req ms with
     | .ok (.error e) => return .error e
     | .ok resp => return .ok resp
     | .error e =>
-      if (← s.doc.get).1 != v then
+      if (← s.doc.get).version != v then
         s.endWorker "the document moved on"
         return .error staleText
       if e == Supervised.noAnswerError then
@@ -683,9 +706,9 @@ def Session.solids (s : Session) : IO (Except String (Nat × Array CadSolid)) :=
     if v' != v then return .error staleText
     if let some why ← s.refusal then return .error why
     if let some why ← s.settingsWarning? then return .error why
-    let (dv, text) ← s.doc.get
-    if dv != v then return .error staleText
-    return .ok (v, ss.map (checkRange text))
+    let d ← s.doc.get
+    if d.version != v then return .error staleText
+    return .ok (v, ss.map (checkRange d.text))
   | .ok _ => return .error "the CAD worker gave another answer"
   | .error e => return .error e
 
@@ -741,7 +764,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
         if let some why ← s.settingsWarning? then
           dropFile name
           return .error why
-        if (← s.doc.get).1 != v then
+        if (← s.doc.get).version != v then
           dropFile name
           return .error staleText
         let a : Answer :=
@@ -761,7 +784,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
 open, and trust still permits its folder: what a viewport checks before it shows `a`. -/
 def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
   if ← s.closed.get then return false
-  if (← s.doc.get).1 != a.version then return false
+  if (← s.doc.get).version != a.version then return false
   if (← s.refusal).isSome || (← s.starts.get) != a.worker then return false
   return (← s.settingsWarning?).isNone
 

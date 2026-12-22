@@ -663,11 +663,11 @@ IDEiL asks the decision where processes start, in two places:
   refusal in the Build panel instead of a start of Lake.
 
 The check is not made only one time for each folder. {name}`Ideil.UI.EngineBridge.engineGate` asks
-again, by the real path of the folder at that time. It asks at each start of an engine process
-(`createEngine`, the `gate` of the supervised engine and of the external engine). It also asks at
-each restart and for each text that an engine gets to check. Thus a trusted folder replaced by a
-link to an untrusted folder becomes restricted immediately. The restart path of the bridge then
-closes the pool members of the workspace.
+again, by the real path of the folder at that time and by the place at which the text was read. It
+asks at each start of an engine process (`createEngine`, the `gate` of the supervised engine and of
+the external engine). It also asks at each restart and for each text that an engine gets to check.
+Thus a trusted folder replaced by a link to an untrusted folder becomes restricted immediately. The
+restart path of the bridge then closes the pool members whose documents trust refuses.
 
 The user answers in a dialog that IDEiL draws itself, in the two front ends
 ({api}`Ideil.UI.TrustPrompt`, {api}`Ideil.UI.RunTrust`). With trust on ({name}`Ideil.UI.TrustView`,
@@ -676,8 +676,10 @@ workspace root and each new active Lean file ({name}`Ideil.UI.AppJob.checkTrust`
 {name}`Ideil.Project.Trust.subjectsOf`). A subject is the Lake root, the place behind a link that
 leads out of it, the top of the repository, or else the loose file. When the engine bridge reports a
 restricted document whose last answer was trusted, a link in its path has a new target, and the hook
-asks again. The hook opens the prompt for the restricted subjects that it did not ask about
-in this session.
+asks again. It does the same when the document's text was read at a different place
+({name}`Ideil.Core.Document.readAt`). In these two cases the banner names the place, and no prompt
+opens by itself. In all other cases the hook opens the prompt for the restricted subjects that it
+did not ask about in this session.
 
 * *Trust* records exactly those subjects ({name}`Ideil.UI.AppJob.grantTrust`). Its answer sends
   `docSwitched`. Thus the start path of the engine bridge runs again for the active tab, and a git

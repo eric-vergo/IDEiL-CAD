@@ -263,24 +263,100 @@ def kindFor (cfg : Config) (path : System.FilePath) (lines? : Option (Array Stri
   let (name, msg) ← guardEngine cfg.kind.name path cfg.gui lines?
   return ((EngineKind.parse? name).getD cfg.kind, msg)
 
-/-- Workspace trust at the start path of the engine: an engine can elaborate `path`. This is true
-when none of the places whose code runs is in restricted mode (`Project.Trust.forWorkspace`). These
-are the root of its Lake workspace, else the loose file, and the place behind a symbolic link in
-`path`. -/
-def engineAllowed (path : System.FilePath) : IO Bool := do
-  Project.Trust.lets (← Project.Trust.forWorkspace path) .engine
+/-- Workspace trust at the start path of the engine: an engine can elaborate the text that the tab
+of `path` holds, read at `readAt?` (`Document.readAt`). This is true when none of the places whose
+code runs is in restricted mode (`Project.Trust.forText`). These are the root of its Lake workspace,
+else the loose file, the place behind a symbolic link in `path`, and the place at which the text was
+read. -/
+def engineAllowed (path : System.FilePath) (readAt? : Option System.FilePath) : IO Bool := do
+  return (← Project.Trust.refused? .engine path readAt?).isNone
 
-/-- The trust gate of an engine for `path`. It gives the proof that workspace trust permits an
-engine there now (`Ideil.Rt.Permit.ask .engine`, the trust decision of the process), or it throws
-`Trust.refusal .engine`.
+/-- The trust gate of an engine for the text that the tab of `path` holds, read at `readAt?`. It
+gives the proof that workspace trust permits an engine there now (`Project.Trust.permitFor`, which
+asks the trust decision of the process), or it throws `Trust.refusal .engine`.
 
 It is asked again before each start of the engine process, each restart and each text that the
 engine elaborates. Each time, the path is made canonical again. Thus a trusted folder that is
-replaced by a link to an untrusted folder runs nothing from then on. The starts themselves take the
-permit that it returns (`Engine.Supervised.State.gate`, `Engine.External.Config.gate`,
+replaced by a link to an untrusted folder runs nothing from then on. A text that was read in an
+untrusted folder does not run either when the link that led there is gone. The starts themselves
+take the permit that it returns (`Engine.Supervised.State.gate`, `Engine.External.Config.gate`,
 `Engine.Embedded.create`). Thus an engine start without this check does not compile. -/
-def engineGate (path : System.FilePath) : IO (Ideil.Rt.Permit .engine) :=
-  Ideil.Rt.Permit.ask .engine path
+def engineGate (path : System.FilePath) (readAt? : Option System.FilePath) :
+    IO (Ideil.Rt.Permit .engine) :=
+  Project.Trust.permitFor .engine path path readAt?
+
+/-- A document that an engine holds. -/
+structure HeldText where
+  /-- The path that the document was opened by. -/
+  path : System.FilePath
+  /-- Its physical path when it was opened, which is the name that `Engine.closeDoc` gets. -/
+  key : String
+  /-- The place at which its text was read (`Document.readAt`). -/
+  readAt? : Option System.FilePath
+
+/-- What the trust gate of one engine is asked about: the project, and each text that the engine
+holds, because a start of its process elaborates all of them again. -/
+structure HeldTexts where
+  /-- The project of the engine, or the loose file that it was made for. Its settings count for each
+  text. -/
+  base : IO.Ref System.FilePath
+  /-- The documents that the engine holds. The last one is the current document. -/
+  docs : IO.Ref (Array HeldText)
+  /-- The place of the next text, when it was stated (`Engine.Engine.textFrom`). -/
+  next : IO.Ref (Option (Option System.FilePath))
+
+namespace HeldTexts
+
+/-- The physical path of the document `p`, as `Engine.closeDoc` names it. -/
+def keyOf (p : System.FilePath) : IO String := do
+  Project.ConfigDir.canonicalPath (← Project.absolutize p)
+
+/-- The gate of a start of the engine process: the project and each text (`engineGate`). -/
+def gate (h : HeldTexts) : IO (Ideil.Rt.Permit .engine) := do
+  let refusal? : IO (Option String) := do
+    for d in ← h.docs.get do
+      if let some why ← Project.Trust.refused? .engine d.path d.readAt? then return some why
+    return none
+  let permit ← engineGate (← h.base.get) none
+  if let some why ← refusal? then throw (IO.userError why)
+  return permit.withEnd refusal?
+
+/-- The gate of a text of the document `p` that was read at `readAt?`, which the engine elaborates
+next. -/
+def ask (h : HeldTexts) (p : System.FilePath) (readAt? : Option System.FilePath) : IO Unit := do
+  discard <| engineGate (← h.base.get) none
+  discard <| engineGate p readAt?
+
+/-- `give` hands the document `p` to the engine, which makes it the current one: after the gate of
+its text, whose place was stated. With `single`, the engine lets each other document go. -/
+def opening (h : HeldTexts) (single : Bool) (p : System.FilePath) (give : IO Unit) : IO Unit := do
+  let readAt? := (← h.next.swap none).getD none
+  h.ask p readAt?
+  let key ← keyOf p
+  h.docs.modify fun ds =>
+    (if single then #[] else ds.filter (·.key != key)).push { path := p, key, readAt? }
+  give
+
+/-- `give` hands the engine a new text of the current document, or lets it elaborate the present one
+again: after the gate of the text. Its place was stated, or it is that of the text before. -/
+def giving (h : HeldTexts) (give : IO Unit) : IO Unit := do
+  let next? ← h.next.swap none
+  let some d := (← h.docs.get).back? | give
+  let readAt? := next?.getD d.readAt?
+  h.ask d.path readAt?
+  h.docs.modify fun ds =>
+    if ds.back?.any (·.key == d.key) then ds.pop.push { d with readAt? } else ds
+  give
+
+/-- The gate of the current document as it is, for a re-check and an audit of its text. -/
+def current (h : HeldTexts) : IO Unit := do
+  if let some d := (← h.docs.get).back? then h.ask d.path d.readAt?
+
+/-- True if the gate of a start is open. -/
+def allowed (h : HeldTexts) : IO Bool := do
+  try discard h.gate; return true catch _ => return false
+
+end HeldTexts
 
 /-- Why the process of the editor itself must not elaborate, with the embedded engine, a file of the
 project that `info` describes. Its imports bring precompiled libraries (the plugins of Lake,
@@ -423,7 +499,7 @@ def guardEmbeddedCad (info : Project.ProjectInfo) (eng : Engine.Engine) : IO Eng
 take the permit (`permit`) of that check. The starts of the worker and of the server get their gate
 here. -/
 private def createUngated (permit : Ideil.Rt.Permit .engine) (kind : EngineKind)
-    (path : System.FilePath) (text? : Option String) :
+    (path : System.FilePath) (text? : Option String) (held : HeldTexts) :
     IO (Engine.Engine × Project.ProjectInfo) := do
   match kind with
   | .embedded =>
@@ -439,19 +515,25 @@ private def createUngated (permit : Ideil.Rt.Permit .engine) (kind : EngineKind)
     -- this engine runs in the app's process: the scratchpad refuses `#eval`
     -- (a runaway one would grow the app without a cap; `ideil-engine --engine embedded` keeps it)
     return ({ eng with evalScratch := Engine.guardEmbeddedScratch eng.evalScratch }, info)
-  | .external => Project.createExternal permit path (gate := engineGate path)
+  | .external => Project.createExternal permit path (gate := held.gate)
   -- the worker shows `#eval` results the same way (`--interp`; it inherits IDEIL_INTERP)
   | .supervised =>
     Project.createSupervised permit path (interp := true)
-      (gate := engineGate path) (text? := text?)
+      (gate := held.gate) (text? := text?)
 
 /-- Creates the engine of `kind` for `path`, with knowledge of Lake projects. It throws
-`Trust.refusal .engine` before anything runs when `engineAllowed` says no. The engine asks the same
-gate (`engineGate`) before each later start of its worker or server, and before each restart. It
-also asks it before each text that it must elaborate (`openDoc`, `update`, `refresh`), for `path`
-and for the document that the text is of (the last one opened). `text?` is the text that the engine
-will be opened with. Lake is asked about its header when the file is not there yet, or when it
-imports the CAD library (`Project.createEmbedded`).
+`Trust.refusal .engine` before anything runs when `engineAllowed` says no. `text?` is the text that
+the engine will be opened with, and `readAt?` is the place at which it was read. Lake is asked about
+its header when the file is not there yet, or when it imports the CAD library
+(`Project.createEmbedded`).
+
+The engine keeps the place of each text that it holds (`HeldTexts`, `Engine.Engine.textFrom`). It
+asks the gate (`engineGate`) again:
+
+* before each later start of its worker or server, and before each restart, about each text;
+* before each text that it must elaborate (`openDoc`, `update`, `refresh`), about this text;
+* before a re-check and an audit (`verify`, `auditDecls`), which elaborate the text of the current
+  document again, and before a text of the scratchpad (`evalScratch`), which runs after it.
 
 `.supervised` throws when the worker cannot be started (`openOp` then falls back to embedded). The
 embedded engine runs in the process of the editor itself. Thus, before anything is elaborated, it
@@ -459,32 +541,35 @@ refuses a file whose imports bring precompiled code that it cannot load (`embedd
 each text whose imports reach the project's own copy of the CAD view library, at the open and at
 each later text (`guardEmbeddedCad`). -/
 def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath)
-    (text? : Option String := none) : IO (Engine.Engine × Project.ProjectInfo) := do
-  let permit ← engineGate path
+    (text? : Option String := none) (readAt? : Option System.FilePath := none) :
+    IO (Engine.Engine × Project.ProjectInfo) := do
+  let permit ← engineGate path readAt?
+  let held : HeldTexts :=
+    { base := ← IO.mkRef path, next := ← IO.mkRef none,
+      docs := ← IO.mkRef #[{ path, key := ← HeldTexts.keyOf path, readAt? }] }
   let (eng, info) ← match cfg.spawn? with
     | some f => f kind path
-    | none => createUngated permit kind path text?
+    | none => createUngated permit kind path text? held
+  if let some ws := info.ws? then held.base.set ws.root
   -- the built-in engine runs in the editor's process: no text of it reaches a project's own copy
   -- of the CAD view library, whose scene format the editor links
   let eng ← if kind == .embedded then guardEmbeddedCad info eng else pure eng
   -- a text given to an engine is elaborated (in IDEiL's own process for the built-in engine): a
   -- file reloaded after its folder was replaced by a link to an untrusted one is refused too
-  -- (the document is asked about beside the path that the engine was made for: an engine is never
-  -- handed a text of a restricted folder, whatever file it started with)
-  let doc ← IO.mkRef path
-  let ask : IO Unit := do
-    discard <| engineGate path
-    let d ← doc.get
-    if d != path then discard <| engineGate d
   return ({ eng with
-    openDoc := fun p t => do
-      discard <| engineGate path
-      discard <| engineGate p
-      doc.set p
-      eng.openDoc p t
-    update := fun v t => do ask; eng.update v t
-    refresh := fun v t => do ask; eng.refresh v t
-    restart := do ask; eng.restart }, info)
+    textFrom := fun place? => held.next.set (some place?)
+    allowed := held.allowed
+    openDoc := fun p t => held.opening (kind != .external) p (eng.openDoc p t)
+    update := fun v t => held.giving (eng.update v t)
+    refresh := fun v t => held.giving (eng.refresh v t)
+    closeDoc := fun p => do
+      let key ← HeldTexts.keyOf p
+      held.docs.modify (·.filter fun d => d.key != key && d.key != p.toString)
+      eng.closeDoc p
+    verify := fun t c ms => do held.current; eng.verify t c ms
+    evalScratch := fun t => do held.current; eng.evalScratch t
+    auditDecls := fun t? => do held.current; eng.auditDecls t?
+    restart := do discard <| held.gate; eng.restart }, info)
 
 /-- What is different when the embedded engine stands in for the supervised engine, in the words of
 the message below. Lean runs in the process of the editor itself. This process follows the shown tab

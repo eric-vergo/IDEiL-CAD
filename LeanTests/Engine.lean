@@ -18,6 +18,7 @@ import LeanTests.SpawnClass
 import LeanTests.LakeReuse
 import LeanTests.DocumentIdentity
 import LeanTests.LinkedFolders
+import LeanTests.TextPlaces
 import LeanTests.DocumentPool
 import LeanTests.KeptEngines
 import LeanTests.HeaderDiags
@@ -1502,6 +1503,14 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"linked-folders: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if args == ["--text-places"] then
+    -- the texts of tabs that were read at another place than the one their path leads to, alone
+    let r ← IO.mkRef ({} : Result)
+    LeanTests.Support.trustFixtureRoots
+    LeanTests.TextPlaces.run (fun n ok d => check r n ok d)
+    let res ← r.get
+    IO.println s!"text-places: {res.passed} passed, {res.failed} failed"
+    return some (if res.failed == 0 then 0 else 1)
   if args == ["--fresh-imports"] then
     -- the question to Lake before each import of the CAD library, in both engines, alone
     let r ← IO.mkRef ({} : Result)
@@ -1576,7 +1585,8 @@ kinds and names used by the serial shards without running any checks.
 (`LeanTests.SpawnClass`); `--document-pool` only the document pool's checks
 (`LeanTests.DocumentPool`); `--document-identity` only the checks of one file under each spelling of
 its path (`LeanTests.DocumentIdentity`); `--linked-folders` only those of the files behind a link
-that leads out of a project (`LeanTests.LinkedFolders`); `--fresh-imports` only those of the
+that leads out of a project (`LeanTests.LinkedFolders`); `--text-places` only those of the place at
+which the text of a tab was read (`LeanTests.TextPlaces`); `--fresh-imports` only those of the
 question to Lake before each import of the CAD library (`LeanTests.FreshImports`);
 `--package-overrides` only those of Lake's package overrides (`LeanTests.PackageOverrides`);
 `--kept-engines` only the kept tabs' checks (`LeanTests.KeptEngines`);
@@ -1645,6 +1655,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   LeanTests.LakeServerSetup.run ck  -- Lake's options, plugins
   LeanTests.DocumentIdentity.run ck  -- one document for each spelling of its path
   LeanTests.LinkedFolders.run ck  -- files behind a link that leads out of a project
+  LeanTests.TextPlaces.run ck  -- texts read where a link led before
   LeanTests.FreshImports.run ck  -- Lake is asked before each import of the CAD library
   LeanTests.PackageOverrides.run ck  -- Lake's package overrides
   LeanTests.ExternalEngine.run ck  -- routing, framing, Beam, trust

@@ -277,6 +277,9 @@ structure Pane where
   version : Nat := 0
   /-- The text of `version`. -/
   text : String := ""
+  /-- The place at which the text was read (`Ideil.Core.Document.readAt`). Workspace trust asks
+  about it before the CAD worker gets the text. -/
+  readAt : Option System.FilePath := none
   /-- The document tab's identity and edit generation (`EditorDoc.uid`, `EditorDoc.editGen`) that
   `text` was taken at: a tab closed and opened again is another tab, whatever its generation. -/
   srcGen : Option (Nat × Nat) := none
