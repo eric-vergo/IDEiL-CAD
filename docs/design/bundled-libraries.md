@@ -360,7 +360,9 @@ In the engine, `Embedded.CadHost` checks the effective imports and starts the sa
 on demand. The shared worker loads the verified command before any project code. A previous
 unclassified native import retires eligibility. The built-in worker interprets the protected
 modules and retires eligibility before any extra dynamic library load. A command can report
-an exact measurement only while its document generation and engine permit are live. The
+an exact measurement only while its lease on the document holds: the engine has its permit, the
+import is the present one, and the text up to the end of the command is the present one
+([CAD measurement data](cad-measurement.md), "The text and the import of a result"). The
 supervisor checks the permit of the current worker while waiting and before returning
 diagnostics for its current version. A revoked engine or worker cannot show cached
 results again when trust returns. The app never retries elaboration on a different

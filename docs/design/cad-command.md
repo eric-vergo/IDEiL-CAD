@@ -162,8 +162,10 @@ A separate program measures the checked data. Its complete report supplies the v
 the reports disagree the command says so, keeps independent warnings and uses all the values
 of the separate report together. A refusal, boundary failure or contradiction from either
 calculation suppresses values. If the command cannot confirm the result it gives an ordinary
-completed measurement only as approximate, with the reason. A stale generation gives no
-measurement. See [CAD measurement data](cad-measurement.md) for the contract.
+completed measurement only as approximate, with the reason. A command that is not in the present
+text any more gives no measurement, and typing below a command does not end it. See
+[CAD measurement data](cad-measurement.md) for the contract and for the text and the import to which
+a result belongs.
 
 Two further conditions apply to the label. Both reports must pass the first one.
 
@@ -1030,6 +1032,7 @@ every import, also when a process imports again after a module was rebuilt.
 | completed separate reports | canonical payload bytes including build, result kind, depth, full recipe and ordered angle rows | as the results | a new binding of the whole and each angle, current scan and permission are required |
 | measuring and angle slots, attempt and job counters | per process | slots released after cleanup, counters live until exit | these serialize work and identify jobs, never authorize a result |
 | registered callback and retirement flag | per process | never | a duplicate invalidates authorization, and the callback obtains a lease for the current command |
+| the documents of the engines of a process (`CadHost.Control`) | the number of the document, which its import carries in its options; for each its path, its present text, and the first changed byte of each later text (`CadHost.Texts`) | a new document at each new import; removed when the engine ends | a command gets a lease only with the number of its import, its path and the same text up to its end; a later change before that end, a new import, the end of the engine and the end of trust end the lease for good |
 | imported lemmas of the form of a `@[csimp]` lemma (`importedFormsRef`) | none: one value for each import | with the import | computed from that import's own modules; the file's own lemmas are read at each command |
 | trusted modules (`kernelModules`, `leanLibraryModules`), the digests of leancad's modules (`builtKernelDigests`) and the list (`weakerList`) | none | never: fixed when this package is built | part of its code; a module outside the lists is scanned, and a module of leancad whose digest differs makes the label approximate |
 | declarations that Lean's kernel accepted again (`recheckedImports`) | the limits of the check (`maxHeartbeats`, `maxRecDepth`), each imported declaration with the hash of it and of its reach (`reachHashes`) | with the import | an imported declaration does not change within an import, and an entry with another hash or other limits does not count; a rebuilt module is a new import |
