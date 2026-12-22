@@ -7,6 +7,7 @@ import Ideil.Project.Tree
 import Ideil.Project.Trust
 import Ideil.UI.EngineBridge
 import LeanTests.Support.Check
+import LeanTests.Support.Parts
 import LeanTests.Support.Permits
 import LeanTests.Support.TempDir
 
@@ -24,8 +25,8 @@ these checks open files that import it, in the embedded engine and in the superv
 2. **Projects** (`projects`): when two projects are one (`Workspace`'s `==`), where a setup holds
    (`Engine.SetupScope`, `scopeAt`), what is said of an import there (`confirmImport`), and the way
    of a scope through the options of an engine.
-3. **Spellings** (`spellings`): one engine is given its file by each spelling, and shows it with the
-   file's own options each time. Then an edit during the first import, with exact sizes.
+3. **Spellings** (`spellings`, `edited`): one engine is given its file by each spelling, and shows
+   it with the file's own options each time. Then an edit during the first import, with exact sizes.
 4. **Neighbours** (`neighbours`): one file on disk in two projects and outside both. Each project
    gives it its own options, and the engine of one refuses it as the file of another.
 5. **Changes** (`changes`): the settings change, a loose file becomes part of a project, and a link
@@ -42,13 +43,13 @@ these checks open files that import it, in the embedded engine and in the superv
    it the trust, and a link to a trusted project keeps its trust.
 
 The projects are asked for with the real `lake`. Only those of the last three parts have modules to
-build.
+build. The checks with an engine run in processes of their own (`LeanTests.Support.runParts`).
 -/
 
 namespace LeanTests.DocumentIdentity
 
 open Ideil.Engine Ideil.Project
-open LeanTests.Support (Check permit withTempDir)
+open LeanTests.Support (Check permit runParts withTempDir)
 
 /-! ## Files -/
 
@@ -305,15 +306,20 @@ def projects (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 3. Spellings -/
 
-/-- Each spelling of one file in one engine, then an edit during the first import. -/
+/-- The project `tmp/house/tool` with the file `Doc.lean`, and three links: `Alias.lean` to the
+file, `tmp/house/linked` to the project, and `tmp/door` to the folder above it. -/
+def house (tmp : System.FilePath) : IO Unit := do
+  project (tmp / "house" / "tool") #[("Doc", false)] #[("Doc.lean", text 4)]
+  linkTo "Doc.lean" (tmp / "house" / "tool" / "Alias.lean")
+  linkTo "tool" (tmp / "house" / "linked")
+  linkTo "house" (tmp / "door")
+
+/-- Each spelling of one file in one engine. -/
 def spellings (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
+  house tmp
   let house := tmp / "house"
-  project (house / "tool") #[("Doc", false)] #[("Doc.lean", text 4)]
   IO.FS.createDirAll (house / "tool" / "sub")
-  linkTo "Doc.lean" (house / "tool" / "Alias.lean")
-  linkTo "tool" (house / "linked")
-  linkTo "house" (tmp / "door")
   -- (relative to the folder of the test program, which stays where it is)
   let up := "../".intercalate ((← IO.FS.realPath ".").components.map fun _ => "")
   let relative : System.FilePath := s!"{up}{(tmp.toString.drop 1).toString}/house/tool/Doc.lean"
@@ -325,15 +331,19 @@ def spellings (check : Check) : IO Unit := withTempDir fun tmp => do
     ("both links and two dots", s!"{tmp}/door/tool/../linked/Doc.lean"),
     ("a linked file", house / "tool" / "Alias.lean")]
   for (kind, make) in kinds do
-    let first := tmp / "door" / "linked" / "Alias.lean"
-    withEngine make first fun eng _ => do
+    withEngine make (tmp / "door" / "linked" / "Alias.lean") fun eng _ => do
       for (what, path) in ways do
         eng.openDoc path (text 4)
         let ms ← settled eng
         check s!"{kind}: opened by {what}, the file has its own settings" (shown ms 4 false)
           s!"{ms}"
-    -- the text changes before the first import ends, once below the header and once in it
-    let path : System.FilePath := s!"{tmp}/door/tool/./Doc.lean"
+
+/-- The text changes before the first import ends, once below the header and once in it. -/
+def edited (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  house tmp
+  let path : System.FilePath := s!"{tmp}/door/tool/./Doc.lean"
+  for (kind, make) in kinds do
     for (what, more) in [("the text", ""), ("the header", "import CadView.Scene.Basic\n")] do
       withEngine make path fun eng info => do
         eng.openDoc path (block 4)
@@ -613,8 +623,9 @@ def places (check : Check) : IO Unit := withTempDir fun tmp => do
     (before.isNone && (← ask) == some s!"Lake project changed in {tmp / "else" / "p"}")
     s!"{before} {← ask}"
 
-/-- The sizes of the file of the included package, by each path to its folder, in both engines. -/
-def placeSizes (check : Check) : IO Unit := withTempDir fun tmp => do
+/-- The sizes of the file of the included package in both engines, by the path `first` to its folder
+(`waysIn`, from 0) and by every third path after that. -/
+def placeSizes (first : Nat) (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   twoHeights tmp (tmp / "outer" / "inner").toString
   let some ws ← engineWorkspace? (tmp / "four" / "Dimensions.lean")
@@ -624,7 +635,8 @@ def placeSizes (check : Check) : IO Unit := withTempDir fun tmp => do
     let r ← IO.Process.output { cmd := (← lakeFor ws).toString, args := #["build", "Dimensions"],
                                 cwd := some dir }
     unless r.exitCode == 0 do throw (IO.userError s!"lake build Dimensions: {r.stderr}")
-  for (what, file) in ← waysIn tmp do
+  for ((what, file), way) in (← waysIn tmp).zipIdx do
+    unless way % 3 == first do continue
     for (kind, make) in kinds do
       withEngine make file fun eng _ => do
         eng.openDoc file (← IO.FS.readFile file)
@@ -675,14 +687,13 @@ def lentTrust (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
+  runParts decl_name% check [
+    ("spellings", spellings), ("edited", edited), ("neighbours", neighbours), ("changes", changes),
+    ("place sizes 1", placeSizes 0), ("place sizes 2", placeSizes 1),
+    ("place sizes 3", placeSizes 2), ("lent trust", lentTrust)]
   paths check
   projects check
-  spellings check
-  neighbours check
-  changes check
   answers check
   places check
-  placeSizes check
-  lentTrust check
 
 end LeanTests.DocumentIdentity
