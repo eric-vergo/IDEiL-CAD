@@ -28,6 +28,9 @@ isolated cadview : CadView Lean Std LeanKernel
 # (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
 # SketchNumeric uses floating point for previews. Sketch itself imports only Sketch and LeanKernel.
 isolated sketch : Sketch SketchSamples SketchNumeric LeanKernel
+# What the sketcher's checker proves over the real numbers: a package that requires the sketch
+# package, leancad's proofs (the library Proofs) and Mathlib. Its axiom check imports Lean.
+isolated sketch-proofs : SketchProofs Sketch SketchSamples LeanKernel Proofs Mathlib Batteries Lean
 
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.
