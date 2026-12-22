@@ -384,7 +384,7 @@ structure Ref where
 structure Entry where
   /-- `moduleTag`. -/
   format : String := moduleTag
-  /-- The cache key (`keysOf`), or `""` when the data must not be used again. -/
+  /-- The cache key (`Built.keys`), or `""` when the data must not be used again. -/
   key : String
   /-- The module. -/
   module : Name
