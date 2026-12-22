@@ -37,13 +37,12 @@ def maxModules : Nat := 20000
 def headerBytes : Nat := 256 * 1024
 
 /-- The folders that hold the sources of the modules of the workspace `ws`: its folder, the source
-folders that its lakefile names, and the folders of the packages of its manifest. -/
+folders that its lakefile names, and the folders of the packages that Lake uses (`packageDirs`). -/
 def sourceDirs (ws : Workspace) : IO (Array FilePath) := do
-  let manifest ← try Ideil.Rt.IO.readFile ws.manifest catch _ => pure ""
   let lakefile ← try Ideil.Rt.IO.readControlText ws.lakefile lakefileProbeBytes (truncate := true)
     catch _ => pure ""
   let (_, srcDirs) := lakefileDecls ws.lakefile lakefile
-  return #[ws.root] ++ srcDirs.map (ws.root / ·) ++ manifestPackageDirs ws.root manifest
+  return #[ws.root] ++ srcDirs.map (ws.root / ·) ++ (← packageDirs ws.root)
 
 /-- The source file of the module `m` relative to a source folder: `A/B/C.lean` for `A.B.C`;
 `none` for a name with a component that is empty or holds a `/`, a `\` or a guillemet, so that the

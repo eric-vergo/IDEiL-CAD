@@ -80,9 +80,10 @@ a live permit. A server that needs only the manifest skips the path lookup. The 
 not control commands started outside IDEiL.
 
 `setup-file` lists only the roots of this file's imports, so the workspace's library directories
-are appended (`projectLibDirs`: the root's and every manifest package's `.lake/build/lib/lean` that
-exists). No Lake runs while dependencies are missing (`missingDeps`: `setup-file` and `lake env`
-would download them) or while the toolchain cannot be used. The lookup has a time limit
+are appended (`projectLibDirs`: the `.lake/build/lib/lean` of the root and of every package that Lake
+uses, those that exist). No Lake runs while dependencies are missing (`missingDeps`: `setup-file` and
+`lake env` would download them), while the toolchain cannot be used, or while the package overrides
+cannot be read (below). The lookup has a time limit
 (30 s). Each command runs through `runWithTimeout`, which says how it ended (`RunEnd.exited`, `timedOut`,
 `stopped why`); each ending has its own warning text (`lookupTimeoutMessage`,
 `lookupStoppedMessage`), never folded into one. The lookup's Lake runs get `LEAN_NUM_THREADS` =
@@ -98,9 +99,10 @@ workspace's settings as `settingsScan` read them: for each file its stamp (modif
 and nanoseconds, and size) and a hash of its text, so a settings file rewritten with its size and time
 kept is a change for the cache too. The files are `lakefile.lean`, `lakefile.toml`, `lake-manifest.json`
 and `lean-toolchain` (`watchedFiles`) in the root and in the folder of every package Lake has on local
-disk for the workspace (each package of the root's manifest: a path package, a clone under
-`.lake/packages`; and each folder a lakefile requires by path, followed through those packages'
-lakefiles), each also when it is created or removed. The scan is bounded (64 folders, 1 MiB of a file, 8
+disk for the workspace (each package of the root's manifest and package overrides: a path package, a
+clone under `.lake/packages`; and each folder a lakefile requires by path, followed through those
+packages' lakefiles), and the package overrides of the root, each also when it is created or removed.
+The scan is bounded (64 folders, 1 MiB of a file, 8
 MiB in all), reads with the bounded control-file reader and runs no Lake; a scan that reaches a bound,
 or meets a file the reader does not read (a link, another kind of file, one it cannot open), says so
 with the reader's cause (`SettingsScan.gap?`, `unreadWhy`), and no check of an engine created with such
@@ -109,6 +111,18 @@ stamp or text runs Lake again; a finished build forgets the workspace, for each 
 (`invalidate`), and so does **Restart Engine**, which therefore always asks Lake again. An answer with a
 warning is not cached. The number an engine is created for (`settingsToken`, `proved-and-marks.md`)
 reads the same list.
+
+**Package overrides.** Lake reads one more file of the workspace itself, `.lake/package-overrides.json`
+(`overridesFile`; that of a dependency is not read). Its entries have the form of the manifest's, and one
+of them takes the place of the manifest's entry with the same name, whichever package requires it. The
+overrides thus decide in which folder a package is, and `manifestEntries` gives the packages of the two
+files together for every use: the folders of the settings and of the compiled modules, the missing
+dependencies, a precompiled package, and the project of a file inside a package. The file is untrusted
+input. IDEiL reads a regular file of at most 1 MiB that holds a JSON object (`readOverrides`), through a
+link, as Lake does. With any other file it cannot know which folders Lake would use, or if Lake would
+download a package, so it runs no Lake and gives the reason: "cannot use Lake's package overrides: …"
+(`lakeRequestProblem?`). Errors inside the object, such as another version of the format, are for Lake to
+report.
 
 ### The project record
 
@@ -431,6 +445,10 @@ Tested:
   question, and what the editor asks again by itself), in the lane `lookup` an engine program that is
   killed during the question, and `tests/scenarios/new_cad_file_explorer.txt` and
   `new_cad_file_named.txt` (a new file in the terminal editor, without Restart Engine);
+- the package overrides: `LeanTests/PackageOverrides.lean` (which folder each package has, the bounds of
+  the file, and with the real Lake the overrides that appear, change and are removed while a file is
+  open, in both engines and in the CAD view's worker), and `tests/pty/test_verdict_ground.py` in the
+  terminal editor;
 - the running lookup and its authority: `LeanTests/LookupPermit.lean` (a real child under a permit of
   the decision and one of the invocation); `tests/engine/run.sh` lane `lookup` (a project whose every
   Lake run takes over a second, in a folder no trust record covers, checked from the command line;
