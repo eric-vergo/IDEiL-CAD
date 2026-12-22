@@ -2079,24 +2079,100 @@ def left_by_lake(work, stage, tc, terminal):
         (project / name).write_text(use.format("Dimensions"))
     measured_at_five(project, "the declared spelling")
 
+    # The file system also takes an accented name in the other Unicode form for the module's file.
+    composed, decomposed = "Gr\u00f6\u00dfe", "Gro\u0308\u00dfe"
+    project = lake_project(work / "accent", {
+        "lakefile.toml": libraries(composed, "Alias", "Inside"), "Alias.lean": ALIAS,
+        f"{composed}.lean": value.format(4),
+        "Inside.lean": use.format(f"\u00ab{decomposed}\u00bb"),
+        "Outside.lean": use.format(f"\u00ab{decomposed}\u00bb")})
+    run(project, lake, "build", composed)
+    for height in (4, 5):
+        (project / f"{composed}.lean").write_text(value.format(height))
+        refused(project, f"other accent form at {height}", f"\u00ab{decomposed}\u00bb", f"`import {composed}`",
+                ("lean", "Outside.lean"), ("build", "Inside"))
+    for name in ("Inside.lean", "Outside.lean"):
+        (project / name).write_text(use.format(composed))
+    measured_at_five(project, "the declared accent form")
+
+    # Globs that no longer cover a module of the library.
+    globs = '[[lean_lib]]\nname = "Parts"\nglobs = ["{}"]\n'
+    project = lake_project(work / "globs", {
+        "lakefile.toml": libraries("Alias", "Inside") + globs.format("Parts.+"), "Alias.lean": ALIAS,
+        "Inside.lean": use.format("Parts.Client"), "Outside.lean": use.format("Parts.Client")})
+    (project / "Parts").mkdir()
+    (project / "Parts/Size.lean").write_text(value.format(4))
+    (project / "Parts/Client.lean").write_text("import Parts.Size\n")
+    run(project, lake, "build", "Parts")
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside") + globs.format("Parts.Client"))
+    for height in (4, 5):
+        (project / "Parts/Size.lean").write_text(value.format(height))
+        refused(project, f"module outside the globs at {height}", "Parts.Size", "a build of Lake left",
+                ("lean", "Outside.lean"), ("build", "Inside"))
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside") + globs.format("Parts.+"))
+    measured_at_five(project, "the globs widened again")
+
+    # A file target writes the compiled file of a module and names its trace after the whole file.
+    target = """import Lake
+open Lake DSL
+package computed
+target dims pkg : System.FilePath := do
+  let src \u2190 inputTextFile (pkg.dir / "gen" / "Dimensions.lean")
+  let out := pkg.buildDir / "lib" / "lean" / "Dimensions.olean"
+  buildFileAfterDep out src fun f => do
+    createParentDirs out
+    proc { cmd := (\u2190 getLean).toString, args := #["-o", out.toString, f.toString] }
+lean_lib Alias
+lean_lib Inside
+"""
+    project = lake_project(work / "target", {
+        "lakefile.lean": target, "Alias.lean": ALIAS,
+        "Inside.lean": use.format("Dimensions"), "Outside.lean": use.format("Dimensions")})
+    (project / "gen").mkdir()
+    (project / "gen/Dimensions.lean").write_text(value.format(4))
+    run(project, lake, "build", "dims")
+    for height in (4, 5):
+        (project / "gen/Dimensions.lean").write_text(value.format(height))
+        refused(project, f"file target at {height}", "Dimensions", "Dimensions.olean.trace",
+                ("lean", "Outside.lean"), ("build", "Inside"))
+
     # A library taken off the lakefile leaves its compiled file, and so does another project's build
     # on the caller's LEAN_PATH.
     project = lake_project(work / "removed", {
         "lakefile.toml": libraries("Alias", "Dimensions", "Inside"), "Alias.lean": ALIAS,
-        "Dimensions.lean": value.format(4), "Far.lean": use.format("Heights"),
+        "Dimensions.lean": value.format(4), "Far.lean": use.format("Heights"), "Linked.lean": use.format("Heights"),
         "Inside.lean": use.format("Dimensions"), "Outside.lean": use.format("Dimensions")})
     other = lake_project(work / "other", {"lakefile.toml": libraries("Heights"), "Heights.lean": value.format(4)})
     run(project, lake, "build", "Dimensions")
     run(other, lake, "build", "Heights")
-    (project / "lakefile.toml").write_text(libraries("Alias", "Inside"))
+    (project / "lakefile.toml").write_text(libraries("Alias", "Inside", "Linked"))
     path = {"LEAN_PATH": str(other / ".lake/build/lib/lean")}
     for height in (4, 5):
         (project / "Dimensions.lean").write_text(value.format(height))
         (other / "Heights.lean").write_text(value.format(height))
-        refused(project, f"removed library at {height}", "Dimensions", "from an earlier build",
+        refused(project, f"removed library at {height}", "Dimensions", "a build of Lake left",
                 ("lean", "Outside.lean"), ("build", "Inside"), ("setup-file", "Outside.lean"))
-        refused(project, f"another project's build at {height}", "Heights", "from an earlier build",
+        refused(project, f"another project's build at {height}", "Heights", "a build of Lake left",
                 ("lean", "Far.lean"), env=path)
+    # A link in the project's build folder to that file: the trace lies beside the file itself.
+    link = project / ".lake/build/lib/lean/Heights.olean"
+    link.symlink_to(other / ".lake/build/lib/lean/Heights.olean")
+    refused(project, "a link to another project's build", "Heights", "a build of Lake left",
+            ("lean", "Far.lean"), ("build", "Linked"))
+    link.unlink()
+
+    # The remedy by removal: the file and the trace that the refusal names. A file compiled by hand
+    # in its place is supplied, so a build measures with it and a run that may not build refuses.
+    left = project / ".lake/build/lib/lean/Dimensions.olean"
+    named = attempt(project, lake, "lean", "Outside.lean")
+    checks("the refusal names the trace", str(left.with_suffix(".trace").resolve()) in named.stderr, said(named))
+    left.unlink()
+    left.with_suffix(".trace").unlink()
+    compile_height(other, tc, "Dimensions", 5, left.parent)
+    answers(checks, "compiled by hand: build", attempt(project, lake, "build", "Inside"),
+            lambda text: numbers(text, 5))
+    answers(checks, "compiled by hand: --no-build lean", attempt(project, lake, "--no-build", "lean", "Outside.lean"),
+            lambda text: withheld(text, "Dimensions") and "Declare it in Lake" in text, 3)
     (project / "lakefile.toml").write_text(libraries("Alias", "Dimensions", "Inside"))
     measured_at_five(project, "the library declared again")
     checks.done("compiled files that Lake built and no job checks")
@@ -2105,8 +2181,10 @@ def left_by_lake(work, stage, tc, terminal):
 def library_change(work, stage, tc, terminal):
     """A module compiled without this installation's library is repeated by a build and refused without one.
 
-    The stock Lake stands in for another installation: over a copy of the bundled files in the
-    project's build folder it compiles the module, and records nothing of the installation.
+    The recorded value is that of this installation's identity, which the list of its files gives,
+    so that other files give another one. The stock Lake stands in for another installation: over a
+    copy of the bundled files in the project's build folder it compiles the module, and records
+    nothing of the installation.
     """
     checks = Checks("library-change")
     lake = stage / "bin/lake"
@@ -2126,6 +2204,16 @@ def library_change(work, stage, tc, terminal):
             lambda text: "Built Parts" in text)
     for module in ("Parts", "Alias", "Inside", "Client"):
         checks(f"{module} records the library", "installed CAD library" in inputs(module), str(inputs(module)))
+    listed = capture(ROOT, tc / "bin/lake", "env", tc / "bin/lean", "--run", "scripts/CadInventory.lean")
+    identity = hashlib.sha256(listed.stdout.splitlines()[1].encode()).hexdigest()
+    (work / "Hashed.lean").write_text(
+        "import Lake.Build.Trace\nimport Lean.Data.Json\ndef main (args : List String) : IO Unit :=\n"
+        "  IO.println (Lean.toJson (Lake.pureHash args.head!)).compress\n")
+    expected = json.loads(capture(work, tc / "bin/lean", "--run", "Hashed.lean", identity).stdout)
+    trace = json.loads((project / ".lake/build/lib/lean/Parts.trace").read_text())
+    recorded = dict(row[:2] for row in trace["inputs"]).get("installed CAD library")
+    checks("the record is that of this installation's identity", recorded == expected,
+           f"recorded {recorded}, {expected} for {identity}")
     checks("a module over no bundled module records none", "installed CAD library" not in inputs("Plain"),
            str(inputs("Plain")))
     modules = project / ".lake/build/lib/lean"

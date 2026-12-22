@@ -220,16 +220,24 @@ command names the untracked import and the remedy, prints no measurement, compil
 nothing and exits with status 3. Declare the import in Lake and rebuild to restore
 ordinary checks and reuse.
 
-A build takes the untracked file as supplied, unless a build of Lake made it: its
-`.trace` then lies beside it, or beside the file that it links to. Lake made it from a
-source, and no job of the command checks it against that source, so it can be out of
-date. It is so for the root of an executable, which Lake does not build for an
-import; for an import that the file system matched although it differs in case from a
-module of a library; for a module whose library has left the lakefile, or whose
-source is gone; and for a module that another project built, found through
-`LEAN_PATH`. A requested module or file that can measure stops and names the import
-with its remedy, in a build too, also when the file happens to be current. A file
-that was compiled by hand has no trace and stays as supplied.
+A build takes the untracked file as supplied, unless a build of Lake made it: a trace
+of Lake then stands beside it or beside one of its parts, or beside the file that it
+links to. Lake names the trace of a file that a target builds after the whole file
+(`.olean.trace`), and those of a module after the module (`.trace`, `.ir.trace`). Lake
+made the file from a source, and no job of the command checks it against that source,
+so it can be out of date. It is so for the root of an executable, which Lake does not
+build for an import; for an import that the file system matched although it is spelled
+differently from a module of a library; for a module whose library has left the
+lakefile, or whose source is gone; for a module that a custom target compiled; and for
+a module that another project built, found through `LEAN_PATH`. A requested module or
+file that can measure stops and names the import with its remedy, in a build too, also
+when the file happens to be current.
+
+A file that was compiled by hand has no trace and stays as supplied: every build that
+measures with it compiles the measuring module again from the file as it is, and a run
+that may not build refuses. No source is known for it, so its numbers are about the
+file alone. A target that writes a compiled file and no trace at all cannot be told
+from this, and its file is not checked against its source.
 
 If that file was itself compiled against another module of the project, tracked or
 not, nothing shows that the two agree, and Lake cannot compile it again. The command

@@ -35,8 +35,8 @@ from it. A build therefore repeats every module between an untracked import and 
 module that can measure, and `--no-build` refuses. The text of a command plays no part.
 
 A repeated build reads the untracked file itself as it is. A file that a build of Lake left there
-(its `.trace` lies beside it) was made from a source that no job of this command checks, so it can be
-out of date. A requested module that can measure refuses it, in a build too.
+(its `.trace` lies beside it) was made from a source that no job of this command checks, so it can
+be out of date. A requested module that can measure refuses it, in a build too.
 
 Lake knows nothing of the bundled modules either, which change when the installation does. The trace
 of every module whose imports lead to one takes the identity of the installed library, so that a
@@ -71,8 +71,8 @@ public structure Supplied where
   /-- An untracked module and another module, of the project or bundled, that it was compiled
   against. No rebuild can bring the first up to date with the second. -/
   unchecked? : Option (Lean.Name × Lean.Name) := none
-  /-- An untracked module that Lake compiled, and its compiled file. -/
-  left? : Option (Lean.Name × FilePath) := none
+  /-- An untracked module that Lake compiled, its compiled file and the traces of that build. -/
+  left? : Option (Lean.Name × FilePath × Array FilePath) := none
   /-- A bundled module that the import is, or leads to. -/
   library? : Option Lean.Name := none
   /-- The modules of the workspace that a file of the toolchain or the installation reads. -/
@@ -139,30 +139,33 @@ private def declareIt := "Declare it in Lake and rebuild."
 private def untracked (name : Lean.Name) (remedy : String) : String :=
   s!"cannot replay CAD output with untracked import {name}. {remedy}"
 
-/-- The spelling on disk of a module whose name differs from its compiled file only in case. The
-path of the file has its links resolved, which gives the spelling of the folder entries. -/
-private def onDisk (name : Lean.Name) (file : FilePath) : Lean.Name := Id.run do
+/-- A module's name as its compiled file is spelled on disk. The path of the file has its links
+resolved, which gives the spelling of the folder entries, in the case of its letters and in the form
+of its accented letters. -/
+private def onDisk (name : Lean.Name) (file : FilePath) : Lean.Name :=
   let parts := (file.withExtension "").components
-  let found := (parts.drop (parts.length - name.components.length)).foldl .str .anonymous
-  if found.toString.toLower == name.toString.toLower then found else name
+  (parts.drop (parts.length - name.components.length)).foldl .str .anonymous
 
 /-- What to do about a compiled file that a build of Lake left and that no job of this command
 checks. Lake builds the modules of a `lean_lib` for an import, and no others. -/
-private def leftRemedy (ws : Workspace) (name : Lean.Name) (file : FilePath) : String :=
+private def leftRemedy (ws : Workspace) (name : Lean.Name) (file : FilePath)
+    (traces : Array FilePath) : String :=
   let written := onDisk name file
   if written != name && (ws.findModule? written).isSome then
-    s!"The lakefile declares {written}. Write `import {written}` and rebuild."
+    s!"The lakefile declares {written}, spelled with other letters (their case, or the form of an \
+      accent). Write `import {written}` and rebuild."
   else if (ws.findTargetModule? written).isSome then
     s!"{written} is the root of an executable, which Lake does not build for an import. \
       Add it to a lean_lib and rebuild."
   else
-    s!"No lean_lib holds it, and {file} is from an earlier build. \
-      Declare it in a lean_lib and rebuild, or remove that file."
+    let traces := " and ".intercalate (traces.toList.map toString)
+    s!"No lean_lib holds it, and no job of this command checks {file}, which a build of Lake left. \
+      Declare it in a lean_lib and rebuild, or remove that file and {traces}."
 
 /-- The import that Lake does not check, for an import without a job, and its remedy. -/
 private def gapOf (ws : Workspace) (s : Supplied) : Option (Lean.Name × String) :=
   match s.left? with
-  | some (name, file) => some (name, leftRemedy ws name file)
+  | some (name, file, traces) => some (name, leftRemedy ws name file traces)
   | none => s.gap?.map (·, declareIt)
 
 /-- All files that `next` leads to from the files of `start`, themselves included. -/
@@ -197,7 +200,8 @@ private def join (ws : Workspace) (rows : Std.HashMap FilePath Row)
           measures := s.measures
           library := s.library?.isSome
           gap? := gapOf ws s
-          fault? := (s.left?.map fun (a, file) => untracked a (leftRemedy ws a file)) <|>
+          fault? := (s.left?.map fun (a, file, traces) =>
+              untracked a (leftRemedy ws a file traces)) <|>
             s.unchecked?.map fun (a, b) =>
               s!"cannot check untracked import {a}, compiled against {b}. \
                 Declare {a} in Lake and rebuild." }
