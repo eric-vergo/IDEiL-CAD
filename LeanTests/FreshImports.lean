@@ -802,12 +802,16 @@ def editing (check : Check) (mods : Array String) (act : Editing → IO Unit) : 
         let ms ← shown
         check s!"{name}: {what}" (ok ms) s!"{ms} | {(← state.get).message}"
       let stays (what : String) : IO Unit := do
+        let idle : IO Bool := return (← state.get).engineLabel.contains EngineBridge.idleMark
+        -- (the file's own question to Lake runs behind the engine and can end after the messages)
+        waitUntil (do round; idle) 90000
         let before ← runs root
         for _ in [0:160] do
           round
           IO.sleep 25
         check s!"{name}: {what}: Lake is not asked again before something changes"
-          (refuses (← shown) && (← runs root) == before) s!"{before} {← runs root} {← shown}"
+          ((← idle) && refuses (← shown) && (← runs root) == before)
+          s!"{before} {← runs root} {← shown} | {(← state.get).engineLabel}"
       hooks.onOpen (← state.get)
       try
         act { root, state, hooks, reach, stays }

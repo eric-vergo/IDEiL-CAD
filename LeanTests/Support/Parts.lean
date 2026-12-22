@@ -9,13 +9,13 @@ import LeanTests.Support.Check
 # Units in parts, each in a process of its own
 
 Lean keeps each import until its process ends. The first import of a module maps its compiled files,
-and each later one copies them to the memory of the process: about 2 GB for `Lean` or for `CadView`,
-and 0.4 GB for `Init` or for `CadView.Scene.Basic`. The embedded engine imports in the process that
-creates it, so many checks of that engine in one process would take tens of gigabytes.
+and each later one copies them to the memory of the process: about 2 GB for `Lean` or for the CAD
+library, and 0.4 GB for `Init`. The embedded engine imports in the process that creates it, so many
+checks of that engine in one process would take tens of gigabytes.
 
 `runParts` runs each part of a unit in a new process of the test program, which ends with the part.
-**A part has at most three imports of `Lean` or of `CadView`**, so its process stays below 8 GB. The
-new process finds the part by two names: that of the unit in `IDEIL_TEST_UNITS`
+**A part has at most three imports of `Lean` or of the CAD library**, so its process stays below
+8 GB. The new process finds the part by two names: that of the unit in `IDEIL_TEST_UNITS`
 (`LeanTests.Support.Units`), with which its main comes to the same `runParts`, and that of the part
 in `IDEIL_TEST_PART`. It writes a line for each check, and the process that started it counts these
 checks as its own. The last line has the number of the checks, so a line that is lost and a process
