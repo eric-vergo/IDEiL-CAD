@@ -1,0 +1,61 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import SketchProofs.Drawing
+
+/-!
+# What is proved about the sketcher
+
+Each definition here is a statement, to be read on its own. The theorem that proves it is named in
+its docstring.
+
+A sketch does not in general have finitely many drawings that satisfy its constraints. Take `A` at
+`(0, 0)`, `B` at `(2, 0)` and `D` at `(1, 1)`, a point `C` at the distance `√2` from both `A` and
+`B`, and a point `E` at the distance `1` from both `C` and `D`. With `C` at `(1, 1)` the two circles
+about `C` and `D` are one, and `E` can be anywhere on it. So the statements on uniqueness are about
+the constraints together with the choices.
+
+## Main definitions
+
+* `Sketch.Spec.Fits`: the form that `Sketch.fits` tests is the one leancad's proofs ask for.
+* `Sketch.Spec.CosSin`: the sketcher's exact cosine and sine are right.
+* `Sketch.Spec.CheckSound`: values that the exact checker accepts satisfy the sketch.
+* `Sketch.Spec.SolveUnique`: the solver's values are the only ones that satisfy a solved sketch.
+* `Sketch.Spec.ProposalUnique`: a proposal that the checker accepts is the one drawing that
+  satisfies the sketch.
+-/
+
+namespace Sketch.Spec
+
+open LeanKernel
+
+/-- A number that `Sketch.fits` accepts is well formed as leancad's proofs ask, so that its exact
+sign and equality are those of the real number it denotes. Proved by `Sketch.fits_spec`. -/
+def Fits : Prop := ∀ x : Surd, fits x = true → x.Fit
+
+/-- Wherever `Sketch.Exact.cosSin` answers, it gives the cosine and the sine of the angle, both well
+formed. Proved by `Sketch.cosSin_spec`. -/
+def CosSin : Prop := ∀ (a : ℚ) (z : Surd × Surd), Exact.cosSin a = some z →
+  Val.IsTurn Real.cos Real.sin z (a * Real.pi / 180)
+
+/-- **What the exact checker proves.** If the checker accepts the values `v` for the sketch `s`, with
+the choices `moot` allowed on their boundary, then the drawing they denote satisfies the sketch over
+the real numbers. Proved by `Sketch.check_sound`. -/
+def CheckSound : Prop := ∀ (s : Sketch) (v : Values) (moot : List ℕ),
+  s.check v moot = true → s.Satisfies moot v.drawing
+
+/-- **A solved sketch has one solution.** If the solver solves the sketch `s`, then every drawing
+over the real numbers that satisfies `s` agrees with the solver's values. The choices of steps that
+found one position only may be on their boundary, so the statement also covers every drawing that
+satisfies all choices strictly. Proved by `Sketch.solve_unique`. -/
+def SolveUnique : Prop := ∀ (s : Sketch) (b : Budget) (sol : Solution), s.solve b = .ok sol →
+  ∀ d : Drawing, s.Satisfies sol.moot d → s.Agree d sol.values.drawing
+
+/-- If the checker accepts the solver's own proposal for `s`, the proposal satisfies `s` and is, up
+to `Sketch.Agree`, the only drawing that does. Proved by `Sketch.proposal_unique`. -/
+def ProposalUnique : Prop := ∀ s : Sketch, s.check s.proposal.1 s.proposal.2 = true →
+  s.Satisfies s.proposal.2 s.proposal.1.drawing ∧
+    ∀ d : Drawing, s.Satisfies s.proposal.2 d → s.Agree d s.proposal.1.drawing
+
+end Sketch.Spec

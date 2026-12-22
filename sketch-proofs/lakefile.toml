@@ -1,0 +1,39 @@
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# What the sketcher's exact checker proves over the real numbers (docs/design/sketcher.md). The
+# package requires the sketch package beside it and leancad's own proofs, and through them Mathlib.
+# No other package requires it: nothing of it is in the app, in the root's package folder or in the
+# sealed build.
+# Its packages are in a folder of its own, .lake/packages, which scripts/sketch-proofs.sh fills with
+# copies on this machine; Lake fetches nothing and does not build Mathlib. leancad is required
+# here by name and first, because the two packages below require it in two ways (sketch by git,
+# leancad_proofs by the path `..`) and Lake keeps the root package's choice: one copy, at the
+# revision the app's build uses. Both revisions are the root's pin and move with it.
+# A TOML configuration runs no code when Lake loads it.
+name = "sketch_proofs"
+version = "0.1.0"
+defaultTargets = ["SketchProofs"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "leancad"
+git = "https://github.com/eric-vergo/leancad.git"
+rev = "a5bddfb9f405e1217450103b7aa75234f42b4417"
+
+[[require]]
+name = "leancad_proofs"
+git = "https://github.com/eric-vergo/leancad.git"
+rev = "a5bddfb9f405e1217450103b7aa75234f42b4417"
+subDir = "proofs"
+
+[[require]]
+name = "sketch"
+path = "../sketch"
+
+# The statements over the real numbers, and their proofs.
+[[lean_lib]]
+name = "SketchProofs"
+leanOptions = { linter.missingDocs = true }
