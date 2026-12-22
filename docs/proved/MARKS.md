@@ -937,10 +937,14 @@ Two of them bound what every tick means, so they come first:
    that Lake names is imported from the file it names when two build folders hold one. For an import written
    into the header after Lake's answer, Lake is asked again (item 2). The engine by itself makes the answer
    `incomplete` (T16b) when two folders hold a compiled file of the module, or when no source folder of the
-   project holds its source. An import that Lake does not name although it answers (no library of the project
-   has the module) and that a folder of the project has a compiled file of is one without an answer: `L?`
-   (`Setup.unnamedWarning`). Only the imports of the header are looked at for that. A module that such a file
-   reaches through another module, which Lake built over it, counts as Lake counts it.
+   project holds its source. Lake's answer counts for the mark only when it accounts for every
+   module that the import loaded, direct and transitive (`Account`): it names the module, and the file it names
+   is the one that was loaded, by its real path. Only the modules of the toolchain and of the app's own
+   libraries need no name, and the real path of the file decides that. Anything else is `L?` with the reason: a
+   module that no library of the project has any more, another file, an answer that is not there or cannot be
+   read. For a header with `module`, Lake names only a part of what Lean loads, so it is asked for the same
+   imports without `module` too, and the two answers must agree. A file outside each project has no Lake to
+   ask, and its mark rests on the files that the search path leads to.
    The same move leaves an old record of a build. The record in the package that has the module's source is
    the module's; when that does not tell, the answer is `incomplete` ("two build folders hold a record of
    Lake's build of M, …"). A setup whose `importArts` differ from the ones the engine started with is another build: Lake's late

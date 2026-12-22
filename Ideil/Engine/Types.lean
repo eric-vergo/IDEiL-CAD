@@ -221,6 +221,20 @@ inductive InputsScope where
   | packages
   deriving BEq, DecidableEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
 
+/-- The modules that an import loaded, direct and transitive, each with its `.olean`
+(`Engine.loadedModules`). Those of the toolchain and of the libraries that come with the app are not
+in it. A file counts as one of theirs only by its real path. -/
+structure LoadedModules where
+  /-- The number of the import (`EngineStatus.imported?`), or `0` when the import that the engine
+  has is not over. -/
+  importAt : Nat
+  /-- The modules whose `.olean` is at the module's path under a folder, for each such folder. -/
+  folders : Array (System.FilePath × Array String) := #[]
+  /-- Each other module, and its `.olean`. The path is empty when the search path does not lead to
+  one. -/
+  files : Array (String × System.FilePath) := #[]
+  deriving BEq, Repr, Inhabited, Lean.ToJson, Lean.FromJson
+
 /-! ### Editor-feature data -/
 
 /-- The hover at a position: what the language server shows (the signature and the docstring). -/
@@ -821,6 +835,10 @@ structure Engine where
   has the error of the load. The result is empty for the external engine. It throws when a
   supervised worker gives no answer. -/
   loadedLibs : IO (Array System.FilePath) := pure #[]
+  /-- Embedded and supervised. The modules that the import of the current document loaded, with
+  their files (`LoadedModules`). A mark needs an answer of Lake that names each of them. The result
+  is `none` for the external engine. It throws when a supervised worker gives no answer. -/
+  loadedModules : IO (Option LoadedModules) := pure none
   /-- The number of processes that this engine started for its document up to now. This is the
   number of its present run (`EngineStatus.run` is this number as of that status). The supervised
   engine counts its workers. Each of these starts a new run, whose process imports the modules of

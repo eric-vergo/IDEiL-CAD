@@ -1350,6 +1350,40 @@ def inputs (st : State) (scope : InputsScope)
   if let some why := base.gap? then return .incomplete why
   return .unchanged (base.files.filter (!·.absent)).size
 
+/-- `Engine.loadedModules`: the modules of the header's environment, each with the `.olean` that the
+import read, as `listInputs` finds it. Nothing is loaded when the header did not parse or an import
+failed, and the document has the error then. -/
+def loadedModules (st : State) : IO LoadedModules := do
+  let importAt ← st.importAt.get
+  let over : LoadedModules := { importAt := 0 }
+  let some d ← st.doc.get | return over
+  let some parsed := d.snap.result? | return { importAt }
+  unless ← IO.hasFinished parsed.processedSnap.task do return over
+  let some hps := parsed.processedSnap.get.result? | return { importAt }
+  let lib ← ToolchainLib.of ((← Ideil.Rt.sysroot) / "lib" / "lean").toString
+  let finder ← SrcPath.Finder.of st.offered
+  let mut folders : Std.HashMap String (Array String) := {}
+  let mut files := #[]
+  for m in hps.cmdState.env.header.moduleNames do
+    let name := toString m
+    let path? ← match (st.importArts.find? m).bind (·.olean?) with
+      | some path => pure (some path)
+      | none => try some <$> Lean.findOLean m catch _ => pure none
+    let some path := path? | do
+      files := files.push (name, "")
+      continue
+    if ← inToolchainLib lib path then continue
+    if SrcPath.atModulePath m path then
+      let folder ← finder.physical (SrcPath.oleanRoot m path)
+      if finder.dirs.contains folder then
+        if Ideil.Core.Path.within folder.toString (← Ideil.Rt.IO.physicalPath path).toString then
+          continue
+      folders := folders.alter (SrcPath.oleanRoot m path).toString fun ms? =>
+        some ((ms?.getD #[]).push name)
+    else files := files.push (name, path)
+  if (← st.importAt.get) != importAt then return over
+  return { importAt, folders := folders.toArray.map fun (dir, ms) => ((dir : System.FilePath), ms), files }
+
 /-- Cancels all elaboration of `d` that is not finished (in the background: `cancelRec` walks the
 tree). The cancellation is cooperative. It stops the elaboration at its next `checkInterrupted`, but
 it does not stop interpreted `#eval` code that never goes back to the elaborator. -/
@@ -1574,6 +1608,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
                finished, imported? := finished.map fun _ => importAt }
     inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
+    loadedModules := some <$> loadedModules st
     -- the current run's, or the fresh elaboration's of exactly the current text when a re-check
     -- finished one; and why the CAD library measured nothing, when a file changed during the import
     diagnostics := do

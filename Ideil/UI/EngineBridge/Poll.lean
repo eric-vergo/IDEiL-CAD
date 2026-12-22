@@ -1408,7 +1408,8 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   if !(← br.sh.opBusy.get) && !switching then
     if let some info ← br.sh.project.get then
       if let some v ← info.lateVerdict? (← br.sh.engineDoc.get) then
-        br.sh.project.set (some { info with check? := none })
+        let info := { info with check? := none, account? := none }
+        br.sh.project.set (some info)
         match v with
         | .same =>
           -- (the engine was created for a file without an answer of Lake, for example because an
@@ -1417,7 +1418,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
               loc.restartAt.isNone then
             loc := { loc with restartAt := some now }
         | .warn w =>
-          br.sh.project.set (some { info with check? := none, warning? := some w })
+          br.sh.project.set (some { info with warning? := some w })
           loc := { loc with projectShown := false }
         | .restart why =>
           -- a new engine with the file's own setup (cached now); the old one's answers are
@@ -1582,6 +1583,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     if loc.lakeFor? != made then
       loc := { loc with lakeFor? := made }
       recheckProject br (← Project.absolutize loc.path) ("\n".intercalate loc.sentLines.toList)
+        (made? := eng?.map ({ engine := ·, number? := st?.bind (·.imported?) }))
   let project? ← br.sh.project.get
   let awaiting := !switching && project?.any (·.check?.isSome)
   let ready := stated && !busy && !stopped && confirmed && !awaiting

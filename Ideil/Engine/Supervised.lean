@@ -989,6 +989,10 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       match ← call st .loadedLibs q with
       | some (.libs ps) => return ps.map System.FilePath.mk
       | _ => throw (IO.userError "the worker gave no answer about its libraries")
+    loadedModules := do
+      match ← call st .loadedModules q with
+      | some (.modules m) => return m
+      | _ => throw (IO.userError "the worker gave no answer about its imported modules")
     diagnostics := do
       let some c ← st.conn.get | return #[]
       let (gen, seq, ds) ← st.diags.get

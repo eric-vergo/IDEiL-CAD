@@ -319,6 +319,7 @@ def query (eng : Engine) : Req → IO Resp
   | .evalScratch t => return .scratch (capMessages (← eng.evalScratch t))
   | .inputs scope => return .inputs (← eng.inputs scope)
   | .loadedLibs => return .libs ((← eng.loadedLibs).map (·.toString))
+  | .loadedModules => return .modules (← eng.loadedModules)
   | r => return .error s!"not a query: {repr r}"
 
 /-- The project's options of `a` (`Args.options`, checked by `parseArgs`). -/

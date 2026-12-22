@@ -33,6 +33,10 @@ tag := "api-Ideil.Project.Engines-types"
 
 {apiDecl Ideil.Project.ProjectInfo}
 
+{apiDecl Ideil.Project.Account}
+
+{apiDecl Ideil.Project.Imported}
+
 # Definitions
 %%%
 tag := "api-Ideil.Project.Engines-defs"

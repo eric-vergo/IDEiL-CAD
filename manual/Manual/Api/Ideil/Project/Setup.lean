@@ -55,6 +55,10 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.SetupResult.ledBy}
 
+{apiDecl Ideil.Project.SetupResult.agrees}
+
+{apiDecl Ideil.Project.SetupResult.unaccounted?}
+
 {apiDecl Ideil.Project.SetupResult.filesThere}
 
 {apiDecl Ideil.Project.trustRecheckMs}
@@ -200,8 +204,6 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.restartReason}
 
 {apiDecl Ideil.Project.lateVerdict}
-
-{apiDecl Ideil.Project.unnamedWarning}
 
 {apiDecl Ideil.Project.judge}
 

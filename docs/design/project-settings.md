@@ -191,11 +191,22 @@ written the files between the answer and the import. What a build writes after t
 the inputs of the engine, which imports again. An engine that is created for a text with another header than
 the file on disk has is created with Lake's answer for that header, which is not kept.
 
-Lake answers for the modules that it names. It says nothing about an import that no library of the project
-has, and it leaves the compiled file of a module whose source was taken away or whose library was dropped. So
-an import of the header that Lake does not name (`SetupResult.unnamed`), and that the search path of the engine
-leads to in the project, is a warning and no answer (`Setup.judge`, `unnamedWarning`). A module of the toolchain
-is not named either, and no folder of the project holds it.
+**The account of an import.** Lake answers for the modules that it names. It ends without an error and says
+nothing about a module that no library of the project has, and it leaves the compiled file of a module whose
+source was taken away or whose library was dropped. So an answer counts only when it accounts for every module
+that the import loaded. The engine tells which modules these are and from which `.olean` each came
+(`Engine.loadedModules`), with the number of the import. It leaves out those of the toolchain and of the app's
+libraries, by the real path of the file. `SetupResult.unaccounted?` compares the rest with the answer: each must
+be named, with the same file by its real path. Whatever is missing is the reason of a warning
+(`Account.missing`), and the tab shows `L?`. An answer about another import than the engine has now is none
+(`Account.void`): the new import gets its own question.
+
+*What Lake names.* For a header without `module`, `lake setup-file` names every module behind it that a library
+of the workspace has. For a header with `module`, it names those that `public`, `meta` and `import all` lead to.
+Lean's server also loads the compiled code of the others, which are imported privately further down. Asked for
+the same imports without `module`, Lake names them all. So a file with a `module` header has a second question
+beside the first (`accountOf`). The two count only with the same settings and the same file for each module that
+both name (`SetupResult.agrees`). A build after the question changes the files that the engine watches.
 
 **Precompiled projects.** The set of plugins is per file and depends on its imports, so the record
 cannot know it for a file it has not seen, and a file elaborated without the plugins it needs is a

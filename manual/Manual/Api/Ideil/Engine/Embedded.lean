@@ -153,6 +153,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.inputs}
 
+{apiDecl Ideil.Engine.Embedded.loadedModules}
+
 {apiDecl Ideil.Engine.Embedded.cancelDoc}
 
 {apiDecl Ideil.Engine.Embedded.initProcess}

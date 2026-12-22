@@ -6,6 +6,7 @@ import Lean.Data.Json
 import Lean.Elab.ParseImportsFast
 import Ideil.Engine.CadInstall
 import Ideil.Engine.SrcPath
+import Ideil.Engine.Types
 import Ideil.Project.Workspace
 import Ideil.Project.ConfigDir
 import Ideil.Project.DefaultTarget
@@ -155,10 +156,6 @@ structure SetupResult where
   /-- Modules that Lake actually checked at their ordinary search-path locations, without those of
   `importArts`. An unlisted module found beside one of them need not be current. -/
   pathModules : Array (String × System.FilePath) := #[]
-  /-- The imports of the header that Lake did not name: modules of the toolchain, and modules that
-  no library of the project has. Lake says nothing about them, so its answer is none for a compiled
-  file that the search path leads to (`judge`). -/
-  unnamed : Array String := #[]
   deriving Repr, Inhabited, BEq
 
 /-- True if a later opening of the file can start with this answer, without a question to Lake.
@@ -190,6 +187,49 @@ def SetupResult.ledBy (r : SetupResult) (dirs : Array System.FilePath) : IO Bool
   let finder ← Engine.SrcPath.Finder.of dirs
   r.pathModules.allM fun (m, olean) =>
     finder.leads m.toName (Engine.SrcPath.oleanRoot m.toName olean)
+
+-- The `.olean` that the answer names for each module.
+private def SetupResult.named (r : SetupResult) : Std.HashMap Lean.Name System.FilePath := Id.run do
+  let mut named : Std.HashMap Lean.Name System.FilePath := {}
+  for (m, olean) in r.pathModules do named := named.insert m.toName olean
+  for (m, groups) in r.importArts do
+    if let some olean := groups[0]?.bind (·[0]?) then named := named.insert m.toName olean
+  return named
+
+/-- True if `r` names each module that `part` names, with the same `.olean`. -/
+def SetupResult.agrees (r part : SetupResult) : IO Bool := do
+  let all := r.named
+  part.named.toArray.allM fun (m, olean) => do
+    let some file := all[m]? | return false
+    return file == olean ||
+      (← Ideil.Rt.IO.physicalPath file) == (← Ideil.Rt.IO.physicalPath olean)
+
+/-- Why the answer does not account for each module of `loaded`, or `none` when it does. It accounts
+for a module that it names when the file it names is the one that was loaded, by its physical path.
+Lake says nothing about a module that it does not name. It can be one that no library has any more,
+whose old compiled file is still in a folder of the search path. -/
+def SetupResult.unaccounted? (r : SetupResult) (loaded : Engine.LoadedModules) :
+    IO (Option String) := do
+  let named := r.named
+  let finder ← Engine.SrcPath.Finder.of #[]
+  let missing (m : String) : String :=
+    s!"Lake does not name the imported module {m}, so its compiled file can be an old one"
+  let other (m : String) (file olean : System.FilePath) : String :=
+    s!"the module {m} was imported from {file}, and Lake names {olean}"
+  for (folder, modules) in loaded.folders do
+    let folder ← finder.physical folder
+    for m in modules do
+      let some olean := named[m.toName]? | return some (missing m)
+      if Engine.SrcPath.atModulePath m.toName olean then
+        if (← finder.physical (Engine.SrcPath.oleanRoot m.toName olean)) == folder then continue
+      let file := Lean.modToFilePath folder m.toName "olean"
+      unless (← Ideil.Rt.IO.physicalPath olean) == (← Ideil.Rt.IO.physicalPath file) do
+        return some (other m file olean)
+  for (m, file) in loaded.files do
+    let some olean := named[m.toName]? | return some (missing m)
+    unless (← Ideil.Rt.IO.physicalPath olean) == (← Ideil.Rt.IO.physicalPath file) do
+      return some (other m file olean)
+  return none
 
 /-- True if each `.olean` that the answer leads to is there. A build with the cache on, for example
 in a terminal whose environment turns it on, can take a module from the cache and remove its files
@@ -1303,15 +1343,7 @@ private def setupFileAt {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
   match r with
   | .exited 0 out _ =>
     match parseSetup out with
-    | .ok (r, named) =>
-      let imports ← match header? with
-        | some h => pure h.imports
-        | none =>
-          try pure (← Lean.parseImports' (← Ideil.Rt.IO.readFile file) file.toString).imports
-          catch _ => pure #[]
-      let names := (r.importArts.map (·.1) ++ r.pathModules.map (·.1)).map (·.toName)
-      let unnamed := (imports.map (·.module)).filter (!names.contains ·)
-      return ({ r with unnamed := unnamed.map toString }, named)
+    | .ok answer => return answer
     | .error e => return warn s!"lake setup-file: bad output ({e})"
   | .exited 3 out err =>
     if let some why := untracked? err then return warn s!"imports not built: {why}"
@@ -1530,16 +1562,9 @@ def lateVerdict (started late : SetupResult) : LateVerdict :=
     if roots.isEmpty && libs.isEmpty && !opts && !arts then .same
     else .restart (restartReason roots.size libs.size opts arts)
 
-/-- The warning for the import of module `m` when Lake answers for the header and does not name `m`,
-and a folder of the search path holds a compiled file of it. Lake leaves that file when the source
-of a module is taken away, or when no library has the module any more. -/
-def unnamedWarning (m : String) : String :=
-  s!"no library of the project has module {m}, so its compiled file can be an old one"
-
 /-- `lateVerdict` with the physical path of each folder and library (`Ideil.Rt.IO.physicalPath`), so
 that `/tmp/p` and `/private/tmp/p` are one folder. An engine whose search path leads to another file
-than Lake names for a module lacks that file (`SetupResult.ledBy`). An import that Lake did not name
-and that the engine finds in a folder of the project has no answer (`unnamedWarning`). -/
+than Lake names for a module lacks that file (`SetupResult.ledBy`). -/
 def judge (started late : SetupResult) : IO LateVerdict := do
   let real (ps : Array System.FilePath) : IO (Array System.FilePath) :=
     ps.mapM Ideil.Rt.IO.physicalPath
@@ -1548,11 +1573,8 @@ def judge (started late : SetupResult) : IO LateVerdict := do
                     plugins := ← real r.plugins }
   match lateVerdict (← c started) (← c late) with
   | .same =>
-    unless ← late.ledBy started.searchPath do return .restart (restartReason 0 0 (arts := true))
-    let finder ← Engine.SrcPath.Finder.of started.searchPath
-    match ← late.unnamed.findM? fun m => return !(← finder.files m.toName "olean").isEmpty with
-    | some m => return .warn (unnamedWarning m)
-    | none => return .same
+    if ← late.ledBy started.searchPath then return .same
+    return .restart (restartReason 0 0 (arts := true))
   | v => return v
 
 /-- Forget the cached answers and the record of the workspace at `root`, for each spelling of its

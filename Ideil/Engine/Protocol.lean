@@ -110,6 +110,8 @@ inductive Req where
   | inputs (scope : InputsScope)
   /-- `Engine.loadedLibs`. The answer is `Resp.libs`. -/
   | loadedLibs
+  /-- `Engine.loadedModules`. The answer is `Resp.modules`. -/
+  | loadedModules
   /-- Not an `Engine` field: the auto-blueprint extraction (`Ideil.Project.AutoBlueprintCore`), sent
   to a worker started for it only. The worker imports `modules` (which runs their initializers) and
   reads their declarations, with `own` as the modules of the project (for edges and ownership). It
@@ -246,6 +248,8 @@ inductive Resp where
   | inputs (i : InputsState)
   /-- `loadedLibs`' answer: the paths of the libraries. -/
   | libs (paths : Array String)
+  /-- `loadedModules`' answer. -/
+  | modules (m : Option LoadedModules)
   /-- The answer to `Req.autoBlueprint`. The result is in the file of the request. The answer has
   the counts and timings (ms) of the extraction. -/
   | autoBlueprint (modules declarations importMs extractMs : Nat)
