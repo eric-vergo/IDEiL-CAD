@@ -29,6 +29,8 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
   and replaces it with the refinement. A late answer for another camera is dropped.
 * an edit: the view takes the text under its own next version, keeps the picture marked out of
   date, drops an answer for the older version, and shows the new one when it comes;
+* a project that changes behind the same text (a module built again, imports that do not count any
+  more and count again after a save): the drawing is marked out of date, and the view asks again;
 * a tab closed and opened again with another text and the same edit generation (the tab's version
   repeats): the view's version still grows, and the worker lists the new text's solid;
 * each refusal: a file that does not match its hash, a name that is not a hash, a picture over the
@@ -109,11 +111,16 @@ structure Worker where
   scene? : IO.Ref (Option ByteArray)
   /-- How many pictures it was asked for. -/
   pictures : IO.Ref Nat
+  /-- Why the imports of its engine do not count, if so (`Session.settingsWarning?`). -/
+  refusal? : IO.Ref (Option String)
+  /-- True if the project changed since the last look (`Session.changed?`). -/
+  changed : IO.Ref Bool
 
 /-- A new stand-in worker with `fault`. -/
 def Worker.new (fault : Fault := .none) : IO Worker :=
   return { fault, given := ← IO.mkRef (0, ""), versions := ← IO.mkRef #[],
-           starts := ← IO.mkRef 0, scene? := ← IO.mkRef none, pictures := ← IO.mkRef 0 }
+           starts := ← IO.mkRef 0, scene? := ← IO.mkRef none, pictures := ← IO.mkRef 0,
+           refusal? := ← IO.mkRef none, changed := ← IO.mkRef false }
 
 /-- The solids that `text` names: one for each line `#cad <name>`, at that line. -/
 def solidsOf (text : String) : Array CadSolid :=
@@ -238,7 +245,9 @@ def opener (w : Worker) (restricted : Bool := false)
       if restricted then throw (IO.userError "Restricted Mode: this folder is not trusted")
       else LeanTests.Support.permit .engine
     let s ← Session.openFor src v text gate cfg
-    return { s with start := fun _ => w.start }
+    return { s with
+      start := fun _ => w.start, settingsWarning? := w.refusal?.get
+      changed? := w.changed.modifyGet (·, false) }
 
 /-! ## The user's side -/
 
@@ -290,6 +299,21 @@ def pump (sh : Shell) (preview := false) : IO Shell := do
     if jobs.isEmpty && idle && !busy then break
     IO.sleep 2
   return sh
+
+/-- The shell's ticks until the view has looked at its project, before it asks for anything new.
+The look comes with a save or a return to the window (`saved`), else with the time. -/
+def looked (sh : Shell) (saved := true) : IO Shell := do
+  let mut sh := if saved then { sh with st := sh.st.wantInputs } else sh
+  unless saved do
+    for l in sh.cadLive do l.look.modify ({ · with due := 0 })
+  for _ in [0:3000] do
+    sh ← App.Cad.sync sh
+    let over ← sh.cadLive.allM fun l => do
+      let k ← l.look.get
+      return !k.running && k.due > 0 && k.wanted == sh.st.inputsWanted && k.stale?.isNone
+    if over then break
+    IO.sleep 2
+  return { sh with st := settle sh.st }
 
 /-- The composed frame of the GUI. -/
 def frame (s : State) : Screen := PxFrame.screen s (render s s.cols s.rows)
@@ -505,6 +529,60 @@ def versions (check : Check) : IO Unit := do
   check "cad view: the document's tab back, the view no longer says it is closed"
     ((pane? s).any fun p => !p.srcGone && !(RunCad.statusText p).startsWith RunCad.goneLead)
     s!"{(pane? s).map RunCad.statusText}"
+  App.Cad.closeAll sh
+
+/-- The project behind the document changes, and the document does not. -/
+def projects (check : Check) : IO Unit := do
+  let w ← Worker.new
+  let sh ← opened w
+  let state (sh : Shell) : IO String := do
+    return s!"{(pane? sh.st).map fun p => (p.version, p.outOfDate, RunCad.statusText p)} \
+      starts={← w.starts.get} versions={← w.versions.get}"
+  let current (sh : Shell) (v : Nat) : Bool :=
+    (pane? sh.st).any fun p => p.version == v && !p.outOfDate && p.picture.any (·.version == v)
+  let asked ← w.pictures.get
+  let sh ← pump (← looked sh)
+  let sh ← pump (← looked sh (saved := false))
+  check "cad view: with nothing changed in the project, the view asks for nothing again"
+    (current sh 1 && (← w.pictures.get) == asked) (← state sh)
+  -- a module behind the document was built again
+  let mut sh := sh
+  for (saved, v) in [(true, 2), (false, 3)] do
+    let how := if saved then "after a save" else "without a save"
+    w.changed.set true
+    let old ← looked sh saved
+    let scr := frame old.st
+    check s!"cad view: a module was built again, seen {how}: the drawing is marked out of date"
+      ((pane? old.st).any (fun p => p.version == v && p.outOfDate &&
+          (RunCad.statusText p).startsWith RunCad.staleLead) &&
+        (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr "Out of date") (← state old)
+    sh ← pump old
+    check s!"cad view: the view asks again about the same text, {how}, and shows the new answer"
+      (current sh v && (← w.given.get) == (v, ← sampleText) && (← w.starts.get) == 1)
+      (← state sh)
+  -- the imports do not count any more
+  w.refusal?.set (some s!"{Ideil.Engine.Embedded.cadRefused}: imports not built: Dimensions")
+  w.changed.set true
+  sh ← pump (← looked sh)
+  let scr := frame sh.st
+  check "cad view: imports that do not count: the old drawing stays marked, with the reason"
+    ((pane? sh.st).any (fun p => p.version == 4 && p.outOfDate &&
+        (RunCad.statusText p).startsWith RunCad.staleFailedLead) &&
+      (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr "CAD worker: " &&
+      ((pane? sh.st).bind RunCad.workerText?).any fun t =>
+        (t.splitOn "imports not built: Dimensions").length > 1) (← state sh)
+  let starts ← w.starts.get
+  sh ← pump (← looked sh (saved := false))
+  check "cad view: with nothing changed since the refusal, no worker starts"
+    ((← w.starts.get) == starts && (pane? sh.st).any (·.version == 4)) (← state sh)
+  sh ← pump (← looked sh)
+  check "cad view: after a save the view asks once more, and has the reason again"
+    ((← w.starts.get) == starts + 1 && (pane? sh.st).any (fun p => p.version == 5 && p.outOfDate))
+    (← state sh)
+  w.refusal?.set none
+  sh ← pump (← looked sh)
+  check "cad view: after a save that makes the imports count, the view is current again"
+    (current sh 6) (← state sh)
   App.Cad.closeAll sh
 
 /-- The refusals of the worker's answers, each shown with its words and no picture. -/
@@ -811,6 +889,7 @@ def withSceneFolder (check : Check) (act : IO Unit) : IO Unit :=
 def run (check : Check) : IO Unit := withSceneFolder check do
   drawn check
   versions check
+  projects check
   refusals check
   labels check
   words check

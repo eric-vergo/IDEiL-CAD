@@ -113,6 +113,12 @@ Workspace detection is IDEiL's own (`Ideil.Project.find?`): walk up from the fil
 with `lakefile.lean` or `lakefile.toml`, read `lean-toolchain` there (with `Ideil.Rt.IO.readControl`: a
 regular file, never through a link, without blocking, bounded, because this runs before the folder is
 trusted). `engineWorkspace?` resolves a path package of an enclosing workspace to that workspace.
+The walk follows the physical path of the folder that holds the file, so a file has one workspace
+whatever path leads to its folder, and only a symbolic link to a file belongs to the folder that holds
+the link. The workspace's folder keeps the spelling of the file's path when that path goes through it
+(`spelledIn`), for the messages and the file tree. Two workspaces are equal when
+their folders have one physical path (`Workspace.realRoot`) and their lakefile and toolchain agree:
+`/tmp/p` and `/private/tmp/p` are one workspace.
 
 **The lookup** (`Ideil.Project.computeFull`): `lake --no-build setup-file <file>` and one `lake env
 printenv`, in parallel once the workspace has a manifest. Only the first writer needs an extra
@@ -126,6 +132,9 @@ What the answer carries goes to the engine as Lean's file worker uses it: the ro
 and `options` (the lakefile's `leanOptions` for the file's package and library, `--options`), which the
 engine merges as `FileWorker.setupImports` does. When a build finishes and the file had the "not built"
 warning or an error on line 1, the bridge restarts its engine so the new `.olean` files are imported.
+The lookup makes the engine. An engine asks Lake again before each import that leads to the CAD library,
+because what the lookup found can be out of date by then (`project-settings.md`, "The question before an
+import of `CadView`").
 
 ### Reusing the lookup across a project's files
 
@@ -328,7 +337,8 @@ Lean's task manager with its default size and map, rather than read, the `.olean
   first push holds only the commands checked so far, so the list would shrink and grow again; keeping
   them until the new worker is idle shows one consistent list (` stale`, `engine-worker.md`).
 - **Linking Lake** for workspace loading and `setup-file`: see "Lake as a subprocess".
-- **Passing `setup-file`'s per-module artifact map straight to the import**: the search path is enough.
+- **Passing the whole per-module artifact map of `setup-file` to the import**: only the modules that the
+  search path does not surely lead to go there with their files (`SetupResult.importArts`).
 - **Starting a precompiled project's later files from the record and relying on the restart**: measured
   slower for blueprint chapters and briefly wrong (`project-settings.md`, Measurements). A finer rule,
   starting from the record

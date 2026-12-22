@@ -39,7 +39,10 @@
 #    A flow of tests/gui/app-flows.sh takes its output folder first: --test "bash tests/gui/app-flows.sh
 #    /tmp/<ID>-app replay codesite" (the runner refuses a flow's name in that place).
 #    Every time, also the engine suite's `lookup` lane (step engine-lookup): `ideil-engine` on the
-#    command line looks a file up to the end and applies its project's options.
+#    command line looks a file up to the end and applies its project's options. And, after the reach
+#    step, its `census` lane (step engine-census): every symbol of compiled Lean code in the programs
+#    that run `#cad` and the libraries they load is one that the rule of `#cad` weakens or that no
+#    file can declare.
 # 3. Every fast static and documentation check of `qa.sh --quick`, every time (STATIC_STAGES: the
 #    checks and their self-tests, the syncs, doc-check with the builds it reads, feature-coverage,
 #    the API pages, docs-coverage). The proofs (scripts/proofs-check.sh: the sealed build, the
@@ -89,7 +92,7 @@ FRAME_UNITS="PixelHitPath.run,ThCompose.runAll,ThProv.runAll"
 # stub units that pin a recorded value another change can move (the Normal themes' digests)
 PINNED_UNITS="ThFixes.run"
 # the stages of `qa.sh --quick` this gate runs every time (step 3), by their qa.sh names
-STATIC_STAGES="purity local-headers sdk-link sealed-rules layer trust-suites toolchain-suites reach product-names merge-markers release-check gui-flows registry
+STATIC_STAGES="pass3d-build purity local-headers sdk-link sealed-rules layer trust-suites toolchain-suites reach product-names merge-markers release-check gui-flows registry
 gate-selftest brand-selftest brand app-identity crashdump-selftest home-guard-selftest qa-retry-selftest
 par-selftest docs-selftest accept-selftest style doc-check abbrev-sync casefold-sync codicon-sync theme-sync art-sync
 dmg-layout menu-check-guard feature-coverage api generator start-cost"
@@ -100,7 +103,7 @@ SUITE_STAGES="gui-<k>"
 STUB_SHARDS="${IDEIL_GUI_SHARDS:-4}"
 # the stages left to a full `qa.sh --quick` run (whole suites, slow or machine-wide checks)
 LEFT_STAGES="unit unit-timing gui-timing engine-unit auto-blueprint fuzz pty provenance pace
-dmg-build crashdump pass3d-build pass3d"
+dmg-build crashdump pass3d cad-delivery"
 # the test executables doc-check reads the modules of (their build output must be current), and the
 # umbrella modules that no executable imports
 DOC_TARGETS="ideil-test ideil-gui-test ideil-engine-test ideil-fuzz ideil-doc-check ideil-features ideil-reach
@@ -110,7 +113,7 @@ ideil-kernel-test ideil-rt-test ideil-interp-test ideil-product ideil-gui-produc
 # what the reach gate reads: every program of both builds and the native view's test program (their modules'
 # environments, every object of c/), the binaries for NativeSignatures, and every test module (the clock rule on the built environment)
 REACH_TARGETS="ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks
-ideil-native-test ideil-gui-test ideil-fuzz LeanTests"
+ideil-native-test ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs LeanTests"
 
 # the runs of the step tmp-leak (tmp_leak): a test program of .lake/build/bin and the selector it ends on
 TMP_LEAK_RUNS=("ideil-gui-test IDEIL_TEST_UNITS=NoUnitOfThisName" "ideil-gui-test IDEIL_TEST_SHARD=0/0"
@@ -361,6 +364,10 @@ if [ "$selftest" = 1 ]; then
   # earlier tree built it, and its step judges that tree
   main_text="$(awk '/^\[ -n "\$id" \]/ { m = 1 } m' "$0" | grep -v '^[[:space:]]*#')"
   built=" $(echo $(gate_targets "") $REACH_TARGETS $(echo "$main_text" | grep -oE 'bin/lake" build [a-z0-9 -]+' | sed 's/.*build //')) "
+  # The subpackage links the helper. lean-libs stages it in the app's bin directory.
+  case "$built" in *" cadview/cad-measure "*)
+    case "$built" in *" lean-libs "*) built="$built cad-measure " ;; esac
+  esac
   [ "$(echo "$main_text" | grep -c '\.lake/build/bin/ideil-gui-test')" -ge 1 ] ||
     { echo "selftest: the programs of the gate's main path were not read"; bad=1; }
   for p in $(echo "$main_text" | grep -oE '\.lake/build/bin/[a-z0-9-]+' | sed 's|.*/||') "${TMP_LEAK_RUNS[@]%% *}"; do
@@ -368,7 +375,7 @@ if [ "$selftest" = 1 ]; then
   done
   # NativeSignatures reads these binaries before the documentation and fuzz stages.
   qa_reach="$(sed -n '/^  tstage reach /s/.*build --wfail \(.*\) &&$/\1/p' scripts/qa.sh)"
-  for p in ideil-gui ideil-gui-product ideil-gui-test ideil-fuzz; do
+  for p in ideil-gui ideil-gui-product ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs; do
     case " $(echo $REACH_TARGETS) " in *" $p "*) ;; *) echo "selftest: gate reach must build $p"; bad=1 ;; esac
     case " $qa_reach " in *" $p "*) ;; *) echo "selftest: qa reach must build $p"; bad=1 ;; esac
   done
@@ -520,9 +527,17 @@ step reach bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail && "$IDE
   "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach plants && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach check &&
   "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach counts --check &&
   "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks-selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks' _ "$(echo $REACH_TARGETS)"
+# the symbols of the programs that run #cad, every time (the engine suite's `census` lane, with the editor's, the
+# terminal's and the shipped programs required, which the reach step built): a library that one of them comes to
+# link can bring code under symbols that a file's constants can have, and the lane fails on a symbol of a package
+# that #cad's rule does not list and on a name that a file can declare and the rule leaves exact
+step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-engine ideil-engine-lib ideil-engine-rt lean-libs \
+  ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
 step product-names bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
   bash scripts/product-check.sh static --selftest &&
-  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine'
+  bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine \
+    .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib \
+    .lake/build/lib/libleancad_LeanKernel.dylib'
 step merge-markers bash -c 'python3 -I scripts/merge-marker-check.py --selftest && python3 -I scripts/merge-marker-check.py'
 step release-check bash -c 'bash scripts/release-check.sh --selftest && bash scripts/release-check.sh --tracked'
 step gui-flows bash -c 'python3 -I scripts/gui-flow-check.py --selftest && python3 -I scripts/gui-flow-check.py'

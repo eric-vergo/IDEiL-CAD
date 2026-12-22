@@ -68,7 +68,7 @@ manual's build cache intact. `bundle-app.sh --test` fails unless all of them car
 ### The source in the app
 
 `Contents/Resources/src/` (`scripts/identity.sh source`) holds the tracked and untracked-not-ignored Lean
-sources of `Ideil/`, `IdeilGui/`, the root modules, `lakefile.lean`, `lean-toolchain`, `lake-manifest.json`,
+sources of `Ideil/`, `IdeilGui/`, `cadview/` with its package files, the root modules including `CadEntry`, `lakefile.lean`, `lean-toolchain`, `lake-manifest.json`,
 `LICENSE`, the C and Objective-C of `c/` and `mac/`, and the proofs package (its Lean files, lakefile, toolchain
 and manifest); no tests, docs or manual. It is read-only. `MANIFEST` is `# identity: …` and then
 `<sha256>  <bytes>  <path>` per file.
@@ -115,6 +115,15 @@ it shows.
   `_CodeSignature/`, the manual and the manifest itself, with its SHA-256, size and whether it is Mach-O; the
   manual as a file count and one tree hash (the SHA-256 of the sorted lines `<sha256>  <relative path>`, each
   ending in `\n`); the terminal editor beside the app (`extra`); and the normalisation in words.
+
+The CAD field `cad` of the input manifest fixes the local ad hoc signing policy, the target,
+identifiers, flags, entitlements and signing tool digest. The output manifest covers
+`cad-inventory.json`. This separate record lists the signed helper, both signed plugins,
+ordinary modules, library list and external toolchain files by size and raw SHA-256.
+The CAD verifier compares these values with the compiled records and the installed files
+after the outer signature. Product provenance uses the seal. Test provenance uses
+`.cad-phase-a` beside the test bundle to compare the private build's files and normalized
+links. See `bundled-libraries.md` for the order of the builds and checks.
 
 **The terminal editor's worker.** Beside the terminal editor are four relative symbolic links into the
 bundle (`ideil-engine`, `ideil-engine-rt`, `libideil_engine.dylib`, and the folder `lean-libs` of the

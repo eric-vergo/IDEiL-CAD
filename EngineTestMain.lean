@@ -325,8 +325,51 @@ def cadSession (args : List String) : IO UInt32 := do
     return 0
   finally closeAll
 
-/-- Install the test hooks, then run the engine program (or `--cad-session`). -/
+-- Use the same permit and trust store as the editor. Revocation must hide both a cached
+-- result and any later answer from a run that was still in progress.
+private def cadPermit (mode : String) (file : System.FilePath) (editing : Bool) :
+    IO UInt32 := do
+  let some folder := file.parent | throw (IO.userError "missing trust folder")
+  unless (← Ideil.Rt.TestHooks.get .trust) == some (folder / "folder.trust").toString do
+    throw (IO.userError "expected an isolated test trust store")
+  let ask := Ideil.Rt.Permit.ask .engine file
+  let permit ← ask
+  let (engine, pid) ← if mode == "embedded" then do
+      let (eng, _) ← Ideil.Project.createEmbedded permit file
+      pure (eng, pure (none : Option Nat))
+    else do
+      let (eng, handle, _) ← Ideil.Project.createSupervisedWith permit file (gate := ask)
+      pure (eng, handle.pid?)
+  try
+    let .ok bytes ← Ideil.Rt.IO.readControl file | throw (IO.userError "missing CAD fixture")
+    let some text := String.fromUTF8? bytes | throw (IO.userError "invalid CAD fixture")
+    engine.openDoc file text
+    unless ← engine.waitIdle 90000 do throw (IO.userError "not idle")
+    unless (← engine.diagnostics).any (·.message.contains "volume 24: exact, not proved") do
+      throw (IO.userError "no authorized measurement")
+    if mode != "embedded" && (← pid).isNone then throw (IO.userError "missing worker")
+    if editing then
+      engine.update 1 (text ++ "run_cmd IO.sleep 500\n#cad block (vec 0 0 0) (vec 2 3 5)\n")
+    unless ← Ideil.Project.Trust.revoke folder do throw (IO.userError "failed to revoke")
+    unless (← permit.stillHeld).isSome && (← engine.diagnostics).isEmpty do
+      throw (IO.userError "results after revocation")
+    unless ← Ideil.Project.Trust.grant folder do throw (IO.userError "failed to restore")
+    if mode == "embedded" then
+      unless ← engine.waitIdle 90000 do throw (IO.userError "did not finish")
+    else
+      for _ in [0:500] do
+        if (← pid).isNone then break
+        IO.sleep 10
+      if (← pid).isSome then throw (IO.userError "worker did not retire")
+    unless (← engine.diagnostics).isEmpty do throw (IO.userError "revived expired result")
+    printSafe "retired permit"
+    return 0
+  finally engine.shutdown
+
+/-- Install the test hooks, then run the engine program or a test session. -/
 def main (args : List String) : IO UInt32 := do
   Ideil.Rt.TestBuild.install
+  if let ["--cad-permit", mode, file, state] := args then
+    return ← cadPermit mode file (state == "editing")
   if let "--cad-session" :: rest := args then return ← cadSession rest
   engineMain args

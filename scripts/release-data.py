@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """The release's trusted handling of untrusted bytes: phase A's output tree, the strings read from
 the repository, the bundle's description and the signature policy (docs/design/proofs-package.md,
 "The release in three phases"). Run as `/usr/bin/python3 -I -S`; it reads no environment variable.
@@ -167,6 +167,8 @@ MARK_OPEN, MARK_CLOSE = b"<!--ideil-identity-->", b"<!--/ideil-identity-->"
 CHAPTER = "Proved-Properties"
 # The programs of the bundle and the sealed file each is (compared with SEAL's normalised digest).
 PROGRAMS = {"Contents/MacOS/IDEiL": ".lake/build/bin/ideil-gui-product",
+            "Contents/MacOS/cad-entry": ".lake/build/bin/cad-entry",
+            "Contents/MacOS/cad-measure": ".lake/build/bin/cad-measure",
             "Contents/MacOS/ideil-engine": ".lake/build/bin/ideil-engine",
             "Contents/MacOS/ideil-engine-rt": ".lake/build/bin/ideil-engine-rt",
             "Contents/Frameworks/libideil_engine.dylib": ".lake/build/lib/libideil_engine.dylib"}
@@ -178,7 +180,7 @@ GENERATOR = "Contents/Frameworks/libideil_vbp.dylib"
 LEAN_LIBS = "Contents/Resources/lean-libs"
 LEAN_LIBS_BUILD = ".lake/build/lean-libs"
 LEAN_LIBS_LIST = "libraries.txt"
-LEAN_LIBS_PLUGINS = ".lake/build/lib"
+LEAN_LIBS_PLUGINS = ".lake/build/cad-final"
 LEAN_LIBS_LINE = re.compile(r"([A-Za-z0-9_-]{1,64}) (-|lib[A-Za-z0-9_]{1,120}\.dylib) "
                             r"([A-Za-z0-9_]{1,64}(?:,[A-Za-z0-9_]{1,64})*) "
                             r"(-|[A-Za-z0-9_-]{1,64}(?:,[A-Za-z0-9_-]{1,64})*)\Z")
@@ -194,6 +196,8 @@ LEAN_LIBS_MAX = 1 << 16
 RUNTIME = 0x10000
 NO_LV = {"com.apple.security.cs.disable-library-validation": True}
 SIGNING = {"Contents/MacOS/IDEiL": (RUNTIME, {}),
+           "Contents/MacOS/cad-entry": (RUNTIME, {}),
+           "Contents/MacOS/cad-measure": (RUNTIME, {}),
            "Contents/MacOS/ideil-engine": (RUNTIME, NO_LV),
            "Contents/MacOS/ideil-engine-rt": (RUNTIME, NO_LV),
            "Contents/Frameworks/libideil_engine.dylib": (0, {}),
@@ -697,6 +701,10 @@ def final(app, seal, manifest, sign, editor):
                 continue
             if not want or got != want:
                 out.append(f"{rel}: not the checked program (normalised digest)")
+            if rel in plugins or rel == "Contents/MacOS/cad-measure":
+                src = PROGRAMS.get(rel, f"{LEAN_LIBS_PLUGINS}/{os.path.basename(rel)}")
+                if BM.sha256_bytes(data) != sealed.get(("file", src)):
+                    out.append(f"{rel}: different signed bytes from the seal")
             out += signature_problems(data, sign, rel)
     for rel in PROGRAMS:
         if not os.path.isfile(os.path.join(app, rel)):

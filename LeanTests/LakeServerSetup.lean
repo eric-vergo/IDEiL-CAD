@@ -84,8 +84,9 @@ def options (check : Check) : IO Unit := do
       .restart (restartReason 0 1)) ""
   check "late answer: the same options and libraries change nothing"
     (lateVerdict started started == .same) ""
-  let rec_ : ProjectRecord := { root := "/w", stamp := #[], leanPath := #[], srcPath := #[],
-                                precompiled := false, options := "{\"autoImplicit\":false}" }
+  let rec_ : ProjectRecord := { root := "/w", realRoot := "/w", stamp := #[], leanPath := #[],
+                                srcPath := #[], precompiled := false,
+                                options := "{\"autoImplicit\":false}" }
   check "quick start: a later file starts with the record's options"
     (rec_.setup.options == rec_.options) ""
   -- end to end: the answers of A and B differ only in their options
@@ -141,7 +142,8 @@ def plugins (check : Check) : IO Unit := do
   check "takePlugins: a process that cannot host plugins gives the import none"
     (left.isEmpty && (← Ideil.Engine.Embedded.pluginsLeftOut.get) == 2) ""
   let preRec : ProjectRecord :=
-    { root := "/w", stamp := #[], leanPath := #[], srcPath := #[], precompiled := true }
+    { root := "/w", realRoot := "/w", stamp := #[], leanPath := #[], srcPath := #[],
+      precompiled := true }
   check "quick start: a precompiled project is served to an engine that cannot load plugins"
     (preRec.serves "/w" #[] "/w/A.lean" (servePrecompiled := true) &&
      !preRec.serves "/w" #[] "/w/A.lean") ""

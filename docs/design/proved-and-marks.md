@@ -246,12 +246,39 @@ imported by the search path, which leads to the files Lake names, so a project w
 as before. The inputs of a module of the cache are the files Lake named and its record: a new build names
 other files and leaves the old ones as they were, so only the record's change shows it, and a restart of an
 engine with such imports asks Lake again (a restart with the setup kept would import the old files and
-find the record unchanged). A late setup whose `importArts` differ from the started one restarts the engine
+find the record unchanged). For the same reason no answer that names such files is kept for the next
+opening of a file (`project-settings.md`). A build can also come between Lake's answer and an import, and
+an edit of the header imports again with the answer the engine was created with. So the engine reads the
+record when it makes its list: the record names the files of the last build (`outputs`), and when they are
+not the ones the engine imported, the list says `changed` from the start (`Embedded.recordNames?`); a
+record that cannot be read, or names no files, makes it `incomplete` (`badTraceWhy`). The records are
+read one time for each import: about 30 ms more for 400 modules in the cache (`ideil-engine-test
+--inputs-cost`, its line `listed`), nothing for a project without it. Lake can also put files of the cache back into the build folder (it
+does so when the project does not turn the cache on and a build in a terminal did). It puts them back
+with the modification time of their first build, so their own time does not show that they came after the
+import; Lake writes the record at that moment, and a record as new as the import counts as a change for
+every module. A late setup whose `importArts` differ from the started one restarts the engine
 (`lateVerdict`). Weighed and not taken: stamping only the cache files (a new build is never found);
 watching the cache's folder (every build of any project writes there); `restoreAllArtifacts`, which makes
 Lake copy every module into the build folder (it is the project's choice, and the engines must follow
 what Lake names); passing the whole `importArts` (for a project without the cache it names the files the
 search path leads to, and it would send megabytes to every worker for nothing).
+
+**A module with two compiled files.** Lake leaves the compiled file of a module that moves to another
+package, or that is taken away. The import by a search path reads the first folder that holds the package
+of the module, so it can read the old file, whatever the order of the path is. Three rules hold instead:
+
+- A module that Lake names is imported from the file Lake names. When another build folder comes first for
+  its package, or holds an `.olean` of it too, it goes to the engine with its files, as a module of the
+  cache does (`SetupResult.exact`). The answer that says so is not kept, and no later file of the project
+  starts from the project record. An engine that started from the record is restarted when its search path
+  leads to another file than Lake names (`Setup.judge`, `SetupResult.ledBy`).
+- An edit of the header imports modules that Lake was not asked about. When two folders hold a compiled
+  file of such a module, the inputs are `incomplete` (`Embedded.twoFilesWhy`). They are too when it is in
+  the build folder of a package and no source folder of the project holds its source
+  (`Embedded.noSourceWhy`; only when Lake gave the source folders). The mark is the dot with the reason,
+  and Restart Engine asks Lake.
+- A kept answer is for the header Lake was asked about (`Setup.kept?`).
 
 **How often the inputs are asked about.** The bridge asks about every input before it reports `ready`
 (once per operation epoch: this question makes the engine's list), every engine when a build IDEiL started
@@ -328,7 +355,7 @@ one's engine said (`Guard.qualify`: `unconfirmed`, `?`). The project's settings 
 compares, for every project an engine was created for, a hash of the text, the modification time and the
 size of each settings file with what they were when the engine was created (`settingsToken`). The settings
 are the `lean-toolchain`, the lakefiles and the manifest of the workspace's own folder and of every package
-Lake has on local disk for it (`Project.settingsScan`, "The settings reach into the packages" below); a
+Lake has on local disk for it, and the workspace's package overrides (`Project.settingsScan`, "The settings reach into the packages" below); a
 difference opens the shown document anew with its project looked up again and takes back what the project's
 other engines said. Each engine is asked on a task of its own and a round waits 1.5 s for the answers
 (`Config.inputsAnswerMs`): an engine of IDEiL's own that stays silent (a stopped or hanging worker,
@@ -373,9 +400,10 @@ found when the tab is shown (`docs/proved/MARKS.md`, "What is not detected", ite
 
 **The settings reach into the packages.** What Lake gives a file depends on the lakefile, manifest and
 toolchain file of every package of the workspace, not only on the four files in its root: a package
-required by path sets its own libraries' options. `Project.settingsScan` lists the four files of the root
-and of each package the root's manifest places on disk (a path package's `dir`, a clone under
-`.lake/packages`) and of each folder a lakefile requires by path, followed through those packages'
+required by path sets its own libraries' options. `Project.settingsScan` lists the four files of the root,
+its package overrides (`.lake/package-overrides.json`, which move a package to another folder), and the
+four files of each package the manifest and the overrides place on disk (a path package's `dir`, a clone
+under `.lake/packages`) and of each folder a lakefile requires by path, followed through those packages'
 lakefiles, so a dependency of a dependency counts without a manifest. It is bounded (64 folders, 1 MiB of a
 file, 8 MiB in all), reads through the bounded control-file reader (no link, no FIFO), runs no Lake and
 fetches nothing. **A scan that reaches a bound says so** (`SettingsScan.gap?`: a folder past the 64th, a
@@ -689,6 +717,29 @@ unless the row has a diagnostic marker. The error lens draws the first line of t
 starts on a line two cells after the text, in the theme's lens colour for its severity (`View.drawLens`;
 `IDEIL_ERROR_LENS=off` and "View: Toggle Error Lens" switch it). Neither says anything about a kernel.
 
+### A result of `#cad`
+
+A `#cad` command gives a message with a label of its own, "exact, not proved" or "approximate"
+(`cad-command.md`). The label is about the check that gave it. So it stands alone only while the engine
+says that it finished this text, by the same test as the tick (`DocVerdict.finishedAt`). In every other
+state IDEiL shows words before the message (`State.resultLead?`): the reason of the tab's verdict
+("Dimensions was rebuilt since this file was checked"), "not confirmed yet" while a check runs (a message
+can be of the check before it), else "from the last check". A tab that is not the followed one always has
+words. They stand before the volume, so a text that is cut on the right keeps them.
+
+The words are made when a message is drawn (`State.shownDiags`), from the statements that the bridge
+published, and no engine is asked. The Problems list, the error lens, the infoview, the message line, F8
+and a press on the gutter take their texts from there. The message line keeps a text that a key or a press
+wrote, but only for what it was written for (`State.quoteOf?`). When another tab is followed, when the text
+or the messages of the tab are others, or when the result loses its confirmation, the text goes
+(`State.settleQuote`, after each event and each update of the bridge), and an older toast never has such a
+text. Records of the past stay as they are: the last messages of "Notifications: Show Recent Messages", the
+transcript of the Scratchpad and the output of a build.
+
+A message does not say which command gave it. IDEiL knows a result by its words: "volume" at the start of
+an information message, and a label on its first line. A document that is not in front gets its new result
+when it is shown.
+
 ### Colour on a generated site
 
 A site's success colours follow its kernel replay in the same way: every success colour of the site's
@@ -829,6 +880,10 @@ checked, the rest matches").
   unused variables, "goals accomplished", `mutual` members) under the embedded and supervised engines.
 - `LeanTests/Unit.lean`, `LeanTests/GuiFeatures.lean`, `tests/scenarios/65_progress_lens.txt`: the progress bar
   and the error lens.
+- `LeanTests/VerdictCurrency.lean` (`cad`: every state of a verdict, the drawn screen, the other half of a
+  split, the message line) and `tests/pty/test_verdict_ground.py` (a module built again in a terminal and with
+  F7 while its drawing is in a hidden tab or in the other half of a split): the words before a result of
+  `#cad`.
 
 The theorems of `proofs/` hold each tick to its rule, about the functions the views call: the tab's
 double tick (`tabCheck?_passed`), the gutter's (`declMark_proved`) and the bar's check item
@@ -844,6 +899,8 @@ world is the construction's, and it is tested, not proved.
    claims only that the elaborator reported no errors or warnings.
 2. **An imported source edited but not rebuilt** changes no mark of a tab already checked: Lean itself would
    still import the old `.olean`. A file whose engine starts in that state gets no answer from Lake and is `L?`.
+   A file whose imports lead to `CadView` is refused at its next import in that state, also in the same
+   engine (`project-settings.md`, "The question before an import of `CadView`").
 3. **Imports are identified by modification time and size** of the files their import read (every part of
    the build product), not by contents. A rebuilt import whose files all keep both is not noticed; until the
    next answer of its part (2 s and a round for the workspace's own modules; `max(2 s, 100 T) + T` for the

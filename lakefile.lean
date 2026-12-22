@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lake
 
@@ -80,10 +80,10 @@ as inherited entries, and `scripts/toolchain-suites-check.py` compares them with
 clones a package only when its folder under `.lake/packages` is missing or the folder's `origin` is
 not the URL of the manifest. Thus the folders are made from local clones at the pinned commit, with
 `origin` set to that URL, and a build needs no network. `scripts/dependency-pins.txt` pins the
-configuration files of each package by SHA-256. Only the test modules import leancad
-(`LeanTests/CadKernel.lean`), so the product programs do not contain it: the app carries its
-`LeanKernel` library as compiled modules and a plugin for the user's files (`bundledLibs` below),
-and `scripts/product-check.sh static` refuses a product program that links it.
+configuration files of each package by SHA-256. The app carries leancad's `LeanKernel` library as
+compiled modules and a plugin for the user's files (`bundledLibs` below). The separate
+`cad-measure` program links the kernel. `scripts/product-check.sh static` checks that link
+and rejects it in the editor and engine programs.
 
 ## References
 
@@ -142,10 +142,10 @@ that `docs/THIRD-PARTY.md` lists (no compiler warnings, the `kernel` program's r
 not decided refused, an exactness mark on every report, refusals as structures with a kind, and
 exact halved angles). The URL below is that
 of the planned fork, which is to hold this commit; it is not published yet, so the URL does not
-resolve. Of IDEiL's own modules only the test modules import it
-(`LeanTests/CadKernel.lean`), and the `#cad` command of the cadview package needs it; no program
-that `scripts/bundle-app.sh` ships links it. The app carries `LeanKernel` for the imports of the
-user's files (`bundledLibs`). The package folder
+resolve. The cadview package uses it for `#cad`, as do the kernel tests
+(`LeanTests/CadKernel.lean`). The app carries `LeanKernel` for imports in the user's files
+(`bundledLibs`). The shipped `cad-measure` program links it separately from the editors and
+engines. The package folder
 `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
 the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
 its `proofs/` package are not built. -/
@@ -682,7 +682,7 @@ def bundledLine (pkgName pluginFile : String) (roots deps : Array String) : Stri
 /-- The libraries of `bundledLibs` built for the app (see the heading above). The compiled modules
 are copied, so that the folder holds the modules of the listed libraries only (a module that an
 earlier build copied and this one does not is removed, and a copy that is missing or has another
-size than its module is made again); the plugin of each is linked from the same objects as
+contents than its module is made again); the plugin of each is linked from the same objects as
 Lake's own `shared` facet, with `bundledLinkArgs`. The result is the path of `libraries.txt`. -/
 target «lean-libs» pkg : System.FilePath := do
   let ws ← getWorkspace
@@ -696,15 +696,35 @@ target «lean-libs» pkg : System.FilePath := do
   let mut oleans : Array (Job System.FilePath) := #[]
   let mut plugins : Array (Job Dynlib) := #[]
   for lib in libs do
-    let mods ← (← lib.modules.fetch).await
+    let mut mods ← (← lib.modules.fetch).await
+    if lib.name == `CadView then
+      let some pin := ws.findLeanLib? `MeasurePin | error "missing measurement identity"
+      for m in ← (← pin.modules.fetch).await do
+        unless mods.any (·.name == m.name) do mods := mods.push m
     let dir := stage / lib.pkg.prettyName
     for m in mods do
       oleans := oleans.push (← m.olean.fetch)
       copies := copies.push (m.oleanFile, Lean.modToFilePath dir m.name "olean")
-    let objs ← mods.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
+    let mut native := mods
+    if lib.name == `CadView then
+      let some startup := ws.findLeanLib? `CadStartup | error "missing compiler initializer"
+      native := native ++ (← (← startup.modules.fetch).await)
+    let objs ← native.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
     let file := nameToSharedLib lib.libName
-    plugins := plugins.push (← buildLeanSharedLib lib.libName (pkg.sharedLibDir / file) objs #[]
-      (traceArgs := bundledLinkArgs file) (plugin := true))
+    let output := pkg.sharedLibDir / file
+    if System.Platform.isOSX then
+      let tool ← getLeanInstall
+      let flags := #["-fuse-ld=lld", "-nostdlib", "-target", System.Platform.target,
+        s!"-L{tool.sysroot}/lib/libc", s!"--sysroot={tool.sysroot}", s!"-L{tool.sysroot}/lib",
+        s!"-L{tool.leanLibDir}", s!"-Wl,-map,{output}.map"]
+      let args := bundledLinkArgs file ++ #["-Wl,-undefined,error", "-Wl,-dead_strip",
+        "-lleanshared", "-lSystem"]
+      let links := if lib.name == `CadView then plugins else #[]
+      plugins := plugins.push (← buildSharedLib lib.libName output objs links flags args
+        (← getLeanCc).toString (plugin := true) (linkDeps := true))
+    else
+      plugins := plugins.push (← buildLeanSharedLib lib.libName output objs #[]
+        (traceArgs := bundledLinkArgs file) (plugin := true))
     let deps ← (← lib.pkg.transDeps.fetch).await
     let needed := libs.filter (fun o => deps.any (·.baseName == o.pkg.baseName))
     let roots := mods.foldl (init := #[]) fun rs m =>
@@ -713,13 +733,37 @@ target «lean-libs» pkg : System.FilePath := do
     lines := lines.push (bundledLine lib.pkg.prettyName file roots (needed.map (·.pkg.prettyName)))
   let text := "\n".intercalate lines.toList ++ "\n"
   let list := stage / "libraries.txt"
-  ((Job.collectArray oleans).mix (Job.collectArray plugins)).mapM fun _ => do
-    -- a copy that is missing, or whose size is not that of its module, is made again with the rest
+  let some helper := ws.findLeanExe? `«cad-measure» | error "missing measurement program"
+  let tc ← getLeanInstall
+  let built := (Job.collectArray oleans).mix (Job.collectArray plugins)
+  (built.mix (← helper.exe.fetch)).mapM fun _ => do
+    let tool := pkg.binDir / "cad-measure"
+    let receipt := helper.pkg.dir / "CadView" / "Cad" / "helper.receipt"
+    let signed ← receipt.pathExists
+    let program ← IO.FS.readBinFile (if signed then
+      helper.pkg.buildDir / "cad-final" / "cad-measure" else helper.file)
+    IO.FS.createDirAll pkg.binDir
+    let copy ← if ← tool.pathExists then IO.FS.readBinFile tool else pure ByteArray.empty
+    if copy != program then
+      IO.FS.writeBinFile tool program
+      IO.setAccessRights tool { user := { read := true, execution := true, write := true } }
+    -- Derive module and plugin paths from the graph, including the measurement pin.
+    let modules := copies.map fun (_, dst) =>
+      (dst.toString.drop (pkg.buildDir.toString.length + 1)).toString
+    let images := libs.map fun lib => "lib/" ++ nameToSharedLib lib.libName
+    let paths := "\n".intercalate (modules ++ images ++ #["lean-libs/libraries.txt"]).toList
+    let manifest := pkg.buildDir / "cad-inputs.txt"
+    let previous ← if ← manifest.pathExists then IO.FS.readFile manifest else pure ""
+    unless previous == paths do
+      IO.FS.writeFile manifest paths
+    addPureTrace paths "protected modules"
+    -- A missing or changed copy is made again with the rest.
     let stale ← copies.anyM fun (src, dst) => do
       if !(← dst.pathExists) then return true
-      return (← dst.metadata).byteSize != (← src.metadata).byteSize
+      return (← IO.FS.readBinFile dst) != (← IO.FS.readBinFile src)
     if stale && (← list.pathExists) then IO.FS.removeFile list
     addPureTrace text "libraries"
+    let inputs ← getTrace
     buildFileUnlessUpToDate' list (text := true) do
       -- the modules of an earlier build that this one does not make (a library taken off the list)
       let keep := copies.map (·.2)
@@ -731,7 +775,46 @@ target «lean-libs» pkg : System.FilePath := do
         if let some d := dst.parent then IO.FS.createDirAll d
         IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
       IO.FS.writeFile list text
+    addTrace inputs
+    -- Measure the actual inputs here. A cached sidecar of the link cannot identify a signed copy.
+    let final := pkg.buildDir / "cad-final"
+    let sealedPlugins ← (final / "plugins.receipt").pathExists
+    let mut files := #[list, tool, tc.sysroot / "bin" / "lean", tc.sysroot / "bin" / "lake"]
+    if signed then files := files.push receipt
+    if sealedPlugins then files := files.push (final / "plugins.receipt")
+    for lib in libs do
+      files := files.push ((if sealedPlugins then final else pkg.sharedLibDir) /
+        nameToSharedLib lib.libName)
+    for name in #["libleanshared", "libleanshared_1", "libleanshared_2", "libInit_shared",
+        "libLake_shared"] do
+      let f := tc.leanLibDir / (name ++ ".dylib")
+      if ← f.pathExists then files := files.push f
+    for file in files ++ copies.map (·.2) do
+      addTrace (.ofHash (← computeBinFileHash file) file.toString)
     return list
+
+/-- Record the manifest as a direct input after the library job has written it.
+Lake omits the children of the library job's trace in the trace of the module. -/
+target cadManifest pkg : System.FilePath := do
+  (← «lean-libs».fetch).mapM fun _ => do
+    let file := pkg.buildDir / "cad-inputs.txt"
+    setTrace (← BuildTrace.compute file)
+    return file
+
+/-- Only the host identity depends on the final programs and compiled CAD module files. -/
+lean_lib CadPins where
+  roots := #[`Ideil.Engine.CadPins, `Ideil.Engine.RuntimePins]
+  needs := #[«lean-libs», cadManifest]
+
+/-- The adapter for the pinned Lake command parser and build workspace, with the lookup of the
+imports that Lake does not record. -/
+lean_lib CadLake where
+  roots := #[`CadEntry.Driver, `CadEntry.Imports]
+
+/-- The private entry point of the compiler and Lake distribution. -/
+lean_exe «cad-entry» where
+  root := `CadEntry
+  supportInterpreter := true
 
 /-- The unit tests of the pure editor, UI, terminal and project modules. -/
 lean_exe «ideil-test» where

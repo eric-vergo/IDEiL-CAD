@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Lean
 import Lean.Server.FileWorker.RequestHandling
 import Ideil.Engine.Types
+import Ideil.Engine.Embedded.Plugins
 
 /-!
 # Embedded engine: shared state and request infrastructure
@@ -29,13 +30,21 @@ namespace Ideil.Engine.Embedded
 
 open Lean Lean.Language Lean.Server
 
+/-- What one run of a processor tells the engine's header callback (`Embedded.setupImports`). -/
+structure RunCall where
+  /-- Why nobody waits for the run any more, when that is so. The callback then ends a question
+  about its import. -/
+  over? : IO (Option String) := pure none
+  /-- True for a fresh elaboration beside the current run (`Embedded.sideRun`). -/
+  beside : Bool := false
+
 /-- An incremental processor of Lean, as `Language.mkIncrementalProcessor` builds it, that keeps the
 snapshot of its last run in `old`. Its next run takes from that snapshot what it can. A run from
 that snapshot cut back to its header (`Language.Lean.truncateToHeader`, `Embedded.Proc.run`) takes
 the header's import when the header is unchanged and elaborates every command afresh. -/
 structure Proc where
   /-- `Language.Lean.process` with the engine's header callback (`Embedded.setupImports`). -/
-  process : Option Lean.InitialSnapshot → ProcessingM Lean.InitialSnapshot
+  process : RunCall → Option Lean.InitialSnapshot → ProcessingM Lean.InitialSnapshot
   /-- The snapshot of the last run, `none` before the first. -/
   old : IO.Ref (Option Lean.InitialSnapshot)
 
@@ -91,6 +100,18 @@ structure InputFile where
   module whose record of its build is. -/
   inPackages : Bool := false
   deriving Inhabited
+
+/-- The file `path` of the module `module` as it is now, or that it is not there. -/
+def InputFile.at (module : String) (path : System.FilePath) (inPackages : Bool := false) :
+    IO InputFile := do
+  match ← fileStamp path with
+  | some (mtimeNs, size) => return { module, path, mtimeNs, size, inPackages }
+  | none => return { module, path, mtimeNs := 0, size := 0, absent := true, inPackages }
+
+/-- True if the file is as it was listed: with the same time and size, or still not there. -/
+def InputFile.same (f : InputFile) : IO Bool := do
+  let now ← fileStamp f.path
+  return if f.absent then now.isNone else now == some (f.mtimeNs, f.size)
 
 /-- The build products of one import (`Embedded.inputs`). -/
 structure InputsBase where
@@ -205,14 +226,27 @@ structure State where
   /-- The last time when this engine started an import (ns after the Unix epoch, taken when
   `Embedded.setupImports` starts). `0` means never. -/
   importAt : IO.Ref Nat
+  /-- A number that changes when nobody waits any more for the import that runs: at an open, at a
+  restart, at a version whose header is another one or does not read, and at the end of the engine.
+  The question to Lake about an import ends when the number is not that of its run any more
+  (`RunCall.over?`). -/
+  epoch : IO.Ref Nat
   /-- The build products the last import read, listed at the first `Embedded.inputs` after it. -/
   inputsBase : IO.Ref (Option InputsBase)
+  /-- The files behind the last header that led to the CAD library, as they were before Lake was
+  asked about it (`Embedded.ImportContext.expect`): each `.olean` of the project, and Lake's record
+  of its build. They are inputs of a header that was refused (`Embedded.listInputs`). It is empty
+  when the last import was not asked about. -/
+  reached : IO.Ref (Array InputFile)
   /-- The native libraries of the project that the engine was given (its `dynlibs` and plugins).
   Those that the process loaded are inputs of every check (`Embedded.loadedLibs`). -/
   libs : Array System.FilePath := #[]
-  /-- The build products that Lake names for modules outside the search path (its artifact cache):
-  the import reads these files for those modules (`Lean.importModules`'s `arts`), and they are the
-  inputs of those modules (`Embedded.listInputs`). -/
+  /-- The source folders of the project, when Lake gave them (`Embedded.listInputs`). -/
+  sources? : Option (Array System.FilePath) := none
+  /-- The build products that Lake names for modules that the search path does not surely lead to
+  (its artifact cache, a second file in another build folder): the import reads these files for
+  those modules (`Lean.importModules`'s `arts`), and they are the inputs of those modules
+  (`Embedded.listInputs`). -/
   importArts : NameMap ImportArtifacts := {}
 
 /-- True if the range `r` contains the position `p`, ends included (messages and declarations). -/

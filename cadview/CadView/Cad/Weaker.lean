@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import LeanKernel
@@ -42,7 +42,8 @@ leancad says itself whether `LeanKernel.degrees` rounds a given angle
 (`LeanKernel.degreesExactness`). Where a call of `degrees` is written in the term itself with a
 closed angle that reaches nothing outside leancad and Lean's own library (`CadView.Cad.degreesArgs`,
 `CadView.Cad.angleAskable`), the `#cad` command asks leancad about that angle, and a call whose
-angle leancad marks exact is not counted (`CadView.Cad.keptParts`). Every other use of
+argument Lean checks and whose two marks are exact is not counted
+(`CadView.Cad.keptParts`). Every other use of
 `degrees` is, as its entry says: a call inside a definition, or an angle that uses one, is run by
 code compiled before, which need not compute the definition's value. The mark, and the cosine and
 sine of the call, come from code compiled for the `#cad` command, in which a `@[csimp]` lemma in
@@ -67,10 +68,32 @@ on each such lemma as compiled code relies on a proof, so the lemma is one of th
 axioms decide whether the term is evaluated at all (`CadView.Cad.Scan.proofSites`); one that
 rests on an axiom other than the three standard ones also has a warning
 (`CadView.Cad.unprovedHits`), and the function that each puts in place is scanned. A definition
-outside leancad and Lean's own library with `implemented_by` or `extern`, or a constant there
-that an initialization gives its compiled value when its module is imported (`@[init]`,
+outside leancad and Lean's own library with `implemented_by`, `extern` or `export`, or a constant
+there that an initialization gives its compiled value when its module is imported (`@[init]`,
 `initialize`), makes the label approximate too (`CadView.Cad.compiledOther?`): its compiled code
-is other code than its value. So does a `partial` definition outside them
+is other code than its value. A declaration with `export` runs whatever code the process holds
+under the symbol that the attribute names; so does a constant of any module under whose symbol a
+declaration outside leancad and Lean's own library is exported (`CadView.Cad.exportedOver`), a
+constant under whose own symbol a process can hold code of a module that the file need not import
+(`CadView.Cad.heldUnder?`: a constant compiled under a symbol that begins with the prefix of a
+package of the app's programs or of the libraries that they load, whatever its own package, as a
+symbol does not show where the name of its package ends, or one without a package whose name
+carries the first component of a part of Lean's toolchain outside its library, such as `Lake`;
+the package is read as the compiler reads it for the symbol, from Lean's table of the modules of
+constants), and a constant whose name a scan of the same process saw compiled under a symbol of
+other code
+(`CadView.Cad.otherCodeNames`), as Lean's interpreter keeps the code that it found under a symbol
+for a name until the process ends. A copy of leancad other than the one that this package was
+built with, whose declarations or the code that runs in their place differ
+(`CadView.Cad.kernelDiffers?`), makes every label approximate: only that leancad is trusted, and a
+process that loads its library holds its code under the same symbols.
+One pair is excepted: the constructor index `T.ctorIdx` that Lean
+generates for an inductive type of the file with several constructors, run as `T.ctorIdx._impl`,
+which reads the tag of the value's object (`getObjTagNat`), and whose tag is the index. The pair
+is recognized by its content, rebuilt as Lean's generator builds it (`CadView.Cad.ctorIdxKind`),
+not by its name, and only when its `implemented_by` was set once in the file; an index of an
+imported module keeps the weaker label, since a module keeps only the last value of that
+attribute. So does a `partial` definition outside them
 (`CadView.Cad.partialDef`): Lean's logic gives it an arbitrary value of its type, and its compiled
 code runs its body, which need not compute that value; so does any other constant there beside
 which a declaration `Compiler.mkUnsafeRecName c` exists that Lean did not make from its body
@@ -131,6 +154,18 @@ entry of the list: every constructor of leancad reaches `prim`, with a box that 
 The definitions that Lean makes for a `match` are not looked into
 (`CadView.Cad.madeForMatch`): they only hand on what the value they take apart holds.
 
+leancad also takes the numbers of a surface that it is given. It refuses one whose numbers are not
+those of its kind (`LeanKernel.Surf.proper`), but that check is not complete for every kind: an
+ellipsoid whose semi-axes are not perpendicular to each other passes it and is measured as if they
+were. And some kinds leancad measures by a rule that does not hold for every part of such a surface:
+a saddle cut by a plane is measured as if the cut were one of its straight lines. So a term that
+gives the recipe a surface of such a kind by hand gets the weaker label
+(`CadView.Cad.Scan.surfaces`): where the term itself, or the value of a constant outside leancad and
+Lean's own library that it reaches, names the constructor of such a kind
+(`CadView.Cad.surfaceKinds`) or a function of leancad that gives one to its caller
+(`CadView.Cad.makesSurface`), outside the proofs and types that compiled code erases. The solids
+that leancad's own constructors make keep the label.
+
 leancad and Lean's own library are the modules that this package was built with, listed when it is
 built (`CadView.Cad.isKernel`, `CadView.Cad.isLeanLibrary`), not every module under their first
 components: a module of a project named `LeanKernel.X` or `Lean.X` is looked into like any other.
@@ -143,6 +178,8 @@ which it meets them (`CadView.Cad.scan`), and what it keeps between commands, th
 imported modules of the form of a `@[csimp]` lemma and the owners of the imported constants,
 belongs to one import of those modules (`CadView.Cad.ImportRef`, `CadView.Cad.importedOwnersExt`):
 a module rebuilt and imported again in the same process is read again.
+The names that a scan saw compiled under a symbol of other code are kept for the whole process
+(`CadView.Cad.otherCodeNames`).
 
 ## Main definitions
 
@@ -152,6 +189,10 @@ a module rebuilt and imported again in the same process is read again.
   place of a constant.
 * `CadView.Cad.compiledOther?`, `CadView.Cad.opaqueCode`, `CadView.Cad.opaqueBelow`: compiled code
   that is other code than the value it stands for.
+* `CadView.Cad.foreignExports`, `CadView.Cad.exportedOver`, `CadView.Cad.heldUnder?`,
+  `CadView.Cad.otherCodeNames`: code found under a symbol that an `export` attribute names, or
+  that a process holds for a module that the file need not import.
+* `CadView.Cad.kernelDiffers?`: a copy of leancad other than the one this package was built with.
 * `CadView.Cad.degreesArgs`, `CadView.Cad.angleBlockers`: the calls of
   `LeanKernel.degrees` that leancad is asked about.
 * `CadView.Cad.uncoveredReaders`: the functions of leancad that make a solid from a boundary or in
@@ -159,6 +200,8 @@ a module rebuilt and imported again in the same process is read again.
 * `CadView.Cad.erased`, `CadView.Cad.keptParts`: what compiled code keeps of a term.
 * `CadView.Cad.takesBox`, `CadView.Cad.handBoxUses`, `CadView.Cad.madeForMatch`: the boxes that
   a term gives by hand.
+* `CadView.Cad.surfaceKinds`, `CadView.Cad.makesSurface`, `CadView.Cad.givesSurface`: the surfaces
+  that a term gives by hand.
 * `CadView.Cad.partialDef`, `CadView.Cad.compiledOther?`: definitions whose compiled code is other
   code than their value.
 * `CadView.Cad.unprovedProofs`, `CadView.Cad.axiomsOf`: the constants that a term reaches that rest
@@ -293,6 +336,46 @@ def isLeanLibrary (m : Name) : Bool :=
 (`kernelModules`). -/
 def isKernel (m : Name) : Bool :=
   kernelModules.contains m
+
+/-- A digest of the declarations of the module `m` in `env`: the name and the type of each of its
+constants, the value of each definition and opaque constant, and what compiled code runs in a
+constant's place (`implemented_by`, `@[extern]`, `@[export]`, `@[init]`, `@[csimp]`), in the
+module's order. `none` when `env` does not import `m`. -/
+def moduleDigest (env : Environment) (m : Name) : Option UInt64 := do
+  let i ← env.getModuleIdx? m
+  let data ← env.header.moduleData[i.toNat]?
+  return data.constants.foldl (init := hash m) fun h ci =>
+    let h := mixHash (mixHash h (hash ci.name)) ci.type.hash
+    let h := mixHash h (hash (Compiler.getImplementedBy? env ci.name,
+      getExportNameFor? env ci.name, isExtern env ci.name, getInitFnNameFor? env ci.name,
+      Compiler.hasCSimpAttribute env ci.name))
+    match ci with
+    | .defnInfo d => mixHash h d.value.hash
+    | .opaqueInfo d => mixHash h d.value.hash
+    | _ => h
+
+open Elab Term in
+/-- `kernel_digests%`: the digest (`moduleDigest`) of each module of leancad's kernel
+(`kernelModules`) where it is elaborated, sorted by the module's name. -/
+local elab "kernel_digests%" : term => do
+  let env ← getEnv
+  let ms := kernelModules.toArray.qsort (·.toString < ·.toString)
+  return toExpr (ms.filterMap fun m => (moduleDigest env m).map (m, ·))
+
+/-- The digest (`moduleDigest`) of each module of leancad's kernel that this package was built with
+(`kernelModules`), sorted by the module's name: the declarations whose compiled code the programs
+that link this package hold. -/
+def builtKernelDigests : Array (Name × UInt64) := kernel_digests%
+
+/-- The first module of leancad's kernel, by name, whose declarations in `env`, or the code that
+runs in their place, differ from those that this package was built with (`builtKernelDigests`), or
+that `env` does not import: a project can bring its own copy of leancad. Only the leancad that this
+package was built with is trusted, and a process that loads leancad's library as a plugin holds its
+compiled code under the same symbols (those of the package `leancad`), where Lean's interpreter runs
+it for the constants of the copy, which need not compute their values. `none` when every module is
+the one it was built with. -/
+def kernelDiffers? (env : Environment) : Option Name :=
+  builtKernelDigests.findSome? fun (m, d) => if moduleDigest env m == some d then none else some m
 
 /-- For each constant that a module of `env` outside leancad and Lean's own library (`isKernel`,
 `isLeanLibrary`) declares under a name to which Lean's table of the modules of constants
@@ -545,18 +628,239 @@ def ownTwin (env : Environment) (c : Name) : Bool :=
     ((Elab.Structural.eqnInfoExt.find? env c).isSome || (Elab.WF.eqnInfoExt.find? env c).isSome ||
       (Elab.PartialFixpoint.eqnInfoExt.find? env c).isSome)
 
+/-- The constructor index that Lean generates for an inductive type, with the compiled code that it
+gives the index (`generatedCtorIdx?`). -/
+structure CtorIdxCode where
+  /-- The universe parameters of both, those of the type. -/
+  levelParams : List Name
+  /-- The type of both: the parameters and indices of the type, then a value of it, to `Nat`. -/
+  type : Expr
+  /-- The value of the index `T.ctorIdx`: the value taken apart (`T.casesOn`), with the index of
+  each constructor as its alternative. -/
+  value : Expr
+  /-- The value of its compiled code `T.ctorIdx._impl`: the tag of the value's object
+  (`getObjTagNat`). -/
+  impl : Expr
+
+open Meta in
+/-- The constructor index `T.ctorIdx` and its compiled code `T.ctorIdx._impl` that Lean generates
+for the inductive type `ind` of the environment, built the way the generator of the pinned toolchain
+builds them (`Lean.mkCtorIdx` and the function beside it that makes `_impl`, in
+`Lean.Meta.Constructions.CtorIdx`), step for step, so that the declarations can be compared with
+them term for term. Lean makes the compiled code only for a type that is not `unsafe`, eliminates
+into `Type`, has more than one constructor and is none of the types with a representation of their
+own in the runtime (`Lean.Compiler.LCNF.isRuntimeBuiltinType`): for those the tag of a value's
+object is the index of its constructor. `none` for every other type, and when the construction
+fails. -/
+def generatedCtorIdx? (ind : Name) : MetaM (Option CtorIdxCode) := do
+  let some (.inductInfo info) := (← getEnv).find? ind | return none
+  if info.isUnsafe || info.numCtors ≤ 1 || Compiler.LCNF.isRuntimeBuiltinType ind then
+    return none
+  try
+    if ← isPropFormerType info.type then return none
+    let casesOnName := mkCasesOnName ind
+    let some casesOnInfo := (← getEnv).find? casesOnName | return none
+    unless casesOnInfo.levelParams.length > info.levelParams.length do return none
+    let us := info.levelParams.map mkLevelParam
+    forallBoundedTelescope info.type (info.numParams + info.numIndices) fun xs _ =>
+      withImplicitBinderInfos xs do
+        let params : Array Expr := xs[:info.numParams]
+        let indices : Array Expr := xs[info.numParams:]
+        let indType := mkAppN (mkConst ind us) xs
+        let natType := mkConst ``Nat
+        let type ← mkForallFVars xs (← mkArrow indType natType)
+        let value ← withLocalDeclD `x indType fun x => do
+          let motive ← mkLambdaFVars (indices.push x) natType
+          let mut v := mkConst casesOnName (Level.one :: us)
+          v := mkAppN v params
+          v := mkApp v motive
+          v := mkAppN v indices
+          v := mkApp v x
+          for c in info.ctors do
+            let cInfo ← getConstInfoCtor c
+            let cType ← instantiateForall cInfo.type params
+            let alt ← forallBoundedTelescope cType cInfo.numFields fun ys _ =>
+              mkLambdaFVars ys (mkRawNatLit cInfo.cidx)
+            v := mkApp v alt
+          mkLambdaFVars (xs.push x) v
+        let impl ← forallTelescope type fun args _ => do
+          let discr := args[args.size - 1]!
+          let discrType ← inferType discr
+          mkLambdaFVars args
+            (mkApp2 (mkConst ``getObjTagNat [← getLevel discrType]) discrType discr)
+        return some { levelParams := info.levelParams, type, value, impl }
+  catch _ => return none
+
+/-- The number of times that the module being elaborated set the `implemented_by` of its
+declaration `c`: Lean keeps, for that module, each declaration whose attribute was set, once for
+each time, while an imported module keeps only the last value of each. -/
+def implementedBySets (env : Environment) (c : Name) : Nat :=
+  ((Compiler.implementedByAttr.ext.getState env).1.filter (· == c)).length
+
+/-- What `#cad` knows of a constant named `T.ctorIdx` and the compiled code that its
+`implemented_by` names (`ctorIdxKind`). -/
+inductive CtorIdxKind where
+  /-- Not the constructor index and compiled code that Lean generates for `T`. -/
+  | other
+  /-- The constructor index and compiled code that Lean generates for `T`, declared in the module
+  being elaborated, which set the `implemented_by` of the index once. -/
+  | own
+  /-- The content that Lean generates for `T`, but declared in an imported module, which keeps only
+  the last value of the `implemented_by` of the index, or with that attribute set more than once
+  in the module being elaborated: code compiled while it named other code ran that code. -/
+  | unverified
+  deriving BEq, Inhabited
+
+/-- What `#cad` knows of the constant `c` (`CtorIdxKind`). The pair is recognized by its content,
+not by its names alone or by who declared it: `c` is named `T.ctorIdx` for an inductive type `T`
+of the environment, its `implemented_by` names `T.ctorIdx._impl`, and `c` (safe) and that
+definition (`unsafe`) are, in their universe parameters, types and values, exactly what the
+generator makes for `T` (`generatedCtorIdx?`). The two values decide; the compares of safety,
+universe parameters and types are a second guard. The code that Lean compiles from that value of
+`T.ctorIdx._impl` reads the tag of the value's object, which for such a type is the index of its
+constructor, the value of `c` in Lean's logic; so a pair with that content is right whoever
+declared it. The recognition looks at the content and at the `implemented_by` of `c`, and at
+nothing else: every other attribute of either declaration that gives it other compiled code (an
+`export`, an `extern`, an `implemented_by` on the code, a twin) is judged as for any constant
+(`compiledOther?`) and weakens the label by itself. It is `own` when, besides, `c` is declared in
+the module being elaborated and that module set its `implemented_by` once (`implementedBySets`):
+every code compiled there that calls `c` ran that definition or the value of `c`. An attribute set
+more than once, or one of an imported module, which keeps only its last value, leaves open what
+code compiled in between ran (`unverified`). -/
+def ctorIdxKind (c : Name) : MetaM CtorIdxKind := do
+  let .str ind "ctorIdx" := c | return .other
+  let env ← getEnv
+  let impl := Name.mkStr c "_impl"
+  unless Compiler.getImplementedBy? env c == some impl do return .other
+  let (some (.defnInfo d), some (.defnInfo i)) := (env.find? c, env.find? impl) | return .other
+  let some g ← generatedCtorIdx? ind | return .other
+  unless d.safety == .safe && i.safety == .unsafe && d.levelParams == g.levelParams &&
+      i.levelParams == g.levelParams && d.type == g.type && i.type == g.type &&
+      d.value == g.value && i.value == g.impl do
+    return .other
+  if (env.getModuleIdxFor? c).isNone && implementedBySets env c == 1 then return .own
+  return .unverified
+
+/-- True if `c` is `T.ctorIdx._impl` with the content that Lean generates for the compiled code
+of the constructor index `T.ctorIdx` (`ctorIdxKind` of the index is not `other`). Its value reads
+the tag of an object with `getObjTagNat`, an opaque constant of Lean's own library that is
+accepted there and only there: the scan does not follow that value, while it follows everything
+else that running `c` can run (`runs`). `c` is unsafe, so code reaches it only through an
+`implemented_by` that names it, and each such attribute weakens the label except the one of an
+index that is `own` (`compiledOther?`). -/
+def generatedCtorIdxCode (c : Name) : MetaM Bool := do
+  let .str idx "_impl" := c | return false
+  return (← ctorIdxKind idx) != .other
+
+/-- The first components of the modules of Lean's toolchain outside the library that `#cad` reads
+as Lean's own (`Init`, `Std`, `Lean`): Lake and the programs beside it. A process that runs Lean
+holds the compiled code of some of them without importing them: Lake gives the worker of a file of
+a Lake project Lake's own library as a plugin, and that library holds Lake's code and the exporter
+of declarations (`LeanExport`); the app's engine library links that library, and the app's
+programs link the exporter. -/
+def toolchainRoots : Array Name := #[`Lake, `LakeMain, `LeanExport, `LeanIR, `LeanChecker, `Leanc]
+
+/-- The packages whose compiled code the app's programs hold, each under symbols that begin with
+the package's prefix (`mkPackageSymbolPrefix`: `lp_`, the package's name mangled, and `_`): the
+app's own (`ideil`), the libraries that it links (`leantex`, `pilean`), this library (`cadview`)
+and leancad (`leancad`). A module of a project in a package of that name, or of a copy of such a
+package that a project requires, is compiled under the same symbols, and a module of a package whose
+name begins with one of these and `_` or another character can be compiled under one of them
+(`appPackageOf?`). leancad's kernel itself is trusted, and a copy of it other than the one this
+package was built with is found by its declarations and the code that runs in their place
+(`kernelDiffers?`). A test reads the symbols of the app's programs and of the libraries they load,
+and fails on a symbol of a package that begins with none of these prefixes and on a name that a file
+can declare and that this rule does not cover. -/
+def appPackages : Array PkgId := #["ideil", "leantex", "pilean", "cadview", "leancad"]
+
+/-- The package of the app's programs (`appPackages`) with whose prefix (`mkPackageSymbolPrefix`)
+the symbol `stem` begins, or `none`. A symbol does not show where the name of its package ends:
+Lean writes it as `lp_`, the package's name mangled (every `_` doubled, a character other than a
+letter or a digit written as `_x`, `_u` or `_U` and its code), `_`, and the constant's name
+mangled, and a first component of the name that begins with `_` adds one more. So `_foo` in the
+package `cadview` and `foo` in the package `cadview_` have the same symbol, `lp_cadview___foo`.
+A symbol that a constant of any package shares with a constant of a package `p` of the list begins
+with the prefix of `p`, as every symbol of `p` does; so the question is decided by the symbol's
+text, whatever package the constant is compiled in, and a package whose symbols begin with the
+prefix of `p` (`cadview_`, `cadview_extra`, `cadview-tools`) gets the answer `p`. -/
+def appPackageOf? (stem : String) : Option PkgId :=
+  appPackages.find? fun p => stem.startsWith (mkPackageSymbolPrefix (some p))
+
+/-- The first components that the name `n` carries: its own, that of the name the user wrote
+(`userName`), that of the module of a private name, and, for a name with macro scopes, those of
+the name without them and of the modules that the scopes name. -/
+def nameRoots (n : Name) : Array Name :=
+  let priv := match n.components with
+    | .str .anonymous "_private" :: m :: _ => #[m]
+    | _ => #[]
+  let scopes := if n.hasMacroScopes then
+      let v := extractMacroScopes n
+      #[v.name.getRoot, v.ctx.getRoot, v.imported.getRoot]
+    else #[]
+  #[n.getRoot, (userName n).getRoot] ++ priv ++ scopes
+
+/-- What compiled code can find under the symbol `stem` (`getSymbolStem`) of a constant named `n`,
+as a phrase, when that is code of a module that the file need not import. For a symbol of a package
+(`lp_`): the code of a package of the app's programs whose prefix it begins with
+(`appPackageOf?`). For a symbol without a package (`l_`, with which no symbol of a package
+begins): the code of a module of Lean's toolchain outside its library whose first component `n`
+carries (`toolchainRoots`, `nameRoots`); Lean's mangling of a name without a package has an
+inverse (`Name.demangle`), so only a constant of that very name has that symbol. Lean's interpreter
+looks for the code of a constant by its symbol in the whole process, whichever module declared the
+constant, and runs the code that it finds there in the constant's place. `none` when no such code
+exists. -/
+def codeUnder? (stem : String) (n : Name) : Option String :=
+  if stem.startsWith "lp_" then
+    (appPackageOf? stem).map fun p =>
+      s!"the code of the package {p}, which the app's programs link and whose symbols begin with \
+        {mkPackageSymbolPrefix (some p)}"
+  else
+    (nameRoots n).findSome? fun r =>
+      if toolchainRoots.contains r then
+        some s!"the code of {r}, a part of Lean's toolchain that the file need not import"
+      else none
+
+/-- The reason why compiled code can run other code under the symbol of the constant `c` of
+`env` (`codeUnder?`), or `none`. The symbol is the one Lean gives `c` (`getSymbolStem`), with
+the package of the module that Lean's table of the modules of constants
+(`Environment.getModuleIdxFor?`) gives `c`, else that of the module being elaborated. The table
+can give a constant of the file, or of another module, the module whose compiled code has a name of
+the same form (`moduleOf?`); the symbol follows the table, so this does too. -/
+def heldUnder? (env : Environment) (c : Name) : Option Weaker :=
+  let stem := getSymbolStem env c
+  (codeUnder? stem c).map fun what =>
+    ⟨c, s!"is compiled under the symbol {stem}, under which a process can hold \
+      {what}, so compiled code can run that code in its place, which need not compute its value"⟩
+
 /-- The reason why the compiled code of `c`, a constant outside leancad and Lean's own library,
-need not compute its value: the function that its `implemented_by` names, its `extern`, the body
-of a `partial` definition (`partialDef`), the initialization that gives it its compiled value when
-its module is imported (`@[init]`, `initialize`, `builtin_initialize`), a twin
-`Compiler.mkUnsafeRecName c` that Lean did not make from its body (`ownTwin`), whose value the
-compiler runs in the place of `c`, or that it is an opaque constant, to which Lean's logic gives
-its type and no value, while compiled code runs the value it was declared with. Two kinds of opaque
-constant are not counted, each for its reason: one whose type is a type of types (`typeOfTypes`),
-as no code runs it, and one whose type fixes the value it stands for (`fixesValue`), as Lean's
-logic then gives it that value. `none` when it has none of them. -/
-def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
-  if let some impl := Compiler.getImplementedBy? env c then
+need not compute its value: its `export` (compiled code runs whatever code the process holds under
+the symbol that it names, such as a function of Lean's own library), the function that its
+`implemented_by` names, its `extern`, the body of a `partial` definition (`partialDef`), the
+initialization that gives it its compiled value when its module is imported (`@[init]`,
+`initialize`, `builtin_initialize`), a twin `Compiler.mkUnsafeRecName c` that Lean did not make
+from its body (`ownTwin`), whose value the compiler runs in the place of `c`, that it is an
+opaque constant, to which Lean's logic gives its type and no value, while compiled code runs the
+value it was declared with, or, when it has none of these, other code that a process can hold under
+the symbol of `c` itself (`heldUnder?`). Two kinds of opaque constant are not counted as opaque,
+each for its reason: one whose type is a type of types (`typeOfTypes`), as no code runs it, and one
+whose type fixes the value it stands for (`fixesValue`), as Lean's logic then gives it that value.
+For a constructor
+index that Lean generates (`index`, `ctorIdxKind`), its `implemented_by`, Lean's own code that
+computes its value, is not counted when the index is `own`, and has a reason of its own when it is
+`unverified`; its other attributes, and those of its compiled code, are counted as for any
+constant. `none` when it has none of them. -/
+def compiledOther? (env : Environment) (c : Name) (index : CtorIdxKind := .other) :
+    Option Weaker :=
+  if index == .unverified then
+    some ⟨c, "is the constructor index that Lean generates for its type, but its \
+      implemented_by was set more than once in the file, or it is declared in an imported \
+      module, which keeps only the last value of that attribute, so code compiled while the \
+      attribute named other code need not compute its value"⟩
+  else if let some s := getExportNameFor? env c then
+    some ⟨c, s!"is exported under the symbol {s.toString (escape := false)} (export), and \
+      compiled code runs whatever code the process holds under that symbol, so the code that runs \
+      need not compute its value"⟩
+  else if let some impl := (Compiler.getImplementedBy? env c).filter fun _ => index != .own then
     some ⟨c, s!"is run as {userName impl} in compiled code (implemented_by), so the code that runs \
       need not compute its value"⟩
   else if isExtern env c then
@@ -574,11 +878,11 @@ def compiledOther? (env : Environment) (c : Name) : Option Weaker :=
       need not compute its value"⟩
   else match env.find? c with
     | some (.opaqueInfo d) =>
-      if typeOfTypes d.type || fixesValue d.type then none
+      if typeOfTypes d.type || fixesValue d.type then heldUnder? env c
       else some ⟨c, "is an opaque constant, to which Lean's logic gives its type and no value, \
         while compiled code runs the value it was declared with, so the code that runs need not \
         compute a value that the term has in Lean's logic"⟩
-    | _ => none
+    | _ => heldUnder? env c
 
 /-- The beginnings of the components that Lean's compiler gives to the names of the code that it
 makes for a definition `d`, each name made by adding components to `d` or to the name of
@@ -637,6 +941,66 @@ def compilerNamedDecls : CoreM (Array Name) := do
     #[]
   return imported ++ sortedNames here
 
+/-- The symbols that the `export` attributes of the declarations of the modules that `env` imports
+name, except those of leancad and of Lean's own library (`isKernel`, `isLeanLibrary`), each with
+its declaration, sorted by symbol. -/
+def importedExports (env : Environment) : Array (String × Name) := Id.run do
+  let names := env.header.moduleNames
+  let mut out := #[]
+  for h : i in [0:names.size] do
+    if isKernel names[i] || isLeanLibrary names[i] then continue
+    for (c, s) in exportAttr.ext.getModuleEntries env i do
+      out := out.push (s.toString (escape := false), c)
+  return out.qsort fun a b => a.1 < b.1
+
+/-- The symbols of `export` attributes of the imported modules (`importedExports`), for one import
+(`registerImportRef`): collected at the first `#cad` command that needs them. -/
+initialize importedExportsRef : EnvExtension (ImportRef (Option (Array (String × Name)))) ←
+  registerImportRef none
+
+/-- The symbols that the `export` attributes of the declarations of the environment outside leancad
+and Lean's own library name, each with its declaration: those of the imported modules
+(`importedExports`, collected once for each import, `importedExportsRef`), then those of the module
+being elaborated, sorted by symbol. Compiled code finds the code of a constant by its symbol, so a
+declaration exported under the symbol of another constant can stand where that constant's code is
+looked for (`exportedOver`). -/
+def foreignExports : CoreM (Array (String × Name)) := do
+  let env ← getEnv
+  let imported ← match importedExportsRef.getState env with
+    | some ref => do
+      if let some m ← ref.get then pure m
+      else
+        let m := importedExports env
+        ref.set (some m)
+        pure m
+    | none => pure (importedExports env)
+  let here := (exportAttr.ext.getState env).2.foldl
+    (fun acc c s => acc.push (s.toString (escape := false), c)) #[]
+  return imported ++ here.qsort fun a b => a.1 < b.1
+
+/-- The names of the constants outside leancad and Lean's own library that a scan of this process
+saw compiled under a symbol of other code: exported (`getExportNameFor?`), under a symbol that
+another declaration is exported under (`exportedOver`), or under a symbol under which the process
+can hold code of a module that the file need not import (`heldUnder?`). Lean's interpreter keeps,
+for the whole process, the code that it found for a constant under its symbol, by the constant's
+name, and runs that code for every later constant of the same name, also once the attribute is gone
+or the constant is compiled under another symbol (after an edit of the file, in another document of
+the same process, of another package). An `initialize` runs once in a process, also when the
+process imports again, so the set lasts as long as the process; it is never emptied. -/
+initialize otherCodeNames : IO.Ref NameSet ← IO.mkRef {}
+
+/-- The declaration among `exports` (`foreignExports`), other than `c` itself, that is exported
+under a symbol of the code of the constant `c`: the symbol that Lean gives that code
+(`getSymbolStem`), the one of its boxed form (`mkMangledBoxedName`) or the one of its
+initialization. Compiled code that looks for the code of `c` by its symbol can find that
+declaration's code instead. The check uses the supplied export table only. It cannot identify
+all generated helpers or code from libraries that a process retains. -/
+def exportedOver (env : Environment) (exports : Std.HashMap String Name) (c : Name) :
+    Option Name :=
+  let stem := getSymbolStem env c
+  #[stem, mkMangledBoxedName stem, "_init_" ++ stem].findSome? fun s =>
+    (exports[s]?).filter (· != c)
+
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), given as `value`, the function that its `implemented_by` names, the function that the
 compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body
@@ -680,6 +1044,137 @@ whole value, but a new box can come only through an alternative, which is code o
 that uses the match and is looked into there. -/
 def madeForMatch (env : Environment) (c : Name) : Bool :=
   Meta.isMatcherCore env c || isCasesOnLike env c
+
+/-- A kind of surface of leancad, with what `#cad` knows of a surface of that kind that a term gives
+by hand (`surfaceKinds`). -/
+structure SurfaceKind where
+  /-- The constructor of `LeanKernel.Surf`. -/
+  name : Name
+  /-- What leancad takes for granted of such a surface, as the end of a sentence that starts with
+  "leancad"; `none` for a kind whose surfaces keep the label when a term gives them by hand. -/
+  why? : Option String := none
+  /-- True when leancad checks all the numbers of such a surface. A function of leancad that puts
+  the numbers it is given into a surface of any other kind gives such a surface by hand too. -/
+  checked : Bool := true
+
+/-- The kinds of surface of leancad, in the order of the constructors of `LeanKernel.Surf`. A term
+that gives a surface by hand keeps the label only for a kind without a reason here. Two questions
+decide: does leancad check all the numbers of such a surface, and does it measure every part of
+one right, however the solid cuts it?
+
+The first is answered from `LeanKernel.Surf.proper` at the pinned leancad, read constructor by
+constructor beside what the constructor's own text asks for:
+
+* `plane` to `horn` and `saddle`: it checks everything that the text asks for;
+* `egg`, `husk`, `plate`, `eave` and `bead`: the text asks for semi-axes that are perpendicular to
+  each other, the longer one first, and for an offset or a radius that ends before the normals of
+  the ellipse meet; it checks only that the axes span what they should and are not zero;
+* `spun` and `lathe`: the numbers of any conic and of nearly any cubic pass, so the curve that is
+  turned can be empty, a pair of lines, one with a cusp, or one that crosses the axis.
+
+The second is answered from leancad's measures beside volumes and areas from numerical integration:
+
+* `plane` to `torus` were measured right wherever the two were compared;
+* `quad`: the two sheets of a hyperboloid are not measured apart. leancad's own `quadric` makes the
+  same surface from the same numbers, so a reason here would not keep such a value from the label;
+* `tube`, `trough` and `wall` were too, but the two were not compared for every way to cut one with
+  the skew axes that only a surface given by hand has;
+* `horn`: the two parts of a cone on both sides of its apex are not measured apart;
+* `saddle`: each edge of a face is taken for one of the saddle's straight lines, whatever it is.
+
+leancad's own constructors make a `horn` and a `saddle` only in functions of `weakerList`. A reason
+is taken off when both questions are answered with yes. -/
+def surfaceKinds : Array SurfaceKind := #[
+  { name := ``LeanKernel.Surf.plane },
+  { name := ``LeanKernel.Surf.sphere },
+  { name := ``LeanKernel.Surf.cyl },
+  { name := ``LeanKernel.Surf.cone },
+  { name := ``LeanKernel.Surf.torus },
+  { name := ``LeanKernel.Surf.quad },
+  { name := ``LeanKernel.Surf.tube,
+    why? := "is not known to measure an elliptic cylinder right however it is cut" },
+  { name := ``LeanKernel.Surf.trough,
+    why? := "is not known to measure a parabolic cylinder right however it is cut" },
+  { name := ``LeanKernel.Surf.wall,
+    why? := "is not known to measure a cubic cylinder right however it is cut" },
+  { name := ``LeanKernel.Surf.horn,
+    why? := "measures a face of an oblique cone without checking that it lies on one side of the \
+      apex" },
+  { name := ``LeanKernel.Surf.egg, checked := false,
+    why? := "does not check that the semi-axes of an ellipsoid are perpendicular to each other" },
+  { name := ``LeanKernel.Surf.husk, checked := false,
+    why? := "does not check the semi-axes and the distance of a parallel of an ellipse" },
+  { name := ``LeanKernel.Surf.plate, checked := false,
+    why? := "does not check the semi-axes of a parallel of an elliptic plate" },
+  { name := ``LeanKernel.Surf.eave, checked := false,
+    why? := "does not check the axes of a slope round an ellipse" },
+  { name := ``LeanKernel.Surf.bead, checked := false,
+    why? := "does not check the axes and the radius of a round along an ellipse" },
+  { name := ``LeanKernel.Surf.spun, checked := false,
+    why? := "does not check that the numbers of a turned conic describe a smooth surface on one \
+      side of its axis" },
+  { name := ``LeanKernel.Surf.lathe, checked := false,
+    why? := "does not check that the numbers of a turned cubic describe a smooth surface on one \
+      side of its axis" },
+  { name := ``LeanKernel.Surf.saddle,
+    why? := "measures a face of a saddle without checking that its edges are straight lines of \
+      the saddle" }
+]
+
+-- Every constructor of `LeanKernel.Surf` has its entry, in the same order: this module does not
+-- build with a leancad that has another kind of surface.
+run_cmd do
+  let some (.inductInfo surf) := (← getEnv).find? ``LeanKernel.Surf
+    | throwError "LeanKernel.Surf is no inductive type"
+  unless surf.ctors.toArray == surfaceKinds.map (·.name) do
+    throwError "surfaceKinds must list the constructors of LeanKernel.Surf in their order, \
+      {surf.ctors}. A new kind has a reason unless leancad checks all its numbers and measures \
+      every part of such a surface right."
+
+/-- What leancad takes for granted of a surface given by hand whose constructor is `c`
+(`SurfaceKind.why?`); `none` for a kind that keeps the label, and for any other constant. -/
+def handSurface? (c : Name) : Option String :=
+  (surfaceKinds.find? (·.name == c)).bind (·.why?)
+
+/-- True if `c` is a function of leancad through which a term gives a surface by hand without naming
+its constructor: a constant of leancad's kernel (`isKernel`), not one of `weakerList`, which has
+its own reason, that either
+
+* gives its caller a surface (`LeanKernel.Surf` in its result, which is no comparison of two) and
+  names the constructor of a kind with a reason (`handSurface?`), itself or through other functions
+  of leancad, as `LeanKernel.Surf.placed` and `LeanKernel.Surf.turned` do; or
+* gives a solid and names itself the constructor of a kind whose numbers leancad does not check
+  (`SurfaceKind.checked`), as `LeanKernel.Solid.slidEgg` does, which puts the semi-axes that it is
+  given into an ellipsoid.
+
+leancad's other functions that give a solid reach such a surface only with numbers that leancad
+computed or that the solid they are given already had. -/
+def makesSurface (env : Environment) (c : Name) : Bool := Id.run do
+  let kernel (k : Name) : Bool := (moduleOf? env k).any isKernel
+  let some ci := env.find? c | return false
+  if !kernel c || listed c || ci matches .thmInfo _ then return false
+  let result := ci.type.getForallBody
+  let mentions (n : Name) : Bool := (result.find? (·.isConstOf n)).isSome
+  let own := runs env c
+  if mentions ``LeanKernel.Solid then
+    return own.any fun k => surfaceKinds.any fun s => s.name == k && !s.checked
+  if !mentions ``LeanKernel.Surf || mentions ``Decidable || mentions ``DecidableEq then return false
+  let mut seen : Std.HashSet Name := {}
+  let mut todo := own
+  while h : 0 < todo.size do
+    let k := todo[todo.size - 1]
+    todo := todo.pop
+    if seen.contains k then continue
+    seen := seen.insert k
+    if (handSurface? k).isSome then return true
+    if kernel k && !madeForMatch env k then todo := todo ++ runs env k
+  return false
+
+/-- True if a term that names the constant `c` outside the parts that compiled code erases gives the
+recipe a surface by hand for which it loses the label: `c` is the constructor of a kind with a
+reason (`handSurface?`) or a function of leancad that gives such a surface (`makesSurface`). -/
+def givesSurface (env : Environment) (c : Name) : Bool :=
+  (handSurface? c).isSome || makesSurface env c
 
 /-- True if `a` is the box `none`, written as such. -/
 def noBox (a : Expr) : Bool :=
@@ -838,6 +1333,22 @@ def byHandDefWhy (fs : Array Name) : String :=
   s!"gives a part of the recipe a box by hand ({", ".intercalate (fs.map (·.toString)).toList}), \
     and leancad measures that part by its box without checking that the box holds it"
 
+/-- What leancad takes for granted of a surface that the constant `f` gives (`givesSurface`), as the
+end of a sentence that starts with "leancad". -/
+def surfaceGranted (f : Name) : String :=
+  (handSurface? f).getD s!"is not known to measure right every surface that {f} can make"
+
+/-- The reason of a surface given by hand in the term itself through the constant `f`
+(`givesSurface`). -/
+def surfaceWhy (f : Name) : String :=
+  s!"gives the recipe a surface by hand, and leancad {surfaceGranted f}"
+
+/-- The reason of a definition whose value gives a surface by hand through the constants `fs`
+(`givesSurface`). -/
+def surfaceDefWhy (fs : Array Name) : String :=
+  s!"gives the recipe a surface by hand ({", ".intercalate (fs.map (·.toString)).toList}), and \
+    leancad {", and ".intercalate (fs.map surfaceGranted).toList}"
+
 /-- The opaque constant of Lean's own library (`opaqueCode`), the first by name, that the value of
 the constant `c` of Lean's own library rests on, through the values of definitions and opaque
 constants of that library (`constsNoMessage`), or `c` itself; `none` when it rests on none. The
@@ -901,6 +1412,15 @@ structure Dep where
   /-- The initialization that gives it its compiled value when its module is imported
   (`getInitFnNameFor?`). -/
   init? : Option Name := none
+  /-- True when it is a constructor index that Lean generates (`ctorIdxKind` is `own`), whose
+  `implemented_by` does not weaken the label: code compiled while that attribute named other code
+  gives it false. -/
+  ownIndex : Bool := false
+  /-- The symbol that its `export` names (`getExportNameFor?`). -/
+  export? : Option Name := none
+  /-- The symbol under which Lean compiles it (`getSymbolStem`), which names its package: the code
+  that a process holds under that symbol (`heldUnder?`) depends on it. -/
+  symbol : String := ""
   deriving BEq
 
 /-- What a term reaches (see the module docstring). It depends only on the term, not on the order of
@@ -910,10 +1430,10 @@ structure Scan where
   Lean's own library whose compiled code is other code (`compiledOther?`), each constant of Lean's
   own library that code outside leancad and that library names and whose value rests on an opaque
   constant run as other code (`opaqueBelow`, `opaqueWeaker`), each place that gives a part a box
-  by hand (`byHand`), and the first by name of the constants that work in floating point
-  (`floatWeaker`), each with every constant of the term through which the term reaches it
-  (`sortHits`); a function of leancad used with a box by hand in the term itself is its own
-  constant of the term. -/
+  by hand (`byHand`) or the recipe a surface by hand (`surfaces`), and the first by name of the
+  constants that work in floating point (`floatWeaker`), each with every constant of the term
+  through which the term reaches it (`sortHits`); a constant of leancad through which the term
+  itself gives a box or a surface by hand is its own constant of the term. -/
   hits : Array (Weaker × Name) := #[]
   /-- The constants outside leancad and Lean's own library that the term reaches outside proofs and
   types (`keptParts`), sorted by name: what its value depends on besides leancad and Lean. -/
@@ -929,6 +1449,11 @@ structure Scan where
   (`handBoxUses`), and the constants outside leancad and Lean's own library that the term reaches
   whose values use one. Each is also a hit. -/
   byHand : Array Name := #[]
+  /-- The places where the term gives the recipe a surface by hand for which it loses the label,
+  sorted by name: the constants of leancad that give one (`givesSurface`) named in the term itself,
+  and the constants outside leancad and Lean's own library that the term reaches whose values name
+  one. Each is also a hit. -/
+  surfaces : Array Name := #[]
   /-- The constants that the term reaches whose axioms are judged (`unprovedProofs`), sorted by
   name, each with every constant of the term through which the term reaches it: each axiom other
   than `standardAxioms` (`sorryAx` among them), each constant outside leancad and Lean's own
@@ -936,6 +1461,10 @@ structure Scan where
   of each replacement in code compiled outside them (`replaced`, `Replacement.named`), on whose
   equation the compiler relies as on a proof. -/
   proofSites : Array (Name × Array Name) := #[]
+  /-- The constants that the term reaches, each with the declaration outside leancad and Lean's own
+  library that is exported under a symbol of its code (`exportedOver`), sorted by name. Each is
+  also a hit. -/
+  exportedUnder : Array (Name × Name) := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
@@ -1015,7 +1544,8 @@ A box given by hand is decided from each value's own terms (`keptParts`): of the
 of each constant outside leancad and Lean's own library that the scan reaches, except the
 definitions that Lean makes to take a value apart (`madeForMatch`). leancad's own calls of
 `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that the
-part already had, so a solid made of leancad's constructors keeps its label. -/
+part already had, so a solid made of leancad's constructors keeps its label. A surface given by
+hand (`givesSurface`) is decided from the same values, by the constants that each keeps. -/
 def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Array Expr := #[])
     (forms : CsimpForms := {}) : MetaM Scan := do
   let term ← keptParts e exact
@@ -1043,8 +1573,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           complete := false
           break
         seen := seen.insert c
-      let value? ← if trustedConst env c then pure none else
-        match kept[c]? with
+      let value? ← if trustedConst env c then pure none
+        else if ← generatedCtorIdxCode c then pure (some #[])
+        else match kept[c]? with
         | some k => pure (some k.consts)
         | none => do
           let k ← keptValue c
@@ -1085,13 +1616,23 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   for i in [0:nodes.size] do
     let c := nodes[i]!.1
     reachOf := reachOf.insert c (reachOf.getD c 0 ||| reach[i]!)
-  -- a box given by hand in the term itself, at the function of leancad that takes it
+  -- a box given by hand in the term itself, at the function of leancad that takes it, and a
+  -- surface, at its constructor or at the function of leancad that makes it
   let termHand := term.byHand
-  let mut hits : Array (Weaker × Name) := termHand.map fun f => (⟨f, byHandWhy⟩, f)
+  let termSurfaces := term.consts.filter (givesSurface env)
+  let mut hits : Array (Weaker × Name) := termHand.map (fun f => (⟨f, byHandWhy⟩, f)) ++
+    termSurfaces.map fun f => (⟨f, surfaceWhy f⟩, f)
   let mut byHand : Array Name := termHand
+  let mut surfaces : Array Name := termSurfaces
   let mut deps : Array Dep := #[]
   let mut floats : Array Name := #[]
   let mut proofSites : Array (Name × Array Name) := #[]
+  -- the declarations exported under a symbol, and the names that a scan of this process saw
+  -- compiled under a symbol of other code before
+  let exports ← foreignExports
+  let table := exports.foldl (fun m (s, d) => m.insert s d) ({} : Std.HashMap String Name)
+  let earlier ← otherCodeNames.get
+  let mut nowOther : Array Name := #[]
   for c in sortedNames seen.toArray do
     let origins := originsOf (reachOf.getD c 0)
     if let some w := weakerList.find? (·.name == c) then
@@ -1106,6 +1647,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
     let m? := moduleOf? env c
     if m?.any fun m => isLeanLibrary m || isKernel m then continue
     unless isAxiom do proofSites := proofSites.push (c, origins)
+    let index ← ctorIdxKind c
     if let some ci := env.find? c then
       let value? := match ci with
         | .defnInfo d => some d.value
@@ -1113,15 +1655,45 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
         | _ => none
       deps := deps.push { name := c, type := ci.type, value?,
                           impl? := Compiler.getImplementedBy? env c, extern := isExtern env c,
-                          init? := getInitFnNameFor? env c }
-      if value?.isSome then
-        let fs ← if madeForMatch env c then pure #[] else match kept[c]? with
-          | some k => pure k.byHand
-          | none => Kept.byHand <$> keptValue c
-        unless fs.isEmpty do
-          hits := hits ++ origins.map (⟨c, byHandDefWhy fs⟩, ·)
+                          init? := getInitFnNameFor? env c, ownIndex := index == .own,
+                          export? := getExportNameFor? env c, symbol := getSymbolStem env c }
+      if value?.isSome && !madeForMatch env c then
+        let k ← match kept[c]? with
+          | some k => pure k
+          | none => keptValue c
+        let given := k.consts.filter (givesSurface env)
+        let mut whys : Array String := #[]
+        unless k.byHand.isEmpty do
+          whys := whys.push (byHandDefWhy k.byHand)
           byHand := byHand.push c
-    if let some w := compiledOther? env c then hits := hits ++ origins.map (w, ·)
+        unless given.isEmpty do
+          whys := whys.push (surfaceDefWhy given)
+          surfaces := surfaces.push c
+        unless whys.isEmpty do
+          hits := hits ++ origins.map (⟨c, "; it ".intercalate whys.toList⟩, ·)
+    if let some w := compiledOther? env c index then hits := hits ++ origins.map (w, ·)
+    if (getExportNameFor? env c).isSome || (exportedOver env table c).isSome ||
+        (heldUnder? env c).isSome then
+      nowOther := nowOther.push c
+    else if earlier.contains c then
+      hits := hits ++ origins.map (⟨c, "was reached by a #cad command of this process while a \
+        declaration of that name was compiled under a symbol of other code (export, or code that \
+        the process can hold under that symbol), and Lean's interpreter keeps the code that it \
+        found under a symbol for the name until the process ends, so the code that runs need not \
+        compute its value"⟩, ·)
+  unless nowOther.isEmpty do
+    otherCodeNames.modify fun s => nowOther.foldl NameSet.insert s
+  -- a declaration outside leancad and Lean's own library exported under a symbol of the code of a
+  -- constant that the term reaches, whichever module declares that constant
+  let mut exportedUnder : Array (Name × Name) := #[]
+  unless exports.isEmpty do
+    for c in sortedNames seen.toArray do
+      if let some d := exportedOver env table c then
+        exportedUnder := exportedUnder.push (c, d)
+        let w : Weaker := ⟨c, s!"is compiled under the symbol {getSymbolStem env c}, under which \
+          {userName d} is exported (export), so compiled code can run the code of {userName d} in \
+          its place, which need not compute its value"⟩
+        hits := hits ++ (originsOf (reachOf.getD c 0)).map (w, ·)
   if let some f := floats[0]? then
     hits := hits ++ (originsOf (reachOf.getD f 0)).map (floatWeaker f, ·)
   -- the constants of Lean's own library that code outside leancad and that library names, each
@@ -1162,8 +1734,16 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
         (c, sortedNames (os ++ r.origins.filter (!os.contains ·)))
     | none => proofSites := proofSites.push (r.thm, r.origins)
   proofSites := proofSites.qsort fun a b => a.1.toString < b.1.toString
+  -- a copy of leancad other than the one that this package was built with, whose compiled code a
+  -- process can hold under the same symbols
+  if let some m := kernelDiffers? env then
+    hits := hits.push (⟨m, "is a module of leancad that differs here from the one that this \
+      library was built with, in its declarations or in the code that runs in their place; #cad \
+      trusts only the leancad that it was built with, and a process can hold that one's compiled \
+      code under the same symbols, so the code that runs need not compute the values of this one"⟩,
+      m)
   return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
-           proofSites }
+           surfaces := sortedNames surfaces, proofSites, exportedUnder }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
 among them), each as a function that weakens the label (the lemma, with its reason), with each
@@ -1268,9 +1848,9 @@ def angleBlockers (env : Environment) (s : Scan) : Array Name :=
   let mark := ((foreignCsimp env).filter (·.1 == ``LeanKernel.degreesExactness)).map (·.2.2)
   sortedNames (named ++ mark)
 
-/-- True if leancad may be asked about an angle whose scan is `s`: the scan is complete and found
-no hit, no constant outside leancad and Lean's own library and no replacement in code compiled
-outside them, so the code compiled for the angle computes its value. -/
+/-- True if the scan permits a candidate for this angle. The scan must finish without
+a hit, an outside dependency or a named replacement. An exact result also needs the
+kernel check of this argument and exact marks from both calculations. -/
 def angleAskable (s : Scan) : Bool :=
   s.complete && s.hits.isEmpty && s.deps.isEmpty && !s.replaced.any (·.named)
 
@@ -1300,8 +1880,9 @@ def uncoveredReaders (env : Environment) : MetaM (Array Name) := do
     let returnsSolid := (ci.type.getForallBody.find? (·.isConstOf ``LeanKernel.Solid)).isSome
     unless returnsSolid do continue
     let s ← scan env (mkConst c (ci.levelParams.map mkLevelParam))
-    -- a function that takes a box from its caller is judged by the box it is given, not here
-    let hits := s.hits.filter fun h => !s.byHand.contains h.1.name
+    -- a function that takes a box or the numbers of a surface from its caller is judged by what it
+    -- is given, not here
+    let hits := s.hits.filter fun h => !(s.byHand ++ s.surfaces).contains h.1.name
     if hits.any (listed ·.1.name) then continue
     if !hits.isEmpty || (paramTypes ci.type).any mentionsBoundary then out := out.push c
   return out.qsort (·.toString < ·.toString)

@@ -31,6 +31,11 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
   to it (`Session.update`), and again before an answer is given (`Session.refusal`). A folder that
   trust refuses gets no worker and no geometry. `stopRefused` (called when trust is withdrawn) ends
   the worker of each session whose folder trust now refuses, and closes the session.
+* **Imports.** The worker asks Lake before it imports the CAD library, as each engine does. When
+  Lake does not confirm the import, nothing is computed over it, and the request gets the reason.
+  The next request asks Lake again with a new worker. A worker from before a change of the project
+  is replaced within the request (`Session.ready`). `Session.stale?` tells a viewport that the
+  project changed since its last answer.
 * **Stale and late answers.** leancad's computations cannot be stopped, so the supervisor ends the
   whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
   while a scene or a picture of an older version is being computed (`Session.update`), and when an
@@ -338,6 +343,8 @@ structure Answer where
   frame : Array Float
   /-- The visibility of the edge points. Empty for a scene. -/
   marks : String := ""
+  /-- An answer cannot cross a change of worker and hence of project setup. -/
+  worker : Nat := 0
   deriving Inhabited
 
 /-- The name of an answer's file. -/
@@ -367,6 +374,15 @@ structure Session where
   gate : IO (Ideil.Rt.Permit .engine)
   /-- Starts a worker with the permit (`Project.createCadWorker` with the gate). -/
   start : Ideil.Rt.Permit .engine → IO (Engine × Supervised.Handle)
+  /-- Recheck the workspace and options while the worker is still elaborating. -/
+  setupWarning? : IO (Option String) := pure none
+  /-- Recheck the settings and the inputs of the finished elaboration, and that the CAD library was
+  imported when the document needs it (`ProjectInfo.settingsWarning?`). In a project with a CAD
+  library of its own that is not built, the reason names that library (`Bundled.notesFor`). -/
+  settingsWarning? : IO (Option String) := pure none
+  /-- True if the settings or the inputs of the worker changed since it got them
+  (`ProjectInfo.changed?`). -/
+  changed? : IO Bool := pure false
   /-- The bounds. -/
   cfg : Config
   /-- The newest version of the document and its text. -/
@@ -391,6 +407,9 @@ structure Session where
   closed : IO.Ref Bool
   /-- The files of the answers that this session gave and that are not released. -/
   held : IO.Ref (Array String)
+  /-- True if the newest request got no worker because the setup or the imports of the worker did
+  not count (`NotReady.outdated`). -/
+  refused : IO.Ref Bool
 
 /-- The open sessions of this process. -/
 initialize sessions : IO.Ref (Array Session) ← IO.mkRef #[]
@@ -422,13 +441,28 @@ def closedText : String := "the CAD view of this document is closed"
 `gate` is the engine gate of its folder, asked before each start and each text handed over. -/
 def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     (gate : IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) : IO Session := do
+  let project ← IO.mkRef (none : Option (ProjectInfo × Engine))
+  let doc ← IO.mkRef (version, text)
   let start := fun permit => do
-    let (eng, h, _) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
+    let (eng, h, info) ← Project.createCadWorker permit file cfg.goalTimeoutMs gate cfg.writeMs
+      (text? := some (← doc.get).2)
+    project.set (some (info, eng))
     return (eng, h)
   let s : Session := {
     id := ← sessionCount.modifyGet fun n => (n + 1, n + 1)
     file, gate, start, cfg
-    doc := ← IO.mkRef (version, text)
+    setupWarning? := do
+      let some (info, _) ← project.get | return none
+      info.settingsWarning? file
+    settingsWarning? := do
+      let some (info, eng) ← project.get | return none
+      if let some why ← info.settingsWarning? file (some eng) then return some why
+      if info.bundled.refused.isEmpty then return none
+      return (Bundled.notesFor info.bundled.refused (← eng.diagnostics))[0]?.map (·.message)
+    changed? := do
+      let some (info, eng) ← project.get | return false
+      info.changed? file eng
+    doc
     running := ← IO.mkRef none
     lock := ← Std.Mutex.new ()
     handLock := ← Std.Mutex.new ()
@@ -439,6 +473,7 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     readyMs := ← IO.mkRef #[]
     closed := ← IO.mkRef false
     held := ← IO.mkRef #[]
+    refused := ← IO.mkRef false
   }
   sessions.modify (·.push s)
   return s
@@ -497,12 +532,19 @@ def Session.update (s : Session) (version : Nat) (text : String) : IO Unit := do
 nothing), then the worker with the newest text. -/
 def Session.ensure (s : Session) : IO (Except String Running) := do
   if ← s.closed.get then return .error closedText
-  if let some r ← s.running.get then
-    let some _ ← r.handle.ended? | return .ok r
-    s.endWorker "the CAD worker stopped"
   let permit ← match ← s.gate.toBaseIO with
     | .ok p => pure p
     | .error e => return .error (toString e)
+  if let some r ← s.running.get then
+    if (← r.handle.ended?).isSome then s.endWorker "the CAD worker stopped"
+    else
+      -- Inputs are untracked during an edit. Wait for that version instead
+      -- of running the edited commands a second time in a new process.
+      let v ← r.given.get
+      let finished := (← r.eng.status).finished == some v
+      if let some why ← if finished then s.settingsWarning? else s.setupWarning? then
+        s.endWorker why
+      else return .ok r
   let t0 ← IO.monoMsNow
   let (eng, handle) ← match ← (s.start permit).toBaseIO with
     | .ok x => pure x
@@ -522,37 +564,84 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
     return .error closedText
   return .ok r
 
+/-- Why a worker is not ready for a request. -/
+structure NotReady where
+  /-- The reason, as the request gets it. -/
+  why : String
+  /-- The worker finished the text, but its setup or its imports do not count
+  (`Session.settingsWarning?`). -/
+  outdated : Bool := false
+  /-- The project changed since the worker got its setup and its imports (`Session.changed?`). -/
+  changed : Bool := false
+
 /-- Waits until the worker states the newest version as finished, and gives that version; the
 version follows the document while it waits. The worker is ended when it takes longer than
-`Config.elabMs`, when it ended by itself (`Supervised.Handle.ended?`), and when the session was
-closed. -/
-def Session.waitFinished (s : Session) (r : Running) : IO (Except String Nat) := do
+`Config.elabMs`, when it ended by itself (`Supervised.Handle.ended?`), when its setup or its
+imports do not count any more, and when the session was closed. A worker that did not import the
+CAD library (`Embedded.isCadRefusal`) stays until the next request. It knows the files that the
+import looked at (`stale?`). -/
+def Session.waitFinished (s : Session) (r : Running) : IO (Except NotReady Nat) := do
   let t0 ← IO.monoMsNow
   let first := (← s.readyMs.get).size < (← s.starts.get)
   repeat
     if ← s.closed.get then
       s.endWorker "the CAD view closed"
-      return .error closedText
+      return .error { why := closedText }
     unless (← s.running.get).any (·.startMs == r.startMs) do
-      return .error "the CAD worker was ended"
+      return .error { why := "the CAD worker was ended" }
     s.handOver r
     -- (the hand-over can wait for a text that the worker does not read, and a close meanwhile)
     if ← s.closed.get then
       s.endWorker "the CAD view closed"
-      return .error closedText
+      return .error { why := closedText }
     let v := (← s.doc.get).1
     let st ← r.eng.status
     if st.finished == some v && (← r.given.get) == v then
+      if let some why ← s.settingsWarning? then
+        let changed ← s.changed?
+        unless Embedded.isCadRefusal why do s.endWorker why
+        return .error { why, outdated := true, changed }
       if first then s.readyMs.modify (·.push ((← IO.monoMsNow) - r.startMs))
       return .ok v
     if let some why ← r.handle.ended? then
       s.endWorker "the CAD worker stopped"
-      return .error s!"the CAD worker stopped: {why}"
+      return .error { why := s!"the CAD worker stopped: {why}" }
     if (← IO.monoMsNow) - t0 > s.cfg.elabMs then
       s.endWorker "late elaboration"
-      return .error (lateText "elaboration of the document" s.cfg.elabMs)
+      return .error { why := lateText "elaboration of the document" s.cfg.elabMs }
     IO.sleep 20
-  return .error closedText
+  return .error { why := closedText }
+
+/-- The worker with the newest text finished, and the version of that text (`ensure`,
+`waitFinished`). A new worker takes the place of one that is outdated (`NotReady.outdated`), once in
+a request:
+
+* when the worker is from before the request, or the project changed while it worked
+  (`NotReady.changed`);
+* when the import of the CAD library needed another setup (`Embedded.cadSetupNeeded`), although the
+  lookup for the worker gave no warning. The new worker gets a new lookup.
+
+Else the reason is what Lake says of the project now, or the project changes each time. The request
+gets the reason. -/
+def Session.ready (s : Session) : IO (Except String (Running × Nat)) := do
+  let started ← s.starts.get
+  let once : IO (Except NotReady (Running × Nat)) := do
+    match ← s.ensure with
+    | .error why => return .error { why }
+    | .ok r => return (← s.waitFinished r).map (r, ·)
+  let again (e : NotReady) : IO Bool := do
+    unless e.outdated do return false
+    let setup := e.why.startsWith Embedded.cadSetupNeeded
+    unless e.changed || (← s.starts.get) == started || (setup && (← s.setupWarning?).isNone) do
+      return false
+    if setup then
+      if let some ws ← engineWorkspace? s.file (toolchain := false) then invalidate ws.root
+    return true
+  let mut r ← once
+  if let .error e := r then
+    if ← again e then r ← once
+  s.refused.set (match r with | .error e => e.outdated | .ok _ => false)
+  return r.mapError (·.why)
 
 /-- Sends `req` about version `v` to the worker and waits at most `ms`. When there is no answer the
 worker is ended: the answer is stale when the document moved on meanwhile (`update` then ended the
@@ -588,12 +677,12 @@ def Session.newest {α : Type} (s : Session) (k : IO (Except String α)) : IO (E
 
 /-- The solids of the document at its newest version, which the answer names. -/
 def Session.solids (s : Session) : IO (Except String (Nat × Array CadSolid)) := s.newest do
-  let r ← match ← s.ensure with | .ok r => pure r | .error e => return .error e
-  let v ← match ← s.waitFinished r with | .ok v => pure v | .error e => return .error e
+  let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
   match ← s.ask r v (.cadSolids v) s.cfg.listMs "list of solids" false with
   | .ok (.cadSolids v' ss) =>
     if v' != v then return .error staleText
     if let some why ← s.refusal then return .error why
+    if let some why ← s.settingsWarning? then return .error why
     let (dv, text) ← s.doc.get
     if dv != v then return .error staleText
     return .ok (v, ss.map (checkRange text))
@@ -615,8 +704,7 @@ is not there. The answer is given only while the document is still at its versio
 is trusted; the session then uses its file until `release`. -/
 def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newest do
   let f ← match ← folder with | .ok f => pure f | .error e => return .error e
-  let r ← match ← s.ensure with | .ok r => pure r | .error e => return .error e
-  let v ← match ← s.waitFinished r with | .ok v => pure v | .error e => return .error e
+  let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
   let (req, ext, max, what) := match k with
     | .scene decl n =>
       (Req.cadScene v decl f.path n, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
@@ -650,11 +738,15 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
         if let some why ← s.refusal then
           dropFile name
           return .error why
+        if let some why ← s.settingsWarning? then
+          dropFile name
+          return .error why
         if (← s.doc.get).1 != v then
           dropFile name
           return .error staleText
         let a : Answer :=
-          { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks }
+          { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks,
+            worker := ← s.starts.get }
         use a.fileName
         s.held.modify (·.push a.fileName)
         -- a close since the check above released the files that it found, but not this one
@@ -670,7 +762,23 @@ open, and trust still permits its folder: what a viewport checks before it shows
 def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
   if ← s.closed.get then return false
   if (← s.doc.get).1 != a.version then return false
-  return (← s.refusal).isNone
+  if (← s.refusal).isSome || (← s.starts.get) != a.worker then return false
+  return (← s.settingsWarning?).isNone
+
+/-- True if a new request can get another answer about the same text:
+
+* the settings, or a file behind the imports of the worker, changed since the worker got them
+  (`changed?`);
+* the last request got no worker because of the project (`refused`), and the user `saved` a file or
+  came back to the window since. What Lake missed can be there now.
+
+The result is `false` while a request is under way or the worker works. -/
+def Session.stale? (s : Session) (saved : Bool) : IO Bool := do
+  if (← s.inFlight.get).isSome then return false
+  if saved && (← s.refused.get) then return true
+  let some r ← s.running.get | return false
+  unless (← r.eng.status).finished == some (← r.given.get) do return false
+  s.changed?
 
 /-- Closes the session: its worker ends, its files are released, and it leaves the open sessions. -/
 def Session.close (s : Session) (why : String := "the CAD view closed") : IO Unit := do

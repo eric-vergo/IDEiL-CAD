@@ -29,6 +29,8 @@ shortTitle := "UI.App.CadLive"
 tag := "api-Ideil.UI.App.CadLive-types"
 %%%
 
+{apiDecl Ideil.UI.App.CadLook}
+
 {apiDecl Ideil.UI.App.CadLive}
 
 # Definitions

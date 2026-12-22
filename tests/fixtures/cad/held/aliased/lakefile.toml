@@ -1,0 +1,8 @@
+# A project whose package is named `cadview_`: its symbols begin with those of the package
+# `cadview`, whose compiled code the app's programs hold, as a symbol does not show where the name of
+# its package ends. `Use.lean` imports `Probe`, which gives a definition the symbol of a private
+# function of the app's `CadView`.
+name = "cadview_"
+
+[[lean_lib]]
+name = "Probe"

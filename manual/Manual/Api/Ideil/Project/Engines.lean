@@ -46,6 +46,10 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.noEngineWhy?}
 
+{apiDecl Ideil.Project.ProjectInfo.settingsWarning?}
+
+{apiDecl Ideil.Project.ProjectInfo.changed?}
+
 {apiDecl Ideil.Project.fileDir}
 
 {apiDecl Ideil.Project.lakeServerEnv}
@@ -60,13 +64,17 @@ tag := "api-Ideil.Project.Engines-defs"
 
 {apiDecl Ideil.Project.createExternal}
 
+{apiDecl Ideil.Project.bundledFor}
+
 {apiDecl Ideil.Project.withCheck}
 
 {apiDecl Ideil.Project.ProjectInfo.recheck}
 
 {apiDecl Ideil.Project.ProjectInfo.lateVerdict?}
 
-{apiDecl Ideil.Project.bundledFor}
+{apiDecl Ideil.Project.scopeAt}
+
+{apiDecl Ideil.Project.confirmImport}
 
 {apiDecl Ideil.Project.createEmbedded}
 

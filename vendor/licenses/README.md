@@ -17,6 +17,7 @@ excerpt comes from when the text is a notice taken out of a source file.
 |---|---|---|---|
 | `IDEiL-Apache-2.0.txt` | IDEiL and LeAnTeX (math layout) | app and generator | `LICENSE` of this repository and of LeAnTeX at the app and generator pins |
 | `Lean-4-Apache-2.0.txt` | Lean 4 runtime and libraries | `IDEiL`, `ideil-engine` | the toolchain's `LICENSE` (Lean v4.36.0) |
+| `Lake-adaptations.txt` | Lake command handlers | `cad-entry` and private compiler entries | copyright and licence notices from Lean v4.36.0 `src/lean/lake/Lake/CLI/Main.lean` and `Serve.lean`, with a description of the adaptations |
 | `Lean-4-bundled-LICENSES.txt` | the full toolchain notice, including the GNU LGPL v3 for GMP | `IDEiL`, `ideil-engine` | the toolchain's `LICENSES` (Lean v4.36.0) |
 | `GNU-GPL-3.0.txt` | the GNU GPL v3, which the LGPL v3 (GMP) refers to | — | <https://www.gnu.org/licenses/gpl-3.0.txt>, 2026-11-12 |
 | `mimalloc-MIT.txt` | mimalloc (the Lean runtime's allocator) | `IDEiL`, `ideil-engine` | <https://github.com/microsoft/mimalloc> `LICENSE` (master), 2026-11-12 |

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Std.Sync.Mutex
 import Ideil.Engine.Embedded
@@ -17,8 +17,8 @@ its own process. Thus, the parent (`Ideil.Engine.Supervised`) can get its memory
 the worker, because a process never frees imported environments.
 
     ideil-engine --serve [--search-path P]* [--dynlib D]* [--plugin L]* [--rooted-plugin R L]*
-                         [--options JSON] [--src-root R]* [--interp] [--goal-timeout MS]
-                         [--import-arts N]
+                         [--options JSON] [--src-root R]* [--lake-sources] [--interp]
+                         [--goal-timeout MS] [--import-arts N]
 
 `--plugin` and `--options` carry what `lake setup-file` reports under `plugins` and `options` (the
 plugin libraries of the project and the `leanOptions` of its lakefile). Lean's own file worker
@@ -26,10 +26,12 @@ gives these to its import and to its elaboration. `--rooted-plugin R L` is a plu
 import loads only when the header imports a module under one of the roots `R` (parted by commas):
 the plugin of a library that comes with the app (`Embedded.RootedPlugin`).
 
-`--import-arts N` says that the first `N` lines on stdin, before any request, are JSON objects of
-what `setup-file` reports under `importArts` for the modules outside the search path (Lake's
-artifact cache, `importArtsLines`): the import reads those files for those modules. They can be
-far longer than a command line allows.
+`--import-arts N` means that the first `N` lines on stdin name the modules that Lake has in its
+artifact cache, each with the files that an import reads (`importArtsLines`). These lines can be far
+longer than a command line allows. The search path leads to every other module.
+
+Before an import that leads to the CAD library, the worker itself asks Lake about the header
+(`serve`, `Embedded.create`). So a worker that takes the place of another one asks too.
 
 Requests come in on fd 0, one `ReqMsg` on each line (`Ideil.Engine.Protocol`). Mutations (`openDoc`,
 `update`) run inline on the reader thread, in order. Queries run in dedicated tasks, so a slow
@@ -87,13 +89,15 @@ structure Args where
   options : String := "{}"
   /-- The source roots for go to definition (`--src-root`, repeatable, `Ideil.Engine.SrcPath`). -/
   srcRoots : Array System.FilePath := #[]
+  /-- The source roots are those of Lake's answer (`--lake-sources`, `Embedded.create`). -/
+  lakeSources : Bool := false
   /-- Turns on the `#eval` display through the IR interpreter of IDEiL (`--interp`,
   `Embedded.interpDisplay`). -/
   interp : Bool := false
   /-- The embedded engine's goal timeout, in ms (`--goal-timeout`). -/
   goalTimeoutMs : Nat := 5000
-  /-- The number of lines of build products in Lake's artifact cache that come first on stdin
-  (`--import-arts`, `importArtsLines`). -/
+  /-- The number of lines of build products that come first on stdin (`--import-arts`,
+  `importArtsLines`). -/
   importArts : Nat := 0
   /-- A CAD worker (`--cad`): `#cad` records its solids without evaluating them, and the worker
   answers the CAD requests (`Ideil.Engine.CadAnswer`). -/
@@ -115,6 +119,7 @@ def parseArgs (a : Args) : List String → Except String Args
     | .ok _ => parseArgs { a with options := j } rest
     | .error e => .error s!"bad --options ({e})"
   | "--src-root" :: p :: rest => parseArgs { a with srcRoots := a.srcRoots.push p } rest
+  | "--lake-sources" :: rest => parseArgs { a with lakeSources := true } rest
   | "--interp" :: rest => parseArgs { a with interp := true } rest
   | "--cad" :: rest => parseArgs { a with cad := true } rest
   | "--goal-timeout" :: t :: rest =>
@@ -137,6 +142,7 @@ def Args.toList (a : Args) : Array String := Id.run do
     out := out ++ #["--rooted-plugin", ",".intercalate p.roots.toList, p.path.toString]
   if a.options != "{}" then out := out ++ #["--options", a.options]
   for p in a.srcRoots do out := out ++ #["--src-root", p.toString]
+  if a.lakeSources then out := out.push "--lake-sources"
   if a.interp then out := out.push "--interp"
   if a.cad then out := out.push "--cad"
   if a.importArts > 0 then out := out ++ #["--import-arts", toString a.importArts]
@@ -169,9 +175,9 @@ def readImportArts (lines : Array String) : Except String (Lean.NameMap Lean.Imp
     out := m.foldl (init := out) fun acc k v => acc.insert k v
   return out
 
-/-- Reads the `n` lines of build products in Lake's artifact cache that come first on stdin
-(`--import-arts`, `readImportArts`) from `rd`. The error is the message the worker prints before it
-exits with code 1: the input ended before `n` lines, a line was longer than the reader takes whole
+/-- Reads the `n` lines of build products that come first on stdin (`--import-arts`,
+`readImportArts`) from `rd`. The error is the message the worker prints before it exits with code 1:
+the input ended before `n` lines, a line was longer than the reader takes whole
 (`Ideil.Rt.IO.maxLineBytes`), or a line is not such a JSON object. -/
 def readPreamble (rd : LineReader) (n : Nat) :
     IO (Except String (Lean.NameMap Lean.ImportArtifacts)) := do
@@ -317,12 +323,16 @@ def Args.leanOptions (a : Args) : Lean.LeanOptions :=
 /-- The main loop of the worker. It creates the embedded engine, says `hello` with `pid`, starts the
 50 ms poller, and serves requests from stdin until EOF or `shutdown`. Then it calls `exit 0`. A
 request that `extra` answers (`some`) runs on its own thread, as a query does. `extra` is the
-handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`). A CAD
-worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD requests itself
-(`CadAnswer.answer`), from the document version and text that it was last given. -/
+handler of the caller for the requests that are not `Engine` fields (`Req.autoBlueprint`).
+`confirm` is the caller's too (`Embedded.create`), because the modules of the projects are above
+this one: it asks Lake about an import that leads to the CAD library, with `permit`, in this
+process. A CAD worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD
+requests itself (`CadAnswer.answer`), from the document version and text that it was last given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
-    (extra : Req → Option (IO Resp) := fun _ => none) : IO Unit := do
+    (extra : Req → Option (IO Resp) := fun _ => none)
+    (confirm : ImportRequest → IO ImportAnswer := ({} : Embedded.ImportContext).confirm) :
+    IO Unit := do
   if (← Ideil.Rt.TestHooks.get .fault) == some "worker-hang-hello" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
   let (input, output) ← protocolFds a.cad
@@ -337,10 +347,17 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
       exit 1
       -- (`exit` ends the process; a caller's `exit` that returns gets the error)
       throw (IO.userError e)
-  let options := if a.cad then CadAnswer.workerOptions a.leanOptions else a.leanOptions
+  let mine (options : Lean.LeanOptions) : Lean.LeanOptions :=
+    if a.cad then CadAnswer.workerOptions options else options
+  -- (the engine compares Lake's options with its own, which are not Lake's in a CAD worker)
+  let confirm (r : ImportRequest) : IO ImportAnswer := do
+    match ← confirm r with
+    | .current setup => return .current { setup with options := mine setup.options }
+    | answer => return answer
   let eng ← Embedded.create permit a.goalTimeoutMs (searchPath := a.searchPath)
-    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (options := options)
-    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted)
+    (dynlibs := a.dynlibs) (srcRoots := a.srcRoots) (lakeSources := a.lakeSources)
+    (options := mine a.leanOptions)
+    (plugins := a.plugins) (importArts := importArts) (rooted := a.rooted) (confirm := confirm)
   Embedded.interpDisplay.set a.interp
   let o : Out := {
     out := output

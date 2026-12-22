@@ -264,7 +264,7 @@ normal() { "${PY[@]}" "$here/build-manifest.py" normal "$1"; }
 # The scripts phase B and C run (the tool check of the self-test reads them).
 phase_c_scripts=(release-build.sh release-lib.sh identity.sh dmg-build.sh release-tree.sh sealed-build.sh
   product-check.sh proofs-check.sh build-manifest.py release-data.py proved-pages.py tree-export.py dmg-layout.py
-  dmg-layout-read.py)
+  dmg-layout-read.py cad-delivery.py)
 # The scripts phase A's steps run (untrusted, in the sandbox): each takes its scratch files from
 # TMPDIR, which is in phase A's tree (the self-test reads them for a template that names /tmp).
 # They are named without their `.sh`: this script runs them in the sandboxed steps only.
@@ -367,7 +367,7 @@ take() {
 
 # take_libs RES FW: the libraries that come with the app (lakefile.lean's lean-libs) into the bundle:
 # the list and every compiled module of the build's .lake/build/lean-libs into RES, and each plugin
-# that the list names (scripts/release-data.py lean-libs) from .lake/build/lib into FW, every file by
+# that the list names (scripts/release-data.py lean-libs) from .lake/build/cad-final into FW, every file by
 # `take`; the plugins' build files are left in lean_lib_files for the final verification.
 take_libs() {
   local base=.lake/build/lean-libs src="$data/test-build" f plugs p
@@ -379,13 +379,15 @@ take_libs() {
   plugs="$("${RD[@]}" lean-libs "$1/libraries.txt")" || { printf '%s\n' "$plugs"; return 1; }
   lean_lib_files=()
   for p in $plugs; do
-    take ".lake/build/lib/$p" "$2/$p" || return 1
-    lean_lib_files+=(".lake/build/lib/$p")
+    take ".lake/build/cad-final/$p" "$2/$p" || return 1
+    lean_lib_files+=(".lake/build/cad-final/$p")
   done
 }
 
 # The programs of the bundle and the sealed file each is (Mach-O files compared with SEAL).
 bundle_programs=("Contents/MacOS/IDEiL=.lake/build/bin/ideil-gui-product"
+  "Contents/MacOS/cad-entry=.lake/build/bin/cad-entry"
+  "Contents/MacOS/cad-measure=.lake/build/bin/cad-measure"
   "Contents/MacOS/ideil-engine=.lake/build/bin/ideil-engine"
   "Contents/MacOS/ideil-engine-rt=.lake/build/bin/ideil-engine-rt"
   "Contents/Frameworks/libideil_engine.dylib=.lake/build/lib/libideil_engine.dylib")
@@ -399,7 +401,10 @@ bundle_programs=("Contents/MacOS/IDEiL=.lake/build/bin/ideil-gui-product"
 # (scripts/proved-pages.py same: none missing, extra, different or a link); prints one line and
 # returns 1 on a problem.
 final_check() {
-  local p rc
+  local p rc runtime
+  runtime="$(/usr/bin/awk '$1 == "toolchain" { print $3 }' "$sealed/SEAL")"
+  "${PY[@]}" "$here/cad-delivery.py" installed product "$runtime" --app "$1" \
+    --reference "$sealed/src/.lake/build/cad-inventory.json" ${2:+--terminal "$2"} || return 1
   p="$("${RD[@]}" final "$1" --seal "$sealed/SEAL" --manifest "$C/phase-a.manifest" --sign "$sign" ${2:+--editor "$2"})"; rc=$?
   if [ $rc != 0 ] || [ -n "$p" ]; then printf '%s\n' "$p" | /usr/bin/sed 's/^/   FAIL: /'; return 1; fi
   "${PY[@]}" "$here/build-manifest.py" check "$1" --current ${2:+--extra "ideil=$2"} | /usr/bin/sed 's/^/   /'
@@ -500,8 +505,9 @@ finish() {
 # instance through DYLD_INSERT_LIBRARIES).
 sign_one() {
   local o=()
+  if [ "$2" = Contents/MacOS/cad-entry ]; then o=(--identifier io.github.eric-vergo.ideil-cad.cad-entry); fi
   if [ "$flavour" = product ] && [ "${2##*.}" != dylib ]; then
-    o=(--options runtime)
+    o+=(--options runtime)
     "${RD[@]}" entitlements "$2" "$C/ents.$$" && o+=(--entitlements "$C/ents.$$") || return 1
   fi
   /usr/bin/codesign --force --sign "$sign" ${o[@]+"${o[@]}"} "$1"; local rc=$?
@@ -544,6 +550,7 @@ selftest() {
   done
   sealed="$T/fc"; C="$T/fc"; sign=-; flavour=product; app="$T/app"
   for p in "${bundle_programs[@]}"; do sign_one "$T/app/${p%%=*}" "${p%%=*}" || bad=1; done
+  echo "file $(sha "$T/app/Contents/MacOS/cad-measure")  .lake/build/bin/cad-measure" >>"$T/fc/SEAL"
   out="$("${RD[@]}" final "$T/app" --seal "$T/fc/SEAL" --manifest "$T/fc/phase-a.manifest" --sign -)" \
     || { printf 'selftest: an honest bundle failed the final comparison: %s\n' "$out"; bad=1; }
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>\n' >"$T/extra.plist"
@@ -939,6 +946,7 @@ PY
     && "${RD[@]}" plist "$root/mac/Info.plist" "$fapp/Contents/Info.plist" --version 0.1.0 --identity "$fid" \
     && "${PP[@]}" install "$fapp/Contents/Resources/docs/html-multi" "$fsealed/out/proved-chapter.json" --origin release --tree "$ftree" --identity "$fid" >/dev/null \
     && printf 'import sys\nsys.exit(0)\n' >"$T/stub/release-data.py" && /bin/cp "$T/stub/release-data.py" "$T/stub/build-manifest.py" \
+    && /bin/cp "$T/stub/release-data.py" "$T/stub/cad-delivery.py" \
     || { echo "selftest: no stand-in bundle for the final check"; bad=1; }
   # the kept output of the figures' audit and its digest in the bundle, which figures_same compares
   printf 'audit-identity %064d\n' 0 >"$fsealed/SEAL"; echo "an audit's output" >"$fsealed/figure-audit.txt"
@@ -1158,6 +1166,7 @@ tcname="${tcname%% *}"; tcname="${tcname//\//--}"; tcname="${tcname//:/---}"
 tc="$(cd "$IDEIL_REAL_HOME/.elan/toolchains/$tcname" 2>/dev/null && pwd -P)" \
   || fail "the toolchain of $ck/lean-toolchain is not installed"
 
+[ "$mode" != bundle ] || [ "$IDEIL_SIGN" = - ] || fail "CAD delivery requires local ad hoc signing"
 step "3. the release check on the commit's files (phase A, sandboxed)"
 token="$(/usr/bin/openssl rand -hex 16)"
 if [ "$mode" = release ]; then
@@ -1231,10 +1240,30 @@ if [ "$gen" = 1 ]; then
 fi
 if [ "$flavour" = test ]; then
   pa_run test-build 'set -e; source scripts/env.sh >/dev/null
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-gui ideil ideil-engine ideil-engine-rt ideil-engine-lib lean-libs
+    tc="$IDEIL_SUITE_TOOLCHAIN_DIR"
+    # A cloned response can name the original checkout. Relink only the delivered images.
+    rm -rf .lake/build/cad-final cadview/.lake/build/cad-final
+    rm -f .lake/build/cad-{inputs.txt,inventory.json,policy.json,records.txt,links.json}
+    rm -f .lake/build/bin/{ideil,ideil-gui,ideil-engine,ideil-engine-rt,cad-entry}.{rsp,trace,hash}
+    rm -f .lake/build/lib/{libideil_engine,libleancad_LeanKernel,libcadview_CadView}.dylib.{rsp,trace,hash,map}
+    rm -f cadview/CadView/Cad/helper.receipt cadview/.lake/build/bin/cad-measure \
+      cadview/.lake/build/lib/lean/MeasureMain.olean* .lake/build/bin/{ideil,ideil-gui,ideil-engine,ideil-engine-rt,cad-entry} \
+      .lake/build/lib/{libideil_engine,libleancad_LeanKernel,libcadview_CadView}.dylib
+    /usr/bin/python3 -I -S scripts/cad-delivery.py profile test "$tc"
+    "$tc/bin/lake" build cadview/cad-measure
+    /usr/bin/python3 -I -S scripts/cad-delivery.py helper test "$tc"
+    "$tc/bin/lake" build lean-libs
+    /usr/bin/python3 -I -S scripts/cad-delivery.py plugins test "$tc"
+    "$tc/bin/lake" build ideil-gui ideil ideil-engine ideil-engine-rt ideil-engine-lib lean-libs cad-entry
+    "$tc/bin/lake" env "$tc/bin/lean" --run scripts/CadInventory.lean >.lake/build/cad-records.txt
+    /usr/bin/python3 -I -S scripts/cad-delivery.py audit test "$tc"
     mkdir -p "$OUT/test-build/.lake/build/bin" "$OUT/test-build/.lake/build/lib"
-    for b in ideil-gui ideil ideil-engine ideil-engine-rt ideil-gui.rsp; do cp ".lake/build/bin/$b" "$OUT/test-build/.lake/build/bin/"; done
-    cp .lake/build/lib/libideil_engine.dylib "$OUT/test-build/.lake/build/lib/"
+    cp -R .lake/build/cad-final .lake/build/cad-{inventory.json,policy.json,records.txt,inputs.txt,links.json} "$OUT/test-build/.lake/build/"
+    mkdir -p "$OUT/test-build/cadview/.lake/build/bin"
+    cp cadview/.lake/build/bin/cad-measure{,.rsp} "$OUT/test-build/cadview/.lake/build/bin/"
+    cp cadview/CadView/Cad/helper.receipt "$OUT/test-build/cadview/"
+    for b in ideil-gui ideil ideil-engine ideil-engine-rt cad-entry cad-measure {ideil-gui,ideil,ideil-engine,ideil-engine-rt,cad-entry}.rsp; do cp ".lake/build/bin/$b" "$OUT/test-build/.lake/build/bin/"; done
+    cp .lake/build/lib/libideil_engine.dylib{,.rsp} .lake/build/lib/{libleancad_LeanKernel,libcadview_CadView}.dylib{.map,.rsp} "$OUT/test-build/.lake/build/lib/"
     (cd .lake/build && find lean-libs -name "*.olean" -o -name libraries.txt) | while read -r f; do
       mkdir -p "$OUT/test-build/.lake/build/$(dirname "$f")"; cp ".lake/build/$f" "$OUT/test-build/.lake/build/$f"; done
     while read -r pkg p rest; do [ -z "$p" ] || [ "$p" = - ] || cp ".lake/build/lib/$p" "$OUT/test-build/.lake/build/lib/"; done <.lake/build/lean-libs/libraries.txt' \
@@ -1325,7 +1354,7 @@ if [ "$docs" = 1 ]; then
   [[ "$fpv" =~ ^[0-9a-f]{64}$ ]] || fail "the manual's fingerprint is not 64 hexadecimal digits"
   fp=(--docs "$fpv")
 fi
-id="$(IDEIL_SUITE_TOOLCHAIN_DIR="$tc" /bin/bash scripts/identity.sh source "$res_dir/src" --inputs "$res_dir/BUILD-INPUTS.json" \
+id="$(IDEIL_SIGN="$sign" IDEIL_SUITE_TOOLCHAIN_DIR="$tc" /bin/bash scripts/identity.sh source "$res_dir/src" --inputs "$res_dir/BUILD-INPUTS.json" \
   --generator "$gen" --books "$((1 - nobooks))" --flavour "$flavour" --rsp "$binroot/.lake/build/bin/$gui_exe.rsp" --version "$version" --trusted-digest "$trusted" \
   ${audit_sum:+--figure-audit "$audit_sum"} \
   ${fp[@]+"${fp[@]}"})" || fail "the identity"
@@ -1367,17 +1396,23 @@ take .lake/build/bin/ideil-engine "$macos/ideil-engine" || fail "the engine"
 take .lake/build/bin/ideil-engine-rt "$macos/ideil-engine-rt" || fail "the launcher"
 take .lake/build/lib/libideil_engine.dylib "$fw/libideil_engine.dylib" || fail "the engine library"
 /bin/bash scripts/identity.sh stamp "$fw/libideil_engine.dylib" "$id" || fail "the stamp"
+take .lake/build/bin/cad-entry "$macos/cad-entry" || fail "the CAD launcher"
+take .lake/build/bin/cad-measure "$macos/cad-measure" || fail "the signed CAD helper"
+take .lake/build/cad-inventory.json "$res_dir/cad-inventory.json" || fail "the CAD inventory"
 take_libs "$res_dir/lean-libs" "$fw" || fail "the libraries that come with the app"
 echo "   the libraries that come with the app: $(/usr/bin/du -sk "$res_dir/lean-libs" | /usr/bin/cut -f1) KiB of compiled modules, ${#lean_lib_files[@]} plugin(s)"
 if [ "$gen" = 1 ]; then
   /bin/cp "$data/libideil_vbp.dylib" "$fw/libideil_vbp.dylib" || fail "the generator"
   /bin/mkdir -p "$res_dir/fonts" && /bin/cp -R "$data/fonts/newcomputermodern" "$res_dir/fonts/newcomputermodern" || fail "the fonts"
 fi
-for b in "$macos/IDEiL" "$macos/ideil-engine" "$macos/ideil-engine-rt" "$fw"/*.dylib; do
+for b in "$macos/IDEiL" "$macos/cad-entry" "$macos/cad-measure" "$macos/ideil-engine" "$macos/ideil-engine-rt" "$fw"/*.dylib; do
   if /usr/bin/otool -L "$b" | /usr/bin/grep -q /opt/homebrew; then fail "$b references Homebrew"; fi
-  case "$b" in "$fw"/*|*/ideil-engine-rt) /usr/bin/otool -l "$b" | /usr/bin/grep -q LC_RPATH && fail "$b has an rpath" ;; esac
+  case "$b" in "$fw"/*|*/cad-measure|*/cad-entry|*/ideil-engine-rt) /usr/bin/otool -l "$b" | /usr/bin/grep -q LC_RPATH && fail "$b has an rpath" ;; esac
 done
-for b in "$macos/ideil-engine" "$macos/ideil-engine-rt" "$fw"/*.dylib; do sign_one "$b" "${b#"$app"/}" || fail "codesign $b"; done
+for b in "$macos/ideil-engine" "$macos/ideil-engine-rt" "$macos/cad-entry" "$fw"/*.dylib; do
+  case "$b" in "$fw/libleancad_LeanKernel.dylib"|"$fw/libcadview_CadView.dylib") continue ;; esac
+  sign_one "$b" "${b#"$app"/}" || fail "codesign $b"
+done
 take ".lake/build/bin/$tui_exe" "$out/ideil" || fail "the terminal editor"
 # the terminal editor's worker: the bundle's, through relative links beside it (no program is copied)
 "${PY[@]}" scripts/build-manifest.py beside "$out" "$app" --make | /usr/bin/sed 's/^/   /'
@@ -1393,6 +1428,10 @@ sign_one "$macos/IDEiL" Contents/MacOS/IDEiL && sign_one "$app" Contents/MacOS/I
 echo "   $(/usr/bin/du -sh "$app" | /usr/bin/cut -f1) $app; $(( $(/bin/date +%s) - t_c )) s"
 
 if [ "$flavour" = test ]; then
+  "${RD[@]}" check "$data" "$C/phase-a.manifest" || fail "test build changed"
+  /bin/rm -f "$out/.cad-phase-a" && /bin/cp "$C/phase-a.manifest" "$out/.cad-phase-a" || fail "the test manifest"
+  "${PY[@]}" "$here/cad-delivery.py" installed test "$tc" --app "$app" --terminal "$out/ideil" \
+    --reference "$binroot/.lake/build/cad-inventory.json" || fail "the installed test CAD files"
   "${PY[@]}" "$here/build-manifest.py" check "$app" --current --extra "ideil=$out/ideil" || fail "the test manifests"
   if [ "$docs" = 1 ]; then
     "${PP[@]}" same "$res_dir/docs/html-multi" "$chapter" --origin test || fail "the test chapter"

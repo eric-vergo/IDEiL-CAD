@@ -31,6 +31,8 @@ tag := "api-Ideil.UI.EngineBridge.Types-types"
 
 {apiDecl Ideil.UI.EngineBridge.BpRun}
 
+{apiDecl Ideil.UI.EngineBridge.ImportState}
+
 {apiDecl Ideil.UI.EngineBridge.Local}
 
 {apiDecl Ideil.UI.EngineBridge.DocMember}
@@ -45,6 +47,10 @@ tag := "api-Ideil.UI.EngineBridge.Types-types"
 %%%
 tag := "api-Ideil.UI.EngineBridge.Types-defs"
 %%%
+
+{apiDecl Ideil.UI.EngineBridge.ImportState.of}
+
+{apiDecl Ideil.UI.EngineBridge.ImportState.same}
 
 {apiDecl Ideil.UI.EngineBridge.externalCheckRun}
 

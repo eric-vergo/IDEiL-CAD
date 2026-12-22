@@ -389,7 +389,8 @@ structure Lay where
   theme : Theme
   /-- The rows. -/
   built : Built
-  /-- The diagnostics of the document from which the messages were taken. -/
+  /-- The diagnostics of the document, as IDEiL shows them (`State.shownDiags`), from which the
+  messages were taken. -/
   diags : Array Diag := #[]
   /-- The line that the messages are for. -/
   line : Nat := 0

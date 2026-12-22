@@ -89,13 +89,17 @@ Which definitions a theorem may be about is constrained in four ways:
     its callers, and nothing proves the runtime's pointer comparison), `Ideil.Core.samePtr` (`false` to the
     kernel; run, a pointer comparison; its callers are caches that give back what a new calculation gives,
     whatever it says, and `LeanTests/MathCost.lean` and `LeanTests/PaneMath.lean` test that they hit), and
-    four `unsafe` blocks, which Lean elaborates to an `opaque` implemented by an unsafe definition:
+    five `unsafe` blocks, which Lean elaborates to an `opaque` implemented by an unsafe definition:
     `Lean.enableInitializersExecution` before the engine imports a project (`Ideil.Engine.Embedded`, twice, and `autoBlueprintHandler` in
     `EngineMain.lean`) and the blueprint extraction (`AutoBlueprintCore.extract`, from
-    `autoBlueprintHandler`); and `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
+    `autoBlueprintHandler`), and `Embedded.moduleImports` releasing a compacted module after copying its
+    import names. The list includes `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
     `evalEntryUnsafe`: `Lean.Environment.evalConst` of an entry point of the CAD view library in the CAD
     worker, after `entryRefusal` found it declared in that library's module `CadView.Cad.View` with exactly
-    the type the caller states.
+    the type the caller states. The separate compiler plugins evaluate the candidate
+    solid or result and its eligible angle marks (`CadView.Cad.evalWith` and
+    `CadView.Cad.evalMark`). The engine installs the callback with
+    `Ideil.Engine.Embedded.CadHost.install` before loading project plugins.
     No theorem may reach any of them (`replacedBy?`). `samePtr` keeps its deliberately different compiled
     value: nothing a theorem reaches may use it, and its pointer comparison is pinned;
   - every `unsafe` declaration other than the compiler's constructor index and a pinned replacement's
@@ -110,7 +114,7 @@ Which definitions a theorem may be about is constrained in four ways:
     the toolchain runtime's (named `lean_`, `l_`, `lp_` or `initialize_`, or exported by `libleanshared`,
     whose symbols the script lists with `nm`) (`externFault?`). So no binding can name `lean_st_ref_put`,
     `memcpy` or another function of the runtime or the system, and all C code that Lean code outside the
-    toolchain calls is under `c/`: 135 bindings today, each to a function of `c/`;
+    toolchain calls is under `c/`. The reach check reports the number of bindings in `Pins.externs`;
   - a constant `p._unsafe_rec`, which the compiler compiles in place of `p` whenever it exists, only in the
     elaborator's form (`Lean.Elab.addAndCompilePartialRec`): a definition of safety `partial`, never `unsafe`,
     of the module and type of `p`, whose value names no unsafe constant (the kernel's rule for a `partial`
@@ -122,11 +126,13 @@ Which definitions a theorem may be about is constrained in four ways:
     by its safety;
   - every `initialize` (a regular initializer, which runs when a program starts and also in every `lean`
     process that builds a module importing its module) only as `initialize r : IO.Ref T ← IO.mkRef e`
-    (`isMkRefInit`); start-up code of any other form is a `builtin_initialize`, which runs only when a
-    program starts (`initFault?`);
+    (`isMkRefInit`), except for the separate compiler plugins. Each regular initializer there
+    must match its module, name and body digest in `Pins.cadInitializers`. A
+    `builtin_initialize` runs only when a program starts (`initFault?`);
   - no declaration that names a constant through which code writes an environment, its extensions or the
     compiler's tables (`envWriters`: `addDecl`, `modifyEnv`, the extensions' `modifyState` and `addEntry`, the
-    LCNF and IR tables, `elabCommand`, and others), unless it is on `Pins.envWriterUsers` (empty today);
+    LCNF and IR tables, `elabCommand`, and others), unless it is on `Pins.envWriterUsers`
+    or matches a module, name and body digest on `Pins.cadWriters` in a compiler plugin;
   - no entry of the tables by which the compiler compiles a call from something other than the callee's value
     that is not the elaborator's (`tableFaults`, the planted case `ProofsPlanted.TableEntries`): the
     auxiliary-recursor tag (a `casesOn` becomes a case split) and the `noConfusion` table only on machinery of
@@ -214,7 +220,7 @@ their end, so bash has read all of each before any step runs.
    root Lake builds that name from. Then the **source scan before the build** (`--scan --lake-files
    --source-roots`, below) reads exactly those files. Only then are the library (warnings as errors),
    the roots of every program (`+IdeilGui.ProductMain +IdeilGui.Main +ProductMain +Main
-   +EngineProductMain +EngineTestMain`) and the product's executables (`ideil-gui-product`,
+   +EngineProductMain +EngineTestMain +CadEntry +MeasureMain +CadView +CadStartup`) and the product's executables (`ideil-gui-product`,
    `ideil-product`, `ideil-engine`, `ideil-engine-lib`, `ideil-engine-rt`) built there, LeAnTeX, PILean
    and the C objects of `c/` compiled from source: the build is where code of the walked modules first
    runs. The plants are not built there.
@@ -1080,8 +1086,9 @@ while the modules are built**.
 **What is walked.** The modules the program roots and the theorems import, found from the
 sources' headers by Lake's own header reader (`Lean.parseImports'`, whose imports Lake hands to
 `lean`), without the toolchain's: IDEiL's own modules and the modules of the packages it requires
-(LeAnTeX and PILean), in the sealed directory (583 files today, 114 of them the dependencies': 102
-of LeAnTeX, 12 of PILean). The proofs package shares the root's package folders (`packagesDir :=
+(LeAnTeX, PILean and leancad), in the sealed directory. The `proofs scan` line in the sealed
+build's `logs/scan.log` gives the number of sources walked and the number pinned whole.
+The proofs package shares the root's package folders (`packagesDir :=
 "../.lake/packages"` in `proofs/lakefile.lean`), so the scan, the build, the verdict and the
 product's link read one tree of sources and build outputs.
 
@@ -1112,10 +1119,12 @@ Lake builds the module, and the syntax trees are judged, not the text:
   without extensions: no initializer and no extension of any module runs) and, for each file,
   builds exactly the toolchain's part of those tables: the parser entries of every toolchain
   module in the file's import closure, added with the toolchain's own import function
-  (`ScopedEnvExtension.addImportedFn`). No walked module is imported. To that come the syntax
-  declarations of the pinned files the file imports, in the one form the scan reads exactly
-  (below). What else `lean` would have can differ only in ways the scan proves harmless, or
-  refuses:
+  (`ScopedEnvExtension.addImportedFn`). For an ordinary source the scan follows imports in
+  header order through walked and toolchain modules alike. It adds each module's entries once,
+  after the entries of its imports. A walked module contributes only the atom syntax described
+  below. The cache key preserves the order of contributing modules and the atom declarations.
+  No walked module is imported during the scan. What else `lean` would have can differ only in
+  ways the scan proves harmless, or refuses:
   - the scoped syntax of the toolchain, which an `open` or a `namespace` makes active (which
     namespace an `open` reaches depends on the walked namespaces, which the scan does not know):
     the entries of every toolchain namespace the file may make active (`mayActivate`: one of its
@@ -1129,8 +1138,20 @@ Lake builds the module, and the syntax trees are judged, not the text:
     only where it occurs, so the file parses the same whether `lean` activates them or not;
   - the options and the open namespaces: the parser reads them only in quotations and in the
     resolution of parser names there (Lean 4.36's `Lean.Parser`), and quotations are not allowed;
-  - the header: Lake's header reader and the frontend's must find the same imports; a file of
-    the module system or with a `#lang` line is refused.
+  - Lake's header reader and the frontend must find the same imports. A `#lang` line is refused.
+    The only supported module-system source is `CadEntry.Driver` at `CadEntry/Driver.lean`.
+    The driver needs `import all Lake.CLI.Main` to use the pinned toolchain's private option
+    parser. It exports its interface with `public`. The scan requires a unique whole-file hash
+    in `Pins.metaFiles` and checks the graph against `Parse.driverImports`. Both header readers
+    and the parsed header must agree with that ordered list, including the two implicit `Init`
+    imports, meta status, visibility and `import all`. Lean selects the visible parser entries
+    for those imports at the frontend's non-server level (`.exported`). Every module must
+    resolve in the toolchain library. The checker loads no extensions and builds the parser
+    tables from those entries in import order. It walks the body as usual. The `public`
+    modifier requires a pin and leaves parser tables unchanged. Syntax declarations or any
+    uncertainty about the driver's effect on parser tables cause refusal. The driver names
+    Lake declarations explicitly so opening the namespace does not activate scoped syntax.
+    The compiled checks and the sealed source resolution checks apply unchanged.
 - *Syntax from walked files.* No allowed form adds a parser entry, so only a pinned file can.
   A pinned file whose only build-time forms are global `syntax` declarations of atoms
   (`syntax (name := k) "a%" : term`) and elaborator attributes for those kinds is read exactly:
@@ -1206,7 +1227,9 @@ that is not pinned:
    pinned file, and is used either through its own syntax kind (not allowed in `F`) or, when it
    rewires a toolchain kind, only by files that must be pinned (`Read.openSyntax`). The
    toolchain's deriving handlers are the only ones `F` can name.
-4. A walked initializer that `F` imports is `IO.mkRef e` (or a `builtin_initialize`, which runs
+4. The CAD plugin sources and their importers are pinned. Their regular initializers
+   install the command, the import state and its permission checks. Each other walked
+   initializer that `F` imports is `IO.mkRef e` (or a `builtin_initialize`, which runs
    only when a program starts, not in `lean`), and `IO.mkRef` there is the toolchain's (no walked
    name ends in `mkRef`): it allocates a reference and evaluates the pure term `e`.
 5. The interpreter evaluates walked terms for `#guard` and for those `e`; the toolchain's
@@ -1429,9 +1452,10 @@ installation with the committed pins.
   `::`, `×`, `if`, `[…]`) is defined by `syntax` and `notation` in `Init` and is not builtin, so every
   file failed to parse. Taken instead: the toolchain's parser tables of the modules each file imports,
   added from the modules' data with the toolchain's import function, without loading any extension.
-- **One environment for all files** (the union of the toolchain modules the walked files import). 580 of
-  the 583 files parsed with it, but a file would be parsed with tables it does not import. Rejected for one
-  set of tables per set of toolchain imports (cached), exact by construction.
+- **One environment for all files** (the union of the toolchain modules the walked files import).
+  A file would see entries it does not import. Even filtering this union by membership can put
+  parsers with the same priority in the wrong order. The scan caches tables by the sequence
+  of modules that supply entries and the syntax declarations it reads from source.
 - **Loading the toolchain's extensions with `importModules (loadExts := true)`**. Lean 4.36 requires
   initializers to be enabled for it, and the checker refuses to run with them. Not needed: the parser's
   entries are read from the modules' data and added with the toolchain's own `addImportedFn`.
@@ -1833,7 +1857,14 @@ The guarantee rests on these, and on nothing else the check could read:
    AppKit, Metal, QuartzCore, IOSurface, ImageIO, CoreGraphics, CoreText, CoreServices, Foundation,
    UniformTypeIdentifiers, WebKit and Cocoa, and `-lobjc`); the sealed build checks every path of each
    product executable's link response file.
-6. **The pinned files**: the files on `Pins.metaFiles`, reviewed as code whose text is fixed by its digest:
+6. **The pinned files** include the CAD plugin and the kernel modules in its import graph.
+   Each program and plugin has its own import environment. The measurement program sees no
+   editor or project code. The command and startup plugin register compiler extensions.
+   Their initializers and declarations that modify an environment have separate pins.
+   The host pins the installed files and the measuring program. The checker trusts these
+   build inputs and the two replacements for evaluating candidates in the compiler,
+   `CadView.Cad.evalWith` and `CadView.Cad.evalMark`. It checks no geometric theorem.
+   The rest of the list covers the files on `Pins.metaFiles`, reviewed as code whose text is fixed by its digest:
    `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`, whose term elaborators run while their
    own modules are built (they read the toolchain's libraries and run `/usr/bin/shasum`, and write nothing to
    the environment), with `Ideil/Kernel/BuildHash.lean`, which they import; `Ideil/Core/LineDiff.lean`,
@@ -1896,7 +1927,7 @@ review, not by the lint.
      demand by the elaborator, which needs the elaborator's extensions loaded, and the verdict process loads
      none (without them Lean 4.36 made 5 of the product's 67 unfolding lemmas). A copy that computes another
      safe function than its definition is refused nowhere; it can hold no unsafe code;
-   - the six listed replacements (`allowedReplacements`, each with its reason above, both sides pinned by
+   - the listed replacements (`allowedReplacements`, each with its reason above, both sides pinned by
      digest) and the two listed unsafe declarations (`Pins.unsafeDecls`); no theorem reaches one;
    - C code bound by `extern` to an `opaque` (limit 2): every binding is on `Pins.externs` and names a function
      defined under `c/`; a statement over it holds for any function the C code computes, and that it computes

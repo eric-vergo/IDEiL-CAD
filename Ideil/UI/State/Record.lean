@@ -28,9 +28,10 @@ import Ideil.UI.QuitRule
 # Editor state record
 
 The `State` record that the reducer transforms, and the small records and modes that it holds:
-`Mode`, `Drag`, `Overlay`, `WebState`, `SiteOpen`, `SiteState`, `TreeOp`, `SorryState`. The
-documents, groups, navigation and blueprint types that it holds come from the modules next to it
-that it imports. The accessors and updates of each subsystem are in the modules that import it.
+`Mode`, `Drag`, `Overlay`, `WebState`, `SiteOpen`, `SiteState`, `TreeOp`, `SorryState`,
+`QuoteOf`. The documents, groups, navigation and blueprint types that it holds come from the modules
+next to it that it imports. The accessors and updates of each subsystem are in the modules that
+import it.
 
 ## Implementation notes
 
@@ -240,6 +241,19 @@ structure SorryState where
   disk : Array SorryHit := #[]
   /-- The root the disk hits are for. -/
   root : String := ""
+deriving Repr, Inhabited
+
+/-- What a text of the message line that quotes a confirmed CAD result was written for
+(`State.settleQuote`). -/
+structure QuoteOf where
+  /-- The text. -/
+  text : String
+  /-- The identity of the tab (`EditorDoc.uid`). -/
+  uid : Nat
+  /-- The edit generation of the text of the tab (`EditorDoc.editGen`). -/
+  gen : Nat
+  /-- The messages of the tab (`EditorDoc.diagnostics`). -/
+  diags : Array Diag
 deriving Repr, Inhabited
 
 /-- The full state of the editor UI. The pure reducer (`Ideil.UI.update`) transforms it, and the
@@ -653,6 +667,9 @@ structure State where
   toastSeen : String := ""
   /-- When `toastSeen` was first shown. -/
   toastSeenAt : Nat := 0
+  /-- What the text of the message line was written for, while it quotes a confirmed CAD result
+  (`State.settleQuote`). -/
+  quoteOf? : Option QuoteOf := none
   /-- When the pointer last moved (`nowMs`, for the hover delay of the tooltips). -/
   hoverSince : Nat := 0
   /-- The tooltip for the current pointer rest was drawn. -/

@@ -11,7 +11,7 @@
 #   tests/engine/run.sh --serial   # one process, every section in order (the run in one process)
 # Parallel runs (docs/design/testing.md): the sections are lanes (`lane <name>` blocks: one
 # per fixture of the first loop, one per editor-feature mode, then rename, hovergoal, symbols, tokens,
-# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cad, cadworker, lakerule, lookup, and the external
+# status, scratch, misc, lakeproj, nested, rok, oldtc, overflow, watchdog, plugins, runtime, bundled, cadhosts, cad, census, cadworker, lakerule, lookup, and the external
 # engine's beam436, oldtclsp, oldtc48) run at once by scripts/par.py
 # (including a separate cadretire lane for the CAD worker shutdown order)
 # (IDEIL_TEST_JOBS workers), each as `ENGINE_LANE=<name> tests/engine/run.sh` writing its own files into
@@ -39,9 +39,9 @@ if [ -z "${IDEIL_SUITE_TOOLCHAIN_DIR:-}" ]; then
 fi
 lake="$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake"
 
-# The numeric sketch fixture is a plain Lean client of a separate library.
+# The sketch fixtures are clients of a separate package.
 if [ -z "${ENGINE_LANE:-}" ]; then
-  "$lake" build sketch/SketchNumeric || { echo "numeric sketch build failed"; exit 1; }
+  "$lake" build sketch/SketchNumeric sketch/SketchSamples || { echo "sketch build failed"; exit 1; }
 fi
 update=0; serial=0
 [ "${1:-}" = "--update" ] && update=1
@@ -52,7 +52,7 @@ update=0; serial=0
 # (a lane run by hand builds nothing: it refuses an engine library older than its sources, the
 # check of the terminal harness, made offline; the lanes the parent starts take its build)
 if [ -z "${ENGINE_LANE:-}" ]; then
-  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs; exit 1; }
+  "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs cad-entry >/dev/null 2>&1 || { echo "build failed"; "$lake" build ideil-engine ideil-engine-hooks ideil-engine-lib ideil-engine-rt ideil-engine-test lean-libs cad-entry; exit 1; }
   export ENGINE_SUITE_BUILT=1
 elif [ -z "${ENGINE_SUITE_BUILT:-}" ]; then
   if ! why=$(python3 -I scripts/home_isolate.py engine-lib); then
@@ -68,6 +68,16 @@ fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
 # lane <name>: succeed when this process runs that lane (every lane when ENGINE_LANE is unset).
 lane() { [ -z "${ENGINE_LANE:-}" ] || [ "$ENGINE_LANE" = "$1" ]; }
+# sketch_current LIBRARY: succeed when Lake calls this library of sketch/ and the libraries of the app
+# up to date. The private lean reads compiled imports as they are, so the measurement of a module
+# older than its source would pass as exact.
+sketch_current() {
+  local log="$out/sketch-current-$1-${ENGINE_LANE:-all}.log"
+  (cd "$root" && "$lake" --no-build build lean-libs "sketch/$1") >"$log" 2>&1 && return 0
+  echo "FAIL $1: not up to date; run: lake build lean-libs sketch/$1"
+  sed 's/^/    /' "$log" | tail -5
+  return 1
+}
 if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the lanes at once
   rm -rf "$out"; mkdir -p "$out/par"; jobs="$out/par/jobs.tsv"; : >"$jobs"; lanes=()
   for f in "$fx"/*.lean; do lanes+=("fx:$(basename "$f" .lean)"); done
@@ -79,7 +89,9 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(elandefault oldtcstop)  # no lean-toolchain (elan's choice); a worker that stops
   lanes+=(plugins runtime)  # Lake's plugins in the shared-runtime worker; its check and fallback
   lanes+=(bundled)  # the libraries that come with the app
+  lanes+=(cadhosts)  # private compiler, Lake and both worker programs
   lanes+=(cad)  # the #cad command of the library that comes with the app
+  lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
   lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -512,19 +524,23 @@ done
 
 # a server that dies immediately must surface as exit 2 with a lastError (IDEiL never runs a
 # `lean` from PATH, so the dying server is a project's toolchain: a scratch elan home whose v4.30.0 is
-# a script that exits at once)
+# a script that exits at once). In a project without a manifest IDEiL asks its Lake first, to write one,
+# and it is Lake that dies.
 fake="$out/fakeelan"; ftc="$fake/elan/toolchains/leanprover--lean4---v4.30.0"; rm -rf "$fake"
 mkdir -p "$ftc/bin" "$ftc/lib/lean" "$fake/p/P"
 printf '#!/bin/sh\necho "simulated crash" >&2\nexit 3\n' >"$ftc/bin/lean"; cp "$ftc/bin/lean" "$ftc/bin/lake"; chmod +x "$ftc/bin/lean" "$ftc/bin/lake"
 printf 'version = "12"\n' >"$fake/elan/settings.toml"; printf 'name = "p"\n' >"$fake/p/lakefile.toml"
 printf 'leanprover/lean4:v4.30.0\n' >"$fake/p/lean-toolchain"; printf 'def x := 1\n' >"$fake/p/P/A.lean"
-ELAN_HOME="$fake/elan" "$bin" --engine external --timeout 5000 --diags "$fake/p/P/A.lean" >"$out/crash.out" 2>"$out/crash.err"
-rc=$?
-if [ $rc -eq 2 ] && grep -q "lean --server exited" "$out/crash.err"; then
-  pass=$((pass+1))
-else
-  fail=$((fail+1)); echo "FAIL dead-server handling: exit $rc"; sed 's/^/    /' "$out/crash.err"
-fi
+for dead in "lake env failed (3)" "lean --server exited (exit code 3)"; do
+  ELAN_HOME="$fake/elan" "$bin" --engine external --timeout 5000 --diags "$fake/p/P/A.lean" >"$out/crash.out" 2>"$out/crash.err"
+  rc=$?
+  if [ $rc -eq 2 ] && grep -qF "$dead: simulated crash" "$out/crash.err"; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL dead-server handling: $dead: exit $rc"; sed 's/^/    /' "$out/crash.err"
+  fi
+  printf '{"version": "1.1.0", "packagesDir": ".lake/packages", "packages": [], "name": "p"}\n' >"$fake/p/lake-manifest.json"
+done
 
 # a worker that dies mid-request surfaces as exit 2 with its exit code in lastError
 IDEIL_FAULT=worker-exit-on-goals IDEIL_WORKER_EXE="$hbin" "$hbin" --engine supervised --timeout 60000 --goals 3:5 "$fx/ok.lean" \
@@ -633,13 +649,15 @@ fi  # lakeproj
 if lane lookup; then
 # A file named on the command line is elaborated with the options its project sets, as `lean` run by
 # Lake elaborates it, in a folder no trust record covers (the suite's scratch home has none: the engine
-# program reads no test hook). Three projects made here:
+# program reads no test hook). Projects made here:
 #   slow   its lakefile keeps every Lake run busy for 1.2 s (a target that sleeps) and sets
 #          warn.sorry=false; Open.lean has a `sorry`. Lean under Lake reports nothing for it. An engine
 #          whose lookup was cut short elaborated it without the option and reported the warning.
 #   lost   autoImplicit=false; B.lean elaborates only with autoImplicit on. Built, the engine reports
 #          Lean's error. With its import A.lean edited and not rebuilt Lake gives no answer for B: the
 #          engine says so on standard error, exits 3, and --check gives no verdict.
+#   spell  (below) one file, each spelling of its path.
+#   quit   (below) the engine program ends while it asks Lake.
 #   roots  (below) the inputs a check lists.
 lk="$(cd "$(mktemp -d /tmp/ideil-lookup.XXXXXX)" && pwd -P)"
 mkdir -p "$lk/slow/Slow" "$lk/lost/Lost"
@@ -697,6 +715,66 @@ for e in embedded supervised; do
   "$bin" --engine "$e" --timeout 60000 --check "$lk/lost/Lost/B.lean" >"$o" 2>"$o.err"; rc=$?
   if [ $rc -eq 3 ] && [ ! -s "$o" ] && grep -q "^project: the project's settings" "$o.err"; then pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL lookup: an import edited and not rebuilt: --check gives no verdict, exit 3 [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
+done
+# spell   autoImplicit=false; Doc.lean imports the app's CAD library, which an engine gives only the settings
+#         that Lake confirmed for the open file. It has a block of the sides 2, 3 and 4, and a theorem that needs
+#         autoImplicit. The engine runs in the project's folder and is given the file by each spelling of its path
+#         (relative, with a dot, with two dots, through the system's link /tmp, through a link to the project, through
+#         a link to the file): each shows the exact sizes (24 and 52) and Lean's error, and nothing is said on
+#         standard error. Aside.lean is beside the project and is named through it: it is a loose file, without
+#         the project's options.
+mkdir -p "$lk/spell/sub"
+cp "$root/lean-toolchain" "$lk/spell/lean-toolchain"
+printf 'name = "spell"\n\n[leanOptions]\nautoImplicit = false\n\n[[lean_lib]]\nname = "Doc"\n' >"$lk/spell/lakefile.toml"
+printf 'import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\ntheorem free (x : α) : x = x := rfl\n' >"$lk/spell/Doc.lean"
+cp "$lk/spell/Doc.lean" "$lk/Aside.lean"
+ln -s Doc.lean "$lk/spell/Alias.lean"; ln -s spell "$lk/linked"
+for e in embedded supervised; do
+  n=0
+  for f in Doc.lean ./Doc.lean sub/../Doc.lean "${lk#/private}/spell/Doc.lean" ../linked/Doc.lean Alias.lean ../Aside.lean; do
+    n=$((n+1)); o="$out/lookup-spell.$n.$e"
+    (cd "$lk/spell" && "$bin" --engine "$e" --timeout 60000 --diags "$f" >"$o" 2>"$o.err"); rc=$?
+    want=1; [ "$f" = ../Aside.lean ] && want=0
+    if [ $rc -eq 0 ] && [ ! -s "$o.err" ] && [ "$(wc -l <"$o")" -eq $((1 + want)) ] &&
+       grep -q '^3:[0-9-]*:[0-9]* info: volume 24: exact, not proved .*⏎area 52: exact, not proved ' "$o" &&
+       [ "$(grep -c '^4:[0-9-]*:[0-9]* error: Unknown identifier `α`' "$o")" -eq $want ]; then pass=$((pass+1))
+    else fail=$((fail+1)); echo "FAIL lookup: a file has its own settings and sizes when it is named $f [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
+  done
+done
+# quit    its lakefile writes the process id of each Lake run to `pids`, and keeps every run after the first
+#         busy. Doc.lean imports the app's CAD library, so an engine asks Lake when it opens the file and again
+#         before the import. The engine program is killed during the second question: its Lake ends too.
+mkdir -p "$lk/quit"
+cp "$root/lean-toolchain" "$lk/quit/lean-toolchain"
+cat >"$lk/quit/lakefile.lean" <<'LAKEFILE'
+import Lake
+open Lake DSL
+
+package quit
+
+/-- Records each Lake run of this project, and keeps every run after the first busy. -/
+target held : Unit := Job.async do
+  let h ← IO.FS.Handle.mk "pids" .append
+  h.putStrLn (toString (← IO.Process.getPID))
+  h.flush
+  if (← IO.FS.lines "pids").size > 1 then IO.sleep 120000
+
+lean_lib Doc where
+  extraDepTargets := #[`held]
+LAKEFILE
+printf 'import CadView\nopen LeanKernel Solid\n#cad block (vec 0 0 0) (vec 2 3 4)\n' >"$lk/quit/Doc.lean"
+for e in embedded supervised; do
+  rm -f "$lk/quit/pids"; o="$out/lookup-quit.$e"
+  "$bin" --engine "$e" --timeout 60000 --diags "$lk/quit/Doc.lean" >"$o" 2>"$o.err" & app=$!
+  n=0; asked=""
+  while [ -z "$asked" ] && [ $n -lt 600 ] && kill -0 "$app" 2>/dev/null; do
+    sleep 0.1; n=$((n+1)); asked="$(sed -n 2p "$lk/quit/pids" 2>/dev/null)"
+  done
+  kill -9 "$app" 2>/dev/null; wait "$app" 2>/dev/null
+  n=0; while [ -n "$asked" ] && kill -0 "$asked" 2>/dev/null && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done
+  if [ -n "$asked" ] && ! kill -0 "$asked" 2>/dev/null; then pass=$((pass+1))
+  else fail=$((fail+1)); echo "FAIL lookup: no Lake is left when the engine program ends during a question to it [$e] (Lake: ${asked:-not asked twice})"
+    sed 's/^/    /' "$o" "$o.err"; [ -n "$asked" ] && kill "$asked" 2>/dev/null; fi
 done
 # roots   the project's own modules named under a toolchain library's name (`Lean.`) and under the
 #         name of a package Mathlib depends on (`LeanSearchClient.`): the engine's answer about the
@@ -1130,26 +1208,29 @@ if [ $rc -eq 2 ] && grep -q '^engine error: worker exited (exit code 139)' "$out
 rm -rf "$pp"
 fi  # plugins
 
-# The sketcher is not a bundled library. Compare its fallback in plain Lean alone, with
-# the sketch modules after both bundled libraries. The focused selector needs no worker.
-if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ]; then
+# Compare the sketcher in the matching private compiler with the development
+# sketch modules after the bundled libraries. The focused selector needs no worker.
+if lane sketchcad || [ "${ENGINE_LANE:-}" = cad ] || [ "${ENGINE_LANE:-}" = cadvalues ]; then
   sketch_path="$root/sketch/.lake/build/lib/lean"
-  plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
-  if [ ! -f "$sketch_path/SketchNumeric.olean" ]; then
-    echo "FAIL numeric sketch: build sketch/SketchNumeric first"
+  sketch_stage=$(mktemp -d /tmp/ideil-sketch-cad.XXXXXXXX) || exit 1
+  sketch_dist="$sketch_stage/compiler"
+  plain_path="$sketch_dist/lean-libs/leancad:$sketch_dist/lean-libs/cadview"
+  if ! sketch_current SketchNumeric; then
     fail=$((fail+1))
-  elif (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
-      "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json NumericSketch.lean) \
+  elif (cd "$root" && bash scripts/cad-distribution.sh "$sketch_dist") >"$out/sketch-build" 2>&1 &&
+      (cd "$root/tests/fixtures/cad" && LEAN_PATH="$plain_path:$sketch_path" \
+      "$sketch_dist/bin/lean" --json NumericSketch.lean) \
       >"$out/sketch.raw" 2>&1 && /usr/bin/jq -r \
       '"\(.pos.line):\(.pos.column + 1) \(.severity): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' \
       "$out/sketch.raw" >"$out/sketch.diags"; then
     check "cad: the numeric sketch extrusion is approximate because it uses floating point" \
       "$root/tests/fixtures/cad/NumericSketch.expected" "$out/sketch.diags"
   else
-    echo "FAIL numeric sketch: plain Lean did not return diagnostics"
-    cat "$out/sketch.raw"
+    echo "FAIL numeric sketch: private Lean did not return diagnostics"
+    cat "$out/sketch-build" "$out/sketch.raw"
     fail=$((fail+1))
   fi
+  rm -rf "$sketch_stage"
 fi
 
 if lane bundled; then  # the libraries that come with the app (tests/fixtures/bundled, Ideil.Project.Bundled)
@@ -1216,7 +1297,17 @@ rm -rf "$bd"
 fi
 fi  # bundled
 
-if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
+if lane cadhosts; then
+  if python3 -I tests/engine/cad_hosts.py; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadhosts: private compiler or engine worker"
+  fi
+fi
+
+# ENGINE_LANE=cadvalues runs the ordinary CAD examples and data checks independently.
+# The complete cad lane includes these same checks and the compiler-specific cases.
+if lane cad || lane cadvalues; then  # the #cad command of the library cadview (tests/fixtures/cad, samples)
 # Each fixture is a loose file that imports CadView, in a folder of its own outside this repository, as
 # a user opens it; the expected messages are in tests/fixtures/cad/<name>.expected:
 #   Labels.lean   values with the label "exact, not proved" (the cube and the ball), "approximate" with
@@ -1227,6 +1318,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 compiled code), the link check refusing a theorem about something else and a
 #                 definition, and the record of each #cad. A mention only in plate = plate is
 #                 refused. A disjunction with True is shown, and a long statement cut and marked;
+#                 values with a nested root whose coefficient is negative, in the last and first term,
+#                 also from rational numbers alone, before integrals, and one with a logarithm;
 #   Labels.lean   (cont.) the label from leancad's mark, with the signs of floating point in a boundary
 #                 as the warnings' places (ends known approximately, with a warning on a part of the
 #                 term; a pair that leancad traces, on the part that holds it; traced edges, checked on
@@ -1260,6 +1353,10 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 that the file declares for a definition (c._unsafe_rec) makes the label approximate,
 #                 and a twin declared for the next definition that #cad adds, or for the one of
 #                 leancad's mark of an angle, changes nothing;
+#   Labels.lean   (cont.) numbers that leancad's exact arithmetic does not cover (the root of a negative
+#                 number or of 0, roots out of order), in the term, by a definition, in a part, in a moved
+#                 solid: an error at the term and at the part that names the number, no value; the numbers
+#                 that leancad makes are covered, and each number of each kind of surface is looked at;
 #   VolumeBounds.lean  a reported volume against the bounds that leancad computes for its recipe
 #                 (cad.boundsDepth): outside them, or a negative volume, is an error with the numbers and
 #                 no value; the same solid at a lower depth shows its values (the depth is part of the
@@ -1267,6 +1364,8 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #                 seen) and one that does not decide is a warning; a box given by hand (prim with a box,
 #                 mapped; in the term, a definition, a let, an instance) makes the label approximate,
 #                 with the warning at the part that gives it, and a match on prim of any shape does not;
+#                 so does a surface given by hand, one of each kind that leancad does not check or
+#                 measure in full, and none of the six other kinds;
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
@@ -1285,10 +1384,43 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   CompilerNames.lean  while the environment holds a declaration under a name of the compiler's own
 #                 code, no term is evaluated and the error names it; a term elaborated with one that
 #                 was dropped again leaves no result behind;
+#   ConstructorIndex.lean  the constructor index that Lean generates for a type of the file, with its
+#                 compiled code, keeps the label (derived equality, order and BEq, compare, ==,
+#                 .ctorIdx; a type with indices, with a universe, in a mutual block, from a macro,
+#                 nested, private; a pair the file writes with the same content); every other form is
+#                 approximate, or not evaluated where it runs unsafe code that Lean did not make
+#                 (an index of the file with its own code, a body or value not Lean's,
+#                 implemented_by put on a generated index, also set back to Lean's code, on a
+#                 structure, on the compiled code, on a constructor, a twin, extern, the tag read by
+#                 code of the file, a value written with OfNat literals) or, under a lemma that rests
+#                 on sorry, not evaluated; a result computed while the index ran other code is not
+#                 shown again once it runs Lean's, also when the attribute ends at the same value;
+#   Exported.lean  a declaration exported under a symbol (a definition, the compiled code of an index
+#                 with Lean's content, a generated one given the attribute afterwards), a definition
+#                 under whose symbol another is exported, and a name exported when an earlier #cad of
+#                 the process reached it: approximate, with the values that the code computes;
+#   HeldCode.lean  a definition named under Lake, under the exporter of declarations or under another
+#                 part of Lean's toolchain, one compiled in a package of the app's programs, and a
+#                 name that an earlier #cad saw compiled in such a package, and a private name and a
+#                 name with macro scopes of a module under Lake: approximate; definitions compiled in
+#                 packages whose symbols begin with those of an app's package (cadview_, ideil_extra,
+#                 ideil-tools): approximate; one in cadviewx: exact;
+#   held/         definitions named as functions that Lake's library and the app's programs hold, a
+#                 module of a project named as the app's own package, a module of a project in the
+#                 package cadview_ under the symbol of a private function of CadView, in both engines
+#                 and plain lean: approximate; a copy of leancad other than the app's, in plain lean
+#                 with and without the app's leancad library loaded: approximate (the census of the
+#                 symbols of the programs is the lane census);
 #   imported/     modules of a project built by plain lean: a theorem built without the kernel's check,
 #                 a declaration under a name of the compiler's own code, a false theorem under a name
 #                 of the compiled code of Lean's library, a declaration that the kernel refused with
-#                 its error not shown;
+#                 its error not shown, constructor indices that Lean generates (one run as other code
+#                 and set back), declarations exported under a symbol (one under the symbol of a
+#                 definition of the file that imports it);
+#   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
+#   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
+#                 made in the program, the values of round parts, and each one in the messages of this
+#                 run with its decimal;
 #   Memo.lean     the memo shows a result again at once; a solid not computed in time is shown as such;
 #                 a definition and an opaque constant given new values in one process give new values
 #                 (the values of the opaque constant approximate);
@@ -1296,10 +1428,11 @@ if lane cad; then  # the #cad command of the library cadview (tests/fixtures/cad
 #   BorrowedRoots.lean, borrowed/  modules of a project under the first components of leancad and Lean;
 #   initialized/  constants of an imported module that an initialization sets (@[init], initialize).
 # Labels and Weaker run in the embedded engine (the library interpreted), in the shared-runtime worker
-# (the library's plugin loaded) and in plain `lean` from the toolchain, with the app's libraries as its
-# search path: the same messages at the same places. Memo leaves a computation running when the file
+# (the library's plugin loaded) and in the matching verified private compiler. Completed calculations
+# with the same imports, options and permissions have the same messages at the same places.
+# The stock control checks the approximate result and reason. Memo leaves a calculation running when the file
 # ends, which the command-line run of the embedded engine waits for as it exits, so it runs in the
-# worker and in plain `lean` only. The samples of samples/ run in the worker; DegenerateParts.lean
+# worker and in the private compiler only. The samples of samples/ run in the worker; DegenerateParts.lean
 # has leancad's refusals of degenerate shapes, each at the refused shape.
 bl="$root/.lake/build/lean-libs/libraries.txt"
 if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/null; then
@@ -1307,28 +1440,56 @@ if ! grep -q "^cadview libcadview_CadView.dylib CadView leancad$" "$bl" 2>/dev/n
 else
 cd_="$(cd "$(mktemp -d /tmp/ideil-cad.XXXXXX)" && pwd -P)"
 cp "$root"/tests/fixtures/cad/*.lean "$root"/samples/*.lean "$cd_/"
-plain_path="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview"
+# Compare with the compiler of the matching distribution. Deliberately different
+# roots below, and the independent symbol census, still use the stock toolchain.
+# plain_lean, and "plain lean" in the name of a check that runs it, is that private
+# compiler run outside the engines. It checks no import: each block compiles the
+# modules of a project in the same run, or asks Lake first (sketch_current).
+cad_dist="$cd_/compiler"
+if ! (cd "$root" && bash scripts/cad-distribution.sh "$cad_dist") >"$out/cad-distribution.log" 2>&1; then
+  cat "$out/cad-distribution.log" >&2
+  rm -rf "$cd_"
+  exit 1
+fi
+plain_lean="$cad_dist/bin/lean"
+plain_path="$cad_dist/lean-libs/leancad:$cad_dist/lean-libs/cadview"
+rm -f "$out"/cad-*.diags  # ClosedForms.lean reads the messages of this run only
 # engine_cad ENGINE NAME: the messages of the engine for NAME.lean, without the lines of loaded libraries.
 engine_cad() {
-  local e=$1 n=$2
-  if [ "$e" = supervised ]; then
+  local e=$1 n=$2 rc
+  if [ "$e" = builtin ]; then
+    IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$cd_/$n.lean" \
+      >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
+  elif [ "$e" = supervised ]; then
     env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$cd_/$n.lean" \
       >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
   else
     "$bin" --engine "$e" --timeout 300000 --diags "$cd_/$n.lean" >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
   fi
+  rc=$?
+  if [ "$rc" != 0 ]; then
+    fail=$((fail+1)); echo "FAIL cad: $n [$e] exit $rc"; cat "$out/cad-$n-$e.err"
+  fi
   grep -v '^loaded: ' "$out/cad-$n-$e.raw" >"$out/cad-$n-$e.diags"
 }
-# plain_cad NAME: the messages of plain `lean` for NAME.lean (its --json output, read by the system's
+# plain_cad NAME: the messages of the private `lean` for NAME.lean (its --json output, read by the system's
 # jq) in the form of the engine's, start only (line, 1-based column), the lines of a message joined by
 # ⏎, sorted; the engine's file the same way.
 plain_cad() {
-  local n=$1
-  (cd "$cd_" && LEAN_PATH="$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --json "$n.lean") \
+  local n=$1 rc expected=0
+  (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json "$n.lean") \
     >"$out/cad-$n-plain.raw" 2>&1
-  /usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
+  rc=$?
+  if grep -q ' error: ' "$out/cad-$n-supervised.diags"; then expected=1; fi
+  if [ "$rc" != "$expected" ]; then
+    fail=$((fail+1)); echo "FAIL cad: $n [plain] exit $rc, expected $expected"
+  fi
+  if ! /usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
     else .severity end): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' "$out/cad-$n-plain.raw" \
-    | LC_ALL=C sort >"$out/cad-$n-plain.diags"
+    >"$out/cad-$n-plain.unsorted"; then
+    fail=$((fail+1)); echo "FAIL cad: $n [plain] invalid diagnostics"
+  fi
+  LC_ALL=C sort "$out/cad-$n-plain.unsorted" >"$out/cad-$n-plain.diags"
   sed -E 's/^([0-9]+:[0-9]+)-[0-9]+:[0-9]+ /\1 /; s/⏎*$//' "$out/cad-$n-supervised.diags" | LC_ALL=C sort \
     >"$out/cad-$n-supervised.starts"
 }
@@ -1336,9 +1497,9 @@ plain_cad() {
 # plain `lean` against the worker; the checks are named by WHAT.
 cad_fixture() {
   local n=$1 e
-  for e in embedded supervised; do
+  for e in embedded supervised builtin; do
     engine_cad $e $n
-    check "$2 [$e]" "$root/tests/fixtures/cad/$n.expected" "$out/cad-$n-$e.diags"
+    check "$2 [$e]" "${3:-$root/tests/fixtures/cad/$n.expected}" "$out/cad-$n-$e.diags"
   done
   expect_line "cad: the shared-runtime worker loaded the plugin of CadView [$n.lean]" \
     "^loaded: .*/lib/libcadview_CadView\\.dylib\$" "$out/cad-$n-supervised.raw"
@@ -1346,12 +1507,48 @@ cad_fixture() {
   check "$2, the same in plain lean" "$out/cad-$n-supervised.starts" "$out/cad-$n-plain.diags"
 }
 cad_fixture Labels "cad: values with their labels, refusals at the refused part, linked theorems and the link check"
+if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
-cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box given by hand weakens the label"
+fi
+cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
+if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
+fi
 cad_fixture ProofsAndTypes "cad: a box given by hand, floating point or a function of the weakening list only in a proof or a type, which compiled code erases, keeps the label"
+if lane cad; then
 cad_fixture KernelRecheck "cad: a term that relies on a declaration that Lean's kernel does not accept now is not evaluated; true proofs admitted the same way keep the label"
 cad_fixture CompilerNames "cad: no term is evaluated while the environment holds a declaration under a name of the compiler's own code"
+cad_fixture ConstructorIndex "cad: the constructor index that Lean generates keeps the label; every index with other compiled code, or set to it and back, is approximate or not evaluated"
+cad_fixture Exported "cad: a declaration exported under a symbol, one under whose symbol another is exported, and a name exported when an earlier #cad reached it are approximate"
+cad_fixture HeldCode "cad: a name under which a process can hold code of a part of Lean's toolchain or of a package of the app's programs is approximate, and so is one that an earlier #cad saw so"
+elif lane cadvalues; then
+# Keep positions and compare the original assertions verbatim. Only these ranges
+# contain the ordinary examples. The full fixtures run separately in the cad lane.
+ordinary_cad() {
+  local n=$1 ranges=$2 rows=$3
+  awk -v ranges="$ranges" '
+    BEGIN {
+      count = split(ranges, parts, " ")
+      for (i=1; i<=count; i++) {
+        split(parts[i], interval, "-")
+        for (j=interval[1]; j<=interval[2]; j++) keep[j] = 1
+      }
+    }
+    FNR==NR { print (FNR in keep ? $0 : ""); next }
+    { split($0, position, ":"); if (position[1] in keep) print > expected }
+  ' expected="$cd_/$n.expected" "$root/tests/fixtures/cad/$n.lean" "$root/tests/fixtures/cad/$n.expected" >"$cd_/$n.lean" || exit 1
+  if ! test "$(wc -l <"$cd_/$n.expected")" -eq "$rows"; then
+    echo "FAIL cad: ordinary selection for $n must retain $rows diagnostic rows" >&2
+    exit 1
+  fi
+  cad_fixture "$n" "cad: ordinary examples in $n" "$cd_/$n.expected"
+}
+ordinary_cad Weaker "1-161 188-211 242-242 256-256 305-312 323-339 497-644 772-779 817-817 823-909" 172
+ordinary_cad ConstructorIndex "1-129" 11
+ordinary_cad ErasedProofs "1-34 58-59 172-187" 1
+ordinary_cad KernelRecheck "1-23 75-75 148-157 160-165 214-218 251-259" 11
+ordinary_cad CompilerNames "1-22" 1
+fi
 engine_cad supervised Memo
 check "cad: the memo shows a result again at once; a solid not computed in time says so; an edit gives the new value" \
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
@@ -1382,6 +1579,7 @@ expect_line "cad: a ring whose disc does not reach its axis is refused at the ri
   "$out/cad-DegenerateParts-supervised.diags"
 expect_line "cad: an outline of three points on a line is refused at the outline" \
   "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero\$" "$out/cad-DegenerateParts-supervised.diags"
+if lane cad; then
 # two documents of one project in one embedded engine, with the project's module rebuilt between
 # them (tests/fixtures/cad/reimport): the first fills the memo and collects the imported theorems of
 # its import, then puts the rebuilt module in place; the second, a new import of the same module
@@ -1430,27 +1628,39 @@ for m in LeanKernel/Borrowed Lean/Borrowed; do
 done
 (cd "$cd_" && LEAN_PATH="$br:$root/.lake/build/lean-libs/cadview" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" BorrowedRoots.lean) \
   >"$out/cad-borrowed.out" 2>&1
-expect_line "cad: a module under leancad's first component that is not leancad's is looked into" \
-  "error: #cad does not evaluate this solid: kernelLikeSize uses the lemma kernelLikeSame_eq \(it can put Rat\.inv" "$out/cad-borrowed.out"
-expect_line "cad: a module under Lean's first component that is not Lean's is looked into" \
-  "error: #cad does not evaluate this solid: leanLikeSize uses the lemma leanLikeSame_eq \(it can put Rat\.inv" "$out/cad-borrowed.out"
-if grep -q "exact, not proved" "$out/cad-borrowed.out"; then
-  fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"; sed 's/^/    /' "$out/cad-borrowed.out"
+# The same file through the private compiler, which gives the stock compiler's result while another
+# folder holds the root of one of the libraries that it verifies.
+(cd "$cd_" && LEAN_PATH="$br:$cad_dist/lean-libs/cadview" "$plain_lean" BorrowedRoots.lean) \
+  >"$out/cad-borrowed-private.out" 2>&1
+for o in "$out/cad-borrowed.out" "$out/cad-borrowed-private.out"; do
+  expect_line "cad: a module under leancad's first component that is not leancad's is looked into [$(basename "$o" .out)]" \
+    "error: #cad does not evaluate this solid: kernelLikeSize uses the lemma kernelLikeSame_eq \(it can put Rat\.inv" "$o"
+  expect_line "cad: a module under Lean's first component that is not Lean's is looked into [$(basename "$o" .out)]" \
+    "error: #cad does not evaluate this solid: leanLikeSize uses the lemma leanLikeSame_eq \(it can put Rat\.inv" "$o"
+done
+# Both solids are refused, so no number may appear under any label. The stock compiler never shows the
+# exact label, so a search for that label alone would accept a size that was evaluated.
+if grep -qE "exact, not proved|(volume|area) (about )?[0-9]" "$out/cad-borrowed.out" "$out/cad-borrowed-private.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no size of a borrowed root is exact"
+  sed 's/^/    /' "$out/cad-borrowed.out" "$out/cad-borrowed-private.out"
 else pass=$((pass+1)); fi
 rm -rf "$br"
 # modules of a project (tests/fixtures/cad/imported), each built by plain lean into a folder of its own,
-# and a file that imports one, in plain lean: a theorem built with the kernel's check turned off is
+# and a file that imports one, in the private lean: a theorem built with the kernel's check turned off is
 # checked again and the term that relies on it is not evaluated, while a true bound keeps the label;
-# a declaration of an imported module under a name of the compiler's own code stops every #cad; and a
+# a declaration of an imported module under a name of the compiler's own code stops every #cad; a
 # false theorem of the project under a name of the compiled code of Lean's library is checked again
-# like any other declaration of the project, not trusted as the library's.
+# like any other declaration of the project, not trusted as the library's; the constructor indices of
+# an imported module are approximate, since a module keeps only the last value of implemented_by (one
+# ran other code while a size was compiled); a declaration exported under a symbol, and a definition
+# of the file under whose symbol an imported one is exported, are approximate.
 im="$(cd "$(mktemp -d /tmp/ideil-cad-imported.XXXXXX)" && pwd -P)"
-for m in UncheckedBound CodeNamed LibraryCodeNamed RefusedHidden; do
+for m in UncheckedBound CodeNamed LibraryCodeNamed RefusedHidden GeneratedIndex ExportedCode; do
   (cd "$root/tests/fixtures/cad/imported" && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" -o "$im/$m.olean" "$m.lean") \
     >>"$out/cad-imported-build.log" 2>&1
 done
-for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed UsesRefusedHidden; do
-  (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$c.lean") \
+for c in UsesUnchecked UsesCodeNamed UsesLibraryCodeNamed UsesRefusedHidden UsesGeneratedIndex UsesExportedCode; do
+  (cd "$root/tests/fixtures/cad/imported" && LEAN_PATH="$im:$plain_path" "$plain_lean" "$c.lean") \
     >"$out/cad-imported-$c.out" 2>&1
 done
 expect_line "cad: a theorem of an imported module that the kernel did not check is checked again" \
@@ -1475,7 +1685,153 @@ else pass=$((pass+1)); fi
 expect_line "cad: a declaration of an imported module that the kernel refused, its error not shown, is not relied on" \
   "error: #cad does not evaluate this solid: the term rests on the axiom importedRefusedFalse\." \
   "$out/cad-imported-UsesRefusedHidden.out"
+expect_line "cad: a size of an imported module that compares values of its enumeration is approximate" \
+  "warning: Not exact here, .*: hourSize uses Hour\.ctorIdx, which is the constructor index that Lean generates for its type, but" \
+  "$out/cad-imported-UsesGeneratedIndex.out"
+expect_line "cad: a size of an imported module compiled while the index ran other code is approximate" \
+  "warning: Not exact here, .*: turnSize uses Turn\.ctorIdx, which is the constructor index that Lean generates for its type, but" \
+  "$out/cad-imported-UsesGeneratedIndex.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesGeneratedIndex.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term that uses a constructor index of an imported module is exact"
+  sed 's/^/    /' "$out/cad-imported-UsesGeneratedIndex.out"
+else pass=$((pass+1)); fi
+expect_line "cad: a size of an imported module that uses a definition exported under a symbol is approximate" \
+  "warning: Not exact here, .*: importedSize uses importedOneMore, which is exported under the symbol l_Nat_nextPowerOfTwo \(export\)" \
+  "$out/cad-imported-UsesExportedCode.out"
+expect_line "cad: a definition under whose symbol an imported constant is exported is approximate" \
+  "warning: Not exact here, .*: victimSize is compiled under the symbol l_victimSize, under which importedNinety is exported \(export\)" \
+  "$out/cad-imported-UsesExportedCode.out"
+if grep -q "exact, not proved" "$out/cad-imported-UsesExportedCode.out"; then
+  fail=$((fail+1)); echo "FAIL cad: no term that reaches a declaration exported under a symbol is exact"
+  sed 's/^/    /' "$out/cad-imported-UsesExportedCode.out"
+else pass=$((pass+1)); fi
 rm -rf "$im"
+# names under whose symbols the app's programs and Lake's library hold code (tests/fixtures/cad/held):
+# definitions of the file named as a function of Lake and as one of the exporter of declarations, and
+# a module of a project whose package is named as the app's own, with a function named as one of the
+# app's, each in the embedded engine, the shared-runtime worker, the built-in worker and plain lean:
+# approximate, with the reason (the engines compute other values than Lean's logic gives); and a
+# module of a project in the package `cadview_`, whose symbols begin with those of `cadview`, with a
+# definition under the symbol of a private function of CadView, the same, and in plain lean with the
+# app's leancad and CadView libraries loaded too. The census of the symbols is the lane `census`.
+hd_="$(cd "$(mktemp -d /tmp/ideil-cad-held.XXXXXX)" && pwd -P)"
+cp -R "$root/tests/fixtures/cad/held/." "$hd_/"
+(cd "$hd_/project" && "$lake" build Probe) >"$out/cad-held-project-build.log" 2>&1
+for n in LakeName ExporterName project/Use; do
+  o="$out/cad-held-$(basename "$n")"
+  "$bin" --engine embedded --timeout 300000 --diags "$hd_/$n.lean" >"$o-embedded.out" 2>&1
+  env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$hd_/$n.lean" \
+    >"$o-supervised.out" 2>&1
+  IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$hd_/$n.lean" \
+    >"$o-builtin.out" 2>&1
+  (cd "$(dirname "$hd_/$n.lean")" && LEAN_PATH="$hd_/project/.lake/build/lib/lean:$plain_path" \
+    "$plain_lean" "$(basename "$n").lean") >"$o-plain.out" 2>&1
+done
+for e in embedded supervised builtin plain; do
+  expect_line "cad: a definition named as a function of Lake is approximate [$e]" \
+    "warning: Not exact here, .*: padSize uses Lake\.zpad, which is compiled under the symbol l_Lake_zpad, under which" \
+    "$out/cad-held-LakeName-$e.out"
+  expect_line "cad: a definition named as a function of the exporter of declarations is approximate [$e]" \
+    "warning: Not exact here, .*: runSize uses LeanExport\.M\.run, which is compiled under the symbol l_LeanExport_M_run, under which" \
+    "$out/cad-held-ExporterName-$e.out"
+  expect_line "cad: a module of a project named as the app's own package is approximate [$e]" \
+    "warning: Not exact here, .*: widthSize uses String\.displayWidth, which is compiled under the symbol lp_ideil_String_displayWidth, under which" \
+    "$out/cad-held-Use-$e.out"
+done
+if grep -l "exact, not proved" "$out"/cad-held-{LakeName,ExporterName,Use}-{embedded,supervised,builtin,plain}.out; then
+  fail=$((fail+1)); echo "FAIL cad: no name under a symbol of code that a process holds is exact"
+else pass=$((pass+1)); fi
+o="$out/cad-held-aliased"
+(cd "$hd_/aliased" && "$lake" build Probe) >"$o-build.log" 2>&1
+"$bin" --engine embedded --timeout 300000 --diags "$hd_/aliased/Use.lean" >"$o-embedded.out" 2>&1
+env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$hd_/aliased/Use.lean" \
+  >"$o-supervised.out" 2>&1
+IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$hd_/aliased/Use.lean" \
+  >"$o-builtin.out" 2>&1
+(cd "$hd_/aliased" && LEAN_PATH="$hd_/aliased/.lake/build/lib/lean:$plain_path" \
+  "$plain_lean" Use.lean) >"$o-plain.out" 2>&1
+(cd "$hd_/aliased" && LEAN_PATH="$hd_/aliased/.lake/build/lib/lean:$plain_path" \
+  "$plain_lean" --load-dynlib="$cad_dist/plugins/libleancad_LeanKernel.dylib" \
+  --load-dynlib="$cad_dist/plugins/libcadview_CadView.dylib" Use.lean) >"$o-loaded.out" 2>&1
+for e in embedded supervised builtin plain loaded; do
+  expect_line "cad: a module of a package whose symbols begin with those of cadview is approximate [$e]" \
+    "warning: Not exact here, .*: probeSize uses private\.CadView\.Scene\.Decode\.0\.CadView\.Scene\.le32, which is compiled under the symbol lp_cadview___private_CadView_Scene_Decode_0__CadView_Scene_le32, under which" \
+    "$o-$e.out"
+done
+if grep -l "exact, not proved" "$o"-{embedded,supervised,builtin,plain,loaded}.out; then
+  fail=$((fail+1)); echo "FAIL cad: no size of a package whose symbols begin with those of cadview is exact"
+else pass=$((pass+1)); fi
+# copies of leancad other than the app's, each with leancad's modules and its own LeanKernel.Draw,
+# compiled in the package leancad (held/OtherKernel.lean: Draw.four writes five bytes, so the
+# declarations differ; held/OtherKernelCode.lean: adler runs crc, implemented_by, the declarations as
+# the app's); in plain lean, and in plain lean with the app's leancad library loaded, as the worker
+# loads it: approximate, with the module named.
+for v in OtherKernel OtherKernelCode; do
+  kc="$hd_/kernel-$v"; mkdir -p "$kc/src/LeanKernel"; cp -Rc "$root/.lake/build/lean-libs/leancad" "$kc/olean"
+  if [ "$v" = OtherKernel ]; then
+    sed 's/^def four (n : UInt32) : ByteArray := ⟨#\[\(.*\), n\.toUInt8\]⟩$/def four (n : UInt32) : ByteArray := ⟨#[\1, n.toUInt8, 0]⟩/' \
+      "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$kc/src/LeanKernel/Draw.lean"
+    changed="n\.toUInt8, 0\]⟩$"
+  else
+    sed 's/^def four (n : UInt32)/attribute [implemented_by crc] adler\
+def four (n : UInt32)/' "$root/.lake/packages/leancad/LeanKernel/Draw.lean" >"$kc/src/LeanKernel/Draw.lean"
+    changed="^attribute \[implemented_by crc\] adler$"
+  fi
+  printf '{"name":"LeanKernel.Draw","package":"leancad","isModule":false,"importArts":{},"dynlibs":[],"plugins":[],"options":{}}' \
+    >"$kc/setup.json"
+  if ! grep -q "$changed" "$kc/src/LeanKernel/Draw.lean"; then
+    fail=$((fail+1)); echo "FAIL cad: the test's change to leancad's LeanKernel.Draw did not apply [$v]"
+    continue
+  fi
+  (cd "$kc/src" && LEAN_PATH="$kc/olean" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --setup "$kc/setup.json" \
+    -o "$kc/olean/LeanKernel/Draw.olean" LeanKernel/Draw.lean) >"$out/cad-held-$v-build.log" 2>&1
+  kp="$kc/olean:$root/.lake/build/lean-libs/cadview"
+  (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" "$v.lean") >"$out/cad-held-$v-plain.out" 2>&1
+  (cd "$hd_" && LEAN_PATH="$kp" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" \
+    --load-dynlib="$root/.lake/build/lib/libleancad_LeanKernel.dylib" "$v.lean") >"$out/cad-held-$v-loaded.out" 2>&1
+  # The same through the private compiler, which gives the stock compiler's result while another folder
+  # holds leancad's root.
+  kq="$kc/olean:$cad_dist/lean-libs/cadview"
+  (cd "$hd_" && LEAN_PATH="$kq" "$plain_lean" "$v.lean") >"$out/cad-held-$v-private.out" 2>&1
+  (cd "$hd_" && LEAN_PATH="$kq" "$plain_lean" \
+    --load-dynlib="$cad_dist/plugins/libleancad_LeanKernel.dylib" "$v.lean") >"$out/cad-held-$v-private-loaded.out" 2>&1
+  for e in plain loaded private private-loaded; do
+    expect_line "cad: a copy of leancad other than the app's is approximate [$v, $e]" \
+      "warning: Not exact here, .*: LeanKernel\.Draw is a module of leancad that differs here from the one" \
+      "$out/cad-held-$v-$e.out"
+  done
+  if grep -q "exact, not proved" "$out/cad-held-$v"-{plain,loaded,private,private-loaded}.out; then
+    fail=$((fail+1)); echo "FAIL cad: no term over a copy of leancad other than the app's is exact [$v]"
+  else pass=$((pass+1)); fi
+done
+rm -rf "$hd_"
+fi
+# a solid that the sketcher makes (tests/fixtures/cad/sketched), in the private lean with the sketcher's
+# modules on the search path, which #cad looks into as a project's own: exact, not proved.
+sk="$root/sketch/.lake/build/lib/lean"
+if ! sketch_current SketchSamples; then
+  fail=$((fail+1))
+else
+  (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedSlot.lean) \
+    >"$out/cad-sketched.out" 2>&1
+  expect_line "cad: the sketcher's slot is exact, not proved" \
+    "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
+  for test in MeasureBinding MeasurePipe ClosedForms; do
+    case "$test" in
+      MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
+      ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
+      *) args=("$test.lean") ;;
+    esac
+    if ! (cd "$cd_" && LEAN_PATH="$sk:$plain_path" "$plain_lean" "${args[@]}") \
+      >"$out/cad-$test.out" 2>&1; then
+      fail=$((fail+1)); echo "FAIL cad: $test"; cat "$out/cad-$test.out"
+    fi
+  done
+  expect_line "cad: the binding checks every candidate" "^CAD measurement bindings passed$" "$out/cad-MeasureBinding.out"
+  expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
+  expect_line "cad: each closed form, read back, stands for its value" "^CAD closed forms passed: " "$out/cad-ClosedForms.out"
+fi
+if lane cad; then
 # constants of an imported module of a project whose compiled values an initialization gives at
 # import (tests/fixtures/cad/initialized: @[init] and initialize), in the embedded engine, the
 # shared-runtime worker and plain lean: each label is approximate, with a warning that names the
@@ -1486,7 +1842,7 @@ cp "$root"/tests/fixtures/cad/initialized/* "$ip/"
 "$bin" --engine embedded --timeout 300000 --diags "$ip/Initialized.lean" >"$out/cad-init-embedded.out" 2>"$out/cad-init-embedded.err"
 env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --diags "$ip/Initialized.lean" \
   >"$out/cad-init-supervised.out" 2>"$out/cad-init-supervised.err"
-(cd "$ip" && LEAN_PATH="$ip/.lake/build/lib/lean:$plain_path" "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Initialized.lean) \
+(cd "$ip" && LEAN_PATH="$ip/.lake/build/lib/lean:$plain_path" "$plain_lean" Initialized.lean) \
   >"$out/cad-init-plain.out" 2>&1
 for w in embedded supervised plain; do
   expect_line "cad: a definition that an init attribute gives its compiled value is approximate [$w]" \
@@ -1500,11 +1856,90 @@ for w in embedded supervised plain; do
   else pass=$((pass+1)); fi
 done
 rm -rf "$ip"
+fi
 rm -rf "$cd_"
 fi
 fi  # cad
 
-if lane cadworker; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
+if lane census; then  # the symbols of the programs that run #cad (tests/fixtures/cad/held/Census.lean)
+# Every symbol of compiled Lean code in the programs that run #cad and in the libraries that they
+# load, read against the environment of `import CadView` and the rule of CadView.Cad.codeUnder?: a
+# symbol of a package must begin with the prefix of one of the app's packages, a symbol without a
+# package must read back as a name, and each name that a file can declare under one must give the
+# weaker label; planted symbols first, each reported or passed as it must be. The engine's programs
+# and libraries are required; with CAD_CENSUS_ALL=1 (the gate's step engine-census) the editor's,
+# the terminal's and the shipped programs are required too, otherwise they are read when they are
+# built (the lane writes what it read to census-read.txt).
+# Require a successful read of every image, before sorting any names. Keep the
+# original diagnostic and the path even when the last image is readable.
+census_read() {
+  local dst=$1 image
+  shift
+  : >"$dst.raw" || return 1
+  for image in "$@"; do
+    if ! nm -gjU "$image" >>"$dst.raw"; then
+      echo "census: cannot read $image into $dst.raw" >&2
+      return 1
+    fi
+  done
+  LC_ALL=C sort -u "$dst.raw" >"$dst" || return 1
+}
+# Check every collected name with the same Lean program, including the negative control.
+census_check() {
+  (cd "$cs_" && CAD_HELD_SYMBOLS="$1" \
+    LEAN_PATH="$root/.lake/build/lean-libs/leancad:$root/.lake/build/lean-libs/cadview" \
+    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" Census.lean)
+}
+progs=("$bin" "$root/.lake/build/bin/ideil-engine-rt" "$root/.lake/build/lib/libideil_engine.dylib"
+  "$root/.lake/build/lib/libcadview_CadView.dylib" "$root/.lake/build/lib/libleancad_LeanKernel.dylib")
+others=(ideil ideil-gui ideil-product ideil-gui-product)
+missing=""
+for p in "${progs[@]}"; do [ -f "$p" ] || missing="$missing $p"; done
+if [ "${CAD_CENSUS_ALL:-0}" = 1 ]; then
+  for p in "${others[@]}"; do [ -f "$root/.lake/build/bin/$p" ] || missing="$missing $root/.lake/build/bin/$p"; done
+fi
+if [ -n "$missing" ]; then
+  fail=$((fail+1))
+  echo "FAIL census: the census of held symbols needs$missing (lake build ideil-engine ideil-engine-rt ideil-engine-lib lean-libs ${others[*]})"
+else
+  for p in "${others[@]}"; do
+    [ -f "$root/.lake/build/bin/$p" ] && progs+=("$root/.lake/build/bin/$p")
+  done
+  progs+=("$IDEIL_SUITE_TOOLCHAIN_DIR"/lib/lean/*.dylib)
+  printf '%s\n' "${progs[@]}" >"$out/census-read.txt"
+  cs_="$(cd "$(mktemp -d /tmp/ideil-census.XXXXXX)" && pwd -P)"
+  cp "$root/tests/fixtures/cad/held/Census.lean" "$cs_/"
+  if census_read "$cs_/invalid" "$root/lean-toolchain" "$bin" 2>"$out/census-invalid.err" ||
+     ! grep -Fq "census: cannot read $root/lean-toolchain into " "$out/census-invalid.err"; then
+    fail=$((fail+1)); echo "FAIL census: a non-object before a readable image must fail the census"
+  else pass=$((pass+1)); fi
+  if ! census_read "$cs_/symbols.txt" "${progs[@]}"; then
+    fail=$((fail+1)); echo "FAIL census: incomplete symbol list $cs_/symbols.txt"
+  else
+    if ! { cat "$cs_/symbols.txt" && echo _lp_mathlib_Foo_bar; } >"$cs_/unknown" ||
+       census_check "$cs_/unknown" >"$out/census-unknown.out" 2>&1 ||
+       ! grep -Fq '_lp_mathlib_Foo_bar: a symbol of a package' "$out/census-unknown.out"; then
+      fail=$((fail+1)); echo "FAIL census: a symbol of an unknown package must fail the census"
+    else pass=$((pass+1)); fi
+    if ! census_check "$cs_/symbols.txt" >"$out/census.out" 2>&1; then
+      fail=$((fail+1)); echo "FAIL census: could not verify $cs_/symbols.txt"
+    fi
+    expect_line "census: the census reads its planted symbols as it must" \
+      "^the census reads its [0-9]+ planted symbols as it must$" "$out/census.out"
+    expect_line "census: every symbol of code that the app's programs hold is one of the app's packages or a name that gives the weaker label" \
+      "^[0-9]+ names are compiled under symbols of code that these programs hold, and each that a file can declare gives the weaker label$" \
+      "$out/census.out"
+    if grep -q "error" "$out/census.out"; then
+      fail=$((fail+1)); echo "FAIL census: the census of held symbols reports an error"
+      sed 's/^/    /' "$out/census.out" | head -10
+    else pass=$((pass+1)); fi
+  fi
+  rm -rf "$cs_"
+fi
+fi  # census
+
+# ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.
+if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
 # The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
 # EngineTestMain.lean), behind the trust decision of the process; the samples of samples/ are files a user
 # opens, in a folder of its own outside this repository:
@@ -1538,7 +1973,12 @@ sed 's/$/\r/' "$cw/docs/PlateWithHoles.lean" >"$cw/docs/PlateCRLF.lean"
 { cat "$cw/docs/Sponge.lean"; printf '\n#cad sponge 2\n'; } >"$cw/Sponge2.lean"
 cp "$root/samples/PlateWithHoles.lean" "$cw/trusted/"
 # cadrun NAME ARGS...: the session's lines in $out/cadw-NAME.out (the shared-runtime worker, as the app runs it)
-cadrun() { local n=$1; shift; env -u IDEIL_WORKER_RUNTIME "$hbin" --cad-session "$@" >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"; }
+cadrun() {
+  local n=$1
+  shift
+  env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cw/home" "$hbin" --cad-session "$@" \
+    >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"
+}
 plate="$cw/docs/PlateWithHoles.lean"
 cadrun plate "$plate" list scene:0 scene:0:100000000 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
 expect_line "cadworker: the list names the plate's solid at its range in the document" \
@@ -1555,6 +1995,12 @@ printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$c
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
   "^scene .*meshed=false deviation=0\.000000 .*kind quadric has no triangles" "$out/cadw-sheets.out"
+# A number written as leancad's data that is no number: the root of -1 beside 2, as a radius.
+printf 'import CadView\nopen LeanKernel Solid\n#cad cylinder (vec 0 0 0) (vec 0 0 1) (.ext 2 1 (-1))\n' \
+  >"$cw/docs/RootOfNegative.lean"
+cadrun number "$cw/docs/RootOfNegative.lean" list scene:0 picture:0:1,-2,1:64
+grep -c "^error: the recipe has the number .* because it takes the root of -1" "$out/cadw-number.out" >"$out/cadw-number-refused.out"
+expect_line "cadworker: a radius with the root of a negative number has no scene and no picture" "^2$" "$out/cadw-number-refused.out"
 # Two presentations of r² = 3 - z² must give the same poles after exact reduction.
 cat >"$cw/docs/Profiles.lean" <<'LEAN'
 import CadView
@@ -1685,6 +2131,7 @@ cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-crlf.out"
 expect_line "cadworker: a document with CRLF line endings has the same scene" "^scene v=0 edges=16 faces=8 " "$out/cadw-crlf.out"
+if lane cadworker; then
 # erased proofs: a solid from a case that does not exist (pick 5 sorry), one read far past the end of an
 # array (sizes[1000000]'sorry) and one from a case that does not exist in the body of a partial definition
 # whose name has macro scopes, which #cad refuses to evaluate: the worker lists them, draws no scene and no
@@ -1711,6 +2158,7 @@ expect_line "cadworker: the worker runs on after the refusals, with one start" "
 if grep -q '^scene \|^picture ' "$out/cadw-erased.out"; then
   fail=$((fail+1)); echo "FAIL cadworker: no scene or picture of a solid that rests on sorry"; sed 's/^/    /' "$out/cadw-erased.out"
 else pass=$((pass+1)); fi
+fi
 # stale: the picture of the sponge in a ball (seconds), the document edited 1.5 s after the request
 cadrun stale "$cw/docs/Sponge.lean" list async-picture:2:1,-2,1:512 sleep:1500 edit:"$cw/Sponge2.lean" gone:2000 await list starts
 expect_line "cadworker: an edit while a picture is computed ends the worker at once" \
@@ -1742,6 +2190,7 @@ expect_line "cadworker: Stop Trusting ends the running worker" "^ended pid=[1-9]
 expect_line "cadworker: after Stop Trusting no worker runs" "^worker none$" "$out/cadw-revoke.out"
 n=$(grep -c 'ideil-engine' "$cw/revoke.starts" 2>/dev/null); n=${n:-0}
 if [ "$n" = 1 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: one worker start before Stop Trusting and none after ($n)"; fi
+if lane cadworker; then
 # files: the test faults of the reading (Ideil.Project.CadWorker.readFile)
 IDEIL_FAULT=cad-file-alter cadrun alter "$plate" list scene:0 picture:0:1,-2,1:64
 n=$(grep -c "^error: the CAD worker's file does not match its hash, so it is not shown$" "$out/cadw-alter.out")
@@ -1849,6 +2298,7 @@ expect_line "cadworker: a replacement worker refuses a different tessellation" \
 n=$(grep -c '^solids v=0 n=1$' "$out/cadw-idle.out")
 if [ "$n" = 2 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cadworker: the request after a worker ended while idle is answered ($n of 2)"; sed 's/^/    /' "$out/cadw-idle.out"; fi
 expect_line "cadworker: a worker that ended while idle is replaced by the next request" "^starts=2 " "$out/cadw-idle.out"
+fi
 rm -rf "$cw"
 fi  # cadworker
 

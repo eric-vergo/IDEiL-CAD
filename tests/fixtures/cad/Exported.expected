@@ -1,0 +1,21 @@
+31:6-31:59 warning: Lean could not confirm that this recipe is the value of the term.
+31:6-31:59 warning: Not exact here, so the values of this solid are approximate: exportedSize uses oneMore, which is exported under the symbol l_Nat_nextPowerOfTwo (export), and compiled code runs whatever code the process holds under that symbol, so the code that runs need not compute its value.
+31:6-31:59 info: volume about 8.000000: approximate⏎area about 34.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+33:6-33:58 warning: Lean could not confirm that this recipe is the value of the term.
+33:6-33:58 warning: Not exact here, so the values of this solid are approximate: oneMore is exported under the symbol l_Nat_nextPowerOfTwo (export), and compiled code runs whatever code the process holds under that symbol, so the code that runs need not compute its value.
+33:6-33:58 info: volume about 8.000000: approximate⏎area about 34.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+38:6-38:60 warning: Not exact here, so the values of this solid are approximate: sevenExported is exported under the symbol cad_fixture_seven (export), and compiled code runs whatever code the process holds under that symbol, so the code that runs need not compute its value.
+38:6-38:60 info: volume about 7.000000: approximate⏎area about 30.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+67:6-67:55 warning: Lean could not confirm that this recipe is the value of the term.
+67:6-67:55 warning: Not exact here, so the values of this solid are approximate: fourSize uses Four.ctorIdx._impl, which is exported under the symbol l_Nat_nextPowerOfTwo (export), and compiled code runs whatever code the process holds under that symbol, so the code that runs need not compute its value.
+67:6-67:55 info: volume about 5.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+82:6-82:55 warning: Not exact here, so the values of this solid are approximate: trioSize uses Trio.ctorIdx._impl, which is exported under the symbol cad_fixture_trio_index (export), and compiled code runs whatever code the process holds under that symbol, so the code that runs need not compute its value.
+82:6-82:55 info: volume about 3.000000: approximate⏎area about 14.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+90:6-90:56 warning: Not exact here, so the values of this solid are approximate: plainNine is compiled under the symbol l_plainNine, under which otherNinety is exported (export), so compiled code can run the code of otherNinety in its place, which need not compute its value.
+90:6-90:56 info: volume about 9.000000: approximate⏎area about 38.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+114:1-114:6 warning: Lean could not confirm that this recipe is the value of the term.
+114:1-114:6 warning: Lean could not confirm that this recipe is the value of the term.
+114:1-114:6 warning: Not exact here, so the values of this solid are approximate: lessSize uses oneLess, which is exported under the symbol l_Nat_nextPowerOfTwo (export), and compiled code runs whatever code the process holds under that symbol, so the code that runs need not compute its value.
+114:1-114:6 warning: Not exact here, so the values of this solid are approximate: lessSize uses oneLess, which was reached by a #cad command of this process while a declaration of that name was compiled under a symbol of other code (export, or code that the process can hold under that symbol), and Lean's interpreter keeps the code that it found under a symbol for the name until the process ends, so the code that runs need not compute its value.
+114:1-114:6 info: volume about 8.000000: approximate⏎area about 34.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+114:1-114:6 info: volume about 8.000000: approximate⏎area about 34.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.

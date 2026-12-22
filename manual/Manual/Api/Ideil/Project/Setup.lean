@@ -34,6 +34,8 @@ tag := "api-Ideil.Project.Setup-types"
 
 {apiDecl Ideil.Project.RunEnd}
 
+{apiDecl Ideil.Project.PackageEntry}
+
 {apiDecl Ideil.Project.SettingsScan}
 
 {apiDecl Ideil.Project.ProjectRecord}
@@ -47,13 +49,17 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.FileStamp}
 
+{apiDecl Ideil.Project.SetupResult.keeps}
+
+{apiDecl Ideil.Project.SetupResult.exact}
+
+{apiDecl Ideil.Project.SetupResult.ledBy}
+
+{apiDecl Ideil.Project.SetupResult.filesThere}
+
 {apiDecl Ideil.Project.trustRecheckMs}
 
 {apiDecl Ideil.Project.runWithTimeout}
-
-{apiDecl Ideil.Project.oleanRoot}
-
-{apiDecl Ideil.Project.atModulePath}
 
 {apiDecl Ideil.Project.parseSetupFile}
 
@@ -79,9 +85,17 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.manifestProbeBytes}
 
+{apiDecl Ideil.Project.overridesFile}
+
+{apiDecl Ideil.Project.readOverrides}
+
+{apiDecl Ideil.Project.packageDirs}
+
 {apiDecl Ideil.Project.includesPackage}
 
 {apiDecl Ideil.Project.engineWorkspace?}
+
+{apiDecl Ideil.Project.lakefileWords}
 
 {apiDecl Ideil.Project.missingDeps}
 
@@ -99,9 +113,13 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.appendNew}
 
+{apiDecl Ideil.Project.searchPathOf}
+
 {apiDecl Ideil.Project.notBuiltWarning}
 
 {apiDecl Ideil.Project.notBuiltMessage}
+
+{apiDecl Ideil.Project.privateCommand}
 
 {apiDecl Ideil.Project.lakeUnbuilt}
 
@@ -126,6 +144,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.workspacePrecompiles}
 
 {apiDecl Ideil.Project.lakefileCaches}
+
+{apiDecl Ideil.Project.envOn}
 
 {apiDecl Ideil.Project.workspaceCaches}
 
@@ -155,9 +175,13 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.putRecord}
 
+{apiDecl Ideil.Project.kept?}
+
 {apiDecl Ideil.Project.cached?}
 
 {apiDecl Ideil.Project.lakeEnv}
+
+{apiDecl Ideil.Project.headerArgCap}
 
 {apiDecl Ideil.Project.runSetupFile}
 

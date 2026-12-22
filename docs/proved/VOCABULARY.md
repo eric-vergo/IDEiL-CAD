@@ -313,28 +313,40 @@ of any word above.
   theorem's tab and in the gutter (`MARKS.md`). It never appears in a message of `#cad`, a scene
   file or the CAD view.
 - **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
-  checks. The command gives it only when leancad's word on the boundary is exact
+  checks. It requires live authorization from a verified host. Lean's kernel must accept
+  the complete recipe and eligible angle arguments for this term. A separate measuring
+  program supplies the report. A memo hit requires the same checks. An ordinary import
+  without verified startup can show only approximate measurements, with a warning.
+  The command gives this label only when both boundary reports are exact
   (`cadview/CadView/Cad/Exactness.lean` `kernelWord`: leancad's own mark on the boundary,
   `LeanKernel.Brep.exactness`, is `exact`, and the boundary shows no traced curve and no end known
   only approximately) and the term uses no function of the weakening list
   (`cadview/CadView/Cad/Weaker.lean` `weakerList`: functions that round their input, operations that
   read the boundary of the solid they are given, functions that are given a boundary), nothing that
-  works in floating point, no definition of its own with `implemented_by` or `extern`, no `partial`
-  definition of its own, no `opaque` constant of its own (unless its type is a type of types or
-  fixes its value), no declaration of its own that the compiler runs in the place of a constant (a
-  twin `Compiler.mkUnsafeRecName c` other than the one Lean makes for a recursive definition) and no
-  constant that an initialization sets (`compiledOther?`), and no function of Lean's own library
-  whose value rests on an opaque constant to which Lean's logic gives no value that compiled code
-  computes (one that compiled code runs as other code, a `partial` definition, or one compiled from
-  the value it was declared with; `opaqueCode`, `opaqueBelow`), as a complete scan of the term
-  shows. A call of `LeanKernel.degrees` written in the term, with a closed angle that reaches
-  nothing outside leancad and Lean's own library and that leancad marks exact
-  (`LeanKernel.degreesExactness`), does not count as a use of the list, unless a `@[csimp]` lemma in
-  force, declared outside leancad and Lean's library and whatever its proof, puts other code in the
-  place of `degreesExactness` or of a function that the term names (`angleBlockers`). Where it
-  appears: the information message of `#cad` (in the editor's diagnostics, the Infoview's messages
-  and hover, and in plain `lean`'s output); in the scene format, the label byte `exact` of a face or
-  an edge (`docs/design/cad-scene-format.md`, "Labels").
+  works in floating point, no definition of its own with `implemented_by`, `extern` or `export` (the
+  exception: the constructor index that Lean generates for a type of the file, with its
+  `implemented_by` set once; an index of an imported module keeps the weaker label), no constant
+  under whose symbol a declaration of its own is exported, no constant under whose symbol the
+  process can hold code of a module that the file need not import (`heldUnder?`: a name under Lake
+  or another part of Lean's toolchain, a module compiled in a package whose symbols begin as those
+  of a package of the app's programs), no name that an earlier `#cad` of the same process saw
+  exported or under such code, no copy of leancad other than the one the library was built with
+  (`kernelDiffers?`), no `partial` definition of its own, no `opaque` constant of its own
+  (unless its type is a type of types or fixes its value), no declaration of its own that the
+  compiler runs in the place of a constant (a twin `Compiler.mkUnsafeRecName c` other than the one
+  Lean makes for a recursive definition) and no constant that an initialization sets
+  (`compiledOther?`), and no function of Lean's own library whose value rests on an opaque constant
+  to which Lean's logic gives no value that compiled code computes (one that compiled code runs as
+  other code, a `partial` definition, or one compiled from the value it was declared with;
+  `opaqueCode`, `opaqueBelow`), as a complete scan of the term shows. A call of `LeanKernel.degrees`
+  written in the term, with a closed angle that reaches nothing outside leancad and Lean's own
+  library, needs a checked argument and two exact marks (`LeanKernel.degreesExactness`).
+  Such a call does not count as a use of the list unless a `@[csimp]` lemma in force,
+  declared outside leancad and Lean's library and whatever its proof, puts other code in
+  the place of `degreesExactness` or of a function that the term names (`angleBlockers`).
+  Where it appears: the information message of `#cad` (in the editor's
+  diagnostics, the Infoview's messages and hover, and in a verified compiler's output); in the scene
+  format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels").
   The CAD view reads no label from a scene: it shows every part of a scene as approximate, and never
   says "exact" (`docs/design/cad-view.md`, "Labels").
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
@@ -344,6 +356,12 @@ of any word above.
 
 No label comes from the absence of an error: a refused solid, a failed boundary and a solid still
 being computed have no values and no label.
+
+A recipe that holds a number for which leancad's exact arithmetic is not right, as `Surd.ext 2 1 (-1)`
+for 2 + √-1, has no values and no label either: `#cad` looks at each number of the recipe before
+anything is measured (`cadview/CadView/Cad/NumberForm.lean` `badNumber?`) and shows an error at the
+term, and one at the smallest part with that surface, that names the number and what is wrong with
+it. The CAD view shows the same words instead of a scene or a picture.
 
 A term that rests on `sorry` or on an axiom other than the three standard ones (an axiom of the
 file, a proof by compiled code such as `native_decide`), through a proof that it or a definition
@@ -361,10 +379,9 @@ declaration that the term relies on outside leancad and Lean's own library
 does not accept now, unsafe code (which the kernel checks without the rules that keep a proof
 true), or more declarations than `cad.kernelBudget`, is not evaluated either, with an error at the
 whole term that names the declaration or the count. "Exact, not proved" so rests on proofs that the
-kernel accepted for this `#cad`, never on the absence of an axiom alone, and on compiled code that
-Lean made from those declarations: a metaprogram of the file or of its project that runs while
-Lean elaborates can break that (`docs/design/cad-command.md`, "What is not detected"). A term is
-not evaluated either while the environment holds a declaration outside leancad and Lean's own
+kernel accepted for this `#cad` and a new check of the proposed inputs. A metaprogram
+that replaces the command, alters its state or writes its own messages can bypass the command
+(`docs/design/cad-command.md`, "What is not detected"). A term is not evaluated either while the environment holds a declaration outside leancad and Lean's own
 library under a name of the form that Lean's compiler gives to the code it makes for a definition
 (`compilerNamedDecls`): compiled code is found by name, so `#cad` cannot tell which code runs. The
 CAD view draws none of these: the CAD worker gives the words of the error instead of a scene or a
@@ -380,6 +397,14 @@ takes apart, its fields, the solid rebuilt from them, or, for a family indexed b
 index that the type of a constructor fixes, which is the solid taken apart unless a proof is false
 (a term that rests on a false proof is judged by its axioms); a box that an alternative of the
 match gives counts.
+
+A term that gives its recipe a surface by hand (a constructor of `LeanKernel.Surf`, or a function of
+leancad that makes a surface of what it is given, in the term or in a definition it reaches;
+`cadview/CadView/Cad/Weaker.lean` `surfaceKinds`, `givesSurface`) keeps its label for a plane, a
+sphere, a cylinder, a cone, a torus and a quadric. For every other kind the label is approximate:
+leancad does not check all the numbers of such a surface, or is not known to measure every part of
+one right. The warning says which, at the part. A solid that leancad's own constructors make of such
+surfaces keeps its label.
 
 What compiled code erases does not change a label: the scan of `#cad` reads the term, and the
 definitions it reaches outside leancad and Lean's own library, without their proofs and types
@@ -399,11 +424,13 @@ stronger, and no word of it says that a value is proved, checked or exact:
   given by hand in the recipe does not hold its part.", or "leancad measured a negative volume for
   this solid, about V, which is wrong for every recipe.", and no value of the solid: it has no label.
   Where the term gives a part a box by hand, either error adds "This recipe gives a part a box by
-  hand (NAMES): check first that the box holds the part." The numbers are decimals (the bounds
-  rounded outward). The bounds are never called proved: they are computed by compiled code, and
-  leancad's theorem that makes them bounds (`Solid.volumeBetween_spec`) holds for recipes whose
-  numbers are well formed (`Fit`) and whose boxes hold their parts (`Boxed`), which `#cad` does
-  not establish. A depth above 16 is refused with an error at the term, and no value.
+  hand (NAMES): check first that the box holds the part."; where it gives a surface by hand, "This
+  recipe gives a surface by hand (NAMES): check first that its numbers are those of a surface of its
+  kind." The numbers are decimals (the bounds rounded outward). The bounds are never called proved:
+  they are computed by compiled code, and leancad's theorem that makes them bounds
+  (`Solid.volumeBetween_spec`) holds for recipes whose numbers are well formed (`Fit`, which `#cad`
+  checks) and whose boxes hold their parts (`Boxed`, which it does not). A depth above 16 is refused
+  with an error at the term, and no value.
 - **Not compared.** A comparison that does not decide at its depth, and a recipe for which leancad
   has no box that holds the whole of it (a part of a union, both parts of an intersection, or the
   first part of a difference gives none), or one that holds no point (a box given by hand whose
@@ -414,12 +441,12 @@ stronger, and no word of it says that a value is proved, checked or exact:
 
 **Tests.** `tests/engine/run.sh` lane `cad` (each label, leancad's mark, each sign of the boundary,
 each entry of the weakening list, the angles of `degrees` that leancad marks exact and rounded,
-floating point in the file's own code, the link check, the same messages in plain `lean`; in
-`tests/fixtures/cad/VolumeBounds.lean`, a volume above and below its bounds, negative volumes and a
-negative area, a comparison not decided, a recipe with no box, boxes given by hand on each road,
-patterns on `prim` of every shape, and the largest depth); faults planted by hand (every result
-labelled exact, the label without leancad's mark, every angle taken as exact, a link check that
-accepts every theorem, an entry taken off the list, a check of the boundary taken out; the
+floating point in the file's own code, the link check, the same messages in the matching private
+`lean`; in `tests/fixtures/cad/VolumeBounds.lean`, a volume above and below its bounds, negative
+volumes and a negative area, a comparison not decided, a recipe with no box, boxes given by hand on
+each road, patterns on `prim` of every shape, and the largest depth); faults planted by hand (every
+result labelled exact, the label without leancad's mark, every angle taken as exact, a link check
+that accepts every theorem, an entry taken off the list, a check of the boundary taken out; the
 comparison taken out, in `Float`, without the lower bound or the rule for a negative volume or area,
 the depth out of the memo's key, the check of a box given by hand taken out, looking into types or
 into the definitions that Lean makes for a `match`, its warning put at every part that names `prim`)

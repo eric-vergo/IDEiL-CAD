@@ -82,7 +82,12 @@ Setup choices:
 - **Imports from the header only.** `setupImports` takes the header's imports; it does not run `lake
   setup-file`. The search path, shared libraries, plugins and options come from the caller, which
   resolved the project before creating the engine (`engine-pool-and-lake.md`). The search path is
-  process-global (`Lean.initSearchPath`), so one embedded engine exists per process.
+  process-global (`Lean.initSearchPath`), so one embedded engine exists per process. An import that
+  leads to the CAD library is the exception: the engine asks Lake about the header just before it,
+  with the function that the caller gives it (`Embedded.create`'s and `Worker.serve`'s `confirm`,
+  `Ideil.Project.confirmImport`; `project-settings.md`, "The question before an import of `CadView`").
+  A header that is refused stays refused while it is unchanged, as an imported one stays imported,
+  until a restart.
 - **Main module name** from `Lean.Server.moduleFromDocumentUri`, as the file worker computes it, so
   private and auxiliary names are the server's.
 - **Options** are built as `Lean.Server.FileWorker.setupImports` builds them (`Embedded.elabOpts`): the
@@ -92,7 +97,7 @@ Setup choices:
   source order; `sortDiagnostics` sorts by position, then message, before anyone reads them.
 - **Re-import.** `importModules` clears the initializer flag when it finishes, so `setupImports` calls
   `enableInitializersExecution` before every import, as `Lean.Elab.runFrontend` does.
-  `Embedded.importCount` counts the imports of the process.
+  `Embedded.importCount` counts the imports of the process, without the headers that were refused.
 - **State location.** `DocState`, `ReportState`, `State` and `toEditableDocument` live in
   `Ideil/Engine/Embedded/Requests.lean`, the base module that every request module (`Goals`, `GoTo`,
   `Completion`, `Tokens`, `Status`, `CodeActions`, `GoalHover`) imports; `Embedded.lean` imports them all
@@ -157,16 +162,17 @@ retrying (`effKind`).
 and serves one request per line on standard input:
 
     ideil-engine --serve [--search-path P]* [--dynlib D]* [--plugin L]* [--options JSON]
-                         [--src-root R]* [--interp] [--goal-timeout MS]
+                         [--src-root R]* [--lake-sources] [--interp] [--goal-timeout MS]
 
 The parent resolves the project once and passes the result as arguments (`Worker.Args.toList`), so the
-worker never runs Lake. Mutations (`openDoc`, `update`) run inline on the reader thread, in order;
-queries run on dedicated tasks, so a slow goal request never delays an update. Every line to standard
-output is written under one mutex. A 50 ms poller pushes `Notify.status` and `Notify.diagnostics` when
-they change (diagnostics at most every 100 ms while busy), and the same push runs, forced, right before
-every response; so when `waitIdle` answers `true`, the parent already holds the final diagnostics and
-`busy = false`. This ordering is what makes the CLI outputs of the embedded and supervised engines
-byte-identical.
+worker never runs Lake. The options name the document that they belong to, and an import of `CadView`
+compares it with the open file (`project-settings.md`, "The document of a setup"). Mutations (`openDoc`,
+`update`) run inline on the reader thread, in order; queries run on dedicated tasks, so a slow goal
+request never delays an update. Every line to standard output is written under one mutex. A 50 ms poller
+pushes `Notify.status` and `Notify.diagnostics` when they change (diagnostics at most every 100 ms while
+busy), and the same push runs, forced, right before every response; so when `waitIdle` answers `true`,
+the parent already holds the final diagnostics and `busy = false`. This ordering is what makes the CLI
+outputs of the embedded and supervised engines byte-identical.
 
 The worker ends with exit code 0 on `shutdown` (after answering), on end of input (the parent died: no
 orphan workers) and on a failed write to standard output. Process exit and the pid are passed in by the

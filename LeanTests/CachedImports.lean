@@ -1,0 +1,411 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import LeanTests.DocumentIdentity
+import LeanTests.LakeReuse
+
+/-!
+# Imports whose files are not where the search path leads
+
+Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`, alone with `--cached-imports`).
+A file of Lake's artifact cache is named by its content. A new build of a module names other files
+there and leaves the old ones as they are. Thus an engine with the files of an earlier answer of
+Lake imports the earlier build, and no file that it read changes. The checks use the real `lake`,
+real builds in a terminal, and both engines:
+
+1. **Opened again** (`reopened`): a file is closed, its import is built again, and the file is
+   opened again. Its engine starts with what Lake names then.
+2. **An earlier answer** (`earlier`): the import is built again after Lake answered and before the
+   engine imports, or before an edit of the header imports again. The engine says that its inputs
+   changed.
+3. **An older file put back** (`putBack`): Lake puts the files of the cache back into the build
+   folder with their old modification time, after the engine imported others. The engine says that
+   its inputs changed.
+4. **Files taken away** (`cleared`): the cache is on in the terminal only, whose build takes the
+   import from the cache and removes its files from the build folder. A file opened again gets the
+   new build, not a missing import.
+
+Lake leaves the compiled file of a module that moves to another package, so two build folders hold
+one. These checks have such a module, whose proof became `sorry` with the move:
+
+5. **A module that moved** (`moved`): into a package and out of it, with a name that sorts before or
+   after the others. The engine imports the file that Lake names. An engine that starts from the
+   project record, or whose header got the import after Lake's answer, does not confirm its inputs.
+6. **A module that was taken away** (`takenAway`): only its old compiled file is there. An engine
+   whose header got the import after Lake's answer does not confirm its inputs.
+7. **The files of an answer** (`exact`) and **another header** (`otherHeader`): what is imported
+   from the file that Lake names, and an answer that is not kept for a file with other imports.
+
+`records` holds the rule that compares Lake's record of a build with the files of an import.
+-/
+
+namespace LeanTests.CachedImports
+
+open Ideil.Engine Ideil.Project
+open LeanTests.DocumentIdentity (kinds mentions settled)
+open LeanTests.LakeReuse (withLake)
+open LeanTests.Support (Check withTempDir)
+
+/-- The document. Its messages name the axioms that `top` rests on, also through `base`. -/
+def main : String :=
+  "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n\n#print axioms top\n"
+
+/-- The import, with a proof or with `sorry`. -/
+def base (proved : Bool) : String :=
+  s!"theorem base (n : Nat) : n + 0 = n := {if proved then "by simp" else "sorry"}\n"
+
+/-- The messages say that `top` rests on a `sorry`. -/
+def onSorry (ms : Array String) : Bool := mentions ms "sorryAx"
+
+/-- The messages give the axioms of `top`, and `sorryAx` is not one of them. -/
+def sound (ms : Array String) : Bool := mentions ms "'top' depends on axioms: [propext]"
+
+/-- A `lake` in `dir` that runs the one of the toolchain with the cache in `dir/cache`. `on` sets
+`LAKE_ARTIFACT_CACHE`, as a user can do in one terminal. -/
+def lakeIn (dir : System.FilePath) (on : Bool := false) : IO System.FilePath := do
+  let real := (← Ideil.Rt.sysroot) / "bin" / "lake"
+  let lake := dir / (if on then "lake-on" else "lake")
+  let set := if on then "export LAKE_ARTIFACT_CACHE=true" else "unset LAKE_ARTIFACT_CACHE"
+  IO.FS.writeFile lake s!"#!/bin/sh\nexport LAKE_CACHE_DIR='{dir / "cache"}'\n{set}\n\
+    exec '{real}' \"$@\"\n"
+  IO.setAccessRights lake { user := { read := true, write := true, execution := true } }
+  return lake
+
+/-- What a check gets: a project whose `Main.lean` imports `A`. -/
+structure Case where
+  /-- The name of the engine. -/
+  kind : String
+  /-- `Main.lean`. -/
+  file : System.FilePath
+  /-- A new engine for `Main.lean`. Lake's kept answers are not dropped first. -/
+  make : IO (Engine × ProjectInfo)
+  /-- Writes `A` with or without a proof, and builds all in a terminal. -/
+  build : (proved : Bool) → IO Unit
+
+/-- `act` for each of the two engines. The lakefile turns the cache on when `on`, and the
+environment of the terminal does when `terminal`. -/
+def eachKind (on terminal : Bool) (act : Case → IO Unit) : IO Unit := do
+  for (kind, make) in kinds do
+    withTempDir fun tmp => do
+      let tmp ← IO.FS.realPath tmp
+      let root := tmp / "p"
+      let file := root / "Main.lean"
+      IO.FS.createDirAll root
+      IO.FS.writeFile (root / "lakefile.toml") <| "name = \"p\"\ndefaultTargets = [\"P\"]\n" ++
+        (if on then "enableArtifactCache = true\n" else "") ++
+        "\n[[lean_lib]]\nname = \"P\"\nroots = [\"A\", \"Main\"]\n"
+      IO.FS.writeFile (root / "lean-toolchain") s!"{ideilToolchain}\n"
+      IO.FS.writeFile file main
+      let lake ← lakeIn tmp
+      let shell ← lakeIn tmp (on := terminal)
+      let build (proved : Bool) : IO Unit := do
+        IO.FS.writeFile (root / "A.lean") (base proved)
+        let r ← IO.Process.output { cmd := shell.toString, args := #["build"], cwd := some root }
+        unless r.exitCode == 0 do throw (IO.userError s!"lake build: {r.stdout}{r.stderr}")
+      withLake lake do
+        -- (the embedded engine imports a few times only)
+        Embedded.importCount.set 0
+        try act { kind, file, make := make file, build } finally invalidate root
+
+/-- `act` with a new engine that has `Main.lean` open, and its messages. -/
+def Case.opened {α : Type} (c : Case) (act : Engine → ProjectInfo → Array String → IO α) :
+    IO α := do
+  let (eng, info) ← c.make
+  try
+    eng.openDoc c.file main
+    act eng info (← settled eng)
+  finally eng.shutdown
+
+/-- A file that is closed and opened again, also when an engine of another file takes it. -/
+def reopened (check : Check) : IO Unit := eachKind true false fun c => do
+  c.build true
+  c.opened fun _ info ms => check s!"{c.kind}: the import comes from the cache, with its proof"
+    (sound ms && info.setup?.any (!·.importArts.isEmpty)) s!"{ms}"
+  c.build false
+  c.opened fun eng info ms => do
+    check s!"{c.kind}: opened again after the import was built with `sorry`: the new build"
+      (onSorry ms) s!"{(info.setup?.map (·.source))} {ms}"
+    let i ← eng.inputs .all
+    check s!"{c.kind}: opened again: its inputs are those of the new build"
+      (i matches .unchanged _) s!"{repr i}"
+    -- (the engine now has the setup before this build: the answer for its file must say so)
+    c.build true
+    let later ← info.recheck (← LeanTests.Support.permit .engine) c.file
+    let late? ← match later.check? with
+      | some t => pure (← IO.wait t).toOption
+      | none => pure none
+    let verdict := late?.map (lateVerdict (info.setup?.getD {}))
+    check s!"{c.kind}: another build: the answer behind the engine asks for a restart"
+      (verdict matches some (.restart _)) s!"{repr verdict}"
+
+/-- An import that is made with an answer of Lake from before the last build. -/
+def earlier (check : Check) : IO Unit := eachKind true false fun c => do
+  c.build true
+  let (eng, _) ← c.make
+  try
+    c.build false
+    eng.openDoc c.file main
+    let ms ← settled eng
+    let i ← eng.inputs .all
+    check s!"{c.kind}: the import was built between the answer of Lake and the import"
+      (onSorry ms || i == .changed "A") s!"{repr i} {ms}"
+  finally eng.shutdown
+  c.build true
+  c.opened fun eng _ ms => do
+    let i ← eng.inputs .all
+    check s!"{c.kind}: the inputs of the first import are confirmed"
+      (sound ms && i matches .unchanged _) s!"{repr i} {ms}"
+    c.build false
+    eng.update 1 ("\n" ++ main)
+    let ms ← settled eng
+    let i ← eng.inputs .all
+    check s!"{c.kind}: the import was built, and an edit of the header imports again"
+      (onSorry ms || i == .changed "A") s!"{repr i} {ms}"
+
+/-- The files that the engine read are replaced by older ones before it is first asked. -/
+def putBack (check : Check) : IO Unit := eachKind false true fun c => do
+  c.build false
+  let olean := (c.file.parent.getD "") / ".lake" / "build" / "lib" / "lean" / "A.olean"
+  let time : IO IO.FS.SystemTime := return (← olean.metadata).modified
+  let first ← time
+  c.build true
+  c.opened fun eng info ms => do
+    c.build false
+    -- (the Lake of the editor puts the files into the build folder: it has no cache of its own)
+    let some ws := info.ws? | throw (IO.userError "no workspace")
+    discard <| computeSearchPath (← LeanTests.Support.permit .engine) ws c.file
+    let i ← eng.inputs .all
+    check s!"{c.kind}: an older file of the cache is put back after the import"
+      (sound ms && (← time) == first && i == .changed "A") s!"{repr i} {ms}"
+
+/-- The terminal has the cache, and the editor has not. -/
+def cleared (check : Check) : IO Unit := eachKind false true fun c => do
+  let olean := (c.file.parent.getD "") / ".lake" / "build" / "lib" / "lean" / "A.olean"
+  c.build false
+  c.build true
+  c.opened fun _ _ ms => check s!"{c.kind}: cache in the terminal: the first build" (sound ms)
+    s!"{ms}"
+  c.build false
+  let gone := !(← olean.pathExists)
+  c.opened fun _ info ms =>
+    check s!"{c.kind}: cache in the terminal: opened again after the files were taken away"
+      (gone && onSorry ms) s!"{gone} {(info.setup?.map (·.source))} {ms}"
+
+/-- What Lake's record of a build says of the files that an import read
+(`Embedded.recordNames?`). -/
+def records (check : Check) : IO Unit := do
+  let arts (oleans code : Array System.FilePath) : Lean.ImportArtifacts := .ofArrays #[oleans, code]
+  let says (record : String) (oleans : Array System.FilePath)
+      (code : Array System.FilePath := #[]) : Option Bool :=
+    Embedded.recordNames? record `D.A (arts oleans code)
+  let plain := "{\"outputs\": {\"o\": [\"1.olean\"], \"i\": \"9.ilean\"}}"
+  let parts := "{\"outputs\": {\"o\": [\"1.olean\", \"2.olean.server\", \"3.olean.private\"], \
+    \"rs\": \"4.ir.sig\", \"r\": \"5.ir\"}}"
+  check "records: the files of the build that the record is of"
+    (says plain #["/c/1.olean"] == some true && says plain #["/c/7.olean"] == some false) ""
+  check "records: a `module` file, with all its parts or with those that a `module` import reads"
+    (says parts #["/c/1.olean", "/c/2.olean.server", "/c/3.olean.private"]
+        #["/c/4.ir.sig", "/c/5.ir"] == some true &&
+      says parts #["/c/1.olean", "/c/2.olean.server"] #["/c/4.ir.sig"] == some true) ""
+  check "records: another private part, or other compiled code, is another build"
+    (says parts #["/c/1.olean", "/c/2.olean.server", "/c/7.olean.private"] == some false &&
+      says parts #["/c/1.olean"] #["/c/7.ir.sig"] == some false &&
+      says parts #["/c/1.olean"] #["/c/4.ir.sig", "/c/7.ir"] == some false) ""
+  check "records: compiled code that the record does not name is right only in its place"
+    (says plain #["/c/1.olean"] #["/b/D/A.ir.sig", "/b/D/A.ir"] == some true &&
+      says plain #["/c/1.olean"] #["/c/4.ir.sig"] == some false) ""
+  check "records: a text that does not name the files says nothing"
+    (["", "{", "[]", "{\"outputs\": null}", "{\"outputs\": {\"o\": [1]}}",
+      "".pushn '[' 100000].all fun t => says t #["/c/1.olean"] == none) ""
+
+/-- `act` for each engine in a project with a package `dep` by path. It gets a function that builds
+all in a terminal, with the module `name` in the package or in the project. `Main.lean` rests on
+`name` through `Mid.lean`. -/
+def eachMove (name : String) (act : Case → (System.FilePath → Bool → Bool → IO Unit) → IO Unit) :
+    IO Unit := do
+  for (kind, make) in kinds do
+    withTempDir fun tmp => do
+      let tmp ← IO.FS.realPath tmp
+      let (root, dep) := (tmp / "p", tmp / "dep")
+      let file := root / "Main.lean"
+      for d in [root, dep] do
+        IO.FS.createDirAll d
+        IO.FS.writeFile (d / "lean-toolchain") s!"{ideilToolchain}\n"
+      IO.FS.writeFile (dep / "Apart.lean") "def apart := 1\n"
+      IO.FS.writeFile (root / "Fine.lean") "import Apart\n\ntheorem fine : apart = 1 := rfl\n"
+      IO.FS.writeFile (root / "Mid.lean") s!"import {name}\nimport Apart\n"
+      IO.FS.writeFile file (main.replace "import A" "import Mid")
+      let lake ← lakeIn tmp
+      let own := s!"\n[[lean_lib]]\nname = \"{name}\"\n"
+      let state (dir : System.FilePath) (inside proved : Bool) : IO Unit := do
+        for d in [root, dep] do
+          if ← (d / s!"{name}.lean").pathExists then IO.FS.removeFile (d / s!"{name}.lean")
+        IO.FS.writeFile (dir / s!"{name}.lean") (base proved)
+        IO.FS.writeFile (root / "lakefile.toml") <| "name = \"p\"\ndefaultTargets = [\"P\"]\n\n\
+          [[require]]\nname = \"dep\"\npath = \"../dep\"\n\n[[lean_lib]]\nname = \"P\"\n\
+          roots = [\"Main\", \"Mid\", \"Fine\"]\n" ++ (if inside then "" else own)
+        IO.FS.writeFile (dep / "lakefile.toml") <| "name = \"dep\"\n\n[[lean_lib]]\n\
+          name = \"Apart\"\n" ++ (if inside then own else "")
+        let r ← IO.Process.output { cmd := lake.toString, args := #["build"], cwd := some root }
+        unless r.exitCode == 0 do throw (IO.userError s!"lake build: {r.stdout}{r.stderr}")
+      withLake lake do
+        Embedded.importCount.set 0
+        try act { kind, file, make := make file, build := fun _ => pure () } state
+        finally invalidate root
+
+/-- The answer of an engine that Lake did not tell which file is the module's. -/
+def unsure (i : InputsState) (why : Lean.Name → String) (m : Lean.Name) : Bool :=
+  i == .incomplete (why m)
+
+/-- A module that moves between the project and a package, and leaves its compiled file. -/
+def moved (check : Check) : IO Unit := do
+  for (name, inside) in [("Zero", true), ("Base", true), ("Zero", false), ("Aaa", false)] do
+    let what := s!"{name} moved {if inside then "into" else "out of"} the package"
+    eachMove name fun c state => do
+      let root := c.file.parent.getD ""
+      let dep := (root.parent.getD "") / "dep"
+      let (old, new) := if inside then (root, dep) else (dep, root)
+      state old (!inside) true
+      state new inside false
+      let left := old / ".lake" / "build" / "lib" / "lean" / s!"{name}.olean"
+      check s!"{c.kind}: {what}: the old compiled file is there" (← left.pathExists) ""
+      let text := main.replace "import A" "import Mid"
+      let (eng, _) ← c.make
+      try
+        eng.openDoc c.file text
+        let ms ← settled eng
+        let i ← eng.inputs .all
+        check s!"{c.kind}: {what}: the import reads the file that Lake names"
+          (onSorry ms && i matches .unchanged _) s!"{repr i} {ms}"
+      finally eng.shutdown
+      unless name == "Zero" && inside || name == "Aaa" do return
+      invalidate root
+      -- another file of the project first: `Main.lean` starts from the project record
+      let some (_, make) := kinds.find? (·.1 == c.kind) | return
+      let (eng, _) ← make (root / "Fine.lean")
+      eng.shutdown
+      let (eng, info) ← c.make
+      try
+        eng.openDoc c.file text
+        let ms ← settled eng
+        let i ← eng.inputs .all
+        if let some t := info.check? then discard <| IO.wait t
+        let v ← info.lateVerdict? (some c.file)
+        check s!"{c.kind}: {what}: started from the project record, then Lake's answer"
+          (unsure i Embedded.twoFilesWhy name.toName && v matches some (.restart _))
+          s!"{repr i} {repr v} {(info.setup?.map (·.source))} {ms}"
+      finally eng.shutdown
+      let (eng, info) ← c.make
+      try
+        eng.openDoc c.file text
+        let ms ← settled eng
+        check s!"{c.kind}: {what}: the engine after the restart" (onSorry ms)
+          s!"{(info.setup?.map (·.source))} {ms}"
+        -- a file that gets the import after the answer
+        eng.shutdown
+        IO.FS.writeFile c.file "def x := 1\n"
+        let (eng, _) ← c.make
+        eng.openDoc c.file "def x := 1\n"
+        discard <| settled eng
+        eng.update 1 (main.replace "import A" s!"import {name}")
+        let ms ← settled eng
+        let i ← eng.inputs .all
+        eng.shutdown
+        check s!"{c.kind}: {what}: the import written after Lake's answer"
+          (unsure i Embedded.twoFilesWhy name.toName) s!"{repr i} {ms}"
+      finally eng.shutdown
+
+/-- A module whose source is gone, and which no library names any more. -/
+def takenAway (check : Check) : IO Unit := eachKind false false fun c => do
+  c.build true
+  let root := c.file.parent.getD ""
+  IO.FS.removeFile (root / "A.lean")
+  IO.FS.writeFile (root / "lakefile.toml")
+    "name = \"p\"\n\n[[lean_lib]]\nname = \"P\"\nroots = [\"Main\", \"B\"]\n"
+  IO.FS.writeFile (root / "B.lean") "def b := 1\n"
+  let r ← IO.Process.output
+    { cmd := (← lakeIn (root.parent.getD "")).toString, args := #["build", "B"], cwd := some root }
+  unless r.exitCode == 0 do throw (IO.userError s!"lake build: {r.stdout}{r.stderr}")
+  IO.FS.writeFile c.file "import B\n"
+  let (eng, _) ← c.make
+  try
+    eng.openDoc c.file "import B\n"
+    discard <| settled eng
+    let i ← eng.inputs .all
+    check s!"{c.kind}: a module with a source is confirmed" (i matches .unchanged _) s!"{repr i}"
+    eng.update 1 main
+    let ms ← settled eng
+    let i ← eng.inputs .all
+    check s!"{c.kind}: the import of a module that was taken away is not confirmed"
+      (unsure i Embedded.noSourceWhy `A) s!"{repr i} {ms}"
+  finally eng.shutdown
+
+/-- Which modules are imported from the files that Lake names (`SetupResult.exact`), and which
+search path leads to them (`SetupResult.ledBy`). -/
+def exact (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let (a, b) := (tmp / "a", tmp / "b")
+  let put (dir : System.FilePath) (file : String) : IO Unit := do
+    let f := dir / file
+    IO.FS.createDirAll (f.parent.getD "")
+    IO.FS.writeFile f ""
+  put a "One.olean"
+  put b "Two.olean"
+  put a "Part/X.olean"
+  put b "Part/Y.olean"
+  put a "Both.olean"
+  put b "Both.olean"
+  let r : SetupResult := { pathModules := #[("One", a / "One.olean"), ("Two", b / "Two.olean"),
+    ("Part.X", a / "Part" / "X.olean"), ("Part.Y", b / "Part" / "Y.olean"),
+    ("Both", a / "Both.olean")] }
+  let named := r.pathModules.map fun (m, f) => (m, #[#[f], #[f.withExtension "ir.sig"]])
+  let of (dirs : Array System.FilePath) : IO (Array String × Array String) := do
+    let e ← r.exact dirs named
+    return (e.pathModules.map (·.1), e.importArts.map (·.1))
+  let ab ← of #[a, b]
+  let ba ← of #[b, a]
+  check "exact: a module with two files, and one whose package is in an earlier folder"
+    (ab == (#["One", "Two", "Part.X"], #["Part.Y", "Both"]) &&
+      ba == (#["One", "Two", "Part.Y"], #["Part.X", "Both"])) s!"{ab} {ba}"
+  check "exact: the module keeps the files that Lake names"
+    ((← r.exact #[a, b] named).importArts.contains
+      ("Both", #[#[a / "Both.olean"], #[a / "Both.ir.sig"]])) ""
+  let link := tmp / "link"
+  discard <| IO.Process.output { cmd := "/bin/ln", args := #["-s", a.toString, link.toString] }
+  let one := { r with pathModules := #[("Both", a / "Both.olean")] }
+  check "exact: one folder in two spellings holds one file"
+    ((← one.exact #[link, a] named).importArts.isEmpty && (← one.ledBy #[link])) ""
+  check "ledBy: the first folder of the package decides"
+    ((← one.ledBy #[a, b]) && !(← one.ledBy #[b, a])) ""
+  let late := { one with searchPath := #[a, b] }
+  check "judge: an engine whose search path leads to another file than Lake names starts again"
+    ((← judge { searchPath := #[b, a] } late) == .restart (restartReason 0 0 (arts := true)) &&
+      (← judge { searchPath := #[a, b] } late) == .same) ""
+
+/-- An answer of Lake is for the header that it was asked about. -/
+def otherHeader (check : Check) : IO Unit := eachKind false false fun c => do
+  c.build true
+  let (eng, info) ← c.make
+  eng.shutdown
+  let some ws := info.ws? | throw (IO.userError "no workspace")
+  let first := (← cached? ws c.file).isSome
+  IO.FS.writeFile c.file (main ++ "\ndef more := 1\n")
+  let below := (← cached? ws c.file).isSome
+  IO.FS.writeFile c.file ("import Lean\n" ++ main)
+  check s!"{c.kind}: a kept answer is for the header that Lake was asked about"
+    (first && below && (← cached? ws c.file).isNone) s!"{first} {below}"
+
+/-- All checks of the module. -/
+def run (check : Check) : IO Unit := do
+  records check
+  reopened check
+  earlier check
+  putBack check
+  cleared check
+  exact check
+  otherHeader check
+  moved check
+  takenAway check
+
+end LeanTests.CachedImports

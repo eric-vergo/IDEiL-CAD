@@ -71,7 +71,9 @@ The *subject* is the directory whose code would run (`Ideil.Project.Trust.worksp
 
 - for the engine and builds, the Lake workspace's root (`lake setup-file` and `lake build`
   elaborate that lakefile), found by `engineWorkspace?` without reading the toolchain; for a Lean
-  file outside any Lake workspace, the file itself;
+  file outside any Lake workspace, the file itself. The workspace is searched from the physical
+  folder that holds the file, so a link in a trusted project to a folder of another project lends
+  that folder no trust: the subject is the other project, or the file itself where there is none;
 - for git, the nearest directory at or above the folder's real path that holds a `.git` (a
   directory, or a file for a worktree or submodule), because git finds the repository from the
   physical folder. Through a symbolic link the subject is the target's repository.
@@ -157,6 +159,9 @@ permit from two functions only:
   worker (started by a supervisor that held a permit for the folder) and a file named on
   `ideil-engine`'s command line (the user's own order for that file, as `lean FILE` is).
 
+`Permit.withEnd` takes a permit and gives the same one with a second question, which can only end it
+earlier.
+
 A start site that calls one of the four functions and whose trust check was removed has no permit to
 pass and does not compile. `lake exe ideil-reach plants` checks this: it removes the check from each
 start site in turn and requires the compiler to refuse each planted module.
@@ -176,6 +181,11 @@ second; a permit of the invocation stands while the process runs, because the tr
 what allowed it. The lookup's end is reported as one of `RunEnd.exited`, `timedOut` or
 `stopped why`, never folded together: a stopped lookup says "was stopped before it answered" with
 the refusal, never the time limit. How such an answer is shown is in `project-settings.md`.
+An engine asks Lake before it imports the CAD library (`project-settings.md`, "The question before an
+import of `CadView`"). That lookup has the permit of its engine with an end of its own
+(`Permit.withEnd`): it also ends when the engine closes, and when a newer header takes the place of
+the one that it is about. In a worker the permit is the one of its invocation. The supervisor kills
+the worker when trust is taken back, and the lookup's process group ends with the worker.
 
 What the type holds, exactly: a call of the four gated functions needs a permit, and one is made only
 by `ask` and `ofInvocation`. It does not stop a declaration from calling the ungated primitives
@@ -349,7 +359,8 @@ Lake never runs under a toolchain other than the project's, whichever path start
 The control files are read before trust and are untrusted input (`Rt.IO.readControl`): a regular file
 only, decided by `lstat` and checked again on the opened descriptor, never through a link, opened
 without blocking, with a size cap (`lean-toolchain` 4 KiB, elan's `settings.toml` 64 KiB, a lakefile
-up to 64 KiB for the package name, `lake-manifest.json` 1 MiB for the path-package check). The
+up to 64 KiB for the package name, `lake-manifest.json` and `.lake/package-overrides.json` 1 MiB each
+for the path-package check). The
 package name of a `lakefile.toml` is the `name` of the table that the TOML reader reads
 (`parsePackageName`, `Ideil.Lang.Toml.read?`, whose time is linear in the text within its limits),
 none when the reader refuses the text; a file longer than the cap is read up to the last line break
