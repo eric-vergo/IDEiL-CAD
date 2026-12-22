@@ -533,15 +533,31 @@ def notBuiltWarning : String := "imports not built: run build (F7)"
 
 /-- The warning for imports that are not built, which names module `m?` (`firstUnbuilt?`). It gives
 Build (F7) when `lake build` builds the module (`inDefault? = some true`). It gives
-`lake build <m>` when the module is outside the default target, or when that is not known. The
-explicit command is correct in all cases. -/
-def notBuiltMessage (m? : Option String) (inDefault? : Option Bool) : String :=
-  match m?, inDefault? with
-  | none, _ => notBuiltWarning
-  | some m, some true => s!"imports not built: {m}; run build (F7)"
-  | some m, some false =>
+`lake build <m>` when the module is outside the default target, or when that is not known.
+`private?` is given when the stock Lake, which both of these run, cannot bring the imports up to
+date: it is then the command for a shell that does, or why there is none. -/
+def notBuiltMessage (m? : Option String) (inDefault? : Option Bool)
+    (private? : Option (Except String String) := none) : String :=
+  let named := match m? with
+    | some m => s!"imports not built: {m}; "
+    | none => "imports not built: "
+  match private?, m?, inDefault? with
+  | some (.ok command), _, _ => s!"{named}run in a terminal: {command}"
+  | some (.error why), _, _ => named ++ why
+  | none, none, _ => notBuiltWarning
+  | none, some _, some true => named ++ "run build (F7)"
+  | none, some m, some false =>
     s!"imports not built: {m} is outside the default target; run lake build {m}"
-  | some m, none => s!"imports not built: {m}; run lake build {m}"
+  | none, some m, none => named ++ s!"run lake build {m}"
+
+/-- The command for a shell that brings the imports of `file` up to date with the private Lake of
+the app whose launcher stands in `bin`, for the toolchain `tool`. Only an installed app can prepare
+that Lake. -/
+def privateCommand (bin tool root file : System.FilePath) : Except String String :=
+  let quoted (path : System.FilePath) := "'" ++ path.toString.replace "'" "'\\''" ++ "'"
+  if bin.fileName == some "MacOS" && (bin.parent.bind (·.fileName)) == some "Contents" then
+    .ok s!"cd {quoted root} && {quoted (bin / "cad-entry")} --lake {quoted tool} lean {quoted file}"
+  else .error "only the private Lake of an installed IDEiL builds it"
 
 /-- The modules that Lake reports out of date in the output of a `--no-build` run. These are the `M`
 of each `✖ [i/n] Building M` line, in order, each one time. -/
@@ -558,10 +574,12 @@ def lakeUnbuilt (out : String) : Array String := Id.run do
   return ms
 
 /-- The first module that the file at `file` imports that is not built. It is the first of its
-direct imports with no `.olean` in the library directories of the project (`projectLibDirs`) or of
-the toolchain. Else it is the first that the output of Lake (`lakeOut`, `lakeUnbuilt`) reports out
-of date. Else it is the first module that Lake reports. The direct imports are those of `header?`
-when Lake was asked about that header. -/
+direct imports that the output of Lake (`lakeOut`, `lakeUnbuilt`) reports out of date. Else it is
+the first module that Lake reports. Else, when Lake names none, it is the first direct import with
+no `.olean` in the library directories of the project (`projectLibDirs`) or of the toolchain. The
+libraries of the app (`CadView`, `LeanKernel`) are not looked for there: a project has them only
+when it holds their source. The direct imports are those of `header?` when Lake was asked about
+that header. -/
 def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String)
     (header? : Option ModuleHeader := none) : IO (Option String) := do
   let imps ← match header? with
@@ -569,19 +587,26 @@ def firstUnbuilt? (ws : Workspace) (file : System.FilePath) (lakeOut : String)
     | none => do
       let text ← try Ideil.Rt.IO.readFile file catch _ => pure ""
       DefaultTarget.importsOf text file.toString
+  let reported := lakeUnbuilt lakeOut
+  if let some m := imps.find? reported.contains then return some m
+  if let some m := reported[0]? then return some m
   let tcLib := (← binDir (some ws)).parent.map (· / "lib" / "lean")
   let libs := (← projectLibDirs ws) ++ tcLib.toArray
   for m in imps do
+    let top := (m.splitOn ".").headD m
+    if top == "CadView" || top == "LeanKernel" then
+      unless (← Ideil.Rt.IO.fileExists (ws.root / s!"{top}.lean")) ||
+          (← Ideil.Rt.IO.isDir (ws.root / top)) do continue
     let built ← libs.anyM fun d =>
       Ideil.Rt.IO.fileExists ((DefaultTarget.moduleFile d m).withExtension "olean")
     if !built then return some m
-  let reported := lakeUnbuilt lakeOut
-  if let some m := imps.find? reported.contains then return some m
-  return reported[0]?
+  return none
 
 /-- The warning for the imports of `file` that are not built (`notBuiltMessage`). It names the
 module (`firstUnbuilt?`), and tells if F7 builds it (`DefaultTarget.inDefault?`, for a module of the
-root package only). -/
+root package only). When the private Lake says in `lakeOut` that the stock Lake cannot bring them up
+to date (`CadInstall.privateLakeHint`), it gives the command of the private Lake
+(`privateCommand`). -/
 def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String)
     (header? : Option ModuleHeader := none) : IO String := do
   let m? ← try firstUnbuilt? ws file lakeOut header? catch _ => pure none
@@ -591,7 +616,13 @@ def notBuiltFor (ws : Workspace) (file : System.FilePath) (lakeOut : String)
         try DefaultTarget.inDefault? ws m catch _ => pure none
       else pure none
     | none => pure none
-  return notBuiltMessage m? inDef
+  let mut private? := none
+  if (lakeOut.splitOn "\n").contains Engine.CadInstall.privateLakeHint then
+    private? := some (.error "only IDEiL's private Lake builds it")
+    if let some tool ← ConfigDir.realPath? (← Ideil.Rt.sysroot).toString then
+      if let .ok layout ← (Engine.CadInstall.Layout.ofApp tool).toBaseIO then
+        private? := some (privateCommand layout.bin tool ws.root file)
+  return notBuiltMessage m? inDef private?
 
 /-- The start of `lookupTimeoutMessage`. -/
 def lookupTimeoutLead : String :=

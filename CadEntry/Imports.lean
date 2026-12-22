@@ -158,6 +158,7 @@ adds the bundled modules to its search path. -/
 def reader (layout : Layout) (bundled : Bool) : Driver.Imports where
   header
   library := identity
+  privateOnly := privateLakeHint
   supplied path declared := return (← Places.make layout bundled path declared).follow
 
 end CadEntry.Imports

@@ -81,6 +81,11 @@ def buildSalt? (key : String) : Option String := do
     guard (field.length == 64 && field.toList.all (fun c => (Ideil.Core.Hex.hexVal? c).isSome))
   return salt
 
+/-- The line of the private lookup of a file's settings when some import can be brought up to date
+by the private Lake alone: the stock Lake cannot compile a module over a bundled module, and writes
+no trace of the compiled code that the private Lake asks for. -/
+def privateLakeHint : String := "cad: only the private Lake brings these imports up to date"
+
 /-- The 32 bytes for the measurement protocol. A missing digest cannot identify a build. -/
 def identityBytes : ByteArray := (decode identity).getD {}
 

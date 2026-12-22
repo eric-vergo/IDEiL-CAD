@@ -93,6 +93,9 @@ public structure Supplied where
 public structure Imports where
   /-- The identity of the installed library. It differs when any bundled module does. -/
   library : String
+  /-- The line that tells a caller of the settings lookup that the stock Lake cannot bring some
+  import up to date. -/
+  privateOnly : String
   /-- The imports in the header of a source file. -/
   header : FilePath → IO (Array Lean.Name)
   /-- The lookup for a search path of the workspace. The predicate tells which modules the
@@ -133,6 +136,8 @@ private structure Checks where
   under? : Option (Std.HashSet FilePath) := none
   /-- The refusals on standard error. -/
   said : Array String := #[]
+  /-- The command tells a caller when the stock Lake cannot bring the imports up to date. -/
+  hint : Bool := false
 
 /-- A workspace whose module jobs check the imports of every measurement. -/
 private structure Guarded where
@@ -311,6 +316,20 @@ private def Guarded.say (g : Guarded) (why : String) : Std.AtomicT Checks IO Uni
     modify fun s => { s with said := s.said.push why }
     g.err.putStrLn why
 
+/-- Say once, to a caller who asked, that only this Lake brings the imports up to date. -/
+private def Guarded.tellPrivate (g : Guarded) : IO Unit :=
+  g.checks.atomically do
+    if (← get).hint then g.say g.imports.privateOnly
+
+/-- Whether a header imports a bundled module, or a module that leads to one. -/
+private def Guarded.overLibrary (g : Guarded) (header : Header) : IO Bool := do
+  let names ← header.imports
+  g.checks.atomically do
+    for name in names do
+      if (g.ws.findModule? name).isSome then continue
+      if (← header.supplied name).library?.isSome then return true
+    return false
+
 /-- Name the untracked imports in a header. A build that is not allowed can stop at another import
 before the check of this module or file. -/
 private def Guarded.announce (g : Guarded) (file : FilePath) (header : Header) : IO Unit := do
@@ -365,6 +384,8 @@ private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
         let job ← job.bindTask fun task => BaseIO.mapTask (t := task) (sync := true) fun r => do
           if noBuild && r matches .error .. then
             discard (g.announce m.traceFile (g.header m)).toBaseIO
+            -- The check below does not run for a module over an import that is out of date.
+            discard (do if ← g.overLibrary (g.header m) then g.tellPrivate : IO Unit).toBaseIO
           return r
         job.mapM fun input => do
           let (row, fresh, complete) ← g.check m (input.directImports.map (·.toImport))
@@ -375,6 +396,7 @@ private def guarded (ws : Workspace) (select : Select) (imports : Imports) :
           if row.library then
             let library := imports.library
             trace := trace.mix (.ofHash (Lake.pureHash library) "installed CAD library")
+          if row.library || complete && input.isModule then (g.tellPrivate : IO Unit)
           -- A file without `module` has this trace from Lake already.
           if complete && input.isModule then
             let info ← imported.await
@@ -516,6 +538,8 @@ private def runBuild (load : Lake.CliStateM Guarded) (imports : Imports) (lake? 
     if config.toString.isEmpty || config == path || (← IO.getEnv invalidConfigEnvVar).isSome then
       Lake.exit (← Lake.setupFile cfg file header? jobConfig)
     let g ← load
+    -- `lake?` is absent for the settings lookup, whose caller runs the toolchain's own Lake.
+    if lake?.isNone && o.noBuild then g.checks.atomically (modify ({ · with hint := true }))
     let names := match header? with
       | some header => pure (header.imports.map (·.module))
       | none => imports.header path

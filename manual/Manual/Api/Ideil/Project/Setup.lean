@@ -103,6 +103,8 @@ tag := "api-Ideil.Project.Setup-defs"
 
 {apiDecl Ideil.Project.notBuiltMessage}
 
+{apiDecl Ideil.Project.privateCommand}
+
 {apiDecl Ideil.Project.lakeUnbuilt}
 
 {apiDecl Ideil.Project.firstUnbuilt?}
@@ -158,6 +160,8 @@ tag := "api-Ideil.Project.Setup-defs"
 {apiDecl Ideil.Project.cached?}
 
 {apiDecl Ideil.Project.lakeEnv}
+
+{apiDecl Ideil.Project.headerArgCap}
 
 {apiDecl Ideil.Project.runSetupFile}
 

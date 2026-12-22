@@ -407,12 +407,19 @@ ends in a different way (a crash, a kill), a running build ends immediately. Thi
 the `lean` processes that it started. Nothing that they wrote is completed after that.
 
 Lean cannot check a project file by file until its dependencies are built. The message of the file
-names the first import that is not built and tells you how to build it:
+names a module that is out of date or not built and tells you how to build it:
 
 * `imports not built: A.B; run build (F7)`, when a plain `lake build` builds it
 * `imports not built: A.C is outside the default target; run lake build A.C`, when it does not (a
   module that nothing in the default targets of the project imports)
 * `imports not built: A.D; run lake build A.D`, when IDEiL cannot tell.
+
+A file that measures with `CadView` can need more than that. Only the Lake of IDEiL builds a module
+that imports `CadView`, directly or through other modules, and a module whose compiled code Lean's
+Lake does not trace. The message then gives one command, `imports not built: A.B; run in a terminal:
+cd … && …/cad-entry --lake …`. Copy the whole command into a terminal. It prepares IDEiL's Lake
+once, in IDEiL's cache folder, and builds what the file imports. Build ({kbd}[F7]) runs the Lake of
+Lean, which cannot build a module over `CadView`.
 
 IDEiL reads the lakefile of the project to know what a plain `lake build` builds. It does not run
 the lakefile. It reads the default libraries and executables (`defaultTargets` in a

@@ -45,6 +45,8 @@ tag := "api-Ideil.Engine.CadInstall-defs"
 
 {apiDecl Ideil.Engine.CadInstall.buildSalt?}
 
+{apiDecl Ideil.Engine.CadInstall.privateLakeHint}
+
 {apiDecl Ideil.Engine.CadInstall.identityBytes}
 
 {apiDecl Ideil.Engine.CadInstall.measurePin}
@@ -65,6 +67,10 @@ tag := "api-Ideil.Engine.CadInstall-defs"
 
 {apiDecl Ideil.Engine.CadInstall.Layout.stage}
 
+{apiDecl Ideil.Engine.CadInstall.Layout.libraryPath}
+
 {apiDecl Ideil.Engine.CadInstall.Layout.roots}
+
+{apiDecl Ideil.Engine.CadInstall.Layout.isBundled}
 
 {apiDecl Ideil.Engine.CadInstall.Layout.resolves}

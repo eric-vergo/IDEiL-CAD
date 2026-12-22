@@ -8,6 +8,7 @@ import Ideil.Lang.Lex
 import CadEntry.Driver
 import CadEntry.Imports
 import Ideil.Project.JsonCap
+import Ideil.Project.CacheDir
 import Lake.Toml.Load
 
 /-!
@@ -437,6 +438,34 @@ private def compiler (layout : Layout) (args : Array String) (modules managed : 
     finally Ideil.Rt.IO.removeAll target
   try start finally Ideil.Rt.IO.removeAll dir
 
+-- The private Lake of this installation, for the command that a warning of the editor advises.
+-- One prefix serves each installation and toolchain, in the caches of the app.
+private def cachedLake (file toolchain : FilePath) (args : List String) : IO UInt32 := do
+  let tool ← IO.FS.realPath toolchain
+  let some cache := Ideil.Project.CacheDir.dirFor "cad-lake" none (← IO.getEnv "IDEIL_CONFIG")
+      (← IO.getEnv "HOME") (← IO.getEnv "XDG_CACHE_HOME") System.Platform.isOSX
+      (← IO.getEnv "IDEIL_HOME")
+    | throw (IO.userError "no folder for the private Lake: set IDEIL_HOME")
+  IO.FS.createDirAll cache
+  let cache ← IO.FS.realPath cache
+  let name := s!"{identity.take 16}-{(Ideil.Rt.sha256Bytes tool.toString.toUTF8).take 16}"
+  let root := cache / name
+  let lake := root / "bin" / "lake"
+  unless ← lake.pathExists do
+    -- Prepared aside and moved into place, so that a run that ends early leaves no part of it.
+    let fresh := cache / s!"{name}.{← IO.Process.getPID}"
+    if ← fresh.pathExists then Ideil.Rt.IO.removeAll fresh
+    discard <| distribute file fresh tool
+    try IO.FS.rename fresh root
+    catch e =>
+      Ideil.Rt.IO.removeAll fresh
+      -- Another run can have been first.
+      unless ← lake.pathExists do throw e
+  unless (← Ideil.Rt.sha256File lake.toString) == (← Ideil.Rt.sha256File file.toString) do
+    throw (IO.userError s!"{lake} is not the program of this installation; remove {root}")
+  let child ← IO.Process.spawn { cmd := lake.toString, args := args.toArray }
+  child.wait
+
 /-- Run one compiler or Lake invocation from the verified private installation. -/
 def main (args : List String) : IO UInt32 := do
   let file ← IO.appPath
@@ -446,8 +475,10 @@ def main (args : List String) : IO UInt32 := do
       verifyToolPrograms tool
       return ← CadEntry.Driver.run tool tool (["--no-build", "setup-file", source] ++ header)
         (settings tool) (settings tool) (CadEntry.Imports.reader (← Layout.ofApp tool) true)
+    if let "--lake" :: tool :: rest := args then return ← cachedLake file tool rest
     let ["--prepare", root, tool] := args
-      | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN")
+      | throw (IO.userError "usage: cad-entry --prepare NEW_DIRECTORY TOOLCHAIN\n\
+          usage: cad-entry --lake TOOLCHAIN LAKE_ARGUMENTS")
     return ← distribute file root tool
   unless file.fileName == some "lean" || file.fileName == some "lake" do
     throw (IO.userError "unknown private compiler alias")
