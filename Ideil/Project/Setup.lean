@@ -1553,7 +1553,7 @@ no answer. The root of an executable is a module that only this question finds. 
 def moduleCurrent? {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (ws : Workspace) (lake : System.FilePath) (m : String) (timeoutMs : Nat)
     (qos : Ideil.Rt.IO.SpawnQos := .inherit) : IO (Option Bool) :=
-  withLookup p ws lake timeoutMs (fun _ => pure none) fun q => do
+  withLookup p ws lake ws.root timeoutMs (fun _ => pure none) fun p q => do
     let r ← runLakeLookup p ws
       { cmd := lake.toString, args := #["--no-build", "build", "+" ++ m], cwd := some ws.root, qos
         env := ← lakeRunEnv lake } q.deadline
