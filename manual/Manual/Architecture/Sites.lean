@@ -620,9 +620,19 @@ never reads `comparator.json`. The plan also lists the source modules without bu
 and counts its solution.
 
 *The cache.* The cache has one JSON file for each module, under the directory of
-{api}`Ideil.Project.AutoBlueprintCache` ({env}`IDEIL_AUTOBP`). The key is the `.hash` files that
-Lake writes next to the `.olean`, `.olean.server`, `.olean.private` and `.ilean` of the module. A
-run reads only the modules whose key changed. When no key changed, it starts no process.
+{api}`Ideil.Project.AutoBlueprintCache` ({env}`IDEIL_AUTOBP`). The status and the axioms of a
+theorem depend on the proofs in the modules that its module imports. Thus the key of a module
+({name}`Ideil.Project.AutoBlueprint.keysOf`, {api}`Ideil.Project.ImportKeys`) covers these items:
+
+* the `.hash` files that Lake writes next to the `.olean`, `.olean.server`, `.olean.private` and
+  `.ilean` of the module
+* the same files of each module that it imports, directly or through others, in the project and in
+  its packages
+* the toolchain and its compiled modules.
+
+A run reads only the modules whose key changed. When no key changed, it starts no process. When an
+import has no hash or is not found, the module has no key, and each run reads it again.
+
 `Blueprint: Extract from Code` ({api}`Ideil.UI.RunAutoBlueprint`) runs the extraction from the
 editor, and puts the counts on the message line. The generated site reads the cache.
 
@@ -674,7 +684,7 @@ A generation does these steps in order:
    (`code-site.json`).
 5. It runs the generator under the root of the project at utility class, into
    `<cache>/<project>/site/`.
-6. It records data in `site.json` (format `ideil-code-site-2`).
+6. It records data in `site.json` (format `ideil-code-site-3`).
 
 {name}`Ideil.UI.ComparatorText.layoutMessage` makes the message line of step 1. The line gives the
 first rule broken and the count. For the single-challenge layout rule L1, it names
@@ -705,7 +715,7 @@ In step 6, `site.json` records these data:
 * the files from which the informal statements were read, with their stamps
 * the identity of the generator ({name}`Ideil.Project.CodeSite.generatorId`).
 
-`check` compares the current keys (the `.hash` files of Lake, nothing imported), that fingerprint,
+`check` compares the current keys (the `.hash` files of Lake, no module loaded), that fingerprint,
 the files of the statements and the generator with the record. It names the first one that changed.
 
 The data carries the informal statement of each declaration when the project has one

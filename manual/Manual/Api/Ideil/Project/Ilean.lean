@@ -65,6 +65,12 @@ tag := "api-Ideil.Project.Ilean-defs"
 
 {apiDecl Ideil.Project.Ilean.load}
 
+{apiDecl Ideil.Project.Ilean.importNames?}
+
+{apiDecl Ideil.Project.Ilean.importsProbe}
+
+{apiDecl Ideil.Project.Ilean.importsOf}
+
 {apiDecl Ideil.Project.Ilean.decls}
 
 {apiDecl Ideil.Project.Ilean.declAt?}

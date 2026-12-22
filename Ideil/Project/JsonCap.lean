@@ -186,6 +186,28 @@ partial def readValue (t : ByteArray) (keep : String → Bool) (i depth : Nat) :
 
 end Pruned
 
+/-- The value of the first member `key` of the object that the bytes `b` hold, or `none` when the
+object has no such member. The reader steps over the members before it and stops after it. Thus
+the bytes can also be the first part of a longer text: what comes later is not read. The nesting
+cap applies to the value. The result is an error when the text ends before the member. -/
+def member? (b : ByteArray) (key : String) : Except String (Option Json) := do
+  let mut j := Pruned.skipWs b 0
+  unless b[j]?.getD 0 == 123 do throw "it is not an object"
+  j := Pruned.skipWs b (j + 1)
+  if b[j]?.getD 0 == 125 then return none
+  repeat
+    unless b[j]?.getD 0 == 34 do throw "an object key is not a string"
+    let (k, j1) ← Pruned.readString b j
+    let j2 := Pruned.skipWs b j1
+    unless b[j2]?.getD 0 == 58 do throw "an object member has no ':'"
+    if k == key then return some (← Pruned.readValue b (fun _ => true) (j2 + 1) 1).1
+    j := Pruned.skipWs b (Pruned.skipValue b (Pruned.skipWs b (j2 + 1)))
+    match b[j]?.getD 0 with
+    | 44 => j := Pruned.skipWs b (j + 1)
+    | 125 => break
+    | _ => throw "an object member is not followed by ',' or '}'"
+  return none
+
 /-- The JSON text of the bytes `b`. Of each object at any depth, it keeps only the members whose key
 `keep` accepts. It steps over the values of the other members and does not build them. Their text
 is not checked further than its strings and brackets. A text nested deeper than

@@ -1,0 +1,1 @@
+theorem alone : True := trivial

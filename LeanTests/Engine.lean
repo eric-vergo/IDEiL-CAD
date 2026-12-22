@@ -1395,17 +1395,22 @@ def selected? (args : List String) : IO (Option UInt32) := do
   if let "--external-nav" :: rest := args then
     LeanTests.Support.trustFixtureRoots
     return some (← LeanTests.ExternalNav.probe rest)
+  if let ["--autobp-keys", root] := args then
+    return some (← LeanTests.AutoBlueprint.keysCost root)
   if args == ["--auto-blueprint"] then
     -- the extractor's checks alone: they build Lake projects
     let r ← IO.mkRef ({} : Result)
     LeanTests.Support.disableHomeFiles
     LeanTests.AutoBlueprint.pure' (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.keys (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.fixture (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.plugins (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.statements (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.challenge (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.moduleDocs (fun n ok d => check r n ok d)
     LeanTests.AutoBlueprint.realLayoutCheck (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.imports (fun n ok d => check r n ok d)
+    LeanTests.AutoBlueprint.buildMeanwhile (fun n ok d => check r n ok d)
     let res ← r.get
     IO.println s!"auto-blueprint: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
@@ -1555,9 +1560,10 @@ that may crash an old server's worker (`LeanTests.OtherToolchains`); `--worker-s
 the server reports stopped (`LeanTests.WorkerStop`); `--project-toolchain` only
 which program runs for a project and the bounded reads before trust (`LeanTests.ProjectToolchain`);
 `--auto-blueprint` only the auto-blueprint extractor's, with its fixture builds
-(`LeanTests.AutoBlueprint`); `--workspace-symbols ROOT …` the workspace symbol index of a built
-project and `--workspace-symbols-server FILE …` the server's `workspace/symbol`, `--fuzzy-score
-FILE` the port of VS Code's fuzzy score (`LeanTests.WorkspaceSymbolsEngine`). -/
+(`LeanTests.AutoBlueprint`), and `--autobp-keys ROOT` the time of the cache keys of a built project;
+`--workspace-symbols ROOT …` the workspace symbol index of a built project and
+`--workspace-symbols-server FILE …` the server's `workspace/symbol`, `--fuzzy-score FILE` the port
+of VS Code's fuzzy score (`LeanTests.WorkspaceSymbolsEngine`). -/
 def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   if args == ["--list-units"] then
     for name in names, i in [0:names.size] do
@@ -1573,6 +1579,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   let ck : String → Bool → String → IO Unit := fun n ok d => check r n ok d
   LeanTests.Support.trustFixtureRoots  -- the engine bridge's trust: the fixture roots trusted
   LeanTests.AutoBlueprint.pure' ck
+  LeanTests.AutoBlueprint.keys ck
   classifyTests r
   declsTests r env
   tagTests r

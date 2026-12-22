@@ -250,12 +250,20 @@ for it.
 
 **The cache** (`AutoBlueprintCache.dir`): `IDEIL_AUTOBP=<dir>|off`, else `IDEIL_HOME/autobp`, else
 beside `IDEIL_CONFIG`, else `~/Library/Caches/ideil-cad/autobp/`; one folder per project named by 16 hex
-digits of the hash of the root's real path (`projectDir`). A module's cache key is the `.hash` files
-Lake writes beside its `.olean`, `.olean.server`, `.olean.private` and `.ilean` (with the module system
-a proof body is in `.olean.private`, so the `.olean` alone would miss a `sorry` replaced by a proof),
-plus the toolchain and the extractor's format tag (`AutoBlueprintCore.formatTag`); size and
-modification time where Lake wrote no hash. Only modules whose key changed are read again; with every
-key unchanged no process starts.
+digits of the hash of the root's real path (`projectDir`). The data of a module holds the status and
+the axioms of each theorem, which depend on the proofs in the modules it imports; the files of the
+module itself can stay the same when one of those proofs becomes `sorry`. So a module's cache key
+(`AutoBlueprint.keysOf`) covers its whole import closure (`Ideil.Project.ImportKeys`): the `.hash` files
+Lake writes beside the `.olean`, `.olean.server`, `.olean.private` and `.ilean` of the module and of
+every module it imports, directly or through others, in the project and in its packages; which of
+these are the project's own; the toolchain by its name and by the path, size and modification time of
+its compiled modules; and the format tags (`moduleTag`, `AutoBlueprintCore.formatTag`). The imports are
+those recorded in the `.ilean` files. Each file is opened once per process and again only when its inode, size or
+modification time changed, and the digests are made from the bottom up, so the cost follows the number of
+modules and not the size of each closure. A module has no key when an import is not found, has no hash, or has an `.ilean` without a
+list of imports (the format of an old toolchain): it is read again each time. The keys are taken again
+after the extraction, and data whose key changed meanwhile is kept without a key. Only modules whose
+key changed are read again; with every key unchanged no process starts.
 
 **The data**, in the cache folder. `index.json` (`format: "ideil-autobp-index-1"`):
 
@@ -267,7 +275,7 @@ key unchanged no process starts.
   "declarations", "statementEdges", "proofEdges", "sorryHere", "dependsOnSorry" }
 ```
 
-`modules/<Module>.json` (`format: "ideil-autobp-module-1"`), one `AutoBlueprint.Entry`:
+`modules/<Module>.json` (`format: "ideil-autobp-module-2"`), one `AutoBlueprint.Entry`:
 
 ```
 { "format", "key", "module", "package", "source",
@@ -355,7 +363,8 @@ names IDEiL, and any tool that reads a build can write the input format.
 - **Build-time math fonts.** The generator typesets formulas with the New Computer Modern fonts; the
   app's generator gets the bundle's copy (`SiteGenerator.mathFontsDir?`), and without them leaves every
   formula to the page.
-- **Freshness** (`CodeSite.check`, no import): the current module keys, the fingerprint of the files
+- **Freshness** (`CodeSite.check`, no module loaded): the current module keys (the same
+  `keysOf`, so a rebuilt import makes the site stale; a module without a key does too), the fingerprint of the files
   the stats page reads (`BlueprintCache.statsInputs`), every file the statements were read from with
   its size and modification time (looked for whether present or not, so a blueprint built later is
   seen) and the generator's identity (`generatorId`). Stamps, not content hashes, because the check

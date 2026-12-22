@@ -286,13 +286,16 @@ private def helpers (check : Check) : IO Unit := withTempDir fun tmp => do
       oldTag == some "no record of the last generation")
     s!"{fresh3} {texEdit} {built} {gen} {oldTag}"
 
-/-- Fake build output for module `m` of the package at `pkg`: an `.ilean` file and the `.hash`
-file of its `.olean` holding `key` (what `AutoBlueprint.keyOf` reads). -/
+/-- Fake build output for module `m` of the package at `pkg` (what `AutoBlueprint.keysOf` reads):
+an `.olean` and an `.ilean`, each with its `.hash` file, that of the `.olean` holding `key`. -/
 private def fakeBuilt (pkg : System.FilePath) (m key : String) : IO Unit := do
   let lib := pkg / ".lake" / "build" / "lib" / "lean"
   IO.FS.createDirAll lib
-  IO.FS.writeFile (lib / s!"{m}.ilean") "{}"
+  IO.FS.writeFile (lib / s!"{m}.ilean") ("{\"decls\":{},\"directImports\":[[\"Init\"," ++
+    s!"false,false,false]],\"module\":\"{m}\",\"references\":" ++ "{},\"version\":5}")
+  IO.FS.writeFile (lib / s!"{m}.olean") ""
   IO.FS.writeFile (lib / s!"{m}.olean.hash") key
+  IO.FS.writeFile (lib / s!"{m}.ilean.hash") "0"
 
 /-- A folder that is a path package inside a workspace (a copy of `tests/fixtures/nestedpkg`,
 opened at `Sub/`): its generated site is the workspace's, written, found and checked under one
@@ -327,6 +330,15 @@ private def nested (check : Check) : IO Unit := withTempDir fun tmp => do
   check "codesite nested package: fresh from the path package, stale once the workspace rebuilds"
     (fresh == none && stale == some "rebuilt: Root" && rec_.keys.size == 2)
     s!"{fresh} {stale} {rec_.keys}"
+  -- a module without a hash cannot be compared: the site is not taken for a current one
+  IO.FS.removeFile (root / ".lake" / "build" / "lib" / "lean" / "Root.ilean.hash")
+  let unknown ← checkText sub (some fSub)
+  IO.FS.writeFile (fRoot / "site.json")
+    (toJson { rec_ with keys := ← Ideil.Project.CodeSite.keysOf root }).compress
+  let still ← checkText sub (some fSub)
+  check "codesite nested package: stale while a module has no build hash, also in its record"
+    (unknown == some "build record incomplete: Root" && still == unknown)
+    s!"{unknown} {still}"
 
 /-- One generation at a time per project: the lock is taken and given back, its holder named
 while it is held; a lock left by a generation whose process ended is taken at once; a lock a

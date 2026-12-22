@@ -1,0 +1,9 @@
+# Theorems that rest on theorems of other modules (LeanTests/AutoBlueprint.lean): files with a
+# `module` header (Imports/Base, Imports/Top) and ordinary files (Imports/PlainBase, PlainTop,
+# PlainFar). The test builds a copy and changes the proofs of the two bases to `sorry` and back.
+name = "importsfix"
+defaultTargets = ["Imports"]
+
+[[lean_lib]]
+name = "Imports"
+globs = ["Imports.*"]

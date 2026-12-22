@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Project.AutoBlueprintCore
 import Ideil.Project.AutoBlueprintCache
 import Ideil.Project.Ilean
+import Ideil.Project.ImportKeys
 import Ideil.Project.Trust
 import Ideil.Engine.Supervised
 import Ideil.Engine.Worker
@@ -48,10 +49,19 @@ blueprint, and this module writes nothing into it. For each module, the data has
    * The result reports source modules without build output (`Ilean.unbuilt`).
 3. **The cache** (`dir`, `IDEIL_AUTOBP`) has one JSON file for each module under
    `<cache>/<hash of the root's real path>/modules/`, and an `index.json`. The key of each file
-   comes from the `.hash` files that Lake writes next to the `.olean`, `.olean.server`,
-   `.olean.private` and `.ilean` of the module. The toolchain and `AutoBlueprintCore.formatTag`
-   are also part of the key. IDEiL reads again only the modules whose key changed. If no key
-   changed, no process starts.
+   (`keysOf`) covers all that its data depends on:
+   * the compiled files of the module and of each module that it imports, directly or through
+     others, in the project and in its packages (`ImportKeys`). The status and the axioms of a
+     theorem depend on the proofs of the theorems that it uses. They can change when the files of
+     its own module do not.
+   * which of these modules are read as the project's own (their declarations are nodes);
+   * the toolchain: its name and its compiled modules (`ImportKeys.toolchainStamp`);
+   * the formats of the data (`moduleTag`, `AutoBlueprintCore.formatTag`).
+
+   IDEiL reads again only the modules whose key changed. If no key changed, no process starts. A
+   module without a key (`ImportKeys`: something that it imports is not known) is read again each
+   time. The keys are taken before and after the extraction. If a build changed one of them in the
+   meantime, the data is kept without a key, thus it is not used again.
 4. **The extraction** of the changed modules uses one of two routes:
    * For a project on the toolchain of IDEiL, a worker starts for this request only and stops
      after it. Thus the imported environment never stays in the worker of a document.
@@ -97,8 +107,9 @@ def scriptText : String :=
 /-- The format tag of `index.json`. -/
 def indexTag : String := "ideil-autobp-index-1"
 
-/-- The format tag of a module's file. -/
-def moduleTag : String := "ideil-autobp-module-1"
+/-- The format tag of a module's file. It is also the start of each key (`keysOf`). Thus a file
+whose key was made by other rules is never taken for a current one. -/
+def moduleTag : String := "ideil-autobp-module-2"
 
 /-! ### The modules -/
 
@@ -247,19 +258,32 @@ def plan (root : FilePath) : IO Plan := do
              (·.file.module),
            skipped, unbuilt, searchPath }
 
-/-- The cache key of module `m` read by `toolchain`. It is made from the `.hash` files that Lake
-writes next to the `.olean`, `.olean.server`, `.olean.private` and `.ilean` of the module. If Lake
-wrote none, the key uses the size and modification time of the `.olean`. -/
-def keyOf (toolchain : String) (m : Mod) : IO String := do
-  let olean := m.file.ilean.withExtension "olean"
-  let mut parts := #[formatTag, toolchain]
-  for ext in ["olean", "olean.server", "olean.private", "ilean"] do
-    let f : FilePath := m.file.ilean.withExtension (ext ++ ".hash")
-    if let some t ← ConfigDir.readText? f then parts := parts.push s!"{ext}={t.trimAscii}"
-  if parts.size == 2 then
-    let st ← stat olean
-    parts := parts.push s!"olean@{st.size}:{st.mtimeSec}.{st.mtimeNsec}"
-  return ";".intercalate parts.toList
+/-! ### The keys -/
+
+/-- The toolchain that reads the modules of the project at `root`: that of its Lake workspace, or
+that of IDEiL when it names none. The second part is the folder of the toolchain's compiled
+modules, or `none` when the toolchain is not installed. -/
+def toolchainOf (ws? : Option Workspace) : IO (String × Option FilePath) := do
+  let name := ((ws?.bind (·.toolchain?)).getD ideilToolchain).trimAscii.toString
+  let sysroot? ← if name == ideilToolchain then pure (← Ideil.Rt.findSysroot).toOption
+    else match ws? with
+      | some ws => pure ((← toolchainBin? ws).bind (·.parent))
+      | none => pure none
+  return (name, sysroot?.map (· / "lib" / "lean"))
+
+/-- The key of each module of `p.code`, for `toolchain` (`toolchainOf`). Data read from a module is
+current as long as its key is the same. See the module docstring, point 3, for what the key covers.
+A module without a key is not in the result. No data about it can be shown to be current. No module
+is loaded. -/
+def keysOf (toolchain : String × Option FilePath) (p : Plan) :
+    IO (Std.HashMap Name String) := do
+  let (name, some lib) := toolchain | return {}
+  let some stamp ← ImportKeys.toolchainStamp lib | return {}
+  let own : NameSet := p.code.foldl (·.insert ·.file.module) {}
+  let keys ← ImportKeys.keys p.searchPath lib (p.code.map (·.file.module))
+    fun m => if own.contains m then "own" else ""
+  return keys.fold (init := {}) fun out m d =>
+    out.insert m s!"{moduleTag};{formatTag};{name};{hex stamp};{hex d}"
 
 /-! ### One module's data -/
 
@@ -277,7 +301,7 @@ structure Ref where
 structure Entry where
   /-- `moduleTag`. -/
   format : String := moduleTag
-  /-- The cache key (`keyOf`). -/
+  /-- The cache key (`keysOf`), or `""` when the data must not be used again. -/
   key : String
   /-- The module. -/
   module : Name
@@ -567,7 +591,8 @@ def run (root : FilePath) (opts : Options := {}) (cacheDir? : Option (Option Fil
   let some permit ← (try some <$> Ideil.Rt.Permit.ask .blueprint root catch _ => pure none)
     | return ({ base with refused := true, message := Ideil.UI.Trust.refusal .blueprint }, #[])
   let ws? : Option Workspace ← (try find? root catch _ => pure none)
-  let toolchain := ((ws?.bind (·.toolchain?)).getD ideilToolchain).trimAscii.toString
+  let tc ← toolchainOf ws?
+  let toolchain := tc.1
   let p ← plan root
   let base := { base with documents := p.documents, skipped := p.skipped, unbuilt := p.unbuilt }
   if p.code.isEmpty then
@@ -578,16 +603,15 @@ def run (root : FilePath) (opts : Options := {}) (cacheDir? : Option (Option Fil
     | some d => pure d
     | none => dir).map (projectDir · canon)
   -- the modules whose cached data is current
-  let mut keys : Std.HashMap Name String := {}
+  let keys ← keysOf tc p
   let mut entries : Std.HashMap Name Entry := {}
   for m in p.code do
-    let k ← keyOf toolchain m
-    keys := keys.insert m.file.module k
-    if opts.force then continue
+    if opts.force then break
+    let some k := keys.get? m.file.module | continue
     let some d := cache? | continue
     let some text ← ConfigDir.readText? (d / "modules" / moduleFileName m.file.module) | continue
     if let .ok e := (JsonCap.parse text >>= fromJson? : Except String Entry) then
-      if e.key == k then entries := entries.insert m.file.module e
+      if e.format == moduleTag && e.key == k then entries := entries.insert m.file.module e
   let todo := p.code.filter fun m => !entries.contains m.file.module
   let own := p.code.map (·.file.module)
   let mut s := { base with cached := p.code.size - todo.size, extracted := todo.size,
@@ -634,14 +658,23 @@ def run (root : FilePath) (opts : Options := {}) (cacheDir? : Option (Option Fil
         let some m := p.code.find? (·.file.module == mo.module) | continue
         let src ← m.file.findSource
         entries := entries.insert mo.module {
-          key := keys.getD mo.module "", module := mo.module, package := m.package,
+          key := "", module := mo.module, package := m.package,
           source := if src.toString.isEmpty then "" else relTo root src, data := mo, refs := #[] }
-  -- the uses recorded in the `.ilean` files, for the modules read now
-  let names : Std.HashSet String := entries.fold (init := {}) fun acc _ e =>
-    e.data.nodes.foldl (fun a n => a.insert n.name.toString) acc
-  for m in todo do
-    if let some e := entries.get? m.file.module then
-      entries := entries.insert m.file.module { e with refs := refsOf m names }
+    -- the uses recorded in the `.ilean` files, for the modules read now. A build can have written
+    -- files since `keys` was taken. Thus the `.ilean` is read here, and the data gets its key only
+    -- when the key is still the same
+    let names : Std.HashSet String := entries.fold (init := {}) fun acc _ e =>
+      e.data.nodes.foldl (fun a n => a.insert n.name.toString) acc
+    let read ← todo.filterMapM fun m => do
+      let some e := entries.get? m.file.module | return none
+      let ilean ← try some <$> Ilean.load m.file catch _ => pure none
+      return some { e with refs := refsOf { m with ilean } names }
+    let after ← keysOf tc p
+    for e in read do
+      let key := match keys.get? e.module, after.get? e.module with
+        | some k, some k' => if k == k' then k else ""
+        | _, _ => ""
+      entries := entries.insert e.module { e with key }
   let ordered := p.code.filterMap fun m => entries.get? m.file.module
   let fin := { s.withTotals ordered with ok := ordered.size == p.code.size, dir := cache?,
                                          totalMs := (← IO.monoMsNow) - t0 }

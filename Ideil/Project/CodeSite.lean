@@ -82,7 +82,8 @@ folder of the auto-blueprint for the project, `<AutoBlueprint.dir>/<projectDir>/
   challenge, built, IDEiL tells the generator the reason (`--challenge-not-built`, `Comparison`,
   `comparisonOf`). The generator then does not do the comparisons, and the page gives the reason.
 * **Freshness** (`check`) compares these inputs against the record:
-  * the current module keys (the `.hash` files that Lake writes, no import);
+  * the current module keys (`AutoBlueprint.keysOf`: the `.hash` files that Lake writes for the
+    modules and for all that they import; no module is loaded);
   * the stats inputs;
   * the files that the informal statements were read from. These are the manifest, HTML cache
     and front page of a Verso blueprint, or the TeX of a leanblueprint folder.
@@ -102,7 +103,7 @@ def formatTag : String := "verso-blueprint-code-1"
 
 /-- The format tag of the record (a record of another format counts as no record: the site is
 generated again). -/
-def recordTag : String := "ideil-code-site-2"
+def recordTag : String := "ideil-code-site-3"
 
 /-- The hovers of `entries`, each constant one time (that of the first module). -/
 def hoversOf (entries : Array Entry) : Array AutoBlueprintCore.Hover := Id.run do
@@ -185,7 +186,7 @@ def replaceSite (folder : FilePath) : IO Unit := do
 structure Record where
   /-- `recordTag`. -/
   format : String := recordTag
-  /-- The module keys the data was read with (`AutoBlueprint.keyOf`), by module. -/
+  /-- The module keys the data was read with (`AutoBlueprint.keysOf`), by module (`""`: no key). -/
   keys : Array (String × String)
   /-- The fingerprint of the files the Project Stats page reads. -/
   inputs : String
@@ -213,16 +214,15 @@ def stampOf (p : FilePath) : IO String := do
   | none => return "absent"
 
 /-- The project's toolchain as the auto-blueprint keys its modules. -/
-def toolchainOf (root : FilePath) : IO String := do
-  let ws? : Option Workspace ← (try find? root catch _ => pure none)
-  return ((ws?.bind (·.toolchain?)).getD ideilToolchain).trimAscii.toString
+def toolchainOf (root : FilePath) : IO (String × Option FilePath) := do
+  AutoBlueprint.toolchainOf (← try find? root catch _ => pure none)
 
-/-- The current module keys of the project at `root`. No module is read. `root` is the root of the
-project (`AutoBlueprint.projectRoot`). -/
+/-- The current module keys of the project at `root`, `""` for a module without a key. No module is
+loaded. `root` is the root of the project (`AutoBlueprint.projectRoot`). -/
 def keysOf (root : FilePath) : IO (Array (String × String)) := do
-  let toolchain ← toolchainOf root
   let p ← AutoBlueprint.plan root
-  p.code.mapM fun m => return (m.file.module.toString, ← AutoBlueprint.keyOf toolchain m)
+  let keys ← AutoBlueprint.keysOf (← toolchainOf root) p
+  return p.code.map fun m => (m.file.module.toString, keys.getD m.file.module "")
 
 /-- The blueprint generator: `IDEIL_BLUEPRINT_GENERATOR` of the test build, the generator in the
 app, else the VersoBlueprint build of the project (`SiteGenerator.locate`). If there is none, the
@@ -765,7 +765,7 @@ where
     let data := folder / "code-site.json"
     let g ← CodeSiteStatements.gather root entries
     -- the generator must never run on an earlier generation's data
-    unless ← ConfigDir.writeText data (dataJson (← toolchainOf root) s entries g).compress do
+    unless ← ConfigDir.writeText data (dataJson (← toolchainOf root).1 s entries g).compress do
       return { ok := false, counts := g.counts,
                message := s!"Blueprint: the generator's data could not be written to {data}" }
     let exe ← match exe? with
@@ -803,7 +803,9 @@ where
 reason, as data (`Ideil.UI.SiteStale`). The reasons are these:
 
 * no site yet, or no record of this format;
-* a module built again, or a module built or gone;
+* a module built or gone;
+* a module without a key: it is not known if it, or something that it imports, changed;
+* a module built again, or a module that it imports;
 * the files of the stats page;
 * the files that the informal statements were read from;
 * the generator.
@@ -819,11 +821,13 @@ def check (root : FilePath) (folder? : Option FilePath := none)
   let some r ← loadRecord folder | return some .noRecord
   let now ← keysOf root
   if now.map (·.1) != r.keys.map (·.1) then return some .modulesChanged
-  let changed := now.filter fun (m, k) => r.keys.find? (·.1 == m) != some (m, k)
-  unless changed.isEmpty do
-    let names := (changed.extract 0 3).map (·.1)
-    return some (.rebuilt s!"{", ".intercalate names.toList}\
-      {if changed.size > 3 then s!" +{changed.size - 3}" else ""}")
+  let upToThree (ms : Array (String × String)) : String :=
+    s!"{", ".intercalate ((ms.extract 0 3).map (·.1)).toList}\
+      {if ms.size > 3 then s!" +{ms.size - 3}" else ""}"
+  let unknown := now.filter (·.2.isEmpty)
+  unless unknown.isEmpty do return some (.unknownImports (upToThree unknown))
+  let changed := (now.zip r.keys).filter (fun (a, b) => a.2 != b.2) |>.map (·.1)
+  unless changed.isEmpty do return some (.rebuilt (upToThree changed))
   if (← inputsOf root) != r.inputs then return some .inputsChanged
   for (p, s) in r.statements do
     if (← stampOf p) != s then
