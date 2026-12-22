@@ -1282,6 +1282,13 @@ def runSetupFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 
 /-! ## Lookups -/
 
+/-- How long (ms) IDEiL waits for Lake's answer about a file. Lake reads the trace of each import
+for it, which takes tens of seconds for a project with all of Mathlib on a busy machine, and a file
+without an answer has no CAD result. So the limit only ends a Lake that hangs or waits: Stop
+Trusting ends a lookup before it, and so do a newer header and a close for the question before an
+import (`confirmImport`). -/
+def lookupLimitMs : Nat := 600000
+
 /-- The full lookup for `file`, not cached, and the project record that it fills. It runs
 `setup-file` and one `lake env printenv` side by side once the workspace has a manifest.
 The result is these parts:
@@ -1294,7 +1301,7 @@ The result is these parts:
 settings that the lookup read in each case, so a later change of them is seen, and nothing else
 counts as one. `header?` and `cad` are as in `runSetupFile`. -/
 def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false) :
     IO (SetupResult × Option ProjectRecord) := do
   let fail (stamp : Array SettingsFile) (why : String) :
@@ -1332,7 +1339,7 @@ def computeFull {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
 
 /-- The uncached full lookup's result (`computeFull`). -/
 def computeSearchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult :=
   (·.1) <$> computeFull p ws file timeoutMs header? cad
 
@@ -1343,7 +1350,7 @@ cached. This runs Lake, so call it from a background task, never from the UI thr
 `cad` are as in `runSetupFile`. The cached answers are those for the files on disk, so a lookup with
 a header neither takes nor leaves one. -/
 def searchPath {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (header? : Option ModuleHeader := none) (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
   if header?.isNone then
@@ -1364,7 +1371,7 @@ The setup is the first of these:
 * the full lookup (`searchPath`), which fills the record. A lookup with a header (`header?`, with
   `cad` as in `runSetupFile`) is always this one. -/
 def startSetup {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000)
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
     (servePrecompiled : Bool := false) (header? : Option ModuleHeader := none)
     (cad : Bool := false) : IO (SetupResult × Bool) := do
   let file ← absolutize file
@@ -1380,8 +1387,8 @@ utility class. An answer without a warning is cached for the file. As for a full
 library directories of the project and the source path of the record. It is also merged into
 the record (`ProjectRecord.merge`). `cad` is as in `runSetupFile`. -/
 def checkFile {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
-    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := 30000) (cad : Bool := false) :
-    IO SetupResult := do
+    (ws : Workspace) (file : System.FilePath) (timeoutMs : Nat := lookupLimitMs)
+    (cad : Bool := false) : IO SetupResult := do
   let file ← absolutize file
   let real ← Ideil.Rt.IO.physicalPath file
   let r ← runSetupFile p ws (← lakeFor ws) file timeoutMs (qos := .utility) (cad := cad)
