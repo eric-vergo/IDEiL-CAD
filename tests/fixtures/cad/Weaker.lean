@@ -963,3 +963,12 @@ A value that is not zero and reads as zero in six places says so.
 -/
 
 #cad block (vec 0 0 0) (vec (Surd.ofRat (1 / 10 ^ 40)) 1 1)
+
+/-!
+A cosine with a root inside a root: the recipe is confirmed, as for the other angles that leancad
+marks exact.
+-/
+
+#cad cylinder (vec 0 0 0) (vec 0 0 (LeanKernel.degrees 22.5).1) 1
+
+#cad block (vec 0 0 0) (vec (LeanKernel.degrees 36).1 1 1)
