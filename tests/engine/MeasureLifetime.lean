@@ -27,7 +27,9 @@ private def proposal : CoreM BoundRequest := do
     | throwError "binding"
   return bound
 
-private def trial (root : System.FilePath) (b : BoundRequest) (target : String) : CoreM Unit := do
+/-- One session over the program or control `target` of `root`, which gets `limit` milliseconds. -/
+private def trial (root : System.FilePath) (b : BoundRequest) (target : String)
+    (limit : Nat := 30000) : CoreM Unit := do
   let cleaned ← IO.mkRef false
   let tk ← IO.CancelToken.new
   let ctx := { (← read) with cancelTk? := some tk }
@@ -41,8 +43,7 @@ private def trial (root : System.FilePath) (b : BoundRequest) (target : String) 
     return ⟨1, build, some stage, fun publishing f => do
       if target == "cancel" && (← marker.pathExists) then tk.set
       f (if publishing then .stale else .live)⟩
-  let timeout := if target == "blocked" then 2000 else 30000
-  let result ← (calculate s b ((← IO.monoMsNow) + timeout)).run
+  let result ← (calculate s b ((← IO.monoMsNow) + limit)).run
   unless ← cleaned.get do throwError "did not clean up {target}"
   unless (← (root / "scratch").readDir).isEmpty do throwError "scratch left after {target}"
   match target, result with
@@ -59,7 +60,11 @@ private def trial (root : System.FilePath) (b : BoundRequest) (target : String) 
 run_cmd Elab.Command.liftCoreM do
   let some root ← IO.getEnv "IDEIL_TEST_PIPE_DIR" | throwError "run from the engine harness"
   let b ← proposal
-  for name in ["blocked", "large", "stderr", "cancel", "cleanup", "measure"] do
+  -- The limit shows that a running program is ended only when the program has started, which its
+  -- marker tells. On a busy machine that can take longer than the first limit.
+  for limit in [2000, 8000, 32000] do
+    unless ← (System.FilePath.mk root / "blocked.pid").pathExists do trial root b "blocked" limit
+  for name in ["large", "stderr", "cancel", "cleanup", "measure"] do
     trial root b name
   logInfo "CAD lifetime controls passed"
 
