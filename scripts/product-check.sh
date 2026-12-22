@@ -260,15 +260,16 @@ scene_sources() {
 # when the editor's program starts, or that another copy of the package in the same process would
 # meet: an `initialize` or `builtin_initialize`, an `@[init]` or `@[builtin_init]`, an option
 # (`register_option`, `register_builtin_option`), a syntax category, an environment extension, an
-# attribute, or something `@[export]` or `@[extern]`. Comments count too (a false alarm, never a
-# miss).
+# attribute, a builtin registration (an attribute `@[builtin_…]`, `builtin_simproc`,
+# `builtin_dsimproc`), a parser alias, an error explanation, or something `@[export]` or `@[extern]`.
+# Comments count too (a false alarm, never a miss).
 scene_source_check() {
   local r="${1:-.}" f any=0
   for f in $(scene_sources "$r"); do
     any=1
-    LC_ALL=C /usr/bin/grep -nE '(^|[^A-Za-z0-9_.])(builtin_)?initialize([^A-Za-z0-9_]|$)|EnvExtension|registerBuiltinAttribute|register[A-Za-z]*Attribute|register_[a-z_]*attr|(^|[^A-Za-z0-9_.])register_(builtin_)?option([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_.])declare_syntax_cat([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])attribute[[:space:]]*\[|@\[[^]]*(export|extern)|@\[([^]]*[^A-Za-z0-9_])?(builtin_)?init([^A-Za-z0-9_]|$)' \
+    LC_ALL=C /usr/bin/grep -nE '(^|[^A-Za-z0-9_.])(builtin_)?initialize([^A-Za-z0-9_]|$)|EnvExtension|registerBuiltinAttribute|register[A-Za-z]*Attribute|register_[a-z_]*attr|(^|[^A-Za-z0-9_.])register_(builtin_)?option([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_.])declare_syntax_cat([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])attribute[[:space:]]*\[|@\[[^]]*(export|extern)|@\[([^]]*[^A-Za-z0-9_])?init([^A-Za-z0-9_]|$)|@\[([^]]*[^A-Za-z0-9_])?builtin_|(^|[^A-Za-z0-9_.])builtin_d?simproc(_decl)?([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_.])register_(parser_alias|error_explanation)([^A-Za-z0-9_]|$)' \
       "$r/$f" | /usr/bin/head -3 | while IFS=: read -r ln _; do
-        printf '%s:%s: the scene format, which the editor links, may declare no initializer, option, syntax category, environment extension, attribute, export or extern\n' "$f" "$ln"
+        printf '%s:%s: the scene format, which the editor links, may declare no initializer, option, syntax category, environment extension, attribute, builtin, parser alias, error explanation, export or extern\n' "$f" "$ln"
       done
   done
   [ "$any" = 1 ] || echo "scripts/layers.txt: the layer Scene admits no source under cadview/CadView"
@@ -376,7 +377,11 @@ static_selftest() {
       'register_option cad.x : Bool := { defValue := false }' \
       'register_builtin_option cad.y : Bool := { defValue := false }' \
       '@[init cadInitFn] opaque z : Nat' '@[builtin_init cadInitFn] opaque w : Nat' \
-      'declare_syntax_cat cadcat'; do
+      'declare_syntax_cat cadcat' '@[builtin_command_elab cadCmd] def e := 1' \
+      '@[inline, builtin_doc] def d := 1' 'register_parser_alias cadAlias' \
+      'builtin_simproc cadProc (_ + _) := fun _ => pure .continue' \
+      'builtin_dsimproc_decl cadDProc (_ + _) := fun _ => pure .continue' \
+      'register_error_explanation cad.err { summary := "" }'; do
     printf 'namespace CadView.Scene\n%s\nend CadView.Scene\n' "$planted" >"$t/src/cadview/CadView/Scene/Bad.lean"
     (cd "$t/src" && scene_source_check) >"$t/src.out" 2>&1
     /usr/bin/grep -q 'cadview/CadView/Scene/Bad.lean:2: the scene format' "$t/src.out" \

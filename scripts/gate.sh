@@ -598,11 +598,13 @@ beside selftests bash -c 'bash scripts/gate.sh --selftest && python3 -I scripts/
   bash tests/gui/menu_check_guard.sh && bash tests/gui/flicker_check.sh --selftest &&
   python3 -I tests/gui/front_requests.py selftest &&
   bash tests/build/home_isolate_test.sh && bash tests/gui/pace_check.sh --selftest'
-step product-names bash -c 'bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
+# (the terminal program also under the name that a release gives it, ideil, by which the check knows it)
+step product-names bash -c 'd="$(mktemp -d "${TMPDIR:-/tmp}/gate-names.XXXXXX")" && trap "rm -rf \"$d\"" EXIT &&
+  cp -c .lake/build/bin/ideil-product "$d/ideil" && bash scripts/product-check.sh names --selftest && bash scripts/product-check.sh names &&
   bash scripts/product-check.sh static --selftest &&
   bash scripts/product-check.sh static .lake/build/bin/ideil-product .lake/build/bin/ideil-gui-product .lake/build/bin/ideil-engine \
     .lake/build/bin/cad-entry .lake/build/bin/cad-measure .lake/build/lib/libcadview_CadView.dylib \
-    .lake/build/lib/libleancad_LeanKernel.dylib'
+    .lake/build/lib/libleancad_LeanKernel.dylib "$d/ideil"'
 step merge-markers bash -c 'python3 -I scripts/merge-marker-check.py --selftest && python3 -I scripts/merge-marker-check.py'
 step release-check bash -c 'bash scripts/release-check.sh --selftest && bash scripts/release-check.sh --tracked'
 step gui-flows bash -c 'python3 -I scripts/gui-flow-check.py --selftest && python3 -I scripts/gui-flow-check.py'
