@@ -227,18 +227,21 @@ place=""       # the id under which this gate holds or waits for a place (script
 # links it to the gate), and the steps of a gate that was itself ended by KILL, which no program sees.
 stop_steps() {
   local known now p rest end killed=0
-  trap : INT TERM HUP  # a second signal does not end the cleanup
+  # neither a second signal, which a terminal sends to `ps` and `awk` too, nor a reader of the gate's output that
+  # has ended (`gate.sh … | tee log`) ends the cleanup; each line is said by a subshell, so that bash 3.2 does not
+  # keep a line that it could not write and put it before the output of `under`
+  trap '' INT TERM HUP PIPE
   known="$(jobs -pr)"
   if [ -n "$known" ]; then
-    echo "gate: ending the programs of the steps that still run"
+    (echo "gate: ending the programs of the steps that still run") 2>/dev/null
     known="$(under "$known")"
     while read -r p rest; do kill -TERM "$p" 2>/dev/null; done <<<"$known"
     end=$((SECONDS + stop_grace))
     while now="$(under "$known")"; [ -n "$now" ]; do
       known="$now"
-      if [ "$SECONDS" -ge "$((end + 10))" ]; then echo "gate: these programs did not end: $now" >&2; break; fi
+      if [ "$SECONDS" -ge "$((end + 10))" ]; then (echo "gate: these programs did not end: $now") >&2 2>/dev/null; break; fi
       if [ "$SECONDS" -ge "$end" ]; then
-        [ "$killed" = 1 ] || echo "gate: killed after $stop_grace s: $(echo "$now" | cut -d' ' -f1 | tr '\n' ' ')"
+        [ "$killed" = 1 ] || (echo "gate: killed after $stop_grace s: $(echo "$now" | cut -d' ' -f1 | tr '\n' ' ')") 2>/dev/null
         killed=1
         while read -r p rest; do kill -KILL "$p" 2>/dev/null; done <<<"$now"
       fi
@@ -540,7 +543,8 @@ if [ "$selftest" = 1 ]; then
   [ "$st" = 0 ] && [ "$(echo "$out" | grep '^step: ' | cut -d' ' -f2 | tr '\n' ' ')" = "source-scan stub-units " ] ||
     { echo "selftest: --no-build with every program built did not start its first step: $out"; bad=1; }
   # a source scan that finds a fault ends the gate before the build, as a failed gate
-  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" >"$tree/scripts/env.sh"
+  # (it has no step beside the others: a gate that went on would start this self-test again)
+  printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" 'beside() { exit 3; }' >"$tree/scripts/env.sh"
   printf '%s\n' 'echo "FAIL a planted fault"; exit 1' >"$tree/scripts/sealed-build.sh"
   out="$(entry scan)"; st=$?
   [ "$st" = 1 ] && [ "$(echo "$out" | tail -1)" = "GATE FAIL" ] && echo "$out" | grep -q 'a planted fault' &&
@@ -548,21 +552,34 @@ if [ "$selftest" = 1 ]; then
   echo 'exit 0' >"$tree/scripts/sealed-build.sh"
   # a gate that is stopped by a signal to its own process ends every program of its steps, of the one that it waits
   # for and of the one beside it, and no other: in the same copy, whose scripts/env.sh starts the program `long`
-  # beside the steps and whose lake is `long` too. `long` has a child, a program under a child, and one in a session
-  # of its own that takes no notice of TERM, which is killed; it writes a file when it is told to end
+  # beside the steps and whose lake is `long` too. `long` has a child, a program under a child, one whose parent has
+  # ended, and one in a session of its own that takes no notice of TERM, which is killed; it writes a file when it is
+  # told to end. The third time the signal goes to the gate's process group, twice, as Ctrl-C at a terminal does,
+  # while a `ps` takes its time, and the program that read the gate's output has ended
   printf '%s\n' '#!/usr/bin/env bash' 'd="$(dirname "$0")"; trap '"'"'sleep 0.3; echo x >>"$d/cleaned"; exit 1'"'"' TERM' \
     'sleep 600 & echo $! >>"$d/pids"' 'bash -c '"'"'sleep 600 & echo $! >>"$1"; wait'"'"' _ "$d/pids" & echo $! >>"$d/pids"' \
-    'python3 -I -c "import os, signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); os.setsid()
+    '( sleep 600 & echo $! >>"$d/pids" )' 'python3 -I -c "import os, signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); os.setsid()
 print(os.getpid(), file=open(sys.argv[1], \"a\")); time.sleep(600)" "$d/pids" &' 'wait' >"$tree/tc/bin/long"
   chmod +x "$tree/tc/bin/long"; cp "$tree/tc/bin/long" "$tree/tc/bin/lake"
   printf '%s\n' "export IDEIL_SUITE_TOOLCHAIN_DIR='$tree/tc'" 'stop_grace=2' "beside other '$tree/tc/bin/long'" >"$tree/scripts/env.sh"
+  mkdir "$tree/bin"; printf '%s\n' '#!/bin/bash' 'sleep 0.5; exec /bin/ps "$@"' >"$tree/bin/ps"; chmod +x "$tree/bin/ps"
+  mkfifo "$tree/out"
   sleep 600 & other=$!
-  for sig in TERM HUP; do
+  for sig in TERM HUP "TERM twice"; do
     pids="$tree/tc/bin/pids"; : >"$pids"; : >"$tree/tc/bin/cleaned"
-    bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$logs/stop.out" 2>&1 & gate=$!
-    for _ in $(seq 1 200); do [ "$(wc -l <"$pids")" -ge 8 ] && break; sleep 0.1; done
-    kill -"$sig" "$gate"; wait "$gate" 2>/dev/null; st=$?
-    [ "$(wc -l <"$pids" | tr -d ' ')" = 8 ] && [ "$st" = "$([ "$sig" = TERM ] && echo 143 || echo 129)" ] ||
+    if [ "$sig" = "TERM twice" ]; then
+      cat "$tree/out" >"$logs/stop.out" & reader=$!
+      set -m; PATH="$tree/bin:$PATH" bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$tree/out" 2>&1 & gate=$!; set +m
+    else
+      bash "$tree/scripts/gate.sh" --id "${logs##*/}-stop" >"$logs/stop.out" 2>&1 & gate=$!
+    fi
+    for _ in $(seq 1 200); do [ "$(wc -l <"$pids")" -ge 10 ] && break; sleep 0.1; done
+    if [ "$sig" = "TERM twice" ]; then
+      kill "$reader"; wait "$reader" 2>/dev/null
+      kill -TERM -- "-$gate"; sleep 0.2; kill -TERM -- "-$gate" 2>/dev/null
+    else kill -"$sig" "$gate"; fi
+    wait "$gate" 2>/dev/null; st=$?
+    [ "$(wc -l <"$pids" | tr -d ' ')" = 10 ] && [ "$st" = "$([ "$sig" = HUP ] && echo 129 || echo 143)" ] ||
       { echo "selftest: a gate that was sent $sig ended with $st, its programs: $(tr '\n' ' ' <"$pids"); $(cat "$logs/stop.out")"; bad=1; }
     for p in $(cat "$pids"); do
       kill -0 "$p" 2>/dev/null && { echo "selftest: the program $p of a gate that was sent $sig still runs"; bad=1; kill -KILL "$p"; }
