@@ -34,6 +34,9 @@ wd_fail() { fail=$((fail+1)); echo "FAIL $1"; sed 's/^/    /' "$2"; }
 
 # 1. RSS rule
 rss="$out/wd.rss"; echo 500 >"$rss"
+# emptied here: the redirection of a background command can come after the first look at the file, and
+# the lines of an earlier run would then count as this one's
+: >"$out/wd.rss.out"; : >"$out/wd.work.out"
 IDEIL_WORKER_RSS_FAKE="$rss" IDEIL_WORKER_RSS_POLL_MS=200 IDEIL_WORKER_GRACE_MS=500 \
 IDEIL_WORKER_RESPAWN_GAP_MS=30000 IDEIL_WORKER_GROWTH_MB=1000 IDEIL_WORKER_MAX_RSS_MB=100000 \
   "$hbin" --engine supervised --timeout 60000 --watch 9 "$fx/ok.lean" >"$out/wd.rss.out" 2>&1 &
