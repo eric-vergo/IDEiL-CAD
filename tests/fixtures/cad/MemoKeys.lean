@@ -57,8 +57,7 @@ set_option warn.sorry false in
   expect "implemented_by on a dependency" do
     change (Compiler.implementedByAttr.setParam (← getEnv) ``height ``otherHeight)
   expect "extern on a dependency" do
-    change (externAttr.setParam (← getEnv) ``height
-      { entries := [.standard `all "tower_height"] })
+    change (externAttr.setParam (← getEnv) ``height { entries := [.standard `all "tower_height"] })
   expect "an initialization of a dependency" do
     change (regularInitAttr.setParam (← getEnv) ``height ``otherHeight)
   expect "export on a dependency" do
@@ -75,8 +74,7 @@ set_option warn.sorry false in
   compare "another value of a dependency" a <|
     onHeight ({ · with value? := some (Lean.mkConst ``otherHeight) })
   compare "another type of a dependency" a <| onHeight ({ · with type := Lean.mkConst ``Nat })
-  compare "another symbol of a dependency" a <|
-    onHeight fun d => { d with symbol := d.symbol ++ "x" }
+  compare "another symbol of a dependency" a <| onHeight fun d => { d with symbol := d.symbol ++ "x" }
   compare "a dependency less" a { a with deps := a.deps.filter (·.name != ``height) }
   compare "another exported declaration" a
     { a with exportedUnder := #[(``height, ``otherHeight)] }

@@ -184,7 +184,31 @@ private def nestedRoots : CoreM Unit := do
       #[mkConst ``eighth] key).run | throwError "accepted a solid of another angle"
   check "another angle" (why == .recipe)
 
+-- the names of temporary definitions: none twice, and none whose twin the environment holds
+private def temporaryNames : CoreM Unit := withoutModifyingEnv do
+  let env ← getEnv
+  let first ← temporaryName env `_cadAngle
+  let second ← temporaryName env `_cadAngle
+  check "two temporary names" (first != second)
+  check "the least free name" (freshName.freshIndex env `_cadAngle 1 == 1)
+  let .str _ text := second | throwError "a name without text"
+  let some i := (text.drop "_cadAngle_".length).toString.toNat? | throwError "the name {second}"
+  let twinned := (`_cadAngle).appendIndexAfter (i + 1)
+  addDecl <| .defnDecl
+    { name := Compiler.mkUnsafeRecName twinned, levelParams := [], type := mkConst ``Nat,
+      value := mkRawNatLit 0, hints := .abbrev, safety := .unsafe }
+  let third ← temporaryName (← getEnv) `_cadAngle
+  check "a name with a twin is left out" (third != twinned && third != second)
+
+-- the path of a file is not part of a name in a warning
+private def namesWithoutPaths : CoreM Unit := do
+  let t := withoutPaths
+    "«instX_external:file:///tmp/a.lean» and «a b» and «instY_external:file:/b»"
+  check "no path in a name" (t == "instX and «a b» and instY")
+
 run_cmd Elab.Command.liftCoreM do
+  temporaryNames
+  namesWithoutPaths
   nestedRoots
   policy
   inputs
