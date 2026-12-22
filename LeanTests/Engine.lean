@@ -11,6 +11,7 @@ import Ideil.Engine.Embedded.GoalHover
 import Ideil.Engine.Embedded.CodeActions
 import Ideil.UI.EngineBridge
 import LeanTests.Support.Check
+import LeanTests.Support.Parts
 import LeanTests.Support.Units
 import LeanTests.Support.Permits
 import LeanTests.EngineClient
@@ -883,6 +884,24 @@ def queuedErrors (eng : Engine) (steps : IO Unit) : IO (Bool × Nat) := do
   let ds ← eng.diagnostics
   return (idle, (ds.filter (·.severity == .error)).size)
 
+/-- `runParts` gives every check of a part to the unit, also one that fails. A part whose process
+ends before its last check is a failed check. -/
+def partsTests (r : IO.Ref Result) : IO Unit := do
+  let said ← IO.mkRef #[]
+  LeanTests.Support.runParts decl_name% (fun n ok detail => said.modify (·.push (n, ok, detail))) [
+    ("whole", fun check => do
+      check "one" true ""
+      check "two" false "a line\nand “another”"),
+    ("cut", fun check => do
+      check "three" true ""
+      IO.Process.exit 3)]
+  let ended := "its process gives each check, and ends after the last one"
+  let said ← said.get
+  check r "parts: the checks of a part reach the unit, and a part that ends early is a failed check"
+    (said == #[("one", true, ""), ("two", false, "a line\nand “another”"),
+      (s!"partsTests, whole: {ended}", true, "2 checks, exit code 0"), ("three", true, ""),
+      (s!"partsTests, cut: {ended}", false, "1 checks, exit code 3")]) s!"{said}"
+
 open Ideil.Engine in
 /-- An update queued behind an import, then an open of another file: the other file's run starts
 from a new processor and takes nothing from the queued update's text. `B` (no marker) must report
@@ -1696,6 +1715,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
   bigMessageTests r  -- messages over the line cap
   scratchRssCapTests r
   embeddedScratchGuardTests r
+  partsTests r  -- units in parts
   importSerialTests r
   importTurnTests r
   goalWidthTests r

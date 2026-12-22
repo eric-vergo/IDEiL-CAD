@@ -821,6 +821,11 @@ against the inventory from `ideil-engine-test --list-units` and checks its total
 duplicate or inconclusive results fail the stage. `IDEIL_TEST_RESERVE_GIB` sets the minimum free
 space in GiB on the checkout's volume during this stage (zero by default).
 
+An import stays in the memory of its process until the process ends. Thus a unit of the engine suite
+that imports `Lean` or the CAD library many times has parts ({file}`LeanTests/Support/Parts.lean`).
+Each part runs in a process of its own, with not more than three of these imports. The checks of a
+part count as checks of the unit. A part whose process ends too early is a failed check.
+
 The alarm of a terminal scenario is the larger of 90 s and three times its longest `timeout` step.
 
 The units of the stub suite are the lines of `LeanTests.StubUnits.all`, written `units% do`
