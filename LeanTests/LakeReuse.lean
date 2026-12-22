@@ -35,12 +35,18 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    is missing, and once the held `setup-file` answers the engine is restarted once, the message
    line says why, and the diagnostics end clean. With the on-save checker on, the check made before
    the restart is not left shown (`check: -` again) and a new one runs on the new engine.
-4. **An edited header** (`headerEdited`): the answer for the header before an edit arrives after the
-   engine finished the edited text. The file is not reported as checked before Lake answered for the
-   new header too. **An answer from before the import** (`askedAfterImport`): Lake is asked again
+4. **An edited header** (`headerEdited`): the question for the header before an edit ends when the
+   text of the edit goes to the engine. The file is not reported as checked before Lake answered for
+   the new header. **An answer from before the import** (`askedAfterImport`): Lake is asked again
    after each import, and only that answer counts.
 5. **The number of an import** (`importNumbers`), to which that question is bound.
 6. **Trust** (`trust`): in restricted mode the bridge runs no `lake` and leaves no record.
+7. **The number of questions** (`Project.LakeTurns`): which question has the next turn (`turns`); an
+   engine that takes long to list its imports makes no new question (`slowList`); a header without
+   imports and a tab that is opened again get their answer (`brokenHeader`, `openedAgain`); under
+   edits, saves, restarts and tab changes over a slow Lake, a document has one Lake and the app two,
+   as the table of processes shows, and none is left after the tabs are closed or a question
+   reached its limit (`manyQuestions`, `questionLimit`).
 -/
 
 namespace LeanTests.LakeReuse
@@ -545,6 +551,8 @@ def restart (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- What a bridge without a re-check said of a file, step by step (`watchFile`). -/
 structure Watched where
+  /-- The state behind `hk`. -/
+  br : EngineBridge.Bridge
   /-- The bridge. -/
   hk : Hooks
   /-- The last label of the engine item. -/
@@ -562,15 +570,16 @@ def Watched.step (w : Watched) (s : State) : IO Unit := do
 def Watched.waits (w : Watched) : IO Bool :=
   return (← w.label.get).contains EngineBridge.awaitingLakeTag
 
-/-- A supervised engine on `file` of the project at `root`, whose tab is the only one. -/
-def watchFile (root file : System.FilePath) : IO (State × Watched) := do
+/-- An engine of `kind` on `file` of the project at `root`, whose tab is the only one. -/
+def watchFile (root file : System.FilePath) (kind : EngineKind := .supervised) :
+    IO (State × Watched) := do
   let (doc, buf) ← Ideil.Core.Document.load file
   let s : State := { docs := #[({ doc, buf } : EditorDoc).withLang], cols := 120, rows := 30,
                      tree := { root } }
-  let br ← EngineBridge.new { kind := .supervised, checker := .off } file
+  let br ← EngineBridge.new { kind, checker := .off } file
   let hk := EngineBridge.hooks br
   hk.onOpen s
-  return (s, { hk, label := ← IO.mkRef "", items := ← IO.mkRef #[] })
+  return (s, { br, hk, label := ← IO.mkRef "", items := ← IO.mkRef #[] })
 
 /-- The header of a file is edited while Lake is still asked about it. The answers for the old
 header do not count for the text: Lake is asked about the new one, and only its answer makes the
@@ -600,12 +609,10 @@ def headerEdited (check : Check) : IO Unit := withTempDir fun tmp => do
       (first && (← count "start setup-file B.lean-header") == 1 && !(← ready))
       s!"{first} {← logLines tmp} {repr (← w.items.get)}"
     IO.FS.writeFile (tmp / "release-B.lean") ""
-    waitUntil (do
-      w.step edited
-      return (← count "end setup-file B.lean") == (← count "start setup-file B.lean")) 60000
     for _ in [0:80] do w.step edited; IO.sleep 25
-    check "edited header: Lake's answers for the header before do not count for the new one"
-      (!(← ready) && (← w.waits)) s!"{← logLines tmp} {repr (← w.items.get)}"
+    check "edited header: the question for the old header ended, and the file waits for the new one"
+      (!(← ready) && (← w.waits) && (← count "end setup-file B.lean") == 0)
+      s!"{← logLines tmp} {repr (← w.items.get)}"
     IO.FS.writeFile (tmp / "release-B.lean-header") ""
     waitUntil (do w.step edited; ready) 60000
     check "edited header: with the answer for the new header the file is checked"
@@ -783,6 +790,214 @@ def trust (check : Check) : IO Unit := withTempDir fun tmp => do
   finally
     Trust.override.set old
 
+/-! ## 7. The number of questions -/
+
+/-- Which question has the next turn (`LakeTurns.Turns.turn?`). -/
+def turns (check : Check) : IO Unit := do
+  let q (id : Nat) (document : String) (running := false) (ended := false) :
+      LakeTurns.Question := { id, document, running, ended }
+  let next (questions : Array LakeTurns.Question) (front := "F") : Option Nat :=
+    ({ questions, front } : LakeTurns.Turns).turn?.map (·.id)
+  check "turns: the document in front has the next one, and else the newest question"
+    (next #[q 1 "A", q 2 "F", q 3 "B"] == some 2 && next #[q 1 "A", q 3 "B"] == some 3) ""
+  check "turns: a document has one question at a time"
+    (next #[q 1 "F" (running := true), q 2 "F", q 3 "B"] == some 3 &&
+      next #[q 1 "F" (running := true), q 2 "F"] == none) ""
+  check "turns: two questions run at a time"
+    (next #[q 1 "A" (running := true), q 2 "B" (running := true), q 3 "F"] == none) ""
+  check "turns: a question that nobody waits for has none"
+    (next #[q 1 "A", q 2 "F" (ended := true)] == some 1) ""
+
+/-- The stand-ins of `dir` that run now and are asked about a file, as the name of each file. (A
+shell that starts a program is two processes of the same command for a moment, so a child of another
+one does not count.) -/
+def lakesOf (dir : System.FilePath) : IO (Array String) := do
+  let out ← Ideil.Rt.IO.runUngated { cmd := "/bin/ps", args := #["-axwwo", "pid=,ppid=,command="] }
+  let some out := out | return #[]
+  let rows := ((out.stdout.splitOn "\n").filter fun l =>
+    (l.splitOn s!"{dir}/lake --no-build setup-file ").length > 1).map fun l =>
+      ((l.splitOn " ").filter (!·.isEmpty)).toArray
+  let pids := rows.filterMap (·[0]?)
+  return (rows.filter fun r => !pids.contains (r[1]?.getD "")).toArray.filterMap fun r => do
+    let i ← r.findIdx? (· == "setup-file")
+    System.FilePath.fileName ⟨← r[i + 1]?⟩
+
+/-- The most processes that `lakesOf` found at a time, for one file and for all, until `stop`. -/
+partial def countLakes (dir : System.FilePath) (stop : IO.Ref Bool) (most : IO.Ref (Nat × Nat)) :
+    IO Unit := do
+  if ← stop.get then return
+  let now ← lakesOf dir
+  let one := now.foldl (init := 0) fun n f => max n (now.filter (· == f)).size
+  most.modify fun (a, b) => (max a one, max b now.size)
+  IO.sleep 20
+  countLakes dir stop most
+
+/-- An engine that takes long to list the modules of its import says for that time that it has none.
+Lake is asked one time about that import all the same. -/
+def slowList (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  project root #[("A.lean", "def a := 1\n")]
+  IO.FS.writeFile (root / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake ← standIn tmp #[]
+  withLake lake do
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    let (s, w) ← watchFile root (root / "A.lean")
+    waitUntil (return (← w.br.sh.engine.get).isSome) 60000
+    let before := (← logLines tmp).filter (· == "start setup-file A.lean")
+    let rounds ← IO.mkRef 0
+    w.br.sh.engine.modify fun e? => e?.map fun e => { e with
+      loadedModules := do
+        rounds.modify (· + 1)
+        if (← rounds.get) ≤ 8 then return some { importAt := 0 }
+        e.loadedModules }
+    waitUntil (do w.step s; return (← w.items.get).contains .ready) 60000
+    let after := (← logLines tmp).filter (· == "start setup-file A.lean")
+    check "questions: a slow list of the imports makes no new question"
+      ((← w.items.get).contains .ready && (← rounds.get) > 8 && after.size == before.size + 1)
+      s!"{before.size} {after.size} {← rounds.get} {repr (← w.items.get)}"
+    w.hk.onQuit
+  invalidate root
+
+/-- A header that Lean cannot read has no import, so the engine lists none. That is its answer, and
+the file does not wait for another one. -/
+def brokenHeader (check : Check) (kind : EngineKind) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  project root #[("A.lean", "import\n\ndef a := 1\n")]
+  IO.FS.writeFile (root / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake ← standIn tmp #[]
+  let how := if kind == .embedded then "embedded" else "supervised"
+  withLake lake do
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    Ideil.Engine.Embedded.importCount.set 0
+    let (s, w) ← watchFile root (root / "A.lean") kind
+    waitUntil (do w.step s; return (← w.items.get).contains .ready) 60000
+    check s!"questions: a header that Lean cannot read does not keep the file waiting ({how})"
+      ((← w.items.get).contains .ready) s!"{← w.label.get} {repr (← w.items.get)}"
+    w.hk.onQuit
+  invalidate root
+
+/-- A tab is closed while Lake is asked about its file, and is open again before its engine was
+closed. The question of the closed tab ended. Lake is asked once more, and the file gets its
+answer. -/
+def openedAgain (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  let other := tmp / "other"
+  project root #[("A.lean", "def a := 1\n")]
+  project other #[("B.lean", "def b := 1\n")]
+  for r in [root, other] do IO.FS.writeFile (r / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake ← standIn tmp #[]
+  withLake lake do
+    -- (the engine of `A.lean` starts from a kept answer, and the question after its import is held)
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    discard <| searchPath (← LeanTests.Support.permit .engine) (wsAt root) (root / "A.lean")
+    IO.FS.removeFile (tmp / "release-A.lean")
+    let (a, w) ← watchFile root (root / "A.lean")
+    let count (l : String) : IO Nat := return ((← logLines tmp).filter (· == l)).size
+    waitUntil (do w.step a; return (← w.waits) && (← count "start setup-file A.lean") == 2) 60000
+    let first := (← w.waits) && (← count "start setup-file A.lean") == 2
+    -- `B.lean` comes to the front. The first lookup of its project is held, so the pool closes
+    -- nothing
+    let (doc, buf) ← Ideil.Core.Document.load (other / "B.lean")
+    let b := { a with docs := #[({ doc, buf } : EditorDoc).withLang], tree := { root := other } }
+    w.hk.onDocSwitched b
+    waitUntil (do w.step b; return (← count "start setup-file B.lean") > 0) 60000
+    w.items.set #[]
+    let (doc, buf) ← Ideil.Core.Document.load (root / "A.lean")
+    let again := { b with docs := b.docs.push ({ doc, buf } : EditorDoc).withLang, active := 1 }
+    w.hk.onDocSwitched again
+    w.step again
+    IO.FS.writeFile (tmp / "release-B.lean") ""
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    waitUntil (do w.step again; return (← w.items.get).contains .ready) 60000
+    check "questions: a tab that is open again before its engine was closed gets its answer"
+      (first && (← w.items.get).contains .ready && (← count "start setup-file A.lean") == 3)
+      s!"{first} {← logLines tmp} {repr (← w.items.get)}"
+    w.hk.onQuit
+  invalidate root
+  invalidate other
+
+/-- Three files over a Lake that does not answer: the header of the first is edited five times, with
+a save and a restart, then the other two are shown. Counted are the processes that run. -/
+def manyQuestions (check : Check) (kind : EngineKind) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  let text := "import Std.Data.HashMap\n\ndef x := 1\n"
+  project root #[("A.lean", text), ("B.lean", text), ("C.lean", text)]
+  IO.FS.writeFile (root / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake ← standIn tmp #[]
+  let how := if kind == .embedded then "embedded" else "supervised"
+  withLake lake do
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    discard <| searchPath (← LeanTests.Support.permit .engine) (wsAt root) (root / "A.lean")
+    IO.FS.removeFile (tmp / "release-A.lean")
+    let stop ← IO.mkRef false
+    let most ← IO.mkRef (0, 0)
+    let counter ← IO.asTask (prio := .dedicated) (countLakes tmp stop most)
+    let (s, w) ← watchFile root (root / "A.lean") kind
+    let settle (s : State) : IO Bool := do
+      -- (the embedded engine gives a tab to the external one after some imports)
+      Ideil.Engine.Embedded.importCount.set 0
+      w.label.set ""
+      waitUntil (do w.step s; w.waits) 60000
+      w.waits
+    let mut s := s
+    let mut waited := ← settle s
+    for i in [0:5] do
+      s := s.modifyDoc fun d =>
+        { d with buf := Ideil.Core.Buffer.ofString s!"import Std.Data.TreeMap\nimport \
+            Std.Data.HashMap\n{"\n".pushn '\n' i}def x := {i}\n" }
+      w.hk.onDocChanged s
+      -- (the third and the fourth edit come before the engine is ready with the one before)
+      if i == 2 || i == 3 then for _ in [0:10] do w.step s; IO.sleep 25
+      else waited := (← settle s) && waited
+      s := { s with inputsWanted := s.inputsWanted + 1 }
+    w.hk.onRestart s
+    waited := (← settle s) && waited
+    for name in ["B.lean", "C.lean"] do
+      let (doc, buf) ← Ideil.Core.Document.load (root / name)
+      s := { s with docs := s.docs.push ({ doc, buf } : EditorDoc).withLang, active := s.docs.size }
+      w.hk.onDocSwitched s
+      waited := (← settle s) && waited
+    for _ in [0:40] do w.step s; IO.sleep 25
+    let (one, all) ← most.get
+    let started := (← logLines tmp).filter (·.startsWith "start setup-file")
+    check s!"questions: a document has one Lake at a time, and the app two ({how})"
+      (waited && one == 1 && all ≤ 2 && started.size > 4) s!"{waited} {one} {all} {started}"
+    -- the tabs are closed, one after the other
+    for n in [2, 1, 0] do
+      s := { s with docs := s.docs.extract 0 n, active := n - 1 }
+      if n == 0 then s := { s with docs := #[{}], active := 0 }
+      w.hk.onDocSwitched s
+      for _ in [0:20] do w.step s; IO.sleep 25
+    waitUntil (do w.step s; return (← lakesOf tmp).isEmpty) 20000
+    let left ← lakesOf tmp
+    check s!"questions: no Lake is left when the tabs are closed ({how})" left.isEmpty s!"{left}"
+    stop.set true
+    discard <| IO.wait counter
+    w.hk.onQuit
+  invalidate root
+
+/-- A question that reaches its limit ends its Lake, and the next one has its turn. -/
+def questionLimit (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  project root #[("A.lean", "def a := 1\n")]
+  IO.FS.writeFile (root / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake ← standIn tmp #[]
+  withLake lake do
+    let permit ← LeanTests.Support.permit .engine
+    let late ← searchPath permit (wsAt root) (root / "A.lean") (timeoutMs := 1500)
+    let left ← lakesOf tmp
+    IO.FS.writeFile (tmp / "release-A.lean") ""
+    let next ← searchPath permit (wsAt root) (root / "A.lean")
+    check "questions: at its limit a question ends its Lake, and the next one is asked"
+      (late.warning?.isSome && left.isEmpty && next.warning?.isNone)
+      s!"{late.warning?} {left} {next.warning?}"
+  invalidate root
+
 /-- Every check of the module. -/
 def run (check : Check) : IO Unit := do
   record check
@@ -798,5 +1013,13 @@ def run (check : Check) : IO Unit := do
   askedAfterImport check (built := true)
   askedAfterImport check (built := false)
   trust check
+  turns check
+  slowList check
+  brokenHeader check .supervised
+  brokenHeader check .embedded
+  openedAgain check
+  manyQuestions check .supervised
+  manyQuestions check .embedded
+  questionLimit check
 
 end LeanTests.LakeReuse

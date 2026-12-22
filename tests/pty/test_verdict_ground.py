@@ -2557,14 +2557,26 @@ class VerdictGroundTest(unittest.TestCase):
 
     def audit_verdict(self, app):
         """The verdict of a new Comparator audit."""
+        verdict = r"[✓·✗] (Printed statements match|Matched when the audit ran|Audit incomplete|" \
+                  r"Solution differs)[^\n]*"
+        app.pump()
+        again = re.search(verdict, app.text())
         app.send_keys("<F1>")
         app.wait_for("IDEiL commands", timeout=20)
         app.send_keys("Comparator: Audit<Enter>")
-        app.wait_for(r"Comparator: ", timeout=20)
-        app.wait_until(lambda x: "Comparator: " not in x.text() and re.search(
-            r"Printed statements match|Audit incomplete|Solution differs", x.text()),
-            "the audit's verdict", timeout=120)
-        return re.search(r"[✓✗] (Printed|Audit|Solution)[^\n]*", app.text()).group(0)
+        # (the progress takes the place of an earlier verdict. An audit that is refused at once has none)
+        if again:
+            app.wait_for(r"Comparator: ", timeout=20)
+        app.wait_until(lambda x: "IDEiL commands" not in x.text() and "Comparator: " not in x.text()
+                       and re.search(verdict, x.text()), "the audit's verdict", timeout=120)
+        return re.search(verdict, app.text()).group(0)
+
+    def assert_audit_passed(self, said, engine):
+        """`said` is the verdict of an audit that passed. It has its `✓` with the supervised engine,
+        which keeps an engine for each of the two files. The embedded engine is the one of the tab in
+        front, so with it the verdict says that nothing confirms the pass now."""
+        self.assertRegex(said, r"^✓ Printed statements match: " if engine == "supervised" else
+                         r"^· Matched when the audit ran, not confirmed now \(no engine is kept for ")
 
     def audit_over_an_import_without_lake(self, engine, way):
         """`Solution.lean` proves its theorem by `A.lean`, which gets a `sorry` that nobody builds.
@@ -2587,7 +2599,8 @@ class VerdictGroundTest(unittest.TestCase):
             self.write("lakefile.toml", head + roots % '"Challenge", "Solution"')
             self.lake_build()
         app = self.start([challenge, solution], cols=250, env={
-            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
+            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file",
+            "IDEIL_EMBEDDED_MAX_IMPORTS": "12"})
 
         open_solution = lambda: quick_open(app, "Solution.lean")
         verdict = lambda: self.audit_verdict(app)
@@ -2598,7 +2611,7 @@ class VerdictGroundTest(unittest.TestCase):
             app.send_keys("<C-Home>import A <Enter><C-s>")
             why = r"Lake does not name the imported module A"
         else:
-            self.assertIn("Printed statements match", verdict())
+            self.assert_audit_passed(verdict(), engine)
             open_solution()
             app.wait_for(r"Solution\.lean ✓✓", timeout=120)
             if way == "reopened":
@@ -2637,10 +2650,24 @@ class VerdictGroundTest(unittest.TestCase):
         self.audit_over_an_import_without_lake("embedded", "typed")
 
 
-    def audited_pair(self, engine):
+    def manage_trust(self, app, title):
+        """Workspace: Manage Trust, and the button to the left of the selected one in the dialog
+        `title`: Stop Trusting, or Trust."""
+        app.send_keys("<F1>")
+        app.wait_for("IDEiL commands", timeout=20)
+        app.send_keys("Manage Trust")
+        time.sleep(0.6)
+        app.send_keys("<Enter>")
+        app.wait_for(title, timeout=20)
+        app.send_keys("<Left>")
+        app.send_keys("<Enter>")
+        time.sleep(1)
+
+    def audited_pair(self, engine, env=None):
         """`Solution.lean` proves its theorem by `A.lean`, all is built, and the tab of
-        `Solution.lean` has its double tick. Returns the app, the path of `A.lean`, a function that
-        shows `Solution.lean`, and one that runs a new audit and returns its verdict."""
+        `Solution.lean` has its double tick. `env` is added to the variables of the app. Returns the
+        app, the path of `A.lean`, a function that shows `Solution.lean`, and one that runs a new
+        audit and returns its verdict."""
         self.write("lean-toolchain", TOOLCHAIN)
         self.write("lakefile.toml", 'name = "p"\ndefaultTargets = ["P"]\n[[lean_lib]]\nname = "P"\n'
                                     'roots = ["A", "Challenge", "Solution"]\n')
@@ -2650,7 +2677,8 @@ class VerdictGroundTest(unittest.TestCase):
                               "import A\n\ntheorem top (n : Nat) : n + 0 = n := base n\n")
         self.lake_build()
         app = self.start([challenge, solution], cols=250, env={
-            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file"})
+            "IDEIL_ENGINE": engine, "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file",
+            "IDEIL_EMBEDDED_MAX_IMPORTS": "12", **(env or {})})
 
         show = lambda: quick_open(app, "Solution.lean")
         verdict = lambda: self.audit_verdict(app)
@@ -2679,43 +2707,58 @@ class VerdictGroundTest(unittest.TestCase):
         """The embedded engine."""
         self.audit_from_the_other_file("embedded")
 
-    def audit_result_after_a_build(self, engine):
+    def audit_result_after_a_build(self, engine, look):
         """A passed audit, then the import of `Solution.lean` gets a `sorry` and is built in a
-        terminal. The pass does not stay in the Audit tab when the tab of `Solution.lean` is checked
-        over the new import. Before that, the look at each file of the pair keeps the pass."""
+        terminal. The pass does not stay in the Audit tab. With `look`, one of the two files is shown
+        then, and before that the look at each of them keeps the pass. Without it, the diff is in
+        front all the time."""
         app, a, show, verdict = self.audited_pair(engine)
-        self.assertIn("Printed statements match", verdict())
-        for name in ("Challenge.lean", "Solution.lean"):
+        self.assert_audit_passed(verdict(), engine)
+        passed = "Printed statements match" if engine == "supervised" else "Matched when the audit ran"
+        for name in ("Challenge.lean", "Solution.lean") if look else ():
             quick_open(app, name)
             app.wait_until(lambda x, n=name: marks(x, [n])[0] not in (None, "", "⟳", "?"),
                            "the mark of " + name, timeout=120)
-            time.sleep(1.5)
-            self.assertIn("Printed statements match", app.text(), "after a look at " + name)
+            app.wait_until(lambda x: passed in x.text(), "the pass after a look at " + name, timeout=30)
+        time.sleep(1.5)
+        self.assertIn(passed, app.text())
         with open(a, "w") as f:
             f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
         self.lake_build()
-        app.wait_until(lambda x: "Printed statements match" not in x.text(), "the pass gone", timeout=120)
-        app.wait_for(r"Comparator: the imports of Solution\.lean changed after the audit", timeout=30)
+        app.wait_for(r"Comparator: the imports of Solution\.lean changed after the audit", timeout=120)
+        self.assertNotIn(passed, app.text())
         self.assertRegex(verdict(), r"✗ Solution differs: .*sorry|✗ Solution differs: extra axioms: .*sorryAx")
 
     def test_audit_result_after_a_build_supervised(self):
         """The supervised engine."""
-        self.audit_result_after_a_build("supervised")
+        self.audit_result_after_a_build("supervised", look=True)
 
     def test_audit_result_after_a_build_embedded(self):
         """The embedded engine."""
-        self.audit_result_after_a_build("embedded")
+        self.audit_result_after_a_build("embedded", look=True)
+
+    def test_audit_result_behind_the_diff(self):
+        """The two files stay hidden behind the diff of the audit. The supervised engine."""
+        self.audit_result_after_a_build("supervised", look=False)
 
     def audit_result_after_a_build_of_the_app(self, engine):
         """A passed audit, with its diff in front. The import of `Solution.lean` gets a `sorry`, and
         the app builds the project. The pass does not stay in the Audit tab."""
         app, a, _, verdict = self.audited_pair(engine)
-        self.assertIn("Printed statements match", verdict())
+        self.assert_audit_passed(verdict(), engine)
         with open(a, "w") as f:
             f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
         app.send_keys("<F7>")
-        app.wait_until(lambda x: os.path.getmtime(a) < os.path.getmtime(
-            os.path.join(self.proj, ".lake", "build", "lib", "lean", "Solution.olean")), "the build", timeout=120)
+        olean = os.path.join(self.proj, ".lake", "build", "lib", "lean", "Solution.olean")
+
+        def built(_):
+            """Lake removes the file when it starts to build the module."""
+            try:
+                return os.path.getmtime(a) < os.path.getmtime(olean)
+            except FileNotFoundError:
+                return False
+
+        app.wait_until(built, "the build", timeout=120)
         app.wait_for(r"Comparator: the imports of (Solution|Challenge)\.lean changed after the audit", timeout=60)
 
     def test_audit_result_after_a_build_of_the_app_supervised(self):
@@ -2725,6 +2768,97 @@ class VerdictGroundTest(unittest.TestCase):
     def test_audit_result_after_a_build_of_the_app_embedded(self):
         """The embedded engine."""
         self.audit_result_after_a_build_of_the_app("embedded")
+
+    def test_audit_result_under_the_external_engine(self):
+        """A passed audit, then the embedded engine reaches its limit of imports, and the external
+        engine takes over. It does not list the files of its import. No `✓` stays for the pass."""
+        app, a, show, verdict = self.audited_pair("embedded", {"IDEIL_EMBEDDED_MAX_IMPORTS": "2"})
+        self.assert_audit_passed(verdict(), "embedded")
+        show()
+        app.wait_for(r"Solution\.lean ✓✓", timeout=120)
+        self.assertNotIn("Printed statements match", app.text())
+        with open(a, "w") as f:
+            f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
+        self.lake_build()
+        app.wait_for(r"using the external engine", timeout=60)
+        time.sleep(3)
+        self.assertNotIn("Printed statements match", app.text())
+
+    def test_audit_result_in_restricted_mode(self):
+        """A passed audit, then Stop Trusting: no engine watches the pair, and the `✓` goes away."""
+        trust = os.path.join(self.tmp, "trust")
+        with open(trust, "w") as f:
+            f.write(os.path.realpath(self.proj) + "\n")
+        app, a, show, verdict = self.audited_pair("supervised", {
+            "IDEIL_TRUST": trust, "IDEIL_HOME": os.path.join(self.tmp, "home")})
+        self.assert_audit_passed(verdict(), "supervised")
+        self.manage_trust(app, r"Workspace Trust")
+        app.wait_until(lambda x: "Printed statements match" not in x.text(), "the pass gone", timeout=60)
+        with open(a, "w") as f:
+            f.write("theorem base (n : Nat) : n + 0 = n := sorry\n")
+        self.lake_build()
+        show()
+        app.wait_for(r"[Rr]estricted", timeout=60)
+        time.sleep(3)
+        self.assertNotIn("Printed statements match", app.text())
+
+    def test_audit_result_after_other_settings(self):
+        """A passed audit, then an option of the project is changed while the folder is in
+        restricted mode, so that no engine watches it. Nothing is built: the only import of the pair
+        is of a path package. The proof is a tactic of that package, and gives a `sorry` with the
+        option. The pass does not come back with the trust, when the engines check the pair again."""
+        lib = '[[lean_lib]]\nname = "%s"\nroots = [%s]\n'
+        dep = os.path.join(self.tmp, "dep")
+        os.makedirs(dep)
+        for name, text in (
+                ("lean-toolchain", TOOLCHAIN),
+                ("lakefile.toml", 'name = "dep"\n' + lib % ("Dep", '"Dep"')),
+                ("Dep.lean", "import Lean.Elab.Tactic\n"
+                             "theorem base (n : Nat) : n + 0 = n := by simp\n"
+                             "open Lean Elab Tactic in\n"
+                             'elab "byopt" : tactic => do\n'
+                             "  if autoImplicit.get (← getOptions) then\n"
+                             "    evalTactic (← `(tactic| sorry))\n"
+                             "  else evalTactic (← `(tactic| exact base _))\n")):
+            with open(os.path.join(dep, name), "w") as f:
+                f.write(text)
+
+        def options(value):
+            """Writes the lakefile with `autoImplicit` as `value`."""
+            self.write("lakefile.toml",
+                       'name = "p"\ndefaultTargets = ["P"]\n[leanOptions]\nautoImplicit = %s\n'
+                       '[[require]]\nname = "dep"\npath = "../dep"\n%s'
+                       % (value, lib % ("P", '"Challenge", "Solution"')))
+
+        self.write("lean-toolchain", TOOLCHAIN)
+        options("false")
+        challenge = self.write("Challenge.lean",
+                               "import Dep\n\ntheorem top (n : Nat) : n + 0 = n := sorry\n")
+        solution = self.write("Solution.lean",
+                              "import Dep\n\ntheorem top (n : Nat) : n + 0 = n := by byopt\n")
+        self.lake_build()
+        trust = os.path.join(self.tmp, "trust")
+        with open(trust, "w") as f:
+            f.write(os.path.realpath(self.proj) + "\n")
+        app = self.start([challenge, solution], cols=250, env={
+            "IDEIL_ENGINE": "supervised", "LAKE_ARTIFACT_CACHE": None, "GIT_ALLOW_PROTOCOL": "file",
+            "IDEIL_TRUST": trust, "IDEIL_HOME": os.path.join(self.tmp, "home")})
+        quick_open(app, "Solution.lean")
+        app.wait_for(r"Solution\.lean ✓✓", timeout=120)
+        self.assert_audit_passed(self.audit_verdict(app), "supervised")
+        self.manage_trust(app, r"Workspace Trust")
+        app.wait_until(lambda x: "Printed statements match" not in x.text(), "the pass gone", timeout=60)
+        options("true")
+        time.sleep(1)
+        self.manage_trust(app, r"Trust this folder")
+        for name in ("Solution.lean", "Challenge.lean", "Solution.lean"):
+            quick_open(app, name)
+            app.wait_for(re.escape(name) + r" ⚠", timeout=120)
+        until = time.time() + 10
+        while time.time() < until:
+            app.pump()
+            self.assertNotIn("Printed statements match", app.text())
+            time.sleep(0.1)
 
     def audit_after_a_source_is_put_back(self, engine):
         """The source of an import was edited while the tab was closed, so the tab says `L?`. The
@@ -2740,7 +2874,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"Solution\.lean L\?", timeout=120)
         with open(a, "w") as f:
             f.write(before)
-        self.assertIn("Printed statements match", verdict())
+        self.assert_audit_passed(verdict(), engine)
 
     def test_audit_after_a_source_is_put_back_supervised(self):
         """The supervised engine."""

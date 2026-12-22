@@ -3863,8 +3863,12 @@ def run (r : IO.Ref Result) : IO Unit := do
   -- the audit flow: both tabs asked in turn, the Audit tab and the diff at the end
   let ch : EditorDoc := docOf "/p/Challenge.lean" "def double (n : Nat) : Nat := n + n\n"
   let sl : EditorDoc := docOf "/p/Solution.lean" "def double (n : Nat) : Nat := n + n\n-- proof\n"
+  let docs := #[{ ch with uid := 4, importStamp? := some 3 },
+    { sl with uid := 5, importStamp? := some 3 }]
+  let board := Board.ofRows <| docs.map fun d =>
+    { path := d.doc.path.toString, uid := d.uid, verdict := { engine := some (.ready, d.editGen) } }
   let sa : State :=
-    { (State.ofDoc ch 100 30) with docs := #[ch, sl], active := 1, engineLabel := "embedded idle" }
+    { (State.ofDoc ch 100 30) with docs, board, active := 1, engineLabel := "supervised idle" }
   let (sa1, _) := Command.comparatorAudit.run sa
   let (sa2, ca2) := sa1.update (.tick 1)
   -- the active Solution is asked first, without a tab switch

@@ -255,6 +255,11 @@ structure DocVerdict where
   also true while the engine checks the text again after an edit. It is never set for a tab that is
   not the followed one (`notFollowed`). -/
   confirmed : Option Nat := none
+  /-- True if the engine item is `unconfirmed` only because the re-check of a tab that is not
+  followed had not ended, and the engine stands behind its finished check of that text now
+  (`EngineBridge.liveVerdict`). No mark of the tab reads it. The Comparator audit does, because its
+  answer does not rest on the re-check (`State.auditUnheld?`). -/
+  onlyRecheck : Bool := false
 deriving Repr, BEq, Inhabited
 
 namespace DocVerdict
