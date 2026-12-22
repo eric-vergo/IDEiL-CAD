@@ -21,20 +21,21 @@ of what the manifest says. Thus it is one of the settings files of the project:
    object is refused with the reason, and no Lake runs for the project then.
 4. **Users** (`users`): the packages that are not downloaded, the folders of the compiled modules,
    and the project of a file in a package that an override moves.
-5. **Engines** (`engines`): the file appears, changes and is removed while a file that measures a
-   solid is open, in the embedded engine and in the supervised one. An engine that has the old
-   settings does not measure again, and a new one has the new size.
+5. **Engines** (`changed`, `notTaken`): the file appears, changes and is removed while a file that
+   measures a solid is open, in the embedded engine and in the supervised one. An engine that has
+   the old settings does not measure again, and a new one has the new size.
 6. **CAD view** (`cadView`): the same for the worker of the view. The scene that is shown is no
    longer current, and the next one has the new size.
 
-The projects of the last two parts have modules to build, with the real `lake`.
+The projects of the last two parts have modules to build, with the real `lake`. The checks with an
+embedded engine run in processes of their own (`LeanTests.Support.runParts`).
 -/
 
 namespace LeanTests.PackageOverrides
 
 open Ideil.Engine Ideil.Project Ideil.UI
 open LeanTests.DocumentIdentity (kinds linkTo measured mentions refused settled)
-open LeanTests.Support (Check permit withTempDir)
+open LeanTests.Support (Check permit runParts withTempDir)
 
 /-! ## Files -/
 
@@ -289,51 +290,64 @@ def users (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-! ## 5. Engines -/
 
-/-- The overrides appear, change and are removed while the file is open. Then overrides that are not
-taken. The kept answers of Lake are not dropped by the test: they must not serve. -/
-def engines (check : Check) : IO Unit := withTempDir fun tmp => do
+/-- `act` with a new engine that `make` gives for the file `file` of `heights`, and with the
+messages of the file. -/
+def withNew (make : System.FilePath → IO (Engine × ProjectInfo)) (file : System.FilePath)
+    (act : Engine → ProjectInfo → Array String → IO Unit) : IO Unit := do
+  let (eng, info) ← make file
+  try
+    eng.openDoc file client
+    act eng info (← settled eng)
+  finally eng.shutdown
+
+/-- The change `step` of `changes` (from 0), after those before it, while the file is open: the
+overrides appear, change or are removed. The kept answers of Lake are not dropped by the test: they
+must not serve. -/
+def changed (step : Nat) (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
   let file ← heights tmp
   let root := tmp / "p"
-  let withNew (make : System.FilePath → IO (Engine × ProjectInfo))
-      (act : Engine → ProjectInfo → Array String → IO Unit) : IO Unit := do
-    let (eng, info) ← make file
-    try
-      eng.openDoc file client
-      act eng info (← settled eng)
-    finally eng.shutdown
+  let some (what, act, next) := (changes root)[step]? | throw (IO.userError "no such change")
+  let before := (changes root).take step
+  let h := (before.getLast?.map (·.2.2)).getD 4
   for (kind, make) in kinds do
-    let mut height := 4
-    for (what, act, next) in changes root do
-      let h := height
-      withNew make fun eng info ms => do
-        check s!"{kind}: before {what}, the file has the height {h}" (measured ms h) s!"{ms}"
-        check s!"{kind}: before {what}, the settings are current"
-          ((← info.settingsWarning? file (some eng)).isNone) ""
-        let token ← EngineBridge.settingsToken file
-        act
-        check s!"{kind}: {what}: the editor has another number for the file"
-          ((← EngineBridge.settingsToken file) != token) ""
-        let w ← info.settingsWarning? file (some eng)
-        check s!"{kind}: {what}: the check is not confirmed"
-          (w == some "the project settings changed during the check") s!"{w}"
-        eng.update 1 ("import CadView.Scene.Basic\n" ++ client)
-        let ms ← settled eng
-        check s!"{kind}: {what}: the engine does not measure again" (refused ms) s!"{ms}"
-        eng.restart
-        let ms ← settled eng
-        check s!"{kind}: {what}: a restart of it does not either" (refused ms) s!"{ms}"
-      withNew make fun _ _ ms =>
-        check s!"{kind}: {what}: a new engine has the height {next}"
-          (measured ms next && !measured ms h) s!"{ms}"
-      height := next
+    for (_, act, _) in before do act
+    withNew make file fun eng info ms => do
+      check s!"{kind}: before {what}, the file has the height {h}" (measured ms h) s!"{ms}"
+      check s!"{kind}: before {what}, the settings are current"
+        ((← info.settingsWarning? file (some eng)).isNone) ""
+      let token ← EngineBridge.settingsToken file
+      act
+      check s!"{kind}: {what}: the editor has another number for the file"
+        ((← EngineBridge.settingsToken file) != token) ""
+      let w ← info.settingsWarning? file (some eng)
+      check s!"{kind}: {what}: the check is not confirmed"
+        (w == some "the project settings changed during the check") s!"{w}"
+      eng.update 1 ("import CadView.Scene.Basic\n" ++ client)
+      let ms ← settled eng
+      check s!"{kind}: {what}: the engine does not measure again" (refused ms) s!"{ms}"
+      eng.restart
+      let ms ← settled eng
+      check s!"{kind}: {what}: a restart of it does not either" (refused ms) s!"{ms}"
+    withNew make file fun _ _ ms =>
+      check s!"{kind}: {what}: a new engine has the height {next}"
+        (measured ms next && !measured ms h) s!"{ms}"
+    -- (the next engine starts from the project without overrides)
+    if ← (overridesFile root).pathExists then clear root
+
+/-- Overrides that are not taken, and the file after them. -/
+def notTaken (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let file ← heights tmp
+  let root := tmp / "p"
+  for (kind, make) in kinds do
     for (what, act, why) in (bad root).take 2 do
       act
-      withNew make fun _ _ ms =>
+      withNew make file fun _ _ ms =>
         check s!"{kind}: {what}: no size, and the reason"
           (mentions ms s!"{overridesFile root} {why}" && !mentions ms "volume") s!"{ms}"
       clear root
-    withNew make fun _ _ ms =>
+    withNew make file fun _ _ ms =>
       check s!"{kind}: without them, the file has its height again" (measured ms 4) s!"{ms}"
 
 /-! ## 6. CAD view -/
@@ -387,11 +401,13 @@ def cadView (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
+  runParts decl_name% check [
+    ("change 1", changed 0), ("change 2", changed 1), ("change 3", changed 2),
+    ("not taken", notTaken)]
   packages check
   settings check
   bounds check
   users check
-  engines check
   cadView check
 
 end LeanTests.PackageOverrides
