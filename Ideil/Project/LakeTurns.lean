@@ -81,8 +81,8 @@ def withTurn {α : Type} {e : Ideil.Rt.Permit.For} (p : Ideil.Rt.Permit e)
     (document : System.FilePath) (fail : String → IO α) (use : Ideil.Rt.Permit e → IO α) :
     IO α := do
   let id ← turns.modifyGet fun t =>
-    (t.next, { t with next := t.next + 1
-                      questions := t.questions.push { id := t.next, document := document.toString } })
+    let q : Question := { id := t.next, document := document.toString }
+    (q.id, { t with next := t.next + 1, questions := t.questions.push q })
   let p := p.withEnd do
     return if (← turns.get).questions.any (fun q => q.id == id && q.ended) then some endedWhy
       else none
