@@ -289,10 +289,22 @@ def marked (check : Check) (bytes : ByteArray) : IO Unit := do
     ((draws c4).map (·.faces) ==
       #[#[⟨a.firstTri.toUInt32, (a.triCount + b.triCount).toUInt32, orange⟩]])
     s!"{repr ((draws c4).map (·.faces))}"
-  let (_, held, c5) ← gpuFrame r held (sel s ({ · with shown := #[.face 9999] }))
+  let (s, held, c5) ← gpuFrame r held (sel s ({ · with shown := #[.face 9999] }))
   check "cad view marks: a part that the scene does not have is not marked"
     ((draws c5).size == 1 && (draws c5).all fun d => d.faces.isEmpty && d.edges.isEmpty) ""
-  check "cad view marks: nothing is said to be left out" (held.views.all (!·.marksCut)) ""
+  check "cad view marks: nothing is said to be left out" (held.views.all (!·.marksCut) &&
+    !(words s).any (has · "Not all marked parts")) s!"{words s}"
+  -- a scene with more marked faces, none next to another, than a draw takes
+  let one := { sc.scene.faces[0]! with firstTri := 0, triCount := 1 }
+  let faces := (Array.range (maxSpans + 1)).map fun i => { one with firstTri := 2 * i }
+  let tris := (Array.replicate (2 * (maxSpans + 1)) (sc.scene.tris.extract 0 3)).flatten
+  let wide := s.modifyCad LeanTests.CadView.samplePath fun p => { p with
+    scene := p.scene.map fun d => { d with id := d.id + 1, scene := { d.scene with faces, tris } }
+    sel := { p.sel with shown := (Array.range faces.size).map .face } }
+  let (wide, _, c6) ← gpuFrame r held wide
+  check "cad view marks: with more marks than a draw takes, the view draws and says so"
+    ((draws c6).any (·.faces.size == maxSpans) && (targetQuads wide).size == 1 &&
+      (words wide).any (has · "Not all marked parts are shown.")) s!"{words wide}"
   let many := (Array.range (maxSpans + 5)).map fun i => (3 * i, 1, orange)
   let (spans, cut) := CadGpu.spansOf many
   check "cad view marks: past the most runs the first are kept, and it is known"

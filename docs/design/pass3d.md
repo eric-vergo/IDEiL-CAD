@@ -170,7 +170,8 @@ Only pixels of the marked edges change. Without a marked edge there is no second
 
 `CadGpu.marksOf` makes the runs of a view: the triangles of each marked face and the segments of
 each marked edge, in the colors of `Ideil.UI.Cad.Mark.color`, neighbors of one color joined. At most
-4096 runs of a kind are sent; `CadGpu.ViewHeld.marksCut` tells when more were left.
+4096 runs of a kind are sent; when more were left, the view says that not all
+marked parts are shown (`Cad.GpuNote.marksCut`).
 
 ## When the shaders do not compile
 

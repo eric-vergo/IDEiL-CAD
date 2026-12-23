@@ -268,7 +268,7 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
   let held := { held with meshes, views }
   if !why.isEmpty then return (note why, held)
   if last.isNone then return (note refusedText, held)
-  return ({ scene := v.scene.id, target := tkey, draws }, held)
+  return ({ scene := v.scene.id, target := tkey, draws, marksCut }, held)
 
 /-- The 3D pass's part of the frame of `st` in the layout `l`, on the backend `b`: the meshes and
 targets that no view shows let go, then each view of `PxCad.gpuViews` drawn and its report noted in
