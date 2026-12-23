@@ -457,10 +457,10 @@ class CrashTest(unittest.TestCase):
         a.send_keys("<C-Home>" + "<Down>" * 4 + "<End> -- c")
         a.wait_for(r"⟳ L%d\b" % 7, timeout=60)
         a.wait_for(computing, timeout=60)
-        # the end of the computation: the number comes by itself (its command waits too short a time
-        # for the independent measurement, so it is approximate). Then the small work of the engine
-        # at each move of the cursor
-        a.wait_for(r"slow\.lean:9:6 info: volume about 24\.0+, approximate", timeout=180)
+        # the end of the computation: the number comes by itself. Its command waits a tenth of a
+        # second, but the independent measurement of a value that is there has five seconds at least,
+        # so the number is exact. Then the small work of the engine at each move of the cursor
+        a.wait_for(r"slow\.lean:9:6 info: volume 24, exact, not proved", timeout=180)
         a.wait_for(r"idle(?! \[leancad)", timeout=60)
         for _ in range(12):
             a.send_keys("<Down><Up>")
@@ -470,6 +470,7 @@ class CrashTest(unittest.TestCase):
         # the command waits 9.1 s now (line 8), which is less than the solid needs
         c0 = self.cpu_seconds(a)
         a.send_keys("<Down>" * 3 + "<End>" + "<Left>" * 6 + "9")
+        a.wait_for(r"set_option cad\.timeout 9100 in")
         a.wait_for(r"slow\.lean:9:6 info: volume 24, exact, not proved", timeout=60)
         a.wait_for(r"idle(?! \[leancad)", timeout=60)
         self.assertLess(self.cpu_seconds(a) - c0, 8, "the solid was computed again")
