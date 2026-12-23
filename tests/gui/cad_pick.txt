@@ -1,7 +1,6 @@
 # Pointing at and selecting parts in the CAD view (tests/gui/app-flows.sh flows cad-pick, with the 3D pass, and
-# cad-pick-cpu, without it): the sample plate from the top. A click selects its upper face, Shift adds the rim of a
-# hole, n goes to the face behind, a click beside the plate clears, and a middle drag turns the plate and keeps the
-# selection.
+# cad-pick-cpu, without it): the sample plate from the top. A click selects its upper face, n goes to the face
+# behind, a click beside the plate clears, a middle drag turns the plate and keeps the selection, and Esc clears it.
 resize 1300 800 pt
 wait 800
 expect tab = PlateWithHoles.lean
@@ -13,22 +12,25 @@ mouse click @text:[Top]
 wait 1500
 expect cadtext !~ Selected
 # the middle of the plate
-mouse click @text:[Fit] by 0 270
-expect cadtext ~ Selected: 
+mouse press @tile:editor by 0 -40
+mouse release @tile:editor by 0 -40
+expect cadtext ~ Selected:
 expect screen ~ Approximate
 wait 1500
 shot cad_pick_face.png
 key n
-expect cadtext ~ Selected: 
+expect cadtext ~ Selected:
 key n
-mouse click @text:[Fit] by 0 400
+mouse press @tile:editor by 0 130
+mouse release @tile:editor by 0 130
 expect cadtext !~ Selected
-mouse click @text:[Fit] by 0 270
-expect cadtext ~ Selected: 
-mouse press @text:[Fit] by 0 270 middle
-mouse drag @text:[Fit] by 60 200 middle
-mouse release @text:[Fit] by 60 200 middle
-expect cadtext ~ Selected: 
+mouse press @tile:editor by 0 -40
+mouse release @tile:editor by 0 -40
+expect cadtext ~ Selected:
+mouse press @tile:editor by 0 -40 middle
+mouse drag @tile:editor by 60 -110 middle
+mouse release @tile:editor by 60 -110 middle
+expect cadtext ~ Selected:
 wait 2500
 shot cad_pick_turned.png
 key Esc
