@@ -286,7 +286,9 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     match ← s.sketch c.decl with
     | .ok d =>
       let entities := d.entities.map fun e =>
-        s!"{e.var}:{match e.state with | .fixed => "fixed" | .free => "free" | .conflict => "conflict"}"
+        let state := match e.state with
+          | .fixed => "fixed" | .free => "free" | .conflict => "conflict"
+        s!"{e.var}:{state}"
       let places := d.places.map fun p => s!"{p.point}@{cadRangeText p.x?},{cadRangeText p.y?}"
       printSafe s!"sketch {d.decl} v={d.version} free={d.freedom} exact={d.exact} \
         entities={",".intercalate entities.toList} places={",".intercalate places.toList}"
@@ -320,7 +322,8 @@ does, runs the steps in order and prints one line for each result. It closes eve
 (`closeAll`) even if a step fails. The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for
 the solid `I` (`cadDeclOf`), and the same with `async-` in front, whose result `await` prints
 (after the time it waited); `sketch:I`, and `drag:I:SERIAL:POINT:X:Y` for a move of its point to a
-whole number of units, whose numbers are printed in thousandths; `edit:PATH` (the next version, with the text of `PATH`), and
+whole number of units, whose numbers are printed in thousandths;
+`edit:PATH` (the next version, with the text of `PATH`), and
 `async-edit:PATH`, which hands it over in a task of its own; `sleep:MS`; `pid`; `gone:MS` (waits at
 most `MS` for the ended workers to be gone);
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
