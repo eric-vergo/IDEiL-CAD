@@ -78,8 +78,19 @@ def wording : IO Unit := do
     require (boundsAloneText b true "why" ==
       s!"volume {a.told}, {boundsLabel about}\nwhy\n{boundsMeaning about}") "about"
   require (boundsLabel .loft == "computed bounds, not proved") "no theorem is about lofts"
-  -- bounds that are far apart are two numbers
-  let wide := boundsNumbers { a with lo := 79123, hi := 138456 }
+  -- a recipe with a mark has it beside its bounds, with the strong word and with the weak one
+  for m in [LeanKernel.Exactness.rounded, .approximate] do
+    let b := { a with mark := m }
+    for confirmed in [true, false] do
+      for text in [volumeText .approximate v (.found b confirmed), volumeText .exact v (.found b confirmed),
+          boundsAloneText b confirmed "why"] do
+        require (text.contains s!"{boundsWords a confirmed}, for a recipe marked {m}") text
+      require ((boundsAloneText b confirmed "why").contains (markMeaning b)) "the meaning of a mark"
+  -- leancad writes the numbers of a recipe, also where its bounds are far apart, and those of a loft that
+  -- are far apart are two numbers
+  let far := { a with lo := 79123, hi := 138456 }
+  require (boundsNumbers far == far.told) "another way to write the numbers of a recipe"
+  let wide := boundsNumbers { far with about := .loft }
   require (wide.startsWith "between " && !wide.contains "±") wide
 
 /-- The messages that `lean --json` wrote: the line of each, whether it is information, its text. -/
@@ -102,12 +113,21 @@ def main (args : List String) : IO Unit := do
       unless line.startsWith "#cad " do continue
       let here := all.filter (·.1 == i + 1)
       let volumes := here.filter fun (_, info, t) => info && t.startsWith "volume "
-      let some volume := ((line.splitOn " -- volume ")[1]?).bind readDecimal?
+      let words := line.splitOn " -- "
+      let mark? := words.findSome? fun w => (w.dropPrefix? "marked ").map (·.toString)
+      let volume? := (words.findSome? fun w => (w.dropPrefix? "volume ").map (·.toString)).bind readDecimal?
+      let some _ := mark? <|> volume?.map toString
         -- a solid without bounds: it is refused, contradicted, or they are turned off
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
       require (text.contains (boundsLabel .recipe)) s!"another label: {text}"
+      let beside := s!"{boundsLabel .recipe}, for a recipe marked "
+      require (match mark? with
+        | some m => text.contains (beside ++ m) && text.contains s!"\nThe recipe is marked {m}: "
+        | none => !text.contains " recipe marked " && !text.contains "The recipe is marked")
+        s!"the mark {mark?} of the recipe in {text}"
+      let some volume := volume? | continue
       -- the known volume is given to twelve places
       let e : Rat := 1 / 1000000000000
       require (lo ≤ volume + e && volume - e ≤ hi) s!"{text} does not hold {volume}"

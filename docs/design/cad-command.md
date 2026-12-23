@@ -854,8 +854,16 @@ its label is "computed bounds, not confirmed". That computation has no limit of 
 time limit.
 
 What the bounds are about is a part of them (`VolumeBounds.about`), and the label follows from it
-(`boundsLabel`): that of a loft does not change with that of a recipe. Bounds more than a hundredth of the volume
-apart are written as two numbers, "volume between 79000 and 139000".
+(`boundsLabel`): that of a loft does not change with that of a recipe. The numbers of a recipe are written by
+leancad's `Tight.Answer.told` and in no other way, because the theorem `Solid.volumeWithin_shown` is about the numbers
+that it writes. For a loft, bounds more than a hundredth of the volume apart are two numbers, "volume between 79000
+and 139000".
+
+An operation can put a number or a surface near the true one into a recipe: an angle that `degrees` rounds, an
+edge rounded from a boundary with traced curves. leancad marks such a recipe (`Solid.exactness`), and the bounds are of the recipe as it
+is. So the mark stands beside them, "volume 6.0 ± 0.1, computed bounds, not proved, for a recipe marked rounded", and
+a line under the message says what it means (`markMeaning`). The mark is a part of the bounds
+(`VolumeBounds.mark`).
 
 The record of the command says that the term is a loft (`Record.loft`). The CAD view gets a scene from
 leancad's triangles (`View.loftScene`): a face for each wall between matched corners, the two ends, and as

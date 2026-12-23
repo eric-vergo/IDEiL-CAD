@@ -270,6 +270,10 @@ inductive About where
 structure VolumeBounds extends Tight.Answer where
   /-- What the volume is of. -/
   about : About
+  /-- leancad's mark on the recipe (`LeanKernel.Solid.exactness`). Where it is not `exact`, an
+  operation has put a surface or a number near the true one into the recipe, and the bounds are
+  those of the recipe with it. -/
+  mark : Exactness := .exact
   deriving Inhabited
 
 /-- The label of bounds on the volume of what Lean's kernel accepted for the term, by the verified
@@ -309,16 +313,36 @@ def Bounds.weak : Bounds → Bounds
   | .found a _ => .found a false
   | b => b
 
-/-- The label of the bounds `a`. -/
-def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
-  if confirmed then boundsLabel a.about else weakBoundsLabel
+/-- The bounds for a recipe that takes an input with the mark `m`: marked no more exact than `m`. -/
+def Bounds.marked (m : Exactness) : Bounds → Bounds
+  | .found a c => .found { a with mark := a.mark.min m } c
+  | b => b
 
-/-- The bounds `a` as leancad writes them: a number with what it is open to, or two numbers when
-they are more than a hundredth of the volume apart (`LeanKernel.Tight.Answer.line`). -/
+/-- The label of the bounds `a`, with leancad's mark on the recipe where that is not exact. -/
+def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
+  let words := if confirmed then boundsLabel a.about else weakBoundsLabel
+  if a.mark == .exact then words else s!"{words}, for a recipe marked {a.mark}"
+
+/-- What the mark of the recipe says about the bounds `a`, as a line after a message, or nothing for
+a recipe that is marked exact. -/
+def markMeaning (a : VolumeBounds) : String :=
+  match a.mark with
+  | .exact => ""
+  | .rounded => "\nThe recipe is marked rounded: it holds a number near the true one. The bounds are \
+      those of the recipe with that number, not of the solid that it stands for."
+  | .approximate => "\nThe recipe is marked approximate: it can hold a surface near the true one. The \
+      bounds are those of the recipe as it is, not of the solid that it stands for."
+
+/-- The numbers of the bounds `a`. Those of a recipe are written by leancad's
+`LeanKernel.Tight.Answer.told` and in no other way: `LeanKernel.Solid.volumeWithin_shown` is about
+the numbers that it writes. For a loft, bounds more than a hundredth of the volume apart are two
+numbers (`LeanKernel.Tight.Answer.line`). -/
 def boundsNumbers (a : VolumeBounds) : String :=
-  match a.line.splitOn " (the bounds are wide" with
-  | [wide, _] => (wide.dropPrefix "volume ").toString
-  | _ => a.told
+  match a.about with
+  | .recipe => a.told
+  | .loft => match a.line.splitOn " (the bounds are wide" with
+    | [wide, _] => (wide.dropPrefix "volume ").toString
+    | _ => a.told
 
 /-- How the volume `v` stands against the bounds `a`, from its enclosure alone. -/
 inductive Against where
@@ -383,7 +407,8 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
         decimal rounded to {places} places. No proof checks them."
     | .approximate => "Approximate: the warnings say why."
   let meaning := match b with
-    | .found a true => s!"\n{boundsMeaning a.about}"
+    | .found a true => s!"\n{boundsMeaning a.about}{markMeaning a}"
+    | .found a false => markMeaning a
     | _ => ""
   s!"{volumeText l m.volume b atBuild}\n{area}{atBuild}\n\
     boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{meaning}\
@@ -392,7 +417,7 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
 /-- The bounds `a` in words where there is no value beside them, with the reason `why`. -/
 def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compilation := false) :
     String :=
-  let meaning := if confirmed then s!"\n{boundsMeaning a.about}" else ""
+  let meaning := (if confirmed then s!"\n{boundsMeaning a.about}" else "") ++ markMeaning a
   s!"volume {boundsNumbers a}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
     {replayText compilation}"
 

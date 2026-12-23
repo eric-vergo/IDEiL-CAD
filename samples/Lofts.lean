@@ -35,7 +35,7 @@ def twisted (first : Nat) : Res Loft :=
 
 /-- The vase with a flange below, and a hole bored through both from the top. -/
 def bored : Loft.Built :=
-  (vase.built ∪ Solid.block (vec (-30) (-30) (-5)) (vec 60 60 5)) \
+  (vase.built ∪ Solid.block (vec (-30) (-30) (-5)) (vec 30 30 5)) \
     Solid.cylinder (vec 0 0 (-6)) (vec 0 0 90) 5
 
 #cad bored

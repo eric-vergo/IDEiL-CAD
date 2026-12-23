@@ -1097,6 +1097,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   let t := whole.stx
   let e := whole.expr
   let env ← getEnv
+  -- an angle that leancad rounds is a number near the true one, also where no note in the recipe says it
+  let bounds := sel.marks.foldl (fun b m => b.marked (m.getD .exact)) bounds
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
   | .failed why => reportFailure whole why all surfs bounds
