@@ -492,7 +492,11 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
 * * `computed bounds, not proved`, beside the volume of a loft
   * leancad calculated the interval from the outlines and the choices of the loft, and IDEiL ran the
     calculation in a separate program. No proof covers the calculation.
-  * Use the interval as a calculation, not as a proof.
+  * Use the interval as a calculation, not as a proof. The words "for a recipe that can hold rounded
+    numbers" can follow here too.
+* * `computed bounds, being confirmed`
+  * Lean still compares the recipe with the term, and the message does not wait for that.
+  * Wait. The message changes by itself to `guaranteed` or to `computed bounds, not confirmed`.
 * * `computed bounds, not confirmed`
   * The calculation gave the interval, but nothing confirmed the recipe or the program. Causes are
     a check of the recipe that Lean did not complete in time, a loft joined to a solid, and stock
@@ -526,8 +530,10 @@ tag := "cad-late"
 %%%
 
 The message can come before the bounds. It then says "bounds on it are being computed", and the
-bounds come without an edit. If a solid needs more time than the limit of 30 seconds, write
-`set_option cad.timeout 60000 in` before `#cad`. The number is in milliseconds.
+bounds come without an edit. The word can also come later than the number. Then the message says
+"computed bounds, being confirmed" until Lean has compared the recipe with the term. If a solid
+needs more time than the limit of 30 seconds, write `set_option cad.timeout 60000 in` before
+`#cad`. The number is in milliseconds.
 
 When the comparison with the bounds of the recipe does not decide, a warning says that the volume
 was not compared. The number keeps its word.

@@ -814,5 +814,5 @@ behaviour	A solid that leancad does not finish	marks-editor
 behaviour	The CAD view	cad-view
 behaviour	A CAD picture's frame agrees with its pixels	cad-view
 behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view
-behaviour	`#cad` compares leancad's reported volume	cad-late
+behaviour	Where a solid has no bounds from `volumeWithin`	cad-late
 behaviour	`#cad` does not evaluate a term	cad-numbers
