@@ -776,6 +776,7 @@ behaviour	A sketch checker theorem	marks
 behaviour	A numeric sketch preview	marks
 behaviour	`#sketch s` in a file	cad-sketch
 behaviour	Sketch mode of the CAD view	cad-sketch
+behaviour	Rings over a CAD view	cad-view
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project
 behaviour	The exact label needs a verified host	arch-engine-cad-measurement

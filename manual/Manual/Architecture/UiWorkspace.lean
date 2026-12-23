@@ -386,17 +386,20 @@ tag := "arch-ui-workspace-modules"
   The design is in {file}`docs/design/cad-view.md`.
 
 : {api}`Ideil.UI.CadPart`, {api}`Ideil.UI.CadPick`, {api}`Ideil.UI.CadSelect`,
-  {api}`Ideil.UI.CadLinks`, {api}`Ideil.UI.CadColor`, {api}`Ideil.UI.CadLoad`
+  {api}`Ideil.UI.CadLinks`, {api}`Ideil.UI.CadColor`, {api}`Ideil.UI.CadLoad`,
+  {api}`Ideil.UI.CadFill`, {api}`Ideil.UI.CadWords`
 
   The faces and edges of a scene with their names. The part under the pointer. The selection. The
   source text that made each face. The colors of the parts. The order of coarse and settled scenes.
+  The marked faces over a picture of the CPU. The names of the parts in words.
 
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
-  {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RunRing`
+  {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,
+  {api}`Ideil.UI.RingIcons`, {api}`Ideil.UI.RunRing`
 
   The place of the pointer in a CAD view. The order of the layers that get it: a ring, a sketch, the
   camera, the selection. The layer that takes a press gets each event until the release. The camera,
-  the selection and the rings as layers.
+  the selection and the rings as layers. The commands on each ring and their icons.
 
 : {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
   {api}`Ideil.UI.SketchEdit`, {api}`Ideil.UI.SketchShape`, {api}`Ideil.UI.SketchBar`,
