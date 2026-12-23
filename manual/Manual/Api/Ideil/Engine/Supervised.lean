@@ -91,6 +91,8 @@ tag := "api-Ideil.Engine.Supervised-defs"
 
 {apiDecl Ideil.Engine.Supervised.tailLine}
 
+{apiDecl Ideil.Engine.Supervised.overflowReport?}
+
 {apiDecl Ideil.Engine.Supervised.exitReport}
 
 {apiDecl Ideil.Engine.Supervised.stderrLoop}

@@ -136,8 +136,8 @@ version.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
   (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine
-  reports, with the exit code and the tail of stderr (for a stack overflow, the line that Lean wrote
-  about it). A request for a scene or a picture that the end cuts short gets it too. That report waits
+  reports, with the exit code and the tail of stderr (for a stack overflow, what Lean wrote about
+  it). A request for a scene or a picture that the end cuts short gets it too. That report waits
   for the end of the worker's output. When another process holds the output open, the exit code
   alone is the reason, once it is `Supervised.exitReportMs` (1 s) old. A worker that ended while it
   was idle is replaced by the next request (`Session.ensure`), also in the time before that report
