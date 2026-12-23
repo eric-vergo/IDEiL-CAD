@@ -375,7 +375,8 @@ OPENERS = re.compile(r"\b(?:casesOn|recOn|brecOn|binductionOn|noConfusion|unsafe
 # line, no file outside the support module derives or writes an instance that names one of them.
 MEASURED = re.compile(r"\b(?:Span|Stamp|SpanText|Note)\b")
 # what a test can use to make one without naming its type: the support module's measuring functions and `note!`
-MEASURING = re.compile(r"\b(?:Span|Stamp|SpanText|Note|timeOf|timeOfPure|timed|timedPure|cpuNow)\b|\bnote!")
+# (`Pass3D.Span` is a run of a mesh, not a time)
+MEASURING = re.compile(r"(?<!Pass3D\.)\b(?:Span|Stamp|SpanText|Note|timeOf|timeOfPure|timed|timedPure|cpuNow)\b|\bnote!")
 DERIVE_FOR = re.compile(r"^\s*deriving\s+instance\b[^\n]*\bfor\b")
 INSTANCE_HEAD = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|scoped|local|noncomputable|partial|unsafe)\s+)*"
                            r"instance\b")
