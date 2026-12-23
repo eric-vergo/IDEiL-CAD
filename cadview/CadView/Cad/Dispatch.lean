@@ -805,14 +805,6 @@ def linksText (thms : Array Name) : MetaM String := do
 theorems linked to it (see the module docstring of `CadView.Cad.Command`). -/
 syntax (name := cad) "#cad " term : command
 
--- Do `act` on a task of its own, with the state of the command, and drop what it adds to that.
-private def onTask {α : Type} (act : CoreM α) : CoreM α := do
-  let task ← EIO.asTask (prio := .dedicated)
-    ((withCurrHeartbeats act).run' (← readThe Core.Context) (← getThe Core.State))
-  match ← IO.wait task with
-  | .ok r => pure r
-  | .error ex => throw ex
-
 /-! ### Bounds on the volume -/
 
 /-- The bounds on the volume of the solid of a command, being computed or known. -/
@@ -868,7 +860,7 @@ private def startBounds (session : Measure.Session) (before : Environment) (whol
       | none =>
         Measure.leaveChecking session c
         pure (.error .checking)
-    | none => onTask do
+    | none => Measure.onThread do
       Measure.Budget.within (← checkBy deadline patient) fun fuel =>
         (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run
   let (key, task) ← task bound.toOption
@@ -1052,11 +1044,10 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
     let links := linksTo env e
     unless links.isEmpty do text := text ++ "\n" ++ (← linksText links)
     logInfoAt t text
-    -- bounds that hold the value say more than the wider ones of the comparison
-    let compared := against == some .inside
-    -- a volume that is held against bounds, or will be, needs no other comparison
-    let held := bounds matches .found .. | .running
-    let warning := if compared || (held && check matches .notCompared) then none
+    -- close bounds that hold the value say more than the wider ones of the comparison
+    let compared := against == some .inside && bounds.close
+    -- a volume that is held against close bounds, or will be, needs no other comparison
+    let warning := if compared || (bounds.close && check matches .notCompared) then none
       else boundsWarning? check depth
     if against == some .open_ then
       logWarningAt t "The volume of this solid is not shown to lie within its bounds."
@@ -1078,7 +1069,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
           approximate: {reasonsText ws}."
 
 -- The candidate `c` was measured at the depth `first`. Where that is `noComparison` and there are
--- no bounds to hold its volume against, `compared` gives it with the comparison at `depth`.
+-- no bounds that reached their aim to hold its volume against, `compared` gives it with the
+-- comparison at `depth`.
 private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s : Scan)
     (forms : CsimpForms) (budget first depth deadline limit : Nat) (patient : Bool)
     (c : Measure.Candidate) (compared : Nat → CoreM (Option Measure.Candidate))
@@ -1086,7 +1078,7 @@ private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s 
   let p ← anglesOf session (← getEnv) all[0]!.expr s forms budget deadline
   if (← session.status) == .stale then return
   let known? := job?.map (·.bound)
-  let (sel, surfaces) ← onTask (choose session all first deadline patient c p known?)
+  let (sel, surfaces) ← Measure.onThread (choose session all first deadline patient c p known?)
   Core.checkInterrupted
   let bounds ← match sel.outcome with
     | .measured .. | .failed .. => boundsNow session job? limit boundsPatience
@@ -1094,13 +1086,12 @@ private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s 
   let mut c := c
   let mut sel := sel
   let mut surfaces := surfaces
-  if first == noComparison && sel.outcome matches .measured .. &&
-      !(bounds matches .found .. | .running) then
+  if first == noComparison && sel.outcome matches .measured .. && !bounds.reached then
     -- (the comparison and its confirmation get five seconds at least)
     let deadline := max deadline ((← IO.monoMsNow) + 5000)
     if let some k ← compared deadline then
       c := k
-      (sel, surfaces) ← onTask (choose session all depth deadline patient c p known?)
+      (sel, surfaces) ← Measure.onThread (choose session all depth deadline patient c p known?)
   if (← session.status) == .stale then return
   let prior ← Core.getMessageLog
   let mut surfs := surfaces

@@ -869,8 +869,10 @@ the bounds are computed by compiled code, so it never calls the bounds proved. I
 reported volume with them because leancad reports volumes that lie outside them, and negative
 volumes, some of them marked exact.
 
-The comparison is made only where there are no bounds from `LeanKernel.Solid.volumeWithin`: with
-`cad.bounds false`, for a recipe that has none, and where none were found in time. Those bounds are
+The comparison is made only where there are no bounds from `LeanKernel.Solid.volumeWithin`, or none that
+came as close as was asked (`Bounds.reached`): with `cad.bounds false`, for a recipe that has none, and
+where the time or the memory ended before, since such bounds can be so wide that they hold a wrong volume.
+Those bounds are
 closer, and the reported volume is held against them (`Enclosed.beside`: an exact volume outside them
 is an error, and an approximate one that is not shown to lie within them is not written). Until they
 are there, the message says "bounds on it are being computed" under the volume. So the solid is
