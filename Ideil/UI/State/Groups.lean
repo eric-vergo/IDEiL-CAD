@@ -95,19 +95,45 @@ def withUids (s : State) : State := Id.run do
     other? := some { g with docs := odocs }
   return { s with docs, other?, nextUid := next }
 
-/-- True if `d` is the followed tab: the active tab of the focused editor group. This is the one
-document for which the engine bridge reads its engine on each poll. The active tab of the other
-group is not followed. When that group is drawn as its own group (`drawingOther`), no tab is
-followed. -/
+/-- True if tab `d` uses an engine (a Lean text tab, writable, read, saved at least one time). -/
+def _root_.Ideil.UI.EditorDoc.usesEngine (d : EditorDoc) : Bool :=
+  d.kind == .text && d.lang.hasEngine && !d.readOnly && d.doc.loadError.isNone && !d.isUntitled
+
+/-- **Which tab is followed.** True if it is the active tab of the editor group without the focus.
+This is so when the active tab of the focused group uses no engine (a CAD view, a picture, a
+Markdown file) and the tab beside it does: that file is on the screen, and its check goes on. Else
+the active tab of the focused group is followed. Exactly one tab is followed in each case.
+
+`follows`, the engine bridge (`engineView`) and the updates of the bridge (`applyEngineUpdate`) all
+ask this one function. The answer is the same when the group without the focus is drawn as its own
+group (`drawingOther`). -/
+def followsBeside (s : State) : Bool :=
+  match s.otherCur? with
+  | none => false
+  | some o =>
+    let (focused, beside) := if s.drawingOther then (o, s.cur) else (s.cur, o)
+    !focused.usesEngine && beside.usesEngine
+
+/-- The followed tab (`followsBeside`). It is the default tab, which has no identity, when a group
+is drawn as the other one (`drawingOther`) and there is no second group. -/
+def followed (s : State) : EditorDoc :=
+  if s.followsBeside == s.drawingOther then s.cur else s.otherCur?.getD default
+
+/-- `s` as the engine bridge reads it: the followed tab is the active tab. -/
+def engineView (s : State) : State :=
+  if s.followsBeside && !s.drawingOther then s.swapped else s
+
+/-- True if `d` is the followed tab (`followed`). This is the one document for which the engine
+bridge reads its engine on each poll. -/
 def follows (s : State) (d : EditorDoc) : Bool :=
-  !s.drawingOther && d.uid != 0 && d.uid == s.cur.uid
+  d.uid != 0 && d.uid == s.followed.uid
 
 /-- What the engines say of tab `d` now. This is the verdict of the row of the board for the path of
 the file of `d`. The row must be of this same tab (`Board.find?`). Else it is nothing (the empty
 verdict).
 
-**Only the followed tab reads `ready`** (`follows`). For each other tab, hidden or shown in the
-other editor group, a row that says `ready` reads `seen` (`DocVerdict.notFollowed`). Thus the rule
+**Only the followed tab reads `ready`** (`follows`). For each other tab, hidden or shown in an
+editor group, a row that says `ready` reads `seen` (`DocVerdict.notFollowed`). Thus the rule
 of the tick, which starts from `ready`, grants no positive mark to a tab whose engine is not read
 now. Each mark is derived from this verdict at the time that it is drawn. No tab keeps a verdict. -/
 def verdictOf (s : State) (d : EditorDoc) : DocVerdict :=

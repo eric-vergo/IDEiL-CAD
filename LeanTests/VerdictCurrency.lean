@@ -39,6 +39,9 @@ rule:
 6. The results of the `#cad` commands (`State.shownDiags`). A label such as "exact, not proved"
    stands alone only when the engine reported a finished check of the text as it is now, by the same
    rule as the tick. Else words stand before the result in each place that shows it.
+7. A Lean file on the screen beside a focused tab that uses no engine, as a CAD view, is the
+   followed one (`State.followed`): it has the tick and its results by the same rule. The file
+   beside a Lean file in focus has neither.
 -/
 
 namespace LeanTests.VerdictCurrency
@@ -540,6 +543,58 @@ def beforeVolumes (s : State) : List String :=
   let scr := render s s.cols s.rows
   (List.range s.rows).flatMap fun r => ((scr.rowText r).splitOn "volume 24").dropLast
 
+/-- 7. A tab without an engine has the focus, and a Lean file is beside it on the screen. -/
+def besideCases (check : Check) : IO Unit := do
+  let a := base.docs[0]!
+  let a := { a with uid := 71 }.readText a.buf.toString
+  let b := { base.docs[1]! with uid := 72 }
+  let path := a.doc.path
+  let view : EditorDoc :=
+    { a with uid := 77, kind := .cad path, lang := .text, readOnly := true, diagnostics := #[],
+             doc := { a.doc with path := RunCad.viewPath path } }
+  let s : State := { base with docs := #[view, b], active := 0, cols := 200, errorLens := true,
+                               other? := some { docs := #[a], active := 0 } }
+  -- (the results alone: a tab whose messages have an error has no tick)
+  let results (lead : String := "") : Array Diag :=
+    (cadMessages lead).filter (·.severity == .info)
+  let whole := report path (some a.editGen) (some .ready) (some .accepted) (some results)
+  let done := s.reported whole
+  let file (s : State) : EditorDoc := (s.otherCur?).getD default
+  let tick (s : State) : Bool := isPassed (s.inactiveLook.tabCheck? 0)
+  check "beside: the file beside a CAD view is the followed tab, and the bridge reads it"
+    (done.follows (file done) && !done.follows done.cur && done.engineView.cur.uid == a.uid &&
+      done.inactiveLook.follows done.inactiveLook.cur) ""
+  check "beside: its messages arrive there, not in the view, and the focus stays"
+    ((file done).diagnostics == results && done.cur.diagnostics.isEmpty &&
+      done.cur.uid == 77 && done.activeGroup == s.activeGroup) ""
+  check "beside: its results stand without words, and its tab has the tick"
+    (done.shownDiags (file done) == results && tick done)
+    s!"{repr (done.inactiveLook.tabCheck? 0)}"
+  let why := "Dimensions was rebuilt since this file was checked"
+  let old := done.reported (report path none (some (.unconfirmed why)))
+  check "beside: an import that was built again takes the tick, and words stand before the results"
+    (!tick old && old.shownDiags (file old) == results s!"{why}: ") ""
+  let edited := { done with other? := done.other?.map fun g =>
+    { g with docs := g.docs.modify 0 fun d => { d with editGen := d.editGen + 1 } } }
+  check "beside: an edit of the file takes the tick, and words stand before the results"
+    (!tick edited && edited.shownDiags (file edited) == results "from the last check: ") ""
+  -- a Lean file gets the focus in the group of the view: it alone is followed
+  let other := { done with active := 1 }
+  check "beside: with a Lean file in focus, the file beside it is not followed: no tick, and words"
+    (other.follows other.cur && !other.follows (file other) && other.engineView.cur.uid == b.uid &&
+      !tick other && other.shownDiags (file other) == results "from the last check: ") ""
+  let nav := s.reported { whole with definitions := some (3, #[]) }
+  check "beside: an answer about the cursor of the file beside does not act on the focused tab"
+    (nav.navInbox.size == s.navInbox.size) ""
+  -- the words for a file on the screen
+  let said (why : String) : String :=
+    match (EngineBridge.besideWords { engine := some (.unconfirmed why, 1) }).engine with
+    | some (.unconfirmed w, _) => w
+    | _ => ""
+  check "beside: no word calls a file on the screen hidden, and other reasons stay as they are"
+    (!(said EngineBridge.hiddenBusyWhy).contains "hidden" &&
+      !(said EngineBridge.pendingWhy).contains "hidden" && said why == why) ""
+
 /-- 6. The results of the `#cad` commands. -/
 def cad (check : Check) : IO Unit := do
   let a := base.docs[0]!.doc.path
@@ -570,6 +625,31 @@ def cad (check : Check) : IO Unit := do
       ("a check that runs", ready.reported (report a none (some .busy)), "not confirmed yet: ")] ++
     ([.stopped, .restricted, .unread, .seen, .none] : List EngineRun).map fun e =>
       (s!"{repr e}", ready.reported (report a none (some e)), last)
+  -- a `#cad` with a warning: its volume and label come first after the line, then the warning
+  let volume := "volume 4.93481 ± 0.00003, guaranteed"
+  let warned : Array Diag :=
+    #[{ start := ⟨0, 0⟩, stop := ⟨0, 1⟩, severity := .warning, message := "no boundary\nmore" },
+      { start := ⟨0, 0⟩, stop := ⟨0, 1⟩, severity := .info, message := volume ++ "\nmore" }]
+  let wide (s : State) : State := { s with cols := 200, errorLens := true }
+  let warnedReady := wide <|
+    base.reported (report a (some g) (some .ready) (ds? := some warned))
+  let lensOf (s : State) : String :=
+    let scr := render s s.cols s.rows
+    let l := layout s
+    ((scr.rowText l.text.y).drop l.text.x).toString
+  let has (s : State) (t : String) : Bool := (lensOf s).contains t
+  check "cad: a warning on the line comes after the volume and its label"
+    (has warnedReady (volume ++ "  no boundary")) (lensOf warnedReady)
+  check "cad: the volume before a warning keeps the words of a result that is not confirmed"
+    (has (warnedReady.modifyDoc fun d => { d with editGen := d.editGen + 1 })
+      (last ++ volume ++ "  no boundary")) ""
+  check "cad: the messages of a line with a warning keep their order and text"
+    (shown warnedReady == warned &&
+      (warnedReady.diagsOnLine 0)[0]?.any (·.severity == .warning)) ""
+  check "cad: a warning beside another information message stands alone after the line"
+    (let s := wide <| base.reported (report a (some g) (some .ready)
+      (ds? := some (warned.modify 1 ({ · with message := "a note" }))))
+     has s "no boundary" && !has s "a note") ""
   for (what, s, lead) in cases do
     check s!"cad: {what}: words stand before each result, and before no other message"
       (shown s == cadMessages lead) s!"{texts s}"
@@ -667,5 +747,6 @@ def run (check : Check) : IO Unit := do
   gutter check
   problemsText check
   cad check
+  besideCases check
 
 end LeanTests.VerdictCurrency

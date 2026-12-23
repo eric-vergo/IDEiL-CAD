@@ -86,8 +86,11 @@ def ImportState.same (a b : ImportState) : Bool :=
 
 /-- State only touched by the UI thread. -/
 structure Local where
-  /-- The document the engine follows: the active tab. -/
+  /-- The document the engine follows (`State.followed`). -/
   path : System.FilePath := "untitled.lean"
+  /-- The followed tab at the last poll (its `EditorDoc.uid`), and whether it was the one beside the
+  focused tab (`State.followsBeside`). -/
+  followedAt : Nat × Bool := (0, false)
   /-- Its engine (`Config.kind` after the guards). -/
   kind : EngineKind := .embedded
   /-- Read-only or unreadable tab, or one in restricted mode: no engine work at all. -/

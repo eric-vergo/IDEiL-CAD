@@ -100,6 +100,21 @@ the other kinds. -/
 def refusalsFor (kind : EngineKind) (toolchain : String) : Array (String × String) :=
   if kind == .external then Engine.External.Limits.ownEngineRefusals toolchain else #[]
 
+/-- The answer to a new navigation request of the active tab of `s`, which has no engine, and `loc`
+that has seen it. -/
+def refuseNav (s : State) (loc : Local) : Local × Array EngineUpdate := Id.run do
+  let some r := s.navReq? | return (loc, #[])
+  if r.id == loc.navSeen then return (loc, #[])
+  let loc := { loc with navSeen := r.id }
+  if r.auto then return (loc, #[])
+  let what := if loc.restricted then "(restricted mode)"
+    else if loc.noToolchain.isSome then "(no toolchain)"
+    else if !s.cur.lang.hasEngine then s!"({s.cur.lang.name})"
+    else if s.cur.isUntitled then "(untitled: save it first)" else "(read-only)"
+  return (loc, #[{ path := some s.doc.path, message := some s!"No engine for this file {what}",
+                   symbols := if r.kind == .symbols then some (r.id, #[]) else none,
+                   codeActions := if r.kind.tag == 7 then some (r.id, #[]) else none }])
+
 /-- `poll` for a tab without an engine: it says so one time. -/
 def pollNoEngine (br : Bridge) (s : State) (loc : Local) : IO (Array EngineUpdate) := do
   -- no open tab needs the engine (a tab's language changed away from Lean): it is shut down
@@ -111,20 +126,8 @@ def pollNoEngine (br : Bridge) (s : State) (loc : Local) : IO (Array EngineUpdat
       if let some e := eng? then release br e (background := false)
       detach br
   -- a navigation request on a tab without an engine gets an answer at once
-  let mut loc := loc
-  let mut nav : Array EngineUpdate := #[]
-  if let some r := s.navReq? then
-    if r.id != loc.navSeen then
-      loc := { loc with navSeen := r.id }
-      br.loc.set loc
-      if !r.auto then
-        let what := if loc.restricted then "(restricted mode)"
-          else if loc.noToolchain.isSome then "(no toolchain)"
-          else if !s.cur.lang.hasEngine then s!"({s.cur.lang.name})"
-          else if s.cur.isUntitled then "(untitled: save it first)" else "(read-only)"
-        nav := #[{ path := some loc.path, message := some s!"No engine for this file {what}",
-                   symbols := if r.kind == .symbols then some (r.id, #[]) else none,
-                   codeActions := if r.kind.tag == 7 then some (r.id, #[]) else none }]
+  let (loc, nav) := refuseNav s loc
+  br.loc.set loc
   if loc.noEngineShown then return nav
   br.loc.set { loc with noEngineShown := true, recheckWhy := "", recheckWhySent := some "" }
   -- an untitled tab gets its engine once saved
@@ -300,10 +303,6 @@ def memoryPollMs : Nat := 2000
 /-- How often (ms) the bridge checks the pool against the open tabs (`poolUpkeep`). -/
 def upkeepMs : Nat := 250
 
-/-- True if tab `d` uses an engine (a Lean text tab, writable, read, saved at least one time). -/
-def needsEngine (d : EditorDoc) : Bool :=
-  d.kind == .text && d.lang.hasEngine && !d.readOnly && d.doc.loadError.isNone && !d.isUntitled
-
 /-- The documents of the open tabs of the two editor groups that use an engine (their keys,
 `docKey`). Also the documents shown in a group (the active tab of each group). -/
 def openEngineDocs (br : Bridge) (s : State) : IO (Array String × Array String) := do
@@ -313,7 +312,7 @@ def openEngineDocs (br : Bridge) (s : State) : IO (Array String × Array String)
   for (docs, active) in groups do
     for h : i in [0:docs.size] do
       let d := docs[i]
-      if needsEngine d then
+      if d.usesEngine then
         let k := (← docKey br d.doc.path).toString
         held := held.push k
         if i == active then shown := shown.push k
@@ -338,7 +337,7 @@ costs nothing. -/
 def sendHidden (br : Bridge) (s : State) (focus : Option String) : IO Unit := do
   let mut sends : Array (String × Engine.Engine × Nat × DocText × Nat × Bool) := #[]
   for d in s.allDocs do
-    if !needsEngine d then continue
+    if !d.usesEngine then continue
     let k := (← docKey br d.doc.path).toString
     if focus == some k || sends.any (·.1 == k) then continue
     let some m := (← br.sh.pool.get).find? k | continue
@@ -972,6 +971,23 @@ now. What the engine found is read when the tab is shown. -/
 def hiddenBusyWhy : String :=
   "it was being checked when its tab was hidden; the result is read when the tab is shown"
 
+/-- `hiddenBusyWhy` of a tab that is on the screen, in the editor group that is not followed. -/
+def besideBusyWhy : String :=
+  "it was being checked when another file got the focus; the result is read when you click into it"
+
+/-- `pendingWhy` of a tab that is on the screen, in the editor group that is not followed. -/
+def besidePendingWhy : String :=
+  "its second check had not ended when another file got the focus"
+
+/-- `v`, the verdict of a tab that is on the screen and not followed, with words that do not call it
+hidden. -/
+def besideWords (v : DocVerdict) : DocVerdict :=
+  { v with engine := v.engine.map fun
+    | (.unconfirmed why, n) =>
+      (.unconfirmed (if why == hiddenBusyWhy then besideBusyWhy
+        else if why == pendingWhy then besidePendingWhy else why), n)
+    | e => e }
+
 /-- Why a tab's check is not confirmed when the engine of its file holds the text of another tab
 that names the same file. -/
 def otherTabWhy : String := "its file is open in another tab, whose text its engine holds"
@@ -1096,21 +1112,21 @@ def publish (br : Bridge) (s : State) (loc : Local) (now : Nat) (active? : Optio
     -- every tab's file, as its path leads to it now
     let mut keys : Std.HashMap String System.FilePath := {}
     for d in s.allDocs do
-      if !needsEngine d then continue
+      if !d.usesEngine then continue
       let abs ← Project.absolutize d.doc.path
       keys := keys.insert abs.toString ⟨← docIdentity abs⟩
     br.sh.keys.set keys
     if trust then
       let mut refused : Std.HashSet String := {}
       for d in s.allDocs do
-        if needsEngine d && !(← engineAllowed d.doc.path d.doc.readAt) then
+        if d.usesEngine && !(← engineAllowed d.doc.path d.doc.readAt) then
           refused := refused.insert d.doc.path.toString
       loc := { loc with refused }
     let owners := memberIndex (← br.sh.pool.get)
     let followed ← if loc.noEngine then pure none
       else pure (some (← docKey br loc.path).toString)
     let mut rows : Array Board.Row := #[]
-    let hidden := s.allDocs.filter fun d => needsEngine d && d.doc.path != loc.path
+    let hidden := s.allDocs.filter fun d => d.usesEngine && d.doc.path != loc.path
     for (i, isRefused) in hiddenTabs (hidden.map (·.doc.path.toString)) loc.refused do
       let some d := hidden[i]? | continue
       let path := d.doc.path.toString
@@ -1154,6 +1170,7 @@ def publish (br : Bridge) (s : State) (loc : Local) (now : Nat) (active? : Optio
       if let some why := back? then Guard.qualify m.state.guard why (some key)
       -- not the followed tab: a finished check its engine still stands behind is published as
       -- seen when the tab was last followed, never as `ready`, which is the followed tab's alone
+      let v := if s.otherCur?.any (·.uid == d.uid) then besideWords v else v
       rows := rows.push { path, uid := sd.uid, verdict := v.notFollowed }
     loc := { loc with hiddenRows := rows, boardRev := some rev, lastHoldMs := now }
   let rows := loc.hiddenRows ++ active?.toArray
@@ -2260,7 +2277,7 @@ def unrest? (br : Bridge) (s : State) : IO (Option String) := do
   if !(pool.unheld held).isEmpty then return some "a kept engine no tab holds is to be closed"
   let focus ← if loc.noEngine then pure none else pure (some (← docKey br loc.path).toString)
   for d in s.allDocs do
-    if !needsEngine d then continue
+    if !d.usesEngine then continue
     let k := (← docKey br d.doc.path).toString
     if focus == some k then continue
     let some m := pool.find? k | continue

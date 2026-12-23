@@ -322,6 +322,11 @@ def value (s : State) (scr : Screen) (key : String) : String :=
         restricted={b2s p.restricted.isSome} failed={p.failed.size} \
         pixels={(p.shownPicture?.map (·.size)).getD 0} \
         refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} ms={s.nowMs}"
+  -- the messages of the tab shown in the other editor group, as IDEiL shows them
+  | ["beside"] =>
+    match s.otherCur? with
+    | none => "(no split)"
+    | some d => " / ".intercalate ((s.shownDiags d).map (·.message)).toList
   | ["camera"] =>
     if s.activeCadView?.isNone then "none" else
     let c := s.cur.cad.camera

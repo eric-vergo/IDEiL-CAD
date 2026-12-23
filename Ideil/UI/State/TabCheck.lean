@@ -19,8 +19,9 @@ checked, stopped, and restricted.
 A tab never shows a positive mark for something that the status bar qualifies. It also never shows
 one for a version of its text or a set of imports that the engine did not report on. There is one
 positive state, and one state that only reports the absence of bad news. They have different shapes.
-**Only the followed tab** (the active tab of the focused editor group, `State.follows`) can have
-either. Its engine is the engine that the bridge reads on each poll.
+**Only the followed tab** (`State.follows`: the active tab of the focused editor group, or the Lean
+file beside it when that tab uses no engine) can have either. Its engine is the engine that the
+bridge reads on each poll.
 
 * `passed route` (the double tick). The kernel of Lean also checked the declarations when the file
   was elaborated, but IDEiL takes no mark from that. For this state, all of these are true:
@@ -418,8 +419,9 @@ def tabCheck? (s : State) (i : Nat) : Option TabCheck := do
   if d.readOnly then
     return .readOnly (!s.ownSourceRoot.isEmpty && d.doc.path.toString.startsWith s.ownSourceRoot)
   if !d.lang.hasEngine then none
-  -- the other group's tab drawn as its own (`inactiveLook`) is not the engine's active document
-  let active := i == s.active && !s.drawingOther
+  -- the other group's tab drawn as its own (`inactiveLook`) is the engine's document only when it
+  -- is the followed one
+  let active := (i == s.active && !s.drawingOther) || s.follows d
   let gen := d.editGen
   let v := s.verdictOf d
   let line? := if active then d.progressLine.map (· + 1) else none
@@ -498,13 +500,14 @@ def checkingAgainText (why : String) (line? : Option Nat) : String :=
   | none => s!"Checking again: {why}"
 
 /-- What the hover of tab `i` says of its check state `c`: `TabCheck.describe`, except for the
-active tab in its check while the engine checks it again because of a change found outside the
+followed tab in its check while the engine checks it again because of a change found outside the
 editor (`State.recheckWhy`): then the reason, for as long as that check runs, whatever the message
 line shows. -/
 def describeCheck (s : State) (i : Nat) (c : TabCheck) : String :=
   match c with
   | .checking line? =>
-    if i == s.active && !s.drawingOther && !s.recheckWhy.isEmpty then
+    let followed := (i == s.active && !s.drawingOther) || s.docs[i]?.any s.follows
+    if followed && !s.recheckWhy.isEmpty then
       checkingAgainText s.recheckWhy line?
     else c.describe
   | _ => c.describe

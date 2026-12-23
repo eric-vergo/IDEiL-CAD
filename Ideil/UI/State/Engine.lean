@@ -191,7 +191,7 @@ def settleQuote (s : State) : State :=
 
 When a CAD result of the active document was confirmed and is not any more, or changed, the message
 line does not go on quoting it (`settleQuote`). -/
-def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
+private def applyToActive (s : State) (u : EngineUpdate) : State :=
   -- (a text written since the last step belongs to the results before the update)
   let s := s.settleQuote
   -- a new negative verdict after a save replaces "Saved …" with its full text: the status
@@ -277,6 +277,16 @@ def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
   |> fun s' => if u.build.isSome then s'.clampScroll else s'
   -- no frame shows a pass of the audit that this update took the ground from
   |> auditSettled
+
+/-- Merges an engine update into the state (`applyToActive`). An update for the followed tab goes to
+that tab, also when it is the tab beside the focused one (`followsBeside`). Then the answers to the
+requests of a pointer or a cursor in that tab are dropped, because the focus left it. -/
+def applyEngineUpdate (s : State) (u : EngineUpdate) : State :=
+  if s.followsBeside && !s.drawingOther && u.path == some s.followed.doc.path then
+    let r := (s.swapped.applyToActive { u with build := none }).swapped
+    let r := { r with navInbox := s.navInbox }
+    if u.build.isSome then r.applyToActive { build := u.build } else r
+  else s.applyToActive u
 
 /-! ### Diagnostics -/
 

@@ -70,8 +70,13 @@ def drawMathCells (scr : Screen) (y x cells : Nat) (tex : String) (base : Style)
 
 /-- The error lens of buffer line `line` on screen row `y`. It shows the first line of the most
 severe diagnostic that starts on that line, at `x + 2` (`x`: the cell after the drawn text). It is
-cut to the cells before `right`, in `th.lens sev` over the background `bg` of the row. There is no
-lens in these cases:
+cut to the cells before `right`, in `th.lens sev` over the background `bg` of the row.
+
+When that diagnostic is a warning and a `#cad` on the same line has a volume (`State.isCadResult`),
+the volume with its label comes first, and the warning after it in the cells that are left. A
+result that is not confirmed now keeps its words (`State.shownDiags`).
+
+There is no lens in these cases:
 
 * the lens is off;
 * fewer than 6 cells are left;
@@ -92,9 +97,20 @@ def drawLens (scr : Screen) (s : State) (line y x right : Nat) (bg : Ideil.Term.
   -- the first line's start: the lens never reads the rest of a long message
   let msg := ((prefixOf d.message (right - lx + 64)).splitOn "\n").head!.trimAscii.toString
   if msg.isEmpty then return scr
-  let st := s.theme.lens d.severity
-  let st := if st.bg == .default then { st with bg } else st
-  return scr.putStr y lx (ellipsize msg (right - lx)) st (right - lx)
+  let put (scr : Screen) (x : Nat) (sev : Severity) (msg : String) : Screen :=
+    let st := s.theme.lens sev
+    let st := if st.bg == .default then { st with bg } else st
+    scr.putStr y x (ellipsize msg (right - x)) st (right - x)
+  -- the volume of a `#cad` that also has a warning
+  let volume? := if d.severity != .warning then none else do
+    let v ← s.diagnostics.find? fun v =>
+      v.start.line == d.start.line && v.severity == .info && State.isCadResult v
+    let v ← (s.shownDiags s.cur #[v])[0]?
+    some ((prefixOf v.message (right - lx + 64)).splitOn "\n").head!.trimAscii.toString
+  let some volume := volume? | return put scr lx d.severity msg
+  let scr := put scr lx .info volume
+  let wx := lx + Ideil.Term.listWidth volume.toList + 2
+  return if wx + 6 > right then scr else put scr wx d.severity msg
 
 /-- What the text rows of one frame share, calculated one time (`EditorFrame.of`):
 

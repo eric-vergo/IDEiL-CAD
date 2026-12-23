@@ -104,6 +104,10 @@ cursor. The row {menu}[Solids] lists each solid by the line of its command. Pres
 keys `[` and `]`, to see it. A command without a solid, for example one with an error,
 says so in the view. The terminal editor has no CAD view.
 
+The file beside the view stays live. Its check goes on while you work in the view, and its results
+and its tick come without a click into the file. If you open another Lean file in the place of the
+view, that file is live, and the results of the first file say that they are from the last check.
+
 :::table +header
 * * To do this
   * Mouse

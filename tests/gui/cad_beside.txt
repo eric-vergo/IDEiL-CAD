@@ -1,0 +1,26 @@
+# A file beside its CAD view, with the engine on (tests/gui/app-flows.sh flow cad-beside): samples/TracedCurve.lean
+# in a trusted folder, its CAD view opened to the side while the file is checked. The view keeps the focus, and the
+# results of the file come in its half without a click. A line with a warning and a volume shows the volume first.
+resize 1700 900 pt
+wait 300
+expect tab = TracedCurve.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 beside ~ volume 4.93481
+expect 240000 engine ~ idle
+expect kind = cad
+expect beside !~ hidden
+expect beside !~ not confirmed yet
+expect beside !~ from the last check
+shot cad_beside.png
+expect screen ~ volume 4.93481 ± 0.00003, guaranteed
+# a click into the file and back to the view: the results stay
+mouse click @tab:2:TracedCurve.lean
+expect kind = text
+expect 60000 engine ~ idle
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+expect 5000 beside ~ volume 4.93481
+expect beside !~ from the last check
+quit
