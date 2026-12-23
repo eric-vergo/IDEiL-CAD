@@ -171,8 +171,12 @@ def Pane.sketchText? (p : Pane) : Option String := do
   let parts := "; ".intercalate ((part.toList.take 3).map d.said)
   let note := if k.note.isEmpty then "" else s!"{k.note}. "
   let parts := if parts.isEmpty then "" else s!"{parts}. "
+  let fits := if k.picked.isEmpty || !k.pointed.isEmpty || k.drag?.isSome then #[] else
+    d.fitting k.picked
+  let fits := if fits.isEmpty then "" else
+    s!"Constraints that fit: {", ".intercalate (fits.toList.map (·.word))}. "
   let old := if k.drag?.isSome then "Approximate while a point is dragged. " else ""
-  return s!"{old}{note}{k.toolText}{parts}Sketch: {d.summary}."
+  return s!"{old}{note}{k.toolText}{parts}{fits}Sketch: {d.summary}."
 
 /-- The label of a sketch. The picture is approximate also when the solver's numbers are not. -/
 def sketchLabel : String :=

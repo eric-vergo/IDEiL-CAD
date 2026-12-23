@@ -298,6 +298,45 @@ def failures (env : Environment) : IO (Array String) := do
     click 1.5 1
     check "a circle has its centre and its radius" (count (← text) "← circle" == 1 &&
       count (← text) "radius" == 1)
+  -- every constraint, on what it takes
+  let shapes := ["  let a ← point \"A\"", "  let b ← point \"B\"", "  let c ← point \"C\"",
+    "  let _ ← segment \"AB\" a b", "  let _ ← line \"BC\" b c", "  let k ← circle \"K\" a",
+    "  let _ ← circle \"L\" c", "  radius k 1", "  place a 0 0", "  place b 6 1", "  place c 2 5"]
+  for k in Cad.ConstraintKind.all do
+    let picked : Array Nat := match k with
+      | .fix => #[0]
+      | .coincident | .distance => #[0, 2]
+      | .distanceTo | .onLine => #[0, 4]
+      | .radius => #[6]
+      | .angle | .parallel | .perpendicular | .equalLength => #[3, 4]
+      | .horizontal | .vertical => #[3]
+      | .equalRadius | .touches => #[5, 6]
+      | .onCircle => #[5, 1]
+      | .tangent => #[3, 5]
+    within env (file shapes) do
+      let before := ((← pane).sketch.data?.map (·.constraints.size)).getD 0
+      modify fun w => { w with st := w.st.modifyCad src fun p =>
+        { p with sketch := { p.sketch with picked } } }
+      check s!"a constraint is offered where it fits: {k.word}"
+        ((← pane).sketch.data?.any fun d => (d.fitting picked).contains k)
+      command (.cadConstrain k)
+      if k.asks then enter (if k == .angle then "30" else "7/2")
+      rest
+      let p ← pane
+      check s!"a constraint is one statement more, and Lean reads it: {k.word}"
+        (p.sketch.data?.any fun d => d.version == p.version &&
+          d.constraints.size == before + 1)
+  -- every tool
+  for (kind, places) in #[(Cad.EntityKind.point, #[(1.0, 2.0)]), (.line, #[(1, 2), (3, 2.5)]),
+      (.circle, #[(1, 2), (2, 2)]), (.arc, #[(1, 2), (2, 2), (1, 3)])] do
+    within env (file ["  let a ← point \"A\"", "  let b ← point \"B\"", "  place a 0 0",
+        "  place b 4 4"]) do
+      command (.cadSketchTool (.draw kind))
+      for (x, y) in places do click x y
+      rest
+      let p ← pane
+      check s!"a drawn entity is read by Lean: {kind.word}" (p.sketch.data?.any fun d =>
+        d.version == p.version && d.entities.any (·.kind == kind) && d.entities.size > 2)
   -- a gesture on a text that changed is refused
   within env (file triangle) do
     modify fun w =>

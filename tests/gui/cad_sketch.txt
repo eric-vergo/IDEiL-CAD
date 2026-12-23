@@ -1,0 +1,15 @@
+# Sketch mode of the CAD view (tests/gui/app-flows.sh flow cad-sketch): samples/SketchTriangle.lean in a trusted
+# folder, its CAD view to the side, the sketch from above in its colours, a drag that changes the source.
+resize 1300 800 pt
+wait 800
+expect tab = SketchTriangle.lean
+probe targets
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ 3 degrees of freedom left
+expect cad ~ restricted=false
+probe targets
+shot cad_sketch_dark.png
+appearance light
+wait 400
+shot cad_sketch_light.png

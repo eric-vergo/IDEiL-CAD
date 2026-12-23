@@ -399,10 +399,11 @@ tag := "arch-ui-workspace-modules"
   the selection and the rings as layers.
 
 : {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
-  {api}`Ideil.UI.CadReady`
+  {api}`Ideil.UI.SketchEdit`, {api}`Ideil.UI.SketchShape`, {api}`Ideil.UI.CadReady`
 
-  The sketch that a CAD view shows, its kinds of parts, and its layer. The list of the parts of the
-  view that are complete: the palette does not show a command of the others.
+  The sketch that a CAD view shows, its kinds of parts, and its layer. The changes of the source
+  text that a gesture makes. The place of a sketch on the screen, and its state in words. The list
+  of the parts of the view that are complete: the palette does not show a command of the others.
 
 : {api}`Ideil.UI.Welcome`, {api}`Ideil.UI.RunWorkspace`, {api}`Ideil.UI.RunHelp`
 

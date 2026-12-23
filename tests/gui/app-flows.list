@@ -27,6 +27,7 @@ image-reopen
 cad-view
 cad-gpu
 cad-controller
+cad-sketch
 search
 outline
 pixel-targets
