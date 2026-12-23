@@ -11,8 +11,8 @@ import Ideil.UI.CadSketchKind
 The closed list of editor commands. Each key binding (`Ideil.UI.KeyMap`), the command palette and
 the key reference name a `Command`. `Command.run` does what a command does
 (`Ideil/UI/Run.lean`, which tries the handlers of `Ideil/UI/RunCore.lean` and of the other `Run*`
-modules in turn). This file imports only two modules that import nothing, so that `State` can refer to commands (the
-`onAccept` of `QuickPick.Mode.input`).
+modules in turn). This file imports only two modules that import nothing, so that `State` can refer
+to commands (the `onAccept` of `QuickPick.Mode.input`).
 -/
 
 namespace Ideil.UI

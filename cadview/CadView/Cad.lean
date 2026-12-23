@@ -12,8 +12,8 @@ import CadView.Cad.Record
 import CadView.Cad.Link
 import CadView.Cad.Command
 import CadView.Cad.View
-import CadView.Cad.Source
 import CadView.Cad.Mesh
+import CadView.Cad.Source
 
 /-!
 # The `#cad` command and its labels
@@ -32,6 +32,6 @@ a theorem to a solid. The design is in `docs/design/cad-command.md`.
 * `CadView.Cad.Link`: the attribute `cad_proves` and its link check.
 * `CadView.Cad.Command`: the command.
 * `CadView.Cad.View`: what IDEiL's CAD worker evaluates: the solids, a scene, a picture.
-* `CadView.Cad.Source`: which source text made each face, for IDEiL's CAD worker.
 * `CadView.Cad.Mesh`: triangles of a boundary with a stated bound, and their scene.
+* `CadView.Cad.Source`: which source text made a face.
 -/

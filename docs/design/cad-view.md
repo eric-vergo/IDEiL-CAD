@@ -5,7 +5,7 @@ solids (`docs/design/cad-command.md`). The view draws triangles and edges on the
 It can also show a ray-cast picture with the solid's edges over it. The geometry comes from the document's CAD worker (`docs/design/cad-worker.md`), a second
 engine process that elaborates the same text. Everything the view shows is approximate.
 
-The modules: `Ideil/UI/CadCamera.lean` (the camera), `Ideil/UI/CadPane.lean` (the view's state and
+The modules (others of the view are named in "Layers"): `Ideil/UI/CadCamera.lean` (the camera), `Ideil/UI/CadPane.lean` (the view's state and
 geometry), `Ideil/UI/RunCad.lean` (the reducer: open, follow, answers, keys, mouse),
 `Ideil/UI/PxCad.lean` (the lines in pixels), `View.drawCad` and `View.cadImages`
 (`Ideil/UI/View/Editor.lean`), and the shell's side, `Ideil/UI/App/Cad.lean` and
@@ -286,9 +286,35 @@ scene), an `up` perpendicular to it, and `half`, half the side of the square it 
 scene's units. `right` is `dir × up`; a point `p` is at `((p - target)·right / half,
 (p - target)·up / half)` of the square, `(-1, -1)` at its bottom left. `Camera.standard` turns it
 to a standard view (front looks along `+y`, top along `-z` with `+y` up, right along `-x`,
-isometric along `(-1, 1, -1)`), keeping its target and `half`; `Camera.fit` centres it on a box
+isometric along `(-1, 1, -1)`; back, left and bottom look the opposite way of front, right and top),
+keeping its target and `half`; `Camera.fit` centres it on a box
 and makes `half` the box's largest half extent across the view, times 1.05. The view sends both
 camera axes to the worker (`pictureWay`).
+
+`Camera.ray` is the line of sight at a place of the square, `Camera.depth` how far a point lies behind
+the plane of the target. Three functions move the camera, and each leaves it as it is when the result
+is not finite: `Camera.orbit` turns it about a point that stays where it is on the screen (about the
+scene's `z` axis, then about the view's right), `Camera.pan` moves what is at a place to another, and
+`Camera.zoomAt` changes the scale and keeps what is at a place there.
+
+## Layers
+
+Four layers take the pointer and the keys over the picture, in this order: an open ring
+(`RunRing.lean`), a sketch (`RunSketch.lean`), the camera (`RunCadCamera.lean`) and the selection
+(`RunCadSelect.lean`). `Ideil/UI/CadInput.lean` asks them. A press belongs to the first layer that
+takes it, and that layer gets every event until the release of the same button, also outside the
+picture (`Cad.Pane.owner`). A motion with no button held, or a new press of that button, ends a hold
+whose release never came. A dialog, an overlay and a mode of the editor keep the pointer from every
+layer. A right press that no layer takes opens the ordinary menu. An Escape that no layer takes closes
+the tab.
+
+The layers take nothing now, and `CadReady.lean` says which parts are complete: the commands of a part
+that is not are out of the palette, and the view does not ask the worker for its answers.
+
+The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names, which are the user's
+text and are made visible-safe, the kind of each surface, and the faces of each edge.
+`CadColor.lean` has one color for each meaning (fixed green, free blue, conflict red, selected and
+pointed at orange), the same in every theme. A color is never the only sign: each state has a word.
 
 ## From a face to its source
 
@@ -318,8 +344,7 @@ The work is `CadView.Cad.Source.links`, in the user's environment:
 
 The copy without its notes must be the recipe that the solid has. A definition that looks at the
 constructors of a solid can see the notes and give another one; then the worker says so and gives no
-links. A definition with `implemented_by` or `extern` is not copied: its faces lead to the call, marked
-as made inside it. A piece written by a macro leads to the use of the macro.
+links. A definition with `implemented_by` or `extern` is not copied: its faces lead to the call. A piece written by a macro leads to the use of the macro.
 
 Limits: 4096 pieces, 64 for each face, 20 000 places in the term of one definition, 100 000 notes in one
 evaluation. Past the first and the last two there are no links, and the answer says why. The evaluation

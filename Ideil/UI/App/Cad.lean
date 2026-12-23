@@ -59,7 +59,9 @@ def facesOf (sc : CadView.Scene) : Array Cad.FacePart := Id.run do
   let mut first := 0
   for f in sc.faces do
     let triCount := f.triangles.size / 3
-    out := out.push { firstTri := first, triCount }
+    out := out.push
+      { tags := f.tags.map Ideil.Term.Screen.safeText,
+        surface := Ideil.Term.Screen.safeText f.surface, firstTri := first, triCount }
     first := first + triCount
   return out
 
@@ -70,7 +72,9 @@ def edgesOf (sc : CadView.Scene) : Array Cad.EdgePart := Id.run do
   let mut first := 0
   for e in sc.edges do
     let segCount := e.pointCount - 1
-    out := out.push { firstSeg := first, segCount }
+    out := out.push
+      { faces := e.faces.map (·.toNat), nth := e.nth.toNat, steady := e.steady,
+        firstSeg := first, segCount }
     first := first + segCount
   return out
 
@@ -168,7 +172,7 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
         match ans.scene with
-        | .ok sc => return .app (.cadSceneRead src sid n v d 
+        | .ok sc => return .app (.cadSceneRead src sid n v d
             { scene := shapeOf sc ans.sha256, divisions })
         | .error e => fail e
       finally s.release ans
