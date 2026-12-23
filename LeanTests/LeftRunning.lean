@@ -296,12 +296,12 @@ def bounds (check : Check) : IO Unit := do
     let read : IO String := return joined ((← d.eng.diagnostics).map (·.message))
     let first := joined (← settled d.eng)
     check s!"{d.kind}: the exact volume does not wait for its bounds"
-      (first.contains "volume π² = 9.869604, exact, not proved" &&
+      (first.contains "volume π^2 = 9.869604, exact, not proved" &&
         first.contains "bounds on it are being computed") first
     let bad ← IO.mkRef (none : Option String)
     waitCheck check s!"{d.kind}: the bounds come by themselves" (do
       let now ← read
-      unless now.contains "volume π² = 9.869604, exact, not proved" do bad.modify (·.or (some now))
+      unless now.contains "volume π^2 = 9.869604, exact, not proved" do bad.modify (·.or (some now))
       return now.contains "(computed bounds, not proved: 9.8") 90000
     check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
 
@@ -317,8 +317,11 @@ def loftKinds (check : Check) : IO Unit := do
       waitCheck check s!"{d.kind}: {what}" (do
         return ((← d.eng.diagnostics).map (·.message)).any fun m =>
           m.startsWith volume && m.contains "computed bounds, not proved") 90000
+    -- the menu's request: the line of the call up to its end
+    let menu (text : String) : IO (Array Ideil.Engine.CodeAction) :=
+      d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, ((text.splitOn "\n")[3]!).length⟩⟩
     let choose (text title : String) : IO String := do
-      let cas ← d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, 200⟩⟩
+      let cas ← menu text
       let some a := cas.find? (·.title == title)
         | check s!"{d.kind}: {title}: in the menu" false s!"{cas.map (·.title)}"; return text
       check s!"{d.kind}: {title}: one edit in the line of the call"
@@ -336,7 +339,7 @@ def loftKinds (check : Check) : IO Unit := do
     d.hand straight
     let _ ← settled d.eng
     shows "the straight loft" "volume 37333.33"
-    let cas ← d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, 200⟩⟩
+    let cas ← menu straight
     check s!"{d.kind}: a straight skin takes no direction at an end"
       (cas.any fun a => a.title == "Loft lower end: square to the outline" &&
         a.unavailable?.isSome && a.edits.isEmpty) s!"{cas.map (·.title)}"
