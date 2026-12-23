@@ -59,6 +59,10 @@ Holds.booleans :
     (a ∪ b).points = a.points ∪ b.points ∧
       (a ∩ b).points = a.points ∩ b.points ∧ (a \ b).points = a.points \ b.points
 
+Holds.bounded :
+  ∀ (s : LeanKernel.Solid),
+    s.Fit → s.Proper → s.Boxed → s.bounded = Bool.true → Bornology.IsBounded s.points
+
 Holds.box :
   ∀ (lo hi : LeanKernel.P3),
     LeanKernel.V3.Fit lo →

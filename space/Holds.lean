@@ -74,7 +74,7 @@ theorem regularClosed (s : Solid) : closure (interior s.regular) = s.regular :=
 
 /-- A recipe that passes the kernel's test of an end has a bounded point set, when its surfaces are
 proper and each part is inside the box that it has. The test takes a part with a box to have an
-end. -/
+end. No surface along an ellipse and no turned conic or cubic is proper (`LeanKernel.Surf.Proper`). -/
 theorem bounded (s : Solid) (hf : s.Fit) (hp : s.Proper) (hb : s.Boxed) (h : s.bounded = true) :
     Bornology.IsBounded s.points :=
   Spec.boundedPoints_holds s hf hp hb h
