@@ -18,9 +18,8 @@ boundary, and the comparison of its volume with the bounds that leancad computes
 The words follow `docs/proved/VOCABULARY.md`: a value is "exact, not proved" or "approximate",
 never proved (the label "proved" belongs to a theorem that IDEiL's re-check accepted). The decimal
 beside a closed form is rounded. Tight bounds on the volume have a label of their own
-(`CadView.Cad.boundsLabel`). The bounds are never called proved: they are computed by compiled code, and
-the theorem that makes them bounds asks that every box of the recipe hold its part, which `#cad`
-does not establish.
+(`CadView.Cad.boundsLabel`). The bounds are never called proved: compiled code
+computes them, and no theorem covers that calculation.
 
 ## Main definitions
 

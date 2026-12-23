@@ -137,8 +137,8 @@ register_option cad.boundsDepth : Nat := {
 /-- How long `#cad` works on a solid, in milliseconds. -/
 register_option cad.timeout : Nat := {
   defValue := 30000
-  descr := "how long #cad works on a solid, in milliseconds: the bounds on its volume, Lean's check \
-    of the recipe and the measuring program stop then (leancad's own computation in the process of \
+  descr := "how long #cad works on a solid, in milliseconds: the bounds on its volume, Lean's \
+    check of the recipe and the measuring program stop then (leancad's own computation in the process of \
     the file cannot be stopped, and goes on)"
 }
 
@@ -830,7 +830,8 @@ private def startBounds (session : Measure.Session) (whole : Piece) (depth deadl
   let some request := Measure.request? bytes | return none
   let bound? ← if !hosted then pure none else onTask do
     Measure.Budget.within deadline fun fuel => do
-      return (← (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run).toOption
+      let bound ← (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run
+      return bound.toOption
   -- bounds that nothing confirms are never found under the key of confirmed ones
   let key := if bound?.isSome then bytes else "weak".toUTF8 ++ bytes
   let task ← Measure.boundsTask session key limit
@@ -854,7 +855,8 @@ private def boundsNow (session : Measure.Session) (job? : Option BoundsJob) (lim
   return (last.map told).getD (.none (Measure.Failure.noBounds .timeout))
 
 /-- Wait until `ready` holds, at most `ms` milliseconds. -/
-private def waitUntil (session : Measure.Session) (ms : Nat) (ready : BaseIO Bool) : CoreM Unit := do
+private def waitUntil (session : Measure.Session) (ms : Nat) (ready : BaseIO Bool) :
+    CoreM Unit := do
   let start ← IO.monoMsNow
   repeat
     Core.checkInterrupted
@@ -930,8 +932,8 @@ private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
     | .none no => s!" There are no bounds on its volume either: {no}."
     | .off | .found .. => ""
   if let .found a confirmed := bounds then
-    logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume, no area and no \
-      boundary for this solid: the warning says why." (cad.compilation.get (← getOptions)))
+    logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume, no area and \
+      no boundary for this solid: the warning says why." (cad.compilation.get (← getOptions)))
   let about := if why.surfs.isEmpty then "" else
     s!"{if why.why.endsWith "." then "" else "."} It is about {Inexact.surfsWords why.surfs}."
   logAt whole.stx m!"leancad did not build or measure the boundary of this solid: \
@@ -961,7 +963,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
     if let .found a confirmed := bounds then
       if against == some .outside then
         if word.exact then
-          logErrorAt t (disagreementText m.volume a (byHandAdvice s.byHand ++ surfacesAdvice s.surfaces))
+          logErrorAt t (disagreementText m.volume a
+            (byHandAdvice s.byHand ++ surfacesAdvice s.surfaces))
         else
           logInfoAt t (boundsAloneText a confirmed s!"leancad's approximate values are not shown: \
             its volume, {aboutText m.volume}, lies outside the bounds." compilation)

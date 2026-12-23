@@ -427,8 +427,8 @@ structure BoundRequest where
 
 /-- Check the outgoing bytes against the instantiated term and ordered closed angle arguments.
 Use the same budget to check any diagnostic part. A part must be checked against its own term.
-The checks add no declarations to the elaborator's environment. `known?` is an earlier result for the
-same environment: its recipe is not checked again for the same term. -/
+The checks add no declarations to the elaborator's environment. `known?` is an earlier result for
+the same environment: its recipe is not checked again for the same term. -/
 def bindRequest (b : Budget) (build : ByteArray) (depth : Nat) (result : Bool) (e : Expr)
     (angles : Array Expr) (bytes : ByteArray) (known? : Option BoundRequest := none) :
     ExceptT Failure CoreM BoundRequest := do

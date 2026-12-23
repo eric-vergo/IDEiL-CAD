@@ -279,8 +279,8 @@ private def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
 /-- Bounds on the volume of the recipe of `bound`, by the verified measuring program for `s`, or in
 this process when `bound` is not given and the recipe is `value`. The work begins when one of the
 places for it is free, takes at most `limit` milliseconds and ends when nobody wants it. -/
-def calculateBounds (s : Session) (bound : Option BoundRequest) (value : LeanKernel.Res LeanKernel.Solid)
-    (limit : Nat) (wanted : BaseIO Bool) : BaseIO (BoundsAnswer) := do
+def calculateBounds (s : Session) (bound : Option BoundRequest)
+    (value : LeanKernel.Res LeanKernel.Solid) (limit : Nat) (wanted : BaseIO Bool) : BaseIO (BoundsAnswer) := do
   let wanted ← patient wanted
   repeat
     unless ← wanted do return .error "the command is gone"
