@@ -809,10 +809,6 @@ behaviour	`@[cad_proves s]` links a theorem to a solid	cad-linked
 behaviour	`#cad` waits for leancad	cad-late
 behaviour	`#cad` gives bounds on the volume from the recipe alone	cad-numbers
 behaviour	`#cad` takes a loft	cad-lofts
-behaviour	`@[cad_proves s]` links a theorem to a solid	marks
-behaviour	`#cad` gives bounds on the volume	marks-editor
-behaviour	`#cad` waits for leancad	marks
-behaviour	`#cad` takes a loft	cad-view
 behaviour	`#cad` takes a closed term that is no solid	workspace-sets
 behaviour	A solid that leancad does not finish	marks-editor
 behaviour	The CAD view	cad-view
