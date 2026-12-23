@@ -265,7 +265,7 @@ def runCase (check : String → Bool → String → IO Unit) (dir : System.FileP
         match ← s.links solid.decl h with
         | .ok _ => check (named s!"{what} is refused") false "links came"
         | .error _ => check (named s!"{what} is refused") true ""
-      s.update 1 (text.replace "(vec 4 2 1)" "(vec 5 2 1)")
+      s.update 1 (text.replace "(vec 4 2 1)" "(vec 5 2 1)") none
       match ← s.links solid.decl a.sha256 with
       | .ok _ => check (named "the scene before an edit is refused") false "links came"
       | .error _ => check (named "the scene before an edit is refused") true ""

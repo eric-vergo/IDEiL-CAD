@@ -159,17 +159,6 @@ and the command row says whether the behaviour is tested.
 | `cadClearSelection` | CAD: Clear Selection | none | `CadPointer: cad pointer: Escape clears the selection and leaves the view open` | n.a. (GUI only) | none | none |
 | `cadSelectNext` | CAD: Select Next Part under the Pointer | none | `CadPointer: cad pointer: n goes to the face behind, and round again` | n.a. (GUI only) | none | none |
 | `cadFitSelection` | CAD: Fit Selection | none | `CadPointer: cad pointer: F frames the selection` | n.a. (GUI only) | none | none |
-| `cadRing1` | CAD: Open Ring 1 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRing2` | CAD: Open Ring 2 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRing3` | CAD: Open Ring 3 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRevealSource` | CAD: Reveal Source of Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRevealInView` | CAD: Select What the Source Here Makes | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadClearSelection` | CAD: Clear Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadSelectNext` | CAD: Select Next Part under the Pointer | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadFitSelection` | CAD: Fit Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRing1` | CAD: Open Ring 1 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRing2` | CAD: Open Ring 2 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRing3` | CAD: Open Ring 3 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
 | `cadSketchMode` | CAD: Sketch Mode | none | `SketchMode: the sketch is shown from above` | n.a. (GUI only) | `cad_sketch` | none |
 | `cadSketchSelect` | Sketch: Select | none | `SketchMode: two segments are selected` | n.a. (GUI only) | none | none |
 | `cadDrawPoint` | Sketch: Draw Point | none | `SketchMode: a drawn entity is read by Lean: ` | n.a. (GUI only) | none | none |
@@ -195,31 +184,6 @@ and the command row says whether the behaviour is tested.
 | `cadConstrainTouches` | Sketch: Constrain Circles Touch | none | `SketchMode: a constraint is one statement more, and Lean reads it: ` | n.a. (GUI only) | none | none |
 | `cadSketchDelete` | Sketch: Delete Selection | none | `SketchMode: a point goes with its segments` | n.a. (GUI only) | none | none |
 | `cadSketchDimension` | Sketch: Change Number | none | `SketchMode: two numbers about one segment: the view asks which` | n.a. (GUI only) | none | none |
-| `cadSketchMode` | CAD: Sketch Mode | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadSketchSelect` | Sketch: Select | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadDrawPoint` | Sketch: Draw Point | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadDrawLine` | Sketch: Draw Line | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadDrawSegment` | Sketch: Draw Segment | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadDrawCircle` | Sketch: Draw Circle | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadDrawArc` | Sketch: Draw Arc | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainFix` | Sketch: Constrain Fix | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainCoincident` | Sketch: Constrain Coincident | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainDistance` | Sketch: Constrain Distance | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainDistanceTo` | Sketch: Constrain Distance to Line | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainRadius` | Sketch: Constrain Radius | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainAngle` | Sketch: Constrain Angle | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainParallel` | Sketch: Constrain Parallel | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainPerpendicular` | Sketch: Constrain Perpendicular | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainHorizontal` | Sketch: Constrain Horizontal | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainVertical` | Sketch: Constrain Vertical | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainEqualLength` | Sketch: Constrain Equal Length | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainEqualRadius` | Sketch: Constrain Equal Radius | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainOnLine` | Sketch: Constrain Point on Line | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainOnCircle` | Sketch: Constrain Point on Circle | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainTangent` | Sketch: Constrain Tangent | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadConstrainTouches` | Sketch: Constrain Circles Touch | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadSketchDelete` | Sketch: Delete Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadSketchDimension` | Sketch: Change Number | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
 | `toggleSpaceMouse` | CAD: Toggle SpaceMouse | none | `SpaceMouseCamera: controller: the palette switch stops the reader and persists` | n.a. (GUI only) | `cad_controller` | none |
 | `splitEditor` | View: Split Editor Right | none | `SplitEditor: script: the split at 140 × 36 (border at col 84, tab bars on row 1)`; `PlaceholderMenuRegressions: a Lean tab with a worker: allowed` | `85_split_editor` | `split_mouse` | none |
 | `joinEditors` | View: Join Editors | none | `SplitEditor: joinEditors: the other group's tabs after the focused group's`; `SplitEditor: joinEditors without a split: message` | `85_split_editor` | none | none |
