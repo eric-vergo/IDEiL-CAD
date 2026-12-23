@@ -860,7 +860,7 @@ lean_lib IdeilGui where
 c_objects leanInc
   -- the frame: the cell canvas, the composition, the DPI scale, the unload
   | ideil_gui_frame_o "ideil_gui_frame.c"
-  -- the mouse words of IdeilGui.Mouse, which the native view's queue packs
+  -- the words of one pointer record of IdeilGui.Mouse
   | ideil_gui_words_o "ideil_gui_words.c"
   -- cell size, grid size, the shots' pixels; owns the globals declared in `c/ideil_gui.h`
   | ideil_gui_win_o "ideil_gui_win.c"
@@ -1038,8 +1038,10 @@ target ideil_gui_hooks_a pkg : System.FilePath := do
 -- The native view: AppKit's window, view and input (`IdeilGui.NativeView`,
 -- `docs/design/native-view.md`). Both GUI builds and `ideil-native-test` link these objects.
 c_objects leanInc
-  -- the view's events packed into the key and mouse words, with their arrival stamps
+  -- the view's keys packed into the key words; the arrival stamps of all its events
   | ideil_native_queue_o "ideil_native_queue.c"
+  -- the pointer's events in the system's order, as the records of IdeilGui.Mouse
+  | ideil_native_pointer_o "ideil_native_pointer.c"
   -- committed text and the input method's erase message, held while a key is with it
   | ideil_native_text_o "ideil_native_text.c"
   -- the uptime clock of AppKit's events and the display link turned into the frame trace's clock
@@ -1077,7 +1079,8 @@ c_objects objcLean
 /-- The native view's window, view, keys, text input, queue, clock and image decoder in one
 static archive, linked into both GUI builds. -/
 target ideil_native_a pkg : System.FilePath := do
-  let os := #[← ideil_native_queue_o.fetch, ← ideil_native_clock_o.fetch,
+  let os := #[← ideil_native_queue_o.fetch, ← ideil_native_pointer_o.fetch,
+    ← ideil_native_clock_o.fetch,
     ← ideil_native_window_o.fetch, ← ideil_native_view_o.fetch, ← ideil_native_keys_o.fetch,
     ← ideil_native_mark_o.fetch, ← ideil_native_text_o.fetch, ← ideil_native_doc_o.fetch,
     ← ideil_native_answers_o.fetch, ← ideil_native_image_o.fetch, ← ideil_native_commit_o.fetch]
@@ -1159,7 +1162,8 @@ is not a default target, because it must have macOS. -/
 lean_exe «ideil-native-test» where
   root := `LeanTests.NativeView
   moreLinkObjs := #[ideil_gui_main_o, ideil_gui_cocoa_o, ideil_gui_idle_o,
-    ideil_native_queue_o, ideil_native_clock_o, ideil_native_window_o, ideil_native_view_o,
+    ideil_native_queue_o, ideil_native_pointer_o, ideil_native_clock_o, ideil_native_window_o,
+    ideil_native_view_o,
     ideil_native_keys_o, ideil_native_mark_o, ideil_native_commit_o, ideil_native_text_o,
     ideil_native_doc_o, ideil_native_answers_o, ideil_native_lean_o, ideil_native_image_o,
     ideil_native_inject_o, ideil_native_inject_ime_o, ideil_native_inject_doc_o,

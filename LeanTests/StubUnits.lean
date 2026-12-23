@@ -128,6 +128,7 @@ import LeanTests.PixelHitPath
 import LeanTests.PixelScroll
 import LeanTests.PlaceholderMenuRegressions
 import LeanTests.PointLayout
+import LeanTests.PointerEvents
 import LeanTests.PrintedNames
 import LeanTests.ProcSample
 import LeanTests.ProductBuild
@@ -304,6 +305,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   HiddenTabsPublish.run ck  -- the rows of hidden tabs and the engines' index: the states
   HiddenTabsPublish.timing ck  -- a timing unit: the rows of 40,000 hidden tabs, the engines' index
   PixelChrome.run ck  -- the chrome rebuild (LeanTests/PixelChrome.lean)
+  LeanTests.PointerEvents.run ck  -- the pointer's records, trail, phases, pinch and script steps
   VisualPolish.run ck
   PixelChrome.tabs ck
   PixelChrome.side ck

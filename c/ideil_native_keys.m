@@ -20,7 +20,7 @@ static unsigned g_held;  /* the modifier keys held: bit k for macOS key code 54 
   if (m & 8) ideil_native_mark_commit();
   ideil_native_interpret(self, e, ideil_native_key(e.keyCode, e.ARepeat, m, e.timestamp));
 }
-- (void)keyUp:(NSEvent *)e { ideil_native_note(e.timestamp, 0, ideil_native_mods(e.modifierFlags)); }  /* a release: stamped only */
+- (void)keyUp:(NSEvent *)e { ideil_native_note(e.timestamp, 0); }  /* a release: stamped only */
 /* A modifier key: a press when its flag is on and that key was not held (so a
  * right Shift goes down while the left is held), a release otherwise. */
 - (void)flagsChanged:(NSEvent *)e {
@@ -31,7 +31,7 @@ static unsigned g_held;  /* the modifier keys held: bit k for macOS key code 54 
   int down = k < 10 && (f & of[k]) && !(g_held >> k & 1);
   if (k < 10) g_held = down ? g_held | 1u << k : g_held & ~(1u << k);
   if (down) ideil_native_key(e.keyCode, 0, ideil_native_mods(f), e.timestamp);
-  else ideil_native_note(e.timestamp, 0, ideil_native_mods(f));
+  else ideil_native_note(e.timestamp, 0);
 }
 @end
 /* No key held, and the marked text committed (the focus went, or the window closes). */

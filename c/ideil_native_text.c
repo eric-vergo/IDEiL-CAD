@@ -82,7 +82,7 @@ size_t ideil_native_breaks(const uint32_t *cp, size_t n, uint32_t m) {
  * and no modifier (IdeilGui.Keys: a typed break or tab), all in the order they came (the erase alone for an
  * empty commit over a range). 1 when it went in or was empty, 0 when the queue or the hold had no room. */
 int ideil_native_text(const uint32_t *cp, size_t n, unsigned k, uint32_t m, int brk, double ts) {
-  ideil_native_note(ts, 0, m);
+  ideil_native_note(ts, 0);
   size_t c = ideil_native_kept(cp, n, m), b = brk ? ideil_native_breaks(cp, n, m) : 0, j = 0;
   if (!c && !b && !k) return 1;
   uint32_t *w = c + b + (k != 0) <= HN ? malloc((c + b + 1) * 4) : NULL;

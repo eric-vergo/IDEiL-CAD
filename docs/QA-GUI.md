@@ -514,6 +514,16 @@ mouse press|release|click|drag|wheel|hwheel @<target> [by <dx> <dy>] [left|right
                              triple click); click is a press and its release in the same frame with no
                              hover frame first (a trackpad tap); wheel count is signed (+ down, - up,
                              default 1); hwheel is the horizontal wheel (+ right, - left)
+                             each mouse line also takes held modifiers: +shift +ctrl +cmd +alt
+scroll <where> <dx> <dy> [began|changed|ended|momentum] [+shift …]
+                             a trackpad's scroll event of dx, dy points (the content moves right and
+                             down for positive values); <where> is <col> <row> or @<target>
+pinch <where> <n> [began|changed|ended] [+shift …]
+                             a pinch: the size changes by n millionths (negative: smaller)
+stroke @<target> <dx> <dy> <ms> [left|right|middle] [+shift …]
+                             in one frame, with the times of a stroke of ms milliseconds that ends now:
+                             a motion to the target's centre, a press, eight drags to the offset (one
+                             event, the places before it in its trail) and the release
 mouse <kind> @text:<s>[#n]   press where the frame's cells show <s> (`_` = space; #n the n-th
                              occurrence in reading order)
 mouse <kind> @chrome:<s>     press on the first pixel chrome label containing <s>
