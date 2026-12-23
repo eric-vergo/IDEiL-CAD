@@ -234,7 +234,7 @@ The CAD workspace (the manual's page *Known Limits of the CAD Workspace* has the
   Areas never have one.
 - Chamfers and rounds along selected edges are always "approximate". A few give a slightly wrong
   volume or take an edge that you did not select, and rounds exist only along lines and circles.
-- leancad refuses some correct shapes because it cannot decide a step. It says which step.
+- leancad refuses some correct shapes because it cannot decide a step. The message gives the reason.
 - Some faces have no triangles in the view, and the view names them.
 - A solid can take many seconds to measure, and leancad's work in the process of the file has no limit
   on its memory.
