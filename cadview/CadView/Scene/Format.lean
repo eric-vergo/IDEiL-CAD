@@ -36,7 +36,7 @@ def magic : ByteArray := "CADSCENE".toUTF8
 
 /-- The version of the format that this module writes and reads. A file of any other version is
 refused. -/
-def version : Nat := 2
+def version : Nat := 3
 
 /-- The size of the header in bytes: the magic (8), the version (4), the label of the scene (4),
 the box (6 numbers of 8 bytes), the deviation (8), and the counts of vertices, faces and edges and
@@ -61,16 +61,17 @@ def triangleBytes : Nat := 12
 /-- The size of one point of an edge in bytes: three numbers of 8 bytes. -/
 def pointBytes : Nat := 24
 
-/-- The fewest bytes a face can take: the identifier (4), the label (1), the flag of the source
-range (1), the length of the tag (4) and the count of triangles (4). -/
-def faceMinBytes : Nat := 14
+/-- The fewest bytes a face can take: the identifier (4), the label (1), the length of the kind of
+its surface (4), the count of tags (4) and the count of triangles (4). -/
+def faceMinBytes : Nat := 17
 
 /-- The fewest points of an edge: a polyline needs two ends. -/
 def edgeMinPoints : Nat := 2
 
-/-- The fewest bytes an edge can take: the identifier (4), the label (1), the flag of the source
-range (1), the length of the tag (4), the count of points (4) and two points. -/
-def edgeMinBytes : Nat := 14 + edgeMinPoints * pointBytes
+/-- The fewest bytes an edge can take: the identifier (4), the label (1), the byte that says whether
+its place is steady (1), the count of its faces (1), its place among the edges between them (4), the
+count of points (4) and two points. -/
+def edgeMinBytes : Nat := 15 + edgeMinPoints * pointBytes
 
 /-- The largest scene file read, in bytes (64 MiB). The decoded scene takes at most about twice
 the file's size in memory (an index of 4 bytes is held in 8), so this keeps one scene near the
@@ -96,17 +97,24 @@ def maxEdges : Nat := 65536
 /-- The most points in all edges of a scene together (2^20), the same budget as `maxVertices`. -/
 def maxPoints : Nat := 1024 * 1024
 
-/-- The longest tag in bytes (256). A lasting name of a face or an edge is a short identifier; at
-`maxFaces + maxEdges` parts the tags then take at most 32 MiB, and the file's own size bounds
-them first. -/
+/-- The most tags of a face (32). A face carries a tag for each named part of the recipe around it,
+and a part named at more than a few levels is rare. -/
+def maxFaceTags : Nat := 32
+
+/-- The longest tag in bytes (256). A name that a user gives a part is a short identifier, and the
+size of the file bounds the tags of all faces together. -/
 def maxTagBytes : Nat := 256
 
 /-- The longest message in bytes (64 KiB): a few paragraphs, as the strings of an image manifest. -/
 def maxMessageBytes : Nat := 64 * 1024
 
-/-- The largest offset in a source range (256 MiB): IDEiL opens no source file larger than this
-(`Ideil.Rt.IO.userFileMax`), so a larger offset cannot be in the file. -/
-def maxSourceBytes : Nat := 256 * 1024 * 1024
+/-- The longest kind of a surface in bytes (32): one of the kernel's few words, such as
+`cylinder`. -/
+def maxSurfaceBytes : Nat := 32
+
+/-- The most faces that meet in one edge (4). Two faces meet in an edge of a solid as a rule; four
+do where two of its parts touch along the edge. -/
+def maxEdgeFaces : Nat := 4
 
 /-- The caps of one decode. The defaults are the named constants above; a test lowers one to
 reach it with a small file. -/
@@ -123,12 +131,16 @@ structure Caps where
   edges : Nat := maxEdges
   /-- The most points, in all edges together. -/
   points : Nat := maxPoints
+  /-- The most tags of one face. -/
+  tags : Nat := maxFaceTags
   /-- The longest tag, in bytes. -/
   tagBytes : Nat := maxTagBytes
   /-- The longest message, in bytes. -/
   messageBytes : Nat := maxMessageBytes
-  /-- The largest offset in a source range. -/
-  sourceBytes : Nat := maxSourceBytes
+  /-- The longest kind of a surface, in bytes. -/
+  surfaceBytes : Nat := maxSurfaceBytes
+  /-- The most faces that meet in one edge. -/
+  edgeFaces : Nat := maxEdgeFaces
   deriving Repr, Inhabited
 
 /-- What a cap, a count or a length of the file counts. -/
@@ -145,8 +157,14 @@ inductive Quantity where
   | edges
   /-- The points of all edges. -/
   | points
+  /-- The tags of a face. -/
+  | tags
   /-- The bytes of a tag. -/
   | tagBytes
+  /-- The bytes of the kind of a surface. -/
+  | surfaceBytes
+  /-- The faces that meet in an edge. -/
+  | edgeFaces
   /-- The bytes of the message. -/
   | messageBytes
   /-- The bytes that the counts of the header need after it. -/
@@ -161,7 +179,10 @@ def Quantity.text : Quantity → String
   | .faces => "faces"
   | .edges => "edges"
   | .points => "points of edges"
+  | .tags => "tags of a face"
   | .tagBytes => "bytes of a tag"
+  | .surfaceBytes => "bytes of the kind of a surface"
+  | .edgeFaces => "faces of an edge"
   | .messageBytes => "bytes of the message"
   | .body => "bytes after the header"
 
@@ -224,7 +245,8 @@ def privateOrNonchar (n : Nat) : Bool :=
   (0xE000 ≤ n && n ≤ 0xF8FF) || (0xF0000 ≤ n && n ≤ 0xFFFFD) || (0x100000 ≤ n && n ≤ 0x10FFFD) ||
     (0xFDD0 ≤ n && n ≤ 0xFDEF) || n % 0x10000 ≥ 0xFFFE
 
-/-- Whether a tag (`lines` false) or the message (`lines` true) may hold the character `c`.
+/-- Whether a tag or the kind of a surface (`lines` false) or the message (`lines` true) may hold
+the character `c`. The rule of a tag is also that of the kind.
 
 * Refused in both: the control characters (U+0000 to U+001F, U+007F to U+009F), except a line
   feed and a tab in the message; the characters that change the order of the text around them

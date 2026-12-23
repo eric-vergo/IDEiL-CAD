@@ -336,7 +336,8 @@ handler of the caller for the requests that are not `Engine` fields (`Req.autoBl
 `confirm` is the caller's too (`Embedded.create`), because the modules of the projects are above
 this one: it asks Lake about an import that leads to the CAD library, with `permit`, in this
 process. A CAD worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD
-requests itself (`CadAnswer.answer`, `LinksAnswer.answer`, `SketchAnswer.answer`), from the document version and text that it was last given. -/
+requests itself (`CadAnswer.answer`, `LinksAnswer.answer`, `SketchAnswer.answer`), from the document
+version and text that it was last given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
     (extra : Req → Option (IO Resp) := fun _ => none)
