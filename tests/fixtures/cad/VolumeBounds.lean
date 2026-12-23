@@ -549,7 +549,8 @@ run_cmd do
   for ms in [50, 150, 300, 600, 1500] do
     let before := (← get).messages
     modify ({ · with messages := {} })
-    withScope (fun s => { s with opts := cad.timeout.set s.opts ms }) do
+    withScope (fun s => { s with
+        opts := cad.bounds.set (cad.timeout.set s.opts ms) true }) do
       elabCommand (← `(command| #cad halfSeen))
     let said ← (← get).messages.toList.mapM (·.data.toString)
     modify ({ · with messages := before })
