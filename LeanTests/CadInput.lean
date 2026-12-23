@@ -103,12 +103,15 @@ def camera (check : Check) : IO Unit := do
 
 /-! ## The layers -/
 
+/-- A runner of commands for the layers that runs none. -/
+def noRun (_ : Command) (s : State) : State × Array Cmd := (s, #[])
+
 /-- Stand-in layers: each named one takes what `takes` says, and its answer carries its name, so
 that the order and the holder show. Each writes its place to `noneAt` of the view. -/
 def stand (takes : Array Layer) : Array LayerHandler :=
-  cadLayers.map fun h =>
+  (cadLayers noRun).map fun h =>
     let ok := takes.contains h.layer
-    let n := cadLayers.findIdx (·.layer == h.layer)
+    let n := (cadLayers noRun).findIdx (·.layer == h.layer)
     let mark (s : State) : State × Array Cmd :=
       (s.modifyDoc fun d => { d with cad := { d.cad with noneAt := some n } }, #[])
     { layer := h.layer
@@ -116,7 +119,7 @@ def stand (takes : Array Layer) : Array LayerHandler :=
       key := fun s _ => if ok then some (mark s) else none }
 
 /-- The layer whose stand-in got the last event. -/
-def got (s : State) : Option Layer := do (← cadLayers[(← s.cur.cad.noneAt)]?).layer
+def got (s : State) : Option Layer := do (← (cadLayers noRun)[(← s.cur.cad.noneAt)]?).layer
 
 /-- `s` with no record of an event. -/
 def fresh (s : State) : State :=
@@ -134,32 +137,32 @@ def layers (check : Check) (s : State) : IO Unit := do
   let out := (0, 0)
   let all := stand #[.ring, .sketch, .camera, .select]
   let two := stand #[.camera, .select]
-  let some (held, _) := s.cadPointer (at_ .press mid) two
+  let some (held, _) := s.cadPointer noRun (at_ .press mid) two
     | check "cad input: a layer takes a press" false ""
   check "cad input: the first layer that takes a press gets it and holds the pointer"
     (got held == some .camera && held.cur.cad.owner == some .camera &&
-      ((s.cadPointer (at_ .press mid) all).map (got ·.1)) == some (some .ring)) ""
+      ((s.cadPointer noRun (at_ .press mid) all).map (got ·.1)) == some (some .ring)) ""
   check "cad input: a press outside the picture, or one that no layer takes, is not theirs"
-    ((s.cadPointer (at_ .press out) all).isNone &&
-      (s.cadPointer (at_ .press mid) (stand #[])).isNone) ""
+    ((s.cadPointer noRun (at_ .press out) all).isNone &&
+      (s.cadPointer noRun (at_ .press mid) (stand #[])).isNone) ""
   -- every event until the release goes to the holder, also outside the picture
-  let (s1, r1) := (fresh held).cadOwned (at_ .drag out) all
+  let (s1, r1) := (fresh held).cadOwned noRun (at_ .drag out) all
   let s1 := (r1.map (·.1)).getD s1
   check "cad input: the holder gets a motion outside the picture, before the layers above it"
     (got s1 == some .camera && s1.cur.cad.owner == some .camera) ""
-  let (s2, r2) := (fresh s1).cadOwned (at_ .press mid .right) all
+  let (s2, r2) := (fresh s1).cadOwned noRun (at_ .press mid .right) all
   let s2 := (r2.map (·.1)).getD s2
-  let (s3, r3) := (fresh s2).cadOwned (at_ .release mid .right) all
+  let (s3, r3) := (fresh s2).cadOwned noRun (at_ .release mid .right) all
   let s3 := (r3.map (·.1)).getD s3
   check "cad input: another button goes to the holder and ends nothing"
     (got s2 == some .camera && got s3 == some .camera && s3.cur.cad.owner == some .camera) ""
-  let (s4, r4) := (fresh s3).cadOwned (at_ .release out) all
+  let (s4, r4) := (fresh s3).cadOwned noRun (at_ .release out) all
   let s4 := (r4.map (·.1)).getD s4
   check "cad input: the release goes to the holder and frees the pointer"
     (got s4 == some .camera && s4.cur.cad.owner.isNone &&
-      (s4.cadOwned (at_ .drag mid) all).2.isNone) ""
-  let (lost, none1) := (fresh held).cadOwned (at_ .drag mid .none) all
-  let (again, none2) := (fresh held).cadOwned (at_ .press mid) all
+      (s4.cadOwned noRun (at_ .drag mid) all).2.isNone) ""
+  let (lost, none1) := (fresh held).cadOwned noRun (at_ .drag mid .none) all
+  let (again, none2) := (fresh held).cadOwned noRun (at_ .press mid) all
   check "cad input: a motion with no button, or a new press of the same one, ends a lost hold"
     (none1.isNone && lost.cur.cad.owner.isNone && got lost == none &&
       none2.isNone && again.cur.cad.owner.isNone) ""
@@ -167,11 +170,12 @@ def layers (check : Check) (s : State) : IO Unit := do
   let palette := (cmd s .palette).1
   let heldUnder := (cmd held .palette).1
   check "cad input: an overlay keeps the pointer and the keys from every layer"
-    (palette.overlay.isSome && (palette.cadPointer (at_ .press mid) all).isNone &&
-      (heldUnder.cadOwned (at_ .drag mid) all).2.isNone &&
-      (palette.cadLayerKey .esc {} all).isNone && !palette.finePointer mid) ""
+    (palette.overlay.isSome && (palette.cadPointer noRun (at_ .press mid) all).isNone &&
+      (heldUnder.cadOwned noRun (at_ .drag mid) all).2.isNone &&
+      (palette.cadLayerKey noRun .esc {} all).isNone && !palette.finePointer mid) ""
   -- Escape
-  let esc (takes : Array Layer) : Option Layer := do got (← s.cadLayerKey .esc {} (stand takes)).1
+  let esc (takes : Array Layer) : Option Layer := do
+    got (← s.cadLayerKey noRun .esc {} (stand takes)).1
   check "cad input: Escape goes to the first layer that takes it"
     (esc #[.ring, .sketch, .camera, .select] == some .ring &&
       esc #[.sketch, .select] == some .sketch && esc #[.select] == some .select &&
@@ -268,15 +272,17 @@ def links : CadLinks :=
       { key := "b", module? := some `Part.B, range? := some ⟨⟨9, 0⟩, ⟨9, 1⟩⟩ }]
     faces := #[#[1, 0], #[2]] }
 
-/-- A sketch of two points, the segment between them and a circle. -/
+/-- A sketch of two points, the segment between them and a circle, with one place. -/
 def sketch : CadSketchData :=
   let bits (x : Float) : UInt64 := x.toBits
   { version := 3, decl := `a
-    entities := #[{ kind := .point, name := "p", state := .fixed }, { kind := .point, name := "q" },
+    entities := #[{ kind := .point, name := "p", var := "a", state := .fixed },
+      { kind := .point, name := "q" },
       { kind := .segment, name := "s", points := #[0, 1], state := .conflict },
       { kind := .circle, name := "c", points := #[0], range? := some ⟨⟨7, 0⟩, ⟨8, 0⟩⟩ }]
     constraints := #[{ text := "p is fixed", entities := #[0], repeats := true
                        dimension? := some ⟨⟨0, 9⟩, ⟨0, 10⟩⟩ }]
+    places := #[{ point := 1, x? := some ⟨⟨0, 9⟩, ⟨0, 10⟩⟩, y? := some ⟨⟨7, 0⟩, ⟨7, 1⟩⟩ }]
     values := #[bits 0, bits 0.5, bits (-1), bits 1e300, bits 2], freedom := 3
     refusal := "no", insert? := some (1, 1, 2) }
 
@@ -307,16 +313,20 @@ def messages (check : Check) : IO Unit := do
   check "cad input: a sketch keeps its parts and only the ranges of the text"
     (match checkSketch text sketch with
       | .ok d => d.entities.all (·.range?.isNone) && d.values == sketch.values &&
-        d.constraints.all (·.dimension?.isSome) && d.insert? == sketch.insert?
+        d.constraints.all (·.dimension?.isSome) &&
+        d.places.all (fun p => p.x?.isSome && p.y?.isNone) && d.insert? == sketch.insert?
       | .error _ => false) ""
   let bad (d : CadSketchData) : Bool := (checkSketch text d).toOption.isNone
+  let more (e : CadSketchEntity) : CadSketchData :=
+    { sketch with entities := sketch.entities.push e }
   check "cad input: a sketch with a wrong place, count or number is refused"
     (bad { sketch with values := sketch.values.pop } &&
       bad { sketch with values := sketch.values.set! 0 (0 / 0 : Float).toBits } &&
       bad { sketch with constraints := #[{ entities := #[4] }] } &&
-      bad { sketch with entities := sketch.entities.push
-        { kind := .segment, points := #[0, 2] } } &&
-      bad { sketch with entities := sketch.entities.push { kind := .arc, points := #[0] } }) ""
+      bad { sketch with places := #[{ point := 2 }] } &&
+      bad { sketch with places := #[{ point := 9 }] } &&
+      bad (more { kind := .segment, points := #[0, 2] }) &&
+      bad (more { kind := .arc, points := #[0] })) ""
 
 /-! ## The names of a scene -/
 

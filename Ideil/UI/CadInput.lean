@@ -45,9 +45,10 @@ structure Cad.LayerHandler where
   /-- Its keys. -/
   key : State → Key → Option (State × Array Cmd)
 
-/-- The layers of a CAD view, in their order. -/
-def cadLayers : Array Cad.LayerHandler :=
-  #[{ layer := .ring, mouse := State.ringMouse, key := State.ringKey },
+/-- The layers of a CAD view, in their order. The ring runs its command with `run`
+(`Command.run`). -/
+def cadLayers (run : Command → State → State × Array Cmd) : Array Cad.LayerHandler :=
+  #[{ layer := .ring, mouse := State.ringMouse run, key := State.ringKey run },
     { layer := .sketch, mouse := State.sketchMouse, key := State.sketchKey },
     { layer := .camera, mouse := State.cadCameraMouse, key := State.cadCameraKey },
     { layer := .select, mouse := State.cadSelectMouse, key := State.cadSelectKey }]
@@ -61,7 +62,8 @@ private def cadLetGo (s : State) : State :=
 /-- The event `m` for the layer that holds the pointer of the active CAD view, and the state for the
 other handlers when none holds it. A new press of the same button and a motion with no button held
 end a hold whose release never came. -/
-def cadOwned (s : State) (m : Mouse) (layers : Array Cad.LayerHandler := cadLayers) :
+def cadOwned (run : Command → State → State × Array Cmd) (s : State) (m : Mouse)
+    (layers : Array Cad.LayerHandler := cadLayers run) :
     State × Option (State × Array Cmd) :=
   if !s.cadTakesInput then (s, none) else
   let p := s.cur.cad
@@ -89,7 +91,8 @@ def cadOwned (s : State) (m : Mouse) (layers : Array Cad.LayerHandler := cadLaye
 /-- The event `m` over the picture of the active CAD view for the first layer that takes it. A press
 that a layer takes is its own until the release. `none`: outside the picture, or no layer takes
 it. -/
-def cadPointer (s : State) (m : Mouse) (layers : Array Cad.LayerHandler := cadLayers) :
+def cadPointer (run : Command → State → State × Array Cmd) (s : State) (m : Mouse)
+    (layers : Array Cad.LayerHandler := cadLayers run) :
     Option (State × Array Cmd) := do
   if !s.cadTakesInput then none
   let l := layout s
@@ -102,14 +105,15 @@ def cadPointer (s : State) (m : Mouse) (layers : Array Cad.LayerHandler := cadLa
     { q with owner := some h.layer, ownerButton := m.button }
   return ({ s' with focus := .editor }.modifyCad a.src hold, c)
 
-/-- A pinch, for the CAD view under the pointer in either editor group; the focus stays. Nothing
-else takes a pinch. -/
-def cadPinch (s : State) (m : Mouse) : State × Array Cmd :=
-  match s.cadPointer m with
+/-- A pinch, or a trackpad scroll event without a distance, for the CAD view under the pointer in
+either editor group; the focus stays. Nothing else takes them. -/
+def cadPinch (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
+    State × Array Cmd :=
+  match s.cadPointer run m with
   | some r => r
   | none =>
     if !s.isSplit then (s, #[]) else
-    match s.swapped.cadPointer m with
+    match s.swapped.cadPointer run m with
     | some (s', c) => ({ s'.swapped with focus := s.focus }, c)
     | none => (s, #[])
 
@@ -136,9 +140,10 @@ def cadPointerLeft (s : State) (m : Mouse) : State :=
 
 /-- The key `k` for the first layer of the active CAD view that takes it. An open ring takes its
 keys whatever pane has the focus. -/
-def cadLayerKey (s : State) (k : Key) (m : Mods) (layers : Array Cad.LayerHandler := cadLayers) :
-    Option (State × Array Cmd) :=
-  if !s.cadTakesInput || m.ctrl || m.alt then none else
+def cadLayerKey (run : Command → State → State × Array Cmd) (s : State) (k : Key)
+    (m : Mods) (layers : Array Cad.LayerHandler := cadLayers run) : Option (State × Array Cmd) :=
+  -- Escape closes a ring that is held open with Ctrl and Shift
+  if !s.cadTakesInput || ((m.ctrl || m.alt) && !(k == .esc && s.ring.isSome)) then none else
   if s.focus != .editor && s.ring.isNone then none else
   layers.findSome? (·.key s k)
 
