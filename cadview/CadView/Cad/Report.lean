@@ -262,7 +262,8 @@ def valueText (l : Scene.Label) (v : Enclosed) : String :=
 inductive About where
   /-- A recipe: `LeanKernel.Solid.volumeWithin`. -/
   | recipe
-  /-- A loft, or a loft with solids: `LeanKernel.Loft.bounds`, `LeanKernel.Loft.Built.volumeWithin`. -/
+  /-- A loft, or a loft with solids: `LeanKernel.Loft.bounds`,
+  `LeanKernel.Loft.Built.volumeWithin`. -/
   | loft
   deriving BEq, Repr, Inhabited
 
@@ -287,10 +288,12 @@ def boundsLabel : About → String
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
 def boundsMeaning : About → String
-  | .recipe => "Computed bounds, not proved: the volume of the recipe lies between them by leancad's \
-      calculation in whole numbers from the recipe alone. No proof covers that calculation yet."
-  | .loft => "Computed bounds, not proved: the volume of the loft lies between them by leancad's \
-      calculation from the outlines and the choices of the loft. No proof covers that calculation."
+  | .recipe => "Computed bounds, not proved: the volume of the recipe lies between them by \
+      leancad's calculation in whole numbers from the recipe alone. No proof covers that \
+      calculation yet."
+  | .loft => "Computed bounds, not proved: the volume of the loft lies between them by \
+      leancad's calculation from the outlines and the choices of the loft. No proof covers that \
+      calculation."
 
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
@@ -328,10 +331,10 @@ a recipe that is marked exact. -/
 def markMeaning (a : VolumeBounds) : String :=
   match a.mark with
   | .exact => ""
-  | .rounded => "\nThe recipe is marked rounded: it holds a number near the true one. The bounds are \
-      those of the recipe with that number, not of the solid that it stands for."
-  | .approximate => "\nThe recipe is marked approximate: it can hold a surface near the true one. The \
-      bounds are those of the recipe as it is, not of the solid that it stands for."
+  | .rounded => "\nThe recipe is marked rounded: it holds a number near the true one. The bounds \
+      are those of the recipe with that number, not of the solid that it stands for."
+  | .approximate => "\nThe recipe is marked approximate: it can hold a surface near the true one. \
+      The bounds are those of the recipe as it is, not of the solid that it stands for."
 
 /-- The numbers of the bounds `a`. Those of a recipe are written by leancad's
 `LeanKernel.Tight.Answer.told` and in no other way: `LeanKernel.Solid.volumeWithin_shown` is about
@@ -373,7 +376,8 @@ def volumeText (l : Scene.Label) (v : Enclosed) (b : Bounds) (suffix : String :=
   | .running => value ++ under "bounds on it are being computed"
   | .none why => value ++ under s!"no bounds: {why}"
   | .found a confirmed =>
-    if confirmed && l == .approximate then s!"volume {boundsNumbers a}, {boundsWords a confirmed}{suffix}"
+    if confirmed && l == .approximate then
+      s!"volume {boundsNumbers a}, {boundsWords a confirmed}{suffix}"
     else value ++ under s!"{boundsWords a confirmed}: {boundsNumbers a}"
 
 /-- `n` things of the name `one`, plural `many`. -/
@@ -425,8 +429,8 @@ def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compil
 computes from the recipe. It calls neither of them right. -/
 def disagreementText (v : Enclosed) (a : VolumeBounds) (advice : String) : String :=
   s!"The two volumes that leancad computes for this solid disagree: {aboutText v} from its \
-    boundary, and {boundsNumbers a} as bounds from its recipe alone. One of them is wrong, which is a \
-    defect of leancad.{advice} No value of this solid is shown."
+    boundary, and {boundsNumbers a} as bounds from its recipe alone. One of them is wrong, which \
+    is a defect of leancad.{advice} No value of this solid is shown."
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up
 when it is true, so that a lower bound is shown no larger and an upper bound no smaller than it

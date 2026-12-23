@@ -139,8 +139,8 @@ register_option cad.boundsDepth : Nat := {
 register_option cad.timeout : Nat := {
   defValue := 30000
   descr := "how long #cad works on a solid, in milliseconds: the bounds on its volume, Lean's \
-    check of the recipe and the measuring program stop then (leancad's own computation in the process of \
-    the file cannot be stopped, and goes on)"
+    check of the recipe and the measuring program stop then (leancad's own computation in the \
+    process of the file cannot be stopped, and goes on)"
 }
 
 /-- Whether `#cad` computes tight bounds on the volume. -/
@@ -229,8 +229,8 @@ def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (re
 def spawnComputation (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (depth : Nat) : BaseIO Measure.Computation := do
   let recipe ← IO.Promise.new (α := Option ByteArray)
-  -- (`spawnWith` keeps the evaluation inside a task: written into an action here, it would run before
-  -- the task is made)
+  -- (`spawnWith` keeps the evaluation inside a task: written into an action here, it would run
+  -- before the task is made)
   let whole ← BaseIO.mapTask (t := spawnWith env opts decl result id) (prio := .dedicated) fun
     | .error e => do recipe.resolve none; return .error e
     | .ok v => do
@@ -874,8 +874,8 @@ private structure BoundsJob where
   /-- The recipe that Lean's kernel accepted for the term, when the verified measuring program
   computes the bounds; else they are not confirmed. -/
   bound? : Option Measure.BoundRequest := none
-  /-- True when the verified measuring program computes the bounds of what Lean's kernel accepted for
-  the term. -/
+  /-- True when the verified measuring program computes the bounds of what Lean's kernel accepted
+  for the term. -/
   confirmed : Bool := bound?.isSome
 
 /-- How long a command with a host that hears of late answers waits for the bounds beside a value
@@ -1010,17 +1010,17 @@ private def reportLoft (whole : Piece) (trees : Array InfoTree)
   let compilation := cad.compilation.get (← getOptions)
   match bounds with
   | .found a confirmed =>
-    logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume and no area for \
-      a loft." compilation)
+    logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume and no area \
+      for a loft." compilation)
   | .running =>
-    logWarningAt whole.stx "leancad has not finished this loft yet: it is still being measured, and \
-      its number appears here by itself when the computation has ended."
+    logWarningAt whole.stx "leancad has not finished this loft yet: it is still being measured, \
+      and its number appears here by itself when the computation has ended."
   | .none why =>
     if why.startsWith Measure.loftRefused then
       logErrorAt ((← loftCall? trees whole).getD whole.stx) why
     else logErrorAt whole.stx s!"There are no bounds on the volume of this loft: {why}."
-  | .off => logErrorAt whole.stx "There is no number to show: leancad gives only bounds on the volume \
-      of a loft, and set_option cad.bounds false turns them off."
+  | .off => logErrorAt whole.stx "There is no number to show: leancad gives only bounds on the \
+      volume of a loft, and set_option cad.bounds false turns them off."
 
 private def bindWhole (session : Measure.Session) (fuel : Measure.Budget) (whole : Piece)
     (depth deadline : Nat) (c : Measure.Candidate) (p : Proposals)
@@ -1109,7 +1109,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   let t := whole.stx
   let e := whole.expr
   let env ← getEnv
-  -- an angle that leancad rounds is a number near the true one, also where no note in the recipe says it
+  -- an angle that leancad rounds is a number near the true one, also where no note in the recipe
+  -- says it
   let bounds := sel.marks.foldl (fun b m => b.marked (m.getD .exact)) bounds
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
@@ -1212,8 +1213,9 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   let ty ← inferType e
   let loft? ← loftKind? ty
   let some result ← (match loft? with | some r => pure (some r) | none => solidKind? ty)
-    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid) or a \
-        loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built), not a term of type{indentExpr ty}"
+    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid) or \
+        a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built), not a term of \
+        type{indentExpr ty}"
   if e.hasMVar || e.hasFVar then
     throwErrorAt t "#cad needs a closed term: this one depends on variables or holes"
   let some range := t.getRange? | throwErrorAt t "#cad needs a term with a place in the source"

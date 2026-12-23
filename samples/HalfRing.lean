@@ -7,9 +7,9 @@ import CadView
 /-!
 # Half a ring
 
-A ring (a torus) cut in two by a slanted plane through its centre. The plane meets the tube in curves
-along which leancad measures no face, so there is no exact volume and no area. `#cad` gives bounds
-on the volume from the recipe alone. The right value is `π² / 2`, about 4.934802.
+A ring (a torus) cut in two by a slanted plane through its centre. The plane meets the tube in
+curves along which leancad measures no face, so there is no exact volume and no area. `#cad` gives
+bounds on the volume from the recipe alone. The right value is `π² / 2`, about 4.934802.
 -/
 
 open LeanKernel Solid

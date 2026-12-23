@@ -27,9 +27,11 @@ def vase : Res Loft := Loft.through outlines (below := .square) (above := .leani
 
 #cad vase
 
-/-- A square to a square turned by an eighth of a turn; `first` is the corner that corner 0 goes to. -/
+/-- A square to a square turned by an eighth of a turn; `first` is the corner that corner 0
+goes to. -/
 def twisted (first : Nat) : Res Loft :=
-  Loft.through [.square 40 0, (Loft.Outline.square 30 40).turned 45] (matching := .starting [0, first])
+  Loft.through [.square 40 0, (Loft.Outline.square 30 40).turned 45]
+    (matching := .starting [0, first])
 
 #cad twisted 0
 

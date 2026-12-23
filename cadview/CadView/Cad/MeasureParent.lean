@@ -292,8 +292,8 @@ def BoundLoft.question (b : BoundLoft) : Question :=
   ⟨(loftFrame? · b.bytes), (loftReplyOf? · b.request)⟩
 
 /-- Bounds on a volume, by the verified measuring program for `s`, or in this process by `own` when
-there is no question for that program; `own` ends when what it is given says so. The work begins when
-one of the places for it is free, takes at most `limit` milliseconds and ends when nobody wants
+there is no question for that program; `own` ends when what it is given says so. The work begins
+when one of the places for it is free, takes at most `limit` milliseconds and ends when nobody wants
 it. -/
 def calculateBounds (s : Session) (ask? : Option Question)
     (own : BaseIO Bool → BaseIO BoundsAnswer) (limit : Nat) (wanted : BaseIO Bool) :

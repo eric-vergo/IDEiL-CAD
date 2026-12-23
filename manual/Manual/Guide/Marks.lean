@@ -335,12 +335,12 @@ tag := "marks-editor"
   * That anything is wrong. It continues only for the time of one Lake lookup.
 * * `[leancad computing]` after the engine's name
   * Lean finished the file, but leancad still computes a solid in the process of the engine. The
-    command of the solid waited for its limit (`cad.timeout`, 30 seconds if you do not set it, and at most 15 seconds before a first message) and
-    gave a warning. The number then appears by itself when the computation is complete: you do not
-    have to type or save. Or you deleted the command. In the supervised engine,
-    {cmd}[Lean: Restart Engine] ends the computation, and IDEiL ends it when the file no longer has
-    the command. In the embedded engine, the computation goes on until it is complete or until you
-    quit the editor.
+    command of the solid waited for its limit (`cad.timeout`, 30 seconds if you do not set it, and
+    at most 15 seconds before a first message) and gave a warning. The number then appears by itself
+    when the computation is complete: you do not have to type or save. Or you deleted the command.
+    In the supervised engine, {cmd}[Lean: Restart Engine] ends the computation, and IDEiL ends it
+    when the file no longer has the command. In the embedded engine, the computation goes on until
+    it is complete or until you quit the editor.
   * That a mark in the file is wrong or can change. It is a word about the work of the machine.
 * * *Printed statements match* in the Comparator audit
   * The two open files declare the same names with the same printed types, without `sorry` or an

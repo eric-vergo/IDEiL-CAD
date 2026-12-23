@@ -996,7 +996,8 @@ def boundsReplyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option Boun
 /-! ### Lofts
 
 leancad gives bounds on the volume of a loft, and no exact value. So the only question about a loft
-is that for its bounds, with the arguments of its call of `LeanKernel.Loft.through` as the recipe. -/
+is that for its bounds, with the arguments of its call of `LeanKernel.Loft.through` as the
+recipe. -/
 
 /-- The arguments of a call of `LeanKernel.Loft.through`. -/
 structure LoftRecipe where

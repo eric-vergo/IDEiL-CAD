@@ -309,7 +309,8 @@ def bounds (check : Check) : IO Unit := do
 the editor does, and the volume of the loft that it makes. The volumes are those that leancad's own
 command gives. -/
 def loftKinds (check : Check) : IO Unit := do
-  let head := "import CadView\nopen LeanKernel\ndef l := [Loft.Outline.square 40 0, .square 20 40]\n"
+  let head := "import CadView\nopen LeanKernel\n\
+    def l := [Loft.Outline.square 40 0, .square 20 40]\n"
   let plain := head ++ "#cad Loft.through l\n"
   eachDesk "" plain fun d => do
     let shows (what volume : String) : IO Unit :=
@@ -344,7 +345,8 @@ def loftKinds (check : Check) : IO Unit := do
     d.hand (head ++ "#cad Loft.through l (skin := .straight) (below := .square)\n")
     let ms ← settled d.eng
     check s!"{d.kind}: a refused loft has leancad's reason"
-      (ms.any (·.startsWith "leancad refused this loft: a loft with a straight skin whose")) s!"{ms}"
+      (ms.any (·.startsWith "leancad refused this loft: a loft with a straight skin whose"))
+      s!"{ms}"
 
 /-- A command waits for a solid that is computed for a command before it. Then the text above it
 changes, the engine starts again, the file gets another import, or the engine another file. -/
