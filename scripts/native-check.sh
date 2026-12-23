@@ -95,10 +95,10 @@ for s in $stages; do
   # shellcheck disable=SC2086
   case $s in
     ring) run ring bash -c "cc $san tests/build/ndof_ring.c -o $b/ndof-ring && $b/ndof-ring" ;;
-    rt) run rt "$b/ideil-rt-test" ;;
+    rt) run rt "$b/ideil-rt-test" --all ;;
     unit) run unit env IDEIL_TEST_SHARD=1/1 "$b/ideil-test" ;;
     stub) run stub $leak IDEIL_TEST_SHARD=1/1 "$b/ideil-gui-test" ;;
-    pass3d) run pass3d $leak "$b/ideil-pass3d-test" ;;
+    pass3d) run pass3d $leak "$b/ideil-pass3d-test" --all ;;
     native) run native env IDEIL_SUITE_BUILD=$out bash tests/gui/native_view.sh ;;
     terminal) run terminal env IDEIL_SUITE_BUILD=$out PYTHONPATH=tests/pty python3 -m unittest -v $PTY ;;
     engine) for l in $LANES; do

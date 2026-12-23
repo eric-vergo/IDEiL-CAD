@@ -13,7 +13,9 @@ with the check callback `ck` or the result counter `r`) as a *unit*, numbered in
 lines; every other line (the set-up, the totals) runs as written. A new test module's line is a
 unit without anyone listing it. What runs is picked by the environment:
 
-* nothing set: every unit, in order (`lake exe ideil-gui-test`).
+* nothing set: every unit, in order, when the program is started with `--all`
+  (`lake exe ideil-gui-test --all`; without it a test program starts nothing,
+  `LeanTests/Support/Args.lean`).
 * `IDEIL_TEST_SHARD=k/n` (`1 ≤ k ≤ n`): the units numbered `i` with `i % n = k - 1`, except the
   timing units. With `IDEIL_TEST_CLAIMS=<folder>` as well, the shards share out the units as they
   go instead: each untimed unit runs in the shard that first makes the folder's entry `<i>`, so the

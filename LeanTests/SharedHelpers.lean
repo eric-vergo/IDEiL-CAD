@@ -26,7 +26,7 @@ import Ideil.UI.Panel
 The shared helpers (`Ideil/Core/Hex`, …) and, for every cluster merged into one home, the edge
 cases where the old copies differed or could have differed, pinned through the callers' public
 functions before the merge, so a later change that alters a caller's output fails here. Run from
-`LeanTests/Gui.lean`'s `main` (`lake exe ideil-gui-test`).
+`LeanTests/Gui.lean`'s `main` (`lake exe ideil-gui-test --all`).
 -/
 
 namespace SharedHelpers

@@ -45,7 +45,7 @@ of the verified build. The identity is a key and cannot authenticate a program. 
 structure Request where
   /-- Identity from the trusted installation. -/
   build : ByteArray
-  /-- Depth of the comparison with the volume bounds. -/
+  /-- Depth of the comparison with the volume bounds, or `noComparison`. -/
   depth : Nat
   /-- True for a term of type `Res Solid`, false for `Solid`. -/
   result : Bool
@@ -609,12 +609,14 @@ private def putCheck : BoundsCheck → Put Unit
   | .within lo hi => do emit 0; putBounds (lo, hi)
   | .undecided lo hi => do emit 1; putBounds (lo, hi)
   | .noBounds => emit 2
+  | .notCompared => emit 3
 
 private def getCheck : Get BoundsCheck := do
   match ← takeByte with
   | 0 => return Function.uncurry BoundsCheck.within (← getBounds)
   | 1 => return Function.uncurry BoundsCheck.undecided (← getBounds)
   | 2 => return .noBounds
+  | 3 => return .notCompared
   | _ => failure
 
 private def putEnclosed (e : Enclosed) : Put Unit := do
@@ -725,7 +727,7 @@ private def getMeasured : Get Outcome := do
   let check ← getCheck
   guard (0 ≤ v.iv.hi && a.all (fun x => 0 ≤ x.iv.hi))
   match check with
-  | .noBounds => pure ()
+  | .noBounds | .notCompared => pure ()
   | .within lo hi | .undecided lo hi => guard (v.iv.lo ≤ hi && lo ≤ v.iv.hi)
   let r : Report := ⟨v.val, a.map (·.val), faces, edges, vertices, mark⟩
   return .measured ⟨r, v, a⟩ ⟨boundary, signs, exact⟩ check
@@ -763,10 +765,12 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 2 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 3 ++ kernelRevision.toUTF8
+
+private def depthOk (n : Nat) : Bool := n ≤ maxBoundsDepth || n == noComparison
 
 private def putHeader (r : Request) : Put Unit := do
-  guard (r.build.size == 32 && r.depth ≤ maxBoundsDepth && r.angles.size ≤ maxAngles)
+  guard (r.build.size == 32 && depthOk r.depth && r.angles.size ≤ maxAngles)
   appendBytes header
   appendBytes r.build
   emit r.depth.toUInt8
@@ -779,7 +783,7 @@ private def getHeader : Get (ByteArray × Nat × Bool × Nat) := do
   let depth := (← takeByte).toNat
   let result ← getBool
   let count ← getFixed 2
-  guard (depth ≤ maxBoundsDepth && count ≤ maxAngles)
+  guard (depthOk depth && count ≤ maxAngles)
   return (build, depth, result, count)
 
 private def putRecipe (result : Bool) (value : Res Solid) : Put Unit := do
@@ -843,6 +847,20 @@ def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
   | .measured .. => ⟨outcome, recipe? result v⟩
   | .failed .. => ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
   | .refused .. | .contradicted .. => ⟨outcome, none⟩
+
+/-- The candidate `c` of the solid `s`, its volume compared with leancad's bounds at the depth
+`depth` (`compareWithBounds`). A candidate without a report stays as it is. -/
+def Candidate.compared (c : Candidate) (s : Solid) (depth : Nat) : Candidate :=
+  match c.outcome with
+  | .measured m w _ =>
+    match compareWithBounds s m depth with
+    | .ok check => { c with outcome := .measured m w check }
+    | .error why => ⟨.contradicted why, none⟩
+  | _ => c
+
+/-- The solid with the bytes `recipe` (`recipe?`), `none` for the refusal of an operation. -/
+def solidOf? (result : Bool) (recipe : ByteArray) : Option Solid := do
+  (← decode maxRequest recipe (getRecipe result)).toOption
 
 /-- The request for the recipe with the bytes `recipe` (`recipe?`). -/
 def proposedFor? (build : ByteArray) (depth : Nat) (result : Bool) (recipe : ByteArray)

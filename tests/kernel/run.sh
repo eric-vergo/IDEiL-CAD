@@ -142,7 +142,7 @@ cl con-leche-cut-mid-line "$out/cutmid.ndjson" 3 'con-leche: .*:[0-9]+: '
 cl con-leche-missing-file "$out/no-such.ndjson" 1 'uncaught exception'
 
 # the rule, the census and the pin, and con-leche on hand-built declarations
-if "$root/.lake/build/bin/ideil-kernel-test" >"$out/unit.out" 2>&1; then ok "kernel-unit ($(tail -1 "$out/unit.out"))"
+if "$root/.lake/build/bin/ideil-kernel-test" --all >"$out/unit.out" 2>&1; then ok "kernel-unit ($(tail -1 "$out/unit.out"))"
 else ko "kernel-unit" "$out/unit.out"; fi
 
 echo "kernel tests: $pass passed, $fail failed"

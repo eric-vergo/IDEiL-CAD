@@ -252,13 +252,6 @@ reference belongs to the process and not to an import: an environment that held 
 own would never be freed. -/
 private initialize kept : IO.Ref (Option Kept) ← IO.mkRef none
 
-private unsafe def sameEnvUnsafe (a b : Environment) : Bool := ptrEq a b
-
-/-- True only if `a` and `b` are the same object. The environment that is kept stays alive, so no
-other one has its address. A `false` for equal environments costs a computation and no more. -/
-@[implemented_by sameEnvUnsafe]
-private opaque sameEnv (a b : Environment) : Bool
-
 /-- The scene of the solid of the `#cad` command whose definition is `decl` (`sceneBytesOf`), or
 why there is none. The boundary stays for the next request (`kept`): a request for the same
 definition of the same environment gets what it would compute. -/

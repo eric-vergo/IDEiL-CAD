@@ -31,9 +31,10 @@ def bytesOf (e : Expr) : TermElabM ByteArray := do
   return bytes
 
 /-- Whether the kernel accepts the recipe within `ms` milliseconds. -/
-def accepts (e : Expr) (bytes : ByteArray) (ms : Nat) : TermElabM Bool := do
-  Budget.within ((← IO.monoMsNow) + ms) fun b =>
-    return (← (bindLoft b build e bytes).run).isOk
+def accepts (e : Expr) (bytes : ByteArray) (ms : Nat) : CoreM Bool :=
+  onThread do
+    Budget.within ((← IO.monoMsNow) + ms) fun b =>
+      return (← (bindLoft b build e bytes).run).isOk
 
 run_cmd Command.liftTermElabM do
   let terms ← #[← `(Loft.through outlines), ← `(Loft.through outlines (skin := .straight)),
@@ -100,3 +101,25 @@ run_cmd do
     unless (← Source.links env {} #[] r.decl) matches .error _ do throwError "links of a loft"
   unless evalLoft env {} rs[1]!.decl false (fun _ => ()) matches .error _ do throwError "another type"
   logInfo "CAD lofts keep their type"
+
+/-- A length from floating point, cut to three places. -/
+def third : Rat := mkRat (Float.sqrt 10 * 1000).floor.toUInt64.toNat 1000
+
+-- a number from floating point has its note, in the term and in a definition, and leancad's own
+-- work on a loft with exact numbers has none
+run_cmd do
+  let words := "for a recipe that can hold rounded numbers"
+  for (t, noted) in [(← `(Loft.through [.square 4 0, .square 2 4]), false),
+      (← `((Loft.through [.square 4 0, .square 2 4]).built), false),
+      (← `(Loft.through [.square (Surd.ofRat third) 0, .square 2 4]), true),
+      (← `((Loft.through [.square (Surd.ofRat third) 0, .square 2 4]).built), true),
+      (← `(Loft.through [.square 4 0, .square 2 (mkRat (Float.floor 4.5).toUInt64.toNat 1)]),
+        true)] do
+    let before := (← get).messages
+    modify ({ · with messages := {} })
+    Command.elabCommand (← `(command| #cad $t))
+    let said ← (← get).messages.toList.mapM (·.data.toString)
+    modify ({ · with messages := before })
+    unless said.any (·.startsWith "volume ") && said.any (·.contains words) == noted do
+      throwError "{t}: {said}"
+  logInfo "CAD lofts from floating point have their note"

@@ -610,6 +610,11 @@ the kinds of oracle. The design choices:
   computed at start, 0.17 s with every such value a function (what is left, about 0.03 s, is spread over the
   modules); `SharedSettingsFolder.run`, alone, 482 s with the first and 4.7 s with the second; `ideil-test`
   0.07 s in both. A bound inside a Lean timing unit was rejected: the unit cannot see its own program's start.
+- **A test program starts nothing by accident** (`LeanTests/Support/Args.lean`). `--all` runs everything, `--help`
+  lists the options and the variables that select a part, and a start that selects nothing, or has an option
+  that the program does not know, ends with exit code 2 and one line. A selection by the environment
+  (`IDEIL_TEST_UNITS`, `IDEIL_TEST_SHARD`, a variable of one part) counts as one. `LeanTests/ProgramArgs.lean`
+  checks the rules, and the `start-cost` stage starts each test program in the three ways.
 - **Every bound on a measured time is in the discipline**: no row of `scripts/clock-allow.txt` holds
   one. A test that is not a timing unit and bounds a latency measures it through the support module
   (`timeOf`, `Stamp.now` and `Stamp.elapsed`; `timedPure` for CPU time) and judges it with

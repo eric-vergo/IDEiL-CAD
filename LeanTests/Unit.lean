@@ -27,6 +27,8 @@ import Ideil.Project.BlueprintCache
 import Ideil.Project.Search
 import Ideil.Project.Git
 import Ideil.UI.Panel
+import LeanTests.ProgramArgs
+import LeanTests.Support.Args
 import LeanTests.Support.Said
 
 /-!
@@ -40,7 +42,7 @@ prints the totals. Every line of `main` is a test unit (`LeanTests/Support/Units
 that bound a measured time are in timing units (`lexTiming`, `abbrevTiming`, `pasteTiming`,
 `VtT.timing`, `HighlightTests.timing`), which `scripts/qa.sh` runs in its `unit-timing` stage
 under the machine-wide timing lock, apart from the `unit` stage. The embedded-engine helpers that
-need `Lean.*` are in `LeanTests/Engine.lean`. Run it with `lake exe ideil-test`.
+need `Lean.*` are in `LeanTests/Engine.lean`. Run it with `lake exe ideil-test --all`.
 -/
 
 open Ideil.Core Ideil.Term Ideil.UI
@@ -5021,16 +5023,32 @@ def highlightTests (r : IO.Ref Result) : IO Unit := do
   let (hp, hf) ← hr.get
   r.modify fun x => { x with passed := x.passed + hp, failed := x.failed + hf }
 
+/-- The checks of the test programs' command line (`LeanTests.ProgramArgs`). -/
+def programArgsTests (r : IO.Ref Result) : IO Unit :=
+  LeanTests.ProgramArgs.run (boundsOf r)
+
+/-- What the unit test program can run. -/
+def program : LeanTests.Support.Program where
+  name := "ideil-test"
+  env := [
+    ⟨"IDEIL_TEST_UNITS=NAME,…", "the units with these names (lines of `main`)"⟩,
+    ⟨"IDEIL_TEST_SHARD=K/N", "one shard of the units, or the timing units (`timing`)"⟩
+  ]
+
 /-- Runs every unit test group and prints the totals; the exit code is 1 on any failure. Each line
 `f … r` below is a test unit (`LeanTests/Support/Units.lean`): `IDEIL_TEST_SHARD=1/1` runs the
 untimed ones (the `unit` stage of `scripts/qa.sh`), `IDEIL_TEST_SHARD=timing` the timing units one
-after the other under the timing lock (the `unit-timing` stage); nothing set runs them all in
-order. -/
-def main : IO UInt32 := LeanTests.Support.withScratch <| units% do
+after the other under the timing lock (the `unit-timing` stage); `--all` runs them all in order. A
+start without a selection is refused (`LeanTests/Support/Args.lean`). -/
+def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch <| units% do
   -- run as `LeanTests.SpawnHygiene`'s probe: that check's part, nothing else
   if let some code ← LeanTests.SpawnHygiene.probe? then return code
+  if let some code ← LeanTests.Support.argsAnswered? program args then return code
+  let selected := (← LeanTests.Support.unitPick) != .all
+  if let some code ← LeanTests.Support.nothingAsked? program args selected then return code
   let r ← IO.mkRef ({} : Result)
   disableHomeFiles  -- never the user's ~/.config/ideil-cad/ files (Support.Check)
+  programArgsTests r
   coreChecks r
   pasteTiming r  -- a timing unit
   lexTests r

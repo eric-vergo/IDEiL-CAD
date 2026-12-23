@@ -219,7 +219,7 @@ picture from the CPU. The 2D backend is not affected.
   uploads and draws are answered unavailable and frees done, the target keeps its pixels, the message
   is on stderr once, and the pass started afresh on its own shaders draws the same frame. `qa.sh` builds and runs the program (its stages `pass3d-build` and
   `pass3d`); a change to `c/ideil_r_metal*` or to the pass's Lean modules is checked with it before
-  it lands (the gate's `--test .lake/build/bin/ideil-pass3d-test`).
+  it lands (the gate's `--test .lake/build/bin/ideil-pass3d-test --all`).
 
 ## Alternatives not taken
 
