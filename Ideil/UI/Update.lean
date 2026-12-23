@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.CadInput
 import Ideil.UI.Run
 import Ideil.UI.RunSmooth
 import Ideil.UI.RunImageSource
@@ -269,7 +270,7 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
     else
     -- the theme editor tab and its picker, an image tab, a Markdown preview
     match s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
-        s.cadKey k m with
+        s.cadLayerKey k m <|> s.cadKey k m with
     | some r => r
     | none =>
     match s.welcomeKey Command.run k m with  -- Enter / Esc on the Welcome tab
@@ -543,7 +544,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .tick now =>
     let s := s.dragAutoScroll  -- a selection drag held past the text's edge keeps scrolling
     -- engine answers, mouse-rest hover; the quick pick's typed-search delays
-    let (s, c) := { s with nowMs := now }.navTick
+    let (s, c) := { s with nowMs := now }.ringTick.navTick
     let (s, c2) := s.wsSync.searchTypeTick
     (s, c ++ c2)
   | .mouse m =>
@@ -556,6 +557,13 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     match s.menuMouse Command.run m with
     | some r => r
     | none =>
+    -- the layer of a CAD view that took the press gets every event until the release
+    let (s, held) := s.cadOwned m
+    match held with
+    | some r => r
+    | none =>
+    -- a pinch is for a CAD view only
+    if m.kind == .pinch then s.cadPinch m else
     -- the Explorer's inline name input: a press elsewhere commits (or cancels) it first
     match s.treeInlineMouse? m with
     | some (_, .inside) => (s, #[])
@@ -584,6 +592,11 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     match s.splitMouse m (match fuel with
         | n + 1 => some fun s' => s'.updateCore (.mouse m) n
         | 0 => none) with
+    | some r => r
+    | none =>
+    -- the layers of a CAD view, over its picture
+    let s := s.cadPointerLeft m
+    match s.cadPointer m with
     | some r => r
     | none =>
     -- a right press opens the context menu of the region under it
@@ -707,6 +720,9 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadListed p sid n v ss) => s.cadListedMsg p sid n v ss
   | .app (.cadSceneRead p sid n v d sc) => s.cadSceneMsg p sid n v d sc
   | .app (.cadPictured p sid n pic) => s.cadPicturedMsg p sid n pic
+  | .app (.cadLinked p sid n v d ls) => s.cadLinkedMsg p sid n v d ls
+  | .app (.cadSketched p sid n d) => s.cadSketchedMsg p sid n d
+  | .app (.cadDragged p sid n v d i xs note) => s.cadDraggedMsg p sid n v d i xs note
   | .app (.cadFailed p sid n a why r) => s.cadFailedMsg p sid n a why r
   | .app m =>
     -- a large file's syntactic outline, from its task
