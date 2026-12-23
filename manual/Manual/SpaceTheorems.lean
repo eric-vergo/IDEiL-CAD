@@ -16,7 +16,7 @@ tag := "space-theorems"
 htmlSplit := .never
 %%%
 
-This list has 31 theorems and 22 open goals. A theorem has the word *Proved*. An open goal has
+This list has 31 theorems and 38 open goals. A theorem has the word *Proved*. An open goal has
 the words *Open goal: not proved*. Each entry shows the statement as Lean prints it.
 
 # The points
@@ -623,6 +623,27 @@ each face bound its part of the boundary.
                 b.faces = Except.ok faces → ∀ F ∈ faces, F.LoopsBound s.regular
 ```
 
+*Open goal: not proved*: `LeanKernel.Spec.edgesTold`. The boundary that the kernel builds tells
+the straight edges between two flat faces right.
+
+```
+∀ (s : LeanKernel.Solid), s.Fit → s.Proper → s.Boxed → LeanKernel.Spec.EdgesToldFor s
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.facesShown`. The boundary of every bounded part with
+flat faces has an edge on the plane of each face.
+
+```
+∀ (sides : List (LeanKernel.Surf × Bool)) (box : Option LeanKernel.Box),
+  have s := LeanKernel.Solid.prim sides box;
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        LeanKernel.Spec.Flat s →
+          Bornology.IsBounded s.points →
+            (interior s.points).Nonempty → LeanKernel.Spec.FacesShownFor s
+```
+
 # The mark of a changed solid
 
 *Open goal: not proved*: `LeanKernel.Spec.openedMark`. Opening a solid gives a solid that is
@@ -669,33 +690,42 @@ of it.
 ∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd),
   s.Fit →
     t.Fit →
-      0 < t.val → s.grown t = Except.ok s' → s'.body = LeanKernel.Spec.near t.val s.body
+      0 < t.val →
+        s.grown t = Except.ok s' →
+          LeanKernel.Spec.solidPart s'.body =
+            LeanKernel.Spec.near t.val (LeanKernel.Spec.solidPart s.body)
 ```
 
-*Open goal: not proved*: `LeanKernel.Spec.hollowed`. Hollowing a solid keeps the points near the
-faces that stay closed.
+*Open goal: not proved*: `LeanKernel.Spec.hollowed`. Hollowing a solid with no face left open
+keeps the points near its boundary.
 
 ```
-∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd) (opening : LeanKernel.Surf → Bool),
+∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd),
   s.Fit →
     t.Fit →
       0 < t.val →
-        s.hollowed t opening = Except.ok s' →
-          s'.body = s.body ∩ LeanKernel.Spec.near t.val (LeanKernel.Spec.kept s opening)
+        (s.hollowed t fun (x : LeanKernel.Surf) => Bool.false) = Except.ok s' →
+          LeanKernel.Spec.solidPart s'.body =
+            LeanKernel.Spec.solidPart
+              (s.body ∩
+                LeanKernel.Spec.near t.val
+                  (frontier (LeanKernel.Spec.solidPart s.body)))
 ```
 
-*Open goal: not proved*: `LeanKernel.Spec.wrapped`. Wrapping a solid gives the points outside it
-near those faces.
+*Open goal: not proved*: `LeanKernel.Spec.wrapped`. Wrapping a solid with no face left open
+gives the points outside it near its boundary.
 
 ```
-∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd) (opening : LeanKernel.Surf → Bool),
+∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd),
   s.Fit →
     t.Fit →
       0 < t.val →
-        s.wrapped t opening = Except.ok s' →
-          s'.body =
-            closure
-              (LeanKernel.Spec.near t.val (LeanKernel.Spec.kept s opening) \ s.body)
+        (s.wrapped t fun (x : LeanKernel.Surf) => Bool.false) = Except.ok s' →
+          LeanKernel.Spec.solidPart s'.body =
+            LeanKernel.Spec.solidPart
+              (LeanKernel.Spec.near t.val
+                  (frontier (LeanKernel.Spec.solidPart s.body)) \
+                s.body)
 ```
 
 *Open goal: not proved*: `LeanKernel.Spec.filleted`. Rounding a straight edge between two flat
@@ -806,4 +836,338 @@ the given level.
                                     x ≤
                                   cos.val * d + sin.val * level.val
                               else LeanKernel.Spec.dot u x ≤ d}
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.grownBlock`. A block grown by t is the points at most
+t from it, round at its edges and corners.
+
+```
+∀ (lo hi : LeanKernel.P3) (u : LeanKernel.Solid) (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 < t.val →
+          (LeanKernel.Solid.block lo hi).grown t = Except.ok u →
+            u.regular =
+              Metric.cthickening t.val
+                (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                  (LeanKernel.V3.toSpace hi).ofLp)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.shellBlock`. The shell of a block, with any of its
+faces open, is the block less its hollow, which reaches the open faces.
+
+```
+∀ (lo hi : LeanKernel.P3) (low high : Fin 3 → Bool) (u : LeanKernel.Solid)
+  (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 < t.val →
+          (LeanKernel.Solid.block lo hi).shell t
+                (LeanKernel.Spec.blockOpening lo hi low high) =
+              Except.ok u →
+            u.regular =
+              LeanKernel.Spec.reg
+                (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                    (LeanKernel.V3.toSpace hi).ofLp \
+                  LeanKernel.Spec.hollowOf (LeanKernel.V3.toSpace lo)
+                    (LeanKernel.V3.toSpace hi) low high t.val)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.hollowedBlock`. A block hollowed, with any of its
+faces open, is the same solid as its shell.
+
+```
+∀ (lo hi : LeanKernel.P3) (low high : Fin 3 → Bool) (u : LeanKernel.Solid)
+  (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 < t.val →
+          (LeanKernel.Solid.block lo hi).hollowed t
+                (LeanKernel.Spec.blockOpening lo hi low high) =
+              Except.ok u →
+            u.regular =
+              LeanKernel.Spec.reg
+                (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                    (LeanKernel.V3.toSpace hi).ofLp \
+                  LeanKernel.Spec.hollowOf (LeanKernel.V3.toSpace lo)
+                    (LeanKernel.V3.toSpace hi) low high t.val)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.wrappedBlock`. A wall around a block, with any of its
+faces open, is the points outside the block at most t from it, up to the plane of each open
+face.
+
+```
+∀ (lo hi : LeanKernel.P3) (low high : Fin 3 → Bool) (u : LeanKernel.Solid)
+  (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 < t.val →
+          (LeanKernel.Solid.block lo hi).wrapped t
+                (LeanKernel.Spec.blockOpening lo hi low high) =
+              Except.ok u →
+            u.regular =
+              LeanKernel.Spec.reg
+                {x : LeanKernel.Space |
+                  x ∈
+                      Metric.cthickening t.val
+                          (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                            (LeanKernel.V3.toSpace hi).ofLp) \
+                        LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                          (LeanKernel.V3.toSpace hi).ofLp ∧
+                    ∀ (i : Fin 3),
+                      (low i = Bool.true →
+                          (LeanKernel.V3.toSpace lo).ofLp i ≤ x.ofLp i) ∧
+                        (high i = Bool.true →
+                          x.ofLp i ≤ (LeanKernel.V3.toSpace hi).ofLp i)}
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.shellConvex`. A closed shell of a bounded convex
+solid, made of planes, balls and cylinders, is its points at most t from its outside.
+
+```
+∀ (s u : LeanKernel.Solid) (t : LeanKernel.Surd),
+  LeanKernel.Spec.ConvexRecipe s →
+    s.Fit →
+      s.Proper →
+        s.Boxed →
+          Bornology.IsBounded s.points →
+            t.Fit →
+              0 < t.val →
+                (s.shell t fun (x : LeanKernel.Surf) => Bool.false) = Except.ok u →
+                  u.regular =
+                    LeanKernel.Spec.reg
+                      (s.regular \ LeanKernel.Spec.deep t.val s.regular)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.sharplyFlat`. A bounded part with flat faces, offset
+with sharp edges, is the points behind the planes of its faces, each moved by t.
+
+```
+∀ (sides : List (LeanKernel.Surf × Bool)) (box : Option LeanKernel.Box)
+  (u : LeanKernel.Solid) (t : LeanKernel.Surd),
+  have s := LeanKernel.Solid.prim sides box;
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        LeanKernel.Spec.Flat s →
+          Bornology.IsBounded s.points →
+            (interior s.points).Nonempty →
+              t.Fit →
+                LeanKernel.Solid.sharply t (fun (x : LeanKernel.Surf) => Bool.false) s =
+                    Except.ok u →
+                  u.regular =
+                    LeanKernel.Spec.reg
+                      {x : LeanKernel.Space |
+                        ∀ (n : LeanKernel.Space) (c : ℝ),
+                          LeanKernel.Spec.IsFace s.regular n c →
+                            Inner.inner ℝ n x ≤ c + t.val}
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.chamferTakes`. A chamfer of a straight convex edge
+that ends square takes away the part of the corner that it should, and nothing else, when the
+result is not marked approximate.
+
+```
+∀ (s : LeanKernel.Solid), s.Fit → s.Proper → LeanKernel.Spec.ChamferTakesFor s
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.chamferTakesConvex`. So does a chamfer of a straight
+convex edge that flat faces end aslant, where the solid is convex in the part that changes.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      d.Fit →
+        e.Fit →
+          0 < d.val →
+            0 < e.val →
+              LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.true →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  LeanKernel.Spec.TakesFirst s first
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (α : ℝ),
+                          0 ≤ α ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ α 0}
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (β : ℝ),
+                          0 ≤ β ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ 0 β}
+                      Bool.true →
+                    have C := LeanKernel.Spec.chamferPrism p q u₁ u₂ d.val e.val;
+                    LeanKernel.Spec.Flat s →
+                      Convex ℝ (s.regular ∩ C) →
+                        (∀ x ∈ {p, q},
+                            ∀ᶠ (y : LeanKernel.Space) in nhds x,
+                              y ∈ s.regular → y ∈ LeanKernel.Spec.corner p q u₁ u₂) →
+                          s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                              Except.ok t →
+                            t.regular = LeanKernel.Spec.reg (s.regular \ C)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.chamferFills`. A chamfer of a straight concave edge
+that ends square fills the part of the corner that it should, and nothing else, when the result
+is not marked approximate.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      d.Fit →
+        e.Fit →
+          0 < d.val →
+            0 < e.val →
+              LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.false →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  LeanKernel.Spec.TakesFirst s first
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (α : ℝ),
+                          0 ≤ α ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ α 0}
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (β : ℝ),
+                          0 ≤ β ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ 0 β}
+                      Bool.false →
+                    LeanKernel.Spec.EndsSquare s q p u₁ u₂ →
+                      LeanKernel.Spec.EndsSquare s p q u₁ u₂ →
+                        s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                            Except.ok t →
+                          t.exactness ≠ LeanKernel.Exactness.approximate →
+                            t.regular =
+                              s.regular ∪
+                                closure
+                                  (LeanKernel.Spec.chamferPrism p q u₁ u₂ d.val e.val ∩
+                                    LeanKernel.Spec.slabOf p q)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.chamferRim`. A chamfer of a round rim takes away, or
+fills, that part of the corner all round, when the result is not marked approximate.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (c a : LeanKernel.Space) (ρ : ℝ) (out convex : Bool),
+  s.Fit →
+    s.Proper →
+      d.Fit →
+        e.Fit →
+          0 < d.val →
+            0 < e.val →
+              LeanKernel.Spec.RimEdge s m c a ρ out convex →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  LeanKernel.Spec.TakesFirst s first
+                      {x : LeanKernel.Space |
+                        x ∈ LeanKernel.Spec.rimCorner c a ρ out ∧
+                          LeanKernel.Spec.heightOver c a x = 0}
+                      {x : LeanKernel.Space |
+                        x ∈ LeanKernel.Spec.rimCorner c a ρ out ∧
+                          LeanKernel.Spec.fromAxis c a x = ρ}
+                      convex →
+                    s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                        Except.ok t →
+                      t.exactness ≠ LeanKernel.Exactness.approximate →
+                        have C := LeanKernel.Spec.chamferRing c a ρ out d.val e.val;
+                        t.regular =
+                          if convex = Bool.true then LeanKernel.Spec.reg (s.regular \ C)
+                          else s.regular ∪ closure C
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.roundTakes`. A round of a straight convex edge that
+ends square takes away what a rolling ball does not reach, and nothing else, when the result is
+not marked approximate. The solid ends at the two faces as far as the round goes.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 < r.val →
+          LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.true →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              have C := LeanKernel.Spec.cusp r.val (LeanKernel.Spec.corner p q u₁ u₂);
+              interior s.regular ∩ C ⊆ LeanKernel.Spec.slabOf p q →
+                closure C ∩ frontier (LeanKernel.Spec.corner p q u₁ u₂) ∩ s.regular ⊆
+                    frontier s.regular →
+                  s.filleted pick r = Except.ok t →
+                    t.exactness ≠ LeanKernel.Exactness.approximate →
+                      t.regular = LeanKernel.Spec.reg (s.regular \ C)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.roundTakesConvex`. So does a round of a straight
+convex edge that flat faces end aslant, where the solid is convex around the part that changes.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 < r.val →
+          LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.true →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              have C := LeanKernel.Spec.cusp r.val (LeanKernel.Spec.corner p q u₁ u₂);
+              LeanKernel.Spec.Flat s →
+                Convex ℝ (s.regular ∩ (convexHull ℝ) C) →
+                  closure C ∩ frontier (LeanKernel.Spec.corner p q u₁ u₂) ∩ s.regular ⊆
+                      frontier s.regular →
+                    (∀ x ∈ {p, q},
+                        ∀ᶠ (y : LeanKernel.Space) in nhds x,
+                          y ∈ s.regular → y ∈ LeanKernel.Spec.corner p q u₁ u₂) →
+                      s.filleted pick r = Except.ok t →
+                        t.regular = LeanKernel.Spec.reg (s.regular \ C)
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.roundFills`. A round of a straight concave edge that
+ends square fills what a rolling ball does not reach, and nothing else, when the result is not
+marked approximate and the two faces are as wide as the round.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 < r.val →
+          LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.false →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              LeanKernel.Spec.EndsSquare s q p u₁ u₂ →
+                LeanKernel.Spec.EndsSquare s p q u₁ u₂ →
+                  have C :=
+                    LeanKernel.Spec.cusp r.val (LeanKernel.Spec.corner p q u₁ u₂) ∩
+                      LeanKernel.Spec.slabOf p q;
+                  closure C ∩ frontier (LeanKernel.Spec.corner p q u₁ u₂) ⊆ s.regular →
+                    s.filleted pick r = Except.ok t →
+                      t.exactness ≠ LeanKernel.Exactness.approximate →
+                        t.regular = s.regular ∪ closure C
+```
+
+*Open goal: not proved*: `LeanKernel.Spec.roundRim`. A round of a round rim takes away, or
+fills, what a rolling ball does not reach, all round, when the result is not marked approximate.
+
+```
+∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (c a : LeanKernel.Space) (ρ : ℝ) (out convex : Bool),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 < r.val →
+          LeanKernel.Spec.RimEdge s m c a ρ out convex →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              have C :=
+                LeanKernel.Spec.cusp r.val (LeanKernel.Spec.rimCorner c a ρ out);
+              (convex = Bool.false →
+                  closure C ∩ frontier (LeanKernel.Spec.rimCorner c a ρ out) ⊆
+                    s.regular) →
+                s.filleted pick r = Except.ok t →
+                  t.exactness ≠ LeanKernel.Exactness.approximate →
+                    t.regular =
+                      if convex = Bool.true then LeanKernel.Spec.reg (s.regular \ C)
+                      else s.regular ∪ closure C
 ```

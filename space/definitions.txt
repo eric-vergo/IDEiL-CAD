@@ -389,7 +389,7 @@ LeanKernel.Solid.Tame 6535117216449251639
 LeanKernel.Solid.ball (leancad's kernel)
 LeanKernel.Solid.below (leancad's kernel)
 LeanKernel.Solid.block (leancad's kernel)
-LeanKernel.Solid.blockOf? 9162048878082561724
+LeanKernel.Solid.blockOf? 15438625231054639336
 LeanKernel.Solid.blocks? 14507934324494478661
 LeanKernel.Solid.body 17221391895800889708
 LeanKernel.Solid.bounded (leancad's kernel)
@@ -441,6 +441,7 @@ LeanKernel.Surd.brecOn (leancad's kernel)
 LeanKernel.Surd.casesOn (leancad's kernel)
 LeanKernel.Surd.ext 832961950335591011
 LeanKernel.Surd.flat 15212613497495526834
+LeanKernel.Surd.instDecidableEq (leancad's kernel)
 LeanKernel.Surd.instNeg (leancad's kernel)
 LeanKernel.Surd.instOfNat (leancad's kernel)
 LeanKernel.Surd.ofRat (leancad's kernel)
@@ -529,7 +530,6 @@ LeanKernel.Weight.val 16129963090189301834
 LeanKernel.coords 13680390085637979537
 LeanKernel.instArithReal_proofs 3703898208250377352
 LeanKernel.instArithSurd (leancad's kernel)
-LeanKernel.instDecidableEqSurd (leancad's kernel)
 LeanKernel.instDecidableEqV3 (leancad's kernel)
 LeanKernel.solidCone 15535828645614297843
 LeanKernel.solidCylinder 3259174523871120349

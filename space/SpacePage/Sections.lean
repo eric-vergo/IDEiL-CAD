@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Holds
+import Proofs.Features
 import Proofs.Marks
 import Proofs.Meaning
 import Proofs.Proper
@@ -126,7 +127,11 @@ def sections : Array Section := #[
       ⟨``Spec.boundaryFaces, "The faces that the kernel builds make up the boundary of the \
         solid."⟩,
       ⟨``Spec.flatFaces, "For a solid with flat faces, the loops of each face bound its part of \
-        the boundary."⟩] },
+        the boundary."⟩,
+      ⟨``Spec.edgesTold, "The boundary that the kernel builds tells the straight edges between \
+        two flat faces right."⟩,
+      ⟨``Spec.facesShown, "The boundary of every bounded part with flat faces has an edge on the \
+        plane of each face."⟩] },
   { title := "The mark of a changed solid"
     goals := #[
       ⟨``Spec.openedMark, "Opening a solid gives a solid that is marked no more exact than the \
@@ -139,12 +144,46 @@ def sections : Array Section := #[
         points inside every cut."⟩]
     goals := #[
       ⟨``Spec.grown, "Growing a solid by t gives the points within t of it."⟩,
-      ⟨``Spec.hollowed, "Hollowing a solid keeps the points near the faces that stay closed."⟩,
-      ⟨``Spec.wrapped, "Wrapping a solid gives the points outside it near those faces."⟩,
+      ⟨``Spec.hollowed, "Hollowing a solid with no face left open keeps the points near its \
+        boundary."⟩,
+      ⟨``Spec.wrapped, "Wrapping a solid with no face left open gives the points outside it near \
+        its boundary."⟩,
       ⟨``Spec.filleted, "Rounding a straight edge between two flat faces gives what a rolling \
         ball leaves."⟩,
       ⟨``Spec.bevelled, "Bevelling such an edge cuts along the plane through the two given \
         lines."⟩,
-      ⟨``Spec.drafted, "Drafting a face turns it about its line at the given level."⟩] }]
+      ⟨``Spec.drafted, "Drafting a face turns it about its line at the given level."⟩,
+      ⟨``Spec.grownBlock, "A block grown by t is the points at most t from it, round at its \
+        edges and corners."⟩,
+      ⟨``Spec.shellBlock, "The shell of a block, with any of its faces open, is the block less \
+        its hollow, which reaches the open faces."⟩,
+      ⟨``Spec.hollowedBlock, "A block hollowed, with any of its faces open, is the same solid as \
+        its shell."⟩,
+      ⟨``Spec.wrappedBlock, "A wall around a block, with any of its faces open, is the points \
+        outside the block at most t from it, up to the plane of each open face."⟩,
+      ⟨``Spec.shellConvex, "A closed shell of a bounded convex solid, made of planes, balls and \
+        cylinders, is its points at most t from its outside."⟩,
+      ⟨``Spec.sharplyFlat, "A bounded part with flat faces, offset with sharp edges, is the \
+        points behind the planes of its faces, each moved by t."⟩,
+      ⟨``Spec.chamferTakes, "A chamfer of a straight convex edge that ends square takes away the \
+        part of the corner that it should, and nothing else, when the result is not marked \
+        approximate."⟩,
+      ⟨``Spec.chamferTakesConvex, "So does a chamfer of a straight convex edge that flat faces \
+        end aslant, where the solid is convex in the part that changes."⟩,
+      ⟨``Spec.chamferFills, "A chamfer of a straight concave edge that ends square fills the \
+        part of the corner that it should, and nothing else, when the result is not marked \
+        approximate."⟩,
+      ⟨``Spec.chamferRim, "A chamfer of a round rim takes away, or fills, that part of the \
+        corner all round, when the result is not marked approximate."⟩,
+      ⟨``Spec.roundTakes, "A round of a straight convex edge that ends square takes away what a \
+        rolling ball does not reach, and nothing else, when the result is not marked \
+        approximate. The solid ends at the two faces as far as the round goes."⟩,
+      ⟨``Spec.roundTakesConvex, "So does a round of a straight convex edge that flat faces end \
+        aslant, where the solid is convex around the part that changes."⟩,
+      ⟨``Spec.roundFills, "A round of a straight concave edge that ends square fills what a \
+        rolling ball does not reach, and nothing else, when the result is not marked approximate \
+        and the two faces are as wide as the round."⟩,
+      ⟨``Spec.roundRim, "A round of a round rim takes away, or fills, what a rolling ball does \
+        not reach, all round, when the result is not marked approximate."⟩] }]
 
 end SpacePage
