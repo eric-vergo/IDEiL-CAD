@@ -178,7 +178,7 @@
 560:6-561:70 warning: Lean could not confirm that this recipe is the value of the term.
 560:6-561:70 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Draw.all uses Float, which works in floating point, which rounds, and leancad reports what is made from it as exact; LeanKernel.Draw.both uses Float, which works in floating point, which rounds, and leancad reports what is made from it as exact.
 560:6-561:70 info: volume about 1.000000, approximate⏎area about 6.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
-564:1-564:6 info: opaque code in leancad: #[LeanKernel.Draw.across, LeanKernel.Draw.both, LeanKernel.Loft.simple]⏎
+564:1-564:6 info: opaque code in leancad: #[LeanKernel.Draw.across, LeanKernel.Draw.both, _private.LeanKernel.Reread.0.LeanKernel.Reread.refsIn]⏎
 586:6-586:55 warning: Lean could not confirm that this recipe is the value of the term.
 586:6-586:55 warning: Not exact here, so the values of this solid are approximate: grow is a partial definition, whose compiled code runs its body, and that body is not its value in Lean's logic, so the code that runs need not compute its value.
 586:6-586:55 info: volume about 0.333333, approximate⏎area about 3.333333, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
