@@ -38,8 +38,8 @@ def refusal : String := "this scene is over its budget"
 and divisions. It is refused when the divisions are in `refused`, and else answered with the block
 and a message that names the divisions. -/
 def openerOf (w : Worker) (asked : IO.Ref (Array (Nat × Nat))) (refused : Array Nat) :
-    App.CadOpener := fun src v text => do
-  let s ← opener w false {} src v text
+    App.CadOpener := fun src v text readAt? => do
+  let s ← opener w false {} src v text readAt?
   return { s with start := fun p => do
     let (eng, h) ← s.start p
     let call (req : Req) (ms : Nat) : IO (Except String Resp) := do
