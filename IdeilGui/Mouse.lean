@@ -14,6 +14,7 @@ in the order of the system (`Rec`, `records`):
 - word 0: bits 0-2 the type (0 a button edge, 1 a motion or drag, 2 a scroll event, 3 a pinch, 4 a
   joined motion); bits 3-5 the phase (0 none, 1 began, 2 changed, 3 ended, 4 momentum); bit 6 exact
   distances (a trackpad); bit 7 Ctrl; bit 8 Cmd; bits 9-11 the buttons held (left, right, middle);
+  bit 12 Shift; bit 13 Alt (Option);
 - word 1: the header `hdr` of the short words of the event (below). For a scroll event it is that
   of the vertical axis, 0 when that axis has no size;
 - words 2 and 3, `x` and `y`: the pointer in canvas pixels (HiDPI: device pixels, as the cells);
@@ -132,12 +133,14 @@ def takeLeft (words : Array UInt32) : Array UInt32 × Bool := Id.run do
   return (out, left)
 
 /-- Motion events (`.drag`, button `.none`) only when the pointer got to a new cell after `last`
-(the cell of the last motion delivered). Returns the kept events and the new `last`. Else pixel
-moves inside one cell get to the reducer each frame. -/
-def dedupMotion (last : Option (Nat × Nat)) (ms : Array Mouse) : Array Mouse × Option (Nat × Nat) :=
+(the cell of the last motion delivered), and each motion at a point where `fine` holds
+(`State.finePointer`). Returns the kept events and the new `last`. Else pixel moves inside one cell
+of text get to the reducer each frame. -/
+def dedupMotion (last : Option (Nat × Nat)) (ms : Array Mouse)
+    (fine : Nat × Nat → Bool := fun _ => false) : Array Mouse × Option (Nat × Nat) :=
   ms.foldl (init := (#[], last)) fun (out, last) m =>
     if m.kind == .drag && m.button == .none then
-      if last == some (m.col, m.row) then (out, last) else (out.push m, some (m.col, m.row))
+      if last == some (m.col, m.row) && !m.pt.any fine then (out, last) else (out.push m, some (m.col, m.row))
     else (out.push m, last)
 
 /-- `decode` for a window with pixel chrome. Each event also carries the pointer in window points
@@ -191,10 +194,9 @@ structure Rec where
   phase : Nat := 0
   /-- True for exact distances (a trackpad). -/
   precise : Bool := false
-  /-- True if Ctrl was held. -/
-  ctrl : Bool := false
-  /-- True if Cmd was held. -/
-  cmd : Bool := false
+  /-- The modifiers. As for keys, `Mods.ctrl` is set for Ctrl and for Cmd, and `Mods.cmd` tells
+  them apart. -/
+  mods : Mods := {}
   /-- The buttons held after the event: bit 0 left, bit 1 right, bit 2 middle. -/
   held : UInt32 := 0
   /-- The header of the short words. -/
@@ -224,7 +226,9 @@ def records (words : Array UInt32) : Array Rec :=
       | 0 => some RecKind.edge | 1 => some .motion | 2 => some .scroll | 3 => some .pinch
       | 4 => some .joined | _ => none
     return { kind, phase := ((w 0 >>> 3) &&& 7).toNat, precise := w 0 &&& 64 != 0,
-             ctrl := w 0 &&& 128 != 0, cmd := w 0 &&& 256 != 0, held := (w 0 >>> 9) &&& 7,
+             mods := { shift := w 0 &&& 0x1000 != 0, alt := w 0 &&& 0x2000 != 0,
+                       ctrl := w 0 &&& 0x180 != 0, cmd := w 0 &&& 0x100 != 0 },
+             held := (w 0 >>> 9) &&& 7,
              hdr := w 1, x := w 2, y := w 3, hdrH := w 4,
              timeMs := (w 5).toNat + (w 6).toNat * 2 ^ 32, dx := (w 7).toInt32.toInt,
              dy := (w 8).toInt32.toInt, magnify := (w 9).toInt32.toInt }
@@ -246,9 +250,72 @@ def Rec.words (r : Rec) : Array UInt32 :=
 /-- True for the record of a pointer that the window left (`leftBit`). It carries no position. -/
 def Rec.isLeft (r : Rec) : Bool := (takeLeft r.words).2
 
-/-- The editor events of the records, in their order. The arguments are those of `decodePt`. -/
+/-- The phase of a record. -/
+def Rec.scrollPhase (r : Rec) : ScrollPhase :=
+  match r.phase with
+  | 1 => .began | 2 => .changed | 3 => .ended | 4 => .momentum | _ => .none
+
+/-- The editor events of one record, with the places `trail` that led to it. The other arguments
+are those of `decodePt`. The kind, place, button and wheel size are those of the short words
+(`Rec.words`), and the record adds the rest. A pinch is an event of kind `.pinch`. An exact scroll
+event of no size (the fingers came down or were lifted) is a wheel event with `Mouse.amount` 0
+(`isBare`). -/
+def Rec.decode (r : Rec) (cellW cellH dpi : Nat) (band? : Option (Nat × Nat))
+    (trail : Array TrailPoint := #[]) : Array Mouse :=
+  let words := (takeLeft r.words).1
+  let here (kind : MouseKind) : Array Mouse :=
+    (decodePt cellW cellH dpi band? #[29, r.x, r.y]).map ({ · with kind })
+  let ms := match r.kind with
+    | .pinch => here .pinch
+    | .scroll => if words.isEmpty && r.precise then here .wheelDown
+      else decodePt cellW cellH dpi band? words
+    | _ => decodePt cellW cellH dpi band? words
+  ms.map fun m =>
+    { m with mods := r.mods, timeMs := r.timeMs, trail, precise := r.precise,
+             phase := r.scrollPhase, dx := r.dx, dy := r.dy, magnify := r.magnify }
+
+/-- The editor events of the records, in their order. The joined motions before a record are the
+`Mouse.trail` of its events. The other arguments are those of `decodePt`. -/
 def decodeRecs (cellW cellH dpi : Nat) (band? : Option (Nat × Nat)) (recs : Array Rec) :
-    Array Mouse :=
-  recs.flatMap fun r => decodePt cellW cellH dpi band? (takeLeft r.words).1
+    Array Mouse := Id.run do
+  let mut out : Array Mouse := #[]
+  let mut trail : Array TrailPoint := #[]
+  for r in recs do
+    if r.kind == .joined then
+      if trail.size < Mouse.trailMax then
+        trail := trail.push { x := r.x.toNat * 100 / max dpi 1, y := r.y.toNat * 100 / max dpi 1,
+                              timeMs := r.timeMs }
+    else
+      out := out ++ r.decode cellW cellH dpi band? trail
+      trail := #[]
+  return out
+
+/-- True for a trackpad's scroll event that has a phase and no distance. For a handler that scrolls
+by `Mouse.amount`, 0 is a whole step, so such an event goes only to a place that reads the
+phase. -/
+def isBare (m : Mouse) : Bool :=
+  m.precise && m.amount == 0 &&
+    (m.kind == .wheelUp || m.kind == .wheelDown || m.kind == .wheelLeft || m.kind == .wheelRight)
+
+/-- The events without the bare scroll events (`isBare`) at a point where `fine` does not hold. -/
+def dropBare (ms : Array Mouse) (fine : Nat × Nat → Bool := fun _ => false) : Array Mouse :=
+  ms.filter fun m => !isBare m || m.pt.any fine
+
+/-- Joins the timed drags of a script as the native view's queue joins motions: a drag with a time
+and a point directly after another one of the same button and modifiers takes its place, and the
+earlier place goes to the trail, at most `Mouse.trailMax`, the oldest kept. -/
+def joinTimed (ms : Array Mouse) : Array Mouse :=
+  ms.foldl (init := #[]) fun out m =>
+    match out.back?, m.pt with
+    | some p, some _ =>
+      if m.kind == .drag && p.kind == .drag && m.timeMs != 0 && p.timeMs != 0 &&
+          m.button == p.button && m.mods == p.mods then
+        let trail := match p.pt with
+          | some (x, y) => if p.trail.size < Mouse.trailMax then
+              p.trail.push { x, y, timeMs := p.timeMs } else p.trail
+          | none => p.trail
+        out.pop.push { m with trail }
+      else out.push m
+    | _, _ => out.push m
 
 end IdeilGui.Mouse

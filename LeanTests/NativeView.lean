@@ -894,9 +894,11 @@ def pointer (ck : String → Bool → String → IO Unit) (s : Nat) : IO Unit :=
       a.timeMs ≤ b.timeMs) s!"{rs.map (·.timeMs)}"
   let ms := Mouse.decodeRecs 1 1 s none rs
   ck "pointer: the stroke decodes to a middle press, a middle drag with Shift and its release"
-    (ms.map (fun m => (m.kind, m.button, m.mods.shift, m.pt)) ==
-      #[(.press, .middle, true, some (200, 200)), (.drag, .middle, true, some (250, 220)),
-        (.release, .middle, true, some (250, 220))]) s!"{repr ms}"
+    (ms.map (fun m => (m.kind, m.button, m.mods, m.pt, m.trail.map fun t => (t.x, t.y))) ==
+      #[(.press, .middle, { shift := true }, some (200, 200), #[]),
+        (.drag, .middle, { shift := true }, some (250, 220),
+          #[(210, 200), (220, 205), (230, 210), (240, 215)]),
+        (.release, .middle, { shift := true }, some (250, 220), #[])]) s!"{repr ms}"
   -- motion joins only with nothing between
   let rs ← recsOf ["move 300 300 0 0", "move 310 300 0 0", "down 310 300 0 0", "drag 320 300 0 0",
     "wheel 320 300 0 -1 l 0", "drag 330 300 0 0", "drag 340 300 0 1", "up 340 300 0 1"]
@@ -910,14 +912,17 @@ def pointer (ck : String → Bool → String → IO Unit) (s : Nat) : IO Unit :=
     (rs.map (fun r => (r.kind, r.precise, r.phase, r.dx, r.dy)) ==
       #[(.scroll, true, 1, 300, -700), (.scroll, true, 2, 0, -1200), (.scroll, true, 3, 0, 0),
         (.scroll, true, 4, 0, -500)]) s!"{repr rs}"
-  ck "pointer: the end of a scroll moves no text"
-    ((Mouse.decodeRecs 1 1 s none rs).map (·.amount) == #[70, 120, 50]) ""
+  let ms := Mouse.decodeRecs 1 1 s none rs
+  ck "pointer: the end of a scroll arrives without a size, and only where each motion counts"
+    (ms.map (fun m => (m.amount, m.phase)) ==
+        #[(70, .began), (120, .changed), (0, .ended), (50, .momentum)] &&
+      (Mouse.dropBare ms).map (·.amount) == #[70, 120, 50]) s!"{repr ms}"
   let rs ← recsOf ["wheel 120 120 -1 0 l 0 1", "wheel 120 120 0 0 l 0", "wheel 120 120 0 1 l 0 2",
     "wheel 120 120 0 1 l 0 8"]
   ck "pointer: Shift with a wheel on the horizontal axis; Ctrl and Cmd are told apart"
-    (rs.map (fun r => (r.precise, r.phase, r.dx, r.dy, r.hdrH &&& 32 != 0, r.ctrl, r.cmd)) ==
-      #[(false, 0, -1000, 0, true, false, false), (false, 0, 0, 1000, false, true, false),
-        (false, 0, 0, 1000, false, false, true)]) s!"{repr rs}"
+    (rs.map (fun r => (r.precise, r.phase, r.dx, r.dy, r.mods)) ==
+      #[(false, 0, -1000, 0, { shift := true }), (false, 0, 0, 1000, { ctrl := true }),
+        (false, 0, 0, 1000, { ctrl := true, cmd := true })]) s!"{repr rs}"
   -- a pinch
   pinch 150 160 0 1 false
   pinch 150 160 0.0125 4 false
@@ -926,8 +931,9 @@ def pointer (ck : String → Bool → String → IO Unit) (s : Nat) : IO Unit :=
   pinch 150 160 0 8 false
   let rs ← recsOf []
   ck "pointer: a pinch keeps its place, its signed changes and its phases"
-    (rs.map (fun r => (r.kind, r.phase, r.magnify, r.hdr)) ==
-      #[(.pinch, 1, 0, 0), (.pinch, 2, 12500, 0), (.pinch, 2, -500000, 32), (.pinch, 3, 0, 0)] &&
+    (rs.map (fun r => (r.kind, r.phase, r.magnify, r.mods.shift)) ==
+      #[(.pinch, 1, 0, false), (.pinch, 2, 12500, false), (.pinch, 2, -500000, true),
+        (.pinch, 3, 0, false)] &&
       rs.all (at' · 150 160)) s!"{repr rs}"
   -- the bound
   let rs ← recsOf ((List.range 200).map fun i => s!"move {100 + i} 190 0 0")

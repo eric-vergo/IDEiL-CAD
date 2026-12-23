@@ -24,10 +24,10 @@ lean_object *ideil_gui_push_rec(lean_object *a, const uint32_t w[10]);
 static uint32_t mousemods(uint32_t m) { return (m & 1 ? 32u : 0) | (m & 10 ? 64u : 0) | (m & 4 ? 128u : 0); }  /* the modifiers in a header's bits 5-7 */
 /* A signed size in whole units, rounded; 0 for NaN, at most 2e9 (a conversion out of range is undefined). */
 static int32_t whole(double v) { return v != v ? 0 : v > 2e9 ? 2000000000 : v < -2e9 ? -2000000000 : (int32_t)(v < 0 ? v - 0.5 : v + 0.5); }
-/* A record of an event at a point: Control and Command apart in bits 7 and 8, the buttons held in 9-11. */
+/* A record of an event at a point: Control, Command, the buttons held, Shift, Option in bits 7, 8, 9-11, 12, 13. */
 static Rec rec(uint32_t type, uint32_t head, double x, double y, uint32_t m, double ts) {
-  return (Rec){.type = type, .bits = (m & 2 ? 128u : 0) | (m & 8 ? 256u : 0) | g_down << 9, .a = head | mousemods(m),
-    .x = x, .y = y, .ms = ideil_native_trace_ns(ts) / 1000000}; }
+  return (Rec){.type = type, .bits = (m & 2 ? 128u : 0) | (m & 8 ? 256u : 0) | g_down << 9 | (m & 1) << 12 | (m & 4) << 11,
+    .a = head | mousemods(m), .x = x, .y = y, .ms = ideil_native_trace_ns(ts) / 1000000}; }
 /* Put r at the end; a full queue first gives up every second joined motion, else its oldest event that is
  * not an edge. With nothing but edges in it, r is lost. */
 static void put(Rec r) {
@@ -80,7 +80,7 @@ void ideil_native_scroll(double x, double y, double dx, double dy, uint32_t m, i
 /* A pinch's change of size (a fraction, positive to enlarge). One without a change: as a scroll event's. */
 void ideil_native_pinch(double x, double y, double mag, uint32_t m, int phase, double ts) {
   uint32_t p = place(phase); ideil_native_note(ts, 0);
-  Rec r = rec(PINCH, 0, x, y, m, ts); r.bits |= p << 3 | 64u; r.mag = whole(mag * 1e6);
+  Rec r = rec(PINCH, 0, x, y, m, ts); r.a = 0; r.bits |= p << 3 | 64u; r.mag = whole(mag * 1e6);
   if (r.mag || p == 1 || p == 3) put(r);
 }
 static uint32_t px(double v, double k) { return v > 0 ? (uint32_t)(v * k) : 0; }  /* points -> canvas pixels */

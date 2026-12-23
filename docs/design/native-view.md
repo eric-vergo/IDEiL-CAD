@@ -86,6 +86,9 @@ through the app's window), the goldens `ime_composition` and `ime_composition_ov
   - The bound: the queue holds 1024 records between two drains. When it is full, every second joined
     motion goes, and when there is none, the oldest event that is not a button edge. So a press or
     release is lost only after 1024 edges without a drain. Keys have a queue of their own.
+  - Into the editor: `IdeilGui.Mouse.decodeRecs` makes one `Mouse` per event, with the joined places in
+    `Mouse.trail`. Motion over text reaches the reducer once a cell (`dedupMotion`); where
+    `State.finePointer` holds (the picture of a CAD view, a gesture under way, an open ring), each does.
   - Pinch: `magnifyWithEvent:` gives the change of size since the event before, in millionths, with its
     phase.
   - Wheel: `scrollingDeltaX/Y`, multiplied by 0.1 for precise deltas (a scroll step: a notch is 1); an

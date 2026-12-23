@@ -49,7 +49,9 @@ Each frame the queue is emitted as records, one per event, with the header of ea
 (`IdeilGui.Mouse`), and the decoder makes one `Ideil.Term.Mouse` per OS event: the event's larger axis
 is its kind (`wheelUp`, `wheelDown`, `wheelLeft`, `wheelRight`) with its size in `Mouse.amount`
 (hundredths of a scroll step: a notch 100, a precise delta of p points 10 × p), the other axis in
-`Mouse.cross`. A size of 0 (a terminal's SGR report, a scripted `wheel` step) counts as one notch.
+`Mouse.cross`. `Mouse.dx` and `dy` hold both axes with their signs, `Mouse.phase` and `precise` tell a
+trackpad's gesture. The fingers' first touch and lift can come without a distance: such an event
+(`IdeilGui.Mouse.isBare`) goes only where `State.finePointer` holds, never to a surface that scrolls. A size of 0 (a terminal's SGR report, a scripted `wheel` step) counts as one notch.
 
 **Distance.** The constants are ported from Code-OSS `scrollableElement.ts` and `mouseEvent.ts`
 (commit `ba311972`, MIT licence; `docs/THIRD-PARTY.md`, "VS Code layout and scrolling logic
