@@ -58,6 +58,11 @@ number that the kernel cannot write, such as `Real.exp 1`, or a form that no rec
 open ball. For `A ∩ B` and `A \ B` it names the form that can be shown, `closure (interior (A ∩ B))`:
 the intersection of two boxes that share a face is that face, and no recipe has it.
 
+`SpaceView` imports the part of Mathlib that leancad's proofs of `Represents` and `Sandwiches` use, not
+all of Mathlib: each file of the proofs names the modules that it needs. The time to the first picture
+is nearly all the import, so a bare `import Mathlib` in one of those files would make it two to three
+times as long. A file that needs another part of Mathlib imports it beside `SpaceView`.
+
 A user's own set is shown when the file has an instance for it. When a set has several recipes, instance
 search takes one, and the theorem is about that one.
 

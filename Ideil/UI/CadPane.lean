@@ -345,6 +345,8 @@ structure Pane where
   sid : Nat := 0
   /-- The number of the request that the shell sent and whose answer has not come, if one. -/
   asking : Option Nat := none
+  /-- What the session waits for before the document is elaborated, in words (`loadingText?`). -/
+  loading : Option String := none
   /-- The number of scenes taken (`SceneData.id`). -/
   scenes : Nat := 0
   /-- What the GUI's 3D pass did with a scene of the view, the last it reported. -/
@@ -493,10 +495,26 @@ def next? (p : Pane) : Option Ask := do
 answers come is out of date (`outOfDate`). -/
 def again (p : Pane) : Pane := { p with version := p.version + 1, failed := #[] }
 
+/-- The time in milliseconds before the view says that it waits for the imports. -/
+def loadingAfterMs : Nat := 2000
+
+/-- What the view says while the session waits `ms` milliseconds for Lake's answer about the imports
+(`count?` is `none`) or for the import of `count?` modules (0: not known), which hold modules of
+Mathlib or not. It says nothing for the first `loadingAfterMs`. -/
+def loadingText? (ms : Nat) (count? : Option Nat) (mathlib : Bool) : Option String :=
+  if ms < loadingAfterMs then none else
+  let time := s!"{ms / 1000} s"
+  match count? with
+  | none => some s!"asking Lake about the imports… {time}"
+  | some n =>
+    let of_ := if n == 0 then "" else s!" ({n} modules)"
+    let what := if mathlib then "Mathlib and the other imports" else "the imports"
+    some s!"loading {what}{of_}… {time}. The first time this can take minutes."
+
 /-- What the view waits for, in words, or `none`. -/
 def waitingText? (p : Pane) : Option String :=
   match p.next? with
-  | some (.list _) => some "reading the document's solids…"
+  | some (.list _) => some (p.loading.getD "reading the document's solids…")
   | some (.scene ..) => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
   | some (.links ..) | some (.drag ..) => none

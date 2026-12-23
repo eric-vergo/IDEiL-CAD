@@ -304,8 +304,14 @@ structure Config where
   /-- How long the list of solids may take, in milliseconds. -/
   listMs : Nat := 20000
   /-- How long a request waits for the elaboration of the document, in milliseconds, before the
-  supervisor ends the worker. -/
+  supervisor ends the worker. The time of the import does not count, but an import that stands
+  still for so long is ended too (`Progress`). -/
   elabMs : Nat := 300000
+  /-- How long the import of a document may take in all, in milliseconds, also when it moves on.
+  An initializer of an imported module that does not end is stopped by this bound. -/
+  importMs : Nat := 1800000
+  /-- The time between two looks at an import, in milliseconds (`Progress.look`). -/
+  lookMs : Nat := 1000
   /-- How many times a file that is not there is asked for again. -/
   reasks : Nat := 3
   /-- How long a text handed to the worker may wait for the worker to read it, in milliseconds,
@@ -329,6 +335,8 @@ structure Running where
   given : IO.Ref Nat
   /-- When it was started (`IO.monoMsNow`). -/
   startMs : Nat
+  /-- The run of the engine (`Engine.EngineStatus.run`) whose import is known to be over. -/
+  imported : IO.Ref (Option Nat)
 
 /-- The CAD view requests a deviation of one thousandth of the longest box side. -/
 def sceneDivisions : Nat := CadAnswer.viewDivisions
@@ -386,6 +394,15 @@ structure DocVersion where
   asks about before the worker gets the text. -/
   readAt? : Option System.FilePath
 
+/-- What a request for the list of solids waits for before the document is elaborated. -/
+inductive Loading where
+  /-- Lake's answer about the imports, asked at the time `since` (`IO.monoMsNow`). -/
+  | lookup (since : Nat)
+  /-- The worker's import, waited for since the time `since`: the number of modules that Lake
+  names for it (0: not known), and whether modules of Mathlib are among them. -/
+  | modules (since count : Nat) (mathlib : Bool)
+  deriving BEq, Repr, Inhabited
+
 /-- The session of one document's CAD worker (see the module docstring). -/
 structure Session where
   /-- The session's number in this process. -/
@@ -433,6 +450,10 @@ structure Session where
   /-- True if the newest request got no worker because the setup or the imports of the worker did
   not count (`NotReady.outdated`). -/
   refused : IO.Ref Bool
+  /-- What the newest request waits for before the document is elaborated, if it does. -/
+  loading : IO.Ref (Option Loading)
+  /-- What Lake named for the import of the worker (`CadWorker.importPlan`). -/
+  importPlan : IO (Nat × Bool) := pure (0, false)
 
 /-- The open sessions of this process. -/
 initialize sessions : IO.Ref (Array Session) ← IO.mkRef #[]
@@ -456,6 +477,49 @@ def missingText (n : Nat) : String :=
 def lateText (what : String) (ms : Nat) : String :=
   s!"the CAD worker gave no {what} within {ms} ms; the worker was ended, and the next request \
   starts a new one"
+
+/-! ### The import -/
+
+/-- How many modules Lake names for the import of `r`, and whether modules of Mathlib are among
+them. -/
+def importPlan (r : SetupResult) : Nat × Bool :=
+  let isMathlib (m : String) := m == "Mathlib" || m.startsWith "Mathlib."
+  (r.importArts.size + r.pathModules.size,
+    r.importArts.any (isMathlib ·.1) || r.pathModules.any (isMathlib ·.1))
+
+/-- The last look at how far a worker's import is. -/
+structure Progress where
+  /-- The time of the last look (`IO.monoMsNow`). -/
+  lookedMs : Nat
+  /-- The time of the last look that found a move. -/
+  movedMs : Nat
+  /-- The resident memory of the worker at the last look, in KiB. -/
+  kb : Nat := 0
+  /-- The CPU time of the worker at the last look, in milliseconds. -/
+  cpuMs : Nat := 0
+  deriving Repr, Inhabited, BEq
+
+/-- The look at the time `now`, with the resident memory (KiB) and the CPU time (ms) of the worker
+when the system gives them. An import moves on when, since the last look, the worker used a
+twentieth of the time on a processor or its memory grew by 1 MiB: a worker that waits for
+something else does neither, and one that reads its files from a busy disk does. -/
+def Progress.look (p : Progress) (now : Nat) (sample? : Option (Nat × Option Nat)) : Progress :=
+  match sample? with
+  | none => { p with lookedMs := now }
+  | some (kb, cpu?) =>
+    let cpuMs := cpu?.getD p.cpuMs
+    let moved := kb ≥ p.kb + 1024 || cpuMs ≥ p.cpuMs + max 1 ((now - p.lookedMs) / 20)
+    { lookedMs := now, movedMs := if moved then now else p.movedMs, kb, cpuMs }
+
+/-- The refusal when an import stood still for `ms`. -/
+def stillText (ms : Nat) : String :=
+  s!"the import of the document stood still for {ms / 1000} s; the worker was ended, and the next \
+  request starts a new one"
+
+/-- The refusal when an import took longer than `ms`. -/
+def longImportText (ms : Nat) : String :=
+  s!"the import of the document was not finished after {ms / 60000} minutes; the worker was ended, \
+  and the next request starts a new one"
 
 /-- The refusal of a closed session. -/
 def closedText : String := "the CAD view of this document is closed"
@@ -489,6 +553,10 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     changed? := do
       let some (info, eng) ← project.get | return false
       info.changed? file eng
+    importPlan := do
+      let some (info, _) ← project.get | return (0, false)
+      return ((info.setup?.map CadWorker.importPlan).getD (0, false))
+    loading := ← IO.mkRef none
     doc
     running := ← IO.mkRef none
     lock := ← Std.Mutex.new ()
@@ -578,7 +646,10 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
         s.endWorker why
       else return .ok r
   let t0 ← IO.monoMsNow
-  let (eng, handle) ← match ← (s.start permit).toBaseIO with
+  s.loading.set (some (.lookup t0))
+  let started ← (s.start permit).toBaseIO
+  s.loading.set none
+  let (eng, handle) ← match started with
     | .ok x => pure x
     | .error e => return .error s!"the CAD worker did not start: {e}"
   -- (a newer text can have come from another place while the worker started)
@@ -590,7 +661,8 @@ def Session.ensure (s : Session) : IO (Except String Running) := do
   if d.version > 0 then eng.update d.version d.text
   if (← fault?) == some "cad-start-pause" then
     IO.sleep (← Ideil.Rt.TestHooks.nat .faultHangMs 60000).toUInt32
-  let r : Running := { eng, handle, given := ← IO.mkRef d.version, startMs := t0 }
+  let r : Running := { eng, handle, given := ← IO.mkRef d.version, startMs := t0,
+                       imported := ← IO.mkRef none }
   s.running.set (some r)
   s.starts.modify (· + 1)
   -- a `close` (also Stop Trusting's) that came while the worker started found no worker to end:
@@ -612,12 +684,19 @@ structure NotReady where
 
 /-- Waits until the worker states the newest version as finished, and gives that version; the
 version follows the document while it waits. The worker is ended when it takes longer than
-`Config.elabMs`, when it ended by itself (`Supervised.Handle.ended?`), when its setup or its
-imports do not count any more, and when the session was closed. A worker that did not import the
+`Config.elabMs` (or, during its import, when that stands still for so long or takes longer than
+`Config.importMs`), when it ended by itself (`Supervised.Handle.ended?`), when its setup or its
+imports do not count any more, and when the session was closed. During the import `Session.loading`
+says so. A worker that did not import the
 CAD library (`Embedded.isCadRefusal`) stays until the next request. It knows the files that the
 import looked at (`stale?`). -/
 def Session.waitFinished (s : Session) (r : Running) : IO (Except NotReady Nat) := do
-  let t0 ← IO.monoMsNow
+  try wait finally s.loading.set none
+where wait : IO (Except NotReady Nat) := do
+  let begun ← IO.monoMsNow
+  -- the bound of the elaboration counts from here: the last move of the import, then its end
+  let mut t0 := begun
+  let mut look : Progress := { lookedMs := begun, movedMs := begun }
   let first := (← s.readyMs.get).size < (← s.starts.get)
   repeat
     if ← s.closed.get then
@@ -642,7 +721,28 @@ def Session.waitFinished (s : Session) (r : Running) : IO (Except NotReady Nat) 
     if let some why ← r.handle.ended? then
       s.endWorker "the CAD worker stopped"
       return .error { why := s!"the CAD worker stopped: {why}" }
-    if (← IO.monoMsNow) - t0 > s.cfg.elabMs then
+    let now ← IO.monoMsNow
+    -- A worker states a line above 0 once it has the imports, which are at the top.
+    if st.progressLine.any (· > 0) then r.imported.set (some st.run)
+    let importing := (← r.imported.get) != some st.run
+    if !importing then s.loading.set none
+    else
+      if (← s.loading.get).isNone then
+        let (count, mathlib) ← s.importPlan
+        s.loading.set (some (.modules begun count mathlib))
+      if now ≥ look.lookedMs + s.cfg.lookMs then
+        let sample? ← match ← r.handle.pid? with
+          | some pid => Ideil.Rt.Proc.sample pid
+          | none => pure none
+        look := look.look now sample?
+        t0 := look.movedMs
+      if now - begun > s.cfg.importMs then
+        s.endWorker "long import"
+        return .error { why := longImportText s.cfg.importMs }
+    if now - t0 > s.cfg.elabMs then
+      if importing then
+        s.endWorker "the import stood still"
+        return .error { why := stillText s.cfg.elabMs }
       s.endWorker "late elaboration"
       return .error { why := lateText "elaboration of the document" s.cfg.elabMs }
     IO.sleep 20

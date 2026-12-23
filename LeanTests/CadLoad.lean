@@ -16,7 +16,10 @@ scene of its own for each resolution, or refuses one:
 * an edit between the two: the settled scene of the text before is never taken, and the new text
   gets its own two scenes;
 * a settled scene that is refused: the coarse one stays, current, with the reason beside it;
-* a solid with no scene at any resolution: no drawing, and the reason.
+* a solid with no scene at any resolution: no drawing, and the reason;
+* a worker whose import takes longer than the bound of the elaboration: the view says what loads and
+  for how long, and shows the solid at the end when the import moves on; an import that stands still
+  ends with the reason, and so does one that takes longer than the bound of an import.
 
 ## References
 
@@ -145,10 +148,95 @@ def refusedScenes (check : Check) : IO Unit := do
     s!"{shown? sh.st} {(pane? sh.st).bind RunCad.workerText?}"
   App.Cad.closeAll sh
 
+/-- The opener of the stand-in `w`, whose import goes on until `ready` holds, in the process `pid`,
+and is of 6291 modules with those of Mathlib. -/
+def importing (w : Worker) (ready : IO Bool) (pid : Nat) (cfg : Ideil.Project.CadWorker.Config) :
+    App.CadOpener := fun src v text readAt? => do
+  let s ← opener w false cfg src v text readAt?
+  return { s with
+    importPlan := pure (6291, true)
+    start := fun p => do
+      let (eng, h) ← s.start p
+      let status := do
+        let st ← eng.status
+        if ← ready then return st
+        return { st with busy := true, finished := none, progressLine := some 0 }
+      return ({ eng with status }, { h with pid? := pure (some pid) }) }
+
+/-- The view opened on the sample with the stand-in of `importing`, and what it says until it waits
+for nothing or `ms` milliseconds are over. -/
+def importRun (ready : IO Bool) (pid ms : Nat) (cfg : Ideil.Project.CadWorker.Config) :
+    IO (Shell × Array String) := do
+  let s := settle (cmd (start (← sampleText)) .cadViewSide).1
+  let mut sh : Shell := { st := s, cadOpen? := some (importing (← Worker.new) ready pid cfg) }
+  let mut said := #[]
+  let t0 ← IO.monoMsNow
+  while (← IO.monoMsNow) - t0 < ms do
+    sh ← App.Cad.sync sh
+    let jobs := sh.jobs
+    sh := { sh with jobs := #[] }
+    for t in jobs do
+      unless ← IO.hasFinished t do
+        sh := { sh with jobs := sh.jobs.push t }
+        continue
+      if let .ok e ← IO.wait t then sh := { sh with st := settle (update sh.st e).1 }
+    if let some p := pane? sh.st then
+      let t := RunCad.statusText p
+      if said.back? != some t then said := said.push t
+      if idle p || !p.failed.isEmpty then break
+    IO.sleep 5
+  return (sh, said)
+
+/-- The words of a wait for the import, and what ends it. -/
+def imports (check : Check) : IO Unit := do
+  check "cad load: a short wait for the imports has no words of its own"
+    ((Cad.Pane.loadingText? 1999 (some 6291) true).isNone) ""
+  check "cad load: the words name the wait, Mathlib when it loads, and the time"
+    (Cad.Pane.loadingText? 45300 (some 6291) true == some "loading Mathlib and the other imports \
+        (6291 modules)… 45 s. The first time this can take minutes." &&
+      Cad.Pane.loadingText? 3000 (some 0) false ==
+        some "loading the imports… 3 s. The first time this can take minutes." &&
+      Cad.Pane.loadingText? 13000 none false == some "asking Lake about the imports… 13 s") ""
+  let cfg : Ideil.Project.CadWorker.Config := { elabMs := 600, lookMs := 100 }
+  -- the import goes on in this process, which works all the time
+  let stop ← IO.mkRef false
+  let work ← IO.asTask (prio := .dedicated) do
+    while !(← stop.get) do discard <| IO.sleep 0
+  let t0 ← IO.monoMsNow
+  let (sh, said) ← importRun (return (← IO.monoMsNow) > t0 + 3500) (← IO.Process.getPID).toNat
+    60000 cfg
+  check "cad load: an import that moves on is waited for past the bound of the elaboration"
+    ((shown? sh.st).isSome && (pane? sh.st).any (·.failed.isEmpty)) s!"{said}"
+  check "cad load: the view says that Mathlib loads, and for how long"
+    (said.any fun t =>
+      (t.splitOn "loading Mathlib and the other imports (6291 modules)… 2 s").length > 1)
+    s!"{said}"
+  check "cad load: the words go when the import is over"
+    ((pane? sh.st).any (·.loading.isNone)) ""
+  App.Cad.closeAll sh
+  let (sh, said) ← importRun (pure false) (← IO.Process.getPID).toNat 60000
+    { cfg with importMs := 1500 }
+  check "cad load: an import that never ends is stopped at its own bound, with the reason"
+    ((pane? sh.st).any fun p => p.failed.any fun (_, why) =>
+      why == Ideil.Project.CadWorker.longImportText 1500) s!"{said}"
+  App.Cad.closeAll sh
+  stop.set true
+  discard <| IO.wait work
+  -- the import stands still: its process sleeps
+  let child ← IO.Process.spawn { cmd := "/bin/sleep", args := #["60"], stdin := .null }
+  let (sh, said) ← importRun (pure false) child.pid.toNat 60000 cfg
+  check "cad load: an import that stands still ends with the reason"
+    ((pane? sh.st).any fun p => p.failed.any fun (_, why) =>
+      why == Ideil.Project.CadWorker.stillText 600) s!"{said}"
+  App.Cad.closeAll sh
+  child.kill
+  discard child.wait
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := withSceneFolder check do
   refined check
   edited check
   refusedScenes check
+  imports check
 
 end LeanTests.CadLoad
