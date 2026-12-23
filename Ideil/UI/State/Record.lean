@@ -23,6 +23,7 @@ import Ideil.UI.Find
 import Ideil.UI.Panel
 import Ideil.UI.Search
 import Ideil.UI.QuitRule
+import Ideil.UI.Ring
 
 /-!
 # Editor state record
@@ -746,6 +747,10 @@ structure State where
   in a run, so only the tab that asked for an answer takes it. A tab closed and opened again under
   the same path, or a reused `untitled-1.lean`, counts its text versions from 0 again. -/
   jobSeq : Nat := 0
+  -- The rings of a CAD view (`Ideil/UI/RunRing.lean`)
+  /-- The ring that is open, or the press that may open one. It is not an `overlay`: the solid stays
+  visible behind it. -/
+  ring : Option Ring.Open := none
 deriving Inhabited
 
 end Ideil.UI
