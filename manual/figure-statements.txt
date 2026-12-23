@@ -9,7 +9,7 @@
 # figure's drawing function, its data or a function of IDEiL that it uses changed: read the change, then
 # write the record and commit it with the change. The record finds a change; it is not a proof.
 figure IdeilManual.Figures.Proofs.backspaceFigure
-theorem IdeilManual.Figures.Proofs.backspaceFigure_spec 2806447926
+theorem IdeilManual.Figures.Proofs.backspaceFigure_spec 1909072819
 pin Ideil.Core.Buffer.clamp 2377594402
 pin Ideil.Core.Buffer.cur 3164077960
 pin Ideil.Core.Buffer.getLine 1379590723
@@ -32,14 +32,14 @@ pin IdeilManual.Figures.Proofs.box 3888918041
 pin IdeilManual.Figures.Proofs.buf 397385895
 pin IdeilManual.Figures.Proofs.bufferElems 3244425543
 pin IdeilManual.Figures.Proofs.charWidth 1392672290
-pin IdeilManual.Figures.Proofs.editRow 366087890
+pin IdeilManual.Figures.Proofs.editRow 1199444995
 pin IdeilManual.Figures.Proofs.texCode 3431015167
 pin IdeilManual.Figures.Proofs.texText 1252288818
 pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textLeft 881777800
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 figure IdeilManual.Figures.Proofs.cellsFigure
-theorem IdeilManual.Figures.Proofs.cellsFigure_spec 4067788938
+theorem IdeilManual.Figures.Proofs.cellsFigure_spec 2555052940
 pin Ideil.UI.Layout.place 2768575543
 pin IdeilManual.Figures.Proofs.Pt 2229795260
 pin IdeilManual.Figures.Proofs.box 3888918041
@@ -49,26 +49,26 @@ pin IdeilManual.Figures.Proofs.cellName 2437838129
 pin IdeilManual.Figures.Proofs.cellShape 3845602434
 pin IdeilManual.Figures.Proofs.cells 1921585478
 pin IdeilManual.Figures.Proofs.cellsFigure 3022867579
-pin IdeilManual.Figures.Proofs.cellsPicture 1774434128
+pin IdeilManual.Figures.Proofs.cellsPicture 1239941124
 pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tinted 1198506609
 figure IdeilManual.Figures.Proofs.coversFigure
-theorem IdeilManual.Figures.Proofs.coversFigure_spec 995086746
+theorem IdeilManual.Figures.Proofs.coversFigure_spec 2823242402
 pin Ideil.UI.TrustStore.coversOne 3925982274
 pin IdeilManual.Figures.Proofs.Pt 2229795260
 pin IdeilManual.Figures.Proofs.box 3888918041
 pin IdeilManual.Figures.Proofs.boxPath 3165577653
 pin IdeilManual.Figures.Proofs.coverPaths 792000957
 pin IdeilManual.Figures.Proofs.coversFigure 4083616980
-pin IdeilManual.Figures.Proofs.coversPicture 1228253443
+pin IdeilManual.Figures.Proofs.coversPicture 1005874033
 pin IdeilManual.Figures.Proofs.texCode 3431015167
 pin IdeilManual.Figures.Proofs.texText 1252288818
 pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tinted 1198506609
 figure IdeilManual.Figures.Proofs.deleteRangeFigure
-theorem IdeilManual.Figures.Proofs.deleteRangeFigure_spec 133344207
+theorem IdeilManual.Figures.Proofs.deleteRangeFigure_spec 1416450013
 pin Ideil.Core.Buffer.clamp 2377594402
 pin Ideil.Core.Buffer.cur 3164077960
 pin Ideil.Core.Buffer.deleteRange 59375393
@@ -98,14 +98,14 @@ pin IdeilManual.Figures.Proofs.buf 397385895
 pin IdeilManual.Figures.Proofs.bufferElems 3244425543
 pin IdeilManual.Figures.Proofs.charWidth 1392672290
 pin IdeilManual.Figures.Proofs.deleteRangeFigure 1810652260
-pin IdeilManual.Figures.Proofs.editRow 366087890
+pin IdeilManual.Figures.Proofs.editRow 1199444995
 pin IdeilManual.Figures.Proofs.texCode 3431015167
 pin IdeilManual.Figures.Proofs.texText 1252288818
 pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textLeft 881777800
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 figure IdeilManual.Figures.Proofs.permitsFigure
-theorem IdeilManual.Figures.Proofs.permitsFigure_spec 2008180849
+theorem IdeilManual.Figures.Proofs.permitsFigure_spec 781593270
 pin Ideil.UI.Effect.runsFolderCode 2544346087
 pin Ideil.UI.Trust.permits 780206385
 pin Ideil.UI.instBEqTrust 1762783833
@@ -115,13 +115,13 @@ pin IdeilManual.Figures.Proofs.box 3888918041
 pin IdeilManual.Figures.Proofs.effects 3179915434
 pin IdeilManual.Figures.Proofs.permitTrusts 3701110073
 pin IdeilManual.Figures.Proofs.permitsFigure 894408106
-pin IdeilManual.Figures.Proofs.permitsPicture 3220551400
+pin IdeilManual.Figures.Proofs.permitsPicture 4137767884
 pin IdeilManual.Figures.Proofs.texText 1252288818
 pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tick 2592524900
 figure IdeilManual.Figures.Proofs.splitFigure
-theorem IdeilManual.Figures.Proofs.splitFigure_spec 3797578145
+theorem IdeilManual.Figures.Proofs.splitFigure_spec 1326150979
 pin Ideil.UI.SplitView.Item.maximum 1871859762
 pin Ideil.UI.SplitView.Item.minimum 548114187
 pin Ideil.UI.SplitView.clampDelta 1052306243
@@ -152,7 +152,7 @@ pin IdeilManual.Figures.Proofs.boxPath 3165577653
 pin IdeilManual.Figures.Proofs.splitFigure 1044573225
 pin IdeilManual.Figures.Proofs.splitLegend 3700458201
 pin IdeilManual.Figures.Proofs.splitNames 2289571944
-pin IdeilManual.Figures.Proofs.splitPicture 297761264
+pin IdeilManual.Figures.Proofs.splitPicture 1529228857
 pin IdeilManual.Figures.Proofs.splitSizes 33528868
 pin IdeilManual.Figures.Proofs.splitStart 162958592
 pin IdeilManual.Figures.Proofs.splitViews 3493645930
@@ -163,7 +163,7 @@ pin IdeilManual.Figures.Proofs.textLeft 881777800
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tinted 1198506609
 figure IdeilManual.Figures.Proofs.wheelFigure
-theorem IdeilManual.Figures.Proofs.wheelFigure_spec 1962935744
+theorem IdeilManual.Figures.Proofs.wheelFigure_spec 3779343642
 pin Ideil.Term.instBEqMouseKind 2781500548
 pin Ideil.Term.instBEqMouseKind.beq 4204458776
 pin Ideil.UI.Wheel.distanceU 1872839630
@@ -182,5 +182,5 @@ pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tinted 1198506609
 pin IdeilManual.Figures.Proofs.wheelEvents 3846182656
 pin IdeilManual.Figures.Proofs.wheelFigure 1080805875
-pin IdeilManual.Figures.Proofs.wheelPicture 2535770810
+pin IdeilManual.Figures.Proofs.wheelPicture 3631844433
 pin IdeilManual.Figures.Proofs.wheelPoints 647325927
