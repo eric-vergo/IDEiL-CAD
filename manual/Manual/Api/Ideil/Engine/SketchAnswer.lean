@@ -23,13 +23,48 @@ shortTitle := "Engine.SketchAnswer"
 
 {apiModule Ideil.Engine.SketchAnswer}
 
+# Types
+%%%
+tag := "api-Ideil.Engine.SketchAnswer-types"
+%%%
+
+{apiDecl Ideil.Engine.SketchAnswer.Drag}
+
+{apiDecl Ideil.Engine.SketchAnswer.Kept}
+
+{apiDecl Ideil.Engine.SketchAnswer.RawEntity}
+
+{apiDecl Ideil.Engine.SketchAnswer.RawConstraint}
+
+{apiDecl Ideil.Engine.SketchAnswer.RawPlace}
+
+{apiDecl Ideil.Engine.SketchAnswer.RawSketch}
+
 # Definitions
 %%%
 tag := "api-Ideil.Engine.SketchAnswer-defs"
 %%%
 
-{apiDecl Ideil.Engine.SketchAnswer.Kept}
+{apiDecl Ideil.Engine.SketchAnswer.Move}
 
 {apiDecl Ideil.Engine.SketchAnswer.Kept.new}
+
+{apiDecl Ideil.Engine.SketchAnswer.dataType}
+
+{apiDecl Ideil.Engine.SketchAnswer.dragType}
+
+{apiDecl Ideil.Engine.SketchAnswer.stateOf}
+
+{apiDecl Ideil.Engine.SketchAnswer.kindOf}
+
+{apiDecl Ideil.Engine.SketchAnswer.sketchOf}
+
+{apiDecl Ideil.Engine.SketchAnswer.sketchAt}
+
+{apiDecl Ideil.Engine.SketchAnswer.beginDrag}
+
+{apiDecl Ideil.Engine.SketchAnswer.overtaken}
+
+{apiDecl Ideil.Engine.SketchAnswer.dragAt}
 
 {apiDecl Ideil.Engine.SketchAnswer.answer}

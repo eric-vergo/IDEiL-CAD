@@ -36,4 +36,6 @@ tag := "api-Ideil.UI.CadSketch-types"
 
 {apiDecl Ideil.UI.Cad.SketchData}
 
+{apiDecl Ideil.UI.Cad.SketchHold}
+
 {apiDecl Ideil.UI.Cad.SketchPane}
