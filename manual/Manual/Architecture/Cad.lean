@@ -424,8 +424,11 @@ steps:
 3. Decide if the operation makes the label weaker. If it reads the boundary of its solid, add it to
    `readersList` in {file}`cadview/CadView/Cad/Weaker.lean`. If it rounds and the recipe does not
    say so, add it to `unmarkedList`. The scan sees a function with a floating-point type by itself.
-   *No check finds any other missing entry.* A missing entry can put "exact" on a value that is not
-   exact.
+   The lane `cadscan` of the engine suite fails with the name of a function that uses one of
+   leancad's own rounding functions, or that gets a boundary, and that is in no list. Add the
+   function to a list, or give a reason in `tests/fixtures/cad/KernelFunctions.lean`. *The lane does
+   not check the reason, and it does not see a function that rounds in another way.* A missing entry
+   can put "exact" on a value that is not exact.
 4. Add an example to the fixtures of the engine suite (`tests/fixtures/cad`).
 
 ## A New Kind of Surface
