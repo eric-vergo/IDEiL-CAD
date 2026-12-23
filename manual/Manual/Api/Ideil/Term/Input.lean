@@ -37,6 +37,10 @@ tag := "api-Ideil.Term.Input-types"
 
 {apiDecl Ideil.Term.MouseKind}
 
+{apiDecl Ideil.Term.TrailPoint}
+
+{apiDecl Ideil.Term.ScrollPhase}
+
 {apiDecl Ideil.Term.Mouse}
 
 {apiDecl Ideil.Term.InputEvent}
@@ -51,6 +55,8 @@ tag := "api-Ideil.Term.Input-types"
 %%%
 tag := "api-Ideil.Term.Input-defs"
 %%%
+
+{apiDecl Ideil.Term.Mouse.trailMax}
 
 {apiDecl Ideil.Term.InputEvent.toKey?}
 

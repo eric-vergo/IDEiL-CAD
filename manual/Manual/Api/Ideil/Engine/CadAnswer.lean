@@ -34,6 +34,20 @@ tag := "api-Ideil.Engine.CadAnswer-defs"
 
 {apiDecl Ideil.Engine.CadAnswer.viewModule}
 
+{apiDecl Ideil.Engine.CadAnswer.entryModules}
+
+{apiDecl Ideil.Engine.CadAnswer.tc}
+
+{apiDecl Ideil.Engine.CadAnswer.prodT}
+
+{apiDecl Ideil.Engine.CadAnswer.arrayT}
+
+{apiDecl Ideil.Engine.CadAnswer.exceptT}
+
+{apiDecl Ideil.Engine.CadAnswer.baseIOT}
+
+{apiDecl Ideil.Engine.CadAnswer.arrowT}
+
 {apiDecl Ideil.Engine.CadAnswer.solidsType}
 
 {apiDecl Ideil.Engine.CadAnswer.sceneType}
@@ -47,6 +61,8 @@ tag := "api-Ideil.Engine.CadAnswer-defs"
 {apiDecl Ideil.Engine.CadAnswer.evalEntry}
 
 {apiDecl Ideil.Engine.CadAnswer.notReady}
+
+{apiDecl Ideil.Engine.CadAnswer.elabAt}
 
 {apiDecl Ideil.Engine.CadAnswer.envAt}
 

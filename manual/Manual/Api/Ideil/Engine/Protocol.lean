@@ -32,6 +32,20 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.CadSolid}
 
+{apiDecl Ideil.Engine.Protocol.CadLinkPart}
+
+{apiDecl Ideil.Engine.Protocol.CadLinks}
+
+{apiDecl Ideil.Engine.Protocol.CadSketchState}
+
+{apiDecl Ideil.Engine.Protocol.CadEntityKind}
+
+{apiDecl Ideil.Engine.Protocol.CadSketchEntity}
+
+{apiDecl Ideil.Engine.Protocol.CadSketchConstraint}
+
+{apiDecl Ideil.Engine.Protocol.CadSketchData}
+
 {apiDecl Ideil.Engine.Protocol.CadFile}
 
 {apiDecl Ideil.Engine.Protocol.WireTokens}
@@ -48,6 +62,12 @@ tag := "api-Ideil.Engine.Protocol-types"
 %%%
 tag := "api-Ideil.Engine.Protocol-defs"
 %%%
+
+{apiDecl Ideil.Engine.Protocol.maxLinkParts}
+
+{apiDecl Ideil.Engine.Protocol.maxLinksPerFace}
+
+{apiDecl Ideil.Engine.Protocol.maxSketchParts}
 
 {apiDecl Ideil.Engine.Protocol.tokenKinds}
 
