@@ -39,8 +39,11 @@ def drawn._sunfold (_ : Nat) : Res Loft :=
   drawn_match% (Loft.through [.square 40 0, .square 20 40])
 #cad drawn 0
 
--- no theorem is about a smooth skin through three outlines
+-- a smooth skin through three outlines
 #cad Loft.through [.square 40 0, .square 20 40, .square 30 80]
+
+-- no theorem is about a skin that leans at an end
+#cad Loft.through [.square 40 0, .square 20 40] (above := .leaning 20)
 
 -- a corner by an angle that can be rounded
 #cad Loft.through [.square 40 0, .square (10 * (degrees 20).1) 40]

@@ -230,7 +230,7 @@ inductive Failure where
 small allocation of Lean's kernel, so this limits its memory too: the checks that were measured
 stopped between 112,000,000 and 183,000,000, with 3 to 5 GB for the whole program.
 Lengths from an angle halved a few times need up to 20,000,000. -/
-def maxFuel : Nat := 100000000
+def maxFuel : Nat := 120000000
 
 /-- A command-local allowance. Use it only on the task that created it. -/
 structure Budget where

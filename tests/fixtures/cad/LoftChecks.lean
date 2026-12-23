@@ -76,7 +76,7 @@ run_cmd Command.liftTermElabM do
     (← `(Loft.through [.regular 7 40 0, .regular 7 25 40]), some .rounded),
     (← `(Loft.through [$low, (Loft.Outline.square 20 40).withMark .rounded]), some .rounded),
     (← `(Loft.through [$low, (Loft.Outline.square 20 40).withMark .approximate]), none),
-    (← `(Loft.through [$low, .square 20 40, .square 30 80]), none),
+    (← `(Loft.through [$low, .square 20 40, .square 30 80]), some .proved),
     (← `(Loft.through [$low, .square 20 40] (above := .leaning 20)), none),
     (← `(Loft.through [$low, { Loft.Outline.square 20 40 with tilt := some ⟨10, (1, 0), (0, 0)⟩ }]), none)]
   for (t, expected?) in kinds do
