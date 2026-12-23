@@ -55,6 +55,4 @@ tag := "api-Ideil.UI.RingSets-defs"
 
 {apiDecl Ideil.UI.RingSets.badNames}
 
-{apiDecl Ideil.UI.RingSets.fitting}
-
 {apiDecl Ideil.UI.RingSets.context}

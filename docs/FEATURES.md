@@ -163,7 +163,8 @@ and the command row says whether the behaviour is tested.
 | `cadSketchSelect` | Sketch: Select | none | `SketchMode: two segments are selected` | n.a. (GUI only) | none | none |
 | `cadDrawPoint` | Sketch: Draw Point | none | `SketchMode: a drawn entity is read by Lean: ` | n.a. (GUI only) | none | none |
 | `cadDrawLine` | Sketch: Draw Line | none | `SketchMode: a drawn entity is read by Lean: ` | n.a. (GUI only) | none | none |
-| `cadDrawSegment` | Sketch: Draw Segment | none | `SketchMode: a triangle: two new points and three segments`; `SketchMode: one undo takes the triangle back` | n.a. (GUI only) | none | none |
+| `cadDrawSegment` | Sketch: Draw Segment | none | `SketchMode: a segment ends with its second click` | n.a. (GUI only) | none | none |
+| `cadDrawRun` | Sketch: Draw Run of Segments | none | `SketchMode: a triangle: two new points and three segments`; `SketchMode: one undo takes the triangle back` | n.a. (GUI only) | none | none |
 | `cadDrawCircle` | Sketch: Draw Circle | none | `SketchMode: a drawn entity is read by Lean: ` | n.a. (GUI only) | none | none |
 | `cadDrawArc` | Sketch: Draw Arc | none | `SketchMode: a drawn entity is read by Lean: ` | n.a. (GUI only) | none | none |
 | `cadConstrainFix` | Sketch: Constrain Fix | none | `SketchMode: a constraint is one statement more, and Lean reads it: ` | n.a. (GUI only) | none | none |

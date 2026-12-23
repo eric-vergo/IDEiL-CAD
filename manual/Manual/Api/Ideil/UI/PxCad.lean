@@ -42,9 +42,13 @@ tag := "api-Ideil.UI.PxCad-defs"
 
 {apiDecl Ideil.UI.PxCad.overlay}
 
+{apiDecl Ideil.UI.PxCad.shows}
+
 {apiDecl Ideil.UI.PxCad.groupOps}
 
 {apiDecl Ideil.UI.PxCad.ops}
+
+{apiDecl Ideil.UI.PxCad.formulaMasks}
 
 {apiDecl Ideil.UI.PxCad.gpuGroup}
 

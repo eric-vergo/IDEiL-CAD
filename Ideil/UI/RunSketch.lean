@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadLayer
 import Ideil.UI.RunNav
-import Ideil.UI.SketchShape
+import Ideil.UI.SketchBar
 
 /-!
 # Sketch mode of a CAD view: the pointer, the keys and the commands
@@ -20,11 +20,12 @@ gesture.
   has not begun is replaced by the next one, so moves are skipped and not queued. Each change takes
   back the one before it (`Cad.SketchHold`), so the whole drag is one undo step, and Esc leaves the
   text of the press. An edit from elsewhere ends the drag and leaves the text as it then is.
-* **Esc** gives up the drag, then the points placed, then the tool, then the selection.
+* **Esc** gives up the drag, then the points placed, then the tool, then the selection, and then
+  does nothing. It does not close the tab.
 
 ## Main definitions
 
-* `Ideil.UI.State.sketchMouse`, `Ideil.UI.State.sketchKey`: the layer of a CAD view.
+* `Ideil.UI.State.sketchLayer`, `Ideil.UI.State.sketchKey`: the layer of a CAD view.
 * `Ideil.UI.State.sketchFollow`: the numbers of an answered move, written into the source.
 * `Ideil.UI.RunSketch.handle`: the commands.
 
@@ -227,9 +228,11 @@ private def holdDraft (s : State) (src : System.FilePath) (draft : Array (Float 
     State × Array Cmd :=
   (s.modifyCad src fun p => { p with sketch := { p.sketch with draft, note := "" } }, #[.redraw])
 
-/-- A click of the drawing tool `kind` at `place`, on the point `on?` when there is one. -/
+/-- A click of the tool that draws a `kind`, or a run of segments (`run`), at `place`, on the point
+`on?` when there is one. -/
 private def drawClick (s : State) (src : System.FilePath) (kind : Cad.EntityKind)
-    (place : Float × Float) (on? : Option Nat) (double : Bool) : State × Array Cmd := Id.run do
+    (run : Bool) (place : Float × Float) (on? : Option Nat) (double : Bool) :
+    State × Array Cmd := Id.run do
   let d ← match s.sketchFresh? src with
     | .error why => return s.noteCad src why
     | .ok (d, _) => pure d
@@ -243,7 +246,7 @@ private def drawClick (s : State) (src : System.FilePath) (kind : Cad.EntityKind
       let n := ((place.1 - cx) ^ 2 + (place.2 - cy) ^ 2).sqrt
       if n > 0 then (cx + (place.1 - cx) / n * r, cy + (place.2 - cy) / n * r) else place
     else place
-  if kind == .segment then
+  if run then
     if draft.isEmpty then return s.holdDraft src #[place]
     if draft.back? == some place || double then
       return if draft.size < 2 then s.holdDraft src draft else s.finishDraft src kind draft false
@@ -278,7 +281,7 @@ private def sketchLetGo (s : State) (src : System.FilePath) : State × Array Cmd
       { p with sketch := { p.sketch with hold? := some { h with released := true } } }
     if q.drag?.any (·.2 ≤ q.dragged) then s.sketchFollow src else (s, #[.redraw])
 
-/-- The mouse of sketch mode. `none` means that the event is not for it. -/
+/-- The mouse of sketch mode under the row of tools. `none` means that the event is not for it. -/
 def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) := do
   let p := s.cur.cad
   if !p.picksSketch then none
@@ -301,12 +304,16 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
       if p.outOfDate then return s.noteCad a.src readingText
       let ((line, col), _) ← c.range?
       return s.pushNav.jumpToLoc ⟨a.src, ⟨line, col⟩⟩
+    let draw (kind : Cad.EntityKind) (run : Bool) : State × Array Cmd :=
+      match place? with
+      | none => s.noteCad a.src "Turn the view to see the sketch's plane"
+      | some place =>
+        let first? := if run then onFirst? p g at_ else none
+        let on? := if first?.isSome then none else d.under? p.camera g at_ (pointsOnly := true)
+        s.drawClick a.src kind run (first?.getD place) on? (m.clicks > 1)
     match p.sketch.tool with
-    | .draw kind =>
-      let some place := place? | return s.noteCad a.src "Turn the view to see the sketch's plane"
-      let first? := if kind == .segment then onFirst? p g at_ else none
-      let on? := if first?.isSome then none else d.under? p.camera g at_ (pointsOnly := true)
-      return s.drawClick a.src kind (first?.getD place) on? (m.clicks > 1)
+    | .draw kind => return draw kind false
+    | .run => return draw .segment true
     | .select =>
       let i ← d.under? p.camera g at_
       let more := m.mods.shift || m.mods.cmd
@@ -368,10 +375,10 @@ def sketchKey (s : State) (k : Key) : Option (State × Array Cmd) := do
     if q.hold?.isSome then return s.sketchDragBack src
     if !q.draft.isEmpty then return set fun k => { k with draft := #[], note := "" }
     if q.tool != .select then return set fun k => { k with tool := .select, note := "" }
-    if !q.picked.isEmpty then return set fun k => { k with picked := #[], note := "" }
-    none
+    -- with nothing left to give up, the view stays open
+    return set fun k => { k with picked := #[], note := "" }
   | .enter =>
-    if q.tool != .draw .segment || q.draft.size < 2 then none
+    if q.tool != .run || q.draft.size < 2 then none
     return s.finishDraft src .segment q.draft false
   | .delete | .backspace =>
     if q.picked.isEmpty then none
@@ -406,21 +413,6 @@ def sketchConstrain (s : State) (src : System.FilePath) (k : Cad.ConstraintKind)
       s.askNumber s!"{k.word}, a number as Lean reads it (5, 1/3, √2 + 1)" now "[Constrain]"
         (.cadConstrain k)
 
-/-- The constraint whose number the selection means: the one about exactly the entities selected,
-else the only one with a number that is about one of them. -/
-private def numbered? (d : Cad.SketchData) (picked : Array Nat) : Option Nat :=
-  let ks := (Array.range d.constraints.size).filter fun k =>
-    (d.constraints[k]!.dimension?).isSome
-  let same (k : Nat) : Bool :=
-    let es := d.constraints[k]!.entities
-    es.size == picked.size && es.all picked.contains
-  match ks.find? same with
-  | some k => some k
-  | none =>
-    match ks.filter fun k => d.constraints[k]!.entities.any picked.contains with
-    | #[k] => some k
-    | _ => none
-
 /-- Changes the number of the constraint that is about the entities selected in the view. -/
 def sketchDimension (s : State) (src : System.FilePath) : State × Array Cmd :=
   let accepted := s.pickAccepted?
@@ -429,7 +421,7 @@ def sketchDimension (s : State) (src : System.FilePath) : State × Array Cmd :=
   match s.sketchFresh? src with
   | .error why => s.noteCad src why
   | .ok (d, lines) =>
-    match numbered? d picked with
+    match d.numbered? picked with
     | none =>
       s.noteCad src "Select the entities of a constraint with a number, or its row in the list"
     | some k =>
@@ -488,5 +480,31 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) := do
   | _ => none
 
 end RunSketch
+
+/-- The mouse of sketch mode: the row of tools, then the sketch. `none` means that the event is not
+for it. -/
+def State.sketchLayer (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) := do
+  let p := s.cur.cad
+  if !p.picksSketch then none
+  let hit? : Option (Nat × SketchBar.Button) := do
+    guard (p.sketch.hold?.isNone && (m.kind == .press || m.button == .none))
+    let r ← RunCad.picturePt? (layout s) (RunCad.deviceRows p)
+    let bs := SketchBar.buttons (← p.sketch.data?) p.sketch
+    let i ← SketchBar.under? r bs a.x a.y
+    return (i, ← bs[i]?)
+  let bar (at_ : Option Nat) : State :=
+    if p.sketch.barAt == at_ then s else
+    s.modifyCad a.src fun p => { p with sketch := { p.sketch with barAt := at_ } }
+  match m.kind, hit? with
+  | .press, some (i, b) =>
+    if m.button == .left then RunSketch.handle b.command (bar i) else (bar i).sketchMouse a m
+  | .drag, some (i, _) =>
+    -- nothing of the sketch is under the pointer
+    return ((bar i).modifyCad a.src fun p =>
+      { p with sketch := { p.sketch with pointed := #[], pointer? := none } }, #[.redraw])
+  | .drag, none =>
+    if p.sketch.barAt.isNone then s.sketchMouse a m else
+    return ((bar none).sketchMouse a m).getD (bar none, #[.redraw])
+  | _, _ => s.sketchMouse a m
 
 end Ideil.UI

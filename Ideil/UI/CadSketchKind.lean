@@ -110,6 +110,8 @@ inductive SketchTool where
   | select
   /-- Place a new entity. -/
   | draw (k : EntityKind)
+  /-- Place segments, each from the end of the one before it. -/
+  | run
   deriving Repr, BEq, Inhabited
 
 end Ideil.UI.Cad

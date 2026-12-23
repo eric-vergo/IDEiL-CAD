@@ -57,3 +57,5 @@ tag := "api-Ideil.UI.RunSketch-defs"
 {apiDecl Ideil.UI.State.sketchMode}
 
 {apiDecl Ideil.UI.RunSketch.handle}
+
+{apiDecl Ideil.UI.State.sketchLayer}

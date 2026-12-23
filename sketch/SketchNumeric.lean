@@ -101,6 +101,31 @@ holds within `tolerance`, and the coordinates at a tangency are right to about f
 point. -/
 def quick : Float := 1e-20
 
+/-- The numbers of `preview` and the choices at the blocked point or fit, if any. -/
+private def pose (s : Sketch) (l : Layout) (eqs : Array Equation) (x : Vector)
+    (drag : Option (Nat × Point)) (stop : Float) : Except String (Vector × Option Branch) := do
+  let before := branch s l x
+  unless before.changes.isEmpty do throw "start the drag on the selected branch"
+  unless before.uncertain.isEmpty do return (x, some before)
+  let mut next := x
+  if let some (p, a, b) := drag then
+    unless s.isPoint p && a.isFinite && b.isFinite do throw "expected a point and finite target"
+    let i := l.offsets[p]!
+    let target := (x.set! i a).set! (i + 1) b
+    let wanted := branch s l target
+    unless clear wanted do return (x, some wanted)
+    let withPin := (eqs.push ⟨#[i], fun y => y[i]! - a⟩).push ⟨#[i + 1], fun y => y[i+1]! - b⟩
+    -- a target out of reach is given up as soon as the errors stay
+    let pinned := minimize withPin target stop (gain := 1e-2)
+    next := if withPin.all (fun f => (f.error pinned).abs ≤ tolerance) then pinned
+      else minimize eqs target stop
+  else
+    next := minimize eqs x stop
+  unless next.all Float.isFinite && eqs.all (fun f => (f.error next).isFinite) do
+    throw "nonfinite numeric result"
+  let reached := branch s l next
+  return if clear reached then (next, none) else (x, some reached)
+
 /-- Preview a dimension edit (pass the edited sketch), or drag a point. First try to fix
 the point to the cursor. If infeasible, project from the cursor by damped least squares.
 Each step penalizes motion in every coordinate equally. Unrelated free points stay put.
@@ -111,25 +136,15 @@ def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none)
     (stop : Float := enough) :
     Except String Preview := do
   let (l, eqs) ← prepare s x
-  let before := branch s l x
-  unless before.changes.isEmpty do throw "start the drag on the selected branch"
-  unless before.uncertain.isEmpty do return ⟨← diagnose s l eqs x, some before⟩
-  let mut next := x
-  if let some (p, a, b) := drag then
-    unless s.isPoint p && a.isFinite && b.isFinite do throw "expected a point and finite target"
-    let i := l.offsets[p]!
-    let target := (x.set! i a).set! (i + 1) b
-    let wanted := branch s l target
-    unless clear wanted do return ⟨← diagnose s l eqs x, some wanted⟩
-    let withPin := (eqs.push ⟨#[i], fun y => y[i]! - a⟩).push ⟨#[i + 1], fun y => y[i+1]! - b⟩
-    let pinned := minimize withPin target stop
-    next := if withPin.all (fun f => (f.error pinned).abs ≤ tolerance) then pinned
-      else minimize eqs target stop
-  else
-    next := minimize eqs x stop
-  let fit ← diagnose s l eqs next
-  unless clear fit.branch do return ⟨← diagnose s l eqs x, some fit.branch⟩
-  return ⟨fit, none⟩
+  let (v, blocked) ← pose s l eqs x drag stop
+  return ⟨← diagnose s l eqs v, blocked⟩
+
+/-- One move of a live drag of the point `p` to `to`: the values of `preview` and the choices that
+block it, if any, without the diagnosis of the fit, which takes longer than the fit. -/
+def follow (s : Sketch) (x : Vector) (p : Nat) (to : Point) :
+    Except String (Vector × Option Branch) := do
+  let (l, eqs) ← prepare s x
+  pose s l eqs x (some (p, to)) quick
 
 /-- The exact solution of the source sketch, by its constraints or by its places (`Sketch.settle`),
 checked again by itself. A drag writes no value and no choice into the sketch. A free sketch whose

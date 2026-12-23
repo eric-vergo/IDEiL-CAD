@@ -75,10 +75,10 @@ def shownCamera (p : Cad.Pane) : Cad.Camera × Float :=
 
 /-- The factor of a zoom kept so that the view stays in `zoomRange`. -/
 def bounded (p : Cad.Pane) (c : Cad.Camera) (factor : Float) : Float :=
-  match p.shownScene? with
+  match p.viewBox? with
   | none => factor
-  | some sc =>
-    let whole := (c.fit sc.scene.box).half
+  | some box =>
+    let whole := (c.fit box).half
     let half := max (whole / zoomRange) (min (whole * zoomRange) (c.half / factor))
     if half > 0 && half.isFinite then c.half / half else 1
 
@@ -86,7 +86,9 @@ def bounded (p : Cad.Pane) (c : Cad.Camera) (factor : Float) : Float :=
 pointer, else the middle of the scene. -/
 def pivotAt (p : Cad.Pane) (a : Cad.At) : Cad.Vec3 :=
   match p.shownScene? with
-  | none => p.camera.target
+  | none => match p.viewBox? with
+    | some b => Cad.V.smul 0.5 (Cad.V.add b.lo b.hi)
+    | none => p.camera.target
   | some sc =>
     match sc.scene.pick? p.camera a.u a.v (edgeReach * a.pt) with
     | some h => h.at_
@@ -107,7 +109,7 @@ open RunCadCamera
 /-- The mouse of the camera. `none` means that the event does not move it. -/
 def cadCameraMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=
   let p := s.cur.cad
-  if p.shownScene?.isNone || p.restricted.isSome then none else
+  if p.viewBox?.isNone || p.restricted.isSome then none else
   let (c, z) := shownCamera p
   -- the place and one point, in halves of the square that is shown
   let (u, v, pt) := (a.u / z, a.v / z, a.pt / z)
@@ -159,14 +161,14 @@ def cadCameraMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
 /-- The keys of the camera. `none` means that the key does not move it. -/
 def cadCameraKey (s : State) (k : Key) : Option (State × Array Cmd) :=
   let p := s.cur.cad
-  match s.cur.kind.cadSrc?, p.shownScene? with
-  | some src, some sc =>
+  match s.cur.kind.cadSrc?, p.viewBox? with
+  | some src, some box =>
     if p.restricted.isSome then none else
     let (c, _) := shownCamera p
     let set (c : Cad.Camera) : Option (State × Array Cmd) :=
       some (s.modifyCad src fun p => moved p c s.nowMs, #[])
     let turn (du dv : Float) : Option (State × Array Cmd) :=
-      let middle := Cad.V.smul 0.5 (Cad.V.add sc.scene.box.lo sc.scene.box.hi)
+      let middle := Cad.V.smul 0.5 (Cad.V.add box.lo box.hi)
       set (turned c middle (du * keyTurn / turnRate) (dv * keyTurn / turnRate))
     match k with
     | .char '1' => some (s.cadAct (.view .front))
