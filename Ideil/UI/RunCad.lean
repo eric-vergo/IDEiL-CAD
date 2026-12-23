@@ -6,6 +6,7 @@ import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
 import Ideil.UI.CadPane
 import Ideil.UI.QuickPick
+import Ideil.UI.SketchShape
 
 /-!
 # CAD view tabs: open, follow the document, the worker's answers, keys and mouse
@@ -178,8 +179,10 @@ def approxText : String :=
 def gpuText : String := "Approximate: triangles and edges drawn by the GPU in floating point"
 
 /-- The label of the view `p`: `gpuText` while the 3D pass draws the scene shown, else
-`approxText`. Both say "approximate"; neither reads a label of the scene. -/
+`approxText`, and `Cad.sketchLabel` for a sketch. Each says "approximate"; none reads a label of the
+scene. -/
 def labelText (p : Cad.Pane) : String :=
+  if p.picksSketch then Cad.sketchLabel else
   if p.gpuShown?.isSome then gpuText else approxText
 
 /-- What a view in a folder that trust refuses says. -/
@@ -233,6 +236,9 @@ def statusText (p : Cad.Pane) : String :=
       let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }
       s!"{solidPlace p sd}: "
     | none => ""
+  if let some t := p.sketchText? then
+    -- the text follows a drag, so the numbers on the screen are those of the source
+    (if p.sketch.drag?.isSome then "" else lead) ++ who ++ t else
   let body := match p.waitingText? with
     | some w =>
       if p.pictureAfter > 0 && !p.gpuWanted && p.shownPicture?.isNone then
@@ -271,6 +277,8 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .links .. | .drag .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
+  let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
+  let why := if refusal.isEmpty then why else why ++ [refusal]
   let note := match p.shownScene? with
     | some sc => if sc.scene.message.isEmpty then [] else [sc.scene.message]
     | none => []

@@ -1,0 +1,388 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.UI.App.Cad
+import LeanTests.CadView
+import LeanTests.SketchFile
+
+/-!
+# Sketch mode as a user has it: clicks and keys in the view, and the text of the document
+
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchMode.run`). The first
+part runs while this module is elaborated. It opens a document and its CAD view in the reducer,
+sends the mouse and the keys at the places of the sketch, elaborates each new text, and gives the
+view the answers of the worker's handler (`Ideil.Engine.SketchAnswer`). What it checks is the text
+of the document, as a user reads it. The second part draws the frame of a sketch in compiled code.
+-/
+
+namespace LeanTests.SketchMode
+
+open Lean
+open Ideil Ideil.Core Ideil.Term Ideil.UI
+open Ideil.Engine Ideil.Engine.Protocol
+open LeanTests.Support (Check cmd)
+
+/-- The document of the tests. -/
+def src : System.FilePath := LeanTests.CadView.samplePath
+
+/-- The window, the clock and the CAD worker of a test. -/
+structure World where
+  /-- The state of the app. -/
+  st : State
+  /-- The environment of the header. -/
+  env : Environment
+  /-- The document at the version that the worker has. -/
+  doc : SketchFile.Elaborated
+  /-- The version of `doc`. -/
+  version : Nat := 0
+  /-- What the worker keeps between requests. -/
+  kept : SketchAnswer.Kept
+  /-- Requests so far. -/
+  asks : Nat := 0
+
+/-- A test: the world and the failures. -/
+abbrev T := StateT World IO
+
+/-- The view. -/
+def pane : T Cad.Pane := return ((LeanTests.CadView.pane? (← get).st)).getD {}
+
+/-- The text of the document. -/
+def text : T String := do
+  let some d := (← get).st.allDocs.find? (·.kind == .text) | return ""
+  return "\n".intercalate d.buf.lines.toList
+
+/-- An event through the reducer. -/
+def send (e : Event) : T Unit :=
+  modify fun w => { w with st := LeanTests.CadView.settle (update w.st e).1 }
+
+/-- One answer of the worker, when the view waits for nothing and asks for something. -/
+def serveOne : T Bool := do
+  let p ← pane
+  let some a := p.next? | return false
+  let w ← get
+  let n := w.asks + 1
+  set { w with asks := n, st := w.st.modifyCad src fun p => { p with sid := 1, asking := some n } }
+  if p.version != w.version then
+    let doc ← SketchFile.elaborate w.env p.text (Options.empty.setBool `sketch.evaluate false)
+    modify fun w => { w with doc := { doc with text := p.text }, version := p.version }
+  let w ← get
+  let eng := SketchFile.engineOf w.doc
+  let eng := { eng with status := return { ← eng.status with finished := some w.version } }
+  let ask (r : Req) : IO Resp := do
+    let doc := return (w.version, w.doc.text)
+    if let some r := SketchAnswer.answer w.kept eng doc r then return ← r
+    if let some r := CadAnswer.answer (← IO.mkRef none) eng doc r then return ← r
+    return .error "no answer"
+  let fail (why : String) : AppMsg := .cadFailed src 1 n a why false
+  let v := p.version
+  let m ← match a with
+    | .list _ => match ← ask (.cadSolids v) with
+      | .cadSolids _ ss => pure (.cadListed src 1 n v (ss.map App.Cad.solidOf))
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .sketch _ d => match ← ask (.cadSketch v d) with
+      | .cadSketch d => match Ideil.Project.CadWorker.checkSketch w.doc.text d with
+        | .ok d => pure (.cadSketched src 1 n (App.Cad.sketchOf d))
+        | .error e => pure (fail e)
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .drag _ d serial point x y => match ← ask (.cadDrag v d serial point x y) with
+      | .cadDrag serial xs note => pure (.cadDragged src 1 n v d serial xs note)
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | _ => pure (fail "not asked in these tests")
+  send (.app m)
+  return true
+
+/-- Time passes and the worker answers until the view waits for nothing. -/
+def rest : T Unit := do
+  for _ in [0:40] do
+    send (.tick ((← get).st.nowMs + 400))
+    unless ← serveOne do
+      if (← pane).dueAt.isNone then return
+
+/-- The worker answers what is asked now, and the clock stands. -/
+def answer : T Unit := discard serveOne
+
+/-- The window point of a place of the sketch. -/
+def at_ (x y : Float) : T (Nat × Nat) := do
+  let p ← pane
+  let some g := RunCad.geom? (layout (← get).st) p | throw (IO.userError "no geometry")
+  let (a, b) := Cad.screenOf p.camera g (x, y)
+  return ((Cad.roundInt a).toNat, (Cad.roundInt b).toNat)
+
+/-- A mouse event at a place of the sketch. -/
+def mouse (kind : MouseKind) (x y : Float) (button : MouseButton := .left) (clicks := 1)
+    (shift := false) : T Unit := do
+  let pt ← at_ x y
+  let l := (layout (← get).st).text
+  send (.mouse { kind, button, clicks, col := l.x + 4, row := l.y + 4, pt := some pt,
+                 mods := { shift } })
+
+/-- A click at a place of the sketch. -/
+def click (x y : Float) (clicks := 1) (shift := false) : T Unit := do
+  mouse .press x y (clicks := clicks) (shift := shift)
+  mouse .release x y (shift := shift)
+
+/-- A command. -/
+def command (c : UI.Command) : T Unit := send (.app (.command c))
+
+/-- A key. -/
+def key (k : Key) : T Unit := send (.key k)
+
+/-- Typed text and Return. -/
+def enter (t : String) : T Unit := do
+  for c in t.toList do key (.char c)
+  key .enter
+
+/-- A file of a user's after its imports: `body` in a sketch `s`. -/
+def file (body : List String) (eol := "\n") : String :=
+  eol.intercalate (["open LeanKernel Sketch.Build", "", "def s : Sketch := sketch do"] ++ body ++
+    ["", "#sketch s", ""])
+
+/-- `t` in a new world, in sketch mode on the document `text`. -/
+def within (env : Environment) (text : String) (t : T Unit) : IO Unit := do
+  let doc ← SketchFile.elaborate env "" {}
+  let st := (LeanTests.CadView.start text).openCadView false |>.1
+  let go : T Unit := do
+    rest
+    command .cadSketchMode
+    rest
+    t
+  discard <| go.run
+    { st := LeanTests.CadView.settle st, env, doc, kept := ← SketchAnswer.Kept.new }
+
+/-- The number of times that `part` is in `t`. -/
+def count (t part : String) : Nat := (t.splitOn part).length - 1
+
+/-- A triangle as a user has it: a corner fixed, the others placed. -/
+def triangle : List String := [
+  "  let a ← point \"A\"",
+  "  let b ← point \"B\"",
+  "  let c ← point \"C\"",
+  "  let ab ← segment \"AB\" a b",
+  "  let bc ← segment \"BC\" b c",
+  "  let _ ← segment \"CA\" c a",
+  "  fix a 0 0",
+  "  horizontal ab",
+  "  place b 4 0",
+  "  place c 1 3"]
+
+/-- The failures of the gestures. -/
+def failures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    let seen := s!"{(← pane).sketch.note}; {(← pane).sketchText?.getD "no sketch"}\n{← text}"
+    unless ok do out.modify (·.push s!"{name}: {seen}")
+  -- a triangle by three clicks and a close, in a sketch of one point
+  within env (file ["  let o ← point \"O\"", "  fix o 0 0", "  place o 0 0"]) do
+    let before ← text
+    command (.cadSketchTool (.draw .segment))
+    let p ← pane
+    let r := p.camera.half * 0.5
+    click 0 0
+    click r 0
+    click 0 r
+    check "nothing is written before a run of segments ends" ((← text) == before)
+    click 0 0
+    let t ← text
+    check "a triangle: two new points and three segments"
+      (count t "← point" == 3 && count t "← segment" == 3 && count t "place p" == 2)
+    rest
+    check "the view reads the new text" ((← pane).sketch.data?.any (·.entities.size == 6))
+    check "nothing is refused after it" ((← pane).sketch.note.isEmpty)
+    key .esc
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .undo
+    check "one undo takes the triangle back" ((← text) == before)
+  -- constraints with and without a number
+  within env (file triangle) do
+    check "the sketch is shown from above" ((← pane).picksSketch &&
+      (← pane).sketch.data?.any (·.freedom == 3))
+    click 2 0
+    click 2.5 1.5 (shift := true)
+    check "two segments are selected" ((← pane).sketch.picked == #[3, 4])
+    command (.cadConstrain .equalLength)
+    check "equal sides" (count (← text) "equalLength ab bc" == 1)
+    rest
+    check "one degree of freedom less" ((← pane).sketch.data?.any (·.freedom == 2))
+    key .esc
+    click 2 0
+    command (.cadConstrain .distance)
+    enter "√2 + 5"
+    check "a length typed with a root sign" (count (← text) "distance a b (root 2 + 5)" == 1)
+    rest
+    check "the length is solved" ((← pane).sketch.data?.any (·.freedom == 1))
+    command (.cadConstrain .distance)
+    enter "9"
+    rest
+    check "a second length is a conflict, in words" ((← pane).sketch.data?.any (·.refusal != "") &&
+      ((← pane).sketchText?.any fun t => count t "conflict" > 0))
+    click 2 0
+    command .cadSketchDimension
+    check "two numbers about one segment: the view asks which" ((← pane).sketch.note != "")
+    command .undo
+  -- a drag changes the text while the pointer moves, and is one undo step
+  within env (file triangle) do
+    let before ← text
+    mouse .press 1 3
+    mouse .drag 1.5 3.25
+    answer
+    let one ← text
+    check "a move writes the numbers" (one != before && count one "place c 1.5" == 1)
+    mouse .drag 1.75 3.5
+    mouse .drag 2 3.5
+    answer
+    let two ← text
+    check "a second move writes the last place" (two != one && count two "place c 2" == 1 &&
+      count two "place" == 2)
+    check "a drag is said to be approximate"
+      ((← pane).sketchText?.any fun t => count t "pproximate" > 0)
+    mouse .release 2 3.5
+    rest
+    check "the release keeps the text" ((← text) == two && (← pane).sketch.hold?.isNone &&
+      (← pane).sketch.drag?.isNone)
+    check "the sketch is read again" ((← pane).sketch.data?.any (·.version == (← pane).version))
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .undo
+    check "one undo takes the drag back" ((← text) == before)
+  -- Escape during a drag
+  within env (file triangle) do
+    let before ← text
+    mouse .press 1 3
+    for k in [1:6] do
+      mouse .drag (1 + 0.25 * k.toFloat) 3
+      answer
+    check "five moves changed the text" ((← text) != before)
+    key .esc
+    check "Escape puts the text back" ((← text) == before && (← pane).sketch.hold?.isNone)
+    mouse .release 2 3
+    rest
+    check "and the sketch as it was" ((← text) == before &&
+      (← pane).sketch.data?.any (·.at? 2 == some (1, 3)))
+  -- an edit from elsewhere during a drag, and a fixed point
+  within env (file triangle) do
+    mouse .press 1 3
+    mouse .drag 1.5 3.25
+    answer
+    modify fun w =>
+      let active := w.st.active
+      let s := { w.st with active := 0 }
+      let (s, _) := s.editRanges #[⟨⟨0, 0⟩, ⟨0, 0⟩, "-- x\n"⟩] none
+      { w with st := { s with active } }
+    let edited ← text
+    mouse .drag 2 3.5
+    answer
+    check "an edit from elsewhere ends the drag and stays" ((← text) == edited &&
+      (← pane).sketch.hold?.isNone && (← pane).sketch.note == RunSketch.elsewhereText)
+    mouse .release 2 3.5
+    rest
+    mouse .press 0 0
+    mouse .drag 1 1
+    check "a fixed point stays, and says why" ((← text) == edited &&
+      count (← pane).sketch.note "fixed" == 1)
+    mouse .release 1 1
+  -- a deletion takes what depends on it
+  within env (file triangle) do
+    click 1 3
+    key .delete
+    let t ← text
+    check "a point goes with its segments" (count t "point \"C\"" == 0 &&
+      count t "BC" == 0 && count t "CA" == 0 && count t "place c" == 0 && count t "segment" == 1)
+    check "and says so" ((← pane).sketch.note != "")
+    rest
+    check "the rest is a sketch" ((← pane).sketch.data?.any (·.entities.size == 3))
+    command (.cadSketchTool (.draw .circle))
+    click 1 1
+    click 1.5 1
+    check "a circle has its centre and its radius" (count (← text) "← circle" == 1 &&
+      count (← text) "radius" == 1)
+  -- a gesture on a text that changed is refused
+  within env (file triangle) do
+    modify fun w =>
+      let active := w.st.active
+      let s := { w.st with active := 0 }
+      let (s, _) := s.editRanges #[⟨⟨0, 0⟩, ⟨0, 0⟩, "-- ∀é\n"⟩] none
+      { w with st := { s with active } }
+    let edited ← text
+    click 1 3
+    key .delete
+    check "a gesture on an old picture changes nothing" ((← text) == edited &&
+      (← pane).sketch.note == RunSketch.readingText)
+    rest
+    key .delete
+    check "and goes on when the text is read" (count (← text) "point \"C\"" == 0)
+  -- CRLF, characters outside ASCII, a deeper indentation
+  within env (file (triangle.map ("   " ++ ·) ++ ["     -- ångström ∀"]) "\r\n") do
+    mouse .press 1 3
+    mouse .drag 2 3.5
+    answer
+    mouse .release 2 3.5
+    rest
+    check "a drag in a CRLF file with a deep indentation"
+      (count (← text) "\n     place c 2 " == 1 && count (← text) "ångström ∀" == 1)
+    check "and its sketch is solved again" ((← pane).sketch.data?.any (·.freedom == 3))
+  -- a sketch that is no block
+  let made := "open LeanKernel Sketch.Build
+
+def f (k : Bool) : Sketch := sketch do
+  let a ← point \"A\"
+  fix a (if k then 1 else 2) 0
+
+#sketch f true
+"
+  within env made do
+    let before ← text
+    check "a sketch from a function is shown" ((← pane).sketch.data?.any (·.entities.size == 1))
+    command (.cadSketchTool (.draw .point))
+    click 0.5 0.5
+    check "it is not changed, and the view says why" ((← text) == before &&
+      (← pane).sketch.note != "")
+  out.get
+
+run_cmd do
+  let bad ← failures (← getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+/-! ## The frame -/
+
+/-- A view that shows the sketch `d`, the state of the app after the worker's answers. -/
+def shown (d : Cad.SketchData) : State :=
+  let st := (LeanTests.CadView.start (file triangle)).openCadView false |>.1
+  let st := st.modifyCad src fun p =>
+    { p with sid := 1, solids := #[{ decl := d.decl, sketch := true }], pick := some d.decl,
+             listed := some p.version,
+             sketch := { p.sketch with data? := some { d with version := p.version } } }
+  LeanTests.CadView.settle (st.sketchShown src)
+
+/-- A sketch with an entity in each state. -/
+def sample : Cad.SketchData :=
+  { decl := `s
+    entities := #[{ kind := .point, name := "A", state := .fixed },
+      { kind := .point, name := "B", state := .free },
+      { kind := .segment, name := "AB", points := #[0, 1], state := .free },
+      { kind := .circle, name := "K", points := #[0], state := .conflict }]
+    constraints := #[{ text := "radius K 5", entities := #[3], state := .conflict }]
+    values := ⟨#[0, 0, 4, 3, 5]⟩, freedom := 1, refusal := "in conflict" }
+
+/-- The frame of a sketch: its colours, its list and its words. -/
+def run (check : Check) : IO Unit := do
+  let s := shown sample
+  let ops := PxSketch.ops s (layout s)
+  let has (state : Cad.SketchState) : Bool := ops.any fun
+    | .line _ _ _ _ c .. => c == state.color
+    | .rect _ _ _ _ c .. => c == state.color
+    | _ => false
+  check "sketch mode: fixed, free and conflicting parts are drawn in their colours"
+    (has .fixed && has .free && has .conflict) s!"{ops.size} operations"
+  check "sketch mode: the constraints are listed with their state in words"
+    (ops.any fun | .text _ _ t .. => t == "radius K 5 (in conflict)" | _ => false) ""
+  check "sketch mode: the status says the state in words"
+    ((RunCad.statusText s.cur.cad).splitOn "1 constraint in conflict" |>.length |> (· == 2))
+    (RunCad.statusText s.cur.cad)
+  check "sketch mode: the label says approximate and never proved"
+    ((RunCad.labelText s.cur.cad).startsWith "Approximate" &&
+      ((RunCad.labelText s.cur.cad).splitOn "proved").length == 1) ""
+
+end LeanTests.SketchMode

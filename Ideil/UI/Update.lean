@@ -722,9 +722,18 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadSceneRead p sid n v d sc) => s.cadSceneMsg p sid n v d sc
   | .app (.cadPictured p sid n pic) => s.cadPicturedMsg p sid n pic
   | .app (.cadLinked p sid n v d ls) => s.cadLinkedMsg p sid n v d ls
-  | .app (.cadSketched p sid n d) => s.cadSketchedMsg p sid n d
-  | .app (.cadDragged p sid n v d i xs note) => s.cadDraggedMsg p sid n v d i xs note
-  | .app (.cadFailed p sid n a why r) => s.cadFailedMsg p sid n a why r
+  | .app (.cadSketched p sid n d) =>
+    let (s, c) := s.cadSketchedMsg p sid n d
+    (s.sketchShown p, c)
+  | .app (.cadDragged p sid n v d i xs note) =>
+    let (s, c) := s.cadDraggedMsg p sid n v d i xs note
+    let (s, c') := s.sketchFollow p
+    (s, c ++ c')
+  | .app (.cadFailed p sid n a why r) =>
+    let (s, c) := s.cadFailedMsg p sid n a why r
+    if !(a matches .drag ..) then (s, c) else
+    let (s, c') := s.sketchFollow p
+    (s, c ++ c')
   | .app m =>
     -- a large file's syntactic outline, from its task
     match m with

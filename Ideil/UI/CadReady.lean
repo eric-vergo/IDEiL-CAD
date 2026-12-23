@@ -27,7 +27,7 @@ def select : Bool := false
 def ring : Bool := false
 
 /-- Sketch mode is complete. -/
-def sketch : Bool := false
+def sketch : Bool := true
 
 /-- The CAD worker answers which source text made each face. -/
 def links : Bool := false
