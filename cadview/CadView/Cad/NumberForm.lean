@@ -90,23 +90,29 @@ def numbersOf : Surf → List Surd
   | .lathe c a o v w b => [c, a].flatMap ofPoint ++ [o, v, w].flatMap ofPair ++ [b]
   | .saddle c u v w => [c, u, v, w].flatMap ofPoint
 
+/-- The refusal of the surface `s` when it has a number that is not of leancad's form
+(`formFault?`). -/
+def badSurf? (s : Surf) : Option Refusal :=
+  (numbersOf s).findSome? fun x =>
+    (formFault? x).map fun why =>
+      { kind := .invalid, operands := [.surf s, .number x]
+        why := s!"the recipe has the number {numberText x}, which leancad's exact arithmetic \
+          does not cover because {why} (it covers the roots that Surd.sqrt?, Surd.root? and \
+          Surd.sqrtRat? give)" }
+
 /-- The refusal of the recipe `s` when it has a number that is not of leancad's form
-(`formFault?`), with the surface that has it. Every constructor is here with all that it holds. The
+(`badSurf?`), with the surface that has it. Every constructor is here with all that it holds. The
 corners of a box are rational numbers, which have no root, and their type is written so that a
-change of it stops the build. A refused part has no surface. A note holds a mark and names, which
-are written with their types too, and no number. -/
+change of it stops the build. A refused part has no surface. A note holds a mark, names, and
+surfaces with their names. -/
 def badNumber? : Solid → Option Refusal
   | .prim sides box =>
     let _ : Option ((Rat × Rat × Rat) × (Rat × Rat × Rat)) := box.map fun ⟨lo, hi⟩ => (lo, hi)
-    sides.findSome? fun (s, (_ : Bool)) => (numbersOf s).findSome? fun x =>
-      (formFault? x).map fun why =>
-        { kind := .invalid, operands := [.surf s, .number x]
-          why := s!"the recipe has the number {numberText x}, which leancad's exact arithmetic \
-            does not cover because {why} (it covers the roots that Surd.sqrt?, Surd.root? and \
-            Surd.sqrtRat? give)" }
+    sides.findSome? fun (s, (_ : Bool)) => badSurf? s
   | .union a b | .inter a b | .diff a b => (badNumber? a).orElse fun _ => badNumber? b
   | .refused _ => none
-  | .note ⟨(_ : Exactness), (_ : List String)⟩ s => badNumber? s
+  | .note ⟨(_ : Exactness), (_ : List String), sides⟩ s =>
+    (sides.findSome? fun (t, (_ : List String)) => badSurf? t).orElse fun _ => badNumber? s
 
 /-- The boundary that leancad builds for the recipe `s`, or its refusal. A recipe with a number that
 is not of leancad's form is refused, and leancad is not asked (`badNumber?`). -/

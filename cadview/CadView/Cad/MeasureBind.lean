@@ -149,8 +149,12 @@ private def kindQ : Refusal.Kind → Expr
   | .contradicted => mkConst ``Refusal.Kind.contradicted
 
 private def refusalQ (r : Refusal) : Expr :=
-  mkApp3 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)
-    (listQ (mkConst ``Refusal.Operand) operandQ r.operands)
+  let string := mkConst ``String
+  let operation := match r.operation with
+    | none => mkApp (mkConst ``Option.none [0]) string
+    | some op => mkApp2 (mkConst ``Option.some [0]) string (mkStrLit op)
+  mkApp4 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)
+    (listQ (mkConst ``Refusal.Operand) operandQ r.operands) operation
 
 private def cornerQ (p : Rat × Rat × Rat) : Expr :=
   let r := mkConst ``Rat
@@ -168,7 +172,12 @@ private def noteQ (note : LeanKernel.Note) : Expr :=
     | .exact => mkConst ``Exactness.exact
     | .rounded => mkConst ``Exactness.rounded
     | .approximate => mkConst ``Exactness.approximate
-  mkApp2 (mkConst ``LeanKernel.Note.mk) m (listQ (mkConst ``String) mkStrLit tags)
+  let string := mkConst ``String
+  let names := listQ string mkStrLit
+  let surf := mkConst ``Surf
+  let many := mkApp (mkConst ``List [0]) string
+  mkApp3 (mkConst ``LeanKernel.Note.mk) m (names tags)
+    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides)
 
 private def solidQ : Solid → Expr
   | .prim ss box =>

@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "f075b53065d19d3b96a4c08f121e4516eefb1b25"
+def kernelRevision : String := "8597277e60f65ed09747eed769c586df803c649a"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -518,9 +518,10 @@ private def putRefusal (d : Nat) (r : Refusal) : Put Unit := do
   putKind k
   putText why
   putList (putOperand d) ops
+  putOpt putText operation
 
 private def getRefusal (d : Nat) : Get Refusal := do
-  return ⟨← getKind, ← getText, ← getList (getOperand d)⟩
+  return ⟨← getKind, ← getText, ← getList (getOperand d), ← getOpt getText⟩
 
 private def putBox (b : Box) : Put Unit := do
   let ⟨(x, y, z), (u, v, w)⟩ := b
@@ -553,7 +554,7 @@ private def putSolid : Solid → Put Unit :=
     | .inter a b => emit 2; return [a, b]
     | .diff a b => emit 3; return [a, b]
     | .refused why => emit 4; putRefusal (d + 1) why; return []
-    | .note ⟨mark, tags⟩ child =>
+    | .note ⟨mark, tags, sides⟩ child =>
       emit 5
       putMark mark
       putList putText tags
@@ -570,7 +571,8 @@ private def getSolid : Get Solid :=
     | 3 => return .next fun a => .next fun b => .leaf (.diff a b)
     | 4 => return .leaf (.refused (← getRefusal (d + 1)))
     | 5 =>
-      let note : Note := ⟨← getMark, ← getList getText⟩
+      let note : Note := ⟨← getMark, ← getList getText,
+        ← getList (do return (← getSurf (d + 1), ← getList getText))⟩
       return .next fun child => .leaf (.note note child)
     | _ => failure) 0
 
