@@ -823,8 +823,10 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
   command. What is not proved: the
   functions that write and read the bytes, and that `#cad` prints the numbers of that answer.
 - **An exact value outside its bounds** is an error, "The two volumes that leancad computes for this
-  solid disagree: …", and no value is shown. An approximate one outside them is not shown, and the area and
-  the counts of the same boundary are not either; the bounds stand alone.
+  solid disagree: …", and no value is shown. An approximate one that is not shown
+  to lie within them is not written, and the area and the counts of the same boundary are not either; the
+  bounds stand alone (`Enclosed.beside`). Without bounds the approximate value has its weak label, and
+  the reason why there are none stands under it.
 - **No boundary.** Where leancad does not build or measure the boundary, the bounds are the message, and the
   reason is a warning. Without bounds it stays an error, which says why there are none.
 - **When.** The bounds need the recipe alone. The command starts them when it has the recipe, beside the

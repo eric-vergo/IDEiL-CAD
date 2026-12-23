@@ -73,6 +73,15 @@ def wording : IO Unit := do
       text.startsWith s!"volume {valueText l v}\n") "weak"
   require (v.against a == .inside && v.against { a with lo := a.hi, hi := 13 } == .outside &&
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
+  -- an approximate volume that does not lie within the bounds is never written, an exact one is an
+  -- error, and without bounds the reason stands beside the approximate volume
+  let away : Bounds := .found { a with lo := 13, hi := 14 } true
+  require (v.beside false away == .hidden && v.beside false (.found a true) == .shown &&
+    v.beside false (.found { a with lo := v.iv.hi, hi := 13 } true) == .hidden) "approximate"
+  require (v.beside true away == .error && v.beside true (.found a true) == .shown) "exact"
+  require (v.beside false (.none "why") == .shown &&
+    volumeText .approximate v (.none "why") == s!"volume {valueText .approximate v}\n       (no bounds: why)")
+    "no bounds"
   require ((disagreementText v a "").contains "disagree") "disagreement"
   -- the word is for the volume of a recipe with confirmed bounds, and for nothing else in a message
   require (boundsAloneText a true "why" == s!"volume {a.told}, {boundsLabel}\nwhy\n{boundsMeaning}") "alone"
