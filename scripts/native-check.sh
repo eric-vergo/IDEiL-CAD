@@ -28,7 +28,8 @@ ALL="ring rt pass3d native unit stub terminal engine gui"
 # other toolchains or plant altered files, whose programs hold no C of ours
 LANES="feat:hover feat:complete rename symbols status scratch misc runtime helpers"
 # the terminal's modules that drive the C layer: raw mode, the pseudo-terminal, signals, spawning, recovery copies
-PTY="test_spawn_attrs test_signals_recovery test_child_fds test_resize_and_stderr test_bracketed_paste test_hot_exit"
+# (test_spawn_attrs is left out: it aborts a worker on purpose and wants the words of Lean's own signal handler)
+PTY="test_signals_recovery test_child_fds test_resize_and_stderr test_bracketed_paste test_hot_exit"
 # the scripted flows of the hidden interface: flow, file under tests/fixtures, settings
 FLOWS="menus_mouse:ok.lean:IDEIL_CHROME=on IDEIL_ENGINE=embedded IDEIL_INFOVIEW_AUTO=off
 find_toggles_mouse:find/find.lean:IDEIL_CHROME=on IDEIL_ENGINE=off
