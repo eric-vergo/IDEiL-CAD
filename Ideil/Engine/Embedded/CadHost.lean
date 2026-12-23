@@ -28,6 +28,12 @@ An import for a file of a project also has the list of the project's files that 
 (`Session.expect`), made before Lake is asked about them. They are compared after the import
 (`Session.changedImport?`). When one of them is not as it was, nobody knows which version the
 import read, and nothing of that import is measured or published.
+
+A command that did not wait for its solid to the end says so to its document (`Late`). The engine
+then elaborates it again by itself when the computation has ended (`Session.hear`,
+`Session.lateFrom?`). That ends its lease as an edit at its first byte does (`Session.beginRun`),
+and the new command gets a lease of its own. So the number that comes by itself passes each check
+that any other one passes.
 -/
 
 namespace Ideil.Engine.Embedded.CadHost
@@ -43,7 +49,8 @@ library's function, Lean compares only the name of its type. So `LeanTests.CadBr
 that the two types are the same. -/
 abbrev Bridge := Nat × String → Environment → Core.Context → BaseIO
   (UInt64 × ByteArray × Option (IO (FilePath × FilePath × IO Unit)) ×
-    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
+    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit) ×
+    Option (Task Unit → BaseIO Unit))
 
 /-- The option `internal.ideil.cadDocument`, the number of the document for which an import was made
 (`Session.beginRun`). The engine puts it in the options of each import that leads to the CAD
@@ -77,8 +84,19 @@ Once it is false it stays false: a change above a command ends its lease also wh
 def Texts.keeps (t : Texts) (number stop : Nat) : Bool :=
   (t.changes.takeWhile (number < ·.1)).all (stop ≤ ·.2)
 
+/-- A command that ended before the computation that it asked for. -/
+structure Late where
+  /-- True while its lease holds. Once it is false it stays false. -/
+  holds : BaseIO Bool
+  /-- The byte at which the command starts. -/
+  start : Nat
+  /-- Ends when the computation has ended. -/
+  ended : Task Unit
+
 private structure Document where
   allowed : BaseIO Bool
+  -- Hears of the commands that did not wait to the end.
+  tell : Late → BaseIO Unit
   path : String
   id : Nat
   texts : Texts
@@ -97,6 +115,8 @@ structure Session where
   private key : Nat
   private revoked : IO.Ref Bool
   private expected : IO.Ref Expected
+  private lates : IO.Ref (Array Late)
+  private hearer : IO.Ref (Late → BaseIO Unit)
 
 private structure Control where
   layout : Option Layout := none
@@ -118,8 +138,10 @@ private def locked {α : Type} (act : BaseIO α) : BaseIO α := do
 def create (permit : Ideil.Rt.Permit .engine) : BaseIO Session := locked do
   let revoked ← IO.mkRef false
   let expected ← IO.mkRef {}
+  let lates ← IO.mkRef #[]
+  let hearer ← IO.mkRef fun _ => pure ()
   control.modifyGet fun s =>
-    (⟨permit, s.next, revoked, expected⟩, { s with next := s.next + 1 })
+    (⟨permit, s.next, revoked, expected, lates, hearer⟩, { s with next := s.next + 1 })
 
 /-- Restoring trust requires a new engine. It never revives old results. -/
 def Session.allowed (session : Session) : BaseIO Bool := do
@@ -161,6 +183,30 @@ one. -/
 def Session.foundChange? (session : Session) : BaseIO (Option String) :=
   return (← session.expected.get).answer?.join
 
+/-- From now on `act` gets each command of the engine's document that did not wait to the end, at
+the time when it ends. -/
+def Session.hear (session : Session) (act : Late → BaseIO Unit) : BaseIO Unit :=
+  session.hearer.set act
+
+private def Session.tell (session : Session) (l : Late) : BaseIO Unit := do
+  session.lates.modify (·.push l)
+  (← session.hearer.get) l
+
+/-- The first byte of the highest command of the present text that did not wait to the end and whose
+computation has ended since. -/
+def Session.lateFrom? (session : Session) : BaseIO (Option Nat) := do
+  let mut first? := none
+  let mut held := #[]
+  -- (a command can come meanwhile, and it stays in the list)
+  let lates ← session.lates.get
+  for l in lates do
+    unless ← l.holds do continue
+    held := held.push l
+    if ← IO.hasFinished l.ended then
+      first? := some (first?.elim l.start (min l.start))
+  session.lates.modify fun now => held ++ now.extract lates.size now.size
+  return first?
+
 /-- The document of the engine has the text `source` now. The engine says it before it starts the
 run of that text. With `first? = some n` the run takes the import of the run before it, and no
 command that ends at byte `n` or before it changed (`changedFrom?`): the leases of those commands go
@@ -175,13 +221,16 @@ def Session.beginRun (session : Session) (path source : String) (first? : Option
       return { doc with texts := doc.texts.next source first }
     let doc := kept?.getD {
       allowed := do return (← session.allowed) && (← session.changedImport?).isNone
-      path, id := s.next, texts := { source } }
+      tell := session.tell, path, id := s.next, texts := { source } }
     (doc.id, { s with
       next := max s.next (doc.id + 1)
       docs := (s.docs.filter (·.1 != session.key)).push (session.key, doc) })
 
 /-- Invalidate every lease of the engine and release its document. -/
 def Session.close (session : Session) : BaseIO Unit := locked do
+  -- (what hears of the commands holds the engine, and the engine holds the session)
+  session.hearer.set fun _ => pure ()
+  session.lates.set #[]
   control.modify fun s => { s with
     docs := s.docs.filter (·.1 != session.key)
     eligible := s.eligible.erase session.key }
@@ -276,7 +325,10 @@ private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
   let lease? ← lease? ctx
   let held ← IO.Promise.new
   locked do running.set ((← stillRunning).push { lease?, ended := held.result? })
-  let some lease := lease? | return (0, {}, none, fun _ f => whileHeld held (f true false))
+  let some lease := lease? | return (0, {}, none, fun _ f => whileHeld held (f true false), none)
+  -- (it does not hold the promise: a command that stopped waiting still counts by its computation)
+  let late? := ctx.ref.getPos?.map fun start => fun ended =>
+    lease.doc.tell { holds := lease.holds, start := start.byteIdx, ended }
   let s ← control.get
   let home := (env.getModuleIdxFor? `CadView.Cad.installCadBridge).bind fun i =>
     env.allImportedModuleNames[i.toNat]?
@@ -286,9 +338,9 @@ private def bridge (layout : Layout) : Bridge := fun pin env ctx => do
   let valid := valid && (← lease.doc.allowed) &&
     (← layout.canReplay.toBaseIO).toOption == some true
   let paths := if valid then some (stage layout) else none
-  return (id.toUInt64, identityBytes, paths, fun _ f => whileHeld held <|
+  return (id.toUInt64, identityBytes, paths, (fun _ f => whileHeld held <|
     lease.guarded fun holds now =>
-      f holds (holds && valid && !now.retired && now.eligible.contains lease.key))
+      f holds (holds && valid && !now.retired && now.eligible.contains lease.key)), late?)
 
 private unsafe def installUnsafe (permit : Ideil.Rt.Permit .engine) (d : Layout)
     (shared : Bool) : IO Unit := do

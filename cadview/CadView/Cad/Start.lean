@@ -33,11 +33,12 @@ namespace CadView.Cad
 open Lean
 
 /-- Startup type for a host that does not link the CAD library. The host supplies the
-generation, build identity, optional verified executable and scratch paths, and an action
-that serializes each access check. Its two answers are currency and authorization. -/
+generation, build identity, optional verified executable and scratch paths, an action
+that serializes each access check, and what hears of a command that did not wait to the end
+(`Measure.Lease.late?`). The two answers of an access check are currency and authorization. -/
 abbrev HostBridge := Nat × String → Environment → Core.Context → BaseIO
   (UInt64 × ByteArray × Option (IO (System.FilePath × System.FilePath × IO Unit)) ×
-    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
+    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit) × Option (Task Unit → BaseIO Unit))
 
 /-- Entry type for a host that resolves the installer in a private environment. -/
 abbrev Installer := HostBridge → IO Unit

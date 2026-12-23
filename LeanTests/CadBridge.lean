@@ -51,7 +51,7 @@ initialized. -/
 
 /-- error: no CAD library is offered -/
 #guard_msgs in
-#eval CadView.Cad.start fun _ _ _ => return (0, .empty, none, fun _ _ => pure ())
+#eval CadView.Cad.start fun _ _ _ => return (0, .empty, none, fun _ _ => pure (), none)
 
 /-- error: the CAD library is offered too late -/
 #guard_msgs in

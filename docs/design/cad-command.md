@@ -893,9 +893,11 @@ viewport asks for it, in a process that its supervisor can end.
 
 leancad runs in a task of its own (dedicated thread) while the command waits for at most
 `cad.timeout` milliseconds (default 15,000). leancad's code cannot be stopped. A solid that takes
-longer gets a warning at the term, "leancad has not finished this solid after N ms, so no value is
-shown", which says that the computation goes on, that the command shows the result when it is
-elaborated again after the computation ended, and how to wait longer (`set_option cad.timeout`).
+longer gets a warning at the term, "leancad has not finished this solid after N ms", which says how to
+wait longer (`set_option cad.timeout`). In IDEiL's engines it also says that the solid is still being
+measured and that its number appears by itself (next section). Plain `lean` and the external engine
+do not elaborate a command again by themselves. There the warning says that no value is shown until
+the command is elaborated again after the end of the computation.
 
 The wait bounds the command, not the computation. Lean checks the rest of the file, and leancad goes
 on in the process of the engine, also when an edit has removed the command. The engine counts the
@@ -930,6 +932,34 @@ text and the import of a result") and its own holds.
   command started) starts a computation or joins one, but it takes none over. The first command of the
   text that asks takes over what such a command started.
 
+**The number comes by itself.** A command that stops waiting says so to its host with a task that ends
+when the computation has ended (`Measure.leave`, `Lease.late?`). When that time has come, the engine
+elaborates the same text again over the same import, from the highest such command on
+(`resumeAfter` in `Ideil.Engine.Embedded.create`, `cutFrom?`). The commands above it keep their results.
+
+- *No old number can come this way.* The engine takes no value from the computation. It only starts a run
+  of the present text, in which the command makes its key, asks the memo and gets a lease of its own
+  as after an edit at that place. For the document the run is such an edit (`Session.beginRun`):
+  each lease from that command on ends. When the text above the end of the command, the import, the
+  file or the trust changed before, the lease of the command that waited is gone, and the engine
+  does nothing.
+- *When.* The engine waits for the end of the check of the file, so that it takes no work from a slow
+  command below the solid, and for the end of a re-check of the saved text, whose verdict stays. When the
+  messages are those of a fresh elaboration for a re-check, every command is elaborated afresh.
+- *What is shown until then.* The messages of the run before stay until the new run has ended. They are of
+  the same text over the same import.
+- *One time.* The engine does it one time for each command of a text. The memo keeps the reason when a
+  computation that a command left gave no value to keep (an evaluation that throws, a result over the
+  limit of a reply). The command then shows this reason as its error. A command with a longer wait than
+  the computation took starts it again.
+- *The label.* The independent measurement has the wait of the command. A solid that needs longer than
+  that is shown as approximate, with the reason. A longer `cad.timeout` gives it the time.
+- *The cost.* The commands below the solid are elaborated one time more.
+
+Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).
+The file is then not checked as long as leancad computes, and the message before the number cannot be
+taken back.
+
 The count sees a command by the function that the host gives it for its answer: the computation has
 that of the command to which it belongs, and Lean releases it when the computation ends (`whileHeld`).
 It does not see the parts of a solid that `#cad` measures one by one after a refusal, to find the
@@ -947,7 +977,8 @@ of force, and an edit of such a constant makes a new key (a test elaborates one 
 texts of a definition and an opaque constant in one process), and an unchanged command elaborated
 again can reuse both measurements after the current checks. When a computation ends, its result goes
 into the memo without a question to any command: it is what the code of its key gives, in its own
-import, also when the command is gone. A computation that failed leaves nothing. Only a command whose
+import, also when the command is gone. A computation that failed leaves nothing, or its reason when a command
+stopped waiting for it. Only a command whose
 own lease holds shows a result. The memo keeps at most 64
 results of each kind. It declines entries that exceed the shared data budget. A term whose scan stopped
 at its budget is not computed (above). leancad's marks for the angles of `degrees` have a memo of the same
@@ -990,7 +1021,7 @@ it):
 
 These are single runs on an idle machine. The filleted pyramid took 4.6 to 5.3 s in other runs of
 plain `lean`, and under heavy load it passed the default wait once; a slower part (a third step of
-the sponge, say) gets the warning, and its value appears at the next elaboration after it is done.
+the sponge, say) gets the warning, and its value appears by itself when it is done.
 The parts that the search for a refused part or for the place of a warning evaluates are not kept in
 the memo. Most are cheap (a refusal of a recipe builds no boundary, and the surfaces of a part are
 read from its recipe), but a part that is the result of a round or a chamfer runs that operation,

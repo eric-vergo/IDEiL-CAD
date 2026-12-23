@@ -30,6 +30,8 @@ tag := "api-Ideil.Engine.Embedded.CadHost-types"
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Texts}
 
+{apiDecl Ideil.Engine.Embedded.CadHost.Late}
+
 {apiDecl Ideil.Engine.Embedded.CadHost.Session}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Lease}
@@ -58,6 +60,10 @@ tag := "api-Ideil.Engine.Embedded.CadHost-defs"
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.changedImport?}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.foundChange?}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.hear}
+
+{apiDecl Ideil.Engine.Embedded.CadHost.Session.lateFrom?}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.beginRun}
 

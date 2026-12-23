@@ -46,6 +46,11 @@ structure Lease where
   The access level must never increase during this lease. The first argument is true only
   for publication to the command message log. -/
   guardAccess : Bool → (Access → BaseIO Unit) → BaseIO Unit
+  /-- Tells the host that the command ended before the computation that it asked for, whose end the
+  task gives. The host then elaborates the command again by itself, if a document still has it. It
+  is `none` for a host that does not do this. The function decides nothing about a number: the
+  command that is elaborated again gets a lease of its own. -/
+  late? : Option (Task Unit → BaseIO Unit) := none
 
 /-- Does the short action `act` under the host's guard if a document has the command: it still has
 the import of the command and the same text up to its end, and its engine is open and permitted.
@@ -65,7 +70,7 @@ def Lease.held (l : Lease) : BaseIO Bool := do
 abbrev Host := Environment → Core.Context → BaseIO Lease
 
 /-- An ordinary import has no permission to start a program or issue an exact label. -/
-def ordinary : Lease := ⟨0, {}, none, fun _ f => f .ordinary⟩
+def ordinary : Lease := ⟨0, {}, none, fun _ f => f .ordinary, none⟩
 
 /-- The host lease and the cancellation token of the command. -/
 structure Session where

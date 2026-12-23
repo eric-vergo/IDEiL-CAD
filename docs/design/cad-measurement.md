@@ -189,6 +189,7 @@ If confirmation is unavailable, an ordinary measurement can have only the approx
 and must have a warning that explains why.
 
 `tests/fixtures/cad/MeasureCache.lean` tries the memo with a made-up host: each order in which two
-commands ask for one solid, lose their leases and see the computation end. `LeanTests/LeftRunning.lean`
+commands ask for one solid, lose their leases and see the computation end, and what a host hears of a
+command that stopped waiting. `LeanTests/LeftRunning.lean`
 types around a solid that is computed, in both engines, and `tests/pty/test_crash.py` does so in the
 terminal editor.

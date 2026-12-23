@@ -25,6 +25,12 @@ command reads the value only for the same key over the same import, so it gets w
 itself. The memo decides neither if the command shows it nor with which label. The lease of that
 command does (`Session.commit`), and the independent measurement.
 
+A command that stops waiting says so to its host (`leave`), and the host elaborates it again when
+the computation has ended. When such a computation gave no value that can be kept, the memo keeps
+the reason in the place of the value (`Datum.failed`). So the command that is elaborated again says
+why there is no number, and does not start the same work again. A command that waits longer than
+that work took starts it again.
+
 **Whose it is** (`Owner`). A computation belongs to one command: to the first that asked for it, as
 long as a document has this command (`Lease.held`), and then to the next command that a document has
 and that asks for the same key over the same import. The host counts by this if leancad works for
@@ -200,8 +206,9 @@ private def Owner.join (o : Owner) (s : Session) : BaseIO Unit := do
     s.lease.whileHeld <| o.modify fun now? => now?.map fun _ => s
 
 private inductive Datum where
-  | pending (key : MemoKey) (id : Nat) (answer : CandidateTask) (owner : Owner)
+  | pending (key : MemoKey) (id : Nat) (answer : CandidateTask) (owner : Owner) (left : IO.Ref Bool)
   | whole (key : MemoKey) (outcome : ByteArray) (recipe : Option ByteArray)
+  | failed (key : MemoKey) (why : String) (took : Nat)
   | angle (key : MemoKey) (rat : Rat) (mark : Exactness)
   | clean (result : Completed)
 
@@ -210,6 +217,10 @@ private def charge : Datum → Charge Unit
   | .whole key output recipe => do
     chargeKey key
     add (output.size + (recipe.map (·.size)).getD 0)
+  | .failed key why took => do
+    chargeKey key
+    add why.utf8ByteSize
+    number took
   | .angle key r _ => do
     chargeKey key
     number r.num.natAbs
@@ -217,7 +228,7 @@ private def charge : Datum → Charge Unit
   | .clean c => add c.size
 
 private def kind : Datum → Nat
-  | .whole .. | .pending .. => 0
+  | .whole .. | .pending .. | .failed .. => 0
   | .angle .. => 1
   | .clean .. => 2
 
@@ -254,38 +265,55 @@ private def lookup {α : Type} (ref : ImportRef Entries) (f : Datum → Option �
 
 private initialize nextJob : IO.Ref Nat ← IO.mkRef 0
 
--- The computation `id` has ended. In one step its entry goes, and that of its value comes when
--- there is a value and it is not too large. So a command that asks finds one of the two. No lease
--- is asked (the section "Computations that go on").
+/-- Why a computation that ended has no number to show: its result is too large for the memo. -/
+def tooLargeText : String :=
+  "the computation has ended, but its result is too large to be kept for the command. To show it, \
+    let the command wait to the end: set_option cad.timeout <milliseconds> in #cad …"
+
+-- The computation `id` has ended, `took` milliseconds after its start. In one step its entry goes,
+-- and that of its value comes when there is a value and it is not too large. So a command that asks
+-- finds one of the two. When there is none and a command stopped waiting (`left`), the reason
+-- comes. No lease is asked (the section "Computations that go on").
 -- Keep only a promise reader in the memo while the task runs. Drop that reader before
 -- resolving the promise so that no uncharged result or environment stays in the memo.
-private def finish (ref : IO.Ref Entries) (id : Nat) (key : MemoKey)
-    (value : Except String Candidate) : BaseIO Unit := do
-  let packed := do
-    let c ← value.toOption
-    let d := Datum.whole key (← comparable? c.outcome) c.recipe
+private def finish (ref : IO.Ref Entries) (id : Nat) (key : MemoKey) (left : IO.Ref Bool)
+    (took : Nat) (value : Except String Candidate) : BaseIO Unit := do
+  let sized (d : Datum) : Option (Datum × Nat) := do
     let (_, size) ← (charge d).run 64
     return (d, size)
-  locked <| ref.modify fun entries => Id.run do
-    let some i := entries.findIdx? (fun
-      | (.pending _ token .., _) => token == id
-      | _ => false)
-      | return entries
-    let rest := entries.eraseIdx! i
-    let some (d, size) := packed | return rest
-    return admit rest d size
+  let packed := do
+    let c ← value.toOption
+    sized (.whole key (← comparable? c.outcome) c.recipe)
+  let why := match value with
+    | .ok _ => tooLargeText
+    | .error e => (e.take 4000).toString
+  let reason := if packed.isSome then none else sized (.failed key why took)
+  locked do
+    let packed := if ← left.get then packed <|> reason else packed
+    ref.modify fun entries => Id.run do
+      let some i := entries.findIdx? (fun
+        | (.pending _ token .., _) => token == id
+        | _ => false)
+        | return entries
+      let rest := entries.eraseIdx! i
+      let some (d, size) := packed | return rest
+      return admit rest d size
 
 /-- Share an ongoing computation or read a complete candidate. The importing environment
 owns its queue. No job can replace the result of a newer reservation. The command of `s` takes over
-an ongoing computation whose command is gone (`Owner.join`). -/
-def candidateTask (s : Session) (key : MemoKey) (start : CoreM CandidateTask) :
+an ongoing computation whose command is gone (`Owner.join`). The command waits at most `wait`
+milliseconds: a reason that the memo keeps in the place of a value holds for it only when the work
+took as long or longer. -/
+def candidateTask (s : Session) (key : MemoKey) (start : CoreM CandidateTask) (wait : Nat := 0) :
     CoreM CandidateTask := do
   let some ref := cache.getState (← getEnv) | start
   let hit ← lookup (some ref) fun
-    | .pending k _ t owner => if k == key then some (t, some owner) else none
+    | .pending k _ t owner _ => if k == key then some (t, some owner) else none
     | .whole k b recipe =>
       if k != key then none else
         (cachedOutcome? b).map fun o => (Task.pure (.ok ⟨o, recipe⟩), none)
+    | .failed k why took =>
+      if k == key && wait ≤ took then some (Task.pure (.error why), none) else none
     | _ => none
   if let some (t, owner?) := hit then
     if let some owner := owner? then owner.join s
@@ -294,13 +322,36 @@ def candidateTask (s : Session) (key : MemoKey) (start : CoreM CandidateTask) :
   let promise ← IO.Promise.new (α := Except String Candidate)
   let t := promise.resultD (.error "The CAD computation did not finish.")
   let owner : Owner ← IO.mkRef (some s)
+  let left ← IO.mkRef false
+  let began ← IO.monoMsNow
   let work ← start
-  save (some ref) (.pending key id t owner)
+  save (some ref) (.pending key id t owner left)
   BaseIO.chainTask (prio := .dedicated) work fun value => do
-    finish ref id key value
+    finish ref id key left ((← IO.monoMsNow) - began) value
     owner.set none
     promise.resolve value
   return t
+
+/-- The command of `s` stops waiting for the computation `t` of `key`, which goes on. Its host hears
+when that has ended (`Lease.late?`), so that it elaborates the command again. By then the memo has
+the value, or the reason why there is none. The result is false when nobody will do so: the host
+does not do this, or the memo has no computation of `key` that runs (it has just ended, or its key
+is too large). -/
+def leave (s : Session) (key : MemoKey) (t : CandidateTask) : CoreM Bool := do
+  let some tell := s.lease.late? | return false
+  let some ref := cache.getState (← getEnv) | return false
+  let some (id, left) ← lookup (some ref) fun
+      | .pending k id _ _ left => if k == key then some (id, left) else none
+      | _ => none
+    | return false
+  let runs ← locked do
+    let runs := (← ref.get).any fun
+      | (.pending _ token .., _) => token == id
+      | _ => false
+    if runs then left.set true
+    return runs
+  if runs then tell (t.map (sync := true) fun _ => ())
+  return runs
 
 /-- An evaluation of an angle that runs. -/
 private structure Turn where

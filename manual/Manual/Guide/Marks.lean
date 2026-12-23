@@ -331,7 +331,8 @@ tag := "marks-editor"
 * * `[leancad computing]` after the engine's name
   * Lean finished the file, but leancad still computes a solid in the process of the engine. The
     command of the solid waited for its limit (`cad.timeout`, 15 seconds if you do not set it) and
-    gave a warning. Or you deleted the command. In the supervised engine,
+    gave a warning. The number then appears by itself when the computation is complete: you do not
+    have to type or save. Or you deleted the command. In the supervised engine,
     {cmd}[Lean: Restart Engine] ends the computation, and IDEiL ends it when the file no longer has
     the command. In the embedded engine, the computation goes on until it is complete or until you
     quit the editor.

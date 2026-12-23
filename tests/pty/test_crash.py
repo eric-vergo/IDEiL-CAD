@@ -457,14 +457,16 @@ class CrashTest(unittest.TestCase):
         a.send_keys("<C-Home>" + "<Down>" * 4 + "<End> -- c")
         a.wait_for(r"⟳ L%d\b" % 7, timeout=60)
         a.wait_for(computing, timeout=60)
-        # the end of the computation, and the small work of the engine at each move of the cursor
-        a.wait_for(r"idle(?! \[leancad)", timeout=180)
+        # the end of the computation: the number comes by itself (its command waits too short a time
+        # for the independent measurement, so it is approximate). Then the small work of the engine
+        # at each move of the cursor
+        a.wait_for(r"slow\.lean:9:6 info: volume about 24\.0+: approximate", timeout=180)
+        a.wait_for(r"idle(?! \[leancad)", timeout=60)
         for _ in range(12):
             a.send_keys("<Down><Up>")
             time.sleep(0.25)
             self.assertNotIn("worker restarted", a.text())
         self.assertEqual(self.workers(a), workers, "the worker was replaced")
-        self.assertNotIn("volume 24", a.text())
         # the command waits 9.1 s now (line 8), which is less than the solid needs
         c0 = self.cpu_seconds(a)
         a.send_keys("<Down>" * 3 + "<End>" + "<Left>" * 6 + "9")
@@ -472,6 +474,40 @@ class CrashTest(unittest.TestCase):
         a.wait_for(r"idle(?! \[leancad)", timeout=60)
         self.assertLess(self.cpu_seconds(a) - c0, 8, "the solid was computed again")
         self.assertEqual(self.workers(a), workers, "the worker was replaced")
+
+    def number_comes_by_itself(self, engine, save):
+        """A solid takes longer than its command waits. The message says that it is still being
+        measured, and the number takes its place without a key, also when the text was saved
+        meanwhile. The text stays as it was."""
+        path = os.path.join(self.tmp, "slow.lean")
+        with open(path, "w") as f:
+            f.write(SLOW.replace("cad.timeout 100 ", "cad.timeout 9000 "))
+        a = self.open(path, {"IDEIL_ENGINE": engine, "IDEIL_EVAL_GUARD": None}, cols=240)
+        a.send_keys("<F10>")
+        if save:
+            a.wait_for(r"⟳ L[89]\b", timeout=90)
+            a.send_keys("<C-End>-- typed")
+            a.wait_for(r"slow\.lean\*")
+            a.send_keys("<C-s>")
+        a.wait_for(r"it is still being measured, and its number appears here by itself", timeout=90)
+        workers = self.workers(a)
+        a.wait_for(r"slow\.lean:9:6 info: volume 24: exact, not proved", timeout=180)
+        a.wait_for(r"\| %s idle(?! \[leancad)" % (engine or "supervised"), timeout=60)
+        self.assertNotIn("still being measured", a.text())
+        self.assertNotIn("slow.lean*", a.text())
+        self.assertEqual(self.workers(a), workers, "the worker was replaced")
+
+    def test_supervised_number_comes_by_itself(self):
+        """The default engine; the file is only opened."""
+        self.number_comes_by_itself(None, False)
+
+    def test_supervised_number_comes_after_a_save(self):
+        """The default engine; the file is saved while leancad computes."""
+        self.number_comes_by_itself(None, True)
+
+    def test_embedded_number_comes_by_itself(self):
+        """The embedded engine; the file is only opened."""
+        self.number_comes_by_itself("embedded", False)
 
     def test_supervised_typed_beside_a_slow_solid(self):
         """The default engine, whose worker stays."""
