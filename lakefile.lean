@@ -148,7 +148,7 @@ the values for `#cad`. The package folder
 `.lake/packages/leancad` is a git clone at that commit, made from a local clone, whose `origin` is
 the URL below, and Lake then builds it with no network. Its `BrepBench` library, its programs and
 its `proofs/` package are not built. -/
-require leancad from git "https://github.com/eric-vergo/leancad.git" @ "ab4ed58f17ea1870505e04b2e1b28bd3df564752"
+require leancad from git "https://github.com/eric-vergo/leancad.git" @ "7e2cfc7edca2085169433c4f6ebc8341268df7a8"
 
 /-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
 that turns a sketch into ruler-and-compass construction steps, and the exact solver that runs
