@@ -30,6 +30,9 @@ structure SketchEntity where
   kind : EntityKind := .point
   /-- Its name in the source, visible-safe. -/
   name : String := ""
+  /-- The variable that its statement binds, for a new statement about it; empty when there is
+  none. -/
+  var : String := ""
   /-- The places of its points: none for a point; two ends; a centre; a centre, start and end. -/
   points : Array Nat := #[]
   /-- For an arc: true when it runs counter-clockwise. -/
@@ -56,6 +59,18 @@ structure SketchConstraint where
   dimension? : Option ((Nat × Nat) × (Nat × Nat)) := none
   deriving Repr, BEq, Inhabited
 
+/-- A `place` statement of a sketch. -/
+structure SketchPlace where
+  /-- The place of its point in `SketchData.entities`. -/
+  point : Nat := 0
+  /-- The statement. -/
+  range? : Option ((Nat × Nat) × (Nat × Nat)) := none
+  /-- Its first number, when both are written out. -/
+  x? : Option ((Nat × Nat) × (Nat × Nat)) := none
+  /-- Its second number, when both are written out. -/
+  y? : Option ((Nat × Nat) × (Nat × Nat)) := none
+  deriving Repr, BEq, Inhabited
+
 /-- A sketch of the document. -/
 structure SketchData where
   /-- The version of the document. -/
@@ -66,6 +81,8 @@ structure SketchData where
   entities : Array SketchEntity := #[]
   /-- The constraints in the order of the source. -/
   constraints : Array SketchConstraint := #[]
+  /-- The places in the order of the source. -/
+  places : Array SketchPlace := #[]
   /-- The numbers in the order of `Sketch.Numeric.layout`: two a point, one a radius. -/
   values : FloatArray := .empty
   /-- Degrees of freedom left. -/
@@ -81,7 +98,8 @@ structure SketchData where
 
 instance : BEq SketchData where
   beq a b := a.version == b.version && a.decl == b.decl && a.entities == b.entities &&
-    a.constraints == b.constraints && a.values.data == b.values.data && a.freedom == b.freedom &&
+    a.constraints == b.constraints && a.places == b.places &&
+    a.values.data == b.values.data && a.freedom == b.freedom &&
     a.refusal == b.refusal && a.exact == b.exact && a.insert? == b.insert?
 
 instance : Repr SketchData :=

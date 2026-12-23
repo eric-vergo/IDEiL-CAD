@@ -55,16 +55,16 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-/-- True if the line `l` holds a `#cad` command: `#cad` is a word of its code (`Core.codeWords`,
-outside a `--` comment). It can be at the start of the line, after `… in`
+/-- True if the line `l` holds a `#cad` or a `#sketch` command: `#cad`, say, is a word of its code
+(`Core.codeWords`, outside a `--` comment). It can be at the start of the line, after `… in`
 (`set_option cad.timeout 60000 in #cad part`) or have its term glued to it (`#cad(part)`).
 `#cadence` is another word. A line without `#` is not split into words. -/
 def lineHasCad (l : String) : Bool :=
-  l.contains '#' && (Core.codeWords l).contains "#cad"
+  l.contains '#' && ["#cad", "#sketch"].any (Core.codeWords l).contains
 
-/-- For each of `lines`, a whole document's or its first lines, whether it holds a `#cad` command:
-`lineHasCad` of the line without its comments, doc comments and strings, which can go over several
-lines (`Lang.Lex.scanLine`). A comment that speaks of `#cad` is no command. -/
+/-- For each of `lines`, a whole document's or its first lines, whether it holds a `#cad` or a
+`#sketch` command: `lineHasCad` of the line without its comments, doc comments and strings, which
+can go over several lines (`Lang.Lex.scanLine`). A comment that speaks of `#cad` is no command. -/
 def commandLines (lines : Array String) : Array Bool := Id.run do
   let mut out := Array.mkEmpty lines.size
   let mut st := Lang.Lex.State.normal
@@ -267,6 +267,8 @@ structure GpuNote where
   why : String := ""
   /-- The number of the pass's draws of the view: each new draw makes the frame that shows it. -/
   draws : Nat := 0
+  /-- True when the pass drew the scene but not every mark: there were more than it takes. -/
+  marksCut : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-! ## The picture's direction -/
