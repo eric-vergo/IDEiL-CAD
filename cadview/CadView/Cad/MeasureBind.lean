@@ -488,10 +488,23 @@ private def endQ : Loft.End → Expr
   | .square h => mkApp (mkConst ``Loft.End.square) (ratQ h)
   | .leaning a h => mkApp2 (mkConst ``Loft.End.leaning) (ratQ a) (ratQ h)
 
+private def tiltQ (t : Option Loft.Tilt) : Expr :=
+  let ty := mkConst ``Loft.Tilt
+  match t with
+  | none => mkApp (mkConst ``Option.none [0]) ty
+  | some t => mkApp2 (mkConst ``Option.some [0]) ty <|
+    mkApp3 (mkConst ``Loft.Tilt.mk) (ratQ t.degrees) (pairSurdQ t.axis) (pairSurdQ t.about)
+
+private def markQ : Exactness → Expr
+  | .exact => mkConst ``Exactness.exact
+  | .rounded => mkConst ``Exactness.rounded
+  | .approximate => mkConst ``Exactness.approximate
+
 private def loftQ (r : LoftRecipe) : Expr :=
   let leg := mkConst ``Solid.Leg
   let outline := fun (s : Loft.Outline) =>
-    mkApp3 (mkConst ``Loft.Outline.mk) (pairSurdQ s.start) (listQ leg legQ s.legs) (ratQ s.height)
+    mkApp5 (mkConst ``Loft.Outline.mk) (pairSurdQ s.start) (listQ leg legQ s.legs) (ratQ s.height)
+      (tiltQ s.tilt) (markQ s.mark)
   mkApp5 (mkConst ``Loft.through) (listQ (mkConst ``Loft.Outline) outline r.outlines)
     (mkConst (if r.skin == .straight then ``Loft.Skin.straight else ``Loft.Skin.smooth))
     (matchingQ r.matching) (endQ r.below) (endQ r.above)
