@@ -469,7 +469,8 @@ def next? (p : Pane) : Option Ask := do
     let a := Ask.sketch p.version d
     if open_ a then return a else none
   let have_ := (p.scene.filter fun s => s.version == p.version && s.decl == d).map (·.divisions)
-  let steps := p.load.steps.filter fun n => open_ (.scene p.version d n)
+  -- after a coarse scene that failed, a finer one is not asked for
+  let steps := p.load.steps.takeWhile fun n => open_ (.scene p.version d n)
   if let some n := { p.load with steps }.next? have_ then return .scene p.version d n
   let sc := p.shownScene?.filter (·.version == p.version)
   let hash := (sc.map (·.scene.sceneHash)).getD ""

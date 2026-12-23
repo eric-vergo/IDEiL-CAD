@@ -230,6 +230,10 @@ abbrev Scenes := IO.Ref (Option (Nat × Name × String × ByteArray))
 /-- The division count the editor uses when requesting a scene. -/
 def viewDivisions : Nat := 1000
 
+/-- The resolutions at which the editor asks for a scene, coarse first
+(`Ideil.UI.Cad.Load.steps`). -/
+def viewSteps : Array Nat := #[250, viewDivisions]
+
 /-- Encode a scene through the type-checked plugin entry point. -/
 def sceneBytes (env : Environment) (decl : Name) (divisions : Nat) :
     IO (Except String ByteArray) := do
@@ -252,7 +256,7 @@ def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : 
       return .cadFile { version, sha256, bytes := b.size }
 
 /-- Recover the exact scene after the supervisor has replaced an idle worker. The GUI
-still holds the previous worker's bytes. Recompute at the editor's deviation and compare
+still holds the previous worker's bytes. Recompute at the editor's deviations and compare
 their hash before using any point. A custom deviation needs a matching cached scene. -/
 def pictureScene (cache : Scenes) (env : Environment) (version : Nat) (decl : Name)
     (hash : String) : IO (Except String ByteArray) := do
@@ -260,12 +264,15 @@ def pictureScene (cache : Scenes) (env : Environment) (version : Nat) (decl : Na
   if let some (v, d, h, bytes) ← cache.get then
     if v == version && d == decl && h == hash then return .ok bytes
   if hash.utf8ByteSize != 64 then return .error "invalid scene hash"
-  match ← sceneBytes env decl viewDivisions with
-  | .error e => return .error e
-  | .ok b =>
-    if Ideil.Rt.sha256Bytes b != hash then return .error "the scene for this picture changed"
-    cache.set (some (version, decl, hash, b))
-    return .ok b
+  let mut why := "the scene for this picture changed"
+  for n in viewSteps do
+    match ← sceneBytes env decl n with
+    | .error e => why := e
+    | .ok b =>
+      if Ideil.Rt.sha256Bytes b == hash then
+        cache.set (some (version, decl, hash, b))
+        return .ok b
+  return .error why
 
 /-- The answer to `Req.cadPicture`. A picture with edges requires the very scene
 the worker sent. Do not open any path supplied as a scene identifier. -/
