@@ -86,6 +86,8 @@ tag := "api-Ideil.Engine.CadAnswer-defs"
 
 {apiDecl Ideil.Engine.CadAnswer.viewDivisions}
 
+{apiDecl Ideil.Engine.CadAnswer.viewSteps}
+
 {apiDecl Ideil.Engine.CadAnswer.sceneBytes}
 
 {apiDecl Ideil.Engine.CadAnswer.sceneAt}
