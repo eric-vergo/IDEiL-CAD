@@ -16,8 +16,10 @@ import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
 import LeanTests.CadFrame
+import LeanTests.CadHoles
 import LeanTests.CadInput
 import LeanTests.CadKernel
+import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
 import LeanTests.CadPointer
@@ -569,12 +571,14 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.HostileFolder.run ck  -- links in a hostile folder never lead its readers out
   LeanTests.CadKernel.run ck  -- the pinned CAD kernel: exact volumes, areas and refusals
   LeanTests.CadMesh.run ck  -- triangles with a stated bound: closed forms, loops, counterexamples
+  LeanTests.CadHoles.run ck  -- plates with rows and grids of holes, covered once and closed
   LeanTests.CadMesh.timing ck  -- a timing unit: a ball cut close to its pole in 40,000 triangles
   LeanTests.CadScene.run ck  -- the CAD scene format: round trips, golden files, each refusal
   LeanTests.Pass3D.run ck  -- the 3D pass on the stub: commands read back, residency, matrices
   LeanTests.CadView.run ck  -- the CAD view: picture, edges, versions, refusals, labels
   LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
+  LeanTests.CadLoad.run ck  -- the CAD view: a coarse scene, then the settled one
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up

@@ -265,6 +265,9 @@ if [ $FAILED -eq 0 ]; then
   # Mathlib, which scripts/sketch-proofs.sh fill copies and links on this machine and which is never built here). Not queued:
   # it runs lake on the sketch package's build
   stage sketch-proofs 3600 bash -c 'bash scripts/sketch-proofs.sh selftest && bash scripts/sketch-proofs.sh gate'
+  # the theorems about the space of the CAD view and what `#cad` says of a set of Mathlib (space/, likewise with
+  # Mathlib, filled by scripts/space.sh fill)
+  stage space 3600 bash scripts/space.sh gate
   # the engine suite, each of its units with its time in the log (LeanTests/Engine.lean). Its bound: about
   # 1.5 times the sum of the longest times seen. The four units that open many files over the CAD library
   # (LeanTests.DocumentIdentity, FreshImports, TypedBelow, PackageOverrides) took 500 to 1200 s each, about

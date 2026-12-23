@@ -112,10 +112,10 @@ undo or redo of a large edit. The terminal keeps 2000 scrollback rows and the im
 
 ## 5. Known limits
 
-- The C and Objective-C layer (`c/`, each file under 100 lines, listed in `PURITY.md`) is built
-  `-O2 -fPIC -Werror` only: there is no build with the address, undefined-behaviour or thread
-  sanitizers, and no fuzzing at the C level. The C files parse very little; the HTTP, terminal and
-  LSP parsing is all in Lean.
+- The C and Objective-C layer (`c/`, each file under 100 lines, listed in `PURITY.md`) runs under
+  memory checkers only in the tests that `scripts/native-check.sh` starts (next section). There is no
+  build with the thread checker, and no fuzzing at the C level. The C files parse very little; the
+  HTTP, terminal and LSP parsing is all in Lean.
 - `ideil_sys_write` (`c/ideil_sys.c`) relies on its Lean callers to pass an offset within the array;
   it does not check the offset itself.
 - The random inputs are biased towards each grammar and carry no coverage feedback: a target
@@ -128,3 +128,33 @@ undo or redo of a large edit. The terminal keeps 2000 scrollback rows and the im
   `SECURITY.md`). The scripts' `rm -r` and `shutil.rmtree` are kept safe only by the rule that no
   operand ends in a slash, `.` or `..`.
 - The rows of §2 and §4 with `—` under "Kept by" have no test of their own.
+
+## 6. The memory checkers
+
+`scripts/native-check.sh` runs tests that exist against a second copy of their programs, in which
+the files of `c/` are compiled with two checkers of the system's clang (macOS only): the address
+checker (a read or write outside a block, a use after free) and the undefined-behaviour checker (an
+overflow of a signed number, a bad shift, a misaligned access, a null pointer used). It runs before a
+release and after a larger change of `c/`, not in each gate. `--plants` shows that the checkers
+report: a read past an array, one past the end of a `ByteArray`, and a signed overflow, each planted
+in a scratch copy.
+
+- **The ordinary build is untouched.** The lakefile has no target for the checked copies.
+  `scripts/NativeCheck.lean` reads the commands that Lake recorded, adds the checkers' flags, and
+  writes to `.lake/checked`. Each run compares the sums of the ordinary programs, libraries and
+  objects before and after, and the product must not name the checkers' library.
+- **Stages.** The ring buffer of device reports, on synthetic reports (`tests/build/ndof_ring.c`); the
+  runtime layer; the unit suite; the stub suite; the 3D pass offscreen on the GPU; the native view in
+  its hidden window; the terminal editor's tests of raw mode, the pseudo-terminal, signals, spawning
+  and recovery copies; engine lanes on plain fixtures, with the worker and the shared runtime; six
+  scripted flows of the whole interface in a hidden window (menus, find, window size, a picture,
+  glyphs, a web page). No window is shown, no device is opened and no real input is sent.
+- **Any report fails the run.** There is no list of exceptions. One check of the stub suite measures
+  the program's own memory, which the checkers enlarge; its failure alone is noted and not counted.
+- **Lean's arrays and strings.** Their memory comes from the allocator of Lean's runtime, which the
+  address checker does not know. For the checked copies `tests/build/checked_lean.h` hands the C code
+  a copy of the bytes in a block of exactly their size, so a read past the end is reported. A write
+  past the end of an array that the C code makes itself is not.
+- **Not covered:** leaks (the system has no leak checker for this), data races, the memory of Metal,
+  and the code of Lean, its runtime and Apple's frameworks, which is not compiled with the checkers.
+  The calls to a connected device run in no stage.

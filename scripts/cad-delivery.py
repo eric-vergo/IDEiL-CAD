@@ -61,9 +61,9 @@ DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exact
                                         "Cad/MeasureData")]
 CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Scene/Encode",
                           "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
-Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Source Start Dispatch Command Cast
+Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Source Start Shown Dispatch Command Cast
 View
-Mesh/Chart Mesh/Curve Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin""".split()]
+Mesh/Chart Mesh/Curve Mesh/Crossing Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin""".split()]
 # The sketcher with the command `#sketch`. It has no plugin.
 SKETCH_NAMES = """SketchView SketchView/Source SketchView/Record SketchView/Text SketchView/Command SketchView/View
 Sketch Sketch/Model Sketch/Build Sketch/Exact Sketch/Check Sketch/Plan Sketch/Solve Sketch/Place Sketch/Status

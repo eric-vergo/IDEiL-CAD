@@ -1,0 +1,46 @@
+#window 1200 700
+#cell 700 1800 163 37
+#tile 96 3 67 33 723 87
+#tile 28 3 67 33 249 87
+card:title 0 0 1200 32
+card:activity 4 32 44 664
+card:sidebar 48 32 196 664
+card:editor 248 32 948 664
+tile:editor 723 87 469 594
+tile:editor2 249 87 469 608
+split.sash 720 32 4 664
+activity:explorer 4 32 44 44
+activity:search 4 76 44 44
+activity:scm 4 120 44 44
+activity:blueprint 4 164 44 44
+activity:docs 4 208 44 44
+activity:settings 4 652 44 44
+side.title 48 33 196 35
+side.action:newFile 158 39 22 22
+side.action:newFolder 184 39 22 22
+side.action:refresh 210 39 22 22
+tree:odd-sums 49 68 194 28
+tree:Basic.lean 49 96 194 22
+tree:Lemmas.lean 49 118 194 22
+tree:README.md 49 140 194 22
+tree:Torus.lean 49 162 194 22
+section:outline 49 645 194 28
+sash:outline 48 643 196 4
+tab:CAD:_Torus.lean 723 33 157 32
+tab.close:CAD:_Torus.lean 856 39 20 20
+tabs.split 1141 38 22 22
+tabs.more 1167 38 22 22
+tab:2:Torus.lean 249 33 148 32
+tab.close:2:Torus.lean 373 39 20 20
+tabs.split2 668 38 22 22
+tabs.more2 694 38 22 22
+crumb:0 743 65 158 22
+crumb:2:0 269 65 86 22
+sash:sidebar 244 32 4 664
+title.menu 88 5 22 22
+title.back 114 5 22 22
+title.forward 138 5 22 22
+title.sidebar 1114 5 22 22
+title.panel 1140 5 22 22
+title.infoview 1166 5 22 22
+title.centre 372 5 456 22

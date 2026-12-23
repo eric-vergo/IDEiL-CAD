@@ -1234,6 +1234,21 @@ def allowedReplacements : Array Replacement :=
       why := "evaluate the generated angle and its candidate mark in the compiler",
       declDigest := Pins.digestOf "CadView.Cad.evalMark",
       implDigest := Pins.digestOf "CadView.Cad.evalMarkUnsafe" },
+    { decl := "CadView.Cad.shower", impl := "CadView.Cad.showerUnsafe",
+      why := "an `opaque` to the kernel; run, `Lean.evalConstCheck` of a function that a library \
+        registered with `cad_shows`, at the type `CadView.Cad.Shower`. The claim that it returns \
+        is stated by `#cad` and checked by Lean's kernel. The function itself is elaboration-time \
+        code of an imported library, trusted as any `elab` of that library is: what it does to \
+        the environment is not checked",
+      declDigest := Pins.digestOf "CadView.Cad.shower",
+      implDigest := Pins.digestOf "CadView.Cad.showerUnsafe" },
+    { decl := "CadView.Cad.sameEnv", impl := "CadView.Cad.sameEnvUnsafe",
+      why := "an `opaque` to the kernel; run, a pointer comparison of two environments that are \
+        both alive. `#cad` asks it whether Lean's kernel accepted a recipe for the same term in \
+        the very environment before the command, and takes that answer; the CAD view, whether the \
+        boundary that it kept is that of the present one. On `false` both do the work again",
+      declDigest := Pins.digestOf "CadView.Cad.sameEnv",
+      implDigest := Pins.digestOf "CadView.Cad.sameEnvUnsafe" },
     { decl := "CadView.Cad.Source.noteOne", impl := "CadView.Cad.Source.noteOneUnsafe",
       why := "an `opaque` to the kernel; run, the solid with a note that names a new entry of the \
         list of the evaluation under way (the links from faces to the source)",

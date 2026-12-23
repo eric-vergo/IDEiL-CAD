@@ -58,19 +58,28 @@
 # package folder that is missing or at another revision ends in an error and not in a fetch.
 # Exit status: 0 done; 1 a failed step, a difference or a refusal; 2 a usage error; 4 or 75 from a
 # build lock (its holder is gone; the wait ran out).
+# SHARED_PACKAGE names another package of this repository with Mathlib that these commands serve
+# (default sketch-proofs): scripts/space.sh runs them for space/. Its axioms.lean is its check.
 # Shell, not Lean: it drives git, cp and Lake before anything in the package is built.
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$(dirname "$here")"
-pkg="$root/sketch-proofs"
+name="${SHARED_PACKAGE:-sketch-proofs}"
+case "$name" in
+  # the libraries whose files may have no warning, and a library that axioms.lean reads whole
+  sketch-proofs) libraries="SketchProofs"; whole="" ;;
+  space) libraries="SpaceView|SpacePage|Holds|SetCases"; whole="leancad_proofs/Proofs" ;;
+  *) echo "$name: there is no package $name" >&2; exit 2 ;;
+esac
+pkg="$root/$name"
 folder="$pkg/.lake/packages"
 own="$root/.lake/packages"
 WAIT=7200
 REPLACE=0
 
 # die STATUS TEXT: print TEXT on stderr and exit with STATUS.
-die() { echo "sketch-proofs: $2" >&2; exit "$1"; }
+die() { echo "$name: $2" >&2; exit "$1"; }
 # usage: print the commands of the header and exit 2.
 usage() { sed -n '9,13s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
@@ -145,7 +154,7 @@ make_store() {
     f="$(fault "$from" "$rev")"
     [ -n "$f" ] || [ "$(git -C "$from" config --get remote.origin.url)" = "$url" ] ||
       f="$from does not have the origin $url"
-    [ -z "$f" ] || { echo "sketch-proofs: $n: $f" >&2; bad=1; }
+    [ -z "$f" ] || { echo "$name: $n: $f" >&2; bad=1; }
   done <<<"$PINS"
   [ "$bad" = 0 ] || die 1 "a source differs from the manifest; nothing was made. Mathlib is not built or fetched here: leancad's proofs package ($LEANCAD/proofs) must be at the revisions of the manifest and built there (in that folder: lake exe cache get, then lake build)"
   mkdir -p "$(dirname "$STORE")" || return 1
@@ -162,7 +171,7 @@ make_store() {
   chmod -R a-w "$tmp" || return 1
   python3 -I -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$tmp" "$STORE" 2>/dev/null ||
     [ -d "$STORE" ] || die 1 "the new folder could not be put at $STORE"
-  echo "sketch-proofs: made $STORE from $LEANCAD/proofs/.lake/packages, without write permission"
+  echo "$name: made $STORE from $LEANCAD/proofs/.lake/packages, without write permission"
 }
 
 # copy_packages NAME...: make each package NAME from its source, first compared with the manifest;
@@ -173,7 +182,7 @@ copy_packages() {
   for n in "$@"; do
     rev="$(printf '%s\n' "$PINS" | awk -v n="$n" '$1 == n { print $2 }')"
     f="$(fault "$(source_of "$n")" "$rev")"
-    [ -z "$f" ] || { echo "sketch-proofs: $n: $f" >&2; bad=1; }
+    [ -z "$f" ] || { echo "$name: $n: $f" >&2; bad=1; }
   done
   [ "$bad" = 0 ] || die 1 "a source differs from the manifest; nothing was made"
   mkdir -p "$folder" || return 1
@@ -193,7 +202,7 @@ copy_packages() {
       cp -c -R "$src" "$tmp/$n" || die 1 "the clone of $n failed"
     fi
     rm -rf "${folder:?}/$n" && mv -h "$tmp/$n" "$folder/$n" || return 1
-    echo "sketch-proofs: $n at $(printf '%.12s' "$rev"), from $src"
+    echo "$name: $n at $(printf '%.12s' "$rev"), from $src"
   done
 }
 
@@ -209,9 +218,9 @@ fill() {
       [ -n "$f" ] || continue
       if [ "$REPLACE" = 0 ] || { [ ! -L "$folder/$n" ] &&
           [ -n "$(git -C "$folder/$n" status --porcelain --untracked-files=no 2>&1 | head -1)" ]; }; then
-        echo "sketch-proofs: $f" >&2; bad=1; continue
+        echo "$name: $f" >&2; bad=1; continue
       fi
-      echo "sketch-proofs: $f; it is made again"
+      echo "$name: $f; it is made again"
     fi
     case "$n" in leancad|leancad_proofs) ours="$ours $n" ;; *) theirs="$theirs $n" ;; esac
   done <<<"$PINS"
@@ -244,37 +253,40 @@ check() {
     f="$(strayed "$n")"; [ -n "$f" ] || f="$(fault "$folder/$n" "$rev")"
     [ -n "$f" ] || [ "$(git -C "$folder/$n" config --get remote.origin.url)" = "$url" ] ||
       f="$folder/$n does not have the origin $url"
-    if [ -n "$f" ]; then echo "sketch-proofs: $f" >&2; bad=1
+    if [ -n "$f" ]; then echo "$name: $f" >&2; bad=1
     else echo "ok   $n $(printf '%.12s' "$rev")"; fi
   done <<<"$PINS"
-  [ "$bad" = 0 ] || die 1 "the package folder is not as the manifest says (bash scripts/sketch-proofs.sh fill)"
+  [ "$bad" = 0 ] || die 1 "the package folder is not as the manifest says (bash scripts/$name.sh fill)"
   lake_in build --no-build mathlib/Mathlib >/dev/null ||
     die 1 "Lake would build Mathlib again, which this machine does not do. When Mathlib was not built as fill made $STORE: build it in $LEANCAD/proofs, delete that folder (chmod -R u+w, then rm -rf) and run fill --replace"
-  echo "sketch-proofs: every package is at its revision, and Mathlib is built and current"
+  echo "$name: every package is at its revision, and Mathlib is built and current"
 }
 
 # lake_in ARG...: the pinned toolchain's lake in the package, with git limited to local transports
 # and no download of built archives.
 lake_in() { (cd "$pkg" && LAKE_NO_CACHE=true GIT_ALLOW_PROTOCOL=file "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" "$@"); }
 
-# built: check, and the library built without a warning in the package's own files.
+# built: check, and the libraries built without a warning in the package's own files.
 built() {
   local out rc
   check
   out="$(lake_in build 2>&1)"; rc=$?
   printf '%s\n' "$out"
   [ "$rc" = 0 ] || die 1 "the build failed"
-  ! printf '%s\n' "$out" | grep -qE '^warning: SketchProofs(/|\.lean)' || die 1 "the package's own files have warnings"
+  ! printf '%s\n' "$out" | grep -qE "^warning: ($libraries)(/|\.lean)" || die 1 "the package's own files have warnings"
+  if [ -n "$whole" ]; then
+    out="$(lake_in build "$whole" 2>&1)" || { printf '%s\n' "$out"; die 1 "$whole was not built"; }
+  fi
 }
 
-# axioms ARG...: sketch-proofs/axioms.lean on the built library.
+# axioms ARG...: the package's axioms.lean on the built library.
 axioms() { lake_in env "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --run axioms.lean "$@"; }
 
 # gate: the gate command (see the header).
 gate() {
   built
   axioms || die 1 "the axiom check failed"
-  echo "sketch-proofs: PASS"
+  echo "$name: PASS"
 }
 
 # record: the record command (see the header).
@@ -293,7 +305,7 @@ selftest() {
   # shellcheck disable=SC2064
   trap "chmod -R u+w '$t'; rm -rf '$t'" EXIT
   c="$t/checkout"; l="$t/leancad"
-  unset LEANCAD_DIR
+  unset LEANCAD_DIR SHARED_PACKAGE
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   # repo DIR URL TEXT: a repository at DIR with the origin URL and one commit of the file f (TEXT)
   repo() {

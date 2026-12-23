@@ -59,10 +59,12 @@ elif [ -z "${ENGINE_SUITE_BUILT:-}" ]; then
     echo "FAIL engine library: $why"; echo "engine tests: 0 passed, 1 failed"; exit 1
   fi
 fi
-bin="$root/.lake/build/bin/ideil-engine"
+# IDEIL_SUITE_BUILD: another folder with the same programs in its bin/ (scripts/native-check.sh: their checked copies)
+built="$root/${IDEIL_SUITE_BUILD:-.lake/build}"
+bin="$built/bin/ideil-engine"
 # the engine program's test build (EngineTestMain.lean): the checks that need a test hook in the engine itself (a
 # worker's fault, a worker's memory read from a file) run it; the shipped engine honours none
-hbin="$root/.lake/build/bin/ideil-engine-hooks"
+hbin="$built/bin/ideil-engine-hooks"
 tbin="$root/.lake/build/bin/ideil-engine-test"
 fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
@@ -1447,8 +1449,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 part of Lean's toolchain, one compiled in a package of the app's programs, and a
 #                 name that an earlier #cad saw compiled in such a package, and a private name and a
 #                 name with macro scopes of a module under Lake: approximate; definitions compiled in
-#                 packages whose symbols begin with those of an app's package (cadview_, ideil_extra,
-#                 ideil-tools): approximate; one in cadviewx: exact;
+#                 packages whose symbols can be those of an app's package (cadview_, ideil-tools):
+#                 approximate; one in ideil_extra or cadviewx: exact;
 #   held/         definitions named as functions that Lake's library and the app's programs hold, a
 #                 module of a project named as the app's own package, a module of a project in the
 #                 package cadview_ under the symbol of a private function of CadView, in both engines
@@ -2165,8 +2167,8 @@ cadrun endless "$cw/docs/Endless.lean" list picture:0:0,0,-1,0,1,0:64
 expect_line "cadworker: a picture of an open part is refused" \
   "^error: .*not shown to have an end" "$out/cadw-endless.out"
 cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
-expect_line "cadworker: a tube cut names the face that has no triangles and states no bound" \
-  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*torus tube" "$out/cadw-traced.out"
+expect_line "cadworker: a tube cut has triangles on every face and states its bound" \
+  "^scene .*edges=2 faces=2 .*triangles=[1-9][0-9]* meshed=true deviation=0\.00[1-9][0-9]* .*Mesh bound derived" "$out/cadw-traced.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$cw/docs/TwoSheets.lean"
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \

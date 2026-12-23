@@ -37,6 +37,8 @@ tag := "api-Ideil.UI.CadLoad-defs"
 
 {apiDecl Ideil.UI.Cad.settledDivisions}
 
+{apiDecl Ideil.UI.Cad.coarseDivisions}
+
 {apiDecl Ideil.UI.Cad.Load.next?}
 
 {apiDecl Ideil.UI.Cad.Load.settled}

@@ -378,6 +378,8 @@ IdeilGui.Ndof.Bits	IdeilProofs.Gui.Ndof.Bits	Signed and unsigned controller fiel
 IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	decode_encode
 IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	encode_data
 IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	fits_example
+IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	run_draw_done
+IdeilGui.Pass3D	IdeilProofs.Gui.Pass3D	The encoding of the commands of the 3D pass	span_le_of_run_draw_done
 IdeilGui.Prim	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	frame_balanced
 IdeilGui.Prim	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	frame_bytes
 IdeilGui.Prim	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	lowerChrome_balanced

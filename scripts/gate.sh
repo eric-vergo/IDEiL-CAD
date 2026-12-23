@@ -59,7 +59,8 @@
 #    the generated files) is most of the tree, so no list of paths is kept; --proofs is accepted
 #    and changes nothing. Every time too, what the sketcher's exact checker proves over the
 #    real numbers (step sketch-proofs, scripts/sketch-proofs.sh gate: the package sketch-proofs/, whose
-#    package folder with Mathlib must have been filled on this machine by scripts/sketch-proofs.sh fill).
+#    package folder with Mathlib must have been filled on this machine by scripts/sketch-proofs.sh fill). And every time what the package
+#    space/ proves about the space of the CAD view (step space, scripts/space.sh gate, likewise filled).
 # 4. --frames (the change alters what a frame draws): the stub units that guard the recorded digests
 #    (tests/digests/hit-digests.txt, tests/digests/frame-digests.txt, tests/digests/screen-digests.txt) must pass on
 #    the merged head; re-record a file whose guard fails.
@@ -107,7 +108,7 @@ gate-selftest brand-selftest brand app-identity crashdump-selftest home-guard-se
 par-selftest docs-selftest accept-selftest style doc-check abbrev-sync casefold-sync codicon-sync theme-sync art-sync
 dmg-layout menu-check-guard feature-coverage api generator start-cost"
 # the stages it runs when asked or when the branch needs them (the builds by --targets, proofs, docs)
-COND_STAGES="build unit-build gui-test-build engine-unit-build fuzz-build proofs sketch-proofs docs"
+COND_STAGES="build unit-build gui-test-build engine-unit-build fuzz-build proofs sketch-proofs space docs"
 # the stub suite's shards, run every time (step stub-suite), and how many run side by side
 SUITE_STAGES="gui-<k>"
 STUB_SHARDS="${IDEIL_GUI_SHARDS:-4}"
@@ -777,6 +778,10 @@ step generator bash scripts/generator-build.sh --fresh
 # filled on this machine beforehand (scripts/sketch-proofs.sh fill); without it the step fails and names that command
 step sketch-proofs bash -c 'bash scripts/sketch-proofs.sh selftest && bash scripts/sketch-proofs.sh gate'
 cover sketch-proofs
+# the theorems about the space of the CAD view and what `#cad` says of a set of Mathlib (the package space/, with
+# Mathlib); its package folder is filled on this machine beforehand (scripts/space.sh fill)
+step space bash scripts/space.sh gate
+cover space
 step features bash scripts/feature-coverage.sh
 step api bash scripts/api-coverage.sh
 step docs-coverage bash scripts/docs-coverage.sh

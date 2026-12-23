@@ -461,6 +461,26 @@ those modules. -/
 def trustedConst (env : Environment) (c : Name) : Bool :=
   (moduleOf? env c).any fun n => isKernel n || isLeanLibrary n
 
+/-- The first components of the modules of Mathlib and of the packages that it needs. -/
+def mathlibRoots : Array Name :=
+  #[`Mathlib, `Batteries, `Aesop, `Qq, `ProofWidgets, `Plausible, `ImportGraph,
+    `LeanSearchClient, `Cli]
+
+/-- True if the constant `c` of `env` is declared by an imported module for which `p` holds: the
+module's own data holds `c`, since Lean's table of the modules of constants also gives a module the
+names of its compiled code. -/
+def declaredWhere (env : Environment) (p : Name → Bool) (c : Name) : Bool := Id.run do
+  let some i := env.getModuleIdxFor? c | return false
+  let some m := env.header.moduleNames[i.toNat]? | return false
+  unless p m do return false
+  return (env.header.moduleData[i.toNat]?).any (·.constNames.contains c)
+
+/-- True if the constant `c` of `env` is declared by a module of Mathlib or of a package that it
+needs, going by the first component of the module's name (`mathlibRoots`), which a module of a
+project can take too. -/
+def mathlibConst (env : Environment) (c : Name) : Bool :=
+  declaredWhere env (mathlibRoots.contains ·.getRoot) c
+
 /-- The constants `(f, g)` when the type `t` has the form of a `@[csimp]` lemma: `@f = @g`, with
 the same universe parameters on both sides. -/
 def csimpForm? (t : Expr) : Option (Name × Name) :=
@@ -572,14 +592,15 @@ def Replacement.named (r : Replacement) : Bool :=
 `0` for code of leancad or of Lean's own library, which no lemma of the user's file changed; `1`
 for the term, compiled now; `2` for a definition outside leancad and Lean's own library, compiled
 before. Each kind gets the `@[csimp]` lemma in force for `c` when it is declared outside leancad
-and Lean's own library (for kind `0` only so that its axioms are judged); kind `2` also gets
-every theorem of that form in `forms`, which may have been in force when the definition was
-compiled. The origins are left empty (`scan` fills them). -/
+and Lean's own library; for kind `0` only so that its axioms are judged, and not one of Mathlib,
+which has such lemmas for the recursors of Lean's own types: no code of kind `0` runs by it. Kind
+`2` also gets every theorem of that form in `forms`, which may have been in force when the
+definition was compiled. The origins are left empty (`scan` fills them). -/
 def replacementsOf (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat) :
     Array Replacement := Id.run do
   let mut out := #[]
   if let some entry := (Compiler.CSimp.ext.getState env).map.find? c then
-    unless trustedConst env entry.thmName do
+    unless trustedConst env entry.thmName || (level == 0 && mathlibConst env entry.thmName) do
       out := out.push
         { source := c, target := entry.toDeclName, thm := entry.thmName
           inForce := true, byTerm := level == 1, byDefinition := level ≥ 2 }
@@ -777,31 +798,45 @@ of declarations (`LeanExport`); the app's engine library links that library, and
 programs link the exporter. -/
 def toolchainRoots : Array Name := #[`Lake, `LakeMain, `LeanExport, `LeanIR, `LeanChecker, `Leanc]
 
-/-- The packages whose compiled code the app's programs hold, each under symbols that begin with
-the package's prefix (`mkPackageSymbolPrefix`: `lp_`, the package's name mangled, and `_`): the
-app's own (`ideil`), the libraries that it links (`leantex`, `pilean`), this library (`cadview`)
-and leancad (`leancad`). A module of a project in a package of that name, or of a copy of such a
-package that a project requires, is compiled under the same symbols, and a module of a package whose
-name begins with one of these and `_` or another character can be compiled under one of them
-(`appPackageOf?`). leancad's kernel itself is trusted, and a copy of it other than the one this
-package was built with is found by its declarations and the code that runs in their place
-(`kernelDiffers?`). A test reads the symbols of the app's programs and of the libraries they load,
-and fails on a symbol of a package that begins with none of these prefixes and on a name that a file
-can declare and that this rule does not cover. -/
+/-- The packages whose compiled code the app's programs hold, each under symbols that begin with the
+package's prefix (`mkPackageSymbolPrefix`: `lp_`, the package's name mangled, and `_`): the app's
+own (`ideil`), the libraries that it links (`leantex`, `pilean`), this library (`cadview`) and
+leancad (`leancad`). A module of a project in a package of that name, or of a copy of such a package
+that a project requires, is compiled under the same symbols, and a module of a package whose name
+begins with one of these and `_` or a character that is written as `_x`, `_u` or `_U` can be
+compiled under one of them (`appPackageOf?`). leancad's kernel itself is trusted, and a copy of it
+other than the one this package was built with is found by its declarations and the code that runs
+in their place (`kernelDiffers?`). A test reads the symbols of the app's programs and of the
+libraries they load, and fails on a symbol of a package that begins with none of these prefixes and
+on a name that a file can declare and that this rule does not cover. -/
 def appPackages : Array PkgId := #["ideil", "leantex", "pilean", "cadview", "leancad"]
 
-/-- The package of the app's programs (`appPackages`) with whose prefix (`mkPackageSymbolPrefix`)
-the symbol `stem` begins, or `none`. A symbol does not show where the name of its package ends:
-Lean writes it as `lp_`, the package's name mangled (every `_` doubled, a character other than a
-letter or a digit written as `_x`, `_u` or `_U` and its code), `_`, and the constant's name
-mangled, and a first component of the name that begins with `_` adds one more. So `_foo` in the
-package `cadview` and `foo` in the package `cadview_` have the same symbol, `lp_cadview___foo`.
-A symbol that a constant of any package shares with a constant of a package `p` of the list begins
-with the prefix of `p`, as every symbol of `p` does; so the question is decided by the symbol's
-text, whatever package the constant is compiled in, and a package whose symbols begin with the
-prefix of `p` (`cadview_`, `cadview_extra`, `cadview-tools`) gets the answer `p`. -/
+/-- True if the mangled name of a constant can begin as `rest` does (`Name.mangle`). The first
+component of a name begins with a letter, with a digit (`00` among them, which Lean puts before a
+component that would be read otherwise), or with an `_` that stands for the character `_` (written
+`__`) or for one that is no letter or digit (`_x`, `_u` or `_U` and its code). -/
+def beginsName (rest : String) : Bool :=
+  match rest.toList with
+  | '_' :: c :: _ => ['_', 'x', 'u', 'U'].contains c
+  | _ => true
+
+/-- The package of the app's programs (`appPackages`) under whose symbols the symbol `stem` can be:
+it begins with the prefix of the package (`mkPackageSymbolPrefix`), and what follows can be a
+constant's name (`beginsName`). The result is `none` when there is no such package. A symbol does
+not show where the name of its package ends: Lean writes it as `lp_`, the package's name mangled
+(every `_` doubled, a character other than a letter or a digit written as `_x`, `_u` or `_U` and its
+code), `_`, and the constant's name mangled, and a first component of the name that begins with `_`
+adds one more. So `_foo` in the package `cadview` and `foo` in the package `cadview_` have the same
+symbol, `lp_cadview___foo`. A symbol that a constant of any package shares with a constant of a
+package `p` of the list begins with the prefix of `p`, as every symbol of `p` does; so the question
+is decided by the symbol's text, whatever package the constant is compiled in. A package whose
+symbols can be symbols of `p` (`cadview_`, `cadview-tools`) gets the answer `p`. The symbols of
+`leancad_proofs` begin with `lp_leancad__proofs_`, and no name begins with `_p` when it is mangled,
+so no symbol of `leancad` is one of them, and they get the answer `none`. -/
 def appPackageOf? (stem : String) : Option PkgId :=
-  appPackages.find? fun p => stem.startsWith (mkPackageSymbolPrefix (some p))
+  appPackages.find? fun p =>
+    let begin_ := mkPackageSymbolPrefix (some p)
+    stem.startsWith begin_ && beginsName (stem.drop begin_.length).toString
 
 /-- The first components that the name `n` carries: its own, that of the name the user wrote
 (`userName`), that of the module of a private name, and, for a name with macro scopes, those of
@@ -1490,6 +1525,10 @@ structure Scan where
   library that is exported under a symbol of its code (`exportedOver`), sorted by name. Each is
   also a hit. -/
   exportedUnder : Array (Name × Name) := #[]
+  /-- The hits whose reason is that compiled code need not compute the value of a constant in Lean's
+  logic: all of them but the functions of `weakerList` and the boxes and surfaces given by hand.
+  While there is one, a theorem about the term need not speak of the solid that is computed. -/
+  otherCode : Array Weaker := #[]
   deriving Inhabited
 
 /-- The most constants that `scan` looks at for one term. -/
@@ -1647,6 +1686,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   let termSurfaces := term.consts.filter (givesSurface env)
   let mut hits : Array (Weaker × Name) := termHand.map (fun f => (⟨f, byHandWhy⟩, f)) ++
     termSurfaces.map fun f => (⟨f, surfaceWhy f⟩, f)
+  let mut otherCode : Array Weaker := #[]
   let mut byHand : Array Name := termHand
   let mut surfaces : Array Name := termSurfaces
   let mut deps : Array Dep := #[]
@@ -1696,16 +1736,20 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           surfaces := surfaces.push c
         unless whys.isEmpty do
           hits := hits ++ origins.map (⟨c, "; it ".intercalate whys.toList⟩, ·)
-    if let some w := compiledOther? env c index then hits := hits ++ origins.map (w, ·)
+    if let some w := compiledOther? env c index then
+      hits := hits ++ origins.map (w, ·)
+      otherCode := otherCode.push w
     if (getExportNameFor? env c).isSome || (exportedOver env table c).isSome ||
         (heldUnder? env c).isSome then
       nowOther := nowOther.push c
     else if earlier.contains c then
-      hits := hits ++ origins.map (⟨c, "was reached by a #cad command of this process while a \
+      let w : Weaker := ⟨c, "was reached by a #cad command of this process while a \
         declaration of that name was compiled under a symbol of other code (export, or code that \
         the process can hold under that symbol), and Lean's interpreter keeps the code that it \
         found under a symbol for the name until the process ends, so the code that runs need not \
-        compute its value"⟩, ·)
+        compute its value"⟩
+      hits := hits ++ origins.map (w, ·)
+      otherCode := otherCode.push w
   unless nowOther.isEmpty do
     otherCodeNames.modify fun s => nowOther.foldl NameSet.insert s
   -- a declaration outside leancad and Lean's own library exported under a symbol of the code of a
@@ -1719,11 +1763,13 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           {userName d} is exported (export), so compiled code can run the code of {userName d} in \
           its place, which need not compute its value"⟩
         hits := hits ++ (originsOf (reachOf.getD c 0)).map (w, ·)
+        otherCode := otherCode.push w
   -- floating point: one constant is enough at each constant of the term
   let mut floated := 0
   for f in floats do
     let m := reachOf.getD f 0
     hits := hits ++ (originsOf (m ^^^ (m &&& floated))).map (floatWeaker f, ·)
+    otherCode := otherCode.push (floatWeaker f)
     floated := floated ||| m
   -- the constants of Lean's own library that code outside leancad and that library names, each
   -- with the constants of the term that reach it there, and the opaque constants they rest on
@@ -1739,6 +1785,7 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
     below := known
     if let some s := s? then
       hits := hits ++ (originsOf (libraryNamed.getD c 0)).map (opaqueWeaker env c s, ·)
+      otherCode := otherCode.push (opaqueWeaker env c s)
   -- one replacement for each constant and lemma, with every kind of code and part of the term
   let mut keys : Std.HashMap (Name × Name) Nat := {}
   let mut merged : Array (Replacement × Nat) := #[]
@@ -1766,13 +1813,14 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   -- a copy of leancad other than the one that this package was built with, whose compiled code a
   -- process can hold under the same symbols
   if let some m := kernelDiffers? env then
-    hits := hits.push (⟨m, "is a module of leancad that differs here from the one that this \
+    let w : Weaker := ⟨m, "is a module of leancad that differs here from the one that this \
       library was built with, in its declarations or in the code that runs in their place; #cad \
       trusts only the leancad that it was built with, and a process can hold that one's compiled \
-      code under the same symbols, so the code that runs need not compute the values of this one"⟩,
-      m)
+      code under the same symbols, so the code that runs need not compute the values of this one"⟩
+    hits := hits.push (w, m)
+    otherCode := otherCode.push w
   return { hits := sortHits hits, deps, complete, replaced, byHand := sortedNames byHand,
-           surfaces := sortedNames surfaces, proofSites, exportedUnder }
+           surfaces := sortedNames surfaces, proofSites, exportedUnder, otherCode }
 
 /-- The entries of `s.replaced` whose lemma rests on an axiom other than `standardAxioms` (`sorry`
 among them), each as a function that weakens the label (the lemma, with its reason), with each

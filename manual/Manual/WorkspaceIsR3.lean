@@ -1,0 +1,111 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import VersoManual
+import Manual.Meta
+import Manual.SpaceTheorems
+
+open Verso.Genre Manual
+open IdeilManual
+
+#doc (Manual) "Workspace is R^3" =>
+%%%
+tag := "workspace-is-real-space"
+%%%
+
+The CAD view shows solids. This chapter tells you which points of space a solid is, what has a
+proof, and what does not have a proof.
+
+# From a Recipe to a Set of Points
+%%%
+tag := "workspace-recipe"
+%%%
+
+leancad is the kernel that calculates the solids of the CAD view. A solid is a *recipe*: a block, a
+ball or a different shape with exact numbers, and unions, intersections and differences of recipes.
+
+The proofs of leancad give each recipe a set of points of `EuclideanSpace ℝ (Fin 3)`. This is
+Mathlib's space of three real coordinates with the usual distance. The points of a block are the
+points between its corners, and the points of a union are the points of one part or of the other
+part.
+
+A difference of two sets can have loose parts, for example a face without the solid behind it. For
+this reason, *the solid* of a recipe is the closure of the interior of its point set. The
+statements write this set as `s.regular`, and the point set as `s.points`.
+
+The kernel writes a coordinate with rational numbers, `+`, `-`, `·`, `/` and square roots. Thus
+the kernel cannot write each point of space. But such points are in each ball, and the size of the
+ball is not important.
+
+# A Set of Mathlib in the CAD View
+%%%
+tag := "workspace-sets"
+%%%
+
+The library `SpaceView` is in the package `space/` of the repository. It is not in the app,
+because it uses Mathlib. In a file that imports it, `#cad` accepts a set of Mathlib:
+
+```
+import SpaceView
+#cad (Metric.closedBall (0 : LeanKernel.Space) 1)
+```
+
+The CAD view shows the ball, and the command writes two messages:
+
+* The first message is about the set. It starts with "Proved: this set is the solid shown." The
+  message gives the theorem. When a check of the theorem fails, the message starts with "Claimed,
+  not proved:" and gives the reason.
+* The second message gives the volume and the area. It is the message that the same solid gets
+  without the set, with the same labels.
+
+The first message does not make the second message stronger. "This set is the solid shown" does
+not tell you that a volume is correct. The label "exact, not proved" of a volume does not change.
+
+Some sets are not the solid of a recipe, for example a ball with the radius π. When Lean finds two
+solids with the set between them, `#cad` shows the two solids. Then the message starts with
+"Proved: this set lies between the two solids shown."
+
+# Three Solids
+%%%
+tag := "workspace-pictures"
+%%%
+
+Each picture shows a file and its solid in the CAD view. The CAD view draws triangles that are near
+the solid. Thus a picture is an approximation, and it is not a part of a theorem.
+
+:::shot "space-ball" "A file with a ball, and the ball in the CAD view"
+The unit ball. The theorem `Holds.ball` tells you that a ball is a closed ball of Mathlib.
+`Holds.unitBall` tells you that the volume that the kernel reports is correct for this ball.
+:::
+
+:::shot "space-difference" "A cube without the part that is in a ball, in the CAD view"
+A cube without the part that is in a ball. The theorem `Holds.combined` is about a difference. The
+part of the ball's surface that you see is in the solid, because a solid contains its boundary.
+:::
+
+:::shot "space-torus" "A file with a torus, and the torus in the CAD view"
+A torus. The theorem `Holds.torus` tells you its set of points.
+:::
+
+# What the Marks of This Chapter Tell
+%%%
+tag := "workspace-marks"
+%%%
+
+In the list below, *Proved* tells you these things:
+
+* Lean accepted the theorem. It uses only the axioms `propext`, `Classical.choice` and `Quot.sound`.
+* con-leche and con-ron, two more checkers of the Lean toolchain, accepted an export of the theorem
+  with all that it uses. The parts from Mathlib are in the export.
+* The gate of the package compared the statement, and the definitions that it uses, with a record in
+  the repository (`space/definitions.txt`).
+
+The marks do not tell you that a statement says what you expect. For that, read the statement.
+
+*The volume and the area that `#cad` shows as "exact" do not have a general proof.* That the
+kernel reports the correct volume for each recipe is an open goal, and the same is true for the
+area. The list has a theorem for some solids. For the area that the kernel reports, there is a
+theorem for one solid, the unit cube.
+
+{include 1 Manual.SpaceTheorems}

@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import LeanTests.Support.CadModel
 import LeanTests.Support.CadParts
 import LeanTests.Support.Check
+import LeanTests.Support.Timing
 
 /-!
 # The part under the pointer
@@ -166,25 +167,24 @@ def sphere (n : Nat) : Shape := Id.run do
 /-- How long the tree and a place take on two million triangles. -/
 def timing (check : Check) : IO Unit := do
   let s := sphere 1000
-  let t0 ← IO.monoNanosNow
-  let index := PickIndex.of s
+  let (index, build) ← Support.timeOfPure fun _ => PickIndex.of s
   let items := index.order.size
-  let t1 ← IO.monoNanosNow
   let s := { s with index }
   let c := (({} : Camera).standard .iso).fit s.box
   let mut found := 0
-  let mut worst := 0
-  let t2 ← IO.monoNanosNow
+  let mut times : Array Support.Span := #[]
   for i in [0:1000] do
-    let a ← IO.monoNanosNow
     let u := (i.toFloat - 500) / 1200
-    found := found + (s.hits c u (0.3 * u) 0.01).size
-    worst := max worst ((← IO.monoNanosNow) - a)
-  let t3 ← IO.monoNanosNow
-  IO.println s!"cad pick timing: {items} triangles, tree {(t1 - t0) / 1000000} ms, a place \
-    {(t3 - t2) / 1000000} µs on average, {worst / 1000} µs at most, {found} found"
-  check "cad pick: a place on two million triangles is found within a frame"
-    (items == 2000000 && found == 1000 && (t3 - t2) / 1000 < 8000000) ""
+    let (hits, time) ← Support.timeOfPure fun _ => s.hits c u (0.3 * u) 0.01
+    found := found + hits.size
+    times := times.push time
+  let mean := Support.Span.sum times / times.size
+  Support.say note!"cad pick timing: {items} triangles, tree {build.msText} ms, a place \
+    {mean.usText} µs on average, {(Support.Span.largest times).usText} µs at most, {found} found"
+  check "cad pick: a thousand places on two million triangles are found"
+    (items == 2000000 && found == 1000) ""
+  Support.loadBoundTime check "cad pick: a place on two million triangles is found within a frame"
+    mean (.ofMs 8)
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do

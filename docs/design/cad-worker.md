@@ -72,11 +72,18 @@ allowed replacements (`docs/design/proofs-package.md`): a change of that file mo
   a character.
 - **Scene.** `View.sceneOf` tessellates leancad's boundary (`Brep.make`) at the requested
   deviation as described in [the mesh design](cad-mesh.md). A request carries the number of
-  equal divisions of the longest side of the recipe box. The GUI requests 1,000. This makes
-  the drawing independent of model units. Without a box the scale is one model unit.
+  equal divisions of the longest side of the recipe box. The GUI requests 250 and then
+  1,000 (`Ideil.UI.Cad.Load`). This makes the drawing independent of model units. Without a box
+  the scale is one model unit.
   The scene's box tightly encloses its vertices and edge points. The viewport treats every
   part as approximate regardless of the labels in the file. The sample plate has eight faces,
   sixteen edges and a box from (0, 0, 0) to (4, 2, 1/2).
+- **Two scenes, one boundary.** `View.scene` keeps the recipe and the boundary of its last request, or the
+  reason why there is none, so the second scene computes only its triangles. The key is the environment
+  itself (the same object, which stays alive while it is kept) and the definition, so an edit never finds
+  an older boundary. One boundary is kept, and a request about another solid drops it before it computes.
+  `#cad` does not read it. When the scene at 1,000 is over the budget or late, the coarse one stays on the
+  screen with the reason.
 - **Space.** Before sampling, `View.budget` reserves the fixed records and the maximum
   message. For each whole chart it runs the same grid calculation as the triangulation.
   A doubly periodic grid with `u × v` cells has `uv` vertices and `2uv` triangles.

@@ -11,6 +11,7 @@ import CadView.Cad.Recheck
 import CadView.Cad.Report
 import CadView.Cad.Record
 import CadView.Cad.Link
+import CadView.Cad.Shown
 import CadView.Cad.MeasureMemo
 import CadView.Cad.MeasurePin
 import CadView.Cad.Start
@@ -1130,21 +1131,31 @@ private def checkedHost (host : Measure.Host) : Measure.Host := fun env ctx => d
       lease.guardAccess publishing fun level => do
         if level == .live && (← retired.get) then f .ordinary else f level }
 
-private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => do
-  -- (this very object: `liftTermElabM` makes another one in each run)
-  let before ← getEnv
-  liftTermElabM do
+-- `#cad` for the term of `stx`, or for the solid `solid?` that a library shows in its place.
+-- `before` is the environment before the command, the object that the state of the command has.
+private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Environment)
+    (solid? : Option Expr := none) :
+    TermElabM Unit := do
   let t := stx[1]
   let ms := cad.timeout.get (← getOptions)
   let budget := cad.scanBudget.get (← getOptions)
   let depth := cad.boundsDepth.get (← getOptions)
   let n0 := (← getInfoState).trees.size
-  let e ← withEnableInfoTree true do
+  let e ← if let some e := solid? then pure e else withEnableInfoTree true do
     let e ← elabTerm t none
     synthesizeSyntheticMVarsNoPostponing
     instantiateMVars e
   if e.hasSyntheticSorry then return
   let ty ← inferType e
+  -- a term of another type is shown by solids when a library says how (`CadView.Cad.Shown`)
+  if (← solidKind? ty).isNone && !e.hasMVar && !e.hasFVar then
+    let thm := freshName (← getEnv) ((← getEnv).mainModule ++ `_cadSet)
+    if let some solids ← shownBy? t e thm (say := cad.evaluate.get (← getOptions)) budget then
+      for (s, words?) in solids do
+        if let some words := words? then
+          if cad.evaluate.get (← getOptions) then logInfoAt t words
+        runCad host stx before s
+      return
   let some result ← solidKind? ty
     | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), \
         not a term of type{indentExpr ty}"
@@ -1295,6 +1306,11 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => do
         patient c compared job?
       return
   discard <| publish session prior false
+
+private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => do
+  -- (`liftTermElabM` makes another object of it in each run)
+  let before ← getEnv
+  liftTermElabM (runCad host stx before)
 
 /-- The ordinary elaborator has no host permission. -/
 def elabCad : CommandElab := elabCadWith fun _ _ => pure Measure.ordinary

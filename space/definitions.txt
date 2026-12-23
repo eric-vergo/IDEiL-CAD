@@ -1,0 +1,536 @@
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-- What the theorems of the page "Workspace is R^3" say, and a digest of each definition
+-- behind them. A definition with another digest is to be read before this file is written
+-- again.
+-- Written by `bash scripts/space.sh record`; the gate fails when it differs.
+
+-- The statements
+
+Holds.approximable :
+  ∀ (A : Set (EuclideanSpace ℝ (Fin 3))),
+    Nonempty (LeanKernel.Approximable A) ↔
+      Bornology.IsBounded A ∧ MeasureTheory.MeasureSpace.volume (frontier A) = 0
+
+Holds.ball :
+  ∀ (c : LeanKernel.P3) (r : LeanKernel.Surd),
+    LeanKernel.V3.Fit c →
+      r.Fit →
+        0 < r.val →
+          (LeanKernel.Solid.ball c r).Represents
+            (Metric.closedBall (LeanKernel.V3.toSpace c) r.val)
+
+Holds.between :
+  ∀ (lo hi : LeanKernel.Solid) (A : Set (EuclideanSpace ℝ (Fin 3))) (m n : ℕ)
+    (a b c d : ℚ),
+    lo.Sandwiches hi A →
+      lo.volumeBetween m = Option.some (a, b) →
+        hi.volumeBetween n = Option.some (c, d) →
+          MeasureTheory.MeasureSpace.volume.real A ∈ Set.Icc ↑a ↑d
+
+Holds.blockArea :
+  ∀ (lo hi : LeanKernel.P3),
+    LeanKernel.V3.Fit lo →
+      LeanKernel.V3.Fit hi →
+        (LeanKernel.Solid.block lo hi).no = Option.none →
+          lo.x.val ≤ hi.x.val →
+            lo.y.val ≤ hi.y.val →
+              lo.z.val ≤ hi.z.val →
+                (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                    (frontier (LeanKernel.Solid.block lo hi).regular) =
+                  ENNReal.ofReal
+                    (2 *
+                      ((hi.x.val - lo.x.val) * (hi.y.val - lo.y.val) +
+                          (hi.y.val - lo.y.val) * (hi.z.val - lo.z.val) +
+                        (hi.z.val - lo.z.val) * (hi.x.val - lo.x.val)))
+
+Holds.blocksVolume :
+  ∀ (s : LeanKernel.Solid),
+    s.OfBlocks →
+      s.no = Option.none →
+        ∃ (t : LeanKernel.Blocks 3),
+          s.blocks? = Option.some t ∧
+            0 ≤ t.volume ∧
+              MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ↑t.volume ∧
+                MeasureTheory.MeasureSpace.volume s.points = ENNReal.ofReal ↑t.volume
+
+Holds.booleans :
+  ∀ (a b : LeanKernel.Solid),
+    (a ∪ b).points = a.points ∪ b.points ∧
+      (a ∩ b).points = a.points ∩ b.points ∧ (a \ b).points = a.points \ b.points
+
+Holds.box :
+  ∀ (lo hi : LeanKernel.P3),
+    LeanKernel.V3.Fit lo →
+      LeanKernel.V3.Fit hi →
+        (∀ (i : Fin 3),
+            (LeanKernel.V3.toSpace lo).ofLp i < (LeanKernel.V3.toSpace hi).ofLp i) →
+          (LeanKernel.Solid.block lo hi).Represents
+            (WithLp.ofLp ⁻¹'
+              Set.Icc (LeanKernel.V3.toSpace lo).ofLp (LeanKernel.V3.toSpace hi).ofLp)
+
+Holds.chamferAll :
+  ∀ (s t : LeanKernel.Solid) (d : LeanKernel.Surd),
+    s.Fit →
+      d.Fit →
+        0 < d.val →
+          s.chamferAll d Bool.false = Except.ok t →
+            t.body =
+              s.body ∩
+                {x : LeanKernel.R3 |
+                  ∀ (p q n₁ n₂ : LeanKernel.R3) (d₁ d₂ : ℝ),
+                    LeanKernel.Spec.Edge s p q n₁ n₂ d₁ d₂ Bool.true →
+                      x ∈ LeanKernel.Spec.mitre n₁ n₂ d₁ d₂ d.val}
+
+Holds.combined :
+  ∀ (s t : LeanKernel.Solid) (A B : Set (EuclideanSpace ℝ (Fin 3))),
+    s.Represents A →
+      t.Represents B →
+        (s ∪ t).Represents (A ∪ B) ∧
+          (s ∩ t).Represents (closure (interior (A ∩ B))) ∧
+            (s \ t).Represents (closure (interior (A \ B)))
+
+Holds.cone :
+  ∀ (p q : LeanKernel.P3) (r : LeanKernel.Surd),
+    LeanKernel.V3.Fit p →
+      LeanKernel.V3.Fit q →
+        r.Fit →
+          LeanKernel.V3.toSpace p ≠ LeanKernel.V3.toSpace q →
+            0 < r.val →
+              (LeanKernel.Solid.frustum p q r 0).Represents
+                (LeanKernel.solidCone (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q)
+                  r.val)
+
+Holds.cylinder :
+  ∀ (p q : LeanKernel.P3) (r : LeanKernel.Surd),
+    LeanKernel.V3.Fit p →
+      LeanKernel.V3.Fit q →
+        r.Fit →
+          LeanKernel.V3.toSpace p ≠ LeanKernel.V3.toSpace q →
+            0 < r.val →
+              (LeanKernel.Solid.cylinder p q r).Represents
+                (LeanKernel.solidCylinder (LeanKernel.V3.toSpace p)
+                  (LeanKernel.V3.toSpace q) r.val)
+
+Holds.densePoints :
+  Dense (LeanKernel.V3.toSpace '' {p : LeanKernel.P3 | LeanKernel.V3.Fit p})
+
+Holds.drilledCube :
+  ∃ (r : LeanKernel.Report),
+    (LeanKernel.Solid.block (LeanKernel.vec 0 0 0) (LeanKernel.vec 2 2 2) \
+            LeanKernel.Solid.ball (LeanKernel.vec 1 1 1)
+              (LeanKernel.Surd.ofRat (1 / 2))).report =
+        Except.ok r ∧
+      r.exactness = LeanKernel.Exactness.exact ∧
+        MeasureTheory.MeasureSpace.volume
+            {p : EuclideanSpace ℝ (Fin 3) |
+              (∀ (i : Fin 3), 0 ≤ p.ofLp i ∧ p.ofLp i ≤ 2) ∧
+                1 / 4 < (p.ofLp 0 - 1) ^ 2 + (p.ofLp 1 - 1) ^ 2 + (p.ofLp 2 - 1) ^ 2} =
+          ENNReal.ofReal r.volume.val
+
+Holds.exactPoints :
+  ∀ (p q : LeanKernel.P3),
+    LeanKernel.V3.Fit p →
+      LeanKernel.V3.Fit q →
+        (LeanKernel.V3.isZero (p - q) = Bool.true ↔
+          LeanKernel.V3.toSpace p = LeanKernel.V3.toSpace q)
+
+Holds.extrude :
+  ∀ (p : LeanKernel.Solid.P2) (rest : List LeanKernel.Solid.P2) (lo hi : LeanKernel.Surd),
+    (∀ q ∈ p :: rest, q.1.Fit ∧ q.2.Fit) →
+      lo.Fit →
+        hi.Fit →
+          (LeanKernel.Solid.extrude (p :: rest) lo hi).no = Option.none →
+            (LeanKernel.Solid.extrude (p :: rest) lo hi).regular =
+              {x : EuclideanSpace ℝ (Fin 3) |
+                (x.ofLp 0, x.ofLp 1) ∈
+                    LeanKernel.Spec.region p
+                      (List.map LeanKernel.Solid.Leg.to rest ++
+                        [LeanKernel.Solid.Leg.to p]) ∧
+                  lo.val ≤ x.ofLp 2 ∧ x.ofLp 2 ≤ hi.val}
+
+Holds.hull :
+  ∀ (l : List LeanKernel.P3),
+    (∀ p ∈ l, LeanKernel.V3.Fit p) →
+      LeanKernel.Solid.solidly l = Bool.true →
+        (LeanKernel.Solid.hull l).Represents
+          ((convexHull ℝ) (LeanKernel.V3.toSpace '' {p : LeanKernel.P3 | p ∈ l}))
+
+Holds.measurable :
+  ∀ (s : LeanKernel.Solid), MeasurableSet s.points
+
+Holds.nullFrontier :
+  ∀ (s : LeanKernel.Solid),
+    s.Tame →
+      IsNowhereDense (frontier s.points) ∧
+        MeasureTheory.MeasureSpace.volume (frontier s.points) = 0
+
+Holds.placedRegular :
+  ∀ (s s' : LeanKernel.Solid) (o i j k : LeanKernel.P3),
+    s.Fit →
+      LeanKernel.V3.Fit o →
+        LeanKernel.V3.Fit i →
+          LeanKernel.V3.Fit j →
+            LeanKernel.V3.Fit k →
+              s.placed o i j k = Except.ok s' →
+                ∃ (f : EuclideanSpace ℝ (Fin 3) ≃ᵃ[ℝ] EuclideanSpace ℝ (Fin 3)),
+                  (∀ (x : EuclideanSpace ℝ (Fin 3)),
+                      f x =
+                        LeanKernel.V3.toSpace o + x.ofLp 0 • LeanKernel.V3.toSpace i +
+                            x.ofLp 1 • LeanKernel.V3.toSpace j +
+                          x.ofLp 2 • LeanKernel.V3.toSpace k) ∧
+                    s'.regular = ⇑f '' s.regular ∧
+                      frontier s'.regular = ⇑f '' frontier s.regular ∧
+                        MeasureTheory.MeasureSpace.volume s'.regular =
+                            ENNReal.ofReal (‖LeanKernel.V3.toSpace i‖ ^ 3) *
+                              MeasureTheory.MeasureSpace.volume s.regular ∧
+                          (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                              (frontier s'.regular) =
+                            ENNReal.ofReal (‖LeanKernel.V3.toSpace i‖ ^ 2) *
+                              (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                                (frontier s.regular)
+
+Holds.regularBooleans :
+  ∀ (a b : LeanKernel.Solid),
+    a.Tame →
+      b.Tame →
+        (a ∪ b).regular = a.regular ∪ b.regular ∧
+          (a ∩ b).regular = closure (interior (a.regular ∩ b.regular)) ∧
+            (a \ b).regular = closure (interior (a.regular \ b.regular))
+
+Holds.regularClosed :
+  ∀ (s : LeanKernel.Solid), closure (interior s.regular) = s.regular
+
+Holds.regularCompact :
+  ∀ (s : LeanKernel.Solid), Bornology.IsBounded s.points → IsCompact s.regular
+
+Holds.regularPointTest :
+  ∀ (s : LeanKernel.Solid) (p : LeanKernel.P3),
+    s.Fit →
+      s.Tame →
+        LeanKernel.V3.Fit p →
+          (∀ f ∈ s.surfsOf, f.side p ≠ 0) →
+            (s.holds p = Bool.true ↔ LeanKernel.V3.toSpace p ∈ s.regular)
+
+Holds.regularVolume :
+  ∀ (s : LeanKernel.Solid),
+    s.Tame →
+      MeasureTheory.MeasureSpace.volume s.regular =
+        MeasureTheory.MeasureSpace.volume s.points
+
+Holds.revolve :
+  ∀ (p : LeanKernel.Solid.P2) (rest : List LeanKernel.Solid.P2),
+    (∀ q ∈ p :: rest, q.1.Fit ∧ q.2.Fit) →
+      (LeanKernel.Solid.revolve (p :: rest)).no = Option.none →
+        (LeanKernel.Solid.revolve (p :: rest)).regular =
+          {x : EuclideanSpace ℝ (Fin 3) |
+            (√(x.ofLp 0 ^ 2 + x.ofLp 1 ^ 2), x.ofLp 2) ∈
+              LeanKernel.Spec.region p
+                (List.map LeanKernel.Solid.Leg.to rest ++ [LeanKernel.Solid.Leg.to p])}
+
+Holds.tame :
+  ∀ (f : LeanKernel.Surf), f.Fit → f.Proper → f.Tame
+
+Holds.torus :
+  ∀ (c a : LeanKernel.P3) (R r : LeanKernel.Surd),
+    LeanKernel.V3.Fit c →
+      LeanKernel.V3.Fit a →
+        R.Fit →
+          r.Fit →
+            LeanKernel.V3.toSpace a ≠ 0 →
+              0 < R.val →
+                0 < r.val →
+                  (LeanKernel.Solid.ring c a R r).Represents
+                    (LeanKernel.solidTorus (LeanKernel.V3.toSpace c)
+                      (LeanKernel.V3.toSpace a) R.val r.val)
+
+Holds.unitBall :
+  ∃ (r : LeanKernel.Report),
+    (LeanKernel.Solid.ball (LeanKernel.vec 0 0 0) 1).report = Except.ok r ∧
+      r.exactness = LeanKernel.Exactness.exact ∧
+        MeasureTheory.MeasureSpace.volume
+            {p : EuclideanSpace ℝ (Fin 3) |
+              p.ofLp 0 ^ 2 + p.ofLp 1 ^ 2 + p.ofLp 2 ^ 2 ≤ 1} =
+          ENNReal.ofReal r.volume.val
+
+Holds.unitCubeArea :
+  ∃ (r : LeanKernel.Report) (a : LeanKernel.Val),
+    (LeanKernel.Solid.block (LeanKernel.vec 0 0 0) (LeanKernel.vec 1 1 1)).report =
+        Except.ok r ∧
+      r.exactness = LeanKernel.Exactness.exact ∧
+        r.area = Option.some a ∧
+          (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+              (frontier
+                {p : EuclideanSpace ℝ (Fin 3) |
+                  ∀ (i : Fin 3), 0 ≤ p.ofLp i ∧ p.ofLp i ≤ 1}) =
+            ENNReal.ofReal a.val
+
+Holds.volumeChecked :
+  ∀ (s : LeanKernel.Solid) (r : LeanKernel.Report) (n : ℕ) (lo hi : ℚ),
+    s.Fit →
+      s.Proper →
+        s.Boxed →
+          s.report = Except.ok r →
+            s.volumeBetween n = Option.some (lo, hi) →
+              r.volume.val ∈ Set.Icc ↑lo ↑hi →
+                |r.volume.val - MeasureTheory.MeasureSpace.volume.real s.regular| ≤
+                  ↑hi - ↑lo
+
+-- The definitions behind them
+
+LeanKernel.Approximable 6760192650725559642
+LeanKernel.Approximable.mk 12705545000453488978
+LeanKernel.Arith 16092711009781318072
+LeanKernel.Arith.mk 7525543269655003987
+LeanKernel.Blocks 11877568605595819221
+LeanKernel.Blocks.and 8693292420134843818
+LeanKernel.Blocks.below 11692857067333068046
+LeanKernel.Blocks.box 3700974406853894411
+LeanKernel.Blocks.brecOn 3065523067260843628
+LeanKernel.Blocks.brecOn.go 17984433091567848908
+LeanKernel.Blocks.casesOn 12780124118804835755
+LeanKernel.Blocks.ctorIdx 17769771859352272205
+LeanKernel.Blocks.cuts 11790547134298775342
+LeanKernel.Blocks.diff 10538772689148839118
+LeanKernel.Blocks.empty 14956939818807093545
+LeanKernel.Blocks.full 12183268660319604584
+LeanKernel.Blocks.inter 10538772689148839118
+LeanKernel.Blocks.or 5996024376712666178
+LeanKernel.Blocks.rec 14740623892903775733
+LeanKernel.Blocks.slice 17711085224250353476
+LeanKernel.Blocks.sweep 15786245929250066749
+LeanKernel.Blocks.union 10538772689148839118
+LeanKernel.Blocks.volume 14609945822543534051
+LeanKernel.Blocks.without 12871398428037734320
+LeanKernel.Box 12164989713219948811
+LeanKernel.Box.ivs (leancad's kernel)
+LeanKernel.Box.mk 5944704940388447651
+LeanKernel.Conic 12164989713219948811
+LeanKernel.Conic.Fit 6044301921880397855
+LeanKernel.Conic.mk 18133509269575042258
+LeanKernel.Conic.o (leancad's kernel)
+LeanKernel.Conic.x (leancad's kernel)
+LeanKernel.Conic.xx (leancad's kernel)
+LeanKernel.Conic.xy (leancad's kernel)
+LeanKernel.Conic.y (leancad's kernel)
+LeanKernel.Conic.yy (leancad's kernel)
+LeanKernel.Exactness 12164989713219948811
+LeanKernel.Exactness.approximate 8498778793117133523
+LeanKernel.Exactness.exact 8498778793117133523
+LeanKernel.Exactness.rounded 8498778793117133523
+LeanKernel.Flat 12164989713219948811
+LeanKernel.Flat.Fit 2909064885585557245
+LeanKernel.Flat.mk 13819600603028881501
+LeanKernel.Flat.terms (leancad's kernel)
+LeanKernel.Flat.val 6438336726104183624
+LeanKernel.Iv 12164989713219948811
+LeanKernel.Iv.Holds 6608448232920695296
+LeanKernel.Iv.hi (leancad's kernel)
+LeanKernel.Iv.lo (leancad's kernel)
+LeanKernel.Iv.mk 11827710199707757304
+LeanKernel.Mono 12164989713219948811
+LeanKernel.Mono.arcs (leancad's kernel)
+LeanKernel.Mono.mk 15495229040688639513
+LeanKernel.Mono.pow (leancad's kernel)
+LeanKernel.Mono.swings (leancad's kernel)
+LeanKernel.Note 12164989713219948811
+LeanKernel.Note.mk 14057880705657146378
+LeanKernel.P3 (leancad's kernel)
+LeanKernel.R3 11207217971493454189
+LeanKernel.Refusal 12164989713219948811
+LeanKernel.Refusal.Kind 12164989713219948811
+LeanKernel.Refusal.Kind.contradicted 16782113749427234120
+LeanKernel.Refusal.Kind.digits 16782113749427234120
+LeanKernel.Refusal.Kind.invalid 16782113749427234120
+LeanKernel.Refusal.Kind.noRoot 16782113749427234120
+LeanKernel.Refusal.Kind.tooClose 16782113749427234120
+LeanKernel.Refusal.Kind.unclassified 16782113749427234120
+LeanKernel.Refusal.Kind.unclosed 16782113749427234120
+LeanKernel.Refusal.Kind.undecided 16782113749427234120
+LeanKernel.Refusal.Kind.unsupported 16782113749427234120
+LeanKernel.Refusal.Operand 12164989713219948811
+LeanKernel.Refusal.Operand.measure 1834694348073384277
+LeanKernel.Refusal.Operand.number 832129769544951916
+LeanKernel.Refusal.Operand.point 13011928778603626138
+LeanKernel.Refusal.Operand.surf 4375015952097779256
+LeanKernel.Refusal.mk 14675561335390869857
+LeanKernel.Report 12164989713219948811
+LeanKernel.Report.area (leancad's kernel)
+LeanKernel.Report.exactness (leancad's kernel)
+LeanKernel.Report.mk 9280391587233763082
+LeanKernel.Report.volume (leancad's kernel)
+LeanKernel.Res (leancad's kernel)
+LeanKernel.Solid 12164989713219948811
+LeanKernel.Solid.Boxed 17244290503468293107
+LeanKernel.Solid.Fit 7023593688431819866
+LeanKernel.Solid.Leg 12164989713219948811
+LeanKernel.Solid.Leg.arc 6257335372861770307
+LeanKernel.Solid.Leg.bend 4081869150921585930
+LeanKernel.Solid.Leg.casesOn (leancad's kernel)
+LeanKernel.Solid.Leg.stop (leancad's kernel)
+LeanKernel.Solid.Leg.to 14133637728968009237
+LeanKernel.Solid.OfBlocks 9337815766632347215
+LeanKernel.Solid.OfBlocks.block 16468393050685100509
+LeanKernel.Solid.OfBlocks.diff 10474490123971974324
+LeanKernel.Solid.OfBlocks.inter 532604361129163251
+LeanKernel.Solid.OfBlocks.note 10158816743625629696
+LeanKernel.Solid.OfBlocks.union 12787115619236869494
+LeanKernel.Solid.P2 (leancad's kernel)
+LeanKernel.Solid.Proper 10936346156676890584
+LeanKernel.Solid.Represents 14712062609205943013
+LeanKernel.Solid.Represents.mk 17323931824637078594
+LeanKernel.Solid.Sandwiches 5007122846341417695
+LeanKernel.Solid.Sandwiches.mk 11720399265672956579
+LeanKernel.Solid.Tame 6535117216449251639
+LeanKernel.Solid.ball (leancad's kernel)
+LeanKernel.Solid.below (leancad's kernel)
+LeanKernel.Solid.block (leancad's kernel)
+LeanKernel.Solid.blockOf? 9162048878082561724
+LeanKernel.Solid.blocks? 14507934324494478661
+LeanKernel.Solid.body 17221391895800889708
+LeanKernel.Solid.bounded (leancad's kernel)
+LeanKernel.Solid.brecOn (leancad's kernel)
+LeanKernel.Solid.casesOn (leancad's kernel)
+LeanKernel.Solid.chamferAll (leancad's kernel)
+LeanKernel.Solid.corner 10334920017892472372
+LeanKernel.Solid.cylinder (leancad's kernel)
+LeanKernel.Solid.diff 13720151043942402585
+LeanKernel.Solid.extrude (leancad's kernel)
+LeanKernel.Solid.frustum (leancad's kernel)
+LeanKernel.Solid.holds (leancad's kernel)
+LeanKernel.Solid.hull (leancad's kernel)
+LeanKernel.Solid.instInter (leancad's kernel)
+LeanKernel.Solid.instSDiff (leancad's kernel)
+LeanKernel.Solid.instUnion (leancad's kernel)
+LeanKernel.Solid.inter 13720151043942402585
+LeanKernel.Solid.no (leancad's kernel)
+LeanKernel.Solid.note 14910765727942590396
+LeanKernel.Solid.placed (leancad's kernel)
+LeanKernel.Solid.points 1162706548675343051
+LeanKernel.Solid.prim 1380104542660361746
+LeanKernel.Solid.refused 16244966873802795059
+LeanKernel.Solid.regular 14101781209641954345
+LeanKernel.Solid.report (leancad's kernel)
+LeanKernel.Solid.revolve (leancad's kernel)
+LeanKernel.Solid.ring (leancad's kernel)
+LeanKernel.Solid.solidly (leancad's kernel)
+LeanKernel.Solid.surfsOf (leancad's kernel)
+LeanKernel.Solid.union 13720151043942402585
+LeanKernel.Solid.volumeBetween (leancad's kernel)
+LeanKernel.Space 15663942618641747056
+LeanKernel.Spec.Edge 14088972446812284977
+LeanKernel.Spec.cross 17234898435062679744
+LeanKernel.Spec.dist2 5341797891000323747
+LeanKernel.Spec.dot 3429645907700294761
+LeanKernel.Spec.legPoints 11031390828818022531
+LeanKernel.Spec.mitre 12422084949453030847
+LeanKernel.Spec.pieces 14532044018142140265
+LeanKernel.Spec.pt2 13868971915090212086
+LeanKernel.Spec.region 16812058115207802641
+LeanKernel.Spec.rot 5782206922524339284
+LeanKernel.Spec.wedge 16515003167751234654
+LeanKernel.Surd 12164989713219948811
+LeanKernel.Surd.Fit 12128861887469789382
+LeanKernel.Surd.before (leancad's kernel)
+LeanKernel.Surd.below (leancad's kernel)
+LeanKernel.Surd.brecOn (leancad's kernel)
+LeanKernel.Surd.casesOn (leancad's kernel)
+LeanKernel.Surd.ext 832961950335591011
+LeanKernel.Surd.flat 15212613497495526834
+LeanKernel.Surd.instNeg (leancad's kernel)
+LeanKernel.Surd.instOfNat (leancad's kernel)
+LeanKernel.Surd.ofRat (leancad's kernel)
+LeanKernel.Surd.rat? (leancad's kernel)
+LeanKernel.Surd.roots 16361935272832704897
+LeanKernel.Surd.val 8364042643110119371
+LeanKernel.Surf 12164989713219948811
+LeanKernel.Surf.Fit 4671968375929546024
+LeanKernel.Surf.Proper 3271204180907293514
+LeanKernel.Surf.Tame 8865966809901243464
+LeanKernel.Surf.Tame.mk 2171559908130306440
+LeanKernel.Surf.bead 18186624274383080643
+LeanKernel.Surf.beadSide (leancad's kernel)
+LeanKernel.Surf.beaded (leancad's kernel)
+LeanKernel.Surf.casesOn (leancad's kernel)
+LeanKernel.Surf.cone 7052161930837392033
+LeanKernel.Surf.ctorIdx (leancad's kernel)
+LeanKernel.Surf.cyl 7052161930837392033
+LeanKernel.Surf.eave 8210616177442622481
+LeanKernel.Surf.eaveSide (leancad's kernel)
+LeanKernel.Surf.eaved (leancad's kernel)
+LeanKernel.Surf.egg 8210616177442622481
+LeanKernel.Surf.flat (leancad's kernel)
+LeanKernel.Surf.horn 8210616177442622481
+LeanKernel.Surf.husk 13253183114202903447
+LeanKernel.Surf.huskSide (leancad's kernel)
+LeanKernel.Surf.husked (leancad's kernel)
+LeanKernel.Surf.lathe 12661775507419563360
+LeanKernel.Surf.lathed (leancad's kernel)
+LeanKernel.Surf.plane 13084434503753864177
+LeanKernel.Surf.plate 4857028903769388490
+LeanKernel.Surf.plateSide (leancad's kernel)
+LeanKernel.Surf.plated (leancad's kernel)
+LeanKernel.Surf.points 9312292769519664181
+LeanKernel.Surf.poly (leancad's kernel)
+LeanKernel.Surf.quad 3765981181231095420
+LeanKernel.Surf.rec 14300995972551861283
+LeanKernel.Surf.saddle 8210616177442622481
+LeanKernel.Surf.side (leancad's kernel)
+LeanKernel.Surf.sideAt 3387121263694732978
+LeanKernel.Surf.sphere 13084434503753864177
+LeanKernel.Surf.spun 8474281500329346264
+LeanKernel.Surf.spunSide (leancad's kernel)
+LeanKernel.Surf.torus 13908573711975536381
+LeanKernel.Surf.trough 12714574058108653832
+LeanKernel.Surf.tube 12714574058108653832
+LeanKernel.Surf.turning (leancad's kernel)
+LeanKernel.Surf.twice (leancad's kernel)
+LeanKernel.Surf.wall 4857028903769388490
+LeanKernel.Swing 12164989713219948811
+LeanKernel.Swing.hi (leancad's kernel)
+LeanKernel.Swing.lo (leancad's kernel)
+LeanKernel.Swing.mk 15352458799052679208
+LeanKernel.Swing.p (leancad's kernel)
+LeanKernel.Swing.q (leancad's kernel)
+LeanKernel.Swing.r (leancad's kernel)
+LeanKernel.Swing.val 7772800071295247578
+LeanKernel.Swing.weight (leancad's kernel)
+LeanKernel.V3 16092711009781318072
+LeanKernel.V3.Fit 18260405060099095690
+LeanKernel.V3.Rel 10154595361008656220
+LeanKernel.V3.at_ 6153069217326440595
+LeanKernel.V3.dot (leancad's kernel)
+LeanKernel.V3.instSub (leancad's kernel)
+LeanKernel.V3.isZero (leancad's kernel)
+LeanKernel.V3.mk 16410438203405297655
+LeanKernel.V3.of (leancad's kernel)
+LeanKernel.V3.toSpace 3619854650211746596
+LeanKernel.V3.x (leancad's kernel)
+LeanKernel.V3.y (leancad's kernel)
+LeanKernel.V3.z (leancad's kernel)
+LeanKernel.Val 12164989713219948811
+LeanKernel.Val.Mono.val 5528126852439067641
+LeanKernel.Val.arc 524895383358823768
+LeanKernel.Val.mk 7360826215273528762
+LeanKernel.Val.terms (leancad's kernel)
+LeanKernel.Val.total 9420497066005940636
+LeanKernel.Val.val 16618857080498542632
+LeanKernel.Weight 12164989713219948811
+LeanKernel.Weight.casesOn (leancad's kernel)
+LeanKernel.Weight.cos 7925789888058177634
+LeanKernel.Weight.one 7925789888058177634
+LeanKernel.Weight.over 8106972725692649478
+LeanKernel.Weight.square 7925789888058177634
+LeanKernel.Weight.val 16129963090189301834
+LeanKernel.coords 13680390085637979537
+LeanKernel.instArithReal_proofs 3703898208250377352
+LeanKernel.instArithSurd (leancad's kernel)
+LeanKernel.instDecidableEqSurd (leancad's kernel)
+LeanKernel.instDecidableEqV3 (leancad's kernel)
+LeanKernel.solidCone 15535828645614297843
+LeanKernel.solidCylinder 3259174523871120349
+LeanKernel.solidFrustum 13550448080613626682
+LeanKernel.solidTorus 8939510257179713831
+LeanKernel.swung 6919997180207027444
+LeanKernel.termsVal 9985071913953226107
+LeanKernel.vec (leancad's kernel)

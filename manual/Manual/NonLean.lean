@@ -338,6 +338,16 @@ file := "Test-only-native-code-C"
 
   License: Apache-2.0. The file defines `main`.
 
+: `tests/build/checked_lean.h` (code)
+
+  Hand the C layer a copy of the bytes of each Lean array and string in a block of exactly their
+  size, so that the address checker sees a read past the end.
+
+  Why not Lean: Included ahead of the files of c/ in the checked copies of the test programs
+  (`scripts/NativeCheck.lean`) and in no other build.
+
+  License: Apache-2.0. The file defines `chk_bytes`, `chk_alloc`, `chk_sarray`, `chk_string`.
+
 : `c/ideil_native_alone.c` (code)
 
   What ideil-native-test links in place of the GUI's parts that draw (the cell-run queue, the live
@@ -1285,6 +1295,17 @@ file := "Build-bundle-and-gate-scripts"
 
   License: Apache-2.0.
 
+: `scripts/native-check.sh` (code)
+
+  Tests that exist, run on checked copies of their programs: the C layer compiled with the address
+  and the undefined-behaviour checker of the system's clang. It fails on any report, and when a run
+  changed the ordinary build.
+
+  Why not Lean: Shell, not Lean: it is the suite runner around the test programs, which it runs
+  under a scratch home.
+
+  License: Apache-2.0. The file defines `reports_in`, `plants`, `sums`, `run`.
+
 : `scripts/gui-drive.sh` (code)
 
   The script runs ideil-gui under a step script (`IDEIL_GUI_SCRIPT`, `IdeilGui/Script.lean`,
@@ -1798,6 +1819,18 @@ file := "Build-bundle-and-gate-scripts"
   License: Apache-2.0. The file defines `die`, `usage`, `main_checkout`, `store_dir`, `pins`,
   `linked`, `source_of`, `strayed`, `fault`, `make_store`, `copy_packages`, `fill`, `check`,
   `lake_in`, `built`, `axioms`, `gate`, `record`, `selftest`.
+
+: `scripts/space.sh` (code)
+
+  The package space/ (the theorems about the space of the CAD view, and sets of Mathlib in `#cad`).
+  `fill`, `check`, `gate` and `record` are the commands of `scripts/sketch-proofs.sh`, run for this
+  package. `marks` exports the theorems with all that they use, has con-leche and con-ron check the
+  export, and writes their verdicts. `selftest` checks that a statement that says less, another
+  definition and a goal with a theorem make the check fail.
+
+  Why not Lean: Shell, not Lean: it drives Lake and the checkers of the toolchain.
+
+  License: Apache-2.0. The file defines `lake_in`, `changed`.
 
 : `scripts/merge-marker-check.py` (code)
 
@@ -5529,6 +5562,55 @@ file := "Configuration"
 : `sketch-proofs/lean-toolchain` (config)
 
   The Lean version of the sketch-proofs package, the same as the version of IDEiL.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `space/lakefile.toml` (config)
+
+  The Lake configuration of the space package: its libraries (`SpaceView`, sets of Mathlib in
+  `#cad`; `SpacePage` and `Holds`, the theorems of the manual's page; `SetCases`, what `#cad` says
+  of sets), and its dependencies leancad, leancad's proofs and the CAD view's package by path. No
+  package requires it.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `space/lake-manifest.json` (config)
+
+  The pinned dependencies of the space package: leancad and its proofs at one revision, and Mathlib
+  with its dependencies at the revisions of leancad's proofs.
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `space/definitions.txt` (data)
+
+  The record of what the theorems of the space package say: each statement as Lean prints it, and a
+  digest of each definition behind it. The gate of the package compares it with the compiled
+  libraries.
+
+  Why not Lean: Data that a Lean program (`space/axioms.lean`) writes and reads.
+
+  License: Apache-2.0.
+
+: `space/marks.tsv` (data)
+
+  The verdicts of con-leche and con-ron on the exported theorems of the space package, each beside
+  a digest of the whole proof.
+
+  Why not Lean: A table that `scripts/space.sh` writes and a Lean program (`space/axioms.lean`)
+  reads.
+
+  License: Apache-2.0.
+
+: `space/lean-toolchain` (config)
+
+  The Lean version of the space package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

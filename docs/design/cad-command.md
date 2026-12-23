@@ -5,8 +5,10 @@ A Lean file that imports `CadView` (the library of the package `cadview/`, which
 elaborated, the command evaluates the solid and reports what leancad computes for it as ordinary
 messages at places in the source, so that every editor shows them, IDEiL and plain `lean` alike. Each
 value carries one of two labels, "exact, not proved" or "approximate". The volume also has bounds
-from the recipe alone, with a label of their own, "guaranteed" (the volume of the recipe). The word "proved"
-belongs to a Lean theorem that IDEiL's re-check accepted, and `#cad` never says that a value is.
+from the recipe alone, with a label of their own, "guaranteed" (the volume of the recipe). The word
+"proved" belongs to a Lean theorem that IDEiL's re-check accepted, and `#cad` never says it of a value.
+It says it of one kind of statement, that a set of Mathlib is the solid shown, and only after a check
+of its own ("Terms that are no solid", below).
 
 The code is in `cadview/CadView/Cad/`:
 
@@ -30,7 +32,9 @@ The code is in `cadview/CadView/Cad/`:
 - `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
   (`compareWithBounds`) and its words (`reportText`, `contradictionText`);
 - `Record.lean`: the record that each `#cad` leaves in the environment;
-- `Link.lean`: the attribute `cad_proves` and its link check.
+- `Link.lean`: the attribute `cad_proves` and its link check;
+- `Shown.lean`: terms of another type that a library shows by a solid (`cad_shows`), and when the claim
+  of the library is called proved (`judge`).
 
 The package depends on leancad and imports nothing of IDEiL, so it builds alone (`lake build` in
 `cadview/`) and works with plain Lean. The layer table (`scripts/layers.txt`) puts these modules
@@ -274,8 +278,11 @@ Two further conditions apply to the label. Both reports must pass the first one.
    `_u` or `_U` and their code), `_` and the name mangled, so `_foo` in the package `cadview`
    and `foo` in a package `cadview_` share `lp_cadview___foo`. A symbol that a constant of any
    package shares with one of a package of the list begins with that package's prefix, so the
-   rule reaches every such constant; a project in a package whose symbols begin so (`cadview_`,
-   `cadview_extra`, `cadview-tools`) gets the weaker label for all its constants. A symbol
+   rule reaches every such constant; a project in a package whose symbols can be such ones
+   (`cadview_`, `cadview-tools`) gets the weaker label for all its constants. A mangled name begins
+   with a letter, a digit, `__`, `_x`, `_u` or `_U` (`beginsName`), so a symbol that goes on
+   otherwise after the prefix is none of that package's: those of the packages `cadview_extra` and
+   `leancad_proofs` (`lp_leancad__proofs_…`) are free. A symbol
    without a package names one name only (Lean's mangling of a name has an inverse,
    `Name.demangle`). A test reads every symbol of compiled Lean code in the programs and
    libraries (below), and fails on a symbol of a package that begins with no prefix of the list,
@@ -616,6 +623,13 @@ macro declares), a twin that the file declares, the function that `implemented_b
 `@[csimp]` lemma; each has a recipe in the tests, and the same terms with real proofs keep
 "exact, not proved".
 
+A `@[csimp]` lemma in force is looked up for the code of leancad and of Lean's library too, although
+it cannot act there, so that its axioms are judged. The lemmas of Mathlib are left out of that one
+look-up: Mathlib has such lemmas for the recursors of Lean's own types (`List.rec.eq`), whose
+other function is a `partial` definition, which the re-check refuses, and no code of leancad runs
+by them. On the code of the term and of the file's definitions they are looked up like any other.
+`space/SetCases.lean` evaluates solids in a file that imports Mathlib.
+
 A scan that stopped at its budget (`cad.scanBudget`) has not seen every constant that the code of
 the term runs, so it cannot rule out such a proof: `collectAxioms` of the term follows the values
 that Lean's logic sees, not the body of a `partial` definition or the function that
@@ -948,6 +962,27 @@ mark beside the theorem with the rules of `docs/proved/MARKS.md`, and it goes st
 every mark does. `#cad` reads no mark and shows none; its notes on the axioms only rule a theorem
 out.
 
+## Terms that are no solid
+
+A library can have `#cad` show the terms of a type that is no type of solids. It gives a function the
+attribute `cad_shows` (`Shown.lean`, `Shower`). For a term of its type the function gives a claim: a
+recipe with a proof that the term is its solid, or two recipes with a proof that the term lies between
+their solids. The package `space/` does this for the sets of Mathlib
+([Solids and the sets of Euclidean space](space-package.md)). `cadview/` imports nothing of Mathlib.
+
+`#cad` prints the claim as a message of its own, before the values. It then evaluates each recipe as it
+evaluates every solid, with the same record and the same labels: a claim changes none of them. For two
+recipes the values come after the words "The inner solid:" and "The outer solid:".
+
+The claim begins with "Proved:" only when the relation is the one of leancad's proofs, by its digest
+(`knownMeanings`), leancad's kernel is the one of this library, the theorem rests on Lean's three
+standard axioms alone, and Lean's kernel accepts it again with everything that it uses outside Lean's
+library, leancad's kernel and Mathlib (`judge`). The theorem is about the recipe in Lean's logic, and
+the solid that is shown comes from compiled code. So the scan of each recipe must also find no code
+that need not compute the value of a constant (`otherSolid?`: `implemented_by`, `extern`, `export`, an
+initialization, a `partial` or opaque definition, a lemma of a replacement that is not proved), and it
+must not stop at `cad.scanBudget`. Else it begins with "Claimed, not proved:" and says why.
+
 ## The record for other tools
 
 Each `#cad` adds a definition that holds its term and a record of it (`CadView.Cad.records env`, in
@@ -1041,9 +1076,10 @@ elaborates the same text again over the same import, from the highest such comma
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.
-- *The label.* The run that has the value from the memo has the whole of `cad.timeout` for the independent
-  measurement, after Lean's check of the recipe (section "Cost"). A solid that needs longer than that is
-  shown as approximate, with the reason. A longer `cad.timeout` gives it the time.
+- *The label.* The run that has the value from the memo has the whole of `cad.timeout`, and five seconds
+  at least, for the independent measurement, after Lean's check of the recipe (section "Cost"). A solid
+  that needs longer than that is shown as approximate, with the reason. A longer `cad.timeout` gives it
+  the time.
 - *The cost.* The commands below the solid are elaborated one time more.
 
 Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).
@@ -1521,7 +1557,7 @@ matter of the lane `cad`.
     not read back as a name, and on a name that a file can declare under one of them (a constant
     that `import CadView` does not hold, the compiler's own parts cut off) that `heldUnder?`
     leaves exact; it first reads planted symbols (`_foo` of `cadview`, the private `le32` of
-    CadView, packages `ideil_extra` and `ideil-tools`, Lake's `zpad`: passed; packages
+    CadView, a package `ideil-tools`, Lake's `zpad`: passed; packages `ideil_extra`,
     `cadviewx` and `mathlib`, a symbol that does not read back, a free name: reported);
   - `imported/`: modules of a project built by stock `lean`, with files that import them, in the
     verified private `lean`: a bound admitted without the kernel's check, which the kernel checks

@@ -89,6 +89,14 @@ structure MemoKey where
   exportedUnder : Array (Name × Name) := #[]
   deriving BEq
 
+private unsafe def sameEnvUnsafe (a b : Environment) : Bool := ptrEq a b
+
+/-- True only if `a` and `b` are the same object. Whoever asks holds both, so neither has the
+address of one that is gone. Two equal environments can give `false`: the caller then does its work
+again. -/
+@[implemented_by sameEnvUnsafe]
+opaque sameEnv (a b : Environment) : Bool
+
 /-- The key of the memo for the term `e` whose scan is `s` in `env`, compared with the bounds at the
 depth `depth`: a result computed while a lemma was in force, or while a definition the term reaches
 had been compiled with one or with other code, is never served for a key without it, and a result
@@ -459,12 +467,6 @@ private def checksSlots : Nat := 2
 -- How long an answer is kept for the runs that follow, in milliseconds.
 private def checkKept : Nat := 60000
 
-private unsafe def sameObjectUnsafe (a b : Environment) : Bool := ptrEq a b
-
--- True only if the two are one object in memory. Two equal ones can give false.
-@[implemented_by sameObjectUnsafe]
-private opaque sameObject (a b : Environment) : Bool
-
 /-- Lean's check that the recipe with the bytes `bytes` is the value of the term `e` in `env`, the
 environment before the command of `s`: the one that runs or has just ended for the same three, or a
 new one. It takes at most `limit` milliseconds from the time when one of the places for it is free,
@@ -476,7 +478,7 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
   unless e.getUsedConstants.all env.contains do return none
   let hit ← locked do
     return (← checks.get).find? fun c =>
-      sameObject c.env env && c.bytes == bytes && limit ≤ c.limit && c.term == e
+      sameEnv c.env env && c.bytes == bytes && limit ≤ c.limit && c.term == e
   if let some c := hit then
     c.owner.join s
     return some c.work

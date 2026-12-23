@@ -1,0 +1,18 @@
+# Manual screenshot (scripts/docs-shots.sh): the solid of tests/gui/docs_space-torus/Torus.lean in the CAD view beside its
+# file, for the chapter "Workspace is R^3".
+# docs-env: IDEIL_ENGINE=off IDEIL_HOME=@RUN@/home
+resize 1200 700 pt
+wait 1500
+key C-p
+type Torus.lean
+expect overlay ~ Torus.lean
+key Enter
+expect 30000 tab = Torus.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect tab = CAD: Torus.lean
+expect 80000 cadtext ~ drawn by the GPU's 3D pass
+mouse click @text:[Iso]
+wait 800
+shot space-torus.png
+quit

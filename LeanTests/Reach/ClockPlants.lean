@@ -162,6 +162,7 @@ import Std.Async
 import Ideil.Rt.IO
 import Ideil.Rt.Proc
 import Ideil.Rt.Pty
+import IdeilGui.Native
 import IdeilGui.NativeView
 
 /-- The time since a wall-clock reading (no `now` in its name). -/

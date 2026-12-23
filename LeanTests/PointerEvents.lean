@@ -190,7 +190,9 @@ def scripted (check : Check) : IO Unit := do
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   decoded check
-  delivered check
+  -- the shell starts a CAD worker for the open view; the app ends it at its end, here the test
+  try delivered check
+  finally Ideil.Project.CadWorker.closeAll
   scripted check
 
 end LeanTests.PointerEvents
