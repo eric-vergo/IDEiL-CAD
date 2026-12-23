@@ -49,7 +49,7 @@ structure Cad.LayerHandler where
 (`Command.run`). -/
 def cadLayers (run : Command → State → State × Array Cmd) : Array Cad.LayerHandler :=
   #[{ layer := .ring, mouse := State.ringMouse run, key := State.ringKey run },
-    { layer := .sketch, mouse := State.sketchMouse, key := State.sketchKey },
+    { layer := .sketch, mouse := State.sketchLayer, key := State.sketchKey },
     { layer := .camera, mouse := State.cadCameraMouse, key := State.cadCameraKey },
     { layer := .select, mouse := State.cadSelectMouse, key := State.cadSelectKey }]
 
@@ -120,10 +120,14 @@ def cadPinch (run : Command → State → State × Array Cmd) (s : State) (m : M
 /-- `s` without the part under the pointer when the motion `m` is outside the picture of the active
 CAD view. -/
 private def cadLeft (s : State) (m : Mouse) : State :=
-  if !s.cur.kind.isCad || s.cur.cad.sel.pointed.isNone then s else
+  let k := s.cur.cad.sketch
+  let lit := s.cur.cad.sel.pointed.isSome || k.barAt.isSome || !k.pointed.isEmpty
+  if !s.cur.kind.isCad || !lit then s else
   let l := layout s
   if (mousePt? l m).any fun (x, y) => s.cadOver l x y then s else
-  s.modifyDoc fun d => { d with cad := { d.cad with sel := { d.cad.sel with pointed := none } } }
+  s.modifyDoc fun d => { d with cad := { d.cad with
+    sel := { d.cad.sel with pointed := none }
+    sketch := { d.cad.sketch with pointed := #[], barAt := none } } }
 
 /-- The motion `m` for the CAD views that do not get it as the active one: a part that the pointer
 left is no longer under it, and with no button held the view of the other editor group lights the

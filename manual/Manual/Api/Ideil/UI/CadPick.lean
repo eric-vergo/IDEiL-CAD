@@ -30,12 +30,58 @@ tag := "api-Ideil.UI.CadPick-types"
 
 {apiDecl Ideil.UI.Cad.Hit}
 
+{apiDecl Ideil.UI.Cad.Pick.Job}
+
+{apiDecl Ideil.UI.Cad.Pick.Sight}
+
+{apiDecl Ideil.UI.Cad.Pick.NearEdge}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.CadPick-defs"
 %%%
 
+{apiDecl Ideil.UI.Cad.PickIndex.leafBit}
+
+{apiDecl Ideil.UI.Cad.PickIndex.leafMax}
+
+{apiDecl Ideil.UI.Cad.Pick.triCount}
+
+{apiDecl Ideil.UI.Cad.Pick.vert}
+
+{apiDecl Ideil.UI.Cad.Pick.corners}
+
+{apiDecl Ideil.UI.Cad.Pick.point}
+
+{apiDecl Ideil.UI.Cad.Pick.join}
+
+{apiDecl Ideil.UI.Cad.Pick.lastLe}
+
+{apiDecl Ideil.UI.Cad.Pick.faceOf?}
+
+{apiDecl Ideil.UI.Cad.Pick.edgeOf?}
+
+{apiDecl Ideil.UI.Cad.Pick.coord}
+
+{apiDecl Ideil.UI.Cad.Pick.setCoord}
+
+{apiDecl Ideil.UI.Cad.Pick.longAxis}
+
+{apiDecl Ideil.UI.Cad.Pick.partition}
+
 {apiDecl Ideil.UI.Cad.PickIndex.of}
+
+{apiDecl Ideil.UI.Cad.Pick.Sight.of}
+
+{apiDecl Ideil.UI.Cad.Pick.Sight.see}
+
+{apiDecl Ideil.UI.Cad.Pick.near}
+
+{apiDecl Ideil.UI.Cad.Pick.meets}
+
+{apiDecl Ideil.UI.Cad.Pick.nearest}
+
+{apiDecl Ideil.UI.Cad.Pick.hidden}
 
 {apiDecl Ideil.UI.Cad.Shape.hits}
 

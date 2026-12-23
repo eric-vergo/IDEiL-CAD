@@ -78,6 +78,7 @@ def face (c : Command) : String × String :=
   | .cadSketchTool (.draw .point) => ("sketch-point", "Point")
   | .cadSketchTool (.draw .line) => ("sketch-line", "Line")
   | .cadSketchTool (.draw .segment) => ("sketch-line", "Segment")
+  | .cadSketchTool .run => ("sketch-run", "Run of Segments")
   | .cadSketchTool (.draw .circle) => ("sketch-circle", "Circle")
   | .cadSketchTool (.draw .arc) => ("sketch-arc", "Arc")
   | .cadSketchDimension => ("sketch-dimension", "Dimension")
@@ -141,37 +142,13 @@ inductive Under where
   | edge
   /-- Nothing. -/
   | nothing
-  /-- A sketch, with the kinds of the entities that are selected. -/
-  | sketch (kinds : List Cad.EntityKind)
+  /-- A sketch, with the constraints that fit what is selected (`Cad.SketchData.fitting`). -/
+  | sketch (fits : Array Cad.ConstraintKind)
   deriving Repr, Inhabited
-
-/-- True for a line or a segment. -/
-private def straight (k : Cad.EntityKind) : Bool := k == .line || k == .segment
-/-- True for a circle or an arc. -/
-private def round (k : Cad.EntityKind) : Bool := k == .circle || k == .arc
-
-/-- The constraints that fit the selected entities, by their kinds; empty when none does. -/
-def fitting (kinds : List Cad.EntityKind) : Array Cad.ConstraintKind :=
-  let points := kinds.countP (· == .point)
-  let lines := kinds.countP straight
-  let segments := kinds.countP (· == .segment)
-  let rounds := kinds.countP round
-  match points, lines, rounds with
-  | 1, 0, 0 => #[.fix]
-  | 2, 0, 0 => #[.coincident, .distance, .horizontal, .vertical]
-  | 1, 1, 0 => #[.onLine, .distanceTo]
-  | 1, 0, 1 => #[.onCircle]
-  | 0, 1, 0 => #[.horizontal, .vertical]
-  | 0, 2, 0 => #[.parallel, .perpendicular, .angle] ++
-    (if segments == 2 then #[.equalLength] else #[])
-  | 0, 1, 1 => #[.tangent]
-  | 0, 0, 1 => #[.radius]
-  | 0, 0, 2 => #[.equalRadius, .touches]
-  | _, _, _ => #[]
 
 /-- The ring of the right button for what is under the pointer, with its name. In a sketch the
 constraints that fit come first, then what works on every selection; without one that fits, the
-tools. -/
+tools. No selection fits more than five (a test fixes this). -/
 def context (u : Under) : String × Vector (Option Slot) 8 :=
   match u with
   | .face | .edge =>
@@ -181,8 +158,8 @@ def context (u : Under) : String × Vector (Option Slot) 8 :=
   | .nothing =>
     ("View", ringOf (#[.cadTop, .cadRight, .cadIso, .palette, .cadRefresh, .cadFront, .cadFit,
       .cadSketchMode].map some))
-  | .sketch kinds =>
-    let fit := (fitting kinds).map Command.cadConstrain
+  | .sketch fits =>
+    let fit := fits.map Command.cadConstrain
     if fit.isEmpty then ("Sketch", ringOf ((default 2).map some)) else
     -- the last three places: what works on every selection
     ("Constrain", ringOf ((((fit.extract 0 5).map some) ++ Array.replicate (5 - fit.size) none) ++

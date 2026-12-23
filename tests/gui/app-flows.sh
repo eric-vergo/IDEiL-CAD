@@ -1206,13 +1206,15 @@ PY
         rm -rf "$w" "$w/part.run"
       fi ;;
     cad-pick|cad-pick-cpu)  # parts of the sample plate pointed at and selected, over the 3D pass and over the CPU's picture
-      label=cad_pick; cfg=""
-      if [ "$f" = cad-pick-cpu ]; then label=cad_pick_cpu; cfg="IDEIL_FAULT=cad-no-metal"; fi
+      label=cad_pick
+      if [ "$f" = cad-pick-cpu ]; then label=cad_pick_cpu; fi
       w="$(mktemp -d /tmp/ideil-app-cad-pick.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/part.run"
       printf '%s\n' "$w/part" > "$w/trust"
-      sed "s/shot cad_pick_/shot ${label}_/" tests/gui/cad_pick.txt > "$w/part.run/$label.txt"
+      sed "s/shot cad_pick_/shot cad_pick_cpu_/" tests/gui/cad_pick.txt > "$w/part.run/cad_pick_cpu.txt"
       rm -f "$out/${label}_face.png" "$out/${label}_turned.png"
-      if run "$label" "$w/part" "IDEIL_ENGINE=off $cfg IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
+      cfg="IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      if if [ "$f" = cad-pick-cpu ]; then run cad_pick_cpu "$w/part" "$cfg IDEIL_FAULT=cad-no-metal" samples/PlateWithHoles.lean
+         else run cad_pick "$w/part" "$cfg" samples/PlateWithHoles.lean; fi; then
         # only the view's picture is compared
         python3 -I tests/gui/golden_cmp.py "tests/gui/golden/${label}_face.png" "$out/${label}_face.png" \
           "$out/${label}_face.diff.png" 0,0,815,800 815,0,485,146 815,622,485,178 1291,146,9,476 || fail=1

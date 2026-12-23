@@ -42,6 +42,8 @@ tag := "api-Ideil.UI.SketchShape-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.box}
 
+{apiDecl Ideil.UI.Cad.Pane.viewBox?}
+
 {apiDecl Ideil.UI.Cad.SketchData.said}
 
 {apiDecl Ideil.UI.Cad.SketchData.freedomText}
@@ -56,9 +58,15 @@ tag := "api-Ideil.UI.SketchShape-defs"
 
 {apiDecl Ideil.UI.Cad.SketchConstraint.number?}
 
+{apiDecl Ideil.UI.Cad.SketchData.numbered?}
+
 {apiDecl Ideil.UI.Cad.SketchData.rows}
 
 {apiDecl Ideil.UI.Cad.rowHeight}
+
+{apiDecl Ideil.UI.Cad.barTop}
+
+{apiDecl Ideil.UI.Cad.barRoom}
 
 {apiDecl Ideil.UI.Cad.rowsAt}
 

@@ -2097,7 +2097,7 @@ streams_doc() {
 if lane cadlinks; then  # which source text made each face, asked of the CAD worker (LeanTests/CadLinks.lean)
   cl="$(cd "$(mktemp -d /tmp/ideil-cadlinks.XXXXXX)" && pwd -P)"
   mkdir -p "$cl/docs"
-  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cl/home" "$hbin" --cad-links "$cl/docs" >"$out/cadlinks.out" 2>&1; then
+  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cl/home" "$tbin" --cad-links "$cl/docs" >"$out/cadlinks.out" 2>&1; then
     pass=$((pass+1))
   else
     fail=$((fail+1)); echo "FAIL cadlinks: the links from faces to the source"; sed 's/^/    /' "$out/cadlinks.out" | head -40

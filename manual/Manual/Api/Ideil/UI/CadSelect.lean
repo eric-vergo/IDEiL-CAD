@@ -34,15 +34,45 @@ tag := "api-Ideil.UI.CadSelect-types"
 
 {apiDecl Ideil.UI.Cad.Found}
 
+{apiDecl Ideil.UI.Cad.Hold}
+
+{apiDecl Ideil.UI.Cad.Fill}
+
 {apiDecl Ideil.UI.Cad.Selection}
+
+{apiDecl Ideil.UI.Cad.SceneFacts}
 
 # Definitions
 %%%
 tag := "api-Ideil.UI.CadSelect-defs"
 %%%
 
+{apiDecl Ideil.UI.Cad.Shape.faceMiddle}
+
+{apiDecl Ideil.UI.Cad.FacePart.names}
+
+{apiDecl Ideil.UI.Cad.Shape.faceRef?}
+
+{apiDecl Ideil.UI.Cad.Shape.edgesBetween}
+
 {apiDecl Ideil.UI.Cad.Shape.refOf}
+
+{apiDecl Ideil.UI.Cad.Shape.findFace}
 
 {apiDecl Ideil.UI.Cad.Shape.find}
 
+{apiDecl Ideil.UI.Cad.SceneFacts.refOf}
+
+{apiDecl Ideil.UI.Cad.SceneFacts.find}
+
+{apiDecl Ideil.UI.Cad.lostText}
+
 {apiDecl Ideil.UI.Cad.Selection.follow}
+
+{apiDecl Ideil.UI.Cad.Selection.settle}
+
+{apiDecl Ideil.UI.Cad.Selection.waits}
+
+{apiDecl Ideil.UI.Cad.Selection.pick}
+
+{apiDecl Ideil.UI.Cad.Selection.cleared}

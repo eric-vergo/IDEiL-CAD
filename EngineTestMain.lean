@@ -7,7 +7,6 @@ import Ideil.Rt.TestBuild
 import Ideil.Project.CadScene
 import Ideil.Project.Trust
 import Ideil.UI.CadCamera
-import LeanTests.CadLinks
 
 /-!
 # `ideil-engine-hooks`, the engine program's test build
@@ -20,8 +19,7 @@ installed first (`Ideil.Rt.TestBuild`). It is never bundled. The product is
 
 It also has the test mode `--cad-session` (`cadSession`), which drives the supervisor of a CAD
 worker (`Ideil.Project.CadWorker`) as the GUI does, through the trust decision of the process, and
-prints what each step gives. `--cad-links FOLDER` checks which source text the worker names for the
-faces of a few documents written into `FOLDER` (`LeanTests.CadLinks`).
+prints what each step gives.
 -/
 
 open Ideil.Project.CadWorker
@@ -401,6 +399,4 @@ def main (args : List String) : IO UInt32 := do
   if let ["--cad-permit", mode, file, state] := args then
     return ← cadPermit mode file (state == "editing")
   if let "--cad-session" :: rest := args then return ← cadSession rest
-  if let ["--cad-links", dir] := args then
-    try return ← LeanTests.CadLinks.main dir finally closeAll
   engineMain args

@@ -527,9 +527,12 @@ A successful step reduces the multiplier. A rejected step increases it. The pena
 treats all coordinates equally, so a coordinate absent from all equations stays put.
 This is a local rule. The solver can stop at a poor fit. Each equation names the coordinates that it
 reads, so its derivatives and its part of the normal equations take time for these alone, and a
-rejected step does not compute them again. A fit is finished when the sum of squared errors is at
+rejected step does not compute them again. The elimination visits the entries that the equations tie,
+which are known before the first step. A fit is finished when the sum of squared errors is at
 most 10⁻²⁶. A move of a live drag is finished at 10⁻²⁰: every error is then below the tolerance, and
 the coordinates at a tangency, where two roots meet, are right to about four digits after the point.
+A fit also ends when a nearly undamped step takes almost nothing off the errors, as when the
+equations contradict each other. The attempt to pin a dragged point ends sooner than another fit.
 
 The residual is the largest absolute scalar error. The tolerance is 10⁻⁸ in model units
 for coordinates, lengths and radii, and 10⁻⁸ in signed sine for direction constraints.
@@ -539,6 +542,9 @@ orthogonalize rows in source order and count a row if its remaining length excee
 add no rank is numerically redundant. Freedom is the scalar count less this rank.
 Tangencies can have dependent derivatives even at an isolated solution. These diagnostics
 describe the local approximation only. `Fit.usable` also checks the geometry and signs.
+
+A move of a live drag (`Numeric.follow`) gives the numbers of `Numeric.preview` without these
+diagnostics: the rank takes longer than the fit.
 
 For a dimension edit, call `Numeric.preview` with the edited sketch and the last vector.
 For a point drag, also pass its index and the target. The preview first tries to pin the
@@ -556,9 +562,10 @@ Compiled preview times across 15 cursor targets per sample, in milliseconds on a
 were 0.49 median and 0.61 maximum for the triangle, 3.51 and 4.36 for the plate, 6.81 and
 7.00 for the slot and 11.0 and 12.3 for the chain. These times include geometry and rank
 checks. They exclude drawing. In the app's CAD worker the
-library is interpreted, and a move takes longer: medians of 6 ms for the triangle, 43 ms for the
-plate, 124 ms for the slot and 131 ms for the chain, and two to three times that on a machine that
-is busy. The tests compare coordinates within 10⁻⁵ because a double
+library is interpreted, and a move (`Numeric.follow`) takes longer. On a busy machine the medians were
+2 ms for the triangle, 41 ms for the plate, 89 ms for the slot and 83 ms for the chain, whose targets
+are all out of reach. In a plain outline of 50 parts a move took 21 ms, and one with a target out of
+reach 45 to 70 ms. The tests compare coordinates within 10⁻⁵ because a double
 root can have a small residual even when its coordinate error is larger.
 
 For a polygon outside the planner's construction steps, `Numeric.extrude` rounds a usable

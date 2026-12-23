@@ -29,4 +29,16 @@ shortTitle := "UI.PxCadSelect"
 tag := "api-Ideil.UI.PxCadSelect-defs"
 %%%
 
+{apiDecl Ideil.UI.PxCadSelect.faceAlpha}
+
+{apiDecl Ideil.UI.PxCadSelect.edgeWidth}
+
+{apiDecl Ideil.UI.PxCadSelect.tipSize}
+
+{apiDecl Ideil.UI.PxCadSelect.faces}
+
+{apiDecl Ideil.UI.PxCadSelect.edges}
+
+{apiDecl Ideil.UI.PxCadSelect.tip}
+
 {apiDecl Ideil.UI.PxCadSelect.ops}

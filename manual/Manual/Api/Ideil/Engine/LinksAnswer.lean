@@ -28,4 +28,14 @@ shortTitle := "Engine.LinksAnswer"
 tag := "api-Ideil.Engine.LinksAnswer-defs"
 %%%
 
+{apiDecl Ideil.Engine.LinksAnswer.Part}
+
+{apiDecl Ideil.Engine.LinksAnswer.Found}
+
+{apiDecl Ideil.Engine.LinksAnswer.optionT}
+
+{apiDecl Ideil.Engine.LinksAnswer.linksType}
+
+{apiDecl Ideil.Engine.LinksAnswer.linksAt}
+
 {apiDecl Ideil.Engine.LinksAnswer.answer}
