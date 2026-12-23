@@ -156,9 +156,9 @@ private def cadCloseDuringEdit (s : Session) (textPath release : String) (late :
       killed.set true
       waitFor resumeCleanup.get
   s.running.set (some { w with handle := { w.handle with signal, kill } })
-  let during := { s with gate := delayedGate }
+  let during := { s with gateFor := fun _ => delayedGate }
   discard <| IO.asTask (prio := .dedicated) do
-    during.update 1 text
+    during.update 1 text none
     updated.set true
   waitFor editing.get
   s.close
@@ -213,15 +213,15 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
   match step.splitOn ":" with
   | ["sleep", ms] => IO.sleep (ms.toNat?.getD 0).toUInt32; return r
   | ["edit", path] =>
-    let (v, _) ← s.doc.get
+    let v := (← s.doc.get).version
     let t0 ← IO.monoMsNow
-    s.update (v + 1) (← IO.FS.readFile path)
+    s.update (v + 1) (← IO.FS.readFile path) none
     printSafe s!"edit v={v + 1} ms={(← IO.monoMsNow) - t0}"
     return r
   | ["async-edit", path] =>
-    let (v, _) ← s.doc.get
+    let v := (← s.doc.get).version
     let text ← IO.FS.readFile path
-    discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text)
+    discard <| IO.asTask (prio := .dedicated) (s.update (v + 1) text none)
     printSafe s!"edit v={v + 1} started"
     return r
   | ["overlap", textPath, release] | ["cleanup", textPath, release] =>
@@ -316,8 +316,8 @@ def cadSession (args : List String) : IO UInt32 := do
   let file :: steps := rest | eprintSafe "usage: --cad-session [options] FILE STEP..."; return 1
   let file : System.FilePath := file
   try
-    let s ← Session.openFor file 0 (← IO.FS.readFile file)
-      (Ideil.Rt.Permit.ask .engine file) cfg
+    let s ← Session.openFor file 0 (← IO.FS.readFile file) none
+      (fun _ => Ideil.Rt.Permit.ask .engine file) cfg
     let mut r : CadRun := { s }
     for step in steps do
       r ← cadStep r step

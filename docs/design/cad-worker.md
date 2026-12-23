@@ -188,7 +188,8 @@ the import of `CadView` with the kernel's plugin included; that is the cost of e
 
 ## Trust
 
-The engine gate of the document's folder (`EngineBridge.engineGate`) is asked before each start of
+The engine gate of the document's folder and of the place at which the text was read
+(`EngineBridge.engineGate`; each version has its place, `DocVersion.readAt?`) is asked before each start of
 the worker (by the session, and again by the supervised engine, `Supervised.State.gate`), before
 each text that is handed to it (`Session.handOver`; a refusal ends the worker), and again before an
 answer is given. A folder that trust refuses gets no worker and no geometry: the request fails with

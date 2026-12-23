@@ -384,7 +384,7 @@ def cadView (check : Check) : IO Unit := withTempDir fun tmp => do
   let root := tmp / "p"
   -- (the scenes are written here, and not to the cache folder of `HOME`)
   discard <| IO.ofExcept (← CadWorker.hold (tmp / "cad-scenes"))
-  let s ← CadWorker.Session.openFor file 0 client (permit .engine)
+  let s ← CadWorker.Session.openFor file 0 client none fun _ => permit .engine
   let scene : IO (Except String CadWorker.Answer) := do
     match ← s.solids with
     | .error e => return .error e

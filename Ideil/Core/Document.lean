@@ -78,6 +78,13 @@ structure Document where
   mtime : Option (Nat × Nat) := none  -- (seconds, nanoseconds) from `Ideil.Rt.IO.stat`
   /-- `(device, inode, size)` of the file at load / last save, when known (`recorded`). -/
   node : Option (Nat × Nat × Nat) := none
+  /-- The physical path at which the text was read, or to which it was last saved. The value is
+  `none` for a text that no file gave (a new file), and `nowhere` when IDEiL cannot tell the path.
+  A symbolic link in `path` can lead to another file later, and the text of the tab can stay. Thus
+  workspace trust asks about this place and about the place to which `path` leads now
+  (`Ideil.Project.Trust.forText`). An edit does not change it. Only a new reading of the file or a
+  save does. -/
+  readAt : Option System.FilePath := none
   /-- The reason why IDEiL did not load the file. IDEiL never saves such a document. -/
   loadError : Option String := none
 deriving Inhabited
@@ -231,6 +238,10 @@ def withRecorded (d : Document) (r : Recorded) : Document :=
 
 /-- `d` with the file `id` recorded. -/
 def withFile (d : Document) (id : FileId) : Document := d.withRecorded (.file id.stamp)
+
+/-- The value of `readAt` for a text whose place IDEiL cannot tell. No file has this path, and
+workspace trust refuses such a text. -/
+def nowhere : System.FilePath := "/"
 
 /-- `path` relative to `cwd` if it lies inside it, else unchanged. -/
 def relativeName (cwd path : System.FilePath) : String :=

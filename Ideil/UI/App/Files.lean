@@ -659,7 +659,8 @@ def copyPlan (st : State) : IO CopyPlan := do
           out := out.skip { name, why := Backup.pathTrouble path, copy := some p, item }
           continue
         let w : WantedCopy :=
-          { path := p, head := { head with path, mtime := d.doc.mtime }, src, sig,
+          { path := p, head := { head with path, mtime := d.doc.mtime,
+                                               place := Backup.placeName d.doc.readAt }, src, sig,
             item := .tab (st.quitKey d) }
         out := { out with wanted := out.wanted.push (w, name) }
   -- code a page's link put there (not edited since) is not the user's text: no copy keeps it
@@ -1018,6 +1019,8 @@ def scheduleRecovery (sh : Shell) (now : Nat) : Shell :=
 * It shows the notice one time for a modified tab.
 * It keeps the text of a tab whose file is gone as unsaved changes.
 * It reads the file of a shown tab again after a rename (`RunDisk.reread`), in both groups.
+* It reads the file of an unmodified tab again when the path leads to another place than the one at
+  which the text was read (`Document.readAt`).
 * With `force`, it loads the active tab again even when it is modified (Revert File).
 
 A reloaded active tab goes to the engine immediately, so an audit that follows sees the new text. A
@@ -1041,14 +1044,20 @@ def checkDisk (hooks : Hooks) (sh : Shell) (all force : Bool) : IO Shell := do
     let d := st.docs[i]!
     let now ← try Ideil.Rt.IO.observe d.doc.path catch _ => pure .absent
     let mut action := RunDisk.decide d now (force && i == st.active && pass == 0)
-    if action == .keep && d.unreadPath && i == st.active then
-      -- the first read under a new name: the same bytes acknowledge the file, others are a change
+    let moved ← if action != .keep || d.unreadPath || d.doc.dirty || d.doc.readAt.isNone ||
+        d.isUntitled || d.kind != .text then pure false else
+      pure (d.doc.readAt != some (← Document.placeOf d.doc.path))
+    if moved || action == .keep && d.unreadPath && i == st.active then
+      -- the first read under a new name or at a new place: the same bytes acknowledge the file,
+      -- others are a change
       try
-        if let .read _ _ raw ← Document.loadExact d.doc.path then
-          match RunDisk.reread d now raw with
+        if let .read doc _ raw ← Document.loadExact d.doc.path then
+          match RunDisk.reread d now raw doc.readAt with
           | some (d', changed) =>
             st := { st with docs := st.docs.set! i d' }
             if changed then notices := notices.push (RunDisk.noticeText d')
+            -- (the engine asks workspace trust about the new place)
+            if moved && i == st.active && pass == 0 then changedActive := true
           | none => action := .reload
         else action := .reload
       catch _ => action := .reload

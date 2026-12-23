@@ -736,6 +736,15 @@ structure Engine where
   The editor sends a text that came from the disk (a file reloaded) this way, as an open does. An
   engine without the feature updates. It does not block. -/
   refresh : (version : Nat) → (text : String) → IO Unit := update
+  /-- States the place at which the text of the next `openDoc`, `update` or `refresh` was read
+  (`Ideil.Core.Document.readAt`). The engine of the editor asks workspace trust about this place and
+  about the path of the document (`Ideil.UI.EngineBridge.createEngine`). An `update` or a `refresh`
+  with no such statement before it has the place of the text before. The other engines do nothing
+  with it. -/
+  textFrom : Option System.FilePath → IO Unit := fun _ => pure ()
+  /-- True if workspace trust permits each text that the engine holds now. The engine of the editor
+  asks this (`Ideil.UI.EngineBridge.createEngine`). It is true for the other engines. -/
+  allowed : IO Bool := pure true
   /-- The current status (busy, progress, last error, label, one-time note). It does not block,
   because it only reads state. -/
   status : IO EngineStatus

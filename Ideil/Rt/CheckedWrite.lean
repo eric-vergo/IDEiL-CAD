@@ -42,7 +42,8 @@ The tab next records the identity of the new file, read from its own descriptor.
 change that a different program makes after the save as a change.
 
 `physicalPath` is the one path of a file for each of its spellings, also before the first save makes
-the file.
+the file. `exactPath?` is the same path for a decision that rests on it, such as workspace trust: it
+gives none when the system cannot tell the path of something that is there.
 -/
 
 namespace Ideil.Rt.IO
@@ -63,28 +64,47 @@ open Ideil.Core
 /-- The C binding of `access(2)` with `W_OK`. -/
 @[extern "ideil_sys_writable"] opaque sysWritable (p : @& String) : IO Bool
 
-/-- The physical path of `p`: absolute (a relative `p` is taken from the current directory), with
-each symbolic link and each `.` and `..` resolved (`realpath(3)`). Thus each spelling of one file
-has the same physical path, `/tmp/x` and `/private/tmp/x` for example. A path that does not exist (a
-new file not saved) gets the physical path of its nearest existing ancestor, followed by the rest.
-Thus the save that makes the file does not change its physical path. -/
-def physicalPath (p : System.FilePath) : IO System.FilePath := do
+/-- The physical path of `p` (`physicalPath`), and `true` when the system resolved it. The flag is
+`false` when something is at `p`, or at one of its parents, whose path the system does not give. An
+example is a symbolic link to a folder whose physical path is longer than the system permits: a file
+in it can be opened by way of the link. The path is then only as good as its spelling, so it must
+not decide where the file lies (`exactPath?`). -/
+private def resolve (p : System.FilePath) : IO (System.FilePath × Bool) := do
   -- (the current directory is asked for only by a relative path, and a path that leads somewhere
   -- is resolved in one call: this runs for every open tab several times a second)
   let abs ← if p.isAbsolute then pure p else pure ((← IO.currentDir) / p)
   let mut d := abs
   let mut rest : List String := []
+  let mut exact := true
   for _ in [0:64] do
     -- (the system reads a path up to a NUL: a path that holds one leads nowhere)
-    unless d.toString.contains '\u0000' do
-      if let .ok real ← (sysRealPath d.toString).toBaseIO then
-        return ⟨rest.foldl (init := real) fun acc name =>
-          if acc.endsWith "/" then acc ++ name else s!"{acc}/{name}"⟩
+    if d.toString.contains '\u0000' then exact := false
+    else
+      match ← (sysRealPath d.toString).toBaseIO with
+      | .ok real =>
+        return (⟨rest.foldl (init := real) fun acc name =>
+          if acc.endsWith "/" then acc ++ name else s!"{acc}/{name}"⟩, exact)
+      -- nothing is there, so there is no file whose place could be wrong
+      | .error (.noFileOrDirectory ..) | .error (.inappropriateType ..) => pure ()
+      | .error _ => exact := false
     let (some up, some name) := (d.parent, d.fileName) | break
     if up == d then break
     rest := name :: rest
     d := up
-  return abs
+  return (abs, false)
+
+/-- The physical path of `p`: absolute (a relative `p` is taken from the current directory), with
+each symbolic link and each `.` and `..` resolved (`realpath(3)`). Thus each spelling of one file
+has the same physical path, `/tmp/x` and `/private/tmp/x` for example. A path that does not exist (a
+new file not saved) gets the physical path of its nearest existing ancestor, followed by the rest.
+Thus the save that makes the file does not change its physical path. -/
+def physicalPath (p : System.FilePath) : IO System.FilePath := return (← resolve p).1
+
+/-- The physical path of `p`, or `none` when the system does not give it although something is there
+(`resolve`). A decision that rests on the place of a file uses this function. -/
+def exactPath? (p : System.FilePath) : IO (Option System.FilePath) := do
+  let (real, exact) ← resolve p
+  return if exact then some real else none
 
 /-- The identity of the file `s` describes. -/
 def Stat.fileId (s : Stat) : FileId :=

@@ -20,6 +20,7 @@ root = /Users/me/proj
 writer = inst-4821-1794593000123456-9f3a1c2e
 time = 1794593781
 mtime = 1794000000 123456789
+place = /Users/me/proj/A.lean
 tab = 0 2
 cursor = 10 4
 bytes = 1234
@@ -40,6 +41,10 @@ bytes = 1234
 * `time`: when the copy was written, in seconds since 1970 (the "from when" of the notice).
 * `mtime`: the modification time of the file when its tab last loaded or saved it (`none`: there
   was no file). Thus IDEiL sees a file that changed on disk after that time.
+* Optional `place`: the physical path at which the text of the tab was read
+  (`Ideil.Core.Document.readAt`), or `/` when IDEiL could not tell it. Workspace trust asks about
+  this place before an engine gets the restored text. A value that is not a good path reads as `/`,
+  which trust refuses (`readPlace`).
 * `tab`: the editor group (0 left, 1 right) and the index of the tab in it.
 * `cursor`: line and column.
 * Optional `view`: the hidden final newline flag and the CRLF insertion preference (0 or 1).
@@ -92,6 +97,8 @@ structure Backup where
   time : Nat := 0
   /-- The modification time of the file when its tab last loaded or saved it (`none`: no file). -/
   mtime : Option (Nat × Nat) := none
+  /-- The place at which the text of the tab was read, if recorded (`placeName`). -/
+  place : Option String := none
   /-- The editor group (0 left, 1 right). -/
   group : Nat := 0
   /-- The index of the tab in its group. -/
@@ -144,6 +151,17 @@ def goodAbsPath (p : String) : Bool :=
     !p.any badChar &&
     (Ideil.Core.Path.normPath p).toString == p
 
+/-- True if `p` can be the `place` of a copy: `/`, or a `goodAbsPath`. -/
+def goodPlace (p : String) : Bool := p == "/" || goodAbsPath p
+
+/-- The `place` that a header names: `p`, or `/` when `p` is not a `goodAbsPath`. No file has that
+path, so workspace trust refuses the text (`Ideil.Core.Document.nowhere`). -/
+def readPlace (p : String) : String := if goodAbsPath p then p else "/"
+
+/-- The `place` of a copy for a text that was read at `readAt?`. -/
+def placeName (readAt? : Option System.FilePath) : Option String :=
+  readAt?.map (readPlace ·.toString)
+
 /-- Why `p` is not a `goodAbsPath`, as a message tells it (`""` when it is one). -/
 def pathTrouble (p : String) : String :=
   if !p.startsWith "/" then "its path is not absolute"
@@ -173,6 +191,7 @@ def goodTabName (n : String) : Bool :=
 * its path agrees with its kind;
 * its root is empty or a good absolute path;
 * its writer is `goodWriter`;
+* its place, if recorded, is `goodPlace`;
 * the group is 0 or 1;
 * the text is at most `maxTextBytes` bytes. -/
 def valid (b : Backup) : Bool :=
@@ -180,8 +199,8 @@ def valid (b : Backup) : Bool :=
     | .file => goodAbsPath b.path
     | .untitled => goodTabName b.path
     | .scratch => b.path.isEmpty
-  pathOk && (b.root.isEmpty || goodAbsPath b.root) && goodWriter b.writer && b.group ≤ 1 &&
-    b.text.utf8ByteSize ≤ maxTextBytes
+  pathOk && (b.root.isEmpty || goodAbsPath b.root) && goodWriter b.writer &&
+    b.place.all goodPlace && b.group ≤ 1 && b.text.utf8ByteSize ≤ maxTextBytes
 
 /-- True if each number of `b` (the time, the modification time, the tab and the cursor) has at
 most `maxDigits` digits. This is the longest number that `num?` reads in a header. -/
@@ -198,6 +217,9 @@ def headerLines (b : Backup) : Array String :=
   #[s!"time = {b.time}",
     s!"mtime = {(b.mtime.map fun (s, n) => s!"{s} {n}").getD "none"}",
     s!"tab = {b.group} {b.index}", s!"cursor = {b.line} {b.col}"] ++
+  (match b.place with
+   | some p => #[s!"place = {p}"]
+   | none => #[]) ++
   (match b.view with
    | some (hidden, crlf) => #[s!"view = {hidden.toNat} {crlf.toNat}"]
    | none => #[])
@@ -240,6 +262,8 @@ structure Head where
   time : Option Nat := none
   /-- `mtime` (`some none`: the word `none`). -/
   mtime : Option (Option (Nat × Nat)) := none
+  /-- `place`. -/
+  place : Option String := none
   /-- `tab`. -/
   tab : Option (Nat × Nat) := none
   /-- `cursor`. -/
@@ -267,6 +291,7 @@ def readLine (h : Head) (l : String) : Except String Head := do
   | "mtime" =>
     once h.mtime (if v == "none" then some none else (pair? v).map some)
       fun x => { h with mtime := some x }
+  | "place" => once h.place (some v) fun x => { h with place := some x }
   | "tab" => once h.tab (pair? v) fun x => { h with tab := some x }
   | "cursor" => once h.cursor (pair? v) fun x => { h with cursor := some x }
   | "view" =>
@@ -296,7 +321,8 @@ def decode (raw : ByteArray) : Except String Backup := do
   let (line, col) := h.cursor.getD (0, 0)
   let b : Backup := { kind, path := h.path.getD "", root := h.root.getD "",
                       writer := h.writer.getD "", time := h.time.getD 0,
-                      mtime := h.mtime.getD none, group, index, line, col, view := h.view, text }
+                      mtime := h.mtime.getD none, place := h.place.map readPlace,
+                      group, index, line, col, view := h.view, text }
   match kind with
   | .file => unless goodAbsPath b.path do throw "a `path` that is not an absolute path"
   | .untitled => unless goodTabName b.path do throw "a `path` that is not a tab name"
@@ -325,6 +351,19 @@ def headerRoot (raw : ByteArray) : Except String String := do
   let h ← (ls.extract 1 ls.size).foldlM readLine {}
   return h.root.getD ""
 
+/-- The place at which the text of the copy was read, for the tab that takes the text
+(`Ideil.Core.Document.readAt`). A copy of an earlier IDEiL names no place. The file of its path was
+then read or saved with the modification time `b.mtime`. When the file has that time now
+(`mtime?`), the place is that of the file now (`at?`). Else nobody can tell the place, and it is
+`/`, which workspace trust refuses. A copy with no place and no file is of a text that no file
+gave. -/
+def readAt? (b : Backup) (mtime? : Option (Nat × Nat)) (at? : Option System.FilePath) :
+    Option System.FilePath :=
+  match b.place with
+  | some p => some p
+  | none => if b.kind != .file || b.mtime.isNone then none
+    else if b.mtime == mtime? then at? else some "/"
+
 /-- `decode` of the bytes of a string. -/
 def ofText (t : String) : Except String Backup := decode t.toUTF8
 
@@ -340,6 +379,8 @@ structure RestoreItem where
   disk : Option String := none
   /-- The modification time of that file now (`none`: gone). -/
   diskMtime : Option (Nat × Nat) := none
+  /-- The place at which `disk` was read (`Ideil.Core.Document.readAt`). -/
+  diskAt : Option System.FilePath := none
   /-- When the copy was written, as the notice tells it (`14:32`, `12 Nov 14:32`). -/
   stamp : String := ""
   /-- True if the copy is in the temporary folder of the user (a restart of the machine empties

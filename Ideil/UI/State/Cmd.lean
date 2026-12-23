@@ -207,19 +207,21 @@ inductive AppJob where
 
   * a workspace root (`file = false`): the subjects are the root of its Lake workspace and the top
     of its repository;
-  * a Lean file (`file = true`): the subject is the root of its Lake workspace, else the file. -/
-  | checkTrust (path : System.FilePath) (file : Bool)
-  /-- Records `paths` as trusted, the answer to **Trust** of the prompt (`Project.Trust.grant`,
+  * a Lean file (`file = true`): the subject is the root of its Lake workspace, else the file.
+    `readAt?` is the place at which the text of its tab was read (`Document.readAt`), which is a
+    subject too when it is another one. -/
+  | checkTrust (path : System.FilePath) (file : Bool) (readAt? : Option System.FilePath := none)
+  /-- Records `paths` as trusted, the answer to **Trust** of the prompt (`Project.Trust.grantNamed`,
   synchronous, answer: `AppMsg.trustGranted`). -/
   | grantTrust (paths : Array String)
-  /-- Removes the trust `records` (`Project.Trust.revoke` for each), the answer to **Stop Trusting**
-  in `Workspace: Manage Trust…` (synchronous, answer: `AppMsg.trustRevoked`). -/
+  /-- Removes the trust `records` (`Project.Trust.revokeNamed` for each), the answer to
+  **Stop Trusting** in `Workspace: Manage Trust…` (synchronous, answer: `AppMsg.trustRevoked`). -/
   | revokeTrust (records : Array String)
-  /-- Remembers **Stay restricted** for `paths` (`Project.Trust.rememberRestricted` for each), so
+  /-- Remembers **Stay restricted** for `paths` (`Project.Trust.rememberNamed` for each), so
   that the prompt does not show for them again (synchronous, answer: `AppMsg.restrictedRemembered`).
   -/
   | rememberRestricted (paths : Array String)
-  /-- Forgets the remembered **Stay restricted** of `paths` (`Project.Trust.forgetRestricted` for
+  /-- Forgets the remembered **Stay restricted** of `paths` (`Project.Trust.forgetNamed` for
   each), from `Workspace: Manage Trust…` (synchronous, answer: `AppMsg.restrictedForgotten`). -/
   | forgetRestricted (paths : Array String)
   -- the auto-blueprint (`Ideil/UI/RunAutoBlueprint.lean`)
