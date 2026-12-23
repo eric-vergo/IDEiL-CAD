@@ -27,6 +27,15 @@ shortTitle := "IdeilGui.Mouse"
 
 {apiModule IdeilGui.Mouse}
 
+# Types
+%%%
+tag := "api-IdeilGui.Mouse-types"
+%%%
+
+{apiDecl IdeilGui.Mouse.RecKind}
+
+{apiDecl IdeilGui.Mouse.Rec}
+
 # Definitions
 %%%
 tag := "api-IdeilGui.Mouse-defs"
@@ -54,14 +63,20 @@ tag := "api-IdeilGui.Mouse-defs"
 
 {apiDecl IdeilGui.Mouse.recSize}
 
-{apiDecl IdeilGui.Mouse.RecKind}
-
-{apiDecl IdeilGui.Mouse.Rec}
-
 {apiDecl IdeilGui.Mouse.records}
 
 {apiDecl IdeilGui.Mouse.Rec.words}
 
 {apiDecl IdeilGui.Mouse.Rec.isLeft}
 
+{apiDecl IdeilGui.Mouse.Rec.scrollPhase}
+
+{apiDecl IdeilGui.Mouse.Rec.decode}
+
 {apiDecl IdeilGui.Mouse.decodeRecs}
+
+{apiDecl IdeilGui.Mouse.isBare}
+
+{apiDecl IdeilGui.Mouse.dropBare}
+
+{apiDecl IdeilGui.Mouse.joinTimed}

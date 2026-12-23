@@ -140,7 +140,8 @@ def dedupMotion (last : Option (Nat × Nat)) (ms : Array Mouse)
     (fine : Nat × Nat → Bool := fun _ => false) : Array Mouse × Option (Nat × Nat) :=
   ms.foldl (init := (#[], last)) fun (out, last) m =>
     if m.kind == .drag && m.button == .none then
-      if last == some (m.col, m.row) && !m.pt.any fine then (out, last) else (out.push m, some (m.col, m.row))
+      if last == some (m.col, m.row) && !m.pt.any fine then (out, last)
+      else (out.push m, some (m.col, m.row))
     else (out.push m, last)
 
 /-- `decode` for a window with pixel chrome. Each event also carries the pointer in window points
