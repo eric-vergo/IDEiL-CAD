@@ -1291,7 +1291,7 @@ for e in embedded shared builtin; do
   expect_line "bundled: a sketch with a free point says how much is left [$e]" \
     "^45:9-45:14 info: Sketch free: 1 degree of freedom left \\(N\\)" "$out/bundled-sketch-$e.diags"
   expect_line "bundled: the solid of the app's sketcher is exact, not proved [$e]" \
-    "^54:6-54:15 info: volume 600 \\+ 50·π: exact, not proved" "$out/bundled-sketch-$e.diags"
+    "^54:6-54:15 info: volume 600 \\+ 50·π = [0-9.]*, exact, not proved" "$out/bundled-sketch-$e.diags"
   if grep -q "^loaded: .*[sS]ketch" "$out/bundled-sketch-$e.diags"; then
     fail=$((fail+1)); echo "FAIL bundled: the sketcher has no plugin [$e]"
   else pass=$((pass+1)); fi

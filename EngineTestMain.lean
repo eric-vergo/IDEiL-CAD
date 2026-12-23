@@ -374,7 +374,7 @@ private def cadPermit (mode : String) (file : System.FilePath) (editing : Bool) 
     let some text := String.fromUTF8? bytes | throw (IO.userError "invalid CAD fixture")
     engine.openDoc file text
     unless ← engine.waitIdle 90000 do throw (IO.userError "not idle")
-    unless (← engine.diagnostics).any (·.message.contains "volume 24: exact, not proved") do
+    unless (← engine.diagnostics).any (·.message.contains "volume 24, exact, not proved") do
       throw (IO.userError "no authorized measurement")
     if mode != "embedded" && (← pid).isNone then throw (IO.userError "missing worker")
     if editing then
