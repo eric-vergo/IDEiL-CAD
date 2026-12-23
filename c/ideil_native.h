@@ -1,8 +1,8 @@
 /* Released under Apache 2.0 license as described in the file LICENSE.
  * Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic) */
-/* Declarations shared by the native view's files (c/ideil_native_*.m, c/ideil_native_queue.c): the window
- * and view of AppKit, and the queue that packs their events into the key words of IdeilGui.Keys and the
- * mouse words of IdeilGui.Mouse. Declarations only; each function is documented where it is defined.
+/* Declarations shared by the native view's files (c/ideil_native_*.m, c/ideil_native_queue.c, c/ideil_native_pointer.c): the window
+ * and view of AppKit, and the queues that pack their events into the key words of IdeilGui.Keys and the
+ * pointer records of IdeilGui.Mouse. Declarations only; each function is documented where it is defined.
  * Modifiers are passed in the bits of GLFW's numbering that the key words use (1 Shift, 2 Control,
  * 4 Option, 8 Command; IdeilGui.NativeKeys).
  * Points are the view's points from its top-left corner. Times are NSEvent timestamps (seconds of
@@ -15,19 +15,20 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <lean/lean.h>
-/* c/ideil_native_queue.c: the key map, the events in, the words and the arrival stamps out. */
-void ideil_native_set_map(const uint8_t *bytes, size_t n);
-void ideil_native_note(double ts, int wheel, uint32_t mods);
+/* c/ideil_native_queue.c: the key map, the keys in, the words and the arrival stamps out. */
+void ideil_native_set_map(const uint8_t *bytes, size_t n); void ideil_native_note(double ts, int wheel);
 int ideil_native_key(unsigned mac, int repeat, uint32_t mods, double ts);
 int ideil_native_push(const uint32_t *w, size_t n); int ideil_native_pop(uint32_t *w); size_t ideil_native_room(void);
 uint32_t ideil_native_keymods(uint32_t mods);
+lean_object *ideil_native_drain_keys(lean_object *a); lean_object *ideil_native_drain_stamps(lean_object *a);
+void ideil_native_stamps_take(uint64_t *first, unsigned *n, unsigned *nw);
+/* c/ideil_native_pointer.c: the pointer's events in, their records out; whether it moved; forgotten at a close. */
 void ideil_native_button(int b, int down, double x, double y, uint32_t mods, double ts);
 void ideil_native_motion(double x, double y, uint32_t mods, double ts);
-void ideil_native_scroll(double x, double y, double dx, double dy, uint32_t mods, int phase, double ts);
-lean_object *ideil_native_drain_keys(lean_object *a);
-lean_object *ideil_native_drain_mouse(lean_object *a, double k);
-lean_object *ideil_native_drain_stamps(lean_object *a);
-void ideil_native_stamps_take(uint64_t *first, unsigned *n, unsigned *nw); int ideil_native_moved(void);
+void ideil_native_scroll(double x, double y, double dx, double dy, uint32_t mods, int phase, int precise, double ts);
+void ideil_native_pinch(double x, double y, double mag, uint32_t mods, int phase, double ts);
+lean_object *ideil_native_drain_mouse(lean_object *a, double k); int ideil_native_moved(void);
+void ideil_native_pointer_reset(void);
 /* c/ideil_native_text.c: committed text with its erase message, the hold while a key is with the input method,
  * a refused commit counted and traced. */
 int ideil_native_put(const uint32_t *w, size_t n);
@@ -47,8 +48,7 @@ void ideil_native_state(uint32_t out[8]);
 void ideil_native_close(void); void ideil_native_resize(int w, int h, int keep_min);
 /* c/ideil_native_view.m: the hooks a drawing backend and the GUI set (NULL: none), the view's size, a host view. */
 void ideil_native_set_layer_maker(void *(*make)(void));
-void ideil_native_set_resized(void (*fn)(void));
-void ideil_native_resized(void);
+void ideil_native_set_resized(void (*fn)(void)); void ideil_native_resized(void);
 void ideil_native_keys_reset(void);  /* c/ideil_native_keys.m: no key held, no marked text (the focus went) */
 /* c/ideil_native_mark.m: the marked text committed, or ended; c/ideil_native_doc.m: Lean's caret rectangle, its text
  * and its count of the view's text messages that the editor took; a press in the view (ranges refused). */

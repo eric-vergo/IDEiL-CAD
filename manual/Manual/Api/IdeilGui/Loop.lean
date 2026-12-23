@@ -79,6 +79,8 @@ tag := "api-IdeilGui.Loop-defs"
 
 {apiDecl IdeilGui.textTargets}
 
+{apiDecl IdeilGui.joinStrokes}
+
 {apiDecl IdeilGui.readInput}
 
 {apiDecl IdeilGui.themeIsLight}

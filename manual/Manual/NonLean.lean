@@ -551,13 +551,13 @@ file := "GUI-shims-C"
 
 : `c/ideil_gui_words.c` (code)
 
-  The mouse words of IdeilGui.Mouse that both input paths pack, in one copy: the three words of one
-  event, and the words of one scroll event (its size in hundredths of a step, the vertical axis
-  first, the pair bit).
+  The pointer records of IdeilGui.Mouse that both input paths hand to Lean, in one copy: the ten
+  words of one record, and the header of one axis of a scroll event (its size in hundredths of a
+  step).
 
   Why not Lean: C: plain Lean arrays, called from the C files of both input paths.
 
-  License: Apache-2.0. The file defines `ideil_gui_push3`, `hund`, `ideil_gui_wheel_words`.
+  License: Apache-2.0. The file defines `ideil_gui_push_rec`, `hund`, `ideil_gui_wheel_head`.
 
 : `c/ideil_gui.h` (code)
 
@@ -754,9 +754,10 @@ file := "GUI-shims-C"
 
 : `c/ideil_gui_wheelinj.c` (code)
 
-  Test hook. The `wheel` lines of `IDEIL_GUI_INJECT` move the pointer of the window and give each
-  delta to the native view's queue, as its `scrollWheel:` does, with precise deltas × 0.1. Thus all
-  of the wheel path runs as for an OS event. With `ms` 0, the deltas of a line arrive in one frame.
+  Test hook. The `wheel` and `pinch` lines of `IDEIL_GUI_INJECT` move the pointer of the window and
+  give each delta, with its phase, to the native view's queue, as its `scrollWheel:` and
+  `magnifyWithEvent:` do, with precise deltas × 0.1. Thus all of the wheel path runs as for an OS
+  event. With `ms` 0, the deltas of a line arrive in one frame.
 
   Why not Lean: C: a file follower; the delivery is the native view's (`c/ideil_gui_ninput.m`).
 
@@ -835,23 +836,36 @@ file := "GUI-shims-C"
 
 : `c/ideil_native_queue.c` (code)
 
-  The event queue of the native view. It packs each event of the view into the key and mouse words
-  of IdeilGui.Keys and IdeilGui.Mouse, with the key map from Lean (GLFW's key numbering) and the
-  words of `c/ideil_gui_words.c`, and stamps the arrival of each event on the clock of the frame
-  trace. The first 128 wheel events between drains each keep their point and modifiers for both
-  axes. The queue counts further arrivals and drops those events whole. A key press says whether
-  its word is in the queue, and its word leaves 4 words of room (its taken word and a composition's
-  end); the queue tells its free words; the newest word can be taken back out (to move a key word
-  after the input method's words). A close resets it.
+  The key queue of the native view. It packs each key and text event of the view into the key words
+  of IdeilGui.Keys, with the key map from Lean (GLFW's key numbering), and stamps the arrival of
+  each event of the view, the pointer's too, on the clock of the frame trace. A key press says
+  whether its word is in the queue, and its word leaves 4 words of room (its taken word and a
+  composition's end); the queue tells its free words; the newest word can be taken back out (to
+  move a key word after the input method's words). A close resets it and the pointer queue.
 
   Why not Lean: C: plain memory and the Lean array API, callable from the GUI's C files.
 
   License: Apache-2.0. The file defines `ideil_native_set_map`, `ideil_native_note`,
   `ideil_native_keymods`, `ideil_native_room`, `ideil_native_push`, `ideil_native_pop`,
-  `ideil_native_key`, `mousemods`, `ideil_native_button`, `ideil_native_motion`,
-  `ideil_native_scroll`, `ideil_native_drain_keys`, `px`, `ideil_native_drain_mouse`,
-  `ideil_native_queue_reset`, `ideil_native_moved`, `ideil_native_stamps_take`,
-  `ideil_native_drain_stamps`.
+  `ideil_native_key`, `ideil_native_drain_keys`, `ideil_native_queue_reset`,
+  `ideil_native_stamps_take`, `ideil_native_drain_stamps`.
+
+: `c/ideil_native_pointer.c` (code)
+
+  The pointer queue of the native view: button edges, motions, scroll events and pinches in the
+  order of the system, each with its place, time, phase and modifiers, as the records of
+  IdeilGui.Mouse. A motion joins the motion directly before it when the buttons and modifiers are
+  the same, and the earlier place stays as a joined record (at most 64, the oldest kept). The queue
+  holds 1024 records: when it is full, joined motions are thinned, then the oldest event that is
+  not a button edge goes, so presses and releases stay. The first 128 scroll events between drains
+  are kept, each with its point and modifiers for both axes; further ones are counted and dropped
+  whole.
+
+  Why not Lean: C: plain memory and the Lean array API, callable from the GUI's C files.
+
+  License: Apache-2.0. The file defines `mousemods`, `whole`, `rec`, `put`, `ideil_native_button`,
+  `ideil_native_motion`, `place`, `ideil_native_scroll`, `ideil_native_pinch`, `px`,
+  `ideil_native_drain_mouse`, `ideil_native_pointer_reset`, `ideil_native_moved`.
 
 : `c/ideil_native_text.c` (code)
 
@@ -2630,11 +2644,11 @@ file := "GUI-shims-Objective-C-AppKit-and-WebKit"
 
 : `c/ideil_gui_ninput.m` (code)
 
-  The GUI's mouse, clipboard and pointer on the native view: the mouse words from the view's queue
-  in canvas pixels, the arrival stamps to the frame trace, the pointer after the window moved, the
-  general pasteboard, the pointer shape (NSCursor), the candidate window's rectangle from Lean with
-  the text before the caret and the count of the view's text messages that the editor took, and the
-  delivery of the wheel injection into the queue.
+  The GUI's mouse, clipboard and pointer on the native view: the pointer records from the view's
+  queue in canvas pixels, the arrival stamps to the frame trace, the pointer after the window
+  moved, the general pasteboard, the pointer shape (NSCursor), the candidate window's rectangle
+  from Lean with the text before the caret and the count of the view's text messages that the
+  editor took, and the delivery of the wheel and pinch injection into the queue.
 
   Why not Lean: Objective-C (ARC): NSPasteboard, NSCursor and NSWindow are AppKit API.
 
@@ -2645,10 +2659,10 @@ file := "GUI-shims-Objective-C-AppKit-and-WebKit"
 : `c/ideil_native_view.m` (code)
 
   The native view: layer-backed, flipped, Retina aware (its size in device pixels, a hook on a size
-  or scale change), a layer that a drawing backend can give; mouse buttons, drags, motion and the
-  wheel to the queue with the numbering and scaling of the mouse words; a button press commits
-  marked text first, then goes to the input method, then stops replacement ranges until a plain
-  commit (`c/ideil_native_doc.m`).
+  or scale change), a layer that a drawing backend can give; mouse buttons, drags, motion, the
+  wheel and the pinch to the queue with the numbering and scaling of the pointer records; a button
+  press commits marked text first, then goes to the input method, then stops replacement ranges
+  until a plain commit (`c/ideil_native_doc.m`).
 
   Why not Lean: Objective-C (ARC): NSView, NSEvent and CALayer are AppKit and Core Animation API.
 
@@ -2922,11 +2936,13 @@ file := "Test-only-native-code-Objective-C"
 
   What the test program reads back from the native view's text input, linked into ideil-native-test
   only: the document the input method sees, with its selected and marked ranges, and the count of
-  the commits that the view refused; each read runs on the main thread.
+  the commits that the view refused; and a pinch given to the view of the hidden window, by a
+  stand-in event, because NSEvent has no public maker of one. Each call runs on the main thread.
 
-  Why not Lean: Objective-C (ARC): NSTextInputClient is AppKit's.
+  Why not Lean: Objective-C (ARC): NSTextInputClient and NSEvent are AppKit's.
 
-  License: Apache-2.0. The file defines `ideil_native_test_doc`, `ideil_native_test_refused`.
+  License: Apache-2.0. The file defines `ideil_native_test_doc`, `ideil_native_test_refused`,
+  `ideil_native_test_pinch`, `IdeilPinch`.
 
 : `c/ideil_native_activewatch.m` (code)
 
