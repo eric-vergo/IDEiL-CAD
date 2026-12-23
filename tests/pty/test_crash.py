@@ -460,7 +460,7 @@ class CrashTest(unittest.TestCase):
         # the end of the computation: the number comes by itself (its command waits too short a time
         # for the independent measurement, so it is approximate). Then the small work of the engine
         # at each move of the cursor
-        a.wait_for(r"slow\.lean:9:6 info: volume 24: approximate", timeout=180)
+        a.wait_for(r"slow\.lean:9:6 info: volume about 24\.0+: approximate", timeout=180)
         a.wait_for(r"idle(?! \[leancad)", timeout=60)
         for _ in range(12):
             a.send_keys("<Down><Up>")

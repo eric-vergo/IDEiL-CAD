@@ -951,7 +951,7 @@ elaborates the same text again over the same import, from the highest such comma
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.
 - *The label.* The independent measurement has the wait of the command. A solid that needs longer than
-  that is shown as approximate, with the reason and the option that helps.
+  that is shown as approximate, with the reason. A longer `cad.timeout` gives it the time.
 - *The cost.* The commands below the solid are elaborated one time more.
 
 Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).
