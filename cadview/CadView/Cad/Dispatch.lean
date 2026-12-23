@@ -1068,7 +1068,9 @@ private partial def loftCall? (trees : Array InfoTree) (whole : Piece) :
 -- evaluated. Lean's kernel compares the call with `e`, and the arguments with those of the call.
 private def loftRecipe? (e : Expr) (win : Window) :
     TermElabM (Option (Expr × Measure.LoftRecipe)) := do
-  let some call ← (try whnfUntil e ``Loft.through catch _ => pure none) | return none
+  -- (smart unfolding would use a definition `f._sunfold` of the file, which can have other marks)
+  let some call ← withOptions (smartUnfolding.set · false)
+    (try whnfUntil e ``Loft.through catch _ => pure none) | return none
   unless call.getAppNumArgs == 5 do return none
   let value := mkAppN (mkConst ``Measure.LoftRecipe.mk) call.getAppArgs
   let t ← withoutModifyingEnv do

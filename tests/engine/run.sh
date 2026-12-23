@@ -1561,6 +1561,12 @@ if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
+# The whole messages for lofts, in both workers: LoftWords.expected has the words of the theorem.
+for e in supervised builtin; do
+  engine_cad $e LoftWords
+  check "cad: the whole message for each kind of loft, with the word of its theorem [$e]" \
+    "$root/tests/fixtures/cad/LoftWords.expected" "$out/cad-LoftWords-$e.diags"
+done
 cad_fixture Walls "cad: a solid that leancad does not measure shows the counts of its boundary; a shell that leaves no hollow has a warning at its call"
 if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
