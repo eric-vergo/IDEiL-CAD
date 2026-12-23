@@ -789,7 +789,9 @@ def elabResultOfDoc (d : DocState) : IO (Option Kernel.ElabResult) := do
     let line := match cur.stx.getPos? with
       | some p => (d.dmeta.text.toPosition p).line - 1
       | none => 0
-    cmds := cmds.push { line, env := cur.elabSnap.resultSnap.get.cmdState.env }
+    cmds := cmds.push
+      { line, env := cur.elabSnap.resultSnap.get.cmdState.env,
+        tree? := cur.elabSnap.infoTreeSnap.get.infoTree? }
     match cur.nextCmdSnap? with
     | some n => cur := n.get
     | none => break

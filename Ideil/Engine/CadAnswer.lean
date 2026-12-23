@@ -13,16 +13,18 @@ import Ideil.Rt.SharedRuntime
 
 A CAD worker is an engine worker started with `--cad` (`Ideil.Engine.Worker.Args.cad`). It
 elaborates its document as every worker does, with `#cad` set to record its solids without
-evaluating them (`workerOptions`), and it answers the three CAD requests of the protocol
-(`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`) from the environment of that elaboration:
+evaluating them (`workerOptions`), and it answers the CAD requests `Req.cadSolids`, `Req.cadScene`
+and `Req.cadPicture` of the protocol from the environment of that elaboration. The other CAD requests
+are answered in the same way by `Ideil.Engine.LinksAnswer` and `Ideil.Engine.SketchAnswer`, which use
+the checks of this module.
 
 * It answers only for the version that the request names, and only when its engine states that
   version as finished (`EngineStatus.finished`) before and after it reads the environment and the
   text, and the text it holds is that version's (`envAt`). Any other state is an error answer;
   the supervisor never takes an answer for another version.
 * It evaluates through the entry points of the `cadview` package (`CadView.Cad.View`), found by
-  name in the document's environment, and only when each is declared in that module with the type
-  that this module states (`evalEntry`): IDEiL links neither leancad nor `cadview`, and the file's
+  name in the document's environment, and only when each is declared in the module of its name, one
+  of `entryModules`, with the type that the caller states (`evalEntry`): IDEiL links neither leancad nor `cadview`, and the file's
   own import of `CadView` brings them. A scene or a picture is made only of a solid that a `#cad`
   command of the document recorded.
 * The offsets of a record count the bytes of the text that Lean reads, the document with its line
@@ -57,20 +59,26 @@ def workerOptions (project : LeanOptions) : LeanOptions :=
 /-- The module of the `cadview` package that declares the entry points. -/
 def viewModule : Name := `CadView.Cad.View
 
+/-- The modules whose definitions may be entry points. -/
+def entryModules : Array Name := #[viewModule, `CadView.Cad.Source, `SketchView.View]
+
 /-- The types of the entry points' arguments and results. -/
-private def tc (n : Name) : Expr := .const n []
+def tc (n : Name) : Expr := .const n []
 
 /-- `α × β` of two types of `Type`. -/
-private def prodT (a b : Expr) : Expr := mkApp2 (.const ``Prod [.zero, .zero]) a b
+def prodT (a b : Expr) : Expr := mkApp2 (.const ``Prod [.zero, .zero]) a b
 
 /-- `Array α` of a type of `Type`. -/
-private def arrayT (a : Expr) : Expr := mkApp (.const ``Array [.zero]) a
+def arrayT (a : Expr) : Expr := mkApp (.const ``Array [.zero]) a
 
 /-- `Except String α` of a type of `Type`. -/
-private def exceptT (a : Expr) : Expr := mkApp2 (.const ``Except [.zero, .zero]) (tc ``String) a
+def exceptT (a : Expr) : Expr := mkApp2 (.const ``Except [.zero, .zero]) (tc ``String) a
+
+/-- `BaseIO α` of a type of `Type`. -/
+def baseIOT (a : Expr) : Expr := mkApp (tc ``BaseIO) a
 
 /-- The arrow `a → b`. -/
-private def arrowT (a b : Expr) : Expr := .forallE `x a b .default
+def arrowT (a b : Expr) : Expr := .forallE `x a b .default
 
 /-- The type of `CadView.Cad.View.solids`:
 `Lean.Environment → Array (Lean.Name × Nat × Nat × Bool)`. -/
@@ -79,10 +87,10 @@ def solidsType : Expr :=
     (arrayT (prodT (tc ``Lean.Name) (prodT (tc ``Nat) (prodT (tc ``Nat) (tc ``Bool)))))
 
 /-- The type of `CadView.Cad.View.scene`:
-`Lean.Environment → Lean.Options → Lean.Name → Nat → Except String ByteArray`. -/
+`Lean.Environment → Lean.Options → Lean.Name → Nat → BaseIO (Except String ByteArray)`. -/
 def sceneType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
-    arrowT (tc ``Nat) <| exceptT (tc ``ByteArray)
+    arrowT (tc ``Nat) <| baseIOT <| exceptT (tc ``ByteArray)
 
 /-- The type of `CadView.Cad.View.picture`. The arguments after the declaration give
 the viewing and up directions, pixel count and scene bytes. -/
@@ -92,13 +100,16 @@ def pictureType : Expr :=
       exceptT (prodT (tc ``ByteArray) (prodT (arrayT (tc ``Float)) (tc ``String)))
 
 /-- Why the constant `n` of `env` is not an entry point of type `ty`, or `none` when it is one: it
-must be declared in `viewModule`, with exactly the type `ty` (binder names aside). -/
+must be declared in the module that its name begins with, one of `entryModules`, with exactly the
+type `ty` (binder names aside). -/
 def entryRefusal (env : Environment) (n : Name) (ty : Expr) : Option String :=
   match env.find? n with
   | none => some s!"{n} is not in this file's environment: the file does not import CadView"
   | some info =>
     let home := (env.getModuleIdxFor? n).bind fun i => env.allImportedModuleNames[i.toNat]?
-    if home != some viewModule then some s!"{n} is not the one of the module {viewModule}"
+    let want := n.getPrefix
+    if !entryModules.contains want || home != some want then
+      some s!"{n} is not the one of the module {want}"
     else if info.type != ty then some s!"{n} does not have the type that IDEiL evaluates"
     else none
 
@@ -120,18 +131,23 @@ opaque evalEntry (α : Type) (env : Environment) (n : Name) (ty : Expr) :
 def notReady (version : Nat) : String :=
   s!"the CAD worker does not hold version {version} of the document fully elaborated"
 
-/-- The environment of the worker's document at `version` and its text, when the engine states
+/-- The elaborated document of the worker at `version` and its text, when the engine states
 that version as finished before and after it reads them, and the text the worker holds is that
 version's; else the error answer (`notReady`). -/
-def envAt (eng : Engine) (doc : Doc) (version : Nat) :
-    IO (Except String (Environment × String)) := do
+def elabAt (eng : Engine) (doc : Doc) (version : Nat) :
+    IO (Except String (Ideil.Kernel.ElabResult × String)) := do
   let s0 ← eng.status
   let some r ← eng.elabResult | return .error (notReady version)
   let (v, text) ← doc
   let s1 ← eng.status
   if s0.finished != some version || s1.finished != some version || v != version then
     return .error (notReady version)
-  return .ok (r.finalEnv, text)
+  return .ok (r, text)
+
+/-- The environment after the last command of the document that `elabAt` gives, and its text. -/
+def envAt (eng : Engine) (doc : Doc) (version : Nat) :
+    IO (Except String (Environment × String)) :=
+  return (← elabAt eng doc version).map fun (r, text) => (r.finalEnv, text)
 
 /-- The positions in `lf` of the byte offsets `offs`: line and column (codepoints), both from 0.
 An offset past the end of `lf`, or inside a character, has none. One pass over the text. -/
@@ -192,10 +208,12 @@ abbrev Scenes := IO.Ref (Option (Nat × Name × String × ByteArray))
 def viewDivisions : Nat := 1000
 
 /-- Encode a scene through the type-checked plugin entry point. -/
-def sceneBytes (env : Environment) (decl : Name) (divisions : Nat) : Except String ByteArray := do
-  let f ← evalEntry (Environment → Options → Name → Nat → Except String ByteArray) env
-    `CadView.Cad.View.scene sceneType
-  f env {} decl divisions
+def sceneBytes (env : Environment) (decl : Name) (divisions : Nat) :
+    IO (Except String ByteArray) := do
+  match evalEntry (Environment → Options → Name → Nat → BaseIO (Except String ByteArray)) env
+      `CadView.Cad.View.scene sceneType with
+  | .error e => return .error e
+  | .ok f => f env {} decl divisions
 
 /-- The answer to `Req.cadScene version decl dir divisions`. -/
 def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
@@ -203,7 +221,7 @@ def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : 
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, _) =>
-    match sceneBytes env decl divisions with
+    match ← sceneBytes env decl divisions with
     | .error e => return .error e
     | .ok b =>
       let sha256 ← writeAnswer dir sceneExt b
@@ -219,7 +237,7 @@ def pictureScene (cache : Scenes) (env : Environment) (version : Nat) (decl : Na
   if let some (v, d, h, bytes) ← cache.get then
     if v == version && d == decl && h == hash then return .ok bytes
   if hash.utf8ByteSize != 64 then return .error "invalid scene hash"
-  match sceneBytes env decl viewDivisions with
+  match ← sceneBytes env decl viewDivisions with
   | .error e => return .error e
   | .ok b =>
     if Ideil.Rt.sha256Bytes b != hash then return .error "the scene for this picture changed"
@@ -251,7 +269,7 @@ def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl 
           { version, sha256 := ← writeAnswer dir pictureExt b, bytes := b.size,
             frame := frame.map Float.toBits, sceneHash, marks }
 
-/-- The handler of the CAD requests (`Worker.serve`'s `extra`), `none` for any other request. -/
+/-- The handler of the requests for solids, scenes and pictures, `none` for any other request. -/
 def answer (cache : Scenes) (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
   | .cadSolids v => some (solidsAt eng doc v)
   | .cadScene v decl dir n => some (sceneAt cache eng doc v decl dir n)

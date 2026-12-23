@@ -146,7 +146,36 @@ inductive MouseKind
   | wheelLeft
   /-- The horizontal wheel, right (terminal: SGR button 67). -/
   | wheelRight
+  /-- (GUI) Two fingers of a trackpad moved apart or together (`Mouse.magnify`). -/
+  | pinch
 deriving Repr, BEq, Inhabited
+
+/-- A place of the pointer on its way to an event. -/
+structure TrailPoint where
+  /-- Window points from the left. -/
+  x : Nat
+  /-- Window points from the top. -/
+  y : Nat
+  /-- The time of the system's event, in milliseconds on the clock of `Mouse.timeMs`. -/
+  timeMs : Nat
+deriving Repr, BEq, Inhabited
+
+/-- Where a trackpad scroll or pinch stands. -/
+inductive ScrollPhase
+  /-- A mouse wheel, or not known. -/
+  | none
+  /-- The fingers began to move. -/
+  | began
+  /-- They move. -/
+  | changed
+  /-- They were lifted. -/
+  | ended
+  /-- The system goes on after they were lifted. -/
+  | momentum
+deriving Repr, BEq, Inhabited
+
+/-- The most points of a `Mouse.trail`. -/
+def Mouse.trailMax : Nat := 64
 
 /-- A mouse event on the cell grid (plus, in the GUI, the pointer in window points). -/
 structure Mouse where
@@ -188,6 +217,23 @@ structure Mouse where
   value is its distance in whole points, taken as it is (no classifier, no Option). The value 0
   means an event of the OS or of a script. -/
   easedPt : Nat := 0
+  /-- (GUI) The time of the system's event, in milliseconds on the clock of `Ideil.UI.State.nowMs`.
+  0 means not known. -/
+  timeMs : Nat := 0
+  /-- (GUI) The motions joined into this event, the oldest first, without this event's own place. At
+  most `Mouse.trailMax`; the oldest are kept. -/
+  trail : Array TrailPoint := #[]
+  /-- (GUI) True for a trackpad or a wheel with exact distances. -/
+  precise : Bool := false
+  /-- (GUI) Where a trackpad scroll or pinch stands. -/
+  phase : ScrollPhase := .none
+  /-- (GUI) The horizontal part of a scroll with its sign, in hundredths of a point. The content
+  moves right for a positive value. -/
+  dx : Int := 0
+  /-- (GUI) The vertical part of a scroll, as `dx`. The content moves down for a positive value. -/
+  dy : Int := 0
+  /-- (GUI) A pinch: the change of size in millionths, positive to enlarge. -/
+  magnify : Int := 0
 deriving Repr, BEq, Inhabited
 
 /-- What the terminal's input decoder produces: a key with its modifiers, a mouse report or a

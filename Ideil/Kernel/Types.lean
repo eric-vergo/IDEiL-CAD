@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
+import Lean.Elab.InfoTree.Types
 import Lean.Environment
 
 /-!
@@ -29,6 +30,8 @@ structure CommandEnv where
   line : Nat
   /-- The environment after the command. -/
   env : Lean.Environment
+  /-- The information tree of the command, `none` when Lean kept none. -/
+  tree? : Option Lean.Elab.InfoTree := none
 
 /-- What an in-process engine elaborated: the imported environment and the environment after
 each command, in order. The re-check exports from the last one (`finalEnv`). -/

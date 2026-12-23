@@ -332,6 +332,14 @@ inductive AppMsg where
       (scene : Cad.SceneMsg)
   /-- A picture, its bytes in the picture store under `pic.key`. -/
   | cadPictured (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture)
+  /-- Which source text made the parts of the scene that `links` names. -/
+  | cadLinked (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name) (links : Cad.Links)
+  /-- A sketch of the document at the version it names. -/
+  | cadSketched (src : System.FilePath) (sid n : Nat) (sketch : Cad.SketchData)
+  /-- The numbers of the sketch `decl` after the move `serial` of the dragged point (binary64 words,
+  in the order of `Cad.SketchData.values`), and what the solver says of them. -/
+  | cadDragged (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name) (serial : Nat)
+      (values : Array UInt64) (note : String)
   /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
   | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
       (restricted : Bool)

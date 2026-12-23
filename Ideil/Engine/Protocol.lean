@@ -37,8 +37,9 @@ handler that its caller gives to `Worker.serve` (`EngineMain`), because the extr
 Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts for that request
 only.
 
-`Req.cadSolids`, `Req.cadScene` and `Req.cadPicture` are not `Engine` fields either. Only a CAD
-worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`) answers them; the supervisor of the
+`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch` and
+`Req.cadDrag` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
+`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`) answers them; the supervisor of the
 CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
@@ -133,6 +134,17 @@ inductive Req where
   The answer is `Resp.cadFile` or `Resp.error` as for `cadScene`. -/
   | cadPicture (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (way : Array UInt64)
       (size : Nat) (sceneHash : String)
+  /-- Not an `Engine` field: which source text made each face of the solid `decl` of the CAD
+  worker's document at `version`. `sceneHash` names the scene whose faces the answer counts. The
+  answer is `Resp.cadLinks`, or `Resp.error` as for `cadSolids`, or when the scene is another. -/
+  | cadLinks (version : Nat) (decl : Lean.Name) (sceneHash : String)
+  /-- Not an `Engine` field: the sketch `decl` (`CadSolid.sketch`) of the CAD worker's document at
+  `version`. The answer is `Resp.cadSketch`, or `Resp.error` as for `cadSolids`. -/
+  | cadSketch (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the numbers of the sketch `decl` when its point `point` is pulled to
+  `(x, y)`, two binary64 words. `serial` counts the moves; a move that a newer one overtook need not
+  be answered with its own numbers. The answer is `Resp.cadDrag`, or `Resp.error`. -/
+  | cadDrag (version : Nat) (decl : Lean.Name) (serial point : Nat) (x y : UInt64)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -148,6 +160,126 @@ structure CadSolid where
   /-- True when the term is the result of an operation (`LeanKernel.Res LeanKernel.Solid`), false
   when it is a `LeanKernel.Solid`. -/
   result : Bool
+  /-- True for a sketch, the definition of a `#sketch` command. -/
+  sketch : Bool := false
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- A piece of source text that makes a part of a solid. -/
+structure CadLinkPart where
+  /-- A key that an edit elsewhere in the file does not change: the definition that holds the
+  piece and the piece's place among those of that definition. -/
+  key : String
+  /-- The module that holds it, `none` for the document itself. -/
+  module? : Option Lean.Name := none
+  /-- Its range, `none` when its offsets fall on no characters of the text. -/
+  range? : Option Range := none
+  /-- The piece around it: a smaller place in `CadLinks.parts`. -/
+  parent? : Option Nat := none
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The most pieces in an answer to `Req.cadLinks`. -/
+def maxLinkParts : Nat := 4096
+
+/-- The most pieces of one face in an answer to `Req.cadLinks`. -/
+def maxLinksPerFace : Nat := 64
+
+/-- The answer to `Req.cadLinks`. -/
+structure CadLinks where
+  /-- The version of the document. -/
+  version : Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- The scene whose faces `faces` counts. -/
+  sceneHash : String
+  /-- The pieces, an outer one before those in it. At most `maxLinkParts`. -/
+  parts : Array CadLinkPart
+  /-- For each face of the scene, places in `parts`, the innermost first. At most
+  `maxLinksPerFace` each. -/
+  faces : Array (Array Nat)
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- What the constraints of a sketch say of one of its entities or constraints. -/
+inductive CadSketchState where
+  /-- The constraints fix it. -/
+  | fixed
+  /-- It can still move. -/
+  | free
+  /-- It takes part in a conflict. -/
+  | conflict
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The kind of an entity of a sketch. -/
+inductive CadEntityKind where
+  /-- A point. -/
+  | point
+  /-- A line without ends. -/
+  | line
+  /-- The part of a line between two points. -/
+  | segment
+  /-- A whole circle. -/
+  | circle
+  /-- A part of a circle. -/
+  | arc
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- An entity of a sketch. -/
+structure CadSketchEntity where
+  /-- Its kind. -/
+  kind : CadEntityKind := .point
+  /-- Its name in the source. -/
+  name : String := ""
+  /-- The places in `CadSketchData.entities` of its points: none for a point; two ends; a centre; a
+  centre, start and end. -/
+  points : Array Nat := #[]
+  /-- For an arc: true when it runs counter-clockwise. -/
+  ccw : Bool := true
+  /-- Its state. -/
+  state : CadSketchState := .free
+  /-- The statement that makes it. -/
+  range? : Option Range := none
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- A constraint of a sketch. -/
+structure CadSketchConstraint where
+  /-- What it says, in the solver's words. -/
+  text : String := ""
+  /-- The places of the entities it is about. -/
+  entities : Array Nat := #[]
+  /-- Its state. -/
+  state : CadSketchState := .fixed
+  /-- True when it repeats what the others fix. -/
+  repeats : Bool := false
+  /-- The statement. -/
+  range? : Option Range := none
+  /-- The number in it that a user may change. -/
+  dimension? : Option Range := none
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The most entities, and the most constraints, in an answer to `Req.cadSketch`. -/
+def maxSketchParts : Nat := 4096
+
+/-- The answer to `Req.cadSketch`. -/
+structure CadSketchData where
+  /-- The version of the document. -/
+  version : Nat
+  /-- The definition of its `#sketch` command. -/
+  decl : Lean.Name
+  /-- The entities in the order of the source. -/
+  entities : Array CadSketchEntity := #[]
+  /-- The constraints in the order of the source. -/
+  constraints : Array CadSketchConstraint := #[]
+  /-- The numbers as binary64 words, in the order of the entities: two for a point, one, the radius,
+  for a circle or an arc, none for the others. -/
+  values : Array UInt64 := #[]
+  /-- Degrees of freedom left. -/
+  freedom : Int := 0
+  /-- The solver's sentence when it refuses, empty when it solves. -/
+  refusal : String := ""
+  /-- True when the numbers come from the exact solver, false for a numeric fit. -/
+  exact : Bool := false
+  /-- The line where a new entity is written, the line where a new constraint is, and the column of
+  their indentation; `none` when the sketch is not a `sketch do` block of the document. -/
+  insert? : Option (Nat × Nat × Nat) := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A file that the CAD worker wrote for `Req.cadScene` or `Req.cadPicture`. -/
@@ -258,6 +390,13 @@ inductive Resp where
   | cadSolids (version : Nat) (solids : Array CadSolid)
   /-- The answer to `Req.cadScene` and `Req.cadPicture`: the file that the worker wrote. -/
   | cadFile (f : CadFile)
+  /-- The answer to `Req.cadLinks`. -/
+  | cadLinks (l : CadLinks)
+  /-- The answer to `Req.cadSketch`. -/
+  | cadSketch (s : CadSketchData)
+  /-- The answer to `Req.cadDrag`: the numbers after the move `serial`, as `CadSketchData.values`,
+  and what the solver says of them (empty when it has nothing to say). -/
+  | cadDrag (serial : Nat) (values : Array UInt64) (note : String)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A push from the worker that the parent did not ask for. `seq` is the number of mutations that
