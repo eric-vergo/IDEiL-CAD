@@ -362,7 +362,7 @@ def lake_replay(work, stage):
     for argv in (("env", "lean", "Sample.lean"), ("build", "--old", "Sample"), ("build", "Sample")):
         out = run(work, lake, *argv)
         approx(out)
-        assert "volume about 24.000000:" in out and "area about 52.000000:" in out, out
+        assert "volume about 24.000000, approximate" in out and "area about 52.000000, approximate" in out, out
     for item in ("CadView.olean", "CadView"):
         (modules / item).rename(work / item)
     exact(run(work, lake, "env", "lean", "Sample.lean"))
@@ -409,7 +409,7 @@ def query_replay(work, stage):
             for argv in (("env", "lean", client), ("query-kind", target, "--old")):
                 out = run(project, lake, *argv)
                 approx(out)
-                assert "volume about 36.000000:" in out and "area about 72.000000:" in out, out
+                assert "volume about 36.000000, approximate" in out and "area about 72.000000, approximate" in out, out
                 assert "Replayed Client" not in out, out
             for item in (root, root + ".olean"):
                 (modules / item).rename(project / (item + target))
@@ -1547,7 +1547,7 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_fi
                 for seq in (2, 3, 4):
                     out = idle(seq)
                     approx(out)
-                    assert "volume about 30.000000:" in out and "area about 62.000000:" in out, out
+                    assert "volume about 30.000000, approximate" in out and "area about 62.000000, approximate" in out, out
                     assert ask("loadedLibs")["libs"]["paths"] == extras + [str(kernel), str(view)]
                     if seq == 2:
                         ask(dict(update=dict(version=1, text=text + "\n")))
@@ -1576,7 +1576,7 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_fi
             ask(dict(update=dict(version=2, text=base + BLOCK.format(6))))
             output = idle(3 + offset)
             exact(output, 6)
-            assert "volume 42:" not in output, output
+            assert "volume 42" not in output, output
             ask(dict(openDoc=dict(path=str(work / "Other.lean"), text="import LeanKernel\n")))
             assert idle(4 + offset) == "", last
             ask(dict(openDoc=dict(path=path, text=text)))
