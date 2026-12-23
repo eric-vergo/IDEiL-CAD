@@ -26,10 +26,12 @@ import Manual.Api.Ideil.Engine.Embedded.Tokens
 import Manual.Api.Ideil.Engine.External
 import Manual.Api.Ideil.Engine.External.Limits
 import Manual.Api.Ideil.Engine.External.Nav
+import Manual.Api.Ideil.Engine.LinksAnswer
 import Manual.Api.Ideil.Engine.Pool
 import Manual.Api.Ideil.Engine.Protocol
 import Manual.Api.Ideil.Engine.RuntimePins
 import Manual.Api.Ideil.Engine.SharedRuntime
+import Manual.Api.Ideil.Engine.SketchAnswer
 import Manual.Api.Ideil.Engine.SrcPath
 import Manual.Api.Ideil.Engine.Supervised
 import Manual.Api.Ideil.Engine.Types
@@ -87,12 +89,16 @@ module's docstring:
   different toolchain gets, and how IDEiL tells this
 * {ref "api-Ideil.Engine.External.Nav"}[`Ideil.Engine.External.Nav`] — Navigation and completion
   over the language server of Lean
+* {ref "api-Ideil.Engine.LinksAnswer"}[`Ideil.Engine.LinksAnswer`] — The CAD worker's answer to
+  which source text made a face
 * {ref "api-Ideil.Engine.Pool"}[`Ideil.Engine.Pool`] — Document pool
 * {ref "api-Ideil.Engine.Protocol"}[`Ideil.Engine.Protocol`] — Worker protocol
 * {ref "api-Ideil.Engine.RuntimePins"}[`Ideil.Engine.RuntimePins`] — The runtime libraries that
   IDEiL was built against, pinned
 * {ref "api-Ideil.Engine.SharedRuntime"}[`Ideil.Engine.SharedRuntime`] — The shared-runtime worker:
   which worker a supervised engine runs
+* {ref "api-Ideil.Engine.SketchAnswer"}[`Ideil.Engine.SketchAnswer`] — The CAD worker's answers
+  about a sketch
 * {ref "api-Ideil.Engine.SrcPath"}[`Ideil.Engine.SrcPath`] — Module → source file, and module →
   compiled file
 * {ref "api-Ideil.Engine.Supervised"}[`Ideil.Engine.Supervised`] — Supervised engine
@@ -143,6 +149,8 @@ module's docstring:
 
 {include 1 Manual.Api.Ideil.Engine.External.Nav}
 
+{include 1 Manual.Api.Ideil.Engine.LinksAnswer}
+
 {include 1 Manual.Api.Ideil.Engine.Pool}
 
 {include 1 Manual.Api.Ideil.Engine.Protocol}
@@ -150,6 +158,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.RuntimePins}
 
 {include 1 Manual.Api.Ideil.Engine.SharedRuntime}
+
+{include 1 Manual.Api.Ideil.Engine.SketchAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.SrcPath}
 

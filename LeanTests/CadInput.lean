@@ -201,9 +201,12 @@ def layers (check : Check) (s : State) : IO Unit := do
   check "cad input: a window point goes to the view and back"
     ((x - a.x).abs < 1e-6 && (y - a.y).abs < 1e-6 && a.pt > 0 &&
       a.src == LeanTests.CadView.samplePath) s!"{x}, {y}"
-  for (c, v) in #[(Command.cadBack, StdView.back), (.cadLeft, .left), (.cadBottom, .bottom)] do
+  let turns (c : Command) (v : StdView) : Bool :=
     let want := s.cur.cad.scene.map fun d => (s.cur.cad.camera.standard v).fit d.scene.box
-    check s!"cad input: {c.title} turns the view" (some (cmd s c).1.cur.cad.camera == want) ""
+    some (cmd s c).1.cur.cad.camera == want
+  check "cad input: CAD: Back View turns the view" (turns .cadBack .back) ""
+  check "cad input: CAD: Left View turns the view" (turns .cadLeft .left) ""
+  check "cad input: CAD: Bottom View turns the view" (turns .cadBottom .bottom) ""
 
 /-! ## The colours -/
 

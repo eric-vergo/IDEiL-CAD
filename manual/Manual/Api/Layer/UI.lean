@@ -10,7 +10,18 @@ import Manual.Api.Ideil.UI.BackupText
 import Manual.Api.Ideil.UI.BlueprintFresh
 import Manual.Api.Ideil.UI.BuildPanel
 import Manual.Api.Ideil.UI.CadCamera
+import Manual.Api.Ideil.UI.CadColor
+import Manual.Api.Ideil.UI.CadInput
+import Manual.Api.Ideil.UI.CadLayer
+import Manual.Api.Ideil.UI.CadLinks
+import Manual.Api.Ideil.UI.CadLoad
 import Manual.Api.Ideil.UI.CadPane
+import Manual.Api.Ideil.UI.CadPart
+import Manual.Api.Ideil.UI.CadPick
+import Manual.Api.Ideil.UI.CadReady
+import Manual.Api.Ideil.UI.CadSelect
+import Manual.Api.Ideil.UI.CadSketch
+import Manual.Api.Ideil.UI.CadSketchKind
 import Manual.Api.Ideil.UI.CellFind
 import Manual.Api.Ideil.UI.CellHelp
 import Manual.Api.Ideil.UI.Chrome
@@ -77,6 +88,7 @@ import Manual.Api.Ideil.UI.PanelRows
 import Manual.Api.Ideil.UI.PasteWarning
 import Manual.Api.Ideil.UI.PickKind
 import Manual.Api.Ideil.UI.PxCad
+import Manual.Api.Ideil.UI.PxCadSelect
 import Manual.Api.Ideil.UI.PxChrome
 import Manual.Api.Ideil.UI.PxCrumbs
 import Manual.Api.Ideil.UI.PxDialog
@@ -96,8 +108,10 @@ import Manual.Api.Ideil.UI.PxPanel
 import Manual.Api.Ideil.UI.PxPanelList
 import Manual.Api.Ideil.UI.PxPick
 import Manual.Api.Ideil.UI.PxPicker
+import Manual.Api.Ideil.UI.PxRing
 import Manual.Api.Ideil.UI.PxScroll
 import Manual.Api.Ideil.UI.PxSide
+import Manual.Api.Ideil.UI.PxSketch
 import Manual.Api.Ideil.UI.PxTabs
 import Manual.Api.Ideil.UI.PxTargets
 import Manual.Api.Ideil.UI.PxThemeEd
@@ -109,6 +123,7 @@ import Manual.Api.Ideil.UI.PxWelcome
 import Manual.Api.Ideil.UI.QuickPick
 import Manual.Api.Ideil.UI.QuitRule
 import Manual.Api.Ideil.UI.Reduce
+import Manual.Api.Ideil.UI.Ring
 import Manual.Api.Ideil.UI.RowScroll
 import Manual.Api.Ideil.UI.Run
 import Manual.Api.Ideil.UI.RunAutoBlueprint
@@ -117,6 +132,8 @@ import Manual.Api.Ideil.UI.RunBlueprint
 import Manual.Api.Ideil.UI.RunBlueprintFresh
 import Manual.Api.Ideil.UI.RunBounds
 import Manual.Api.Ideil.UI.RunCad
+import Manual.Api.Ideil.UI.RunCadCamera
+import Manual.Api.Ideil.UI.RunCadSelect
 import Manual.Api.Ideil.UI.RunChrome
 import Manual.Api.Ideil.UI.RunCodeSite
 import Manual.Api.Ideil.UI.RunComparatorMigrate
@@ -142,9 +159,11 @@ import Manual.Api.Ideil.UI.RunMru
 import Manual.Api.Ideil.UI.RunNav
 import Manual.Api.Ideil.UI.RunPanel
 import Manual.Api.Ideil.UI.RunPick
+import Manual.Api.Ideil.UI.RunRing
 import Manual.Api.Ideil.UI.RunScaffold
 import Manual.Api.Ideil.UI.RunScratch
 import Manual.Api.Ideil.UI.RunSearch
+import Manual.Api.Ideil.UI.RunSketch
 import Manual.Api.Ideil.UI.RunSmooth
 import Manual.Api.Ideil.UI.RunSorries
 import Manual.Api.Ideil.UI.RunSplit
@@ -266,7 +285,18 @@ modules, with the title of each module's docstring:
   the reducer
 * {ref "api-Ideil.UI.BuildPanel"}[`Ideil.UI.BuildPanel`] — Build panel
 * {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
+* {ref "api-Ideil.UI.CadColor"}[`Ideil.UI.CadColor`] — The colours of a CAD view
+* {ref "api-Ideil.UI.CadInput"}[`Ideil.UI.CadInput`] — The order of the layers of a CAD view
+* {ref "api-Ideil.UI.CadLayer"}[`Ideil.UI.CadLayer`] — The pointer over the picture of a CAD view
+* {ref "api-Ideil.UI.CadLinks"}[`Ideil.UI.CadLinks`] — Which source text made a part
+* {ref "api-Ideil.UI.CadLoad"}[`Ideil.UI.CadLoad`] — Coarse and settled scenes
 * {ref "api-Ideil.UI.CadPane"}[`Ideil.UI.CadPane`] — The state of a CAD view
+* {ref "api-Ideil.UI.CadPart"}[`Ideil.UI.CadPart`] — The parts of a scene as a CAD view keeps them
+* {ref "api-Ideil.UI.CadPick"}[`Ideil.UI.CadPick`] — The part under the pointer
+* {ref "api-Ideil.UI.CadReady"}[`Ideil.UI.CadReady`] — Which parts of the CAD view are complete
+* {ref "api-Ideil.UI.CadSelect"}[`Ideil.UI.CadSelect`] — The selection of a CAD view
+* {ref "api-Ideil.UI.CadSketch"}[`Ideil.UI.CadSketch`] — A sketch in a CAD view
+* {ref "api-Ideil.UI.CadSketchKind"}[`Ideil.UI.CadSketchKind`] — The kinds of things in a sketch
 * {ref "api-Ideil.UI.CellFind"}[`Ideil.UI.CellFind`] — The find bar in cells
 * {ref "api-Ideil.UI.CellHelp"}[`Ideil.UI.CellHelp`] — The key reference in cells
 * {ref "api-Ideil.UI.Chrome"}[`Ideil.UI.Chrome`] — VS Code chrome: the pure parts
@@ -348,6 +378,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PickKind"}[`Ideil.UI.PickKind`] — Path pick kinds
   (Open Folder, Open File, a color theme to import or export)
 * {ref "api-Ideil.UI.PxCad"}[`Ideil.UI.PxCad`] — The edges of a CAD view in pixels
+* {ref "api-Ideil.UI.PxCadSelect"}[`Ideil.UI.PxCadSelect`] — The selection of a CAD view in pixels
 * {ref "api-Ideil.UI.PxChrome"}[`Ideil.UI.PxChrome`] — Pixel chrome: the status bar and the chrome
   of the frame
 * {ref "api-Ideil.UI.PxCrumbs"}[`Ideil.UI.PxCrumbs`] — The breadcrumbs in pixels
@@ -370,8 +401,10 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PxPick"}[`Ideil.UI.PxPick`] — The quick pick in pixels
 * {ref "api-Ideil.UI.PxPicker"}[`Ideil.UI.PxPicker`] — The color picker of the theme editor in
   pixels
+* {ref "api-Ideil.UI.PxRing"}[`Ideil.UI.PxRing`] — A ring of commands in pixels
 * {ref "api-Ideil.UI.PxScroll"}[`Ideil.UI.PxScroll`] — Overlay scrollbars and sashes in pixels
 * {ref "api-Ideil.UI.PxSide"}[`Ideil.UI.PxSide`] — The activity bar and the side bar in pixels
+* {ref "api-Ideil.UI.PxSketch"}[`Ideil.UI.PxSketch`] — A sketch in pixels
 * {ref "api-Ideil.UI.PxTabs"}[`Ideil.UI.PxTabs`] — The editor tab strips in pixels
 * {ref "api-Ideil.UI.PxTargets"}[`Ideil.UI.PxTargets`] — Named mouse targets
 * {ref "api-Ideil.UI.PxThemeEd"}[`Ideil.UI.PxThemeEd`] — The theme designer on the pixel layer
@@ -385,6 +418,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.QuitRule"}[`Ideil.UI.QuitRule`] — The quit rule: unsaved text is never lost
   without a word
 * {ref "api-Ideil.UI.Reduce"}[`Ideil.UI.Reduce`] — Reducer building blocks
+* {ref "api-Ideil.UI.Ring"}[`Ideil.UI.Ring`] — Rings of commands
 * {ref "api-Ideil.UI.RowScroll"}[`Ideil.UI.RowScroll`] — Scroll positions by points over rows
 * {ref "api-Ideil.UI.Run"}[`Ideil.UI.Run`] — How a command runs
 * {ref "api-Ideil.UI.RunAutoBlueprint"}[`Ideil.UI.RunAutoBlueprint`] — Blueprint: Extract from Code
@@ -396,6 +430,10 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunBounds"}[`Ideil.UI.RunBounds`] — Boundaries, command bar, UI config
 * {ref "api-Ideil.UI.RunCad"}[`Ideil.UI.RunCad`] — CAD view tabs: open, follow the document, the
   worker's answers, keys and mouse
+* {ref "api-Ideil.UI.RunCadCamera"}[`Ideil.UI.RunCadCamera`] — The camera of a CAD view: the pointer
+  and the keys
+* {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
+  pointer, the keys and the commands
 * {ref "api-Ideil.UI.RunChrome"}[`Ideil.UI.RunChrome`] — VS Code chrome: presses and the symbols
   request
 * {ref "api-Ideil.UI.RunCodeSite"}[`Ideil.UI.RunCodeSite`] — The generated blueprint site in the
@@ -431,9 +469,13 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunPanel"}[`Ideil.UI.RunPanel`] — Find bar, panel tabs, diagnostics navigation,
   back and forward
 * {ref "api-Ideil.UI.RunPick"}[`Ideil.UI.RunPick`] — The quick pick and the mouse
+* {ref "api-Ideil.UI.RunRing"}[`Ideil.UI.RunRing`] — Rings of commands: the pointer, the keys and
+  the commands
 * {ref "api-Ideil.UI.RunScaffold"}[`Ideil.UI.RunScaffold`] — Blueprint: Create from Code
 * {ref "api-Ideil.UI.RunScratch"}[`Ideil.UI.RunScratch`] — Scratchpad: reducer
 * {ref "api-Ideil.UI.RunSearch"}[`Ideil.UI.RunSearch`] — Find and Replace in Files: reducer
+* {ref "api-Ideil.UI.RunSketch"}[`Ideil.UI.RunSketch`] — Sketch mode of a CAD view: the pointer, the
+  keys and the commands
 * {ref "api-Ideil.UI.RunSmooth"}[`Ideil.UI.RunSmooth`] — Smooth scroll in the reducer
 * {ref "api-Ideil.UI.RunSorries"}[`Ideil.UI.RunSorries`] — Sorry tracker: the reducer side
 * {ref "api-Ideil.UI.RunSplit"}[`Ideil.UI.RunSplit`] — Split editor
@@ -576,7 +618,29 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.CadCamera}
 
+{include 1 Manual.Api.Ideil.UI.CadColor}
+
+{include 1 Manual.Api.Ideil.UI.CadInput}
+
+{include 1 Manual.Api.Ideil.UI.CadLayer}
+
+{include 1 Manual.Api.Ideil.UI.CadLinks}
+
+{include 1 Manual.Api.Ideil.UI.CadLoad}
+
 {include 1 Manual.Api.Ideil.UI.CadPane}
+
+{include 1 Manual.Api.Ideil.UI.CadPart}
+
+{include 1 Manual.Api.Ideil.UI.CadPick}
+
+{include 1 Manual.Api.Ideil.UI.CadReady}
+
+{include 1 Manual.Api.Ideil.UI.CadSelect}
+
+{include 1 Manual.Api.Ideil.UI.CadSketch}
+
+{include 1 Manual.Api.Ideil.UI.CadSketchKind}
 
 {include 1 Manual.Api.Ideil.UI.CellFind}
 
@@ -710,6 +774,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PxCad}
 
+{include 1 Manual.Api.Ideil.UI.PxCadSelect}
+
 {include 1 Manual.Api.Ideil.UI.PxChrome}
 
 {include 1 Manual.Api.Ideil.UI.PxCrumbs}
@@ -748,9 +814,13 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PxPicker}
 
+{include 1 Manual.Api.Ideil.UI.PxRing}
+
 {include 1 Manual.Api.Ideil.UI.PxScroll}
 
 {include 1 Manual.Api.Ideil.UI.PxSide}
+
+{include 1 Manual.Api.Ideil.UI.PxSketch}
 
 {include 1 Manual.Api.Ideil.UI.PxTabs}
 
@@ -774,6 +844,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.Reduce}
 
+{include 1 Manual.Api.Ideil.UI.Ring}
+
 {include 1 Manual.Api.Ideil.UI.RowScroll}
 
 {include 1 Manual.Api.Ideil.UI.Run}
@@ -789,6 +861,10 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunBounds}
 
 {include 1 Manual.Api.Ideil.UI.RunCad}
+
+{include 1 Manual.Api.Ideil.UI.RunCadCamera}
+
+{include 1 Manual.Api.Ideil.UI.RunCadSelect}
 
 {include 1 Manual.Api.Ideil.UI.RunChrome}
 
@@ -840,11 +916,15 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.RunPick}
 
+{include 1 Manual.Api.Ideil.UI.RunRing}
+
 {include 1 Manual.Api.Ideil.UI.RunScaffold}
 
 {include 1 Manual.Api.Ideil.UI.RunScratch}
 
 {include 1 Manual.Api.Ideil.UI.RunSearch}
+
+{include 1 Manual.Api.Ideil.UI.RunSketch}
 
 {include 1 Manual.Api.Ideil.UI.RunSmooth}
 

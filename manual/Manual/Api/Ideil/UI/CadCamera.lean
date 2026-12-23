@@ -32,6 +32,8 @@ tag := "api-Ideil.UI.CadCamera-types"
 
 {apiDecl Ideil.UI.Cad.Box}
 
+{apiDecl Ideil.UI.Cad.Ray}
+
 {apiDecl Ideil.UI.Cad.Camera}
 
 {apiDecl Ideil.UI.Cad.StdView}
@@ -55,11 +57,25 @@ tag := "api-Ideil.UI.CadCamera-defs"
 
 {apiDecl Ideil.UI.Cad.V.unit}
 
+{apiDecl Ideil.UI.Cad.V.rotate}
+
 {apiDecl Ideil.UI.Cad.V.same}
 
 {apiDecl Ideil.UI.Cad.Camera.right}
 
 {apiDecl Ideil.UI.Cad.Camera.project}
+
+{apiDecl Ideil.UI.Cad.Camera.ray}
+
+{apiDecl Ideil.UI.Cad.Camera.depth}
+
+{apiDecl Ideil.UI.Cad.Camera.valid}
+
+{apiDecl Ideil.UI.Cad.Camera.orbit}
+
+{apiDecl Ideil.UI.Cad.Camera.pan}
+
+{apiDecl Ideil.UI.Cad.Camera.zoomAt}
 
 {apiDecl Ideil.UI.Cad.Camera.standard}
 

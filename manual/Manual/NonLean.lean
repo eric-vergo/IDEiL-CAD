@@ -1472,7 +1472,8 @@ file := "Build-bundle-and-gate-scripts"
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
   finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
-  isolated (sketch/, sketch-proofs/, cadview/). It compares the result with `lean --deps-json`.
+  isolated (sketch/, sketch-proofs/, cadview/), where one library of the package can have a row of
+  its own. It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
