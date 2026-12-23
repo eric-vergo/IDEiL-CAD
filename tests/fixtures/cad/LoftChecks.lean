@@ -10,6 +10,7 @@ import CadView
 * The recipe of each kind of loft goes to bytes and back, and Lean's kernel accepts it for the term.
   It accepts none for a term with another height, skin, matching or end.
 * The answer of the measuring program holds the volume that leancad's own printed bounds hold.
+* A loft with solids has bounds and a scene. A refused loft in it is refused.
 * The scene has a face for each wall and two ends, and every triangle is on it.
 -/
 
@@ -69,6 +70,16 @@ run_cmd Command.liftTermElabM do
       unless s.faces.size == walls + 2 && s.faces.all (·.triangleCount > 0) && s.deviation == 0 do
         throw (IO.userError s!"scene with {s.faces.size} faces")
       unless (s.faces.filter (·.surface == "plane")).size == 2 do throw (IO.userError "the ends")
+  -- a loft with solids: its curved and its flat parts, and bounds about a loft
+  let bored : Loft.Built := (Loft.through [.square 4 0, .circle 1 4]).built \
+    Solid.cylinder (vec 0 0 (-1)) (vec 0 0 6) (1 / 2)
+  let s ← IO.ofExcept ((Scene.decode (← IO.ofExcept (View.builtBytesOf bored 250))).mapError (·.text))
+  unless s.faces.map (·.surface) == #["loft", "plane"] && s.edges.size > 0 do
+    throw (IO.userError s!"the faces {s.faces.map (·.surface)} of a loft with solids")
+  let b ← IO.ofExcept (builtBounds bored)
+  unless b.about == .loft && 0 < b.lo && b.lo < b.hi do throw (IO.userError "bounds of it")
+  unless builtBounds ((Loft.through [.square 4 0]).built ∪ Solid.ball (vec 0 0 0) 1) matches .error _ do
+    throw (IO.userError "a refused loft with a solid has bounds")
   let refused := View.loftBytesOf (Loft.through [.square 4 0]) 10
   unless refused matches .error _ do throw (IO.userError "a loft through one outline has a scene")
   IO.println "CAD lofts passed"

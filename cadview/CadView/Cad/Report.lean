@@ -258,16 +258,35 @@ def valueText (l : Scene.Label) (v : Enclosed) : String :=
 
 /-! ### The bounds on the volume that a reader sees -/
 
-/-- The label of bounds on the volume from the recipe that Lean's kernel accepted for the term, by
-the verified measuring program. leancad has these words in one place. They become "guaranteed" when
-the theorem on `LeanKernel.Solid.volumeWithin` is proved without a condition that no program
-tests. -/
-def boundsLabel : String := Tight.standing
+/-- What bounds are about. It decides what they rest on, so it is part of the bounds. -/
+inductive About where
+  /-- A recipe: `LeanKernel.Solid.volumeWithin`. -/
+  | recipe
+  /-- A loft, or a loft with solids: `LeanKernel.Loft.bounds`, `LeanKernel.Loft.Built.volumeWithin`. -/
+  | loft
+  deriving BEq, Repr, Inhabited
+
+/-- Bounds on a volume, with what they are about. -/
+structure VolumeBounds extends Tight.Answer where
+  /-- What the volume is of. -/
+  about : About
+  deriving Inhabited
+
+/-- The label of bounds on the volume of what Lean's kernel accepted for the term, by the verified
+measuring program. It belongs to what the bounds are about. For a recipe these are leancad's words
+(`LeanKernel.Tight.standing`), which become "guaranteed" when the theorem on
+`LeanKernel.Solid.volumeWithin` holds without a condition that no program tests. No theorem is
+about lofts, so their words do not follow. -/
+def boundsLabel : About → String
+  | .recipe => Tight.standing
+  | .loft => "computed bounds, not proved"
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
-def boundsMeaning : String :=
-  "Computed bounds, not proved: the volume of the recipe lies between them by leancad's \
-    calculation in whole numbers from the recipe alone. No proof covers that calculation yet."
+def boundsMeaning : About → String
+  | .recipe => "Computed bounds, not proved: the volume of the recipe lies between them by leancad's \
+      calculation in whole numbers from the recipe alone. No proof covers that calculation yet."
+  | .loft => "Computed bounds, not proved: the volume of the loft lies between them by leancad's \
+      calculation from the outlines and the choices of the loft. No proof covers that calculation."
 
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
@@ -282,7 +301,7 @@ inductive Bounds where
   | none (why : String)
   /-- The bounds. `confirmed` is true when the verified measuring program computed them from a
   recipe that Lean's kernel accepted for the term. -/
-  | found (a : Tight.Answer) (confirmed : Bool)
+  | found (a : VolumeBounds) (confirmed : Bool)
   deriving Inhabited
 
 /-- The bounds without the word for confirmed ones, for a command that may not give it. -/
@@ -290,8 +309,16 @@ def Bounds.weak : Bounds → Bounds
   | .found a _ => .found a false
   | b => b
 
-/-- The label of bounds. -/
-def boundsWords (confirmed : Bool) : String := if confirmed then boundsLabel else weakBoundsLabel
+/-- The label of the bounds `a`. -/
+def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
+  if confirmed then boundsLabel a.about else weakBoundsLabel
+
+/-- The bounds `a` as leancad writes them: a number with what it is open to, or two numbers when
+they are more than a hundredth of the volume apart (`LeanKernel.Tight.Answer.line`). -/
+def boundsNumbers (a : VolumeBounds) : String :=
+  match a.line.splitOn " (the bounds are wide" with
+  | [wide, _] => (wide.dropPrefix "volume ").toString
+  | _ => a.told
 
 /-- How the volume `v` stands against the bounds `a`, from its enclosure alone. -/
 inductive Against where
@@ -304,7 +331,7 @@ inductive Against where
   deriving BEq
 
 /-- The volume `v` against the bounds `a`. -/
-def Enclosed.against (v : Enclosed) (a : Tight.Answer) : Against :=
+def Enclosed.against (v : Enclosed) (a : VolumeBounds) : Against :=
   if v.iv.hi < a.lo || a.hi < v.iv.lo then .outside
   else if a.lo ≤ v.iv.lo && v.iv.hi ≤ a.hi then .inside
   else .open_
@@ -322,8 +349,8 @@ def volumeText (l : Scene.Label) (v : Enclosed) (b : Bounds) (suffix : String :=
   | .running => value ++ under "bounds on it are being computed"
   | .none why => value ++ under s!"no bounds: {why}"
   | .found a confirmed =>
-    if confirmed && l == .approximate then s!"volume {a.told}, {boundsWords confirmed}{suffix}"
-    else value ++ under s!"{boundsWords confirmed}: {a.told}"
+    if confirmed && l == .approximate then s!"volume {boundsNumbers a}, {boundsWords a confirmed}{suffix}"
+    else value ++ under s!"{boundsWords a confirmed}: {boundsNumbers a}"
 
 /-- `n` things of the name `one`, plural `many`. -/
 def count (n : Int) (one many : String) : String :=
@@ -356,24 +383,24 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
         decimal rounded to {places} places. No proof checks them."
     | .approximate => "Approximate: the warnings say why."
   let meaning := match b with
-    | .found _ true => s!"\n{boundsMeaning}"
+    | .found a true => s!"\n{boundsMeaning a.about}"
     | _ => ""
   s!"{volumeText l m.volume b atBuild}\n{area}{atBuild}\n\
     boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{meaning}\
     {replayText compilation}"
 
 /-- The bounds `a` in words where there is no value beside them, with the reason `why`. -/
-def boundsAloneText (a : Tight.Answer) (confirmed : Bool) (why : String) (compilation := false) :
+def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compilation := false) :
     String :=
-  let meaning := if confirmed then s!"\n{boundsMeaning}" else ""
-  s!"volume {a.told}, {boundsWords confirmed}{atBuildText compilation}\n{why}{meaning}\
+  let meaning := if confirmed then s!"\n{boundsMeaning a.about}" else ""
+  s!"volume {boundsNumbers a}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
     {replayText compilation}"
 
 /-- The error for a volume `v` of leancad's boundary that lies outside the bounds `a` that leancad
 computes from the recipe. It calls neither of them right. -/
-def disagreementText (v : Enclosed) (a : Tight.Answer) (advice : String) : String :=
+def disagreementText (v : Enclosed) (a : VolumeBounds) (advice : String) : String :=
   s!"The two volumes that leancad computes for this solid disagree: {aboutText v} from its \
-    boundary, and {a.told} as bounds from its recipe alone. One of them is wrong, which is a \
+    boundary, and {boundsNumbers a} as bounds from its recipe alone. One of them is wrong, which is a \
     defect of leancad.{advice} No value of this solid is shown."
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up

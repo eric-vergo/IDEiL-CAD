@@ -930,7 +930,7 @@ A request for bounds is the request for a report with four bytes before it. The 
 attempt is the limit of the work: the program gives the bounds that it has found by then. -/
 
 /-- Tight bounds on a volume, or the reason why there are none. -/
-abbrev BoundsAnswer := Except String Tight.Answer
+abbrev BoundsAnswer := Except String VolumeBounds
 
 /-- What the bounds may cost: as close together as `LeanKernel.Tight.Ask` wants them, with no limit
 of cells, since the caller stops by the clock, and with its limit of memory. -/
@@ -942,7 +942,7 @@ def boundsUntil {m : Type → Type} [Monad m] (v : Res Solid) (stop : m Bool) : 
   let .ok s := v | return .error "leancad refused the solid"
   if let some why := badNumber? s then return .error why.why
   match ← s.volumeWithinUntil stop boundsAsk with
-  | .ok a => return .ok a
+  | .ok a => return .ok ⟨a, .recipe⟩
   | .error why => return .error why.why
 
 private def boundsMark : ByteArray := "CADB".toUTF8
@@ -976,7 +976,7 @@ def boundsReplyFrame? (a : Attempt) (r : Request) (answer : BoundsAnswer) : Opti
     appendBytes boundsMark
     putHeader r
     match answer with
-    | .ok x => emit 1; putAnswer x
+    | .ok x => emit 1; putAnswer x.toAnswer
     | .error why => emit 0; putText why
   frame? maxReply a b
 
@@ -989,7 +989,7 @@ def boundsReplyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option Boun
     let (build, depth, result, count) ← getHeader
     guard (build == r.build && depth == r.depth && result == r.result && count == r.angles.size)
     match ← takeByte with
-    | 1 => return .ok (← getAnswer)
+    | 1 => return .ok ⟨← getAnswer, .recipe⟩
     | 0 => return .error (← getText)
     | _ => failure
 
@@ -1020,8 +1020,15 @@ def loftRefused : String := "leancad refused this loft: "
 
 /-- The bounds on the volume of a loft, or the reason why there is no loft. -/
 def loftBounds (v : Res Loft) : BoundsAnswer := match v with
-  | .ok t => .ok t.bounds
+  | .ok t => .ok ⟨t.bounds, .loft⟩
   | .error why => .error (loftRefused ++ why.why)
+
+/-- The bounds on the volume of a loft with solids, or the reason why there are none. -/
+def builtBounds (v : Loft.Built) : BoundsAnswer :=
+  if let some why := v.no then .error (loftRefused ++ why.why) else
+  match v.volumeWithin with
+  | .ok a => .ok ⟨a, .loft⟩
+  | .error why => .error why.why
 
 private def loftMark : ByteArray := "CADL".toUTF8
 
@@ -1109,7 +1116,7 @@ def loftReplyFrame? (a : Attempt) (r : LoftRequest) (answer : BoundsAnswer) :
     appendBytes loftMark
     appendBytes r.build
     match answer with
-    | .ok x => emit 1; putAnswer x
+    | .ok x => emit 1; putAnswer x.toAnswer
     | .error why => emit 0; putText why
   frame? maxReply a b
 
@@ -1121,7 +1128,7 @@ def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option Bo
     guard ((← takeBytes loftMark.size) == loftMark)
     guard ((← takeBytes 32) == r.build)
     match ← takeByte with
-    | 1 => return .ok (← getAnswer)
+    | 1 => return .ok ⟨← getAnswer, .loft⟩
     | 0 => return .error (← getText)
     | _ => failure
 

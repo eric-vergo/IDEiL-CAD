@@ -28,8 +28,12 @@ def readDecimal? (s : String) : Option Rat := do
   let q : Rat := (← (whole ++ digits).toNat?) / ((10 ^ digits.length : Nat) : Rat)
   return if neg then -q else q
 
-/-- The two ends of the first "A ± B" in a text. -/
+/-- The two ends of the first "between A and B" or "A ± B" in a text. -/
 def readBounds? (text : String) : Option (Rat × Rat) := do
+  if let _ :: two :: _ := text.splitOn "between " then
+    if let lo :: rest :: _ := two.splitOn " and " then
+      if let some lo := readDecimal? lo then
+        return (lo, ← readDecimal? (rest.takeWhile fun c => c.isDigit || c == '.' || c == '-').toString)
   let left :: right :: _ := text.splitOn " ± " | none
   let mid ← readDecimal? (← (left.splitOn " ").getLast?)
   let off ← readDecimal? (right.takeWhile fun c => c.isDigit || c == '.').toString
@@ -44,7 +48,7 @@ def madeUp : IO Unit := do
   for i in [0:4000] do
     let lo : Rat := mkRat ((i * 7919 + 13) * (i * i + 3) - 200000) (10 ^ (i % 13) * 7)
     let hi := lo + mkRat (i * 104729 % 1000003) (10 ^ (i * 5 % 17))
-    let a : Tight.Answer := { lo, hi, reached := true, cells := 1 }
+    let a : VolumeBounds := { lo, hi, reached := true, cells := 1, about := .recipe }
     for text in [volumeText .approximate (.of 1) (.found a true),
         (volumeText .exact (.of 1) (.found a true)), boundsAloneText a false "why"] do
       let some (x, y) := readBounds? text | throw (IO.userError s!"not read: {text}")
@@ -55,18 +59,28 @@ def madeUp : IO Unit := do
 /-- What a message says of a value beside its bounds. -/
 def wording : IO Unit := do
   let v := Enclosed.of (4 * Val.pi)
-  let a : Tight.Answer := { lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1 }
+  let a : VolumeBounds := { lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true,
+    cells := 1, about := .recipe }
   require (volumeText .exact v (.found a true) ==
-    s!"volume 4·π = 12.566371, exact, not proved\n       ({boundsLabel}: {a.told})") "exact"
-  require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel}") "bounds"
+    s!"volume 4·π = 12.566371, exact, not proved\n       ({boundsLabel .recipe}: {a.told})") "exact"
+  require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel .recipe}") "bounds"
   -- bounds that nothing confirms stand under the value, with a weaker word
   for l in [CadView.Scene.Label.exact, .approximate] do
     let text := volumeText l v (Bounds.found a true).weak
-    require (!text.contains boundsLabel && text.contains weakBoundsLabel &&
+    require (!text.contains (boundsLabel .recipe) && text.contains weakBoundsLabel &&
       text.startsWith s!"volume {valueText l v}\n") "weak"
   require (v.against a == .inside && v.against { a with lo := a.hi, hi := 13 } == .outside &&
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
   require ((disagreementText v a "").contains "disagree") "disagreement"
+  -- the words go with what the bounds are about: those of a loft stay when those of a recipe change
+  for about in [About.recipe, .loft] do
+    let b := { a with about }
+    require (boundsAloneText b true "why" ==
+      s!"volume {a.told}, {boundsLabel about}\nwhy\n{boundsMeaning about}") "about"
+  require (boundsLabel .loft == "computed bounds, not proved") "no theorem is about lofts"
+  -- bounds that are far apart are two numbers
+  let wide := boundsNumbers { a with lo := 79123, hi := 138456 }
+  require (wide.startsWith "between " && !wide.contains "±") wide
 
 /-- The messages that `lean --json` wrote: the line of each, whether it is information, its text. -/
 def messages (text : String) : Except String (List (Nat × Bool × String)) :=
@@ -93,7 +107,7 @@ def main (args : List String) : IO Unit := do
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
-      require (text.contains boundsLabel) s!"another label: {text}"
+      require (text.contains (boundsLabel .recipe)) s!"another label: {text}"
       -- the known volume is given to twelve places
       let e : Rat := 1 / 1000000000000
       require (lo ≤ volume + e && volume - e ≤ hi) s!"{text} does not hold {volume}"

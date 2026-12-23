@@ -847,6 +847,16 @@ reason. With a straight skin the directions at the ends are unavailable. When a 
 unavailable, and a second entry changes both. Angles, holds and corner numbers are written with a first value, to
 be changed in the text. What does not fit is refused by leancad at the call.
 
+A loft joined to solids, cut by them or intersected with them (`LeanKernel.Loft.Built`, `loft.built ∪ flange`) is
+taken too. Its bounds and its triangles (`Loft.Built.volumeWithin`, `Loft.Built.mesh`) are computed on a thread of
+their own, the bounds always in the process of the file. No recipe of it goes to the measuring program, so
+its label is "computed bounds, not confirmed". That computation has no limit of memory and goes on after the
+time limit.
+
+What the bounds are about is a part of them (`VolumeBounds.about`), and the label follows from it
+(`boundsLabel`): that of a loft does not change with that of a recipe. Bounds more than a hundredth of the volume
+apart are written as two numbers, "volume between 79000 and 139000".
+
 The record of the command says that the term is a loft (`Record.loft`). The CAD view gets a scene from
 leancad's triangles (`View.loftScene`): a face for each wall between matched corners, the two ends, and as
 edges the outlines and the ways of the matched corners. It states no bound. There is no ray-cast picture
