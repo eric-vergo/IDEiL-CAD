@@ -230,7 +230,7 @@ def classes : Array Class := #[
         "run Lake lint on the requested targets"⟩,
       ⟨`CadEntry.Driver, `CadEntry.Driver.lint, .inner,
         "evaluate deferred checks in the package"⟩,
-      ⟨`CadView.Cad.Dispatch, `CadView.Cad.runCad, .worker,
+      ⟨`CadView.Cad.Dispatch, `CadView.Cad.elabCadWith, .worker,
         "format Lean diagnostics in the compiler or a permitted engine"⟩,
       ⟨`CadView.Cad.Shown, `CadView.Cad.showerUnsafe, .inner,
         "the compiled body of the reader of a library's function for terms that are no solids"⟩,
