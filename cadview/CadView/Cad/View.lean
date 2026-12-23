@@ -160,10 +160,11 @@ def solids (env : Environment) : Array (Name × Nat × Nat × Bool) :=
 /-- The scene of the solid of the `#cad` command whose definition is `decl` (`sceneBytesOf`), or
 why there is none. -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
-    Except String ByteArray := do
-  let r ← recordOf env decl
-  let out ← evalWith env opts decl r.result (sceneBytesOf · divisions)
-  out
+    BaseIO (Except String ByteArray) :=
+  return do
+    let r ← recordOf env decl
+    let out ← evalWith env opts decl r.result (sceneBytesOf · divisions)
+    out
 
 /-- Draw the solid of the recorded command with the camera axes, pixel count
 and scene bytes of the worker request. -/
