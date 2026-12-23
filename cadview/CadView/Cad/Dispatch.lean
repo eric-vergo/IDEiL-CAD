@@ -1102,6 +1102,14 @@ private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
       logAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
         at surfaces of this part: {Inexact.surfsWords why.surfs}" severity
 
+-- The bounds `b` with what `#cad` knows of the numbers in the term: the marks of its angles, and
+-- what the scan `s` still holds against it, the angles taken out that are exact. So the label of
+-- bounds never stands alone beside a call of `LeanKernel.degrees` that rounds or can round, in the
+-- term or in a definition that it uses, as `LeanKernel.tanDeg` does, or beside
+-- `LeanKernel.acosDeg`.
+private def knowing (s : Scan) (marks : Array (Option Exactness)) (b : Bounds) : Bounds :=
+  b.knowing marks (!s.complete || s.hits.any (·.1.unmarked))
+
 private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
     (forms : CsimpForms) (budget : Nat) (p : Proposals) (sel : Measure.Selection)
     (surfs : Array (List Surf)) (bounds : Bounds) : TermElabM Unit := do
@@ -1109,9 +1117,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   let t := whole.stx
   let e := whole.expr
   let env ← getEnv
-  -- an angle that leancad rounds is a number near the true one, also where no note in the recipe
-  -- says it
-  let bounds := sel.marks.foldl (fun b m => b.marked (m.getD .exact)) bounds
+  let angles ← finalScan env e s forms budget p sel.marks
+  let bounds := knowing angles.scan (angles.marks.map (·.2)) bounds
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
   | .failed why => reportFailure whole why all surfs bounds
@@ -1130,7 +1137,6 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
           logInfoAt t (boundsAloneText a confirmed s!"leancad's approximate values are not shown: \
             its volume, {aboutText m.volume}, lies outside the bounds." compilation)
         return
-    let angles ← finalScan env e s forms budget p sel.marks
     let allows := angles.scan.complete && angles.scan.hits.isEmpty
     let l := (sel.label? allows).getD .approximate
     let mut text := reportText l m compilation bounds
@@ -1283,6 +1289,10 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
       boundsNow session (some job) limit patience
     Core.checkInterrupted
     if (← session.status) == .stale then return
+    -- (leancad's own work on a loft uses floating point, and the scan cannot tell it from that of the
+    -- outlines, so only the functions that round count, which outlines have their numbers from)
+    let rounds := !s.complete || s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
+    let bounds := bounds.knowing #[] rounds
     reportLoft whole trees bounds
     if ← publish session prior (bounds matches .found _ true) then
       reportLoft whole trees bounds.weak
@@ -1337,7 +1347,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   match answer with
   | none =>
     let waited := (← IO.monoMsNow) - began
-    present (← boundsNow session job? limit 0) fun bounds => do
+    -- (no angle has its mark yet)
+    present (knowing s #[] (← boundsNow session job? limit 0)) fun bounds => do
       if let .found a confirmed := bounds then
         logInfoAt t (boundsAloneText a confirmed "The exact volume, the area and the boundary are \
           not measured yet." (cad.compilation.get (← getOptions)))
@@ -1364,7 +1375,9 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     | .failed why =>
       let all ← piecesOf whole trees
       let surfaces ← if why.surfs.isEmpty then pure #[] else surfsOfPieces all win
-      present (← boundsNow session job? limit boundsPatience) (reportFailure whole why all surfaces)
+      -- (no angle has a confirmed mark here)
+      present (knowing s #[] (← boundsNow session job? limit boundsPatience))
+        (reportFailure whole why all surfaces)
       return
     | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>

@@ -167,11 +167,25 @@ tag := "marks-editor"
     about the output of `#cad` itself. A file, or a module that it imports, can run code of its own
     while Lean reads it. Such code can replace `#cad` or print the same words. No label can show
     that. Trust a folder only when you trust its authors.
-* * `computed bounds, not proved` beside a volume such as `12.5664 ± 0.0005`
-  * The volume lies between 12.5659 and 12.5669 by a calculation of leancad that uses only the
-    description of the solid, in whole numbers. IDEiL checked that description against the term and
-    ran the calculation in a separate program. Parts without an exact volume have this number too.
-  * That a proof checks the calculation. The words change when one does.
+* * `guaranteed` beside a volume such as `12.5664 ± 0.0005`
+  * Guaranteed means that Lean has checked a proof that the volume of the recipe, as it is written
+    down, lies in the printed interval whenever this program gives one; it still rests on Lean
+    itself, on the compiler and libraries that turned the program into machine code, on the few
+    lines that write and carry the numbers, and on the machine that ran it. The recipe is the list
+    of shapes and operations that the term stands for. IDEiL checked it against the term. Parts
+    without an exact volume have this number too.
+  * That the recipe is the part that you mean. After `guaranteed` you can read "for a recipe marked
+    rounded", "for a recipe marked approximate" or "for a recipe that can hold rounded numbers".
+    Then an angle or a surface in the recipe is, or can be, a number near the true one, and the
+    interval is for the recipe with that number. The area and the exact value never have this word.
+* * `computed bounds, not proved` beside the volume of a loft
+  * The volume of the loft lies in the interval by a calculation of leancad, which IDEiL ran in a
+    separate program.
+  * That a proof checks that calculation.
+* * `computed bounds, not confirmed` beside a volume
+  * The same calculation gave the interval, but nothing confirmed the recipe or the program, as in
+    stock Lean.
+  * That the interval holds the volume of your term.
 * * `approximate` beside the measurement of a solid
   * Read the warning at the term or at the part that caused it. An ordinary import in
     stock Lean has no confirmation. A definition whose name the command saw exported

@@ -1614,7 +1614,7 @@ expect_line "cad: the sponge in the ball is exact, not proved" \
 expect_line "cad: the refused part has the error at the refused cylinder" \
   "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
-  "^22:6-22:11 info: volume (about 19\\.739209, approximate|[0-9.]* ± [0-9.]*, computed bounds, not proved)" "$out/cad-TracedCurve-supervised.diags"
+  "^22:6-22:11 info: volume (about 19\\.739209, approximate|[0-9.]* ± [0-9.]*, guaranteed(, for a recipe [a-z ]*)?)" "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
@@ -1887,7 +1887,7 @@ else
     fail=$((fail+1)); echo "FAIL cad: each printed bound holds the known volume"; cat "$out/cad-BoundsText.out"
   fi
   expect_line "cad: bounds beside an exact value, alone, and for a solid without a boundary" \
-    "^Bounds.lean: 7 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
+    "^Bounds.lean: 12 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
   expect_line "cad: Lean's kernel accepts the recipe of each kind of loft, and the view draws it" "^CAD lofts passed$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft is not read as a solid, and its faces have no links" "^CAD lofts keep their type$" "$out/cad-LoftChecks.out"
   expect_line "cad: each choice for a loft changes one argument of the call and is then in force" "^CAD loft kinds passed$" "$out/cad-LoftKinds.out"

@@ -275,22 +275,26 @@ structure VolumeBounds extends Tight.Answer where
   operation has put a surface or a number near the true one into the recipe, and the bounds are
   those of the recipe with it. -/
   mark : Exactness := .exact
+  /-- True until the term is known to take no number that is rounded without a mark on the recipe
+  (`Bounds.knowing`). The bounds are those of the recipe with that number. -/
+  unsure : Bool := true
   deriving Inhabited
 
 /-- The label of bounds on the volume of what Lean's kernel accepted for the term, by the verified
-measuring program. It belongs to what the bounds are about. For a recipe these are leancad's words
-(`LeanKernel.Tight.standing`), which become "guaranteed" when the theorem on
-`LeanKernel.Solid.volumeWithin` holds without a condition that no program tests. No theorem is
-about lofts, so their words do not follow. -/
+measuring program. It belongs to what the bounds are about. The word for a recipe has this one
+place. It rests on the theorems `LeanKernel.Solid.volumeWithinUntil_spec` and
+`LeanKernel.Solid.volumeWithin_shown` of leancad's proofs, and it is for
+`LeanKernel.Solid.volumeWithinUntil` alone, with the numbers as `LeanKernel.Tight.Answer.told`
+writes them. No other value has it: not the exact report, not an area, and not a loft, which no
+theorem is about. -/
 def boundsLabel : About → String
-  | .recipe => Tight.standing
+  | .recipe => "guaranteed"
   | .loft => "computed bounds, not proved"
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
 def boundsMeaning : About → String
-  | .recipe => "Computed bounds, not proved: the volume of the recipe lies between them by \
-      leancad's calculation in whole numbers from the recipe alone. No proof covers that \
-      calculation yet."
+  | .recipe => "Guaranteed: Lean has checked a proof that the volume of the recipe, as it is \
+      written down, lies in the printed interval."
   | .loft => "Computed bounds, not proved: the volume of the loft lies between them by \
       leancad's calculation from the outlines and the choices of the loft. No proof covers that \
       calculation."
@@ -316,25 +320,34 @@ def Bounds.weak : Bounds → Bounds
   | .found a _ => .found a false
   | b => b
 
-/-- The bounds for a recipe that takes an input with the mark `m`: marked no more exact than `m`. -/
-def Bounds.marked (m : Exactness) : Bounds → Bounds
-  | .found a c => .found { a with mark := a.mark.min m } c
+/-- The bounds with what is known of the numbers in the term: the marks of its angles, `none` for a
+mark that is not known, and `rounds` when the term can take another rounded number. A mark that is
+not known never counts as exact. -/
+def Bounds.knowing (marks : Array (Option Exactness)) (rounds : Bool) : Bounds → Bounds
+  | .found a c => .found { a with
+      mark := marks.foldl (fun m k => m.min (k.getD .exact)) a.mark
+      unsure := rounds || marks.any (·.isNone) } c
   | b => b
 
-/-- The label of the bounds `a`, with leancad's mark on the recipe where that is not exact. -/
+/-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or
+whose term takes a number that can be rounded. -/
 def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
   let words := if confirmed then boundsLabel a.about else weakBoundsLabel
-  if a.mark == .exact then words else s!"{words}, for a recipe marked {a.mark}"
+  if a.mark != .exact then s!"{words}, for a recipe marked {a.mark}"
+  else if a.unsure then s!"{words}, for a recipe that can hold rounded numbers"
+  else words
 
 /-- What the mark of the recipe says about the bounds `a`, as a line after a message, or nothing for
-a recipe that is marked exact. -/
+a recipe that is marked exact and takes no number that can be rounded. -/
 def markMeaning (a : VolumeBounds) : String :=
-  match a.mark with
-  | .exact => ""
-  | .rounded => "\nThe recipe is marked rounded: it holds a number near the true one. The bounds \
+  match a.mark, a.unsure with
+  | .exact, false => ""
+  | .exact, true => "\nThe term takes a number that can be rounded, such as an angle. The bounds \
       are those of the recipe with that number, not of the solid that it stands for."
-  | .approximate => "\nThe recipe is marked approximate: it can hold a surface near the true one. \
-      The bounds are those of the recipe as it is, not of the solid that it stands for."
+  | .rounded, _ => "\nThe recipe is marked rounded: it holds a number near the true one. The \
+      bounds are those of the recipe with that number, not of the solid that it stands for."
+  | .approximate, _ => "\nThe recipe is marked approximate: it can hold a surface near the true \
+      one. The bounds are those of the recipe as it is, not of the solid that it stands for."
 
 /-- The numbers of the bounds `a`. Those of a recipe are written by leancad's
 `LeanKernel.Tight.Answer.told` and in no other way: `LeanKernel.Solid.volumeWithin_shown` is about

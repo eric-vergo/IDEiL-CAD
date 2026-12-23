@@ -942,7 +942,7 @@ def boundsUntil {m : Type → Type} [Monad m] (v : Res Solid) (stop : m Bool) : 
   let .ok s := v | return .error "leancad refused the solid"
   if let some why := badNumber? s then return .error why.why
   match ← s.volumeWithinUntil stop boundsAsk with
-  | .ok a => return .ok ⟨a, .recipe, s.exactness⟩
+  | .ok a => return .ok { a with about := .recipe, mark := s.exactness }
   | .error why => return .error why.why
 
 private def boundsMark : ByteArray := "CADB".toUTF8
@@ -989,7 +989,9 @@ def boundsReplyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option Boun
     let (build, depth, result, count) ← getHeader
     guard (build == r.build && depth == r.depth && result == r.result && count == r.angles.size)
     match ← takeByte with
-    | 1 => return .ok ⟨← getAnswer, .recipe, (r.value.toOption.map (·.exactness)).getD .exact⟩
+    | 1 =>
+      let .ok s := r.value | failure
+      return .ok { (← getAnswer) with about := .recipe, mark := s.exactness }
     | 0 => return .error (← getText)
     | _ => failure
 
@@ -1021,7 +1023,7 @@ def loftRefused : String := "leancad refused this loft: "
 
 /-- The bounds on the volume of a loft, or the reason why there is no loft. -/
 def loftBounds (v : Res Loft) : BoundsAnswer := match v with
-  | .ok t => .ok ⟨t.bounds, .loft, .exact⟩
+  | .ok t => .ok { t.bounds with about := .loft }
   | .error why => .error (loftRefused ++ why.why)
 
 /-- The least mark of the solids in `b`, and `exact` where it has none. -/
@@ -1034,7 +1036,7 @@ def builtMark : Loft.Built → Exactness
 def builtBounds (v : Loft.Built) : BoundsAnswer :=
   if let some why := v.no then .error (loftRefused ++ why.why) else
   match v.volumeWithin with
-  | .ok a => .ok ⟨a, .loft, builtMark v⟩
+  | .ok a => .ok { a with about := .loft, mark := builtMark v }
   | .error why => .error why.why
 
 private def loftMark : ByteArray := "CADL".toUTF8
@@ -1135,7 +1137,7 @@ def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option Bo
     guard ((← takeBytes loftMark.size) == loftMark)
     guard ((← takeBytes 32) == r.build)
     match ← takeByte with
-    | 1 => return .ok ⟨← getAnswer, .loft, .exact⟩
+    | 1 => return .ok { (← getAnswer) with about := .loft }
     | 0 => return .error (← getText)
     | _ => failure
 
