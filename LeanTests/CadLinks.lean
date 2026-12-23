@@ -212,7 +212,7 @@ def runCase (check : String → Bool → String → IO Unit) (dir : System.FileP
   let text := if c.crlf then lf.replace "\n" "\r\n" else lf
   let file := dir / s!"Case{i}.lean"
   IO.FS.writeFile file text
-  let s ← Session.openFor file 0 text (Ideil.Rt.Permit.ask .engine file)
+  let s ← Session.openFor file 0 text none fun _ => Ideil.Rt.Permit.ask .engine file
   let named := fun (what : String) => s!"cadlinks: {c.name}: {what}"
   try
     let .ok (_, solids) ← s.solids | check (named "the solids are listed") false ""
@@ -265,7 +265,7 @@ def runCase (check : String → Bool → String → IO Unit) (dir : System.FileP
         match ← s.links solid.decl h with
         | .ok _ => check (named s!"{what} is refused") false "links came"
         | .error _ => check (named s!"{what} is refused") true ""
-      s.update 1 (text.replace "(vec 4 2 1)" "(vec 5 2 1)")
+      s.update 1 (text.replace "(vec 4 2 1)" "(vec 5 2 1)") none
       match ← s.links solid.decl a.sha256 with
       | .ok _ => check (named "the scene before an edit is refused") false "links came"
       | .error _ => check (named "the scene before an edit is refused") true ""

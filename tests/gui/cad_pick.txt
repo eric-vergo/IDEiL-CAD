@@ -14,21 +14,21 @@ wait 1500
 expect cadtext !~ Selected
 # the middle of the plate
 mouse click @text:[Fit] by 0 270
-expect cadtext ~ Selected: 
+expect cadtext ~ Selected:
 expect screen ~ Approximate
 wait 1500
 shot cad_pick_face.png
 key n
-expect cadtext ~ Selected: 
+expect cadtext ~ Selected:
 key n
 mouse click @text:[Fit] by 0 400
 expect cadtext !~ Selected
 mouse click @text:[Fit] by 0 270
-expect cadtext ~ Selected: 
+expect cadtext ~ Selected:
 mouse press @text:[Fit] by 0 270 middle
 mouse drag @text:[Fit] by 60 200 middle
 mouse release @text:[Fit] by 60 200 middle
-expect cadtext ~ Selected: 
+expect cadtext ~ Selected:
 wait 2500
 shot cad_pick_turned.png
 key Esc
