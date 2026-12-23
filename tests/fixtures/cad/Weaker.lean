@@ -36,7 +36,7 @@ Lean's logic gives its value; and an index proved in bounds for a constant that 
 as another function (`implemented_by`), approximate and evaluated. A function that rounds in exact
 arithmetic, as `LeanKernel.sinCos` does, is not found so: leancad was read for such functions.
 -/
-
+set_option cad.timeout 600000 -- so that no message depends on how long the check of a recipe takes
 open LeanKernel Solid set_option cad.bounds false
 
 /-- A block whose values are exact. -/
