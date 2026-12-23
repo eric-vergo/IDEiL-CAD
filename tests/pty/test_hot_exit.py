@@ -513,17 +513,21 @@ class HotExitTest(unittest.TestCase):
     def test_restore_command_reads_an_earlier_sessions_copy_first(self):
         """A copy of the file that an earlier session left (here: of another workspace root, so no
         start restores it) and a copy of this session's own edit: File: Restore from Recovery Copy
-        brings back the earlier session's text, which this session's copy never hides."""
+        brings back the earlier session's text, which this session's copy never hides. The file is as
+        it was when the copy was written, so Undo brings this session's edit back."""
         os.makedirs(self.rdir, mode=0o700)
+        mtime = divmod(os.stat(self.path).st_mtime_ns, 10 ** 9)
         with open(os.path.join(self.rdir, os.path.basename(self.copy())), "wb") as f:
             f.write(make_copy("file", self.path, os.path.join(self.tmp, "elsewhere"),
-                              "-- earlier def a := 1\n"))
+                              "-- earlier def a := 1\n", mtime=mtime))
         a = self.start()
         a.send_keys("-- mine ")
         a.wait_until(lambda x: "-- mine " in (copy_text(self.copy()) or ""), "the copy written", 10)
         a.send_keys("<F1>Restore from Recovery Copy<Enter>")
         a.wait_for(r"Restored a\.lean from its recovery copy")
         a.wait_for(r"-- earlier def a := 1")
+        a.send_keys("<C-z>")
+        a.wait_for(r"-- mine ")
 
 
 if __name__ == "__main__":

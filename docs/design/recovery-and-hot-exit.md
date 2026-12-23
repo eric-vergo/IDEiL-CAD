@@ -268,7 +268,10 @@ A restored text has the place of its copy. A copy without one takes the place of
 file's modification time is that of the copy; else the place is `Document.nowhere`, and the text runs in
 no engine until it is saved or the file is read again. When the copy's place is not where the file was
 read, Undo does not lead back to the text on disk: one tab would then hold texts of two places. Revert
-File reads the file.
+File reads the file. File ▸ Restore from Recovery Copy leaves such a copy alone while the tab holds a
+change, because no undo step could bring the change back (`State.restoreLoses`). It says to save the
+file or to close it without saving first. A save does not remove a copy that was refused in this way
+(`toldCopies`), so the command restores it then.
 
 **The rule for a tab that is unsaved when a copy arrives.** A tab *holds a change*
 (`EditorDoc.holdsChange`) when its lines are not the lines of its file as last loaded or saved, or its
