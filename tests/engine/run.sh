@@ -1891,7 +1891,7 @@ else
     fail=$((fail+1)); echo "FAIL cad: each printed bound holds the known volume"; cat "$out/cad-BoundsText.out"
   fi
   expect_line "cad: bounds beside an exact value, alone, and for a solid without a boundary" \
-    "^Bounds.lean: 15 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
+    "^Bounds.lean: 16 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
   expect_line "cad: Lean's kernel accepts the recipe of each kind of loft, and the view draws it" "^CAD lofts passed$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft is not read as a solid, and its faces have no links" "^CAD lofts keep their type$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft with a number from floating point says that it can hold rounded numbers" "^CAD lofts from floating point have their note$" "$out/cad-LoftChecks.out"

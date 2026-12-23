@@ -501,7 +501,8 @@ def tipped (s : Solid) (cos sin : Surd) : Res Solid := s.turned cos sin
 #cad tipped (block (vec 0 0 0) (vec 3 1 1)) (degrees 22.5).1 (degrees 22.5).2
 
 -- A command that waits no time (`cad.timeout 0`) shows the result that the same command with bounds
--- has left in the memo; one for another solid, or with another value of a definition, has none.
+-- has left in the memo; one for another solid, or with another value of a definition, never shows
+-- that result: it has none, or its own where the measuring was quicker than the command.
 open Lean Elab Command in
 run_cmd do
   let run := fun (ms : Nat) (t : Term) => do
@@ -522,14 +523,14 @@ run_cmd do
   let again ← run 0 (← `(block (vec 0 0 0) (vec 2 3 41)))
   unless shows again "246" do throwError "the same command without waiting: {again}"
   let other ← run 0 (← `(block (vec 0 0 0) (vec 2 3 43)))
-  unless late other do throwError "another solid without waiting: {other}"
+  unless late other || shows other "258" do throwError "another solid without waiting: {other}"
   -- one name with two values, each in a state of its own
   for (n, v) in [(47, "282"), (53, "318")] do
     let state ← get
     elabCommand (← `(command| def memoHeight : Rat := $(quote n)))
     let t ← `(block (vec 0 0 0) (vec 2 3 (Surd.ofRat memoHeight)))
     let before ← run 0 t
-    unless late before do throwError "memoHeight = {n}, before its value is there: {before}"
+    unless late before || shows before v do throwError "memoHeight = {n}, before its value is there: {before}"
     let value ← run 600000 t
     unless shows value v do throwError "memoHeight = {n}: {value}"
     let after ← run 0 t
@@ -545,7 +546,9 @@ def slow : Solid := ring (vec 0 0 0) (vec 0 0 1) 3 1 ∪
 -- take the place of the comparison: here its warning shows that it was made.
 open Lean Elab Command in
 run_cmd do
-  for ms in [100, 200, 400, 800, 1600, 3200, 6400, 12800] do
+  -- the whole numbers before and after the sign of the printed bounds
+  let whole := fun (t : String) => ((t.takeWhile Char.isDigit).toString.toNat?).getD 0
+  let run := fun (ms : Nat) => do
     let before := (← get).messages
     modify ({ · with messages := {} })
     withScope (fun s => { s with
@@ -553,12 +556,20 @@ run_cmd do
       elabCommand (← `(command| #cad slow))
     let said ← (← get).messages.toList.mapM (·.data.toString)
     modify ({ · with messages := before })
-    -- the whole numbers before and after the sign of the printed bounds
-    let whole := fun (t : String) => ((t.takeWhile Char.isDigit).toString.toNat?).getD 0
+    return said
+  for ms in [100, 200, 400, 800, 1600, 3200, 6400, 12800] do
+    let mut said ← run ms
+    -- the editor shows the value first; the bounds are there when their time is over
+    if said.any (·.contains "are being computed") then
+      IO.sleep (ms + 1000).toUInt32
+      said ← run ms
     let some text := said.find? fun t => (t.splitOn "\n").any (·.startsWith "area ") | continue
-    let [x, y] := (((text.splitOn "confirmed: ").getD 1 "").splitOn " ± ") | continue
+    -- the bounds stand beside the value, or in its place once Lean has checked them
+    let shown := if (text.splitOn "confirmed: ").length == 2 then
+      (text.splitOn "confirmed: ").getD 1 "" else (text.dropPrefix "volume ").toString
+    let [x, y] := shown.splitOn " ± " | continue
     if whole y * 50 > whole x then
       unless said.any fun t => (t.splitOn "was not compared with bounds:").length == 2 do
         throwError "with a limit of {ms} ms: {said}"
       return
-  throwError "no limit gave wide bounds beside a value"
+  throwError "no limit gave wide bounds"
