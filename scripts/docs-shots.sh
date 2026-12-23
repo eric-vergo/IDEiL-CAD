@@ -14,7 +14,7 @@
 # no config, session, recent files, git or theme file of the user), once with the default dark
 # theme (Dark 2026) and once in Light 2026 (View ▸ Light 2026 Theme first), on a fresh copy of
 # tests/gui/docs_project/ named `odd-sums` (the folder is the workspace; the scripts open their
-# files with Go to File); IDEIL_GUI_SCALE=2 (gui-drive.sh's default) makes 2× pictures. Every
+# files with Go to File; a folder tests/gui/docs_<name>/ gives the script files of its own beside them); IDEIL_GUI_SCALE=2 (gui-drive.sh's default) makes 2× pictures. Every
 # `shot x.png` of the script becomes manual/static/shots/x-dark.png and x-light.png, scaled to at
 # most 1600 pixels wide (`sips`), so the manual's `:::shot "x"` shows the one that matches the
 # page's theme, and the shot's named targets (IdeilGui.Native.writeShotTargets) become
@@ -116,6 +116,7 @@ for n in "${names[@]}"; do
       envs="$envs IDEIL_BLUEPRINT_CACHE=off"
     else
       mkdir -p "$proj"; cp -R tests/gui/docs_project/. "$proj/"
+      [ ! -d "tests/gui/docs_$n" ] || cp -R "tests/gui/docs_$n/." "$proj/"
     fi
     k=$((k + 1))
     [ "$watched" = 1 ] && export IDEIL_GUI_WATCH=1 IDEIL_WATCH_PACEDIR="$tmp/pace" \
