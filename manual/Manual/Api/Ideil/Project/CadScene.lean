@@ -29,3 +29,25 @@ tag := "api-Ideil.Project.CadScene-defs"
 %%%
 
 {apiDecl Ideil.Project.CadWorker.Answer.scene}
+
+{apiDecl Ideil.Project.CadWorker.maxTextBytes}
+
+{apiDecl Ideil.Project.CadWorker.rangeIn}
+
+{apiDecl Ideil.Project.CadWorker.checkLinks}
+
+{apiDecl Ideil.Project.CadWorker.valuesOf}
+
+{apiDecl Ideil.Project.CadWorker.pointsOf}
+
+{apiDecl Ideil.Project.CadWorker.finiteValues}
+
+{apiDecl Ideil.Project.CadWorker.checkSketch}
+
+{apiDecl Ideil.Project.CadWorker.Session.answerOf}
+
+{apiDecl Ideil.Project.CadWorker.Session.links}
+
+{apiDecl Ideil.Project.CadWorker.Session.sketch}
+
+{apiDecl Ideil.Project.CadWorker.Session.drag}
