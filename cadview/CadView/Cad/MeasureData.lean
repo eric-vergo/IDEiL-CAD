@@ -1099,16 +1099,28 @@ private def getEnd : Get Loft.End := do
   | 2 => return .leaning (← getRat) (← getRat)
   | _ => failure
 
+private def putTilt : Option Loft.Tilt → Put Unit
+  | none => emit 0
+  | some t => do emit 1; putRat t.degrees; putPair 0 t.axis; putPair 0 t.about
+
+private def getTilt : Get (Option Loft.Tilt) := do
+  match ← takeByte with
+  | 0 => return none
+  | 1 => return some ⟨← getRat, ← getPair 0, ← getPair 0⟩
+  | _ => failure
+
 private def putLoft (r : LoftRecipe) : Put Unit := do
   putList (fun (s : Loft.Outline) => do
-    putPair 0 s.start; putList putLeg s.legs; putRat s.height) r.outlines
+    putPair 0 s.start; putList putLeg s.legs; putRat s.height; putTilt s.tilt; putMark s.mark)
+    r.outlines
   putBool (r.skin == .straight)
   putMatching r.matching
   putEnd r.below
   putEnd r.above
 
 private def getLoft : Get LoftRecipe := do
-  let outlines ← getList do return ⟨← getPair 0, ← getList getLeg, ← getRat⟩
+  let outlines ← getList do
+    return ⟨← getPair 0, ← getList getLeg, ← getRat, ← getTilt, ← getMark⟩
   return ⟨outlines, if ← getBool then .straight else .smooth, ← getMatching, ← getEnd, ← getEnd⟩
 
 /-- A loft and the identity of the verified build that is asked about it. -/
