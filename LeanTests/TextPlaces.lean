@@ -21,7 +21,8 @@ asks about the place at which that text was read too (`Ideil.Core.Document.readA
    folder without trust runs neither after the link is removed or leads into the project, nor after
    a tab switch and Restart Engine. The file runs when it was read again.
 4. **Kept engines** (`keptTrust`): Stop Trusting of the place of a hidden tab, a hidden tab that
-   trust refuses, and the engines of the other tabs of the project.
+   trust refuses, a refused text that comes back from a recovery copy, and the engines of the other
+   tabs of the project.
 5. **The CAD view** (`cadView`): the view of a file with `#cad` starts no worker for such a text.
 
 The engines are stand-ins behind the gate of the real ones (`EngineBridge.createEngine`), and record
@@ -351,6 +352,21 @@ def keptTrust (check : Check) : IO Unit := withTempDir fun tmp => do
     check "kept server: Stop Trusting of the place of a hidden tab ends it"
       (before == #["start trusted", "start third"] && (← seen.log.get).contains "stop trusted")
       s!"{before} {← seen.log.get}"
+  -- the server that stops for a refused text is not used again for the other tabs
+  let s ← tabs #["trusted/Mine.lean", "trusted/way/Y.lean"]
+  within (tmp / "store") .external (dirs #["trusted"]) s fun br hk seen => do
+    let s ← switched br hk s 1
+    let (s, _) := s.restoreRecovery s.doc.path (some "#eval \"other\"\n")
+      (readAt? := some (tmp / "other" / "sub" / "Y.lean"))
+    hk.onDocChanged s
+    -- (the engine refuses the text, and the restart one second later finds the reason)
+    pollN hk br s 40 (← IO.mkRef {})
+    let refused := (← br.loc.get).restricted
+    discard <| switched br hk s 0
+    check "kept server: the other tab gets a new one after a recovery copy brought a refused text"
+      (refused && (← seen.log.get) == #["start trusted", "stop trusted", "start trusted"] &&
+        !(← seen.texts.get).any (·.contains "other"))
+      s!"{refused} {← seen.log.get} {← seen.texts.get}"
   -- only the place behind one link lost its trust: the engines of the other tabs stay
   let s ← tabs #["trusted/Mine.lean", "trusted/Link.lean"]
   within (tmp / "store") .supervised (dirs #["trusted", "other"]) s fun br hk seen => do

@@ -1383,8 +1383,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
     if now ≥ t && !(← br.sh.opBusy.get) && !switching &&
         !(← engineAllowed loc.path s.doc.readAt) then
       -- the document's engine stops, and each kept engine that holds a text which is refused too
-      -- (another document of the project can run when only the place of this text lost its trust)
+      -- (another document of the project can run when only the place of this text lost its trust).
+      -- A server that is kept for the project leaves the pool by its own key, which is not that of
+      -- the document: the other tabs of the project get a new one when they are shown
       stopRefused br
+      if let some k ← br.sh.activeKey.get then closeMember br k
       closeMember br (← docKey br loc.path).toString
       runOp br fun eng? => do
         if let some e := eng? then release br e (background := false)
