@@ -126,7 +126,7 @@ def quotesCadResult (t : String) : Bool :=
   -- (the colon stands before the label of the counts, and of every value in a message that another
   -- version of the library wrote)
   #[", exact, not proved", ", approximate", ": exact, not proved", ": approximate",
-    ", computed bounds, ", ", guaranteed"].any t.contains
+    ", computed bounds, ", ", guaranteed"].any fun label => t.contains label
 
 /-- True if the message `x` is the result of a `#cad` command, or a failed `#guard_msgs` that quotes
 one. The first line of a result is the volume of the solid and the label of the volume
