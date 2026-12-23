@@ -194,7 +194,10 @@ Three facts are important when you change this code:
 * *The word "guaranteed" has one place in the code*: `boundsLabel` in
   {file}`cadview/CadView/Cad/Report.lean`. It belongs to the function that the theorems are about,
   and to nothing else. A new calculation of a volume does not get the word until a theorem covers
-  it. For this reason the interval of a loft has the words "computed bounds, not proved".
+  it. For a loft by itself, leancad selects the word (`LeanKernel.Loft.standing`), because its
+  theorem `LeanKernel.Loft.stated_spec` is about some lofts only. The other lofts have the words
+  "computed bounds, not proved" with the reason. A loft that is joined to a solid never has the word
+  "guaranteed".
 * *The word "exact" needs a silent scan.* leancad puts a mark on its boundary, and
   {file}`cadview/CadView/Cad/Exactness.lean` reads it. But some functions round a number before
   leancad sees it. The scan of step 2 finds these functions by name, so the lists in

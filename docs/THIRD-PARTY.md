@@ -432,10 +432,8 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   holds no copy of them, and nothing of the three is in the application or in a library that it
   carries.
 - Source: <https://github.com/netrondev/leancad>, with the changes below. The `leancad` entries in
-  the Lake manifests give the revision and the URL `https://github.com/eric-vergo/leancad.git` of
-  the planned fork, which is to hold this revision (branch `ideil-cad`). That fork is not
-  published yet, so the URL does not resolve; the package folder is made from a local clone of the
-  revision with that URL as its `origin`, so that Lake builds it without the network.
+  the Lake manifests give the revision and the URL of the fork that holds it,
+  `https://github.com/eric-vergo/leancad.git` (branch `ideil-cad`).
 - Copyright: (c) 2026 Rouan van der Ende, as its `LICENSE-MIT` states. Its `LICENSE-APACHE` names
   no holder. leancad has no `NOTICE` file.
 - Licence: MIT or Apache License 2.0, at the user's option (the last section of its `README.md`).

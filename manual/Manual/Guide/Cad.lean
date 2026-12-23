@@ -397,8 +397,10 @@ accept for this loft is gray, and the status says why.
 If leancad refuses a loft, the reason is at the call and there is no picture. The ring then opens at
 each place of the view, so you can select a different kind.
 
-leancad gives bounds on the volume of a loft, but no exact volume and no area.
-{ref "cad-numbers"}[The Words Beside a Number] has the word for these bounds.
+leancad gives bounds on the volume of a loft, but no exact volume and no area. For most lofts a
+proof covers the bounds. It does not cover a loft with a tilted outline, a loft with an end that
+leans, or a loft that is joined to a solid. {ref "cad-numbers"}[The Words Beside a Number] has the
+word for each case.
 
 # Sets of Mathlib
 %%%
@@ -459,8 +461,14 @@ leancad reads the file that it wrote and compares it with the solid. The line `F
 near the start of the file has the result:
 
 * *`checked against its solid within 1.E-7`*: each edge and each face of the file is within this
-  length of the solid. The power of ten depends on the size of the solid. A part of this check has a
-  proof, and tests cover the remainder.
+  length of the solid. The power of ten depends on the size of the solid and on its distance from
+  the origin. A part of this check has a proof, and tests cover the remainder.
+* *`checked against the loft whose numbers the kernel holds within 1.E-7`*: the same for a loft by
+  itself. It tells you that the file is this loft, not that the loft is the one that you mean. Tests
+  cover this check, and no proof does.
+* *`written, its edges fit within 1.E-7; the surfaces are not compared`*: the edges of the file
+  agree with its faces. leancad did not compare the surfaces with your part. You can see this for a
+  loft that is joined to a solid.
 * *`not checked:`* and a list: leancad did not decide the items of the list. The file is not
   necessarily wrong. Compare the volume in the other program with the volume that `#cad` shows.
 
@@ -487,15 +495,23 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
   * Use the interval. Make sure that the recipe is the part that you mean. More words can follow:
     "for a recipe marked rounded", "for a recipe marked approximate" or "for a recipe that can hold
     rounded numbers". Then a surface or a number in the recipe is, or can be, only near the true
-    one. The interval is for the recipe with that number.
+    one. The interval is for the recipe with that number. For a loft by itself, the interval is for
+    the solid between the outlines as you wrote them.
 * * `exact, not proved`
   * The exact arithmetic of leancad gave the formula. IDEiL checked the recipe against the term, and
     a separate program confirmed the measurement. No proof covers the measurement.
   * Use the value. Where a proof is necessary, use the guaranteed interval. An area or a count of
     faces has no guaranteed interval.
+* * `guaranteed for the corners as rounded` or `guaranteed for the places joined as computed`,
+    beside the volume of a loft
+  * The same as `guaranteed`, for the loft with the numbers that leancad uses. Some of these numbers
+    are only near the ones that you mean. Examples are the corners of a regular outline with seven
+    sides, and the places that leancad joins between a square and a circle.
+  * Use the interval for the loft with those numbers. The two words can come together.
 * * `computed bounds, not proved`, beside the volume of a loft
   * leancad calculated the interval from the outlines and the choices of the loft, and IDEiL ran the
-    calculation in a separate program. No proof covers the calculation.
+    calculation in a separate program. No proof covers this loft, and the message gives the reason.
+    Examples are a tilted outline, an end that leans, and an outline with a parabola.
   * Use the interval as a calculation, not as a proof. The words "for a recipe that can hold rounded
     numbers" can follow here too.
 * * `computed bounds, being confirmed`
@@ -566,7 +582,8 @@ tag := "cad-linked"
 
 The message counts the faces, edges and vertices of the boundary. Where a solid touches itself,
 leancad counts what two pieces share once for each piece. Thus two blocks that share only an edge
-have 24 edges and 16 vertices.
+have 24 edges and 16 vertices. When leancad finds the boundary but cannot measure a face, the
+message can also have these counts. They are then approximate.
 
 `@[cad_proves plate]` before a theorem links it to the solid `plate`. The message of `#cad plate`
 then lists the theorem under "Theorems linked to this solid". Its statement speaks about the solid;
