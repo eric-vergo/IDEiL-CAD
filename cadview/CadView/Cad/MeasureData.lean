@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "ab4ed58f17ea1870505e04b2e1b28bd3df564752"
+def kernelRevision : String := "7e2cfc7edca2085169433c4f6ebc8341268df7a8"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -1036,6 +1036,10 @@ structure LoftRecipe where
 def LoftRecipe.loft (r : LoftRecipe) : Res Loft :=
   Loft.through r.outlines r.skin r.matching r.below r.above
 
+/-- What the bounds on the volume of the loft of a recipe rest on. -/
+def LoftRecipe.standing (r : LoftRecipe) : Loft.Standing :=
+  Loft.standing r.outlines r.skin r.below r.above
+
 /-- The words before the reason why leancad refuses a loft. -/
 def loftRefused : String := "leancad refused this loft: "
 
@@ -1099,16 +1103,28 @@ private def getEnd : Get Loft.End := do
   | 2 => return .leaning (← getRat) (← getRat)
   | _ => failure
 
+private def putTilt : Option Loft.Tilt → Put Unit
+  | none => emit 0
+  | some t => do emit 1; putRat t.degrees; putPair 0 t.axis; putPair 0 t.about
+
+private def getTilt : Get (Option Loft.Tilt) := do
+  match ← takeByte with
+  | 0 => return none
+  | 1 => return some ⟨← getRat, ← getPair 0, ← getPair 0⟩
+  | _ => failure
+
 private def putLoft (r : LoftRecipe) : Put Unit := do
   putList (fun (s : Loft.Outline) => do
-    putPair 0 s.start; putList putLeg s.legs; putRat s.height) r.outlines
+    putPair 0 s.start; putList putLeg s.legs; putRat s.height; putTilt s.tilt; putMark s.mark)
+    r.outlines
   putBool (r.skin == .straight)
   putMatching r.matching
   putEnd r.below
   putEnd r.above
 
 private def getLoft : Get LoftRecipe := do
-  let outlines ← getList do return ⟨← getPair 0, ← getList getLeg, ← getRat⟩
+  let outlines ← getList do
+    return ⟨← getPair 0, ← getList getLeg, ← getRat, ← getTilt, ← getMark⟩
   return ⟨outlines, if ← getBool then .straight else .smooth, ← getMatching, ← getEnd, ← getEnd⟩
 
 /-- A loft and the identity of the verified build that is asked about it. -/
@@ -1147,7 +1163,9 @@ def loftReplyFrame? (a : Attempt) (r : LoftRequest) (answer : BoundsAnswer) :
     | .error why => emit 0; putText why
   frame? maxReply a b
 
-/-- Check the answer to the request `r` about a loft of this attempt (as `replyOf?`). -/
+/-- Check the answer to the request `r` about a loft of this attempt (as `replyOf?`). This is the
+only place that gives bounds the word of a theorem on lofts (`About.stated`), from the recipe of
+`r`. -/
 def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option BoundsAnswer := do
   let (attempt, b) ← unframe? maxReply bytes
   guard (attempt == a)
@@ -1155,7 +1173,7 @@ def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option Bo
     guard ((← takeBytes loftMark.size) == loftMark)
     guard ((← takeBytes 32) == r.build)
     match ← takeByte with
-    | 1 => return .ok { (← getAnswer) with about := .loft }
+    | 1 => return .ok { (← getAnswer) with about := .stated r.recipe.standing }
     | 0 => return .error (← getText)
     | _ => failure
 

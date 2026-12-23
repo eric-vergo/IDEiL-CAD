@@ -16,7 +16,7 @@ tag := "space-theorems"
 htmlSplit := .never
 %%%
 
-This list has 30 theorems and 23 open goals. A theorem has the word *Proved*. An open goal has
+This list has 31 theorems and 22 open goals. A theorem has the word *Proved*. An open goal has
 the words *Open goal: not proved*. Each entry shows the statement as Lean prints it.
 
 # The points
@@ -68,7 +68,8 @@ and holds no ball, when the surfaces of the recipe are tame, which excludes dege
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Holds.tame`. A surface with well formed numbers
-that are those of its kind is tame.
+that are those of its kind is tame. This is not shown of surfaces along an ellipse and of turned
+conics and cubics.
 
 ```
 ∀ (f : LeanKernel.Surf), f.Fit → f.Proper → f.Tame
@@ -81,6 +82,15 @@ without loose points, edges and faces: it is the closure of its interior.
 
 ```
 ∀ (s : LeanKernel.Solid), closure (interior s.regular) = s.regular
+```
+
+*Proved*, accepted by con-leche and con-ron: `Holds.bounded`. A recipe that passes the kernel's
+test of an end is bounded, when its surfaces are proper and well formed and each part is inside
+the box that it has. No surface along an ellipse and no turned conic or cubic is proper here.
+
+```
+∀ (s : LeanKernel.Solid),
+  s.Fit → s.Proper → s.Boxed → s.bounded = Bool.true → Bornology.IsBounded s.points
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Holds.regularCompact`. The solid of a bounded
@@ -189,14 +199,6 @@ marks exact is inside the box that the kernel computes for it.
             LeanKernel.Brep.make (LeanKernel.Solid.prim sides box) = Except.ok b →
               b.exactness = LeanKernel.Exactness.exact) →
           s.Boxed
-```
-
-*Open goal: not proved*: `LeanKernel.Spec.boundedPoints`. A recipe that passes the kernel's test
-of an end is bounded.
-
-```
-∀ (s : LeanKernel.Solid),
-  s.Fit → s.Proper → s.Boxed → s.bounded = Bool.true → Bornology.IsBounded s.points
 ```
 
 *Open goal: not proved*: `LeanKernel.Spec.extrudePathSimple`. An outline of lines and arcs that

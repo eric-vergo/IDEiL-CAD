@@ -33,8 +33,9 @@ def bytesOf (e : Expr) : TermElabM ByteArray := do
 /-- Whether the kernel accepts the recipe within `ms` milliseconds. -/
 def accepts (e : Expr) (bytes : ByteArray) (ms : Nat) : CoreM Bool :=
   onThread do
+    let some call ← (Meta.whnfUntil e ``Loft.through).run' | throwError "no call"
     Budget.within ((← IO.monoMsNow) + ms) fun b =>
-      return (← (bindLoft b build e bytes).run).isOk
+      return (← (bindLoft b build e call bytes).run).isOk
 
 run_cmd Command.liftTermElabM do
   let terms ← #[← `(Loft.through outlines), ← `(Loft.through outlines (skin := .straight)),
@@ -62,6 +63,44 @@ run_cmd Command.liftTermElabM do
     let .ok y := answer | throwError "no bounds"
     unless x.lo ≤ y.lo && y.hi ≤ x.hi && x.told == y.told do throwError "other bounds"
     unless (loftReplyOf? ⟨2, 7, 9⟩ r reply).isNone do throwError "an answer to another attempt"
+
+-- The word of the bounds for each kind of loft, from the answer of the measuring program to a recipe
+-- that Lean's kernel accepted, and never from what this process computes. An outline's tilt and mark
+-- are part of the recipe: the kernel refuses the recipe of the same outline without them.
+run_cmd Command.liftTermElabM do
+  let low : Term ← `(Loft.Outline.square 40 0)
+  let kinds : Array (Term × Option Loft.Standing) := #[
+    (← `(Loft.through [$low, .square 20 40] (skin := .straight)), some .proved),
+    (← `(Loft.through [$low, .square 20 40]), some .proved),
+    (← `(Loft.through [$low, .square 20 40, .square 30 80] (skin := .straight)), some .proved),
+    (← `(Loft.through [$low, .regular 7 25 40]), some .rounded),
+    (← `(Loft.through [$low, (Loft.Outline.square 20 40).withMark .rounded]), some .rounded),
+    (← `(Loft.through [$low, (Loft.Outline.square 20 40).withMark .approximate]), none),
+    (← `(Loft.through [$low, .square 20 40, .square 30 80]), none),
+    (← `(Loft.through [$low, .square 20 40] (above := .square)), none),
+    (← `(Loft.through [$low, { Loft.Outline.square 20 40 with tilt := some ⟨10, (1, 0), (0, 0)⟩ }]), none)]
+  for (t, expected?) in kinds do
+    let e ← instantiateMVars (← Term.elabTermEnsuringType t loftType)
+    let bytes ← bytesOf e
+    unless ← accepts e bytes 60000 do throwError "the recipe of {t} is not accepted"
+    let some r := loftRequest? bytes | throwError "request"
+    for change in [fun (s : Loft.Outline) => { s with mark := if s.mark == .exact then .rounded else .exact },
+        fun s => { s with tilt := if s.tilt.isSome then none else some ⟨5, (1, 0), (0, 0)⟩ }] do
+      let other := { r with recipe.outlines := r.recipe.outlines.map change }
+      let some changed := loftPayload? other | throwError "no bytes"
+      if ← accepts e changed 1000 then throwError "{t} with another tilt or mark is accepted"
+    let a : Attempt := ⟨1, 7, 9⟩
+    let own := loftBounds r.recipe.loft
+    let .ok x := own | throwError "no bounds on {t}"
+    unless x.about == .loft do throwError "a word from this process for {t}"
+    let some (.ok y) := (loftReplyFrame? a r own).bind (loftReplyOf? a r) | throwError "answer"
+    let .stated s := y.about | throwError "no word for {t}"
+    unless (match expected? with | some w => s == w | none => s matches .computed _) do
+      throwError "{t}: {s.word}"
+  -- (leancad refuses this one, and would have no word for it)
+  let conic := Loft.Outline.path (10, 0) [.bend (10, 10) 1 (0, 10), .to (0, 0), .to (10, 0)] 30
+  unless Loft.standing [.square 40 0, conic] matches .computed _ do throwError "a conic"
+  logInfo "CAD lofts of each kind have their word"
 
 #eval show IO Unit from do
   for (r, walls) in [(Loft.through outlines, 10), (Loft.through [.square 4 0, .square 2 4], 4)] do

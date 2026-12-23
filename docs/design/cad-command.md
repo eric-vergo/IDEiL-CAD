@@ -862,14 +862,14 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
 
 `#cad` takes a loft too: a term of type `LeanKernel.Res LeanKernel.Loft` or `LeanKernel.Loft`.
 
-    volume 81680.7685197 ± 0.0000002, computed bounds, not proved
+    volume 37333.33333333 ± 0.00000003, guaranteed
     leancad gives no exact volume and no area for a loft.
 
 The same checks of the term come first (`sorry`, axioms, declarations that Lean's kernel checks again). Then
 the command unfolds the term to its call of `LeanKernel.Loft.through` and evaluates the arguments of that
-call (`loftRecipe?`). Lean's kernel must accept that the term is the call with these arguments
-(`Measure.bindLoft`), and the verified measuring program computes the bounds from them. Then the label is
-that of the bounds of a recipe. A term that is no such call by definition is evaluated in the process of
+call (`loftRecipe?`). Lean's kernel must accept that the term is that call, and that the arguments of the call
+are these (`Measure.bindLoft`). The second check is needed: two calls can be equal by definition although the marks of their
+outlines differ, since the loft does not depend on those. The verified measuring program computes the bounds from the arguments. A term that is no such call by definition is evaluated in the process of
 the file, and its bounds are "computed bounds, not confirmed". A refusal is an error at the smallest call of
 `Loft.through` in the source of the term, else at the term. Late bounds come by themselves.
 
@@ -889,9 +889,12 @@ its label is "computed bounds, not confirmed". That computation has no limit of 
 time limit.
 
 What the bounds are about is a part of them (`VolumeBounds.about`), and the label follows from it
-(`boundsLabel`): that of a loft does not change with that of a recipe. The numbers of a recipe are written by
+(`boundsLabel`). For a loft by itself leancad says what the bounds rest on (`Loft.standing`), and CadView keeps no list
+of the kinds: "guaranteed" and "guaranteed for the corners as rounded" where the theorem `Loft.stated_spec` is about
+the loft, else "computed bounds, not proved" with the reason. Only the answer of the measuring program for an accepted recipe gets this word
+(`Measure.loftReplyOf?`). A loft with solids never has it. The numbers of a recipe are written by
 leancad's `Tight.Answer.told` and in no other way, because the theorem `Solid.volumeWithin_shown` is about the numbers
-that it writes. For a loft, bounds more than a hundredth of the volume apart are two numbers, "volume between 79000
+that it writes. So are those of a loft that a theorem is about. For any other loft, bounds more than a hundredth of the volume apart are two numbers, "volume between 79000
 and 139000".
 
 The words for rounded numbers stand beside the label of a loft as beside that of a recipe.

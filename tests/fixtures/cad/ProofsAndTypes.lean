@@ -73,9 +73,9 @@ def blockAfterFloatProof : Solid := (fun (_ : (1.5 : Float) = 1.5) => unitBlock)
 -- floating point only in a proof inside a definition
 #cad blockAfterFloatProof
 
--- a box given by hand that builds the part, beside one in a type: the warning at the part only
-#cad (fun (_ : prim unitSides (some far) = prim unitSides (some far)) => prim unitSides (some far))
-  rfl
+-- a box given by hand that builds the part and holds it, beside one in a type: a warning at the part
+#cad (fun (_ : prim unitSides (some far) = prim unitSides (some far)) =>
+  prim unitSides (some ⟨(-1, -1, -1), (2, 2, 2)⟩)) rfl
 
 -- a floating-point number that the code computes, though the solid does not use it
 #cad (fun (_ : Float) => unitBlock) 1.5

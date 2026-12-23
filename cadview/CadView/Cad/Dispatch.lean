@@ -967,9 +967,10 @@ private partial def loftCall? (trees : Array InfoTree) (whole : Piece) :
       if best.all (n < ·.2) then best := some (ti.stx, n)
   return best.map (·.1)
 
--- The recipe of the loft `e`: the arguments of the call of `LeanKernel.Loft.through` that it is by
--- definition, evaluated. Nothing rests on it: Lean's kernel compares the result with `e`.
-private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.LoftRecipe) := do
+-- The call of `LeanKernel.Loft.through` that the loft `e` is by definition, and its arguments,
+-- evaluated. Lean's kernel compares the call with `e`, and the arguments with those of the call.
+private def loftRecipe? (e : Expr) (win : Window) :
+    TermElabM (Option (Expr × Measure.LoftRecipe)) := do
   let some call ← (try whnfUntil e ``Loft.through catch _ => pure none) | return none
   unless call.getAppNumArgs == 5 do return none
   let value := mkAppN (mkConst ``Measure.LoftRecipe.mk) call.getAppArgs
@@ -979,7 +980,7 @@ private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.Lo
     let (env, opts) := (← getEnv, ← getOptions)
     return Task.spawn (prio := .dedicated) fun _ => evalRecipe env opts n
   match ← awaitFor t (win.deadline - (← IO.monoMsNow)) (some win.session) with
-  | some (.ok r) => return some r
+  | some (.ok r) => return some (call, r)
   | _ => return none
 
 -- Whether the term `e`, or a definition outside leancad and Lean's own library that it uses, names
@@ -1019,15 +1020,16 @@ private def ownKey (k : MemoKey) : BaseIO ByteArray := do
 private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) (built : Bool)
     (memo : MemoKey) (deadline limit : Nat) : TermElabM BoundsJob := do
   let hosted := session.lease.tool.isSome && (← session.status) == .live
-  let recipe? ← if built then pure none else loftRecipe? whole.expr ⟨session, deadline⟩
+  let found? ← if built then pure none else loftRecipe? whole.expr ⟨session, deadline⟩
+  let recipe? := found?.map (·.2)
   let build := if hosted then session.lease.build else ⟨Array.replicate 32 0⟩
   let bytes? := recipe?.bind fun r => Measure.loftPayload? ⟨build, r⟩
-  let bound? ← match bytes? with
-    | some bytes =>
+  let bound? ← match bytes?, found? with
+    | some bytes, some (call, _) =>
       if !hosted then pure none else Measure.onThread do
         Measure.Budget.within deadline fun fuel =>
-          return (← (Measure.bindLoft fuel build whole.expr bytes).run).toOption
-    | none => pure none
+          return (← (Measure.bindLoft fuel build whole.expr call bytes).run).toOption
+    | _, _ => pure none
   let own ← ownKey memo
   let key := match bytes?, bound? with
     | some bytes, some _ => bytes

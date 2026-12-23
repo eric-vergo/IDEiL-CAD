@@ -259,6 +259,14 @@ def outdated (l : CadLive) (wanted version : Nat) : IO Bool := do
       { k with running := false, due, stale? := if stale then some version else none }
   return false
 
+/-- What the session `s` waits for now before the document is elaborated, in the view's words. -/
+def loadingNow (s : Ideil.Project.CadWorker.Session) : IO (Option String) := do
+  let some l ← s.loading.get | return none
+  let now ← IO.monoMsNow
+  return match l with
+    | .lookup since => Cad.Pane.loadingText? (now - since) none false
+    | .modules since count mathlib => Cad.Pane.loadingText? (now - since) (some count) mathlib
+
 /-- Keeps the sessions of the CAD workers in step with the open CAD views (see the module
 docstring). The work is linear in the open views and the sessions. -/
 def sync (sh : Shell) : IO Shell := do
@@ -305,6 +313,10 @@ def sync (sh : Shell) : IO Shell := do
         finally
           l.handed.set v
           l.updating.set false
+    -- what a request in flight waits for: its words change once a second
+    let loading ← if p.asking.isNone then pure none else loadingNow l.session
+    if loading != p.loading then
+      sh := { sh with st := sh.st.modifyCad src ({ · with loading }), needFrame := true }
     if p.asking.isSome then continue
     if (← l.handed.get) != p.version then continue
     if ← l.updating.get then continue

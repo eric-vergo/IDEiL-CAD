@@ -423,9 +423,14 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   a file that imports the library. The separate measuring program links the kernel
   statically. The private compiler copies the compiled modules, plugin, measuring program
   and both leancad licence texts from the application. The stub suite's test program
-  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library, its
-  programs and its `proofs/` package, which carry material from other projects, are not built or
-  shipped.
+  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library and its
+  programs, which carry material from other projects, are not built or shipped.
+- Its proofs: the packages `space/` and `sketch-proofs/` build leancad's `proofs/` package on the
+  developer's machine. It requires [Mathlib](https://github.com/leanprover-community/mathlib4) and
+  [LeanCert](https://github.com/alerad/leancert) (copyright 2025 LeanCert Contributors), both under
+  the Apache License 2.0, at the revisions in the manifests of the two packages. This repository
+  holds no copy of them, and nothing of the three is in the application or in a library that it
+  carries.
 - Source: <https://github.com/netrondev/leancad>, with the changes below. The `leancad` entries in
   the Lake manifests give the revision and the URL `https://github.com/eric-vergo/leancad.git` of
   the planned fork, which is to hold this revision (branch `ideil-cad`). That fork is not
@@ -440,7 +445,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - `cadview/CadView/Cad/Cast.lean` adapts the pixel sampling, shading and palette
   of `LeanKernel/Draw.lean` under the same Apache 2.0 license. It uses explicit camera
   axes, exposes the depth and surface and omits volume accumulation.
-- Modifications: the pinned revision, `ab4ed58`, is upstream's `3c0eb98` with these changes:
+- Modifications: the pinned revision, `7e2cfc7`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
@@ -483,7 +488,10 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   - lofts through outlines with a smooth or a straight skin (`Loft.through`), by themselves and
     with solids (`Loft.Built`): bounds on their volume, triangles and STEP files,
   - refusals that say what to change and name the operation, and names of single faces that stay with
-    their faces.
+    their faces,
+  - boxes of parts that are shown to hold them (`Solid.owned`), STEP files read back and compared
+    with their solid (`Reread.check`), the counts of a solid that has no exact measure
+    (`Solid.account`), and a loft that says how sure its volume is (`Loft.stated`).
   The revision also holds new statements and proofs in its `proofs/` package, changes to its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of
   expected test failures, `known-failures.txt`; IDEiL neither builds nor ships them. The changes are

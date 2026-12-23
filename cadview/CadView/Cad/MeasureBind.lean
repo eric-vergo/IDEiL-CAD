@@ -488,11 +488,24 @@ private def endQ : Loft.End → Expr
   | .square h => mkApp (mkConst ``Loft.End.square) (ratQ h)
   | .leaning a h => mkApp2 (mkConst ``Loft.End.leaning) (ratQ a) (ratQ h)
 
+private def tiltQ (t : Option Loft.Tilt) : Expr :=
+  let ty := mkConst ``Loft.Tilt
+  match t with
+  | none => mkApp (mkConst ``Option.none [0]) ty
+  | some t => mkApp2 (mkConst ``Option.some [0]) ty <|
+    mkApp3 (mkConst ``Loft.Tilt.mk) (ratQ t.degrees) (pairSurdQ t.axis) (pairSurdQ t.about)
+
+private def markQ : Exactness → Expr
+  | .exact => mkConst ``Exactness.exact
+  | .rounded => mkConst ``Exactness.rounded
+  | .approximate => mkConst ``Exactness.approximate
+
 private def loftQ (r : LoftRecipe) : Expr :=
   let leg := mkConst ``Solid.Leg
   let outline := fun (s : Loft.Outline) =>
-    mkApp3 (mkConst ``Loft.Outline.mk) (pairSurdQ s.start) (listQ leg legQ s.legs) (ratQ s.height)
-  mkApp5 (mkConst ``Loft.through) (listQ (mkConst ``Loft.Outline) outline r.outlines)
+    mkApp5 (mkConst ``Loft.Outline.mk) (pairSurdQ s.start) (listQ leg legQ s.legs) (ratQ s.height)
+      (tiltQ s.tilt) (markQ s.mark)
+  mkApp5 (mkConst ``LoftRecipe.mk) (listQ (mkConst ``Loft.Outline) outline r.outlines)
     (mkConst (if r.skin == .straight then ``Loft.Skin.straight else ``Loft.Skin.smooth))
     (matchingQ r.matching) (endQ r.below) (endQ r.above)
 
@@ -508,16 +521,21 @@ structure BoundLoft where
   /-- The decoded inputs for reply validation. -/
   request : LoftRequest
 
-/-- Ask Lean's kernel whether the term `e` is the call of `LeanKernel.Loft.through` with the
-arguments in `bytes`. -/
-def bindLoft (b : Budget) (build : ByteArray) (e : Expr) (bytes : ByteArray) :
+/-- Ask Lean's kernel whether the term `e` is the call `call` of `LeanKernel.Loft.through`, and
+whether the arguments of that are those in `bytes`. Two calls can be equal by definition where their
+arguments are not: `LeanKernel.Loft.through` does not use the marks of the outlines, and the word
+for the bounds rests on them (`LoftRecipe.standing`). -/
+def bindLoft (b : Budget) (build : ByteArray) (e call : Expr) (bytes : ByteArray) :
     ExceptT Failure CoreM BoundLoft := do
   if ← b.cut.isSet then
     Core.checkInterrupted
     throwThe Failure .timeout
   let some r := loftRequest? bytes | throwThe Failure .data
   unless r.build == build do throwThe Failure .data
-  checkEq b loftType e (loftQ r.recipe) .recipe
+  unless call.isAppOfArity ``Loft.through 5 do throwThe Failure .data
+  checkEq b loftType e call .recipe
+  checkEq b (mkConst ``LoftRecipe) (mkAppN (mkConst ``LoftRecipe.mk) call.getAppArgs)
+    (loftQ r.recipe) .recipe
   discard <| fuel b
   return ⟨bytes, r⟩
 

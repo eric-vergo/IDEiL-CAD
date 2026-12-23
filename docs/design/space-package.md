@@ -12,14 +12,14 @@ and prove theorems about that set. The package `space/` uses them for two things
 ## A package of its own
 
 The package requires `cadview/` by path, leancad and leancad's proofs at one revision, and through the
-proofs Mathlib. Nothing requires the package: not `cadview/`, not the root package, not the app. So
-the app and the ordinary build stay free of Mathlib, and `import CadView` takes no more memory than
-before.
+proofs Mathlib and LeanCert, which finds bounds on functions of one variable (Apache License 2.0).
+Nothing requires the package: not `cadview/`, not the root package, not the app. So the app and the
+ordinary build stay free of both, and `import CadView` takes no more memory than before.
 
 `scripts/space.sh` has the package's commands. It runs those of `scripts/sketch-proofs.sh` for this
 package. `fill` makes the package folder from what is on the machine: leancad and its proofs are
-copies, and Mathlib is a link to one built folder without write permission, which all worktrees read.
-Nothing is fetched, and Mathlib is not built.
+copies, and Mathlib, LeanCert and what they need are links to one built folder without write permission,
+which all worktrees read. Nothing is fetched, and neither of the two is built.
 
 ## A set in `#cad`
 
@@ -57,6 +57,11 @@ A set with neither is an error that names the part that has no recipe and what i
 number that the kernel cannot write, such as `Real.exp 1`, or a form that no recipe has, such as an
 open ball. For `A ∩ B` and `A \ B` it names the form that can be shown, `closure (interior (A ∩ B))`:
 the intersection of two boxes that share a face is that face, and no recipe has it.
+
+`SpaceView` imports the part of Mathlib that leancad's proofs of `Represents` and `Sandwiches` use, not
+all of Mathlib: each file of the proofs names the modules that it needs. The time to the first picture
+is nearly all the import, so a bare `import Mathlib` in one of those files would make it two to three
+times as long. A file that needs another part of Mathlib imports it beside `SpaceView`.
 
 A user's own set is shown when the file has an instance for it. When a set has several recipes, instance
 search takes one, and the theorem is about that one.

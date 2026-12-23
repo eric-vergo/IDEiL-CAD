@@ -16,10 +16,10 @@
    "type": "git",
    "subDir": "proofs",
    "scope": "",
-   "rev": "ab4ed58f17ea1870505e04b2e1b28bd3df564752",
+   "rev": "7e2cfc7edca2085169433c4f6ebc8341268df7a8",
    "name": "leancad_proofs",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "ab4ed58f17ea1870505e04b2e1b28bd3df564752",
+   "inputRev": "7e2cfc7edca2085169433c4f6ebc8341268df7a8",
    "inherited": false,
    "configFile": "lakefile.toml"
   },
@@ -28,11 +28,23 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "ab4ed58f17ea1870505e04b2e1b28bd3df564752",
+   "rev": "7e2cfc7edca2085169433c4f6ebc8341268df7a8",
    "name": "leancad",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "ab4ed58f17ea1870505e04b2e1b28bd3df564752",
+   "inputRev": "7e2cfc7edca2085169433c4f6ebc8341268df7a8",
    "inherited": false,
+   "configFile": "lakefile.toml"
+  },
+  {
+   "url": "https://github.com/alerad/leancert",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "fe6aa4903b16e9b27209deac8a64302abd62e030",
+   "name": "LeanCert",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "fe6aa4903b16e9b27209deac8a64302abd62e030",
+   "inherited": true,
    "configFile": "lakefile.toml"
   },
   {

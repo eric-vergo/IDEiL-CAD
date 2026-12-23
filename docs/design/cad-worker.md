@@ -144,7 +144,14 @@ version.
   fails as stale, and the next one starts a new worker. An answer is also refused when the document
   moved on between the answer and its reading.
 - **Late.** A scene or a picture gets at most `Config.lateMs` (30 s), the list of solids 20 s, the
-  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The 30 s
+  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The time of
+  the import does not count for the elaboration: while the worker imports, the session looks once a
+  second at its CPU time and its memory (`Progress.look`), and the 300 s count from the last look that
+  found one of them moved. So an import from a slow disk is waited for, one that stands still for 300 s
+  is ended, and one that is not over after 30 minutes is ended too (`Config.importMs`). Meanwhile
+  `Session.loading` says what the request waits for, Lake's lookup or the import, and the view shows it
+  after 2 s: "loading Mathlib and the other imports (6291 modules)… 45 s. The first time this can take
+  minutes." The import is over when the worker states a line above the first as in elaboration. The 30 s
   are twice the slowest sample, rounded up: leancad's picture of 512 pixels of the sponge of level 2
   in a ball took 11.6 s on an idle machine and 13.1 s under load; its scene took 0.7 s.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack

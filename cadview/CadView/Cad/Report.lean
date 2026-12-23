@@ -275,8 +275,12 @@ inductive About where
   /-- A recipe: `LeanKernel.Solid.volumeWithin`. -/
   | recipe
   /-- A loft, or a loft with solids: `LeanKernel.Loft.bounds`,
-  `LeanKernel.Loft.Built.volumeWithin`. -/
+  `LeanKernel.Loft.Built.volumeWithin`. No theorem is asked for. -/
   | loft
+  /-- A loft by itself, for whose recipe leancad says what the bounds rest on
+  (`LeanKernel.Loft.standing`). Only the verified measuring program's answer for a recipe that
+  Lean's kernel accepted has it (`CadView.Cad.Measure.loftReplyOf?`). -/
+  | stated (standing : Loft.Standing)
   deriving BEq, Repr, Inhabited
 
 /-- Bounds on a volume, with what they are about. -/
@@ -300,11 +304,13 @@ measuring program. It belongs to what the bounds are about. The word for a recip
 place. It rests on the theorems `LeanKernel.Solid.volumeWithinUntil_spec` and
 `LeanKernel.Solid.volumeWithin_shown` of leancad's proofs, and it is for
 `LeanKernel.Solid.volumeWithinUntil` alone, with the numbers as `LeanKernel.Tight.Answer.told`
-writes them. No other value has it: not the exact report, not an area, and not a loft, which no
-theorem is about. -/
+writes them. The word for a loft by itself is leancad's own, which rests on
+`LeanKernel.Loft.stated_spec`. No other value has either: not the exact report, not an area, and
+not a loft that is joined to solids. -/
 def boundsLabel : About → String
   | .recipe => "guaranteed"
-  | .loft => "computed bounds, not proved"
+  | .loft => Tight.standing
+  | .stated s => s.word
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
 def boundsMeaning : About → String
@@ -313,6 +319,15 @@ def boundsMeaning : About → String
   | .loft => "Computed bounds, not proved: the volume of the loft lies between them by \
       leancad's calculation from the outlines and the choices of the loft. No proof covers that \
       calculation."
+  | .stated .proved => loftProved ++ "."
+  | .stated .rounded => loftProved ++ ". Some of their numbers were rounded, as the corners of a \
+      regular outline with seven sides are: the volume is that of the loft with those numbers."
+  | .stated (.computed why) => "Computed bounds, not proved: the volume of the loft lies between \
+      them by leancad's calculation. Its proofs do not cover this loft: it has " ++ why ++ "."
+where
+  loftProved := "Guaranteed: it is proved that the volume of the solid between the outlines, as \
+    they are written down, lies in the printed interval. That is not said of the triangles of the \
+    picture, of a STEP file, or of a solid that the loft is a part of"
 
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
@@ -384,12 +399,13 @@ def markMeaning (a : VolumeBounds) : String :=
 
 /-- The numbers of the bounds `a`. Those of a recipe are written by leancad's
 `LeanKernel.Tight.Answer.told` and in no other way: `LeanKernel.Solid.volumeWithin_shown` is about
-the numbers that it writes. For a loft, bounds more than a hundredth of the volume apart are two
+the numbers that it writes, and `LeanKernel.Loft.stated_spec` for a loft. Where no theorem is
+about the loft, bounds more than a hundredth of the volume apart are two
 numbers (`LeanKernel.Tight.Answer.line`). -/
 def boundsNumbers (a : VolumeBounds) : String :=
   match a.about with
-  | .recipe => a.told
-  | .loft => match a.line.splitOn " (the bounds are wide" with
+  | .recipe | .stated .proved | .stated .rounded => a.told
+  | .loft | .stated (.computed _) => match a.line.splitOn " (the bounds are wide" with
     | [wide, _] => (wide.dropPrefix "volume ").toString
     | _ => a.told
 

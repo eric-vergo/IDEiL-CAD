@@ -3,7 +3,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Holds
-import Proofs.BoundedPoints
 import Proofs.Marks
 import Proofs.Meaning
 import Proofs.Proper
@@ -40,11 +39,15 @@ def sections : Array Section := #[
       ⟨``Holds.measurable, "The point set of every recipe is a Borel set, so it has a volume."⟩,
       ⟨``Holds.nullFrontier, "Its boundary has no volume and holds no ball, when the surfaces of \
         the recipe are tame, which excludes degenerate numbers."⟩,
-      ⟨``Holds.tame, "A surface with well formed numbers that are those of its kind is tame."⟩] },
+      ⟨``Holds.tame, "A surface with well formed numbers that are those of its kind is tame. \
+        This is not shown of surfaces along an ellipse and of turned conics and cubics."⟩] },
   { title := "The solid of a recipe"
     theorems := #[
       ⟨``Holds.regularClosed, "The solid is the point set without loose points, edges and faces: \
         it is the closure of its interior."⟩,
+      ⟨``Holds.bounded, "A recipe that passes the kernel's test of an end is bounded, when its \
+        surfaces are proper and well formed and each part is inside the box that it has. No \
+        surface along an ellipse and no turned conic or cubic is proper here."⟩,
       ⟨``Holds.regularCompact, "The solid of a bounded recipe is compact."⟩,
       ⟨``Holds.regularVolume, "The solid has the same volume as the point set, when the surfaces \
         of the recipe are tame."⟩,
@@ -63,7 +66,6 @@ def sections : Array Section := #[
         the kernel gives it."⟩,
       ⟨``Spec.boxedBoxed, "A bounded part whose boundary the kernel marks exact is inside the \
         box that the kernel computes for it."⟩,
-      ⟨``Spec.boundedPoints, "A recipe that passes the kernel's test of an end is bounded."⟩,
       ⟨``Spec.extrudePathSimple, "An outline of lines and arcs that the kernel extrudes does not \
         cross itself."⟩,
       ⟨``Spec.revolvePathSimple, "An outline of lines and arcs that the kernel revolves does not \
