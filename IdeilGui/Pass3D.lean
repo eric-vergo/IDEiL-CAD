@@ -17,31 +17,35 @@ checks them and draws. There are three commands:
   vertex indices each, counter-clockwise seen from outside), the points of its edges, and its
   segments (a segment that holds `k` joins point `k` and point `k + 1`).
 * `Cmd.free`: the GPU copy of a mesh is let go.
-* `Cmd.draw`: a mesh drawn into a 3D target, with the camera's matrices and the styles. This is
-  all that a frame sends; it does not grow with the mesh.
+* `Cmd.draw`: a mesh drawn into a 3D target, with the camera's matrices, the style, and the runs of
+  its triangles and segments that have a color of their own (`Span`, the marked faces and edges).
+  This is all that a frame sends; it does not grow with the mesh.
 
 ## The encoding
 
 Every value is a 32-bit word, little-endian (`IdeilGui.wordBytes`); a float is the bits of a
 32-bit float (`Float32.toBits`), as in `IdeilGui.Prim`. A command is its code (1 upload, 2 free,
 3 draw), then its words (`Cmd.words`). An upload has the mesh id and the counts of the vertices,
-triangles, points and segments, then the records of each, in that order. A draw has 33 words in
-all: its code, the mesh id, the target's texture id, the 16 words of the clip matrix and the 9 of
-the normal matrix (each by columns), and the five words of the style.
+triangles, points and segments, then the records of each, in that order. A draw has 35 words
+and three for each span: its code, the mesh id, the target's texture id, the 16 words of the clip
+matrix and the 9 of the normal matrix (each by columns), the five words of the style, the counts of
+the face spans and of the edge spans, then the face spans and the edge spans.
 
 The C side answers each command with a code (`Answer`). It refuses, without drawing, a command
 that does not fit what it holds: an index past the vertex count, a segment past the last point, a
-count past the bytes given, a mesh id that it does not hold, a target that is not a 3D target. The
-model of those checks is `Model` (the stub backend answers with it).
+count past the bytes given, a mesh id that it does not hold, a target that is not a 3D target, more
+than `maxSpans` spans of a kind, a span past the mesh or one that starts before the end of the span
+before it. The model of those checks is `Model` (the stub backend answers with it).
 
 ## Main definitions
 
-* `Vertex`, `Tri`, `Point`, `Mesh`, `Style`, `Draw`, `Cmd`: the commands.
+* `Vertex`, `Tri`, `Point`, `Mesh`, `Style`, `Span`, `Draw`, `Cmd`: the commands.
 * `Cmd.words`, `Cmd.bytes`: the encoding as a spec; `encode`: the bytes that the GUI sends.
 * `decode`: the bytes read back (the tests and the proofs; the C side decodes for the product);
   `decodePrefix`: the whole commands that the C side answers.
 * `Answer`, `Model`: the answers and the model of the C side's checks.
-* `maxMeshes`, `capBytes`, `meshMaxBytes`: what the GPU holds at most.
+* `maxMeshes`, `capBytes`, `meshMaxBytes`: what the GPU holds at most; `maxSpans`, `spansFit`: the
+  spans of a draw.
 -/
 
 namespace IdeilGui.Pass3D
@@ -112,7 +116,22 @@ structure Style where
   width : UInt32
 deriving Repr, BEq, DecidableEq, Inhabited
 
-/-- One draw: a mesh into a 3D target, with the camera's matrices and the style. -/
+/-- A run of the mesh's triangles or segments drawn in a color of its own. -/
+structure Span where
+  /-- The first triangle or segment. -/
+  first : UInt32
+  /-- How many. -/
+  count : UInt32
+  /-- The color, `0xRRGGBBAA`. -/
+  color : UInt32
+deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- The most spans of each kind in a draw (`IDEIL_PASS3D_SPANS`). -/
+def maxSpans : Nat := 4096
+
+/-- One draw: a mesh into a 3D target, with the camera's matrices, the style and the marked runs.
+Every triangle is drawn once, in the color of its span or else in the style's. The marked segments
+are drawn after all the others, three times as wide (`IDEIL_PASS3D_MARK`). -/
 structure Draw where
   /-- The mesh id (an earlier `Cmd.upload`). -/
   mesh : UInt32
@@ -126,6 +145,10 @@ structure Draw where
   normal : Vector UInt32 9
   /-- The style. -/
   style : Style
+  /-- The runs of triangles with a color of their own, in the order of the mesh, none over another. -/
+  faces : Array Span := #[]
+  /-- The runs of segments with a color of their own, in the order of the mesh, none over another. -/
+  edges : Array Span := #[]
 deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A command of the 3D pass. -/
@@ -152,10 +175,19 @@ def Point.words (p : Point) : List UInt32 := [p.x, p.y, p.z]
 /-- The words of a style, in the order of its fields. -/
 def Style.words (s : Style) : List UInt32 := [s.clear, s.face, s.edge, s.hidden, s.width]
 
-/-- The 32 words of a draw after its code: the mesh, the target, the clip matrix, the normal
+/-- The words of a span. -/
+def Span.words (s : Span) : List UInt32 := [s.first, s.count, s.color]
+
+/-- The first 32 words of a draw after its code: the mesh, the target, the clip matrix, the normal
 matrix and the style. -/
-def Draw.words (d : Draw) : List UInt32 :=
+def Draw.head (d : Draw) : List UInt32 :=
   [d.mesh, d.target] ++ d.clip.toList ++ d.normal.toList ++ d.style.words
+
+/-- The words of a draw after its code: `Draw.head`, the counts of the face spans and of the edge
+spans, then the spans of each. -/
+def Draw.words (d : Draw) : List UInt32 :=
+  d.head ++ [d.faces.size.toUInt32, d.edges.size.toUInt32] ++
+    d.faces.toList.flatMap Span.words ++ d.edges.toList.flatMap Span.words
 
 /-- The words of a command, its code first. This is the spec of `Cmd.put`. -/
 def Cmd.words : Cmd → List UInt32
@@ -187,7 +219,10 @@ def Cmd.put (b : ByteArray) : Cmd → ByteArray
     let b := putAll Point.words b m.points
     m.segs.foldl putWord b
   | .free id => putWords b [2, id]
-  | .draw d => putWords b (3 :: d.words)
+  | .draw d =>
+    let b := putWords b (3 :: d.head)
+    let b := putWords b [d.faces.size.toUInt32, d.edges.size.toUInt32]
+    putAll Span.words (putAll Span.words b d.faces) d.edges
 
 /-- The number of bytes of a mesh in an upload, after its six header words: 24 a vertex, 12 a
 triangle, 12 a point and 4 a segment. This is what the GPU holds of it. -/
@@ -198,19 +233,19 @@ def Mesh.byteSize (m : Mesh) : Nat :=
 def Cmd.size : Cmd → Nat
   | .upload _ m => 24 + m.byteSize
   | .free _ => 8
-  | .draw _ => 132
+  | .draw d => 140 + 12 * (d.faces.size + d.edges.size)
 
 /-- The bytes of the commands `cs`, one after the other: what the GUI sends to the C side. -/
 def encode (cs : Array Cmd) : ByteArray :=
   cs.foldl Cmd.put (ByteArray.emptyWithCapacity (cs.foldl (fun n c => n + c.size) 0))
 
 /-- A command whose counts fit their words: each array of an upload has fewer than `2 ^ 32`
-records. Every free and every draw fits. -/
+records, and so has each array of spans of a draw. Every free fits. -/
 def Cmd.Fits : Cmd → Prop
   | .upload _ m => m.verts.size < UInt32.size ∧ m.tris.size < UInt32.size ∧
       m.points.size < UInt32.size ∧ m.segs.size < UInt32.size
   | .free _ => True
-  | .draw _ => True
+  | .draw d => d.faces.size < UInt32.size ∧ d.edges.size < UInt32.size
 
 /-! ### Decoding (the tests and the proofs; the C side decodes for the product) -/
 
@@ -244,7 +279,15 @@ def readPoint (l : List UInt8) : Option (Point × List UInt8) := do
   | [x, y, z] => some (⟨x, y, z⟩, l)
   | _ => none
 
-/-- The draw of the 32 words after its code (`Draw.words`); `none` for another count. -/
+/-- A span read from the first 12 bytes of `l`, and the bytes after them. -/
+def readSpan (l : List UInt8) : Option (Span × List UInt8) := do
+  let (ws, l) ← readWords 3 l
+  match ws with
+  | [first, count, color] => some (⟨first, count, color⟩, l)
+  | _ => none
+
+/-- The draw without spans of the 32 words after its code (`Draw.head`); `none` for another
+count. -/
 def Draw.ofWords : List UInt32 → Option Draw
   | m :: t :: rest =>
     if hc : (rest.take 16).length = 16 then
@@ -252,7 +295,7 @@ def Draw.ofWords : List UInt32 → Option Draw
         match rest.drop 25 with
         | [cl, f, e, h, w] =>
           some ⟨m, t, ⟨(rest.take 16).toArray, by simpa using hc⟩,
-            ⟨((rest.drop 16).take 9).toArray, by simpa using hn⟩, ⟨cl, f, e, h, w⟩⟩
+            ⟨((rest.drop 16).take 9).toArray, by simpa using hn⟩, ⟨cl, f, e, h, w⟩, #[], #[]⟩
         | _ => none
       else none
     else none
@@ -283,7 +326,11 @@ def readCmd (c : UInt32) (l : List UInt8) : Option (Cmd × List UInt8) :=
   | 3 => do
     let (ws, l) ← readWords 32 l
     let d ← Draw.ofWords ws
-    return (.draw d, l)
+    let (nf, l) ← readWord l
+    let (ne, l) ← readWord l
+    let (fs, l) ← readMany readSpan nf.toNat l
+    let (es, l) ← readMany readSpan ne.toNat l
+    return (.draw { d with faces := fs.toArray, edges := es.toArray }, l)
   | _ => none
 
 /-- The first command of `l`, and the bytes after it. The result is `none` when the bytes do not
@@ -328,8 +375,8 @@ inductive Answer where
   | done
   /-- Refused without a change: the command does not fit what the C side holds (an index past
   the vertex count, a segment past the last point, a count past the bytes given, a mesh id that
-  is held already or not held, a target that is not a 3D target, a width outside 0 to 64, no
-  room under `maxMeshes` or `capBytes`). -/
+  is held already or not held, a target that is not a 3D target, a width outside 0 to 64, spans
+  that do not fit the mesh (`spansFit`), no room under `maxMeshes` or `capBytes`). -/
   | refused
   /-- The 3D pass is not available: no Metal device, or its shaders did not compile. The CAD
   view then shows the CPU picture. -/
@@ -371,11 +418,35 @@ def Mesh.indicesFit (m : Mesh) : Bool :=
     t.c.toNat < m.verts.size) &&
   m.segs.all (fun s => s.toNat + 1 < m.points.size)
 
-/-- What the C side holds: the id and the bytes of each mesh, the ids of the 3D targets, and whether
-the pass is available. This is the model of its checks that the stub backend answers with. -/
+/-- Whether the spans `l` lie in the order of the mesh within its `total` triangles or segments,
+each from `at_` or later: none starts before the one before it ends, and none passes `total`. The
+sums are of natural numbers, so `first + count` does not wrap. -/
+def spansFrom (total : Nat) : Nat → List Span → Bool
+  | _, [] => true
+  | at_, s :: l => at_ ≤ s.first.toNat && s.first.toNat + s.count.toNat ≤ total &&
+      spansFrom total (s.first.toNat + s.count.toNat) l
+
+/-- Whether `spans` can be drawn of a mesh with `total` triangles or segments: at most `maxSpans`
+of them, in the order of the mesh, none over another and none past the mesh. -/
+def spansFit (spans : Array Span) (total : Nat) : Bool :=
+  spans.size ≤ maxSpans && spansFrom total 0 spans.toList
+
+/-- What the C side knows of a mesh that it holds. -/
+structure HeldMesh where
+  /-- Its id. -/
+  id : UInt32
+  /-- Its bytes (`Mesh.byteSize`). -/
+  bytes : Nat
+  /-- The number of its triangles. -/
+  tris : Nat
+  /-- The number of its segments. -/
+  segs : Nat
+deriving Repr, BEq, Inhabited
+
+/-- What the C side holds: the meshes, the ids of the 3D targets, and whether the pass is available. This is the model of its checks that the stub backend answers with. -/
 structure Model where
-  /-- The meshes held, as (id, bytes). -/
-  meshes : Array (UInt32 × Nat) := #[]
+  /-- The meshes held. -/
+  meshes : Array HeldMesh := #[]
   /-- The texture ids of the 3D targets: the only textures a draw may draw into. On the native side
   texture command 7 makes them (`IdeilGui.TexCmd.Cmds.target`); the texture commands go to the
   native side directly (`IdeilGui.CacheNative.rlTexRun`), not through a backend, so a stub test
@@ -386,23 +457,25 @@ structure Model where
 deriving Inhabited
 
 /-- The bytes of the meshes held. -/
-def Model.bytes (st : Model) : Nat := st.meshes.foldl (· + ·.2) 0
+def Model.bytes (st : Model) : Nat := st.meshes.foldl (· + ·.bytes) 0
 
 /-- The answer of the C side to `c`, and what it holds after it. -/
 def Model.run (st : Model) : Cmd → Answer × Model
   | .upload id m =>
     if !st.ready then (.unavailable, st)
-    else if id == 0 || st.meshes.any (·.1 == id) || !m.indicesFit ||
+    else if id == 0 || st.meshes.any (·.id == id) || !m.indicesFit ||
         m.byteSize > meshMaxBytes || st.meshes.size ≥ maxMeshes ||
         st.bytes + m.byteSize > capBytes then (.refused, st)
-    else (.done, { st with meshes := st.meshes.push (id, m.byteSize) })
-  | .free id => (.done, { st with meshes := st.meshes.filter (·.1 != id) })
+    else (.done, { st with meshes := st.meshes.push ⟨id, m.byteSize, m.tris.size, m.segs.size⟩ })
+  | .free id => (.done, { st with meshes := st.meshes.filter (·.id != id) })
   | .draw d =>
     let w := Float32.ofBits d.style.width
     if !st.ready then (.unavailable, st)
-    else if !st.meshes.any (·.1 == d.mesh) || !st.targets.contains d.target ||
-        !(w ≥ 0 && w ≤ 64) then
-      (.refused, st)
-    else (.done, st)
+    else match st.meshes.find? (·.id == d.mesh) with
+    | none => (.refused, st)
+    | some m =>
+      if !st.targets.contains d.target || !(w ≥ 0 && w ≤ 64) || !spansFit d.faces m.tris ||
+          !spansFit d.edges m.segs then (.refused, st)
+      else (.done, st)
 
 end IdeilGui.Pass3D

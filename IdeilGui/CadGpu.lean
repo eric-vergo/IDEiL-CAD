@@ -22,6 +22,9 @@ does this; `Held` is what it keeps from frame to frame.
   its mesh, made from the scene only then (`meshOf`); each later frame sends one draw, with the
   camera's matrices. A frame whose draw would be the view's last draw again, into a target that
   holds it, sends nothing. A camera change thus costs one draw and asks the CAD worker for nothing.
+* **Marks.** The marked parts of a view (`Ideil.UI.PxCad.GpuView.marks`) become runs of the mesh's
+  triangles and segments with a color of their own (`marksOf`), which go with the draw: a change of
+  the marks costs one draw and never an upload.
 * **Freed when no view shows it.** The mesh of a view's earlier scene is let go when the view takes
   a newer one (an edit, another solid), and every mesh and the 3D target of a view are let go when
   its tab closes. Until the newer scene comes, the older one is drawn, dimmed, and the view says it
@@ -43,7 +46,7 @@ does this; `Held` is what it keeps from frame to frame.
 ## Main definitions
 
 * `Held`, `step`, `run`.
-* `meshKey`, `targetKey`, `meshOf`, `styleOf`.
+* `meshKey`, `targetKey`, `meshOf`, `styleOf`, `spansOf`, `marksOf`.
 
 ## References
 
@@ -99,6 +102,43 @@ where
   /-- The box of `b` in the camera's numbers. -/
   boundsOf (b : Cad.Box) : Bounds := ⟨⟨b.lo.x, b.lo.y, b.lo.z⟩, ⟨b.hi.x, b.hi.y, b.hi.z⟩⟩
 
+/-- The runs `runs` of a mesh (first, count, color) as the spans of a draw: in the order of the
+mesh, runs of one color that follow each other joined, empty runs left out, and a run that starts
+inside the one before it left out. With them, whether there were more than `Pass3D.maxSpans`: only
+the first of them are then kept. -/
+def spansOf (runs : Array (Nat × Nat × UInt32)) : Array Span × Bool := Id.run do
+  let mut out : Array Span := #[]
+  let mut stop := 0
+  for (first, count, color) in (runs.filter (·.2.1 != 0)).qsort (·.1 < ·.1) do
+    if first < stop then continue
+    match out.back? with
+    | some s =>
+      if first == stop && s.color == color then
+        out := out.pop.push { s with count := s.count + count.toUInt32 }
+      else out := out.push ⟨first.toUInt32, count.toUInt32, color⟩
+    | none => out := out.push ⟨first.toUInt32, count.toUInt32, color⟩
+    stop := first + count
+  return (out.extract 0 maxSpans, out.size > maxSpans)
+
+/-- The marked parts of the view `v` as the face spans and the edge spans of its draw, in the
+colors of `Ideil.UI.Cad.Mark.color`, halfway to the background while the scene is out of date as
+the other faces and edges are (`styleOf`); and whether some marks are left out (`spansOf`). A part
+that the scene does not have is left out. The work is that of sorting the marks. -/
+def marksOf (v : PxCad.GpuView) (pal : Array UInt32) : Array Span × Array Span × Bool :=
+  let color (m : Cad.Mark) : UInt32 :=
+    let c := ThemePalette.wordIn pal m.color ThemePalette.defaultFg ||| 0xFF
+    if v.stale then dim c (ThemePalette.wordIn pal v.clear ThemePalette.defaultBg) else c
+  let sc := v.scene.scene
+  let faces := v.marks.filterMap fun
+    | (.face i, m) => sc.faces[i]?.map fun f => (f.firstTri, f.triCount, color m)
+    | _ => none
+  let edges := v.marks.filterMap fun
+    | (.edge i, m) => sc.edgeParts[i]?.map fun e => (e.firstSeg, e.segCount, color m)
+    | _ => none
+  let (fs, cutF) := spansOf faces
+  let (es, cutE) := spansOf edges
+  (fs, es, cutF || cutE)
+
 /-- The camera of the 3D pass for the view's camera `c` (orthographic; its `half` is half the
 side of its square, the target's). -/
 def cameraOf (c : Cad.Camera) : Camera :=
@@ -132,6 +172,8 @@ structure ViewHeld where
   last : Option Draw := none
   /-- The number of its draws. -/
   draws : Nat := 0
+  /-- True when its last draw leaves out some marks: there were more than `Pass3D.maxSpans` runs. -/
+  marksCut : Bool := false
 deriving Inhabited
 
 /-- What the GUI keeps for the 3D pass of the CAD views from frame to frame. -/
@@ -193,6 +235,7 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
     ⟨⟨v.scene.scene.box.lo.x, v.scene.scene.box.lo.y, v.scene.scene.box.lo.z⟩,
       ⟨v.scene.scene.box.hi.x, v.scene.scene.box.hi.y, v.scene.scene.box.hi.z⟩⟩
   let style := styleOf v pal dpi
+  let (faces, edges, marksCut) := marksOf v pal
   let mut meshes := held.meshes
   let mut last := vh.last
   let mut draws := vh.draws
@@ -200,6 +243,7 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
   -- twice at most: a draw refused for a mesh that the C side no longer holds uploads it again
   for _ in [0:2] do
     let (cmds, m) := meshes.frame key (fun _ => meshOf v.scene.scene) cam b3 tid side side style
+      faces edges
     let same := match cmds with
       | #[.draw d] => !fresh && last == some d
       | _ => false
@@ -219,7 +263,7 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
       draws := draws + 1
       break
     | _ => last := none
-  let vh := { vh with key := some key, last, draws }
+  let vh := { vh with key := some key, last, draws, marksCut }
   let views := (held.views.filter (·.uid != v.uid)).push vh
   let held := { held with meshes, views }
   if !why.isEmpty then return (note why, held)
