@@ -207,8 +207,9 @@ structure State where
   /-- Each mutation and each request sent increases it by one. The watchdog measures its reference
   RSS again at the first idle poll after a change. -/
   workEpoch : IO.Ref Nat
-  /-- The first line in the output of the current worker that reads as Lean's stack overflow (or
-  deep recursion) report. A process that the worker started can write such a line too. -/
+  /-- The first line in the output of the current worker that reads as Lean's report of a stack
+  overflow, in the words of the exit report (`overflowReport?`). A process that the worker started
+  can write such a line too. -/
   overflowLine : IO.Ref (Option String)
   /-- A worker that did not say `hello` this long after its spawn is reported as not responsive
   (`IDEIL_WORKER_HELLO_MS`, default 10 000). -/
@@ -372,6 +373,18 @@ def stoppedReadingNote (ms : Nat) : String :=
 def tailLine (line : String) : String :=
   (line.take 200).trimAsciiEnd.copy
 
+/-- What the exit report says for the line `line` of the worker's output when it is Lean's report of
+a stack overflow, else `none`: the line itself, or for a deep recursion, which is a stack overflow
+that Lean noticed before the system did, `Stack overflow detected` and Lean's words. These stand in
+a line of the C++ runtime about an uncaught exception, and an advice for `lean` on a command line
+follows them. The report leaves both out. -/
+def overflowReport? (line : String) : Option String :=
+  let deep := "deep recursion was detected"
+  if line.contains "Stack overflow" then some line
+  else match line.splitOn deep with
+    | _ :: rest :: _ => some s!"Stack overflow detected ({deep}{(rest.splitOn " (").headD ""})"
+    | _ => none
+
 /-- The report of a worker that ended: its exit code and the tail of its output. After an abort
 (exit code 134), or with no exit code, the line of a stack overflow report stands for the tail,
 because a backtrace can fill the tail. The line is quoted as output, and the report does not state
@@ -381,15 +394,13 @@ def exitReport (code? : Option UInt32) (overflow? : Option String) (tail : Strin
   Client.exitReport "worker" code? (overflow?.getD tail)
 
 /-- The stderr of the worker goes into the tail until it ends (`tailLine`), and the first line of a
-stack overflow report is kept (`State.overflowLine`). -/
+stack overflow report is kept (`State.overflowLine`, `overflowReport?`). -/
 def stderrLoop (st : State) (c : Conn) (rd : LineReader) (fd : Fd) : IO Unit :=
   Client.readLoop rd.next (s := ()) (fun () line => do
       if ← isCurrent st c then
         let line := tailLine line
         st.client.pushTail line
-        if (← st.overflowLine.get).isNone && (line.contains "Stack overflow" ||
-            line.contains "deep recursion was detected") then
-          st.overflowLine.set (some line))
+        if (← st.overflowLine.get).isNone then st.overflowLine.set (overflowReport? line))
     (do
       fd.close
       c.stderrDone.set true)

@@ -24,10 +24,39 @@ shortTitle := "UI.PxRing"
 
 {apiModule Ideil.UI.PxRing}
 
+# Types
+%%%
+tag := "api-Ideil.UI.PxRing-types"
+%%%
+
+{apiDecl Ideil.UI.PxRing.Ctx}
+
+{apiDecl Ideil.UI.PxRing.Inks}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.PxRing-defs"
 %%%
+
+{apiDecl Ideil.UI.PxRing.snap}
+
+{apiDecl Ideil.UI.PxRing.bestOn}
+
+{apiDecl Ideil.UI.PxRing.inks}
+
+{apiDecl Ideil.UI.PxRing.deadKey}
+
+{apiDecl Ideil.UI.PxRing.deadMask}
+
+{apiDecl Ideil.UI.PxRing.hubText}
+
+{apiDecl Ideil.UI.PxRing.draw}
+
+{apiDecl Ideil.UI.PxRing.masks}
+
+{apiDecl Ideil.UI.State.ringLook}
+
+{apiDecl Ideil.UI.PxRing.ctx}
 
 {apiDecl Ideil.UI.PxRing.ops}
 

@@ -480,16 +480,45 @@ def mkProcessor (mod : Name) (c : ImportContext := {}) : IO Proc := do
   return { process, old := ← IO.mkRef none }
 
 /-- One run of processor `p` on `ictx` from the snapshot of its last run, as
-`Language.mkIncrementalProcessor` runs it. With `cut`, that snapshot is first cut back to its header
-(`Language.Lean.truncateToHeader`): the run takes the header's import when the header is unchanged
-and elaborates every command afresh. -/
-def Proc.run (p : Proc) (ictx : Parser.InputContext) (cut : Bool := false) (call : RunCall := {}) :
+`Language.mkIncrementalProcessor` runs it. That snapshot is first changed by `cut`. Cut back to its
+header (`Language.Lean.truncateToHeader`), the run takes the header's import when the header is
+unchanged and elaborates every command afresh. -/
+def Proc.run (p : Proc) (ictx : Parser.InputContext)
+    (cut : Lean.InitialSnapshot → Lean.InitialSnapshot := id) (call : RunCall := {}) :
     BaseIO Lean.InitialSnapshot := do
-  let old ← p.old.get
-  let old := if cut then old.map Language.Lean.truncateToHeader else old
+  let old := (← p.old.get).map cut
   let snap ← p.process call old { ictx with }
   p.old.set (some snap)
   return snap
+
+/-- The finished run `snap` without the command that has the byte `start` and those after it, and
+the byte at which the first of them starts to be read. The next run of the same text takes the
+import and the commands before, and elaborates the others afresh. It is `none` when no command has
+the byte. -/
+partial def cutFrom? (snap : Lean.InitialSnapshot) (start : Nat) :
+    Option (Lean.InitialSnapshot × Nat) := do
+  let parsed ← snap.result?
+  let processed := parsed.processedSnap.get
+  let header ← processed.result?
+  -- the end is a command without syntax, as in `truncateToHeader`: no command equals it
+  let rec go (c : Language.Lean.CommandParsedSnapshot) (cmdState : Elab.Command.State)
+      (from' : Nat) : Option (Language.Lean.CommandParsedSnapshot × Nat) := do
+    if start < c.parserState.pos.byteIdx then
+      return ({
+        diagnostics := .empty, stx := .missing, parserState := default, nextCmdSnap? := none
+        elabSnap := {
+          diagnostics := .empty
+          elabSnap := default
+          resultSnap := .finished none { diagnostics := .empty, cmdState }
+          infoTreeSnap := .finished none { diagnostics := .empty }
+          reportSnap := default } }, from')
+    let next ← c.nextCmdSnap?
+    let (rest, first) ← go next.get c.elabSnap.resultSnap.get.cmdState c.parserState.pos.byteIdx
+    return ({ c with nextCmdSnap? := some (.finished none rest) }, first)
+  let (cmds, first) ← go header.firstCmdSnap.get header.cmdState parsed.parserState.pos.byteIdx
+  let header := { header with firstCmdSnap := .finished none cmds }
+  return ({ snap with result? := some { parsed with
+    processedSnap := .finished none { processed with result? := some header } } }, first)
 
 -- `tagOf` and `convertMessages` (visible + tagged silent diagnostics) are in
 -- `Ideil.Engine.Embedded.Status`, which `declStatus` shares.
@@ -633,12 +662,16 @@ inductive RunMode where
   /-- The processor's next run with every command afresh, the header's import kept when the header
   is unchanged (`Engine.refresh`). -/
   | refresh
+  /-- The processor's next run of the same text, after the run before has ended: the command that
+  has the byte `start` and those after it are elaborated afresh (`cutFrom?`). -/
+  | resume (start : Nat)
   deriving DecidableEq
 
 /-- Starts the elaboration of `text` as `version` of `path`. The function makes a new generation and
 cancels the requests that are in progress. Then, after the previous run returned, it starts the
-processor and a reporter task. With `cut`, every command is elaborated afresh (`Proc.run`). It
-returns at once. `st.report.done` is set when the reporter finished.
+processor and a reporter task. With `cut`, every command is elaborated afresh (`Proc.run`), and
+with `from?` the one that has this byte and those after it (`cutFrom?`, for the text of the run
+before, which has ended). It returns at once. `st.report.done` is set when the reporter finished.
 
 The run takes the processor when it is queued. An open or a restart queued after it replaces the
 processor, and a run of theirs must not start from this run's snapshots (nor this run from theirs):
@@ -655,6 +688,7 @@ number changes. The run says to `cad?` when its import ended, before the next on
 (`changedFrom?`), and `none` when it makes an import of its own. `cad?` gets it with the text. -/
 def startRun (st : State) (path : System.FilePath) (version : Nat) (text : String)
     (cut : Bool := false) (cad? : Option CadHost.Session := none) (first? : Option Nat := none)
+    (from? : Option Nat := none)
     (noteInputs : DocState → BaseIO Unit := fun _ => pure ()) : IO Unit := do
   let gen ← st.genCounter.modifyGet fun g => (g + 1, g + 1)
   st.report.set { gen, done := false }
@@ -684,6 +718,9 @@ def startRun (st : State) (path : System.FilePath) (version : Nat) (text : Strin
   let run ← IO.mapTask (t := prev) (prio := .dedicated) fun _ => do
     let _ ← IO.wait prevImport
     try
+      let cut (old : Lean.InitialSnapshot) : Lean.InitialSnapshot :=
+        if cut then Language.Lean.truncateToHeader old
+        else ((from?.bind (cutFrom? old)).map (·.1)).getD old
       let snap ← proc.run dm.mkInputContext cut call
       st.doc.set (some { path, dmeta := dm, snap, gen, proc })
       let _ ← IO.asTask (prio := .dedicated) do
@@ -1617,6 +1654,27 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     sideEra.modify (· + 1)
     supersede
     sideResult.set none
+  -- the runs start one after the other: the engine starts some itself (`resumeAfter`)
+  let turn : Std.Mutex Unit ← Std.Mutex.new ()
+  -- the re-checks in progress
+  let verifying : IO.Ref Nat ← IO.mkRef 0
+  -- the bytes from which the engine itself elaborated the present text again
+  let resumed : IO.Ref (Array Nat) ← IO.mkRef #[]
+  -- the diagnostics that stay until a run that the engine started itself has ended, with the
+  -- generation of that run: it is a run of the same text
+  let staying : IO.Ref (Option (Nat × Array Diagnostic)) ← IO.mkRef none
+  -- the diagnostics of the fresh elaboration of a re-check, when they count now
+  let ofSide : BaseIO (Option (Array Diagnostic)) := do
+    match ← sideResult.get, ← current.get with
+    | some (era, p, t, ds), some (cp, _, ct) =>
+      return if era == (← sideEra.get) && p == cp && t == ct.crlfToLf then some ds else none
+    | _, _ => return none
+  let present : BaseIO (Array Diagnostic) := do
+    if let some ds ← ofSide then return ds
+    let r ← st.report.get
+    if let some (gen, ds) ← staying.get then
+      if gen == r.gen && !r.done then return ds
+    return r.diags
   let run (path : System.FilePath) (version : Nat) (text : String) (mode : RunMode) :
       IO Unit := do
     -- an update that hands again exactly the text of the fresh run before it (the supervised
@@ -1631,8 +1689,10 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     let mode := if mode == .refresh && fresh then .update else mode
     -- where the text changed since the run before, when this run takes the import of that run
     let old? := (← current.get).map (·.2.2)
+    unless mode matches .resume _ || (mode == .update && old? == some text) do resumed.set #[]
     let first? ← match mode, old? with
       | .start, _ | _, none => pure none
+      | .resume start, _ => pure ((← st.doc.get).bind (cutFrom? ·.snap start) |>.map (·.2))
       | _, some old => changedFrom? path.toString old.crlfToLf text.crlfToLf
     -- a re-check goes on counting for the same text again, and for exactly its own text after an
     -- edit that did not change the header. For another text, or over another import, it decides
@@ -1651,16 +1711,54 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     | .refresh =>
       -- every command afresh: the old commands' elaboration is not needed
       if let some d ← st.doc.get then cancelDoc d
-    | .update => pure ()
+    | .update | .resume _ => pure ()
     current.set (some (path, version, text))
     startRun st path version text (cut := mode == .refresh) (cad? := some cad) (first? := first?)
+      (from? := if let .resume start := mode then some start else none)
       (noteInputs := noteInputs st)
     -- (again: a re-check that started meanwhile has the new number, but it did not wait for this
     -- run, so it can have the document of the run before)
     unless counts do voidSide
     -- (`startRun` takes the run's generation before it returns)
     let gen ← st.genCounter.get
-    freshGen.set (if mode != .update || again then some gen else none)
+    -- (a run from a command on is as fresh as the run before it, whose text it has)
+    freshGen.set <| match mode with
+      | .update => if again then some gen else none
+      | .resume _ => if fresh then some gen else none
+      | .start | .refresh => some gen
+  -- the CAD command `late` did not wait to the end, and its computation has ended: when the check
+  -- of the text and each re-check have ended, the text is elaborated again from the highest such
+  -- command. So its number comes by the way of every other one, from the elaboration of the present
+  -- text over the present import. An edit, an import or a restart before that ends its lease, and
+  -- then nothing is left to do. The engine does it one time for a command and a text.
+  let resumeAfter (late : CadHost.Late) : IO Unit := do
+    let ready : BaseIO Bool := do
+      let r ← st.report.get
+      return r.finished && r.gen == (← st.genCounter.get) &&
+        (← st.doc.get).any (·.gen == r.gen) && (← verifying.get) == 0
+    repeat
+      if (← down.get) || !(← late.holds) then return
+      if ← ready then
+        let over ← turn.atomically (m := IO) do
+          if (← down.get) || !(← ready) then return false
+          let some start ← cad.lateFrom? | return true
+          let some (path, version, text) ← current.get | return true
+          if (← resumed.get).contains start then return true
+          let ds ← present
+          -- (what a re-check found of every command afresh is not mixed with an earlier run)
+          let mode := if (← ofSide).isSome && (← freshGen.get) != some (← st.genCounter.get) then
+            RunMode.refresh else .resume start
+          let before ← resumed.get
+          -- (before the run: nobody reads an empty list with the finished check of the run before)
+          staying.set (some ((← st.genCounter.get) + 1, ds))
+          run path version text mode
+          resumed.set (before.push start)
+          return true
+        if over then return
+      IO.sleep 50
+  cad.hear fun late =>
+    discard <| BaseIO.mapTask (t := late.ended) (prio := .dedicated) fun _ =>
+      discard (resumeAfter late).toBaseIO
   -- a finished fresh elaboration of `text` (normalized) of the current document: the current run
   -- when it is one and has finished (no diagnostics returned), else a run beside it (`sideRun`)
   -- with its diagnostics; `ticket` none for one that no later re-check supersedes (the audit)
@@ -1686,12 +1784,12 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       sideDoc.modify fun x => if x.any (·.1 == t) then none else x
     return some (sd, some ds)
   return {
-    openDoc := fun path text => run path 0 text .start
-    update := fun version text => do
+    openDoc := fun path text => turn.atomically (m := IO) (run path 0 text .start)
+    update := fun version text => turn.atomically (m := IO) do
       let some (path, _, _) ← current.get
         | throw <| .userError "Engine.update before openDoc"
       run path version text .update
-    refresh := fun version text => do
+    refresh := fun version text => turn.atomically (m := IO) do
       let some (path, _, _) ← current.get
         | throw <| .userError "Engine.refresh before openDoc"
       run path version text .refresh
@@ -1717,22 +1815,18 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
     -- finished one; and why the CAD library measured nothing, when a file changed during the import
     diagnostics := do
       if (← down.get) || !(← cad.allowed) then return #[]
-      let ds ← match ← sideResult.get, ← current.get with
-        | some (era, p, t, ds), some (cp, _, ct) =>
-          if era == (← sideEra.get) && p == cp && t == ct.crlfToLf then pure ds
-          else pure (← st.report.get).diags
-        | _, _ => pure (← st.report.get).diags
+      let ds ← present
       let changed := (← cad.foundChange?).toArray.map fun m =>
         { range := { start := ⟨0, 0⟩, stop := ⟨0, 0⟩ }, severity := .error,
           message := s!"{cadRefused}: the compiled file of {m} changed meanwhile" }
       return sortDiagnostics (ds ++ changed)
     goalsAt := goalsAt st
     waitIdle := waitIdle st
-    restart := do
+    restart := turn.atomically (m := IO) do
       st.lastError.set none
       if let some (path, version, text) ← current.get then
         run path version text .start
-    shutdown := do
+    shutdown := turn.atomically (m := IO) do
       down.set true
       st.epoch.modify (· + 1)
       cad.close
@@ -1762,24 +1856,27 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         return (← auditOf st d).map (·, errors)
     -- the re-check of the saved text: a fresh elaboration of exactly it, judged
     verify := fun text checker timeoutMs => do
-      let text := text.crlfToLf
-      let era ← sideEra.get
-      supersede
-      let ticket ← sideTicket.get
-      -- (before the wait of `freshDoc` for the import, in which the text can change)
-      sideText.set (some text)
-      let some (d, ds?) ← freshDoc text (some ticket) | return none
-      let superseded : Checked :=
-        { outcome := .error, checker, reason := supersededReason }
-      if (← sideTicket.get) != ticket then return some superseded
-      if let some ds := ds? then
-        -- (a run beside the current one makes no import of the CAD library (`setupImports`), so it
-        -- says nothing of `text`, also when the document gets that text again)
-        if ds.any (·.message.startsWith supersededReason) then return some superseded
-        sideResult.set (some (era, d.path, text, ds))
-      let v ← judgeDoc st d checker timeoutMs
-      if (← sideTicket.get) != ticket then return some superseded
-      return some v
+      verifying.modify (· + 1)
+      try
+        let text := text.crlfToLf
+        let era ← sideEra.get
+        supersede
+        let ticket ← sideTicket.get
+        -- (before the wait of `freshDoc` for the import, in which the text can change)
+        sideText.set (some text)
+        let some (d, ds?) ← freshDoc text (some ticket) | return none
+        let superseded : Checked :=
+          { outcome := .error, checker, reason := supersededReason }
+        if (← sideTicket.get) != ticket then return some superseded
+        if let some ds := ds? then
+          -- (a run beside the current one makes no import of the CAD library (`setupImports`), so
+          -- it says nothing of `text`, also when the document gets that text again)
+          if ds.any (·.message.startsWith supersededReason) then return some superseded
+          sideResult.set (some (era, d.path, text, ds))
+        let v ← judgeDoc st d checker timeoutMs
+        if (← sideTicket.get) != ticket then return some superseded
+        return some v
+      finally verifying.modify (· - 1)
     hoverGoalTerm := fun pos g part line col width => hoverGoalTerm st pos g part line col width
     codeActionsAt := codeActionsAt st
     evalScratch := evalScratch st

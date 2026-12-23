@@ -4,7 +4,7 @@ The 3D pass draws a mesh (shaded triangles and their edges) with a depth buffer 
 texture that a frame of the GUI then shows as any other picture. It is the drawing half of a 3D
 view: Lean computes every number (the camera, the mesh, what is held) and the C side draws. The
 native code is `c/ideil_r_3d.h` (the interface), `c/ideil_r_metal_mesh.m` (the meshes held),
-`c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl_3d.c` (the shaders) and
+`c/ideil_r_metal_pipe3d.m` (the pipelines and depth states), `c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl_3d.c` (the shaders) and
 `c/ideil_gui_pass3d.c` (the reader of Lean's commands). The Lean side is `IdeilGui.Pass3D` (the
 commands and their bytes), `IdeilGui.Pass3DCamera` (the matrices and the recentered mesh),
 `IdeilGui.Pass3DMeshes` (what the GPU holds) and `IdeilGui.Pass3DNative` (the two native calls).
@@ -47,13 +47,15 @@ so no test could see a missing clear.
 A command is a run of 32-bit words, least significant byte first: `upload` (1, the id, the
 counts of vertices, triangles, edge points and segments, then the records), `free` (2, the id) and
 `draw` (3, the mesh, the target, the clip matrix by columns, the normal matrix by columns, the
-clear, face, edge and hidden colors, the edge width). Floats travel as their bits, so a NaN with a
+clear, face, edge and hidden colors, the edge width, the counts of the marked runs of triangles and
+of segments, then the runs: first, count, color). Floats travel as their bits, so a NaN with a
 payload and a negative zero arrive as sent. `IdeilProofs.Gui.Pass3D.decode_encode` states that
 `decode` gives back every array of commands that `encode` wrote, when each count fits in a word.
 The C side answers each command it read: 0 done, 1 refused, 2 unavailable; a command after one that
 it could not read has no answer, which Lean reads as refused.
 
-Per frame Lean sends one `draw` (132 bytes): the camera's matrices and the style. The mesh is sent
+Per frame Lean sends one `draw` (140 bytes, and 12 for each marked run): the camera's matrices, the
+style and the marks. The mesh is sent
 once, at its upload. A mesh that cannot be held is not made or sent again at later frames (see
 "The caps and the eviction"), so nothing per frame grows with the mesh, as long as the views drawn
 in turn fit the caps.
@@ -113,8 +115,11 @@ at a command that is not whole or has an unknown code. `ideil_r_pass3d_upload` r
 nothing, for an id that is 0 or held, a triangle index at or past the vertex count, a segment whose
 second point is past the points, a mesh over 64 MiB, a ninth mesh, or a total over 256 MiB.
 `ideil_r_pass3d_draw` refuses for a mesh not held, a target that is not a 3D target (a texture of the
-table that is not an RGBA8 target, or no texture), and an edge width outside 0 to 64 or not a
-number. A refused command draws nothing; the GPU only ever reads indices that were checked.
+table that is not an RGBA8 target, or no texture), an edge width outside 0 to 64 or not a
+number, and marked runs that do not fit the mesh: more than 4096 of a kind, a run past the last
+triangle or segment (first and count added in 64 bits), or a run that starts before the end of the
+one before it. `Pass3D.spansFit` is the model of that check; `IdeilProofs.Gui.Pass3D` states that the
+model accepts a well-formed draw and that no run of an accepted draw passes the mesh. A refused command draws nothing; the GPU only ever reads indices that were checked.
 
 ## Shading, edges and hidden edges
 
@@ -141,6 +146,38 @@ An edge behind a face is drawn dimmed: it is blended in the hidden color (the de
 hidden color whose alpha is 0 skips it, and hidden edges are then not drawn. The visible edges then
 draw with `less or equal`. The blending keeps the target's alpha, so the target stays opaque.
 
+## Marked faces and edges
+
+A draw can give runs of the mesh's triangles and segments a color of their own (`Pass3D.Span`): the
+faces and edges that are selected or pointed at. The mesh on the GPU knows nothing of them, so a
+change of the marks costs one draw and no upload.
+
+Every triangle is drawn once. The triangles go to the GPU in the order of the mesh, in parts: a
+marked run in its color, the triangles between the runs in the faces' color. A
+second drawing of the marked triangles over the first would meet its own depth, and which of the two
+shows would hang on rounding, pixel by pixel. The order of the mesh is kept, so that where two faces
+share a depth the same one shows with marks and without. For this the runs must come in order, none
+over another; the C side refuses others.
+
+A marked face is shaded less than the others: it keeps at least `Pass3D.markFloor` (0.9) of its
+color, where an unmarked face goes down to 0.3. At 0.3 to 0.7 the orange reads as brown; with no
+shading at all, two marked faces side by side would be one flat shape. The floor travels in the
+alpha byte of the run's color.
+
+Marked edges are three times as wide as the others (`IDEIL_PASS3D_MARK`), and are drawn after them,
+over the thin edge below. To show their whole width on slanted faces and in valleys they need the
+faces pushed back by three edge widths plus one pixel. With that bias for the whole picture, pixels
+along silhouettes all over the solid would change as the pointer moves over an edge (774 of them at
+1024 pixels on the sample plate), which reads as a flicker. So the marked edges get a render pass of
+their own in the same command buffer: it keeps the colors, clears the depth, draws the triangles into
+the depth alone (blended with alpha 0) with the larger bias, then the marked edges in front of them.
+Only pixels of the marked edges change. Without a marked edge there is no second pass.
+
+`CadGpu.marksOf` makes the runs of a view: the triangles of each marked face and the segments of
+each marked edge, in the colors of `Ideil.UI.Cad.Mark.color`, neighbors of one color joined. At most
+4096 runs of a kind are sent; when more were left, the view says that not all
+marked parts are shown (`Cad.GpuNote.marksCut`).
+
 ## When the shaders do not compile
 
 The pass compiles its shaders at its first use (`Backend.pass3dReady` or the first command). When
@@ -149,12 +186,6 @@ device, the compiler's message, or a pipeline that could not be made), draws not
 every upload and draw unavailable and every free done (there is nothing to free); `pass3dReady` is
 false, `Pass3DMeshes` fails the key of the view at its first upload, and the view keeps its
 picture from the CPU. The 2D backend is not affected.
-
-## Room for picking
-
-Picking (which face or edge is under the pointer) will add a second color attachment of ids to the
-same render pass, written by the same draws, and a readback of one pixel. The pass's descriptor,
-pipelines and uniform struct have room for it; nothing of it is built.
 
 ## The tests
 
@@ -166,7 +197,8 @@ pipelines and uniform struct have room for it; nothing of it is built.
   mesh that the C side no longer holds uploads it once more), the stub's answers as the C side's
   (a draw only into a 3D target, the whole commands before one cut short), the matrices against
   projections of a block's 8 corners by hand (orthographic, from two sides, and perspective), and
-  the far part. The stub answers from `Pass3D.Model`, the model of the C side's checks; it does not
+  the far part. For marks it checks the encoding, one draw and no upload when they change, and each
+  refusal. The stub answers from `Pass3D.Model`, the model of the C side's checks; it does not
   see texture commands, so a test names its 3D targets in the model.
 * The test program `ideil-pass3d-test` (`LeanTests/Pass3DGpu.lean`, `c/ideil_gpu_probe.c`)
   draws on the GPU without a window and reads the frame back: the nearer of two overlapping
@@ -174,7 +206,12 @@ pipelines and uniform struct have room for it; nothing of it is built.
   identical, edges on faces at 20° and 45° and in valleys at 30° and 45° (also 0.4 pixel off a pixel
   center) with every column of their width in the edge color at 64 and at 1024 pixels, an edge
   `10^-4` of the depth range behind its face shown, one 0.3 behind a face at 45° hidden, and
-  hostile commands refused without a draw or a crash. Each of these faults made it fail when
+  hostile commands refused without a draw or a crash. Of marks it checks that a marked face takes its
+  color on exactly the pixels that it had, that a marked edge shows its whole width (on slanted faces
+  and in valleys too), not through a face, and changes no pixel but its own, the refused runs, and a golden picture of a block with
+  marked faces and edges, one letter a pixel (`tests/fixtures/pass3d/marks.txt`), in the colors of a
+  dark and of a light theme; `--record` writes it again and `--pictures FOLDER` writes pictures of
+  the sample plate to look at. Each of these faults made it fail when
   planted: the depth test `always`; the depth loaded instead of cleared (`MTLLoadActionLoad`); the
   3D command buffer committed after the frame's flush; the faces without their slope bias; the
   edges without their margin toward the viewer. It then ends the pass and starts it on a text that is
@@ -195,7 +232,7 @@ pipelines and uniform struct have room for it; nothing of it is built.
 * **Waiting for the draw on the CPU before the frame.** Not needed: the queue orders the command
   buffers, and a wait would cost a GPU round trip on every frame.
 * **Meshes sent with every frame.** 24 MB a frame at a million triangles; the upload once and a
-  draw of 132 bytes a frame keep the frame's cost independent of the mesh.
+  draw of 140 bytes a frame keep the frame's cost independent of the mesh.
 * **Eviction decided in C.** It would be policy outside Lean; the C side checks the caps only as a
   guard.
 * **32-bit positions without the recentering.** Parts far from the origin would lose their small

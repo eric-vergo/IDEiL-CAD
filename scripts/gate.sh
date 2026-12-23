@@ -115,10 +115,10 @@ STUB_SHARDS="${IDEIL_GUI_SHARDS:-4}"
 LEFT_STAGES="unit unit-timing gui-timing engine-unit auto-blueprint fuzz pty provenance pace
 dmg-build crashdump pass3d cad-delivery"
 # the test executables doc-check reads the modules of (their build output must be current), and the
-# umbrella modules that no executable imports
+# umbrella modules and the test module that no executable imports
 DOC_TARGETS="ideil-test ideil-gui-test ideil-engine-test ideil-fuzz ideil-doc-check ideil-features ideil-reach
 ideil-kernel-test ideil-rt-test ideil-interp-test ideil-product ideil-gui-product ideil-native-test
-+Ideil.UI.Layout +IdeilGui +LeanTests.Support"
++Ideil.UI.Layout +IdeilGui +LeanTests.Support +LeanTests.CadBridge"
 
 # what the reach gate reads: every program of both builds and the native view's test program (their modules'
 # environments, every object of c/), the binaries for NativeSignatures, and every test module (the clock rule on the built environment)

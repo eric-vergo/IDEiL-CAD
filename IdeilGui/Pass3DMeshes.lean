@@ -123,12 +123,14 @@ with its use noted. A failed key gives nothing more and does not make its mesh. 
 the frees of the meshes let go to make room, the upload of `make ()` (made only then), and the
 draw; a key over 255 bytes (before `make`) or a mesh over `meshMaxBytes` bytes (after it) gives
 nothing more and fails the key (`failure?`). The mesh must be recentered on `box.center`
-(`Pass3D.Mesh.ofFloats`). -/
+(`Pass3D.Mesh.ofFloats`). The draw marks the runs `faces` and `edges` (`Pass3D.Span`); a change of
+them alone is a change of the draw. -/
 def frame (st : Meshes) (key : String) (make : Unit → Mesh) (cam : Camera) (box : Bounds)
-    (target : UInt32) (w h : Nat) (style : Style) : Array Cmd × Meshes :=
+    (target : UInt32) (w h : Nat) (style : Style)
+    (faces edges : Array Span := #[]) : Array Cmd × Meshes :=
   let (frees, st) := st.flushFreed
   let (clip, normal) := cam.matrices box w h
-  let drawWith (i : UInt32) : Cmd := .draw { mesh := i, target, clip, normal, style }
+  let drawWith (i : UInt32) : Cmd := .draw { mesh := i, target, clip, normal, style, faces, edges }
   if let some i := st.idOf key then
     (frees.push (drawWith i), { st with store := st.store.touch key })
   else if !st.needsMesh key then (frees, st)

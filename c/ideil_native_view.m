@@ -5,9 +5,9 @@
  * times the window's backing scale, and a change of either calls the resized hook (the live-resize frame
  * of c/ideil_gui_live.m in the GUI). Its backing layer comes from the layer maker a drawing backend sets
  * (a CAMetalLayer), else AppKit's own; the event code below does not depend on it. Mouse buttons, drags,
- * motion and the wheel go to the queue (c/ideil_native_queue.c) with the numbering and scaling of the
- * mouse words: the first press on a window that is not key acts (acceptsFirstMouse:), precise wheel deltas
- * are multiplied by 0.1, an event without a delta is dropped. Keys and text: c/ideil_native_keys.m. Web
+ * motion, the wheel and the pinch go to the queue (c/ideil_native_pointer.c) with the numbering and scaling of
+ * its records: the first press on a window that is not key acts (acceptsFirstMouse:), precise wheel deltas
+ * are multiplied by 0.1. Keys and text: c/ideil_native_keys.m. Web
  * views, the title bar and the menu are subviews of this view, under AppKit's own hit test.
  * Main thread. Objective-C (ARC): NSView, NSEvent and CALayer are AppKit and Core Animation API. */
 #ifdef __APPLE__
@@ -71,13 +71,17 @@ uint32_t ideil_native_mods(NSEventModifierFlags f) {
 - (void)mouseDragged:(NSEvent *)e { [self moved:e]; }
 - (void)rightMouseDragged:(NSEvent *)e { [self moved:e]; }
 - (void)otherMouseDragged:(NSEvent *)e { [self moved:e]; }
-/* The wheel in lines: precise deltas x 0.1; the phase (or the momentum phase) for the trace. */
+/* The wheel in lines (precise deltas x 0.1), with its phase and momentum phase. */
 - (void)scrollWheel:(NSEvent *)e {
   double dx = e.scrollingDeltaX, dy = e.scrollingDeltaY;
-  if (e.hasPreciseScrollingDeltas) { dx *= 0.1; dy *= 0.1; }
-  if (dx == 0 && dy == 0) return;
+  int precise = e.hasPreciseScrollingDeltas; if (precise) { dx *= 0.1; dy *= 0.1; }
   NSPoint p = [self at:e];
-  ideil_native_scroll(p.x, p.y, dx, dy, ideil_native_mods(e.modifierFlags), (int)(e.phase | e.momentumPhase << 8), e.timestamp);
+  ideil_native_scroll(p.x, p.y, dx, dy, ideil_native_mods(e.modifierFlags), (int)(e.phase | e.momentumPhase << 8), precise, e.timestamp);
+}
+/* Two fingers apart or together on the trackpad: the change of size since the event before. */
+- (void)magnifyWithEvent:(NSEvent *)e {
+  NSPoint p = [self at:e];
+  ideil_native_pinch(p.x, p.y, e.magnification, ideil_native_mods(e.modifierFlags), (int)e.phase, e.timestamp);
 }
 @end
 /* A new view of w x h points (retained for the caller: CFBridgingRelease it or make it a window's content). */

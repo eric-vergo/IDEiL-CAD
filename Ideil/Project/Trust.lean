@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.Document
 import Ideil.Project.ConfigDir
 import Ideil.Project.Setup
 import Ideil.Rt.Permit
@@ -40,6 +41,8 @@ that is open:
   the loose file itself. The second is the project, or the folder, in which the file really lies,
   because the text there runs. The two are one place unless a symbolic link in the path leads out of
   the workspace.
+* for the text of a tab (`forText`), there is one more: the place at which the text was read. It is
+  one of the two above until a link in the path of the tab gets another target.
 * for git, it is the top of the repository: the nearest directory at or above the folder with a
   `.git`. Git reads that configuration (`gitSubject`).
 
@@ -123,11 +126,22 @@ gets the canonical spelling of its nearest existing ancestor, followed by the re
 of a folder covers a new file in it, for each spelling that opened it. -/
 def canonical (p : System.FilePath) : IO String := ConfigDir.canonicalPath p
 
-/-- The trust of path `p` (a folder or a file), from the store. -/
+/-- The trust of path `p` (a folder or a file), from the store. A path whose physical path the
+system does not give (`Ideil.Rt.IO.exactPath?`) is restricted: nobody can tell which folder it is
+in. -/
 def levelOf (p : System.FilePath) : IO Trust := do
   let m ← mode
   if m == .off then return .unchecked
-  return TrustStore.decide m (← entries m) (← canonical p)
+  let some c ← Ideil.Rt.IO.exactPath? p | return .restricted
+  return TrustStore.decide m (← entries m) c.toString
+
+/-- The trust of the place `p`, a physical path that was read before. Only the records are asked,
+and no link that stands at `p` now is followed. Thus a folder whose place a link took later does not
+get the trust of the folder to which that link leads. -/
+def levelAt (p : System.FilePath) : IO Trust := do
+  let m ← mode
+  if m == .off then return .unchecked
+  return TrustStore.decide m (← entries m) p.toString
 
 /-- True if `path`, by its real path, is in the `src/` folder of a toolchain that IDEiL itself
 resolves. This is a toolchain installed under the home of elan (`Ideil.Rt.elanHome?`,
@@ -176,8 +190,9 @@ check for the path `abs`, which leads to it and belongs to the workspace `ws`. T
 when that place is in `ws`, whose trust covers it. Else it is one of these:
 
 * the shared packages folder of `ws` (`packagesFolder`), when a symbolic link in `abs` leads to it
-  and `real` is in a package directly in it. Thus IDEiL asks one time for the folder, and not for
-  each package. A folder that holds `ws` itself is never this subject;
+  and `real` is in a package in it, also one in a subfolder of its repository. Thus IDEiL asks one
+  time for the folder, and not for each package. A folder that holds `ws` itself is never this
+  subject;
 * the root of the Lake workspace of `real`;
 * a folder, when `real` is in no workspace (`linkedFolder`). -/
 private def placeBehindLink? (ws : Workspace) (abs real : System.FilePath) :
@@ -186,8 +201,9 @@ private def placeBehindLink? (ws : Workspace) (abs real : System.FilePath) :
   let some there ← (try engineWorkspace? real (toolchain := false) catch _ => pure none)
     | return some (← linkedFolder ws.realRoot abs real)
   let packages ← packagesFolder ws (← Ideil.Rt.IO.readControlText ws.manifest manifestProbeBytes)
-  if there.realRoot.parent == some packages && (← spelledIn abs packages) != packages &&
-      !Ideil.Core.Path.within packages.toString ws.realRoot.toString then
+  let holds (p : System.FilePath) : Bool :=
+    Ideil.Core.Path.within packages.toString p.toString
+  if holds there.realRoot && !holds ws.realRoot && (← spelledIn abs packages) != packages then
     return some (packages, .linkedFolder)
   return some (there.realRoot, .linkedProject)
 
@@ -195,17 +211,53 @@ private def placeBehindLink? (ws : Workspace) (abs real : System.FilePath) :
 must be trusted. The first is the root of the Lake workspace of `path` (`engineWorkspace?`, without
 a search for its toolchain), else `path` itself (a loose file). The second is the project or the
 folder in which `path` really lies, when a symbolic link anywhere in `path` leads out of that
-workspace (`placeBehindLink?`). The physical path is read from the disk at each call.
+workspace (`placeBehindLink?`). The physical path is read from the disk at each call. A `path` whose
+physical path the system does not give (`Ideil.Rt.IO.exactPath?`) is itself the only place, and it
+is restricted (`levelOf`).
 
-Thus neither place lends its trust to the other. A link in a trusted project does not run a file of
-another folder, and a trusted file does not run with the lakefile of another project. -/
+Thus neither place lends its trust to the other. A file that is opened through a link in a trusted
+project does not run when the folder that it lies in is not trusted, and a trusted file does not run
+with the lakefile of another project. What Lake compiles for a trusted project is not asked about:
+its lakefile selects these modules, also those that lie behind a link. -/
 def codeSubjects (path : System.FilePath) :
     IO (Array (System.FilePath × TrustSubjectKind)) := do
   let abs ← absolutize path
+  let some real ← Ideil.Rt.IO.exactPath? abs | return #[(path, .file)]
   let some ws ← (try engineWorkspace? abs (toolchain := false) catch _ => pure none)
     | return #[(path, .file)]
-  let real ← Ideil.Rt.IO.physicalPath abs
   return #[(ws.root, .lakeRoot)] ++ (← placeBehindLink? ws abs real).toArray
+
+/-- The place whose text the tab of `path` holds, as one more subject of a check, with its kind and
+its trust. The text was read at the physical path `readAt` (`Ideil.Core.Document.readAt`). The
+result is `none` when `codeSubjects path` covers that place. That is so when `path` still leads
+there, and when the place is in the Lake workspace of `path`. Else a link in `path` has another
+target now, or is gone, and the tab kept its text. The place is one of these:
+
+* `path`, always restricted, for a text whose place IDEiL could not tell (`Document.nowhere`);
+* the root of the Lake workspace of `readAt`;
+* the folder that holds `readAt`, when it is in no workspace. It is the file itself when `path` is
+  in no workspace either, and when that folder also holds the workspace of `path`.
+
+The trust is that of the place as it was then (`levelAt`): when a link stands there now, the folder
+to which it leads says nothing about the text. -/
+def textSubject? (path readAt : System.FilePath) :
+    IO (Option (System.FilePath × TrustSubjectKind × Trust)) := do
+  let abs ← absolutize path
+  if readAt == Ideil.Core.Document.nowhere then return some (abs, .file, .restricted)
+  if (← Ideil.Rt.IO.exactPath? abs) == some readAt then return none
+  let holds (d p : System.FilePath) : Bool :=
+    Ideil.Core.Path.within d.toString p.toString
+  let ws? ← try engineWorkspace? abs (toolchain := false) catch _ => pure none
+  if ws?.any fun ws => holds ws.realRoot readAt then return none
+  if (← Ideil.Rt.IO.exactPath? readAt) == some readAt then
+    if let some there ← (try engineWorkspace? readAt (toolchain := false)
+        catch _ => pure none) then
+      return some (there.realRoot, .linkedProject, ← levelAt there.realRoot)
+  let own ← levelAt readAt
+  let some ws := ws? | return some (readAt, .file, own)
+  let folder := readAt.parent.getD readAt
+  if own != .restricted || holds folder ws.realRoot then return some (readAt, .file, own)
+  return some (folder, .linkedFolder, own)
 
 /-- The directory whose configuration git reads in `root`. It is the nearest directory with a `.git`
 at or above the real path of `root`. The `.git` is a directory, or a file for a worktree or
@@ -234,6 +286,16 @@ def forWorkspace (path : System.FilePath) : IO Trust := do
     let t ← levelOf p
     if t == .restricted then return t
   return .trusted
+
+/-- The trust for an elaboration of the text that the tab of `path` holds: that of `path` now
+(`forWorkspace`), and that of the place at which the text was read (`textSubject?`). Both must be
+trusted. -/
+def forText (path : System.FilePath) (readAt? : Option System.FilePath) : IO Trust := do
+  let now ← forWorkspace path
+  if now != .trusted then return now
+  let some readAt := readAt? | return now
+  let some (_, _, level) ← textSubject? path readAt | return now
+  return level
 
 /-- The trust for git in `root` (`gitSubject`). -/
 def forGit (root : System.FilePath) : IO Trust := do
@@ -276,6 +338,24 @@ def decide (e : Ideil.Rt.Permit.For) (path : System.FilePath) : IO (Except Strin
     | _ => forWorkspace path
   if ← lets t (effectOf e) then return .ok path.toString
   return .error (Trust.refusal (effectOf e))
+
+/-- The refusal of `e` for the text that the tab of `path` holds, read at `readAt?`, or `none` when
+it may run now (`forText`). -/
+def refused? (e : Ideil.Rt.Permit.For) (path : System.FilePath)
+    (readAt? : Option System.FilePath := none) : IO (Option String) := do
+  let t ← try forText path readAt? catch _ => pure .restricted
+  return if ← lets t (effectOf e) then none else some (Trust.refusal (effectOf e))
+
+/-- The permit of a process for `e` that runs in the folder `root`, on behalf of the file or folder
+`asked`, whose text was read at `readAt?`. The trust decision is asked about `root`, because the
+lakefile there runs, and about `asked` (`refused?`). Both are asked again each time that the permit
+is looked at (`Ideil.Rt.Permit.stillHeld`). Thus a link in `asked` that gets another target after
+`root` was looked up gives no permission for `root`. It throws the refusal. -/
+def permitFor (e : Ideil.Rt.Permit.For) (root asked : System.FilePath)
+    (readAt? : Option System.FilePath := none) : IO (Ideil.Rt.Permit e) := do
+  let permit ← Ideil.Rt.Permit.ask e root
+  if let some why ← refused? e asked readAt? then throw (IO.userError why)
+  return permit.withEnd (refused? e asked readAt?)
 
 /-- The one installation of the process's trust decision, as the program starts
 (`Ideil.Rt.Permit.installTrustDecision` refuses a second one). -/
@@ -331,15 +411,14 @@ def remembered (p : System.FilePath) : IO Bool := do
   if (← mode) == .off then return false
   return TrustStore.remembers (← restrictedEntries) (← canonical p)
 
-/-- Edits the text of the remembered records with `f` (with the canonical path of `p` given). The
-result is `false` in these cases:
+/-- Edits the text of the remembered records with `f`, for exactly the path `c`. The result is
+`false` in these cases:
 
 * there is no file for them;
 * the file cannot be read (it is kept as it is), or cannot be written;
-* `p` is not recordable. -/
-private def editRestricted (p : System.FilePath) (f : String → String → String)
+* `c` is not recordable. -/
+private def editRestricted (c : String) (f : String → String → String)
     (session : Array String → String → Array String) : IO Bool := do
-  let c ← canonical p
   unless TrustStore.recordable c do return false
   let some file ← restrictedFile? | do
     if !(← sessionOnly (← mode)) then return false
@@ -352,74 +431,91 @@ private def editRestricted (p : System.FilePath) (f : String → String → Stri
     | .refused _ | .notText _ => return false
   ConfigDir.writeText file (f text c)
 
-/-- Remembers **Stay restricted** for `p`, by its canonical path (`editRestricted`). There is
-nothing to do (`true`) when `p` is not restricted now (trusted in the meantime, from a different
-window). -/
-def rememberRestricted (p : System.FilePath) : IO Bool := do
-  if (← levelOf p) != .restricted then return true
-  editRestricted p TrustStore.add fun rs c => if rs.contains c then rs else rs.push c
+/-- Remembers **Stay restricted** for exactly the path `c`, a subject as a check named it
+(`editRestricted`; no link is followed). There is nothing to do (`true`) when `c` is not restricted
+now (trusted in the meantime, from a different window). -/
+def rememberNamed (c : String) : IO Bool := do
+  if (← levelAt c) != .restricted then return true
+  editRestricted c TrustStore.add fun rs c => if rs.contains c then rs else rs.push c
 
-/-- Forgets the remembered **Stay restricted** of exactly `p`. The result is `true` when there was
-none. -/
-def forgetRestricted (p : System.FilePath) : IO Bool := do
-  if !(← remembered p) then return true
-  editRestricted p TrustStore.remove fun rs c => rs.filter (· != c)
+/-- Remembers **Stay restricted** for `p`, by its canonical path (`rememberNamed`). -/
+def rememberRestricted (p : System.FilePath) : IO Bool := do rememberNamed (← canonical p)
 
-/-- Records `p` (a folder or a loose file) as trusted, by its canonical path (in `sessionGrants`
-when `sessionOnly`). The result is `false` in these cases:
+/-- Forgets the remembered **Stay restricted** of exactly the path `c`, as a check named it. The
+result is `true` when there was none. -/
+def forgetNamed (c : String) : IO Bool := do
+  if (← mode) == .off || !TrustStore.remembers (← restrictedEntries) c then return true
+  editRestricted c TrustStore.remove fun rs c => rs.filter (· != c)
+
+/-- Forgets the remembered **Stay restricted** of `p`, by its canonical path (`forgetNamed`). -/
+def forgetRestricted (p : System.FilePath) : IO Bool := do forgetNamed (← canonical p)
+
+/-- Records exactly the path `c`, a subject as a check named it (`subjectsOf`), as trusted (in
+`sessionGrants` when `sessionOnly`). No link is followed: when a link stands at `c` by now, the
+folder to which it leads was not in the question. The result is `false` in these cases:
 
 * there is no store file;
 * the file cannot be read (it is kept as it is);
 * the file was not written;
 * the path cannot be recorded as itself (`TrustStore.recordable`: it has a line break, a control
   character, or a blank at an edge). -/
-def grant (p : System.FilePath) : IO Bool := do
-  unless TrustStore.recordable (← canonical p) do return false
+def grantNamed (c : String) : IO Bool := do
+  unless TrustStore.recordable c do return false
   let some f ← file? | do
     if !(← sessionOnly (← mode)) then return false
-    let c := TrustStore.dropSlashes (← canonical p)
+    let c := TrustStore.dropSlashes c
     sessionGrants.modify fun gs => if gs.contains c then gs else gs.push c
-    discard <| forgetRestricted p
+    discard <| forgetNamed c
     return true
   let text ← match ← ConfigDir.read f ConfigDir.smallCap with
     | .ok t => pure t
     | .absent => pure ""
     | .refused _ | .notText _ => return false
-  let ok ← ConfigDir.writeText f (TrustStore.add text (← canonical p))
+  let ok ← ConfigDir.writeText f (TrustStore.add text c)
   -- trusting a folder forgets a remembered Stay restricted for it
-  if ok then discard <| forgetRestricted p
+  if ok then discard <| forgetNamed c
   return ok
 
-/-- Removes the record of exactly `p` (records above or below it stay), and a remembered **Stay
-restricted** of it. The result is `false` when there is no store file, or the file was not
-written. It is also `false` when the file cannot be read (it is kept as it is). -/
-def revoke (p : System.FilePath) : IO Bool := do
+/-- Records `p` (a folder or a loose file) as trusted, by its canonical path (`grantNamed`). -/
+def grant (p : System.FilePath) : IO Bool := do grantNamed (← canonical p)
+
+/-- Removes exactly the record `c`, as the store has it (records above or below it stay), and a
+remembered **Stay restricted** of it. No link is followed: a record stays the same record when a
+link takes the place of its folder. The result is `false` when there is no store file, or the file
+was not written. It is also `false` when the file cannot be read (it is kept as it is). -/
+def revokeNamed (c : String) : IO Bool := do
   let some f ← file? | do
     if !(← sessionOnly (← mode)) then return false
-    let c := TrustStore.dropSlashes (← canonical p)
+    let c := TrustStore.dropSlashes c
     sessionGrants.modify (·.filter (· != c))
     return true
   let text ← match ← ConfigDir.read f ConfigDir.smallCap with
     | .ok t => pure t
     | .absent => return true
     | .refused _ | .notText _ => return false
-  let ok ← ConfigDir.writeText f (TrustStore.remove text (← canonical p))
+  let ok ← ConfigDir.writeText f (TrustStore.remove text c)
   -- a stale remembered choice would keep the next session from asking
-  if ok then discard <| forgetRestricted p
+  if ok then discard <| forgetNamed c
   return ok
+
+/-- Removes the record of `p`, by its canonical path (`revokeNamed`). -/
+def revoke (p : System.FilePath) : IO Bool := do revokeNamed (← canonical p)
 
 /-- The subjects of a trust check of `path` (`AppJob.checkTrust`):
 
 * for a workspace root (`file = false`): the places whose code runs (`codeSubjects`) when it is in a
   Lake workspace, and the top of its repository when there is one;
 * for a file: the places whose code runs, which is the file itself outside each Lake workspace;
+* for a file whose text the tab read at `readAt?`: also that place, when it is another one
+  (`textSubject?`);
 * none for the source of a toolchain (`toolchainSource`).
 
 There is one subject for each canonical path. A Lake root that is also the top of the repository
 is named one time, as the Lake project. Each subject has its level (`levelOf`) and the records
 that cover it (`recordsFor`). When it is restricted, it also tells if **Stay restricted** is
 remembered for it (`remembered`). -/
-def subjectsOf (path : System.FilePath) (file : Bool) : IO (Array TrustSubject) := do
+def subjectsOf (path : System.FilePath) (file : Bool)
+    (readAt? : Option System.FilePath := none) : IO (Array TrustSubject) := do
   -- an installed toolchain's own sources (Go to Definition into `Init`, `Lean`, `Std`, `Lake`)
   -- open read-only with no engine: nothing of theirs runs, so nothing is asked
   if file then
@@ -436,6 +532,16 @@ def subjectsOf (path : System.FilePath) (file : Bool) : IO (Array TrustSubject) 
       let level ← levelOf p
       let kept ← if level == .restricted then remembered p else pure false
       out := out.push { path := c, kind, level, records := ← recordsFor p, remembered := kept }
+  if let some readAt := readAt? then
+    if let some (p, kind, level) ← textSubject? path readAt then
+      let c := TrustStore.dropSlashes p.toString
+      if out.any (·.path == c) then
+        if level == .restricted then
+          out := out.map fun t => if t.path == c then { t with level, records := #[] } else t
+      else
+        let kept := level == .restricted && TrustStore.remembers (← restrictedEntries) c
+        let records := (← entries (← mode)).filter (TrustStore.coversOne · c)
+        out := out.push { path := c, kind, level, records, remembered := kept }
   return out
 
 end Ideil.Project.Trust

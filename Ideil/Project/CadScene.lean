@@ -58,6 +58,8 @@ def checkLinks (text : String) (l : CadLinks) : Except String CadLinks := do
   for f in l.faces do
     if f.size > maxLinksPerFace then throw "too many pieces of source for one face"
     if f.any (· ≥ l.parts.size) then throw "a face names a piece that is not there"
+  if l.made.size != l.faces.size || (l.made.zip l.faces).any (fun (n, f) => n > f.size) then
+    throw "a face has fewer pieces than made it"
   let lines := (text.splitOn "\n").toArray
   let parts := l.parts.map fun p =>
     if p.module?.isSome then p else { p with range? := p.range?.filter (rangeIn lines) }
@@ -123,9 +125,9 @@ def Session.answerOf {α : Type} (s : Session) (req : Nat → Req) (ms : Nat) (w
   | .ok resp =>
     if let some why ← s.refusal then return .error why
     if let some why ← s.settingsWarning? then return .error why
-    let (dv, text) ← s.doc.get
-    if dv != v then return .error staleText
-    return take resp v text
+    let d ← s.doc.get
+    if d.version != v then return .error staleText
+    return take resp v d.text
 
 /-- Which source text made each face of the scene `hash` of `decl`, checked (`checkLinks`). -/
 def Session.links (s : Session) (decl : Lean.Name) (hash : String) :

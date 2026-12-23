@@ -21,15 +21,15 @@ the list of commands can import it.
 namespace Ideil.UI.Cad.Ready
 
 /-- The commands that select parts and lead to their source are complete. -/
-def select : Bool := false
+def select : Bool := true
 
 /-- The rings are complete. -/
-def ring : Bool := false
+def ring : Bool := true
 
 /-- Sketch mode is complete. -/
 def sketch : Bool := true
 
 /-- The CAD worker answers which source text made each face. -/
-def links : Bool := false
+def links : Bool := true
 
 end Ideil.UI.Cad.Ready

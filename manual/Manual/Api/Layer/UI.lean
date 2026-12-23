@@ -124,6 +124,8 @@ import Manual.Api.Ideil.UI.QuickPick
 import Manual.Api.Ideil.UI.QuitRule
 import Manual.Api.Ideil.UI.Reduce
 import Manual.Api.Ideil.UI.Ring
+import Manual.Api.Ideil.UI.RingIcons
+import Manual.Api.Ideil.UI.RingSets
 import Manual.Api.Ideil.UI.RowScroll
 import Manual.Api.Ideil.UI.Run
 import Manual.Api.Ideil.UI.RunAutoBlueprint
@@ -403,7 +405,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PxPick"}[`Ideil.UI.PxPick`] — The quick pick in pixels
 * {ref "api-Ideil.UI.PxPicker"}[`Ideil.UI.PxPicker`] — The color picker of the theme editor in
   pixels
-* {ref "api-Ideil.UI.PxRing"}[`Ideil.UI.PxRing`] — A ring of commands in pixels
+* {ref "api-Ideil.UI.PxRing"}[`Ideil.UI.PxRing`] — A ring in pixels
 * {ref "api-Ideil.UI.PxScroll"}[`Ideil.UI.PxScroll`] — Overlay scrollbars and sashes in pixels
 * {ref "api-Ideil.UI.PxSide"}[`Ideil.UI.PxSide`] — The activity bar and the side bar in pixels
 * {ref "api-Ideil.UI.PxSketch"}[`Ideil.UI.PxSketch`] — A sketch in pixels
@@ -420,7 +422,9 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.QuitRule"}[`Ideil.UI.QuitRule`] — The quit rule: unsaved text is never lost
   without a word
 * {ref "api-Ideil.UI.Reduce"}[`Ideil.UI.Reduce`] — Reducer building blocks
-* {ref "api-Ideil.UI.Ring"}[`Ideil.UI.Ring`] — Rings of commands
+* {ref "api-Ideil.UI.Ring"}[`Ideil.UI.Ring`] — Rings of commands over a CAD view
+* {ref "api-Ideil.UI.RingIcons"}[`Ideil.UI.RingIcons`] — The drawn icons of the rings
+* {ref "api-Ideil.UI.RingSets"}[`Ideil.UI.RingSets`] — What the rings hold
 * {ref "api-Ideil.UI.RowScroll"}[`Ideil.UI.RowScroll`] — Scroll positions by points over rows
 * {ref "api-Ideil.UI.Run"}[`Ideil.UI.Run`] — How a command runs
 * {ref "api-Ideil.UI.RunAutoBlueprint"}[`Ideil.UI.RunAutoBlueprint`] — Blueprint: Extract from Code
@@ -471,8 +475,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunPanel"}[`Ideil.UI.RunPanel`] — Find bar, panel tabs, diagnostics navigation,
   back and forward
 * {ref "api-Ideil.UI.RunPick"}[`Ideil.UI.RunPick`] — The quick pick and the mouse
-* {ref "api-Ideil.UI.RunRing"}[`Ideil.UI.RunRing`] — Rings of commands: the pointer, the keys and
-  the commands
+* {ref "api-Ideil.UI.RunRing"}[`Ideil.UI.RunRing`] — The rings over a CAD view: the reducer side
 * {ref "api-Ideil.UI.RunScaffold"}[`Ideil.UI.RunScaffold`] — Blueprint: Create from Code
 * {ref "api-Ideil.UI.RunScratch"}[`Ideil.UI.RunScratch`] — Scratchpad: reducer
 * {ref "api-Ideil.UI.RunSearch"}[`Ideil.UI.RunSearch`] — Find and Replace in Files: reducer
@@ -851,6 +854,10 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.Reduce}
 
 {include 1 Manual.Api.Ideil.UI.Ring}
+
+{include 1 Manual.Api.Ideil.UI.RingIcons}
+
+{include 1 Manual.Api.Ideil.UI.RingSets}
 
 {include 1 Manual.Api.Ideil.UI.RowScroll}
 

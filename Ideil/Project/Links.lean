@@ -17,12 +17,6 @@ the message of Lean does not say why. `linkNote?` names the link and the two pro
 
 namespace Ideil.Project
 
-/-- True if `path` itself is a symbolic link. -/
-def isLink (path : System.FilePath) : IO Bool := do
-  match ← path.symlinkMetadata.toBaseIO with
-  | .ok m => return (m.type matches .symlink)
-  | .error _ => return false
-
 /-- Why `file` does not have the settings of the project that its path goes through. The link is the
 nearest one on the path that is in a project other than that of the file (`engineWorkspace?`). The
 result is `none` when there is no such link. -/
@@ -32,7 +26,7 @@ def linkNote? (file : System.FilePath) : IO (Option String) := do
   for _ in [0:64] do
     let some up := d.parent | break
     if up == d then break
-    if ← isLink d then
+    if ← Ideil.Rt.IO.isLink d then
       if let some place ← engineWorkspace? up (toolchain := false) then
         if place.realRoot != ws.realRoot then
           return some s!"the path of this file goes through the link {d}, which leads to \

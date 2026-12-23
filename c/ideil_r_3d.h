@@ -25,6 +25,8 @@ enum { IDEIL_PASS3D_DONE, IDEIL_PASS3D_REFUSED, IDEIL_PASS3D_UNAVAILABLE };  /* 
 #define IDEIL_PASS3D_MESHES 8                       /* meshes held at most (IdeilGui.Pass3D.maxMeshes) */
 #define IDEIL_PASS3D_MESH_MAX (64ull << 20)         /* bytes of one mesh at most (IdeilGui.Pass3D.meshMaxBytes) */
 #define IDEIL_PASS3D_BYTES (256ull << 20)           /* bytes of all meshes at most (IdeilGui.Pass3D.capBytes) */
+#define IDEIL_PASS3D_SPANS 4096                     /* spans of each kind in a draw at most (IdeilGui.Pass3D.maxSpans) */
+#define IDEIL_PASS3D_MARK 3                         /* the width of a marked edge over that of the others */
 #define IDEIL_PASS3D_DEPTHS 4                       /* depth textures kept, one a target size: the views of a frame */
 /* 1 when the pass can draw: a device, and its shaders compiled (tried once; a failure said once on stderr). */
 int ideil_r_pass3d_ready(void);
@@ -36,9 +38,13 @@ int ideil_r_pass3d_upload(uint32_t id, const void *verts, uint32_t nv, const voi
 int ideil_r_pass3d_free(uint32_t id);  /* mesh `id` let go (done also when it is not held) */
 /* Mesh `id` drawn into the 3D target `t`: cleared to rgba[0], the depth cleared, the faces in rgba[1]
  * shaded by their normal (`nrm`, 3 x 3 by columns), the edges `width` pixels wide in rgba[2] in front of
- * the faces and rgba[3] behind them (alpha 0: not drawn); `clip` is 4 x 4 by columns. Committed at once. */
+ * the faces and rgba[3] behind them (alpha 0: not drawn); `clip` is 4 x 4 by columns. A span is three words: its first triangle or
+ * segment, their count, its color. The triangles of the `nf` spans at `faces` take their span's color in place of
+ * rgba[1], opaque, its alpha the least brightness that the shading leaves (rgba[1] keeps 0.3); the segments of the `ne` spans at `edges` are drawn again after all edges, IDEIL_PASS3D_MARK times as
+ * wide, in their span's color. Refused: more spans than IDEIL_PASS3D_SPANS, one past the mesh, or one that starts
+ * before the end of the one before it. Committed at once. */
 int ideil_r_pass3d_draw(uint32_t id, IdeilRTex *t, const float clip[16], const float nrm[9], const uint32_t rgba[4],
-                  float width);
+                  float width, const void *faces, uint32_t nf, const void *edges, uint32_t ne);
 void ideil_r_pass3d_wait(void);      /* the last committed draw finished on the GPU */
 void ideil_r_pass3d_shutdown(void);  /* before the window closes: the GPU done, every mesh and pipeline freed */
 #endif

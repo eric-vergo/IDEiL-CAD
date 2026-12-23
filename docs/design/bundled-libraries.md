@@ -53,7 +53,7 @@ A change to either list requires a review of both.
 Lean's `.ilean` files and the sources are not shipped: an import reads only `.olean` files, and
 go-to-definition into the library has no source to show.
 
-The app carries 47 kernel, 31 command and 19 sketcher modules in `Contents/Resources/lean-libs`,
+The app carries 50 kernel, 33 command and 19 sketcher modules in `Contents/Resources/lean-libs`,
 the plugins in `Contents/Frameworks`, and `cad-measure` and `cad-entry` in `Contents/MacOS`.
 The CAD plugin also links the startup object, which has no module in the installed set.
 
@@ -556,9 +556,11 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
   editor names, and the command or the build that it advises, run as it stands),
   `other-installation` (a module of another installation's library in both editors),
-  `prepared-lakes` (which folders of private Lakes a new one replaces) and `running-engine` (the next
-  file of an engine that runs, over a module that only the private Lake knows as old, also when the
-  project gets a folder with the library's name meanwhile).
+  `start-memory` (what a worker keeps of the import of its start), `start-order` (the command before
+  the compiled code of a project), `start-files` (the small module `CadView.Cad.Start` of another
+  build in an installation), `prepared-lakes` (which folders of private Lakes a new one replaces) and
+  `running-engine` (the next file of an engine that runs, over a module that only the private Lake
+  knows as old, also when the project gets a folder with the library's name meanwhile).
 - `LeanTests/PrivateLake.lean` (`ideil-engine-test --lake-setup`): which builds need the private
   Lake, when the warning says Build (F7), and the rules of the folder of private Lakes on small
   stand-ins. `tests/pty/test_project_settings.py`, `InstalledAppTest`: F7 in the terminal editor

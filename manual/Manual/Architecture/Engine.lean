@@ -606,6 +606,8 @@ almost no CPU, for any load of the machine, so its total never grows.
 leancad can continue to compute a solid after its `#cad` stopped waiting. The worker counts these
 computations ({name}`Ideil.Engine.Computing`). While one of them is for a solid of the present text,
 the rule does not replace the worker, because a new worker would start the same computation again.
+When such a computation ends, the engine elaborates the same text again from that `#cad` on
+({name}`Ideil.Engine.Embedded.cutFrom?`). Thus the number comes by itself.
 This also applies when you type around the solid: the computation goes on for the new text, and
 leancad computes the solid one time. When the text no longer has the solid, the rule replaces the
 worker.
@@ -643,7 +645,10 @@ which case it is:
 If, after 10 s, IDEiL still creates the engine itself because the lookup of Lake
 (`lake setup-file`) did not answer, the status detail is `(waiting for Lake's lookup)`. The message
 tells this. A lookup that goes past its limit of ten minutes ends with a warning that names Restart
-Engine. This command creates the engine with a new lookup.
+Engine. This command creates the engine with a new lookup. One operation on an engine runs at a
+time, so a restart and a switch to a different tab wait for this creation. A restart ends its lookup
+immediately, and a switch ends it when it took more than 10 s
+({name Ideil.UI.EngineBridge.endLookup}`EngineBridge.endLookup`).
 
 ## A Worker per Open Document
 %%%
@@ -858,6 +863,8 @@ of Lake, and removes such folders that no installation uses.
 The private compiler starts the command with a plugin. In the editor,
 {api}`Ideil.Engine.Embedded.CadHost` gives each command of a document its permission. A document is
 the file of one engine over one import. The shared worker loads the command before project plugins.
+It imports only the small module `CadView.Cad.Start` to start it, because an engine keeps what it
+imports there in memory.
 An engine that interprets it loses this permission if it tries to load native code.
 
 The permission of a command stays while the text up to the end of the command is that of the present

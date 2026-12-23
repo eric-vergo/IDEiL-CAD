@@ -26,6 +26,9 @@ fileicons
 image-reopen
 cad-view
 cad-gpu
+cad-pick
+cad-pick-cpu
+cad-ring
 cad-controller
 cad-sketch
 search

@@ -9,7 +9,7 @@ describes what the replay reaches, why it runs two checkers, how it runs inside 
 it leaves trusted, and IDEiL's part in it.
 
 The replay is code of the verso-blueprint fork that builds IDEiL's sites, at the revision
-`generator/lake-manifest.json` pins (`VersoBlueprint` at `64883f4b`).
+`generator/lake-manifest.json` pins (`VersoBlueprint` at `c9dc314c`).
 Paths written `fork:…` are in that package's sources at that revision, which Lake checks out under
 `generator/.lake/packages/VersoBlueprint/`: `fork:src/VersoBlueprint/Stats/RunReplay.lean` holds the two halves
 of a replay (`loadModules`, `restingAxioms`, `prepareExport` in the worker; `checkExport`, `parseAnswer`,

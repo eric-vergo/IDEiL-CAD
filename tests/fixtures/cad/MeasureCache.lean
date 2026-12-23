@@ -17,6 +17,8 @@ so. So each order of an edit, a command that asks and the end of the computation
   command. A computation that failed leaves nothing.
 * `orders`: a computation belongs to the first command that asked for it, as long as a document has
   this command, and then to the next one that asks and that a document has.
+* `left`: a host hears of a command that stopped waiting when the computation has ended, and the memo
+  has the value or the reason by then.
 * `counted`: a computation holds the guard of the command to which it belongs until it ends, and no
   other one. The engine counts by this.
 -/
@@ -86,7 +88,7 @@ private def command (number : UInt64 := 1) (cancel? : Option IO.CancelToken := n
   let session ← withReader ({ · with cancelTk? := cancel? }) <| beginSession fun _ _ =>
     return ⟨number, {}, none, fun _ f => do
       asked.modify (· + 1)
-      f (if ← there.get then .ordinary else .stale)⟩
+      f (if ← there.get then .ordinary else .stale), none⟩
   return ⟨session, there, asked⟩
 
 /-- The command of `c` can publish no more, by `go`, and its computation ends after that. -/
@@ -195,7 +197,7 @@ private def guarded (k : MemoKey) (work : Task (Except String Candidate)) :
   let held ← IO.Promise.new (α := Unit)
   let session ← beginSession fun _ _ =>
     return ⟨1, {}, none, fun _ f => do
-      unless ← held.isResolved do f (if ← there.get then .ordinary else .stale)⟩
+      unless ← held.isResolved do f (if ← there.get then .ordinary else .stale), none⟩
   discard <| candidateTask session k (pure work)
   return (there, held.result?)
 
@@ -221,6 +223,39 @@ private def counted (k large : MemoKey) : CoreM Unit := do
     else
       done.resolve (.ok sample)
       free s!"{name}, at the end" first true
+
+/-- A command stops waiting. Its host hears of it, once the value or the reason is there. -/
+private def left (k large : MemoKey) : CoreM Unit := do
+  let ask (s : Session) (k : MemoKey) (work : Task (Except String Candidate)) (wait : Nat) :=
+    candidateTask s k (pure work) wait
+  let start (k : MemoKey) : CoreM (IO.Promise (Except String Candidate) × Bool × Task Unit) := do
+    let heard ← IO.mkRef (none : Option (Task Unit))
+    let s ← beginSession fun _ _ =>
+      return ⟨1, {}, none, fun _ f => f .ordinary, some fun t => heard.set (some t)⟩
+    let done ← IO.Promise.new
+    let told ← leave s k (← ask s k (done.resultD (.error "lost")) 10)
+    return (done, told, (← heard.get).getD (.pure ()))
+  let s := (← command).session
+  -- a value
+  let (done, told, ended) ← start k
+  if !told || (← IO.hasFinished ended) then throwError "left: the host heard of the end too early"
+  done.resolve (.ok sample)
+  IO.wait ended
+  probe s k true
+  -- an error: it is there for the command that waits as long as before, and not for a longer wait
+  let k := { k with depth := 7 }
+  let (done, _, ended) ← start k
+  IO.sleep 50
+  done.resolve (.error "failed")
+  IO.wait ended
+  let some (.error "failed") ← awaitFor (← ask s k (.pure (.error "again")) 10) 60000
+    | throwError "left: no reason"
+  let some (.error "again") ← awaitFor (← ask s k (.pure (.error "again")) 600000) 60000
+    | throwError "left: a longer wait does not start it again"
+  -- no place in the memo, no computation, and a host that does not hear
+  if (← start large).2.1 then throwError "left: the memo has no such computation"
+  let t ← ask s k (.pure (.error "again")) 600000
+  if ← leave s k t then throwError "left: this host hears nothing"
 
 private def lifetimes : CoreM Unit := do
   let tk ← IO.CancelToken.new
@@ -250,6 +285,8 @@ private def lifetimes : CoreM Unit := do
       let some (.ok _) ← awaitFor t 60000 | throwError "no mark")
   angles
   let chunk := "".pushn 'x' (1024 * 1024)
+  let huge := { ← new with code := Array.replicate 40 (Name.anonymous, chunk) }
+  left (← new) huge
   counted (← new) { ← new with code := Array.replicate 40 (Name.anonymous, chunk) }
 
 run_cmd Elab.Command.liftCoreM do

@@ -50,6 +50,16 @@ tag := "api-IdeilGui.Script-defs"
 
 {apiDecl IdeilGui.Script.int?}
 
+{apiDecl IdeilGui.Script.modsOf}
+
+{apiDecl IdeilGui.Script.phaseOf?}
+
+{apiDecl IdeilGui.Script.scrollEvent}
+
+{apiDecl IdeilGui.Script.strokeEvents}
+
+{apiDecl IdeilGui.Script.stampStroke}
+
 {apiDecl IdeilGui.Script.mouseEvents}
 
 {apiDecl IdeilGui.Script.menuEvent}

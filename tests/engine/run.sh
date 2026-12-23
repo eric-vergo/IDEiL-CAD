@@ -95,6 +95,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
   lanes+=(cadscan)  # the rules of the scan of #cad, the key of its memo, the numbers it refuses, by data alone
   lanes+=(cadworker)  # the CAD worker and its supervisor
+  lanes+=(cadlinks)  # from a face to the source text that made it
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(helpers)  # a worker whose document starts a process with the default streams
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -2079,6 +2080,17 @@ streams_doc() {
   printf '  discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["%s", "%s"] }\n' "$1" "$2"
   printf '  for _ in [0:6000] do\n    if ← System.FilePath.pathExists "%s" then break\n    IO.sleep 10\n' "$2"
 }
+
+if lane cadlinks; then  # which source text made each face, asked of the CAD worker (LeanTests/CadLinks.lean)
+  cl="$(cd "$(mktemp -d /tmp/ideil-cadlinks.XXXXXX)" && pwd -P)"
+  mkdir -p "$cl/docs"
+  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cl/home" "$hbin" --cad-links "$cl/docs" >"$out/cadlinks.out" 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadlinks: the links from faces to the source"; sed 's/^/    /' "$out/cadlinks.out" | head -40
+  fi
+  rm -rf "$cl"
+fi
 
 # ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.
 if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)

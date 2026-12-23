@@ -28,6 +28,22 @@ shortTitle := "UI.RunRing"
 tag := "api-Ideil.UI.RunRing-defs"
 %%%
 
+{apiDecl Ideil.UI.State.ringView?}
+
+{apiDecl Ideil.UI.State.ringTime}
+
+{apiDecl Ideil.UI.State.ringUnder}
+
+{apiDecl Ideil.UI.State.ringPress}
+
+{apiDecl Ideil.UI.State.withRing}
+
+{apiDecl Ideil.UI.State.ringRun}
+
+{apiDecl Ideil.UI.State.ringOfPress?}
+
+{apiDecl Ideil.UI.State.ringButton}
+
 {apiDecl Ideil.UI.State.ringMouse}
 
 {apiDecl Ideil.UI.State.ringKey}
@@ -35,5 +51,7 @@ tag := "api-Ideil.UI.RunRing-defs"
 {apiDecl Ideil.UI.State.ringTick}
 
 {apiDecl Ideil.UI.State.cadWakeAt?}
+
+{apiDecl Ideil.UI.State.openRing}
 
 {apiDecl Ideil.UI.RunRing.handle}

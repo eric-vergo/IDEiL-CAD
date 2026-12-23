@@ -143,13 +143,14 @@ def textsOf (cs : List Char) : Nat → List String
 
 /-- Constructor calls and patterns for the uniform document API. -/
 private def constructors : Bool :=
-  let d : Document := ⟨"x", "x", true, true, true, false, false, false, false, none, none, none⟩
-  let a := Document.mk "x" "x" true true true false false false false none none none
+  let d : Document :=
+    ⟨"x", "x", true, true, true, false, false, false, false, none, none, none, none⟩
+  let a := Document.mk "x" "x" true true true false false false false none none none none
   let b : Document.Decoded := ⟨{}, true, false, false⟩
   let c := Document.Decoded.mk {} true false false
   let e : Document.Decoded :=
     { buf := { lines := #["x", "y"] }, finalNewline := true, crlf := false, leanDiffers := false }
-  let ⟨_, _, nl, _, _, _, _, _, _, _, _, _⟩ := d
+  let ⟨_, _, nl, _, _, _, _, _, _, _, _, _, _⟩ := d
   let ⟨_, finalNewline, crlf, _⟩ := b
   nl == a.finalNewline && finalNewline == c.finalNewline && crlf == c.crlf &&
     Document.encode e.buf e.finalNewline e.crlf == "x\ny\n"

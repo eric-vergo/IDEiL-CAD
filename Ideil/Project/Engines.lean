@@ -676,12 +676,24 @@ def confirmImport (permit : Ideil.Rt.Permit .engine) (req : Engine.ImportRequest
 
 /-! ### The engines of IDEiL -/
 
+/-- The setup for an engine that the caller waits for: `startSetup`, whose question to Lake also
+ends when `ended` gives a reason. Then nobody wants the engine any more, and the function throws. -/
+private def awaitedSetup (permit : Ideil.Rt.Permit .engine) (ended : IO (Option String))
+    (ws : Workspace) (file : System.FilePath) (servePrecompiled : Bool) (asked : Asked) :
+    IO (SetupResult × Bool) := do
+  let answer ← startSetup (permit.withEnd ended) ws file (servePrecompiled := servePrecompiled)
+    (header? := asked.header?) (cad := asked.cad)
+  if let some why ← ended then throw (IO.userError (lookupStoppedMessage why))
+  return answer
+
 /-- An engine that runs Lean inside this process for `file`, with the project's `.olean` roots on
 its search path, and the project's info. `goalTimeoutMs` as in `createExternal`. `text?` is the text
 that the engine will be opened with, when it can be another one than that on disk. Its header then
-decides what Lake is asked about. -/
+decides what Lake is asked about. When `ended` gives a reason during that question, the question
+ends and the function throws. -/
 def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
-    (goalTimeoutMs : Nat := 5000) (text? : Option String := none) :
+    (goalTimeoutMs : Nat := 5000) (text? : Option String := none)
+    (ended : IO (Option String) := pure none) :
     IO (Engine.Engine × ProjectInfo) := do
   match ← engineWorkspace? file with
   | none =>
@@ -693,8 +705,7 @@ def createEmbedded (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
   | some ws =>
     let hostsPlugins ← Engine.Embedded.hostsPlugins
     let asked ← askedFor ws file text?
-    let (r, fast) ← startSetup permit ws file (servePrecompiled := !hostsPlugins)
-      (header? := asked.header?) (cad := asked.cad)
+    let (r, fast) ← awaitedSetup permit ended ws file (!hostsPlugins) asked
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     -- oleans of another toolchain cannot be imported by this process
     let warning? := match ws.foreignToolchain? with
@@ -752,6 +763,7 @@ worker (`runWithTimeout`), so whatever ends the worker ends the question.
 * `writeDeadlineMs?`: the worker is ended when a message waits longer for it to read it
   (`Supervised.State.writeDeadlineMs?`).
 * `text?`: the text that the engine will be opened with, as in `createEmbedded`.
+* `ended`: what ends the question to Lake before the start, as in `createEmbedded`.
 
 The result has the worker's handle (`Engine.Supervised.Handle`). Throws when the worker executable
 is missing (`Supervised.findWorker`). -/
@@ -760,7 +772,8 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
     (servePrecompiled? : Option Bool := none)
     (worker? : Option Engine.SharedRuntime.WorkerCmd := none)
     (gate : IO (Ideil.Rt.Permit .engine) := pure permit) (cad : Bool := false)
-    (writeDeadlineMs? : Option Nat := none) (text? : Option String := none) :
+    (writeDeadlineMs? : Option Nat := none) (text? : Option String := none)
+    (ended : IO (Option String) := pure none) :
     IO (Engine.Engine × Engine.Supervised.Handle × ProjectInfo) := do
   let cmd ← match worker? with
     | some w => pure w
@@ -782,8 +795,7 @@ def createSupervisedWith (permit : Ideil.Rt.Permit .engine) (file : System.FileP
         (·, false) <$>
           computeSearchPath permit ws file (header? := asked.header?) (cad := asked.cad)
       else
-        startSetup permit ws file (servePrecompiled := servePrecompiled?.getD !hostsPlugins)
-          (header? := asked.header?) (cad := asked.cad)
+        awaitedSetup permit ended ws file (servePrecompiled?.getD !hostsPlugins) asked
     let tag := ws.foreignToolchain?.map Workspace.shortToolchain
     let warning? := match ws.foreignToolchain? with
       | some t =>
@@ -811,10 +823,10 @@ def createSupervised (permit : Ideil.Rt.Permit .engine) (file : System.FilePath)
     (goalTimeoutMs : Nat := 5000) (interp : Bool := true)
     (servePrecompiled? : Option Bool := none)
     (worker? : Option Engine.SharedRuntime.WorkerCmd := none)
-    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) (text? : Option String := none) :
-    IO (Engine.Engine × ProjectInfo) := do
+    (gate : IO (Ideil.Rt.Permit .engine) := pure permit) (text? : Option String := none)
+    (ended : IO (Option String) := pure none) : IO (Engine.Engine × ProjectInfo) := do
   let (eng, _, info) ← createSupervisedWith permit file goalTimeoutMs interp servePrecompiled?
-    worker? gate (text? := text?)
+    worker? gate (text? := text?) (ended := ended)
   return (eng, info)
 
 /-- The CAD worker of `file`: `createSupervisedWith` with `cad` (`Engine.Worker.Args.cad`) and no

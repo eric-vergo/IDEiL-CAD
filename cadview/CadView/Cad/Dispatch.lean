@@ -13,6 +13,7 @@ import CadView.Cad.Record
 import CadView.Cad.Link
 import CadView.Cad.MeasureMemo
 import CadView.Cad.MeasurePin
+import CadView.Cad.Start
 
 /-!
 # The `#cad` command
@@ -994,18 +995,29 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   let start : CoreM (Task (Except String Measure.Candidate)) := do
     started.set true
     return spawnWith env (← getOptions) decl result (Measure.capture depth result)
-  let task ← Measure.candidateTask session (memoKey env e s depth) start
+  let key := memoKey env e s depth
+  let task ← Measure.candidateTask session key start (wait := ms)
   let began ← IO.monoMsNow
   let deadline := began + min ms 600000
   let answer ← if ms == 0 && (← started.get) then pure none
     else awaitFor task ms (some session)
   if (← session.status) == .stale then return
+  -- the host elaborates the command again after the end of the computation (`comes`)
+  let comes ← if answer.isNone then Measure.leave session key task else pure false
+  -- (a computation that ended at this moment has its answer at once)
+  let answer ← if answer.isNone && !comes && session.lease.late?.isSome then
+      awaitFor task 1000 (some session)
+    else pure answer
+  if (← session.status) == .stale then return
   match answer with
   | none =>
-    logWarningAt t m!"leancad has not finished this solid after {ms} ms, so no value is shown. \
-      leancad cannot be stopped: its computation goes on, and this command shows the result when \
-      it is elaborated again after the computation has ended. To wait longer: \
-      set_option cad.timeout <milliseconds> in #cad …"
+    let next := if comes then "it is still being measured, and its number appears here by itself \
+        when the computation has ended. leancad cannot be stopped."
+      else "so no value is shown. leancad cannot be stopped: its computation goes on, and this \
+        command shows the result when it is elaborated again after the computation has ended."
+    logWarningAt t m!"leancad has not finished this solid after {ms} ms\
+      {if comes then ":" else ","} {next} To wait longer: set_option cad.timeout <milliseconds> \
+      in #cad …"
   | some (.error err) => logErrorAt t m!"#cad could not evaluate this solid: {err}"
   | some (.ok c) =>
     let win := Window.mk session deadline
@@ -1040,26 +1052,18 @@ def installCadHost (host : Measure.Host) : IO Unit := do
     throw (IO.userError "Duplicate CAD startup")
   commandElabAttribute.addBuiltin `CadView.Cad.cad `CadView.Cad.elabCad (elabCadWith host)
 
-/-- Startup type for a host that does not link the CAD library. The host supplies the
-generation, build identity, optional verified executable and scratch paths, and an action
-that serializes each access check. Its two answers are currency and authorization. -/
-abbrev HostBridge := Nat × String → Environment → Core.Context → BaseIO
-  (UInt64 × ByteArray × Option (IO (System.FilePath × System.FilePath × IO Unit)) ×
-    (Bool → (Bool → Bool → BaseIO Unit) → BaseIO Unit))
-
-/-- Entry type for a host that resolves the installer in a private environment. -/
-abbrev Installer := HostBridge → IO Unit
-
 /-- Install a callback from the verified startup environment before the first user import.
 The bridge lets a host use the same guard in a runtime that interprets this module. -/
 def installCadBridge : Installer := fun bridge =>
   installCadHost fun env ctx => do
-    let (generation, build, paths, guardAccess) ← bridge Measure.programIdentity env ctx
+    let (generation, build, paths, guardAccess, late?) ← bridge Measure.programIdentity env ctx
     let tool := paths.map fun stage => do
       let (file, dir, cleanup) ← stage
       return (Measure.Tool.mk file dir, cleanup)
     return ⟨generation, build, tool, fun publishing f =>
       guardAccess publishing fun current verified =>
-        f (if !current then .stale else if verified then .live else .ordinary)⟩
+        f (if !current then .stale else if verified then .live else .ordinary), late?⟩
+
+initialize offer installCadBridge
 
 end CadView.Cad

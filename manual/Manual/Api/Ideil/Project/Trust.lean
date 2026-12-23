@@ -48,13 +48,19 @@ tag := "api-Ideil.Project.Trust-defs"
 
 {apiDecl Ideil.Project.Trust.levelOf}
 
+{apiDecl Ideil.Project.Trust.levelAt}
+
 {apiDecl Ideil.Project.Trust.toolchainSource}
 
 {apiDecl Ideil.Project.Trust.codeSubjects}
 
+{apiDecl Ideil.Project.Trust.textSubject?}
+
 {apiDecl Ideil.Project.Trust.gitSubject}
 
 {apiDecl Ideil.Project.Trust.forWorkspace}
+
+{apiDecl Ideil.Project.Trust.forText}
 
 {apiDecl Ideil.Project.Trust.forGit}
 
@@ -65,6 +71,10 @@ tag := "api-Ideil.Project.Trust-defs"
 {apiDecl Ideil.Project.Trust.lets}
 
 {apiDecl Ideil.Project.Trust.decide}
+
+{apiDecl Ideil.Project.Trust.refused?}
+
+{apiDecl Ideil.Project.Trust.permitFor}
 
 {apiDecl Ideil.Project.Trust.gitTop?}
 
@@ -80,11 +90,19 @@ tag := "api-Ideil.Project.Trust-defs"
 
 {apiDecl Ideil.Project.Trust.remembered}
 
+{apiDecl Ideil.Project.Trust.rememberNamed}
+
 {apiDecl Ideil.Project.Trust.rememberRestricted}
+
+{apiDecl Ideil.Project.Trust.forgetNamed}
 
 {apiDecl Ideil.Project.Trust.forgetRestricted}
 
+{apiDecl Ideil.Project.Trust.grantNamed}
+
 {apiDecl Ideil.Project.Trust.grant}
+
+{apiDecl Ideil.Project.Trust.revokeNamed}
 
 {apiDecl Ideil.Project.Trust.revoke}
 

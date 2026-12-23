@@ -67,6 +67,8 @@ tag := "api-Ideil.Engine.Embedded-defs"
 
 {apiDecl Ideil.Engine.Embedded.Proc.run}
 
+{apiDecl Ideil.Engine.Embedded.cutFrom?}
+
 {apiDecl Ideil.Engine.Embedded.rangeLine}
 
 {apiDecl Ideil.Engine.Embedded.reportTree}

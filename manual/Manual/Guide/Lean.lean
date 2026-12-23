@@ -69,6 +69,10 @@ until Lake answers. A lookup that continues past its limit of ten minutes tells 
 ("Lake's lookup of this file (lake setup-file) took longer than its 600 s limit"). It also names
 {cmd}[Lean: Restart Engine], which creates the engine again with a new lookup.
 
+You do not have to wait for that limit. {cmd}[Lean: Restart Engine] ends a lookup that still runs
+and starts a new one. When you show a different file, a lookup that took more than 10 s ends, and
+the file that you show gets its engine. Lake looks up the first file again when you come back to it.
+
 The goals come into view while Lean still checks the file, when the check is past the line of the
 cursor. Until Lean gets to the line that you look at, the infoview says `Waiting for Lean…`. It
 does not show goals of an older text. The goals come when the check passes the line. IDEiL asks
@@ -128,8 +132,9 @@ IDEiL ends it in these cases:
 * The geometry is not necessary any more, or IDEiL quits.
 
 The next request starts a new CAD worker, in about one second. A CAD worker of a file that imports
-only the CAD library uses about 1.35 GB of memory, and the system shares most of it with the worker
-of the same file. A CAD worker of a file that imports Mathlib uses some gigabytes more.
+only the CAD library uses about 620 MB of memory. The compiled modules of Lean and of the library
+are not in this number, because the system shares them between the workers. A CAD worker of a file
+that imports Mathlib uses some gigabytes more.
 
 If you delete, move or rename a file outside IDEiL, its worker stays while its tab is open. When
 IDEiL reloads the file of a tab that is not shown from the disk, the tab sends the new text to its
@@ -653,7 +658,8 @@ are built again, in IDEiL or in a terminal.
 The `✓` stays only while an engine watches the imports of both files. In every other state, each row
 has `·` in place of `✓`, and the verdict says "Matched when the audit ran, not confirmed now" with
 the reason. Examples are a stopped engine and a folder in restricted mode. The embedded engine
-serves only the tab in front, so with it the verdict always reads like this.
+serves only the tab in front, so with it the verdict always reads like this. After a build, the
+result goes away when you show the file whose imports were built.
 
 A pass shows "✓ Printed statements match: …". The audit compares the types as Lean prints them,
 and two different terms can print the same. Thus the audit is an aid while you write, not a

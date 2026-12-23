@@ -416,11 +416,12 @@ slow frame, sends many characters in one frame. A press and its release in one f
 tap, are two edges.
 
 Thus the native view ({file}`c/ideil_native_queue.c`) keeps each key press and character in one ring
-buffer, in the order in which they came, and each mouse edge in a queue. Thus IDEiL never changes
-the order of a key and the characters around it. The Lean side reads the ring one time each frame as
-words ({name}`IdeilGui.Keys.decodeEvents`). A character event holds its code point. A key event
-holds the key number (the numbering of GLFW, {api}`IdeilGui.NativeKeys`), and bits for Ctrl, Shift,
-Alt and Cmd.
+buffer, in the order in which they came, and each event of the pointer in a queue of its own
+({file}`c/ideil_native_pointer.c`), in the order of the system and with its place and time. Thus
+IDEiL never changes the order of a key and the characters around it. The Lean side reads the ring
+one time each frame as words ({name}`IdeilGui.Keys.decodeEvents`). A character event holds its code
+point. A key event holds the key number (the numbering of GLFW, {api}`IdeilGui.NativeKeys`), and
+bits for Ctrl, Shift, Alt and Cmd.
 
 Cmd also sets the Ctrl bit, so that the bindings written for Ctrl match Cmd. The Cmd bit lets the
 key map tell them apart where the macOS app is different

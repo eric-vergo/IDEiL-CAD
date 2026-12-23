@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import IdeilGui.Mouse
 import IdeilGui.NativeKeys
 
 /-!
@@ -23,7 +24,8 @@ holds a test hook). The GUI uses the same window and view from C, behind the cal
 
 * `open?`: opens the window with the key map.
 * `poll`: dispatches the events in the queue to the view.
-* `keyWords`, `mouseWords`, `stamps`: the packed words and the arrival stamps after the last call.
+* `keyWords`, `pointerWords`, `stamps`: the packed words and the arrival stamps after the last call;
+  `mouseWords`, the short words of the pointer records.
 * `state`: the size in device pixels, the scale, the focus, a close request and the resizes.
 * `decodeImage`: decodes an image file with ImageIO.
 -/
@@ -47,8 +49,25 @@ def open? (w h : Nat) (title : String) (hidden : Bool) : IO Bool :=
 /-- The key and text words after the last call (`IdeilGui.Keys`), in the order of arrival. -/
 @[extern "ideil_native_keys"] opaque keyWords : IO (Array UInt32)
 
-/-- The mouse words after the last call (`IdeilGui.Mouse`), in canvas pixels. -/
-@[extern "ideil_native_mouse"] opaque mouseWords : IO (Array UInt32)
+/-- The words of the pointer records after the last call (`IdeilGui.Mouse`), in canvas pixels. -/
+@[extern "ideil_native_mouse"] opaque pointerWords : IO (Array UInt32)
+
+/-- The short words of the pointer records after the last call, grouped by kind: the button edges;
+a drag of each held button without an edge, at the last place; the scroll events; a motion to the
+last place. Each kind keeps its order. -/
+def mouseWords : IO (Array UInt32) := do
+  let recs := Mouse.records (← pointerWords)
+  let edges := recs.filter (·.kind == .edge)
+  let moves := recs.filter (·.kind == .motion)
+  let mut out := edges.flatMap (·.words)
+  if let some m := moves.back? then
+    for b in [(0 : UInt32), 1, 2] do
+      if (m.held >>> b) &&& 1 != 0 && !edges.any fun e => (e.hdr >>> 3) &&& 3 == b then
+        out := out ++ #[m.hdr ||| b <<< 3, m.x, m.y]
+  out := out ++ (recs.filter (·.kind == .scroll)).flatMap (·.words)
+  if let some m := moves.back? then
+    out := out ++ #[(m.hdr &&& 0xE0) ||| 29, m.x, m.y]
+  return out
 
 /-- The arrival stamps after the last call: the time of the first event (`0`: none) on the clock
 of `IO.monoNanosNow`, the number of events and the number of scroll events. -/

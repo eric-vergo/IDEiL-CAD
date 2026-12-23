@@ -570,6 +570,12 @@ private def supervisedTests (check : Check) (dir : System.FilePath) : IO Unit :=
         "worker exited (exit code 3): last line" &&
       Supervised.exitReport none (some "Stack overflow") "frame" ==
         "worker exited: Stack overflow") ""
+  check "engine client: Lean's report of a deep recursion reads as one of a stack overflow"
+    (Supervised.overflowReport? "libc++abi: terminating due to uncaught exception of type \
+          lean::throwable: deep recursion was detected at 'interpreter' (potential solution: \
+          increase elaboration stack size using the `lean --tstack` fl" ==
+        some "Stack overflow detected (deep recursion was detected at 'interpreter')" &&
+      Supervised.overflowReport? "frame 1" == none) ""
   let word ← writeSh dir "word-worker"
     "printf '%05000d\\n' 7 >&2\necho 'note: deep recursion was detected' >&2\nexit 3"
   let eng5 ← Supervised.create word #[] 300

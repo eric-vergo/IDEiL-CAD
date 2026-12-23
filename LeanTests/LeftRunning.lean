@@ -17,10 +17,13 @@ IDEiL does then (`docs/design/cad-command.md`, "Cost"):
 2. **Typing** (`typed`): text is typed while the solids are computed. A computation goes on for the
    command of the present text, and its number comes when this command is elaborated again. It is
    not computed two times.
-3. **The end of a command** (`gone`, `untrusted`): an edit, a restart, another import, another file
+3. **Nobody types** (`itself`): the number comes by itself when the computation has ended, and until
+   then the message says that the solid is still being measured. After an edit only the number of
+   the new text comes.
+4. **The end of a command** (`gone`, `untrusted`): an edit, a restart, another import, another file
    and the end of trust, while a command waits for a computation that another one started. No number
    of the text, the import or the document before is shown.
-4. **The engine program** (`program`) gives its answer and ends.
+5. **The engine program** (`program`) gives its answer and ends.
 
 To whom a computation belongs, for each order of events, is tested in
 `tests/fixtures/cad/MeasureCache.lean`. The watchdog of the supervised engine, and what the editor
@@ -174,7 +177,7 @@ def eachDesk (beside text : String) (act : Desk → IO Unit) : IO Unit :=
       let hand (text : String) : IO Unit := do
         let v ← version.modifyGet fun v => (v + 1, v + 1)
         eng.update v text
-        if let some s := view? then s.update v text
+        if let some s := view? then s.update v text none
       eng.openDoc file text
       act { kind, eng, file, view?, hand }
     if kind == beside then withSession tmp file text fun s => at' (some s) else at' none
@@ -226,6 +229,63 @@ def typed (check : Check) : IO Unit := do
     d.hand (two 7 8000)
     d.shows check "the edit is undone: the number of the first text is there" ["42", "60"] 0 0
     check s!"{d.kind}: the engine was not started again" ((← d.eng.status).run == run) ""
+
+/-- What the message says as long as the number comes by itself. -/
+def comes : String := "it is still being measured, and its number appears here by itself"
+
+/-- Reads the messages all the time until they have `n` volumes, and no command stopped waiting. It
+does nothing else with the engine. Until then the messages are always there (`cube` stands in each
+text), and each volume is one of `allowed`. -/
+def Desk.watch (d : Desk) (check : Check) (what : String) (n : Nat) (allowed : List String) :
+    IO Unit := do
+  let bad ← IO.mkRef (none : Option (Array String))
+  let read : IO (Array String) := return (← d.eng.diagnostics).map (·.message.trimAscii.toString)
+  waitCheck check s!"{d.kind}: {what}: the numbers come by themselves"
+    (do
+      let ms ← read
+      let vs := volumes ms
+      if vs.isEmpty || vs.any (!allowed.contains ·) then
+        bad.modify (·.or (some ms))
+      return vs.length == n && unfinished ms == 0) 90000
+  let ms ← read
+  check s!"{d.kind}: {what}: and they are those of the text" (volumes ms == allowed) s!"{ms}"
+  let bad ← bad.get
+  check s!"{d.kind}: {what}: until then no message goes and no other number comes" bad.isNone
+    s!"{bad}"
+
+/-- A file with solids that take longer than their commands wait. Nobody touches it, and the numbers
+come. Then the text and the import change while solids are computed. -/
+def itself (check : Check) : IO Unit := do
+  let one (n : String) (top : String := "") : String :=
+    lasting (top ++ cube ++ solid n 8000 ++ "def below : Nat := 1\n" ++ cube)
+  eachDesk "" (one "4") fun d => do
+    let run := (← d.eng.status).run
+    d.shows check "the solid is not finished" ["1", "1"] 1 1
+    check s!"{d.kind}: the message says that the number comes"
+      (mentions ((← d.eng.diagnostics).map (·.message)) comes) ""
+    d.watch check "nobody types" 3 ["1", "24", "1"]
+    d.shows check "and the file is checked" ["1", "24", "1"] 0 0
+    let st ← d.eng.status
+    check s!"{d.kind}: the same worker states it for the same text"
+      (st.finished == some 0 && st.run == run) s!"{st.finished} {st.run}"
+    -- the solid 5 ends while the solid 6 is computed
+    d.hand (one "5")
+    d.shows check "another solid" ["1", "1"] 1 1
+    d.hand (one "6")
+    discard <| settled d.eng
+    d.watch check "the text changed meanwhile" 3 ["1", "36", "1"]
+    d.hand (one "7")
+    d.shows check "a third solid" ["1", "1"] 1 1
+    d.hand ("import Lean\n" ++ one "7")
+    discard <| settled d.eng
+    d.watch check "the import changed meanwhile" 3 ["1", "42", "1"]
+    -- a check of the saved text while the solid is computed
+    d.hand ("import Lean\n" ++ one "8")
+    d.shows check "a fourth solid" ["1", "1"] 1 1
+    let v? ← d.eng.verify ("import Lean\n" ++ one "8") .conLeche 120000
+    check s!"{d.kind}: the check of the saved text is not lost" v?.isSome ""
+    d.watch check "the text was saved meanwhile" 3 ["1", "48", "1"]
+    d.ended check
 
 /-- A command waits for a solid that is computed for a command before it. Then the text above it
 changes, the engine starts again, the file gets another import, or the engine another file. -/
@@ -325,7 +385,8 @@ def program (check : Check) : IO Unit := do
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check
-    [("engines", engines), ("typed", typed), ("gone", gone), ("untrusted", untrusted)]
+    [("engines", engines), ("typed", typed), ("itself", itself), ("gone", gone),
+      ("untrusted", untrusted)]
   program check
 
 end LeanTests.LeftRunning

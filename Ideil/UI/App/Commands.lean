@@ -263,7 +263,11 @@ private def runCmd (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO
   | .quit => sh ← quitNow sh
   | .redraw => sh := { sh with prev := none }
   | .docChanged => sh := { sh with changed := true }
-  | .restartEngine => hooks.onRestart sh.st
+  -- (the text to check is the one on the disk now: a tab whose file changed, or whose link leads
+  -- elsewhere since it was read, is read again first)
+  | .restartEngine =>
+    sh ← checkDisk hooks sh true false
+    hooks.onRestart sh.st
   | .build => hooks.onBuild sh.st
   | .blueprint op => hooks.onBlueprint sh.st op
   | .setClipboard t => pf.setClipboard t
