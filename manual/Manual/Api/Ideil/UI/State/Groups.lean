@@ -48,6 +48,14 @@ tag := "api-Ideil.UI.State.Groups-defs"
 
 {apiDecl Ideil.UI.State.withUids}
 
+{apiDecl Ideil.UI.EditorDoc.usesEngine}
+
+{apiDecl Ideil.UI.State.followsBeside}
+
+{apiDecl Ideil.UI.State.followed}
+
+{apiDecl Ideil.UI.State.engineView}
+
 {apiDecl Ideil.UI.State.follows}
 
 {apiDecl Ideil.UI.State.verdictOf}

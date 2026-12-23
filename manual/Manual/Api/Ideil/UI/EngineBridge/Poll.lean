@@ -40,6 +40,8 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 
 {apiDecl Ideil.UI.EngineBridge.refusalsFor}
 
+{apiDecl Ideil.UI.EngineBridge.refuseNav}
+
 {apiDecl Ideil.UI.EngineBridge.pollNoEngine}
 
 {apiDecl Ideil.UI.EngineBridge.progressTagOf}
@@ -85,8 +87,6 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 {apiDecl Ideil.UI.EngineBridge.memoryPollMs}
 
 {apiDecl Ideil.UI.EngineBridge.upkeepMs}
-
-{apiDecl Ideil.UI.EngineBridge.needsEngine}
 
 {apiDecl Ideil.UI.EngineBridge.openEngineDocs}
 
@@ -155,6 +155,12 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 {apiDecl Ideil.UI.EngineBridge.pendingWhy}
 
 {apiDecl Ideil.UI.EngineBridge.hiddenBusyWhy}
+
+{apiDecl Ideil.UI.EngineBridge.besideBusyWhy}
+
+{apiDecl Ideil.UI.EngineBridge.besidePendingWhy}
+
+{apiDecl Ideil.UI.EngineBridge.besideWords}
 
 {apiDecl Ideil.UI.EngineBridge.otherTabWhy}
 

@@ -29,6 +29,10 @@ shortTitle := "UI.EngineBridge"
 tag := "api-Ideil.UI.EngineBridge-defs"
 %%%
 
+{apiDecl Ideil.UI.EngineBridge.pollFollowed}
+
+{apiDecl Ideil.UI.EngineBridge.followSwitch}
+
 {apiDecl Ideil.UI.EngineBridge.hooks}
 
 {apiDecl Ideil.UI.EngineBridge.pollOff}
