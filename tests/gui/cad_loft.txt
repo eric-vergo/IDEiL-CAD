@@ -1,0 +1,143 @@
+# The kinds of a loft from the CAD view (tests/gui/app-flows.sh flow cad-loft): samples/LoftTower.lean in a trusted
+# folder, its CAD view to the side. Each choice of the ring changes the text beside it and the picture; then the ring
+# held open, a choice that cannot be made, the menu, the list, and one undo.
+resize 1300 800 pt
+wait 800
+expect tab = LoftTower.lean
+key C-g
+type 23:1
+key Enter
+expect line ~ def tower
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+wait 2500
+mouse move @tile:editor by 0 0
+wait 300
+shot cad_loft_start.png
+# straight
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by -75 0 right
+mouse release @tile:editor by -75 0 right
+expect message ~ Loft skin: straight
+expect screen ~ skin := .straight
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_straight.png
+# smooth
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by -75 0 right
+mouse release @tile:editor by -75 0 right
+expect message ~ Loft skin: smooth
+expect screen ~ Loft.through squares
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_smooth.png
+# by_direction
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 75 0 right
+mouse release @tile:editor by 75 0 right
+expect message ~ Loft matching: by direction
+expect screen ~ matching := .byDirection
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_by_direction.png
+# by_hand
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 55 55 right
+mouse release @tile:editor by 55 55 right
+expect message ~ Loft matching: by hand
+expect screen ~ matching := .byHand
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_by_hand.png
+# least_twist
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 55 -55 right
+mouse release @tile:editor by 55 -55 right
+expect message ~ Loft matching: least twist
+expect screen ~ Loft.through squares
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_least_twist.png
+# upper_square
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 0 -75 right
+mouse release @tile:editor by 0 -75 right
+expect message ~ Loft upper end: square
+expect screen ~ above := .square
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_upper_square.png
+# upper_free
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 0 -75 right
+mouse release @tile:editor by 0 -75 right
+expect message ~ Loft upper end: free
+expect screen ~ Loft.through squares
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_upper_free.png
+# lower_square
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 0 75 right
+mouse release @tile:editor by 0 75 right
+expect message ~ Loft lower end: square
+expect screen ~ below := .square
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_lower_square.png
+# lower_free
+mouse press @tile:editor by 0 0 right
+mouse drag @tile:editor by 0 75 right
+mouse release @tile:editor by 0 75 right
+expect message ~ Loft lower end: free
+expect screen ~ Loft.through squares
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_loft_lower_free.png
+# the ring held open, over the choice in force
+mouse press @tile:editor by 0 0 right
+wait 500
+shot cad_loft_ring.png
+mouse drag @tile:editor by 55 -55 right
+wait 200
+expect message ~ it is the choice now
+shot cad_loft_ring_now.png
+mouse release @tile:editor by 55 -55 right
+expect screen ~ Loft.through squares
+# the menu of a short click
+mouse press @tile:editor by 0 0 right
+mouse release @tile:editor by 0 0 right
+expect screen ~ Straight Skin
+wait 200
+shot cad_loft_menu.png
+mouse click @menu.item:Straight_Skin
+expect screen ~ skin := .straight
+expect 60000 cad ~ stale=false
+wait 2500
+# a square end needs a smooth skin
+mouse press @tile:editor by 0 0 right
+wait 500
+mouse drag @tile:editor by 0 -75 right
+wait 200
+expect message ~ only a smooth skin
+shot cad_loft_refused.png
+mouse release @tile:editor by 0 -75 right
+expect screen !~ above :=
+# the list of every kind, by the command
+key C-S-p
+expect overlay ~ pick
+type Change the Loft
+key Enter
+wait 300
+expect screen ~ Loft skin: smooth
+shot cad_loft_list.png
+key Esc
+# one undo in the text
+mouse click @tab:2:LoftTower.lean
+expect tab = LoftTower.lean
+key C-z
+expect screen !~ skin := .straight
+expect 60000 cad ~ stale=false

@@ -97,7 +97,8 @@ def openContextMenu (s : State) (col row : Nat) (textRow : Option Nat := none) :
   | some .text | some .gutter =>
     if s.cur.kind.isCad then
       { s with focus := .editor }.showMenu
-        (ContextMenu.forCad (s.cur.cad.sel.pointed.isSome || !s.cur.cad.sel.picked.isEmpty) s.isGui)
+        (ContextMenu.forCad (s.cur.cad.sel.pointed.isSome || !s.cur.cad.sel.picked.isEmpty) s.isGui
+          s.cur.cad.shownLoft?)
         col row .text
     else
     let r := (l.hit col row).getD .text

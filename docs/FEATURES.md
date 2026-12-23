@@ -153,6 +153,17 @@ and the command row says whether the behaviour is tested.
 | `cadLeft` | CAD: Left View | none | `CadInput: cad input: CAD: Left View turns the view` | n.a. (GUI only) | none | none |
 | `cadBottom` | CAD: Bottom View | none | `CadInput: cad input: CAD: Bottom View turns the view` | n.a. (GUI only) | none | none |
 | `cadLoftKind` | CAD: Change the Loft's Kind… | none | `Unit: loft kinds: the pick has only the kinds of the loft`; `engine: cad: each choice for a loft changes one argument of the call and is then in force` | none | none | none |
+| `cadLoftSmooth` | Loft: Smooth Skin | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftStraight` | Loft: Straight Skin | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftLeastTwist` | Loft: Match: Least Twist | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftByDirection` | Loft: Match: By Direction | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftByHand` | Loft: Match: By Hand | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftInOrder` | Loft: Match: In Order | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftStarting` | Loft: Match: Numbered Corners | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftLowerFree` | Loft: Lower End: Free | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftLowerSquare` | Loft: Lower End: Square | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftUpperFree` | Loft: Upper End: Free | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
+| `cadLoftUpperSquare` | Loft: Upper End: Square | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
 | `cadFit` | CAD: Fit View | none | `CadView: cad view: Fit View frames the box: half its width across, times the margin` | n.a. (GUI only) | none | none |
 | `cadRefresh` | CAD: Refresh View | none | `CadView: cad view: Refresh View forgets the failures and asks the worker again` | n.a. (GUI only) | none | none |
 | `cadRevealSource` | CAD: Reveal Source of Selection | none | `CadPointer: cad pointer: Reveal Source puts the text cursor there` | n.a. (GUI only) | `cad_pick` | none |

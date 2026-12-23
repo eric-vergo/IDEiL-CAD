@@ -123,6 +123,17 @@ command	cadBack	cad-view
 command	cadLeft	cad-view
 command	cadBottom	cad-view
 command	cadLoftKind	cad-view
+command	cadLoftSmooth	cad-view
+command	cadLoftStraight	cad-view
+command	cadLoftLeastTwist	cad-view
+command	cadLoftByDirection	cad-view
+command	cadLoftByHand	cad-view
+command	cadLoftInOrder	cad-view
+command	cadLoftStarting	cad-view
+command	cadLoftLowerFree	cad-view
+command	cadLoftLowerSquare	cad-view
+command	cadLoftUpperFree	cad-view
+command	cadLoftUpperSquare	cad-view
 command	cadFit	cad-view
 command	cadRefresh	cad-view
 command	cadRevealSource	cad-view

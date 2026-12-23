@@ -53,6 +53,20 @@ def constraintFace : Cad.ConstraintKind → String × String
   | .tangent => ("constrain-tangent", "Tangent")
   | .touches => ("constrain-touches", "Touches")
 
+/-- The icon of a kind of loft. -/
+def loftIcon : Cad.LoftKind → String
+  | .smooth => "loft-smooth"
+  | .straight => "loft-straight"
+  | .leastTwist => "loft-least-twist"
+  | .byDirection => "loft-by-direction"
+  | .byHand => "loft-by-hand"
+  | .inOrder => "loft-in-order"
+  | .starting => "loft-numbered"
+  | .lowerFree => "loft-lower-free"
+  | .lowerSquare => "loft-lower-square"
+  | .upperFree => "loft-upper-free"
+  | .upperSquare => "loft-upper-square"
+
 /-- The icon and the short name of `c`. A command without its own has a plain icon and its title
 without the category before the colon. -/
 def face (c : Command) : String × String :=
@@ -84,6 +98,8 @@ def face (c : Command) : String × String :=
   | .cadSketchDimension => ("sketch-dimension", "Dimension")
   | .cadSketchDelete => ("trash", "Delete")
   | .cadConstrain k => constraintFace k
+  | .cadLoft k => (loftIcon k, k.word)
+  | .cadLoftKind => ("list-unordered", "All Kinds of Loft")
   | .undo => ("discard", "Undo")
   | .redo => ("redo", "Redo")
   | c => ("circle-large", ((c.title.splitOn ": ").getLastD c.title))
@@ -144,7 +160,21 @@ inductive Under where
   | nothing
   /-- A sketch, with the constraints that fit what is selected (`Cad.SketchData.fitting`). -/
   | sketch (fits : Array Cad.ConstraintKind)
+  /-- A loft, with the kinds that it can have. -/
+  | loft (data : Cad.LoftData)
   deriving Repr, Inhabited
+
+/-- The place of a ring with the kind `k` of the loft `d`. -/
+def loftSlot (d : Cad.LoftData) (k : Cad.LoftKind) : Slot :=
+  let c? := d.choice? k
+  { slotOf (.cadLoft k) with now := c?.any (·.now), why? := c?.bind (·.why?) }
+
+/-- The ring of a loft: its ends above and below, each with the choice that it does not have, how
+the outlines are matched on the right, and the other skin on the left. -/
+def loftRing (d : Cad.LoftData) : Vector (Option Slot) 8 :=
+  #v[loftSlot d (d.other .upperFree .upperSquare), loftSlot d .leastTwist, loftSlot d .byDirection,
+    loftSlot d .byHand, loftSlot d (d.other .lowerFree .lowerSquare), slotOf .cadRevealSource,
+    loftSlot d (d.other .smooth .straight), slotOf .cadLoftKind].map some
 
 /-- The ring of the right button for what is under the pointer, with its name. In a sketch the
 constraints that fit come first, then what works on every selection; without one that fits, the
@@ -155,6 +185,7 @@ def context (u : Under) : String × Vector (Option Slot) 8 :=
     (if u matches .face then "Face" else "Edge",
       ringOf (#[.cadRevealSource, .cadFitSelection, .cadSelectNext, .cadClearSelection,
         .cadRefresh, .cadIso, .cadFit, .palette].map some))
+  | .loft d => ("Loft", loftRing d)
   | .nothing =>
     ("View", ringOf (#[.cadTop, .cadRight, .cadIso, .palette, .cadRefresh, .cadFront, .cadFit,
       .cadSketchMode].map some))

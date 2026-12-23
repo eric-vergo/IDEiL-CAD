@@ -98,6 +98,10 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
     | some (.tab i) => (s0.restorePreview q).switchTab i
     | some (.openPath p) => (s0.restorePreview q).openPath p
     | some (.codeAction i) => (s0.restorePreview q).applyCodeAction i
+    | some (.cadLoft id) =>  -- a kind of the loft in a CAD view
+      match s0.cur.kind.cadSrc? with
+      | some src => s0.loftChoose src id
+      | none => (s0, #[])
     | some (.leanDecl root n) =>  -- a web page's declarations
       (s0.withMessage s!"Looking for {n} in the project…", #[.io (.findDecl root n)])
     | some (.openAt p pos ro) =>  -- a definition target
@@ -722,6 +726,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadSceneRead p sid n v d sc) => s.cadSceneMsg p sid n v d sc
   | .app (.cadPictured p sid n pic) => s.cadPicturedMsg p sid n pic
   | .app (.cadLinked p sid n v d ls) => s.cadLinkedMsg p sid n v d ls
+  | .app (.cadLofted p sid n d) => s.cadLoftedMsg p sid n d
   | .app (.cadSketched p sid n d) =>
     let (s, c) := s.cadSketchedMsg p sid n d
     (s.sketchShown p, c)

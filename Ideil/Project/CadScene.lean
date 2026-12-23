@@ -15,7 +15,7 @@ folder's code, so every check of the decoder applies.
 
 The other answers come as JSON and are checked here in the same way: every index is a place of the
 list it counts, every list has a cap, every number is finite, and every range is a range of the
-document (`checkLinks`, `checkSketch`).
+document (`checkLinks`, `checkSketch`, `checkLoft`).
 
 ## Main definitions
 
@@ -23,6 +23,7 @@ document (`checkLinks`, `checkSketch`).
 * `Ideil.Project.CadWorker.Session.links`: which source text made each face of a scene.
 * `Ideil.Project.CadWorker.Session.sketch`, `Ideil.Project.CadWorker.Session.drag`: a sketch, and
   its numbers while a point is dragged.
+* `Ideil.Project.CadWorker.Session.loft`: the kinds that a loft can have.
 -/
 
 namespace Ideil.Project.CadWorker
@@ -114,6 +115,17 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
   let insert? := d.insert?.filter fun (a, b, col) => a ≤ lines.size && b ≤ lines.size && col ≤ 256
   return { d with entities, constraints, places, insert? }
 
+/-- The choices `l` for a loft, or why they are refused: the range of the call is not one of `text`,
+there are too many choices, or a text is too large. -/
+def checkLoft (text : String) (l : CadLoftData) : Except String CadLoftData := do
+  if l.choices.size > maxLoftChoices then throw "the loft has too many choices"
+  if l.choices.any fun c => [c.id, c.title, c.why?.getD "", c.newText].any
+      (·.utf8ByteSize > maxTextBytes) then throw "a text of the loft is too long"
+  let lines := (text.splitOn "\n").toArray
+  unless rangeIn lines l.range && rangeIn lines ⟨l.call, l.range.start⟩ do
+    throw "the call of the loft is not in the document"
+  return l
+
 /-- An answer about the document at its newest version `v`: `req v` sent to the worker within `ms`,
 and `take` of the response with the text of that version. The answer counts only while the document
 is at that version, trust permits its folder and the worker's settings hold. -/
@@ -145,6 +157,14 @@ def Session.sketch (s : Session) (decl : Lean.Name) : IO (Except String CadSketc
     match resp with
     | .cadSketch d =>
       if d.version != v || d.decl != decl then .error staleText else checkSketch text d
+    | _ => .error "the CAD worker gave another answer"
+
+/-- The kinds that the loft `decl` of the document can have, checked (`checkLoft`). -/
+def Session.loft (s : Session) (decl : Lean.Name) : IO (Except String CadLoftData) :=
+  s.answerOf (.cadLoft · decl) s.cfg.lateMs "kinds of the loft" fun resp v text =>
+    match resp with
+    | .cadLoft l =>
+      if l.version != v || l.decl != decl then .error staleText else checkLoft text l
     | _ => .error "the CAD worker gave another answer"
 
 /-- The numbers of the sketch `decl` after the move `serial` of its point `point` to `(x, y)`, two

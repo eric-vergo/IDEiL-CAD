@@ -138,7 +138,8 @@ def draw (x : Ctx) (o : Open) : Array ChromeOp := Id.run do
     (alpha 55))
   for i in List.finRange 8 do
     let some s := o.slots[i] | continue
-    let on := o.marked? == some i
+    -- a place whose command can do nothing is never filled
+    let on := o.marked? == some i && s.why?.isNone
     let (dx, dy) := offset k.ringRadius i
     let (bx, by_) := (cx + dx, cy + dy)
     let b := k.buttonSize
@@ -147,7 +148,8 @@ def draw (x : Ctx) (o : Open) : Array ChromeOp := Id.run do
         (.shadow 0 0 b b (.rgb 0 0 0) ((b + 1) / 2) k.shadowBlur (alpha 36)))
     out := out.push (disc bx by_ b (if on then c.mark else c.bg) (if on then full else op))
     if !on && k.border > 0 then out := out.push (circle bx by_ b k.border c.border op)
-    let ink := if on then c.markInk else c.fg
+    if s.now then out := out.push (circle bx by_ b 2 c.mark full)
+    let ink := if s.why?.isSome then c.dim else if on then c.markInk else c.fg
     let (ix, iy) := corner bx by_ k.iconSize k.iconSize
     match RingIcons.icon? s.icon with
     | some _ => out := out ++ RingIcons.ops s.icon ix iy k.iconSize x.dpi ink full

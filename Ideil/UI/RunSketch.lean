@@ -61,7 +61,7 @@ namespace State
 open RunSketch
 
 /-- True for the tab of the document `src`. -/
-private def holds (src : System.FilePath) (d : EditorDoc) : Bool :=
+def holds (src : System.FilePath) (d : EditorDoc) : Bool :=
   d.kind == .text && d.doc.path == src
 
 /-- `f` on each tab of the document `src` in the focused group, made the active one for it. The
@@ -91,7 +91,7 @@ private def tabsOf (s : State) (src : System.FilePath) : Array (Nat × Nat) :=
   (s.allDocs.filter (holds src)).map fun d => (d.uid, d.editGen)
 
 /-- The view of `src`, in either editor group. -/
-private def paneOf? (s : State) (src : System.FilePath) : Option Cad.Pane :=
+def paneOf? (s : State) (src : System.FilePath) : Option Cad.Pane :=
   (s.allDocs.find? (·.kind == .cad src)).map (·.cad)
 
 private def noteCad (s : State) (src : System.FilePath) (note : String) : State × Array Cmd :=
@@ -119,7 +119,7 @@ def sketchFresh? (s : State) (src : System.FilePath) :
 
 /-- The changes `g` in the document `src`, as one undo step in each of its tabs. The view takes the
 new text at once. -/
-private def writeSketch (s : State) (src : System.FilePath) (g : Cad.Gesture) :
+def writeSource (s : State) (src : System.FilePath) (g : Cad.Gesture) :
     State × Array Cmd :=
   let (s, c) := s.onTabs src fun s =>
     let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
@@ -136,7 +136,7 @@ private def gesture (s : State) (src : System.FilePath)
   match (do let (d, lines) ← s.sketchFresh? src; make d lines : Except String _) with
   | .error why => s.noteCad src why
   | .ok (g, note) =>
-    let (s, c) := s.writeSketch src g
+    let (s, c) := s.writeSource src g
     (s.modifyCad src fun p => { p with sketch := then_ { p.sketch with note } }, c)
 
 /-! ## Drags -/

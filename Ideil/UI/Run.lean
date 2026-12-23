@@ -26,6 +26,7 @@ import Ideil.UI.RunMru
 import Ideil.UI.RunMarkdown
 import Ideil.UI.RunCad
 import Ideil.UI.RunCadSelect
+import Ideil.UI.RunLoft
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit
@@ -100,6 +101,7 @@ def handlers : List CommandHandler := [
   -- find / replace in files, Search: Run Last Search Again
   RunSearch.handle,
   RunDiff.handle,  -- diff with HEAD / another file, the Comparator audit
+  RunLoft.handle,  -- the kind of the loft in a CAD view (before Quick Fix)
   CodeActions.handle,  -- Quick Fix… (Alt-Enter; GUI Ctrl-. / Cmd-.)
   RunDisk.handle,  -- File: Revert File
   RunWorkspace.handle,  -- Open Folder / File / Recent, Welcome, Close Folder

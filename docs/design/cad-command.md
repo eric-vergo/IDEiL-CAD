@@ -874,8 +874,8 @@ the file, and its bounds are "computed bounds, not confirmed". A refusal is an e
 
 The kinds of a loft are the arguments `skin`, `matching`, `below` and `above` of the call. With the cursor on
 the call, the CAD library offers each choice as a code action (`CadView.Cad.LoftKind`), so they are in Quick
-Fix, and "CAD: Change the Loft's Kind…" opens a list with only them. In a CAD view, that command goes to the
-line of the solid first. A choice rewrites its one argument, by its name or in its place, and its default
+Fix, and "CAD: Change the Loft's Kind…" opens a list with only them. In a CAD view that
+shows a loft, the choices are those of the loft shown (`docs/design/cad-view.md`). A choice rewrites its one argument, by its name or in its place, and its default
 takes a named argument away. The choice now in force, also when it is a default, is unavailable with that
 reason. With a straight skin the directions at the ends are unavailable. When a direction is given, the straight skin is
 unavailable, and a second entry changes both. Angles, holds and corner numbers are written with a first value, to

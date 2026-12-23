@@ -7,6 +7,7 @@ import Ideil.Lang.Lex
 import Ideil.Term.Input
 import Ideil.UI.CadColor
 import Ideil.UI.CadLoad
+import Ideil.UI.CadLoftKind
 import Ideil.UI.CadPick
 import Ideil.UI.CadReady
 import Ideil.UI.CadSketch
@@ -113,6 +114,8 @@ inductive Ask where
       (sceneHash : String) (points : Nat)
   /-- The links of the scene shown. -/
   | links (version : Nat) (decl : Lean.Name) (sceneHash : String)
+  /-- The kinds that the loft `decl` can have. -/
+  | loft (version : Nat) (decl : Lean.Name)
   /-- The sketch `decl` as it stands in the document. -/
   | sketch (version : Nat) (decl : Lean.Name)
   /-- The numeric answer while a point of the sketch is dragged: `serial` counts the moves. -/
@@ -121,7 +124,8 @@ inductive Ask where
 
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
-  | .list v | .scene v .. | .picture v .. | .links v .. | .sketch v _ | .drag v .. => v
+  | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
+  | .drag v .. => v
 
 /-- The layers of a CAD view that take the pointer, in their order. -/
 inductive Layer where
@@ -357,6 +361,8 @@ structure Pane where
   links : Option Links := none
   /-- Ask for the links of the scene shown. -/
   wantLinks : Bool := Ready.links
+  /-- The kinds that the loft shown can have, of the text of its version. -/
+  loft : Option LoftData := none
   /-- The scenes to ask for. -/
   load : Load := {}
   /-- The layer that took a press and gets every event until the release. -/
@@ -446,10 +452,17 @@ def shownLinks? (p : Pane) : Option Links := do
 /-- True when the solid picked is a sketch. -/
 def picksSketch (p : Pane) : Bool := p.solids.any fun d => d.sketch && p.pick == some d.decl
 
+/-- True when the kinds of a loft are asked for: the document speaks of lofts. -/
+def asksLoft (p : Pane) : Bool := (p.text.splitOn "Loft").length > 1
+
+/-- The kinds that the loft shown can have, also when leancad refuses it, in the last text that the
+view read. -/
+def shownLoft? (p : Pane) : Option LoftData := p.loft.filter (some ·.decl == p.pick)
+
 /-- The next request of the view, or `none` when it has what it needs or a request failed. The
 order is: the newest move of a dragged sketch point, the list for the view's version, the sketch
-picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links, and then
-its picture along the camera's direction, unless the 3D pass is to draw the scene shown
+picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links, the kinds
+that it can have when it is a loft, and then its picture along the camera's direction, unless the 3D pass is to draw the scene shown
 (`gpuWanted`). Nothing is asked in a folder that is not trusted. -/
 def next? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
@@ -477,7 +490,12 @@ def next? (p : Pane) : Option Ask := do
   if p.wantLinks && !hash.isEmpty && !(p.links.any (·.sceneHash == hash)) then
     let a := Ask.links p.version d hash
     if open_ a then return a
+  if p.asksLoft && !(p.loft.any fun l => l.version == p.version && l.decl == d) then
+    let a := Ask.loft p.version d
+    if open_ a then return a
   if p.gpuWanted then none
+  -- a loft that leancad refuses has no picture either
+  if sc.isNone && p.loft.any (fun l => l.version == p.version && l.decl == d) then none
   let points := (sc.map (·.scene.points)).getD 0
   let current := p.shownPicture?.filter (·.version == p.version)
   if current.any (·.size > previewSize) then none
@@ -499,7 +517,7 @@ def waitingText? (p : Pane) : Option String :=
   | some (.list _) => some "reading the document's solids…"
   | some (.scene ..) => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
-  | some (.links ..) | some (.drag ..) => none
+  | some (.links ..) | some (.loft ..) | some (.drag ..) => none
   | some (.picture _ _ _ size ..) =>
     if size > previewSize then some "preview while computing the full picture…"
     else some "computing the picture…"

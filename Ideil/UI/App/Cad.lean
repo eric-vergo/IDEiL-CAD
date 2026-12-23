@@ -20,7 +20,7 @@ tick, `sync` keeps them in step:
   of its own: it can wait for the worker).
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
-  back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadSketched`,
+  back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`, `cadSketched`,
   `cadDragged`, `cadFailed`).
 * A view that waits for nothing asks for everything again when its project changed, although its
   document is the same (`outdated`): a module was built again, or what Lake missed can be there.
@@ -102,6 +102,14 @@ def linksOf (l : Ideil.Engine.Protocol.CadLinks) : Cad.Links :=
   { sceneHash := l.sceneHash, faces := l.faces, made := l.made,
     parts := l.parts.map fun p =>
       { key := p.key, module? := p.module?, range? := p.range?.map rangeOf, parent? := p.parent? } }
+
+/-- The checked choices `l` for a loft as the view keeps them, their titles visible-safe. -/
+def loftOf (l : Ideil.Engine.Protocol.CadLoftData) : Cad.LoftData :=
+  { version := l.version, decl := l.decl, call := (l.call.line, l.call.col)
+    range := ((l.range.start.line, l.range.start.col), (l.range.stop.line, l.range.stop.col))
+    choices := l.choices.map fun c =>
+      { id := c.id, title := Ideil.Term.Screen.safeText c.title, now := c.now,
+        why? := c.why?.map Ideil.Term.Screen.safeText, newText := c.newText } }
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
@@ -187,6 +195,11 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .ok l =>
       if l.version != v then fail staleText else
       return .app (.cadLinked src sid n v d (linksOf l))
+  | .loft v d =>
+    match ← s.loft d with
+    | .error e => fail e
+    | .ok l => if l.version != v then fail staleText else
+      return .app (.cadLofted src sid n (loftOf l))
   | .sketch v d =>
     match ← s.sketch d with
     | .error e => fail e

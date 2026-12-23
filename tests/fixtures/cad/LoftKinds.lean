@@ -32,8 +32,8 @@ def at_ {α : Type} (src mark : String) (f : Call → MetaM α) : Command.Comman
 /-- The text after the choice `title` at `mark`, or the reason why there is none. -/
 def choose (src mark title : String) : Command.CommandElabM (Except String String) :=
   at_ src mark fun c => do
-    let some (_, new) := (← offers c).find? (·.1 == title) | throwError "no {title}"
-    return new.map fun t => String.Pos.Raw.extract src 0 c.range.start ++ t ++
+    let some o := (← offers c).find? (·.title == title) | throwError "no {title}"
+    return o.new.map fun t => String.Pos.Raw.extract src 0 c.range.start ++ t ++
       String.Pos.Raw.extract src c.range.stop src.rawEndPos
 
 def head : String :=
@@ -45,7 +45,7 @@ run_cmd do
       " (below := .square) (above := .leaning 15 (hold := 5))", " (skin := .straight)",
       "\n    (above := .leaning 7)  /- why -/ (matching := .starting [0, 1])"] do
     let src := head ++ rest ++ "\n"
-    let titles ← at_ src "Loft.through" fun c => return (← offers c).map (·.1)
+    let titles ← at_ src "Loft.through" fun c => return (← offers c).map (·.title)
     unless titles.size ≥ 17 do throwError "{titles}"
     for t in titles do
       match ← choose src "Loft.through" t with
@@ -55,15 +55,12 @@ run_cmd do
         unless new.startsWith head do throwError "the outlines changed: {new}"
         -- what is chosen is now in force, and each other choice in force still is
         let inForce (src : String) : Command.CommandElabM (Array String) :=
-          at_ src "Loft.through" fun c => return (← offers c).filterMap fun (t, r) =>
-            match r with
-              | .error "it is the choice now" => some t
-              | _ => none
+          at_ src "Loft.through" fun c => return (← offers c).filterMap fun o =>
+            if o.now then some o.title else none
         let (old, now) := (← inForce src, ← inForce new)
         let bare := t.endsWith ", and both ends free"
         let same (a b : String) := (a.splitOn ":").head? == (b.splitOn ":").head?
-        let numbered := t.endsWith "number" || t.endsWith "by hand"
-        unless numbered || bare || now.contains t do throwError "{t} is not in force in {new}"
+        unless bare || now.contains t do throwError "{t} is not in force in {new}"
         unless bare do for o in old do
           unless same o t || now.contains o do throwError "{o} is lost in {new}"
   unless done > 70 do throwError "only {done} choices"

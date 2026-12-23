@@ -37,10 +37,10 @@ handler that its caller gives to `Worker.serve` (`EngineMain`), because the extr
 Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts for that request
 only.
 
-`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch` and
-`Req.cadDrag` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
-`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`) answers them; the supervisor of the
-CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
+`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`
+and `Req.cadLoft` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
+`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`) answers them; the supervisor
+of the CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
 `Notify.diagnostics`), and the parent keeps copies of them in refs. Thus, they do not block.
@@ -145,6 +145,10 @@ inductive Req where
   `(x, y)`, two binary64 words. `serial` counts the moves; a move that a newer one overtook need not
   be answered with its own numbers. The answer is `Resp.cadDrag`, or `Resp.error`. -/
   | cadDrag (version : Nat) (decl : Lean.Name) (serial point : Nat) (x y : UInt64)
+  /-- Not an `Engine` field: the kinds that the loft of the solid `decl` of the CAD worker's
+  document at `version` can have. The answer is `Resp.cadLoft`, or `Resp.error` as for `cadSolids`,
+  or with why its kind cannot be changed. -/
+  | cadLoft (version : Nat) (decl : Lean.Name)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -303,6 +307,38 @@ structure CadSketchData where
   insert? : Option (Nat × Nat × Nat) := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
+/-- One choice for a loft (`CadLoftData`). -/
+structure CadLoftChoice where
+  /-- The name of the choice: the parameter of the call and the key of its value
+  (`skin.straight`). -/
+  id : String
+  /-- Its title. -/
+  title : String
+  /-- True for a choice that is in force. -/
+  now : Bool := false
+  /-- Why it cannot be made. -/
+  why? : Option String := none
+  /-- The new text of the call's arguments; empty when it cannot be made. -/
+  newText : String := ""
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The kinds that a loft of the CAD worker's document can have (`Req.cadLoft`). -/
+structure CadLoftData where
+  /-- The document version. -/
+  version : Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- The start of the call that makes the loft. -/
+  call : Pos
+  /-- The range of the call's arguments, which a choice replaces. -/
+  range : Range
+  /-- The choices. -/
+  choices : Array CadLoftChoice := #[]
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The most choices in a `CadLoftData`. -/
+def maxLoftChoices : Nat := 64
+
 /-- A file that the CAD worker wrote for `Req.cadScene` or `Req.cadPicture`. -/
 structure CadFile where
   /-- The document version that the file describes. -/
@@ -418,6 +454,8 @@ inductive Resp where
   /-- The answer to `Req.cadDrag`: the numbers after the move `serial`, as `CadSketchData.values`,
   and what the solver says of them (empty when it has nothing to say). -/
   | cadDrag (serial : Nat) (values : Array UInt64) (note : String)
+  /-- The answer to `Req.cadLoft`. -/
+  | cadLoft (l : CadLoftData)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A push from the worker that the parent did not ask for. `seq` is the number of mutations that

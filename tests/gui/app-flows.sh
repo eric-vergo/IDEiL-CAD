@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch cad-loft search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1283,6 +1283,12 @@ PY
           python3 -I tests/gui/golden_cmp.py "tests/gui/golden/$shot.png" "$out/$shot.png" \
             "$out/$shot.diff.png" 0,0,815,800 815,0,485,146 815,622,485,178 1291,146,9,476 || fail=1
         done
+        rm -rf "$w" "$w/part.run"
+      fi ;;
+    cad-loft)  # the kinds of a loft: each choice of the ring, the menu and the list, in the text and the picture
+      w="$(mktemp -d /tmp/ideil-app-cad-loft.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if run cad_loft "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/LoftTower.lean; then
         rm -rf "$w" "$w/part.run"
       fi ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
