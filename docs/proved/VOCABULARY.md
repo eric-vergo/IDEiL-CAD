@@ -389,7 +389,9 @@ of any word above.
   The volume of a loft by itself has the word too where leancad's theorem `LeanKernel.Loft.stated_spec` is about
   the loft (`LeanKernel.Loft.standing`). It is then a claim about the solid between the outlines as they are written down,
   not about triangles, a STEP file or a solid that the loft is a part of. "Guaranteed for the corners as rounded" says that
-  numbers of the outlines were rounded.
+  numbers of the outlines were rounded. "Guaranteed for the places joined as computed" says that
+  the matching asks for places that leancad computes only nearly, as those in a direction from the centre of an
+  outline: the claim is about the loft that joins the places as they were computed. Both can hold at once.
 - **computed bounds, not proved.** The same beside the volume of a loft that the theorem is not about, with the
   reason in the message.
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the

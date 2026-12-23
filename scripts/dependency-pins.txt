@@ -14,7 +14,7 @@
 # pilean/pilean-audit`): a digest of PILean's and LeAnTeX's sources and compiled files and of the version
 # of Lean. The sealed build refuses a program that prints another.
 c813508cf0e4347bb10851fb994092f9940e97dc1ec562dfd4d7661604c5f8a6  .lake/packages/leancad/lake-manifest.json
-d584f1a8ba7959371b1380b86bfd46f9447ae651dbc4b089d8fe1915a642f7b4  .lake/packages/leancad/lakefile.toml
+1d39d6b7d75806c71f90fa1bdba8867c83e5a1390b9e2fa9576ac5467ac05a2f  .lake/packages/leancad/lakefile.toml
 2b76a0d1c268e399347fd07e35e88f2f0e0849ba8d99caf2975978f0c54b4ead  .lake/packages/leantex/lake-manifest.json
 4a9a9256594f194baa7026d957a5492a9da41339ae866da469d7ad0722dc4bcb  .lake/packages/leantex/lakefile.lean
 9c5b5816b178e1b597e51219508e23760340c47c73b360d9a884412d9313c874  .lake/packages/pilean/lake-manifest.json
