@@ -295,6 +295,20 @@ def markChecks (ck : String → Bool → String → IO Unit) (record : Bool) : I
   ck "marks: a marked edge shows in its color, wider than before"
     (ans == #[.done] && near before face && near (pixel f (-0.5) y) (pixelOf strong) &&
       near (pixel f (-0.5) up) (pixelOf strong)) s!"{before} {pixel f (-0.5) y} {pixel f (-0.5) up}"
+  -- marking an edge of the block changes no pixel to another color than the mark's
+  let c : Camera := { target := ⟨0, 0, 0⟩, dir := ⟨-1, -1.4, -0.4⟩, up := ⟨0, 0, 1⟩, scale := 1.2 }
+  let (clip, normal) := c.matrices box bigSide bigSide
+  let seen (edges : Array Pass3D.Span) : IO ByteArray := do
+    let _ ← run #[.free 25, .upload 25 block,
+      .draw { mesh := 25, target := bigId, clip, normal, style := style 0, edges }]
+    probeFrame bigId bigSide.toUInt32 bigSide.toUInt32
+  let p0 ← seen #[]
+  let p1 ← seen #[⟨10, 1, strong⟩]
+  let word (b : ByteArray) (i : Nat) : List UInt8 := (List.range 4).map fun k => b.get! (4 * i + k)
+  let changed := (List.range (bigSide * bigSide)).filter fun i => word p0 i != word p1 i
+  let other := changed.filter fun i => word p1 i != [0xD0, 0x50, 0x00, 0xFF]
+  ck "marks: marking an edge changes no pixel but those of the wider edge"
+    (changed.length > 1000 && other.isEmpty) s!"{changed.length} changed, {other.length} not to it"
   let ans ← run #[withMarks (drawOf 23 (style 0)) #[] #[⟨1, 1, strong⟩]]
   let f ← frame
   ck "marks: a marked edge behind a face does not show through it"
@@ -338,7 +352,7 @@ def markChecks (ck : String → Bool → String → IO Unit) (record : Bool) : I
     ck s!"marks: the block with marked faces and edges is the golden picture ({name} theme)"
       (ans == #[.done, .done, .done] && got.length == golden.length && off.length ≤ 40)
       s!"{repr ans}, {off.length} pixels differ:\n{got}"
-  let _ ← run #[.free 22, .free 23, .free 24]
+  let _ ← run #[.free 22, .free 23, .free 24, .free 25]
 
 /-- The checks on the GPU; the number of failures. The golden picture is written again first when
 `record`. -/

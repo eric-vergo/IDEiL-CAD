@@ -4,7 +4,7 @@ The 3D pass draws a mesh (shaded triangles and their edges) with a depth buffer 
 texture that a frame of the GUI then shows as any other picture. It is the drawing half of a 3D
 view: Lean computes every number (the camera, the mesh, what is held) and the C side draws. The
 native code is `c/ideil_r_3d.h` (the interface), `c/ideil_r_metal_mesh.m` (the meshes held),
-`c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl_3d.c` (the shaders) and
+`c/ideil_r_metal_pipe3d.m` (the pipelines and depth states), `c/ideil_r_metal_3d.m` (the draws), `c/ideil_r_metal_msl_3d.c` (the shaders) and
 `c/ideil_gui_pass3d.c` (the reader of Lean's commands). The Lean side is `IdeilGui.Pass3D` (the
 commands and their bytes), `IdeilGui.Pass3DCamera` (the matrices and the recentered mesh),
 `IdeilGui.Pass3DMeshes` (what the GPU holds) and `IdeilGui.Pass3DNative` (the two native calls).
@@ -159,12 +159,14 @@ shows would hang on rounding, pixel by pixel. The order of the mesh is kept, so 
 share a depth the same one shows with marks and without. For this the runs must come in order, none
 over another; the C side refuses others.
 
-Marked edges are drawn after all the others, in front of the faces only, three times as wide
-(`IDEIL_PASS3D_MARK`), and cover the thin edge under them: edges write no depth. The faces' depth bias
-follows the widest edge drawn, so while an edge is marked the faces stand back by three edge widths
-plus one pixel, and the marked edge shows its whole width on slanted faces and in valleys. The cost
-is that of the bias in general (see above): while an edge is marked, a few more pixels just behind a
-face nearly edge-on to the view can show through.
+Marked edges are three times as wide as the others (`IDEIL_PASS3D_MARK`), and are drawn after them,
+over the thin edge below. To show their whole width on slanted faces and in valleys they need the
+faces pushed back by three edge widths plus one pixel. With that bias for the whole picture, pixels
+along silhouettes all over the solid would change as the pointer moves over an edge (774 of them at
+1024 pixels on the sample plate), which reads as a flicker. So the marked edges get a render pass of
+their own in the same command buffer: it keeps the colors, clears the depth, draws the triangles into
+the depth alone (blended with alpha 0) with the larger bias, then the marked edges in front of them.
+Only pixels of the marked edges change. Without a marked edge there is no second pass.
 
 `CadGpu.marksOf` makes the runs of a view: the triangles of each marked face and the segments of
 each marked edge, in the colors of `Ideil.UI.Cad.Mark.color`, neighbors of one color joined. At most
@@ -200,7 +202,7 @@ picture from the CPU. The 2D backend is not affected.
   `10^-4` of the depth range behind its face shown, one 0.3 behind a face at 45° hidden, and
   hostile commands refused without a draw or a crash. Of marks it checks that a marked face takes its
   color on exactly the pixels that it had, that a marked edge shows its whole width (on slanted faces
-  and in valleys too) and not through a face, the refused runs, and a golden picture of a block with
+  and in valleys too), not through a face, and changes no pixel but its own, the refused runs, and a golden picture of a block with
   marked faces and edges, one letter a pixel (`tests/fixtures/pass3d/marks.txt`), in the colors of a
   dark and of a light theme; `--record` writes it again and `--pictures FOLDER` writes pictures of
   the sample plate to look at. Each of these faults made it fail when

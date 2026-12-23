@@ -131,7 +131,8 @@ def maxSpans : Nat := 4096
 
 /-- One draw: a mesh into a 3D target, with the camera's matrices, the style and the marked runs.
 Every triangle is drawn once, in the color of its span or else in the style's. The marked segments
-are drawn after all the others, three times as wide (`IDEIL_PASS3D_MARK`). -/
+are drawn after all the others, three times as wide (`IDEIL_PASS3D_MARK`), and change no other
+pixel. -/
 structure Draw where
   /-- The mesh id (an earlier `Cmd.upload`). -/
   mesh : UInt32
