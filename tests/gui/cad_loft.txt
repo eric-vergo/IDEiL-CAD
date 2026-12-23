@@ -144,3 +144,4 @@ expect tab = LoftTower.lean
 key C-z
 expect screen !~ skin := .straight
 expect 60000 cad ~ stale=false
+quit

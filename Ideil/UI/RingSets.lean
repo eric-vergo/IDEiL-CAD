@@ -172,9 +172,10 @@ def loftSlot (d : Cad.LoftData) (k : Cad.LoftKind) : Slot :=
 /-- The ring of a loft: its ends above and below, each with the choice that it does not have, how
 the outlines are matched on the right, and the other skin on the left. -/
 def loftRing (d : Cad.LoftData) : Vector (Option Slot) 8 :=
-  #v[loftSlot d (d.other .upperFree .upperSquare), loftSlot d .leastTwist, loftSlot d .byDirection,
-    loftSlot d .byHand, loftSlot d (d.other .lowerFree .lowerSquare), slotOf .cadRevealSource,
-    loftSlot d (d.other .smooth .straight), slotOf .cadLoftKind].map some
+  let places := #[loftSlot d (d.other .upperFree .upperSquare), loftSlot d .leastTwist,
+    loftSlot d .byDirection, loftSlot d .byHand, loftSlot d (d.other .lowerFree .lowerSquare),
+    slotOf .cadRevealSource, loftSlot d (d.other .smooth .straight), slotOf .cadLoftKind]
+  Vector.ofFn fun i => places[i.val]?
 
 /-- The ring of the right button for what is under the pointer, with its name. In a sketch the
 constraints that fit come first, then what works on every selection; without one that fits, the
