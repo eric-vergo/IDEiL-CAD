@@ -802,7 +802,7 @@ target «lean-libs» pkg : System.FilePath := do
     let mut files := #[list, tool, tc.sysroot / "bin" / "lean", tc.sysroot / "bin" / "lake"]
     if signed then files := files.push receipt
     if sealedPlugins then files := files.push (final / "plugins.receipt")
-    for lib in libs do
+    for lib in libs.filter (!bundledInterpreted.contains ·.name) do
       files := files.push ((if sealedPlugins then final else pkg.sharedLibDir) /
         nameToSharedLib lib.libName)
     for name in #["libleanshared", "libleanshared_1", "libleanshared_2", "libInit_shared",
