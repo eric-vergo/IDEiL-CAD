@@ -24,7 +24,7 @@ shortTitle := "IdeilGui.Pass3D"
 
 *Proved properties:*
 {ref "proved-IdeilProofs.Gui.Pass3D"}[The encoding of the commands of the 3D pass]: `decode_encode`,
-`encode_data`, `fits_example`
+`encode_data`, `fits_example`, `run_draw_done`, `span_le_of_run_draw_done`
 
 {apiModule IdeilGui.Pass3D}
 

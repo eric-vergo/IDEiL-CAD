@@ -175,7 +175,9 @@ IdeilProofs.Gui.Mouse.takeLeft_left	IdeilGui.Mouse.leftBit IdeilGui.Mouse.takeLe
 IdeilProofs.Gui.Ndof.Bits.round_trip	IdeilGui.Ndof.bits IdeilProofs.Gui.Ndof.Bits.pack
 IdeilProofs.Gui.Pass3D.decode_encode	IdeilGui.Pass3D.decode IdeilGui.Pass3D.encode IdeilGui.Pass3D.Cmd.Fits
 IdeilProofs.Gui.Pass3D.encode_data	IdeilGui.Pass3D.encode IdeilGui.Pass3D.Cmd.bytes
-IdeilProofs.Gui.Pass3D.fits_example	IdeilGui.Pass3D.Cmd.Fits
+IdeilProofs.Gui.Pass3D.fits_example	IdeilGui.Pass3D.maxSpans IdeilGui.Pass3D.Cmd.Fits
+IdeilProofs.Gui.Pass3D.run_draw_done	IdeilGui.Pass3D.spansFit IdeilGui.Pass3D.Model.run
+IdeilProofs.Gui.Pass3D.span_le_of_run_draw_done	IdeilGui.Pass3D.Model.run
 IdeilProofs.Gui.Prim.balanced_append	IdeilGui.balanced
 IdeilProofs.Gui.Prim.decode_encode	IdeilGui.decode IdeilGui.encode
 IdeilProofs.Gui.Prim.encode_data	IdeilGui.encode IdeilGui.Prim.bytes

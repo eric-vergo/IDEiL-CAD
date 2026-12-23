@@ -118,7 +118,7 @@ build. The suites run under a scratch home folder and do not read or write your 
 *Proved Properties*.
 
 <!-- Theorem counts: written by `lake exe ideil-reach counts --update`; the gate checks them -->
-- There are 318 theorems: the public theorems of `proofs/` that the manual's chapter lists,
+- There are 320 theorems: the public theorems of `proofs/` that the manual's chapter lists,
   one row each in `manual/proved-subjects.tsv`, which `bash scripts/proofs-check.sh --update`
   writes (the lemmas the proofs share and private lemmas are checked the same way and are not
   counted). "Proved" here means only this: `bash scripts/proofs-check.sh`, described below,
@@ -132,7 +132,7 @@ build. The suites run under a scratch home folder and do not read or write your 
     `LeanTests/Reach/Allow.lean`). The gate checks this against the compiled Lean environments of
     those programs' root modules (`lake exe ideil-reach check`). It is a fact about references in
     that compiled code, not about which branches run.
-  - 39 are about an IDEiL definition that no shipped program refers to: for example a fold
+  - 41 are about an IDEiL definition that no shipped program refers to: for example a fold
     written in `proofs/`, a stated invariant of the GUI's drawing (`balanced`, `Valid`) that no
     program computes, or a Lean decoder of the GUI's frame bytes that only the tests run.
     `theoremsNotRun` in the same file names each of them with the reason it is kept.
