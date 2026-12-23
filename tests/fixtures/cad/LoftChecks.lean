@@ -1,0 +1,70 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView
+
+/-!
+# Lofts: what Lean's kernel accepts for a term, and the scene
+
+* The recipe of each kind of loft goes to bytes and back, and Lean's kernel accepts it for the term.
+  It accepts none for a term with another height, skin, matching or end.
+* The answer of the measuring program holds the volume that leancad's own printed bounds hold.
+* The scene has a face for each wall and two ends, and every triangle is on it.
+-/
+
+open LeanKernel CadView CadView.Cad CadView.Cad.Measure Lean Elab
+
+def build : ByteArray := ⟨Array.replicate 32 17⟩
+
+def outlines : List Loft.Outline := [.square 40 0, .circle 15 40, .regular 6 25 80]
+
+/-- The bytes of the call of `LeanKernel.Loft.through` that `e` is. -/
+def bytesOf (e : Expr) : TermElabM ByteArray := do
+  let some call ← Meta.whnfUntil e ``Loft.through | throwError "no call"
+  let r ← unsafe Meta.evalExpr LoftRecipe (mkConst ``LoftRecipe)
+    (mkAppN (mkConst ``LoftRecipe.mk) call.getAppArgs)
+  let some bytes := loftPayload? ⟨build, r⟩ | throwError "no bytes"
+  let some back := loftRequest? bytes | throwError "not read back"
+  unless loftPayload? back == some bytes do throwError "another request was read back"
+  return bytes
+
+def accepts (e : Expr) (bytes : ByteArray) : TermElabM Bool := do
+  return (← (bindLoft (← Budget.start) build e bytes).run).isOk
+
+run_cmd Command.liftTermElabM do
+  let terms ← #[← `(Loft.through outlines), ← `(Loft.through outlines (skin := .straight)),
+    ← `(Loft.through outlines (matching := .byDirection)),
+    ← `(Loft.through outlines (below := .square)),
+    ← `(Loft.through outlines (below := .square) (above := .leaning 20 (hold := 8))),
+    ← `(Loft.through [.square 40 0, .square 20 40] (matching := .starting [0, 1])),
+    ← `(Loft.through [.square 40 0, .square 20 41] (matching := .starting [0, 1])),
+    ← `(Loft.through [.square 40 0, .square 20 40] (matching := .inOrder)),
+    ← `(Loft.through [.square 40 0, .square 20 40]
+      (matching := .byHand [[0, 1, 2, 3], [1, 2, 3, 4]]))].mapM fun t => do
+        instantiateMVars (← Term.elabTermEnsuringType t loftType)
+  let bytes ← terms.mapM bytesOf
+  for (e, i) in terms.zipIdx do
+    for (b, j) in bytes.zipIdx do
+      unless (← accepts e b) == (i == j) do throwError "term {i} with the recipe of term {j}"
+  for b in bytes do
+    let some r := loftRequest? b | throwError "request"
+    let a : Attempt := ⟨1, 7, 9⟩
+    let answer := loftBounds r.recipe.loft
+    let some reply := loftReplyFrame? a r answer | throwError "reply"
+    let some (.ok x) := loftReplyOf? a r reply | throwError "answer"
+    let .ok y := answer | throwError "no bounds"
+    unless x.lo ≤ y.lo && y.hi ≤ x.hi && x.told == y.told do throwError "other bounds"
+    unless (loftReplyOf? ⟨2, 7, 9⟩ r reply).isNone do throwError "an answer to another attempt"
+
+#eval show IO Unit from do
+  for (r, walls) in [(Loft.through outlines, 10), (Loft.through [.square 4 0, .square 2 4], 4)] do
+    for divisions in [1, 100, 1000] do
+      let bytes ← IO.ofExcept (View.loftBytesOf r divisions)
+      let s ← IO.ofExcept ((Scene.decode bytes).mapError (·.text))
+      unless s.faces.size == walls + 2 && s.faces.all (·.triangleCount > 0) && s.deviation == 0 do
+        throw (IO.userError s!"scene with {s.faces.size} faces")
+      unless (s.faces.filter (·.surface == "plane")).size == 2 do throw (IO.userError "the ends")
+  let refused := View.loftBytesOf (Loft.through [.square 4 0]) 10
+  unless refused matches .error _ do throw (IO.userError "a loft through one outline has a scene")
+  IO.println "CAD lofts passed"
