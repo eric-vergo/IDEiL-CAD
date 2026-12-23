@@ -18,6 +18,7 @@ import LeanTests.BundledLibs
 import LeanTests.CadFrame
 import LeanTests.CadInput
 import LeanTests.CadKernel
+import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
 import LeanTests.CadPointer
@@ -575,6 +576,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadView.run ck  -- the CAD view: picture, edges, versions, refusals, labels
   LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
+  LeanTests.CadLoad.run ck  -- the CAD view: a coarse scene, then the settled one
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up

@@ -112,10 +112,14 @@ def budget (b : Brep) (divisions : Nat) (δ : Float) : Except String Scene.Caps 
 def checkBudget (b : Brep) (divisions : Nat) (δ : Float) : Except String Unit := do
   discard <| budget b divisions δ
 
-/-- The encoded scene of the solid of `r` at the requested resolution or the reason for refusal. -/
-def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := do
+/-- The recipe and the boundary of the solid of `r`, or why there is none. -/
+def boundaryOf (r : Res Solid) : Except String (Solid × Brep) := do
   let s ← r.mapError toString
-  let b ← (boundary? s).mapError toString
+  return (s, ← (boundary? s).mapError toString)
+
+/-- The encoded scene of the boundary `b` of the recipe `s` at the requested resolution, or the
+reason for refusal. -/
+def sceneBytesAt (s : Solid) (b : Brep) (divisions : Nat) : Except String ByteArray := do
   let δ := deviationOf s divisions
   if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
   let room ← budget b divisions δ
@@ -123,6 +127,11 @@ def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := 
   match Scene.encodeChecked (← m.namedScene b s) with
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
+
+/-- The encoded scene of the solid of `r` at the requested resolution or the reason for refusal. -/
+def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := do
+  let (s, b) ← boundaryOf r
+  sceneBytesAt s b divisions
 
 /-- Make the picture of `r`, with its frame and one mark per point of the supplied
 scene. An empty byte array requests a picture without a scene. -/
@@ -157,14 +166,49 @@ result of an operation. -/
 def solids (env : Environment) : Array (Name × Nat × Nat × Bool) :=
   (records env).map fun r => (r.decl, r.start, r.stop, r.result)
 
+/-- The boundary that the last request for a scene computed, with all that it was computed from. -/
+private structure Kept where
+  /-- The environment in which the definition was evaluated. -/
+  env : Environment
+  /-- The definition. -/
+  decl : Name
+  /-- The recipe and its boundary, or why there is none. -/
+  value : Except String (Solid × Brep)
+
+/-- The last boundary, for the next request about the same solid at another resolution. The
+reference belongs to the process and not to an import: an environment that held a reference to its
+own would never be freed. -/
+private initialize kept : IO.Ref (Option Kept) ← IO.mkRef none
+
+private unsafe def sameEnvUnsafe (a b : Environment) : Bool := ptrEq a b
+
+/-- True only if `a` and `b` are the same object. The environment that is kept stays alive, so no
+other one has its address. A `false` for equal environments costs a computation and no more. -/
+@[implemented_by sameEnvUnsafe]
+private opaque sameEnv (a b : Environment) : Bool
+
 /-- The scene of the solid of the `#cad` command whose definition is `decl` (`sceneBytesOf`), or
-why there is none. -/
+why there is none. The boundary stays for the next request (`kept`): a request for the same
+definition of the same environment gets what it would compute. -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
-    BaseIO (Except String ByteArray) :=
+    BaseIO (Except String ByteArray) := do
+  let r ← match recordOf env decl with
+    | .error e => return .error e
+    | .ok r => pure r
+  let value ← match ← kept.get with
+    | some k =>
+      if opts == {} && k.decl == decl && sameEnv k.env env then pure k.value else compute r
+    | none => compute r
   return do
-    let r ← recordOf env decl
-    let out ← evalWith env opts decl r.result (sceneBytesOf · divisions)
-    out
+    let (s, b) ← value
+    sceneBytesAt s b divisions
+where
+  compute (r : Record) : BaseIO (Except String (Solid × Brep)) := do
+    -- (the boundary before is not needed while this one is computed)
+    kept.set none
+    let value := (evalWith env opts decl r.result boundaryOf).bind id
+    if opts == {} then kept.set (some { env, decl, value })
+    return value
 
 /-- Draw the solid of the recorded command with the camera axes, pixel count
 and scene bytes of the worker request. -/
