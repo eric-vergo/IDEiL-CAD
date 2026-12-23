@@ -350,6 +350,20 @@ def Bounds.knowing (marks : Array (Option Exactness)) (rounds : Bool) : Bounds �
       unsure := rounds || marks.any (·.isNone) } c
   | b => b
 
+/-- True if the bounds take the place of the comparison with `LeanKernel.Solid.volumeBetween`
+(`compareWithBounds`), or will: they are as close as was asked. Bounds that a limit cut short can be
+so wide that they hold a wrong volume. -/
+def Bounds.reached : Bounds → Bool
+  | .running => true
+  | .found a _ => a.reached
+  | .off | .none _ => false
+
+/-- True if a volume within the bounds needs no warning that the comparison did not decide: they are
+as close as was asked (`Bounds.reached`), or within a hundredth of the volume. -/
+def Bounds.close : Bounds → Bool
+  | .found a _ => a.reached || (a.hi - a.lo) * 100 ≤ a.lo
+  | b => b.reached
+
 /-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or
 whose term takes a number that can be rounded. -/
 def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=

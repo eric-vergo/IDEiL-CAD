@@ -51,7 +51,7 @@ private def inputs : CoreM Unit := do
   check "trailing" ((request? (key.push 0)).isNone)
   check "incomplete" ((request? (key.extract 0 (key.size - 1))).isNone)
   check "unknown constructor" ((request? (key.set! (key.size - 3) 255)).isNone)
-  check "version" ((request? (key.set! 4 3)).isNone)
+  check "version" ((request? (key.set! 4 (key.get! 4 - 1))).isNone)
   check "different schema" ((request? (key.set! 4 1)).isNone)
   let noted := Solid.note ⟨.rounded, [], []⟩ empty
   let some k := payload? { req with value := .ok noted } | throwError "note encoding"
@@ -217,8 +217,8 @@ private def namesWithoutPaths : CoreM Unit := do
 run_cmd Elab.Command.liftCoreM do
   temporaryNames
   namesWithoutPaths
-  nestedRoots
-  policy
+  onThread nestedRoots
+  onThread policy
   inputs
   logInfo "CAD measurement controls passed"
 

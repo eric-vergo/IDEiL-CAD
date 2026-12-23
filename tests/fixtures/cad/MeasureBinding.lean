@@ -120,7 +120,7 @@ private def check (target : Name) (v : Res Solid) (expected : Option Failure := 
   let some bytes := payload? ⟨build, 8, result, v, angles⟩ | throwError "encoding {target}"
   let e := mkConst target
   let rows := #[mkConst ``twenty, mkConst ``ninety]
-  let reply ← (bindRequest (← Budget.start cap) build 8 result e rows bytes).run
+  let reply ← onThread do (bindRequest (← Budget.start cap) build 8 result e rows bytes).run
   unless reply.toOption.isSome == expected.isNone do throwError "binding {target}"
   if let .error why := reply then
     unless expected == some why do throwError "wrong failure for {target}"
@@ -155,7 +155,7 @@ private def nestedAngle : CoreM Unit := do
       (``nested, 90, some (.angle 0))] do
     let some bytes := payload? ⟨build, 8, false, ← proposal name false, #[angle]⟩
       | throwError "angle encoding"
-    let r ← (bindRequest (← Budget.start) build 8 false info.value #[arg] bytes).run
+    let r ← onThread do (bindRequest (← Budget.start) build 8 false info.value #[arg] bytes).run
     unless r.toOption.isSome == expected.isNone do throwError "angle check {name}"
     if let .error why := r then
       unless expected == some why do throwError "angle failure {name}"
@@ -174,7 +174,7 @@ run_cmd Elab.Command.liftCoreM do
   check ``clipped (← proposal ``nested false) (some .recipe)
 
 run_cmd Elab.Command.liftCoreM do
-  limits (← proposal ``sample false)
+  onThread <| limits (← proposal ``sample false)
   for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
       ``namedBlock, ``otherNames, ``otherMark, ``nestedMarks,
       ``awkward, ``right, ``eqBlock, ``beqBlock, ``indexBlock, ``elseBlock, ``listBlock] do
@@ -198,7 +198,7 @@ run_cmd Elab.Command.liftCoreM do
     let some (.defnInfo iter) := (← getEnv).find? target | throwError "missing iterator"
     for n in [``sample, ``otherBox, ``changed] do
       let some bs := payload? ⟨build, 8, false, ← proposal n false, #[]⟩ | throwError "iterator"
-      let r ← (bindRequest (← Budget.start) build 8 false iter.value #[] bs).run
+      let r ← onThread do (bindRequest (← Budget.start) build 8 false iter.value #[] bs).run
       unless r.toOption.isSome == (n == ``sample) do throwError "iterator binding {n}"
       if let .error why := r then
         unless why == .recipe do throwError "iterator failure {n}"

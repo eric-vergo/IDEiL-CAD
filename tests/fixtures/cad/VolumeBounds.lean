@@ -499,3 +499,29 @@ def outsideNamed (v : Rat) : Option (Bool × Bool) :=
 -- that the mark could not be confirmed, not that `degrees` rounds the angle
 def tipped (s : Solid) (cos sin : Surd) : Res Solid := s.turned cos sin
 #cad tipped (block (vec 0 0 0) (vec 3 1 1)) (degrees 22.5).1 (degrees 22.5).2
+
+/-- A ring and a ball without a box: `LeanKernel.Solid.volumeBetween` has no bounds for it, and
+close ones by `LeanKernel.Solid.volumeWithin` take long. -/
+def slow : Solid := ring (vec 0 0 0) (vec 0 0 1) 3 1 ∪
+  prim [(.sphere (vec 23 3 3) 16, false)] none
+
+-- Bounds that the time limit cuts short can be so wide that they hold a wrong volume, and do not
+-- take the place of the comparison: here its warning shows that it was made.
+open Lean Elab Command in
+run_cmd do
+  for ms in [100, 200, 400, 800, 1600, 3200, 6400, 12800] do
+    let before := (← get).messages
+    modify ({ · with messages := {} })
+    withScope (fun s => { s with opts := cad.timeout.set s.opts ms }) do
+      elabCommand (← `(command| #cad slow))
+    let said ← (← get).messages.toList.mapM (·.data.toString)
+    modify ({ · with messages := before })
+    -- the whole numbers before and after the sign of the printed bounds
+    let whole := fun (t : String) => ((t.takeWhile Char.isDigit).toString.toNat?).getD 0
+    let some text := said.find? fun t => (t.splitOn "\n").any (·.startsWith "area ") | continue
+    let [x, y] := (((text.splitOn "confirmed: ").getD 1 "").splitOn " ± ") | continue
+    if whole y * 50 > whole x then
+      unless said.any fun t => (t.splitOn "was not compared with bounds:").length == 2 do
+        throwError "with a limit of {ms} ms: {said}"
+      return
+  throwError "no limit gave wide bounds beside a value"

@@ -73,6 +73,11 @@ def wording : IO Unit := do
       text.startsWith s!"volume {valueText l v}\n") "weak"
   require (v.against a == .inside && v.against { a with lo := a.hi, hi := 13 } == .outside &&
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
+  -- bounds that a limit cut short never take the place of the comparison, and only close ones stand
+  -- without a warning when it did not decide
+  let cut := fun (lo hi : Rat) => Bounds.found { a with lo, hi, reached := false } true
+  require ((cut 100 101).close && !(cut 100 102).close && !(cut (-1000) 3000).close && !(cut 100 101).reached &&
+    (Bounds.found a true).reached && Bounds.running.reached && !(Bounds.none "why").close && !Bounds.off.close) "close"
   -- an approximate volume that does not lie within the bounds is never written, an exact one is an
   -- error, and without bounds the reason stands beside the approximate volume
   let away : Bounds := .found { a with lo := 13, hi := 14 } true
