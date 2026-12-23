@@ -285,7 +285,7 @@ def profiles(work, stage):
                 exact(out, 5)
                 exact(out, 8)
                 assert "volume 1, exact, not proved" in out and "marks the angle 20" in out, out
-                assert re.search(r"volume 0\.18198\d+ ± 0\.0\d+, guaranteed, for a recipe marked rounded\n", out), out
+                assert re.search(r"volume 0\.18198\d+ ± 0\.0\d+, guaranteed, for a recipe marked rounded( \(at compilation\))?\n", out), out
                 assert "has not finished" not in out, out
             elif name == "Controls":
                 assert "CAD measurement controls passed" in out, out
