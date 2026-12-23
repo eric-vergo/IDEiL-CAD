@@ -243,15 +243,17 @@ private def sets (check : Check) : IO Unit := do
   check "rings: the names of the settings give back the commands"
     (shown.all fun c => RingSets.command? c.key == some c) ""
   let icons := (all ++ Cad.ConstraintKind.all.map Command.cadConstrain ++
-    Cad.EntityKind.all.map fun k => Command.cadSketchTool (.draw k)).map RingSets.slotOf
+    Cad.EntityKind.all.map fun k => Command.cadSketchTool (.draw k)).push (.cadSketchTool .run) |>.map
+      RingSets.slotOf
   check "rings: every icon exists"
     (icons.all fun x => (RingIcons.icon? x.icon).isSome || (Codicon.cp? x.icon).isSome)
     s!"{icons.map (·.icon)}"
-  check "rings: two parallel things offer parallel, one circle its radius, nothing the tools"
-    ((RingSets.fitting [.segment, .segment]).contains .parallel &&
-      RingSets.fitting [.circle] == #[.radius] && (RingSets.context (.sketch [])).1 == "Sketch") ""
+  check "rings: a sketch offers the constraint that fits, and the tools when none does"
+    (((RingSets.context (.sketch #[.parallel])).2[0].map (·.command)) ==
+        some (.cadConstrain .parallel) &&
+      (RingSets.context (.sketch #[])).1 == "Sketch") ""
   check "rings: every ring of the right button has commands, and none that the palette hides"
-    (([.face, .edge, .nothing, .sketch [.circle]] : List RingSets.Under).all fun u =>
+    (([.face, .edge, .nothing, .sketch #[.radius]] : List RingSets.Under).all fun u =>
       let cs := (RingSets.context u).2.toArray.filterMap id
       cs.all fun x => !x.command.hidden && (cs.size > 0 || (u matches .sketch _))) ""
 

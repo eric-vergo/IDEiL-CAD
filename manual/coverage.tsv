@@ -137,6 +137,7 @@ command	cadSketchSelect	cad-view
 command	cadDrawPoint	cad-view
 command	cadDrawLine	cad-view
 command	cadDrawSegment	cad-view
+command	cadDrawRun	cad-view
 command	cadDrawCircle	cad-view
 command	cadDrawArc	cad-view
 command	cadConstrainFix	cad-view

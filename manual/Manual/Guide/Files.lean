@@ -1003,11 +1003,15 @@ constraints, blue parts are free, and red parts are in a conflict. The row under
 the same in words for the part under the pointer. The constraints are in a list at the left. Point
 at one to see its parts, or press it to go to its statement.
 
+The row of buttons at the top of the picture has the tools, *Change Number*, *Delete*, and the
+constraints that fit what is selected. Point at a button to read its name. The ring of the right
+mouse button has the same commands.
+
 * *Drag* a free point: the numbers of its `place` line change in the file while you move. The
   whole drag is one step of Undo. {kbd}[Esc] puts the text back as it was. While you drag, the
   picture is approximate. When you let go, the exact solver reads the new text.
 * *Draw* with {cmd}[Sketch: Draw Point], {cmd}[Sketch: Draw Line], {cmd}[Sketch: Draw Segment],
-  {cmd}[Sketch: Draw Circle] and {cmd}[Sketch: Draw Arc], then click the places. A click on a
+  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Circle] and {cmd}[Sketch: Draw Arc], then click the places. A click on a
   point uses that point. A run of segments ends at a point of the sketch, at its own first point,
   with {kbd}[Enter], or with a double click.
 * *Constrain* what you select. A click selects a part, and {kbd}[Shift] with a click adds one. The
@@ -1018,5 +1022,5 @@ at one to see its parts, or press it to go to its statement.
   deleted part go with it, and the view says how many.
 
 Each change is an edit of the file. {kbd}[Esc] gives up the drag, then the points that you placed,
-then the tool, then the selection. A sketch that is not a `sketch do` block of the file, one that
+then the tool, then the selection. After that it does nothing: it does not close the view. A sketch that is not a `sketch do` block of the file, one that
 a function makes for example, can be seen and not changed, and the view says why.

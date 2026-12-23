@@ -122,6 +122,10 @@ def SketchData.box (d : SketchData) : Box := Id.run do
     return { lo := ⟨lo.1 - 1, lo.2 - 1, 0⟩, hi := ⟨hi.1 + 1, hi.2 + 1, 0⟩ }
   return { lo := ⟨lo.1, lo.2, 0⟩, hi := ⟨hi.1, hi.2, 0⟩ }
 
+/-- The box of what the view `p` shows: the scene of a solid, or a sketch. -/
+def Pane.viewBox? (p : Pane) : Option Box :=
+  if p.picksSketch then p.sketch.data?.map (·.box) else p.shownScene?.map (·.scene.box)
+
 /-! ## Words -/
 
 /-- The entity `i` with its state in words: `segment "lower": free`. A long name is cut. -/
@@ -151,6 +155,8 @@ def SketchPane.toolText (p : SketchPane) : String :=
   | .draw .point => "Draw a point: click its place. "
   | .draw .line => "Draw a line: click two places on it. "
   | .draw .segment =>
+    if p.draft.isEmpty then "Draw a segment: click its first point. " else "Click its other point. "
+  | .run =>
     if p.draft.isEmpty then "Draw segments: click the first point. "
     else "Click the next point; the first point or Enter ends the run. "
   | .draw .circle =>
@@ -188,6 +194,21 @@ def SketchConstraint.number? (c : SketchConstraint) (lines : Array String) : Opt
   guard (l == l' && a < b)
   return String.ofList (((← lines[l]?).toList.take b).drop a)
 
+/-- The constraint whose number the selection `picked` means: the one about exactly these entities,
+else the only one with a number that is about one of them. -/
+def SketchData.numbered? (d : SketchData) (picked : Array Nat) : Option Nat :=
+  let ks := (Array.range d.constraints.size).filter fun k =>
+    (d.constraints[k]!.dimension?).isSome
+  let same (k : Nat) : Bool :=
+    let es := d.constraints[k]!.entities
+    es.size == picked.size && es.all picked.contains
+  match ks.find? same with
+  | some k => some k
+  | none =>
+    match ks.filter fun k => d.constraints[k]!.entities.any picked.contains with
+    | #[k] => some k
+    | _ => none
+
 /-- The rows of the constraint list: the place of the constraint, its text, and its state. -/
 def SketchData.rows (d : SketchData) : Array (Nat × String × SketchState) :=
   d.constraints.zipIdx.map fun (c, k) =>
@@ -197,13 +218,19 @@ def SketchData.rows (d : SketchData) : Array (Nat × String × SketchState) :=
 /-- The height of a row of the constraint list, in window points. -/
 def rowHeight : Nat := 18
 
-/-- Where the constraint list stands in the picture's rectangle `(x, y, w, h)`: its corner, its
-width and the number of rows that fit. None in a picture too narrow for it. -/
+/-- How far the row of tools (`Ideil.UI.SketchBar`) stands under the picture's top edge. -/
+def barTop : Nat := 6
+
+/-- The room at the picture's top edge for the row of tools. -/
+def barRoom : Nat := 36
+
+/-- Where the constraint list stands in the picture's rectangle `(x, y, w, h)`, under the row of
+tools: its corner, its width and the number of rows that fit. None in a picture too narrow for it. -/
 def rowsAt (r : Nat × Nat × Nat × Nat) (n : Nat) : Option (Nat × Nat × Nat × Nat) :=
   let (x, y, w, h) := r
   if w < 420 || n == 0 then none else
-  let fits := min n ((h - min h 16) / rowHeight)
-  if fits == 0 then none else some (x + 8, y + 8, 240, fits)
+  let fits := min n ((h - min h (barRoom + 16)) / rowHeight)
+  if fits == 0 then none else some (x + 8, y + barRoom + 8, 240, fits)
 
 /-- The constraint whose row is at the window point `(px, py)`. -/
 def SketchData.rowUnder? (d : SketchData) (r : Nat × Nat × Nat × Nat) (px py : Float) :

@@ -131,6 +131,40 @@ def command (c : UI.Command) : T Unit := send (.app (.command c))
 /-- A key. -/
 def key (k : Key) : T Unit := send (.key k)
 
+/-- A mouse event at a window point. -/
+def mousePt (kind : MouseKind) (pt : Nat × Nat) (button : MouseButton := .left) : T Unit := do
+  let l := (layout (← get).st).text
+  send (.mouse { kind, button, clicks := 1, col := l.x + 4, row := l.y + 4, pt := some pt })
+
+/-- The buttons of the row of tools with the middle of each. -/
+def bar : T (Array ((Nat × Nat) × SketchBar.Button)) := do
+  let p ← pane
+  let some r := RunCad.picturePt? (layout (← get).st) (RunCad.deviceRows p) | return #[]
+  let some d := p.sketch.data? | return #[]
+  return (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, b) =>
+    ((x + SketchBar.size / 2, r.y + Cad.barTop + SketchBar.size / 2), b)
+
+/-- A click on the button of the command `c` in the row of tools. -/
+def tap (c : UI.Command) : T Unit := do
+  let some (pt, _) := (← bar).find? (·.2.command == c)
+    | throw (IO.userError s!"no button for {c.title}")
+  mousePt .drag pt .none
+  mousePt .press pt
+  mousePt .release pt
+
+/-- A click on the point `i` of the sketch, where it is now. -/
+def clickPoint (i : Nat) : T Unit := do
+  let some (x, y) := (← pane).sketch.data?.bind (·.at? i) | throw (IO.userError "no such point")
+  click x y
+
+/-- A quick stroke of the right button from the window point `pt` by `(dx, dy)`. -/
+def stroke (pt : Nat × Nat) (dx dy : Int) : T Unit := do
+  let to := ((pt.1 + dx).toNat, (pt.2 + dy).toNat)
+  mousePt .drag pt .none
+  mousePt .press pt .right
+  mousePt .drag to .right
+  mousePt .release to .right
+
 /-- Typed text and Return. -/
 def enter (t : String) : T Unit := do
   for c in t.toList do key (.char c)
@@ -178,7 +212,8 @@ def failures (env : Environment) : IO (Array String) := do
   -- a triangle by three clicks and a close, in a sketch of one point
   within env (file ["  let o ← point \"O\"", "  fix o 0 0", "  place o 0 0"]) do
     let before ← text
-    command (.cadSketchTool (.draw .segment))
+    tap (.cadSketchTool .run)
+    check "a press on the row of tools takes the tool" ((← pane).sketch.tool == .run)
     let p ← pane
     let r := p.camera.half * 0.5
     click 0 0
@@ -223,6 +258,102 @@ def failures (env : Environment) : IO (Array String) := do
     command .cadSketchDimension
     check "two numbers about one segment: the view asks which" ((← pane).sketch.note != "")
     command .undo
+  -- the row of tools: what fits the selection, and what the buttons do
+  within env (file triangle) do
+    let constraints := return (← bar).filterMap fun (_, b) => match b.command with
+      | .cadConstrain k => some k
+      | _ => none
+    let able (c : UI.Command) := return (← bar).any fun (_, b) => b.command == c && b.able
+    check "the row has the tools, and no constraint before a selection"
+      ((← bar).size == 8 && (← constraints).isEmpty && !(← able .cadSketchDelete))
+    let t := (← get).st
+    check "the icons of the row are drawn, and their masks are asked for"
+      (let ops := PxSketch.ops t (layout t)
+       let keys := (PxSketch.masks t (layout t)).map (·.key)
+       let drawn := ops.filterMap fun | .bitmap k .. => some k | _ => none
+       !drawn.isEmpty && drawn.all keys.contains)
+    click 2 0
+    click 2.5 1.5 (shift := true)
+    check "two segments offer angle, parallel, perpendicular and equal length"
+      ((← constraints) == #[.angle, .parallel, .perpendicular, .equalLength])
+    let some (pt, _) := (← bar).find? (·.2.command == .cadConstrain .equalLength) | return
+    mousePt .drag pt .none
+    let t := (← get).st
+    check "the name of a button is shown under it"
+      ((PxSketch.ops t (layout t)).any fun | .text _ _ n .. => n == "Equal Length" | _ => false)
+    tap (.cadConstrain .equalLength)
+    rest
+    check "a press on a constraint writes it" (count (← text) "equalLength ab bc" == 1)
+    key .esc
+    clickPoint 2
+    click 2 0 (shift := true)
+    check "a point and a segment offer the distance and the point on the line"
+      ((← constraints) == #[.distanceTo, .onLine])
+    key .esc
+    clickPoint 2
+    tap .cadSketchDelete
+    check "a press on Delete deletes" (count (← text) "point \"C\"" == 0)
+  -- Escape: the tool, the selection, then nothing
+  within env (file triangle) do
+    let before ← text
+    let tabs := (← get).st.allDocs.size
+    click 1 3
+    tap (.cadSketchTool (.draw .segment))
+    let r := (← pane).camera.half * 0.25
+    click r (r * 0.5)
+    key .esc
+    check "Escape gives up the points of the tool" ((← pane).sketch.draft.isEmpty &&
+      (← pane).sketch.tool == .draw .segment)
+    key .esc
+    check "then the tool" ((← pane).sketch.tool == .select && (← pane).sketch.picked == #[2])
+    key .esc
+    check "then the selection" (← pane).sketch.picked.isEmpty
+    for _ in [0:3] do key .esc
+    check "then it does nothing, and the view stays open" ((← text) == before &&
+      (← get).st.allDocs.size == tabs && (← get).st.cur.kind.isCad)
+    tap (.cadSketchTool (.draw .segment))
+    click r (r * 0.5)
+    click r r
+    check "a segment ends with its second click" (count (← text) "← segment" == 4 &&
+      (← pane).sketch.draft.isEmpty)
+  -- the rings carry the same commands for the selection
+  within env (file triangle) do
+    click 2 0
+    click 2.5 1.5 (shift := true)
+    stroke (← at_ 2 0) 0 (-60)
+    check "a stroke up in the ring of the right button asks for the angle"
+      ((← get).st.overlay.isSome)
+    key .esc
+    let slots := return ((← get).st.ringPress (.user 2) 0 0 0).1.slots.toArray.filterMap id
+    let context := return ((← get).st.ringPress .context 0 0 0).1.slots.toArray.filterMap id
+    check "the third ring has the commands of the ring of the right button"
+      ((← slots).map (·.command) == (← context).map (·.command) && (← slots).size == 7)
+    stroke (← at_ 2 0) 60 0
+    rest
+    check "a stroke to the right makes the sides perpendicular"
+      (count (← text) "perpendicular ab bc" == 1)
+    key .esc
+    let some (x, y) := (← pane).sketch.data?.bind (·.at? 2) | return
+    stroke (← at_ x y) 0 (-60)
+    check "a ring over a point that is not selected is about that point"
+      ((← pane).sketch.picked == #[2] && count (← text) "fix c" == 1)
+  -- the camera over a sketch
+  within env (file triangle) do
+    let c := (← pane).camera
+    key (.char '+')
+    check "the plus key comes nearer to a sketch" ((← pane).camera.half < c.half)
+    mousePt .wheelDown (← at_ 1 1)
+    mousePt .wheelDown (← at_ 1 1)
+    check "a wheel goes away from it" ((← pane).camera.half > c.half)
+    mouse .press 1 3
+    mouse .drag 1.5 3.25
+    answer
+    mouse .release 1.5 3.25
+    rest
+    check "a drag after a zoom goes to the place under the pointer"
+      (count (← text) "place c 1.5" + count (← text) "place c 1.4" == 1)
+    key (.char 'f')
+    check "f frames the sketch" (((← pane).camera.half - c.half).abs < c.half * 0.2)
   -- a drag changes the text while the pointer moves, and is one undo step
   within env (file triangle) do
     let before ← text
@@ -386,6 +517,8 @@ def f (k : Bool) : Sketch := sketch do
     check "a sketch from a function is shown" ((← pane).sketch.data?.any (·.entities.size == 1))
     command (.cadSketchTool (.draw .point))
     click 0.5 0.5
+    check "the row's buttons are dim, but for the one that selects"
+      (((← bar).filter (·.2.able)).size == 1)
     check "it is not changed, and the view says why" ((← text) == before &&
       (← pane).sketch.note != "")
   out.get
@@ -417,6 +550,13 @@ def sample : Cad.SketchData :=
 
 /-- The frame of a sketch: its colours, its list and its words. -/
 def run (check : Check) : IO Unit := do
+  -- every selection of up to three kinds has room in a ring beside what works on all
+  let kinds := Cad.EntityKind.all.toList
+  let some_ := kinds.map ([·]) ++ kinds.flatMap (fun a => kinds.map ([a, ·]))
+  check "sketch mode: no selection offers more than five constraints"
+    (some_.all fun ks =>
+      let entities := ks.toArray.map fun k => ({ kind := k, points := #[0, 1] } : Cad.SketchEntity)
+      (({ entities } : Cad.SketchData).fitting (Array.range entities.size)).size ≤ 5) ""
   let s := shown sample
   let ops := PxSketch.ops s (layout s)
   let has (state : Cad.SketchState) : Bool := ops.any fun

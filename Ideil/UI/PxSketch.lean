@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import Ideil.UI.SketchShape
+import Ideil.UI.SketchBar
 import Ideil.UI.View
 
 /-!
@@ -11,7 +11,8 @@ import Ideil.UI.View
 The entities of the sketch shown (`Cad.SketchPane`), in the plane of the camera: green for what is
 fixed, blue for what is free, red for a conflict, the same in every theme and always solid. What is
 selected or pointed at has an orange band under it. A number stands at the entities that it is
-about, and the constraints are listed at the left edge. While a sketch waits to be read again it is
+about, the row of tools (`SketchBar`) stands at the top, and the constraints are listed at the left
+edge. While a sketch waits to be read again it is
 drawn lighter.
 
 ## References
@@ -128,7 +129,15 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
         list := list.push (.rect x y w Cad.rowHeight Cad.Mark.pointed.color 3 60)
       list := (list.push (.rect (x + 4) (y + 6) 7 7 state.color 3 alpha)).push
         (.text (x + 16) (y + 2) (Screen.safeText t) 12 fg 400 alpha)
-  return bands ++ strokes ++ discs ++ texts ++ draft ++ list
+  return bands ++ strokes ++ discs ++ texts ++ draft ++ list ++ SketchBar.ops s r d p.sketch
+
+/-- The masks of the icons that `ops` draws. -/
+def masks (s : State) (l : Layout) : Array MaskSpec :=
+  let p := s.cur.cad
+  if !p.picksSketch then #[] else
+  match p.sketch.data?, RunCad.picturePt? l (RunCad.deviceRows p) with
+  | some d, some r => SketchBar.masks s r d p.sketch
+  | _, _ => #[]
 
 end PxSketch
 
