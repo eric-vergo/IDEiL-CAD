@@ -982,6 +982,25 @@ private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.Lo
   | some (.ok r) => return some r
   | _ => return none
 
+-- Whether the term `e`, or a definition outside leancad and Lean's own library that it uses, names
+-- a constant that computes in floating point (`floatingPoint`). leancad's own work on a loft does,
+-- and the scan cannot tell it from that of the outlines. True also when more than `budget`
+-- definitions are used.
+private def ownFloats (env : Environment) (e : Expr) (budget : Nat) : Bool := Id.run do
+  let mut todo := e.getUsedConstants
+  let mut seen : NameSet := {}
+  for _ in [0:budget] do
+    let some c := todo.back? | return false
+    todo := todo.pop
+    if seen.contains c then continue
+    seen := seen.insert c
+    if floatingPoint env c then return true
+    if (moduleOf? env c).any fun m => isKernel m || isLeanLibrary m then continue
+    if let some v := (env.find? c).bind (·.value? (allowOpaque := true)) then
+      todo := todo ++ v.getUsedConstants
+    if let some i := Compiler.getImplementedBy? env c then todo := todo.push i
+  return !todo.isEmpty
+
 -- The lofts whose bounds are computed in this process, at most 64, each with a number.
 private initialize ownLofts : IO.Ref (Nat × List (MemoKey × Nat)) ← IO.mkRef (0, [])
 
@@ -998,7 +1017,7 @@ private def ownKey (k : MemoKey) : BaseIO ByteArray := do
 -- kernel accepts its recipe for the term, else in this process, from the recipe or from the value
 -- of the definition `decl`. A loft with solids (`built`) is always computed in this process.
 private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) (built : Bool)
-    (memo : MemoKey) (deadline limit : Nat) (patient : Bool) : TermElabM BoundsJob := do
+    (memo : MemoKey) (deadline limit : Nat) : TermElabM BoundsJob := do
   let hosted := session.lease.tool.isSome && (← session.status) == .live
   let recipe? ← if built then pure none else loftRecipe? whole.expr ⟨session, deadline⟩
   let build := if hosted then session.lease.build else ⟨Array.replicate 32 0⟩
@@ -1006,7 +1025,7 @@ private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) 
   let bound? ← match bytes? with
     | some bytes =>
       if !hosted then pure none else Measure.onThread do
-        Measure.Budget.within (← checkBy deadline patient) fun fuel =>
+        Measure.Budget.within deadline fun fuel =>
           return (← (Measure.bindLoft fuel build whole.expr bytes).run).toOption
     | none => pure none
   let own ← ownKey memo
@@ -1365,14 +1384,12 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     let bounds ← if !cad.bounds.get (← getOptions) then pure .off else do
       let job ← startLoft session whole decl built (memoKey env e s depth)
         ((← IO.monoMsNow) + limit) limit
-        (patient := session.lease.late?.isNone || ms > cad.timeout.defValue)
       let patience := if ms == 0 then 0 else valuePatience
       boundsNow session (some job) limit patience
     Core.checkInterrupted
     if (← session.status) == .stale then return
-    -- (leancad's own work on a loft uses floating point, and the scan cannot tell it from that of
-    -- the outlines, so only the functions that round count, which give outlines their numbers)
-    let rounds := !s.complete || s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
+    let rounds := !s.complete || ownFloats env e budget ||
+      s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
     let bounds := bounds.knowing #[] rounds
     reportLoft whole trees bounds
     if ← publish session prior (bounds matches .found _ true) then
