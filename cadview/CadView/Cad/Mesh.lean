@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import CadView.Cad.Mesh.Crossing
 import CadView.Cad.Mesh.Face
 import CadView.Scene.Basic
 
@@ -12,11 +13,11 @@ import CadView.Scene.Basic
 triangles and samples its edges into polylines, for a requested deviation `δ`, and states a bound
 on how far the result is from the boundary. The bound is derived, not proved: the derivation
 assumes one step (the strip between an edge and the triangles along it), and it is computed in
-floating point. `CadView.Cad.Mesh.sceneOf` writes the result as a
-scene (`CadView.Scene`). The method, the bound and its derivation are in
-`docs/design/cad-mesh.md`.
+floating point. Only the bound of a chord where two surfaces cross is computed in intervals rounded
+outward (`CadView.Cad.Mesh.Crossing`). `CadView.Cad.Mesh.sceneOf` writes the result as a scene
+(`CadView.Scene`). The method, the bound and its derivation are in `docs/design/cad-mesh.md`.
 
-* Each edge is sampled once (`CadView.Cad.Mesh.Path.sample`); its polyline and the boundary of both
+* Each edge is sampled once (`CadView.Cad.Mesh.Track.sample`); its polyline and the boundary of both
   faces along it use the same points, and the ends of edges that meet at a vertex of the boundary
   are the same point, so the triangles of the faces close up.
 * A face with a regular parameterization is cut into triangles in its chart
@@ -243,7 +244,7 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
   if sides.size != faces.size then
     return ← fallback b δ "the faces do not match the surfaces of the boundary" room
   -- The paths of the edges.
-  let paths := b.edges.toArray.map Path.of?
+  let paths := b.edges.toArray.map Track.of?
   -- The charts of the faces.
   let mut charts : Array (Except String Chart) := #[]
   for k in [0:faces.size] do
@@ -252,8 +253,8 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
       | .sphere c _ => do
         let c ← Patch.position c
         let ps := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
-          match Path.of? ce.edge with
-          | .ok p => acc ++ p.points 64
+          match Track.of? ce.edge with
+          | .ok p => acc ++ p.rough
           | .error _ => acc
         let more := f.loops.foldl (init := #[]) fun acc l => l.foldl (init := acc) fun acc ce =>
           match ce.edge.curve with

@@ -39,6 +39,11 @@ in `docs/design/cad-mesh.md`.
   are within each face's bound of the solid, and points of the boundary, also near its edges,
   within the mesh's bound of the triangles (a signed distance from the parts' exact ones, which
   never reports a false violation).
+* **Crossings**: rings cut by planes, cylinders, a cone and a ball, and quadrics that cross, are
+  closed, within the bound both ways and of the volume that the kernel encloses for the recipe; the
+  bound of a chord covers points of its arc and falls with its length. Two rings that meet have
+  a traced edge, no triangles and no bound.
+* **Rows of holes**: plates with three, four and sixteen holes in line close up.
 * **Edges**: the arcs of half a thin cylinder at a large deviation turn by at most 45° from chord
   to chord, the condition the derivation of the bound needs.
 * **What is not covered**: a face of a two-sheeted quadric gets no triangles. Its edges are
@@ -55,7 +60,7 @@ in `docs/design/cad-mesh.md`.
 namespace LeanTests.CadMesh
 
 open LeanKernel
-open LeanKernel.Solid (block cylinder frustum ring halfSpace quadric)
+open LeanKernel.Solid (cuts block cylinder frustum ring halfSpace quadric)
 open CadView.Cad.Mesh (Mesh MeshFace tessellate faceId Path P2 segQuad)
 open LeanTests.Support (Check)
 
@@ -98,6 +103,24 @@ def unpaired (m : Mesh) : Nat := Id.run do
   let mut bad := 0
   for ((x, y), n) in count.toList do
     if n != 1 || count.getD (y, x) 0 != 1 then bad := bad + 1
+  return bad
+
+/-- The directed segments of the drawn triangles of `m` that one face uses twice, or that all faces
+together do not use as often one way as the other: 0 for a closed surface that may lie on itself.
+Where two surfaces touch, the solid between them is thinner than the bound, and the flat triangles
+of its two sides can have the same corners. -/
+def unbalanced (m : Mesh) : Nat := Id.run do
+  let mut count : Std.HashMap (Nat × Nat) Nat := {}
+  let mut bad := 0
+  for f in m.faces do
+    let mut own : Std.HashMap (Nat × Nat) Unit := {}
+    for ((a, b, c), _) in drawn f do
+      for k in [(a, b), (b, c), (c, a)] do
+        if own.contains k then bad := bad + 1
+        own := own.insert k ()
+        count := count.insert k (count.getD k 0 + 1)
+  for ((x, y), n) in count.toList do
+    if count.getD (y, x) 0 != n then bad := bad + 1
   return bad
 
 /-- The volume that the drawn triangles of `m` enclose. -/
@@ -387,16 +410,22 @@ def meshOf (s : Solid) (δ : Float) : Except String (Brep × Mesh) := do
 
 /-- The checks that hold for every solid that is drawn with a bound, named `what`: a bound is
 stated and is at most `δ`; every face has triangles; the surface is closed and its triangles face
-out. -/
-def closedChecks (check : Check) (what : String) (m : Mesh) (δ : Float) : IO Unit := do
+out. With `touching`, for a solid with a point where two of its surfaces touch, the closed surface
+may lie on itself (`unbalanced`). -/
+def closedChecks (check : Check) (what : String) (m : Mesh) (δ : Float)
+    (touching : Bool := false) : IO Unit := do
   let bound := m.bound?
   check s!"cad mesh: {what} states a bound of at most the requested deviation"
     (bound.any (· ≤ δ)) s!"{bound}"
   let missing := m.faces.filter (·.sheet.toOption.isNone)
   check s!"cad mesh: every face of {what} has triangles" missing.isEmpty
     s!"{missing.map fun f => (f.kind, match f.sheet with | .error e => e | .ok _ => "")}"
-  check s!"cad mesh: the triangles of {what} close up, each segment once each way"
-    (unpaired m == 0) s!"{unpaired m} directed segments unmatched of {3 * triCount m}"
+  if touching then
+    check s!"cad mesh: the triangles of {what} close up, each segment as often each way"
+      (unbalanced m == 0) s!"{unbalanced m} directed segments unmatched of {3 * triCount m}"
+  else
+    check s!"cad mesh: the triangles of {what} close up, each segment once each way"
+      (unpaired m == 0) s!"{unpaired m} directed segments unmatched of {3 * triCount m}"
   check s!"cad mesh: every triangle of {what} faces out" (inward m == 0)
     s!"{inward m} of {triCount m} face in"
 
@@ -968,8 +997,8 @@ private def recipeChecks (check : Check) : IO Unit := do
         unless u * r + v * h ≥ 0 do ok := false
       prev := some (r, h)
   check "cad mesh: tube points lie on the plane and ring within a quarter turn"
-    (ok && s.deviation == 0 && s.faces.all (·.triangles.isEmpty) &&
-      s.message.contains "torus tube") s.message
+    (ok && s.deviation > 0 && s.faces.all (!·.triangles.isEmpty) && s.edges.all (·.steady))
+    s.message
   let block := block o (vec 1 2 3)
   let named := (block.tagged "x|:").tagged "α"
   let .ok faces := decode named | check "cad mesh: a tagged block reads back" false ""
@@ -987,9 +1016,160 @@ private def recipeChecks (check : Check) : IO Unit := do
     ((decode (block.tagged "a\nb")).toOption.isNone &&
      (decode (block.tagged (String.ofList (List.replicate 257 'a')))).toOption.isNone) ""
 
+/-- The checks of a solid cut along crossings of two surfaces: `closedChecks` and `csgChecks` at
+each deviation of `δs`, and the volume of the triangles against the kernel's enclosure for the
+recipe, widened by the bound times the area of the triangles. -/
+private def crossingSolid (check : Check) (what : String) (s : Solid) (sd : F3 → Float)
+    (sheets : Array (F3 → F3)) (lo hi : F3) (δs : List Float) (touching := false) : IO Unit := do
+  let some (v₀, v₁) := s.volumeBetween 14 | check s!"cad mesh: {what} has a volume" false ""
+  for δ in δs do
+    match meshOf s δ with
+    | .error e => check s!"cad mesh: {what} has a boundary" false e
+    | .ok (b, m) =>
+      let name := s!"{what} at {δ}"
+      closedChecks check name m δ touching
+      csgChecks check name m sd sheets lo hi
+      sharedEdges check name b m
+      let area := m.faces.foldl (init := 0) fun a f => (drawn f).foldl (init := a)
+        fun a ((i, j, k), _) => a +
+          len (V3.cross (m.points[j]! - m.points[i]!) (m.points[k]! - m.points[i]!)) / 2
+      let (v, off) := (volume m, 1.1 * (m.bound?.getD 0) * area)
+      check s!"cad mesh: the volume of {name} agrees with the kernel's enclosure for the recipe"
+        (Rat.float v₀ - off ≤ v && v ≤ Rat.float v₁ + off)
+        s!"{v} against {Rat.float v₀} to {Rat.float v₁}, {off} allowed"
+
+/-- The checks of the bound of a chord on the crossings of the boundary of `s`: over 16 arcs of
+each edge the bound covers the distance from 40 points of the arc to its chord, and over 256 arcs
+its largest is a small part of the largest over 16, so that it is no mere size of a box. -/
+private def chordChecks (check : Check) (what : String) (s : Solid) : IO Unit := do
+  let .ok b := boundary s | check s!"cad mesh: {what} has a boundary" false ""
+  let mut count := 0
+  let mut bad : Array String := #[]
+  for e in b.edges do
+    let .ok g := CadView.Cad.Mesh.Crossing.of? e | continue
+    count := count + 1
+    let arcs := fun (n : Nat) => (List.range n).filterMap fun (i : Nat) =>
+      (g.chord (mkRat i n) (mkRat (i + 1) n)).map Rat.float
+    let (coarse, fine) := (arcs 16, arcs 256)
+    if coarse.length != 16 || fine.length != 256 then bad := bad.push "an arc without a bound"
+    if fine.foldl max 0 > coarse.foldl max 0 / 20 then
+      bad := bad.push s!"{fine.foldl max 0} after {coarse.foldl max 0}"
+    for (d, i) in coarse.zipIdx do
+      let at_ := fun (k : Nat) => (g.pointAt (mkRat (40 * i + k : Nat) 640)).getD (p3 (0 / 0) 0 0)
+      let (a, b) := (at_ 0, at_ 40)
+      let far := (List.range 41).foldl (fun w k => max w (triDist (at_ k) a b b)) 0
+      if !(far ≤ d + slack) then bad := bad.push s!"{far} against {d}"
+  check s!"cad mesh: the bound of a chord covers the arcs of {what} and falls with their length"
+    (count > 0 && bad.isEmpty) s!"{count} edges: {bad.toList.take 4}"
+
+/-- Rings cut by planes, cylinders, a cone and a ball, and cylinders and a ball that cross. -/
+private def crossingChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let z := vec 0 0 1
+  let torus := ring o z 3 1
+  let (lo, hi) := (p3 (-4) (-4) (-1), p3 4 4 1)
+  let ringed := onRing 3 1
+  -- By planes: beside the axis, through the hole's edge, a slant, and off a small piece.
+  for (name, n, d, m, e) in [
+      ("a ring cut beside its axis", vec 1 0 0, (3 / 2 : Surd), p3 1 0 0, 1.5),
+      ("a ring less an outer piece", vec 1 0 0, 5 / 2, p3 1 0 0, 2.5),
+      ("an outer piece of a ring", vec (-1) 0 0, -5 / 2, p3 (-1) 0 0, -2.5),
+      ("a ring cut where its hole touches the plane", vec 1 0 0, 2, p3 1 0 0, 2),
+      ("a ring cut at a slant", vec 1 0 2, 1, p3 1 0 2, 1),
+      ("a ring cut at a steep slant", vec 3 0 1, 1, p3 3 0 1, 1)] do
+    crossingSolid check name (torus ∩ halfSpace n d)
+      (fun p => max (sdRing 3 1 p) (sdHalf m e p)) #[ringed, onPlane m e] lo hi [0.1]
+      (touching := d == 2)
+  -- By cylinders: a bore through the tube, one that touches it all along, one through the hole.
+  for (name, x, r) in [("a ring with a bore", (3 : Rat), (1 / 2 : Rat)),
+      ("a ring with a bore as wide as its tube", 3, 1),
+      ("a ring less a cylinder through its hole", 2, 2)] do
+    let (a, b) := (vec (Surd.ofRat x) 0 (-2), vec (Surd.ofRat x) 0 2)
+    let (a', b') := (p3 (Rat.float x) 0 (-2), p3 (Rat.float x) 0 2)
+    crossingSolid check name (torus \ cylinder a b (Surd.ofRat r))
+      (fun p => max (sdRing 3 1 p) (-sdCyl a' b' (Rat.float r) p))
+      #[ringed, onTube a' b' (Rat.float r)] lo hi [0.1] (touching := r != 1 / 2)
+  let bore := torus \ cylinder (vec 3 0 (-2)) (vec 3 0 2) (1 / 2)
+  -- Four bores: a face with eight loops, none of them around the ring.
+  let places := [((3 : Rat), (0 : Rat)), (0, 3), (-3, 0), (0, -3)]
+  let ends := places.map fun (x, y) => (p3 (Rat.float x) (Rat.float y) (-2),
+    p3 (Rat.float x) (Rat.float y) 2)
+  crossingSolid check "a ring with four bores"
+    (places.foldl (fun s (x, y) => let (x, y) := (Surd.ofRat x, Surd.ofRat y)
+      s \ cylinder (vec x y (-2)) (vec x y 2) (1 / 2)) torus)
+    (fun p => ends.foldl (fun d (a, b) => max d (-sdCyl a b 0.5 p)) (sdRing 3 1 p))
+    (#[ringed] ++ (ends.map fun (a, b) => onTube a b 0.5)) lo hi [0.1]
+  -- By a cone whose radius falls from 1 at z = -2 to 1/4 at z = 2, and by a ball off the plane.
+  let k := 3.0 / 16
+  let radial := fun (p : F3) => ((p.x - 3) ^ 2 + p.y ^ 2).sqrt
+  let side := fun (p : F3) => (radial p - (1 - (p.z + 2) * k)) / (1 + k * k).sqrt
+  crossingSolid check "a ring with a tapered bore"
+    (torus \ frustum (vec 3 0 (-2)) (vec 3 0 2) 1 (1 / 4))
+    (fun p => max (sdRing 3 1 p) (-side p))
+    #[ringed, fun p =>
+      let (r, t) := (max (radial p) 1e-300, side p / (1 + k * k).sqrt)
+      p3 (p.x - t * (p.x - 3) / r) (p.y - t * p.y / r) (p.z - t * k)] lo hi [0.1]
+  crossingSolid check "a ring less a ball beside its plane"
+    (torus \ Solid.ball (vec 3 0 1) 1) (fun p => max (sdRing 3 1 p) (-sdBall (p3 3 0 1) 1 p))
+    #[ringed, onSphere (p3 3 0 1) 1] lo hi [0.1, 0.05]
+  -- Crossings of quadrics, one of them with a point where the surfaces touch.
+  for (name, r, s) in [("a ball with a bore off its middle", 0.5, (1 / 2 : Surd)),
+      ("a ball with a bore that touches it", 1, 1)] do
+    let (a, b) := (p3 1 0 (-3), p3 1 0 3)
+    crossingSolid check name (Solid.ball o 2 \ cylinder (vec 1 0 (-3)) (vec 1 0 3) s)
+      (fun p => max (sdBall (p3 0 0 0) 2 p) (-sdCyl a b r p))
+      #[onSphere (p3 0 0 0) 2, onTube a b r] (p3 (-2) (-2) (-2)) (p3 2 2 2) [0.1]
+      (touching := s == 1)
+  let (a, b, c, d) := (p3 (-3) 0 0, p3 3 0 0, p3 0 (-3) 0, p3 0 3 0)
+  crossingSolid check "two pipes that cross"
+    (cylinder (vec (-3) 0 0) (vec 3 0 0) 1 ∪ cylinder (vec 0 (-3) 0) (vec 0 3 0) (1 / 2))
+    (fun p => min (sdCyl a b 1 p) (sdCyl c d 0.5 p))
+    #[onTube a b 1, onTube c d 0.5, onPlane (p3 1 0 0) (-3), onPlane (p3 1 0 0) 3,
+      onPlane (p3 0 1 0) (-3), onPlane (p3 0 1 0) 3] (p3 (-3) (-3) (-1)) (p3 3 3 1) [0.05]
+  -- An axis in no special direction, away from the origin.
+  match meshOf (ring (vec 10 20 30) (vec 1 2 2) 3 1 ∩ halfSpace (vec 2 1 0) 41) 0.1 with
+  | .error e => check "cad mesh: a ring at a slant has a boundary" false e
+  | .ok (_, m) => closedChecks check "a ring at a slant, cut" m 0.1
+  chordChecks check "a ring cut at a slant" (torus ∩ halfSpace (vec 1 0 2) 1)
+  chordChecks check "a ring with a bore" bore
+  chordChecks check "a ring with a tapered bore"
+    (torus \ frustum (vec 3 0 (-2)) (vec 3 0 2) 1 (1 / 4))
+  chordChecks check "a ball with a bore that touches it"
+    (Solid.ball o 2 \ cylinder (vec 1 0 (-3)) (vec 1 0 3) 1)
+  -- Two rings meet in a traced curve: no triangles, no bound, and the message says so.
+  match meshOf (torus \ ring (vec 3 0 0) z 1 (1 / 4)) 0.1 with
+  | .error e => check "cad mesh: a ring less a ring has a boundary" false e
+  | .ok (b, m) =>
+    let sc := m.partScene b
+    check "cad mesh: a ring less a ring has no bound and says that its edges are traced"
+      (m.bound?.isNone && sc.deviation == 0 && sc.message.contains "a traced curve" &&
+        sc.edges.all (!·.steady)) sc.message
+
+/-- Plates with holes in a row: the bridges that join the holes leave one point several times. -/
+private def rowChecks (check : Check) : IO Unit := do
+  let tool := fun ((x, y) : Rat × Rat) =>
+    cylinder (vec (Surd.ofRat x) (Surd.ofRat y) (-1)) (vec (Surd.ofRat x) (Surd.ofRat y) 1) (1 / 4)
+  let grid := (List.range 16).map fun i => (((1 + i % 4 : Nat) : Rat), ((1 + i / 4 : Nat) : Rat))
+  for (name, w, holes) in [
+      ("three holes in a row", (2 : Rat), [((1 : Rat), (1 : Rat)), (3, 1), (6, 1)]),
+      ("three holes at even steps", 2, [(1, 1), (3, 1), (5, 1)]),
+      ("four holes in a row", 2, [(1, 1), (3, 1), (5, 1), (7, 1)]),
+      ("two holes in a row and one beside", 2, [(1, 1), (3, 1), (6, 1 / 2)]),
+      ("sixteen holes in a square", 5, grid)] do
+    let blank := block (vec 0 0 0) (vec 8 (Surd.ofRat w) (1 / 2))
+    match meshOf (cuts blank (holes.map tool)) 0.02 with
+    | .error e => check s!"cad mesh: a plate with {name} has a boundary" false e
+    | .ok (_, m) =>
+      let n := holes.length.toFloat
+      let width := Rat.float w
+      closedSolid check s!"a plate with {name}" m 0.02 ((8 * width - n * pi / 16) / 2)
+        (2 * (8 * width) + 8 + width + n * pi / 4)
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   recipeChecks check
+  crossingChecks check
+  rowChecks check
   let δ := 0.02
   let o := vec 0 0 0
   -- Each kind against closed forms.

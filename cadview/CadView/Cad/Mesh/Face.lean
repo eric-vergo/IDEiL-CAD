@@ -29,7 +29,8 @@ it turns round the chart's period (its winding):
   to one point (a pole or an apex). A band is opened along a cut from its lower to its upper end
   that crosses no loop; the two sides of the cut share their points, so the surface stays closed.
 * A face whose holes no loop holds, on a chart with two poles, is the whole surface less its
-  holes: a band from pole to pole.
+  holes: a band from pole to pole. On a ring torus it is a square of one turn each way, opened along
+  two circles that no loop meets.
 
 Each region (a band or a patch with its holes) is cut into triangles by clipping ears
 (`CadView.Cad.Mesh.earClip`). Flips then remove the flat triangles that ear clipping leaves where
@@ -39,10 +40,11 @@ result is flat in the plane. The refinement (`CadView.Cad.Mesh.refine`) bisects 
 over their bound or facing into the solid along their longest sides, and flips again around the
 new ones.
 
-The face is refused, with the reason, where none of this applies: a loop that turns more than
-once, a torus face whose loops turn both ways, a band without a lower or an upper end, a cut that
-crosses a loop, ears that run out, a flat triangle that no flip removes, more triangles than the
-cap, or triangles that the refinement does not bring to face out of the solid.
+The face is refused, with the reason, where none of this applies: a loop that turns more than once,
+a torus face whose loops turn both ways or whose holes leave no circle free, a band without a lower
+or an upper end, a cut that crosses a loop, ears that run out, a flat triangle that no flip
+removes, more triangles than the cap, or triangles that the refinement does not bring to face out
+of the solid.
 
 ## Main definitions
 
@@ -627,6 +629,51 @@ def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2))
     poly := poly.push j
   return (s, poly)
 
+/-- The middle of the widest gap that the spans `spans` leave on a circle of one turn, or `none`
+when they leave none. Each span is given by its least and its greatest number. -/
+def gapOf (spans : Array (Float × Float)) : Option Float := Id.run do
+  if spans.any fun (a, b) => !(b - a < turn) then return none
+  let sorted := (spans.map fun (a, b) =>
+    let d := (a / turn).floor * turn; (a - d, b - d)).qsort (fun x y => x.1 < y.1)
+  let some first := sorted[0]? | return some 0
+  let mut reach := sorted.foldl (fun m x => max m (x.2 - turn)) (first.2 - turn)
+  let mut best := (0.0, 0.0)
+  for (a, b) in sorted do
+    if a - reach > best.1 then best := (a - reach, (a + reach) / 2)
+    reach := max reach b
+  return if best.1 > 1e-6 then some best.2 else none
+
+/-- The polygon of a whole ring torus opened along one circle about its axis and one about its
+tube, both clear of the loops `rings`, as corners added to `s` and their indices, or the reason
+why there are no such circles. Opposite sides share their points. -/
+def torusPolygon (s : Sheet) (rings : Array Ring) (tol : Float) (room : Scene.Caps) :
+    Except String (Sheet × Array Nat) := do
+  let c := s.chart
+  let span := fun (f : P2 → Float) => rings.map fun r =>
+    r.corners.foldl (fun (a, b) k => (min a (f k.at_), max b (f k.at_))) (1e308, -1e308)
+  let (some u, some v) := (gapOf (span (·.u)), gapOf (span (·.v)))
+    | throw "its holes leave no circle round the torus free"
+  let below := cutSteps c ⟨u, v⟩ ⟨u + turn, v⟩ tol
+  let beside := cutSteps c ⟨u, v⟩ ⟨u, v + turn⟩ tol
+  let _ ← spend room (s.corners.size + 4 + 2 * (below.size + beside.size)) 0 0
+  -- The points are made once: the corner, those along `u` and those along `v`.
+  let corner := s.points.size
+  let mut s := { s with
+    points := (s.points.push (c.point ⟨u, v⟩) ++ below.map c.point) ++ beside.map c.point }
+  let along := below.mapIdx fun i p => (p, corner + 1 + i)
+  let up := beside.mapIdx fun i p => (p, corner + 1 + below.size + i)
+  let moved := fun (du dv : Float) => Array.map fun ((p, i) : P2 × Nat) =>
+    ((⟨p.u + du, p.v + dv⟩ : P2), i)
+  let sides := #[(⟨u, v⟩, corner)] ++ along ++ #[(⟨u + turn, v⟩, corner)] ++ moved turn 0 up ++
+    #[(⟨u + turn, v + turn⟩, corner)] ++ moved 0 turn along.reverse ++
+    #[(⟨u, v + turn⟩, corner)] ++ up.reverse
+  let mut poly : Array Nat := #[]
+  for (p, i) in sides do
+    let (s', j) := s.add p i
+    s := s'
+    poly := poly.push j
+  return (s, poly)
+
 /-- `r` moved by whole turns so that the mean of its `u` (where `u` is periodic) lies in
 `(-π, π]`, and the mean of its `v` (where `v` is periodic) in `[lo, lo + 2π)`. -/
 def Ring.normal (c : Chart) (r : Ring) (lo : Float) : Ring :=
@@ -710,6 +757,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
   -- The bands.
   let (slo, shi) := c.singularV
   let mut ends : Array BandEnd := wrapping.map .loop
+  let mut bands : Array (Array Nat) := #[]
   if wrapping.isEmpty then
     -- A face whose hole no patch holds is the whole surface less its holes.
     let orphan := flat.any fun h => h.area2 < 0 &&
@@ -722,7 +770,11 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
         let (s'', pb) := s'.linePoint rings b
         s := s''
         ends := #[.line a pa, .line b pb]
-      | _, _ => throw "its holes lie in no loop, and the surface is not closed by poles"
+      | _, _ =>
+        if !c.periodicV then throw "its holes lie in no loop, and the surface is not closed"
+        let (s', poly) ← torusPolygon s rings segTol room
+        s := s'
+        bands := #[poly]
   else
     if wrapping[0]!.wu < 0 then
       let some a := slo | throw "a band has no lower end"
@@ -735,7 +787,6 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
       s := s'
       ends := ends.push (.line b p)
   if ends.size % 2 != 0 then throw "its loops do not pair into bands"
-  let mut bands : Array (Array Nat) := #[]
   for i in [0:ends.size / 2] do
     let (b, t) := (ends[2 * i]!, ends[2 * i + 1]!)
     match b, t with

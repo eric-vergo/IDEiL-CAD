@@ -6,7 +6,7 @@ triangles for its faces and polylines for its edges, and states a bound on how f
 the boundary. `CadView.Cad.Mesh.sceneOf` writes the result as a scene
 (`docs/design/cad-scene-format.md`), whose deviation carries the stated bound. The bound is
 derived, not proved: one step of its derivation is assumed ("The strip", below), and it is computed
-in floating point. The modules import
+in floating point, but for the bound of a chord where two surfaces cross ("Crossings", below). The modules import
 leancad and Lean's core library only (layer `Cad` of `scripts/layers.txt`); no program of IDEiL
 links them. The CAD worker uses the library through the plugin
 loaded by the file's import of `CadView`. See [the worker design](cad-worker.md) for the space
@@ -43,6 +43,8 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
 | `bow c u w true` (hyperbola `c + t u + w / t`, `t > 0`) | `log t` | `t_max |u| + |w| / t_min` |
 | `cube c v w b` (`c + t² v + (t³ + b t) w`) | `t` | `2 |v| + 6 max |t| |w|` |
 | `beside` (a complete parallel to an ellipse) | the ellipse angle | `A + 3 (A/B)² |d|` with semi-axes `A ≥ B` and offset `d` |
+| `tubed` (a ring torus with a plane, or with a cylinder, a cone or a sphere about a parallel axis) | the angle round the tube, on one root | none; see "Crossings" |
+| `crossed` (a circular cylinder with a quadric, a cone with a sphere) | the angle about the axis, on one root | none; see "Crossings" |
 
 ## The method
 
@@ -64,6 +66,9 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    `exp x u + exp(-x) w`. This spaces points by ratio and keeps both tails comparable.
    A unit cone cut at `x + y = 0.1` takes 32 steps across that edge at a deviation of
    0.1 and 64 at 0.03.
+   An edge on a crossing of two surfaces is sampled by halving instead, first into steps of less
+   than a quarter turn and then where a step is over one of the bounds above, or where two chords
+   in a row turn by more than 45°. So its points lie closer where the curve bends more.
 2. **Loops into the plane.** Each loop of a face is carried into the face's chart and unwrapped
    along its points (each step taken within half a turn of the last), which gives how many times
    it turns round the period. A point on a line that maps to one point (a pole, an apex) becomes a
@@ -80,9 +85,12 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    cut is sampled within `δ / 8` and its two sides share their points. Each hole belongs to the
    smallest band or patch that holds it at some shift of the period; a face whose holes no patch
    holds, on a chart with two poles, is the whole surface less its holes, one band from pole to
-   pole.
+   pole. On a ring torus such a face is a square of one turn each way: the torus is opened along
+   one circle about its axis and one about its tube, each in the middle of the widest gap that
+   the holes leave, and opposite sides of the square share their points.
 4. **Triangles.** Each region (a band or a patch with its holes) is joined into one polygon by
-   bridges from each hole's rightmost point (Eberly's method) and cut into triangles by clipping
+   bridges from each hole's rightmost point (Eberly's method; where earlier bridges end at the same
+   point, a new one starts at the corner of the polygon that opens toward its hole) and cut into triangles by clipping
    ears; a corner between two on a line is clipped as a flat triangle only when no other ear is
    left, so that the face keeps the point its neighbour shares.
 5. **Flips.** Each flat triangle (twice its area in the plane at most `10⁻⁹` times the square of
@@ -143,6 +151,31 @@ The second derivatives, over a box whose `v` runs from `v₀` to `v₁`:
 
 **Lemma 2 (a chord).** A chord over a step `Δt` of a curve with `|γ''| ≤ K` is within `δ_e =
 K Δt² / 8` of the arc, point for point by the parameter (the same argument in one variable).
+
+**Crossings.** At the ends of its range the angle of a crossing has no bounded second derivative,
+since the curve turns back there from one root to the other. The bound of its chords comes from the
+two surfaces instead (`Mesh/Crossing.lean`), over a box that holds the arc: the kernel's formula of
+the curve evaluated on the enclosures of the cosine and the sine. Let `g₁, g₂` be the gradients of
+the two equations, `H₁, H₂` their second derivatives and `d = g₁ × g₂`, all enclosed over the box.
+
+* The unit tangent is `d / |d|`, and the curvature vector is
+  `-((dᵀ H₁ d) (g₂ × d) + (dᵀ H₂ d) (d × g₁)) / |d|⁴`. Its largest length over the box is `κ`.
+* Let `e` be the chord. Where `d · e` keeps clear of 0 over the box, the arc runs forward along `e`
+  at `|d · e| / (|d| |e|)` of its speed at least, so its length is at most
+  `L = |e|² max |d| / min |d · e|`.
+* By arc length the second derivative of the curve has the length of its curvature. Lemma 2 gives
+  `δ_e = κ L² / 8`. The arc is taken in four parts, each with its own box, `κ` the largest and
+  `L` the sum.
+* The arc and its chord lie in the box of the arc, so `δ_e` is also at most its diagonal. This
+  alone bounds the last steps at a point where the surfaces touch and `d` vanishes.
+
+For a surface of the second degree the gradient and `H` come from its ten coefficients. For a torus
+the equation is half the squared distance from the middle circle, with the gradient `q - R u` and
+`dᵀ H d = |d|² - (R / ρ) (d · t)²`, where `q` is the way from the centre, `u` and `t` the unit
+vectors away from the axis and about it, and `ρ` the distance from the axis. The intervals have ends
+in multiples of `2⁻¹⁰⁰` and every operation rounds outward, so this bound rests on no
+binary64 calculation. What is rounded to binary64 is the points themselves, the middles of their
+boxes. The derivation is not proved in Lean.
 
 **The strip.** Between each segment of `P`'s boundary and the image in the plane of the arc
 between the same two points lies a thin region of the plane. On the surface it is a strip whose
@@ -320,14 +353,15 @@ use leancad's drawing points (`Coedge.trail`).
   its normals and ellipsoids or offsets without the required axes. The patch must reproduce
   every sampled trim point to within `10⁻¹² (1 + |point|)`. Saddle trims outside
   their square, and profiles outside the intervals above, are refused.
-* An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, an intersection
-  curve of two quadrics, a crossing around a torus tube, a traced curve) or whose ends leancad placed approximately
+* An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, a
+  traced curve, such as that of two tori, or a crossing with a surface that is neither a ring torus
+  nor of the second degree) or whose ends leancad placed approximately
   (`Edge.tips`, where vertices were moved to others by their distance) uses the fallback,
   and the faces along it get no triangles. A traced curve has no bound on
   its error at all (leancad says so in its mark), and an edge whose ends were moved does not end at
   the points of its curve's parameters, so neither can carry the bound.
 * A face of a covered kind whose loops do not fit the method (a loop that turns round more than
-  once, a torus face whose loops turn both ways or whose holes lie in no loop, a band without a
+  once, a torus face whose loops turn both ways or whose holes leave no circle free, a band without a
   lower or an upper end, a cut that crosses a loop, ears that run out, a flat triangle that no flip
   removes, more than 300,000 triangles, triangles that do not come to face out) gets no triangles,
   with the reason in the message.
@@ -373,6 +407,9 @@ A scene with any of these states no bound (deviation 0) and says why in its mess
   `R + r cos v` gives 0.01445, while a triangle at the outer equator deviates 0.0192 (near the
   middle of its side there, `(R + r)(1 - cos(π/32)) = 0.01926`); the bound with `max |R + r cos v|`
   is 0.01926.
+* **A box that holds an arc** is no measure of its chord: its size falls with the length of the
+  arc, the distance with its square. The test compares the bound over 16 and over 256 arcs of an
+  edge.
 * **A hole of radius 1/4 drawn as a 16-gon** is 0.0048 off the face, while the plate's triangles
   lie in the plane: the face's bound includes its edges' chords.
 
