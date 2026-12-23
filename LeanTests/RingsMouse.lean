@@ -140,6 +140,10 @@ private def moved (check : Check) (s : State) (vx cy : Nat) : IO Unit := do
     (dir r == dir s && r.ring.isNone) ""
 
 private def context (check : Check) (s : State) (cx cy : Nat) : IO Unit := do
+  let beside := (cmd s .focusOtherGroup).1
+  let first := (evs beside [pt beside .press .right cx cy]).1
+  check "rings: with the document focused beside the view, the first press over the view counts"
+    (!beside.cur.kind.isCad && first.cur.kind.isCad && first.ring.isSome && !menu? first) ""
   let p := (evs s [pt s .press .right cx cy]).1
   check "rings: the right press opens no menu yet" (!menu? p && p.ring.isSome) ""
   check "rings: a right click opens the ordinary menu"
