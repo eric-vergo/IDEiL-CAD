@@ -18,6 +18,7 @@ import LeanTests.EngineClient
 import LeanTests.SpawnClass
 import LeanTests.LakeReuse
 import LeanTests.CachedImports
+import LeanTests.CadLinks
 import LeanTests.DocumentIdentity
 import LeanTests.LinkedFolders
 import LeanTests.TextPlaces
@@ -1724,6 +1725,11 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"left-running: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if let ["--cad-links", dir] := args then
+    -- which source text the CAD view's worker names for each face of the documents that this writes
+    -- into the folder `dir`, alone
+    try return some (← LeanTests.CadLinks.main dir)
+    finally Ideil.Project.CadWorker.closeAll
   if args == ["--package-overrides"] then
     -- Lake's package overrides, in both engines and in the CAD view's worker, alone
     let r ← IO.mkRef ({} : Result)

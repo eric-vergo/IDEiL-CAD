@@ -4,11 +4,12 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Project.CadScene
 import LeanTests.Support.Check
+import LeanTests.Support.Permits
 
 /-!
 # From a face to the text that made it, through the CAD worker
 
-Run by the lane `cadlinks` of `tests/engine/run.sh` (`ideil-engine-hooks --cad-links FOLDER`). Each
+Run by the lane `cadlinks` of `tests/engine/run.sh` (`ideil-engine-test --cad-links FOLDER`). Each
 document is written into the folder, opened as the CAD view opens it (`Session.openFor`), and its
 scene and links are asked of a worker. A check then does what a user does: a *click* is a line of
 sight whose first triangle names a face, and what is compared is the text that the links lead to; a
@@ -212,7 +213,7 @@ def runCase (check : String → Bool → String → IO Unit) (dir : System.FileP
   let text := if c.crlf then lf.replace "\n" "\r\n" else lf
   let file := dir / s!"Case{i}.lean"
   IO.FS.writeFile file text
-  let s ← Session.openFor file 0 text none fun _ => Ideil.Rt.Permit.ask .engine file
+  let s ← Session.openFor file 0 text none fun _ => LeanTests.Support.permit .engine
   let named := fun (what : String) => s!"cadlinks: {c.name}: {what}"
   try
     let .ok (_, solids) ← s.solids | check (named "the solids are listed") false ""
