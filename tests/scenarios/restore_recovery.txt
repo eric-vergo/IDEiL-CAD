@@ -1,19 +1,36 @@
 # "File: Restore from Recovery Copy" replaces the buffer with the file's
 # recovery copy, kept in the settings folder's recover/ (dirty, one undo step). The copy is of
-# another workspace root, so the start does not restore it by itself and the open offers it.
+# another workspace root, so the start does not restore it by itself and the open offers it. Its
+# `place` is the physical path at which the text of the file was read, as the app writes it.
 env IDEIL_ENGINE=off
 env IDEIL_HOME=$TMP/home
 write $TMP/r.lean def r := 1\n
-write $RECOVER{$TMP/r.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/r.lean\nroot = /elsewhere\nbytes = 22\n\ndef r := 2\ndef s := 3\n
+write $RECOVER{$TMP/r.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/r.lean\nroot = /elsewhere\nplace = PLACE/r.lean\nbytes = 22\n\ndef r := 2\ndef s := 3\n
+run f="$RECOVER{$TMP/r.lean}"; sed -i.bak "s|PLACE|$(pwd -P)|" "$f" && rm "$f.bak"
 open $TMP/r.lean
 expect Recovery copy from a crash
 key F1
 type restore from
 expect File: Restore from Recovery Copy
 key Enter
-expect Restored r\.lean from its recovery copy
+expect Restored r\.lean from its recovery copy \(Ctrl-S saves, Ctrl-Z undoes\)
 expect_row 0 ^   1  def r := 2$
 expect_row 1 ^   2  def s := 3$
 expect_row -1 r\.lean\*
 key C-z
 expect_row 0 ^   1  def r := 1$
+# A copy that names no place, and no time of the file either: one tab does not hold texts of two
+# places, so there is no undo step, and the message does not promise one
+write $TMP/q.lean def q := 1\n
+write $RECOVER{$TMP/q.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/q.lean\nroot = /elsewhere\nbytes = 11\n\ndef q := 2\n
+open $TMP/q.lean
+expect Recovery copy from a crash
+key F1
+type restore from
+expect File: Restore from Recovery Copy
+key Enter
+expect Restored q\.lean from its recovery copy \(Ctrl-S saves\)
+expect_row 0 ^   1  def q := 2$
+key C-z
+expect Nothing to undo
+assert_file $TMP/q.lean def q := 1\n
