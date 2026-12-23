@@ -109,6 +109,8 @@ structure CodeActionTrack where
   req? : Option (Nat × Nat × Nat) := none
   /-- True if Alt-Enter was pressed before the answer came: open the quick pick when it does. -/
   openOnAnswer : Bool := false
+  /-- True if that pick shows only the kinds of a loft (`Command.cadLoftKind`). -/
+  loftOnly : Bool := false
   /-- The request in flight runs `exact?` at this position (`Try exact? here`). -/
   point? : Option Pos := none
 deriving Repr, BEq, Inhabited

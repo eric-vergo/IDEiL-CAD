@@ -105,6 +105,7 @@ def exempt : Array (Command × String) := #[
   (.toggleSpaceMouse, "palette (a CAD setting)"),
   (.cadBack, "palette (a CAD view)"), (.cadLeft, "palette (a CAD view)"),
   (.cadBottom, "palette (a CAD view)"),
+  (.cadLoftKind, "palette; Quick Fix… at the call has the same choices"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
   (.trustGrant, "hidden: the trust prompt's Trust button"),

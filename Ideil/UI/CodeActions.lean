@@ -22,6 +22,8 @@ The reducer side of the code actions of the engine:
 * The "Quick Fix…" command (Alt-Enter, or Ctrl-. or Cmd-. in the GUI) and its quick pick. Preferred
   actions come first, and unavailable actions show their reason.
 * `applyCodeAction` (one undo group, with the cursor at the end of the first edit in the document).
+* "CAD: Change the Loft's Kind…" (`loftKindCmd`): the same pick with only the kinds of the loft at
+  the cursor, which the CAD library offers as code actions (`CadView.Cad.LoftKind`).
 * `Try exact? here` (`CodeActions.tryExactTitle`): an action without edits that asks again at the
   `sorry` (`UICodeAction.runAt?`), where the engine runs `exact?`. Its answer comes first and
   opens the pick.
@@ -49,6 +51,13 @@ def engineOffMessage : String := "No code actions (engine off)"
 def noEngineTabMessage : String := "No code actions (no engine for this tab)"
 /-- Shown when the answer has no actions for the line. -/
 def noneMessage : String := "No code actions here"
+/-- The start of the titles of the kinds of a loft (`CadView.Cad.LoftKind.titlePrefix`). -/
+def loftPrefix : String := "Loft "
+/-- The title of the pick of the kinds of a loft. -/
+def loftPickTitle : String := "The Loft's Kind (Enter applies, Esc closes)"
+/-- Shown when the cursor's line has no call of `Loft.through`. -/
+def noLoftMessage : String :=
+  "No loft here: put the cursor on a line of a call of Loft.through, in a file without errors in it"
 /-- The title of the Quick Fix pick. -/
 def pickTitle : String := "Quick Fix (Enter applies, Esc closes)"
 /-- The `Try exact? here` action of the engine (`Ideil.Engine.Embedded.tryExactTitle`). -/
@@ -130,28 +139,34 @@ def requestCodeActions (s : State) (line : Nat) (auto : Bool) (point? : Option P
                               point? }
     { d with caTrack := t }
 
-/-- The quick pick of the code actions of the cursor line. -/
-def openQuickFixPick (s : State) : State :=
+/-- The quick pick of the code actions of the cursor line, or with `loftOnly` of those that change
+the kind of a loft. -/
+def openQuickFixPick (s : State) (loftOnly : Bool := false) : State :=
   let cas := s.currentCodeActions
-  if cas.isEmpty then s.withMessage CodeActions.noneMessage else
-  let q := ({ mode := .symbols, symbols := CodeActions.pickItems cas, gui := s.isGui,
-              titleOverride? := some CodeActions.pickTitle } : QuickPickState).refresh
+  let items := CodeActions.pickItems cas
+  let items := if loftOnly then items.filter (·.label.startsWith CodeActions.loftPrefix) else items
+  if items.isEmpty then
+    s.withMessage (if loftOnly then CodeActions.noLoftMessage else CodeActions.noneMessage) else
+  let title := if loftOnly then CodeActions.loftPickTitle else CodeActions.pickTitle
+  let q := ({ mode := .symbols, symbols := items, gui := s.isGui,
+              titleOverride? := some title } : QuickPickState).refresh
   { s with overlay := some (.quickPick q), hover? := none, completion? := none }
 
 /-- "Quick Fix…" opens the pick when the answer for this line and text is in. Else it asks now, and
-the pick opens when the answer comes. -/
-def quickFixCmd (s : State) : State × Array Cmd :=
+the pick opens when the answer comes. With `loftOnly` the pick has only the kinds of a loft. -/
+def quickFixCmd (s : State) (loftOnly : Bool := false) : State × Array Cmd :=
   let c := s.buf.cur
   let fresh := match s.cur.codeActions with
     | some (l, g, _) => l == c.line && g == s.cur.editGen
     | none => false
-  if fresh then (s.openQuickFixPick, #[]) else
+  if fresh then (s.openQuickFixPick loftOnly, #[]) else
   -- no engine will answer: say so at once rather than `Looking…` for ever
   if s.readOnly || s.cur.kind != .text || !s.cur.lang.hasEngine || s.doc.loadError.isSome then
     s.say CodeActions.noEngineTabMessage else
   if s.engineLabel.startsWith "engine:" then s.say CodeActions.engineOffMessage else
   let s := s.requestCodeActions c.line (auto := false)
-  let s := s.modifyDoc fun d => { d with caTrack := { d.caTrack with openOnAnswer := true } }
+  let s := s.modifyDoc fun d =>
+    { d with caTrack := { d.caTrack with openOnAnswer := true, loftOnly } }
   s.say CodeActions.lookingMessage
 
 /-- An answer of the engine (request `id`). IDEiL keeps it for the line and generation of the
@@ -161,6 +176,7 @@ def codeActionsAnswer (s : State) (id : Nat) (cas : Array UICodeAction) : State 
   | some (rid, l, g) =>
     if rid != id then s else
     let openIt := s.cur.caTrack.openOnAnswer
+    let loftOnly := s.cur.caTrack.loftOnly
     let point? := s.cur.caTrack.point?
     -- a point answer (`exact?` ran) goes first; the line's other actions stay
     -- (not the `Try exact? here` placeholders)
@@ -171,7 +187,8 @@ def codeActionsAnswer (s : State) (id : Nat) (cas : Array UICodeAction) : State 
         else cas
       | _, _ => cas
     let s := s.modifyDoc fun d =>
-      let t := { d.caTrack with req? := none, openOnAnswer := false, point? := none }
+      let t := { d.caTrack with req? := none, openOnAnswer := false, loftOnly := false,
+                              point? := none }
       { d with codeActions := some (l, g, stored), caTrack := t }
     let here := l == s.buf.cur.line && g == s.cur.editGen
     if point?.isSome then
@@ -184,9 +201,10 @@ def codeActionsAnswer (s : State) (id : Nat) (cas : Array UICodeAction) : State 
         else s.clearMessage
     else
     if !openIt then s else
-    if here && !cas.isEmpty && s.overlay.isNone then s.openQuickFixPick
+    if here && !cas.isEmpty && s.overlay.isNone then
+      s.openQuickFixPick loftOnly
     else if s.message.isEmpty || s.message == CodeActions.lookingMessage then
-      s.withMessage CodeActions.noneMessage
+      s.withMessage (if loftOnly then CodeActions.noLoftMessage else CodeActions.noneMessage)
     else s
   | none => s
 
@@ -245,12 +263,34 @@ end State
 
 namespace CodeActions
 
-/-- The Quick Fix command. It gives `none` for each other command. -/
+/-- "CAD: Change the Loft's Kind…": the choices at the call of `Loft.through` on the cursor's line.
+In a CAD view it goes first to the line of the solid that the view shows. -/
+def loftKindCmd (s : State) : State × Array Cmd :=
+  match s.cur.kind.cadSrc? with
+  | none => s.quickFixCmd (loftOnly := true)
+  | some src =>
+    let pane := s.cur.cad
+    let line? := (pane.solids.find? fun d => some d.decl == pane.pick).bind (·.line?)
+    let isSrc (d : EditorDoc) := d.kind == .text && d.doc.path == src
+    let (s, c₀) := s.toGroupWith isSrc
+    match s.docs.findIdx? isSrc with
+    | none => s.say "The file of this CAD view is closed"
+    | some i =>
+      let (s, c₁) := s.switchTab i
+      let (s, c₂) := match line? with
+        | some l => s.jumpTo ⟨l, 0⟩
+        | none => (s, #[])
+      let (s, c₃) := s.quickFixCmd (loftOnly := true)
+      (s, c₀ ++ c₁ ++ c₂ ++ c₃)
+
+/-- The Quick Fix command and the one for the kinds of a loft. It gives `none` for each other
+command. -/
 def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   match c with
   | .quickFix =>
     -- with the find bar's replace row open, Alt-Enter is the find bar's Replace All
     if s.find?.any (·.showReplace) then some s.replaceAllMatches else some s.quickFixCmd
+  | .cadLoftKind => some (loftKindCmd s)
   | _ => none
 
 end CodeActions

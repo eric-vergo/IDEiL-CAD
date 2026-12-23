@@ -261,6 +261,8 @@ inductive Command where
   | cadLeft
   /-- CAD: Bottom View. -/
   | cadBottom
+  /-- CAD: Change the Loft's Kind… (the choices at the cursor's call of `Loft.through`). -/
+  | cadLoftKind
   /-- CAD: Fit View. -/
   | cadFit
   /-- CAD: Refresh View (asks the CAD worker again). -/
@@ -529,7 +531,8 @@ def all : Array Command := #[
   changeEol,
   clearCommandMru,
   mdPreview, mdPreviewSide,
-  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadBack, cadLeft, cadBottom, cadFit,
+  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadBack, cadLeft, cadBottom,
+  cadLoftKind, cadFit,
   cadRefresh, toggleSpaceMouse,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
   cadRing 0, cadRing 1, cadRing 2,
@@ -728,6 +731,7 @@ def title : Command → String
   | cadBack => "CAD: Back View"
   | cadLeft => "CAD: Left View"
   | cadBottom => "CAD: Bottom View"
+  | cadLoftKind => "CAD: Change the Loft's Kind…"
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
   | toggleSpaceMouse => "CAD: Toggle SpaceMouse"

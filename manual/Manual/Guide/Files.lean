@@ -931,6 +931,15 @@ The message of a `#cad` command counts the faces, edges and vertices of the boun
 touches itself, what two of its pieces share is counted once for each: two blocks that share only an
 edge have 24 edges and 16 vertices.
 
+`#cad` also takes a loft, a call of `Loft.through` with outlines at rising heights. The message gives
+bounds on its volume: the volume is the number, give or take what stands after `±`. leancad gives no
+exact volume and no area of a loft. {cmd}[CAD: Change the Loft's Kind…] lists the kinds of the loft
+at the cursor: a smooth or a straight skin, which corners belong together, and how the skin leaves
+the lowest and the highest outline. A choice changes the one argument in your text, as one undo step,
+and `#cad` measures the new loft. The choice now in force and those that cannot be made are grey
+and say why. {cmd}[Quick Fix…] shows the same choices. An angle, a height to hold it or the number of a corner
+gets a first value, which you change in the text. A loft that leancad refuses has the reason at the call.
+
 The row under the picture says how the view draws the solid. If the scene has triangles,
 the graphics processor (GPU) draws the faces and the visible edges. A note from the CAD worker
 can name faces that have no triangles. If there are no triangles, or if the GPU cannot draw the

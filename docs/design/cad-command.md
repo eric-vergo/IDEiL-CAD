@@ -838,6 +838,15 @@ that of the bounds of a recipe. A term that is no such call by definition is eva
 the file, and its bounds are "computed bounds, not confirmed". A refusal is an error at the smallest call of
 `Loft.through` in the source of the term, else at the term. Late bounds come by themselves.
 
+The kinds of a loft are the arguments `skin`, `matching`, `below` and `above` of the call. With the cursor on
+the call, the CAD library offers each choice as a code action (`CadView.Cad.LoftKind`), so they are in Quick
+Fix, and "CAD: Change the Loft's Kind…" opens a list with only them. In a CAD view, that command goes to the
+line of the solid first. A choice rewrites its one argument, by its name or in its place, and its default
+takes a named argument away. The choice now in force, also when it is a default, is unavailable with that
+reason. With a straight skin the directions at the ends are unavailable. When a direction is given, the straight skin is
+unavailable, and a second entry changes both. Angles, holds and corner numbers are written with a first value, to
+be changed in the text. What does not fit is refused by leancad at the call.
+
 The record of the command says that the term is a loft (`Record.loft`). The CAD view gets a scene from
 leancad's triangles (`View.loftScene`): a face for each wall between matched corners, the two ends, and as
 edges the outlines and the ways of the matched corners. It states no bound. There is no ray-cast picture

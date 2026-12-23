@@ -149,6 +149,7 @@ and the command row says whether the behaviour is tested.
 | `cadBack` | CAD: Back View | none | `CadInput: cad input: CAD: Back View turns the view` | n.a. (GUI only) | none | none |
 | `cadLeft` | CAD: Left View | none | `CadInput: cad input: CAD: Left View turns the view` | n.a. (GUI only) | none | none |
 | `cadBottom` | CAD: Bottom View | none | `CadInput: cad input: CAD: Bottom View turns the view` | n.a. (GUI only) | none | none |
+| `cadLoftKind` | CAD: Change the Loft's Kind… | none | `Unit: loft kinds: the pick has only the kinds of the loft`; `engine: cad: each choice for a loft changes one argument of the call and is then in force` | none | none | none |
 | `cadFit` | CAD: Fit View | none | `CadView: cad view: Fit View frames the box: half its width across, times the margin` | n.a. (GUI only) | none | none |
 | `cadRefresh` | CAD: Refresh View | none | `CadView: cad view: Refresh View forgets the failures and asks the worker again` | n.a. (GUI only) | none | none |
 | `cadRevealSource` | CAD: Reveal Source of Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
