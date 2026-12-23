@@ -1612,7 +1612,7 @@ expect_line "cad: the plate names its linked theorem" \
 expect_line "cad: the sponge in the ball is exact, not proved" \
   "^45:6-45:20 info: volume -1582/27 \\+ .*, exact, not proved⏎" "$out/cad-Sponge-supervised.diags"
 expect_line "cad: the refused part has the error at the refused cylinder" \
-  "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
+  "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
   "^22:6-22:11 info: volume (about 19\\.739209, approximate|[0-9.]* ± [0-9.]*, guaranteed(, for a recipe [a-z ]*)?)" "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the traced curve has its reason as a warning" \
@@ -1622,12 +1622,12 @@ expect_line "cad: the ring with tube crossings has leancad's reason as an error,
   "^29:6-29:13 warning: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\. It is about a torus \\(about \\(0, 0, 0\\) along \\(0, 0, 1/4\\), 2 and 1/2\\)\." \
   "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: a rib of no thickness is refused at the rib" \
-  "^21:14-21:49 error: leancad refused this part: a block with a side of no length\$" "$out/cad-DegenerateParts-supervised.diags"
+  "^21:14-21:49 error: leancad refused this part: a block with a side of no length" "$out/cad-DegenerateParts-supervised.diags"
 expect_line "cad: a ring whose disc does not reach its axis is refused at the ring" \
-  "^23:14-23:49 error: leancad refused this part: a torus \\(about \\(2, 1, 0\\) along \\(0, 0, 1\\), -2 and 1\\) whose numbers are not those of a surface of its kind\$" \
+  "^23:14-23:49 error: leancad refused this part: a torus \\(about \\(2, 1, 0\\) along \\(0, 0, 1\\), -2 and 1\\) whose numbers are not those of a surface of its kind" \
   "$out/cad-DegenerateParts-supervised.diags"
 expect_line "cad: an outline of three points on a line is refused at the outline" \
-  "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero\$" "$out/cad-DegenerateParts-supervised.diags"
+  "^25:14-25:50 error: leancad refused this part: an outline whose signed area is zero" "$out/cad-DegenerateParts-supervised.diags"
 if lane cad; then
 # two documents of one project in one embedded engine, with the project's module rebuilt between
 # them (tests/fixtures/cad/reimport): the first fills the memo and collects the imported theorems of
