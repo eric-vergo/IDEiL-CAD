@@ -14,8 +14,6 @@ rounded, and a loft with a solid, which no theorem is about.
 
 open LeanKernel CadView
 
-set_option cad.timeout 600000 -- so that no message depends on how long a computation takes
-
 set_option cad.timeout 600000 -- so that no message depends on how long the computation takes
 
 -- a theorem is about it
