@@ -83,6 +83,14 @@ def wording : IO Unit := do
     volumeText .approximate v (.none "why") == s!"volume {valueText .approximate v}\n       (no bounds: why)")
     "no bounds"
   require ((disagreementText v a "").contains "disagree") "disagreement"
+  -- without a comparison a negative value is an error still, and a report without bounds says so
+  let cube := Solid.block (vec 0 0 0) (vec 1 1 1)
+  let m : Measured := { volume := v, area := none, report := default }
+  require ((compareWithBounds cube m noComparison) matches .ok .notCompared &&
+    (compareWithBounds cube { m with volume := .of (-1) } noComparison) matches
+      .error (.negative .volume _ none) &&
+    (compareWithBounds cube m 4) matches .error (.outside ..)) "no comparison"
+  require ((boundsWarning? .notCompared 12).any (·.contains "was not compared with bounds")) "warning"
   -- the word is for the volume of a recipe with confirmed bounds, and for nothing else in a message
   require (boundsAloneText a true "why" == s!"volume {a.told}, {boundsLabel}\nwhy\n{boundsMeaning}") "alone"
   for l in [CadView.Scene.Label.exact, .approximate] do
@@ -138,6 +146,8 @@ def main (args : List String) : IO Unit := do
       let some _ := mark? <|> volume?.map toString <|> (if late || weak then some "" else none)
         -- a solid without bounds: it is refused, contradicted, or they are turned off
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
+          require (words.contains "contradicted" ==
+            here.any fun (_, info, t) => !info && t.contains "lies outside the bounds") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
       require (text.contains (if weak then weakBoundsLabel else boundsLabel) &&
