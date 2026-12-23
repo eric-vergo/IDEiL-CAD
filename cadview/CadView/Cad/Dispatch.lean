@@ -1130,8 +1130,10 @@ private def checkedHost (host : Measure.Host) : Measure.Host := fun env ctx => d
       lease.guardAccess publishing fun level => do
         if level == .live && (← retired.get) then f .ordinary else f level }
 
-private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTermElabM do
+private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => do
+  -- (this very object: `liftTermElabM` makes another one in each run)
   let before ← getEnv
+  liftTermElabM do
   let t := stx[1]
   let ms := cad.timeout.get (← getOptions)
   let budget := cad.scanBudget.get (← getOptions)
