@@ -156,10 +156,13 @@ def eachKind (act : String → (System.FilePath → IO (Engine × ProjectInfo))
 
 /-! ## The messages -/
 
-/-- The volumes that the messages give as exact, in their order. -/
+/-- The volumes that the messages give as exact, in their order. (The word stands in the sentence
+on the bounds too.) -/
 def volumes (ms : Array String) : List String :=
-  ms.toList.flatMap fun m => ((m.splitOn "volume ").drop 1).map fun r =>
-    ((r.splitOn ", exact, not proved").headD r)
+  ms.toList.flatMap fun m => ((m.splitOn "volume ").drop 1).filterMap fun r =>
+    match r.splitOn ", exact, not proved" with
+    | v :: _ :: _ => some v
+    | _ => none
 
 /-- The messages are those of `client` with the height that gives the volume `v`. -/
 def shows (v : String) (ms : Array String) : Bool := volumes ms == [v, v]
