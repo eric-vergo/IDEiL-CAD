@@ -8,16 +8,16 @@ import SketchView.Command
 # What the CAD worker evaluates of a sketch
 
 IDEiL's CAD worker elaborates a user's file with `#sketch` set to record its sketches without
-evaluating them (the option `sketch.evaluate`). It evaluates one when a view asks for it, through the
-entry points of this module, which it finds by name in the environment of the file and checks the
-types of. The worker links none of this, so arguments and results are of types of Lean's core library.
-The answer about a sketch is one JSON text, of the structure `SketchView.View.Data`; offsets in it
-count the bytes of the text that Lean reads, the file with its line endings made LF.
+evaluating them (the option `sketch.evaluate`). It evaluates one when a view asks for it, through
+the entry points of this module, which it finds by name in the environment of the file and checks
+the types of. The worker links none of this, so arguments and results are of types of Lean's core
+library. The answer about a sketch is one JSON text, of the structure `SketchView.View.Data`;
+offsets in it count the bytes of the text that Lean reads, the file with its line endings made LF.
 
 * `SketchView.View.sketches`: the records of the file's `#sketch` commands.
 * `SketchView.View.data`: one sketch with its states, its numbers and the ranges of its statements.
-* `SketchView.View.drag`: the numbers of a sketch at the start of a drag, and the function that gives
-  them after each move, so that the sketch is evaluated once for all the moves.
+* `SketchView.View.drag`: the numbers of a sketch at the start of a drag, and the function that
+  gives them after each move, so that the sketch is evaluated once for all the moves.
 
 The numbers are floating-point in every case. `Data.exact` says that they are those of a solution
 that `Sketch.check` accepts, rounded for drawing. The numbers of a move are always approximate.
@@ -153,10 +153,10 @@ def data (env : Environment) (opts : Options) (decl : Name) : Except String Stri
   let s ← evalSketch env opts decl
   return (toJson (← dataOf s r.block?)).compress
 
-/-- The numbers of the sketch of the definition `decl` when a drag starts, and the function of a move:
-from the numbers of the last move, the place of the pulled point among the entities and where it is
-pulled to, the numbers after the move and a sentence, empty when the point follows as far as the
-constraints allow. Every number is approximate. -/
+/-- The numbers of the sketch of the definition `decl` when a drag starts, and the function of a
+move: from the numbers of the last move, the place of the pulled point among the entities and where
+it is pulled to, the numbers after the move and a sentence, empty when the point follows as far as
+the constraints allow. Every number is approximate. -/
 def drag (env : Environment) (opts : Options) (decl : Name) :
     Except String (Array Float × (Array Float → Nat → Float → Float →
       Except String (Array Float × String))) := do

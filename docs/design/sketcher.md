@@ -21,7 +21,9 @@ Numeric fits, drag previews and solids made from rounded fits remain approximate
 ## The package
 
 `sketch/` is a Lake package of its own, `sketch`, with the libraries `Sketch` (the exact solver),
-`SketchSamples` (sample sketches) and `SketchNumeric` (floating-point previews).
+`SketchSamples` (sample sketches), `SketchNumeric` (floating-point previews) and `SketchView` (the
+command `#sketch` and what the CAD worker asks). The app carries all but the samples
+(`docs/design/bundled-libraries.md`), so a loose file can say `import SketchView`.
 Its one dependency is leancad, at the revision the root's
 manifest pins; it shares the root's package folder (`packagesDir = "../.lake/packages"`), so the
 same leancad checkout and build serve both. It imports no IDEiL module: its lakefile requires
@@ -35,8 +37,8 @@ into its parent folder's `.lake`.
 
 Three checks keep it so. In this checkout's workspace an import of IDEiL from the package would
 still build, so the layer check (`scripts/layer-check.sh`, a stage of the gate and of `qa.sh`)
-refuses any import in `sketch/` outside `Sketch`, `SketchSamples`, `SketchNumeric` and `LeanKernel` (the
-`isolated` row of `scripts/layers.txt`). The pin check (`scripts/toolchain-suites-check.py`, rule
+refuses any import in `sketch/` outside its own libraries, `LeanKernel` and `Lean`, which `SketchView`
+alone imports (the `isolated` row of `scripts/layers.txt`). The pin check (`scripts/toolchain-suites-check.py`, rule
 H) compares leancad's revision in `sketch/lake-manifest.json` and in `sketch/lakefile.toml` with the
 root's manifest; a leancad bump changes all three. `tests/build/sketch_standalone.sh` checks the
 pins first, then builds the package alone with plain Lake and elaborates a file that imports it
@@ -57,6 +59,8 @@ The modules:
 - `SketchNumeric` supplies the numeric solver and drag interface. It imports `Sketch`.
   The standalone test checks that the exact modules do not import it.
 - `Sketch.Profile`: a solved sketch's closed profile, and the solids made from it.
+- `SketchView`: the command `#sketch`, the ranges of a sketch's statements, and the entry points of the
+  CAD worker.
 
 ## The model
 
@@ -249,6 +253,32 @@ sketch is solved without are said to repeat instead.
 A sketch refused as ambiguous or as not constructible is not in conflict. In the second case the
 points that no step reaches are called free although the constraints may fix them. The refusal gives
 the reason. Degrees of freedom are counted (unknowns less equations), as in the refusal.
+
+## The command `#sketch`
+
+`#sketch s` evaluates the sketch `s` while the file is elaborated. The message at `s` says whether the
+sketch is solved, how many degrees of freedom are left and at which entities, or that constraints
+conflict. "Exact" is said only of values that `Sketch.check` accepts. A constraint in conflict (an error)
+and one that repeats the others (a warning) have their message at their own statement. The command
+decides nothing about a solid; that is for `#cad`. A term that rests on `sorry` or on an axiom
+outside Lean's three is not evaluated. `sketch.timeout` bounds the wait for the solver.
+
+The statements are found in the syntax (`SketchView.Source`): the `sketch do` block of the command, or
+the body of the definition of the same file that the command names, parsed again from the text. They
+are paired with the parts of the evaluated sketch by order, and the pairing is checked: the kind of
+each part, and its name where the statement writes it as text. Around a statement that adds an unknown
+number of parts, such as a loop, only the statements before the first and after the last such one are
+paired. When something does not agree nothing is paired, the messages stand at the term, and a view
+offers no edit.
+
+Each command leaves a record in the environment, as `#cad` does. IDEiL's CAD worker sets
+`sketch.evaluate` to false, so the command only records, and evaluates a sketch when a view asks
+(`Ideil.Engine.SketchAnswer`), through `SketchView.View`: `sketches` lists the records, `data` gives one
+sketch with its states, its numbers and the ranges of its statements as JSON, and `drag` gives the
+function of a move. The numbers of `data` are the exact solution's when there is one
+(`Numeric.drawing`), and else a fit, which the answer marks as not exact. During a drag the worker keeps
+the sketch evaluated. It works out one move at a time, and a move after which another one came before
+its turn is not worked out.
 
 ## Out to solids
 
@@ -490,7 +520,9 @@ the Jacobian (the matrix of partial derivatives) by central differences. The ste
 minimizes the linearized squared error plus a positive multiple of squared motion.
 A successful step reduces the multiplier. A rejected step increases it. The penalty
 treats all coordinates equally, so a coordinate absent from all equations stays put.
-This is a local rule. The solver can stop at a poor fit.
+This is a local rule. The solver can stop at a poor fit. Each equation names the coordinates that it
+reads, so its derivatives and its part of the normal equations take time for these alone, and a
+rejected step does not compute them again.
 
 The residual is the largest absolute scalar error. The tolerance is 10⁻⁸ in model units
 for coordinates, lengths and radii, and 10⁻⁸ in signed sine for direction constraints.

@@ -60,7 +60,7 @@ private def prepare (s : Sketch) (x : Vector) : Except String (Layout × Array E
 /-- Diagnose the original constraints, excluding any temporary drag equations. -/
 private def diagnose (s : Sketch) (l : Layout) (eqs : Array Equation) (x : Vector) :
     Except String Fit := do
-  let errors := eqs.map fun f => (f x).abs
+  let errors := eqs.map fun f => (f.error x).abs
   let j := jacobian eqs x
   unless x.all Float.isFinite && errors.all Float.isFinite && j.all (·.all Float.isFinite) do
     throw "nonfinite numeric result"
@@ -113,9 +113,9 @@ def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none) :
     let target := (x.set! i a).set! (i + 1) b
     let wanted := branch s l target
     unless clear wanted do return ⟨← diagnose s l eqs x, some wanted⟩
-    let withPin := (eqs.push (fun y => y[i]! - a)).push (fun y => y[i+1]! - b)
+    let withPin := (eqs.push ⟨#[i], fun y => y[i]! - a⟩).push ⟨#[i + 1], fun y => y[i+1]! - b⟩
     let pinned := minimize withPin target
-    next := if withPin.all (fun f => (f pinned).abs ≤ tolerance) then pinned
+    next := if withPin.all (fun f => (f.error pinned).abs ≤ tolerance) then pinned
       else minimize eqs target
   else
     next := minimize eqs x

@@ -51,8 +51,8 @@ unsafe def evalSketchUnsafe (env : Environment) (opts : Options) (decl : Name) :
     throw s!"{decl} is not declared as a sketch"
   env.evalConst Sketch opts decl
 
-/-- The sketch that the definition `decl` of `env` holds, or the error of the evaluation. The type of
-the definition is checked first. -/
+/-- The sketch that the definition `decl` of `env` holds, or the error of the evaluation. The type
+of the definition is checked first. -/
 @[implemented_by evalSketchUnsafe]
 opaque evalSketch (env : Environment) (opts : Options) (decl : Name) : Except String Sketch
 
@@ -73,15 +73,15 @@ def awaitFor {α : Type} (t : Task α) (ms : Nat) : CoreM (Option α) := do
     IO.sleep 2
   return none
 
-/-- `#sketch s` says of the sketch `s` whether it is solved, how many degrees of freedom are left, and
-which constraints conflict or repeat the others. -/
+/-- `#sketch s` says of the sketch `s` whether it is solved, how many degrees of freedom are left,
+and which constraints conflict or repeat the others. -/
 syntax (name := sketchCommand) "#sketch " term : command
 
 /-- The syntax to put a message at the range `r`. -/
 private def atSpan (r : Span) : Syntax := .ofRange ⟨⟨r.start⟩, ⟨r.stop⟩⟩
 
-/-- Say what is known of the sketch: at the statements of its constraints where they are found, and at
-the term `t`. -/
+/-- Say what is known of the sketch: at the statements of its constraints where they are found, and
+at the term `t`. -/
 private def report (t : Syntax) (j : Judged) (at? : Option Matched) : CoreM Unit := do
   let mut rest := #[]
   for k in [0:j.sketch.constraints.length] do
@@ -127,8 +127,8 @@ def elabSketch : CommandElab := fun stx => liftTermElabM do
   let ms := sketch.timeout.get opts
   let task := Task.spawn (prio := .dedicated) fun _ => (evalSketch env opts decl).map judge
   match ← awaitFor task ms with
-  | none => logWarningAt t m!"The sketch is not finished after {ms} ms, so nothing is said of it. To \
-      wait longer: set_option sketch.timeout <milliseconds> in #sketch …"
+  | none => logWarningAt t m!"The sketch is not finished after {ms} ms, so nothing is said of it. \
+      To wait longer: set_option sketch.timeout <milliseconds> in #sketch …"
   | some (.error why) => logErrorAt t m!"#sketch could not evaluate this sketch: {why}"
   | some (.ok j) => report t j (block?.bind (·.match? j.sketch))
 

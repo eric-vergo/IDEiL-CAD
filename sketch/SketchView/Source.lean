@@ -9,17 +9,19 @@ import Sketch
 # Where the statements of a sketch are
 
 A sketch written as a `sketch do` block has one statement for each entity, each constraint and each
-place. `SketchView.readBlock` finds the statements in the syntax, and `SketchView.Block.match?` pairs
-them with the parts of the evaluated sketch, so that a message, or an edit from a view, goes to the right
-one. The pairing is checked: each statement must add the kind of part that stands at its place in the
-sketch, and a name written as text must be the part's name. Statements that this module does not know
-(a loop, a function of the user's) add an unknown number of parts, so only the statements before the
-first and after the last of them are paired. When anything does not agree, nothing is paired.
+place. `SketchView.readBlock` finds the statements in the syntax, and `SketchView.Block.match?`
+pairs them with the parts of the evaluated sketch, so that a message, or an edit from a view, goes
+to the right one. The pairing is checked: each statement must add the kind of part that stands at
+its place in the sketch, and a name written as text must be the part's name. Statements that this
+module does not know (a loop, a function of the user's) add an unknown number of parts, so only the
+statements before the first and after the last of them are paired. When anything does not agree,
+nothing is paired.
 
 ## Main definitions
 
 * `SketchView.Block`: the statements of a block, and where new ones are written.
-* `SketchView.readBlock`, `SketchView.blockOf`: the block of a syntax, and of a definition of the file.
+* `SketchView.readBlock`, `SketchView.blockOf`: the block of a syntax, and of a definition of the
+  file.
 * `SketchView.Block.match?`: the statement of each part of a sketch.
 -/
 
@@ -67,17 +69,17 @@ deriving Inhabited, Repr, BEq
 structure Block where
   /-- Its statements, in order. -/
   statements : Array Statement
-  /-- The line before which a new entity is written, the line before which a new constraint is, and the
-  column of their indentation, counted from zero; `none` when the statements do not each stand on
-  lines of their own. -/
+  /-- The line before which a new entity is written, the line before which a new constraint is, and
+  the column of their indentation, counted from zero; `none` when the statements do not each stand
+  on lines of their own. -/
   insert? : Option (Nat × Nat × Nat) := none
 deriving Inhabited, Repr, BEq
 
 /-- The functions of `Sketch.Build` that add an entity. -/
 def entityHeads : List String := ["point", "line", "segment", "circle", "arc"]
 
-/-- The functions of `Sketch.Build` that add a constraint, each with the place of its dimension among
-its arguments, if it has one. -/
+/-- The functions of `Sketch.Build` that add a constraint, each with the place of its dimension
+among its arguments, if it has one. -/
 def constraintHeads : List (String × Option Nat) :=
   [("fix", none), ("coincident", none), ("distance", some 2), ("distanceTo", some 2),
    ("radius", some 1), ("angle", some 2), ("parallel", none), ("perpendicular", none),
@@ -234,8 +236,8 @@ def pair (n : Nat) (before after : Array Statement) (whole : Bool) :
   guard (if whole then k == n else k ≤ n)
   return before.map some ++ Array.replicate (n - k) none ++ after.map some
 
-/-- The statements of a block paired with the parts of the sketch that it evaluates to, or `none` when
-they do not agree. -/
+/-- The statements of a block paired with the parts of the sketch that it evaluates to, or `none`
+when they do not agree. -/
 def Block.match? (b : Block) (s : Sketch) : Option Matched := do
   let first := b.statements.findIdx? (·.adds == .unknown)
   let last := b.statements.size - (b.statements.reverse.findIdx? (·.adds == .unknown)).getD 0

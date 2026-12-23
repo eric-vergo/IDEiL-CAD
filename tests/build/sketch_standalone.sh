@@ -6,7 +6,8 @@
 #   1. the sketch package's manifest and lakefile pin the leancad of the root's manifest, and
 #      require nothing else (no IDEiL module can be imported from it), checked before any build,
 #      so that a drifted pin never sends Lake to fetch;
-#   2. `lake build --wfail Sketch SketchSamples SketchNumeric` in sketch/, with git limited to local transports
+#   2. `lake build --wfail Sketch SketchSamples SketchNumeric SketchView` in sketch/, with git limited
+#      to local transports
 #      (the leancad checkout is the root's, shared through `packagesDir`; nothing is cloned);
 #   3. a scratch file outside the checkout that imports `Sketch` and a sample sketch, solves it and
 #      checks the exact answer with `#guard`, elaborates with the toolchain's `lean` on the
@@ -49,10 +50,10 @@ ok "sketch/lake-manifest.json pins leancad alone, at the root's revision" pins
 echo "== the package builds alone"
 # build: the libraries of sketch/ with warnings as errors; the log's end on a failure
 build() {
-  (cd sketch && GIT_ALLOW_PROTOCOL=file "$tc/bin/lake" build --wfail Sketch SketchSamples SketchNumeric) \
+  (cd sketch && GIT_ALLOW_PROTOCOL=file "$tc/bin/lake" build --wfail Sketch SketchSamples SketchNumeric SketchView) \
     >"$tmp/build.log" 2>&1 || { tail -20 "$tmp/build.log"; return 1; }
 }
-ok "lake build --wfail Sketch SketchSamples SketchNumeric in sketch/" build
+ok "lake build --wfail Sketch SketchSamples SketchNumeric SketchView in sketch/" build
 
 echo "== a file that imports it elaborates with plain lean"
 lp="$root/sketch/.lake/build/lib/lean:$root/.lake/packages/leancad/.lake/build/lib/lean"

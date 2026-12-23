@@ -13,11 +13,11 @@ the entry points of the module `SketchView.View` of the `sketch` package, found 
 `Ideil.Engine.CadAnswer.evalEntry`. Only a sketch that a `#sketch` command of the document recorded
 is evaluated.
 
-A drag keeps its sketch evaluated from one move to the next (`Kept`): each move starts from the numbers
-of the last one. The moves of a drag have growing numbers. A move whose number is not larger than the
-last one's, or of another sketch or version, begins a drag, from the numbers that `Req.cadSketch`
-gives. Moves are worked out one at a time. A move after which another request came before its turn is
-answered with an error and not worked out.
+A drag keeps its sketch evaluated from one move to the next (`Kept`): each move starts from the
+numbers of the last one. The moves of a drag have growing numbers. A move whose number is not larger
+than the last one's, or of another sketch or version, begins a drag, from the numbers that
+`Req.cadSketch` gives. Moves are worked out one at a time. A move after which another request came
+before its turn is answered with an error and not worked out.
 
 ## Main definitions
 
@@ -140,8 +140,8 @@ def kindOf : String → Except String CadEntityKind
   | "arc" => .ok .arc
   | w => .error s!"the sketch library gives an entity {w.quote} that IDEiL does not know"
 
-/-- The answer of the protocol from the entry point's JSON text `json`, with the offsets as positions
-in `lf`, the document's text with its line endings made LF. -/
+/-- The answer of the protocol from the entry point's JSON text `json`, with the offsets as
+positions in `lf`, the document's text with its line endings made LF. -/
 def sketchOf (version : Nat) (decl : Name) (lf json : String) : Except String CadSketchData := do
   let raw : RawSketch ← fromJson? (← Json.parse json)
   let spans := raw.entities.filterMap (·.range?) ++

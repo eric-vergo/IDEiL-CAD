@@ -146,7 +146,8 @@ private def lineError (a b p : Point) (t : Float) : Float :=
   else if t == 0 then d else d.abs - t
 
 /-- Errors of one constraint in a well-formed sketch. -/
-def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List Equation) := do
+private def errors (s : Sketch) (l : Layout) (c : Constraint) :
+    Except String (List (Vector → Float)) := do
   let pt := fun x i => l.point x i
   let rad := fun (x : Vector) i => x.getD (l.offsets.getD i x.size) 0
   let center := fun i => ((s.entity? i).bind Entity.centre?).getD 0
@@ -199,6 +200,25 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
       let (i, j) := if s.isStraight a then (a, b) else (b, a)
       let f := dist i (center j)
       return [fun x => f x (rad x j)]
+
+/-- The places in a vector of the coordinates and radii of the entity `i`: those of its points, and
+its radius. -/
+def Layout.places (s : Sketch) (l : Layout) (i : Nat) : List Nat :=
+  let own := l.offsets.getD i 0
+  let point := fun p => let o := l.offsets.getD p 0; [o, o + 1]
+  match s.entity? i with
+  | some (.point _) => point i
+  | some (.line _ a b) | some (.segment _ a b) => point a ++ point b
+  | some (.circle _ c) => own :: point c
+  | some (.arc _ c a b _) => own :: (point c ++ point a ++ point b)
+  | none => []
+
+/-- The scalar equations of one constraint in a well-formed sketch. They depend only on the entities
+that the constraint names. -/
+def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List Equation) := do
+  let all := c.names.flatMap (l.places s)
+  let reads := ((List.range l.count).filter all.contains).toArray
+  return (← errors s l c).map (⟨reads, ·⟩)
 
 /-- Tolerance in model units for lengths and in signed sine for angles. -/
 def tolerance : Float := 1e-8

@@ -10,11 +10,11 @@ import SketchView
 # Sketches in a file: `#sketch`, and the CAD worker's answers
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchFile.run`). The first
-part runs while this module is elaborated: it elaborates the text of a file as a user writes it, with
-characters outside ASCII and with both line endings, compares the messages of `#sketch` and their
-places, and asks the worker's handler (`Ideil.Engine.SketchAnswer`) about the sketches of that file.
-The second part drags every point of the sample sketches in compiled code and bounds the time of a
-move.
+part runs while this module is elaborated: it elaborates the text of a file as a user writes it,
+with characters outside ASCII and with both line endings, compares the messages of `#sketch` and
+their places, and asks the worker's handler (`Ideil.Engine.SketchAnswer`) about the sketches of that
+file. The second part drags every point of the sample sketches in compiled code and bounds the time
+of a move.
 -/
 
 namespace LeanTests.SketchFile
@@ -198,7 +198,8 @@ def failures (env : Environment) : IO (Array String) := do
         while (← kept.asked.get) < before + tasks.size do IO.sleep 1
       return tasks
     let answers ← waiting.mapM fun t => return (← IO.ofExcept t.get)
-    check s!"{ending} overtaken moves" (answers.map (fun | .cadDrag n .. => n | _ => 0) == #[0, 0, 8] &&
+    let numbers := answers.map fun | .cadDrag n .. => n | _ => 0
+    check s!"{ending} overtaken moves" (numbers == #[0, 0, 8] &&
       answers.toList.take 2 == [.error SketchAnswer.overtaken, .error SketchAnswer.overtaken]) ""
     match ← drag 1 0 9 9 with
     | .cadDrag _ values _ =>

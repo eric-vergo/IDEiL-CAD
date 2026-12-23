@@ -155,7 +155,7 @@ private def extremes (test : Check) : IO Unit := do
       !held (.onObject 2 3) y) ""
   let error := fun c v =>
     match equations s (layout s) c with
-    | .ok [f] => (f v).abs
+    | .ok [f] => (f.error v).abs
     | _ => 0 / 0
   test "sketch scale: a unit difference between long edges survives cancellation"
     (error (.equal 3 4) #[1e200, 0, 1, 0, 0, 0] == 1 &&

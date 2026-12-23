@@ -8,10 +8,10 @@ import SketchView.Source
 /-!
 # The record that each `#sketch` leaves
 
-Each `#sketch` command adds a definition that holds its term, of type `Sketch`, and a record of it in
-the environment, so that another tool can list the sketches of a file and evaluate one without parsing
-the text again. `SketchView.records` gives the records of the file that is being elaborated, in the
-order of its commands.
+Each `#sketch` command adds a definition that holds its term, of type `Sketch`, and a record of it
+in the environment, so that another tool can list the sketches of a file and evaluate one without
+parsing the text again. `SketchView.records` gives the records of the file that is being elaborated,
+in the order of its commands.
 
 ## Main definitions
 

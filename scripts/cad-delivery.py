@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Released under Apache 2.0 license as described in the file LICENSE.
-# Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 """Finalize the CAD delivery between Lake builds and check its links and complete byte records.
 
 Run in a private build with the pinned toolchain. Never start any program under inspection.
@@ -28,12 +28,14 @@ BM = RD.BM
 BUILD = Path(".lake/build")
 CAD = Path("cadview") / BUILD
 KERNEL = Path(".lake/packages/leancad") / BUILD
+SKETCH = Path("sketch") / BUILD
 LIBS = BUILD / "lean-libs"
 HELPER = "cad-measure"
 ENTRY = "cad-entry"
 PLUGINS = ("libleancad_LeanKernel.dylib", "libcadview_CadView.dylib")
 LIST = ("leancad libleancad_LeanKernel.dylib LeanKernel -\n"
-        "cadview libcadview_CadView.dylib CadView leancad\n")
+        "cadview libcadview_CadView.dylib CadView leancad\n"
+        "sketch - SketchView,Sketch,SketchNumeric leancad\n")
 MEASURE = CAD / "cad-final" / HELPER
 RECEIPT = Path("cadview/CadView/Cad/helper.receipt")
 FINAL = BUILD / "cad-final"
@@ -60,8 +62,13 @@ CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Sc
                           "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
 Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Dispatch Command Cast View
 Mesh/Chart Mesh/Curve Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin""".split()]
+# The sketcher with the command `#sketch`. It has no plugin.
+SKETCH_NAMES = """SketchView SketchView/Source SketchView/Record SketchView/Text SketchView/Command SketchView/View
+Sketch Sketch/Model Sketch/Build Sketch/Exact Sketch/Check Sketch/Plan Sketch/Solve Sketch/Place Sketch/Status
+Sketch/Profile SketchNumeric SketchNumeric/Geometry SketchNumeric/Iteration""".split()
 MODULES = {f"{pkg}/{n}.olean": root / "lib/lean" / (n + ".olean")
-           for pkg, root, names in [("leancad", KERNEL, KERNEL_NAMES), ("cadview", CAD, CAD_NAMES)]
+           for pkg, root, names in [("leancad", KERNEL, KERNEL_NAMES), ("cadview", CAD, CAD_NAMES),
+                                 ("sketch", SKETCH, SKETCH_NAMES)]
            for n in names}
 MAC = "Contents/MacOS/"
 FW = "Contents/Frameworks/"
@@ -340,7 +347,7 @@ def host_link(file, protected, pins):
     scene = set(objects(CAD, [n for n in CAD_NAMES if n.startswith("CadView/Scene")]))
     allowed = set()
     for obj in objs:
-        if "/cadview/.lake/" in obj or "/leancad/.lake/" in obj:
+        if any(f"/{pkg}/.lake/" in obj for pkg in ("cadview", "leancad", "sketch")):
             require(editor and obj in scene, f"unexpected CAD input {obj} in {file}")
             allowed.update(exports(Path(obj)))
     common = exports(file) & protected

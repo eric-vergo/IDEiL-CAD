@@ -10,11 +10,11 @@ import SketchNumeric
 # What is fixed, free or in conflict, and places
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchStates.run`). The
-states of each sample sketch as written, with each constraint taken out in turn, with each one written
-twice, and with each dimension contradicted. Then places: a free point, one on a line, one on a
-circle, one at the centre of its circle, a place on a fixed point, a place against a choice, places
-in an order that cannot be followed as written, and each sample with a constraint taken out and a
-place near the solution at every point. `Sketch.check` accepts every solution.
+states of each sample sketch as written, with each constraint taken out in turn, with each one
+written twice, and with each dimension contradicted. Then places: a free point, one on a line, one
+on a circle, one at the centre of its circle, a place on a fixed point, a place against a choice,
+places in an order that cannot be followed as written, and each sample with a constraint taken out
+and a place near the solution at every point. `Sketch.check` accepts every solution.
 -/
 
 namespace LeanTests.SketchStates
@@ -94,8 +94,8 @@ def states (check : Check) : IO Unit := do
     (st.constraints == #[.fixed, .fixed, .fixed, .conflict, .conflict] &&
       st.entities.toList.take 3 == [.conflict, .conflict, .conflict]) (told s st)
 
-/-- One check that the places of `s` give a solution with the named points at their places, which the
-exact checker accepts, while the solver alone refuses the sketch. -/
+/-- One check that the places of `s` give a solution with the named points at their places, which
+the exact checker accepts, while the solver alone refuses the sketch. -/
 def settles (check : Check) (what : String) (s : Sketch) (points : List (String × P2)) : IO Unit :=
   match s.settle with
   | .error r => check s!"sketch places: {what}" false s!"refused: {r.message}"

@@ -616,8 +616,8 @@ build's rights). The export refuses such inputs by construction (`tree-export.py
   configuration is TOML, which Lake reads as data and does not elaborate. The sketch package's
   manifest pins the same leancad as the root's, and so does the cadview package's. The sealed build
   also exports the sources of the cadview package's library (`cadview/CadView.lean`,
-  `cadview/CadView/`), Lean sources like the others: the app carries that library among the
-  libraries that come with the app.
+  `cadview/CadView/`) and of the sketch package (`sketch/`), Lean sources like the others: the app
+  carries these libraries among those that come with it.
 
 The honest export holds exactly these kinds: 581 Lean files (with the plants and the cadview
 package's sources), 49 `.c`, 6 `.h` and 43 `.m` files in `c/`, the five manifests, the four toolchain files, the sketch and cadview packages'

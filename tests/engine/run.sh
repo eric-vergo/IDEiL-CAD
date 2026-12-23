@@ -1246,6 +1246,9 @@ if lane bundled; then  # the libraries that come with the app (tests/fixtures/bu
 #                 libraries names it), the built-in engine and the embedded one interpret the library.
 #   Plain.lean    a loose file that imports nothing of the app: the shared-runtime worker does not load
 #                 the kernel's plugin for it.
+#   SketchSlot.lean  a loose file that imports SketchView and CadView: #sketch says what is fixed and free,
+#                 and #cad gives the solid of the sketch the label that it has with the sketcher's modules
+#                 of a project (tests/fixtures/cad/sketched). The sketcher has no plugin.
 #   ownkernel     a project with its own module LeanKernel: its file imports the project's copy, never
 #                 the app's; before the project is built, the failed import has a note that says why.
 #   othertc       a project on a release candidate of IDEiL's version: no library of the app, and the
@@ -1276,6 +1279,22 @@ IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 180000 --loade
   >"$out/bundled-builtin.diags" 2>"$out/bundled-builtin.err"
 check "bundled: a loose file gets the app's kernel [built-in worker, interpreted, no plugin]" \
   <(printf '%s\n' "$vol") "$out/bundled-builtin.diags"
+for e in embedded shared builtin; do
+  case "$e" in
+    embedded) "$bin" --engine embedded --timeout 300000 --loaded-libs --diags "$bd/SketchSlot.lean" ;;
+    shared) env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$bd/SketchSlot.lean" ;;
+    builtin) IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$bd/SketchSlot.lean" ;;
+  esac >"$out/bundled-sketch-$e.diags" 2>"$out/bundled-sketch-$e.err"
+  expect_line "bundled: a loose file gets the app's sketcher, and a solved sketch says so [$e]" \
+    "^44:9-44:13 info: Sketch solved: 11 entities, 9 constraints, nothing left free" "$out/bundled-sketch-$e.diags"
+  expect_line "bundled: a sketch with a free point says how much is left [$e]" \
+    "^45:9-45:14 info: Sketch free: 1 degree of freedom left \\(N\\)" "$out/bundled-sketch-$e.diags"
+  expect_line "bundled: the solid of the app's sketcher is exact, not proved [$e]" \
+    "^54:6-54:15 info: volume 600 \\+ 50·π: exact, not proved" "$out/bundled-sketch-$e.diags"
+  if grep -q "^loaded: .*[sS]ketch" "$out/bundled-sketch-$e.diags"; then
+    fail=$((fail+1)); echo "FAIL bundled: the sketcher has no plugin [$e]"
+  else pass=$((pass+1)); fi
+done
 # the project's own copy: not built yet, then built
 "$bin" --engine supervised --timeout 120000 --diags "$bd/ownkernel/Use.lean" >"$out/bundled-own-unbuilt.diags" 2>"$out/bundled-own-unbuilt.err"
 expect_line "bundled: a project's own copy, not built, is not replaced by the app's" \

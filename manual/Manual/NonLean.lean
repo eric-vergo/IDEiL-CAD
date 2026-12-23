@@ -5435,9 +5435,9 @@ file := "Configuration"
 : `sketch/lakefile.toml` (config)
 
   The Lake configuration of the sketch package: its libraries (the exact sketcher `Sketch`, numeric
-  previews `SketchNumeric` and samples `SketchSamples`), its one dependency (leancad, at the
-  revision that the root's manifest pins), and the shared folder of packages `../.lake/packages`.
-  The root package requires it by path.
+  previews `SketchNumeric`, the command `#sketch` in `SketchView`, and samples `SketchSamples`),
+  its one dependency (leancad, at the revision that the root's manifest pins), and the shared
+  folder of packages `../.lake/packages`. The root package requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.
