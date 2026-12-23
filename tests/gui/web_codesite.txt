@@ -32,7 +32,7 @@ expect page 1 js document.querySelectorAll('#toc a[href*="Project-Stats"]').leng
 web 1 clicktext Dependency Graph
 expect 20000 page 1 url ~ Dependency-Graph
 expect 60000 page 1 js document.querySelectorAll('.bp_graph_canvas > svg g.node').length>0&&!document.querySelector('.bp_graph_canvas').hasAttribute('data-bp-graph-rendering') = true
-expect page 1 js (()=>{const x=new XMLHttpRequest();x.open('GET',location.href,false);x.send();return /<div class="bp_graph_first_drawing"[^>]*>\s*<svg[^>]*>[\s\S]*?<g id="[^"]+" class="node[ "]/.test(x.responseText)})() = true
+expect page 1 js (()=>{const x=new XMLHttpRequest();x.open('GET',location.href,false);x.send();return /<div class="bp_graph_first_drawing"[^>]*>\s*<svg[^>]*>[\s\S]*?<g id="[^"]+"[^>]* class="node[ "]/.test(x.responseText)})() = true
 expect page 1 js document.querySelectorAll('script[src*="graphviz"], script[src*="d3"]').length = 0
 # the probe's graph node and the view that has it, found once (the graph data is large)
 web 1 eval (window.__cs=(()=>{const d=JSON.parse(document.querySelector('script.bp-graph-data').textContent);const n=d.nodes.find(n=>n.label==='@NODE@');const has=v=>v.previewKeyByNodeId.some(p=>p[1]===n.previewKey);const v=d.variants.find(v=>v.key!=='full'&&v.key!=='group'&&has(v))||d.variants.find(has);return [v.key,v.previewKeyByNodeId.find(p=>p[1]===n.previewKey)[0]]})(), window.__cs[0])

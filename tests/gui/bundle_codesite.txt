@@ -20,7 +20,7 @@ expect 20000 page 1 js document.body.innerText.includes('generated from the comp
 web 1 clicktext Dependency Graph
 expect 20000 page 1 url ~ Dependency-Graph
 expect 60000 page 1 js document.querySelectorAll('.bp_graph_canvas > svg g.node').length>0&&!document.querySelector('.bp_graph_canvas').hasAttribute('data-bp-graph-rendering') = true
-expect page 1 js (()=>{const x=new XMLHttpRequest();x.open('GET',location.href,false);x.send();return /<div class="bp_graph_first_drawing"[^>]*>\s*<svg[^>]*>[\s\S]*?<g id="[^"]+" class="node[ "]/.test(x.responseText)})() = true
+expect page 1 js (()=>{const x=new XMLHttpRequest();x.open('GET',location.href,false);x.send();return /<div class="bp_graph_first_drawing"[^>]*>\s*<svg[^>]*>[\s\S]*?<g id="[^"]+"[^>]* class="node[ "]/.test(x.responseText)})() = true
 expect page 1 js document.querySelectorAll('script[src*="graphviz"], script[src*="d3"]').length = 0
 # the statement of `with_math` (a docstring with formulas, added to the copy by the runner): the bundle carries the
 # generator's math fonts, so its formulas were typeset when the site was built: the node view's informal statement

@@ -5,7 +5,7 @@ files of the build that it ships, and compares the audit's result with the commi
 site's manifest of figures and with the pages of the bundled manual. A release whose audit fails or cannot
 run is not assembled. This note states what each part does and why.
 
-Read at: PILean `08e06cebe3dbce66e53e7d205e71c0ab8a106ba8` (the revision that IDEiL's manifests pin;
+Read at: PILean `ce7b010e00b746fcee68bb8623e7dde001fd7726` (the revision that IDEiL's manifests pin;
 https://github.com/eric-vergo/PILean), LeAnTeX `dc3e47008bddeac29c3dcaf9d9ecf6baccf9189f`; Lean 4.36.0; macOS
 on an M2 Ultra.
 

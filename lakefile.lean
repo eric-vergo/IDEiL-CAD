@@ -120,7 +120,7 @@ IDEiL with it at build time: the app icon, the Welcome mark, the disk-image back
 icons. The GUI writes its shots as PNG files with its PNG codec (`IdeilGui.Shot`). It is a git
 dependency, set to one revision of its repository.
 Lake clones it into `.lake/packages/pilean` one time, and after that it builds with no network. -/
-require pilean from git "https://github.com/eric-vergo/PILean.git" @ "08e06cebe3dbce66e53e7d205e71c0ab8a106ba8"
+require pilean from git "https://github.com/eric-vergo/PILean.git" @ "ce7b010e00b746fcee68bb8623e7dde001fd7726"
 
 /-- The CAD view library (`cadview/`): the command `#cad`, which reports leancad's values for a
 solid with their labels (`docs/design/cad-command.md`), and the neutral scene format that carries

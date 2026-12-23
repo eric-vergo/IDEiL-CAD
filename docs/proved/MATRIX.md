@@ -30,7 +30,7 @@ environment it reads):
   the marks are therefore the same in the product is read from the build, not shown by a picture.
 
 The pins: Lean 4.36.0 (`lean-toolchain`); IDEiL's generator at VersoBlueprint
-`c9dc314cc0db0adf973583c4844c4db2bcd9d6c0` (`generator/lake-manifest.json`), whose replay runs the two checkers
+`13fc95c2207588863ba89de32f8e5e13c5cb3c13` (`generator/lake-manifest.json`), whose replay runs the two checkers
 `con-leche` and `con-ron` of the project's toolchain. The rows M1 to M5 and M9 to M11 are
 small projects (a definition `Cmp.double` / `Demo.double`, lemmas, a challenge stating `Cmp.double_even` with
 `sorry`, its solution); their counts are those of these projects. The pictures of M1–M7, M9–M13 and M20 show sites

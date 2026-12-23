@@ -35,7 +35,7 @@ git -C "$src" add -A && git -C "$src" commit -qm one && old="$(git -C "$src" rev
 echo '-- two' >>"$src/lakefile.lean"; git -C "$src" commit -qam two; rev="$(git -C "$src" rev-parse HEAD)"
 # the tree: the script, its helpers, and a stand-in generator package
 t="$tmp/tree"; mkdir -p "$t/scripts" "$t/generator"
-cp scripts/generator-build.sh scripts/home-isolate.sh scripts/env.sh "$t/scripts/"; cp lean-toolchain "$t/"
+cp scripts/generator-build.sh scripts/home-isolate.sh scripts/home_isolate.py scripts/env.sh "$t/scripts/"; cp lean-toolchain "$t/"
 cp lean-toolchain "$t/generator/lean-toolchain"
 cat >"$t/generator/lakefile.lean" <<'EOF'
 import Lake

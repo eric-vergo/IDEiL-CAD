@@ -35,7 +35,7 @@ IDEiL meets these pictures in three places:
 
 IDEiL's own pictures (its icons and logo, drawn by `ideil-art` with PILean at the same pin) carry no theorems
 (`docs/design/images-and-figures.md`). Everything below is PILean's, read at the pinned revision from
-`pilean:docs/PROOFS.md`, `pilean:mathlib/README.md` and the Lean sources named (Lake checks the package out
+`pilean:docs/PROOFS.md`, `pilean:with-mathlib/README.md` and the Lean sources named (Lake checks the package out
 under `.lake/packages/pilean/`). These statements are read from the sources; building PILean's Mathlib package
 and running PILean's tests are not part of IDEiL's tests.
 
@@ -67,22 +67,22 @@ tested, not proved").
 
 ## The `pilean-mathlib` sine example and its bound
 
-The optional package `pilean-mathlib` (folder `mathlib/`, requires Mathlib) adds a specification over ℝ.
+The optional package `pilean-mathlib` (folder `with-mathlib/`, requires Mathlib) adds a specification over ℝ.
 
 - `PILean.IsVerticallyWithin S f s δ`: every point of `S` has its abscissa in `s`; above every abscissa of `s`
   there is a point of `S`; every point `(x, y)` of `S` has `|y − f x| ≤ δ`
-  (`pilean:mathlib/PILeanMathlib/Polyline.lean`). It implies Hausdorff distance at most `δ` for the maximum
+  (`pilean:with-mathlib/PILeanMathlib/Polyline.lean`). It implies Hausdorff distance at most `δ` for the maximum
   metric (`IsVerticallyWithin.hausdorffDist_le`); the converse fails where the graph is steep.
-- The general theorem `PILean.Exact.isVerticallyWithin_plot` (`pilean:mathlib/PILeanMathlib/ExactPlot.lean`):
+- The general theorem `PILean.Exact.isVerticallyWithin_plot` (`pilean:with-mathlib/PILeanMathlib/ExactPlot.lean`):
   `g : ℚ → ℚ` plotted with `n ≥ 1` steps on `[lo, hi]`, `f` continuous on `[lo, hi]` and twice differentiable
   on `(lo, hi)` with `|f''| ≤ M`; if `|g x − f x| ≤ ε` at every grid point, the polyline through the exact
   samples of `g` is vertically within `ε + M h²/8` of the graph of `f`, `h = (hi − lo)/n`. It rests on
   `PILean.abs_chord_sub_le` (the linear interpolation bound, by Rolle's theorem;
-  `pilean:mathlib/PILeanMathlib/Interpolation.lean`).
+  `pilean:with-mathlib/PILeanMathlib/Interpolation.lean`).
 - **The example.** `sineFigure` plots `sineTaylor`, the Taylor polynomial of the sine at 0 of degree 15
   (rational coefficients), with `lo = -3`, `hi = 3`, `steps = 96`
-  (`pilean:mathlib/PILeanMathlib/Examples/SineFigure.lean`). The theorem, verbatim
-  (`pilean:mathlib/PILeanMathlib/Examples/Sine.lean`):
+  (`pilean:with-mathlib/PILeanMathlib/Examples/SineFigure.lean`). The theorem, verbatim
+  (`pilean:with-mathlib/PILeanMathlib/Examples/Sine.lean`):
 
   ```lean
   theorem sineFigure_spec :
@@ -99,7 +99,7 @@ The optional package `pilean-mathlib` (folder `mathlib/`, requires Mathlib) adds
   the ordinate) `1/2000` is 0.072 pixel. The proof uses `decide` and `decide +kernel` (both checked by the
   kernel), no `native_decide`; the package's build walks every declaration of its modules and fails if one
   is an axiom or depends on an axiom other than the standard three (`#assert_standard_axioms`,
-  `pilean:mathlib/PILeanMathlib/Axioms.lean`). Beside the theorem stands an example showing the
+  `pilean:with-mathlib/PILeanMathlib/Axioms.lean`). Beside the theorem stands an example showing the
   statement is not empty: the same polyline is not within `1/2000` of the cosine.
 - **What it does not prove.** Anything after the exact samples: the conversion to floats, the page position
   and the rasteriser are the same tested code as for every picture. The statement is not "the pixels are
