@@ -440,7 +440,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - `cadview/CadView/Cad/Cast.lean` adapts the pixel sampling, shading and palette
   of `LeanKernel/Draw.lean` under the same Apache 2.0 license. It uses explicit camera
   axes, exposes the depth and surface and omits volume accumulation.
-- Modifications: the pinned revision, `f075b53`, is upstream's `3c0eb98` with these changes:
+- Modifications: the pinned revision, `a2dac09`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
@@ -474,7 +474,9 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     of integrals that hold at any precision,
   - chamfers and rounds that end at what the faces there keep, offsets of outlines whose arcs
     overlap, walls of shells that end at their opening, and refusals where a change along an edge
-    reaches past its faces or an axis,
+    reaches past its faces or an axis, or cuts off a part of the solid,
+  - two parts measured that lie apart while their boxes touch, and shells of round faces whose rims
+    are split and of corners at an opening,
   - faces in STEP files written in a form that other programs read right, or refused.
   The revision also holds new statements and proofs in its `proofs/` package, changes to its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of
