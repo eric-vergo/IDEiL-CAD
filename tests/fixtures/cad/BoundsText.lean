@@ -56,6 +56,8 @@ def madeUp : IO Unit := do
       n := n + 1
   IO.println s!"{n} texts hold their bounds"
 
+deriving instance Inhabited for LeanKernel.Report
+
 /-- What a message says of a value beside its bounds. -/
 def wording : IO Unit := do
   let v := Enclosed.of (4 * Val.pi)
@@ -122,7 +124,8 @@ def main (args : List String) : IO Unit := do
       let words := line.splitOn " -- "
       let mark? := words.findSome? fun w => (w.dropPrefix? "marked ").map (·.toString)
       let volume? := (words.findSome? fun w => (w.dropPrefix? "volume ").map (·.toString)).bind readDecimal?
-      let some _ := mark? <|> volume?.map toString
+      let late := words.contains "not measured yet"
+      let some _ := mark? <|> volume?.map toString <|> (if late then some "" else none)
         -- a solid without bounds: it is refused, contradicted, or they are turned off
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
@@ -135,6 +138,7 @@ def main (args : List String) : IO Unit := do
         | some m => text.contains (beside ++ m) && text.contains s!"\nThe recipe is marked {m}: "
         | none => !text.contains " recipe marked " && !text.contains "The recipe is marked")
         s!"the mark {mark?} of the recipe in {text}"
+      require (!late || text.contains "are not measured yet.") s!"the boundary is there: {text}"
       let some volume := volume? | continue
       -- the known volume is given to twelve places
       let e : Rat := 1 / 1000000000000

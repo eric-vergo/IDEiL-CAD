@@ -507,7 +507,8 @@ def boardRules (check : Check) : IO Unit := do
 def cadResults : Array String :=
   #["volume 24, exact, not proved\narea 52, exact, not proved",
     "volume about 0.181985, approximate\narea about 3.1, approximate",
-    "volume 12.5664 ± 0.0005, guaranteed, for a recipe marked rounded", "volume 12.5664 ± 0.0005, guaranteed"]
+    "volume 12.5664 ± 0.0005, guaranteed, for a recipe marked rounded",
+    "volume 12.5664 ± 0.0005, guaranteed"]
 
 /-- Messages that are no such results: without a label, without the volume at the start, or with
 the label on another line. -/

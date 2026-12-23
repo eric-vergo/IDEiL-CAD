@@ -955,7 +955,8 @@ private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
 -- The bounds `b` with what `#cad` knows of the numbers in the term: the marks of its angles, and
 -- what the scan `s` still holds against it, the angles taken out that are exact. So the label of
 -- bounds never stands alone beside a call of `LeanKernel.degrees` that rounds or can round, in the
--- term or in a definition that it uses, as `LeanKernel.tanDeg` does, or beside `LeanKernel.acosDeg`.
+-- term or in a definition that it uses, as `LeanKernel.tanDeg` does, or beside
+-- `LeanKernel.acosDeg`.
 private def knowing (s : Scan) (marks : Array (Option Exactness)) (b : Bounds) : Bounds :=
   b.knowing marks (!s.complete || s.hits.any (·.1.unmarked))
 

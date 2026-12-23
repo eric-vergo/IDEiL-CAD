@@ -265,8 +265,8 @@ def readersList : Array Weaker := #[
   ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩
 ]
 
-/-- The functions of `weakerList` that round, or that make a solid from a boundary that they are given.
-Nothing in the recipe says so. -/
+/-- The functions of `weakerList` that round, or that make a solid from a boundary that they are
+given. Nothing in the recipe says so. -/
 def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
     a nearby rational rotation"⟩,
@@ -308,8 +308,8 @@ def floatingPoint (env : Environment) (c : Name) : Bool :=
 def floatWhy : String :=
   "works in floating point, which rounds, and leancad reports what is made from it as exact"
 
-/-- True if the hit `w` of a scan can put a rounded number or surface into a recipe without a mark. The
-operations that mark the recipe that they make are not among them, and neither is a definition
+/-- True if the hit `w` of a scan can put a rounded number or surface into a recipe without a mark.
+The operations that mark the recipe that they make are not among them, and neither is a definition
 whose compiled code can be other code than its value: Lean's kernel compares the recipe with the
 term by their values. -/
 def Weaker.unmarked (w : Weaker) : Bool :=

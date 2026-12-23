@@ -24,6 +24,13 @@ def pitted : Solid := block (vec 0 0 0) (vec 1 1 1) \
 def turnedInside : Solid :=
   block (vec (-1) (-1) 0) (vec 1 1 3) ∩ halfSpace (vec (degrees 37).1 (degrees 37).2 0) 0
 
+/-- A block with 40 holes that cross one another, cut in half: leancad needs long to measure it. -/
+def sieve (normal : Surd × Surd) : Solid :=
+  (List.range 40).foldl (init := block (vec (-9) (-9) (-9)) (vec 9 9 9)) (fun s (i : Nat) =>
+    s \ cylinder (vec (Surd.ofRat (mkRat i 7)) (-9) 0)
+      (vec (Surd.ofRat (mkRat (i * i % 11) 5)) 9 (Surd.ofRat (mkRat (i % 5) 9)))
+      (Surd.ofRat (mkRat 1 (3 + i)))) ∩ halfSpace (vec normal.1 normal.2 0) 0
+
 set_option cad.timeout 60000
 
 #cad block (vec 0 0 0) (vec 2 3 4) -- volume 24
@@ -39,7 +46,7 @@ set_option cad.timeout 60000
 #cad (block (vec 0 0 0) (vec 1 2 3)).turnedBy (.ofDegrees 10) -- volume 6 -- marked rounded
 -- the angle is rounded, so the printed interval does not hold the volume at the true angle,
 -- 0.00000087266462599805
-#cad block (vec 0 0 0) (vec 1 (3 / 1000000) 1) ∩ sectorBy (Angle.ofDegrees (1 / 10000)) -- volume 0.0000008726646260722 -- marked rounded
+#cad (block (vec 0 0 0) (vec 1 (3 / 1000000) 1)).sectorBy (.ofDegrees (1 / 10000)) -- volume 0.0000008726646260722 -- marked rounded
 -- an angle that leancad has exactly
 #cad block (vec (-1) (-1) 0) (vec 1 1 3) ∩ halfSpace (vec (degrees 30).1 (degrees 30).2 0) 0 -- volume 6
 -- functions that round with no mark on the recipe
@@ -54,3 +61,6 @@ set_option cad.timeout 60000
 -- no bounds when they are turned off
 set_option cad.bounds false in
 #cad block (vec 0 0 0) (vec 1 3 4)
+-- the bounds alone, before the boundary and the angles are measured: no mark of an angle is known yet
+set_option cad.timeout 4000 in
+#cad sieve (degrees 30) -- can round -- not measured yet

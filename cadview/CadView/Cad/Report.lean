@@ -309,11 +309,11 @@ not known never counts as exact. -/
 def Bounds.knowing (marks : Array (Option Exactness)) (rounds : Bool) : Bounds → Bounds
   | .found a c => .found { a with
       mark := marks.foldl (fun m k => m.min (k.getD .exact)) a.mark
-      unsure := rounds || marks.contains none } c
+      unsure := rounds || marks.any (·.isNone) } c
   | b => b
 
-/-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or whose
-term takes a number that can be rounded. -/
+/-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or
+whose term takes a number that can be rounded. -/
 def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
   let words := if confirmed then boundsLabel else weakBoundsLabel
   if a.mark != .exact then s!"{words}, for a recipe marked {a.mark}"
@@ -325,12 +325,12 @@ a recipe that is marked exact and takes no number that can be rounded. -/
 def markMeaning (a : VolumeBounds) : String :=
   match a.mark, a.unsure with
   | .exact, false => ""
-  | .exact, true => "\nThe term takes a number that can be rounded, such as an angle. The bounds are \
-      those of the recipe with that number, not of the solid that it stands for."
-  | .rounded, _ => "\nThe recipe is marked rounded: it holds a number near the true one. The bounds \
+  | .exact, true => "\nThe term takes a number that can be rounded, such as an angle. The bounds \
       are those of the recipe with that number, not of the solid that it stands for."
-  | .approximate, _ => "\nThe recipe is marked approximate: it can hold a surface near the true one. \
-      The bounds are those of the recipe as it is, not of the solid that it stands for."
+  | .rounded, _ => "\nThe recipe is marked rounded: it holds a number near the true one. The \
+      bounds are those of the recipe with that number, not of the solid that it stands for."
+  | .approximate, _ => "\nThe recipe is marked approximate: it can hold a surface near the true \
+      one. The bounds are those of the recipe as it is, not of the solid that it stands for."
 
 /-- How the volume `v` stands against the bounds `a`, from its enclosure alone. -/
 inductive Against where
