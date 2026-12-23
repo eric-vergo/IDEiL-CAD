@@ -12,7 +12,7 @@ Solids whose volumes are known. `BoundsText.lean` reads the messages and compare
 -/
 
 open LeanKernel Solid
-set_option cad.timeout 600000
+set_option cad.timeout 60000
 
 #cad block (vec 0 0 0) (vec 2 3 4) -- volume 24
 #cad cylinder (vec 0 0 0) (vec 0 0 1) 2 -- volume 12.566370614359

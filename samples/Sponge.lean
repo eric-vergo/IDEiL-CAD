@@ -11,7 +11,7 @@ The example of leancad's README: a cube of side 3 is split into 27 cubes, and th
 the six that share a face with it are taken out; the same is done again to each cube that is left.
 One more Boolean operation keeps the part inside a ball of radius 2. leancad measures each step in
 closed form, and `#cad` labels the values "exact, not proved". The second step inside the ball
-takes leancad some seconds, so its command waits up to a minute and not the usual 15 seconds.
+takes leancad some seconds, so its command waits up to a minute and not the usual 30 seconds.
 -/
 
 open LeanKernel Solid

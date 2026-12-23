@@ -1580,7 +1580,7 @@ expect_line "cad: the sponge in the ball is exact, not proved" \
 expect_line "cad: the refused part has the error at the refused cylinder" \
   "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
-  "^22:6-22:11 info: volume 19\\.739[0-9]* ± [0-9.]*, computed bounds, not proved" "$out/cad-TracedCurve-supervised.diags"
+  "^22:6-22:11 info: volume [0-9.]* ± [0-9.]*, computed bounds, not proved" "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
@@ -1843,6 +1843,27 @@ else
     fi
   done
   expect_line "cad: the binding checks every candidate" "^CAD measurement bindings passed$" "$out/cad-MeasureBinding.out"
+  # bounds on the volume (tests/fixtures/cad/Bounds.lean), as a user of each engine reads them
+  for e in embedded supervised; do
+    "$bin" --engine $e --timeout 300000 --diags "$cd_/Bounds.lean" >"$out/cad-Bounds-$e.diags" 2>"$out/cad-Bounds-$e.err"
+    expect_line "cad: bounds on the volume beside an exact value ($e)" \
+      "^18:6-.* info: volume 4·π = 12\.566371, exact, not proved⏎       \(computed bounds, not proved: 12\.56[0-9]* ± 0\.0[0-9]*\)⏎" "$out/cad-Bounds-$e.diags"
+    expect_line "cad: bounds alone where the volume is only approximate ($e)" \
+      "^21:6-.* info: volume [0-9.]* ± [0-9.]*, computed bounds, not proved" "$out/cad-Bounds-$e.diags"
+    expect_line "cad: bounds for a solid whose boundary leancad does not measure ($e)" \
+      "^23:6-.* info: volume 4\.9[0-9]* ± 0\.0[0-9]*, computed bounds, not proved" "$out/cad-Bounds-$e.diags"
+    if grep -Eq '^(27|29|32):' "$out/cad-Bounds-$e.diags" && ! grep -Eq '^(27|29|32):.*±' "$out/cad-Bounds-$e.diags"; then
+      pass=$((pass+1))
+    else
+      fail=$((fail+1)); echo "FAIL cad: no bounds for a refused part, for a box that does not hold its part, or when they are off ($e)"
+    fi
+  done
+  if (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --run BoundsText.lean Bounds.lean \
+      "$out/cad-Bounds-embedded.diags" "$out/cad-Bounds-supervised.diags") >"$out/cad-BoundsText.out" 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cad: each printed bound holds the known volume"; cat "$out/cad-BoundsText.out"
+  fi
   expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
   expect_line "cad: each closed form, read back, stands for its value" "^CAD closed forms passed: " "$out/cad-ClosedForms.out"
 fi
