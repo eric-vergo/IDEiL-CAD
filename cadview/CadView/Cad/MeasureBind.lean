@@ -276,9 +276,10 @@ private def fuel (b : Budget) : Check USize := do
   let n ← IO.getNumHeartbeats
   let prev ← b.last.get
   let left := b.cap - (n - b.first)
-  if n < prev || left == 0 || left ≥ USize.size then throwThe Failure .budget
+  if n < prev || left == 0 || n + left ≥ USize.size then throwThe Failure .budget
   b.last.set n
-  return left.toUSize
+  -- (the kernel compares its limit with the count of the whole thread)
+  return (n + left).toUSize
 
 -- Well-founded recursion in leancad's arithmetic on nested radicals has opaque
 -- termination evidence. Expose a bounded number of steps, using the very same
