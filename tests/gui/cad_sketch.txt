@@ -14,10 +14,12 @@ expect kind = cad
 expect 240000 cadtext ~ 3 degrees of freedom left
 expect cad ~ restricted=false
 shot cad_sketch_dark.png
-appearance light
+menu View IDEiL Light Theme
+expect 5000 theme ~ IDEiL Light
 wait 600
 shot cad_sketch_light.png
-appearance dark
+menu View IDEiL Dark Theme
+expect 5000 theme ~ IDEiL Dark
 wait 400
 # the drag: the text of the source follows while the button is down
 mouse press @tile:editor by -92 -206
