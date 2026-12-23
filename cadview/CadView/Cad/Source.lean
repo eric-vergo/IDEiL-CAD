@@ -132,10 +132,10 @@ unsafe def noteOneUnsafe (piece outside : Nat) (op loose : Bool) (inputs : List 
     (.note { tags := [noteStart ++ toString es.size] } inside,
       es.push { piece, outside, op, loose, inputs, value })
 
-/-- `s` with a note that names a new entry. It has the points of `s`. -/
+/-- `s` with a note that names a new entry. It has the points of `s`. It is opaque, so that no
+theorem can say that it is `s`: the compiled code adds the note. -/
 @[implemented_by noteOneUnsafe]
-def noteOne (_piece _outside : Nat) (_op _loose : Bool) (_inputs : List Solid) (s : Solid) :
-    Solid := s
+opaque noteOne (piece outside : Nat) (op loose : Bool) (inputs : List Solid) (s : Solid) : Solid
 
 /-- A type whose values hold solids that can be listed and changed one by one. -/
 class Holds (α : Type) where

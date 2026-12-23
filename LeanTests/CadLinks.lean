@@ -22,7 +22,7 @@ sight whose first triangle names a face, and what is compared is the text that t
 * a definition by recursion, and a `do` block;
 * a solid placed after it was made;
 * CRLF line endings and characters outside ASCII before the term;
-* a solid that looks at its own recipe, a scene of another version and a wrong hash: refused.
+* a solid that looks at its own recipe, a term past the cap, a scene of another version and a wrong hash: refused.
 -/
 
 namespace LeanTests.CadLinks
@@ -141,7 +141,12 @@ def cases : List Case := [
   { name := "a solid that looks at its own recipe"
     text := "def peek (s : Solid) : Solid := match s with\n  | .prim .. => s\n  \
       | _ => block (vec 0 0 0) (vec 3 3 3)\n#cad peek (block (vec 0 0 0) (vec 1 1 1))\n"
-    refused? := some "looks at its own recipe" }]
+    refused? := some "looks at its own recipe" },
+  { name := "a term past the cap"
+    text := "def many : List Solid := [" ++
+      ", ".intercalate (List.replicate 1500 "ball (vec 9 9 9) 1") ++
+      "]\n#cad (many.take 1).foldl (· ∪ ·) (block (vec 0 0 0) (vec 1 1 1))\n"
+    refused? := some "too long to follow" }]
 
 /-- The text of the range `r` in `lines`, without carriage returns. -/
 def textOf (lines : Array String) (r : Range) : String :=
