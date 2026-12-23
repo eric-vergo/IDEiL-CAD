@@ -177,7 +177,8 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     | .ok (v, ss) =>
       printSafe s!"solids v={v} n={ss.size}"
       for (c, i) in ss.zipIdx do
-        printSafe s!"solid {i} {c.decl} {cadRangeText c.range?} result={c.result}"
+        printSafe s!"solid {i} {c.decl} {cadRangeText c.range?} result={c.result}\
+          {if c.sketch then " sketch=true" else ""}"
       return { r with solids := ss }
     | .error e => printSafe s!"error: {e}"; return r
   if step == "await" then
@@ -280,6 +281,28 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
     let ok ← Ideil.Project.Trust.revoke path
     printSafe s!"revoked={ok} closed={← stopRefused}"
     return r
+  | ["sketch", i] =>
+    let some c := i.toNat?.bind (r.solids[·]?) | printSafe s!"error: bad step {step}"; return r
+    match ← s.sketch c.decl with
+    | .ok d =>
+      let entities := d.entities.map fun e =>
+        s!"{e.var}:{match e.state with | .fixed => "fixed" | .free => "free" | .conflict => "conflict"}"
+      let places := d.places.map fun p => s!"{p.point}@{cadRangeText p.x?},{cadRangeText p.y?}"
+      printSafe s!"sketch {d.decl} v={d.version} free={d.freedom} exact={d.exact} \
+        entities={",".intercalate entities.toList} places={",".intercalate places.toList}"
+    | .error e => printSafe s!"error: {e}"
+    return r
+  | ["drag", i, serial, point, x, y] =>
+    let some c := i.toNat?.bind (r.solids[·]?) | printSafe s!"error: bad step {step}"; return r
+    let bits (t : String) : UInt64 := (Float.ofInt (t.toInt?.getD 0)).toBits
+    match ← s.drag c.decl (serial.toNat?.getD 0) (point.toNat?.getD 0) (bits x) (bits y) with
+    | .ok (v, values, note) =>
+      -- in thousandths, so that the line does not depend on the last digits
+      let shown := values.map fun w =>
+        toString ((Float.ofBits w * 1000).round.toInt64.toInt)
+      printSafe s!"drag v={v} values={",".intercalate shown.toList} note={note}"
+    | .error e => printSafe s!"error: {e}"
+    return r
   | "async-scene" :: _ | "async-picture" :: _ =>
     let some k := cadKindOf r (step.drop 6).copy | printSafe s!"error: bad step {step}"; return r
     return { r with pending := some (← IO.asTask (s.fetch k)) }
@@ -296,7 +319,8 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
 does, runs the steps in order and prints one line for each result. It closes every session
 (`closeAll`) even if a step fails. The steps: `list`; `scene:I` and `picture:I:X,Y,Z:SIZE` for
 the solid `I` (`cadDeclOf`), and the same with `async-` in front, whose result `await` prints
-(after the time it waited); `edit:PATH` (the next version, with the text of `PATH`), and
+(after the time it waited); `sketch:I`, and `drag:I:SERIAL:POINT:X:Y` for a move of its point to a
+whole number of units, whose numbers are printed in thousandths; `edit:PATH` (the next version, with the text of `PATH`), and
 `async-edit:PATH`, which hands it over in a task of its own; `sleep:MS`; `pid`; `gone:MS` (waits at
 most `MS` for the ended workers to be gone);
 `revoke:PATH` (**Stop Trusting** of `PATH`: its trust record removed, then `stopRefused`); `starts`;
