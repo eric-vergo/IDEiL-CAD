@@ -161,6 +161,7 @@ import LeanTests.SiteGenerator
 import LeanTests.SketchAcceptance
 import LeanTests.SketchChecks
 import LeanTests.SketchDrag
+import LeanTests.SketchFile
 import LeanTests.SketchRefusals
 import LeanTests.SketchSolids
 import LeanTests.SketchSolve
@@ -573,6 +574,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchAcceptance.run ck  -- independent checks of sketch values
   LeanTests.SketchDrag.run ck  -- approximate sketch fits and drag previews
   LeanTests.SketchStates.run ck  -- what is fixed, free or in conflict in a sketch; places
+  LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits
