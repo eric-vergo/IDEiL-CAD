@@ -22,7 +22,8 @@ sight whose first triangle names a face, and what is compared is the text that t
 * a definition by recursion, and a `do` block;
 * a solid placed after it was made;
 * CRLF line endings and characters outside ASCII before the term;
-* a solid that looks at its own recipe, a term past the cap, a scene of another version and a wrong hash: refused.
+* a solid that looks at its own recipe, a term past the cap, a scene of another version and a wrong
+  hash: refused.
 -/
 
 namespace LeanTests.CadLinks
