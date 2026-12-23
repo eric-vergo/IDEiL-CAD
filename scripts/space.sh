@@ -82,8 +82,8 @@ if [ -n "${own:-}" ]; then
       'Set Space := closure (interior s.points)' 'Set Space := closure (interior (id s.points))' \
       '+ LeanKernel.Solid.regular '
     changed settled SpacePage/Sections.lean SpacePage/Sections \
-      '      ⟨``Spec.boundedPoints,' '      ⟨``Spec.densePoints, "Dense."⟩,
-      ⟨``Spec.boundedPoints,' \
+      '      ⟨``Spec.extrudePathSimple,' '      ⟨``Spec.densePoints, "Dense."⟩,
+      ⟨``Spec.extrudePathSimple,' \
       'LeanKernel.Spec.densePoints stands as an open goal, and '
     [ "$bad" = 0 ] && echo "space: selftest PASS"
     exit "$bad"
