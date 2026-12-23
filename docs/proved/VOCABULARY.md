@@ -332,7 +332,12 @@ of any word above.
   (`cadview/CadView/Cad/Link.lean` `mentions`). The link shows the theorem's name and statement
   beside the values. It gives no verdict on the theorem or the values. The tick appears on the
   theorem's tab and in the gutter (`MARKS.md`). It never appears in a message of `#cad`, a scene
-  file or the CAD view.
+  file or the CAD view. A message of `#cad` has the word for one kind of statement and no value: that a
+  set of Mathlib is the solid shown, or lies between the two solids shown (`cadview/CadView/Cad/Shown.lean`
+  `judge`). `#cad` adds the statement to the file as a theorem and says "Proved:" when it rests on Lean's
+  three standard axioms alone and Lean's kernel accepts it again, with Lean's library, leancad's kernel
+  and Mathlib taken as built. Else it says "Claimed, not proved:" with the reason. The message says that
+  it is not about the volume and the area.
 - **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
   checks. It requires live authorization from a verified host. Lean's kernel must accept
   the complete recipe and eligible angle arguments for this term. A separate measuring

@@ -5,7 +5,9 @@ A Lean file that imports `CadView` (the library of the package `cadview/`, which
 elaborated, the command evaluates the solid and reports what leancad computes for it as ordinary
 messages at places in the source, so that every editor shows them, IDEiL and plain `lean` alike. Each
 value carries one of two labels, "exact, not proved" or "approximate"; the word "proved" belongs to a
-Lean theorem that IDEiL's re-check accepted, and `#cad` never says it.
+Lean theorem that IDEiL's re-check accepted, and `#cad` never says it of a value. It says it of one kind
+of statement, that a set of Mathlib is the solid shown, and only after a check of its own ("Terms that
+are no solid", below).
 
 The code is in `cadview/CadView/Cad/`:
 
@@ -29,7 +31,9 @@ The code is in `cadview/CadView/Cad/`:
 - `Report.lean`: what leancad gives for a solid, its comparison with the bounds on the volume
   (`compareWithBounds`) and its words (`reportText`, `contradictionText`);
 - `Record.lean`: the record that each `#cad` leaves in the environment;
-- `Link.lean`: the attribute `cad_proves` and its link check.
+- `Link.lean`: the attribute `cad_proves` and its link check;
+- `Shown.lean`: terms of another type that a library shows by a solid (`cad_shows`), and when the claim
+  of the library is called proved (`judge`).
 
 The package depends on leancad and imports nothing of IDEiL, so it builds alone (`lake build` in
 `cadview/`) and works with plain Lean. The layer table (`scripts/layers.txt`) puts these modules
@@ -608,6 +612,13 @@ macro declares), a twin that the file declares, the function that `implemented_b
 `@[csimp]` lemma; each has a recipe in the tests, and the same terms with real proofs keep
 "exact, not proved".
 
+A `@[csimp]` lemma in force is looked up for the code of leancad and of Lean's library too, although
+it cannot act there, so that its axioms are judged. The lemmas of Mathlib are left out of that one
+look-up: Mathlib has such lemmas for the recursors of Lean's own types (`List.rec.eq`), whose
+other function is a `partial` definition, which the re-check refuses, and no code of leancad runs
+by them. On the code of the term and of the file's definitions they are looked up like any other.
+`space/SetCases.lean` evaluates solids in a file that imports Mathlib.
+
 A scan that stopped at its budget (`cad.scanBudget`) has not seen every constant that the code of
 the term runs, so it cannot rule out such a proof: `collectAxioms` of the term follows the values
 that Lean's logic sees, not the body of a `partial` definition or the function that
@@ -872,6 +883,23 @@ A link is not a verdict. Whether a theorem is proved is what IDEiL's re-check sa
 mark beside the theorem with the rules of `docs/proved/MARKS.md`, and it goes stale with the text as
 every mark does. `#cad` reads no mark and shows none; its notes on the axioms only rule a theorem
 out.
+
+## Terms that are no solid
+
+A library can have `#cad` show the terms of a type that is no type of solids. It gives a function the
+attribute `cad_shows` (`Shown.lean`, `Shower`). For a term of its type the function gives a claim: a
+recipe with a proof that the term is its solid, or two recipes with a proof that the term lies between
+their solids. The package `space/` does this for the sets of Mathlib
+([Solids and the sets of Euclidean space](space-package.md)). `cadview/` imports nothing of Mathlib.
+
+`#cad` prints the claim as a message of its own, before the values. It then evaluates each recipe as it
+evaluates every solid, with the same record and the same labels: a claim changes none of them. For two
+recipes the values come after the words "The inner solid:" and "The outer solid:".
+
+The claim begins with "Proved:" only when the relation is the one of leancad's proofs, by its digest
+(`knownMeanings`), leancad's kernel is the one of this library, the theorem rests on Lean's three
+standard axioms alone, and Lean's kernel accepts it again with everything that it uses outside Lean's
+library, leancad's kernel and Mathlib (`judge`). Else it begins with "Claimed, not proved:" and says why.
 
 ## The record for other tools
 

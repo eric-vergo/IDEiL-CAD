@@ -445,6 +445,20 @@ those modules. -/
 def trustedConst (env : Environment) (c : Name) : Bool :=
   (moduleOf? env c).any fun n => isKernel n || isLeanLibrary n
 
+/-- The first components of the modules of Mathlib and of the packages that it needs. -/
+def mathlibRoots : Array Name :=
+  #[`Mathlib, `Batteries, `Aesop, `Qq, `ProofWidgets, `Plausible, `ImportGraph,
+    `LeanSearchClient, `Cli]
+
+/-- True if the constant `c` of `env` is declared by a module of Mathlib or of a package that it
+needs, going by the module's name (`mathlibRoots`): the module's own data holds `c`, since Lean's
+table of the modules of constants also gives a module the names of its compiled code. -/
+def mathlibConst (env : Environment) (c : Name) : Bool := Id.run do
+  let some i := env.getModuleIdxFor? c | return false
+  let some m := env.header.moduleNames[i.toNat]? | return false
+  unless mathlibRoots.contains m.getRoot do return false
+  return (env.header.moduleData[i.toNat]?).any (·.constNames.contains c)
+
 /-- The constants `(f, g)` when the type `t` has the form of a `@[csimp]` lemma: `@f = @g`, with
 the same universe parameters on both sides. -/
 def csimpForm? (t : Expr) : Option (Name × Name) :=
@@ -556,14 +570,15 @@ def Replacement.named (r : Replacement) : Bool :=
 `0` for code of leancad or of Lean's own library, which no lemma of the user's file changed; `1`
 for the term, compiled now; `2` for a definition outside leancad and Lean's own library, compiled
 before. Each kind gets the `@[csimp]` lemma in force for `c` when it is declared outside leancad
-and Lean's own library (for kind `0` only so that its axioms are judged); kind `2` also gets
-every theorem of that form in `forms`, which may have been in force when the definition was
-compiled. The origins are left empty (`scan` fills them). -/
+and Lean's own library; for kind `0` only so that its axioms are judged, and not one of Mathlib,
+which has such lemmas for the recursors of Lean's own types: no code of kind `0` runs by it. Kind
+`2` also gets every theorem of that form in `forms`, which may have been in force when the
+definition was compiled. The origins are left empty (`scan` fills them). -/
 def replacementsOf (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat) :
     Array Replacement := Id.run do
   let mut out := #[]
   if let some entry := (Compiler.CSimp.ext.getState env).map.find? c then
-    unless trustedConst env entry.thmName do
+    unless trustedConst env entry.thmName || (level == 0 && mathlibConst env entry.thmName) do
       out := out.push
         { source := c, target := entry.toDeclName, thm := entry.thmName
           inForce := true, byTerm := level == 1, byDefinition := level ≥ 2 }
