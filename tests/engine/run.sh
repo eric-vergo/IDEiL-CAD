@@ -1295,6 +1295,18 @@ for e in embedded shared builtin; do
     fail=$((fail+1)); echo "FAIL bundled: the sketcher has no plugin [$e]"
   else pass=$((pass+1)); fi
 done
+# the CAD worker of the same file, as the view asks it: its solids and sketches in the order of the text, a sketch,
+# and a move of its free point, which stays 30 from the fixed one
+env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$bd/home" "$hbin" --cad-session "$bd/SketchSlot.lean" list sketch:1 drag:1:1:1:0:50 \
+  >"$out/bundled-worker.out" 2>"$out/bundled-worker.err"
+expect_line "bundled: the CAD worker lists a sketch as a sketch, at its term" \
+  "^solid 1 .* 45:9-45:14 result=false sketch=true$" "$out/bundled-worker.out"
+expect_line "bundled: the CAD worker lists the solid after the sketches" \
+  "^solid 2 .* 54:6-54:15 result=(true|false)$" "$out/bundled-worker.out"
+expect_line "bundled: the CAD worker gives a sketch with its variables, states and places" \
+  '^sketch .* v=0 free=1 exact=.* entities=m:fixed,n:free places=1@42:11-42:13,42:14-42:15$' "$out/bundled-worker.out"
+expect_line "bundled: the CAD worker moves a free point where its constraints let it" \
+  "^drag v=0 values=0,0,0,30000 note=" "$out/bundled-worker.out"
 # the project's own copy: not built yet, then built
 "$bin" --engine supervised --timeout 120000 --diags "$bd/ownkernel/Use.lean" >"$out/bundled-own-unbuilt.diags" 2>"$out/bundled-own-unbuilt.err"
 expect_line "bundled: a project's own copy, not built, is not replaced by the app's" \
