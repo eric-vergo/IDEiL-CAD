@@ -96,8 +96,8 @@ claim is not called proved.
 
 `space/Holds.lean` states each theorem of the page in full, and closes it with a theorem of leancad's
 proofs. `space/SpacePage/Sections.lean` has the headings, and for each theorem and each open goal one
-sentence. `space/axioms.lean` reads the compiled libraries. `bash scripts/space.sh gate` runs it, and
-fails when
+sentence. `space/axioms.lean` reads the compiled libraries. `bash scripts/space.sh gate` builds these and
+all of leancad's proofs, since any file of them can settle a goal of the page, then runs it, and fails when
 
 - a theorem of leancad's proofs says less than it did: `Holds.lean` does not build;
 - a definition behind a statement is another one: the record `space/definitions.txt` has the name and a
