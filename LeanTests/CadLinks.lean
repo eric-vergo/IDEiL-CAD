@@ -327,7 +327,8 @@ def main (dir : System.FilePath) : IO UInt32 := do
   for (c, i) in cases.zipIdx do
     try runCase check dir i c
     catch e => check s!"cadlinks: {c.name}: no exception" false (toString e)
-  try afterEdit check dir catch e => check "cadlinks: after an edit: no exception" false (toString e)
+  try afterEdit check dir
+  catch e => check "cadlinks: after an edit: no exception" false (toString e)
   let r ← r.get
   IO.println s!"cadlinks: {r.passed} passed, {r.failed} failed"
   return if r.failed == 0 then 0 else 1

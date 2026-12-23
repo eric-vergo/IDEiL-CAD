@@ -16,6 +16,7 @@ import Manual.Api.Ideil.UI.CadInput
 import Manual.Api.Ideil.UI.CadLayer
 import Manual.Api.Ideil.UI.CadLinks
 import Manual.Api.Ideil.UI.CadLoad
+import Manual.Api.Ideil.UI.CadLoftKind
 import Manual.Api.Ideil.UI.CadPane
 import Manual.Api.Ideil.UI.CadPart
 import Manual.Api.Ideil.UI.CadPick
@@ -156,6 +157,7 @@ import Manual.Api.Ideil.UI.RunInfoview
 import Manual.Api.Ideil.UI.RunLang
 import Manual.Api.Ideil.UI.RunLexAhead
 import Manual.Api.Ideil.UI.RunLibrary
+import Manual.Api.Ideil.UI.RunLoft
 import Manual.Api.Ideil.UI.RunMarkdown
 import Manual.Api.Ideil.UI.RunMenu
 import Manual.Api.Ideil.UI.RunMouse
@@ -298,6 +300,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.CadLayer"}[`Ideil.UI.CadLayer`] — The pointer over the picture of a CAD view
 * {ref "api-Ideil.UI.CadLinks"}[`Ideil.UI.CadLinks`] — Which source text made a part
 * {ref "api-Ideil.UI.CadLoad"}[`Ideil.UI.CadLoad`] — Coarse and settled scenes
+* {ref "api-Ideil.UI.CadLoftKind"}[`Ideil.UI.CadLoftKind`] — The kinds of a loft
 * {ref "api-Ideil.UI.CadPane"}[`Ideil.UI.CadPane`] — The state of a CAD view
 * {ref "api-Ideil.UI.CadPart"}[`Ideil.UI.CadPart`] — The parts of a scene as a CAD view keeps them
 * {ref "api-Ideil.UI.CadPick"}[`Ideil.UI.CadPick`] — The part under the pointer
@@ -471,6 +474,7 @@ modules, with the title of each module's docstring:
   use it
 * {ref "api-Ideil.UI.RunLibrary"}[`Ideil.UI.RunLibrary`] — The Library tab: how it opens, its
   buttons, the dialogs and the answers of the shell
+* {ref "api-Ideil.UI.RunLoft"}[`Ideil.UI.RunLoft`] — The kind of a loft, changed from its CAD view
 * {ref "api-Ideil.UI.RunMarkdown"}[`Ideil.UI.RunMarkdown`] — Markdown preview tabs: open, live
   refresh, keys and mouse
 * {ref "api-Ideil.UI.RunMenu"}[`Ideil.UI.RunMenu`] — Context menus: the reducer side
@@ -645,6 +649,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.CadLinks}
 
 {include 1 Manual.Api.Ideil.UI.CadLoad}
+
+{include 1 Manual.Api.Ideil.UI.CadLoftKind}
 
 {include 1 Manual.Api.Ideil.UI.CadPane}
 
@@ -925,6 +931,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunLexAhead}
 
 {include 1 Manual.Api.Ideil.UI.RunLibrary}
+
+{include 1 Manual.Api.Ideil.UI.RunLoft}
 
 {include 1 Manual.Api.Ideil.UI.RunMarkdown}
 

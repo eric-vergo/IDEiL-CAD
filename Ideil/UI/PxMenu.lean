@@ -140,7 +140,8 @@ def levelOps (s : State) (b : Box) (selected : Bool) : Array ChromeOp := Id.run 
       out := out.push (.rect (r.x + 10) r.y (r.w - min r.w 20) 1 (s.theme.fgOr .menuSeparator bg))
     let rowFg := if it.dim then dim else if isSel || hov then s.theme.fgOr .menuSel fg else fg
     if it.checked && mm.icons then
-      out := out.push (.icon (Codicon.cp "check") (r.x + 3) (r.y + (rowH - min rowH 14) / 2) 14 rowFg)
+      out := out.push
+        (.icon (Codicon.cp "check") (r.x + 3) (r.y + (rowH - min rowH 14) / 2) 14 rowFg)
     out :=
       out.push (.text (r.x + 20) ty (mm.ellipsize font 400 it.title (r.w - min r.w 44)) font rowFg)
     if !it.keys.isEmpty then

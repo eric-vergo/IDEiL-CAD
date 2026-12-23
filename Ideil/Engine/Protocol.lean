@@ -332,8 +332,8 @@ structure CadLoftData where
   call : Pos
   /-- The range of the call's arguments, which a choice replaces. -/
   range : Range
-  /-- The text of that range, with its line endings made LF. The reader compares it with the document,
-  so that a choice never replaces another text. -/
+  /-- The text of that range, with its line endings made LF. The reader compares it with the
+  document, so that a choice never replaces another text. -/
   oldText : String
   /-- The choices. -/
   choices : Array CadLoftChoice := #[]

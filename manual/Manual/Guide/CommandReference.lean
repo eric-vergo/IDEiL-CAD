@@ -297,6 +297,66 @@ tag := "commands-files"
   * —
   * app only
   * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Change the Loft's Kind…]
+  * —
+  * —
+  * —
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Smooth Skin]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Straight Skin]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Match: Least Twist]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Match: By Direction]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Match: By Hand]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Match: In Order]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Match: Numbered Corners]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Lower End: Free]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Lower End: Square]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Upper End: Free]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Loft: Upper End: Square]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
 * * {cmd}[CAD: Fit View]
   * —
   * —

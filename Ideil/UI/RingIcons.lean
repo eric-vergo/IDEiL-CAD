@@ -97,8 +97,8 @@ def table : Array (String × Icon) := #[
   ("loft-smooth", { lines :=
     "M5 2.5H11M2.5 13.5H13.5M5 2.5C5 7 2.5 9 2.5 13.5M11 2.5C11 7 13.5 9 13.5 13.5" }),
   ("loft-straight", { lines := "M5 2.5H11L13.5 13.5H2.5Z" }),
-  ("loft-least-twist", { fills := #[(dot "5.5" "5.5", 100)],
-                         lines := "M2.5 2.5H13.5V13.5H2.5ZM5.5 5.5H10.5V10.5H5.5ZM2.5 2.5L5.5 5.5" }),
+  ("loft-least-twist", { fills := #[(dot "5.5" "5.5", 100)], lines :=
+    "M2.5 2.5H13.5V13.5H2.5ZM5.5 5.5H10.5V10.5H5.5ZM2.5 2.5L5.5 5.5" }),
   ("loft-by-direction", { lines :=
     "M2.5 2.5H13.5V13.5H2.5ZM8 8L8 2.5M8 8L13.5 8M8 8L8 13.5M8 8L2.5 8" }),
   ("loft-by-hand", { fills := #[(dot "4" "3.5" ++ dot "12" "3.5" ++ dot "4" "12.5" ++
@@ -107,14 +107,14 @@ def table : Array (String × Icon) := #[
                                   dot "12" "12.5", 100)], lines := "M4 3.5V12.5M12 3.5V12.5" }),
   ("loft-numbered", { fills := #[(dot "4.5" "4.5", 100)],
                       lines := "M4.5 4.5H13V13H4.5ZM2 8V2H8" }),
-  ("loft-lower-free", { lines := "M2.5 13.5H13.5M3.5 13.5C4.5 10 6 7 6 2.5M12.5 13.5C11.5 10 10 7 10 \
-                                  2.5" }),
-  ("loft-lower-square", { lines := "M2.5 13.5H13.5M3.5 13.5V9C3.5 6 6 6 6 2.5M12.5 13.5V9C12.5 6 10 6 \
-                                    10 2.5" }),
+  ("loft-lower-free", { lines := "M2.5 13.5H13.5M3.5 13.5C4.5 10 6 7 6 2.5M12.5 13.5C11.5 10 10 7 \
+                                  10 2.5" }),
+  ("loft-lower-square", { lines := "M2.5 13.5H13.5M3.5 13.5V9C3.5 6 6 6 6 2.5M12.5 13.5V9C12.5 6 \
+                                    10 6 10 2.5" }),
   ("loft-upper-free", { lines := "M2.5 2.5H13.5M3.5 2.5C4.5 6 6 9 6 13.5M12.5 2.5C11.5 6 10 9 10 \
                                   13.5" }),
-  ("loft-upper-square", { lines := "M2.5 2.5H13.5M3.5 2.5V7C3.5 10 6 10 6 13.5M12.5 2.5V7C12.5 10 10 \
-                                    10 10 13.5" }),
+  ("loft-upper-square", { lines := "M2.5 2.5H13.5M3.5 2.5V7C3.5 10 6 10 6 13.5M12.5 2.5V7C12.5 10 \
+                                    10 10 10 13.5" }),
   -- the constraints of a sketch
   ("constrain-coincident", { fills := #[(dot "8" "8", 100)],
                              lines := "M3.5 8a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" }),

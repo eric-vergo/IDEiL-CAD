@@ -129,6 +129,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.State.cadLinkedMsg}
 
+{apiDecl Ideil.UI.State.cadLoftedMsg}
+
 {apiDecl Ideil.UI.State.cadSketchedMsg}
 
 {apiDecl Ideil.UI.State.cadDraggedMsg}

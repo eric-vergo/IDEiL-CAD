@@ -948,14 +948,14 @@ are grey and say why. {cmd}[Quick Fix…] shows the same choices. An angle, a he
 number of a corner gets a first value, which you change in the text. A loft that leancad refuses has
 the reason at the call.
 
-In the CAD view, point at the loft or select a part of it and hold the right button. The ring has the
-other choice for the upper end above and for the lower end below, the other skin on the left, and
-how the corners are matched on the right. Move towards one and let go: the text and the picture
-change, and one undo takes both back. What is in force has a coloured rim. A choice that leancad does
-not accept for this loft is grey, and the status says why. The short right click has the same
+In the CAD view, point at the loft or select a part of it and hold the right button. The ring has
+the other choice for the upper end above and for the lower end below, the other skin on the left,
+and how the corners are matched on the right. Move towards one and let go: the text and the picture
+change, and one undo takes both back. What is in force has a coloured rim. A choice that leancad
+does not accept for this loft is grey, and the status says why. The short right click has the same
 choices in a menu, and {cmd}[CAD: Change the Loft's Kind…] all of them in a list. Each choice is a
-command too, such as {cmd}[Loft: Straight Skin], so you can put it on a ring of your own or give it a
-key. A loft that leancad refuses has no picture, but its ring opens anywhere in the view.
+command too, such as {cmd}[Loft: Straight Skin], so you can put it on a ring of your own or give it
+a key. A loft that leancad refuses has no picture, but its ring opens anywhere in the view.
 
 The row under the picture says how the view draws the solid. If the scene has triangles,
 the graphics processor (GPU) draws the faces and the visible edges. A note from the CAD worker

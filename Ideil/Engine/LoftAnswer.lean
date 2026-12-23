@@ -26,7 +26,8 @@ namespace Ideil.Engine.LoftAnswer
 open Lean Protocol CadAnswer
 
 /-- What the entry point gives: the start of the call, the start and the end of its arguments,
-their text now, and the choices: name, title, whether it is in force, why it cannot be made, and the new text. -/
+their text now, and the choices: name, title, whether it is in force, why it cannot be made, and the
+new text. -/
 abbrev Found := (Nat × Nat) × (Nat × Nat) × (Nat × Nat) × String ×
   Array (String × String × Bool × Option String × String)
 

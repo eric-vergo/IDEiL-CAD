@@ -107,6 +107,10 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.picksSketch}
 
+{apiDecl Ideil.UI.Cad.Pane.asksLoft}
+
+{apiDecl Ideil.UI.Cad.Pane.shownLoft?}
+
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
 {apiDecl Ideil.UI.Cad.Pane.again}

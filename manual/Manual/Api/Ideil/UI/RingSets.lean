@@ -39,6 +39,8 @@ tag := "api-Ideil.UI.RingSets-defs"
 
 {apiDecl Ideil.UI.RingSets.constraintFace}
 
+{apiDecl Ideil.UI.RingSets.loftIcon}
+
 {apiDecl Ideil.UI.RingSets.face}
 
 {apiDecl Ideil.UI.RingSets.slotOf}
@@ -54,5 +56,9 @@ tag := "api-Ideil.UI.RingSets-defs"
 {apiDecl Ideil.UI.RingSets.user}
 
 {apiDecl Ideil.UI.RingSets.badNames}
+
+{apiDecl Ideil.UI.RingSets.loftSlot}
+
+{apiDecl Ideil.UI.RingSets.loftRing}
 
 {apiDecl Ideil.UI.RingSets.context}

@@ -44,10 +44,16 @@ tag := "api-Ideil.Project.CadScene-defs"
 
 {apiDecl Ideil.Project.CadWorker.checkSketch}
 
+{apiDecl Ideil.Project.CadWorker.textIn}
+
+{apiDecl Ideil.Project.CadWorker.checkLoft}
+
 {apiDecl Ideil.Project.CadWorker.Session.answerOf}
 
 {apiDecl Ideil.Project.CadWorker.Session.links}
 
 {apiDecl Ideil.Project.CadWorker.Session.sketch}
+
+{apiDecl Ideil.Project.CadWorker.Session.loft}
 
 {apiDecl Ideil.Project.CadWorker.Session.drag}

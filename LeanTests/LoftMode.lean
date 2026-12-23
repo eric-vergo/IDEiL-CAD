@@ -290,7 +290,8 @@ def failures (env : Environment) : IO (Array String) := do
     check "a choice in a CRLF file" ((← text).replace "\r" "" == file " (skin := .straight)")
   -- two calls for one solid: no choice is made for the user
   let two := "open LeanKernel\n\ndef post (k : Bool) : Res Loft :=\n  \
-    if k then Loft.through [.square 4 0, .square 2 4] else Loft.through [.square 4 0, .square 3 4]\n\
+    if k then Loft.through [.square 4 0, .square 2 4] \
+    else Loft.through [.square 4 0, .square 3 4]\n\
     \n#cad post true\n"
   within env two do
     command (.cadLoft .straight)

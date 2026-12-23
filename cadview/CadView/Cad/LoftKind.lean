@@ -126,7 +126,8 @@ def choices (corners? : Option (Array Nat)) (straight : Bool) : Array Choice :=
         if cs.all (· == n) && 0 < n && n ≤ 24 then
           { byHand with
             text := s!".byHand {list (cs.toList.map fun _ => list (places.map toString))}"
-            on := ({ · with matching := .byHand (cs.toList.map fun _ => places.map fun (k : Nat) => (k : Rat)) }) }
+            on := ({ · with matching := .byHand (cs.toList.map fun _ =>
+              places.map fun (k : Nat) => (k : Rat)) }) }
         else { byHand with why? := some "the outlines have different numbers of corners, or many, \
                                          so the places are yours to write" }]
   #[skin "smooth" "smooth" .smooth true, skin "straight" "straight" .straight false,
@@ -367,10 +368,10 @@ def refusals (r : Record) (e : Expr) (xs : Array Choice) : MetaM (Std.HashMap St
   return out
 
 /-- The choices for the loft of the solid `decl`: the place of the call that made it, the start and
-the end of the call's arguments, their text now, and each choice: its name (`Choice.id`), its title, whether it is
-in force, why it cannot be made, and the new text of the arguments. A place is a line and a column,
-both from 0. `trees` are the information trees of the commands of the file. The type is written out
-because the engine compares it as it stands here. -/
+the end of the call's arguments, their text now, and each choice: its name (`Choice.id`), its title,
+whether it is in force, why it cannot be made, and the new text of the arguments. A place is a line
+and a column, both from 0. `trees` are the information trees of the commands of the file. The type
+is written out because the engine compares it as it stands here. -/
 def view (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) (decl : Name) :
     BaseIO (Except String ((Nat × Nat) × (Nat × Nat) × (Nat × Nat) × String ×
       Array (String × String × Bool × Option String × String))) := do

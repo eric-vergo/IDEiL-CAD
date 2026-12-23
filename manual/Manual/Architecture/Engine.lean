@@ -907,8 +907,8 @@ Four more requests are about the source text of a solid:
 {name}`Ideil.Engine.Protocol.Req.cadLinks` (which source text made each face of a scene),
 {name}`Ideil.Engine.Protocol.Req.cadSketch` (a sketch of the document),
 {name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves) and
-{name}`Ideil.Engine.Protocol.Req.cadLoft` (the kinds that a loft can have, with the new text for each).
-{api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer` and
+{name}`Ideil.Engine.Protocol.Req.cadLoft` (the kinds that a loft can have, with the new text for
+each). {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer` and
 {api}`Ideil.Engine.LoftAnswer` hold the answers.
 
 The worker gives an answer only for a version that its engine states as finished. It evaluates only

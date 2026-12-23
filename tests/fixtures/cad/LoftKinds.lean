@@ -55,8 +55,8 @@ run_cmd do
         unless new.startsWith head do throwError "the outlines changed: {new}"
         -- what is chosen is now in force, and each other choice in force still is
         let inForce (src : String) : Command.CommandElabM (Array String) :=
-          at_ src "Loft.through" fun c => return (← offers c).filterMap fun o =>
-            if o.now then some o.title else none
+          at_ src "Loft.through" fun c =>
+            return ((← offers c).filter (·.now)).map (·.title)
         let (old, now) := (← inForce src, ← inForce new)
         let bare := t.endsWith ", and both ends free"
         let same (a b : String) := (a.splitOn ":").head? == (b.splitOn ":").head?

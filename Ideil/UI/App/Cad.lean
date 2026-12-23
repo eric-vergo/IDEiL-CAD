@@ -20,11 +20,11 @@ tick, `sync` keeps them in step:
   of its own: it can wait for the worker).
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
-  back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`, `cadSketched`,
-  `cadDragged`, `cadFailed`).
-* A view that waits for nothing asks for everything again when its project changed, although its
-  document is the same (`outdated`): a module was built again, or what Lake missed can be there.
-* The session of a view that was closed is closed, which ends its worker.
+  back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
+  `cadSketched`, `cadDragged`, `cadFailed`). * A view that waits for nothing asks for everything
+  again when its project changed, although its document is the same (`outdated`): a module was built
+  again, or what Lake missed can be there. * The session of a view that was closed is closed, which
+  ends its worker.
 
 The worker's answers are not trusted (`answer`): a scene is decoded with its bounds
 (`Answer.scene`); a picture is taken only when its PNG header says the size asked, before anything
