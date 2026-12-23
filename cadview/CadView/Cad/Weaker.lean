@@ -450,14 +450,20 @@ def mathlibRoots : Array Name :=
   #[`Mathlib, `Batteries, `Aesop, `Qq, `ProofWidgets, `Plausible, `ImportGraph,
     `LeanSearchClient, `Cli]
 
-/-- True if the constant `c` of `env` is declared by a module of Mathlib or of a package that it
-needs, going by the module's name (`mathlibRoots`): the module's own data holds `c`, since Lean's
-table of the modules of constants also gives a module the names of its compiled code. -/
-def mathlibConst (env : Environment) (c : Name) : Bool := Id.run do
+/-- True if the constant `c` of `env` is declared by an imported module for which `p` holds: the
+module's own data holds `c`, since Lean's table of the modules of constants also gives a module the
+names of its compiled code. -/
+def declaredWhere (env : Environment) (p : Name → Bool) (c : Name) : Bool := Id.run do
   let some i := env.getModuleIdxFor? c | return false
   let some m := env.header.moduleNames[i.toNat]? | return false
-  unless mathlibRoots.contains m.getRoot do return false
+  unless p m do return false
   return (env.header.moduleData[i.toNat]?).any (·.constNames.contains c)
+
+/-- True if the constant `c` of `env` is declared by a module of Mathlib or of a package that it
+needs, going by the first component of the module's name (`mathlibRoots`), which a module of a
+project can take too. -/
+def mathlibConst (env : Environment) (c : Name) : Bool :=
+  declaredWhere env (mathlibRoots.contains ·.getRoot) c
 
 /-- The constants `(f, g)` when the type `t` has the form of a `@[csimp]` lemma: `@f = @g`, with
 the same universe parameters on both sides. -/

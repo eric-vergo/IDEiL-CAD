@@ -22,7 +22,8 @@ this folder. It fails when
 * the statements of `Holds`, or a definition that they use, are not those of the record
   `definitions.txt`;
 * the definitions that `#cad` takes the two relations of its claims to have
-  (`CadView.Cad.knownMeanings`) are not those of leancad's proofs;
+  (`CadView.Cad.knownMeanings`) are not those of leancad's proofs, or the modules of Mathlib that it
+  takes as they were built (`CadView.Cad.knownMathlib`) are not those behind `SpaceView`;
 * a theorem has no mark in `marks.tsv` from each of the two checkers, or one for another proof.
 
 The record `definitions.txt` holds each statement as Lean prints it, and the name and a digest of
@@ -218,6 +219,10 @@ unsafe def main (args : List String) : IO UInt32 := do
     let now := CadView.Cad.meaningDigest env n
     unless now == some d do
       fault s!"CadView.Cad.knownMeanings has the digest {d} for {n}, and it is {now}"
+  let modules := CadView.Cad.modulesDigest (CadView.Cad.mathlibOf env)
+  unless modules == CadView.Cad.knownMathlib do
+    fault s!"CadView.Cad.knownMathlib is {CadView.Cad.knownMathlib}, and the modules of Mathlib \
+      behind SpaceView have the digest {modules}"
   -- the record
   let mut record := recordHead ++ "\n-- The statements\n"
   let mut all : NameMap ConstantInfo := {}

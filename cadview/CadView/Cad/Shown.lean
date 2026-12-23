@@ -131,7 +131,7 @@ def meaningDigest (env : Environment) (c : Name) : Option UInt64 := Id.run do
   while h : todo.size > 0 do
     let c := todo[todo.size - 1]
     todo := todo.pop
-    if seen.contains c || stopsAt env true c then continue
+    if seen.contains c || trustedConst env c || mathlibConst env c then continue
     seen := seen.insert c
     let some ci := env.find? c | continue
     let value? := if ci matches .thmInfo _ then none else ci.value? (allowOpaque := true)
@@ -149,6 +149,35 @@ def knownMeanings : Array (Name × UInt64) := #[
   (`LeanKernel.Solid.Sandwiches, 10018989477544204826)]
 
 /-! ### Whether it is proved -/
+
+/-- The modules of Mathlib, and of the packages that it needs (`mathlibRoots`), that the module
+`SpaceView` of `env` imports, itself or through others. -/
+def mathlibOf (env : Environment) : Std.HashSet Name := Id.run do
+  let mut seen : Std.HashSet Name := {}
+  let mut todo := #[`SpaceView]
+  while h : todo.size > 0 do
+    let m := todo[todo.size - 1]
+    todo := todo.pop
+    if seen.contains m then continue
+    let some i := env.getModuleIdx? m | continue
+    seen := seen.insert m
+    todo := todo ++ ((env.header.moduleData[i.toNat]?).map (·.imports.map (·.module))).getD #[]
+  return seen.filter (mathlibRoots.contains ·.getRoot)
+
+/-- A digest of the names of some modules. -/
+def modulesDigest (ms : Std.HashSet Name) : UInt64 :=
+  (ms.toArray.qsort Name.lt).foldl (init := 7) fun h m => mixHash h (hash m)
+
+/-- The digest (`modulesDigest`) of the modules of Mathlib that `SpaceView` is built with.
+`scripts/space.sh gate` compares it. -/
+def knownMathlib : UInt64 := 6268606312913693353
+
+/-- The modules of Mathlib that a check of a claim takes as they were built: those that
+`SpaceView` is built with (`knownMathlib`), else none. A module of a project that is named like one
+of Mathlib is not among them. -/
+def builtMathlib (env : Environment) : Std.HashSet Name :=
+  let ms := mathlibOf env
+  if modulesDigest ms == knownMathlib then ms else {}
 
 /-- What can be said of a claim. -/
 inductive Standing where
@@ -172,7 +201,7 @@ def judge (c : Claim) (thm : Name) (budget : Nat) : CoreM Standing := do
   if axs.contains ``sorryAx then return .claimed "its proof uses sorry"
   if axs.any isCompiledAxiom then return .claimed "its proof rests on compiled code"
   if let some a := axs[0]? then return .claimed s!"its proof rests on the axiom {a}"
-  let faults ← recheck #[thm] budget (mathlib := true)
+  let faults ← recheck #[thm] budget (builtMathlib env)
   if let some f := faults[0]? then
     let more := if faults.size > 1 then s!" (and {faults.size - 1} more)" else ""
     return .claimed s!"{faultText f}{more}"

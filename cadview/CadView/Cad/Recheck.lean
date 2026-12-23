@@ -139,11 +139,11 @@ has Lean's kernel check again (`cad.kernelBudget`). -/
 def kernelBudget : Nat := 5000
 
 /-- What Lean's kernel accepted again with its whole reach, by the limits of the check
-(`maxHeartbeats` in heartbeats and `maxRecDepth`) and by whether the reach stopped at Mathlib
-(`stopsAt`): for each of these, each declaration with the hash of its reach (`reachHashes`), so
-that an entry holds only for the declaration as it was checked, with everything below it as it
-was. -/
-abbrev Rechecked := Std.HashMap (Nat × Nat × Bool) (Std.HashSet (Name × UInt64))
+(`maxHeartbeats` in heartbeats and `maxRecDepth`) and by the number of modules that were taken as
+they were built (`stopsAt`): for each of these, each declaration with the hash of its reach
+(`reachHashes`), so that an entry holds only for the declaration as it was checked, with everything
+below it as it was. -/
+abbrev Rechecked := Std.HashMap (Nat × Nat × Nat) (Std.HashSet (Name × UInt64))
 
 /-- The declarations of imported modules that Lean's kernel accepted again with their whole reach
 (`Rechecked`), for one import (`registerImportRef`): an imported declaration does not change while
@@ -159,10 +159,9 @@ changes only when one is added without the kernel's check under its name, which 
 initialize recheckedHere : EnvExtension Rechecked ← registerEnvExtension (pure {})
 
 /-- True if the reach of a check stops at the constant `c`: one of leancad or of Lean's own library
-(`trustedConst`), and, for a check that takes Mathlib as it was built (`mathlib`), one of Mathlib
-(`mathlibConst`). -/
-def stopsAt (env : Environment) (mathlib : Bool) (c : Name) : Bool :=
-  trustedConst env c || (mathlib && mathlibConst env c)
+(`trustedConst`), or of one of the modules `taken`, which the check takes as they were built. -/
+def stopsAt (env : Environment) (taken : Std.HashSet Name) (c : Name) : Bool :=
+  trustedConst env c || (!taken.isEmpty && declaredWhere env taken.contains c)
 
 /-- The reach of some constants (`reachOf`). -/
 structure Reach where
@@ -254,11 +253,12 @@ def sameDecl (a b : ConstantInfo) : Bool :=
 
 /-- The walk of `reachOf` from the constant `c` of `kenv`, which `env` places in its module:
 every constant that `c` names (`ConstantInfo.getUsedConstantsAsSet`) outside leancad and Lean's own
-library (`stopsAt`, which can stop at Mathlib too), each once, recording the cycles among constants
-that are neither unsafe nor partial (`safeConst`), except between members of one inductive block
-(`blockOf`), and the names that `kenv` does not hold. It stops when it has met `cap` constants. -/
+library (`stopsAt`, which stops at the modules `taken` too), each once, recording the cycles among
+constants that are neither unsafe nor partial (`safeConst`), except between members of one inductive
+block (`blockOf`), and the names that `kenv` does not hold. It stops when it has met `cap`
+constants. -/
 partial def walkReach (env : Environment) (kenv : Kernel.Environment) (cap : Nat) (c : Name)
-    (mathlib : Bool := false) : StateM Reach Unit := do
+    (taken : Std.HashSet Name := {}) : StateM Reach Unit := do
   if (← get).state.contains c then return
   if (← get).state.size ≥ cap then
     modify fun r => { r with capped := true }
@@ -266,7 +266,7 @@ partial def walkReach (env : Environment) (kenv : Kernel.Environment) (cap : Nat
   modify fun r => { r with state := r.state.insert c false }
   let some ci := kenv.find? c | return
   for d in ci.getUsedConstantsAsSet do
-    if stopsAt env mathlib d then continue
+    if stopsAt env taken d then continue
     match (← get).state[d]? with
     | some true => pure ()
     | some false =>
@@ -275,7 +275,7 @@ partial def walkReach (env : Environment) (kenv : Kernel.Environment) (cap : Nat
       if safeConst ci && other.all safeConst && !inBlock then
         modify fun r => { r with faults := r.faults.push (.cycle c d) }
     | none =>
-      if (kenv.find? d).isSome then walkReach env kenv cap d mathlib
+      if (kenv.find? d).isSome then walkReach env kenv cap d taken
       else modify fun r => { r with faults := r.faults.push (.missing c d) }
   modify fun r => { r with state := r.state.insert c true, order := r.order.push c }
 
@@ -283,11 +283,11 @@ partial def walkReach (env : Environment) (kenv : Kernel.Environment) (cap : Nat
 Lean's own library that Lean's kernel reads when it checks them, and when it checks those, and so on
 (`walkReach`), with the cycles and missing names found. The walk takes the roots in the order of
 their names and stops when it has met `cap` constants. -/
-def reachOf (env : Environment) (roots : Array Name) (cap : Nat) (mathlib : Bool := false) :
+def reachOf (env : Environment) (roots : Array Name) (cap : Nat) (taken : Std.HashSet Name := {}) :
     Reach :=
   let kenv := (env.setExporting false).toKernelEnv
-  let roots := sortedNames (roots.filter fun c => !stopsAt env mathlib c && (kenv.find? c).isSome)
-  (roots.forM (walkReach env kenv cap · mathlib)).run {} |>.2
+  let roots := sortedNames (roots.filter fun c => !stopsAt env taken c && (kenv.find? c).isSome)
+  (roots.forM (walkReach env kenv cap · taken)).run {} |>.2
 
 /-- The hash of the declaration `ci` itself: its name, universe parameters, type, value (for a
 definition, a theorem or an opaque constant) and whether it is unsafe. -/
@@ -299,13 +299,13 @@ def declHash (ci : ConstantInfo) : UInt64 :=
 names), the hash of the constant with those of the constants of the reach that it names
 (`declHash`): two hashes differ when the declaration or a declaration below it differs. -/
 def reachHashes (env : Environment) (kenv : Kernel.Environment) (order : Array Name)
-    (mathlib : Bool := false) : Std.HashMap Name UInt64 := Id.run do
+    (taken : Std.HashSet Name := {}) : Std.HashMap Name UInt64 := Id.run do
   let mut out : Std.HashMap Name UInt64 := {}
   for c in order do
     let some ci := kenv.find? c | continue
     let mut h := declHash ci
     for d in ci.getUsedConstantsAsSet do
-      unless stopsAt env mathlib d do h := mixHash h (out.getD d 0)
+      unless stopsAt env taken d do h := mixHash h (out.getD d 0)
     out := out.insert c h
   return out
 
@@ -364,16 +364,16 @@ reach is kept as accepted; else it holds why not (`Unchecked`): the cycles and m
 reach, each declaration that differs from the elaborator's, the unsafe code (named at each
 declaration through which the reach enters it), each declaration that the kernel does not accept or
 did not finish, or, for a reach of more than `budget` declarations, that alone, with nothing
-checked. With `mathlib` the reach stops at Mathlib, whose modules are then taken as they were
-built; the words for such an answer say so (`CadView.Cad.Claim.words`). -/
-def recheck (roots : Array Name) (budget : Nat) (mathlib : Bool := false) :
+checked. The reach stops at the modules `taken` too, which are then taken as they were built; the
+words for such an answer say so (`CadView.Cad.Claim.words`). -/
+def recheck (roots : Array Name) (budget : Nat) (taken : Std.HashSet Name := {}) :
     CoreM (Array Unchecked) := do
   let env ← getEnv
   let opts ← getOptions
-  let limits := (Core.getMaxHeartbeats opts, maxRecDepth.get opts, mathlib)
+  let limits := (Core.getMaxHeartbeats opts, maxRecDepth.get opts, taken.size)
   -- the walk goes on past the budget only so far, to say how many declarations were left
   let cap := max (budget + 1) (budget * 4)
-  let reach := reachOf env roots cap mathlib
+  let reach := reachOf env roots cap taken
   if reach.capped || reach.order.size > budget then
     return #[.overBudget reach.state.size budget reach.capped]
   let elabEnv := env.setExporting false
@@ -400,7 +400,7 @@ def recheck (roots : Array Name) (budget : Nat) (mathlib : Bool := false) :
     | some ref => pure (((← ref.get)[limits]?).getD {})
     | none => pure {}
   let hereDone := ((recheckedHere.getState env)[limits]?).getD {}
-  let hashes := reachHashes env kenv reach.order mathlib
+  let hashes := reachHashes env kenv reach.order taken
   let keyOf (c : Name) : Name × UInt64 := (c, hashes.getD c 0)
   let fresh := freshCheckName kenv
   let cancelTk? := (← read).cancelTk?
