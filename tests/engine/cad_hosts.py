@@ -31,6 +31,9 @@ import home_isolate
 import crashpad_off
 
 BUILD = ROOT / ".lake/build"
+# Each engine with the runtime of its worker: no worker, one that interprets the library, and one that loads
+# its compiled code.
+ENGINES = (("embedded", "builtin"), ("supervised", "builtin"), ("supervised", "shared"))
 BASE = "import CadView\nopen LeanKernel Solid\n"
 BLOCK = "#cad block (vec 0 0 0) (vec 2 3 {})\n"
 DOC = BASE + BLOCK.format(4)
@@ -1450,17 +1453,27 @@ def wrap_imports(work, stage, tc, build):
     print("PASS repeated direct and nested project imports without source in both runtimes", flush=True)
 
 
-def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_first=False,
-           first=None, measure=False):
-    """Use the worker protocol to edit, supersede and reopen documents in one process."""
+def native(build):
+    """The two libraries that a worker loads, in the order of their use."""
+    return [build / f"Frameworks/lib{name}.dylib" for name in ("leancad_LeanKernel", "cadview_CadView")]
+
+
+def serving(build, tc, shared):
+    """The command of a worker, with the library as an editor of this installation gives it."""
     modules = build / "Resources/lean-libs"
-    kernel = build / "Frameworks/libleancad_LeanKernel.dylib"
-    view = build / "Frameworks/libcadview_CadView.dylib"
+    kernel, view = native(build)
     argv = [build / "MacOS/ideil-engine"]
     if shared:
         argv = [build / "MacOS/ideil-engine-rt", tc / "lib/lean", build / "Frameworks/libideil_engine.dylib"]
-    argv += ["--serve", "--search-path", modules / "leancad", "--search-path", modules / "cadview",
-             "--rooted-plugin", "LeanKernel,CadView", kernel, "--rooted-plugin", "CadView", view]
+    return argv + ["--serve", "--search-path", modules / "leancad", "--search-path", modules / "cadview",
+                   "--rooted-plugin", "LeanKernel,CadView", kernel, "--rooted-plugin", "CadView", view]
+
+
+def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_first=False,
+           first=None, measure=False):
+    """Use the worker protocol to edit, supersede and reopen documents in one process."""
+    kernel, view = native(build)
+    argv = serving(build, tc, shared)
     if plugin:
         argv += ["--search-path", work / ".lake/build/lib/lean", "--plugin", tc / "lib/lean/libLake_shared.dylib",
                  "--dynlib" if dynamic else "--plugin", plugin]
@@ -1714,6 +1727,12 @@ def editor_check(project, terminal, mode, *files):
     later = ["--then", files[1]] if len(files) > 1 else []
     return attempt(project, terminal / "ideil-engine", "--engine", mode, "--timeout", "150000",
                    "--diags", files[0], *later)
+
+
+def one_check(build, file, engine, rt):
+    """One command-line run of an engine of the installation `build`, on the runtime `rt` for its worker."""
+    return attempt(file.parent, build / "MacOS/ideil-engine", "--engine", engine, "--timeout", "150000",
+                   "--diags", file, env={"IDEIL_WORKER_RUNTIME": rt})
 
 
 def generated_wrapper(work, stage, tc, terminal):
@@ -2904,6 +2923,139 @@ def prepared_lakes(work, stage, tc, terminal):
     checks.done("private Lakes that no installation uses removed")
 
 
+def own_memory(build, tc, project, cad):
+    """What a worker says about a volume of 24, and the memory that is its own then, in MB.
+
+    The number is the footprint of the process, as the system counts it. The files of compiled
+    modules that a worker maps are not in it. They are in its resident size.
+    """
+    text = DOC.replace("#cad", "set_option cad.evaluate true in\n#cad")
+    argv = serving(build, tc, True) + (["--cad"] if cad else [])
+    with subprocess.Popen(argv, cwd=project, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+        deadline = threading.Timer(180, child.kill)
+        deadline.start()
+        try:
+            for i, req in enumerate((dict(openDoc=dict(path=str(project / "Memory.lean"), text=text)),
+                                     dict(waitIdle=dict(timeoutMs=90000)))):
+                print(json.dumps(dict(id=i, req=req)), file=child.stdin, flush=True)
+            said, reply = [], {}
+            while reply.get("id") != 1:
+                reply = json.loads(child.stdout.readline())
+                said = reply.get("notify", {}).get("diagnostics", {}).get("ds", said)
+            counted = capture(project, "/usr/bin/footprint", "-p", str(child.pid)).stdout
+            print(json.dumps(dict(id=2, req="shutdown")), file=child.stdin, flush=True)
+            child.communicate(timeout=30)
+        finally:
+            deadline.cancel()
+            if child.poll() is None:
+                child.kill()
+    return "\n".join(d["message"] for d in said), float(re.search(r"phys_footprint: ([\d.]+) MB", counted)[1])
+
+
+def confirmed(text, height=4):
+    """The exact numbers of a verified start, once each, and no warning about the command's origin."""
+    return reports(text, height) and "could not confirm" not in text
+
+
+def start_memory(work, stage, tc, terminal):
+    """A worker imports one small module of the library for its start.
+
+    It keeps that import, and the import of the file then gets a copy of the same modules. With the
+    module of the command this is Lean's elaborator and all of the library, about 1.8 GB.
+    """
+    checks = Checks("start-memory")
+    build = (terminal / "ideil-engine").resolve().parents[1]
+    project = work / "start-memory"
+    project.mkdir()
+    for cad in (False, True):
+        kind = "the CAD view's worker" if cad else "the worker of a file"
+        text, size = own_memory(build, tc, project, cad)
+        checks(f"{kind} measures", confirmed(text), text)
+        checks(f"{kind} has less than 800 MB of its own", size < 800, f"{size} MB")
+        print(f"     {kind}: {size:.0f} MB of its own after a volume", flush=True)
+    checks.done("the memory of both workers after a start and a file over the library")
+
+
+def start_order(work, stage, tc, terminal):
+    """The command starts before the compiled code of a project is loaded, and nobody else can start it.
+
+    `Early` counts the commands that it finds when its code is loaded. An engine that loaded this
+    code first would leave it the choice of the command. `Claim` offers a function of its own in the
+    place from which an engine takes the start.
+    """
+    checks = Checks("start-order")
+    lake = stage / "bin/lake"
+    build = (terminal / "ideil-engine").resolve().parents[1]
+    compiled = "".join(libraries(name, head="") + "precompileModules = true\n" for name in ("Early", "Claim"))
+    project = lake_project(work / "start-order", {
+        "lakefile.toml": libraries("Client", "Claimed") + compiled,
+        "Early.lean": "import Lean\nopen Lean Elab Command\ninitialize found : Nat ←\n"
+                      "  return ((← commandElabAttribute.tableRef.get).findD `CadView.Cad.cad []).length\n",
+        "Claim.lean": "import CadView.Cad.Start\ninitialize CadView.Cad.offer fun _ => pure ()\n",
+        "Client.lean": "import CadView\nimport Early\nopen LeanKernel Solid\n"
+                       '#eval s!"at the load of the project: {found}"\nopen Lean Elab Command in\n'
+                       "#eval show CommandElabM String from\n"
+                       '  return s!"in the file: {(commandElabAttribute.getEntries (← getEnv) `CadView.Cad.cad).length}"\n'
+                       + BLOCK.format(4),
+        "Claimed.lean": "import Claim\n" + DOC})
+
+    def first(text):
+        """One command, there before the project's code, and it measured the solid."""
+        return "at the load of the project: 1" in text and "in the file: 1" in text and confirmed(text)
+
+    def refused(text):
+        """The import fails with the reason, and nothing is measured."""
+        return "the CAD library is offered twice" in text and silent(text)
+
+    run(project, lake, "build", "Early", "Claim")
+    answers(checks, "the private compiler, over a compiled module", attempt(project, lake, "build", "Client"), first)
+    answers(checks, "the private compiler, a project that offers a start", attempt(project, lake, "build", "Claimed"),
+            refused, 1)
+    for engine, rt in ENGINES:
+        for file, accept in (("Client", first), ("Claimed", refused)):
+            result = one_check(build, project / f"{file}.lean", engine, rt)
+            checks(f"{engine}, {rt}: {file}", accept(result.stdout + result.stderr), said(result))
+    checks.done("one command, there before the compiled code of a project, and no start by a project")
+
+
+def start_files(work, stage, tc, terminal):
+    """An installation with the small module's file of another build measures with the weaker label.
+
+    The source of that build differs in one docstring. So the file works, and nothing but its
+    recorded hash tells it apart. The file compiled again from the same source is the installed one.
+    """
+    checks = Checks("start-files")
+    build = (terminal / "ideil-engine").resolve().parents[1]
+    installed = "Resources/lean-libs/cadview/CadView/Cad/Start.olean"
+    source = (ROOT / "cadview/CadView/Cad/Start.lean").read_text()
+    other = source.replace("/-- Offers the function", "/-- In another build: offers the function")
+    assert other != source
+    base = work / "start-files"
+    base.mkdir()
+    (base / "Loose.lean").write_text(DOC)
+    (base / "setup.json").write_text(json.dumps(dict(
+        name="CadView.Cad.Start", package="cadview", isModule=False, plugins=[], dynlibs=[], importArts={},
+        options=dict(autoImplicit=False, relaxedAutoImplicit=False))))
+
+    def weaker(text):
+        """The right numbers with the weaker label and the reason."""
+        return numbers(text, 4) and "exact, not proved" not in text and "could not confirm the origin" in text
+
+    for name, text, accept in (("same", source, confirmed), ("other", other, weaker)):
+        contents = base / name / "Contents"
+        contents.parent.mkdir()
+        run(base, "cp", "-cR", build, contents)
+        (contents / installed).unlink()
+        (base / "Start.lean").write_text(text)
+        run(base, tc / "bin/lean", "--setup", "setup.json", "-o", contents / installed, "Start.lean")
+        same = (contents / installed).read_bytes() == (build / installed).read_bytes()
+        checks(f"{name} source: the file is that of the installation", same == (name == "same"), str(same))
+        for engine, rt in ENGINES:
+            answers(checks, f"{name} source: {engine}, {rt}",
+                    one_check(contents, base / "Loose.lean", engine, rt), accept)
+    checks.done("no verified start with the small module of another build")
+
+
 INPUT_GROUPS = {
     "generated-wrapper": generated_wrapper,
     "toolchain-import": toolchain_import,
@@ -2921,6 +3073,9 @@ INPUT_GROUPS = {
     "stale-names": stale_names,
     "other-installation": other_installation,
     "prepared-lakes": prepared_lakes,
+    "start-memory": start_memory,
+    "start-order": start_order,
+    "start-files": start_files,
 }
 
 

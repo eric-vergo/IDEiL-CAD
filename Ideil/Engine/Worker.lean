@@ -6,6 +6,8 @@ import Std.Sync.Mutex
 import Ideil.Engine.Embedded
 import Ideil.Engine.Protocol
 import Ideil.Engine.CadAnswer
+import Ideil.Engine.LinksAnswer
+import Ideil.Engine.SketchAnswer
 import Ideil.Rt.IO
 import Ideil.Rt.TestHooks
 
@@ -334,7 +336,8 @@ handler of the caller for the requests that are not `Engine` fields (`Req.autoBl
 `confirm` is the caller's too (`Embedded.create`), because the modules of the projects are above
 this one: it asks Lake about an import that leads to the CAD library, with `permit`, in this
 process. A CAD worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD
-requests itself (`CadAnswer.answer`), from the document version and text that it was last given. -/
+requests itself (`CadAnswer.answer`, `LinksAnswer.answer`, `SketchAnswer.answer`), from the document
+version and text that it was last given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
     (extra : Req → Option (IO Resp) := fun _ => none)
@@ -385,8 +388,11 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
   -- the version and text of the document, set before the engine gets them (`CadAnswer.envAt`)
   let doc ← IO.mkRef ((0 : Nat), "")
   let scenes ← IO.mkRef none
-  let cad : Req → Option (IO Resp) :=
-    if a.cad then CadAnswer.answer scenes eng doc.get else fun _ => none
+  let sketches ← SketchAnswer.Kept.new
+  let cad (req : Req) : Option (IO Resp) :=
+    if !a.cad then none else
+    CadAnswer.answer scenes eng doc.get req <|> LinksAnswer.answer scenes eng doc.get req <|>
+      SketchAnswer.answer sketches eng doc.get req
   let mutation (id : Nat) (k : IO Unit) : IO Unit := do
     let r ← try k; pure Resp.unit catch e => pure (.error (toString e))
     o.seq.modify (· + 1)

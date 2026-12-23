@@ -4,7 +4,9 @@ IDEiL carries some Lean libraries, compiled, so that any file can import them wi
 and no network. The first is the CAD kernel: a loose file that says `import LeanKernel` elaborates
 against leancad's `LeanKernel` library as the app holds it. The second is the CAD view's library
 `CadView` (package `cadview/`, which needs leancad): a file that says `import CadView` gets the
-command `#cad` (`docs/design/cad-command.md`). This note covers the list
+command `#cad` (`docs/design/cad-command.md`). The third is the sketcher (package `sketch/`): a file
+that says `import SketchView` gets `Sketch`, `SketchNumeric` and the command `#sketch`
+(`docs/design/sketcher.md`). This note covers the list
 (`lakefile.lean`), the build and the bundle (target `lean-libs`, `scripts/release-build.sh`), the
 rules that decide which file gets a library (`Ideil/Project/Bundled.lean`), the native code
 (`Ideil/Engine/Embedded/Plugins.lean`), and what trust and the release checks say about them.
@@ -16,9 +18,18 @@ rules that decide which file gets a library (`Ideil/Project/Bundled.lean`), the 
 ```lean
 def bundledLibs : Array Lean.Name := #[
   `LeanKernel,
-  `CadView
+  `CadView,
+  `SketchView
 ]
 ```
+
+`bundledInterpreted` names those of them that come without a plugin, now the sketcher alone. In the
+process that evaluates `#cad`, Lean's interpreter looks for the compiled code of a constant by its
+symbol, whichever package declared it. A plugin of the sketcher would put the symbols of a package named
+`sketch` there, and `#cad` would have to give each constant under such a symbol the weaker label
+(`CadView.Cad.appPackages`), also those of the sketcher itself. Without a plugin a solid made from a
+sketch has the same label with the app's sketcher as with a project's. The price is time: the numbers
+of a drag are worked out by the interpreter (`docs/design/sketcher.md`, "Numeric fits and dragging").
 
 The package that holds a library must be a `require` of the lakefile. Everything else is derived
 from Lake: the package, the modules, the plugin's file name and the other listed libraries that a
@@ -33,7 +44,7 @@ A change to either list requires a review of both.
 - its compiled modules (`.olean` only), copied into `.lake/build/lean-libs/<package>/`, so that the
   folder holds the modules of the listed libraries and nothing else of the package (an `.olean`
   that an earlier build copied and this one does not is removed);
-- its plugin, `.lake/build/lib/lib<package>_<library>.dylib`, linked from the same objects as Lake's
+- its plugin, unless it comes without one, `.lake/build/lib/lib<package>_<library>.dylib`, linked from the same objects as Lake's
   `shared` facet but with the install name `@rpath/<file>`, so that no path of the builder is in it;
 - one line of `.lake/build/lean-libs/libraries.txt`:
   `<package> <plugin or -> <roots> <needed packages or ->`, the roots being the first components of
@@ -42,7 +53,7 @@ A change to either list requires a review of both.
 Lean's `.ilean` files and the sources are not shipped: an import reads only `.olean` files, and
 go-to-definition into the library has no source to show.
 
-The app carries 47 kernel and 31 command modules in `Contents/Resources/lean-libs`,
+The app carries 50 kernel, 33 command and 19 sketcher modules in `Contents/Resources/lean-libs`,
 the plugins in `Contents/Frameworks`, and `cad-measure` and `cad-entry` in `Contents/MacOS`.
 The CAD plugin also links the startup object, which has no module in the installed set.
 
@@ -545,9 +556,11 @@ Both run `scripts/cad-delivery.py` in dependency order with local ad hoc signing
   `plain-project` (a project without CAD as under stock Lake), `stale-names` (the module that an
   editor names, and the command or the build that it advises, run as it stands),
   `other-installation` (a module of another installation's library in both editors),
-  `prepared-lakes` (which folders of private Lakes a new one replaces) and `running-engine` (the next
-  file of an engine that runs, over a module that only the private Lake knows as old, also when the
-  project gets a folder with the library's name meanwhile).
+  `start-memory` (what a worker keeps of the import of its start), `start-order` (the command before
+  the compiled code of a project), `start-files` (the small module `CadView.Cad.Start` of another
+  build in an installation), `prepared-lakes` (which folders of private Lakes a new one replaces) and
+  `running-engine` (the next file of an engine that runs, over a module that only the private Lake
+  knows as old, also when the project gets a folder with the library's name meanwhile).
 - `LeanTests/PrivateLake.lean` (`ideil-engine-test --lake-setup`): which builds need the private
   Lake, when the warning says Build (F7), and the rules of the folder of private Lakes on small
   stand-ins. `tests/pty/test_project_settings.py`, `InstalledAppTest`: F7 in the terminal editor

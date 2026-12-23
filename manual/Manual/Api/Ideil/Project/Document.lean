@@ -41,6 +41,12 @@ tag := "api-Ideil.Project.Document-defs"
 
 {apiDecl Ideil.Core.Document.loadErrorText}
 
+{apiDecl Ideil.Core.Document.placeOf}
+
+{apiDecl Ideil.Core.Document.placeOfSaved}
+
+{apiDecl Ideil.Core.Document.readPlaced}
+
 {apiDecl Ideil.Core.Document.loadExact}
 
 {apiDecl Ideil.Core.Document.load}

@@ -20,7 +20,8 @@ tick, `sync` keeps them in step:
   of its own: it can wait for the worker).
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
-  back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadFailed`).
+  back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadSketched`,
+  `cadDragged`, `cadFailed`).
 * A view that waits for nothing asks for everything again when its project changed, although its
   document is the same (`outdated`): a module was built again, or what Lake missed can be there.
 * The session of a view that was closed is closed, which ends its worker.
@@ -28,7 +29,8 @@ tick, `sync` keeps them in step:
 The worker's answers are not trusted (`answer`): a scene is decoded with its bounds
 (`Answer.scene`); a picture is taken only when its PNG header says the size asked, before anything
 decodes it, and its size is in the bounds of the picture store (`ImageSource.maxInput`,
-`Image.withinBudget`); an answer is shown only while it is current (`Session.isCurrent`). The
+`Image.withinBudget`); links and sketches are checked by `Session.links` and `Session.sketch`; an
+answer is shown only while it is current (`Session.isCurrent`). The
 words of a refusal are the worker's or the session's; the view shows them as such.
 
 ## References
@@ -42,24 +44,94 @@ namespace Ideil.UI.App.Cad
 open Ideil.Project.CadWorker
 open Ideil.Term (Event)
 
-/-- The session of the real CAD worker for `src`, behind the engine gate of its folder. -/
-def openSession : CadOpener := fun src version text =>
-  Session.openFor src version text (EngineBridge.engineGate src)
+/-- The session of the real CAD worker for `src`, behind the engine gate of the document and of the
+place at which its text was read. -/
+def openSession : CadOpener := fun src version text readAt? =>
+  Session.openFor src version text readAt? (EngineBridge.engineGate src)
 
-/-- A solid of the worker's list as the view keeps it: its name and the line of its term. -/
+/-- A solid or sketch of the worker's list as the view keeps it: its name, the line of its term, and
+which of the two it is. -/
 def solidOf (c : Ideil.Engine.Protocol.CadSolid) : Cad.Solid :=
-  { decl := c.decl, line? := c.range?.map (·.start.line) }
+  { decl := c.decl, line? := c.range?.map (·.start.line), sketch := c.sketch }
+
+/-- The faces of `sc` as the view keeps them, each with its run of the scene's triangles. -/
+def facesOf (sc : CadView.Scene) : Array Cad.FacePart := Id.run do
+  let mut out := Array.mkEmpty sc.faces.size
+  let mut first := 0
+  for f in sc.faces do
+    let triCount := f.triangles.size / 3
+    out := out.push
+      { tags := f.tags.map Ideil.Term.Screen.safeText,
+        surface := Ideil.Term.Screen.safeText f.surface, firstTri := first, triCount }
+    first := first + triCount
+  return out
+
+/-- The edges of `sc` as the view keeps them, each with its run of the segments of the 3D pass's
+mesh, which joins the points of each edge in their order. -/
+def edgesOf (sc : CadView.Scene) : Array Cad.EdgePart := Id.run do
+  let mut out := Array.mkEmpty sc.edges.size
+  let mut first := 0
+  for e in sc.edges do
+    let segCount := e.pointCount - 1
+    out := out.push
+      { faces := e.faces.map (·.toNat), nth := e.nth.toNat, steady := e.steady,
+        firstSeg := first, segCount }
+    first := first + segCount
+  return out
 
 /-- What the view keeps of the decoded scene `sc`: its box, its vertex table and the triangles of
-its faces (one array, in the order of the faces), the points of its edges, its stated deviation and
-its message, and no label (`Cad.Shape`). The work is linear in the scene, once, in the task that
-decoded it. -/
+its faces (one array, in the order of the faces), the points of its edges, its parts and the box
+tree that finds them, its stated deviation and its message, and no label (`Cad.Shape`). The work is
+done once, in the task that decoded the scene. -/
 def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
-  { sceneHash, points := sc.edges.foldl (fun n e => n + e.pointCount) 0,
+  let shape : Cad.Shape := {
+    sceneHash, points := sc.edges.foldl (fun n e => n + e.pointCount) 0,
     box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
     tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,
-    edges := sc.edges.map (·.points), message := sc.message }
+    edges := sc.edges.map (·.points), message := sc.message, faces := facesOf sc,
+    edgeParts := edgesOf sc }
+  { shape with index := .of shape }
+
+/-- A range as the view keeps it: line and column of its start and of its end. -/
+def rangeOf (r : Ideil.Engine.Range) : (Nat × Nat) × (Nat × Nat) :=
+  ((r.start.line, r.start.col), (r.stop.line, r.stop.col))
+
+/-- The checked links `l` as the view keeps them. -/
+def linksOf (l : Ideil.Engine.Protocol.CadLinks) : Cad.Links :=
+  { sceneHash := l.sceneHash, faces := l.faces, made := l.made,
+    parts := l.parts.map fun p =>
+      { key := p.key, module? := p.module?, range? := p.range?.map rangeOf, parent? := p.parent? } }
+
+/-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
+def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
+  { version := d.version, decl := d.decl, freedom := d.freedom, exact := d.exact,
+    refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
+    values := ⟨d.values.map Float.ofBits⟩,
+    entities := d.entities.map fun e =>
+      { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, var := e.var,
+        points := e.points, ccw := e.ccw, state := stateOf e.state,
+        range? := e.range?.map rangeOf },
+    constraints := d.constraints.map fun c =>
+      { text := Ideil.Term.Screen.safeText c.text, entities := c.entities, state := stateOf c.state,
+        repeats := c.repeats, range? := c.range?.map rangeOf,
+        dimension? := c.dimension?.map rangeOf },
+    places := d.places.map fun p =>
+      { point := p.point, range? := p.range?.map rangeOf, x? := p.x?.map rangeOf,
+        y? := p.y?.map rangeOf } }
+where
+  /-- The kind of an entity. -/
+  kindOf : Ideil.Engine.Protocol.CadEntityKind → Cad.EntityKind
+    | .point => .point
+    | .line => .line
+    | .segment => .segment
+    | .circle => .circle
+    | .arc => .arc
+  /-- The state of an entity or a constraint. -/
+  stateOf : Ideil.Engine.Protocol.CadSketchState → Cad.SketchState
+    | .fixed => .fixed
+    | .free => .free
+    | .conflict => .conflict
 
 /-- Why a picture of `w × h` pixels is refused when `size × size` was asked. -/
 def sizeText (w h size : Nat) : String :=
@@ -98,16 +170,34 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .ok (v', ss) =>
       if v' != v then fail staleText else return .app (.cadListed src sid n v (ss.map solidOf))
     | .error e => fail e
-  | .scene v d =>
-    match ← s.fetch (.scene d sceneDivisions) with
+  | .scene v d divisions =>
+    match ← s.fetch (.scene d divisions) with
     | .error e => fail e
     | .ok ans =>
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
         match ans.scene with
-        | .ok sc => return .app (.cadSceneRead src sid n v d { scene := shapeOf sc ans.sha256 })
+        | .ok sc => return .app (.cadSceneRead src sid n v d
+            { scene := shapeOf sc ans.sha256, divisions })
         | .error e => fail e
       finally s.release ans
+  | .links v d hash =>
+    match ← s.links d hash with
+    | .error e => fail e
+    | .ok l =>
+      if l.version != v then fail staleText else
+      return .app (.cadLinked src sid n v d (linksOf l))
+  | .sketch v d =>
+    match ← s.sketch d with
+    | .error e => fail e
+    | .ok sk => if sk.version != v then fail staleText else
+      return .app (.cadSketched src sid n (sketchOf sk))
+  | .drag v d serial point x y =>
+    match ← s.drag d serial point x y with
+    | .error e => fail e
+    | .ok (v', values, note) =>
+      if v' != v then fail staleText else
+      return .app (.cadDragged src sid n v d serial values (Ideil.Term.Screen.safeText note))
   | .picture v d w size sceneHash points =>
     let start ← IO.monoMsNow
     match ← s.fetch (.picture d w size sceneHash points) with
@@ -176,7 +266,7 @@ def sync (sh : Shell) : IO Shell := do
     let l ← match live? with
       | some l => pure l
       | none =>
-        let session ← (sh.cadOpen?.getD openSession) src p.version p.text
+        let session ← (sh.cadOpen?.getD openSession) src p.version p.text p.readAt
         let handed ← IO.mkRef p.version
         let updating ← IO.mkRef false
         let keys ← IO.mkRef #[]
@@ -196,9 +286,9 @@ def sync (sh : Shell) : IO Shell := do
     -- the view's new text, in a task (it can wait for the worker)
     if (← l.handed.get) < p.version && !(← l.updating.get) then
       l.updating.set true
-      let (v, text) := (p.version, p.text)
+      let (v, text, readAt?) := (p.version, p.text, p.readAt)
       discard <| IO.asTask (prio := .dedicated) do
-        try l.session.update v text
+        try l.session.update v text readAt?
         finally
           l.handed.set v
           l.updating.set false
@@ -214,7 +304,7 @@ def sync (sh : Shell) : IO Shell := do
       if sh.st.nowMs < p.pictureAfter then continue
     let n := l.asks + 1
     lives := lives.map fun x => if x.src == src then { x with asks := n } else x
-    let st := sh.st.modifyCad src fun q => { q with asking := some n }
+    let st := sh.st.modifyCad src fun q => { q with asking := some n, askedAt := sh.st.nowMs }
     sh := { sh with st, needFrame := true }
     let t ← IO.asTask (prio := .dedicated) (answer l a n)
     sh := { sh with jobs := sh.jobs.push t }

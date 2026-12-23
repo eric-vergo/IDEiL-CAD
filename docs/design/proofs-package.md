@@ -94,8 +94,9 @@ Which definitions a theorem may be about is constrained in four ways:
     `EngineMain.lean`) and the blueprint extraction (`AutoBlueprintCore.extract`, from
     `autoBlueprintHandler`), and `Embedded.moduleImports` releasing a compacted module after copying its
     import names. The list includes `Ideil.Engine.CadAnswer.evalEntry`, an `opaque` to the kernel that runs as
-    `evalEntryUnsafe`: `Lean.Environment.evalConst` of an entry point of the CAD view library in the CAD
-    worker, after `entryRefusal` found it declared in that library's module `CadView.Cad.View` with exactly
+    `evalEntryUnsafe`: `Lean.Environment.evalConst` of an entry point of the CAD view library, or of the sketcher's, in the CAD
+    worker, after `entryRefusal` found it declared in the module its name starts with, one of
+    `CadAnswer.entryModules` (`CadView.Cad.View`, `CadView.Cad.Source`, `SketchView.View`), with exactly
     the type the caller states. The separate compiler plugins evaluate the candidate
     solid or result and its eligible angle marks (`CadView.Cad.evalWith` and
     `CadView.Cad.evalMark`). The engine installs the callback with
@@ -154,7 +155,7 @@ Which definitions a theorem may be about is constrained in four ways:
   (the planted case `ProofsPlanted.CtorIdx`). Refusing it was set aside: it would refuse every theorem about a
   value of an enumeration.
 - **Code in C** is stated as a Lean model of the C expression over the same bits (the packed mouse and key
-  words of `c/ideil_native_queue.c` and `c/ideil_gui_words.c`, in
+  words of `c/ideil_native_queue.c`, `c/ideil_native_pointer.c` and `c/ideil_gui_words.c`, in
   `proofs/IdeilProofs/Gui/Mouse.lean` and `proofs/IdeilProofs/Gui/Keys.lean`), and the theorem proves that the
   product's Lean decoder gives every field back. That the C computes what the model states is read off the
   source, not proved; the docstrings say so.
@@ -616,8 +617,8 @@ build's rights). The export refuses such inputs by construction (`tree-export.py
   configuration is TOML, which Lake reads as data and does not elaborate. The sketch package's
   manifest pins the same leancad as the root's, and so does the cadview package's. The sealed build
   also exports the sources of the cadview package's library (`cadview/CadView.lean`,
-  `cadview/CadView/`), Lean sources like the others: the app carries that library among the
-  libraries that come with the app.
+  `cadview/CadView/`) and of the sketch package (`sketch/`), Lean sources like the others: the app
+  carries these libraries among those that come with it.
 
 The honest export holds exactly these kinds: 581 Lean files (with the plants and the cadview
 package's sources), 49 `.c`, 6 `.h` and 43 `.m` files in `c/`, the five manifests, the four toolchain files, the sketch and cadview packages'
@@ -1251,8 +1252,8 @@ that is not pinned:
    action (applying one to a world does not type-check, and `Void.mk` needs a world). The pinned
    unsafe code is `IO`-typed (the two `extract`/`scriptMain`, `enableInitializersExecution` in
    `IO` blocks), a pointer comparison (`samePtrImpl`, `sameOrEqImpl`), or `evalEntryUnsafe`, which
-   evaluates a constant only when the environment it is given has imported it from the module
-   `CadView.Cad.View` with exactly the stated type, and a pure term holds no such environment (the
+   evaluates a constant only when the environment it is given has imported it from one of the modules
+   of `CadAnswer.entryModules`, the one its name starts with, with exactly the stated type, and a pure term holds no such environment (the
    constructors of `Environment` and `Kernel.Environment` are private, and the import,
    `importModules`, is an `IO` action); so a pure term reaches no action through it either. What
    remains is the toolchain's pure functions that write diagnostics (`dbgTrace`, `panic!`).

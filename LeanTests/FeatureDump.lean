@@ -74,6 +74,9 @@ def main : IO Unit := do
   let full : UIConfig := { full with webFrame := some (0, 0, 1, 1) }
   let full : UIConfig := { full with blueprintAutoRebuild := some true }
   let full : UIConfig := { full with spaceMouse := some true }
+  let full : UIConfig :=
+    { full with rings := #[some "", some "", some ""]
+                ringLook := ringLookKeys.map fun (_, f) => (f, 1) }
   let full : UIConfig := { full with mathPreview := some true, askToSaveOnQuit := some true }
   let full : UIConfig := { full with statusBarVisible := some true, fileIcons := some "drawn" }
   let full : UIConfig := { full with enableMultiLinePasteWarning := some .never }

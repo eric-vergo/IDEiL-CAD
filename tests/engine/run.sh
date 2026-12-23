@@ -95,6 +95,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(census)  # the symbols of the programs that run #cad against the rule of #cad
   lanes+=(cadscan)  # the rules of the scan of #cad, the key of its memo, the numbers it refuses, by data alone
   lanes+=(cadworker)  # the CAD worker and its supervisor
+  lanes+=(cadlinks)  # from a face to the source text that made it
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(helpers)  # a worker whose document starts a process with the default streams
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -1246,6 +1247,9 @@ if lane bundled; then  # the libraries that come with the app (tests/fixtures/bu
 #                 libraries names it), the built-in engine and the embedded one interpret the library.
 #   Plain.lean    a loose file that imports nothing of the app: the shared-runtime worker does not load
 #                 the kernel's plugin for it.
+#   SketchSlot.lean  a loose file that imports SketchView and CadView: #sketch says what is fixed and free,
+#                 and #cad gives the solid of the sketch the label that it has with the sketcher's modules
+#                 of a project (tests/fixtures/cad/sketched). The sketcher has no plugin.
 #   ownkernel     a project with its own module LeanKernel: its file imports the project's copy, never
 #                 the app's; before the project is built, the failed import has a note that says why.
 #   othertc       a project on a release candidate of IDEiL's version: no library of the app, and the
@@ -1276,6 +1280,34 @@ IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 180000 --loade
   >"$out/bundled-builtin.diags" 2>"$out/bundled-builtin.err"
 check "bundled: a loose file gets the app's kernel [built-in worker, interpreted, no plugin]" \
   <(printf '%s\n' "$vol") "$out/bundled-builtin.diags"
+for e in embedded shared builtin; do
+  case "$e" in
+    embedded) "$bin" --engine embedded --timeout 300000 --loaded-libs --diags "$bd/SketchSlot.lean" ;;
+    shared) env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$bd/SketchSlot.lean" ;;
+    builtin) IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$bd/SketchSlot.lean" ;;
+  esac >"$out/bundled-sketch-$e.diags" 2>"$out/bundled-sketch-$e.err"
+  expect_line "bundled: a loose file gets the app's sketcher, and a solved sketch says so [$e]" \
+    "^44:9-44:13 info: Sketch solved: 11 entities, 9 constraints, nothing left free" "$out/bundled-sketch-$e.diags"
+  expect_line "bundled: a sketch with a free point says how much is left [$e]" \
+    "^45:9-45:14 info: Sketch free: 1 degree of freedom left \\(N\\)" "$out/bundled-sketch-$e.diags"
+  expect_line "bundled: the solid of the app's sketcher is exact, not proved [$e]" \
+    "^54:6-54:15 info: volume 600 \\+ 50·π: exact, not proved" "$out/bundled-sketch-$e.diags"
+  if grep -q "^loaded: .*[sS]ketch" "$out/bundled-sketch-$e.diags"; then
+    fail=$((fail+1)); echo "FAIL bundled: the sketcher has no plugin [$e]"
+  else pass=$((pass+1)); fi
+done
+# the CAD worker of the same file, as the view asks it: its solids and sketches in the order of the text, a sketch,
+# and a move of its free point, which stays 30 from the fixed one
+env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$bd/home" "$hbin" --cad-session "$bd/SketchSlot.lean" list sketch:1 drag:1:1:1:0:50 \
+  >"$out/bundled-worker.out" 2>"$out/bundled-worker.err"
+expect_line "bundled: the CAD worker lists a sketch as a sketch, at its term" \
+  "^solid 1 .* 45:9-45:14 result=false sketch=true$" "$out/bundled-worker.out"
+expect_line "bundled: the CAD worker lists the solid after the sketches" \
+  "^solid 2 .* 54:6-54:15 result=(true|false)$" "$out/bundled-worker.out"
+expect_line "bundled: the CAD worker gives a sketch with its variables, states and places" \
+  '^sketch .* v=0 free=1 exact=.* entities=m:fixed,n:free places=1@42:11-42:13,42:14-42:15$' "$out/bundled-worker.out"
+expect_line "bundled: the CAD worker moves a free point where its constraints let it" \
+  "^drag v=0 values=0,0,0,30000 note=" "$out/bundled-worker.out"
 # the project's own copy: not built yet, then built
 "$bin" --engine supervised --timeout 120000 --diags "$bd/ownkernel/Use.lean" >"$out/bundled-own-unbuilt.diags" 2>"$out/bundled-own-unbuilt.err"
 expect_line "bundled: a project's own copy, not built, is not replaced by the app's" \
@@ -2061,6 +2093,17 @@ streams_doc() {
   printf '  discard <| IO.Process.spawn { cmd := "/bin/sh", args := #["%s", "%s"] }\n' "$1" "$2"
   printf '  for _ in [0:6000] do\n    if ← System.FilePath.pathExists "%s" then break\n    IO.sleep 10\n' "$2"
 }
+
+if lane cadlinks; then  # which source text made each face, asked of the CAD worker (LeanTests/CadLinks.lean)
+  cl="$(cd "$(mktemp -d /tmp/ideil-cadlinks.XXXXXX)" && pwd -P)"
+  mkdir -p "$cl/docs"
+  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cl/home" "$hbin" --cad-links "$cl/docs" >"$out/cadlinks.out" 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadlinks: the links from faces to the source"; sed 's/^/    /' "$out/cadlinks.out" | head -40
+  fi
+  rm -rf "$cl"
+fi
 
 # ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.
 if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)

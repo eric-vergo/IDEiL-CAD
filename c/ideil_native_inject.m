@@ -11,7 +11,8 @@
  *   flags <code> <mods>              a modifier key: the flags are now `mods`
  *   down|up <x> <y> <button> <mods>  a button edge (0 left, 1 right, 2 middle)
  *   move|drag <x> <y> <button> <mods>
- *   wheel <x> <y> <dx> <dy> <p|l> <phase> [mods]  a scroll event: points of a precise device (p) or lines (l)
+ *   wheel <x> <y> <dx> <dy> <p|l> <phase> [mods]  a scroll event: points of a precise device (p) or lines (l);
+ *                                    Core Graphics' phase, plus 256 times its momentum phase
  *   focus <0|1>                      the window resigns or becomes key, as when another app comes in front
  *   close                            the close button pressed (performClose:)
  *   host <x> <y> <w> <h>             a subview over that rect that takes its own clicks (a web view's host)
@@ -52,7 +53,8 @@ static NSEvent *wheel(NSWindow *w, NSPoint p, double dx, double dy, int precise,
   CGEventSetType(c, kCGEventScrollWheel); CGEventSetIntegerValueField(c, kCGScrollWheelEventIsContinuous, precise);
   if (precise) { CGEventSetIntegerValueField(c, kCGScrollWheelEventPointDeltaAxis1, (int64_t)dy);
     CGEventSetIntegerValueField(c, kCGScrollWheelEventPointDeltaAxis2, (int64_t)dx);
-    CGEventSetIntegerValueField(c, kCGScrollWheelEventScrollPhase, phase); }
+    CGEventSetIntegerValueField(c, kCGScrollWheelEventScrollPhase, phase & 255);
+    CGEventSetIntegerValueField(c, kCGScrollWheelEventMomentumPhase, phase >> 8); }
   else { CGEventSetDoubleValueField(c, kCGScrollWheelEventFixedPtDeltaAxis1, dy);
     CGEventSetDoubleValueField(c, kCGScrollWheelEventFixedPtDeltaAxis2, dx); }
   NSEvent *e = [NSEvent eventWithCGEvent:c]; CFRelease(c); return e;

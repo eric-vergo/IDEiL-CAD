@@ -183,7 +183,8 @@ def Layout.stage (d : Layout) (dir : FilePath) : IO FilePath := do
 /-- The library folders that the private compiler searches after a project's own. It leaves out
 bundled modules that failed their check. -/
 def Layout.libraryPath (d : Layout) (bundled : Bool) : Lean.SearchPath :=
-  (if bundled then [d.modules / "cadview", d.modules / "leancad"] else []) ++
+  (if bundled then [d.modules / "cadview", d.modules / "leancad", d.modules / "sketch"]
+    else []) ++
     [d.tool / "lib" / "lean"]
 
 /-- The only roots that may supply the control code and its imported definitions. -/

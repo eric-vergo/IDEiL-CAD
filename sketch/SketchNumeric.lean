@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import SketchNumeric.Geometry
 
@@ -11,6 +11,10 @@ import SketchNumeric.Geometry
 dependent rows or large errors. A preview never rewrites a choice. During a drag use the
 last preview vector as the next start. On release use the exact source sketch, including any
 dimension edits. Only the exact solver and checker can supply an exact result.
+
+`Sketch.Numeric.drawing` gives numbers for every sketch, solved or not, and says whether they are
+those of the exact solution. A fit starts from what is known: the values that the construction steps
+find, then the places, then points spread on a spiral of the size of the sketch's dimensions.
 
 `Sketch.Numeric.extrude` is a separate, approximate path for a polygon that the exact
 planner cannot construct. It keeps the floating-point calculation in the solid's term so
@@ -56,7 +60,7 @@ private def prepare (s : Sketch) (x : Vector) : Except String (Layout × Array E
 /-- Diagnose the original constraints, excluding any temporary drag equations. -/
 private def diagnose (s : Sketch) (l : Layout) (eqs : Array Equation) (x : Vector) :
     Except String Fit := do
-  let errors := eqs.map fun f => (f x).abs
+  let errors := eqs.map fun f => (f.error x).abs
   let j := jacobian eqs x
   unless x.all Float.isFinite && errors.all Float.isFinite && j.all (·.all Float.isFinite) do
     throw "nonfinite numeric result"
@@ -92,11 +96,19 @@ structure Preview where
 /-- Whether a branch report has no negative or uncertain sign. -/
 private def clear (b : Branch) : Bool := b.changes.isEmpty && b.uncertain.isEmpty
 
+/-- The sum of squared errors at which one move of a live drag is finished. Every constraint then
+holds within `tolerance`, and the coordinates at a tangency are right to about four digits after the
+point. -/
+def quick : Float := 1e-20
+
 /-- Preview a dimension edit (pass the edited sketch), or drag a point. First try to fix
 the point to the cursor. If infeasible, project from the cursor by damped least squares.
 Each step penalizes motion in every coordinate equally. Unrelated free points stay put.
-Negative or uncertain signs hold the previous pose. A negative starting sign is an error. -/
-def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none) :
+Negative or uncertain signs hold the previous pose. A negative starting sign is an error.
+`stop` is the sum of squared errors at which the fit is finished: the moves of a live drag take a
+larger one (`quick`). -/
+def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none)
+    (stop : Float := enough) :
     Except String Preview := do
   let (l, eqs) ← prepare s x
   let before := branch s l x
@@ -109,23 +121,92 @@ def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none) :
     let target := (x.set! i a).set! (i + 1) b
     let wanted := branch s l target
     unless clear wanted do return ⟨← diagnose s l eqs x, some wanted⟩
-    let withPin := (eqs.push (fun y => y[i]! - a)).push (fun y => y[i+1]! - b)
-    let pinned := minimize withPin target
-    next := if withPin.all (fun f => (f pinned).abs ≤ tolerance) then pinned
-      else minimize eqs target
+    let withPin := (eqs.push ⟨#[i], fun y => y[i]! - a⟩).push ⟨#[i + 1], fun y => y[i+1]! - b⟩
+    let pinned := minimize withPin target stop
+    next := if withPin.all (fun f => (f.error pinned).abs ≤ tolerance) then pinned
+      else minimize eqs target stop
   else
-    next := minimize eqs x
+    next := minimize eqs x stop
   let fit ← diagnose s l eqs next
   unless clear fit.branch do return ⟨← diagnose s l eqs x, some fit.branch⟩
   return ⟨fit, none⟩
 
-/-- Solve the source sketch on release and independently check the result. A drag cannot
-write a value or a choice into the sketch. A free sketch still has no exact solution here. -/
+/-- The exact solution of the source sketch, by its constraints or by its places (`Sketch.settle`),
+checked again by itself. A drag writes no value and no choice into the sketch. A free sketch whose
+places do not lead to an exact solution has none here. -/
 def release (s : Sketch) : Except Sketch.Refusal Solution := do
-  let sol ← s.solve
+  let sol ← s.settle
   if let some why := s.rejection sol.values sol.moot then
     throw { kind := .inconsistent, message := why }
   return sol
+
+/-- The numbers a sketch is drawn with. -/
+structure Drawing where
+  /-- Coordinates and radii in unknown order (`Sketch.Numeric.layout`). -/
+  values : Vector
+  /-- True when they are the values of a solution that the exact checker accepts, rounded to
+  floating point. -/
+  exact : Bool
+  /-- True when a fit meets every constraint and choice within the tolerance. -/
+  usable : Bool
+  /-- The written constraints that do not hold on the values, when no fit meets them all. -/
+  broken : List Nat := []
+
+/-- A typical length of the sketch: the largest of its distances, radii and coordinates, at least
+one. -/
+private def size (s : Sketch) : Float :=
+  let read := fun (x : Surd) => match scalar x with | .ok v => v.abs | .error _ => 0
+  let dims := s.constraints.flatMap fun
+    | .fixed _ x y => [read x, read y]
+    | .distance _ _ d => [read d]
+    | .radius _ r => [read r]
+    | _ => []
+  let dims := dims ++ s.places.flatMap fun (_, x, y) => [read x, read y]
+  dims.foldl max 1
+
+/-- A starting vector: the exact values found, the places, the radii written, and points on a spiral
+turned by `turn` for the rest. -/
+def guess (s : Sketch) (turn : Float := 0) : Vector :=
+  let cx := Plan.Ctx.of s
+  let runs := (Solve.dimensions s {}).toBool && s.malformed.isNone && (Solve.angles s {}).toBool
+  let found := if runs then
+      (Place.advance cx {} (2 * cx.ents.size + 1) (Place.Found.start cx)).1.values
+    else Values.empty s.entities.length
+  let read := fun (x : Surd) => (scalar x).toOption
+  let span := size s
+  s.unknowns.zipIdx.foldl (init := #[]) fun out (u, k) =>
+    match u with
+    | .point i =>
+      let known := (found.point? i).orElse fun _ => (s.places.find? (·.1 == i)).map (·.2)
+      match known.bind fun (x, y) => return (← read x, ← read y) with
+      | some (x, y) => (out.push x).push y
+      | none =>
+        let t := turn + 2.399963229728653 * k.toFloat
+        let r := span * (0.3 + 0.15 * (k.toFloat).sqrt)
+        (out.push (r * t.cos)).push (r * t.sin)
+    | .radius i =>
+      let written := s.constraints.findSome? fun
+        | .radius o r => if o == i then some r else none
+        | _ => none
+      out.push <| (((found.radius? i).orElse fun _ => written).bind read).getD (span / 4)
+
+/-- Numbers to draw the sketch with, or why there are none: the sketch is malformed or too large. -/
+def drawing (s : Sketch) : Except String Drawing := do
+  if let .ok sol := release s then
+    if let .ok x := start sol then return ⟨x, true, true, []⟩
+  let mut best : Option (Bool × Fit) := none
+  for turn in [0, 1.6, 3.2, 4.8, 0.8, 2.4] do
+    let fit ← solve s (guess s turn)
+    if fit.usable then return ⟨fit.values, false, true, []⟩
+    let better := match best with
+      | none => true
+      | some (regular, old) =>
+        if regular != fit.regular then fit.regular else fit.residual < old.residual
+    if better then best := some (fit.regular, fit)
+  match best with
+  | some (_, fit) =>
+    return ⟨fit.values, false, false, fit.conflicting.filter (· < s.constraints.length)⟩
+  | none => throw "no numbers"
 
 /-- Round a coordinate to a thousandth of a model unit. -/
 private def rounded (x : Float) : Surd :=

@@ -3,7 +3,8 @@
  * The reader of Lean's commands of the 3D pass (IdeilGui.Pass3D: 32-bit words, least significant byte
  * first; upload 1, free 2, draw 3), which carries each out through c/ideil_r_3d.h on the main thread and
  * answers it (0 done, 1 refused, 2 unavailable). A command is read only when all its words are in the
- * bytes: the counts of an upload are checked against the bytes left before anything is read, in 64 bits;
+ * bytes: the counts of an upload, and those of a draw's spans, are checked against the bytes left before
+ * anything is read, in 64 bits;
  * the reading stops at a command that is not whole or has an unknown code, and the commands from there
  * have no answer (Lean reads that as refused). A draw names its 3D target by its texture id
  * (c/ideil_gui_imgmem.c's table, made by Lean's texture command 7). C: Lean's FFI is C, and the backend
@@ -31,14 +32,16 @@ static size_t run(const unsigned char *p, size_t n, uint32_t *out) {
       p += need;
     } else if (op == 2) { out[k++] = (uint32_t)ideil_r_pass3d_free(id); p += 8; }
     else if (op == 3) {
-      if (e - p < 132) break;
+      if (e - p < 140) break;
+      uint64_t nf = rd(p + 132), ne = rd(p + 136), need = 140 + 12 * (nf + ne);
+      if (need > (uint64_t)(e - p)) break;
       float clip[16], nrm[9], width = fl(p + 128); uint32_t rgba[4];
       for (int i = 0; i < 16; i++) clip[i] = fl(p + 12 + 4 * i);
       for (int i = 0; i < 9; i++) nrm[i] = fl(p + 76 + 4 * i);
       for (int i = 0; i < 4; i++) rgba[i] = rd(p + 112 + 4 * i);
       IdeilRTex *tx = ideil_gui_tex((int)(rd(p + 8) < 4096 ? rd(p + 8) : 0));
-      out[k++] = (uint32_t)ideil_r_pass3d_draw(id, tx, clip, nrm, rgba, width);
-      p += 132;
+      out[k++] = (uint32_t)ideil_r_pass3d_draw(id, tx, clip, nrm, rgba, width, p + 140, (uint32_t)nf, p + 140 + 12 * nf, (uint32_t)ne);
+      p += need;
     } else break;
   }
   return k;

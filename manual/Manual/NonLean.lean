@@ -387,8 +387,9 @@ file := "GUI-drawing-interface-C-Metal"
   mesh with a depth buffer into a 3D target, which a frame then shows as any texture. It states the
   invariants: the main thread only; each draw committed in a command buffer of its own before the
   frame that shows it; every count and index checked against what is held, and refused when it does
-  not fit; the ownership of the buffers; the units. It names the caps on meshes and bytes, which
-  Lean's residency (IdeilGui.Pass3DMeshes) keeps.
+  not fit; the ownership of the buffers; the units. A draw can give runs of triangles and of
+  segments a color of their own (the marked faces and edges). It names the caps on meshes and
+  bytes, which Lean's residency (IdeilGui.Pass3DMeshes) keeps, and on the runs of a draw.
 
   Why not Lean: C: its callers are C (`c/ideil_gui_pass3d.c`); its implementation is Objective-C.
 
@@ -506,29 +507,43 @@ file := "GUI-drawing-interface-Objective-C-Metal"
   lets the mesh go. Every index is checked against its count, and the sizes against the caps,
   before a buffer is made; a mesh that does not fit is refused and nothing changes. It also keeps
   the depth textures of the draws, one for each of the last 4 target sizes drawn at, so that views
-  of different sizes do not make one at every draw.
+  of different sizes do not make one at every draw. It checks the marked runs of a draw against the
+  mesh's counts, in 64 bits (`ideil_m_spans`).
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
   License: Apache-2.0. The file defines `find`, `at`, `buffer_of`, `let_go`,
-  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_depth`,
+  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_spans`, `ideil_m_depth`,
   `ideil_m_meshes_free`.
 
 : `c/ideil_r_metal_3d.m` (code)
 
-  The draws of the 3D pass (`c/ideil_r_3d.h`): the pipelines and depth states made at the first use
-  (unavailable, said once on stderr, when the shaders do not compile), a depth texture of the
-  target's size (`c/ideil_r_metal_mesh.m` keeps one a size) cleared at every draw and stored after
-  it, and one render pass per draw into a 3D target: the triangles with the depth test and its
-  write, each pushed back by its depth slope times the edge width plus one pixel so that the faces
-  around an edge hide none of its width, then the edges behind the faces blended in the hidden
-  color and the edges in front in the edge color. Each draw is encoded into a command buffer of its
-  own and committed at once on the backend's queue.
+  The draws of the 3D pass (`c/ideil_r_3d.h`): a depth texture of the target's size
+  (`c/ideil_r_metal_mesh.m` keeps one a size) cleared at every draw and stored after it, and a
+  render pass into a 3D target: the triangles with the depth test and its write, each once, in the
+  color of its marked run or of the faces, pushed back by its depth slope times the edge width plus
+  one pixel so that the faces around an edge hide none of its width, then the edges behind the
+  faces blended in the hidden color, the edges in front in the edge color. Marked edges get a
+  second render pass, which keeps the colors, draws the triangles into a cleared depth alone,
+  pushed back for wider edges, and the marked edges in front of them in their own color, so that no
+  other pixel changes. Each draw is encoded into a command buffer of its own and committed at once
+  on the backend's queue.
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
-  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `color`, `ideil_r_pass3d_draw`,
+  License: Apache-2.0. The file defines `color`, `word`, `part`, `edging`, `ideil_r_pass3d_draw`,
   `ideil_r_pass3d_wait`, `ideil_r_pass3d_shutdown`.
+
+: `c/ideil_r_metal_pipe3d.m` (code)
+
+  The pipelines and depth states of the 3D pass, made once at its first use from the shaders of
+  `c/ideil_r_metal_msl_3d.c`: the triangles, the edges, and the triangles into the depth alone.
+  When the shaders do not compile the pass is unavailable, which is said once on stderr.
+
+  Why not Lean: Objective-C (ARC): Metal has no C interface.
+
+  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `ideil_m_pipe3d`,
+  `ideil_m_state3d`, `ideil_m_pipes3d_free`.
 
 
 # GUI shims (C)
@@ -551,13 +566,13 @@ file := "GUI-shims-C"
 
 : `c/ideil_gui_words.c` (code)
 
-  The mouse words of IdeilGui.Mouse that both input paths pack, in one copy: the three words of one
-  event, and the words of one scroll event (its size in hundredths of a step, the vertical axis
-  first, the pair bit).
+  The pointer records of IdeilGui.Mouse that both input paths hand to Lean, in one copy: the ten
+  words of one record, and the header of one axis of a scroll event (its size in hundredths of a
+  step).
 
   Why not Lean: C: plain Lean arrays, called from the C files of both input paths.
 
-  License: Apache-2.0. The file defines `ideil_gui_push3`, `hund`, `ideil_gui_wheel_words`.
+  License: Apache-2.0. The file defines `ideil_gui_push_rec`, `hund`, `ideil_gui_wheel_head`.
 
 : `c/ideil_gui.h` (code)
 
@@ -611,9 +626,9 @@ file := "GUI-shims-C"
   The reader of the commands of the 3D pass that Lean writes (IdeilGui.Pass3D: upload, free, draw),
   which carries them out through `c/ideil_r_3d.h` on the main thread and answers each (done,
   refused, unavailable). A command is read only when all its words are in the bytes, the counts of
-  an upload checked against the bytes left in 64 bits; the reading stops at a command that is not
-  whole or has an unknown code. A draw names its 3D target by its texture id
-  (`c/ideil_gui_imgmem.c`). Lean decides what is uploaded, drawn and freed.
+  an upload and of a draw's marked runs checked against the bytes left in 64 bits; the reading
+  stops at a command that is not whole or has an unknown code. A draw names its 3D target by its
+  texture id (`c/ideil_gui_imgmem.c`). Lean decides what is uploaded, drawn and freed.
 
   Why not Lean: C: Lean's FFI is C, and the backend checks every index and size again.
 
@@ -754,9 +769,10 @@ file := "GUI-shims-C"
 
 : `c/ideil_gui_wheelinj.c` (code)
 
-  Test hook. The `wheel` lines of `IDEIL_GUI_INJECT` move the pointer of the window and give each
-  delta to the native view's queue, as its `scrollWheel:` does, with precise deltas × 0.1. Thus all
-  of the wheel path runs as for an OS event. With `ms` 0, the deltas of a line arrive in one frame.
+  Test hook. The `wheel` and `pinch` lines of `IDEIL_GUI_INJECT` move the pointer of the window and
+  give each delta, with its phase, to the native view's queue, as its `scrollWheel:` and
+  `magnifyWithEvent:` do, with precise deltas × 0.1. Thus all of the wheel path runs as for an OS
+  event. With `ms` 0, the deltas of a line arrive in one frame.
 
   Why not Lean: C: a file follower; the delivery is the native view's (`c/ideil_gui_ninput.m`).
 
@@ -835,23 +851,36 @@ file := "GUI-shims-C"
 
 : `c/ideil_native_queue.c` (code)
 
-  The event queue of the native view. It packs each event of the view into the key and mouse words
-  of IdeilGui.Keys and IdeilGui.Mouse, with the key map from Lean (GLFW's key numbering) and the
-  words of `c/ideil_gui_words.c`, and stamps the arrival of each event on the clock of the frame
-  trace. The first 128 wheel events between drains each keep their point and modifiers for both
-  axes. The queue counts further arrivals and drops those events whole. A key press says whether
-  its word is in the queue, and its word leaves 4 words of room (its taken word and a composition's
-  end); the queue tells its free words; the newest word can be taken back out (to move a key word
-  after the input method's words). A close resets it.
+  The key queue of the native view. It packs each key and text event of the view into the key words
+  of IdeilGui.Keys, with the key map from Lean (GLFW's key numbering), and stamps the arrival of
+  each event of the view, the pointer's too, on the clock of the frame trace. A key press says
+  whether its word is in the queue, and its word leaves 4 words of room (its taken word and a
+  composition's end); the queue tells its free words; the newest word can be taken back out (to
+  move a key word after the input method's words). A close resets it and the pointer queue.
 
   Why not Lean: C: plain memory and the Lean array API, callable from the GUI's C files.
 
   License: Apache-2.0. The file defines `ideil_native_set_map`, `ideil_native_note`,
   `ideil_native_keymods`, `ideil_native_room`, `ideil_native_push`, `ideil_native_pop`,
-  `ideil_native_key`, `mousemods`, `ideil_native_button`, `ideil_native_motion`,
-  `ideil_native_scroll`, `ideil_native_drain_keys`, `px`, `ideil_native_drain_mouse`,
-  `ideil_native_queue_reset`, `ideil_native_moved`, `ideil_native_stamps_take`,
-  `ideil_native_drain_stamps`.
+  `ideil_native_key`, `ideil_native_drain_keys`, `ideil_native_queue_reset`,
+  `ideil_native_stamps_take`, `ideil_native_drain_stamps`.
+
+: `c/ideil_native_pointer.c` (code)
+
+  The pointer queue of the native view: button edges, motions, scroll events and pinches in the
+  order of the system, each with its place, time, phase and modifiers, as the records of
+  IdeilGui.Mouse. A motion joins the motion directly before it when the buttons and modifiers are
+  the same, and the earlier place stays as a joined record (at most 64, the oldest kept). The queue
+  holds 1024 records: when it is full, joined motions are thinned, then the oldest event that is
+  not a button edge goes, so presses and releases stay. The first 128 scroll events between drains
+  are kept, each with its point and modifiers for both axes; further ones are counted and dropped
+  whole.
+
+  Why not Lean: C: plain memory and the Lean array API, callable from the GUI's C files.
+
+  License: Apache-2.0. The file defines `mousemods`, `whole`, `rec`, `put`, `ideil_native_button`,
+  `ideil_native_motion`, `place`, `ideil_native_scroll`, `ideil_native_pinch`, `px`,
+  `ideil_native_drain_mouse`, `ideil_native_pointer_reset`, `ideil_native_moved`.
 
 : `c/ideil_native_text.c` (code)
 
@@ -1458,7 +1487,8 @@ file := "Build-bundle-and-gate-scripts"
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
   finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
-  isolated (sketch/, sketch-proofs/, cadview/). It compares the result with `lean --deps-json`.
+  isolated (sketch/, sketch-proofs/, cadview/), where one library of the package can have a row of
+  its own. It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
@@ -2630,11 +2660,11 @@ file := "GUI-shims-Objective-C-AppKit-and-WebKit"
 
 : `c/ideil_gui_ninput.m` (code)
 
-  The GUI's mouse, clipboard and pointer on the native view: the mouse words from the view's queue
-  in canvas pixels, the arrival stamps to the frame trace, the pointer after the window moved, the
-  general pasteboard, the pointer shape (NSCursor), the candidate window's rectangle from Lean with
-  the text before the caret and the count of the view's text messages that the editor took, and the
-  delivery of the wheel injection into the queue.
+  The GUI's mouse, clipboard and pointer on the native view: the pointer records from the view's
+  queue in canvas pixels, the arrival stamps to the frame trace, the pointer after the window
+  moved, the general pasteboard, the pointer shape (NSCursor), the candidate window's rectangle
+  from Lean with the text before the caret and the count of the view's text messages that the
+  editor took, and the delivery of the wheel and pinch injection into the queue.
 
   Why not Lean: Objective-C (ARC): NSPasteboard, NSCursor and NSWindow are AppKit API.
 
@@ -2645,10 +2675,10 @@ file := "GUI-shims-Objective-C-AppKit-and-WebKit"
 : `c/ideil_native_view.m` (code)
 
   The native view: layer-backed, flipped, Retina aware (its size in device pixels, a hook on a size
-  or scale change), a layer that a drawing backend can give; mouse buttons, drags, motion and the
-  wheel to the queue with the numbering and scaling of the mouse words; a button press commits
-  marked text first, then goes to the input method, then stops replacement ranges until a plain
-  commit (`c/ideil_native_doc.m`).
+  or scale change), a layer that a drawing backend can give; mouse buttons, drags, motion, the
+  wheel and the pinch to the queue with the numbering and scaling of the pointer records; a button
+  press commits marked text first, then goes to the input method, then stops replacement ranges
+  until a plain commit (`c/ideil_native_doc.m`).
 
   Why not Lean: Objective-C (ARC): NSView, NSEvent and CALayer are AppKit and Core Animation API.
 
@@ -2922,11 +2952,13 @@ file := "Test-only-native-code-Objective-C"
 
   What the test program reads back from the native view's text input, linked into ideil-native-test
   only: the document the input method sees, with its selected and marked ranges, and the count of
-  the commits that the view refused; each read runs on the main thread.
+  the commits that the view refused; and a pinch given to the view of the hidden window, by a
+  stand-in event, because NSEvent has no public maker of one. Each call runs on the main thread.
 
-  Why not Lean: Objective-C (ARC): NSTextInputClient is AppKit's.
+  Why not Lean: Objective-C (ARC): NSTextInputClient and NSEvent are AppKit's.
 
-  License: Apache-2.0. The file defines `ideil_native_test_doc`, `ideil_native_test_refused`.
+  License: Apache-2.0. The file defines `ideil_native_test_doc`, `ideil_native_test_refused`,
+  `ideil_native_test_pinch`, `IdeilPinch`.
 
 : `c/ideil_native_activewatch.m` (code)
 
@@ -3152,13 +3184,14 @@ file := "Test-suites-and-harness"
   `selective_build`, `check_implicit`, `fallback_import`, `computed_wrapper`, `effective_path`,
   `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
   `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
-  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
-  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `native`, `serving`,
+  `worker`, `editor`, `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`,
+  `numbers`, `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
   `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
-  `stale_advice`, `stale_names`, `other_installation`, `prepared_lakes`, `running_engine`.
+  `stale_advice`, `stale_names`, `other_installation`, `prepared_lakes`, `one_check`, `own_memory`,
+  `confirmed`, `start_memory`, `start_order`, `start_files`, `running_engine`.
 
 : `tests/engine/run.sh` (code)
 
@@ -4274,9 +4307,10 @@ file := "Test-suites-and-harness"
 
   Terminal tests of a file behind a symbolic link that leads out of a trusted project. The prompt
   names the folder that the link leads to, and the file runs after Trust alone. When the link gets
-  a different target while the file is open, the editor asks again by itself and runs nothing
-  (supervised and built-in engine). Stop Trusting of Workspace: Manage Trust… names the two places
-  and ends the worker.
+  a different target while the file is open, nothing of the new place runs, the banner names it,
+  and Restart Engine opens the prompt (supervised and built-in engine). Stop Trusting of Workspace:
+  Manage Trust… names the two places and ends the worker. A text that was read in the other place
+  does not run after its link is removed or leads into the project, also in the next session.
 
   Why not Lean: Python because the tests control the real `ideil` binary through a pseudo-terminal
   from outside the process under test. In this repository, Lean has no replacement for the
@@ -5435,9 +5469,9 @@ file := "Configuration"
 : `sketch/lakefile.toml` (config)
 
   The Lake configuration of the sketch package: its libraries (the exact sketcher `Sketch`, numeric
-  previews `SketchNumeric` and samples `SketchSamples`), its one dependency (leancad, at the
-  revision that the root's manifest pins), and the shared folder of packages `../.lake/packages`.
-  The root package requires it by path.
+  previews `SketchNumeric`, the command `#sketch` in `SketchView`, and samples `SketchSamples`),
+  its one dependency (leancad, at the revision that the root's manifest pins), and the shared
+  folder of packages `../.lake/packages`. The root package requires it by path.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.

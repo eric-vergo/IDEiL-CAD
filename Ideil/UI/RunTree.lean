@@ -247,9 +247,13 @@ def quickOpenRescan (s : State) (q : QuickPickState) : State × Array Cmd :=
 
 /-- Restore the copy in one edit, including physical separators. When the copy has no view
 metadata, retain the tab's EOF convention where possible and infer the insertion preference
-from the copy. Never replace a failed read or a read-only buffer. -/
+from the copy. Never replace a failed read or a read-only buffer. The tab records the place
+`readAt?` of the text of the copy, which workspace trust asks about (`Document.readAt`). When that
+is another place, the undo history is removed: an undo would bring the text before back with the
+place of the copy. -/
 def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
-    (view : Option (Bool × Bool) := none) : State × Array Cmd :=
+    (view : Option (Bool × Bool) := none) (readAt? : Option System.FilePath := s.doc.readAt) :
+    State × Array Cmd :=
   let name := p.fileName.getD p.toString
   if s.doc.path != p then (s, #[]) else
   match t, s.doc.loadError with
@@ -267,8 +271,12 @@ def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
       let nb := Buffer.ofLines x.lines
       let (s', cs) := s.edit (fun _ => nb.setCursor (nb.clamp s.buf.cur)) .other
         (some [replaceEnds s.cur x])
-      (s'.withMessage s!"Restored {name} from its recovery copy \
-        ({s'.keyOf .save} saves, {s'.keyOf .undo} undoes)", cs)
+      let here := s.doc.readAt == readAt?
+      let s' := if here then s' else s'.modifyDoc fun d =>
+        { d with undo := {}, doc := { d.doc with readAt := readAt? } }
+      let undoes := if here then s!", {s'.keyOf .undo} undoes" else ""
+      (s'.withMessage s!"Restored {name} from its recovery copy ({s'.keyOf .save} saves{undoes})",
+        cs)
 
 /-- `Event.app`: a directory listing for the tree, or the workspace scan for quick open. -/
 def appMsg (s : State) (m : AppMsg) : State × Array Cmd :=
@@ -277,8 +285,9 @@ def appMsg (s : State) (m : AppMsg) : State × Array Cmd :=
   | .treeScanned ps =>
     ({ s with scan := some ps, scanPending := false,
               scanTruncated := ps.size ≥ 20000 }.updateQuickFiles, #[])
-  | .recoveryLoaded p t => s.restoreRecovery p t
-  | .recoveryImage p b => s.restoreRecovery p (some b.text) b.view
+  | .recoveryLoaded p t => s.restoreRecovery p t (readAt? := some Document.nowhere)
+  | .recoveryImage p b =>
+    s.restoreRecovery p (some b.text) b.view (b.readAt? s.doc.mtime s.doc.readAt)
   | _ => (s, #[])
 
 /-- F5 in the sidebar: lists each expanded directory again. -/

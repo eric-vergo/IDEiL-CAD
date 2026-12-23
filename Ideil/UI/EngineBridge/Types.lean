@@ -465,6 +465,9 @@ structure Shared where
   opSinceMs : IO.Ref Nat
   /-- The exception thrown by the last op (for example, the engine was not created). -/
   opError : IO.Ref (Option String)
+  /-- Why nobody waits for the op in flight any more (`EngineBridge.endLookup`). The question to
+  Lake before the start of an engine ends then, and the op with it. `runOp` clears it. -/
+  opEnded : IO.Ref (Option String)
   /-- Incremented after each op on the active document or its engine. It is not incremented when the
   text of a hidden tab goes to its kept engine. It is part of the goals key, so goals refresh after
   each new version or restart. -/

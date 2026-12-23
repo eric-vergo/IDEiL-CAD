@@ -232,7 +232,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
     let t := s.trust
     let again : Array Cmd := if !t.enabled then #[] else
       (if t.rootAsked.isEmpty then #[] else #[.io (.checkTrust t.rootAsked false)]) ++
-      (if t.docAsked.isEmpty then #[] else #[.io (.checkTrust t.docAsked true)])
+      (if t.docAsked.isEmpty then #[] else #[.io (.checkTrust t.docAsked true t.docAt)])
     -- the marks beside the declarations are the run's that ends here: none stays for the next
     let s := s.modifyDoc fun d => { d with declStatus := none, declFresh := none }
     let s := { s with trust := { t with quiet := false } }

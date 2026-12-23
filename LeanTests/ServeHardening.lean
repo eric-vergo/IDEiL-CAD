@@ -252,8 +252,9 @@ def stopAll (cs : Array Ideil.Rt.IO.Child) : IO Unit := do
 
 private def capChecks (check : Check) : IO Unit := withTempDir fun t => do
   let site ← mkSite t
+  let srv ← listen site
+  let srv2 ← listen site (deadline := 300)
   try
-    let srv ← listen site
     let ncs ← idleConns srv.port 32
     try
       -- the 32 connections are accepted within a moment; the request after them is the 33rd
@@ -264,28 +265,28 @@ private def capChecks (check : Check) : IO Unit := withTempDir fun t => do
       stopAll ncs
     let c2 ← statusUntil srv.url "200" 5000
     check "serve: once they close, requests are answered again" (c2 == "200") c2
-    srv.stop
     -- a connection that sends nothing holds its slot only until the deadline
-    let srv2 ← listen site (deadline := 300)
     let one ← idleConns srv2.port 1
     waitActive check "serve: a silent connection is served" srv2 1 3000
     waitActive check "serve: a silent connection is dropped after the request deadline" srv2 0 3000
     stopAll one
-    srv2.stop
   finally
+    srv.stop
+    srv2.stop
     rmLinks site
 
 /-! ## 5. The request head's end, `nosniff`, a trickling client -/
 
 /-- The answer of the server at `port` to the bytes `req` sent at once by `nc` (its first line),
-and how long it took. -/
+and how long it took. The server can answer and close before it has read all of `req`: `nc` ends
+then, and the rest is not sent. -/
 def rawAnswer (port : Nat) (req : ByteArray) : IO (String × LeanTests.Support.Span) :=
   LeanTests.Support.timeOf do
   let c ← Ideil.Rt.IO.spawnUngated
     { cmd := "/usr/bin/nc", args := #["127.0.0.1", toString port], stdin := .piped,
       stderr := .null }
   if let some i := c.stdin? then
-    i.writeAll req
+    try i.writeAll req catch _ => pure ()
     i.close
   let out ← match c.stdout? with | some f => f.readToEnd | none => pure .empty
   discard <| c.wait
@@ -293,8 +294,9 @@ def rawAnswer (port : Nat) (req : ByteArray) : IO (String × LeanTests.Support.S
 
 private def headChecks (check : Check) : IO Unit := withTempDir fun t => do
   let site ← mkSite t
+  let srv ← listen site
+  let srv2 ← listen site (deadline := 300)
   try
-    let srv ← listen site
     let tok := srv.token
     let bad := s!"GET /{tok}/ HTTP/1.1\r\nHost: 127.0.0.1\r\nX: ".toUTF8.push 0xff ++
       "\r\n\r\n".toUTF8
@@ -336,10 +338,8 @@ private def headChecks (check : Check) : IO Unit := withTempDir fun t => do
       ([textResponse 404 "Not Found" "GET", textResponse 400 "Bad Request" "GET",
         redirect "/x/"].all fun b =>
           ((Ideil.Rt.IO.decodeLossy b).splitOn "X-Content-Type-Options: nosniff").length == 2) ""
-    srv.stop
     -- a client that sends a byte every 100 ms: dropped at the whole head's deadline (300 ms),
     -- which a timeout per read would never reach
-    let srv2 ← listen site (deadline := 300)
     let c ← Ideil.Rt.IO.spawnUngated
       { cmd := "/usr/bin/nc", args := #["127.0.0.1", toString srv2.port], stdin := .piped,
         stdout := .null, stderr := .null }
@@ -362,8 +362,9 @@ private def headChecks (check : Check) : IO Unit := withTempDir fun t => do
     stopAll #[c]
     check "serve: a client trickling a byte every 100 ms is dropped at the 300 ms deadline of \
       the whole head, while it still sends" whileSending s!"{whileSending}"
-    srv2.stop
   finally
+    srv.stop
+    srv2.stop
     rmLinks site
 
 /-! ## 6. Ranges and `HEAD` from the metadata -/
@@ -572,9 +573,11 @@ private def stopChecks (check : Check) : IO Unit := withTempDir fun t => do
   release many
   check "serve stop: 32 open connections are all closed, and a request right after the stop gets \
       no answer" (held && gone && ends == 32 && after != "200") s!"{held} {gone} {ends} {after}"
-  let fds1 ← openFds
+  -- a task that another unit of this process left can hold a descriptor for a moment
+  let fds1 ← IO.mkRef 0
+  let back ← waitFor (do fds1.set (← openFds); return (← fds1.get) ≤ fds0) 3000
   check "serve stop: no descriptor is left open (counted before the servers and after their stop)"
-    (fds1 ≤ fds0) s!"{fds0} → {fds1}"
+    back s!"{fds0} → {← fds1.get}"
 
 /-! ## 8. The file an answer opens -/
 

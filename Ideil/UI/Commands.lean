@@ -2,6 +2,8 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.UI.CadReady
+import Ideil.UI.CadSketchKind
 
 /-!
 # Commands
@@ -9,8 +11,8 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 The closed list of editor commands. Each key binding (`Ideil.UI.KeyMap`), the command palette and
 the key reference name a `Command`. `Command.run` does what a command does
 (`Ideil/UI/Run.lean`, which tries the handlers of `Ideil/UI/RunCore.lean` and of the other `Run*`
-modules in turn). This file has no dependencies, so that `State` can refer to commands (the
-`onAccept` of `QuickPick.Mode.input`).
+modules in turn). This file imports only two modules that import nothing, so that `State` can refer
+to commands (the `onAccept` of `QuickPick.Mode.input`).
 -/
 
 namespace Ideil.UI
@@ -253,12 +255,43 @@ inductive Command where
   | cadRight
   /-- CAD: Isometric View. -/
   | cadIso
+  /-- CAD: Back View. -/
+  | cadBack
+  /-- CAD: Left View. -/
+  | cadLeft
+  /-- CAD: Bottom View. -/
+  | cadBottom
   /-- CAD: Fit View. -/
   | cadFit
   /-- CAD: Refresh View (asks the CAD worker again). -/
   | cadRefresh
   /-- Turn SpaceMouse input on or off for all CAD views. -/
   | toggleSpaceMouse
+  -- The parts of a CAD view (`RunCadSelect`).
+  /-- CAD: Reveal Source of Selection. -/
+  | cadRevealSource
+  /-- CAD: Select What the Source Here Makes. -/
+  | cadRevealInView
+  /-- CAD: Clear Selection. -/
+  | cadClearSelection
+  /-- CAD: Select Next Part under the Pointer. -/
+  | cadSelectNext
+  /-- CAD: Fit Selection. -/
+  | cadFitSelection
+  -- The rings of a CAD view (`RunRing`).
+  /-- CAD: Open Ring 1, 2 or 3, at the pointer. -/
+  | cadRing (i : Fin 3)
+  -- Sketch mode of a CAD view (`RunSketch`).
+  /-- CAD: Sketch Mode. -/
+  | cadSketchMode
+  /-- Sketch: Select, or draw an entity. -/
+  | cadSketchTool (t : Cad.SketchTool)
+  /-- Sketch: add a constraint to what is selected. -/
+  | cadConstrain (k : Cad.ConstraintKind)
+  /-- Sketch: Delete Selection. -/
+  | cadSketchDelete
+  /-- Sketch: Change Number. -/
+  | cadSketchDimension
   -- The split editor (`RunSplit`): split right, join, focus a group, move the active tab to the
   -- other group, open the active tab to the side.
   /-- View: Split Editor Right. -/
@@ -496,7 +529,18 @@ def all : Array Command := #[
   changeEol,
   clearCommandMru,
   mdPreview, mdPreviewSide,
-  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadFit, cadRefresh, toggleSpaceMouse,
+  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadBack, cadLeft, cadBottom, cadFit,
+  cadRefresh, toggleSpaceMouse,
+  cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
+  cadRing 0, cadRing 1, cadRing 2,
+  cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
+  cadSketchTool (.draw .segment), cadSketchTool (.draw .circle), cadSketchTool (.draw .arc),
+  cadConstrain .fix, cadConstrain .coincident, cadConstrain .distance, cadConstrain .distanceTo,
+  cadConstrain .radius, cadConstrain .angle, cadConstrain .parallel, cadConstrain .perpendicular,
+  cadConstrain .horizontal, cadConstrain .vertical, cadConstrain .equalLength,
+  cadConstrain .equalRadius, cadConstrain .onLine, cadConstrain .onCircle, cadConstrain .tangent,
+  cadConstrain .touches,
+  cadSketchDelete, cadSketchDimension,
   splitEditor, joinEditors, focusGroup1, focusGroup2, focusOtherGroup, moveTabToOther, openToSide,
   restoreSession,
   openUrlInWebView, closeWebView,
@@ -526,6 +570,21 @@ def all : Array Command := #[
   workspaceSymbols,
   toggleStatusBar, webOpenBrowser, panelTabsMore]
 
+/-- True if the command acts on the parts selected in a CAD view. -/
+def isCadSelect : Command → Bool
+  | cadRevealSource | cadRevealInView | cadClearSelection | cadSelectNext | cadFitSelection => true
+  | _ => false
+
+/-- True if the command opens a ring. -/
+def isCadRing : Command → Bool
+  | cadRing _ => true
+  | _ => false
+
+/-- True if the command is one of sketch mode. -/
+def isCadSketch : Command → Bool
+  | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension => true
+  | _ => false
+
 /-- True if the command is one that only the GUI shell can do (the palette hides these commands in
 the terminal). -/
 def guiOnly : Command → Bool
@@ -540,9 +599,11 @@ def guiOnly : Command → Bool
   | manageMenu => true  -- the activity bar's gear
   -- the CAD view draws its picture and edges in the GUI window
   | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
-  | _ => false
+  | cadBack | cadLeft | cadBottom => true
+  | c => c.isCadSelect || c.isCadRing || c.isCadSketch
 
-/-- True if the palette never lists the command (an internal step of a prompt). -/
+/-- True if the palette never lists the command: an internal step of a prompt, or a command of the
+CAD view that is not complete yet (`Cad.Ready`). -/
 def hidden : Command → Bool
   | acceptPathPick => true
   | setLanguage _ => true  -- a pick's accept, never in the palette or its MRU
@@ -552,7 +613,8 @@ def hidden : Command → Bool
   | trustGrant => true  -- the trust prompt's button
   | libraryAccept => true  -- the Library dialog's button
   | panelTabsMore => true  -- the panel's overflow button
-  | _ => false
+  | c => (c.isCadSelect && !Cad.Ready.select) || (c.isCadRing && !Cad.Ready.ring) ||
+      (c.isCadSketch && !Cad.Ready.sketch)
 
 /-- The title in the palette and the key reference. -/
 def title : Command → String
@@ -663,9 +725,24 @@ def title : Command → String
   | cadTop => "CAD: Top View"
   | cadRight => "CAD: Right View"
   | cadIso => "CAD: Isometric View"
+  | cadBack => "CAD: Back View"
+  | cadLeft => "CAD: Left View"
+  | cadBottom => "CAD: Bottom View"
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
   | toggleSpaceMouse => "CAD: Toggle SpaceMouse"
+  | cadRevealSource => "CAD: Reveal Source of Selection"
+  | cadRevealInView => "CAD: Select What the Source Here Makes"
+  | cadClearSelection => "CAD: Clear Selection"
+  | cadSelectNext => "CAD: Select Next Part under the Pointer"
+  | cadFitSelection => "CAD: Fit Selection"
+  | cadRing i => s!"CAD: Open Ring {i.val + 1}"
+  | cadSketchMode => "CAD: Sketch Mode"
+  | cadSketchTool .select => "Sketch: Select"
+  | cadSketchTool (.draw k) => s!"Sketch: Draw {k.word}"
+  | cadConstrain k => s!"Sketch: Constrain {k.word}"
+  | cadSketchDelete => "Sketch: Delete Selection"
+  | cadSketchDimension => "Sketch: Change Number"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"
   | focusGroup1 => "View: Focus First Editor Group"
@@ -744,12 +821,19 @@ def title : Command → String
 
 /-- The stable name of the command for `~/.config/ideil-cad/commands`. It is its constructor name
 (`save`, `openThemeEditor`), from `Repr` (`Ideil.UI.Command.save`). A command with arguments
-(`setLanguage "Lean 4"`) keeps only its name. The name is unique over `all` (a unit test fixes
-this). -/
+(`setLanguage "Lean 4"`) keeps only its name. The commands of the CAD view with an argument have a
+name for each (`cadRing1`, `cadSketchSelect`, `cadDrawPoint`, `cadConstrainFix`). The name is unique
+over `all` (a unit test fixes this). -/
 def key (c : Command) : String :=
-  let r := (repr c).pretty
-  let head := (r.splitOn " ").headD r
-  (head.splitOn ".").getLastD head
+  let last (r : String) : String :=
+    let head := (r.splitOn " ").headD r
+    (head.splitOn ".").getLastD head
+  match c with
+  | cadRing i => s!"cadRing{i.val + 1}"
+  | cadSketchTool .select => "cadSketchSelect"
+  | cadSketchTool (.draw k) => "cadDraw" ++ (last (repr k).pretty).capitalize
+  | cadConstrain k => "cadConstrain" ++ (last (repr k).pretty).capitalize
+  | _ => last (repr c).pretty
 
 /-- The command of `key` in `all` (`none`: unknown or not listable). -/
 def ofKey? (k : String) : Option Command := all.find? (·.key == k)

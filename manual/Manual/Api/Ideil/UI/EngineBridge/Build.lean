@@ -24,12 +24,25 @@ shortTitle := "UI.EngineBridge.Build"
 
 {apiModule Ideil.UI.EngineBridge.Build}
 
+# Types
+%%%
+tag := "api-Ideil.UI.EngineBridge.Build-types"
+%%%
+
+{apiDecl Ideil.UI.EngineBridge.Asked}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.EngineBridge.Build-defs"
 %%%
 
+{apiDecl Ideil.UI.EngineBridge.Asked.lets}
+
+{apiDecl Ideil.UI.EngineBridge.Asked.permit?}
+
 {apiDecl Ideil.UI.EngineBridge.refuse}
+
+{apiDecl Ideil.UI.EngineBridge.askedFor}
 
 {apiDecl Ideil.UI.EngineBridge.onBuild}
 

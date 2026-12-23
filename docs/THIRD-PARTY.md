@@ -474,10 +474,10 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     of integrals that hold at any precision,
   - chamfers and rounds that end at what the faces there keep, offsets of outlines whose arcs
     overlap, walls of shells that end at their opening, and refusals where a change along an edge
-    reaches past its faces or an axis,
+    reaches past its faces or an axis, or cuts off a part of the solid,
+  - two parts measured that lie apart while their boxes touch, and shells of round faces whose rims
+    are split and of corners at an opening,
   - faces in STEP files written in a form that other programs read right, or refused,
-  - parts that a change along an edge leaves loose refused, two parts that only touch measured, and shells whose
-    round faces have split rims,
   - the operation that refused named in a refusal, and names for single surfaces in a note,
   - tight bounds on a volume from the recipe alone (`Solid.volumeWithin`), after a test that the
     solid ends inside the box of its recipe (`Solid.heldBy`).

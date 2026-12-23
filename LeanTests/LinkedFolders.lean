@@ -60,7 +60,7 @@ def trusting {α : Type} (store : System.FilePath) (dirs : Array System.FilePath
 /-- `act` on the messages of a CAD worker for `file`, started as the CAD view starts it: behind the
 engine gate of the file. The refusal is the message when no worker runs. -/
 def cadShows (file : System.FilePath) : IO (Array String) := do
-  let s ← CadWorker.Session.openFor file 0 (← IO.FS.readFile file)
+  let s ← CadWorker.Session.openFor file 0 (← IO.FS.readFile file) none
     (Ideil.UI.EngineBridge.engineGate file)
   try
     match ← s.ensure with
@@ -149,6 +149,13 @@ def subjects (check : Check) : IO Unit := withTempDir fun tmp => do
     check "trust: a folder behind a link is asked about when it is opened"
       ((folder.filter (·.level == .restricted)).map (·.path) == #[(tmp / "loose").toString])
       s!"{repr folder}"
+  -- a package can lie in a subfolder of its repository: the shared folder covers it too
+  project (tmp / "packages" / "mono" / "r") #[("R", false)] #[("R.lean", "")]
+  IO.FS.createDirAll (tmp / "trusted" / ".lake")
+  linkTo "../../packages" (tmp / "trusted" / ".lake" / "packages")
+  let got ← Trust.codeSubjects (tmp / "trusted/.lake/packages/mono/r/R.lean")
+  check "trust: a package in a subfolder of its repository is in the shared packages folder"
+    (got == mine.push (tmp / "packages", .linkedFolder)) s!"{repr got}"
 
 /-! ## 2. Runs -/
 
@@ -206,6 +213,18 @@ def moves (check : Check) : IO Unit := withTempDir fun tmp => do
         check s!"trust: {name}: no text runs after the link leads to another project"
           ((← errorOf (eng.update 1 text)) == refused && (← errorOf eng.restart) == refused &&
             (← errorOf (eng.refresh 2 text)) == refused) ""
+        -- the text that was read there, after the link leads into the project again
+        linkTo "inside" link
+        let there := tmp / "other" / "sub" / "Y.lean"
+        eng.textFrom there
+        let update ← errorOf (eng.update 3 text)
+        eng.textFrom there
+        let refresh ← errorOf (eng.refresh 4 text)
+        check s!"trust: {name}: a text read in the other project does not run behind any link"
+          (update == refused && refresh == refused) s!"{update} {refresh}"
+        eng.textFrom (tmp / "trusted" / "inside" / "Y.lean")
+        check s!"trust: {name}: a text that was read again in the project runs"
+          (← errorOf (eng.update 5 text)).isNone ""
       finally eng.shutdown
     for (gone, i) in places.zipIdx do
       trusting store places do
@@ -219,14 +238,14 @@ def moves (check : Check) : IO Unit := withTempDir fun tmp => do
         finally eng.shutdown
   -- the worker of the CAD view
   let session (f : System.FilePath) : IO CadWorker.Session :=
-    CadWorker.Session.openFor f 0 text (Ideil.UI.EngineBridge.engineGate f)
+    CadWorker.Session.openFor f 0 text none (Ideil.UI.EngineBridge.engineGate f)
   linkTo "inside" link
   trusting store places do
     let s ← session file
     try
       let started := (← s.ensure) matches .ok _
       linkTo "../other/sub" link
-      s.update 1 text
+      s.update 1 text none
       check "trust: CAD view: the worker ends when the link leads to another project"
         (started && (← s.running.get).isNone && (← s.ensure) matches .error _) s!"{started}"
     finally s.close
@@ -386,7 +405,7 @@ def buildDimensions (tmp : System.FilePath) (dirs : List String) : IO Unit := do
 /-- The height of the one solid of `file` in the scene that the CAD view gets from its worker, or
 the reason why there is no scene. -/
 def cadHeight (file : System.FilePath) : IO (Except String Float) := do
-  let s ← CadWorker.Session.openFor file 0 (← IO.FS.readFile file)
+  let s ← CadWorker.Session.openFor file 0 (← IO.FS.readFile file) none
     (Ideil.UI.EngineBridge.engineGate file)
   try
     let decl ← match ← s.solids with

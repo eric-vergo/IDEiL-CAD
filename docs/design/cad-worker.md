@@ -4,21 +4,25 @@ A document whose solids a viewport shows gets a second engine process, its **CAD
 the same program as the document's main worker, on the shared runtime, so the kernel that comes
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
 and it elaborates the same text. It answers three requests: the list of the document's solids, the
-scene of one solid, and leancad's picture of one solid. leancad's computations cannot be stopped,
+scene of one solid, and leancad's picture of one solid. The protocol has three more (which source text
+made each face of a scene, a sketch, and its numbers while a point is dragged); the worker answers
+those with an error that says what is missing. leancad's computations cannot be stopped,
 so the worker never bounds them itself; its supervisor, on the side of the GUI, ends the whole
 process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
 
 The code:
 
-- `Ideil/Engine/CadAnswer.lean`: the worker's answers;
+- `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean` and
+  `Ideil/Engine/SketchAnswer.lean`: those about the source text and about a sketch;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
-  `Req.cadScene`, `Req.cadPicture`, `CadSolid`, `CadFile`), `Ideil/Engine/Supervised.lean`
+  `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag` and their answers), `Ideil/Engine/Supervised.lean`
   (`Handle`: the requests that are not `Engine` fields, and an immediate end of the worker);
 - `Ideil/Project/Engines.lean` `createCadWorker`: the worker of a file, its project resolved as for
   the main worker;
 - `Ideil/Project/CadWorker.lean`: the supervisor (`Session`), the folder of the files and their
-  reading; `Ideil/Project/CadScene.lean`: a scene answer decoded;
+  reading; `Ideil/Project/CadScene.lean`: a scene answer decoded, and the answers about links and
+  sketches with every place and range checked (`checkLinks`, `checkSketch`);
 - `cadview/CadView/Cad/View.lean`: what the worker evaluates in the user's environment (the
   conversion of a boundary to a scene, the picture and its frame);
 - `EngineTestMain.lean` `--cad-session`: the engine program's test build drives a session as the
@@ -54,7 +58,8 @@ picture is made only of the definition of a `#cad` record of the document, decla
 that its record names, the type at which it is evaluated, and not of one that `#cad` refuses to
 evaluate: for such a solid the request fails with the words of `#cad`'s error ("#cad does not
 evaluate this solid: pickedSize uses sorry. …"), so a false proof neither draws a solid of a case
-that does not exist nor ends the worker (`View.recordOf`). The evaluation is an
+that does not exist nor ends the worker (`View.recordOf`). `CadAnswer.entryModules` names the modules whose entry points count; an entry point lies in the module
+that its name starts with. The evaluation is an
 `implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
 `Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
 allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.
@@ -136,8 +141,8 @@ version.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
   (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine
-  reports, with the exit code and the tail of stderr (for a stack overflow, the line that Lean wrote
-  about it). A request for a scene or a picture that the end cuts short gets it too. That report waits
+  reports, with the exit code and the tail of stderr (for a stack overflow, what Lean wrote about
+  it). A request for a scene or a picture that the end cuts short gets it too. That report waits
   for the end of the worker's output. When another process holds the output open, the exit code
   alone is the reason, once it is `Supervised.exitReportMs` (1 s) old. A worker that ended while it
   was idle is replaced by the next request (`Session.ensure`), also in the time before that report
@@ -188,7 +193,8 @@ the import of `CadView` with the kernel's plugin included; that is the cost of e
 
 ## Trust
 
-The engine gate of the document's folder (`EngineBridge.engineGate`) is asked before each start of
+The engine gate of the document's folder and of the place at which the text was read
+(`EngineBridge.engineGate`; each version has its place, `DocVersion.readAt?`) is asked before each start of
 the worker (by the session, and again by the supervised engine, `Supervised.State.gate`), before
 each text that is handed to it (`Session.handOver`; a refusal ends the worker), and again before an
 answer is given. A folder that trust refuses gets no worker and no geometry: the request fails with
@@ -226,13 +232,22 @@ those in them and no module of `cadview` in the engine's programs
 
 ## Cost
 
-Measured with the samples of `samples/`: the worker's resident memory is about 1.35 GB after
-the elaboration of the plate or the sponge (the import of `CadView` brings Lean's elaborator), and
-grows by 10 to 30 MB with a scene and a picture of 512 pixels. Of that, about 1.15 GB are clean
-mapped `.olean` files that the system shares with the main worker of the same file; the worker's own
-memory (`footprint`) is about 240 MB. What keeps the cost down: no process until a viewport asks,
-the end of the process when no viewport needs it (`Session.close`) or when its answer would be
-stale or late, `#cad` evaluating nothing in it, and files removed when no view uses them.
+Measured with the samples of `samples/`: the worker's own memory (`/usr/bin/footprint`) is about
+620 MB after the elaboration of the plate or the sponge, and grows by 10 to 20 MB with a scene and a
+picture of 512 pixels. Its resident memory is up to 1.9 GB. It also counts the clean mapped `.olean`
+files (the import of `CadView` brings Lean's elaborator), which the system shares with the main
+worker of the same file. What keeps the cost down: no process until a viewport asks, the end of the
+process when no viewport needs it (`Session.close`) or when its answer would be stale or late,
+`#cad` evaluating nothing in it, files removed when no view uses them, and a small start.
+
+A worker makes two imports, one for the start of the command (`cad-measurement.md`, "Lifetime and
+use of results") and one for the file. Lean maps a compiled module at one fixed address. When a
+second import reads the module again, it gets a copy in the worker's own memory. So the start
+imports only `CadView.Cad.Start`, which needs the modules of `Lean.CoreM` and no others. With the
+module of the command in its place the worker's own memory is about 2.5 GB. The main worker of a
+file that measures has the same two imports and the same cost. `tests/engine/cad_hosts.py`, group
+`start-memory`, holds both under 800 MB. The built-in engine has no compiled code of the library. It
+starts from the module of the command and has the copy.
 
 These numbers are those of the samples, which import `CadView` only. A document that imports
 Mathlib makes its CAD worker import Mathlib too (2 to 6 GB, as for the main worker), and the worker

@@ -12,6 +12,9 @@
 #   forbid <pattern>...              modules the UI core must not import (globs as for `module`)
 #   isolated <dir> : <prefix>...     a Lake package of its own in <dir>: its modules may import only
 #                                    modules whose first name component is a <prefix> (or Init)
+#   isolated-library <dir> <Library> : <prefix>...   what the modules of one library of that package
+#                                    may import beside that: itself and these prefixes. The package's
+#                                    other libraries may not import it.
 #
 # A module may import its own layer and the layers its layer lists. The decision behind this table
 # is docs/design/view-models.md; the chapter that states it is manual/Manual/Architecture/Overview.lean.
@@ -26,8 +29,11 @@ isolated cadview : CadView Lean Std LeanKernel
 
 # The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
 # (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
-# SketchNumeric uses floating point for previews. Sketch itself imports only Sketch and LeanKernel.
+# SketchNumeric uses floating point for previews. Sketch itself imports only Sketch and
+# LeanKernel (tests/build/SketchExact.lean checks that).
 isolated sketch : Sketch SketchSamples SketchNumeric LeanKernel
+# SketchView is the command `#sketch` and reads the source of a sketch for the CAD view, so it alone imports Lean's own library.
+isolated-library sketch SketchView : Lean Std
 # What the sketcher's checker proves over the real numbers: a package that requires the sketch
 # package, leancad's proofs (the library Proofs) and Mathlib. Its axiom check imports Lean.
 isolated sketch-proofs : SketchProofs Sketch SketchSamples LeanKernel Proofs Mathlib Batteries Lean

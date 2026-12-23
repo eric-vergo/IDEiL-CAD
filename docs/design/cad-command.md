@@ -12,8 +12,10 @@ The code is in `cadview/CadView/Cad/`:
 
 - `Command.lean` registers the ordinary command when the host has installed no callback.
   `Dispatch.lean` defines the command, its options, the search for the refused part and the
-  warnings. `MeasureMemo.lean` keeps the data of one import. `MeasureParent.lean` supervises
-  the measuring program (see [CAD measurement data](cad-measurement.md)).
+  warnings. `Start.lean` is the small module that a host imports to install its callback when it has
+  the compiled code of the library. `MeasureMemo.lean` keeps the data of one import.
+  `MeasureParent.lean` supervises the measuring program (see
+  [CAD measurement data](cad-measurement.md)).
 - `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`): its mark, and the
   signs of floating point that say where;
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),

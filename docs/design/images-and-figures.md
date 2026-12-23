@@ -21,7 +21,7 @@ Where the parts live:
   `Proofs.lean`, `ProofPics.lean`, `Legend.lean`, `Style.lean`) and the chapter
   `manual/Manual/ProvedPictures.lean`; the audit of their labels in `scripts/docs-build.sh` (`figure_audit`).
 
-PILean is pinned in `lakefile.lean` (`require pilean … @ "85e1f0da…"`) and, for the manual's Verso adapter, at the
+PILean is pinned in `lakefile.lean` (`require pilean … @ "08e06ceb…"`) and, for the manual's Verso adapter, at the
 same revision in `manual/lakefile.lean` (`pilean-verso-manual`); `docs/THIRD-PARTY.md`, "PILean (build time
 only)". What a PILean figure's theorem does and does not establish is set out in
 `docs/proved/FIGURES.md`; the words IDEiL uses about proofs are in `docs/proved/VOCABULARY.md`.

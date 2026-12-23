@@ -418,7 +418,7 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
       let asked ← IO.asTask (prio := .dedicated) (sceneOf s)
       waitUntil (return (← s.inFlight.get).isSome) 90000
       let there := (← s.inFlight.get).isSome
-      s.update v text
+      s.update v text none
       let old ← IO.ofExcept (← IO.wait asked)
       let stale ← match old with
         | .ok a => not <$> s.isCurrent a
@@ -437,8 +437,8 @@ def view (check : Check) : IO Unit := withTempDir fun tmp => do
   withSession tmp file text fun s => do
     let asked ← IO.asTask (prio := .dedicated) s.solids
     waitUntil (tmp / "at").pathExists 90000
-    s.update 1 (text ++ "-- typed\n")
-    s.update 2 (text ++ "-- typed\n-- and more\n")
+    s.update 1 (text ++ "-- typed\n") none
+    s.update 2 (text ++ "-- typed\n-- and more\n") none
     IO.FS.writeFile (tmp / "open") ""
     let r ← IO.ofExcept (← IO.wait asked)
     let (version, solids) := r.toOption.getD (0, #[])

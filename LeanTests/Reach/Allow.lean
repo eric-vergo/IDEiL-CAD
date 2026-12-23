@@ -961,6 +961,12 @@ def theoremsNotRun : Array (String × String) := #[
     pass, so it runs in the tests only"),
   ("IdeilProofs.Gui.Pass3D.fits_example",
     "Pass3D.Cmd.Fits is the stated hypothesis of decode_encode, which no program needs to compute; \
-    the example shows that it can be met")]
+    the example shows that it can be met"),
+  ("IdeilProofs.Gui.Pass3D.run_draw_done",
+    "Pass3D.Model is the model of the checks that the C side makes, with which the stub backend of \
+    the tests answers; the theorem says that it accepts a well-formed draw"),
+  ("IdeilProofs.Gui.Pass3D.span_le_of_run_draw_done",
+    "Pass3D.Model is the model of the checks that the C side makes, with which the stub backend of \
+    the tests answers; the theorem says that no span of a draw it accepts passes the mesh")]
 
 end LeanTests.Reach

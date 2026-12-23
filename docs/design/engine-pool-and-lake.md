@@ -67,7 +67,11 @@ the documents a per-project member holds, and the document's view state (`Local`
   `engine-worker.md` gives the rules). A tab opened through a symbolic link and one reached by Go to
   Definition through the resolved path are one tab and one worker.
 - `switchOp` leaves the active pooled engine in the pool with its project and makes the new document's
-  own member active. Nothing is elaborated: only a text that changed since the tab was left is sent.
+  own member active, when the file is still in the project of that member. Nothing is elaborated: only a
+  text that changed since the tab was left is sent.
+- Each text goes to an engine with the place at which it was read (`DocText`), and the engine asks trust
+  about both (`workspace-trust.md`, "The place of a text"). A hidden tab that trust refuses loses its own
+  engine, or its document in a server; the other tabs keep theirs.
 - `onDocSwitched` stores the left document's `Local` in its member; the next poll restores it
   (`restoreDoc`: versions, diagnostics, labels, project and check bookkeeping) and reads the engine
   afresh. `restoreKernel` brings back the kernel results only when the engine still holds the text

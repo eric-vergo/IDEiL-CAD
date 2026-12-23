@@ -49,7 +49,7 @@ private def units (x : Float) : Int :=
 
 /-- Convert only after combining the terms of a checked number. The entire enclosure
 must be within one hundredth of the fit tolerance of the represented value. -/
-private def convert (a : Surd) : Except String Float := do
+def scalar (a : Surd) : Except String Float := do
   for bits in [128, 512, 2048] do
     let i := Iv.ofSurd a bits
     let x := Rat.float ((i.lo + i.hi) / 2)
@@ -69,10 +69,10 @@ def start (sol : Solution) : Except String Vector := do
     match u with
     | .point i =>
       let some p := v.point? i | throw "missing point"
-      x := (x.push (← convert p.1)).push (← convert p.2)
+      x := (x.push (← scalar p.1)).push (← scalar p.2)
     | .radius i =>
       let some r := v.radius? i | throw "missing radius"
-      x := x.push (← convert r)
+      x := x.push (← scalar r)
   return x
 
 /-- Read a point in a vector that matches the layout. -/
@@ -146,7 +146,8 @@ private def lineError (a b p : Point) (t : Float) : Float :=
   else if t == 0 then d else d.abs - t
 
 /-- Errors of one constraint in a well-formed sketch. -/
-def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List Equation) := do
+private def errors (s : Sketch) (l : Layout) (c : Constraint) :
+    Except String (List (Vector → Float)) := do
   let pt := fun x i => l.point x i
   let rad := fun (x : Vector) i => x.getD (l.offsets.getD i x.size) 0
   let center := fun i => ((s.entity? i).bind Entity.centre?).getD 0
@@ -157,17 +158,17 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
     fun x => lineError (pt x a) (pt x b) (pt x p)
   match c with
   | .fixed p a b =>
-    let (u, v) := (← convert a, ← convert b)
+    let (u, v) := (← scalar a, ← scalar b)
     return [(fun x => (pt x p).1 - u), (fun x => (pt x p).2 - v)]
   | .coincident p q =>
     return [(fun x => (pt x p).1 - (pt x q).1), (fun x => (pt x p).2 - (pt x q).2)]
   | .distance p q d =>
-    let t ← convert d
+    let t ← scalar d
     if s.isPoint q then return [fun x => lengthError (pt x p) (pt x q) t]
     else
       let f := dist q p
       return [fun x => f x t]
-  | .radius i r => let t ← convert r; return [fun x => rad x i - t]
+  | .radius i r => let t ← scalar r; return [fun x => rad x i - t]
   | .angle a b deg =>
     let t := LeanKernel.Rat.float (deg - 180 * (deg / 180).floor) * 3.141592653589793 / 180
     let (co, si) := (t.cos, t.sin)
@@ -199,6 +200,25 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
       let (i, j) := if s.isStraight a then (a, b) else (b, a)
       let f := dist i (center j)
       return [fun x => f x (rad x j)]
+
+/-- The places in a vector of the coordinates and radii of the entity `i`: those of its points, and
+its radius. -/
+def Layout.places (s : Sketch) (l : Layout) (i : Nat) : List Nat :=
+  let own := l.offsets.getD i 0
+  let point := fun p => let o := l.offsets.getD p 0; [o, o + 1]
+  match s.entity? i with
+  | some (.point _) => point i
+  | some (.line _ a b) | some (.segment _ a b) => point a ++ point b
+  | some (.circle _ c) => own :: point c
+  | some (.arc _ c a b _) => own :: (point c ++ point a ++ point b)
+  | none => []
+
+/-- The scalar equations of one constraint in a well-formed sketch. They depend only on the entities
+that the constraint names. -/
+def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List Equation) := do
+  let all := c.names.flatMap (l.places s)
+  let reads := ((List.range l.count).filter all.contains).toArray
+  return (← errors s l c).map (⟨reads, ·⟩)
 
 /-- Tolerance in model units for lengths and in signed sine for angles. -/
 def tolerance : Float := 1e-8

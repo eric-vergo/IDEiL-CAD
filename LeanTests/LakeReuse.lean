@@ -47,7 +47,8 @@ Run from `LeanTests/Engine.lean`'s `main` (`ideil-engine-test`):
    imports and a tab that is opened again get their answer (`brokenHeader`, `openedAgain`); under
    edits, saves, restarts and tab changes over a slow Lake, a document has one Lake and the app two,
    as the table of processes shows, and none is left after the tabs are closed or a question
-   reached its limit (`manyQuestions`, `questionLimit`).
+   reached its limit (`manyQuestions`, `questionLimit`). A question before the start of an engine
+   ends with **Restart Engine**, and when another tab is shown (`silentLake`).
 -/
 
 namespace LeanTests.LakeReuse
@@ -1072,6 +1073,40 @@ def manyQuestions (check : Check) (kind : EngineKind) : IO Unit := withTempDir f
     w.hk.onQuit
   invalidate root
 
+/-- Lake does not answer about the file of an engine that is being created. **Restart Engine** ends
+the question and asks again. When another tab is shown, the question ends too, and that tab gets its
+engine. The stand-in writes `end …` only for a question that nobody ended. -/
+def silentLake (check : Check) : IO Unit := withTempDir fun tmp => do
+  let tmp ← IO.FS.realPath tmp
+  let root := tmp / "proj"
+  let other := tmp / "other"
+  project root #[("A.lean", "def a := 1\n")]
+  project other #[("B.lean", "def b := 1\n")]
+  for r in [root, other] do IO.FS.writeFile (r / "lake-manifest.json") "{\"packages\": []}\n"
+  let lake ← standIn tmp #[]
+  withLake lake do
+    IO.FS.writeFile (tmp / "release-B.lean") ""
+    let (a, w) ← watchFile root (root / "A.lean")
+    let count (l : String) : IO Nat := return ((← logLines tmp).filter (· == l)).size
+    let asked (n : Nat) : IO Bool := return (← count "start setup-file A.lean") == n
+    waitUntil (do w.step a; asked 1) 60000
+    w.hk.onRestart a
+    waitUntil (do w.step a; asked 2) 60000
+    check "questions: Restart Engine ends a question that Lake does not answer, and asks again"
+      ((← asked 2) && (← count "end setup-file A.lean") == 0) s!"{← logLines tmp}"
+    let (doc, buf) ← Ideil.Core.Document.load (other / "B.lean")
+    let b := { a with docs := a.docs.push ({ doc, buf } : EditorDoc).withLang, active := 1 }
+    let ended ← count "end setup-file A.lean"
+    w.items.set #[]
+    w.hk.onDocSwitched b
+    waitUntil (do w.step b; return (← w.items.get).contains .ready) 60000
+    check "questions: another tab gets its engine while Lake does not answer about the first"
+      ((← w.items.get).contains .ready && (← count "end setup-file A.lean") == ended)
+      s!"{← logLines tmp} {repr (← w.items.get)}"
+    w.hk.onQuit
+  invalidate root
+  invalidate other
+
 /-- A question that reaches its limit ends its Lake, and the next one has its turn. -/
 def questionLimit (check : Check) : IO Unit := withTempDir fun tmp => do
   let tmp ← IO.FS.realPath tmp
@@ -1113,6 +1148,7 @@ def run (check : Check) : IO Unit := do
   openedAgain check
   manyQuestions check .supervised
   manyQuestions check .embedded
+  silentLake check
   questionLimit check
 
 end LeanTests.LakeReuse

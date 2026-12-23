@@ -43,6 +43,9 @@ role proofs/IdeilProofs/Project/Recovery.lean created for the owner only
 role Ideil/UI/Codicon.lean agent
 role docs/design/theme-designer.md [Oo]wner
 role docs/design/blueprint.md generation\.owner
+role docs/design/cad-view.md Cad\.Pane\.owner
+role LeanTests/CadInput.lean cad\.owner
+role LeanTests/CadPointer.lean \)\.owner
 role docs/design/lean-features.md owner\?
 role docs/FEATURES.md owner probe|owner frames
 role LeanTests/Th*.lean [Oo]wner
@@ -178,6 +181,8 @@ tag scripts/gen-vt-fixtures.py ^T12$
 tag scripts/gen-theme-vscode.py ^V0$
 tag tests/pty/test_colour_query.py ^d0d0$
 tag tests/fixtures/pilean/Example/Figures/*.svg ^[CLM]\d{1,2}$
+tag Ideil/UI/RingIcons.lean ^M\d$
+tag Ideil/UI/PxRing.lean ^M1$
 tag scripts/c-symbols.txt ^[ev]\d{1,2}$
 # Names from other projects: Lean abbreviations (the vscode-lean4 table and its generated copy),
 # PrimeNumberTheoremAnd's chapter folders, Mathematics in

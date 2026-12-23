@@ -84,9 +84,42 @@ def stateTextLater (s : State) : IO String :=
   let (b, nl) := (s.buf, s.doc.finalNewline)
   IO.lazyPure fun _ => textOf b nl
 
+/-- A text of a document for an engine, with the place at which it was read. An op takes no other
+text: the engine asks workspace trust about the place before it elaborates the text
+(`createEngine`). -/
+structure DocText where
+  /-- The text (`textOf`). -/
+  text : String
+  /-- Where it was read (`Document.readAt`). -/
+  readAt? : Option System.FilePath
+
+namespace DocText
+
+/-- Opens the document `path` with the text on `e`. -/
+def openIn (t : DocText) (e : Engine.Engine) (path : System.FilePath) : IO Unit := do
+  e.textFrom t.readAt?
+  e.openDoc path t.text
+
+/-- Gives the text to `e` as version `v` of its current document: afresh when it came from the disk
+(`Engine.refresh`), else as an edit (`Engine.update`). -/
+def giveTo (t : DocText) (e : Engine.Engine) (v : Nat) (fresh : Bool) : IO Unit := do
+  e.textFrom t.readAt?
+  if fresh then e.refresh v t.text else e.update v t.text
+
+end DocText
+
+/-- The text of the active document for an engine. -/
+def docText (s : State) : DocText := { text := stateText s, readAt? := s.doc.readAt }
+
+/-- `docText`, with the text made by the task that runs it (`stateTextLater`). -/
+def docTextLater (s : State) : IO DocText :=
+  let (later, readAt?) := (stateTextLater s, s.doc.readAt)
+  return { text := ← later, readAt? }
+
 /-- Runs `act` in a dedicated background task as the single op in flight. It sets `opBusy`, records
-the start and clears `opError`. The task records an exception in `opError`. At its end, the task
-increments `opEpoch` and clears `opBusy`. The caller checks that no op is in flight.
+the start and clears `opError`. The task records an exception in `opError`, except for an op that
+nobody waits for any more (`endLookup`). At its end, the task increments `opEpoch` and clears
+`opBusy`. The caller checks that no op is in flight.
 
 `onActive := false` is for an op that touches neither the active document nor its engine. An example
 is when the kept engine of a hidden tab gets the text of its tab. It is serialized as each op is,
@@ -96,14 +129,21 @@ def runOp (br : Bridge) (act : Option Engine.Engine → IO Unit) (onActive : Boo
   br.sh.opBusy.set true
   br.sh.opSinceMs.set (← IO.monoMsNow)
   br.sh.opError.set none
+  br.sh.opEnded.set none
   let _ ← IO.asTask (prio := .dedicated) do
     try
       act (← br.sh.engine.get)
     catch e =>
-      br.sh.opError.set (some (toString e))
+      if (← br.sh.opEnded.get).isNone then br.sh.opError.set (some (toString e))
     finally
       if onActive then br.sh.opEpoch.modify (· + 1)
       br.sh.opBusy.set false
+
+/-- Nobody waits for the op in flight any more. If it waits for the answer of Lake before the start
+of an engine, that question ends (within `Project.trustRecheckMs`) and the op makes no engine. An op
+that is past its question goes on. -/
+def endLookup (br : Bridge) (why : String) : IO Unit := do
+  if ← br.sh.opBusy.get then br.sh.opEnded.set (some why)
 
 /-- How engines of `kind` enter the document pool:
 
@@ -222,29 +262,31 @@ def closeOtherKinds (br : Bridge) (kind : EngineKind) (doc : String) : IO Unit :
       br.sh.pool.modify (·.modifyState m.key fun st =>
         { st with docs := st.docs.filter (· != doc) })
 
-/-- Creates the engine (if necessary) and opens the document with `text`. A folder in restricted
-mode gets no engine. The refusal is the error of the op, and never a fallback to a different engine.
-A new engine of a pooled kind (`poolSharing`) joins the pool under the key of the document. A member
-that it replaces is shut down. `gen` and `uid` are the `EditorDoc.editGen` of the tab that `text`
-was taken at, and the tab (`EditorDoc.uid`). -/
-def openOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : String)
+/-- Creates the engine (if necessary) and opens the document with the text `t`. A folder in
+restricted mode gets no engine. The refusal is the error of the op, and never a fallback to a
+different engine. A new engine of a pooled kind (`poolSharing`) joins the pool under the key of the
+document. A member that it replaces is shut down. `gen` and `uid` are the `EditorDoc.editGen` of the
+tab that `t` was taken at, and the tab (`EditorDoc.uid`). -/
+def openOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (t : DocText)
     (gen : Option Nat := none) (uid : Nat := 0) : Option Engine.Engine → IO Unit := fun eng? => do
   let abs ← Project.absolutize path
   let eng ← match eng? with
     | some e => pure e
     | none =>
-      unless ← engineAllowed path do throw (IO.userError (Trust.refusal .engine))
+      unless ← engineAllowed path t.readAt? do throw (IO.userError (Trust.refusal .engine))
       -- what the engine is created for, read before its project is looked up: a change of the
       -- settings during the lookup is found by the first round of questions after it
       let (token, settingsGap?) ← settingsReading path
       let (kind, e, info) ← try
-          let (e, info) ← createEngine br.cfg kind path (text? := some text)
+          let (e, info) ← createEngine br.cfg kind path (text? := some t.text)
+            (readAt? := t.readAt?) (ended := br.sh.opEnded.get)
           pure (kind, e, info)
         catch err => do
           -- no worker (not built, not bundled): the embedded engine, said once by `poll`
-          if kind != .supervised then throw err
+          if kind != .supervised || (← br.sh.opEnded.get).isSome then throw err
           br.sh.supervisedFailed.set (some (some (supervisedFallbackMessage (toString err))))
-          let (e, info) ← createEngine br.cfg .embedded path (text? := some text)
+          let (e, info) ← createEngine br.cfg .embedded path (text? := some t.text)
+            (readAt? := t.readAt?) (ended := br.sh.opEnded.get)
           pure (EngineKind.embedded, e, info)
       -- the engine with its record: the only form of it the bridge keeps or uses
       let (e, guard) ← Guard.wrap (poolSharing kind != some .perProject) br.sh.rev token e
@@ -260,16 +302,17 @@ def openOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : St
         -- the document's engine of another kind is not kept beside this one
         closeOtherKinds br kind dk.toString
         let m : Engine.Pool.Member DocMember :=
-          { key, engine := e, state := { kind, root, info, text, gen, shown := abs.toString,
-                                         docs := #[dk.toString], guard, uid } }
+          { key, engine := e, state := { kind, root, info, text := t.text, gen,
+                                         shown := abs.toString, docs := #[dk.toString], guard,
+                                         uid } }
         let old? ← br.sh.pool.modifyGet fun p => let (p', o?) := p.insert m; (o?, p')
         if let some old := old? then
           try release br old.engine (background := false) catch _ => pure ()
         br.sh.activeKey.set (some key)
       pure e
-  eng.openDoc abs text
+  t.openIn eng abs
   br.sh.engineDoc.set (some abs)
-  noteActive br text gen uid
+  noteActive br t.text gen uid
 
 /-- True if a tab switch goes back to the document that the engine (same kind, same Lake workspace)
 already has open (Lean → Markdown → Lean). Such a switch sends the text again as an `update`, and
@@ -307,11 +350,11 @@ poll sets its parked level: `poolUpkeep`). The steps are these:
 * Else the old engine is shut down and a new one is created. `Lean.initSearchPath` is global to the
   process, so one embedded engine follows the tab.
 
-`gen` and `uid` are the `EditorDoc.editGen` of the tab that `text` was taken at, and the tab. With
+`gen` and `uid` are the `EditorDoc.editGen` of the tab that `t` was taken at, and the tab. With
 `clean` (the tab has no unsaved changes), a text that differs from the one the engine holds came
 from the disk (a reload while the tab was hidden): it goes out as `Engine.refresh`, elaborated
 afresh as an open is, never as an incremental `update`. -/
-def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : String)
+def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (t : DocText)
     (version : Nat := 0) (gen : Option Nat := none) (uid : Nat := 0) (clean : Bool := false) :
     Option Engine.Engine → IO Unit := fun eng? => do
   let root ← poolRoot path
@@ -329,8 +372,9 @@ def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : 
   closeOtherKinds br kind dk.toString
   if let some key := poolKey kind dk root then
     if let some m := (← br.sh.pool.get).find? key then
-      if m.state.kind == kind then
-        -- the document's own engine: it holds the elaborated file
+      if m.state.kind == kind && m.state.root == root then
+        -- the document's own engine, of the project that the path leads to now: it holds the
+        -- elaborated file
         br.sh.engine.set (some m.engine)
         br.sh.guard.set (some m.state.guard)
         br.sh.engineTag.set (some (kind, m.state.root))
@@ -343,37 +387,36 @@ def switchOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (text : 
         if poolSharing kind == some .perProject then
           -- the project's engine: re-pointed at this document, which it keeps elaborated when
           -- it holds it already (`openDoc`), and which it then holds until its tab closes
-          m.engine.openDoc abs text
+          t.openIn m.engine abs
           let d := dk.toString
           br.sh.pool.modify (·.modifyState key fun st =>
             { st with docs := if st.docs.contains d then st.docs else st.docs.push d })
-        else if m.state.text != text then
+        else
           -- the engine holds another text than the tab (an edit not sent before the tab was
           -- left, a reload from the disk): the tab's text goes out, afresh when it is the file's
-          if clean then m.engine.refresh version text else m.engine.update version text
-          noteActive br text gen uid
-        else noteActive br text gen uid
+          if m.state.text != t.text then t.giveTo m.engine version clean
+          noteActive br t.text gen uid
         return
   match eng?, ← br.sh.engineTag.get with
   | some e, some (k, r) =>
     if switchKeepsDoc (some (k, r)) (← br.sh.engineDoc.get) kind root abs then
       -- (a refresh of the text the engine elaborated afresh before redoes nothing)
-      if clean then e.refresh 0 text else e.update 0 text
+      t.giveTo e 0 clean
     else if k == kind && r == root then
-      e.openDoc abs text
+      t.openIn e abs
       br.sh.engineDoc.set (some abs)
       -- the engine's setup is another file's: this file's own Lake answer is judged behind it, as
       -- early as it comes (the marks wait for the one after the import, `poll`)
-      recheckProject br abs text (waits := false)
+      recheckProject br abs t.text (waits := false)
     else
       release br e (background := false)
       detach br
-      openOp br kind path text gen uid none
+      openOp br kind path t gen uid none
   | some e, none =>
     release br e (background := false)
     detach br
-    openOp br kind path text gen uid none
-  | none, _ => openOp br kind path text gen uid none
+    openOp br kind path t gen uid none
+  | none, _ => openOp br kind path t gen uid none
 
 /-- A bridge for `cfg` whose first document is `path`: no engine yet (`onOpen` creates it), every
 flag clear. -/
@@ -385,6 +428,7 @@ def new (cfg : Config) (path : System.FilePath) : IO Bridge := do
     opBusy := ← IO.mkRef false
     opSinceMs := ← IO.mkRef 0
     opError := ← IO.mkRef none
+    opEnded := ← IO.mkRef none
     opEpoch := ← IO.mkRef 0
     goalsBusy := ← IO.mkRef false
     goalsAnswer := ← IO.mkRef none
@@ -446,7 +490,8 @@ def importStateOf (s : State) : ImportState := .of s.inputsWanted s.buf.lines
 as one with no engine. -/
 def onOpen (br : Bridge) (s : State) : IO Unit := do
   let path := s.doc.path
-  let restricted ← if noEngineFor s then pure false else pure !(← engineAllowed path)
+  let restricted ← if noEngineFor s then pure false else
+    pure !(← engineAllowed path s.doc.readAt)
   -- a project without a toolchain to run (no `lean-toolchain`, none from elan) starts nothing
   let noToolchain ← if noEngineFor s || restricted then pure none else toolchainRefusal? path
   if noEngineFor s || restricted || noToolchain.isSome then
@@ -460,7 +505,7 @@ def onOpen (br : Bridge) (s : State) : IO Unit := do
                                   sentGen := some s.cur.editGen,
                                   importedAt := importStateOf s }
   -- the text made in the op's task (`stateTextLater`)
-  let later := stateTextLater s
+  let later := docTextLater s
   let gen := some s.cur.editGen
   let uid := s.cur.uid
   runOp br fun eng? => do openOp br kind path (← later) gen uid eng?
@@ -471,7 +516,8 @@ document are dropped: `poll` ignores diagnostics and goals until the switch op's
 every update carries `path`. Inactive tabs keep their last diagnostics as a snapshot. -/
 def onDocSwitched (br : Bridge) (s : State) : IO Unit := do
   let path := s.doc.path
-  let restricted ← if noEngineFor s then pure false else pure !(← engineAllowed path)
+  let restricted ← if noEngineFor s then pure false else
+    pure !(← engineAllowed path s.doc.readAt)
   let noToolchain ← if noEngineFor s || restricted then pure none else toolchainRefusal? path
   let noEngine := noEngineFor s || restricted || noToolchain.isSome
   let l0 ← br.loc.get
@@ -539,18 +585,22 @@ def onDocChanged (br : Bridge) (_s : State) : IO Unit := do
 /-- `Hooks.onDocReloaded`: as `onDocChanged`, and the text is the file's (it was loaded again from
 the disk). `poll` sends it as `Engine.refresh` when the tab still has no unsaved changes: the engine
 elaborates it afresh, so no mark of the tab comes from an incremental run that took results from the
-text before. The check after an open runs again on that run. -/
-def onDocReloaded (br : Bridge) (_s : State) : IO Unit := do
+text before. The check after an open runs again on that run. A tab in restricted mode is opened as
+one just shown (`onDocSwitched`), because the text can come from another place now. -/
+def onDocReloaded (br : Bridge) (s : State) : IO Unit := do
+  if (← br.loc.get).restricted then return ← onDocSwitched br s
   let now ← IO.monoMsNow
   br.loc.modify fun l => { l with pending := true, lastEditMs := now, reloaded := true }
 
 /-- Called after each successful Ctrl-S. The re-check starts at the next `poll` at which the engine
 holds the saved text (it may still wait for the debounce): the engine elaborates that text afresh
 beside its own run and judges that elaboration (`recheckStep`, `Engine.verify`). Until the re-check
-answers, the tab's check is pending. -/
+answers, the tab's check is pending. A tab in restricted mode is opened as one just shown
+(`onDocSwitched`): the save can have put its text at a place that is trusted. -/
 def onSaved (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   -- the file the tab names is read from the disk again: the save went to it
   discard <| rekey br s.doc.path
+  if (← br.loc.get).restricted then onDocSwitched br s
   if br.cfg.checker == .off then
     return #[{ checkLabel := some "check: off", checkRun := some .off }]
   if (← br.loc.get).noEngine then return #[]
@@ -577,10 +627,12 @@ def onSaved (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
              said := l.said.record l.sentGen s.cur.editGen none (some .pending) l.said.run }
   return #[{ checkLabel := some "check: pending", checkRun := some .pending }]
 
-/-- Each engine, build and served site whose folder workspace trust now refuses (`engineAllowed`)
-stops, whatever tab is shown:
+/-- Each engine, build and served site that workspace trust now refuses stops, whatever tab is
+shown:
 
-* each kept engine (for each document or for each project, also those of hidden tabs);
+* each kept engine whose document is refused (`engineAllowed`), or that holds a refused text
+  (`Engine.allowed`), also those of hidden tabs. The engine of a project holds the texts of all its
+  tabs, and it stops for each of them. The other tabs get a new engine when they are shown;
 * the active engine outside the pool;
 * a running `lake build` or blueprint build;
 * the blueprint server;
@@ -590,31 +642,40 @@ Nothing occurs for what can still run. -/
 def stopRefused (br : Bridge) : IO Unit := do
   for m in (← br.sh.pool.get).members do
     let doc := if m.state.shown.isEmpty then m.key else m.state.shown
-    unless ← engineAllowed doc do closeMember br m.key
+    unless (← engineAllowed doc none) && (← m.engine.allowed) do closeMember br m.key
   -- an engine outside the pool (the built-in one) on a document now refused
   if (← br.sh.activeKey.get).isNone then
-    if let (some e, some d) := (← br.sh.engine.get, ← br.sh.engineDoc.get) then
-      unless ← engineAllowed d do
+    if let some e ← br.sh.engine.get then
+      unless ← e.allowed do
         detach br
         release br e
   for r? in [← br.sh.build.get, ← br.sh.serve.get] do
     if let some r := r? then
-      unless ← engineAllowed r.root do try r.cancel catch _ => pure ()
+      unless ← engineAllowed r.root none do try r.cancel catch _ => pure ()
   discard <| Ideil.Project.CadWorker.stopRefused
 
 /-- `Hooks.onRestart` (Ctrl-R, and the end of **Stop Trusting**). It schedules a restart now (`poll`
-runs it when no op is in flight). The restart asks Lake about the file again (`Local.relookup`:
-never a cached answer). It also permits an automatic restart again. What workspace trust now refuses
-stops immediately (`stopRefused`), whatever tab is shown. -/
+runs it when no op is in flight). An op that waits for Lake ends (`endLookup`). The restart asks
+Lake about the file again (`Local.relookup`: never a cached answer). It also permits an automatic
+restart again. What workspace trust now refuses stops immediately (`stopRefused`), whatever tab is
+shown. A tab without an engine is opened as one just shown (`onDocSwitched`): trust and the
+toolchain are asked again. Thus a file whose folder was trusted in another window runs again. -/
 def onRestart (br : Bridge) (s : State) : IO Unit := do
   let now ← IO.monoMsNow
+  -- (a tab that was read again a moment ago and has no engine gets a new one from its switch)
+  let l ← br.loc.get
+  let opening := !noEngineFor s && (l.noEngine ||
+    (l.switchWanted && !(← br.sh.pool.get).contains (← docKey br s.doc.path).toString))
   br.loc.modify fun l => { l with armed := true, restartAt := some now, relookup := true }
+  -- a question to Lake that has no answer yet does not hold up the restart, which asks again
+  endLookup br "Restart Engine"
   stopRefused br
   -- every tab of a folder that trust now refuses says so, shown or not (`publish`)
   br.sh.trustDue.set true
   br.sh.rev.modify (· + 1)
   -- the file the tab names is read from the disk again
   discard <| rekey br s.doc.path
+  if opening then onDocSwitched br s
 
 /-- `Hooks.onQuit`: ends the blueprint server and builds, and waits at most 3 s for the op in
 flight. Then it shuts down the engines (the active engine and each kept engine, side by side) and

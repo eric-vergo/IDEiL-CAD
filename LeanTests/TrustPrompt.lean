@@ -227,6 +227,27 @@ def linkedPlace (check : Check) : IO Unit := do
     { path := "/w/proj/A.lean", subjects := #[place .linkedFolder "/w/shared"] })]
   check "linked place: a document that is known to be restricted is not asked about again"
     (!report r .restricted) ""
+  -- the text of the document comes from another place now: the file was read again
+  let there : System.FilePath := "/w/shared/A.lean"
+  let placed (s : State) : State :=
+    { s with docs := s.docs.modify s.active fun d =>
+        { d with doc := { d.doc with readAt := some there } } }
+  let (n, cs) := evs (placed s) [.focus false]
+  check "text place: a new place of the text of a trusted document is asked about"
+    (hasJob cs (· == .checkTrust "/w/proj/A.lean" true there)) s!"{repr cs}"
+  check "text place: the same place is not asked about twice"
+    (!hasJob (evs n [.focus false]).2 (· matches .checkTrust ..)) ""
+  let (old, _) := evs n [answer "/w/proj/A.lean" #[place .linkedProject "/w/old"]]
+  check "text place: an answer for the place before does not count"
+    (!old.trust.bannerShown) s!"{repr old.trust.bannerSubjects}"
+  let (n, _) := evs n [.app (.trustChecked
+    { path := "/w/proj/A.lean", readAt? := there,
+      subjects := #[lakeSubject "/w/proj" .trusted, place .linkedFolder "/w/shared"] })]
+  check "text place: a place without trust shows the banner and opens no prompt by itself"
+    (n.dialog?.isNone && n.trust.bannerShown &&
+      n.trust.bannerSubjects.any (·.path == "/w/shared")) s!"{repr n.trust.bannerSubjects}"
+  check "text place: Restart Engine opens the prompt for it"
+    (prompts (evs (cmd n .restartEngine).1 [.focus false]).1) ""
 
 /-- The banner in pixels: the band under the title bar, its controls through the hit map. -/
 def pixels (check : Check) : IO Unit := do

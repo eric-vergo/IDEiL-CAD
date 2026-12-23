@@ -78,8 +78,8 @@ private def Places.make (layout : Layout) (bundled : Bool) (path : Lean.SearchPa
     (declared : Name → Bool) : IO Places := do
   let path := path ++ layout.libraryPath bundled
   let tool ← IO.FS.realPath (layout.tool / "lib" / "lean")
-  let installed ← (if bundled then #["cadview", "leancad"] else #[]).mapM fun name : String =>
-    IO.FS.realPath (layout.modules / name)
+  let names := if bundled then #["cadview", "leancad", "sketch"] else #[]
+  let installed ← names.mapM fun name : String => IO.FS.realPath (layout.modules / name)
   let mut closed : NameSet := {}
   let mut fromInstallation : NameSet := {}
   if let some roots ← closedRoots? path declared #[tool] then

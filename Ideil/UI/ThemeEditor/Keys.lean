@@ -737,6 +737,7 @@ def themeEditorMouse (s : State) (m : Mouse) : Option (State × Array Cmd) :=
       let (d, s) := s.wheelRows .themeList m (s.wheelUnit (some Wheel.themeRowPt))
       some (s.setThemeEd { s.cur.themeEd with wheelTop? := some (wheelTo top d maxTop) }, #[])
   | .release => if te.dragging then some (s.setThemeEd { te with dragging := false }, #[]) else none
+  | .pinch => none
   | .wheelLeft | .wheelRight => if a.contains m.col m.row then some (s, #[]) else none
   | .drag =>
     if !te.dragging then s.themeEditorMotion m else
