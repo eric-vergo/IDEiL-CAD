@@ -99,7 +99,7 @@ def approx(text):
 def compilation(text):
     """A log may outlive its inputs, even if another tool prints only the value."""
     for item in ("volume ", "area ", "boundary "):
-        rows = [line for line in text.splitlines() if item in line]
+        rows = [line for line in text.splitlines() if item in line and not line.startswith("Guaranteed: ")]
         assert len(rows) == 1 and rows[0].endswith("(at compilation)"), text
     assert "Stock Lake with --old can show it after inputs change." in text, text
 
@@ -285,7 +285,8 @@ def profiles(work, stage):
                 exact(out, 5)
                 exact(out, 8)
                 assert "volume 1, exact, not proved" in out and "marks the angle 20" in out, out
-                assert "volume about 0.181985, approximate" in out and "has not finished" not in out, out
+                assert re.search(r"volume 0\.18198\d+ ± 0\.0\d+, guaranteed, for a recipe marked rounded\n", out), out
+                assert "has not finished" not in out, out
             elif name == "Controls":
                 assert "CAD measurement controls passed" in out, out
             else:
