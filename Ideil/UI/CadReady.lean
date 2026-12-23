@@ -21,7 +21,7 @@ the list of commands can import it.
 namespace Ideil.UI.Cad.Ready
 
 /-- The commands that select parts and lead to their source are complete. -/
-def select : Bool := false
+def select : Bool := true
 
 /-- The rings are complete. -/
 def ring : Bool := false
