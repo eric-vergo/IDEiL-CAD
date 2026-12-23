@@ -25,6 +25,9 @@ import Ideil.UI.RunEol
 import Ideil.UI.RunMru
 import Ideil.UI.RunMarkdown
 import Ideil.UI.RunCad
+import Ideil.UI.RunCadSelect
+import Ideil.UI.RunRing
+import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit
 import Ideil.UI.RunBackup
 import Ideil.UI.RunWeb
@@ -106,6 +109,9 @@ def handlers : List CommandHandler := [
   RunMru.handle,  -- Palette: Clear Recently Used
   RunMarkdown.handle,  -- Markdown: Open Preview (to the Side)
   RunCad.handle,  -- CAD: Open CAD View to the Side, the views and Fit
+  RunCadSelect.handle,  -- CAD: the selection and its source
+  RunRing.handle,  -- CAD: the rings
+  RunSketch.handle,  -- CAD: sketch mode
   RunSplit.handle,  -- the split editor
   RunWeb.handle,  -- Open URL in Web View, Close Web View
   -- a project without a Verso blueprint: its generated site (before the Verso blueprint's)
