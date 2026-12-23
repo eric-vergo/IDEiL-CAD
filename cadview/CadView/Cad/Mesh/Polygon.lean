@@ -72,9 +72,17 @@ def crosses (a b c d : P2) : Bool :=
 def inTriangle (a b c p : P2) : Bool :=
   cross3 a b p ≥ 0 && cross3 b c p ≥ 0 && cross3 c a p ≥ 0
 
+/-- Whether the segment from the polygon's corner `p`, between `prev` and `next` in
+counter-clockwise order, toward `m` starts into the inside of the polygon. -/
+def opensTo (prev p next m : P2) : Bool :=
+  if cross3 prev p next > 0 then cross3 p m prev > 0 && cross3 m p next > 0
+  else !(cross3 p m next ≥ 0 && cross3 m p prev ≥ 0)
+
 /-- The polygon `outer` with the hole `hole` joined to it by a bridge from the hole's
 rightmost point to a point of `outer` that it sees (the method of D. Eberly, "Triangulation by
-ear clipping"), or `none` when no such point is found. -/
+ear clipping"), or `none` when no such point is found. An earlier bridge leaves two or more
+corners of `outer` at one place. The new one starts at the corner that opens toward the hole
+(`opensTo`), so that no two bridges cross. -/
 def bridgeOne (pts : Array P2) (outer hole : Array Nat) : Option (Array Nat) := Id.run do
   -- The hole's rightmost point.
   let mut mi := 0
@@ -100,6 +108,7 @@ def bridgeOne (pts : Array P2) (outer hole : Array Nat) : Option (Array Nat) := 
   -- smallest angle from the ray instead.
   let mut pick := k
   let mut bestAngle := 2.0
+  let mut nearest := 1e308
   let tri := if cross3 m at_ i ≥ 0 then (m, at_, i) else (m, i, at_)
   for j in [0:outer.size] do
     if j == k then continue
@@ -110,9 +119,17 @@ def bridgeOne (pts : Array P2) (outer hole : Array Nat) : Option (Array Nat) := 
       let dx := p.u - m.u
       let dy := (p.v - m.v).abs
       let ang := dy / (dx * dx + dy * dy).sqrt
-      if ang < bestAngle then
+      if ang < bestAngle || (ang == bestAngle && dx < nearest) then
         bestAngle := ang
+        nearest := dx
         pick := j
+  -- Of the corners at the place of that point, the one that opens toward the hole.
+  let place := pts[outer[pick]!]!
+  let twin := (List.range outer.size).find? fun j =>
+    let p := pts[outer[j]!]!
+    p.u == place.u && p.v == place.v && opensTo pts[outer[(j + outer.size - 1) % outer.size]!]! p
+      pts[outer[(j + 1) % outer.size]!]! m
+  pick := twin.getD pick
   let hs := (Array.range hole.size).map fun t => hole[(mi + t) % hole.size]!
   let before := outer.extract 0 (pick + 1)
   let after := outer.extract pick outer.size
