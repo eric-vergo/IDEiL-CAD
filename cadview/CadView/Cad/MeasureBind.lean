@@ -227,7 +227,8 @@ inductive Failure where
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
-small allocation of Lean's kernel, so this limits its memory too: to about 4 GB at the worst.
+small allocation of Lean's kernel, so this limits its memory too: a check that needs more is not
+accepted (about 4 GB), and one that never ends stops at about twice that at the latest.
 Lengths from an angle halved a few times need up to 20,000,000. -/
 def maxFuel : Nat := 40000000
 
@@ -278,10 +279,11 @@ private def fuel (b : Budget) : Check USize := do
   let n ← IO.getNumHeartbeats
   let prev ← b.last.get
   let left := b.cap - (n - b.first)
-  if n < prev || left == 0 || n + left ≥ USize.size then throwThe Failure .budget
+  if n < prev || left == 0 || left ≥ USize.size then throwThe Failure .budget
   b.last.set n
-  -- (the kernel compares its limit with the count of the whole thread)
-  return (n + left).toUSize
+  -- The kernel counts from zero in each check, and only some of the allocations: it stopped at 2.7
+  -- to 5.3 times its limit in the count of the thread. (A limit of zero would be none.)
+  return (max 1 (left * 2 / 5)).toUSize
 
 -- Well-founded recursion in leancad's arithmetic on nested radicals has opaque
 -- termination evidence. Expose a bounded number of steps, using the very same
