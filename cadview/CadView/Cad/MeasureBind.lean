@@ -227,10 +227,10 @@ inductive Failure where
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
-small allocation of Lean's kernel, so this limits its memory too: a check that needs more is not
-accepted (about 4 GB), and one that never ends stops at about twice that at the latest.
+small allocation of Lean's kernel, so this limits its memory too: the checks that were measured
+stopped between 112,000,000 and 183,000,000, with 3 to 5 GB for the whole program.
 Lengths from an angle halved a few times need up to 20,000,000. -/
-def maxFuel : Nat := 40000000
+def maxFuel : Nat := 100000000
 
 /-- A command-local allowance. Use it only on the task that created it. -/
 structure Budget where

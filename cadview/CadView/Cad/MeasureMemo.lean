@@ -462,7 +462,7 @@ private initialize checks : IO.Ref (Array Check) ← IO.mkRef #[]
 
 -- How many checks run, and how many can: each can need a few gigabytes.
 private initialize checksBusy : IO.Ref Nat ← IO.mkRef 0
-private def checksSlots : Nat := 2
+private def checksSlots : Nat := 1
 
 -- How many checks wait for a place.
 private initialize checksWaiting : IO.Ref Nat ← IO.mkRef 0
@@ -472,7 +472,7 @@ private def checkKept : Nat := 60000
 
 /-- Lean's check that the recipe with the bytes `bytes` is the value of the term `e` in `env`, the
 environment before the command of `s`: the one that runs or has just ended for the same three, or a
-new one. It takes at most `limit` milliseconds from the time when one of the places for it is free,
+new one. It takes at most `limit` milliseconds from the time when the place for it is free,
 and ends when no document has the command any more. `next` follows a check that accepted the recipe.
 It is `none` when `env` does not have all constants of the term. -/
 def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool) (e : Expr)

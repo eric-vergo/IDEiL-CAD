@@ -1007,7 +1007,7 @@ weaker label. An option in a file changes it for the rest of the file. The check
 there gets five seconds at least. In an engine that elaborates the command again later, Lean's check
 that the recipe is the value of the term holds back no number (`Measure.checkingTask?`). After two
 seconds the message comes with approximate values and "computed bounds, being confirmed". The check goes
-on for the time of `cad.timeout`, two of them at once, and an edit that ends the lease of the command ends
+on for the time of `cad.timeout`, one of them at a time, and an edit that ends the lease of the command ends
 it too, after two seconds when another check needs the place, else after fifteen (the same command, elaborated
 again by the engine, needs seconds to come to its check). After it the engine elaborates the command again, and the message says "guaranteed", or "computed
 bounds, not confirmed" with the reason. That run takes the answer only for the same environment object,

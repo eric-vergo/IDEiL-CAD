@@ -75,7 +75,7 @@ def outcomeWords : Except Contradiction BoundsCheck → String
   | .error (.negative q v _) => s!"negative {q.words}: {v.val}"
   | .ok (.within lo hi) => s!"within [{lo}, {hi}]"
   | .ok (.undecided lo hi) => s!"undecided against [{lo}, {hi}]"
-  | .ok .noBounds => "no bounds"
+  | .ok .noBounds => "no bounds" | .ok .notCompared => "not compared"
 
 /-- The comparison of the solid `s` at the depth `depth`, with its reported volume changed by
 `change`, in words. -/

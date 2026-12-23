@@ -31,10 +31,10 @@ in the same way every definition of `LeanKernel` that the term names. The kernel
 check the original term against the entire quoted recipe. All attempts use the same remaining budget. The temporary declaration and
 the resulting environment are discarded. Each eligible closed angle has its own check at type
 `Rat`. A part used for localization requires the same check against that part. All these checks
-share a budget of 40,000,000 raw heartbeats on one task (about 4 GB), with a recursion limit of 4,000 per
+share a budget of 100,000,000 raw heartbeats on one task, with a recursion limit of 4,000 per
 kernel call. Lean's kernel counts from zero in each call, and only some of its allocations, so it gets 2/5 of what
 is left. In the checks that were measured it stopped at 2.7 to 5.3 times its limit, that is at about the budget to
-about twice the budget. All
+about twice the budget; with 3 to 5 GB for the whole program where it was measured. All
 of them end at the deadline of the command (`Budget.within`): a task sets the token that the
 kernel asks, at the deadline or when the command is cancelled. A check that is cut short confirms
 nothing.
