@@ -347,7 +347,7 @@ def loftKinds (check : Check) : IO Unit := do
         a.unavailable?.isSome && a.edits.isEmpty) s!"{cas.map (·.title)}"
     let smooth ← choose straight "Loft skin: smooth"
     check s!"{d.kind}: the default takes the argument away" (smooth == plain) smooth
-    d.hand (head ++ "#cad Loft.through l (below := .square)\n")
+    d.hand (head ++ "#cad Loft.through l (below := .leaning 20)\n")
     let _ ← settled d.eng
     shows "a loft that no theorem is about has a weaker word" "volume "
       "computed bounds, not proved"

@@ -339,11 +339,12 @@ def boundsMeaning : About → String
   | .loft => "Computed bounds, not proved: the volume of the loft lies between them by \
       leancad's calculation from the outlines and the choices of the loft. No proof covers that \
       calculation."
-  | .stated .proved => loftProved ++ "."
-  | .stated .rounded => loftProved ++ ". Some of their numbers were rounded, as the corners of a \
-      regular outline with seven sides are: the volume is that of the loft with those numbers."
-  | .stated (.computed why) => "Computed bounds, not proved: the volume of the loft lies between \
-      them by leancad's calculation. Its proofs do not cover this loft: it has " ++ why ++ "."
+  | .stated s => match s.why? with
+    | some why => "Computed bounds, not proved: the volume of the loft lies between them by \
+        leancad's calculation. Its proofs do not cover this loft: it has " ++ why ++ "."
+    | none => loftProved ++ if s == .proved then "." else ". Numbers of the loft that the label \
+        names were rounded or computed, as the corners of a regular outline with seven sides are: \
+        the volume is that of the loft with those numbers."
 where
   loftProved := "Guaranteed: it is proved that the volume of the solid between the outlines, as \
     they are written down, lies in the printed interval. That is not said of the triangles of the \
@@ -423,9 +424,11 @@ the numbers that it writes, and `LeanKernel.Loft.stated_spec` for a loft. Where 
 about the loft, bounds more than a hundredth of the volume apart are two
 numbers (`LeanKernel.Tight.Answer.line`). -/
 def boundsNumbers (a : VolumeBounds) : String :=
-  match a.about with
-  | .recipe | .stated .proved | .stated .rounded => a.told
-  | .loft | .stated (.computed _) => match a.line.splitOn " (the bounds are wide" with
+  let proved := match a.about with
+    | .recipe => true
+    | .loft => false
+    | .stated s => s.why?.isNone
+  if proved then a.told else match a.line.splitOn " (the bounds are wide" with
     | [wide, _] => (wide.dropPrefix "volume ").toString
     | _ => a.told
 

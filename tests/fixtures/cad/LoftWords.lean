@@ -20,7 +20,7 @@ set_option cad.timeout 600000 -- so that no message depends on how long the comp
 #cad Loft.through [.square 40 0, .square 20 40]
 
 -- the corners of a regular outline of seven sides are rounded
-#cad Loft.through [.square 40 0, .regular 7 25 40]
+#cad Loft.through [.regular 7 40 0, .regular 7 25 40]
 
 /-- An outline that its author marks as rounded. -/
 def near : Loft.Outline := (Loft.Outline.square 20 40).withMark .rounded
