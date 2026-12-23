@@ -18,8 +18,8 @@ not show that a particular run selected, executed or passed the test.
 
 | Column | What runs it | Cite as |
 |---|---|---|
-| unit | `lake exe ideil-test` (`LeanTests/Unit.lean`), `ideil-engine-test` (`LeanTests/Engine.lean`), `tests/engine/run.sh` | `` `Unit: <check name prefix>` ``, `` `Engine: <prefix>` ``, `` `engine: <text in run.sh>` `` |
-| stub | `lake exe ideil-gui-test` (`LeanTests/Gui.lean` and the files it runs; the stub backend and the reducer) | `` `<File>: <check name prefix>` `` (file under `LeanTests/`, without `.lean`) |
+| unit | `lake exe ideil-test --all` (`LeanTests/Unit.lean`), `ideil-engine-test` (`LeanTests/Engine.lean`), `tests/engine/run.sh` | `` `Unit: <check name prefix>` ``, `` `Engine: <prefix>` ``, `` `engine: <text in run.sh>` `` |
+| stub | `lake exe ideil-gui-test --all` (`LeanTests/Gui.lean` and the files it runs; the stub backend and the reducer) | `` `<File>: <check name prefix>` `` (file under `LeanTests/`, without `.lean`) |
 | pty | `python3 -m unittest discover -s tests/pty` (scenarios in `tests/scenarios/`, Python tests) | `` `<scenario name>` `` or `` `test_x.py::Class.test_name` `` |
 | gui script | `scripts/gui-smoke.sh`, `scripts/gui-regress.sh` (the scripted real app window, `tests/gui/`), and the `tests/gui/` checks that the runners of the line above run | `` `<script name>` `` (`tests/gui/<name>.txt` / `.sh`, or `scripts/<name>.sh`) |
 | real QA | checks with real input or on a built bundle (`scripts/mac-*.sh`, `scripts/bundle-app.sh --test`, the checks under `tests/build/`) | free text; `` `scripts/…` ``, `` `tests/…` `` and `` `docs/…` `` paths are checked |

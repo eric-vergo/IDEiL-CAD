@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean
 import Ideil.Kernel.Verify
+import LeanTests.Support.Args
 
 /-!
 # The re-check's rule, and con-leche on hand-built declarations
@@ -53,8 +54,11 @@ def oneThm : String :=
     "{\"ie\":0,\"sort\":0}\n" ++
     "{\"thm\":{\"all\":[1],\"levelParams\":[],\"name\":1,\"type\":0,\"value\":0}}\n"
 
-/-- Runs the checks; exit code 0 when every check passes. -/
-def main : IO UInt32 := do
+/-- With `--all`, runs the checks; exit code 0 when every check passes. -/
+def main (args : List String) : IO UInt32 := do
+  let program : LeanTests.Support.Program := { name := "ideil-kernel-test" }
+  if let some code ← LeanTests.Support.argsAnswered? program args then return code
+  if let some code ← LeanTests.Support.nothingAsked? program args then return code
   let pass ← IO.mkRef 0
   let fail ← IO.mkRef 0
   let report (name : String) (ok : Bool) (detail : String := "") : IO Unit := do

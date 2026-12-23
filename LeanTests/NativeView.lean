@@ -7,6 +7,7 @@ import IdeilGui.Keys
 import IdeilGui.Compose
 import IdeilGui.Mouse
 import IdeilGui.NativeView
+import LeanTests.Support.Args
 import LeanTests.Support.Check
 import LeanTests.LinkPace
 
@@ -89,7 +90,7 @@ posts real `NSEvent`s to it (`inject`), lets AppKit dispatch them to the view
    the close.
 
 It prints `FAIL: …` lines and a count, and exits with 1 on a failure. Run it from the checkout:
-`.lake/build/bin/ideil-native-test`.
+`.lake/build/bin/ideil-native-test --all`.
 -/
 
 namespace NativeViewTest
@@ -1056,8 +1057,12 @@ def images (ck : String → Bool → String → IO Unit) : IO Unit := do
 end NativeViewTest
 
 open NativeViewTest LeanTests.Support in
-/-- Opens the hidden window, runs the checks, prints the arrival-to-poll times and the count. -/
-def main : IO UInt32 := do
+/-- With `--all`, opens the hidden window, runs the checks, prints the arrival-to-poll times and
+the count. -/
+def main (args : List String) : IO UInt32 := do
+  let program : LeanTests.Support.Program := { name := "ideil-native-test" }
+  if let some code ← argsAnswered? program args then return code
+  if let some code ← nothingAsked? program args then return code
   let r ← IO.mkRef ({} : Result)
   let front ← IO.mkRef false
   -- after each check: the first time the app came in front fails the run, named as a focus steal

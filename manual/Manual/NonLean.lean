@@ -3285,12 +3285,14 @@ file := "Test-suites-and-harness"
 
   The cost of the start of a test program. `ideil-test`, `ideil-gui-test` and `ideil-engine-test`,
   each started with one small unit selected, and `ideil-fuzz --list` must each use at most a fixed
-  CPU time. A test module that computes a value when the program starts fails the check.
+  CPU time. A test module that computes a value when the program starts fails the check. The script
+  also starts each test program without an argument, with an unknown option and with `--help`: the
+  first two must be refused, and no check may run.
 
   Why not Lean: Shell, not Lean: it measures the whole process from outside. The initializers of
   the modules run before the Lean code of a test can read a clock.
 
-  License: Apache-2.0. The file defines `cpu_of`.
+  License: Apache-2.0. The file defines `cpu_of`, `args_case`.
 
 : `tests/build/verify-build.sh` (code)
 

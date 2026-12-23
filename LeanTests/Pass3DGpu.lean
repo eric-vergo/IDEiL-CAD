@@ -10,6 +10,7 @@ import IdeilGui.Pass3DMeshes
 import IdeilGui.Pass3DNative
 import IdeilGui.Shot
 import IdeilGui.TexCmd
+import LeanTests.Support.Args
 import LeanTests.Support.Check
 import LeanTests.Support.CadParts
 
@@ -651,12 +652,25 @@ def pictures (folder : System.FilePath) (low : UInt32) : IO Unit := do
       unless ← Shot.save path.toString (word cadSide ++ word cadSide ++ word 1 ++ px) do
         throw (IO.userError s!"{path} was not written")
 
+/-- What the test program of the 3D pass can run. -/
+def program : LeanTests.Support.Program where
+  name := "ideil-pass3d-test"
+  opts := [
+    ⟨"--record", "everything, and the golden picture written again"⟩,
+    ⟨"--measure", "the upload and frame times of large meshes"⟩,
+    ⟨"--measure-cad", "the times of the CAD view's meshes"⟩,
+    ⟨"--pictures FOLDER [FLOOR]", "the pictures of the marked parts, written into FOLDER"⟩
+  ]
+
 end LeanTests.Pass3DGpu
 
 open LeanTests.Pass3DGpu LeanTests.Support in
-/-- The checks, the timings under `--measure` or `--measure-cad`, or the pictures (`--pictures`).
+/-- The checks (`--all`), the timings under `--measure` or `--measure-cad`, or the pictures
+(`--pictures`).
 The scratch folder of `disableHomeFiles` (its trust file) is removed at the end (`withScratch`). -/
 def main (args : List String) : IO UInt32 := withScratch do
+  if let some code ← argsAnswered? program args then return code
+  if args.isEmpty then return ← program.refuse "nothing is selected"
   disableHomeFiles
   probeInit
   if args.contains "--measure" then

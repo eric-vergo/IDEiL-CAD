@@ -168,7 +168,7 @@ if [ $FAILED -eq 0 ]; then
   # the 3D pass on the GPU (LeanTests/Pass3DGpu.lean, docs/design/pass3d.md): a test program that draws offscreen
   # and reads its frames back, with no window and no input, under a throwaway home that must stay empty
   stage pass3d-build 600 "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-pass3d-test
-  tstage pass3d 120 bash scripts/home-leak-check.sh ./.lake/build/bin/ideil-pass3d-test
+  tstage pass3d 120 bash scripts/home-leak-check.sh ./.lake/build/bin/ideil-pass3d-test --all
   # the stub suite (docs/design/gates.md): GUI_SHARDS shards that share out its untimed units
   # as they go (LeanTests/Support/Units.lean: each unit runs in the shard that claims it first, the costliest
   # first by the last run's unit times), each under a throwaway HOME that must stay empty
@@ -272,7 +272,7 @@ if [ $FAILED -eq 0 ]; then
   # 1.5 times the sum of the longest times seen. The four units that open many files over the CAD library
   # (LeanTests.DocumentIdentity, FreshImports, TypedBelow, PackageOverrides) took 500 to 1200 s each, about
   # 3300 s together, on a machine with much other work, and all others together about 450 s
-  engine_cmd=(env IDEIL_TEST_UNIT_TIMES=1 ./.lake/build/bin/ideil-engine-test)
+  engine_cmd=(env IDEIL_TEST_UNIT_TIMES=1 ./.lake/build/bin/ideil-engine-test --all)
   if [ "$LOW_MEMORY" = 1 ]; then engine_cmd=(python3 -I scripts/par.py --engine ./.lake/build/bin/ideil-engine-test); fi
   tstage engine-unit 5600 "${engine_cmd[@]}"
   # the auto-blueprint extractor on its fixture (it builds small Lake projects with

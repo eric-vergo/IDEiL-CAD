@@ -14,7 +14,8 @@ import Ideil.UI.Panel
 The view models (`Ideil/UI/VM/Find.lean`, `VM/Help.lean`), their cell painters' hit rectangles
 (`CellFind`, `CellHelp`), the cell hit map (`VM/CellHit.lean`) and the pixel painters' targets
 (`PxFind.hits`, `PxHelp.hits`) for fixed states: content, state flags, the target list and its
-names. Run from `LeanTests/Gui.lean`'s `main` (`lake exe ideil-gui-test`); the equivalence of the
+names. Run from `LeanTests/Gui.lean`'s `main` (`lake exe ideil-gui-test --all`); the equivalence of
+the
 whole hit path and frame is `PixelHitPath`'s.
 -/
 

@@ -18,6 +18,7 @@ import LeanTests.Fuzz.Manifest
 import LeanTests.Fuzz.LakefileToml
 import LeanTests.Fuzz.CadScene
 import LeanTests.Fuzz.Ndof
+import LeanTests.Support.Args
 
 /-!
 # `ideil-fuzz`: random inputs for IDEiL's parsers
@@ -28,7 +29,8 @@ runs it at random seeds for a while (`--long`). The harness and the targets are 
 
 ```
 ideil-fuzz [--seed N] [--count N] [--scale N] [--target a,b] [--cases DIR] [--found DIR]
-           [--no-write] [--no-replay] [--no-selftest] [--long SECONDS] [--list]
+           [--no-write] [--no-replay] [--no-selftest] [--no-extreme] [--long SECONDS]
+           [--list] [--all]
 ```
 
 A run replays the stored cases (`tests/fixtures/fuzz`, or `--cases`), checks the harness on its
@@ -37,10 +39,29 @@ planted bugs (`--no-selftest` skips that), then runs every target (or those of `
 and written under `--found` (the cases folder) unless `--no-write`. `--long S` repeats the
 targets with fresh random seeds, inputs four times as long (or `--scale`), until `S` seconds have
 passed, and prints every seed it used. The last line is `FUZZ PASS …` or `FUZZ FAIL …`; the exit
-code is 0 or 1 (2 for a bad argument).
+code is 0 or 1 (2 for a bad argument). `--all` stands for a run with every default; a start without
+an argument is refused.
 -/
 
 open LeanTests.Fuzz
+
+/-- What the fuzz program can be asked for. Its options can stand together (`parseArgs`). -/
+def program : LeanTests.Support.Program where
+  name := "ideil-fuzz"
+  opts := [
+    ⟨"--list", "the targets, a line on each; no input runs"⟩,
+    ⟨"--target A,B", "these targets alone"⟩,
+    ⟨"--long SECONDS", "random seeds until SECONDS have passed"⟩,
+    ⟨"--seed N", "the seed (7)"⟩,
+    ⟨"--count N", "the inputs of a target (2000)"⟩,
+    ⟨"--scale N", "the size of the inputs"⟩,
+    ⟨"--cases DIR", "the folder of the stored cases"⟩,
+    ⟨"--found DIR", "the folder for inputs that fail"⟩,
+    ⟨"--no-write", "no input that fails is written"⟩,
+    ⟨"--no-replay", "without the stored cases"⟩,
+    ⟨"--no-selftest", "without the self-test"⟩,
+    ⟨"--no-extreme", "without the extreme inputs"⟩
+  ]
 
 /-- Every target, in the order they run. -/
 def allTargets : List Target := Text.targets ++ Term.targets ++ Net.targets ++
@@ -83,6 +104,7 @@ def parseArgs : List String → Opts → Except String Opts
   | "--no-replay" :: r, o => parseArgs r { o with replay := false }
   | "--no-selftest" :: r, o => parseArgs r { o with selftest := false }
   | "--no-extreme" :: r, o => parseArgs r { o with extreme := false }
+  | "--all" :: r, o => parseArgs r o
   | "--list" :: r, o => parseArgs r { o with list := true }
   | a :: _, _ => .error s!"unknown argument {a}"
 where
@@ -104,9 +126,13 @@ def runAll (cfg : RunCfg) (targets : List Target) : IO (Nat × Nat) := do
 
 /-- Replay, self-test, then the targets once (or for `--long` seconds); see the module docstring. -/
 def main (args : List String) : IO UInt32 := do
+  if args.head? == some "--help" then
+    IO.println program.help
+    return 0
+  if args.isEmpty then return ← program.refuse "nothing is selected"
   let o ← match parseArgs args {} with
     | .ok o => pure o
-    | .error e => IO.eprintln s!"ideil-fuzz: {e}"; return 2
+    | .error e => return ← program.refuse e
   let o := if o.foundSet then o else { o with cfg.found := o.cases }
   if o.list then
     for t in allTargets do IO.println s!"{t.name}: {t.doc}"

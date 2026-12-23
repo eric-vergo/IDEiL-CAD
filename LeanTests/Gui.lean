@@ -11,11 +11,13 @@ import LeanTests.Support.Check
 import LeanTests.Support.Events
 import LeanTests.LargeFileKeys
 import LeanTests.StubUnits
+import LeanTests.Support.Args
 
 /-!
 # GUI slice tests
 
-GUI slice tests on the recording backend (no window). Run: `lake exe ideil-gui-test`. The checks
+GUI slice tests on the recording backend (no window). Run:
+`lake exe ideil-gui-test --all`. The checks
 of this file cover the stub backend, the loop and the shell's jobs; `main` then runs the units
 listed in `LeanTests/StubUnits.lean`, among them every other `LeanTests` module that has a `run`.
 -/
@@ -738,18 +740,67 @@ def coreChecks (r : IO.Ref Result) : IO Unit := do
       ((runs log).any (fun l => (l.splitOn "succ").length > 1) &&
     (runs log).any (fun l => (l.splitOn "pred").length > 1)) s!"{runs log}"
 
+/-- What the GUI test program can run. -/
+def program : LeanTests.Support.Program where
+  name := "ideil-gui-test"
+  env := [
+    ⟨"IDEIL_TEST_UNITS=NAME,…",
+      "the units with these names (the lines of `LeanTests/StubUnits.lean`)"⟩,
+    ⟨"IDEIL_TEST_SHARD=K/N", "one shard of the units, or the timing units (`timing`)"⟩,
+    ⟨"IDEIL_OUTLINE_KEYS_SCRATCH_ONLY=1",
+      "the OUTLINE section, the key reference and the scratchpad alone"⟩,
+    ⟨"IDEIL_EDITOR_BEHAVIOUR_ONLY=1", "smart case, kept scroll and other editor behaviour alone"⟩,
+    ⟨"IDEIL_GOALS_FIND_REPLACE_ONLY=1",
+      "goals while a file is checked, find and replace, keys in large files alone"⟩,
+    ⟨"IDEIL_HOT_EXIT_ONLY=1", "recovery copies and hot exit alone"⟩,
+    ⟨"IDEIL_LINK_SCAN_DIALOGS_ONLY=1",
+      "links in the workspace scan, shown names, delete dialogs alone"⟩,
+    ⟨"IDEIL_LONG_LINES_ZOOM_ONLY=1", "very long lines and zoom alone"⟩,
+    ⟨"IDEIL_MATH_COST_ONLY=1", "what looking at a formula may cost alone"⟩,
+    ⟨"IDEIL_MATH_EDGES_ONLY=1", "the math preview at its edges alone"⟩,
+    ⟨"IDEIL_PANE_MATH_ONLY=1", "formulas in hovers and the infoview alone"⟩,
+    ⟨"IDEIL_SCROLLBAR_POINTS_ONLY=1", "scroll bars dragged and pressed in points alone"⟩,
+    ⟨"IDEIL_SCROLL_CHECKS_ONLY=1", "scrolling alone"⟩,
+    ⟨"IDEIL_SYMLINK_CHECKS_ONLY=1", "symbolic links alone"⟩,
+    ⟨"IDEIL_THEME_BUDGET_ONLY=1", "the theme designer's budgets alone"⟩,
+    ⟨"IDEIL_THEME_CHECK_ONLY=1", "the theme designer's Check page alone"⟩,
+    ⟨"IDEIL_THEME_COMPOSE_ONLY=1", "the theme designer's composed preview alone"⟩,
+    ⟨"IDEIL_THEME_FILES_TERMINAL_ONLY=1", "theme files and the terminal's input alone"⟩,
+    ⟨"IDEIL_THEME_FIXES_ONLY=1", "the theme designer's fixes alone"⟩,
+    ⟨"IDEIL_THEME_PAIR_ONLY=1", "the light and dark pair alone"⟩,
+    ⟨"IDEIL_THEME_PIXEL_ONLY=1", "the theme designer's pixel chrome alone"⟩,
+    ⟨"IDEIL_THEME_SLOTS_ONLY=1", "the newly drawn slots alone"⟩,
+    ⟨"IDEIL_THEME_SUITES_ONLY=1",
+      "the paint provenance and all suites of the theme designer alone"⟩,
+    ⟨"IDEIL_TRUST_FIXES_ONLY=1", "the trust banner and its fixes alone"⟩,
+    ⟨"IDEIL_TRUST_RECORDS_ONLY=1",
+      "the tree walks, the trust store and the modules over them alone"⟩,
+    ⟨"IDEIL_UNSAVED_ONLY=1", "unsaved work is never lost without a word alone"⟩,
+    ⟨"IDEIL_VIEW_CONSISTENCY_ONLY=1", "a view that changed under the user alone"⟩,
+    ⟨"IDEIL_WALKS_ONLY=1", "the rules of the tree walks alone"⟩,
+    ⟨"IDEIL_WORKSPACE_TOOLCHAIN_ONLY=1", "workspace detection and the toolchain alone"⟩,
+    ⟨"IDEIL_LARGE_FILE_BENCH=1", "the table of keys in a large file"⟩,
+    ⟨"IDEIL_FAR_JUMP_BENCH=1", "the table of far jumps"⟩,
+    ⟨"IDEIL_LONG_LINE_BENCH=1",
+      "the table of long lines (also IDEIL_LONG_LINE_TYPE=1, IDEIL_LONG_LINE_PROFILE=KIND)"⟩,
+    ⟨"IDEIL_UNDO_BENCH=1", "the table of undo steps"⟩,
+    ⟨"IDEIL_LARGE_FILE_CHROME_BENCH=1", "the phases of a large file of declarations"⟩
+  ]
+
 -- one `do` block of every module's run: deeper than the default limit
 set_option maxRecDepth 1024 in
 /-- Runs every check of the GUI test binary and prints the totals. The test units are the lines of
 `LeanTests.StubUnits.all` (`LeanTests/StubUnits.lean`, `LeanTests/Support/Units.lean`):
 `IDEIL_TEST_SHARD=k/n` runs one shard of them, `IDEIL_TEST_SHARD=timing` the timing units under the
-timing lock, `IDEIL_TEST_UNITS` the units it names. -/
-def main : IO UInt32 := LeanTests.Support.withScratch do
+timing lock, `IDEIL_TEST_UNITS` the units it names, `--all` every unit; the variables of `program`
+run a part alone, and a start without a selection is refused (`LeanTests/Support/Args.lean`). -/
+def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch do
   -- this executable started as a settings writer by the settings files' checks: first, before the
   -- scratch folder (`disableHomeFiles`), which a writer that kills itself would leave behind
   if let some code ← LeanTests.SettingsFiles.writerChild then return code
   -- started as a start that only makes the computer's id (`LeanTests/SharedSettingsFolder.lean`)
   if let some code ← LeanTests.SharedSettingsFolder.idChild then return code
+  if let some code ← LeanTests.Support.argsAnswered? program args then return code
   let r ← IO.mkRef ({} : Result)
   disableHomeFiles  -- never the user's ~/.config/ideil-cad/ files (Support.Check)
   -- the test build's frame loop, as the scripted flows run it: presented frames are kept for the
@@ -877,6 +928,8 @@ def main : IO UInt32 := LeanTests.Support.withScratch do
     let res ← r.get
     IO.println s!"gui stub: {res.passed} passed, {res.failed} failed"
     return if res.failed == 0 then 0 else 1
+  let selected := (← LeanTests.Support.unitPick) != .all
+  if let some code ← LeanTests.Support.nothingAsked? program args selected then return code
   LeanTests.StubUnits.all r ck coreChecks
   let res ← r.get
   let failed := res.failed + (← LeanTests.Support.unitErrors.get)  -- the units that threw

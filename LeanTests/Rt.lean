@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Rt.IO
+import LeanTests.Support.Args
 
 /-!
 # Runtime IO test
@@ -19,8 +20,11 @@ structure Tally where
   /-- Checks that failed. -/
   failed : Nat := 0
 
-/-- Runs the `Ideil.Rt.IO` checks; exit code 0 when every check passes. -/
-def main : IO UInt32 := do
+/-- With `--all`, runs the `Ideil.Rt.IO` checks; exit code 0 when every check passes. -/
+def main (args : List String) : IO UInt32 := do
+  let program : LeanTests.Support.Program := { name := "ideil-rt-test" }
+  if let some code ← LeanTests.Support.argsAnswered? program args then return code
+  if let some code ← LeanTests.Support.nothingAsked? program args then return code
   let io ← IO.mkRef ({} : Tally)
   let cio (name : String) (ok : Bool) (detail : String := "") : IO Unit := do
     if ok then io.modify fun x => { x with passed := x.passed + 1 }
