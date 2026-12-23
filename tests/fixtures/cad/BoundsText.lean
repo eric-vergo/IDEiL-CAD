@@ -7,8 +7,8 @@ import CadView.Cad.Report
 /-!
 # The printed bounds hold the volume
 
-`lean --run BoundsText.lean Bounds.lean MESSAGES…` reads the messages of `Bounds.lean` as a user sees them.
-For each line of the file with a known volume there must be one message with a number and a ±, and
+`lean --run BoundsText.lean Bounds.lean MESSAGES…` reads the messages of `Bounds.lean` as a user sees
+them, written by `lean --json`. For each line of the file with a known volume there must be one message with a number and a ±, and
 the volume must lie within them as they are printed. First, the text of made-up bounds is read back
 and must hold both of them, and the words of a message are compared.
 -/
@@ -67,22 +67,34 @@ def wording : IO Unit := do
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
   require ((disagreementText v a "").contains "disagree") "disagreement"
 
+/-- The messages that `lean --json` wrote: the line of each, whether it is information, its text. -/
+def messages (text : String) : Except String (List (Nat × Bool × String)) :=
+  (text.splitOn "\n").filter (·.startsWith "{") |>.mapM fun line => do
+    let j ← Lean.Json.parse line
+    return (← (← j.getObjVal? "pos").getObjValAs? Nat "line",
+      (← j.getObjValAs? String "severity") == "information", ← j.getObjValAs? String "data")
+
 def main (args : List String) : IO Unit := do
   madeUp
   wording
-  let source :: messages := args | throw (IO.userError "Bounds.lean and its messages")
-  let known := ((← IO.FS.readFile source).splitOn "\n").toArray.map fun line =>
-    ((line.splitOn " -- volume ")[1]?).bind readDecimal?
-  for file in messages do
-    let lines := (← IO.FS.readFile file).splitOn "\n"
+  let source :: files := args | throw (IO.userError "Bounds.lean and its messages")
+  let lines := ((← IO.FS.readFile source).splitOn "\n").toArray
+  for file in files do
+    let all ← IO.ofExcept (messages (← IO.FS.readFile file))
     let mut n := 0
-    for h : i in [0:known.size] do
-      let some volume := known[i] | continue
-      let of := lines.filter fun l => l.startsWith s!"{i + 1}:" && l.contains " info: volume "
-      let [line] := of | throw (IO.userError s!"{file}: line {i + 1} has {of.length} volumes")
-      let some (lo, hi) := readBounds? line | throw (IO.userError s!"{file}: no bounds in {line}")
+    for h : i in [0:lines.size] do
+      let line := lines[i]
+      unless line.startsWith "#cad " do continue
+      let here := all.filter (·.1 == i + 1)
+      let volumes := here.filter fun (_, info, t) => info && t.startsWith "volume "
+      let some volume := ((line.splitOn " -- volume ")[1]?).bind readDecimal?
+        -- a solid without bounds: it is refused, contradicted, or they are turned off
+        | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
+      let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
+      let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
+      require (text.contains boundsLabel) s!"another label: {text}"
       -- the known volume is given to twelve places
       let e : Rat := 1 / 1000000000000
-      require (lo ≤ volume + e && volume - e ≤ hi) s!"{file}: {line} does not hold {volume}"
+      require (lo ≤ volume + e && volume - e ≤ hi) s!"{text} does not hold {volume}"
       n := n + 1
-    IO.println s!"{file}: {n} volumes lie within the bounds as they are printed"
+    IO.println s!"{source}: {n} volumes lie within the bounds as they are printed"

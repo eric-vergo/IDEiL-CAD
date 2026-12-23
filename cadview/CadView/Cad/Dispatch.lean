@@ -1117,9 +1117,11 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   let ⟨recipe, task⟩ ← Measure.candidateTask session key start (wait := ms)
   let began ← IO.monoMsNow
   let limit := min ms 600000
-  let deadline := began + limit
+  -- (the check of a value that is there gets five seconds at least)
+  let deadline := began + max limit 5000
   let hosted := session.lease.late?.isSome
-  let first := if hosted then min ms longestWait else ms
+  -- (a limit above the usual one asks to wait)
+  let first := if hosted && ms ≤ cad.timeout.defValue then min ms longestWait else ms
   let bounded := cad.bounds.get (← getOptions) && ms != 0
   let mut answer ← if ms == 0 && (← started.get) then pure none
     else awaitFor task (if bounded then min first boundsPatience else first) (some session)
