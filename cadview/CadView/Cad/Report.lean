@@ -376,6 +376,26 @@ def Enclosed.against (v : Enclosed) (a : VolumeBounds) : Against :=
   else if a.lo ≤ v.iv.lo && v.iv.hi ≤ a.hi then .inside
   else .open_
 
+/-- What a message does with leancad's volume beside the bounds. -/
+inductive Beside where
+  /-- It shows the volume. -/
+  | shown
+  /-- It shows the bounds alone. -/
+  | hidden
+  /-- It is an error that shows no value. -/
+  | error
+  deriving BEq
+
+/-- What a message does with the volume `v`, which leancad marks `exact` or not, beside the bounds
+`b`. An approximate volume that is not shown to lie within them is never written. An exact one
+outside them is an error. -/
+def Enclosed.beside (v : Enclosed) (exact : Bool) : Bounds → Beside
+  | .found a _ => match v.against a with
+    | .inside => .shown
+    | .outside => if exact then .error else .hidden
+    | .open_ => if exact then .shown else .hidden
+  | _ => .shown
+
 /-- The second line of a volume, in brackets under its value. -/
 private def under (t : String) : String := s!"\n       ({t})"
 

@@ -1129,13 +1129,15 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
       | _ => none
     let compilation := cad.compilation.get (← getOptions)
     if let .found a confirmed := bounds then
-      if against == some .outside then
-        if word.exact then
-          logErrorAt t (disagreementText m.volume a
-            (byHandAdvice s.byHand ++ surfacesAdvice s.surfaces))
-        else
-          logInfoAt t (boundsAloneText a confirmed s!"leancad's approximate values are not shown: \
-            its volume, {aboutText m.volume}, lies outside the bounds." compilation)
+      match m.volume.beside word.exact bounds with
+      | .shown => pure ()
+      | .hidden =>
+        logInfoAt t (boundsAloneText a confirmed "leancad's approximate values are not shown: its \
+          volume does not lie within the bounds." compilation)
+        return
+      | .error =>
+        logErrorAt t (disagreementText m.volume a
+          (byHandAdvice s.byHand ++ surfacesAdvice s.surfaces))
         return
     let allows := angles.scan.complete && angles.scan.hits.isEmpty
     let l := (sel.label? allows).getD .approximate

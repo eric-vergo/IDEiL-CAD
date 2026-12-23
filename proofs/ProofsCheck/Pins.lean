@@ -161,7 +161,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Command.lean",
     "d35d4703da62b60b266c867fa7d3f9d776fd91f521663efd945b4dc996a2a5cb"),
   ("cadview/CadView/Cad/Dispatch.lean",
-    "32add57df802c36ec76c13a1353947a2511700a6edee3064be5b06e106bd546c"),
+    "3edcda0325180538de27a366aea66d7d90751fb7b321270230cfe9e7bdea0a9a"),
   ("cadview/CadView/Cad/Exactness.lean",
     "875360b8064532ece0a35861f644d79f3cc164c0a7274c2bab430e9e9ffadc6b"),
   ("cadview/CadView/Cad/Link.lean",
@@ -199,7 +199,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Record.lean",
     "2a9da1b7818f2869c25eb2cca61f257b0ebb5216ba30c2ab8bebc4970d2f5156"),
   ("cadview/CadView/Cad/Report.lean",
-    "c8749ced4a22c199bcb7fb785634578d72041992f8fc9c0731d007543882da42"),
+    "3ccd1667bdbba8fd5a9221c0f9807686516106ab63b8188401a2fc91cc7ca4d3"),
   ("cadview/CadView/Cad/Source.lean",
     "f2d2ce0901b80534f651377d1d9994d3c07c6c4a77c034ea63e6dec2236fe0a2"),
   ("cadview/CadView/Cad/Start.lean",
@@ -565,7 +565,7 @@ def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Dispatch", "CadView.Cad.addSolidDecl",
     "db335d7dfb3e8dd5335a8fc25b186adb3dbf178019a15ac9b7561e0c79f1798c"),
   ("CadView.Cad.Dispatch", "CadView.Cad.elabCadWith",
-    "abaa73e9d479d259044dd42884fc7bf6f6a3832a2bd48d9ca9a088f1d7e0c2ec")]
+    "80125d185f174c434e02dc987b1b885bc54db7e7d04ff5cd34486b930a956ec3")]
 
 /-- The digests (`ProofsCheck.Digest.declDigest`) of the pinned declarations: the C bindings, the
 `unsafe` declarations and both sides of each allowed replacement. -/
