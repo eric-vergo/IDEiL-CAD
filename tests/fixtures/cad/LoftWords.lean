@@ -14,6 +14,8 @@ rounded, and a loft with a solid, which no theorem is about.
 
 open LeanKernel CadView
 
+set_option cad.timeout 600000 -- so that no message depends on how long a computation takes
+
 set_option cad.timeout 600000 -- so that no message depends on how long the computation takes
 
 -- a theorem is about it
@@ -53,5 +55,4 @@ def drawn._sunfold (_ : Nat) : Res Loft :=
 #cad Loft.through [.square 40 0, .square (10 * (degrees 20).1) 40]
 
 -- with a solid
-set_option cad.timeout 600000 in
 #cad (Loft.through [.square 40 0, .square 20 40]).built ∪ Solid.block (vec 0 0 0) (vec 1 1 1)
