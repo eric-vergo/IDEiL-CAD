@@ -1008,7 +1008,8 @@ there gets five seconds at least. In an engine that elaborates the command again
 that the recipe is the value of the term holds back no number (`Measure.checkingTask?`). After two
 seconds the message comes with approximate values and "computed bounds, being confirmed". The check goes
 on for the time of `cad.timeout`, two of them at once, and an edit that ends the lease of the command ends
-it too. After it the engine elaborates the command again, and the message says "guaranteed", or "computed
+it too, after two seconds when another check needs the place, else after fifteen (the same command, elaborated
+again by the engine, needs seconds to come to its check). After it the engine elaborates the command again, and the message says "guaranteed", or "computed
 bounds, not confirmed" with the reason. That run takes the answer only for the same environment object,
 term and bytes. With `cad.timeout` above its default the command waits for the check. A term that has a
 constant which only its own command declares is checked in the command, for five seconds at most. A recipe

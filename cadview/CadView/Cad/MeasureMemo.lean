@@ -464,6 +464,9 @@ private initialize checks : IO.Ref (Array Check) ← IO.mkRef #[]
 private initialize checksBusy : IO.Ref Nat ← IO.mkRef 0
 private def checksSlots : Nat := 2
 
+-- How many checks wait for a place.
+private initialize checksWaiting : IO.Ref Nat ← IO.mkRef 0
+
 -- How long an answer is kept for the runs that follow, in milliseconds.
 private def checkKept : Nat := 60000
 
@@ -487,7 +490,9 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
   let wanted : BaseIO Bool := do
     let some now ← owner.get | return false
     now.wanted
-  let wanted ← patient wanted
+  -- the same command elaborated again needs seconds to come to its check: a check whose command
+  -- is gone waits for it, and only shortly when another check needs the place
+  let wanted ← patient wanted do return if (← checksWaiting.get) == 0 then 15000 else 2000
   let cut ← IO.CancelToken.new
   have : Nonempty (Except Failure BoundRequest) := ⟨.error .origin⟩
   let answer ← IO.Promise.new (α := Except Failure BoundRequest)
@@ -505,10 +510,12 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
     ((withCurrHeartbeats act).run' ctx state).toBaseIO
   discard <| BaseIO.asTask (prio := .dedicated) do
     let mut mine := false
+    checksWaiting.modify (· + 1)
     while (← wanted) && !mine do
       mine ← locked <| checksBusy.modifyGet fun n =>
         if n < checksSlots then (true, n + 1) else (false, n)
       unless mine do IO.sleep 20
+    checksWaiting.modify (· - 1)
     let mut kept := false
     if mine then
       -- an edit that takes the command away ends the check, and no later command finds it

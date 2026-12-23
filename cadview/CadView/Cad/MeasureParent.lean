@@ -263,9 +263,11 @@ def Session.wanted (s : Session) : BaseIO Bool := do
     | none => return true
   s.lease.held
 
-/-- True until `wanted` has been false for two seconds: after an edit above a command, or when the
-host elaborates a command again, the same command of the next run can take the computation over. -/
-def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
+/-- True until `wanted` has been false for `grace` milliseconds: after an edit above a command, or
+when the host elaborates a command again, the same command of the next run can take the computation
+over. -/
+def patient (wanted : BaseIO Bool) (grace : BaseIO Nat := pure 2000) :
+    BaseIO (BaseIO Bool) := do
   let since ← IO.mkRef (none : Option Nat)
   return do
     if ← wanted then
@@ -274,7 +276,7 @@ def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
     let now ← IO.monoMsNow
     let first := (← since.get).getD now
     since.set (some first)
-    return now - first < 2000
+    return now - first < (← grace)
 
 /-- Bounds on the volume of the recipe of `bound`, by the verified measuring program for `s`, or in
 this process when `bound` is not given and the recipe is `value`. The work begins when one of the
