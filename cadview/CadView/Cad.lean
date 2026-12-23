@@ -10,6 +10,7 @@ import CadView.Cad.NumberForm
 import CadView.Cad.Report
 import CadView.Cad.Record
 import CadView.Cad.Link
+import CadView.Cad.Shown
 import CadView.Cad.Command
 import CadView.Cad.View
 import CadView.Cad.Mesh
@@ -30,6 +31,7 @@ a theorem to a solid. The design is in `docs/design/cad-command.md`.
 * `CadView.Cad.Report`: what leancad gives for a solid, and its words.
 * `CadView.Cad.Record`: the record that each `#cad` leaves in the environment.
 * `CadView.Cad.Link`: the attribute `cad_proves` and its link check.
+* `CadView.Cad.Shown`: how a library shows a term of another type by solids, with its claim.
 * `CadView.Cad.Command`: the command.
 * `CadView.Cad.View`: what IDEiL's CAD worker evaluates: the solids, a scene, a picture.
 * `CadView.Cad.Mesh`: triangles of a boundary with a stated bound, and their scene.

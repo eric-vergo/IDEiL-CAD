@@ -1820,6 +1820,18 @@ file := "Build-bundle-and-gate-scripts"
   `linked`, `source_of`, `strayed`, `fault`, `make_store`, `copy_packages`, `fill`, `check`,
   `lake_in`, `built`, `axioms`, `gate`, `record`, `selftest`.
 
+: `scripts/space.sh` (code)
+
+  The package space/ (the theorems about the space of the CAD view, and sets of Mathlib in `#cad`).
+  `fill`, `check`, `gate` and `record` are the commands of `scripts/sketch-proofs.sh`, run for this
+  package. `marks` exports the theorems with all that they use, has con-leche and con-ron check the
+  export, and writes their verdicts. `selftest` checks that a statement that says less, another
+  definition and a goal with a theorem make the check fail.
+
+  Why not Lean: Shell, not Lean: it drives Lake and the checkers of the toolchain.
+
+  License: Apache-2.0. The file defines `lake_in`, `changed`.
+
 : `scripts/merge-marker-check.py` (code)
 
   Merge-marker gate: no tracked text file can hold the opening or closing marker line of an
@@ -5550,6 +5562,55 @@ file := "Configuration"
 : `sketch-proofs/lean-toolchain` (config)
 
   The Lean version of the sketch-proofs package, the same as the version of IDEiL.
+
+  Why not Lean: The format of elan.
+
+  License: Apache-2.0.
+
+: `space/lakefile.toml` (config)
+
+  The Lake configuration of the space package: its libraries (`SpaceView`, sets of Mathlib in
+  `#cad`; `SpacePage` and `Holds`, the theorems of the manual's page; `SetCases`, what `#cad` says
+  of sets), and its dependencies leancad, leancad's proofs and the CAD view's package by path. No
+  package requires it.
+
+  Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
+  not run.
+
+  License: Apache-2.0.
+
+: `space/lake-manifest.json` (config)
+
+  The pinned dependencies of the space package: leancad and its proofs at one revision, and Mathlib
+  with its dependencies at the revisions of leancad's proofs.
+
+  Why not Lean: The format of the Lake lock file.
+
+  License: Apache-2.0.
+
+: `space/definitions.txt` (data)
+
+  The record of what the theorems of the space package say: each statement as Lean prints it, and a
+  digest of each definition behind it. The gate of the package compares it with the compiled
+  libraries.
+
+  Why not Lean: Data that a Lean program (`space/axioms.lean`) writes and reads.
+
+  License: Apache-2.0.
+
+: `space/marks.tsv` (data)
+
+  The verdicts of con-leche and con-ron on the exported theorems of the space package, each beside
+  a digest of the whole proof.
+
+  Why not Lean: A table that `scripts/space.sh` writes and a Lean program (`space/axioms.lean`)
+  reads.
+
+  License: Apache-2.0.
+
+: `space/lean-toolchain` (config)
+
+  The Lean version of the space package, the same as the version of IDEiL.
 
   Why not Lean: The format of elan.
 

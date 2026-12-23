@@ -99,10 +99,11 @@ def cadInLakeModule : CommandElabM Unit := do
 #eval cadInLakeModule
 
 /-!
-Packages whose symbols begin with those of a package of the app's programs, as a symbol does not
-show where the name of its package ends: `cadview_` (its `foo` has the symbol of `_foo` in
-`cadview`), `ideil_extra` and `ideil-tools`, approximate with the app's package named; and
-`cadviewx`, whose symbols begin otherwise, exact.
+Packages whose symbols can be those of a package of the app's programs, as a symbol does not show
+where the name of its package ends: `cadview_` (its `foo` has the symbol of `_foo` in `cadview`)
+and `ideil-tools`, approximate with the app's package named; `ideil_extra`, whose symbols begin with
+the prefix of `ideil` and then as no name does (`_e`), and `cadviewx`, whose symbols begin otherwise,
+exact.
 -/
 
 open Lean Elab Command in

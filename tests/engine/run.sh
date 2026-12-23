@@ -1449,8 +1449,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 part of Lean's toolchain, one compiled in a package of the app's programs, and a
 #                 name that an earlier #cad saw compiled in such a package, and a private name and a
 #                 name with macro scopes of a module under Lake: approximate; definitions compiled in
-#                 packages whose symbols begin with those of an app's package (cadview_, ideil_extra,
-#                 ideil-tools): approximate; one in cadviewx: exact;
+#                 packages whose symbols can be those of an app's package (cadview_, ideil-tools):
+#                 approximate; one in ideil_extra or cadviewx: exact;
 #   held/         definitions named as functions that Lake's library and the app's programs hold, a
 #                 module of a project named as the app's own package, a module of a project in the
 #                 package cadview_ under the symbol of a private function of CadView, in both engines

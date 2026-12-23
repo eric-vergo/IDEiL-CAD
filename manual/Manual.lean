@@ -9,6 +9,7 @@ import Manual.Architecture
 import Manual.Api
 import Manual.ProvedProperties
 import Manual.ProvedPictures
+import Manual.WorkspaceIsR3
 import Manual.NonLean
 import Manual.ThisBuild
 import Manual.Licences
@@ -100,6 +101,8 @@ name.
 {include 1 Manual.ProvedProperties}
 
 {include 1 Manual.ProvedPictures}
+
+{include 1 Manual.WorkspaceIsR3}
 
 {include 1 Manual.NonLean}
 
