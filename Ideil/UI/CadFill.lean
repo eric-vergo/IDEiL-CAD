@@ -15,7 +15,8 @@ over the view's square, and the cells where a marked face is in front become run
 ## Implementation notes
 
 The grid is made on the thread of the GUI, once for each change of the marks, the scene or the
-camera. A scene of more than `fillMax` triangles is not filled: its marked faces show by their edges.
+camera. A scene of more than `fillMax` triangles is not filled: its marked faces show by their
+edges.
 
 ## Main definitions
 
@@ -102,11 +103,12 @@ def Fill.of (s : Shape) (scene : Nat) (c : Camera) (marks : Array (Part × Bool)
         last := k
   return { none_ with runs }
 
-/-- `p` with the marked faces over the picture of the CPU made again when the scene, the camera or the
-marks changed; without any while the 3D pass draws the scene. `moving`: the camera moves, so a coarser
-grid does. -/
+/-- `p` with the marked faces over the picture of the CPU made again when the scene, the camera or
+the marks changed; without any while the 3D pass draws the scene. `moving`: the camera moves, so a
+coarser grid does. -/
 def Pane.refreshFill (p : Pane) (moving : Bool) : Pane :=
-  let empty : Pane := if p.sel.fill.scene == 0 then p else { p with sel := { p.sel with fill := {} } }
+  let empty : Pane := if p.sel.fill.scene == 0 then p else
+      { p with sel := { p.sel with fill := {} } }
   match p.shownScene? with
   | none => empty
   | some sc =>

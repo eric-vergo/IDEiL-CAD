@@ -8,9 +8,9 @@ import Ideil.UI.View
 /-!
 # The selection of a CAD view in pixels
 
-Over the picture of the CPU, the marked faces (`Cad.Selection.fill`) and the marked edges; the 3D pass
-draws its own marks (`PxCad.GpuView.marks`). Over both, the name of the part under the pointer beside
-it.
+Over the picture of the CPU, the marked faces (`Cad.Selection.fill`) and the marked edges; the 3D
+pass draws its own marks (`PxCad.GpuView.marks`). Over both, the name of the part under the pointer
+beside it.
 
 ## References
 

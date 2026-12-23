@@ -14,9 +14,9 @@ selection of that part ends, and the view says so.
 
 A face is told again by the piece of source that made it, carried through the change of the text
 (`Links.carried?`), or by the names that the recipe gives it, with the kind of its surface and its
-place among the faces that share these, and only while as many share them as before. Its direction and
-its centre must agree with that place. A face with neither a name nor a known piece is found only
-where its centre has not moved.
+place among the faces that share these, and only while as many share them as before. Its direction
+and its centre must agree with that place. A face with neither a name nor a known piece is found
+only where its centre has not moved.
 
 `Selection.settle` does this once for each scene. While the links of a new scene are not there, the
 selection waits: nothing is shown as selected.
@@ -46,8 +46,8 @@ structure FaceRef where
   place : Nat × Nat := (0, 1)
   /-- The centre of its triangles, for a face with neither a name nor a home. -/
   centre : Vec3 := ⟨0, 0, 0⟩
-  /-- The sum of its triangles' directions, each by its area, over the sum of the areas: a unit vector
-  for a plane, nearly zero for a full cylinder. -/
+  /-- The sum of its triangles' directions, each by its area, over the sum of the areas: a unit
+  vector for a plane, nearly zero for a full cylinder. -/
   normal : Vec3 := ⟨0, 0, 0⟩
   /-- Its place among the faces with the same names and kind, whatever made them. -/
   tagPlace : Nat × Nat := (0, 1)
@@ -100,8 +100,8 @@ structure Fill where
   marks : Array (Part × Bool) := #[]
   /-- The cells of a side. -/
   cells : Nat := 0
-  /-- The runs: `true` for a selected face, the row from the top, the first column, and the column after
-  the last. -/
+  /-- The runs: `true` for a selected face, the row from the top, the first column, and the column
+  after the last. -/
   runs : Array (Bool × Nat × Nat × Nat) := #[]
   deriving Inhabited
 
@@ -137,7 +137,8 @@ structure Selection where
 
 /-! ## Telling a part -/
 
-/-- The centre and the mean direction of the triangles of the face `f`, each triangle by its area. -/
+/-- The centre and the mean direction of the triangles of the face `f`, each triangle by its area.
+-/
 def Shape.faceMiddle (s : Shape) (f : FacePart) : Vec3 × Vec3 := Id.run do
   let mut area : Float := 0
   let mut centre : Vec3 := ⟨0, 0, 0⟩
@@ -192,8 +193,8 @@ def Shape.refOf (s : Shape) (homes : Array String) (p : Part) : Option PartRef :
     let all := s.edgesBetween part.faces
     return .edge faces ((all.findIdx? (· == e)).getD 0) all.size part.steady
 
-/-- True when the directions `a` and `b` of two faces can be those of one face: both point nowhere, or
-they point the same way. -/
+/-- True when the directions `a` and `b` of two faces can be those of one face: both point nowhere,
+or they point the same way. -/
 private def agrees (a b : Vec3) : Bool :=
   let (x, y) := (V.norm a, V.norm b)
   if x < 0.05 || y < 0.05 then x < 0.05 && y < 0.05 else V.dot a b ≥ 0.999 * (x * y)
@@ -277,7 +278,8 @@ def SceneFacts.refOf (sc : SceneFacts) (p : Part) : Option PartRef :=
       match (l.faces.getD f #[])[0]?.bind (l.parts[·]?) with
       | some part =>
         if part.module?.isSome then r else
-        { r with range? := part.range?, uses := (part.range?.map fun x => (l.piecesOn x).size).getD 0 }
+        { r with range? := part.range?, uses :=
+            (part.range?.map fun x => (l.piecesOn x).size).getD 0 }
       | none => r
     (sc.shape.refOf l.homes p).map fun
       | .face r => match p with
@@ -289,8 +291,8 @@ def SceneFacts.refOf (sc : SceneFacts) (p : Part) : Option PartRef :=
           .edge (rs.mapIdx fun k r => source r (fs.getD k 0)) nth count steady
         | .face _ => .edge rs nth count steady
 
-/-- The part of `sc` that `r` names, `c?` being the change of the document's text since `r` was made.
-Its piece of source is told first, then its names. -/
+/-- The part of `sc` that `r` names, `c?` being the change of the document's text since `r` was
+made. Its piece of source is told first, then its names. -/
 def SceneFacts.find (sc : SceneFacts) (c? : Option Change) (r : PartRef) : Found :=
   let homes := (sc.links?.map (·.homes)).getD #[]
   -- the reference by its piece of source under the key that the piece has now
@@ -299,7 +301,8 @@ def SceneFacts.find (sc : SceneFacts) (c? : Option Change) (r : PartRef) : Found
     match sc.links?, f.range? with
     | some l, some x => (l.carried? c? x f.home f.uses).map fun p => { f with home := p.key }
     -- a piece of another module has the key of its definition
-    | some l, none => if l.parts.any fun p => p.key == f.home && p.module?.isSome then some f else none
+    | some l, none => if l.parts.any fun p => p.key == f.home && p.module?.isSome then some f else
+        none
     | none, _ => none
   let byName (f : FaceRef) : FaceRef := { f with home := "", place := f.tagPlace }
   let one : FaceRef → Found := fun f =>
@@ -336,8 +339,8 @@ def lostText (lost kept : Nat) : String :=
   let what := if lost == 1 then (if kept == 0 then "The selected part" else "One selected part")
     else s!"{lost} selected parts"
   let (is_, it) := if lost == 1 then ("is", "it") else ("are", "them")
-  s!"{what} could not be told for certain after the edit and {is_} no longer selected. A name in the \
-  recipe keeps {it}: .tagged \"bore\""
+  s!"{what} could not be told for certain after the edit and {is_} no longer selected. A name \
+  in the recipe keeps {it}: .tagged \"bore\""
 
 /-- The selection when the view shows the scene `s`, or when the links of that scene came
 (`links?`). `same` is true when `s` is a finer scene of the same solid and text as the scene before,
@@ -351,9 +354,10 @@ private def PartRef.sourced : PartRef → Bool
   | .face f => !f.home.isEmpty
   | .edge fs .. => fs.any (!·.home.isEmpty)
 
-/-- The selection in the scene `sc` that the view shows. The parts keep their places in another scene of
-the same version. In a scene of another version each is looked for, and the ones that cannot be told
-are given up with a sentence. Parts told by their source wait for the links of the new scene. -/
+/-- The selection in the scene `sc` that the view shows. The parts keep their places in another
+scene of the same version. In a scene of another version each is looked for, and the ones that
+cannot be told are given up with a sentence. Parts told by their source wait for the links of the
+new scene. -/
 def Selection.settle (sel : Selection) (sc : SceneFacts) : Selection := Id.run do
   let linked := sc.links?.isSome
   if sel.scene == sc.id && (sel.linked || !linked) then return sel

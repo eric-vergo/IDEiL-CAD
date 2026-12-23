@@ -26,6 +26,8 @@ fileicons
 image-reopen
 cad-view
 cad-gpu
+cad-pick
+cad-pick-cpu
 cad-controller
 search
 outline

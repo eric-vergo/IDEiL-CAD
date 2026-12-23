@@ -102,8 +102,8 @@ def cadPointer (s : State) (m : Mouse) (layers : Array Cad.LayerHandler := cadLa
     { q with owner := some h.layer, ownerButton := m.button }
   return ({ s' with focus := .editor }.modifyCad a.src hold, c)
 
-/-- A pinch, for the CAD view under the pointer in either editor group; the focus stays. Nothing else
-takes a pinch. -/
+/-- A pinch, for the CAD view under the pointer in either editor group; the focus stays. Nothing
+else takes a pinch. -/
 def cadPinch (s : State) (m : Mouse) : State × Array Cmd :=
   match s.cadPointer m with
   | some r => r
@@ -121,9 +121,9 @@ private def cadLeft (s : State) (m : Mouse) : State :=
   if (mousePt? l m).any fun (x, y) => s.cadOver l x y then s else
   s.modifyDoc fun d => { d with cad := { d.cad with sel := { d.cad.sel with pointed := none } } }
 
-/-- The motion `m` for the CAD views that do not get it as the active one: a part that the pointer left
-is no longer under it, and with no button held the view of the other editor group lights the part
-there. The focus stays. -/
+/-- The motion `m` for the CAD views that do not get it as the active one: a part that the pointer
+left is no longer under it, and with no button held the view of the other editor group lights the
+part there. The focus stays. -/
 def cadPointerLeft (s : State) (m : Mouse) : State :=
   if m.kind != .drag then s else
   let s := s.cadLeft m
@@ -134,8 +134,8 @@ def cadPointerLeft (s : State) (m : Mouse) : State :=
   | some (t, _) => { t.swapped with focus := s.focus }
   | none => t.swapped
 
-/-- The key `k` for the first layer of the active CAD view that takes it. An open ring takes its keys
-whatever pane has the focus. -/
+/-- The key `k` for the first layer of the active CAD view that takes it. An open ring takes its
+keys whatever pane has the focus. -/
 def cadLayerKey (s : State) (k : Key) (m : Mods) (layers : Array Cad.LayerHandler := cadLayers) :
     Option (State × Array Cmd) :=
   if !s.cadTakesInput || m.ctrl || m.alt then none else

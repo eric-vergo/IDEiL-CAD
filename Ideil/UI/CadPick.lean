@@ -10,11 +10,12 @@ import Ideil.UI.CadPart
 A line of sight of the camera (`Camera.ray`) meets the triangles of a scene and passes near its
 edges. The parts it meets come out in the order of their depth.
 
-The box tree (`PickIndex`) holds the triangles and the segments of the edges. An inner node holds the
-places of its two children. A leaf holds the start of its run of `PickIndex.order` and its length with
-`leafBit` set. A number of `order` below the count of triangles is a triangle, and the others are
-segments, counted from there. The line of sight is parallel to the camera's direction, so a node is
-left out when the outline of its box on the view's plane does not reach the place looked at.
+The box tree (`PickIndex`) holds the triangles and the segments of the edges. An inner node holds
+the places of its two children. A leaf holds the start of its run of `PickIndex.order` and its
+length with `leafBit` set. A number of `order` below the count of triangles is a triangle, and the
+others are segments, counted from there. The line of sight is parallel to the camera's direction, so
+a node is left out when the outline of its box on the view's plane does not reach the place looked
+at.
 
 ## Main definitions
 
@@ -105,7 +106,8 @@ structure Job where
   cell : Box
 
 /-- The coordinate of `p` on the axis `k` (0, 1 or 2). -/
-@[inline] def coord (p : Vec3) (k : Nat) : Float := if k == 0 then p.x else if k == 1 then p.y else p.z
+@[inline] def coord (p : Vec3) (k : Nat) : Float := if k == 0 then p.x else if k == 1 then p.y else
+    p.z
 
 /-- `p` with the coordinate `v` on the axis `k`. -/
 def setCoord (p : Vec3) (k : Nat) (v : Float) : Vec3 :=
@@ -116,8 +118,8 @@ def longAxis (b : Box) : Nat :=
   let (x, y, z) := (b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z)
   if x ≥ y && x ≥ z then 0 else if y ≥ z then 1 else 2
 
-/-- The items `first … first + count - 1` of `order` arranged so that those whose centre is below `at_`
-on the axis `k` come first, and the place where the others start. -/
+/-- The items `first … first + count - 1` of `order` arranged so that those whose centre is below
+`at_` on the axis `k` come first, and the place where the others start. -/
 def partition (centres : FloatArray) (order : Array UInt32) (first count k : Nat) (at_ : Float) :
     Array UInt32 × Nat := Id.run do
   let mut order := order
@@ -269,7 +271,8 @@ and for one seen from its side. -/
 def meets (s : Shape) (g : Sight) (t : Nat) : Option (Float × Float) :=
   let (a, b, c) := corners s t
   let (a, b, c) := (g.see a, g.see b, g.see c)
-  -- twice the areas of the three parts; two triangles with a common side get opposite numbers for it
+  -- twice the areas of the three parts; two triangles with a common side get opposite numbers for
+  -- it
   let wa := b.x * c.y - b.y * c.x
   let wb := c.x * a.y - c.y * a.x
   let wc := a.x * b.y - a.y * b.x
@@ -294,7 +297,8 @@ def nearest (a b : Vec3) : Float × Float :=
 an edge of it by the deviation that the scene states, and more where the face runs away steeply. -/
 def hidden (s : Shape) (g : Sight) (p : Vec3) : Bool :=
   let q := g.see p
-  let at_ : Sight := { g with origin := V.add g.origin (V.add (V.smul q.x g.right) (V.smul q.y g.up)) }
+  let origin := V.add g.origin (V.add (V.smul q.x g.right) (V.smul q.y g.up))
+  let at_ : Sight := { g with origin }
   let size := V.norm (V.sub s.box.hi s.box.lo)
   let dev := if s.deviation > 0 then s.deviation else 1e-3 * size
   let nt := triCount s

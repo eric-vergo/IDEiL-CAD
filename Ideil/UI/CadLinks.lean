@@ -12,9 +12,9 @@ ranges are of the version of the document that the scene shows, so nothing uses 
 is out of date (`Pane.outOfDate`).
 
 After an edit a piece is told again by its range, carried through the change of the text
-(`Change.ranges`). Its key alone does not tell it, because the key counts the pieces of a definition,
-and one put in before it moves the count. A change that takes the whole piece or cuts an end of it
-gives no piece.
+(`Change.ranges`). Its key alone does not tell it, because the key counts the pieces of a
+definition, and one put in before it moves the count. A change that takes the whole piece or cuts an
+end of it gives no piece.
 
 ## Main definitions
 
@@ -52,8 +52,8 @@ structure Links where
   faces : Array (Array Nat) := #[]
   deriving Repr, BEq, Inhabited
 
-/-- True when the piece `i` lies around the piece `j`. A parent has a smaller place than its child, and
-a parent that has not ends the search. -/
+/-- True when the piece `i` lies around the piece `j`. A parent has a smaller place than its child,
+and a parent that has not ends the search. -/
 def Links.around (l : Links) (i j : Nat) : Bool := Id.run do
   let mut j := j
   for _ in [0:l.parts.size] do

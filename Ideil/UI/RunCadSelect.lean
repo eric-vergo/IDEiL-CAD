@@ -13,10 +13,10 @@ import Ideil.UI.RunPanel
 The pointer lights and selects the parts of the solid shown, and the source text that made them is
 marked in the editor (`Cad.Selection`, `Cad.Links`):
 
-* the part under the pointer is lit; a left click selects it alone, with Shift (or Cmd) it is added or
-  taken away, and a click beside the solid selects nothing;
-* `n` selects the next part behind the one selected under the pointer, Enter goes to the source of the
-  selection, `F` frames it, and Escape gives it up;
+* the part under the pointer is lit; a left click selects it alone, with Shift (or Cmd) it is added
+  or taken away, and a click beside the solid selects nothing;
+* `n` selects the next part behind the one selected under the pointer, Enter goes to the source of
+  the selection, `F` frames it, and Escape gives it up;
 * a selection brings its source into view in the editor beside, without moving the text cursor;
 * the text cursor in a piece of source lights the faces that the piece made.
 
@@ -66,7 +66,8 @@ end RunCadSelect
 background of the editor. -/
 def Cad.sourceBg (th : Theme) : Color :=
   let pal := ThemePalette.ofTheme th
-  let over := ThemePalette.rgbOf (ThemePalette.wordIn pal Cad.Mark.selected.color ThemePalette.defaultBg)
+  let mark := Cad.Mark.selected.color
+  let over := ThemePalette.rgbOf (ThemePalette.wordIn pal mark ThemePalette.defaultBg)
   let base := ThemePalette.rgbOf (ThemePalette.wordIn pal th.editor.bg ThemePalette.defaultBg)
   let mix (a b : UInt8) : UInt8 := ((a.toNat * 35 + b.toNat * 65) / 100).toUInt8
   .rgb (mix over.r base.r) (mix over.g base.g) (mix over.b base.b)
@@ -142,7 +143,8 @@ def cadSelectMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
       | none => some (if more then s else s.cadUnselect a.src, #[])
   | _, _ => none
 
-/-- Selects the part behind the one selected under the pointer, the front one again after the last. -/
+/-- Selects the part behind the one selected under the pointer, the front one again after the last.
+-/
 def cadSelectNext (s : State) : State × Array Cmd :=
   let p := s.cur.cad
   let hits? : Option (System.FilePath × Array Cad.Part) := do
@@ -158,8 +160,8 @@ def cadSelectNext (s : State) : State × Array Cmd :=
       | none => 0
     (s.cadSelect src hits[i]! false, #[])
 
-/-- Goes to the source of the selection: the text cursor at the start of the piece that made the part
-selected first, in the group that has the document. -/
+/-- Goes to the source of the selection: the text cursor at the start of the piece that made the
+part selected first, in the group that has the document. -/
 def cadRevealSource (s : State) : State × Array Cmd :=
   let cad? := if s.cur.kind.isCad then some s.cur else
     s.allDocs.find? fun d => d.kind.isCad && d.kind.cadSrc? == some s.cur.doc.path
@@ -168,7 +170,8 @@ def cadRevealSource (s : State) : State × Array Cmd :=
   | some d =>
     let p := d.cad
     if p.sel.picked.isEmpty then s.say "Nothing is selected in the CAD view" else
-    if p.outOfDate then s.say "The CAD view is out of date: its source is known when the new solid is there" else
+    if p.outOfDate then
+      s.say "The CAD view is out of date: its source is known when the new solid is there" else
     match p.shownLinks? with
     | none =>
       s.say "The CAD view does not know which source made the selection"
@@ -187,8 +190,8 @@ def cadRevealSource (s : State) : State × Array Cmd :=
           let (s, c2) := s.jumpTo a
           (s, c ++ c1 ++ c2)
 
-/-- Selects, in the CAD view of the active document, the faces made by the piece of source at the text
-cursor and the pieces inside it. -/
+/-- Selects, in the CAD view of the active document, the faces made by the piece of source at the
+text cursor and the pieces inside it. -/
 def cadRevealInView (s : State) : State × Array Cmd :=
   let src := s.cur.doc.path
   match (s.allDocs.find? (·.kind == .cad src)).map (·.cad) with
@@ -223,8 +226,8 @@ def cadSelectKey (s : State) (k : Key) : Option (State × Array Cmd) :=
     | .enter => if sel.picked.isEmpty then none else some s.cadRevealSource
     | _ => none
 
-/-- `s` with the selection of each CAD view of its focused group brought to the scene shown, its links
-and the text cursor of `cursor?`: the document that has the focus and the place in it. -/
+/-- `s` with the selection of each CAD view of its focused group brought to the scene shown, its
+links and the text cursor of `cursor?`: the document that has the focus and the place in it. -/
 def cadFollowGroup (s : State) (cursor? : Option (System.FilePath × Nat × Nat)) : State := Id.run do
   if !s.docs.any (·.kind.isCad) then return s
   let mut s := s

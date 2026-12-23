@@ -9,7 +9,8 @@ import Ideil.UI.CadPane
 
 A face is named by the names that the recipe gives it and by the kind of its surface, an edge by its
 faces. The words say where the source is that made a selected part, and whether two pieces made it.
-They are the view's own; the names in them are the recipe's, made visible-safe where the scene is read.
+They are the view's own; the names in them are the recipe's, made visible-safe where the scene is
+read.
 
 ## Main definitions
 
@@ -91,8 +92,8 @@ def sourceText (p : Pane) (sh : Shape) (ps : Array Part) : String := Id.run do
   return if two then s!", made by {(l.sources sh ps[0]!).size} pieces of source: {text}"
     else s!", made by {text}"
 
-/-- What the view's status says while a part is pointed at or selected, or when a selection was given
-up; `none` without any of these. -/
+/-- What the view's status says while a part is pointed at or selected, or when a selection was
+given up; `none` without any of these. -/
 def partText? (p : Pane) : Option String := do
   let sc ← p.shownScene?
   let sel := p.sel

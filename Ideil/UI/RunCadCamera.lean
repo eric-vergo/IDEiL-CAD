@@ -16,8 +16,8 @@ The pointer turns, moves and zooms the camera of the view (`Cad.Camera.orbit`, `
 * on a trackpad two fingers turn, two fingers with Shift move, and a pinch zooms at the pointer. The
   solid stops when the fingers are lifted.
 
-The keys `1` to `7` show the front, back, left, right, top, bottom and isometric view, the arrows turn
-by `keyTurn`, and `+` and `-` zoom at the middle.
+The keys `1` to `7` show the front, back, left, right, top, bottom and isometric view, the arrows
+turn by `keyTurn`, and `+` and `-` zoom at the middle.
 
 A turn is about the scene's `z` axis and the horizontal axis of the view, so it never rolls the
 camera. A controller moves the same camera with rules of its own.
@@ -92,8 +92,8 @@ def pivotAt (p : Cad.Pane) (a : Cad.At) : Cad.Vec3 :=
     | some h => h.at_
     | none => Cad.V.smul 0.5 (Cad.V.add sc.scene.box.lo sc.scene.box.hi)
 
-/-- The camera `c` turned about `pivot` by a motion of (`du`, `dv`) halves of the view: the side of the
-solid that is in front goes with the pointer, also when the camera is upside down. -/
+/-- The camera `c` turned about `pivot` by a motion of (`du`, `dv`) halves of the view: the side of
+the solid that is in front goes with the pointer, also when the camera is upside down. -/
 def turned (c : Cad.Camera) (pivot : Cad.Vec3) (du dv : Float) : Cad.Camera :=
   let side : Float := if c.up.z < -1e-9 then -1 else 1
   c.orbit pivot (side * du * turnRate) (-dv * turnRate)

@@ -114,8 +114,8 @@ structure EditorFrame where
   hoverWord? : Option (Nat × Nat × Nat) := none
   /-- The active indent guide: its column and the lines `[a, b]` it is drawn on. -/
   activeGuide? : Option (Nat × Nat × Nat) := none
-  /-- The source of what is selected in the document's CAD view (`State.cadSpans`), and the background
-  that marks it. -/
+  /-- The source of what is selected in the document's CAD view (`State.cadSpans`), and the
+  background that marks it. -/
   cadSpans : Array (Pos × Pos) := #[]
   /-- See `cadSpans`. -/
   cadBg : Color := .default

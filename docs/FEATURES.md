@@ -148,6 +148,11 @@ and the command row says whether the behaviour is tested.
 | `cadIso` | CAD: Isometric View | none | `CadView: cad view: drawn, one run of lines for each edge at the golden positions: ` | n.a. (GUI only) | none | none |
 | `cadFit` | CAD: Fit View | none | `CadView: cad view: Fit View frames the box: half its width across, times the margin` | n.a. (GUI only) | none | none |
 | `cadRefresh` | CAD: Refresh View | none | `CadView: cad view: Refresh View forgets the failures and asks the worker again` | n.a. (GUI only) | none | none |
+| `cadRevealSource` | CAD: Reveal Source of Selection | none | `CadPointer: cad pointer: Reveal Source puts the text cursor there` | n.a. (GUI only) | `cad_pick` | none |
+| `cadRevealInView` | CAD: Select What the Source Here Makes | none | `CadPointer: cad pointer: Reveal in View selects it` | n.a. (GUI only) | none | none |
+| `cadClearSelection` | CAD: Clear Selection | none | `CadPointer: cad pointer: Escape clears the selection and leaves the view open` | n.a. (GUI only) | none | none |
+| `cadSelectNext` | CAD: Select Next Part under the Pointer | none | `CadPointer: cad pointer: n goes to the face behind, and round again` | n.a. (GUI only) | none | none |
+| `cadFitSelection` | CAD: Fit Selection | none | `CadPointer: cad pointer: F frames the selection` | n.a. (GUI only) | none | none |
 | `toggleSpaceMouse` | CAD: Toggle SpaceMouse | none | `SpaceMouseCamera: controller: the palette switch stops the reader and persists` | n.a. (GUI only) | `cad_controller` | none |
 | `splitEditor` | View: Split Editor Right | none | `SplitEditor: script: the split at 140 × 36 (border at col 84, tab bars on row 1)`; `PlaceholderMenuRegressions: a Lean tab with a worker: allowed` | `85_split_editor` | `split_mouse` | none |
 | `joinEditors` | View: Join Editors | none | `SplitEditor: joinEditors: the other group's tabs after the focused group's`; `SplitEditor: joinEditors without a split: message` | `85_split_editor` | none | none |

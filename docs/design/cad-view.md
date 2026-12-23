@@ -290,6 +290,59 @@ isometric along `(-1, 1, -1)`), keeping its target and `half`; `Camera.fit` cent
 and makes `half` the box's largest half extent across the view, times 1.05. The view sends both
 camera axes to the worker (`pictureWay`).
 
+## The pointer and the keys
+
+`State.cadCameraMouse` (`Ideil/UI/RunCadCamera.lean`) moves the camera:
+
+| Hand | What happens |
+| --- | --- |
+| middle drag | turns the solid about the point under the pointer, or about the middle of the scene when nothing is there |
+| Shift and middle drag | moves the solid with the pointer |
+| wheel | zooms at the pointer |
+| two fingers on a trackpad | turn; with Shift they move |
+| pinch | zooms at the pointer |
+
+One side of the view is a turn of 180 degrees. A turn is about the scene's `z` axis and the horizontal
+axis of the view, so the camera never rolls. The events that the system sends after the fingers are
+lifted do nothing. A zoom ends at 1024 times the scene's size, both ways. A drag goes on outside the
+view until the button is released. The keys `1` to `7` show the front, back, left, right, top, bottom
+and isometric view, the arrows turn by 15 degrees, `+` and `-` zoom, `f` fits the solid and `F` the
+selection.
+
+## Picking and the selection
+
+`Shape.hits` (`Ideil/UI/CadPick.lean`) gives the parts at a place of the view, the front one first. A
+box tree over the triangles and the edges' segments (`PickIndex`) is made once, in the task that
+decodes the scene. An edge counts within 5 window points, comes before the faces that meet in it, and
+is left out where a triangle hides it. A face without triangles is never found; its edges are.
+
+The part under the pointer is lit and named beside the pointer and in the status. A left click selects
+it. Shift adds a part or takes it away. A click beside the solid, Escape, and **CAD: Clear Selection**
+select nothing. `n` goes to the next part behind.
+
+The source text that made the selected parts (`Cad.Links`) is marked in the editor, which scrolls to
+it when it is beside; the text cursor stays. Enter, or **CAD: Reveal Source of Selection**, puts the
+text cursor there. The text cursor in a piece of source lights the faces that this piece made, and not
+those of the pieces inside it. When two pieces made a face, both are marked and the status names both.
+Nothing in the text is marked while the view is out of date. The CAD worker does not send links yet, so
+these marks need `Cad.Ready.links`.
+
+### After an edit
+
+`Selection.settle` looks for each selected part in the new solid. A piece of source is told again by
+its range, carried through the change of the text (`Cad.Change`), because its key counts the pieces
+before it. A name is the second way. The kind of the surface, the number of faces that share all this,
+and the direction of the face must agree too. A part with neither a source nor a name is found only
+where it has not moved. Whatever is not certain is given up, and the status says so and how a name
+keeps the part.
+
+### Without the 3D pass
+
+The picture of the CPU does not know the selection. The view draws the marked faces over it as runs of
+a grid of 384 cells a side (`Cad.Fill`), 96 while the camera moves, and the marked edges as thicker
+lines. This runs on the GUI's thread for each change of the marks or the camera. A scene of more than
+200,000 triangles has no filled faces on this path.
+
 ## Labels
 
 Under the picture, the view's rows hold its label, its status, and the worker's words, each
@@ -358,6 +411,11 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   picture and no scene, with the reason. Whole PNGs agree with the kernel on all sample recipes and
   a small cut from two directions. A block checks the three hidden and nine visible edges, six
   depths and face indices. A plate checks the hole, its rim and a rolled view.
+- `LeanTests/CadPick.lean`: the side of a cube under the pointer from eight views against the planes of
+  its sides, edges at the reach of the pointer, hidden edges, and the box tree against every triangle
+  of two samples. `IDEIL_CAD_PICK_TIMING=1` measures two million triangles.
+- `LeanTests/CadSelect.lean`: a selected wall, side and rim after edits of a plate's text.
+- `LeanTests/CadPointer.lean`: the gestures, the clicks and the marked source through `update`.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted
   folder, the view opened from the View menu, the live picture and edges shown with
   Metal unavailable (the test setting `cad-no-metal`). The flow checks the visible and hidden lines
