@@ -501,8 +501,8 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
   let drop : BaseIO Unit := locked <| checks.modify (·.filter (·.id != id))
   locked <| checks.modify (·.push { id, env, term := e, bytes, limit, work, owner })
   let build := s.lease.build
-  let check : CoreM (Except Failure BoundRequest) := do
-    Budget.within ((← IO.monoMsNow) + limit) fun fuel =>
+  let check (deadline : Nat) : CoreM (Except Failure BoundRequest) :=
+    Budget.within deadline fun fuel =>
       (bindRequest fuel build depth result e #[] bytes).run
   let ctx := { (← readThe Core.Context) with cancelTk? := some cut }
   let state := { (← getThe Core.State) with env }
@@ -520,13 +520,19 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
     if mine then
       -- an edit that takes the command away ends the check, and no later command finds it
       let over ← IO.mkRef false
+      let deadline := (← IO.monoMsNow) + limit
       discard <| BaseIO.asTask (prio := .dedicated) do
         while !(← over.get) do
           unless ← wanted do
             drop
             cut.set
+          -- the kernel needs seconds to give back the memory of a check that was cut, and nobody
+          -- waits for that (the first answer of a promise stands)
+          if (← IO.monoMsNow) ≥ deadline + 500 && !(← answer.isResolved) then
+            answer.resolve (.error .timeout)
+            ended.resolve ()
           IO.sleep 50
-      let r ← run check
+      let r ← run (check deadline)
       locked <| checksBusy.modify (· - 1)
       if let .ok r := r then
         kept := true

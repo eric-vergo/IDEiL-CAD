@@ -173,7 +173,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/MeasureData.lean",
     "cb5fbd2f94bf6eece7dbb338a8e22d8092f33b6711a7c3577670bc208b7289af"),
   ("cadview/CadView/Cad/MeasureMemo.lean",
-    "11245edf131a8707e2b83fbf295a991c32a0940e39adf6f9d12172d8f6041a04"),
+    "a99aecdd8af386aea6a42d6a4e887028402ce71b3b97921d98b4afa528f7a46c"),
   ("cadview/CadView/Cad/MeasureParent.lean",
     "4a47457cc31f7abad117cb9c0ded93b154170bee4164f8a25eef675e43b24206"),
   ("cadview/CadView/Cad/MeasurePin.lean",
