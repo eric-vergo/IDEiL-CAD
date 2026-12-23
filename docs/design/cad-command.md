@@ -969,7 +969,10 @@ viewport asks for it, in a process that its supervisor can end.
 `cad.timeout` (default 30,000 milliseconds) is the limit of the whole command: Lean's check of the
 recipe, the measuring program and the bounds end there, and a check that is cut short gives the
 weaker label. An option in a file changes it for the rest of the file. The check of a value that is
-there gets five seconds at least. The measuring program is also
+there gets five seconds at least. In an engine that elaborates the command again later, Lean's check
+that the recipe is the value of the term gets five seconds at most, unless `cad.timeout` is above its
+default: no message is there before it ends. A recipe from `filleted` or `chamfered` usually needs
+longer, so its values are approximate and its bounds not confirmed there. The measuring program is also
 stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
 of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
 in an engine that elaborates it again later, unless `cad.timeout` is above its default. That code cannot be stopped. A solid that takes
@@ -1034,8 +1037,8 @@ elaborates the same text again over the same import, from the highest such comma
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.
 - *The label.* The run that has the value from the memo has the whole of `cad.timeout` for the independent
-  measurement. A solid that needs longer than that is shown as approximate, with the reason. A longer
-  `cad.timeout` gives it the time.
+  measurement, after Lean's check of the recipe (section "Cost"). A solid that needs longer than that is
+  shown as approximate, with the reason. A longer `cad.timeout` gives it the time.
 - *The cost.* The commands below the solid are elaborated one time more.
 
 Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).

@@ -821,8 +821,8 @@ private structure BoundsJob where
   /-- The computation. -/
   task : Task Measure.BoundsAnswer
   /-- The recipe that Lean's kernel accepted for the term, when the verified measuring program
-  computes the bounds; else they are not confirmed. -/
-  bound? : Option Measure.BoundRequest
+  computes the bounds; else they are not confirmed, for this reason. -/
+  bound : Except Measure.Failure Measure.BoundRequest
 
 /-- How long a command with a host that hears of late answers waits for the bounds beside a value
 that it has, in milliseconds. -/
@@ -832,21 +832,29 @@ private def boundsPatience : Nat := 500
 private def valuePatience : Nat := 2000
 private def longestWait : Nat := 15000
 
+/-- How long such a command lets Lean's kernel check that a recipe is the value of the term, in
+milliseconds. No message is there before the check ends, and one that is cut gives the weaker label.
+A `cad.timeout` above the usual one asks to wait for it (`patient`). -/
+private def checkPatience : Nat := 5000
+
+private def checkBy (deadline : Nat) (patient : Bool) : BaseIO Nat := do
+  let soon := (← IO.monoMsNow) + checkPatience
+  return if patient then deadline else min deadline soon
+
 private def startBounds (session : Measure.Session) (whole : Piece) (depth deadline limit : Nat)
-    (recipe : ByteArray) : CoreM (Option BoundsJob) := do
+    (patient : Bool) (recipe : ByteArray) : CoreM (Option BoundsJob) := do
   let hosted := session.lease.tool.isSome && (← session.status) == .live
   let build := if hosted then session.lease.build else ⟨Array.replicate 32 0⟩
   let some bytes := Measure.proposedFor? build depth whole.result recipe | return none
   let some request := Measure.request? bytes | return none
-  let bound? ← if !hosted then pure none else onTask do
-    Measure.Budget.within deadline fun fuel => do
-      let bound ← (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run
-      return bound.toOption
+  let bound ← if !hosted then pure (.error .origin) else onTask do
+    Measure.Budget.within (← checkBy deadline patient) fun fuel =>
+      (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run
   -- bounds that nothing confirms are never found under the key of confirmed ones
-  let key := if bound?.isSome then bytes else "weak".toUTF8 ++ bytes
+  let key := if bound.isOk then bytes else "weak".toUTF8 ++ bytes
   let task ← Measure.boundsTask session key limit
-    (Measure.calculateBounds session bound? request.value limit)
-  return some { key, task, bound? }
+    (Measure.calculateBounds session bound.toOption request.value limit)
+  return some { key, task, bound }
 
 /-- What the command says of the bounds of `job?` now. With a host that elaborates the command again
 it waits `patience` milliseconds, else until they are there. -/
@@ -854,7 +862,7 @@ private def boundsNow (session : Measure.Session) (job? : Option BoundsJob) (lim
     CoreM Bounds := do
   let some job := job? | return .off
   let told : Measure.BoundsAnswer → Bounds
-    | .ok a => .found a job.bound?.isSome
+    | .ok a => .found a job.bound.isOk
     | .error why => .none why
   let hosted := session.lease.late?.isSome
   -- (the computation ends by itself at its limit)
@@ -876,14 +884,17 @@ private def waitUntil (session : Measure.Session) (ms : Nat) (ready : BaseIO Boo
 
 private def bindWhole (session : Measure.Session) (fuel : Measure.Budget) (whole : Piece)
     (depth deadline : Nat) (c : Measure.Candidate) (p : Proposals)
-    (known? : Option Measure.BoundRequest) :
+    (known? : Option (Except Measure.Failure Measure.BoundRequest)) :
     ExceptT Measure.Failure CoreM (Measure.BoundRequest × Measure.Completed) := do
   unless (← session.status) == .live do throwThe Measure.Failure .origin
   if let some why := p.failure then throwThe Measure.Failure why
+  -- the check of the same recipe for the same term does not begin again where it failed
+  if let some (.error why) := known? then throwThe Measure.Failure why
   let build := session.lease.build
   let some bytes := Measure.proposed? build depth whole.result c p.values
     | throwThe Measure.Failure .data
-  let b ← Measure.bindRequest fuel build depth whole.result whole.expr p.args bytes known?
+  let b ← Measure.bindRequest fuel build depth whole.result whole.expr p.args bytes
+    (known?.bind (·.toOption))
   return (b, ← Measure.confirm session b deadline)
 
 -- Never trust a diagnostic part to move a clean warning unless its own recipe checks.
@@ -902,8 +913,11 @@ private def needsSurfs (w : KernelWord) : Bool := !w.exact && !w.inexact.isEmpty
 
 -- Keep all kernel calls on one task. The extended kernel environments never leave the task.
 private def choose (session : Measure.Session) (all : Array Piece) (depth deadline : Nat)
-    (c : Measure.Candidate) (p : Proposals) (known? : Option Measure.BoundRequest) :
-    CoreM (Measure.Selection × Array (List Surf)) := Measure.Budget.within deadline fun fuel => do
+    (patient : Bool) (c : Measure.Candidate) (p : Proposals)
+    (known? : Option (Except Measure.Failure Measure.BoundRequest)) :
+    CoreM (Measure.Selection × Array (List Surf)) := do
+  let stop ← checkBy deadline patient
+  Measure.Budget.within stop fun fuel => do
   let confirmation ← (bindWhole session fuel all[0]! depth deadline c p known?).run
   let sel := Measure.select c.outcome p.marks confirmation
   let localize := match sel.outcome with
@@ -1047,13 +1061,13 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
 -- The candidate `c` was measured at the depth `first`. Where that is `noComparison` and there are
 -- no bounds to hold its volume against, `compared` gives it with the comparison at `depth`.
 private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s : Scan)
-    (forms : CsimpForms) (budget first depth deadline limit : Nat) (c : Measure.Candidate)
-    (compared : Nat → CoreM (Option Measure.Candidate)) (job? : Option BoundsJob) :
-    TermElabM Unit := do
+    (forms : CsimpForms) (budget first depth deadline limit : Nat) (patient : Bool)
+    (c : Measure.Candidate) (compared : Nat → CoreM (Option Measure.Candidate))
+    (job? : Option BoundsJob) : TermElabM Unit := do
   let p ← anglesOf session (← getEnv) all[0]!.expr s forms budget deadline
   if (← session.status) == .stale then return
-  let known? := job?.bind (·.bound?)
-  let (sel, surfaces) ← onTask (choose session all first deadline c p known?)
+  let known? := job?.map (·.bound)
+  let (sel, surfaces) ← onTask (choose session all first deadline patient c p known?)
   Core.checkInterrupted
   let bounds ← match sel.outcome with
     | .measured .. | .failed .. => boundsNow session job? limit boundsPatience
@@ -1067,7 +1081,7 @@ private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s 
     let deadline := max deadline ((← IO.monoMsNow) + 5000)
     if let some k ← compared deadline then
       c := k
-      (sel, surfaces) ← onTask (choose session all depth deadline c p known?)
+      (sel, surfaces) ← onTask (choose session all depth deadline patient c p known?)
   if (← session.status) == .stale then return
   let prior ← Core.getMessageLog
   let mut surfs := surfaces
@@ -1196,7 +1210,7 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     waitUntil session (← waits) do return (← IO.hasFinished task) || (← IO.hasFinished recipe)
     if (← IO.hasFinished recipe) && (← left) > 0 then
       if let some bytes := recipe.get then
-        job? ← startBounds session whole first deadline limit bytes
+        job? ← startBounds session whole first deadline limit patient bytes
     let job := job?
     waitUntil session (← waits) do
       if ← IO.hasFinished task then return true
@@ -1239,7 +1253,7 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     let win := Window.mk session deadline
     if bounded && job?.isNone then
       if let some bytes := c.recipe then
-        job? ← startBounds session whole first deadline limit bytes
+        job? ← startBounds session whole first deadline limit patient bytes
     match c.outcome with
     | .refused why =>
       let all ← piecesOf whole trees
@@ -1256,8 +1270,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     | .measured .. =>
       let compared := fun deadline =>
         comparedAt session { key with depth } result c deadline (start depth)
-      confirmAndReport session (← piecesOf whole trees) s forms budget first depth deadline limit c
-        compared job?
+      confirmAndReport session (← piecesOf whole trees) s forms budget first depth deadline limit
+        patient c compared job?
       return
   discard <| publish session prior false
 
