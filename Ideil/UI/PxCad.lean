@@ -2,6 +2,9 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.PxCadSelect
+import Ideil.UI.PxRing
+import Ideil.UI.PxSketch
 import Ideil.UI.View
 
 /-!
@@ -18,8 +21,8 @@ the triangles, and no line is drawn here (`Cad.Pane.gpuWanted`).
 `gpuViews` gives the views that the 3D pass is to draw in a frame: the active CAD view of each
 editor group whose scene has triangles, with its square in points.
 
-`overlay` is the one function that makes the lines of a view: a filter of the edges (by their tag
-or their source) goes there.
+`overlay` is the one function that makes the lines of a view. Over them come the selection
+(`PxCadSelect.ops`), the sketch (`PxSketch.ops`) and the open ring (`PxRing.ops`).
 
 ## References
 
@@ -44,19 +47,20 @@ def overlay (p : Cad.Pane) (g : Cad.Pane.Geom) (c : Color) : Array ChromeOp :=
   (p.segments g).flatMap fun run =>
     run.map fun (x0, y0, x1, y1) => ChromeOp.line x0 y0 x1 y1 c 1 a
 
-/-- The lines of the CAD view of the state `s` (its active tab), empty for another tab kind, under
-an overlay or the key reference, and without pixel chrome. -/
+/-- The lines, the selection and the sketch of the CAD view of the state `s` (its active tab), empty
+for another tab kind, under an overlay or the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   if !s.isGui || l.tooSmall || s.overlay.isSome || s.mode != .normal || !s.cur.kind.isCad then #[]
   else
   match RunCad.geom? l s.cur.cad with
-  | some g => overlay s.cur.cad g s.theme.editor.fg
+  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
   | none => #[]
 
-/-- The lines of the CAD views of both editor groups. -/
+/-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
   groupOps s l ++
-    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; groupOps s2 (layout s2))
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; groupOps s2 (layout s2)) ++
+    (if s.ring.isSome then PxRing.ops s l else #[])
 
 /-- A CAD view that the GUI's 3D pass is to draw in a frame. -/
 structure GpuView where
@@ -81,6 +85,8 @@ structure GpuView where
   clear : Color
   /-- The colour of the edges (the editor's text). -/
   edge : Color
+  /-- The marked parts of the scene, each with its mark. -/
+  marks : Array (Cad.Part × Cad.Mark) := #[]
 
 /-- The CAD view of the state `s` (its active tab) when the 3D pass is to draw it: a scene with
 triangles that the pass did not refuse, a tab with its identity, and a square in points; `none`
@@ -95,7 +101,8 @@ def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   let (x, y, side) := RunCad.squarePt g
   if side == 0 then none
   return { src, uid := s.cur.uid, scene, camera := p.camera, x, y, side, stale := p.outOfDate,
-           clear := s.theme.editor.bg, edge := s.theme.editor.fg }
+           clear := s.theme.editor.bg, edge := s.theme.editor.fg,
+           marks := p.sel.marks }
 
 /-- The CAD views of both editor groups that the 3D pass is to draw in the frame of `s`. The work
 is constant for each view: nothing here reads the scene's triangles. -/

@@ -4,7 +4,12 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
-import Ideil.UI.CadCamera
+import Ideil.Term.Input
+import Ideil.UI.CadColor
+import Ideil.UI.CadLoad
+import Ideil.UI.CadPick
+import Ideil.UI.CadReady
+import Ideil.UI.CadSketch
 import Ideil.UI.Ndof
 
 /-!
@@ -50,16 +55,16 @@ view needs next (`Pane.next?`) and where each thing is drawn (`Pane.geom`, `Pane
 
 namespace Ideil.UI.Cad
 
-/-- True if the line `l` holds a `#cad` command: `#cad` is a word of its code (`Core.codeWords`,
-outside a `--` comment). It can be at the start of the line, after `… in`
+/-- True if the line `l` holds a `#cad` or a `#sketch` command: `#cad`, say, is a word of its code
+(`Core.codeWords`, outside a `--` comment). It can be at the start of the line, after `… in`
 (`set_option cad.timeout 60000 in #cad part`) or have its term glued to it (`#cad(part)`).
 `#cadence` is another word. A line without `#` is not split into words. -/
 def lineHasCad (l : String) : Bool :=
-  l.contains '#' && (Core.codeWords l).contains "#cad"
+  l.contains '#' && ["#cad", "#sketch"].any (Core.codeWords l).contains
 
-/-- For each of `lines`, a whole document's or its first lines, whether it holds a `#cad` command:
-`lineHasCad` of the line without its comments, doc comments and strings, which can go over several
-lines (`Lang.Lex.scanLine`). A comment that speaks of `#cad` is no command. -/
+/-- For each of `lines`, a whole document's or its first lines, whether it holds a `#cad` or a
+`#sketch` command: `lineHasCad` of the line without its comments, doc comments and strings, which
+can go over several lines (`Lang.Lex.scanLine`). A comment that speaks of `#cad` is no command. -/
 def commandLines (lines : Array String) : Array Bool := Id.run do
   let mut out := Array.mkEmpty lines.size
   let mut st := Lang.Lex.State.normal
@@ -93,22 +98,42 @@ structure Solid where
   /-- The line of the term's start (from 0), when the worker's range of it was a range of the
   document. -/
   line? : Option Nat := none
+  /-- True for a sketch, the definition of a `#sketch` command. -/
+  sketch : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- A request of a CAD view to the CAD worker. -/
 inductive Ask where
-  /-- The solids of the document at `version`. -/
+  /-- The solids and sketches of the document at `version`. -/
   | list (version : Nat)
-  /-- The scene of `decl` at `version`. -/
-  | scene (version : Nat) (decl : Lean.Name)
-  /-- A picture at `size` pixels with one mark per point of the named scene. -/
+  /-- The scene of `decl`, with the deviation one of `divisions` parts of the recipe box. -/
+  | scene (version : Nat) (decl : Lean.Name) (divisions : Nat)
+  /-- A picture at `size` pixels with one mark for each point of the named scene. -/
   | picture (version : Nat) (decl : Lean.Name) (way : Array UInt64) (size : Nat)
       (sceneHash : String) (points : Nat)
+  /-- The links of the scene shown. -/
+  | links (version : Nat) (decl : Lean.Name) (sceneHash : String)
+  /-- The sketch `decl` as it stands in the document. -/
+  | sketch (version : Nat) (decl : Lean.Name)
+  /-- The numeric answer while a point of the sketch is dragged: `serial` counts the moves. -/
+  | drag (version : Nat) (decl : Lean.Name) (serial point : Nat) (x y : UInt64)
   deriving Repr, BEq, Inhabited
 
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
-  | .list v | .scene v _ | .picture v .. => v
+  | .list v | .scene v .. | .picture v .. | .links v .. | .sketch v _ | .drag v .. => v
+
+/-- The layers of a CAD view that take the pointer, in their order. -/
+inductive Layer where
+  /-- An open ring, or a press that may open one. -/
+  | ring
+  /-- A sketch tool or a drag of a sketch point. -/
+  | sketch
+  /-- Turning, moving, zooming. -/
+  | camera
+  /-- Pointing and selecting. -/
+  | select
+  deriving Repr, BEq, Inhabited
 
 /-- The plane of a view: the directions to the right and up on the screen. -/
 structure Basis where
@@ -162,41 +187,6 @@ def half (p : Picture) : Float := p.frame[11]!
 
 end Picture
 
-/-- What a CAD view keeps of a scene of the CAD worker: its box, its triangles, the points of its
-edges, the deviation it states, and its message (the worker's words). No label of a part is kept:
-everything the view shows is approximate. The shell makes it from the decoded scene
-(`App.Cad.shapeOf`), whose decoder checked each count and index. -/
-structure Shape where
-  /-- The content hash from the verified scene answer. -/
-  sceneHash : String := ""
-  /-- The total number of points in its edges. -/
-  points : Nat := 0
-  /-- A box that holds every point. -/
-  box : Box := {}
-  /-- The vertex table of the triangles: six numbers a vertex, its position, then its normal. -/
-  verts : FloatArray := .empty
-  /-- The triangles of every face, three indices into `verts` each, counter-clockwise seen from
-  outside the solid. -/
-  tris : Array UInt32 := #[]
-  /-- The deviation that the scene states (`CadView.Scene.deviation`); `0` when it states none. -/
-  deviation : Float := 0
-  /-- The polylines of the edges in the scene's order, three coordinates per point. -/
-  edges : Array FloatArray := #[]
-  /-- The scene's message. -/
-  message : String := ""
-  deriving Inhabited
-
-/-- True when `s` has a triangle to draw. -/
-def Shape.hasTriangles (s : Shape) : Bool := s.tris.size ≥ 3
-
-/-- The bytes that the 3D pass holds for the mesh of `s` (`IdeilGui.Pass3D.Mesh.byteSize`): 24 a
-vertex, 12 a triangle, 12 a point of an edge and 4 a segment. -/
-def Shape.meshBytes (s : Shape) : Nat :=
-  let (pts, segs) := s.edges.foldl (fun (p, g) e =>
-    let n := e.size / 3
-    (p + n, g + (n - 1))) (0, 0)
-  24 * (s.verts.size / 6) + 12 * (s.tris.size / 3) + 12 * pts + 4 * segs
-
 /-- A scene of the CAD worker, decoded. `id` tells scenes apart (two scenes are equal when their
 `id`s are). -/
 structure SceneData where
@@ -208,6 +198,8 @@ structure SceneData where
   decl : Lean.Name
   /-- The scene's geometry. -/
   scene : Shape
+  /-- The divisions of the longest side of the recipe box that it was asked with. -/
+  divisions : Nat := settledDivisions
   deriving Inhabited
 
 instance : BEq SceneData := ⟨fun a b => a.id == b.id⟩
@@ -219,6 +211,8 @@ boxes, their counts of edges and their messages are. -/
 structure SceneMsg where
   /-- The scene's geometry. -/
   scene : Shape
+  /-- See `SceneData.divisions`. -/
+  divisions : Nat := settledDivisions
   deriving Inhabited
 
 instance : BEq SceneMsg where
@@ -273,6 +267,8 @@ structure GpuNote where
   why : String := ""
   /-- The number of the pass's draws of the view: each new draw makes the frame that shows it. -/
   draws : Nat := 0
+  /-- True when the pass drew the scene but not every mark: there were more than it takes. -/
+  marksCut : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-! ## The picture's direction -/
@@ -350,6 +346,22 @@ structure Pane where
   scenes : Nat := 0
   /-- What the GUI's 3D pass did with a scene of the view, the last it reported. -/
   gpu : Option GpuNote := none
+  /-- The clock (`State.nowMs`) when the shell sent the request of `asking`. -/
+  askedAt : Nat := 0
+  /-- The parts selected and pointed at. -/
+  sel : Selection := {}
+  /-- Which source text made the parts of a scene (`shownLinks?`). -/
+  links : Option Links := none
+  /-- Ask for the links of the scene shown. -/
+  wantLinks : Bool := Ready.links
+  /-- The scenes to ask for. -/
+  load : Load := {}
+  /-- The layer that took a press and gets every event until the release. -/
+  owner : Option Layer := none
+  /-- The button of the press that `owner` took. -/
+  ownerButton : Ideil.Term.MouseButton := .none
+  /-- Sketch mode. -/
+  sketch : SketchPane := {}
   deriving Inhabited
 
 namespace Pane
@@ -422,23 +434,46 @@ def refreshOverlay (p : Pane) : Pane :=
     if p.overlay.sceneId == sc.id && p.overlay.basis == b then p
     else { p with overlay := .of sc b }
 
-/-- The next request of the view, or `none` when it has what it needs or a request failed: the
-list for its version, the scene of the solid picked, then its picture along the camera's direction,
-unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
-not trusted. -/
+/-- The links of the scene shown, `none` while the view is out of date or they have not come. -/
+def shownLinks? (p : Pane) : Option Links := do
+  if p.outOfDate then none
+  let sc ← p.shownScene?
+  p.links.filter fun l => !l.sceneHash.isEmpty && l.sceneHash == sc.scene.sceneHash
+
+/-- True when the solid picked is a sketch. -/
+def picksSketch (p : Pane) : Bool := p.solids.any fun d => d.sketch && p.pick == some d.decl
+
+/-- The next request of the view, or `none` when it has what it needs or a request failed. The
+order is: the newest move of a dragged sketch point, the list for the view's version, the sketch
+picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links, and then
+its picture along the camera's direction, unless the 3D pass is to draw the scene shown
+(`gpuWanted`). Nothing is asked in a folder that is not trusted. -/
 def next? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
+  let open_ (a : Ask) : Bool := (p.failure? a).isNone
+  if let (some (point, n), some data) := (p.sketch.drag?, p.sketch.data?) then
+    if n > p.sketch.dragged && data.version == p.version then
+      let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
+        p.sketch.dragAt.2.toBits
+      if open_ a then return a
   if p.listed != some p.version then
     let a := Ask.list p.version
-    if (p.failure? a).isSome then none
+    if !open_ a then none
     return a
   let d ← p.pick
-  if !(p.scene.any fun s => s.version == p.version && s.decl == d) then
-    let a := Ask.scene p.version d
-    if (p.failure? a).isNone then return a
-  if p.gpuWanted then none
+  if p.picksSketch then
+    if p.sketch.data?.any fun s => s.version == p.version && s.decl == d then none
+    let a := Ask.sketch p.version d
+    if open_ a then return a else none
+  let have_ := (p.scene.filter fun s => s.version == p.version && s.decl == d).map (·.divisions)
+  let steps := p.load.steps.filter fun n => open_ (.scene p.version d n)
+  if let some n := { p.load with steps }.next? have_ then return .scene p.version d n
   let sc := p.shownScene?.filter (·.version == p.version)
   let hash := (sc.map (·.scene.sceneHash)).getD ""
+  if p.wantLinks && !hash.isEmpty && !(p.links.any (·.sceneHash == hash)) then
+    let a := Ask.links p.version d hash
+    if open_ a then return a
+  if p.gpuWanted then none
   let points := (sc.map (·.scene.points)).getD 0
   let current := p.shownPicture?.filter (·.version == p.version)
   if current.any (·.size > previewSize) then none
@@ -447,7 +482,7 @@ def next? (p : Pane) : Option Ask := do
     | none => previewSize
     | some pic => if pic.elapsedMs > 1200 then 160 else pictureSize
   let a := Ask.picture p.version d p.way size hash points
-  if (p.failure? a).isSome then none
+  if !open_ a then none
   return a
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
@@ -459,6 +494,8 @@ def waitingText? (p : Pane) : Option String :=
   match p.next? with
   | some (.list _) => some "reading the document's solids…"
   | some (.scene ..) => some "computing the edges…"
+  | some (.sketch ..) => some "solving the sketch…"
+  | some (.links ..) | some (.drag ..) => none
   | some (.picture _ _ _ size ..) =>
     if size > previewSize then some "preview while computing the full picture…"
     else some "computing the picture…"
@@ -502,7 +539,21 @@ structure Geom where
   ay : Float := 0
   /-- See `ax`. -/
   by_ : Float := 0
+  /-- Half the side of the view's square in halves of the camera's square (`Camera.half`): larger
+  than 1 when the picture of the CPU makes the view's square larger. -/
+  zoom : Float := 1
   deriving Inhabited
+
+/-- The place `(u, v)` of the view under the window point `(x, y)`, as `Camera.project` gives it:
+`(0, 0)` at the centre, `u` to the right and `v` up. -/
+def Geom.toView (g : Geom) (x y : Float) : Float × Float :=
+  if g.side > 0 then
+    ((2 * (x - g.sx) / g.side - 1) * g.zoom, (1 - 2 * (y - g.sy) / g.side) * g.zoom)
+  else (0, 0)
+
+/-- The window point of the place `(u, v)` of the view: `Geom.toView` the other way. -/
+def Geom.ofView (g : Geom) (u v : Float) : Float × Float :=
+  (g.sx + (u / g.zoom + 1) * g.side / 2, g.sy + (1 - v / g.zoom) * g.side / 2)
 
 /-- The geometry of the view drawn in the rectangle `(x, y, w, h)` of points: the largest square
 centred in it is the view's square (`display`). The picture's square is rounded to whole points,
@@ -515,6 +566,7 @@ def geom (p : Pane) (x y w h : Nat) : Geom := Id.run do
   let (cx, cy, hh) := p.display
   if !(hh > 0) || side ≤ 0 then return { sx, sy, side }
   let k := side / (2 * hh)
+  let zoom := if p.camera.half > 0 then hh / p.camera.half else 1
   match p.shownPicture? with
   | some pic =>
     let (fx, fy) := pic.centre
@@ -525,16 +577,18 @@ def geom (p : Pane) (x y w h : Nat) : Geom := Id.run do
     -- Cull the invisible quad and keep the coordinates within the precision of Float32.
     if qs ≤ 0 || qs > 8388608 || !(fh > 0) || qx + qs ≤ roundInt sx ||
         qy + qs ≤ roundInt sy || qx ≥ roundInt (sx + side) || qy ≥ roundInt (sy + side) then
-      return { sx, sy, side, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k, by_ := k }
+      return { sx, sy, side, zoom, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k,
+               by_ := k }
     let qs := qs.toNat
     -- the texture's square, and the lines placed by it: pixel `i` of the picture is
     -- `[qx + i·qs/size, qx + (i+1)·qs/size]`, its centre at `fx - fh + (i + 1/2)·step`
     let kq := Float.ofNat qs / (2 * fh)
-    return { sx, sy, side, quad? := some (qx, qy, qs),
+    return { sx, sy, side, zoom, quad? := some (qx, qy, qs),
              ax := Float.ofInt qx - (fx - fh) * kq, bx := kq,
              ay := Float.ofInt qy + (fy + fh) * kq, by_ := kq }
   | none =>
-    return { sx, sy, side, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k, by_ := k }
+    return { sx, sy, side, zoom, ax := sx + (hh - cx) * k, bx := k, ay := sy + (cy + hh) * k,
+               by_ := k }
 
 /-- The segment `(x0, y0)`–`(x1, y1)` cut to the square `g` (Liang–Barsky), or `none` when no
 part of it is inside. -/

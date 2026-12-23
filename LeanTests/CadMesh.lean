@@ -613,7 +613,7 @@ def sharedEdges (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit 
 
 /-- The checks of the scene of `m` (the boundary `b`), named `what`. -/
 def sceneChecks (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit := do
-  let s := m.scene
+  let s := m.partScene b
   match CadView.Scene.encodeChecked s with
   | .error e => check s!"cad mesh: the scene of {what} is written" false (repr e).pretty
   | .ok bytes =>
@@ -633,9 +633,22 @@ def sceneChecks (check : Check) (what : String) (b : Brep) (m : Mesh) : IO Unit 
     s!"{fs.size} faces of the boundary, {m.faces.size} of the mesh"
   check s!"cad mesh: the faces of {what} have distinct identifiers"
     ((ids.toList.eraseDups).length == ids.size) s!"{ids}"
-  check s!"cad mesh: every part of {what} is labeled approximate, with no tag and no source"
-    (s.faces.all (fun f => f.label == .approximate && f.tag == "" && f.source.isNone) &&
-      s.edges.all (fun e => e.label == .approximate && e.tag == "" && e.source.isNone)) ""
+  check s!"cad mesh: every part of {what} is labeled approximate, with no name"
+    (s.faces.all (fun f => f.label == .approximate && f.tags.isEmpty) &&
+      s.edges.all (·.label == .approximate)) ""
+  check s!"cad mesh: each face of {what} names the kind of its surface"
+    (m.faces.size == s.faces.size && (m.faces.zip s.faces).all fun (a, b) =>
+      b.surface == a.kind && !a.kind.isEmpty) s!"{s.faces.map (·.surface)}"
+  -- The names of the edges against the kernel's own: the faces of each and its place.
+  let wanted := (b.edgeTags (Solid.block (vec 0 0 0) (vec 1 1 1))).toArray.map fun e =>
+    (e.faces.map fun f => faceId f.surf f.out, e.nth)
+  check s!"cad mesh: each edge of {what} names its faces and its place as the kernel does"
+    (s.edges.all fun e => match wanted[e.id.toNat]? with
+      | none => false
+      | some (ids, nth) =>
+        let mine := (e.faces.map fun i => s.faces[i.toNat]!.id.toNat).toList
+        e.nth.toNat == nth && mine.all ids.contains && ids.all mine.contains)
+    s!"{s.edges.map fun e => (e.faces, e.nth)} for {wanted}"
   check s!"cad mesh: the scene of {what} states the mesh's bound"
     (s.deviation == (m.bound?).getD 0 && s.bound? == m.bound?) s!"{s.deviation}"
   -- Every point of an edge's polyline is, bit for bit, a vertex of each face along it.
@@ -961,9 +974,15 @@ private def recipeChecks (check : Check) : IO Unit := do
   let named := (block.tagged "x|:").tagged "α"
   let .ok faces := decode named | check "cad mesh: a tagged block reads back" false ""
   check "cad mesh: ordered names reach faces and their edges"
-    (faces.faces.size == 6 && faces.faces.all (·.tag == "2:α3:x|:") &&
+    (faces.faces.size == 6 && faces.faces.all (·.tags == #["α", "x|:"]) &&
       faces.edges.size == 12 && faces.edges.all fun e =>
-        e.tag.startsWith "0|" && (e.tag.splitOn "/2:α3:x|:").length == 3) ""
+        e.faces.size == 2 && e.nth == 0 && e.steady) ""
+  let many := (List.range 40).foldl (fun s i => Solid.tagged s s!"n{i}") block
+  let .ok manyNames := decode many | check "cad mesh: a block of 40 names reads back" false ""
+  check "cad mesh: names past the format's count are left out, and the message says so"
+    (manyNames.faces.all (·.tags.size == CadView.Scene.maxFaceTags) &&
+      manyNames.faces.all (·.tags[0]? == some "n39") &&
+      manyNames.message.contains "only the first are kept") manyNames.message
   check "cad mesh: invalid or oversized names are refused"
     ((decode (block.tagged "a\nb")).toOption.isNone &&
      (decode (block.tagged (String.ofList (List.replicate 257 'a')))).toOption.isNone) ""

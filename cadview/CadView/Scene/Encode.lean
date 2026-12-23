@@ -7,7 +7,7 @@ import CadView.Scene.Format
 /-!
 # Writing a scene file
 
-`CadView.Scene.encode` writes a scene in the binary format of version 2, every number in
+`CadView.Scene.encode` writes a scene in the binary format of version 3, every number in
 little-endian byte order and every length before its data (`docs/design/cad-scene-format.md`). It
 writes whatever the scene holds; `CadView.Scene.encodeChecked` (in `CadView.Scene.Decode`) writes
 only a scene that the decoder reads back.
@@ -47,28 +47,24 @@ def putText (out : ByteArray) (s : String) : ByteArray :=
   let b := s.toUTF8
   putU32 out b.size.toUInt32 ++ b
 
-/-- `out` with the label, the flag of the source range and the range of a face or an edge at its
-end. -/
-def putPart (out : ByteArray) (label : Label) (source : Option SourceRange) : ByteArray :=
-  let out := putU8 out label.toByte
-  match source with
-  | none => putU8 out 0
-  | some r => putU32 (putU32 (putU8 out 1) r.start) r.stop
-
 /-- The size of `s` as `encode` writes it, in bytes. -/
 def encodedSize (s : Scene) : Nat :=
-  let parts (tag : String) (source : Option SourceRange) : Nat :=
-    4 + 1 + 1 + (if source.isSome then 8 else 0) + 4 + tag.utf8ByteSize + 4
+  let faceBytes (f : Face) : Nat :=
+    faceMinBytes + f.surface.utf8ByteSize + f.tags.foldl (fun n t => n + 4 + t.utf8ByteSize) 0 +
+      4 * f.triangles.size
+  let edgeBytes (e : Edge) : Nat :=
+    edgeMinBytes - edgeMinPoints * pointBytes + 4 * e.faces.size + 8 * e.points.size
   headerBytes + 8 * s.vertices.size
-    + s.faces.foldl (fun n f => n + parts f.tag f.source + 4 * f.triangles.size) 0
-    + s.edges.foldl (fun n e => n + parts e.tag e.source + 8 * e.points.size) 0
+    + s.faces.foldl (fun n f => n + faceBytes f) 0
+    + s.edges.foldl (fun n e => n + edgeBytes e) 0
     + s.message.utf8ByteSize
 
 /-- The bytes of `s` in the format of `version`: the header (the magic, the version, the label of
 the scene, the box, the deviation, the counts of vertices, faces and edges, the length of the
 message), the vertex table, the faces, the edges, then the message. The counts are those of the flat
 arrays: a vertex table whose size is not a multiple of six, or a list of indices or coordinates
-not a multiple of three, gives a file that the decoder reads differently or refuses;
+not a multiple of three, or an edge of more than 255 faces, gives a file that the decoder reads
+differently or refuses;
 `encodeChecked` refuses such a scene before it writes. -/
 def encode (s : Scene) : ByteArray := Id.run do
   let mut out := ByteArray.emptyWithCapacity (encodedSize s)
@@ -86,15 +82,22 @@ def encode (s : Scene) : ByteArray := Id.run do
     out := putF64 out x
   for f in s.faces do
     out := putU32 out f.id
-    out := putPart out f.label f.source
-    out := putText out f.tag
+    out := putU8 out f.label.toByte
+    out := putText out f.surface
+    out := putU32 out f.tags.size.toUInt32
+    for t in f.tags do
+      out := putText out t
     out := putU32 out f.triangleCount.toUInt32
     for i in f.triangles do
       out := putU32 out i
   for e in s.edges do
     out := putU32 out e.id
-    out := putPart out e.label e.source
-    out := putText out e.tag
+    out := putU8 out e.label.toByte
+    out := putU8 out (if e.steady then 1 else 0)
+    out := putU8 out e.faces.size.toUInt8
+    out := putU32 out e.nth
+    for i in e.faces do
+      out := putU32 out i
     out := putU32 out e.pointCount.toUInt32
     for x in e.points do
       out := putF64 out x

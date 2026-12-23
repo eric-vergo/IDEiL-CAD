@@ -20,11 +20,11 @@ code of the opened folder), so the decoder trusts nothing in it:
 * it refuses a number that is not finite, a box whose ends are in the wrong order, a deviation
   that is negative or a negative zero, a vertex or a
   point outside the box, an index past the vertex table, an identifier used twice among the faces
-  or among the edges, a source range that ends before it starts or past the largest source file, a
-  label or a flag byte with no meaning, a polyline of fewer than two points, a tag or a message
-  that is not UTF-8 or that holds a character of the classes `textCharOk` refuses (controls,
-  direction controls, line separators, characters that show as nothing), an unknown version, and
-  any byte after the message.
+  or among the edges, an edge that names a face past the list of faces or names its faces out of
+  order, a label or a flag byte with no meaning, a polyline of fewer than two points, a tag, a kind
+  of surface or a message that is not UTF-8 or that holds a character of the classes `textCharOk`
+  refuses (controls, direction controls, line separators, characters that show as nothing), an
+  unknown version, and any byte after the message.
 
 The checks run in the order of the file, except the checks for an identifier used twice, which
 follow the last face and the last edge; the first check that fails gives the refusal, with the
@@ -76,11 +76,13 @@ inductive Refusal where
   | duplicateId (what : Quantity) (id : Nat)
   /-- The label byte at `offset` is `value`, which names no label. -/
   | badLabel (offset value : Nat)
-  /-- The flag of a source range at `offset` is `value`, neither `0` nor `1`. -/
+  /-- The byte at `offset` that says whether an edge's place is steady is `value`, neither `0` nor
+  `1`. -/
   | badFlag (offset value : Nat)
-  /-- The source range at `offset` runs from `start` to `stop`: it ends before it starts, or past
-  the largest source file. -/
-  | badRange (offset start stop : Nat)
+  /-- The edge names the face `index` at `offset`, and the scene has `faces` faces. -/
+  | badFace (offset index faces : Nat)
+  /-- The face that the edge names at `offset` does not come after the one named before it. -/
+  | faceOrder (offset : Nat)
   /-- The text that starts at `offset` is not UTF-8. -/
   | badUtf8 (offset : Nat)
   /-- The text that starts at `offset` holds the character `code`, which `textCharOk` refuses. -/
@@ -114,9 +116,10 @@ def Refusal.text : Refusal → String
   | .duplicateId what id => s!"two {what.text} of the scene file have the identifier {id}"
   | .badLabel off v => s!"the label at offset {off} of the scene file is {v}, which is no label"
   | .badFlag off v => s!"the flag at offset {off} of the scene file is {v}, not 0 or 1"
-  | .badRange off a z =>
-    s!"the source range at offset {off} of the scene file runs from {a} to {z}, \
-      which is not a range"
+  | .badFace off i n =>
+    s!"the face {i} of an edge at offset {off} of the scene file is past the {n} faces"
+  | .faceOrder off =>
+    s!"the faces of an edge are not in increasing order at offset {off} of the scene file"
   | .badUtf8 off => s!"the text at offset {off} of the scene file is not UTF-8"
   | .refusedChar off c =>
     let h := (Nat.toDigits 16 c).map Char.toUpper
@@ -171,11 +174,20 @@ private def readText (b : ByteArray) (what : Quantity) (lines : Bool) (len : Nat
         | some c => .error (.refusedChar pos c.toNat)
         | none => .ok (s, pos + len)
 
-/-- A tag: its length (at most `cap` bytes) and its text. -/
-private def readTag (b : ByteArray) (cap : Nat) : Read String := do
+/-- A tag or the kind of a surface (`what`): its length (at most `cap` bytes) and its text. -/
+private def readName (b : ByteArray) (what : Quantity) (cap : Nat) : Read String := do
   let len := (← readU32 b).toNat
-  if len > cap then throw (.overCap .tagBytes len cap)
-  readText b .tagBytes false len
+  if len > cap then throw (.overCap what len cap)
+  readText b what false len
+
+/-- The tags of a face: their count, then each one. -/
+private def readTags (b : ByteArray) (caps : Caps) : Read (Array String) := do
+  let n := (← readU32 b).toNat
+  if n > caps.tags then throw (.overCap .tags n caps.tags)
+  let mut tags := #[]
+  for _ in [0:n] do
+    tags := tags.push (← readName b .tagBytes caps.tagBytes)
+  return tags
 
 /-- A label byte. -/
 private def readLabel (b : ByteArray) : Read Label := do
@@ -185,18 +197,13 @@ private def readLabel (b : ByteArray) : Read Label := do
   | some l => return l
   | none => throw (.badLabel pos v.toNat)
 
-/-- The flag of a source range and, when it is `1`, the range, which must not end before it starts
-or past `maxStop`. -/
-private def readSource (b : ByteArray) (maxStop : Nat) : Read (Option SourceRange) := do
+/-- The byte that says whether the place of an edge is steady. -/
+private def readFlag (b : ByteArray) : Read Bool := do
   let pos ← get
   let flag ← readU8 b
-  if flag == 0 then return none
-  if flag != 1 then throw (.badFlag pos flag.toNat)
-  let start ← readU32 b
-  let stop ← readU32 b
-  if start > stop || stop.toNat > maxStop then
-    throw (.badRange (pos + 1) start.toNat stop.toNat)
-  return some ⟨start, stop⟩
+  if flag == 0 then return false
+  if flag == 1 then return true
+  throw (.badFlag pos flag.toNat)
 
 /-- Three finite doubles, a point that must lie in `box`. -/
 private def readPoint (b : ByteArray) (box : Box) : Read Vec3 := do
@@ -232,8 +239,8 @@ private def readFaces (b : ByteArray) (caps : Caps) (count vertices : Nat) :
   for _ in [0:count] do
     let id ← readU32 b
     let label ← readLabel b
-    let source ← readSource b caps.sourceBytes
-    let tag ← readTag b caps.tagBytes
+    let surface ← readName b .surfaceBytes caps.surfaceBytes
+    let tags ← readTags b caps
     let n ← readCount b .triangles used caps.triangles triangleBytes
     used := used + n
     let mut triangles := Array.emptyWithCapacity (3 * n)
@@ -242,20 +249,34 @@ private def readFaces (b : ByteArray) (caps : Caps) (count vertices : Nat) :
       let i ← readU32 b
       if i.toNat ≥ vertices then throw (.badIndex pos i.toNat vertices)
       triangles := triangles.push i
-    faces := faces.push { id, tag, label, source, triangles }
+    faces := faces.push { id, tags, surface, label, triangles }
   if let some id := firstDuplicate (faces.map (·.id)) then throw (.duplicateId .faces id.toNat)
   return faces
 
-/-- The edges: `count` records whose points lie in `box`. -/
-private def readEdges (b : ByteArray) (caps : Caps) (count : Nat) (box : Box) :
+/-- The places of the `n` faces that meet in an edge: increasing, each below `faces`. -/
+private def readEdgeFaces (b : ByteArray) (n faces : Nat) : Read (Array UInt32) := do
+  let mut out : Array UInt32 := #[]
+  for _ in [0:n] do
+    let pos ← get
+    let i ← readU32 b
+    if i.toNat ≥ faces then throw (.badFace pos i.toNat faces)
+    if out.back?.any (i ≤ ·) then throw (.faceOrder pos)
+    out := out.push i
+  return out
+
+/-- The edges: `count` records whose points lie in `box`, in a scene of `faces` faces. -/
+private def readEdges (b : ByteArray) (caps : Caps) (count faces : Nat) (box : Box) :
     Read (Array Edge) := do
   let mut edges := Array.emptyWithCapacity count
   let mut used := 0
   for _ in [0:count] do
     let id ← readU32 b
     let label ← readLabel b
-    let source ← readSource b caps.sourceBytes
-    let tag ← readTag b caps.tagBytes
+    let steady ← readFlag b
+    let k := (← readU8 b).toNat
+    if k > caps.edgeFaces then throw (.overCap .edgeFaces k caps.edgeFaces)
+    let nth ← readU32 b
+    let meet ← readEdgeFaces b k faces
     let pos ← get
     let n ← readCount b .points used caps.points pointBytes
     if n < edgeMinPoints then throw (.shortEdge pos n)
@@ -264,7 +285,7 @@ private def readEdges (b : ByteArray) (caps : Caps) (count : Nat) (box : Box) :
     for _ in [0:n] do
       let p ← readPoint b box
       points := points.push p.x |>.push p.y |>.push p.z
-    edges := edges.push { id, tag, label, source, points }
+    edges := edges.push { id, faces := meet, nth, steady, label, points }
   if let some id := firstDuplicate (edges.map (·.id)) then throw (.duplicateId .edges id.toNat)
   return edges
 
@@ -302,7 +323,7 @@ private def readScene (b : ByteArray) (caps : Caps) : Read Scene := do
     let n : Vec3 := ⟨← readF64 b, ← readF64 b, ← readF64 b⟩
     vertices := vertices.push p.x |>.push p.y |>.push p.z |>.push n.x |>.push n.y |>.push n.z
   let faces ← readFaces b caps nf nv
-  let edges ← readEdges b caps ne box
+  let edges ← readEdges b caps ne nf box
   let message ← readText b .messageBytes true nm
   return { box, deviation, vertices, faces, edges, message }
 
@@ -324,6 +345,8 @@ def encodeChecked (s : Scene) (caps : Caps := {}) : Except Refusal ByteArray := 
     if f.triangles.size % 3 != 0 then throw (.uneven .triangles f.triangles.size)
   for e in s.edges do
     if e.points.size % 3 != 0 then throw (.uneven .points e.points.size)
+    if e.faces.size > caps.edgeFaces then
+      throw (.overCap .edgeFaces e.faces.size caps.edgeFaces)
   let b := s.encode
   let _ ← decode b caps
   return b

@@ -885,7 +885,7 @@ and elaborates the same text as the main worker. Thus the kernel that comes with
 natively in it. In this worker, `#cad` records each solid and does not calculate it. The worker
 calculates a solid only when its supervisor asks for it.
 
-{api}`Ideil.Engine.CadAnswer` gives the answers to three requests:
+{api}`Ideil.Engine.CadAnswer` gives the answers to three of its requests:
 
 * {name}`Ideil.Engine.Protocol.Req.cadSolids`: the list of the solids of the document, each with the
   range of its term in the document.
@@ -897,6 +897,13 @@ calculates a solid only when its supervisor asks for it.
   the picture. For a request naming a scene by hash, version and solid, it also reports
   which edge points are visible. A replacement worker can regenerate a scene and check the
   hash before classifying its points.
+
+Three more requests are part of the protocol, and the worker answers them with an error because the
+libraries that it needs for them are not there. They are
+{name}`Ideil.Engine.Protocol.Req.cadLinks` (which source text made each face of a scene),
+{name}`Ideil.Engine.Protocol.Req.cadSketch` (a sketch of the document) and
+{name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves).
+{api}`Ideil.Engine.LinksAnswer` and {api}`Ideil.Engine.SketchAnswer` hold the answers.
 
 The worker gives an answer only for a version that its engine states as finished. It evaluates only
 the entry points of the cadview package that have the types that it expects, and only for a solid
@@ -1424,10 +1431,10 @@ tag := "arch-engine-modules"
 
   The supervised engine and its watchdog. The worker process. The wire format.
 
-: {api}`Ideil.Engine.CadAnswer`
+: {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
-  of one solid.
+  of one solid. The answers about the source text of a scene and about a sketch.
 
 : {api}`Ideil.Engine.SharedRuntime`, {api}`Ideil.Engine.RuntimePins`
 

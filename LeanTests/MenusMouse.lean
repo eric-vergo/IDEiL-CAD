@@ -103,6 +103,8 @@ def exempt : Array (Command × String) := #[
   (.searchToggleCase, "button"), (.searchToggleWord, "button"), (.searchToggleRegex, "button"),
   (.toggleMathPreview, "palette (an experimental setting)"),
   (.toggleSpaceMouse, "palette (a CAD setting)"),
+  (.cadBack, "palette (a CAD view)"), (.cadLeft, "palette (a CAD view)"),
+  (.cadBottom, "palette (a CAD view)"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
   (.trustGrant, "hidden: the trust prompt's Trust button"),
@@ -116,7 +118,9 @@ def exempt : Array (Command × String) := #[
   (.changeEol, "palette; the status bar's LF / CRLF item (VS Code has no menu entry for it)"),
   -- the CAD view's toolbar
   (.cadFront, "button"), (.cadTop, "button"), (.cadRight, "button"), (.cadIso, "button"),
-  (.cadFit, "button"), (.cadRefresh, "button")]
+  (.cadFit, "button"), (.cadRefresh, "button")] ++ Command.all.filterMap fun c =>
+  -- the parts, the rings and sketch mode of a CAD view
+  if c.isCadSelect || c.isCadRing || c.isCadSketch then some (c, "palette, in a CAD view") else none
 
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree
