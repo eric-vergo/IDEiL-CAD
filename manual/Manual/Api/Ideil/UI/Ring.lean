@@ -35,3 +35,54 @@ tag := "api-Ideil.UI.Ring-types"
 {apiDecl Ideil.UI.Ring.Slot}
 
 {apiDecl Ideil.UI.Ring.Open}
+
+{apiDecl Ideil.UI.Ring.Open.Outcome}
+
+# Definitions
+%%%
+tag := "api-Ideil.UI.Ring-defs"
+%%%
+
+{apiDecl Ideil.UI.Ring.margin}
+
+{apiDecl Ideil.UI.Ring.trackPad}
+
+{apiDecl Ideil.UI.Ring.Look.bounds}
+
+{apiDecl Ideil.UI.Ring.Look.set?}
+
+{apiDecl Ideil.UI.Ring.Look.ofValues}
+
+{apiDecl Ideil.UI.Ring.Look.outer}
+
+{apiDecl Ideil.UI.Ring.Look.hubRoom}
+
+{apiDecl Ideil.UI.Ring.sq}
+
+{apiDecl Ideil.UI.Ring.far}
+
+{apiDecl Ideil.UI.Ring.sector}
+
+{apiDecl Ideil.UI.Ring.offset}
+
+{apiDecl Ideil.UI.Ring.place}
+
+{apiDecl Ideil.UI.Ring.Open.aim}
+
+{apiDecl Ideil.UI.Ring.Open.markAt}
+
+{apiDecl Ideil.UI.Ring.Open.move}
+
+{apiDecl Ideil.UI.Ring.Open.dueMs}
+
+{apiDecl Ideil.UI.Ring.Open.show_}
+
+{apiDecl Ideil.UI.Ring.Open.appearPct}
+
+{apiDecl Ideil.UI.Ring.Open.slot?}
+
+{apiDecl Ideil.UI.Ring.Open.release}
+
+{apiDecl Ideil.UI.Ring.Open.next}
+
+{apiDecl Ideil.UI.Ring.Open.arrow}

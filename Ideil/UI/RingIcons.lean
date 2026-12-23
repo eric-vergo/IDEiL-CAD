@@ -1,0 +1,232 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.Core.PathFill
+import Ideil.Term.Screen
+
+/-!
+# The drawn icons of the rings
+
+The commands of a CAD view that have no Codicon get an icon drawn here: the standard views, the
+display modes, the tools of a sketch. An icon is path data on a grid of 16 units: areas to fill,
+with an opacity each, lines to stroke, and dashed lines.
+
+The back end draws masks of filled paths (`Ideil.Core.PathFill`), so a line becomes its outline
+(`strokePath`): each piece of it is a bar with round ends. All bars go round the same way, so where
+two overlap the fill does not cancel.
+
+`masks` gives the masks of an icon at a size in device pixels, and `ops` the draw ops for them.
+Every mask has a key that names all it depends on, so the store keeps it between frames.
+-/
+
+namespace Ideil.UI.RingIcons
+
+open Ideil.Core Ideil.Term
+
+/-- An icon on a grid of 16 units. -/
+structure Icon where
+  /-- The areas: path data and opacity in percent. -/
+  fills : Array (String × Nat) := #[]
+  /-- The lines. -/
+  lines : String := ""
+  /-- The dashed lines. -/
+  dashes : String := ""
+  deriving Repr, Inhabited
+
+/-- The outline of a cube seen from its corner. -/
+private def cube : String := "M8 1.5L14 4.75V11.25L8 14.5L2 11.25V4.75Z"
+/-- The three near edges of the cube. -/
+private def inner : String := "M2 4.75L8 8L14 4.75M8 8V14.5"
+/-- The three far edges of the cube. -/
+private def farEdges : String := "M8 8L2 11.25M8 8L14 11.25M8 8V1.5"
+private def topFace : String := "M8 1.5L14 4.75L8 8L2 4.75Z"
+private def frontFace : String := "M2 4.75L8 8V14.5L2 11.25Z"
+private def rightFace : String := "M8 8L14 4.75V11.25L8 14.5Z"
+private def bottomFace : String := "M2 11.25L8 8L14 11.25L8 14.5Z"
+private def backFace : String := "M8 1.5L14 4.75V11.25L8 8Z"
+private def leftFace : String := "M2 4.75L8 1.5V8L2 11.25Z"
+
+/-- A dot of radius 1.5 at the end of a line of a sketch. -/
+private def dot (x y : String) : String :=
+  s!"M{x} {y}m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"
+
+/-- The drawn icons by name. -/
+def table : Array (String × Icon) := #[
+  -- the standard views: the face that is looked at is filled, a far one with its hidden edges
+  ("view-top", { fills := #[(topFace, 85)], lines := cube ++ inner }),
+  ("view-front", { fills := #[(frontFace, 85)], lines := cube ++ inner }),
+  ("view-right", { fills := #[(rightFace, 85)], lines := cube ++ inner }),
+  ("view-bottom", { fills := #[(bottomFace, 50)], lines := cube ++ inner,
+                    dashes := "M8 8L2 11.25M8 8L14 11.25" }),
+  ("view-back", { fills := #[(backFace, 50)], lines := cube ++ inner,
+                  dashes := "M8 8L14 11.25M8 8V1.5" }),
+  ("view-left", { fills := #[(leftFace, 50)], lines := cube ++ inner,
+                  dashes := "M8 8L2 11.25M8 8V1.5" }),
+  ("view-iso", { fills := #[(topFace, 30), (frontFace, 60), (rightFace, 90)],
+                 lines := cube ++ inner }),
+  -- how a solid is shown
+  ("show-shaded", { fills := #[(topFace, 45), (frontFace, 75), (rightFace, 100)] }),
+  ("show-edges", { fills := #[(topFace, 30), (frontFace, 50), (rightFace, 70)],
+                   lines := cube ++ inner }),
+  ("show-wire", { lines := cube ++ inner, dashes := farEdges }),
+  ("show-hidden", { lines := cube ++ inner }),
+  ("show-section", { fills := #[("M2 8L8 11.25L14 8L8 4.75Z", 75)], lines := cube }),
+  ("show-perspective", { lines := "M5 3H11L14.5 13H1.5ZM8 3V13M3.25 8H12.75" }),
+  ("show-axes", { lines :=
+    "M4 12V2.5M4 12H13.5M4 12L1.5 14.5M2.5 4L4 2.5L5.5 4M12 10.5L13.5 12L12 13.5" }),
+  -- the tools of a sketch
+  ("sketch-line", { fills := #[(dot "3.5" "12.5" ++ dot "12.5" "3.5", 100)],
+                    lines := "M3.5 12.5L12.5 3.5" }),
+  ("sketch-arc", { fills := #[(dot "2.5" "12.5" ++ dot "12.5" "2.5", 100)],
+                   lines := "M2.5 12.5A10 10 0 0 1 12.5 2.5" }),
+  ("sketch-circle", { fills := #[("M7 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z", 100)],
+                      lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" }),
+  ("sketch-rectangle", { lines := "M2.5 4.5H13.5V11.5H2.5Z" }),
+  ("sketch-dimension", { lines :=
+    "M2 3.5V12.5M14 3.5V12.5M2.5 8H13.5M2.5 8L5 6.5M2.5 8L5 9.5M13.5 8L11 6.5M13.5 8L11 9.5" }),
+  ("sketch-point", {
+    fills := #[(dot "8" "8", 100)], lines := "M8 2V4.5M8 11.5V14M2 8H4.5M11.5 8H14" }),
+  -- what is under the pointer
+  ("part-area", { lines := "M2.5 2.5H13.5V13.5H2.5ZM2.5 8L8 2.5M2.5 13.5L13.5 2.5M8 13.5L13.5 8" }),
+  ("part-next", { fills := #[("M2 3H8V13H2Z", 60)], lines := "M2 3H14V13H2ZM8 3V13" }),
+  -- the constraints of a sketch
+  ("constrain-coincident", { fills := #[(dot "8" "8", 100)],
+                             lines := "M3.5 8a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" }),
+  ("constrain-horizontal", { fills := #[(dot "2.5" "8" ++ dot "13.5" "8", 100)],
+                             lines := "M2.5 8H13.5" }),
+  ("constrain-vertical", { fills := #[(dot "8" "2.5" ++ dot "8" "13.5", 100)],
+                           lines := "M8 2.5V13.5" }),
+  ("constrain-parallel", { lines := "M3 12.5L8 3.5M8 12.5L13 3.5" }),
+  ("constrain-perpendicular", { lines := "M2.5 13H13.5M8 13V3" }),
+  ("constrain-tangent", { lines := "M2 13H14M4 8.5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z" }),
+  ("constrain-equal", { lines := "M3 6H13M3 10H13" }),
+  ("constrain-radius", { fills := #[(dot "8" "8", 100)],
+                         lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0ZM8 8L12 4.2" }),
+  ("constrain-angle", { lines := "M13.5 13H2.5L11 3.5M9.5 13A7 7 0 0 0 7.2 7.8" }),
+  ("constrain-on-line", { fills := #[(dot "8" "8", 100)], lines := "M2.5 13.5L13.5 2.5" }),
+  ("constrain-on-circle", { fills := #[(dot "11.9" "4.1", 100)],
+                            lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" }),
+  ("constrain-touches", { lines := "M1.5 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" ++
+                                   "M8 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" })]
+
+/-- The drawn icon `name`. -/
+def icon? (name : String) : Option Icon := (table.find? (·.1 == name)).map (·.2)
+
+/-! ## Lines as areas -/
+
+/-- The straight pieces of the path data `d`, one run for each subpath; a curve is cut into pieces.
+Empty when the data is not well formed. -/
+def runs (d : String) : Array (Array (Float × Float)) := Id.run do
+  let some cmds := PathFill.parse d | return #[]
+  let mut out : Array (Array (Float × Float)) := #[]
+  let mut run : Array (Float × Float) := #[]
+  for c in cmds do
+    let (cx, cy) := run.back?.getD (0, 0)
+    match c with
+    | .move x y =>
+      if run.size > 1 then out := out.push run
+      run := #[(x, y)]
+    | .line x y => run := run.push (x, y)
+    | .close =>
+      if let some p := run[0]? then
+        out := out.push (run.push p)
+        run := #[p]
+    | .cubic .. | .quad .. =>
+      -- cut at 8 times the size, so that the pieces stay on the curve at every size of an icon
+      let segs := PathFill.flatten #[.move cx cy, c] (8, 8, 0, 0)
+      let (ex, ey) := match c with
+        | .cubic _ _ _ _ x y => (x, y) | .quad _ _ x y => (x, y) | _ => (cx, cy)
+      -- `flatten` closes the subpath with a last piece, which is no part of the line
+      let n := if ex == cx && ey == cy then segs.size else segs.size - 1
+      for (_, _, x, y) in segs.extract 0 n do run := run.push (x / 8, y / 8)
+  if run.size > 1 then out := out.push run
+  return out
+
+/-- The run cut into dashes `on` long with gaps of `off`. -/
+def dashed (on off : Float) (run : Array (Float × Float)) :
+    Array (Array (Float × Float)) := Id.run do
+  let mut out : Array (Array (Float × Float)) := #[]
+  let mut drawn := true
+  let mut left := on
+  let mut cur : Array (Float × Float) := run.extract 0 1
+  for i in [1:run.size] do
+    let mut (x, y) := run[i - 1]!
+    let (x1, y1) := run[i]!
+    -- a piece of a 16 unit grid has at most 16 changes: each covers more than a unit
+    for _ in [0:64] do
+      let len := ((x1 - x) * (x1 - x) + (y1 - y) * (y1 - y)).sqrt
+      if len ≤ left then
+        left := left - len
+        if drawn then cur := cur.push (x1, y1)
+        break
+      let t := left / len
+      x := x + (x1 - x) * t
+      y := y + (y1 - y) * t
+      if drawn then out := out.push (cur.push (x, y))
+      cur := #[(x, y)]
+      drawn := !drawn
+      left := if drawn then on else off
+  if drawn && cur.size > 1 then out := out.push cur
+  return out
+
+/-- Path data that fills the runs drawn as lines `w` wide with round ends and joins. -/
+def strokePath (rs : Array (Array (Float × Float))) (w : Float) : String := Id.run do
+  let r := w / 2
+  let mut out := ""
+  for run in rs do
+    for i in [1:run.size] do
+      let (x0, y0) := run[i - 1]!
+      let (x1, y1) := run[i]!
+      let len := ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt
+      if len == 0 then continue
+      let nx := (y0 - y1) / len * r
+      let ny := (x1 - x0) / len * r
+      out := out ++ s!"M{x0 + nx} {y0 + ny}A{r} {r} 0 0 1 {x0 - nx} {y0 - ny}" ++
+        s!"L{x1 - nx} {y1 - ny}A{r} {r} 0 0 1 {x1 + nx} {y1 + ny}Z"
+  return out
+
+/-- The width of a line in grid units for an icon `size` points large: 1.15 points, and never under
+1.1 units. -/
+def lineWidth (size : Nat) : Float := max 1.1 (16 / (max 1 size).toFloat * 1.15)
+
+/-- The parts of an icon `size` points large, in drawing order: path data and opacity in percent. -/
+def parts (g : Icon) (size : Nat) : Array (String × Nat) :=
+  let w := lineWidth size
+  g.fills ++
+    (if g.lines.isEmpty then #[] else #[(strokePath (runs g.lines) w, 100)]) ++
+    (if g.dashes.isEmpty then #[] else
+      #[(strokePath ((runs g.dashes).flatMap (dashed 1.6 1.4)) w, 100)])
+
+/-! ## Masks and draw ops -/
+
+/-- The key of the mask of part `i` of the icon `name`, `size` points large at the scale `dpi`. -/
+def key (name : String) (size dpi i : Nat) : String := s!"ring.{name}.{size}.{dpi}.{i}"
+
+/-- The side of a mask in device pixels. A line can reach half its width over the grid, which no
+icon of the table does (a test holds this), so the mask is as large as the icon. -/
+def side (size dpi : Nat) : Nat := max 1 ((size * dpi + 50) / 100)
+
+/-- The masks of the icon `name`, `size` points large at the scale `dpi` (percent); none for a name
+that is not in the table. -/
+def masks (name : String) (size dpi : Nat) : Array MaskSpec :=
+  match icon? name with
+  | none => #[]
+  | some g =>
+    let n := side size dpi
+    (parts g size).mapIdx fun i (d, _) =>
+      { key := key name size dpi i, data := d, viewBox := "0 0 16 16", aspect := "none",
+        w := n, h := n, vx := 0, vy := 0, vw := n.toFloat, vh := n.toFloat, dpi }
+
+/-- The ops that draw the icon `name` with its top-left at `(x, y)` hundredths of a point, in the
+colour `c` with the opacity `a` (out of 255). -/
+def ops (name : String) (x y : Int) (size dpi : Nat) (c : Color) (a : Nat) : Array ChromeOp :=
+  match icon? name with
+  | none => #[]
+  | some g =>
+    let parts := g.fills.map (·.2) ++ (if g.lines.isEmpty then #[] else #[100]) ++
+      (if g.dashes.isEmpty then #[] else #[100])
+    parts.mapIdx fun i pct =>
+      .bitmap (key name size dpi i) x y (size * 100) (size * 100) c (a * pct / 100)
+
+end Ideil.UI.RingIcons

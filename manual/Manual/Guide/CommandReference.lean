@@ -297,6 +297,21 @@ tag := "commands-files"
   * —
   * app only
   * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Open Ring 1]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Open Ring 2]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Open Ring 3]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
 * * {cmd}[CAD: Fit View]
   * —
   * —

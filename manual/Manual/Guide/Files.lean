@@ -954,6 +954,21 @@ The buttons above the picture, and their commands, turn the view:
 * {cmd}[CAD: Fit View] (also {kbd}[f]) frames the whole solid
 * {cmd}[CAD: Refresh View] asks again for what failed.
 
+A ring is a round menu of up to eight commands over the picture:
+
+* Hold Ctrl+Shift (the Ctrl key, not Cmd) and press the left, middle or right mouse button for the
+  first, second or third ring. {cmd}[CAD: Open Ring 1], {cmd}[CAD: Open Ring 2] and
+  {cmd}[CAD: Open Ring 3] open them without a button held: the arrow keys mark a command,
+  {kbd}[Enter] runs it, and so does a press on its button.
+* Hold the right button alone for a ring that fits what is under the pointer. A short right click
+  opens the ordinary menu.
+* Move towards a command and let go to run it. The middle of the ring names the command. A quick
+  stroke works before the ring shows; the status then says which command ran.
+* Move back to the middle and let go, or press {kbd}[Esc], to run nothing.
+
+Near an edge of the view the ring is drawn moved inward. The commands and the look of the rings are
+in the settings file ({ref "config-file"}[the settings]: `ring1`, `ringRadius` and the others).
+
 The GPU can draw every standard view. The worker makes pictures only with `z` up, so in the top view
 without the GPU you see only the edges. The view follows its file: after an edit it keeps the last
 picture, says that it is out of date, and replaces it when the new one comes. It does the same after

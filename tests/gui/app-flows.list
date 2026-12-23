@@ -28,6 +28,7 @@ cad-view
 cad-gpu
 cad-pick
 cad-pick-cpu
+cad-ring
 cad-controller
 search
 outline
