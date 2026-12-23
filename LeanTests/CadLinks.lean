@@ -212,7 +212,7 @@ def runCase (check : String → Bool → String → IO Unit) (dir : System.FileP
   let text := if c.crlf then lf.replace "\n" "\r\n" else lf
   let file := dir / s!"Case{i}.lean"
   IO.FS.writeFile file text
-  let s ← Session.openFor file 0 text (Ideil.Rt.Permit.ask .engine file)
+  let s ← Session.openFor file 0 text none fun _ => Ideil.Rt.Permit.ask .engine file
   let named := fun (what : String) => s!"cadlinks: {c.name}: {what}"
   try
     let .ok (_, solids) ← s.solids | check (named "the solids are listed") false ""
