@@ -946,7 +946,8 @@ elaborates the same text again over the same import, from the highest such comma
   messages are those of a fresh elaboration for a re-check, every command is elaborated afresh.
 - *What is shown until then.* The messages of the run before stay until the new run has ended. They are of
   the same text over the same import.
-- *One time.* The engine does it one time for each command of a text. The memo keeps the reason when a
+- *A bound.* The engine does it at most three times for each command of a text (`CadHost.resumesMax`),
+  so a computation that starts anew each time does not go on for ever. The memo keeps the reason when a
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.

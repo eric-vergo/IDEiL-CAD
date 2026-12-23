@@ -78,6 +78,9 @@ Once it is false it stays false: a change above a command ends its lease also wh
 def Texts.keeps (t : Texts) (number stop : Nat) : Bool :=
   (t.changes.takeWhile (number < ·.1)).all (stop ≤ ·.2)
 
+/-- How often the engine elaborates one text again by itself from the same command, at the most. -/
+def resumesMax : Nat := 3
+
 /-- A command that ended before the computation that it asked for. -/
 structure Late where
   /-- True while its lease holds. Once it is false it stays false. -/

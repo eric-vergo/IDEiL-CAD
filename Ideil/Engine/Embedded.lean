@@ -1656,7 +1656,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   let turn : Std.Mutex Unit ← Std.Mutex.new ()
   -- the re-checks in progress
   let verifying : IO.Ref Nat ← IO.mkRef 0
-  -- the bytes from which the engine itself elaborated the present text again
+  -- the bytes from which the engine itself elaborated the present text again, one for each run
   let resumed : IO.Ref (Array Nat) ← IO.mkRef #[]
   -- the diagnostics that stay until a run that the engine started itself has ended, with the
   -- generation of that run: it is a run of the same text
@@ -1728,7 +1728,9 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   -- of the text and each re-check have ended, the text is elaborated again from the highest such
   -- command. So its number comes by the way of every other one, from the elaboration of the present
   -- text over the present import. An edit, an import or a restart before that ends its lease, and
-  -- then nothing is left to do. The engine does it one time for a command and a text.
+  -- then nothing is left to do. A command can have several computations that end one after the
+  -- other, so the engine does it up to `CadHost.resumesMax` times for a command and a text: a
+  -- computation that starts anew in each run ends there.
   let resumeAfter (late : CadHost.Late) : IO Unit := do
     let ready : BaseIO Bool := do
       let r ← st.report.get
@@ -1741,7 +1743,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
           if (← down.get) || !(← ready) then return false
           let some start ← cad.lateFrom? | return true
           let some (path, version, text) ← current.get | return true
-          if (← resumed.get).contains start then return true
+          if (← resumed.get).count start ≥ CadHost.resumesMax then return true
           let ds ← present
           -- (what a re-check found of every command afresh is not mixed with an earlier run)
           let mode := if (← ofSide).isSome && (← freshGen.get) != some (← st.genCounter.get) then
