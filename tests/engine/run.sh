@@ -1914,7 +1914,7 @@ else
   expect_line "cad: each choice for a loft changes one argument of the call and is then in force" "^CAD loft kinds passed$" "$out/cad-LoftKinds.out"
   (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Lofts.lean) >"$out/cad-Lofts.json" 2>&1
   expect_line "cad: a loft has bounds on its volume" \
-    '"data":"volume 81680\.7[0-9]* ± 0\.0[0-9]*, computed bounds, not proved' "$out/cad-Lofts.json"
+    '"data":"volume 81680\.7[0-9]* ± 0\.0[0-9]*, guaranteed for the places joined as computed' "$out/cad-Lofts.json"
   expect_line "cad: a refused loft has leancad's reason" \
     '"data":"leancad refused this loft: a loft with a straight skin whose direction at an end is given' "$out/cad-Lofts.json"
   expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"

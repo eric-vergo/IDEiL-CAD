@@ -178,10 +178,8 @@ inductive LeanKernel.Flat : Type
 inductive LeanKernel.Surd : Type
 
 def LeanKernel.instDecidableEqFlat : DecidableEq LeanKernel.Flat :=
-  LeanKernel.instDecidableEqFlat.decEq
-
-def LeanKernel.instDecidableEqSurd : DecidableEq LeanKernel.Surd :=
-  LeanKernel.instDecidableEqSurd.decEq
+  fun (a b : LeanKernel.Flat) =>
+    decidable_of_iff (a.terms = b.terms) (LeanKernel.instDecidableEqFlat._proof_1 a b)
 
 def LeanKernel.termsVal : List (ℕ × ℚ) → ℝ :=
   fun (l : List (ℕ × ℚ)) => (List.map (fun (t : ℕ × ℚ) => (↑t.2 : ℝ) * √(↑t.1 : ℝ)) l).sum
@@ -255,6 +253,23 @@ constructor LeanKernel.Flat.mk : List (ℕ × ℚ) → LeanKernel.Flat
 def LeanKernel.Flat.val : LeanKernel.Flat → ℝ :=
   fun (a : LeanKernel.Flat) => LeanKernel.termsVal a.terms
 
+def LeanKernel.Quick.ratDecEq : DecidableEq ℚ :=
+  fun (a b : ℚ) =>
+    match h : LeanKernel.Quick.ratEq a b with
+    | Bool.true => Decidable.isTrue (LeanKernel.Quick.ratDecEq._proof_1 a b h)
+    | Bool.false => Decidable.isFalse (LeanKernel.Quick.ratDecEq._proof_2 a b h)
+
+def LeanKernel.Quick.ratEq : ℚ → ℚ → Bool :=
+  fun (x x_1 : ℚ) =>
+    match x, x_1 with
+    | { num := Int.ofNat m, den := c, den_nz := den_nz, reduced := reduced },
+      { num := Int.ofNat n, den := d, den_nz := den_nz_1, reduced := reduced_1 } =>
+      m.beq n && c.beq d
+    | { num := Int.negSucc m, den := c, den_nz := den_nz, reduced := reduced },
+      { num := Int.negSucc n, den := d, den_nz := den_nz_1, reduced := reduced_1 } =>
+      m.beq n && c.beq d
+    | x, x_2 => Bool.false
+
 def LeanKernel.Solid.P2 : Type :=
   LeanKernel.Surd × LeanKernel.Surd
 
@@ -278,6 +293,10 @@ def LeanKernel.Surd.flatOrder : List (ℕ × ℚ) → List (ℕ × ℚ) → Orde
     List.brecOn (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x
       LeanKernel.Surd.flatOrder._f x_1
 
+def LeanKernel.Surd.instDecidableEq : DecidableEq LeanKernel.Surd :=
+  fun (x x_1 : LeanKernel.Surd) =>
+    decidable_of_iff (x.same x_1 = Bool.true) LeanKernel.Surd.same_iff
+
 def LeanKernel.Surd.order : LeanKernel.Surd → LeanKernel.Surd → Ordering :=
   fun (x x_1 : LeanKernel.Surd) =>
     LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Ordering) x
@@ -286,24 +305,17 @@ def LeanKernel.Surd.order : LeanKernel.Surd → LeanKernel.Surd → Ordering :=
 def LeanKernel.Surd.roots : LeanKernel.Surd → Finset LeanKernel.Surd :=
   fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.roots._f
 
+def LeanKernel.Surd.same : LeanKernel.Surd → LeanKernel.Surd → Bool :=
+  fun (x x_1 : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool) x
+      LeanKernel.Surd.same._f x_1
+
 def LeanKernel.Surd.val : LeanKernel.Surd → ℝ :=
   fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.val._f
 
 def LeanKernel.Val.IsTurn : (ℝ → ℝ) → (ℝ → ℝ) → LeanKernel.Surd × LeanKernel.Surd → ℝ → Prop :=
   fun (C S : ℝ → ℝ) (z : LeanKernel.Surd × LeanKernel.Surd) (t : ℝ) =>
     z.1.Fit ∧ z.2.Fit ∧ z.1.val = C t ∧ z.2.val = S t
-
-def LeanKernel.instDecidableEqFlat.decEq : (x x_1 : LeanKernel.Flat) → Decidable (x = x_1) :=
-  fun (x x_1 : LeanKernel.Flat) =>
-    match x, x_1 with
-    | { terms := a }, { terms := b } =>
-      if h : a = b then h ▸ Decidable.isTrue (LeanKernel.instDecidableEqFlat.decEq._proof_1 a)
-      else Decidable.isFalse (LeanKernel.instDecidableEqFlat.decEq._proof_2 a b h)
-
-def LeanKernel.instDecidableEqSurd.decEq : (x x_1 : LeanKernel.Surd) → Decidable (x = x_1) :=
-  fun (x x_1 : LeanKernel.Surd) =>
-    LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) =>
-      (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) x LeanKernel.instDecidableEqSurd.decEq._f x_1
 
 constructor Sketch.Budget.mk : ℕ → ℕ → ℕ → Sketch.Budget
 
@@ -541,82 +553,45 @@ def LeanKernel.Surd.roots._f : (x : LeanKernel.Surd) →
         Insert.insert r (x.1.1 ∪ x.2.1.1 ∪ x.2.2.1))
       f
 
+def LeanKernel.Surd.same._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool) x →
+        LeanKernel.Surd → Bool :=
+  fun (x : LeanKernel.Surd)
+      (f : LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool) x)
+      (x_1 : LeanKernel.Surd) =>
+    (match (motive :=
+        (x : LeanKernel.Surd) →
+          LeanKernel.Surd →
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool)
+                x →
+              Bool)
+        x, x_1 with
+      | LeanKernel.Surd.flat x, LeanKernel.Surd.flat y =>
+        fun
+          (x_2 :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool)
+              (LeanKernel.Surd.flat x)) =>
+        Decidable.decide (x = y)
+      | a.ext b r, a'.ext b' r' =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool)
+              (a.ext b r)) =>
+        x.1.1 a' && (x.2.1.1 b' && x.2.2.1 r')
+      | x, x_2 =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool)
+              x) =>
+        Bool.false)
+      f
+
 def LeanKernel.Surd.val._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℝ :=
   fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
     (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℝ) x with
       | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
         x.val
       | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) => x.1.1 + x.2.1.1 * √x.2.2.1)
-      f
-
-def LeanKernel.instDecidableEqSurd.decEq._f : (x : LeanKernel.Surd) →
-      LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-          (x_1 : LeanKernel.Surd) → Decidable (x = x_1)) x →
-        (x_1 : LeanKernel.Surd) → Decidable (x = x_1) :=
-  fun (x : LeanKernel.Surd)
-      (f :
-        LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-          (x_1 : LeanKernel.Surd) → Decidable (x = x_1)) x)
-      (x_1 : LeanKernel.Surd) =>
-    (match (motive :=
-        (x x_2 : LeanKernel.Surd) →
-          LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-              (x_3 : LeanKernel.Surd) → Decidable (x = x_3)) x →
-            Decidable (x = x_2))
-        x, x_1 with
-      | LeanKernel.Surd.flat a, LeanKernel.Surd.flat b =>
-        fun
-          (x :
-            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (LeanKernel.Surd.flat a)) =>
-        if h : a = b then h ▸ Decidable.isTrue rfl
-        else
-          Decidable.isFalse fun (n : LeanKernel.Surd.flat a = LeanKernel.Surd.flat b) =>
-            LeanKernel.Surd.flat.noConfusion n fun (x_eq : a = b) => h x_eq
-      | LeanKernel.Surd.flat x, a.ext b r =>
-        fun
-          (x_2 :
-            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (LeanKernel.Surd.flat x)) =>
-        Decidable.isFalse fun (h : LeanKernel.Surd.flat x = a.ext b r) =>
-          False.elim (noConfusion_of_Nat LeanKernel.Surd.ctorIdx h)
-      | a.ext b r, LeanKernel.Surd.flat x =>
-        fun
-          (x_2 :
-            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (a.ext b r)) =>
-        Decidable.isFalse fun (h : a.ext b r = LeanKernel.Surd.flat x) =>
-          False.elim (noConfusion_of_Nat LeanKernel.Surd.ctorIdx h)
-      | a.ext a_1 a_2, b.ext b_1 b_2 =>
-        fun
-          (x :
-            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
-              (x_2 : LeanKernel.Surd) → Decidable (x = x_2)) (a.ext a_1 a_2)) =>
-        let inst : Decidable (a = b) := x.1.1 b;
-        if h : a = b then
-          h ▸
-            let inst : Decidable (a = a) := x.1.1 a;
-            let inst : Decidable (a_1 = b_1) := x.2.1.1 b_1;
-            if h : a_1 = b_1 then
-              h ▸
-                let inst : Decidable (a_1 = a_1) := x.2.1.1 a_1;
-                let inst : Decidable (a_2 = b_2) := x.2.2.1 b_2;
-                if h : a_2 = b_2 then
-                  h ▸
-                    let inst : Decidable (a_2 = a_2) := x.2.2.1 a_2;
-                    Decidable.isTrue rfl
-                else
-                  Decidable.isFalse fun (n : a.ext a_1 a_2 = a.ext a_1 b_2) =>
-                    LeanKernel.Surd.ext.noConfusion n
-                      fun (a_eq : a = a) (b_eq : a_1 = a_1) (r_eq : a_2 = b_2) => h r_eq
-            else
-              Decidable.isFalse fun (n : a.ext a_1 a_2 = a.ext b_1 b_2) =>
-                LeanKernel.Surd.ext.noConfusion n
-                  fun (a_eq : a = a) (b_eq : a_1 = b_1) (r_eq : a_2 = b_2) => h b_eq
-        else
-          Decidable.isFalse fun (n : a.ext a_1 a_2 = b.ext b_1 b_2) =>
-            LeanKernel.Surd.ext.noConfusion n
-              fun (a_eq : a = b) (b_eq : a_1 = b_1) (r_eq : a_2 = b_2) => h a_eq)
       f
 
 constructor Sketch.Refusal.Kind.ambiguous : Sketch.Refusal.Kind
