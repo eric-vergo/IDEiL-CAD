@@ -348,13 +348,15 @@ A scene with any of these states no bound (deviation 0) and says why in its mess
   computed the part exactly and the term that made the solid to be free of what weakens a label
   (`docs/design/cad-command.md`); the conversion receives a solid, not its term, so it cannot say
   that. The scene as a whole is always approximate.
-* The worker joins the recipe and boundary in `Mesh.namedScene`. For a face, encode each
-  name in `Brep.faceTags` as a decimal byte count, a colon and the UTF-8 text, in order.
-  For an edge that touches any named face, start with the decimal index among edges between
-  these faces. Append each face from `Brep.edgeTags` as a vertical bar, decimal face identifier,
-  slash and encoded names. Lengths keep punctuation and empty names unambiguous. The worker
-  checks the scene text rule and the 256-byte limit and refuses invalid names. Unnamed parts
-  have empty tags. A mesh alone has no recipe to supply tags. Source ranges stay empty.
+* A face carries the kind of its surface (`Surf.kind`).
+* An edge carries the places of the faces that meet in it and its place among the edges between
+  those faces, as `Brep.edgeTags` counts it (`edgeNames`, which counts in one pass over the
+  edges). That place is steady unless an edge between the same faces is on a traced curve.
+  When the scene draws none of its faces, or more than four meet in it, the edge names no face.
+* The worker joins the recipe and boundary in `Mesh.namedScene`: each face gets its names in
+  `Brep.faceTags`, in order. The worker checks the scene's text rule and the 256-byte limit and
+  refuses invalid names; past 32 names of one face it keeps the first 32 and says so in the
+  message. A mesh alone has no recipe to supply names.
 
 ## The counterexamples, as tests
 

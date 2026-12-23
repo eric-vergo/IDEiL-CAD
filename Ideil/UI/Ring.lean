@@ -63,7 +63,7 @@ inductive Which where
 structure Slot where
   /-- The command. -/
   command : Command
-  /-- The name of its icon (`Ideil/UI/RingIcons.lean`). -/
+  /-- The name of its icon. -/
   icon : String
   deriving Repr, BEq, Inhabited
 

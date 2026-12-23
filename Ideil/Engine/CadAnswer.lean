@@ -14,9 +14,9 @@ import Ideil.Rt.SharedRuntime
 A CAD worker is an engine worker started with `--cad` (`Ideil.Engine.Worker.Args.cad`). It
 elaborates its document as every worker does, with `#cad` set to record its solids without
 evaluating them (`workerOptions`), and it answers the CAD requests `Req.cadSolids`, `Req.cadScene`
-and `Req.cadPicture` of the protocol from the environment of that elaboration. The other CAD requests
-are answered in the same way by `Ideil.Engine.LinksAnswer` and `Ideil.Engine.SketchAnswer`, which use
-the checks of this module.
+and `Req.cadPicture` of the protocol from the environment of that elaboration. The other CAD
+requests are answered in the same way by `Ideil.Engine.LinksAnswer` and `Ideil.Engine.SketchAnswer`,
+which use the checks of this module.
 
 * It answers only for the version that the request names, and only when its engine states that
   version as finished (`EngineStatus.finished`) before and after it reads the environment and the
@@ -24,9 +24,9 @@ the checks of this module.
   the supervisor never takes an answer for another version.
 * It evaluates through the entry points of the `cadview` package (`CadView.Cad.View`), found by
   name in the document's environment, and only when each is declared in the module of its name, one
-  of `entryModules`, with the type that the caller states (`evalEntry`): IDEiL links neither leancad nor `cadview`, and the file's
-  own import of `CadView` brings them. A scene or a picture is made only of a solid that a `#cad`
-  command of the document recorded.
+  of `entryModules`, with the type that the caller states (`evalEntry`): IDEiL links neither leancad
+  nor `cadview`, and the file's own import of `CadView` brings them. A scene or a picture is made
+  only of a solid that a `#cad` command of the document recorded.
 * The offsets of a record count the bytes of the text that Lean reads, the document with its line
   endings made LF. The worker turns them into lines and columns of that text (`positions`), which
   are those of the document, and gives no range for an offset that does not fall on a character.
