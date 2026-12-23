@@ -1234,6 +1234,20 @@ def allowedReplacements : Array Replacement :=
       why := "evaluate the generated angle and its candidate mark in the compiler",
       declDigest := Pins.digestOf "CadView.Cad.evalMark",
       implDigest := Pins.digestOf "CadView.Cad.evalMarkUnsafe" },
+    { decl := "CadView.Cad.shower", impl := "CadView.Cad.showerUnsafe",
+      why := "an `opaque` to the kernel; run, `Lean.evalConstCheck` of a function that a library \
+        registered with `cad_shows`, at the type `CadView.Cad.Shower`. The claim that it returns \
+        is stated by `#cad` and checked by Lean's kernel. The function itself is elaboration-time \
+        code of an imported library, trusted as any `elab` of that library is: what it does to \
+        the environment is not checked",
+      declDigest := Pins.digestOf "CadView.Cad.shower",
+      implDigest := Pins.digestOf "CadView.Cad.showerUnsafe" },
+    { decl := "CadView.Cad.View.sameEnv", impl := "CadView.Cad.View.sameEnvUnsafe",
+      why := "an `opaque` to the kernel; run, a pointer comparison of two environments. The CAD \
+        view asks it whether the boundary that it kept, with its environment alive, is that of \
+        the present one; on `false` it computes again",
+      declDigest := Pins.digestOf "CadView.Cad.View.sameEnv",
+      implDigest := Pins.digestOf "CadView.Cad.View.sameEnvUnsafe" },
     { decl := "CadView.Cad.Source.noteOne", impl := "CadView.Cad.Source.noteOneUnsafe",
       why := "an `opaque` to the kernel; run, the solid with a note that names a new entry of the \
         list of the evaluation under way (the links from faces to the source)",
