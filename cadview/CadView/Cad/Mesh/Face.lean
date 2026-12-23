@@ -660,13 +660,14 @@ corners of `s`), or why not. -/
 def Sheet.fill (s : Sheet) (outer : Array Nat) (holes : Array (Array Nat))
     (room : Scene.Caps) : Except String Sheet := do
   let pts := s.corners.map (·.at_)
-  let some poly := bridge pts outer holes | throw "a hole is not joined to its outer loop"
-  let _ ← spend room s.corners.size (s.tris.size + poly.size - 2) 0
-  let us := poly.map fun i => pts[i]!.u
-  let vs := poly.map fun i => pts[i]!.v
+  let us := outer.map fun i => pts[i]!.u
+  let vs := outer.map fun i => pts[i]!.v
   let w := (us.foldl max (-1e308) - us.foldl min 1e308) +
     (vs.foldl max (-1e308) - vs.foldl min 1e308)
-  let some tris := earClip pts poly (1e-13 * w * w)
+  let eps := 1e-13 * w * w
+  let some poly := bridge pts outer holes eps | throw "a hole is not joined to its outer loop"
+  let _ ← spend room s.corners.size (s.tris.size + poly.size - 2) 0
+  let some tris := earClip pts poly eps
     | throw "its polygon of parameters has no ear left"
   return { s with tris := s.tris ++ tris }
 

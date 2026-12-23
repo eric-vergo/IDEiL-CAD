@@ -16,6 +16,7 @@ import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
 import LeanTests.CadFrame
+import LeanTests.CadHoles
 import LeanTests.CadInput
 import LeanTests.CadKernel
 import LeanTests.CadMesh
@@ -569,6 +570,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.HostileFolder.run ck  -- links in a hostile folder never lead its readers out
   LeanTests.CadKernel.run ck  -- the pinned CAD kernel: exact volumes, areas and refusals
   LeanTests.CadMesh.run ck  -- triangles with a stated bound: closed forms, loops, counterexamples
+  LeanTests.CadHoles.run ck  -- plates with rows and grids of holes, covered once and closed
   LeanTests.CadMesh.timing ck  -- a timing unit: a ball cut close to its pole in 40,000 triangles
   LeanTests.CadScene.run ck  -- the CAD scene format: round trips, golden files, each refusal
   LeanTests.Pass3D.run ck  -- the 3D pass on the stub: commands read back, residency, matrices

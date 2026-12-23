@@ -82,9 +82,12 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    holds, on a chart with two poles, is the whole surface less its holes, one band from pole to
    pole.
 4. **Triangles.** Each region (a band or a patch with its holes) is joined into one polygon by
-   bridges from each hole's rightmost point (Eberly's method) and cut into triangles by clipping
-   ears; a corner between two on a line is clipped as a flat triangle only when no other ear is
-   left, so that the face keeps the point its neighbour shares.
+   bridges, each from a hole's rightmost point to the nearest corner that it sees, and cut into
+   triangles by clipping ears. A bridge passes no corner, and where bridges meet it starts at the
+   corner whose inside it enters, so none cross. An ear holds no other corner, also none that lies
+   on its boundary up to rounding, as corners of a row of holes do; a corner between two on a line
+   is clipped as a flat triangle only when no other ear is left, so that the face keeps the point
+   its neighbour shares.
 5. **Flips.** Each flat triangle (twice its area in the plane at most `10⁻⁹` times the square of
    its longest side) is removed by flipping its longest side with the triangle beyond it, and the
    segments inside the region are flipped until the triangulation is a Delaunay one in the measure
