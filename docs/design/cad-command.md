@@ -797,8 +797,8 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
 
 - **What is printed** covers the whole interval: the middle is rounded, and the number after ± is rounded
   up after that (`LeanKernel.Tight.Answer.told`). A wide ± is shown as it is.
-- **The label** is `CadView.Cad.boundsLabel`, the one place of these words, with `boundsMeaning` for the
-  last line of the message. It becomes "guaranteed" when the theorem on `volumeWithin` is proved without
+- **The label** is `CadView.Cad.boundsLabel`: the words of `LeanKernel.Tight.standing`, the one place of
+  them, with `boundsMeaning` for the last line of the message. It becomes "guaranteed" when the theorem on `volumeWithin` is proved without
   a condition that no program tests. The bounds have it only when Lean's kernel accepted the recipe for
   the term, the verified measuring program computed them, and the host confirms the command when
   the message is published. All others are "computed bounds, not confirmed", also in stock Lean. They

@@ -259,10 +259,10 @@ def valueText (l : Scene.Label) (v : Enclosed) : String :=
 /-! ### The bounds on the volume that a reader sees -/
 
 /-- The label of bounds on the volume from the recipe that Lean's kernel accepted for the term, by
-the verified measuring program. This is the one place of these words. They become "guaranteed" when
+the verified measuring program. leancad has these words in one place. They become "guaranteed" when
 the theorem on `LeanKernel.Solid.volumeWithin` is proved without a condition that no program
 tests. -/
-def boundsLabel : String := "computed bounds, not proved"
+def boundsLabel : String := Tight.standing
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
 def boundsMeaning : String :=
