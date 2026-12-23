@@ -116,8 +116,8 @@ def verdictOf (s : State) (d : EditorDoc) : DocVerdict :=
 
 /-! ### CAD results that are not confirmed now -/
 
-/-- True if the text `t` has a label of a CAD result: "exact, not proved", "approximate", or the label
-of bounds on a volume, "computed bounds, …" or "guaranteed".
+/-- True if the text `t` has a label of a CAD result: "exact, not proved", "approximate", or the
+label of bounds on a volume, "computed bounds, …" or "guaranteed".
 
 A message does not say which command wrote it. Thus IDEiL knows a CAD result only by the words that
 `CadView.Cad.reportText` gives it. This function and `isCadResult` are the only place of the editor

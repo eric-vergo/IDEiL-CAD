@@ -239,18 +239,9 @@ def givenWhy (what : String) : String :=
   s!"{what} from a boundary that it is given, in floating point, so the command keeps the \
     weaker label even if the recipe is marked exact"
 
-/-- The functions of leancad whose use makes the label approximate, each with its reason (see the
-module docstring). An entry is taken off when leancad closes its gap. -/
-def weakerList : Array Weaker := #[
-  ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
-    a nearby rational rotation"⟩,
-  ⟨``LeanKernel.acosDeg, roundsWhy "gives an angle to about thirty places"⟩,
-  ⟨``LeanKernel.sinCos, roundsWhy "gives a sine and a cosine from a series cut at forty places"⟩,
-  ⟨``LeanKernel.floatRat, roundsWhy "turns a floating-point number into a rational, which keeps \
-    the rounding of floating point"⟩,
-  ⟨``LeanKernel.Brep.make, "builds the boundary of a solid, in floating point where exact \
-    arithmetic does not reach, and leancad reports what is made from that boundary as exact even \
-    when the boundary is approximate"⟩,
+/-- The operations of `weakerList` that read the boundary of the solid that they are given. The
+recipe that they make has a mark no more exact than that boundary (`LeanKernel.Solid.withMark`). -/
+def readersList : Array Weaker := #[
   ⟨``LeanKernel.Solid.bevelled, readsWhy "chamfers edges"⟩,
   ⟨``LeanKernel.Solid.bevelledEach, readsWhy "chamfers edges"⟩,
   ⟨``LeanKernel.Solid.bevelledTo, readsWhy "chamfers edges"⟩,
@@ -271,7 +262,21 @@ def weakerList : Array Weaker := #[
   ⟨``LeanKernel.Solid.shrunk, readsWhy "shrinks a solid by an offset"⟩,
   ⟨``LeanKernel.Solid.Sheet.thickened, readsWhy "thickens a sheet"⟩,
   ⟨``LeanKernel.Solid.boxed, readsWhy "bounds a solid by a box"⟩,
-  ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩,
+  ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩
+]
+
+/-- The functions of `weakerList` that round, or that make a solid from a boundary that they are given.
+Nothing in the recipe says so. -/
+def unmarkedList : Array Weaker := #[
+  ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
+    a nearby rational rotation"⟩,
+  ⟨``LeanKernel.acosDeg, roundsWhy "gives an angle to about thirty places"⟩,
+  ⟨``LeanKernel.sinCos, roundsWhy "gives a sine and a cosine from a series cut at forty places"⟩,
+  ⟨``LeanKernel.floatRat, roundsWhy "turns a floating-point number into a rational, which keeps \
+    the rounding of floating point"⟩,
+  ⟨``LeanKernel.Brep.make, "builds the boundary of a solid, in floating point where exact \
+    arithmetic does not reach, and leancad reports what is made from that boundary as exact even \
+    when the boundary is approximate"⟩,
   ⟨``LeanKernel.Solid.filletedOnce, givenWhy "rounds edges"⟩,
   ⟨``LeanKernel.Solid.near, givenWhy "makes the region near the faces of a solid"⟩,
   ⟨``LeanKernel.Solid.slab, givenWhy "sweeps a face along its normals"⟩,
@@ -283,6 +288,10 @@ def weakerList : Array Weaker := #[
   ⟨``LeanKernel.Solid.Corner.run, givenWhy "cuts or fills around the end of an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.between, givenWhy "carries a cross-section along an edge"⟩
 ]
+
+/-- The functions of leancad whose use makes the label approximate, each with its reason (see the
+module docstring). An entry is taken off when leancad closes its gap. -/
+def weakerList : Array Weaker := unmarkedList ++ readersList
 
 /-- True if `c` is the name of an entry of `weakerList`. -/
 def listed (c : Name) : Bool :=
@@ -298,6 +307,13 @@ def floatingPoint (env : Environment) (c : Name) : Bool :=
 /-- Why a constant that computes in floating point (`floatingPoint`) weakens the label. -/
 def floatWhy : String :=
   "works in floating point, which rounds, and leancad reports what is made from it as exact"
+
+/-- True if the hit `w` of a scan can put a rounded number or surface into a recipe without a mark. The
+operations that mark the recipe that they make are not among them, and neither is a definition
+whose compiled code can be other code than its value: Lean's kernel compares the recipe with the
+term by their values. -/
+def Weaker.unmarked (w : Weaker) : Bool :=
+  w.why == floatWhy || unmarkedList.any (·.name == w.name)
 
 /-- The reason of a constant that computes in floating point (`floatingPoint`), with the constant
 `c` as its name. -/

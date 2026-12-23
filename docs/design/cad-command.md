@@ -5,7 +5,7 @@ A Lean file that imports `CadView` (the library of the package `cadview/`, which
 elaborated, the command evaluates the solid and reports what leancad computes for it as ordinary
 messages at places in the source, so that every editor shows them, IDEiL and plain `lean` alike. Each
 value carries one of two labels, "exact, not proved" or "approximate". The volume also has bounds
-from the recipe alone, with a label of their own, "computed bounds, not proved". The word "proved"
+from the recipe alone, with a label of their own, "guaranteed" (the volume of the recipe). The word "proved"
 belongs to a Lean theorem that IDEiL's re-check accepted, and `#cad` never says that a value is.
 
 The code is in `cadview/CadView/Cad/`:
@@ -47,15 +47,15 @@ error at the term that names its type.
 
   ```
   volume 4 - 1/16·π = 3.803650, exact, not proved
-         (computed bounds, not proved: 3.80364 ± 0.00002)
+         (guaranteed: 3.80364 ± 0.00002)
   area 22 + 1/4·π = 22.785398, exact, not proved
   boundary 6 plane faces, 2 cylinder faces, 16 edges, 8 vertices: exact, not proved
   Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
-  Computed bounds, not proved: the volume of the recipe lies between them by leancad's calculation in whole numbers from the recipe alone. No proof covers that calculation yet.
+  Guaranteed: Lean has checked a proof that the volume of the recipe, as it is written down, lies in the printed interval.
   ```
 
   A volume that is only approximate gives way to its bounds, and a solid without a boundary has them
-  too: "volume 4.935 ± 0.002, computed bounds, not proved" (section "The bounds on the volume").
+  too: "volume 4.935 ± 0.002, guaranteed" (section "The bounds on the volume").
 
   The counts are those of the boundary as leancad holds it, so what two pieces of a solid that
   touches itself share is counted once for each: two blocks that share only an edge have 24 edges
@@ -793,20 +793,33 @@ The recipe then holds -1, and the values are those of this recipe.
 no boundary, so a lost edge or a face that does not close cannot make them wrong. It first shows that the
 solid ends inside the box of its recipe, made a sixteenth larger, and gives no bounds where it does not.
 
-    volume 12.5664 ± 0.0005, computed bounds, not proved
+    volume 12.5664 ± 0.0005, guaranteed
     volume 4·π = 12.566371, exact, not proved
-           (computed bounds, not proved: 12.5664 ± 0.0005)
+           (guaranteed: 12.5664 ± 0.0005)
 
 - **What is printed** covers the whole interval: the middle is rounded, and the number after ± is rounded
   up after that (`LeanKernel.Tight.Answer.told`). A wide ± is shown as it is.
-- **The label** is `CadView.Cad.boundsLabel`: the words of `LeanKernel.Tight.standing`, the one place of
-  them, with `boundsMeaning` for the last line of the message. It becomes "guaranteed" when the theorem on `volumeWithin` is proved without
-  a condition that no program tests. The bounds have it only when Lean's kernel accepted the recipe for
+- **The label** is `CadView.Cad.boundsLabel`, the one place of the word, with `boundsMeaning` for the last
+  line of the message. It rests on theorems in leancad's package `proofs/`:
+  `LeanKernel.Solid.volumeWithinUntil_spec` (the two numbers hold the volume of the recipe, with no
+  condition that no program tests) and `LeanKernel.Solid.volumeWithin_shown` (the printed interval holds
+  them). It is for that function alone, never for the exact report or an area. The bounds have it only when Lean's kernel accepted the recipe for
   the term, the verified measuring program computed them, and the host confirms the command when
   the message is published. All others are "computed bounds, not confirmed", also in stock Lean. They
   stand in brackets under the value and never take its place.
 - **What they are bounds of.** The recipe. Where an operation rounded an angle or put a surface near
-  another one, that is the recipe with the rounding. The warnings name such places as before.
+  another one, that is the recipe with the rounding, and the label never stands alone (`boundsWords`):
+  "guaranteed, for a recipe marked rounded" (or "approximate") with leancad's mark on the recipe or
+  on an angle of the term, and "guaranteed, for a recipe that can hold rounded numbers" where a function that
+  rounds without a mark is left in the scan of the term (`Weaker.unmarked`: `degrees`, and `tanDeg`
+  through it, `acosDeg`, `sinCos`, `floatRat`, floating point), or an angle has no mark that was computed and
+  confirmed. While the angles are not measured yet, each call of `degrees` counts so. One more line
+  of the message says what this means (`markMeaning`).
+- **That the recipe is the term's.** Lean's kernel checks that the recipe, written as a term from the
+  bytes of the request, equals the term after `#cad` (`Measure.bindRequest`). The measuring program gets those
+  bytes and no others, its answer carries their hash, and the host takes an answer to this attempt
+  alone. The label needs all of this and the host's confirmation of the command. What is not proved: the
+  functions that write and read the bytes, and that `#cad` prints the numbers of that answer.
 - **An exact value outside its bounds** is an error, "The two volumes that leancad computes for this
   solid disagree: …", and no value is shown. An approximate one outside them is not shown, and the area and
   the counts of the same boundary are not either; the bounds stand alone.

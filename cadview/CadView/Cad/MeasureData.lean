@@ -930,7 +930,7 @@ A request for bounds is the request for a report with four bytes before it. The 
 attempt is the limit of the work: the program gives the bounds that it has found by then. -/
 
 /-- Tight bounds on a volume, or the reason why there are none. -/
-abbrev BoundsAnswer := Except String Tight.Answer
+abbrev BoundsAnswer := Except String VolumeBounds
 
 /-- What the bounds may cost: as close together as `LeanKernel.Tight.Ask` wants them, with no limit
 of cells, since the caller stops by the clock, and with its limit of memory. -/
@@ -942,7 +942,7 @@ def boundsUntil {m : Type → Type} [Monad m] (v : Res Solid) (stop : m Bool) : 
   let .ok s := v | return .error "leancad refused the solid"
   if let some why := badNumber? s then return .error why.why
   match ← s.volumeWithinUntil stop boundsAsk with
-  | .ok a => return .ok a
+  | .ok a => return .ok { a with mark := s.exactness }
   | .error why => return .error why.why
 
 private def boundsMark : ByteArray := "CADB".toUTF8
@@ -976,7 +976,7 @@ def boundsReplyFrame? (a : Attempt) (r : Request) (answer : BoundsAnswer) : Opti
     appendBytes boundsMark
     putHeader r
     match answer with
-    | .ok x => emit 1; putAnswer x
+    | .ok x => emit 1; putAnswer x.toAnswer
     | .error why => emit 0; putText why
   frame? maxReply a b
 
@@ -989,7 +989,9 @@ def boundsReplyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option Boun
     let (build, depth, result, count) ← getHeader
     guard (build == r.build && depth == r.depth && result == r.result && count == r.angles.size)
     match ← takeByte with
-    | 1 => return .ok (← getAnswer)
+    | 1 =>
+      let .ok s := r.value | failure
+      return .ok { (← getAnswer) with mark := s.exactness }
     | 0 => return .error (← getText)
     | _ => failure
 

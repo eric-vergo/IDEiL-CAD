@@ -139,8 +139,8 @@ register_option cad.boundsDepth : Nat := {
 register_option cad.timeout : Nat := {
   defValue := 30000
   descr := "how long #cad works on a solid, in milliseconds: the bounds on its volume, Lean's \
-    check of the recipe and the measuring program stop then (leancad's own computation in the process of \
-    the file cannot be stopped, and goes on)"
+    check of the recipe and the measuring program stop then (leancad's own computation in the \
+    process of the file cannot be stopped, and goes on)"
 }
 
 /-- Whether `#cad` computes tight bounds on the volume. -/
@@ -156,10 +156,21 @@ open Lean Elab Command Term Meta LeanKernel
 
 /-! ### Evaluation -/
 
+/-- The type of a solid, or of the result of an operation when `result` is true. -/
+def solidType (result : Bool) : Expr :=
+  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
+  else .const ``Solid []
+
+-- Refuse to read the value of `decl` as one of the type `ty` when it is declared with another.
+private def declaredAs (env : Environment) (decl : Name) (ty : Expr) : Except String Unit :=
+  unless (env.find? decl).map (·.type) == some ty do
+    throw s!"{decl} is not declared with the type that is read"
+
 /-- `f` of the value of the definition `decl` of `env`, a solid (`result` false) or the result of
 an operation (`result` true). -/
 unsafe def evalWithUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
     (result : Bool) (f : Res Solid → α) : Except String α := do
+  declaredAs env decl (solidType result)
   if result then return f (← env.evalConst (Res Solid) opts decl)
   else return f (.ok (← env.evalConst Solid opts decl))
 
@@ -179,8 +190,8 @@ def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (re
 def spawnComputation (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (depth : Nat) : BaseIO Measure.Computation := do
   let recipe ← IO.Promise.new (α := Option ByteArray)
-  -- (`spawnWith` keeps the evaluation inside a task: written into an action here, it would run before
-  -- the task is made)
+  -- (`spawnWith` keeps the evaluation inside a task: written into an action here, it would run
+  -- before the task is made)
   let whole ← BaseIO.mapTask (t := spawnWith env opts decl result id) (prio := .dedicated) fun
     | .error e => do recipe.resolve none; return .error e
     | .ok v => do
@@ -307,11 +318,6 @@ def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
   let direct := inner.filter fun q => !inner.any fun r =>
     Piece.within q.range r.range && !Piece.sameRange q.range r.range
   direct.qsort (·.range.start < ·.range.start)
-
-/-- The type of a solid, or of the result of an operation when `result` is true. -/
-def solidType (result : Bool) : Expr :=
-  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
-  else .const ``Solid []
 
 /-- Why leancad refuses the value of `e` (of the type `solidType result`), if it does; `none`
 also when the evaluation fails or exceeds the command deadline. -/
@@ -946,6 +952,13 @@ private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
       logAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
         at surfaces of this part: {Inexact.surfsWords why.surfs}" severity
 
+-- The bounds `b` with what `#cad` knows of the numbers in the term: the marks of its angles, and
+-- what the scan `s` still holds against it, the angles taken out that are exact. So the label of
+-- bounds never stands alone beside a call of `LeanKernel.degrees` that rounds or can round, in the
+-- term or in a definition that it uses, as `LeanKernel.tanDeg` does, or beside `LeanKernel.acosDeg`.
+private def knowing (s : Scan) (marks : Array (Option Exactness)) (b : Bounds) : Bounds :=
+  b.knowing marks (!s.complete || s.hits.any (·.1.unmarked))
+
 private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
     (forms : CsimpForms) (budget : Nat) (p : Proposals) (sel : Measure.Selection)
     (surfs : Array (List Surf)) (bounds : Bounds) : TermElabM Unit := do
@@ -953,6 +966,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   let t := whole.stx
   let e := whole.expr
   let env ← getEnv
+  let angles ← finalScan env e s forms budget p sel.marks
+  let bounds := knowing angles.scan (angles.marks.map (·.2)) bounds
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
   | .failed why => reportFailure whole why all surfs bounds
@@ -971,7 +986,6 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
           logInfoAt t (boundsAloneText a confirmed s!"leancad's approximate values are not shown: \
             its volume, {aboutText m.volume}, lies outside the bounds." compilation)
         return
-    let angles ← finalScan env e s forms budget p sel.marks
     let allows := angles.scan.complete && angles.scan.hits.isEmpty
     let l := (sel.label? allows).getD .approximate
     let mut text := reportText l m compilation bounds
@@ -1160,7 +1174,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   match answer with
   | none =>
     let waited := (← IO.monoMsNow) - began
-    present (← boundsNow session job? limit 0) fun bounds => do
+    -- (no angle has its mark yet)
+    present (knowing s #[] (← boundsNow session job? limit 0)) fun bounds => do
       if let .found a confirmed := bounds then
         logInfoAt t (boundsAloneText a confirmed "The exact volume, the area and the boundary are \
           not measured yet." (cad.compilation.get (← getOptions)))
@@ -1187,7 +1202,9 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     | .failed why =>
       let all ← piecesOf whole trees
       let surfaces ← if why.surfs.isEmpty then pure #[] else surfsOfPieces all win
-      present (← boundsNow session job? limit boundsPatience) (reportFailure whole why all surfaces)
+      -- (no angle has a confirmed mark here)
+      present (knowing s #[] (← boundsNow session job? limit boundsPatience))
+        (reportFailure whole why all surfaces)
       return
     | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>

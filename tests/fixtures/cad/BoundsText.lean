@@ -28,8 +28,12 @@ def readDecimal? (s : String) : Option Rat := do
   let q : Rat := (← (whole ++ digits).toNat?) / ((10 ^ digits.length : Nat) : Rat)
   return if neg then -q else q
 
-/-- The two ends of the first "A ± B" in a text. -/
+/-- The two ends of the first "between A and B" or "A ± B" in a text. -/
 def readBounds? (text : String) : Option (Rat × Rat) := do
+  if let _ :: two :: _ := text.splitOn "between " then
+    if let lo :: rest :: _ := two.splitOn " and " then
+      if let some lo := readDecimal? lo then
+        return (lo, ← readDecimal? (rest.takeWhile fun c => c.isDigit || c == '.' || c == '-').toString)
   let left :: right :: _ := text.splitOn " ± " | none
   let mid ← readDecimal? (← (left.splitOn " ").getLast?)
   let off ← readDecimal? (right.takeWhile fun c => c.isDigit || c == '.').toString
@@ -44,7 +48,7 @@ def madeUp : IO Unit := do
   for i in [0:4000] do
     let lo : Rat := mkRat ((i * 7919 + 13) * (i * i + 3) - 200000) (10 ^ (i % 13) * 7)
     let hi := lo + mkRat (i * 104729 % 1000003) (10 ^ (i * 5 % 17))
-    let a : Tight.Answer := { lo, hi, reached := true, cells := 1 }
+    let a : VolumeBounds := { lo, hi, reached := true, cells := 1, unsure := false }
     for text in [volumeText .approximate (.of 1) (.found a true),
         (volumeText .exact (.of 1) (.found a true)), boundsAloneText a false "why"] do
       let some (x, y) := readBounds? text | throw (IO.userError s!"not read: {text}")
@@ -55,18 +59,45 @@ def madeUp : IO Unit := do
 /-- What a message says of a value beside its bounds. -/
 def wording : IO Unit := do
   let v := Enclosed.of (4 * Val.pi)
-  let a : Tight.Answer := { lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1 }
+  let a : VolumeBounds := {
+    lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1, unsure := false }
   require (volumeText .exact v (.found a true) ==
     s!"volume 4·π = 12.566371, exact, not proved\n       ({boundsLabel}: {a.told})") "exact"
   require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel}") "bounds"
   -- bounds that nothing confirms stand under the value, with a weaker word
   for l in [CadView.Scene.Label.exact, .approximate] do
     let text := volumeText l v (Bounds.found a true).weak
-    require (!text.contains boundsLabel && text.contains weakBoundsLabel &&
+    require (!text.contains (boundsLabel) && text.contains weakBoundsLabel &&
       text.startsWith s!"volume {valueText l v}\n") "weak"
   require (v.against a == .inside && v.against { a with lo := a.hi, hi := 13 } == .outside &&
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
   require ((disagreementText v a "").contains "disagree") "disagreement"
+  -- the word is for the volume of a recipe with confirmed bounds, and for nothing else in a message
+  require (boundsAloneText a true "why" == s!"volume {a.told}, {boundsLabel}\nwhy\n{boundsMeaning}") "alone"
+  for l in [CadView.Scene.Label.exact, .approximate] do
+    let m : Measured := { volume := v, area := some v, report := default }
+    for line in (reportText l m false (.found a true)).splitOn "\n" do
+      require (!line.startsWith "area " && !line.startsWith "boundary " || !line.contains boundsLabel) line
+    for b in [Bounds.off, .running, .none "why", .found a false] do
+      require (!((reportText l m false b).toLower.contains boundsLabel)) "the word without confirmed bounds"
+  -- a mark that is not known never counts as exact, and bounds are unsure until the term is looked at
+  let words := fun marks rounds => match (Bounds.found { a with unsure := true } true).knowing marks rounds with
+    | .found b c => boundsWords b c
+    | _ => ""
+  require (words #[] false == boundsLabel && words #[some .exact] false == boundsLabel) "exact"
+  let unsure := s!"{boundsLabel}, for a recipe that can hold rounded numbers"
+  require (words #[] true == unsure && words #[some .exact, none] false == unsure) "not known"
+  require (words #[some .rounded, none] true == s!"{boundsLabel}, for a recipe marked rounded") "rounded"
+  require (boundsWords { a with unsure := ({ toAnswer := a.toAnswer } : VolumeBounds).unsure } true == unsure)
+    "bounds that nothing looked at"
+  -- a recipe with a mark has it beside its bounds, with the strong word and with the weak one
+  for m in [LeanKernel.Exactness.rounded, .approximate] do
+    let b := { a with mark := m }
+    for confirmed in [true, false] do
+      for text in [volumeText .approximate v (.found b confirmed), volumeText .exact v (.found b confirmed),
+          boundsAloneText b confirmed "why"] do
+        require (text.contains s!"{boundsWords a confirmed}, for a recipe marked {m}") text
+      require ((boundsAloneText b confirmed "why").contains (markMeaning b)) "the meaning of a mark"
 
 /-- The messages that `lean --json` wrote: the line of each, whether it is information, its text. -/
 def messages (text : String) : Except String (List (Nat × Bool × String)) :=
@@ -88,12 +119,23 @@ def main (args : List String) : IO Unit := do
       unless line.startsWith "#cad " do continue
       let here := all.filter (·.1 == i + 1)
       let volumes := here.filter fun (_, info, t) => info && t.startsWith "volume "
-      let some volume := ((line.splitOn " -- volume ")[1]?).bind readDecimal?
+      let words := line.splitOn " -- "
+      let mark? := words.findSome? fun w => (w.dropPrefix? "marked ").map (·.toString)
+      let volume? := (words.findSome? fun w => (w.dropPrefix? "volume ").map (·.toString)).bind readDecimal?
+      let some _ := mark? <|> volume?.map toString
         -- a solid without bounds: it is refused, contradicted, or they are turned off
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
-      require (text.contains boundsLabel) s!"another label: {text}"
+      require (text.contains (boundsLabel)) s!"another label: {text}"
+      let beside := s!"{boundsLabel}, for a recipe marked "
+      let rounds := s!"{boundsLabel}, for a recipe that can hold rounded numbers"
+      require (text.contains rounds == words.contains "can round") s!"whether it can round: {text}"
+      require (match mark? with
+        | some m => text.contains (beside ++ m) && text.contains s!"\nThe recipe is marked {m}: "
+        | none => !text.contains " recipe marked " && !text.contains "The recipe is marked")
+        s!"the mark {mark?} of the recipe in {text}"
+      let some volume := volume? | continue
       -- the known volume is given to twelve places
       let e : Rat := 1 / 1000000000000
       require (lo ≤ volume + e && volume - e ≤ hi) s!"{text} does not hold {volume}"

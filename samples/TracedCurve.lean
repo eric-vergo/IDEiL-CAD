@@ -9,8 +9,8 @@ import CadView
 
 Two rings (tori), each through the hole of the other, without touching. leancad writes no exact
 curve for the crossing of two tori, so its tracer decides in floating point whether and where they
-meet; it keeps no traced edge here. `#cad` gives bounds on the volume, which it calculates from the recipe
-alone. The area is approximate, and a warning names the two surfaces.
+meet; it keeps no traced edge here. `#cad` gives bounds on the volume, which it calculates from the
+recipe alone. The area is approximate, and a warning names the two surfaces.
 -/
 
 open LeanKernel Solid

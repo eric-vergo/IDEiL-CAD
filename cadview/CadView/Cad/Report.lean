@@ -258,16 +258,29 @@ def valueText (l : Scene.Label) (v : Enclosed) : String :=
 
 /-! ### The bounds on the volume that a reader sees -/
 
-/-- The label of bounds on the volume from the recipe that Lean's kernel accepted for the term, by
-the verified measuring program. leancad has these words in one place. They become "guaranteed" when
-the theorem on `LeanKernel.Solid.volumeWithin` is proved without a condition that no program
-tests. -/
-def boundsLabel : String := Tight.standing
+/-- Bounds on the volume of a recipe, with what is known of the numbers that the recipe holds. -/
+structure VolumeBounds extends Tight.Answer where
+  /-- leancad's mark on the recipe (`LeanKernel.Solid.exactness`). Where it is not `exact`, an
+  operation has put a surface or a number near the true one into the recipe, and the bounds are
+  those of the recipe with it. -/
+  mark : Exactness := .exact
+  /-- True until the term is known to take no number that is rounded without a mark on the recipe
+  (`Bounds.knowing`). The bounds are those of the recipe with that number. -/
+  unsure : Bool := true
+  deriving Inhabited
+
+/-- The label of bounds on the volume of the recipe that Lean's kernel accepted for the term, by the
+verified measuring program. This is the one place of the word. It rests on the theorems
+`LeanKernel.Solid.volumeWithinUntil_spec` and `LeanKernel.Solid.volumeWithin_shown` of leancad's
+proofs, and it is for `LeanKernel.Solid.volumeWithinUntil` alone, with the numbers as
+`LeanKernel.Tight.Answer.told` writes them. No other value has it: not the exact report, not an
+area. -/
+def boundsLabel : String := "guaranteed"
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
 def boundsMeaning : String :=
-  "Computed bounds, not proved: the volume of the recipe lies between them by leancad's \
-    calculation in whole numbers from the recipe alone. No proof covers that calculation yet."
+  "Guaranteed: Lean has checked a proof that the volume of the recipe, as it is written down, lies \
+    in the printed interval."
 
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
@@ -282,7 +295,7 @@ inductive Bounds where
   | none (why : String)
   /-- The bounds. `confirmed` is true when the verified measuring program computed them from a
   recipe that Lean's kernel accepted for the term. -/
-  | found (a : Tight.Answer) (confirmed : Bool)
+  | found (a : VolumeBounds) (confirmed : Bool)
   deriving Inhabited
 
 /-- The bounds without the word for confirmed ones, for a command that may not give it. -/
@@ -290,8 +303,34 @@ def Bounds.weak : Bounds → Bounds
   | .found a _ => .found a false
   | b => b
 
-/-- The label of bounds. -/
-def boundsWords (confirmed : Bool) : String := if confirmed then boundsLabel else weakBoundsLabel
+/-- The bounds with what is known of the numbers in the term: the marks of its angles, `none` for a
+mark that is not known, and `rounds` when the term can take another rounded number. A mark that is
+not known never counts as exact. -/
+def Bounds.knowing (marks : Array (Option Exactness)) (rounds : Bool) : Bounds → Bounds
+  | .found a c => .found { a with
+      mark := marks.foldl (fun m k => m.min (k.getD .exact)) a.mark
+      unsure := rounds || marks.contains none } c
+  | b => b
+
+/-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or whose
+term takes a number that can be rounded. -/
+def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
+  let words := if confirmed then boundsLabel else weakBoundsLabel
+  if a.mark != .exact then s!"{words}, for a recipe marked {a.mark}"
+  else if a.unsure then s!"{words}, for a recipe that can hold rounded numbers"
+  else words
+
+/-- What the mark of the recipe says about the bounds `a`, as a line after a message, or nothing for
+a recipe that is marked exact and takes no number that can be rounded. -/
+def markMeaning (a : VolumeBounds) : String :=
+  match a.mark, a.unsure with
+  | .exact, false => ""
+  | .exact, true => "\nThe term takes a number that can be rounded, such as an angle. The bounds are \
+      those of the recipe with that number, not of the solid that it stands for."
+  | .rounded, _ => "\nThe recipe is marked rounded: it holds a number near the true one. The bounds \
+      are those of the recipe with that number, not of the solid that it stands for."
+  | .approximate, _ => "\nThe recipe is marked approximate: it can hold a surface near the true one. \
+      The bounds are those of the recipe as it is, not of the solid that it stands for."
 
 /-- How the volume `v` stands against the bounds `a`, from its enclosure alone. -/
 inductive Against where
@@ -304,7 +343,7 @@ inductive Against where
   deriving BEq
 
 /-- The volume `v` against the bounds `a`. -/
-def Enclosed.against (v : Enclosed) (a : Tight.Answer) : Against :=
+def Enclosed.against (v : Enclosed) (a : VolumeBounds) : Against :=
   if v.iv.hi < a.lo || a.hi < v.iv.lo then .outside
   else if a.lo ≤ v.iv.lo && v.iv.hi ≤ a.hi then .inside
   else .open_
@@ -322,8 +361,9 @@ def volumeText (l : Scene.Label) (v : Enclosed) (b : Bounds) (suffix : String :=
   | .running => value ++ under "bounds on it are being computed"
   | .none why => value ++ under s!"no bounds: {why}"
   | .found a confirmed =>
-    if confirmed && l == .approximate then s!"volume {a.told}, {boundsWords confirmed}{suffix}"
-    else value ++ under s!"{boundsWords confirmed}: {a.told}"
+    if confirmed && l == .approximate then
+      s!"volume {a.told}, {boundsWords a confirmed}{suffix}"
+    else value ++ under s!"{boundsWords a confirmed}: {a.told}"
 
 /-- `n` things of the name `one`, plural `many`. -/
 def count (n : Int) (one many : String) : String :=
@@ -356,25 +396,26 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
         decimal rounded to {places} places. No proof checks them."
     | .approximate => "Approximate: the warnings say why."
   let meaning := match b with
-    | .found _ true => s!"\n{boundsMeaning}"
+    | .found a true => s!"\n{boundsMeaning}{markMeaning a}"
+    | .found a false => markMeaning a
     | _ => ""
   s!"{volumeText l m.volume b atBuild}\n{area}{atBuild}\n\
     boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{meaning}\
     {replayText compilation}"
 
 /-- The bounds `a` in words where there is no value beside them, with the reason `why`. -/
-def boundsAloneText (a : Tight.Answer) (confirmed : Bool) (why : String) (compilation := false) :
+def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compilation := false) :
     String :=
-  let meaning := if confirmed then s!"\n{boundsMeaning}" else ""
-  s!"volume {a.told}, {boundsWords confirmed}{atBuildText compilation}\n{why}{meaning}\
+  let meaning := (if confirmed then s!"\n{boundsMeaning}" else "") ++ markMeaning a
+  s!"volume {a.told}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
     {replayText compilation}"
 
 /-- The error for a volume `v` of leancad's boundary that lies outside the bounds `a` that leancad
 computes from the recipe. It calls neither of them right. -/
-def disagreementText (v : Enclosed) (a : Tight.Answer) (advice : String) : String :=
+def disagreementText (v : Enclosed) (a : VolumeBounds) (advice : String) : String :=
   s!"The two volumes that leancad computes for this solid disagree: {aboutText v} from its \
-    boundary, and {a.told} as bounds from its recipe alone. One of them is wrong, which is a \
-    defect of leancad.{advice} No value of this solid is shown."
+    boundary, and {a.told} as bounds from its recipe alone. One of them is wrong, which \
+    is a defect of leancad.{advice} No value of this solid is shown."
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up
 when it is true, so that a lower bound is shown no larger and an upper bound no smaller than it
