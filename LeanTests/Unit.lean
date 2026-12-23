@@ -5023,6 +5023,10 @@ def highlightTests (r : IO.Ref Result) : IO Unit := do
   let (hp, hf) ← hr.get
   r.modify fun x => { x with passed := x.passed + hp, failed := x.failed + hf }
 
+/-- The checks of the test programs' command line (`LeanTests.ProgramArgs`). -/
+def programArgsTests (r : IO.Ref Result) : IO Unit :=
+  LeanTests.ProgramArgs.run (boundsOf r)
+
 /-- What the unit test program can run. -/
 def program : LeanTests.Support.Program where
   name := "ideil-test"
@@ -5044,7 +5048,7 @@ def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch <| un
   if let some code ← LeanTests.Support.nothingAsked? program args selected then return code
   let r ← IO.mkRef ({} : Result)
   disableHomeFiles  -- never the user's ~/.config/ideil-cad/ files (Support.Check)
-  LeanTests.ProgramArgs.run fun n ok d => check r n ok d
+  programArgsTests r
   coreChecks r
   pasteTiming r  -- a timing unit
   lexTests r

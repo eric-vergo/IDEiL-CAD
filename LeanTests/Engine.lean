@@ -60,7 +60,7 @@ hand-built messages; worker protocol JSON round trips, `WireTokens`, `importKey`
 
 open Lean Ideil.Engine Ideil.Engine.Embedded
 
-open LeanTests.Support (Result count withScratch)
+open LeanTests.Support (Result argsAnswered? count nothingAsked? unitPick withScratch)
 
 /-- One check; a failure prints `FAIL: <name> (<detail>)`. -/
 def check (r : IO.Ref Result) (name : String) (ok : Bool) (detail : String := "") : IO Unit :=
