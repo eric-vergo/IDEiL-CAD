@@ -100,7 +100,7 @@ private def measured (volume area : String) : Outcome → Bool
     word.exact && m.volume.form == volume && (m.area.map (·.form)) == some area
   | _ => false
 
-/-- Compare refusal kinds from the real tool with the examples in BoundaryChecks. -/
+/-- Compare refusal kinds and values from the real tool with the examples in BoundaryChecks. -/
 private def boundaries (path : String) : IO Unit := do
   let o := vec 0 0 0
   let x := vec 1 0 0
@@ -120,7 +120,9 @@ private def boundaries (path : String) : IO Unit := do
   expect "slide" (octant.slid (vec 1 1 1)) true .unclosed
   expect "spin" (octant.spin (vec 10 0 0) z) true .unclosed
   expect "turn" (octant.turn (vec 10 0 0) z (1, 0) (0, 1)) true .unclosed
-  expect "flat" (flat.turn o z (1, 0) (0, 1)) true .invalid
+  -- a quarter of a cone
+  trial path "flat" (flat.turn o z (1, 0) (0, 1)) true
+    (measured "1/12·π" "1 + (1/4 + 1/4·√2)·π")
   expect "bow tie" (.ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1)) false .invalid
   expect "axis" (.ok (revolve [(-1, 0), (1, 0), (1, 1), (-1, 1)])) false .invalid
   expect "conic" (.ok (prim [(.spun o z ⟨0, 0, 0, 0, 0, 1⟩, false)] none)) false .invalid

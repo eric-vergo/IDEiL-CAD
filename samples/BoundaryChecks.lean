@@ -7,9 +7,9 @@ import CadView
 /-!
 # Refusals at the boundary of a solid
 
-An unbounded ingredient can occur in a bounded recipe. The first twelve commands give
-unclosed parts, invalid shapes or an unsupported operation. The later commands compare
-operations that leave a part open with a cut that supplies the missing end.
+An unbounded ingredient can occur in a bounded recipe. The first twelve commands give unclosed
+parts, invalid shapes or an unsupported operation, except the fifth, a quarter of a cone. The later
+commands compare operations that leave a part open with a cut that supplies the missing end.
 The last ones have a recipe with a mark, and terms that take the mark off or write one.
 -/
 
@@ -25,7 +25,7 @@ def z := vec 0 0 1
 /-- Three lower bounds, with no upper bounds. -/
 def octant := prim [(.plane (-x) 0, false), (.plane (-y) 0, false), (.plane (-z) 0, false)] none
 
-/-- The triangle in the plane of the x and z axes has no thickness. -/
+/-- A triangle of no thickness in the plane of the x and z axes. What it sweeps has a volume. -/
 def flat := prim [(.plane y 0, false), (.plane (-y) 0, false), (.plane (-x) 0, false),
   (.plane (-z) 0, false), (.plane (vec 1 0 1) 1, false)] (some ⟨(0, 0, 0), (1, 0, 1)⟩)
 

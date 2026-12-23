@@ -1507,9 +1507,10 @@ matter of the lane `cad`.
     traced edges leancad does not measure (with the surface of leancad's reason), and leancad's
     refusals of degenerate shapes, each at the refused shape: a block of no thickness, a ring whose
     disc does not reach its axis, an outline of three points on a line; and the refusals of open
-    solids, flat turns and invalid outlines, with a recipe that has a mark and the terms that take
-    the mark off or write one (`Solid.bare`, `Solid.peeled`, a `match` on the note, an `Angle` with
-    a mark of its own), approximate all the same. They are files a user writes, outside the folder
+    solids and invalid outlines beside the quarter of a cone that a flat triangle turns to, with a
+    recipe that has a mark and the terms that take the mark off or write one (`Solid.bare`,
+    `Solid.peeled`, a `match` on the note, an `Angle` with a mark of its own), approximate all the
+    same. They are files a user writes, outside the folder
     `cadview/`: the proofs check reads that folder's name as the module root `CadView` in any letter
     case, and a source file there that the library does not build is one that a search path over the
     checkout could find.

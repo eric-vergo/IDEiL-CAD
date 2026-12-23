@@ -341,8 +341,8 @@ def checkWrong : IO Unit := do
 /-- The number that a decimal of `#cad` stands for. -/
 def readDecimal? (s : String) : Option Rat := do
   let minus := s.startsWith "-"
-  let [whole, places] := (if minus then (s.drop 1).toString else s).splitOn "." | none
-  let q : Rat := (← (whole ++ places).toNat?) / 10 ^ places.length
+  let [whole, digits] := (if minus then (s.drop 1).toString else s).splitOn "." | none
+  let q : Rat := (← (whole ++ digits).toNat?) / 10 ^ digits.length
   return if minus then -q else q
 
 /-- The closed form and the decimal in a line of a message of `#cad`, where it has them. -/

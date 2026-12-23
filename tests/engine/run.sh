@@ -1567,7 +1567,7 @@ check "cad: the memo shows a result again at once; a solid not computed in time 
 plain_cad Memo
 check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
 engine_cad supervised BoundaryChecks
-check "cad: open solids, flat turns and invalid outlines have specific refusals" \
+check "cad: open solids and invalid outlines have specific refusals, a flat triangle turns to part of a cone" \
   "$root/tests/fixtures/cad/BoundaryChecks.expected" "$out/cad-BoundaryChecks-supervised.diags"
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
 for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engine_cad supervised $n; done
@@ -1576,7 +1576,7 @@ expect_line "cad: the plate with holes is exact, not proved" \
 expect_line "cad: the plate names its linked theorem" \
   "Theorems linked to this solid⏎.*⏎plate_holds_centre : plate\.holds .* = true" "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the sponge in the ball is exact, not proved" \
-  "^44:6-44:20 info: volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
+  "^45:6-45:20 info: volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
 expect_line "cad: the refused part has the error at the refused cylinder" \
   "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
