@@ -423,9 +423,14 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   a file that imports the library. The separate measuring program links the kernel
   statically. The private compiler copies the compiled modules, plugin, measuring program
   and both leancad licence texts from the application. The stub suite's test program
-  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library, its
-  programs and its `proofs/` package, which carry material from other projects, are not built or
-  shipped.
+  `ideil-gui-test` imports and links it (`LeanTests/CadKernel.lean`). Its `BrepBench` library and its
+  programs, which carry material from other projects, are not built or shipped.
+- Its proofs: the packages `space/` and `sketch-proofs/` build leancad's `proofs/` package on the
+  developer's machine. It requires [Mathlib](https://github.com/leanprover-community/mathlib4) and
+  [LeanCert](https://github.com/alerad/leancert) (copyright 2025 LeanCert Contributors), both under
+  the Apache License 2.0, at the revisions in the manifests of the two packages. This repository
+  holds no copy of them, and nothing of the three is in the application or in a library that it
+  carries.
 - Source: <https://github.com/netrondev/leancad>, with the changes below. The `leancad` entries in
   the Lake manifests give the revision and the URL `https://github.com/eric-vergo/leancad.git` of
   the planned fork, which is to hold this revision (branch `ideil-cad`). That fork is not
