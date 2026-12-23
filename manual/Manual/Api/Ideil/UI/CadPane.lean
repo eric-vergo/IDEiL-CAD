@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.CadPane"
 shortTitle := "UI.CadPane"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-workspace"}[Around the Editor]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.CadPane}
 

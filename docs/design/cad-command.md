@@ -16,8 +16,9 @@ The code is in `cadview/CadView/Cad/`:
   `Dispatch.lean` defines the command, its options, the search for the refused part and the
   warnings. `Start.lean` is the small module that a host imports to install its callback when it has
   the compiled code of the library. `MeasureMemo.lean` keeps the data of one import.
-  `MeasureParent.lean` supervises the measuring program (see
-  [CAD measurement data](cad-measurement.md)).
+  `MeasureParent.lean` supervises the measuring program, `MeasureData.lean` has the bytes that go to
+  it and come back, `MeasureBind.lean` has Lean's kernel compare the recipe with the term, and
+  `MeasurePolicy.lean` selects the report (see [CAD measurement data](cad-measurement.md)).
 - `Exactness.lean`: leancad's word on the exactness of a boundary (`kernelWord`): its mark, and the
   signs of floating point that say where;
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
@@ -34,7 +35,11 @@ The code is in `cadview/CadView/Cad/`:
 - `Record.lean`: the record that each `#cad` leaves in the environment;
 - `Link.lean`: the attribute `cad_proves` and its link check;
 - `Shown.lean`: terms of another type that a library shows by a solid (`cad_shows`), and when the claim
-  of the library is called proved (`judge`).
+  of the library is called proved (`judge`);
+- `LoftKind.lean`: the kinds of a loft, as code actions and as the choices of the CAD view;
+- `View.lean`, `Source.lean`, `Cast.lean`, `Mesh.lean` and `Mesh/`: what the CAD worker evaluates (see
+  [the CAD worker](cad-worker.md), [the view](cad-view.md) and [the triangles](cad-mesh.md)). The
+  command does not use them.
 
 The package depends on leancad and imports nothing of IDEiL, so it builds alone (`lake build` in
 `cadview/`) and works with plain Lean. The layer table (`scripts/layers.txt`) puts these modules

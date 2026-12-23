@@ -29,9 +29,6 @@ import Ideil.Engine.SharedRuntime
 import Ideil.Engine.RuntimePins
 import Ideil.Engine.Pool
 import Ideil.Engine.Worker
-import Ideil.Engine.CadAnswer
-import Ideil.Engine.CadPrepared
-import Ideil.Engine.Embedded.CadHost
 import Ideil.Engine.SrcPath
 import Ideil.Project.Engines
 
@@ -850,86 +847,8 @@ A kept tab always shows the results of its own text. The pool keeps this with th
 * The external member of the innermost project that covers a document holds that document
   ({name}`Ideil.Engine.Pool.coversIn`). This includes nested projects.
 
-## How the Engine Checks CAD Measurements
-%%%
-tag := "arch-engine-cad-measurement"
-%%%
-
-A process that starts the command checks its installation before the first CAD import.
-{api}`Ideil.Engine.CadPins` records the files and their digests at build time.
-{api}`Ideil.Engine.CadInstall` checks the installed programs, modules and libraries.
-{api}`Ideil.Engine.CadPrepared` names the folder in the cache of the app that has its private copy
-of Lake, and removes such folders that no installation uses.
-The private compiler starts the command with a plugin. In the editor,
-{api}`Ideil.Engine.Embedded.CadHost` gives each command of a document its permission. A document is
-the file of one engine over one import. The shared worker loads the command before project plugins.
-It imports only the small module `CadView.Cad.Start` to start it, because an engine keeps what it
-imports there in memory.
-An engine that interprets it loses this permission if it tries to load native code.
-
-The permission of a command stays while the text up to the end of the command is that of the present
-document. Text that you type below the command does not end it. An edit above the command or in it
-ends it, and so do a new import, a restart of the engine and a change of trust. A measurement that
-loses its permission gives no result. Workspace trust alone never authorizes an exact label.
-
-The project supplies a candidate recipe. Lean's kernel checks it against the term, including
-each eligible angle. A separate program, `cad-measure`, takes data on a pipe and measures
-the recipe without loading the project. A cached measurement needs the same checks. A
-disagreement has a warning. A refusal or contradiction suppresses the values. Without
-confirmation a completed ordinary calculation can give only approximate measurements.
-See {ref "marks"}[the labels] and {file}`docs/design/cad-measurement.md`.
-
-## The CAD Worker
-%%%
-tag := "arch-engine-cad-worker"
-%%%
-
-A document whose solids IDEiL shows as geometry gets a second worker, its CAD worker. It is the same
-program with the flag `--cad` ({name}`Ideil.Engine.Worker.Args.cad`). It runs on the shared runtime
-and elaborates the same text as the main worker. Thus the kernel that comes with the app runs
-natively in it. In this worker, `#cad` records each solid and does not calculate it. The worker
-calculates a solid only when its supervisor asks for it.
-
-{api}`Ideil.Engine.CadAnswer` gives the answers to three of its requests:
-
-* {name}`Ideil.Engine.Protocol.Req.cadSolids`: the list of the solids of the document, each with the
-  range of its term in the document.
-* {name}`Ideil.Engine.Protocol.Req.cadScene` requests one solid at a specified resolution.
-  The worker returns polylines for edges and triangles for supported faces. Each part is labeled
-  approximate. The message identifies missing geometry.
-* {name}`Ideil.Engine.Protocol.Req.cadPicture`: a PNG of one solid from the requested direction,
-  with the requested up vector. The worker uses leancad's ray tracing and returns the frame of
-  the picture. For a request naming a scene by hash, version and solid, it also reports
-  which edge points are visible. A replacement worker can regenerate a scene and check the
-  hash before classifying its points.
-
-Four more requests are about the source text of a solid:
-{name}`Ideil.Engine.Protocol.Req.cadLinks` (which source text made each face of a scene),
-{name}`Ideil.Engine.Protocol.Req.cadSketch` (a sketch of the document),
-{name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves) and
-{name}`Ideil.Engine.Protocol.Req.cadLoft` (the kinds that a loft can have, with the new text for
-each). {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer` and
-{api}`Ideil.Engine.LoftAnswer` hold the answers.
-
-The worker gives an answer only for a version that its engine states as finished. It evaluates only
-the entry points of the cadview package that have the types that it expects, and only for a solid
-that a `#cad` of the document recorded. It writes a scene or a picture into the folder that the
-request names. The name of the file is the SHA-256 of its bytes.
-
-The worker cannot stop a calculation of leancad. Thus it does not limit its own work. Its supervisor
-ends the process ({ref "arch-project-cad-worker"}[The CAD Worker and Its Supervisor]).
-{name}`Ideil.Engine.Supervised.Handle` gives the supervisor the requests, the signal that ends the
-worker, and the reason when the worker stopped by itself. The signal takes no lock. Thus a write
-that the worker does not read cannot stop the signal. When the worker exits, the handle gives the
-report of the exit, for example a stack overflow. If another process keeps the output of the worker
-open, there is no report, and the handle gives the exit code after 1 second
-({name}`Ideil.Engine.Supervised.exitReportMs`). The supervised engine
-of a CAD worker also ends the worker when a message waits too long for the worker to read it
-({name}`Ideil.Engine.Supervised.stoppedReadingNote`).
-
-A CAD worker keeps the pipes of its protocol from the processes that the code of the folder starts,
-as each worker does ({ref "arch-engine-protocol"}[The Protocol]). Thus, when the worker ends, its
-output ends, and a write to the worker fails. The design is in {file}`docs/design/cad-worker.md`.
+The command `#cad` and the worker that gives the geometry of a solid have a chapter of their own
+({ref "arch-cad"}[CAD Inside IDEiL]).
 
 # The External Engine
 %%%
@@ -1436,13 +1355,6 @@ tag := "arch-engine-modules"
 : {api}`Ideil.Engine.Supervised`, {api}`Ideil.Engine.Worker`, {api}`Ideil.Engine.Protocol`
 
   The supervised engine and its watchdog. The worker process. The wire format.
-
-: {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
-  {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`
-
-  The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
-  of one solid. The answers about the source text of a scene, about a sketch
-  and about the kinds of a loft.
 
 : {api}`Ideil.Engine.SharedRuntime`, {api}`Ideil.Engine.RuntimePins`
 

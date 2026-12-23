@@ -3,12 +3,11 @@
 A document whose solids a viewport shows gets a second engine process, its **CAD worker**. It runs
 the same program as the document's main worker, on the shared runtime, so the kernel that comes
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
-and it elaborates the same text. It answers three requests: the list of the document's solids, the
-scene of one solid, and leancad's picture of one solid. The protocol has three more (which source text
-made each face of a scene, a sketch, and its numbers while a point is dragged); the worker answers
-those with an error that says what is missing. leancad's computations cannot be stopped,
-so the worker never bounds them itself; its supervisor, on the side of the GUI, ends the whole
-process when an answer would be stale or late, and starts a new one for the next request. The main
+and it elaborates the same text. It answers seven requests: the list of the document's solids, the
+scene of one solid, leancad's picture of one solid, which source text made each face of a scene, a
+sketch, the numbers of a sketch while a point is dragged, and the kinds that a loft can have.
+leancad's computations cannot be stopped, so the worker never bounds them itself; its supervisor, on
+the side of the GUI, ends the whole process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
 
 The code:
@@ -50,18 +49,19 @@ search path, plugins and options as the main worker gets them. Two things differ
   before and after it reads the environment and the text, and the text is `v`'s (`CadAnswer.envAt`);
   otherwise it answers an error, and the supervisor never takes an answer for another version.
 
-What the worker evaluates comes from the `cadview` package, in the user's environment: the three
-entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`). The engine executable loads the CAD
-libraries for the file's import of `CadView`. Their entry points use arguments and results of
+What the worker evaluates comes from the packages `cadview` and `sketch`, in the user's environment:
+the entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`), of `CadView.Cad.Source`
+(`links`), of `CadView.Cad.LoftKind` (`view`) and of `SketchView.View`. The engine executable loads
+the CAD libraries for the file's import of `CadView`. Their entry points use arguments and results of
 types of Lean's core library. The worker evaluates an entry point only when it is declared in the
-module `CadView.Cad.View` with exactly the type that `CadAnswer` states (`entryRefusal`); a file
+module that its name begins with, one of `CadAnswer.entryModules`, with exactly the type that the
+answer states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
 picture is made only of the definition of a `#cad` record of the document, declared with the type
 that its record names, the type at which it is evaluated, and not of one that `#cad` refuses to
 evaluate: for such a solid the request fails with the words of `#cad`'s error ("#cad does not
 evaluate this solid: pickedSize uses sorry. …"), so a false proof neither draws a solid of a case
-that does not exist nor ends the worker (`View.recordOf`). `CadAnswer.entryModules` names the modules whose entry points count; an entry point lies in the module
-that its name starts with. The evaluation is an
+that does not exist nor ends the worker (`View.recordOf`). The evaluation is an
 `implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
 `Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
 allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.

@@ -19,7 +19,7 @@ tag := "api-Ideil.Project.CadWorker"
 shortTitle := "Project.CadWorker"
 %%%
 
-*Layer:* {ref "api-layer-project"}[Project] · *Architecture:* {ref "arch-project"}[Project Services]
+*Layer:* {ref "api-layer-project"}[Project] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.Project.CadWorker}
 

@@ -19,7 +19,7 @@ tag := "api-IdeilGui.CadGpu"
 shortTitle := "IdeilGui.CadGpu"
 %%%
 
-*Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:*
+*Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-gui-render"}[GUI Rendering and Input]
 
 {apiModule IdeilGui.CadGpu}

@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.RunCadCamera"
 shortTitle := "UI.RunCadCamera"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-workspace"}[Around the Editor]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.RunCadCamera}
 

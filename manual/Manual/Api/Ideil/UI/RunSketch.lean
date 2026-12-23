@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.RunSketch"
 shortTitle := "UI.RunSketch"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-workspace"}[Around the Editor]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.RunSketch}
 
