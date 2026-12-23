@@ -180,6 +180,8 @@ tag scripts/gen-vt-fixtures.py ^T12$
 tag scripts/gen-theme-vscode.py ^V0$
 tag tests/pty/test_colour_query.py ^d0d0$
 tag tests/fixtures/pilean/Example/Figures/*.svg ^[CLM]\d{1,2}$
+tag Ideil/UI/RingIcons.lean ^M\d$
+tag Ideil/UI/PxRing.lean ^M1$
 tag scripts/c-symbols.txt ^[ev]\d{1,2}$
 # Names from other projects: Lean abbreviations (the vscode-lean4 table and its generated copy),
 # PrimeNumberTheoremAnd's chapter folders, Mathematics in

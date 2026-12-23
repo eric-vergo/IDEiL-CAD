@@ -17,8 +17,8 @@ under the pointer.
 A line of the settings file is a list of up to eight names with commas between, clockwise from
 north, such as `ring1 = cadTop,cadRight,cadIso`. A name is the one that the `commands` file uses
 (`Command.key`): `cadDrawLine`, `cadConstrainParallel`. A place without a name, and one with a name
-of no command, is empty; the unknown names are reported (`parse`). A place is empty as well while its
-command is not in the palette (`Command.hidden`).
+of no command, is empty; the unknown names are reported (`parse`). A place is empty as well while
+its command is not in the palette (`Command.hidden`).
 
 In the default rings, a view lies on the side of the ring that it looks from: top is up, bottom is
 down, left and right are on their sides.
@@ -122,8 +122,8 @@ def user (rings : Array (Option String)) (i : Fin 3) : Vector (Option Slot) 8 ×
   | some line => let (cs, bad) := parse line; (ringOf cs, bad)
   | none => (ringOf ((default i).map some), #[])
 
-/-- What the status says of names of no command in the line of ring `i`. A name comes from a file, so
-only a short part of each is shown. -/
+/-- What the status says of names of no command in the line of ring `i`. A name comes from a file,
+so only a short part of each is shown. -/
 def badNames (i : Fin 3) (bad : Array String) : String :=
   let names := bad.toList.map fun n =>
     let n := if n.length > 40 then (n.take 40).toString ++ "…" else n
@@ -162,7 +162,8 @@ def fitting (kinds : List Cad.EntityKind) : Array Cad.ConstraintKind :=
   | 1, 1, 0 => #[.onLine, .distanceTo]
   | 1, 0, 1 => #[.onCircle]
   | 0, 1, 0 => #[.horizontal, .vertical]
-  | 0, 2, 0 => #[.parallel, .perpendicular, .angle] ++ (if segments == 2 then #[.equalLength] else #[])
+  | 0, 2, 0 => #[.parallel, .perpendicular, .angle] ++
+    (if segments == 2 then #[.equalLength] else #[])
   | 0, 1, 1 => #[.tangent]
   | 0, 0, 1 => #[.radius]
   | 0, 0, 2 => #[.equalRadius, .touches]

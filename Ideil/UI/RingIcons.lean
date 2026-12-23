@@ -9,15 +9,15 @@ import Ideil.Term.Screen
 # The drawn icons of the rings
 
 The commands of a CAD view that have no Codicon get an icon drawn here: the standard views, the
-display modes, the tools of a sketch. An icon is path data on a grid of 16 units: areas to fill, with
-an opacity each, lines to stroke, and dashed lines.
+display modes, the tools of a sketch. An icon is path data on a grid of 16 units: areas to fill,
+with an opacity each, lines to stroke, and dashed lines.
 
 The back end draws masks of filled paths (`Ideil.Core.PathFill`), so a line becomes its outline
 (`strokePath`): each piece of it is a bar with round ends. All bars go round the same way, so where
 two overlap the fill does not cancel.
 
-`masks` gives the masks of an icon at a size in device pixels, and `ops` the draw ops for them. Every
-mask has a key that names all it depends on, so the store keeps it between frames.
+`masks` gives the masks of an icon at a size in device pixels, and `ops` the draw ops for them.
+Every mask has a key that names all it depends on, so the store keeps it between frames.
 -/
 
 namespace Ideil.UI.RingIcons
@@ -85,7 +85,8 @@ def table : Array (String × Icon) := #[
   ("sketch-rectangle", { lines := "M2.5 4.5H13.5V11.5H2.5Z" }),
   ("sketch-dimension", { lines :=
     "M2 3.5V12.5M14 3.5V12.5M2.5 8H13.5M2.5 8L5 6.5M2.5 8L5 9.5M13.5 8L11 6.5M13.5 8L11 9.5" }),
-  ("sketch-point", { fills := #[(dot "8" "8", 100)], lines := "M8 2V4.5M8 11.5V14M2 8H4.5M11.5 8H14" }),
+  ("sketch-point", {
+    fills := #[(dot "8" "8", 100)], lines := "M8 2V4.5M8 11.5V14M2 8H4.5M11.5 8H14" }),
   -- what is under the pointer
   ("part-area", { lines := "M2.5 2.5H13.5V13.5H2.5ZM2.5 8L8 2.5M2.5 13.5L13.5 2.5M8 13.5L13.5 8" }),
   ("part-next", { fills := #[("M2 3H8V13H2Z", 60)], lines := "M2 3H14V13H2ZM8 3V13" }),
@@ -143,7 +144,8 @@ def runs (d : String) : Array (Array (Float × Float)) := Id.run do
   return out
 
 /-- The run cut into dashes `on` long with gaps of `off`. -/
-def dashed (on off : Float) (run : Array (Float × Float)) : Array (Array (Float × Float)) := Id.run do
+def dashed (on off : Float) (run : Array (Float × Float)) :
+    Array (Array (Float × Float)) := Id.run do
   let mut out : Array (Array (Float × Float)) := #[]
   let mut drawn := true
   let mut left := on
@@ -201,8 +203,8 @@ def parts (g : Icon) (size : Nat) : Array (String × Nat) :=
 /-- The key of the mask of part `i` of the icon `name`, `size` points large at the scale `dpi`. -/
 def key (name : String) (size dpi i : Nat) : String := s!"ring.{name}.{size}.{dpi}.{i}"
 
-/-- The side of a mask in device pixels. A line can reach half its width over the grid, which no icon
-of the table does (a test holds this), so the mask is as large as the icon. -/
+/-- The side of a mask in device pixels. A line can reach half its width over the grid, which no
+icon of the table does (a test holds this), so the mask is as large as the icon. -/
 def side (size dpi : Nat) : Nat := max 1 ((size * dpi + 50) / 100)
 
 /-- The masks of the icon `name`, `size` points large at the scale `dpi` (percent); none for a name

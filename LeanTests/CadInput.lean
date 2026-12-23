@@ -182,11 +182,14 @@ def layers (check : Check) (s : State) : IO Unit := do
       esc #[] == none) ""
   check "cad input: each motion counts over the picture and while a layer holds the pointer"
     (s.finePointer mid && !s.finePointer out && held.finePointer out) ""
-  -- the layers as they are: a right press opens the ordinary menu
-  let (menu, _) := update s (.mouse { at_ .press mid .right with
-    col := (layout s).text.x + 4, row := (layout s).text.y + 4 })
-  check "cad input: a right press over the picture opens the ordinary menu"
-    ((menu.overlay matches some (.contextMenu _)) && menu.cur.cad.owner.isNone) ""
+  -- the layers as they are: a right click opens the ordinary menu, on its release
+  let right (k : MouseKind) : Event := .mouse { at_ k mid .right with
+    col := (layout s).text.x + 4, row := (layout s).text.y + 4 }
+  let (pressed, _) := update s (right .press)
+  let (menu, _) := update pressed (right .release)
+  check "cad input: a right click over the picture opens the ordinary menu"
+    (pressed.overlay.isNone && pressed.cur.cad.owner == some .ring &&
+      (menu.overlay matches some (.contextMenu _)) && menu.cur.cad.owner.isNone) ""
   let (after, cmds) := update s (.mouse { at_ .pinch mid .none with
     col := (layout s).text.x + 4, row := (layout s).text.y + 4 })
   check "cad input: a pinch that no layer takes changes nothing"

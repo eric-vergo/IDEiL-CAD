@@ -1,67 +1,70 @@
 # The rings over the CAD view of a sample part: the ring of the right button in the middle and near an
-# edge, a stroke, the ordinary menu of a short click, and the first ring with the arrow keys.
+# edge, a stroke, the ordinary menu of a short click, a quick stroke, and two rings by command.
 resize 1300 800 pt
 wait 800
 expect tab = PlateWithHoles.lean
 menu View CAD: Open CAD View to the Side
 expect kind = cad
 expect 60000 cadtext ~ drawn by the GPU's 3D pass
-key Esc
-expect 5000 targets !~ toast.close
+mouse click @text:[Iso]
+wait 300
 # held in the middle of the view: nothing marked, the name of the ring in the middle
-mouse press @text:[Top] by 20 300 right
+mouse press @tile:editor by 0 -40 right
 wait 500
 shot ring_view.png
-mouse drag @text:[Top] by 20 230 right
-wait 300
-expect screen ~ Top View
+mouse drag @tile:editor by 0 -110 right
+expect chrome ~ Top View
 shot ring_view_top.png
-mouse release @text:[Top] by 20 230 right
+mouse release @tile:editor by 0 -110 right
 expect camera ~ ,-1.000000 up
-wait 600
+wait 300
 shot ring_after.png
-# near the left edge: drawn moved inward
-mouse press @text:[Top] by -90 60 right
+# near the left edge: drawn moved inward, whole
+mouse click @text:[Iso]
+mouse press @tile:editor by -235 -190 right
 wait 500
 shot ring_edge.png
-mouse drag @text:[Top] by 100 90 right
+mouse drag @tile:editor by -30 -100 right
 wait 300
 shot ring_edge_marked.png
 key Esc
-mouse release @text:[Top] by 100 90 right
+mouse release @tile:editor by -30 -100 right
+expect kind = cad
 # a short click opens the ordinary menu
-mouse press @text:[Top] by 20 300 right
-mouse release @text:[Top] by 20 300 right
-expect overlay ~ menu
+mouse press @tile:editor by 0 -40 right
+mouse release @tile:editor by 0 -40 right
 expect screen ~ Isometric View
+wait 200
 shot ring_menu.png
 key Esc
 expect overlay = none
 # a quick stroke down with Ctrl+Shift, before any ring shows
-mouse press @text:[Top] by 20 300 left +ctrl +shift
-mouse drag @text:[Top] by 20 340 left +ctrl +shift
-mouse release @text:[Top] by 20 340 left +ctrl +shift
+mouse press @tile:editor by 0 -40 left +ctrl +shift
+mouse drag @tile:editor by 0 0 left +ctrl +shift
+mouse release @tile:editor by 0 0 left +ctrl +shift
 expect message ~ Bottom View
 expect camera ~ ,1.000000 up
+mouse click @text:[Iso]
 # the first ring by command and keys
 key C-S-p
 expect overlay ~ pick
 type Open Ring 1
 key Enter
-wait 400
-expect screen ~ Views
+expect chrome ~ Views
 key Up
 key Right
+expect chrome ~ Right View
 wait 200
-expect screen ~ Right View
 shot ring_views.png
 key Enter
-wait 300
+expect message ~ Right View
 key C-S-p
 expect overlay ~ pick
 type Open Ring 2
 key Enter
-wait 400
+expect chrome ~ Selection
+wait 300
 shot ring_selection.png
 key Esc
+expect kind = cad
 quit

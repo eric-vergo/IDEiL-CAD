@@ -266,8 +266,8 @@ def release (o : Open) : Outcome :=
 def next (i : Fin 8) (clockwise : Bool) : Fin 8 := if clockwise then i + 1 else i + 7
 
 /-- The place that an arrow key towards `to` (0, 2, 4 or 6) marks: the place there when none is
-marked or the opposite one is, and otherwise one step towards it on the shorter way. Empty places are
-stepped over; with nothing on the way, the mark stays. -/
+marked or the opposite one is, and otherwise one step towards it on the shorter way. Empty places
+are stepped over; with nothing on the way, the mark stays. -/
 def arrow (o : Open) (to : Fin 8) : Open :=
   let from_ (i : Fin 8) (clockwise : Bool) : Option (Fin 8) := Id.run do
     let mut j := i

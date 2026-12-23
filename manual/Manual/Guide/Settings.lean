@@ -91,7 +91,8 @@ infoWidthPt = 280
     (`cadTop`, `cadDrawLine`). A place without a name stays empty. When a name is of no
     command, its place is empty and the status says so as the ring opens. Without the key, the
     ring has its default commands.
-* * `ringRadius`, `ringButtonSize`, `ringDeadZone`, `ringLabelSize`, `ringIconSize`, `ringShadowBlur`
+* * `ringRadius`, `ringButtonSize`, `ringDeadZone`, `ringLabelSize`, `ringIconSize`,
+    `ringShadowBlur`
   * lengths of the rings in points: the radius to the middle of a button (92), the diameter of a
     button (36), the distance from the press at which a stroke counts (14), the size of the name
     (12), the size of an icon (18) and the blur of the shadow (8). IDEiL uses the nearest value
