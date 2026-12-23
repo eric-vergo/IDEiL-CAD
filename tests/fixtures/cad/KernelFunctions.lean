@@ -59,7 +59,8 @@ def reasons : List (String × List Name) := [
   ("The simplest fraction is taken only where the polynomial is zero at it.",
     [``Solid.Leg.exactly]),
   ("The whole number is an index, a count of steps, or a root that is checked by its square.",
-    [``Alg.narrow, ``Arc.wayAt, ``Flat.ratio?, ``Loft.Outline.byHand]),
+    [``Alg.narrow, ``Arc.wayAt, ``Flat.ratio?, ``Loft.Outline.byHand, ``Loft.onFrom, ``Loft.turnsIn,
+      ``Loft.within?]),
   ("By its contract the number is a bound, or one direction or place among those that serve.",
     [``Brep.between', ``Extent.Sweep.aside, ``Extent.Sweep.exact, ``Loft.Outline.hit,
       ``Loft.mostOf, ``Patch.wide, ``Surf.pinch, ``Surf.pinched, ``Surf.turnedPinch,
@@ -68,7 +69,7 @@ def reasons : List (String × List Name) := [
     [``Linear.instArith, ``Loft.lifts, ``Loft.Built.meeting]),
   ("It reads a boundary that is given. `Brep.make`, which makes one, is on the list.",
     [``Brep.shown, ``Face.heightCubed, ``Face.knotsAlong, ``Face.setOut, ``Solid.Corner.names,
-      ``Solid.beside])]
+      ``Solid.beside, ``Solid.chained.go])]
 
 /-- Whether `e` names one of `l`. -/
 def names (l : Name → Bool) (e : Expr) : Bool :=
