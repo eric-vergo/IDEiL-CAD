@@ -34,3 +34,28 @@ expect_row 0 ^   1  def q := 2$
 key C-z
 expect Nothing to undo
 assert_file $TMP/q.lean def q := 1\n
+# The same with unsaved changes in the tab. No undo step could bring them back, so the command
+# leaves them. After a save, which keeps the refused copy, the command restores it
+write $TMP/p.lean def p := 1\n
+write $RECOVER{$TMP/p.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/p.lean\nroot = /elsewhere\nbytes = 11\n\ndef p := 2\n
+open $TMP/p.lean
+expect Recovery copy from a crash
+type -- mine<Enter>
+expect_row 1 ^   2  def p := 1$
+key F1
+type restore from
+expect File: Restore from Recovery Copy
+key Enter
+expect Not restored: save p\.lean or close it without saving first
+expect_row 0 ^   1  -- mine$
+expect_row 1 ^   2  def p := 1$
+key C-s
+expect Saved
+assert_file $TMP/p.lean -- mine\ndef p := 1\n
+key F1
+type restore from
+expect File: Restore from Recovery Copy
+key Enter
+expect Restored p\.lean from its recovery copy \(Ctrl-S saves\)
+expect_row 0 ^   1  def p := 2$
+assert_file $TMP/p.lean -- mine\ndef p := 1\n
