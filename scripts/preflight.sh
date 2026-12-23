@@ -58,7 +58,7 @@ section "build (lake)"
 if "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail >/tmp/ideil-preflight-build.log 2>&1; then ok "lake build --wfail"; else bad "lake build failed; see /tmp/ideil-preflight-build.log"; tail -20 /tmp/ideil-preflight-build.log; fi
 if "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-engine ideil-test >>/tmp/ideil-preflight-build.log 2>&1; then ok "lake build ideil-engine ideil-test"; else bad "exe build failed"; fi
 [ -x .lake/build/bin/ideil ] && ok "ideil binary" || bad "no ideil binary"
-./.lake/build/bin/ideil-test >/tmp/ideil-preflight-unit.log 2>&1 && ok "unit tests: $(tail -1 /tmp/ideil-preflight-unit.log)" || bad "unit tests failed"
+./.lake/build/bin/ideil-test --all >/tmp/ideil-preflight-unit.log 2>&1 && ok "unit tests: $(tail -1 /tmp/ideil-preflight-unit.log)" || bad "unit tests failed"
 nm .lake/build/c/ideil_term.o 2>/dev/null | grep -q ideil_term_enable_raw && ok "C shim compiled" || warn "could not verify C shim object"
 
 section "engines (spawning lean --server, in-process elaboration)"

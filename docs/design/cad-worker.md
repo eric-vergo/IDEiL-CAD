@@ -13,10 +13,12 @@ worker is never touched.
 
 The code:
 
-- `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean` and
-  `Ideil/Engine/SketchAnswer.lean`: those about the source text and about a sketch;
+- `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean`,
+  `Ideil/Engine/SketchAnswer.lean` and `Ideil/Engine/LoftAnswer.lean`: those about the source text,
+  about a sketch and about the kinds of a loft;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
-  `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag` and their answers), `Ideil/Engine/Supervised.lean`
+  `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
+  `Req.cadLoft` and their answers), `Ideil/Engine/Supervised.lean`
   (`Handle`: the requests that are not `Engine` fields, and an immediate end of the worker);
 - `Ideil/Project/Engines.lean` `createCadWorker`: the worker of a file, its project resolved as for
   the main worker;

@@ -98,9 +98,10 @@ Which definitions a theorem may be about is constrained in four ways:
     worker, after `entryRefusal` found it declared in the module its name starts with, one of
     `CadAnswer.entryModules` (`CadView.Cad.View`, `CadView.Cad.Source`, `SketchView.View`), with exactly
     the type the caller states. The separate compiler plugins evaluate the candidate
-    solid or result and its eligible angle marks (`CadView.Cad.evalWith` and
-    `CadView.Cad.evalMark`), and note which source text made a solid (`CadView.Cad.Source.noteOne`, an
-    `opaque` to the kernel that puts an entry on a list and gives the solid with a note). The engine installs the callback with
+    solid, result or loft and its eligible angle marks (`CadView.Cad.evalWith`, `CadView.Cad.evalLoft`,
+    `CadView.Cad.evalBuilt`, `CadView.Cad.evalRecipe` and `CadView.Cad.evalMark`), and note which source
+    text made a solid (`CadView.Cad.Source.noteOne`, an `opaque` to the kernel that puts an entry on a list
+    and gives the solid with a note). The engine installs the callback with
     `Ideil.Engine.Embedded.CadHost.install` before loading project plugins.
     No theorem may reach any of them (`replacedBy?`). `samePtr` keeps its deliberately different compiled
     value: nothing a theorem reaches may use it, and its pointer comparison is pinned;
@@ -1871,8 +1872,9 @@ The guarantee rests on these, and on nothing else the check could read:
    editor or project code. The command and startup plugin register compiler extensions.
    Their initializers and declarations that modify an environment have separate pins.
    The host pins the installed files and the measuring program. The checker trusts these
-   build inputs and the two replacements for evaluating candidates in the compiler,
-   `CadView.Cad.evalWith` and `CadView.Cad.evalMark`. It checks no geometric theorem.
+   build inputs and the five replacements for evaluating candidates in the compiler,
+   `CadView.Cad.evalWith`, `CadView.Cad.evalLoft`, `CadView.Cad.evalBuilt`, `CadView.Cad.evalRecipe` and
+   `CadView.Cad.evalMark`. It checks no geometric theorem.
    The rest of the list covers the files on `Pins.metaFiles`, reviewed as code whose text is fixed by its digest:
    `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`, whose term elaborators run while their
    own modules are built (they read the toolchain's libraries and run `/usr/bin/shasum`, and write nothing to

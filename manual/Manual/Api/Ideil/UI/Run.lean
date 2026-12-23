@@ -31,6 +31,8 @@ tag := "api-Ideil.UI.Run-defs"
 
 {apiDecl Ideil.UI.CommandHandler}
 
+{apiDecl Ideil.UI.Command.inCad}
+
 {apiDecl Ideil.UI.Command.handlers}
 
 {apiDecl Ideil.UI.Command.run}

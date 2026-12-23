@@ -78,6 +78,10 @@ structure Slot where
   icon : String
   /-- The name that the hub shows. -/
   name : String := command.title
+  /-- Why the command can do nothing now: the place is dim, and choosing it says why. -/
+  why? : Option String := none
+  /-- True when what the command sets is in force. -/
+  now : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- A press that may open, or has opened, a ring. -/

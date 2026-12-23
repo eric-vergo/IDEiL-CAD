@@ -113,7 +113,8 @@ error at the term that names its type.
   arithmetic does not cover because it takes the root of -1, which is not above zero (it covers the
   roots that Surd.sqrt?, Surd.root? and Surd.sqrtRat? give). It is about a cylinder (…)." (section
   "The numbers of a recipe").
-- **A report that contradicts its bounds.** leancad computes, from the recipe alone, two numbers
+- **A report that contradicts its bounds.** Where a recipe has no bounds from
+  `LeanKernel.Solid.volumeWithin`, leancad computes, from the recipe alone, two other numbers
   that the volume of the solid lies between (`LeanKernel.Solid.volumeBetween`, at the depth
   `cad.boundsDepth`; section "The volume against its bounds"). When the reported volume lies outside
   them, or the reported volume or area is negative, the command shows an error at the term and none
@@ -820,7 +821,7 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
   condition that no program tests) and `LeanKernel.Solid.volumeWithin_shown` (the printed interval holds
   them). It is for that function alone, never for the exact report or an area. The bounds have it only when Lean's kernel accepted the recipe for
   the term, the verified measuring program computed them, and the host confirms the command when
-  the message is published. All others are "computed bounds, not confirmed", also in stock Lean. They
+  the message is published. All others are "computed bounds, not confirmed", also in stock Lean, or "being confirmed" while the check goes on (section "Cost"). They
   stand in brackets under the value and never take its place.
 - **What they are bounds of.** The recipe. Where an operation rounded an angle or put a surface near
   another one, that is the recipe with the rounding, and the label never stands alone (`boundsWords`):
@@ -857,6 +858,49 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
 
 `boundsWarning?` (next section) is not shown when the tight bounds hold the value.
 
+## Lofts
+
+`#cad` takes a loft too: a term of type `LeanKernel.Res LeanKernel.Loft` or `LeanKernel.Loft`.
+
+    volume 81680.7685197 ± 0.0000002, computed bounds, not proved
+    leancad gives no exact volume and no area for a loft.
+
+The same checks of the term come first (`sorry`, axioms, declarations that Lean's kernel checks again). Then
+the command unfolds the term to its call of `LeanKernel.Loft.through` and evaluates the arguments of that
+call (`loftRecipe?`). Lean's kernel must accept that the term is the call with these arguments
+(`Measure.bindLoft`), and the verified measuring program computes the bounds from them. Then the label is
+that of the bounds of a recipe. A term that is no such call by definition is evaluated in the process of
+the file, and its bounds are "computed bounds, not confirmed". A refusal is an error at the smallest call of
+`Loft.through` in the source of the term, else at the term. Late bounds come by themselves.
+
+The kinds of a loft are the arguments `skin`, `matching`, `below` and `above` of the call. With the cursor on
+the call, the CAD library offers each choice as a code action (`CadView.Cad.LoftKind`), so they are in Quick
+Fix, and "CAD: Change the Loft's Kind…" opens a list with only them. In a CAD view that
+shows a loft, the choices are those of the loft shown (`docs/design/cad-view.md`). A choice rewrites its one argument, by its name or in its place, and its default
+takes a named argument away. The choice now in force, also when it is a default, is unavailable with that
+reason. With a straight skin the directions at the ends are unavailable. When a direction is given, the straight skin is
+unavailable, and a second entry changes both. Angles, holds and corner numbers are written with a first value, to
+be changed in the text. What does not fit is refused by leancad at the call.
+
+A loft joined to solids, cut by them or intersected with them (`LeanKernel.Loft.Built`, `loft.built ∪ flange`) is
+taken too. Its bounds and its triangles (`Loft.Built.volumeWithin`, `Loft.Built.mesh`) are computed on a thread of
+their own, the bounds always in the process of the file. No recipe of it goes to the measuring program, so
+its label is "computed bounds, not confirmed". That computation has no limit of memory and goes on after the
+time limit.
+
+What the bounds are about is a part of them (`VolumeBounds.about`), and the label follows from it
+(`boundsLabel`): that of a loft does not change with that of a recipe. The numbers of a recipe are written by
+leancad's `Tight.Answer.told` and in no other way, because the theorem `Solid.volumeWithin_shown` is about the numbers
+that it writes. For a loft, bounds more than a hundredth of the volume apart are two numbers, "volume between 79000
+and 139000".
+
+The words for rounded numbers stand beside the label of a loft as beside that of a recipe.
+
+The record of the command says that the term is a loft (`Record.loft`). The CAD view gets a scene from
+leancad's triangles (`View.loftScene`): a face for each wall between matched corners, the two ends, and as
+edges the outlines and the ways of the matched corners. It states no bound. There is no ray-cast picture
+of a loft.
+
 ## The volume against its bounds
 
 leancad computes bounds on the volume of a recipe with a box: `LeanKernel.Solid.volumeBetween s n`
@@ -868,9 +912,23 @@ the bounds are computed by compiled code, so it never calls the bounds proved. I
 reported volume with them because leancad reports volumes that lie outside them, and negative
 volumes, some of them marked exact.
 
+The comparison is made only where there are no bounds from `LeanKernel.Solid.volumeWithin`, or none that
+came as close as was asked (`Bounds.reached`): with `cad.bounds false`, for a recipe that has none, and
+where the time or the memory ended before, since such bounds can be so wide that they hold a wrong volume.
+Those bounds are
+closer, and the reported volume is held against them (`Enclosed.beside`: an exact volume outside them
+is an error, and an approximate one that is not shown to lie within them is not written). Until they
+are there, the message says "bounds on it are being computed" under the volume. So the solid is
+measured first at the depth `noComparison`, which computes no bounds and still finds a negative volume
+or area. When there turn out to be none, the report that is there is compared at `cad.boundsDepth`
+(`Dispatch.lean`, `comparedAt`), with five seconds at least, and the measuring program confirms the
+report with its comparison. A comparison that does not end in time gives the warning "The volume of
+this solid was not compared with bounds: the comparison did not finish within the time limit.", and in
+the editor its result comes by itself.
+
 The comparison (`CadView.Cad.compareWithBounds`, one function, which a kernel function of leancad
-can replace) runs inside the task that measures the solid, after the report, so that `cad.timeout`
-covers it and the memo keeps its result. It tells four cases apart, and the type of the outcome
+can replace) runs in a task of its own or, with `cad.bounds false`, inside the task that measures the
+solid, after the report. The memo keeps its result. It tells four cases apart, and the type of the outcome
 keeps them apart (`Outcome.contradicted` holds no report):
 
 - **contradicts**: the reported volume or area is shown to be negative (no bounds needed), or the
@@ -991,7 +1049,16 @@ viewport asks for it, in a process that its supervisor can end.
 `cad.timeout` (default 30,000 milliseconds) is the limit of the whole command: Lean's check of the
 recipe, the measuring program and the bounds end there, and a check that is cut short gives the
 weaker label. An option in a file changes it for the rest of the file. The check of a value that is
-there gets five seconds at least. The measuring program is also
+there gets five seconds at least. In an engine that elaborates the command again later, Lean's check
+that the recipe is the value of the term holds back no number (`Measure.checkingTask?`). After two
+seconds the message comes with approximate values and "computed bounds, being confirmed". The check goes
+on for the time of `cad.timeout`, one of them at a time, and an edit that ends the lease of the command ends
+it too, after two seconds when another check needs the place, else after fifteen (the same command, elaborated
+again by the engine, needs seconds to come to its check). After it the engine elaborates the command again, and the message says "guaranteed", or "computed
+bounds, not confirmed" with the reason. That run takes the answer only for the same environment object,
+term and bytes. With `cad.timeout` above its default the command waits for the check. A term that has a
+constant which only its own command declares is checked in the command, for five seconds at most. A recipe
+from `filleted` or `chamfered` can need longer than all of this. The measuring program is also
 stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
 of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
 in an engine that elaborates it again later, unless `cad.timeout` is above its default. That code cannot be stopped. A solid that takes
@@ -1050,14 +1117,15 @@ elaborates the same text again over the same import, from the highest such comma
   messages are those of a fresh elaboration for a re-check, every command is elaborated afresh.
 - *What is shown until then.* The messages of the run before stay until the new run has ended. They are of
   the same text over the same import.
-- *A bound.* The engine does it at most three times for each command of a text (`CadHost.resumesMax`),
+- *A bound.* The engine does it at most four times for each command of a text (`CadHost.resumesMax`),
   so a computation that starts anew each time does not go on for ever. The memo keeps the reason when a
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.
 - *The label.* The run that has the value from the memo has the whole of `cad.timeout`, and five seconds
-  at least, for the independent measurement. A solid that needs longer than that is shown as
-  approximate, with the reason. A longer `cad.timeout` gives it the time.
+  at least, for the independent measurement, after Lean's check of the recipe (section "Cost"). A solid
+  that needs longer than that is shown as approximate, with the reason. A longer `cad.timeout` gives it
+  the time.
 - *The cost.* The commands below the solid are elaborated one time more.
 
 Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).
@@ -1134,8 +1202,8 @@ one wait deadline. The additional work has a wait limit of 600,000 ms even when 
 allows more. Kernel checks have their own limits. The command waits through cleanup of its
 child process. These limits do not bound total elapsed time.
 
-**The comparison with the bounds** runs in the same task, after the report, so a part that is slow
-already is slower. Its cost is the bounds (`volumeBetween` at the depth, below) and the enclosures
+**The comparison with the bounds** is made only for a solid without bounds from `volumeWithin`
+(section "The volume against its bounds"). Its cost is the bounds (`volumeBetween` at the depth, below) and the enclosures
 of the volume and the area, which the decimals of the messages read: all of it counts inside the
 wait, and an elaboration served from the memo computes none of it. Measured on this machine, single
 runs of a program that computes each part's report, then the enclosures, then the bounds at depths

@@ -36,6 +36,9 @@ and the pixels.
 tag := "arch-testing-layers"
 %%%
 
+The test programs below start nothing without a selection. The option `--all` runs all their checks,
+and `--help` gives the list of the options. A program refuses an option that it does not know.
+
 : Unit — `ideil-test` ({file}`LeanTests/Unit.lean`)
 
   The unit layer tests these parts:

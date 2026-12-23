@@ -243,6 +243,18 @@ private def toasts (check : Check) : IO Unit := do
     (((PxDialog.toastOps s2).filter fun | .icon c _ _ 16 _ _ =>
                                           c == Codicon.cp "close" | _ => false).size == 2 &&
      (PxTargets.find? s2 "toast.close").isSome && (PxTargets.find? s2 "toast.close:0").isSome) ""
+  -- the notices of a CAD view's commands, each shown for three seconds, after another message
+  let cad (s : State) (m : String) : State :=
+    PxDialog.noteMessage ({ s with message := m, nowMs := s.nowMs + 3000 }.noticed s)
+  let c := cad (cad (cad s1 "Loft skin: straight") "Loft skin: smooth") "Loft matching: in order"
+  check "toasts: a notice of a CAD view replaces the last one, and no other message"
+    ((PxDialog.toasts c).map (·.msg) == #["Loft matching: in order", "First message"])
+    s!"{(PxDialog.toasts c).map (·.msg)}"
+  let d := PxDialog.noteMessage { c with message := "Build failed", nowMs := c.nowMs + 3000 }
+  check "toasts: another message goes below a notice of a CAD view"
+    ((PxDialog.toasts d).map (·.msg) ==
+      #["Build failed", "Loft matching: in order", "First message"])
+    s!"{(PxDialog.toasts d).map (·.msg)}"
   let cb := PxDialog.closeBox ts[0]!.box
   let (s3, kept) :=
       PxDialog.toastEvents s2

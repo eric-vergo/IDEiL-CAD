@@ -6,6 +6,7 @@ import Lean
 import Ideil.Rt.Interp.Value
 import Ideil.Rt.Interp.Env
 import Ideil.Rt.Interp.Eval
+import LeanTests.Support.Args
 
 /-!
 # Interpreter differential test
@@ -13,7 +14,8 @@ import Ideil.Rt.Interp.Eval
 `ideil-interp-test`: `Ideil.Rt.Interp` against `Lean.Environment.evalConst`.
 Elaborates `tests/interp/corpus.lean` with the frontend, then for every `pNN : String`
 evaluates it with Lean's evaluator and with ours, and prints a table and `interp: N/50 match`.
-Exit code 1 when fewer than 45 match. `--ir NAME` dumps the IR of one declaration.
+Exit code 1 when fewer than 45 match. `--all` runs that; `--ir NAME` dumps the IR of one
+declaration.
 -/
 
 open Lean Ideil.Rt
@@ -37,8 +39,19 @@ private def ms (ns : Nat) : String :=
   let us := ns / 1000
   s!"{us / 1000}.{toString (us % 1000 / 100)}{toString (us % 100 / 10)}"
 
+/-- What the interpreter test can run. -/
+def program : LeanTests.Support.Program where
+  name := "ideil-interp-test"
+  opts := [
+    ⟨"--decl NAME…", "the code of these declarations of the corpus"⟩,
+    ⟨"--ir NAME", "the code of the declarations whose names start with NAME"⟩,
+    ⟨"--depth D", "everything, and the deepest recursion with the depth budget D"⟩
+  ]
+
 /-- Runs the comparison and prints the table; exit code 1 when fewer than 45 declarations match. -/
 unsafe def main (args : List String) : IO UInt32 := do
+  if let some code ← LeanTests.Support.argsAnswered? program args then return code
+  if args.isEmpty then return ← program.refuse "nothing is selected"
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let corpus := "tests/interp/corpus.lean"

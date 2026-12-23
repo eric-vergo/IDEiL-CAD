@@ -91,6 +91,7 @@ import LeanTests.LeanOutline
 import LeanTests.Library
 import LeanTests.LibraryPointer
 import LeanTests.LineEndings
+import LeanTests.LoftMode
 import LeanTests.ListSliders
 import LeanTests.LiveResize
 import LeanTests.LocalHardening
@@ -595,6 +596,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchStates.run ck  -- what is fixed, free or in conflict in a sketch; places
   LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
+  LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits

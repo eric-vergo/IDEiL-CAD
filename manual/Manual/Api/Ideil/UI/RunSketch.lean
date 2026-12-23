@@ -36,7 +36,13 @@ tag := "api-Ideil.UI.RunSketch-defs"
 
 {apiDecl Ideil.UI.RunSketch.dropped}
 
+{apiDecl Ideil.UI.State.holds}
+
+{apiDecl Ideil.UI.State.paneOf?}
+
 {apiDecl Ideil.UI.State.sketchFresh?}
+
+{apiDecl Ideil.UI.State.writeSource}
 
 {apiDecl Ideil.UI.State.sketchDragBack}
 

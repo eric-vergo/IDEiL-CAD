@@ -15,6 +15,7 @@ import CadView.Cad.Command
 import CadView.Cad.View
 import CadView.Cad.Mesh
 import CadView.Cad.Source
+import CadView.Cad.LoftKind
 
 /-!
 # The `#cad` command and its labels

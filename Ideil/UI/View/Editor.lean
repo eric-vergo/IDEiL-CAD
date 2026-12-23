@@ -688,8 +688,9 @@ def cadImages (s : State) (l : Layout) : Array ImageDraw := Id.run do
              w := side, h := side, pt := true }]
 
 /-- The texture of the GUI over the picture rows of an image tab (`State.imageRect`). It is keyed
-by the bytes that the probe of the tab read (`ImageInfo.textureKey`). There is no texture in these
-cases:
+by the bytes that the probe of the tab read (`ImageInfo.textureKey`). A CAD view has its picture
+(`cadImages`) while its pixels are drawn (`RunCad.drawsPixels`), also below a menu or a list. An
+image tab has no texture in these cases:
 
 * in the terminal;
 * when an overlay or the key reference covers the editor;
@@ -697,8 +698,8 @@ cases:
   picture);
 * when the file cannot be read now. -/
 def images (s : State) (l : Layout) : Array ImageDraw :=
+  if s.cur.kind.isCad then if RunCad.drawsPixels s l then cadImages s l else #[] else
   if !s.isGui || l.tooSmall || s.overlay.isSome || s.mode != .normal then #[] else
-  if s.cur.kind.isCad then cadImages s l else
   let r := s.imageRect l
   let key? := match s.cur.kind with | .image i => i.textureKey | _ => none
   match key? with

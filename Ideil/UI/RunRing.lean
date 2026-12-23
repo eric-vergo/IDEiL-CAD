@@ -50,7 +50,11 @@ def ringUnder (s : State) : RingSets.Under :=
   let p := s.cur.cad
   match p.sketch.data? with
   | some d => .sketch (d.fitting p.sketch.picked)
-  | none => match p.sel.pointed with
+  | none =>
+    -- a loft that leancad refuses has no scene, so its ring opens anywhere
+    let onPart := p.sel.pointed.isSome || !p.sel.picked.isEmpty || p.shownScene?.isNone
+    if let (some d, true) := (p.shownLoft?, onPart) then .loft d else
+    match p.sel.pointed with
     | some (.face ..) => .face
     | some (.edge ..) => .edge
     | none => .nothing
@@ -84,7 +88,7 @@ def ringSelect (s : State) : State :=
     { d with cad := { d.cad with sketch := { k with picked := k.pointed, note := "" } } }
 
 /-- The state with the gesture `o`; the status shows the full name of a marked command whose name
-is cut in the hub. -/
+is cut in the hub, and why a marked command can do nothing. -/
 def withRing (s : State) (o : Ring.Open) : State :=
   let before := s.ring.bind (·.marked?)
   let s := { s with ring := some o }
@@ -92,7 +96,9 @@ def withRing (s : State) (o : Ring.Open) : State :=
   match o.slot? with
   | some c =>
     let k := s.ringLook
-    if s.uiMetrics.widthPt k.labelSize 600 c.name > k.hubRoom then s.withMessage c.name else s
+    let said (m : String) : State := (s.withMessage m).noticed s
+    if let some why := c.why? then said s!"{c.name}: {why}" else
+    if s.uiMetrics.widthPt k.labelSize 600 c.name > k.hubRoom then said c.name else s
   | none => s
 
 /-- Runs the command of the place `c` and closes the ring. The status names the command when it says
@@ -100,8 +106,10 @@ nothing itself: after a quick stroke, nothing else tells which one it was. -/
 def ringRun (run : Command → State → State × Array Cmd) (s : State) (c : Ring.Slot) :
     State × Array Cmd :=
   let s := { s with ring := none }
+  let said (m : String) (s : State) : State := (s.withMessage m).noticed s
+  if let some why := c.why? then (said s!"{c.name}: {why}" s, #[]) else
   let (s', cs) := run c.command s
-  (if s'.message == s.message && s'.overlay.isNone then s'.withMessage c.name else s', cs)
+  (if s'.message == s.message && s'.overlay.isNone then said c.name s' else s', cs)
 
 /-- The ring that the press `m` opens. -/
 def ringOfPress? (m : Mouse) : Option Ring.Which :=

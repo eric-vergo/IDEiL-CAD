@@ -31,8 +31,11 @@ in the same way every definition of `LeanKernel` that the term names. The kernel
 check the original term against the entire quoted recipe. All attempts use the same remaining budget. The temporary declaration and
 the resulting environment are discarded. Each eligible closed angle has its own check at type
 `Rat`. A part used for localization requires the same check against that part. All these checks
-share a budget of 40,000,000 raw heartbeats on one task (about 4 GB at the worst), with a recursion limit of 4,000 per
-kernel call, and end at the deadline of the command (`Budget.within`): a task sets the token that the
+share a budget of 100,000,000 raw heartbeats on one task, with a recursion limit of 4,000 per
+kernel call. Lean's kernel has a count of its own for the thread, over all its calls, of only some of the allocations.
+So the checks run on a thread of their own (`onThread`), and each call gets the same limit, 2/5 of the budget. In the checks that were measured it stopped at 2.7 to 5.3 times its limit, that is at about the budget to
+about twice the budget; with 3 to 5 GB for the whole program where it was measured. All
+of them end at the deadline of the command (`Budget.within`): a task sets the token that the
 kernel asks, at the deadline or when the command is cancelled. A check that is cut short confirms
 nothing.
 
@@ -52,8 +55,9 @@ least significant byte first. Both frames start with the size in bytes of the re
 (four bytes), then an attempt number, a document generation and a monotonic deadline in
 milliseconds (eight bytes each). The payload excludes those 28 bytes.
 
-* Each payload starts with ASCII `CADM`, version byte 2, the 40 ASCII characters of the pinned
-  kernel revision, a 32-byte build identity, depth (one byte), result kind (one byte) and number
+* Each payload starts with ASCII `CADM`, version byte 3, the 40 ASCII characters of the pinned
+  kernel revision, a 32-byte build identity, depth (one byte, 255 for
+  no comparison), result kind (one byte) and number
   of angles (two bytes). The program echoes the build identity. Authentication is independent.
 * Angle rows give the zero-based index (two bytes) and the rational value. The reply adds the
   angle mark to each row. Rows are consecutive. Distinct expressions may have equal values.
@@ -152,6 +156,10 @@ deadline of the attempt is the limit of the work, and the program writes what it
 before it. The answer is `CADB`, the header of the request, and either two rational numbers, whether they
 are as close together as wanted and the number of cells looked at, or a sentence that says why there are
 no bounds (`boundsReplyFrame?`). Numbers too long for the format are rounded outward.
+
+A request about a loft is `CADL`, the build and the arguments of the call of `LeanKernel.Loft.through`
+(`LoftRecipe`). The answer is `CADL`, the build, and the bounds or a sentence. This calculation cannot be
+asked to end early, so the program is stopped at the deadline.
 
 ## Lifetime and use of results
 

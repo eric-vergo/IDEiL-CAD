@@ -130,7 +130,8 @@ background too.
 
 A mesh key pairs the tab number and a scene counter. The first draw converts the decoded arrays
 with `Mesh.ofTable` and sends one upload and one draw. A camera move sends one draw with new
-orthographic matrices. With the same camera, style and target the view can reuse the last draw.
+orthographic matrices. A menu, a list, a dialog and the notices are drawn over the picture, which
+stays (`RunCad.drawsPixels`); only the key reference covers it. With the same camera, style and target the view can reuse the last draw.
 The camera requests no picture while the GPU draws, including in Top. A new scene frees the old
 mesh. Closing a tab or returning to the CPU path frees its mesh and target. The native close
 frees all GPU resources.
@@ -343,6 +344,33 @@ The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names,
 text and are made visible-safe, the kind of each surface, and the faces of each edge.
 `CadColor.lean` has one color for each meaning (fixed green, free blue, conflict red, selected and
 pointed at orange), the same in every theme. A color is never the only sign: each state has a word.
+
+## The kind of a loft
+
+After the scene, or after the refusal of a loft that leancad does not make, the view asks which kinds
+the loft can have (`Req.cadLoft`, asked only of a document with the word `Loft`). The answer
+(`Ideil.Engine.Protocol.CadLoftData`, from `CadView.Cad.LoftKind.view`) has the place of the call of
+`LeanKernel.Loft.through`, the range of its arguments, and for each choice its title, whether it is in
+force, the new text of the arguments, or why it cannot be made. The call is the one in the term of the
+`#cad` command, else the one in the nearest definition of the file that the term uses; with two of them
+no choice is offered. The worker tries each choice on the evaluated arguments with leancad for at most
+0.8 seconds (`trialMs`), so a choice that leancad refuses is grey with leancad's reason. What is not
+tried in that time is offered, and `#cad` says at the call when leancad refuses it.
+
+`State.loftChoose` (`RunLoft.lean`) replaces the arguments in every tab of the document as one undo
+step, and the view takes the new text at once. As with a sketch, the choice needs the answer for the
+text that the tab holds now. The choices are in:
+
+* the ring of the right button over a part of a loft, selected or pointed at, or anywhere when the loft
+  is refused (`RingSets.loftRing`): the other choice for the upper end above and for the lower end
+  below, the other skin on the left, the matchings on the right, the source, and the list of all;
+* the ordinary menu, with a mark at each choice in force;
+* the commands `cadLoftSmooth` and the others (`Cad.LoftKind`), which a ring of the user can hold;
+* the list of **CAD: Change the Loft's Kind…**, which also has the leaning ends and the held ones.
+
+A place of a ring can say that its command does nothing now (`Ring.Slot.why?`): it is dim, the status
+gives the reason, and letting go there changes nothing. What is in force has a coloured rim
+(`Ring.Slot.now`). Reveal Source leads from any part of a loft to its call.
 
 ## The pointer and the keys
 

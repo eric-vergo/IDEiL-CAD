@@ -71,8 +71,8 @@ set_option cad.timeout 60000
 #cad otherCube -- not confirmed
 -- a part that is refused has no bounds
 #cad block (vec 0 0 0) (vec 2 3 4) ∪ ball (vec 0 0 0) 0
--- a box given by hand that does not hold its part gives none
-#cad Solid.prim [(.sphere (vec 0 0 0) 1, false)] (some ⟨(-1/2, -1/2, -1/2), (1/2, 1/2, 1/2)⟩)
+-- a box given by hand that does not hold its part gives none, so the volume is compared with others
+#cad Solid.prim [(.sphere (vec 0 0 0) 1, false)] (some ⟨(-1/2, -1/2, -1/2), (1/2, 1/2, 1/2)⟩) -- contradicted
 -- no bounds when they are turned off
 set_option cad.bounds false in
 #cad block (vec 0 0 0) (vec 1 3 4)

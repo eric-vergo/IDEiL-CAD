@@ -48,6 +48,10 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.CadSketchData}
 
+{apiDecl Ideil.Engine.Protocol.CadLoftChoice}
+
+{apiDecl Ideil.Engine.Protocol.CadLoftData}
+
 {apiDecl Ideil.Engine.Protocol.CadFile}
 
 {apiDecl Ideil.Engine.Protocol.WireTokens}
@@ -70,6 +74,8 @@ tag := "api-Ideil.Engine.Protocol-defs"
 {apiDecl Ideil.Engine.Protocol.maxLinksPerFace}
 
 {apiDecl Ideil.Engine.Protocol.maxSketchParts}
+
+{apiDecl Ideil.Engine.Protocol.maxLoftChoices}
 
 {apiDecl Ideil.Engine.Protocol.tokenKinds}
 

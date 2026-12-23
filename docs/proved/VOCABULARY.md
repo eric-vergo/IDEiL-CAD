@@ -386,6 +386,8 @@ of any word above.
   Lean, on the compiler and the libraries that made the program, on the code that writes and carries the
   numbers, and on the machine that ran it. Where the recipe or the program is not
   confirmed, the label is "computed bounds, not confirmed".
+- **computed bounds, not proved.** The same beside the volume of a loft (`LeanKernel.Loft.bounds`). No theorem
+  covers that calculation.
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages
@@ -450,7 +452,8 @@ in a proof, in the type of a bound variable or in the predicate of a subtype bui
 runs no code, so it does not make the label approximate, and the same term with another proof gets
 the same label.
 
-The command also compares the reported volume with the bounds that leancad computes for the recipe
+Where a recipe has no bounds from `LeanKernel.Solid.volumeWithin`, or `cad.bounds` is false, the
+command compares the reported volume with other bounds that leancad computes for the recipe
 (`LeanKernel.Solid.volumeBetween`, at the depth `cad.boundsDepth`;
 `cadview/CadView/Cad/Report.lean` `compareWithBounds`). The comparison never makes a label
 stronger, and no word of it says that a value is proved, checked or exact:
@@ -468,7 +471,7 @@ stronger, and no word of it says that a value is proved, checked or exact:
   (`Solid.volumeBetween_spec`) holds for recipes whose numbers are well formed (`Fit`, which `#cad`
   checks) and whose boxes hold their parts (`Boxed`, which it does not). A depth above 16 is refused
   with an error at the term, and no value.
-- **Not compared.** A comparison that does not decide at its depth, and a recipe for which leancad
+- **Not compared.** A comparison that does not decide at its depth or does not finish in time, and a recipe for which leancad
   has no box that holds the whole of it (a part of a union, both parts of an intersection, or the
   first part of a difference gives none), or one that holds no point (a box given by hand whose
   lower corner lies above its upper one): the values with their labels, and a warning that begins

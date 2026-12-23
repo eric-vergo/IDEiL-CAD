@@ -101,6 +101,10 @@ structure MenuItem where
   /-- True if the row starts a group of the menu. Then the GUI draws a separator line above it (the
   menu groups of VS Code). -/
   groupStart : Bool := false
+  /-- True for a row that can do nothing now: the GUI draws it dim, and choosing it says why. -/
+  dim : Bool := false
+  /-- True for a row whose choice is in force: the GUI draws a check mark before it. -/
+  checked : Bool := false
 deriving Repr, BEq, Inhabited
 
 /-- `items` appended to `out` as a separate group. The first item starts a group unless `out` is
@@ -186,14 +190,28 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
   return MenuItem.group out #[c .selectAll]
 
 /-- The picture of a CAD view: what works on the part under the pointer or the selection (`part`:
-there is one), the standard views, then the rest. A command that the palette hides is left out. -/
-def forCad (part : Bool) (isGui : Bool := true) : Array MenuItem :=
+there is one), the kinds of the loft shown (`loft?`), the standard views, then the rest. A command
+that the palette hides is left out. -/
+def forCad (part : Bool) (isGui : Bool := true) (loft? : Option Cad.LoftData := none) :
+    Array MenuItem :=
   let rows (cs : Array (Command × String)) : Array MenuItem :=
     (cs.filter fun (c, _) => !c.hidden).map fun (c, title) => cmdItem isGui c title
   let onPart := if part then
       rows #[(.cadRevealSource, "Reveal Source"), (.cadFitSelection, "Fit Selection"),
         (.cadSelectNext, "Select Next Part"), (.cadClearSelection, "Clear Selection")]
     else #[]
+  let onPart := match loft? with
+    | none => onPart
+    | some d =>
+      let row (k : Cad.LoftKind) : MenuItem :=
+        let c? := d.choice? k
+        { cmdItem isGui (.cadLoft k) k.word with
+          dim := c?.all fun c => c.why?.isSome && !c.now, checked := c?.any (·.now) }
+      let groups : List (List Cad.LoftKind) :=
+        [[.smooth, .straight], [.leastTwist, .byDirection, .byHand, .inOrder, .starting],
+          [.lowerFree, .lowerSquare], [.upperFree, .upperSquare]]
+      MenuItem.group (groups.foldl (fun out g => MenuItem.group out (g.toArray.map row)) onPart)
+        #[cmdItem isGui .cadLoftKind "All Kinds of Loft…"]
   MenuItem.group (MenuItem.group onPart
       (rows #[(.cadIso, "Isometric View"), (.cadTop, "Top View"), (.cadBottom, "Bottom View"),
         (.cadFront, "Front View"), (.cadBack, "Back View"), (.cadLeft, "Left View"),

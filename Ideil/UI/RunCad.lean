@@ -113,6 +113,13 @@ points of the picture's cells), `none` without it. -/
 def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
   (picturePt? l (deviceRows p)).map fun r => p.geom r.x r.y r.w r.h
 
+/-- True when the pixels of the CAD view in the active tab of `s` are drawn. With pixel chrome,
+menus, lists and dialogs are drawn over them; without it, an overlay is in the cells below a
+picture, and the view shows none. The key reference covers the view. -/
+def drawsPixels (s : State) (l : Layout) : Bool :=
+  s.isGui && !l.tooSmall && (s.overlay.isNone || l.px.isSome) && s.mode == .normal &&
+    s.cur.kind.isCad
+
 /-- The view's square of `g` in whole points (left, top, side): where the 3D pass's target is
 shown. -/
 def squarePt (g : Cad.Pane.Geom) : Nat × Nat × Nat :=
@@ -278,7 +285,7 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
-    | .links .. | .drag .. => false
+    | .links .. | .loft .. | .drag .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
@@ -512,6 +519,13 @@ def cadLinkedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
         { p with failed := p.failed.push (ask, "the links are not those of the scene's faces") }
       else { p with links := some links, sel := p.sel.follow sc.scene links true }
 
+/-- The kinds that a loft of the document can have (`AppMsg.cadLofted`), when it is the solid
+picked. -/
+def cadLoftedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.LoftData) :
+    State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
+    if d.version != p.version || p.pick != some d.decl then p else { p with loft := some d }
+
 /-- A sketch of the document (`AppMsg.cadSketched`), when it is the one picked. -/
 def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.SketchData) :
     State × Array Cmd :=
@@ -594,7 +608,7 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
       if d.cad.pick == some sd.decl then d else
       let p := { d.cad with
         pick := some sd.decl, pickLine := none, noneAt := none, fitted := false, scene := none,
-        picture := none, sel := {}, links := none, sketch := {} }
+        picture := none, sel := {}, links := none, loft := none, sketch := {} }
       { d with cad := p.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. When none is

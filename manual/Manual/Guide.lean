@@ -15,6 +15,7 @@ import Manual.Guide.Lean
 import Manual.Guide.Infoview
 import Manual.Guide.Math
 import Manual.Guide.Blueprint
+import Manual.Guide.Cad
 import Manual.Guide.Marks
 import Manual.Guide.Markdown
 import Manual.Guide.Git
@@ -41,6 +42,7 @@ This part tells you how to use IDEiL. It has chapters about these topics:
 
 * the window and its parts, files and tabs, and the editor functions
 * Lean and the infoview, the math preview and blueprints
+* solids, sketches and lofts in the CAD view
 * themes and settings, the terminal editor and the Mac app
 * complete references of the keys, the commands and the environment variables.
 
@@ -65,6 +67,9 @@ while you edit.
 
 *{ref "blueprint"}[Blueprints and Web Tabs]* Build, open and navigate a Verso blueprint next to
 your code. IDEiL keeps it fresh when you save.
+
+*{ref "cad"}[Computer-Aided Design]* A first part from an empty file, the CAD view, sketches, lofts,
+STEP files, and what the words beside a number mean.
 
 *{ref "marks"}[What the Marks Mean]* What a check mark, a green node and the word *proved*
 report, and the one thing no tool checks.
@@ -97,6 +102,8 @@ terminal does not work correctly.
 {include 1 Manual.Guide.Math}
 
 {include 1 Manual.Guide.Blueprint}
+
+{include 1 Manual.Guide.Cad}
 
 {include 1 Manual.Guide.Marks}
 

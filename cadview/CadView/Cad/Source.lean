@@ -813,6 +813,11 @@ partial def fileMapOf? : Elab.InfoTree → Option FileMap
   | .node _ cs => cs.toArray.findSome? fileMapOf?
   | .hole _ => none
 
+/-- The text of the file, from the trees of its commands in their order. The engine keeps the
+commands before an edit with their trees, which have the text as it was then. The last tree has the
+newest text, and the texts agree up to the end of each command that was kept. -/
+def fileMapIn? (trees : Array Elab.InfoTree) : Option FileMap := trees.findSomeRev? fileMapOf?
+
 /-- Copies every definition that the solid `r` reaches, adds the copies to the environment and gives
 the name of that of `r` with the pieces. -/
 def copyAll (trees : Array Elab.InfoTree) (map : FileMap) (r : Record) :
@@ -845,7 +850,7 @@ def copyAll (trees : Array Elab.InfoTree) (map : FileMap) (r : Record) :
 
 /-- The links of the solid of the record `r`. -/
 def linksOf (trees : Array Elab.InfoTree) (r : Record) : MetaM Answer := do
-  let some map := trees.findSome? fileMapOf? | throwError "the text of the file is not known"
+  let some map := fileMapIn? trees | throwError "the text of the file is not known"
   let env ← getEnv
   let opts ← getOptions
   let ok {α : Type} (x : Except String α) : MetaM α := ofExcept x
@@ -886,6 +891,7 @@ def links (env : Environment) (opts : Options) (trees : Array (Option Elab.InfoT
   match View.recordOf env decl with
   | .error e => return .error e
   | .ok r =>
+    if r.loft then return .error "the faces of a loft are not followed to the source"
     let act : CoreM Answer := (linksOf (trees.filterMap id) r).run'
     let ctx : Core.Context := {
       fileName := "<cad>", fileMap := default, options := opts, maxRecDepth := 10000

@@ -30,13 +30,13 @@ places in the source, so that every editor shows them:
   definition, its body is looked at one level down, and the message names the refused part of it.
   A failure of the boundary, which belongs to no single part, is an error at the whole term, with
   leancad's reason in words;
-* a reported volume that contradicts the bounds that leancad computes for the recipe at the depth
-  `cad.boundsDepth` (outside them, or a negative volume or area) as an error at the term, with the
-  numbers and none of the values (`CadView.Cad.compareWithBounds`,
-  `CadView.Cad.contradictionText`); a volume not compared with bounds (the comparison did not
-  decide, or leancad has no box of the whole recipe that holds a point) as a warning beside the
-  values (`CadView.Cad.boundsWarning?`); a depth above `CadView.Cad.maxBoundsDepth` as an error at
-  the term, before anything is computed;
+* a reported volume that contradicts the bounds that leancad computes, for a recipe without bounds
+  from `LeanKernel.Solid.volumeWithin`, at the depth `cad.boundsDepth` (outside them, or a negative
+  volume or area) as an error at the term, with the numbers and none of the values
+  (`CadView.Cad.compareWithBounds`, `CadView.Cad.contradictionText`); a volume not compared with
+  bounds (the comparison did not decide or did not finish, or leancad has no box of the whole
+  recipe that holds a point) as a warning beside the values (`CadView.Cad.boundsWarning?`); a depth
+  above `CadView.Cad.maxBoundsDepth` as an error at the term, before anything is computed;
 * a term that rests on `sorry` or on an axiom other than `propext`, `Classical.choice` and
   `Quot.sound`, through a proof in it or in a definition that it reaches, or through a `@[csimp]`
   lemma that can act on its code, as an error at each smallest part that brings the proof in, which
@@ -127,11 +127,13 @@ register_option cad.compilation : Bool := {
   descr := "identify a #cad report saved at compilation for later replay by Lake"
 }
 
-/-- How deep `#cad` computes the bounds on the volume that it compares the reported volume with. -/
+/-- How deep `#cad` computes the bounds that it compares the reported volume with, for a solid that
+has none from `LeanKernel.Solid.volumeWithin`. -/
 register_option cad.boundsDepth : Nat := {
   defValue := 12
   descr := "how deep #cad computes the bounds on the volume of a solid's recipe that it compares \
-    leancad's reported volume with (LeanKernel.Solid.volumeBetween): its boxes are halved until \
+    leancad's reported volume with (LeanKernel.Solid.volumeBetween), where the solid has no other \
+    bounds (cad.bounds): its boxes are halved until \
     each leaves at most 2^-depth of the whole undecided; a greater depth gives closer bounds, at a \
     cost that multiplies with each step (CadView.Cad.maxBoundsDepth is the largest depth accepted)"
 }
@@ -162,6 +164,11 @@ def solidType (result : Bool) : Expr :=
   if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
   else .const ``Solid []
 
+/-- The type of a loft, or of the result of an operation that makes one when `result` is true, or
+of a loft with solids when `built` is true. -/
+def loftTypeOf (result : Bool) (built : Bool := false) : Expr :=
+  if built then .const ``Loft.Built [] else if result then Measure.loftType else .const ``Loft []
+
 -- Refuse to read the value of `decl` as one of the type `ty` when it is declared with another.
 private def declaredAs (env : Environment) (decl : Name) (ty : Expr) : Except String Unit :=
   unless (env.find? decl).map (·.type) == some ty do
@@ -180,6 +187,40 @@ an operation (`result` true), or the error of the evaluation. -/
 @[implemented_by evalWithUnsafe]
 opaque evalWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (f : Res Solid → α) : Except String α
+
+/-- As `evalWithUnsafe`, for a loft. -/
+unsafe def evalLoftUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
+    (result : Bool) (f : Res Loft → α) : Except String α := do
+  declaredAs env decl (loftTypeOf result)
+  if result then return f (← env.evalConst (Res Loft) opts decl)
+  else return f (.ok (← env.evalConst Loft opts decl))
+
+/-- As `evalWith`, for a definition `decl` that is a loft or the result of an operation with it. -/
+@[implemented_by evalLoftUnsafe]
+opaque evalLoft {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (f : Res Loft → α) : Except String α
+
+/-- As `evalWithUnsafe`, for a loft with solids. -/
+unsafe def evalBuiltUnsafe {α : Type} (env : Environment) (opts : Options)
+    (decl : Name) (f : Loft.Built → α) : Except String α := do
+  declaredAs env decl (loftTypeOf false true)
+  return f (← env.evalConst Loft.Built opts decl)
+
+/-- As `evalWith`, for a definition `decl` that is a loft with solids. -/
+@[implemented_by evalBuiltUnsafe]
+opaque evalBuilt {α : Type} (env : Environment) (opts : Options) (decl : Name)
+    (f : Loft.Built → α) : Except String α
+
+/-- The value of the definition `decl` of `env`, the arguments of a loft. -/
+unsafe def evalRecipeUnsafe (env : Environment) (opts : Options) (decl : Name) :
+    Except String Measure.LoftRecipe :=
+  env.evalConst Measure.LoftRecipe opts decl
+
+/-- The value of the definition `decl` of `env`, the arguments of a loft, or the error of the
+evaluation. -/
+@[implemented_by evalRecipeUnsafe]
+opaque evalRecipe (env : Environment) (opts : Options) (decl : Name) :
+    Except String Measure.LoftRecipe
 
 /-- `f` of the value of `decl` (`evalWith`), computed in a task of its own. -/
 def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
@@ -319,6 +360,20 @@ def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
   let direct := inner.filter fun q => !inner.any fun r =>
     Piece.within q.range r.range && !Piece.sameRange q.range r.range
   direct.qsort (·.range.start < ·.range.start)
+
+/-- The type of the term with the record `r`. -/
+def Record.type (r : Record) : Expr :=
+  if r.loft then loftTypeOf r.result r.built else solidType r.result
+
+/-- Whether `ty` is the type of a loft with solids. -/
+def isBuilt (ty : Expr) : MetaM Bool := isDefEq ty (loftTypeOf false true)
+
+/-- Whether `ty` is the type of a loft, with `true` for the result of an operation. -/
+def loftKind? (ty : Expr) : MetaM (Option Bool) := do
+  if ← isBuilt ty then return some false
+  if ← isDefEq ty (loftTypeOf false) then return some false
+  if ← isDefEq ty (loftTypeOf true) then return some true
+  return none
 
 /-- Why leancad refuses the value of `e` (of the type `solidType result`), if it does; `none`
 also when the evaluation fails or exceeds the command deadline. -/
@@ -803,14 +858,6 @@ def linksText (thms : Array Name) : MetaM String := do
 theorems linked to it (see the module docstring of `CadView.Cad.Command`). -/
 syntax (name := cad) "#cad " term : command
 
--- Do `act` on a task of its own, with the state of the command, and drop what it adds to that.
-private def onTask {α : Type} (act : CoreM α) : CoreM α := do
-  let task ← EIO.asTask (prio := .dedicated)
-    ((withCurrHeartbeats act).run' (← readThe Core.Context) (← getThe Core.State))
-  match ← IO.wait task with
-  | .ok r => pure r
-  | .error ex => throw ex
-
 /-! ### Bounds on the volume -/
 
 /-- The bounds on the volume of the solid of a command, being computed or known. -/
@@ -820,32 +867,61 @@ private structure BoundsJob where
   /-- The computation. -/
   task : Task Measure.BoundsAnswer
   /-- The recipe that Lean's kernel accepted for the term, when the verified measuring program
-  computes the bounds; else they are not confirmed. -/
-  bound? : Option Measure.BoundRequest
+  computes the bounds; else they are not confirmed, for this reason. -/
+  bound : Except Measure.Failure Measure.BoundRequest
+  /-- True when the verified measuring program computes the bounds of what Lean's kernel accepted
+  for the term. -/
+  confirmed : Bool := bound.isOk
 
 /-- How long a command with a host that hears of late answers waits for the bounds beside a value
 that it has, in milliseconds. -/
 private def boundsPatience : Nat := 500
 
-/-- How long such a command waits for leancad's value when it has bounds to show, and at most. -/
+/-- How long such a command waits for leancad's value when it has bounds to show, and for Lean's
+check of its recipe. -/
 private def valuePatience : Nat := 2000
+/-- How long such a command waits for leancad's value at most, in milliseconds. -/
 private def longestWait : Nat := 15000
 
-private def startBounds (session : Measure.Session) (whole : Piece) (depth deadline limit : Nat)
-    (recipe : ByteArray) : CoreM (Option BoundsJob) := do
+/-- How long such a command lets Lean's kernel check, before its message is there, what no other run
+can take over: the angles, the parts and a term with constants of its own command, in milliseconds.
+A check that is cut gives the weaker label. A `cad.timeout` above the usual one asks to wait for it
+(`patient`). The check of a recipe goes on beside the command (`Measure.checkingTask?`). -/
+private def checkPatience : Nat := 5000
+
+private def checkBy (deadline : Nat) (patient : Bool) : BaseIO Nat := do
+  let soon := (← IO.monoMsNow) + checkPatience
+  return if patient then deadline else min deadline soon
+
+-- `before` is the environment before the command.
+private def startBounds (session : Measure.Session) (before : Environment) (whole : Piece)
+    (depth deadline limit : Nat) (patient : Bool) (recipe : ByteArray) :
+    CoreM (Option BoundsJob) := do
   let hosted := session.lease.tool.isSome && (← session.status) == .live
   let build := if hosted then session.lease.build else ⟨Array.replicate 32 0⟩
   let some bytes := Measure.proposedFor? build depth whole.result recipe | return none
   let some request := Measure.request? bytes | return none
-  let bound? ← if !hosted then pure none else onTask do
-    Measure.Budget.within deadline fun fuel => do
-      let bound ← (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run
-      return bound.toOption
-  -- bounds that nothing confirms are never found under the key of confirmed ones
-  let key := if bound?.isSome then bytes else "weak".toUTF8 ++ bytes
-  let task ← Measure.boundsTask session key limit
-    (Measure.calculateBounds session bound? request.value limit)
-  return some { key, task, bound? }
+  let task (bound? : Option Measure.BoundRequest) :=
+    -- bounds that nothing confirms are never found under the key of confirmed ones
+    let key := if bound?.isSome then bytes else "weak".toUTF8 ++ bytes
+    return (key, ← Measure.boundsTask session key limit
+      (Measure.calculateBounds session (bound?.map (·.question))
+        (Measure.boundsUntil request.value) limit))
+  let checking? ← if !hosted || patient then pure none else
+    Measure.checkingTask? session before depth whole.result whole.expr bytes limit fun bound => do
+      let (_, bounds) ← task (some bound)
+      discard <| IO.wait bounds
+  let bound ← if !hosted then pure (.error .origin) else match checking? with
+    | some c => match ← awaitFor c.bound valuePatience (some session) with
+      | some r => pure r
+      | none =>
+        Measure.leaveChecking session c
+        pure (.error .checking)
+    | none => Measure.onThread do
+      Measure.Budget.within (← checkBy deadline patient) fun fuel =>
+        (Measure.bindRequest fuel build depth whole.result whole.expr #[] bytes).run
+  let (key, task) ← task bound.toOption
+  return some { key, task, bound }
 
 /-- What the command says of the bounds of `job?` now. With a host that elaborates the command again
 it waits `patience` milliseconds, else until they are there. -/
@@ -853,7 +929,8 @@ private def boundsNow (session : Measure.Session) (job? : Option BoundsJob) (lim
     CoreM Bounds := do
   let some job := job? | return .off
   let told : Measure.BoundsAnswer → Bounds
-    | .ok a => .found a job.bound?.isSome
+    | .ok a =>
+      .found { a with checking := job.bound matches .error .checking } job.confirmed
     | .error why => .none why
   let hosted := session.lease.late?.isSome
   -- (the computation ends by itself at its limit)
@@ -873,16 +950,131 @@ private def waitUntil (session : Measure.Session) (ms : Nat) (ready : BaseIO Boo
     if (← ready) || (← IO.monoMsNow) - start ≥ ms then return
     IO.sleep 5
 
+/-! ### Lofts -/
+
+-- The smallest call of `LeanKernel.Loft.through` in the source of the term `whole`: its syntax.
+private partial def loftCall? (trees : Array InfoTree) (whole : Piece) :
+    TermElabM (Option Syntax) := do
+  let mut best : Option (Syntax × Nat) := none
+  for t in trees do
+    for ti in ← keptTermInfos t do
+      let some r := ti.stx.getRange? (canonicalOnly := true) | continue
+      unless Piece.within r whole.range do continue
+      unless (← instantiateMVars ti.expr).getAppFn.isConstOf ``Loft.through do continue
+      let n := r.stop.byteIdx - r.start.byteIdx
+      -- (the name alone is not the call)
+      unless (← instantiateMVars ti.expr).getAppNumArgs == 5 do continue
+      if best.all (n < ·.2) then best := some (ti.stx, n)
+  return best.map (·.1)
+
+-- The recipe of the loft `e`: the arguments of the call of `LeanKernel.Loft.through` that it is by
+-- definition, evaluated. Nothing rests on it: Lean's kernel compares the result with `e`.
+private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.LoftRecipe) := do
+  let some call ← (try whnfUntil e ``Loft.through catch _ => pure none) | return none
+  unless call.getAppNumArgs == 5 do return none
+  let value := mkAppN (mkConst ``Measure.LoftRecipe.mk) call.getAppArgs
+  let t ← withoutModifyingEnv do
+    let n ← temporaryName (← getEnv) `_cadLoft
+    addSolidDecl n (mkConst ``Measure.LoftRecipe) value
+    let (env, opts) := (← getEnv, ← getOptions)
+    return Task.spawn (prio := .dedicated) fun _ => evalRecipe env opts n
+  match ← awaitFor t (win.deadline - (← IO.monoMsNow)) (some win.session) with
+  | some (.ok r) => return some r
+  | _ => return none
+
+-- Whether the term `e`, or a definition outside leancad and Lean's own library that it uses, names
+-- a constant that computes in floating point (`floatingPoint`). leancad's own work on a loft does,
+-- and the scan cannot tell it from that of the outlines. True also when more than `budget`
+-- definitions are used.
+private def ownFloats (env : Environment) (e : Expr) (budget : Nat) : Bool := Id.run do
+  let mut todo := e.getUsedConstants
+  let mut seen : NameSet := {}
+  for _ in [0:budget] do
+    let some c := todo.back? | return false
+    todo := todo.pop
+    if seen.contains c then continue
+    seen := seen.insert c
+    if floatingPoint env c then return true
+    if (moduleOf? env c).any fun m => isKernel m || isLeanLibrary m then continue
+    if let some v := (env.find? c).bind (·.value? (allowOpaque := true)) then
+      todo := todo ++ v.getUsedConstants
+    if let some i := Compiler.getImplementedBy? env c then todo := todo.push i
+  return !todo.isEmpty
+
+-- The lofts whose bounds are computed in this process, at most 64, each with a number.
+private initialize ownLofts : IO.Ref (Nat × List (MemoKey × Nat)) ← IO.mkRef (0, [])
+
+-- The key in the memo of bounds for the term with the key `k` that is computed in this process.
+-- It is the same as long as the term and all that it relies on are.
+private def ownKey (k : MemoKey) : BaseIO ByteArray := do
+  let n ← ownLofts.modifyGet fun (next, known) =>
+    match known.find? (·.1 == k) with
+    | some (_, n) => (n, (next, known))
+    | none => (next, (next + 1, (k, next) :: known.take 63))
+  return s!"own {n}".toUTF8
+
+-- Start the computation of the bounds of the loft `whole`: by the measuring program when Lean's
+-- kernel accepts its recipe for the term, else in this process, from the recipe or from the value
+-- of the definition `decl`. A loft with solids (`built`) is always computed in this process.
+private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) (built : Bool)
+    (memo : MemoKey) (deadline limit : Nat) : TermElabM BoundsJob := do
+  let hosted := session.lease.tool.isSome && (← session.status) == .live
+  let recipe? ← if built then pure none else loftRecipe? whole.expr ⟨session, deadline⟩
+  let build := if hosted then session.lease.build else ⟨Array.replicate 32 0⟩
+  let bytes? := recipe?.bind fun r => Measure.loftPayload? ⟨build, r⟩
+  let bound? ← match bytes? with
+    | some bytes =>
+      if !hosted then pure none else Measure.onThread do
+        Measure.Budget.within deadline fun fuel =>
+          return (← (Measure.bindLoft fuel build whole.expr bytes).run).toOption
+    | none => pure none
+  let own ← ownKey memo
+  let key := match bytes?, bound? with
+    | some bytes, some _ => bytes
+    | some bytes, none => "weak".toUTF8 ++ bytes
+    | none, _ => own
+  let (env, opts) := (← getEnv, ← getOptions)
+  let task ← Measure.boundsTask session key limit <|
+    Measure.calculateBounds session (bound?.map (·.question)) (fun _ => return match recipe? with
+      | some r => Measure.loftBounds r.loft
+      | none =>
+        match if built then evalBuilt env opts decl Measure.builtBounds
+          else evalLoft env opts decl whole.result Measure.loftBounds with
+        | .ok a => a
+        | .error e => .error s!"#cad could not evaluate this loft: {e}") limit
+  return { key, task, bound := .error .origin, confirmed := bound?.isSome }
+
+-- What the command says of the loft `whole`: the bounds on its volume, or why leancad refuses it.
+private def reportLoft (whole : Piece) (trees : Array InfoTree)
+    (bounds : Bounds) : TermElabM Unit := do
+  let compilation := cad.compilation.get (← getOptions)
+  match bounds with
+  | .found a confirmed =>
+    logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume and no area \
+      for a loft." compilation)
+  | .running =>
+    logWarningAt whole.stx "leancad has not finished this loft yet: it is still being measured, \
+      and its number appears here by itself when the computation has ended."
+  | .none why =>
+    if why.startsWith Measure.loftRefused then
+      logErrorAt ((← loftCall? trees whole).getD whole.stx) why
+    else logErrorAt whole.stx s!"There are no bounds on the volume of this loft: {why}."
+  | .off => logErrorAt whole.stx "There is no number to show: leancad gives only bounds on the \
+      volume of a loft, and set_option cad.bounds false turns them off."
+
 private def bindWhole (session : Measure.Session) (fuel : Measure.Budget) (whole : Piece)
     (depth deadline : Nat) (c : Measure.Candidate) (p : Proposals)
-    (known? : Option Measure.BoundRequest) :
+    (known? : Option (Except Measure.Failure Measure.BoundRequest)) :
     ExceptT Measure.Failure CoreM (Measure.BoundRequest × Measure.Completed) := do
   unless (← session.status) == .live do throwThe Measure.Failure .origin
   if let some why := p.failure then throwThe Measure.Failure why
+  -- the check of the same recipe for the same term does not begin again where it failed
+  if let some (.error why) := known? then throwThe Measure.Failure why
   let build := session.lease.build
   let some bytes := Measure.proposed? build depth whole.result c p.values
     | throwThe Measure.Failure .data
-  let b ← Measure.bindRequest fuel build depth whole.result whole.expr p.args bytes known?
+  let b ← Measure.bindRequest fuel build depth whole.result whole.expr p.args bytes
+    (known?.bind (·.toOption))
   return (b, ← Measure.confirm session b deadline)
 
 -- Never trust a diagnostic part to move a clean warning unless its own recipe checks.
@@ -901,8 +1093,11 @@ private def needsSurfs (w : KernelWord) : Bool := !w.exact && !w.inexact.isEmpty
 
 -- Keep all kernel calls on one task. The extended kernel environments never leave the task.
 private def choose (session : Measure.Session) (all : Array Piece) (depth deadline : Nat)
-    (c : Measure.Candidate) (p : Proposals) (known? : Option Measure.BoundRequest) :
-    CoreM (Measure.Selection × Array (List Surf)) := Measure.Budget.within deadline fun fuel => do
+    (patient : Bool) (c : Measure.Candidate) (p : Proposals)
+    (known? : Option (Except Measure.Failure Measure.BoundRequest)) :
+    CoreM (Measure.Selection × Array (List Surf)) := do
+  let stop ← checkBy deadline patient
+  Measure.Budget.within stop fun fuel => do
   let confirmation ← (bindWhole session fuel all[0]! depth deadline c p known?).run
   let sel := Measure.select c.outcome p.marks confirmation
   let localize := match sel.outcome with
@@ -929,6 +1124,28 @@ private def publish (session : Measure.Session) (prior : MessageLog) (verified :
     if verified && access != .live then retry.set true
     else state.modify fun s => { s with messages := next }
   retry.get
+
+/-- The candidate `c` with its volume compared with leancad's bounds at the depth of `key`, for a
+solid without bounds from `LeanKernel.Solid.volumeWithin`; `none` when the comparison does not end
+by `deadline`. The memo keeps it, and a host that hears of late answers gets it then. `whole`
+computes the candidate from the term where `c` has no recipe. -/
+private def comparedAt (session : Measure.Session) (key : MemoKey) (result : Bool)
+    (c : Measure.Candidate) (deadline : Nat) (whole : CoreM Measure.Computation) :
+    CoreM (Option Measure.Candidate) := do
+  let start : CoreM Measure.Computation :=
+    match c.recipe.bind (Measure.solidOf? result) with
+    | none => whole
+    | some s =>
+      return {
+        recipe := .pure c.recipe
+        whole := Task.spawn (prio := .dedicated) fun _ => .ok (c.compared s key.depth) }
+  let ⟨_, task⟩ ← Measure.candidateTask session key start (wait := cad.timeout.get (← getOptions))
+  match ← awaitFor task (deadline - (← IO.monoMsNow)) (some session) with
+  | some (.ok c) => return some c
+  | some (.error _) => return none
+  | none =>
+    discard <| Measure.leave session key task
+    return none
 
 private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
     (surfs : Array (List Surf)) (bounds : Bounds) : TermElabM Unit := do
@@ -996,9 +1213,11 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
     let links := linksTo env e
     unless links.isEmpty do text := text ++ "\n" ++ (← linksText links)
     logInfoAt t text
-    -- bounds that hold the value say more than the wider ones of the comparison
-    let compared := against == some .inside
-    let warning := if compared then none else boundsWarning? check depth
+    -- close bounds that hold the value say more than the wider ones of the comparison
+    let compared := against == some .inside && bounds.close
+    -- a volume that is held against close bounds, or will be, needs no other comparison
+    let warning := if compared || (bounds.close && check matches .notCompared) then none
+      else boundsWarning? check depth
     if against == some .open_ then
       logWarningAt t "The volume of this solid is not shown to lie within its bounds."
     if let some w := warning then logWarningAt t w
@@ -1018,16 +1237,30 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
         logWarningAt all[i]!.stx m!"Not exact here, so the {values} of this solid are \
           approximate: {reasonsText ws}."
 
+-- The candidate `c` was measured at the depth `first`. Where that is `noComparison` and there are
+-- no bounds that reached their aim to hold its volume against, `compared` gives it with the
+-- comparison at `depth`.
 private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s : Scan)
-    (forms : CsimpForms) (budget depth deadline limit : Nat) (c : Measure.Candidate)
+    (forms : CsimpForms) (budget first depth deadline limit : Nat) (patient : Bool)
+    (c : Measure.Candidate) (compared : Nat → CoreM (Option Measure.Candidate))
     (job? : Option BoundsJob) : TermElabM Unit := do
   let p ← anglesOf session (← getEnv) all[0]!.expr s forms budget deadline
   if (← session.status) == .stale then return
-  let (sel, surfaces) ← onTask (choose session all depth deadline c p (job?.bind (·.bound?)))
+  let known? := job?.map (·.bound)
+  let (sel, surfaces) ← Measure.onThread (choose session all first deadline patient c p known?)
   Core.checkInterrupted
   let bounds ← match sel.outcome with
     | .measured .. | .failed .. => boundsNow session job? limit boundsPatience
     | .refused .. | .contradicted .. => pure .off
+  let mut c := c
+  let mut sel := sel
+  let mut surfaces := surfaces
+  if first == noComparison && sel.outcome matches .measured .. && !bounds.reached then
+    -- (the comparison and its confirmation get five seconds at least)
+    let deadline := max deadline ((← IO.monoMsNow) + 5000)
+    if let some k ← compared deadline then
+      c := k
+      (sel, surfaces) ← Measure.onThread (choose session all depth deadline patient c p known?)
   if (← session.status) == .stale then return
   let prior ← Core.getMessageLog
   let mut surfs := surfaces
@@ -1059,7 +1292,9 @@ private def checkedHost (host : Measure.Host) : Measure.Host := fun env ctx => d
         if level == .live && (← retired.get) then f .ordinary else f level }
 
 -- `#cad` for the term of `stx`, or for the solid `solid?` that a library shows in its place.
-private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option Expr := none) :
+-- `before` is the environment before the command, the object that the state of the command has.
+private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Environment)
+    (solid? : Option Expr := none) :
     TermElabM Unit := do
   let t := stx[1]
   let ms := cad.timeout.get (← getOptions)
@@ -1073,23 +1308,26 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
   if e.hasSyntheticSorry then return
   let ty ← inferType e
   -- a term of another type is shown by solids when a library says how (`CadView.Cad.Shown`)
-  if (← solidKind? ty).isNone && !e.hasMVar && !e.hasFVar then
+  if (← solidKind? ty).isNone && (← loftKind? ty).isNone && !e.hasMVar && !e.hasFVar then
     let thm := freshName (← getEnv) ((← getEnv).mainModule ++ `_cadSet)
     if let some solids ← shownBy? t e thm (say := cad.evaluate.get (← getOptions)) budget then
       for (s, words?) in solids do
         if let some words := words? then
           if cad.evaluate.get (← getOptions) then logInfoAt t words
-        runCad host stx s
+        runCad host stx before s
       return
-  let some result ← solidKind? ty
-    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), \
-        not a term of type{indentExpr ty}"
+  let loft? ← loftKind? ty
+  let some result ← (match loft? with | some r => pure (some r) | none => solidKind? ty)
+    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid) or \
+        a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built), not a term of \
+        type{indentExpr ty}"
   if e.hasMVar || e.hasFVar then
     throwErrorAt t "#cad needs a closed term: this one depends on variables or holes"
   let some range := t.getRange? | throwErrorAt t "#cad needs a term with a place in the source"
   -- the definition that holds the term
   let decl := freshName (← getEnv) ((← getEnv).mainModule ++ `_cad)
-  addSolidDecl decl (solidType result) e
+  let built ← isBuilt ty
+  addSolidDecl decl (if loft?.isSome then loftTypeOf result built else solidType result) e
   -- a term that rests on `sorry` or another axiom is not evaluated: its compiled code relies on
   -- proofs that need not hold; the axioms of the whole term too, for what the scan did not see;
   -- and a term whose scan stopped at its budget is not, since the scan did not see every proof.
@@ -1112,6 +1350,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
   let refused := proofs || !named.isEmpty
   let record : Record :=
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
+      loft := loft?.isSome, built,
       refused? := if refused then
         some (refusedText (proofReasons decl unproved rest s.complete budget s.replaced wholeWhy)
           proofs)
@@ -1140,12 +1379,32 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
       logErrorAt all[i]!.stx (refusedText ws proofs)
     discard <| publish session prior false
     return
+  if loft?.isSome then
+    let limit := min ms 600000
+    let bounds ← if !cad.bounds.get (← getOptions) then pure .off else do
+      let job ← startLoft session whole decl built (memoKey env e s depth)
+        ((← IO.monoMsNow) + limit) limit
+      let patience := if ms == 0 then 0 else valuePatience
+      boundsNow session (some job) limit patience
+    Core.checkInterrupted
+    if (← session.status) == .stale then return
+    let rounds := !s.complete || ownFloats env e budget ||
+      s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
+    let bounds := bounds.knowing #[] rounds
+    reportLoft whole trees bounds
+    if ← publish session prior (bounds matches .found _ true) then
+      reportLoft whole trees bounds.weak
+      discard <| publish session prior false
+    return
+  let bounded := cad.bounds.get (← getOptions)
+  -- bounds of the recipe take the place of the comparison, which is made only where there are none
+  let first := if bounded then noComparison else depth
   let started ← IO.mkRef false
-  let start : CoreM Measure.Computation := do
+  let start (depth : Nat) : CoreM Measure.Computation := do
     started.set true
     spawnComputation env (← getOptions) decl result depth
-  let key := memoKey env e s depth
-  let ⟨recipe, task⟩ ← Measure.candidateTask session key start (wait := ms)
+  let key := memoKey env e s first
+  let ⟨recipe, task⟩ ← Measure.candidateTask session key (start first) (wait := ms)
   let began ← IO.monoMsNow
   let limit := min ms 600000
   -- (the check of a value that is there gets five seconds at least)
@@ -1153,19 +1412,18 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
   let hosted := session.lease.late?.isSome
   -- (a limit above the usual one asks to wait)
   let patient := !hosted || ms > cad.timeout.defValue
-  let first := if patient then ms else min ms longestWait
-  let bounded := cad.bounds.get (← getOptions) && ms != 0
+  let longest := if patient then ms else min ms longestWait
   let mut answer ← if ms == 0 && (← started.get) then pure none
-    else awaitFor task (if bounded then min first boundsPatience else first) (some session)
+    else awaitFor task (if bounded then min longest boundsPatience else longest) (some session)
   let mut job? : Option BoundsJob := none
   if answer.isNone && bounded then
     -- the bounds need the recipe alone, which is there long before a slow boundary is
     let left := return deadline - (← IO.monoMsNow)
-    let waits := return first - ((← IO.monoMsNow) - began)
+    let waits := return longest - ((← IO.monoMsNow) - began)
     waitUntil session (← waits) do return (← IO.hasFinished task) || (← IO.hasFinished recipe)
     if (← IO.hasFinished recipe) && (← left) > 0 then
       if let some bytes := recipe.get then
-        job? ← startBounds session whole depth deadline limit bytes
+        job? ← startBounds session before whole first deadline limit patient bytes
     let job := job?
     waitUntil session (← waits) do
       if ← IO.hasFinished task then return true
@@ -1198,7 +1456,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
           when the computation has ended. leancad cannot be stopped."
         else "so no value is shown. leancad cannot be stopped: its computation goes on, and this \
           command shows the result when it is elaborated again after the computation has ended."
-      let after := if waited < first then "yet" else s!"after {first} ms"
+      let after := if waited < longest then "yet" else s!"after {longest} ms"
       logWarningAt t m!"leancad has not finished this solid {after}\
         {if comes then ":" else ","} {next}{if comes then "" else
           " To wait longer: set_option cad.timeout <milliseconds> in #cad …"}"
@@ -1208,7 +1466,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
     let win := Window.mk session deadline
     if bounded && job?.isNone then
       if let some bytes := c.recipe then
-        job? ← startBounds session whole depth deadline limit bytes
+        job? ← startBounds session before whole first deadline limit patient bytes
     match c.outcome with
     | .refused why =>
       let all ← piecesOf whole trees
@@ -1223,12 +1481,17 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
       return
     | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>
-      confirmAndReport session (← piecesOf whole trees) s forms budget depth deadline limit c job?
+      let compared := fun deadline =>
+        comparedAt session { key with depth } result c deadline (start depth)
+      confirmAndReport session (← piecesOf whole trees) s forms budget first depth deadline limit
+        patient c compared job?
       return
   discard <| publish session prior false
 
-private def elabCadWith (host : Measure.Host) : CommandElab := fun stx =>
-  liftTermElabM (runCad host stx)
+private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => do
+  -- (`liftTermElabM` makes another object of it in each run)
+  let before ← getEnv
+  liftTermElabM (runCad host stx before)
 
 /-- The ordinary elaborator has no host permission. -/
 def elabCad : CommandElab := elabCadWith fun _ _ => pure Measure.ordinary

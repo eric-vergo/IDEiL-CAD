@@ -903,12 +903,13 @@ calculates a solid only when its supervisor asks for it.
   which edge points are visible. A replacement worker can regenerate a scene and check the
   hash before classifying its points.
 
-Three more requests are part of the protocol, and the worker answers them with an error because the
-libraries that it needs for them are not there. They are
+Four more requests are about the source text of a solid:
 {name}`Ideil.Engine.Protocol.Req.cadLinks` (which source text made each face of a scene),
-{name}`Ideil.Engine.Protocol.Req.cadSketch` (a sketch of the document) and
-{name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves).
-{api}`Ideil.Engine.LinksAnswer` and {api}`Ideil.Engine.SketchAnswer` hold the answers.
+{name}`Ideil.Engine.Protocol.Req.cadSketch` (a sketch of the document),
+{name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves) and
+{name}`Ideil.Engine.Protocol.Req.cadLoft` (the kinds that a loft can have, with the new text for
+each). {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer` and
+{api}`Ideil.Engine.LoftAnswer` hold the answers.
 
 The worker gives an answer only for a version that its engine states as finished. It evaluates only
 the entry points of the cadview package that have the types that it expects, and only for a solid
@@ -1436,10 +1437,12 @@ tag := "arch-engine-modules"
 
   The supervised engine and its watchdog. The worker process. The wire format.
 
-: {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer`
+: {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
+  {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
-  of one solid. The answers about the source text of a scene and about a sketch.
+  of one solid. The answers about the source text of a scene, about a sketch
+  and about the kinds of a loft.
 
 : {api}`Ideil.Engine.SharedRuntime`, {api}`Ideil.Engine.RuntimePins`
 

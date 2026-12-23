@@ -27,6 +27,7 @@ import Manual.Api.Ideil.Engine.External
 import Manual.Api.Ideil.Engine.External.Limits
 import Manual.Api.Ideil.Engine.External.Nav
 import Manual.Api.Ideil.Engine.LinksAnswer
+import Manual.Api.Ideil.Engine.LoftAnswer
 import Manual.Api.Ideil.Engine.Pool
 import Manual.Api.Ideil.Engine.Protocol
 import Manual.Api.Ideil.Engine.RuntimePins
@@ -91,6 +92,8 @@ module's docstring:
   over the language server of Lean
 * {ref "api-Ideil.Engine.LinksAnswer"}[`Ideil.Engine.LinksAnswer`] — The CAD worker's answer to
   which source text made a face
+* {ref "api-Ideil.Engine.LoftAnswer"}[`Ideil.Engine.LoftAnswer`] — The CAD worker's answer to which
+  kinds a loft can have
 * {ref "api-Ideil.Engine.Pool"}[`Ideil.Engine.Pool`] — Document pool
 * {ref "api-Ideil.Engine.Protocol"}[`Ideil.Engine.Protocol`] — Worker protocol
 * {ref "api-Ideil.Engine.RuntimePins"}[`Ideil.Engine.RuntimePins`] — The runtime libraries that
@@ -150,6 +153,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.External.Nav}
 
 {include 1 Manual.Api.Ideil.Engine.LinksAnswer}
+
+{include 1 Manual.Api.Ideil.Engine.LoftAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.Pool}
 

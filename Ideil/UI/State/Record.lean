@@ -675,6 +675,11 @@ structure State where
   toastSeen : String := ""
   /-- When `toastSeen` was first shown. -/
   toastSeenAt : Nat := 0
+  /-- The last message that a command of a CAD view wrote (`State.noticed`). While it is the
+  message, the next such message takes its place in the toasts and does not push it up. -/
+  cadNotice : String := ""
+  /-- True when `toastSeen` is a notice of a CAD view (`cadNotice`). -/
+  toastSeenCad : Bool := false
   /-- What the text of the message line was written for, while it quotes a confirmed CAD result
   (`State.settleQuote`). -/
   quoteOf? : Option QuoteOf := none

@@ -45,7 +45,7 @@ of the verified build. The identity is a key and cannot authenticate a program. 
 structure Request where
   /-- Identity from the trusted installation. -/
   build : ByteArray
-  /-- Depth of the comparison with the volume bounds. -/
+  /-- Depth of the comparison with the volume bounds, or `noComparison`. -/
   depth : Nat
   /-- True for a term of type `Res Solid`, false for `Solid`. -/
   result : Bool
@@ -609,12 +609,14 @@ private def putCheck : BoundsCheck → Put Unit
   | .within lo hi => do emit 0; putBounds (lo, hi)
   | .undecided lo hi => do emit 1; putBounds (lo, hi)
   | .noBounds => emit 2
+  | .notCompared => emit 3
 
 private def getCheck : Get BoundsCheck := do
   match ← takeByte with
   | 0 => return Function.uncurry BoundsCheck.within (← getBounds)
   | 1 => return Function.uncurry BoundsCheck.undecided (← getBounds)
   | 2 => return .noBounds
+  | 3 => return .notCompared
   | _ => failure
 
 private def putEnclosed (e : Enclosed) : Put Unit := do
@@ -725,7 +727,7 @@ private def getMeasured : Get Outcome := do
   let check ← getCheck
   guard (0 ≤ v.iv.hi && a.all (fun x => 0 ≤ x.iv.hi))
   match check with
-  | .noBounds => pure ()
+  | .noBounds | .notCompared => pure ()
   | .within lo hi | .undecided lo hi => guard (v.iv.lo ≤ hi && lo ≤ v.iv.hi)
   let r : Report := ⟨v.val, a.map (·.val), faces, edges, vertices, mark⟩
   return .measured ⟨r, v, a⟩ ⟨boundary, signs, exact⟩ check
@@ -763,10 +765,12 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 2 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 3 ++ kernelRevision.toUTF8
+
+private def depthOk (n : Nat) : Bool := n ≤ maxBoundsDepth || n == noComparison
 
 private def putHeader (r : Request) : Put Unit := do
-  guard (r.build.size == 32 && r.depth ≤ maxBoundsDepth && r.angles.size ≤ maxAngles)
+  guard (r.build.size == 32 && depthOk r.depth && r.angles.size ≤ maxAngles)
   appendBytes header
   appendBytes r.build
   emit r.depth.toUInt8
@@ -779,7 +783,7 @@ private def getHeader : Get (ByteArray × Nat × Bool × Nat) := do
   let depth := (← takeByte).toNat
   let result ← getBool
   let count ← getFixed 2
-  guard (depth ≤ maxBoundsDepth && count ≤ maxAngles)
+  guard (depthOk depth && count ≤ maxAngles)
   return (build, depth, result, count)
 
 private def putRecipe (result : Bool) (value : Res Solid) : Put Unit := do
@@ -843,6 +847,20 @@ def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
   | .measured .. => ⟨outcome, recipe? result v⟩
   | .failed .. => ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
   | .refused .. | .contradicted .. => ⟨outcome, none⟩
+
+/-- The candidate `c` of the solid `s`, its volume compared with leancad's bounds at the depth
+`depth` (`compareWithBounds`). A candidate without a report stays as it is. -/
+def Candidate.compared (c : Candidate) (s : Solid) (depth : Nat) : Candidate :=
+  match c.outcome with
+  | .measured m w _ =>
+    match compareWithBounds s m depth with
+    | .ok check => { c with outcome := .measured m w check }
+    | .error why => ⟨.contradicted why, none⟩
+  | _ => c
+
+/-- The solid with the bytes `recipe` (`recipe?`), `none` for the refusal of an operation. -/
+def solidOf? (result : Bool) (recipe : ByteArray) : Option Solid := do
+  (← decode maxRequest recipe (getRecipe result)).toOption
 
 /-- The request for the recipe with the bytes `recipe` (`recipe?`). -/
 def proposedFor? (build : ByteArray) (depth : Nat) (result : Bool) (recipe : ByteArray)
@@ -942,7 +960,7 @@ def boundsUntil {m : Type → Type} [Monad m] (v : Res Solid) (stop : m Bool) : 
   let .ok s := v | return .error "leancad refused the solid"
   if let some why := badNumber? s then return .error why.why
   match ← s.volumeWithinUntil stop boundsAsk with
-  | .ok a => return .ok { a with mark := s.exactness }
+  | .ok a => return .ok { a with about := .recipe, mark := s.exactness }
   | .error why => return .error why.why
 
 private def boundsMark : ByteArray := "CADB".toUTF8
@@ -991,7 +1009,153 @@ def boundsReplyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option Boun
     match ← takeByte with
     | 1 =>
       let .ok s := r.value | failure
-      return .ok { (← getAnswer) with mark := s.exactness }
+      return .ok { (← getAnswer) with about := .recipe, mark := s.exactness }
+    | 0 => return .error (← getText)
+    | _ => failure
+
+/-! ### Lofts
+
+leancad gives bounds on the volume of a loft, and no exact value. So the only question about a loft
+is that for its bounds, with the arguments of its call of `LeanKernel.Loft.through` as the
+recipe. -/
+
+/-- The arguments of a call of `LeanKernel.Loft.through`. -/
+structure LoftRecipe where
+  /-- The outlines, from the lowest up. -/
+  outlines : List Loft.Outline
+  /-- The kind of its skin. -/
+  skin : Loft.Skin
+  /-- Which points of the outlines belong together. -/
+  matching : Loft.Matching
+  /-- How the skin leaves the lowest outline. -/
+  below : Loft.End
+  /-- How the skin leaves the highest outline. -/
+  above : Loft.End
+
+/-- The loft of a recipe, or why leancad refuses it. -/
+def LoftRecipe.loft (r : LoftRecipe) : Res Loft :=
+  Loft.through r.outlines r.skin r.matching r.below r.above
+
+/-- The words before the reason why leancad refuses a loft. -/
+def loftRefused : String := "leancad refused this loft: "
+
+/-- The bounds on the volume of a loft, or the reason why there is no loft. -/
+def loftBounds (v : Res Loft) : BoundsAnswer := match v with
+  | .ok t => .ok { t.bounds with about := .loft }
+  | .error why => .error (loftRefused ++ why.why)
+
+/-- The least mark of the solids in `b`, and `exact` where it has none. -/
+def builtMark : Loft.Built → Exactness
+  | .solid s => s.exactness
+  | .loft .. | .refused _ => .exact
+  | .union a b | .inter a b | .diff a b => (builtMark a).min (builtMark b)
+
+/-- The bounds on the volume of a loft with solids, or the reason why there are none. -/
+def builtBounds (v : Loft.Built) : BoundsAnswer :=
+  if let some why := v.no then .error (loftRefused ++ why.why) else
+  match v.volumeWithin with
+  | .ok a => .ok { a with about := .loft, mark := builtMark v }
+  | .error why => .error why.why
+
+private def loftMark : ByteArray := "CADL".toUTF8
+
+private def putLeg : Solid.Leg → Put Unit
+  | .to p => do emit 0; putPair 0 p
+  | .arc c ccw p => do emit 1; putPair 0 c; putBool ccw; putPair 0 p
+  | .bend c w p => do emit 2; putPair 0 c; putSurd 0 w; putPair 0 p
+
+private def getLeg : Get Solid.Leg := do
+  match ← takeByte with
+  | 0 => return .to (← getPair 0)
+  | 1 => return .arc (← getPair 0) (← getBool) (← getPair 0)
+  | 2 => return .bend (← getPair 0) (← getSurd 0) (← getPair 0)
+  | _ => failure
+
+private def putMatching : Loft.Matching → Put Unit
+  | .leastTwist => emit 0
+  | .byDirection => emit 1
+  | .inOrder => emit 2
+  | .starting l => do emit 3; putList putNat l
+  | .byHand l => do emit 4; putList (putList putRat) l
+
+private def getMatching : Get Loft.Matching := do
+  match ← takeByte with
+  | 0 => return .leastTwist
+  | 1 => return .byDirection
+  | 2 => return .inOrder
+  | 3 => return .starting (← getList getNat)
+  | 4 => return .byHand (← getList (getList getRat))
+  | _ => failure
+
+private def putEnd : Loft.End → Put Unit
+  | .free => emit 0
+  | .square h => do emit 1; putRat h
+  | .leaning a h => do emit 2; putRat a; putRat h
+
+private def getEnd : Get Loft.End := do
+  match ← takeByte with
+  | 0 => return .free
+  | 1 => return .square (← getRat)
+  | 2 => return .leaning (← getRat) (← getRat)
+  | _ => failure
+
+private def putLoft (r : LoftRecipe) : Put Unit := do
+  putList (fun (s : Loft.Outline) => do
+    putPair 0 s.start; putList putLeg s.legs; putRat s.height) r.outlines
+  putBool (r.skin == .straight)
+  putMatching r.matching
+  putEnd r.below
+  putEnd r.above
+
+private def getLoft : Get LoftRecipe := do
+  let outlines ← getList do return ⟨← getPair 0, ← getList getLeg, ← getRat⟩
+  return ⟨outlines, if ← getBool then .straight else .smooth, ← getMatching, ← getEnd, ← getEnd⟩
+
+/-- A loft and the identity of the verified build that is asked about it. -/
+structure LoftRequest where
+  /-- Identity from the trusted installation. -/
+  build : ByteArray
+  /-- The loft. -/
+  recipe : LoftRecipe
+
+/-- The bytes of a request about a loft: its key in the memo, and what Lean's kernel checks. -/
+def loftPayload? (r : LoftRequest) : Option ByteArray := do
+  guard (r.build.size == 32)
+  encode (maxRequest - envelopeBytes) do
+    appendBytes loftMark
+    appendBytes r.build
+    putLoft r.recipe
+
+/-- The request in the bytes of `loftPayload?`, `none` for any other bytes. -/
+def loftRequest? (bytes : ByteArray) : Option LoftRequest :=
+  decode (maxRequest - envelopeBytes) bytes do
+    guard ((← takeBytes loftMark.size) == loftMark)
+    return ⟨← takeBytes 32, ← getLoft⟩
+
+/-- The frame that asks about the loft in the payload `bytes`. -/
+def loftFrame? (a : Attempt) (bytes : ByteArray) : Option ByteArray :=
+  frame? maxRequest a bytes
+
+/-- Write the answer to the request `r` about a loft. -/
+def loftReplyFrame? (a : Attempt) (r : LoftRequest) (answer : BoundsAnswer) :
+    Option ByteArray := do
+  let b ← encode (maxReply - envelopeBytes) do
+    appendBytes loftMark
+    appendBytes r.build
+    match answer with
+    | .ok x => emit 1; putAnswer x.toAnswer
+    | .error why => emit 0; putText why
+  frame? maxReply a b
+
+/-- Check the answer to the request `r` about a loft of this attempt (as `replyOf?`). -/
+def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option BoundsAnswer := do
+  let (attempt, b) ← unframe? maxReply bytes
+  guard (attempt == a)
+  decode maxReply b do
+    guard ((← takeBytes loftMark.size) == loftMark)
+    guard ((← takeBytes 32) == r.build)
+    match ← takeByte with
+    | 1 => return .ok { (← getAnswer) with about := .loft }
     | 0 => return .error (← getText)
     | _ => failure
 

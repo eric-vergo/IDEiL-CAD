@@ -172,11 +172,13 @@ def cadRevealSource (s : State) : State × Array Cmd :=
     if p.sel.picked.isEmpty then s.say "Nothing is selected in the CAD view" else
     if p.outOfDate then
       s.say "The CAD view is out of date: its source is known when the new solid is there" else
-    match p.shownLinks? with
-    | none =>
+    let loft? := p.shownLoft?.filter (·.version == p.version)
+    match p.shownLinks?, loft? with
+    | none, none =>
       s.say "The CAD view does not know which source made the selection"
-    | some _ =>
-      match (ranges p)[0]? with
+    | _, _ =>
+      -- the faces of a loft are all made by its call
+      match (ranges p)[0]? <|> loft?.map fun l => (⟨l.call.1, l.call.2⟩, ⟨l.call.1, l.call.2⟩) with
       | none => s.say s!"No place in this document made the selection{(p.shownScene?.map fun sc =>
           p.sourceText sc.scene p.sel.shown).getD ""}"
       | some (a, _) =>

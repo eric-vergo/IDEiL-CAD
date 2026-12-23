@@ -27,6 +27,8 @@ import Ideil.Project.BlueprintCache
 import Ideil.Project.Search
 import Ideil.Project.Git
 import Ideil.UI.Panel
+import LeanTests.ProgramArgs
+import LeanTests.Support.Args
 import LeanTests.Support.Said
 
 /-!
@@ -40,7 +42,7 @@ prints the totals. Every line of `main` is a test unit (`LeanTests/Support/Units
 that bound a measured time are in timing units (`lexTiming`, `abbrevTiming`, `pasteTiming`,
 `VtT.timing`, `HighlightTests.timing`), which `scripts/qa.sh` runs in its `unit-timing` stage
 under the machine-wide timing lock, apart from the `unit` stage. The embedded-engine helpers that
-need `Lean.*` are in `LeanTests/Engine.lean`. Run it with `lake exe ideil-test`.
+need `Lean.*` are in `LeanTests/Engine.lean`. Run it with `lake exe ideil-test --all`.
 -/
 
 open Ideil.Core Ideil.Term Ideil.UI
@@ -4109,6 +4111,27 @@ def run (r : IO.Ref Result) : IO Unit := do
     (x2.message == "Not available with the external engine" && x2.overlay.isNone)
   check r "empty answer says so" ((answer w1 w1.navReqId #[]).message ==
     CodeActions.noneMessage)
+  -- the kinds of a loft: only they are in the pick, at once or when the answer comes
+  let kinds := #[tryThis, ca "Loft skin: smooth" (why? := some "it is the choice now"),
+    ca "Loft skin: straight" (es := #[{ start := ⟨1, 8⟩, stop := ⟨1, 8⟩, newText := " x" }])]
+  let labels (s : State) := match s.overlay with
+    | some (.quickPick q) => q.symbols.map (·.label)
+    | _ => #[]
+  let some l0 := CodeActions.handle .cadLoftKind (st0 kinds) | check r "loft kinds: a command" false
+  check r "loft kinds: the pick has only the kinds of the loft"
+    (labels l0.1 == #["Loft skin: smooth", "Loft skin: straight"])
+  let some l1 := CodeActions.handle .cadLoftKind w | check r "loft kinds: a command" false
+  check r "loft kinds: asks, and opens the pick on the answer"
+    (labels l1.1 == #[] && labels (answer l1.1 l1.1.navReqId kinds) ==
+      #["Loft skin: smooth", "Loft skin: straight"])
+  check r "loft kinds: a line without a loft says so"
+    ((answer l1.1 l1.1.navReqId #[tryThis]).message == CodeActions.noLoftMessage &&
+      (answer l1.1 l1.1.navReqId #[]).message == CodeActions.noLoftMessage)
+  check r "loft kinds: the next Quick Fix has all actions"
+    (labels (answer w1 w1.navReqId kinds) |>.contains "Try this: exact Nat.add_comm a b")
+  let l2 := ((st0 kinds).applyCodeAction 2).1
+  check r "loft kinds: a choice is one edit and one step of undo"
+    (l2.buf.getLine 1 == "  exact? x" && (l2.doUndo.1.buf.getLine 1 == "  exact?"))
   -- the text context menu gets Quick Fix… when the line has actions
   check r "context menu Quick Fix…"
     ((ContextMenu.forText false false false true (quickFix := true)).any
@@ -5000,16 +5023,32 @@ def highlightTests (r : IO.Ref Result) : IO Unit := do
   let (hp, hf) ← hr.get
   r.modify fun x => { x with passed := x.passed + hp, failed := x.failed + hf }
 
+/-- The checks of the test programs' command line (`LeanTests.ProgramArgs`). -/
+def programArgsTests (r : IO.Ref Result) : IO Unit :=
+  LeanTests.ProgramArgs.run (boundsOf r)
+
+/-- What the unit test program can run. -/
+def program : LeanTests.Support.Program where
+  name := "ideil-test"
+  env := [
+    ⟨"IDEIL_TEST_UNITS=NAME,…", "the units with these names (lines of `main`)"⟩,
+    ⟨"IDEIL_TEST_SHARD=K/N", "one shard of the units, or the timing units (`timing`)"⟩
+  ]
+
 /-- Runs every unit test group and prints the totals; the exit code is 1 on any failure. Each line
 `f … r` below is a test unit (`LeanTests/Support/Units.lean`): `IDEIL_TEST_SHARD=1/1` runs the
 untimed ones (the `unit` stage of `scripts/qa.sh`), `IDEIL_TEST_SHARD=timing` the timing units one
-after the other under the timing lock (the `unit-timing` stage); nothing set runs them all in
-order. -/
-def main : IO UInt32 := LeanTests.Support.withScratch <| units% do
+after the other under the timing lock (the `unit-timing` stage); `--all` runs them all in order. A
+start without a selection is refused (`LeanTests/Support/Args.lean`). -/
+def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch <| units% do
   -- run as `LeanTests.SpawnHygiene`'s probe: that check's part, nothing else
   if let some code ← LeanTests.SpawnHygiene.probe? then return code
+  if let some code ← LeanTests.Support.argsAnswered? program args then return code
+  let selected := (← LeanTests.Support.unitPick) != .all
+  if let some code ← LeanTests.Support.nothingAsked? program args selected then return code
   let r ← IO.mkRef ({} : Result)
   disableHomeFiles  -- never the user's ~/.config/ideil-cad/ files (Support.Check)
+  programArgsTests r
   coreChecks r
   pasteTiming r  -- a timing unit
   lexTests r

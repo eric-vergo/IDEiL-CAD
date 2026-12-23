@@ -43,6 +43,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.linksOf}
 
+{apiDecl Ideil.UI.App.Cad.loftOf}
+
 {apiDecl Ideil.UI.App.Cad.sketchOf}
 
 {apiDecl Ideil.UI.App.Cad.sizeText}

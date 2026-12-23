@@ -22,7 +22,7 @@ cd "$root" || exit 2
 bin="$root/${IDEIL_SUITE_BUILD:-.lake/build}/bin/ideil-native-test"  # IDEIL_SUITE_BUILD: scripts/native-check.sh
 [ -x "$bin" ] || { echo "native-view: no $bin (lake build ideil-native-test)"; exit 2; }
 start="$(date -v-1S '+%Y-%m-%d %H:%M:%S')"
-IDEIL_GUI_BACKGROUND=1 "$bin" &
+IDEIL_GUI_BACKGROUND=1 "$bin" --all &
 pid=$!
 wait "$pid"
 rc=$?

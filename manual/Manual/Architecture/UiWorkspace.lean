@@ -403,12 +403,13 @@ tag := "arch-ui-workspace-modules"
 
 : {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
   {api}`Ideil.UI.SketchEdit`, {api}`Ideil.UI.SketchShape`, {api}`Ideil.UI.SketchBar`,
-  {api}`Ideil.UI.CadReady`
+  {api}`Ideil.UI.CadReady`, {api}`Ideil.UI.CadLoftKind`, {api}`Ideil.UI.RunLoft`
 
   The sketch that a CAD view shows, its kinds of parts, and its layer. The changes of the source
   text that a gesture makes. The place of a sketch on the screen, and its state in words. The row
   of tool buttons over a sketch. The list of the parts of the view that are complete: the palette
-  does not show a command of the others.
+  does not show a command of the others. The kinds of a loft, and the change of its call in the
+  source text when one is chosen.
 
 : {api}`Ideil.UI.Welcome`, {api}`Ideil.UI.RunWorkspace`, {api}`Ideil.UI.RunHelp`
 

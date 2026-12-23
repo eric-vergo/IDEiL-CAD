@@ -126,7 +126,15 @@ inductive BoundsCheck where
   holds no point, its lower corner above its upper one, which only a box given by hand makes), so
   the volume was not compared with any. -/
   | noBounds
+  /-- No comparison was made (`noComparison`): the command holds the volume against the bounds of
+  `LeanKernel.Solid.volumeWithin`, which are closer, and compares it so only where there are none.
+  -/
+  | notCompared
   deriving Inhabited
+
+/-- The depth that stands for no comparison (`compareWithBounds`). No comparison has it, since it is
+above `maxBoundsDepth`. -/
+def noComparison : Nat := 255
 
 /-- The bounds `lo` and `hi` rounded outward to multiples of `2⁻ⁿ`: `lo` down and `hi` up, so that
 the rounded ones hold whatever `lo` and `hi` hold. A bound that is such a multiple stays as it is.
@@ -154,6 +162,9 @@ computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s 
 * else `.within` when the volume is shown to lie within the bounds, `.undecided` when neither is
   shown at this depth, and `.noBounds` when leancad computes no bounds for the recipe.
 
+At `noComparison` leancad computes no bounds: a negative volume or area is a contradiction still,
+and every other report is `.notCompared`.
+
 Every comparison is exact and with the bounds as leancad gives them: the sign of the volume, of the
 area and of the volume's difference from each bound, from the enclosure (`LeanKernel.Val.enclose`)
 where it decides and by `LeanKernel.Val.sign?` where it does not; never floating point. The result
@@ -164,11 +175,12 @@ box that does not hold its part gives bounds that need not hold the volume, whet
 volume is right or wrong. -/
 def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
     Except Contradiction BoundsCheck := do
-  let bounds := s.volumeBetween depth
+  let bounds := if depth == noComparison then none else s.volumeBetween depth
   let named := bounds.map fun (lo, hi) => outward 64 lo hi
   if m.volume.sign? == some (-1) then throw (.negative .volume m.volume named)
   if let some a := m.area then
     if a.sign? == some (-1) then throw (.negative .area a named)
+  if depth == noComparison then return .notCompared
   let (some (lo, hi), some (a, b)) := (bounds, named) | return .noBounds
   let fromLo := m.volume.signAgainst lo
   let fromHi := m.volume.signAgainst hi
@@ -258,8 +270,19 @@ def valueText (l : Scene.Label) (v : Enclosed) : String :=
 
 /-! ### The bounds on the volume that a reader sees -/
 
-/-- Bounds on the volume of a recipe, with what is known of the numbers that the recipe holds. -/
+/-- What bounds are about. It decides what they rest on, so it is part of the bounds. -/
+inductive About where
+  /-- A recipe: `LeanKernel.Solid.volumeWithin`. -/
+  | recipe
+  /-- A loft, or a loft with solids: `LeanKernel.Loft.bounds`,
+  `LeanKernel.Loft.Built.volumeWithin`. -/
+  | loft
+  deriving BEq, Repr, Inhabited
+
+/-- Bounds on a volume, with what they are about. -/
 structure VolumeBounds extends Tight.Answer where
+  /-- What the volume is of. -/
+  about : About
   /-- leancad's mark on the recipe (`LeanKernel.Solid.exactness`). Where it is not `exact`, an
   operation has put a surface or a number near the true one into the recipe, and the bounds are
   those of the recipe with it. -/
@@ -267,23 +290,35 @@ structure VolumeBounds extends Tight.Answer where
   /-- True until the term is known to take no number that is rounded without a mark on the recipe
   (`Bounds.knowing`). The bounds are those of the recipe with that number. -/
   unsure : Bool := true
+  /-- True while Lean checks that the recipe is the value of the term, for bounds that are not
+  confirmed yet. -/
+  checking : Bool := false
   deriving Inhabited
 
-/-- The label of bounds on the volume of the recipe that Lean's kernel accepted for the term, by the
-verified measuring program. This is the one place of the word. It rests on the theorems
-`LeanKernel.Solid.volumeWithinUntil_spec` and `LeanKernel.Solid.volumeWithin_shown` of leancad's
-proofs, and it is for `LeanKernel.Solid.volumeWithinUntil` alone, with the numbers as
-`LeanKernel.Tight.Answer.told` writes them. No other value has it: not the exact report, not an
-area. -/
-def boundsLabel : String := "guaranteed"
+/-- The label of bounds on the volume of what Lean's kernel accepted for the term, by the verified
+measuring program. It belongs to what the bounds are about. The word for a recipe has this one
+place. It rests on the theorems `LeanKernel.Solid.volumeWithinUntil_spec` and
+`LeanKernel.Solid.volumeWithin_shown` of leancad's proofs, and it is for
+`LeanKernel.Solid.volumeWithinUntil` alone, with the numbers as `LeanKernel.Tight.Answer.told`
+writes them. No other value has it: not the exact report, not an area, and not a loft, which no
+theorem is about. -/
+def boundsLabel : About → String
+  | .recipe => "guaranteed"
+  | .loft => "computed bounds, not proved"
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
-def boundsMeaning : String :=
-  "Guaranteed: Lean has checked a proof that the volume of the recipe, as it is written down, lies \
-    in the printed interval."
+def boundsMeaning : About → String
+  | .recipe => "Guaranteed: Lean has checked a proof that the volume of the recipe, as it is \
+      written down, lies in the printed interval."
+  | .loft => "Computed bounds, not proved: the volume of the loft lies between them by \
+      leancad's calculation from the outlines and the choices of the loft. No proof covers that \
+      calculation."
 
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
+
+/-- As `weakBoundsLabel`, while the check that can confirm them goes on. -/
+def checkingBoundsLabel : String := "computed bounds, being confirmed"
 
 /-- What a message says of the bounds on the volume (`LeanKernel.Solid.volumeWithin`). -/
 inductive Bounds where
@@ -300,7 +335,7 @@ inductive Bounds where
 
 /-- The bounds without the word for confirmed ones, for a command that may not give it. -/
 def Bounds.weak : Bounds → Bounds
-  | .found a _ => .found a false
+  | .found a _ => .found { a with checking := false } false
   | b => b
 
 /-- The bounds with what is known of the numbers in the term: the marks of its angles, `none` for a
@@ -312,10 +347,25 @@ def Bounds.knowing (marks : Array (Option Exactness)) (rounds : Bool) : Bounds �
       unsure := rounds || marks.any (·.isNone) } c
   | b => b
 
+/-- True if the bounds take the place of the comparison with `LeanKernel.Solid.volumeBetween`
+(`compareWithBounds`), or will: they are as close as was asked. Bounds that a limit cut short can be
+so wide that they hold a wrong volume. -/
+def Bounds.reached : Bounds → Bool
+  | .running => true
+  | .found a _ => a.reached
+  | .off | .none _ => false
+
+/-- True if a volume within the bounds needs no warning that the comparison did not decide: they are
+as close as was asked (`Bounds.reached`), or within a hundredth of the volume. -/
+def Bounds.close : Bounds → Bool
+  | .found a _ => a.reached || (a.hi - a.lo) * 100 ≤ a.lo
+  | b => b.reached
+
 /-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or
 whose term takes a number that can be rounded. -/
 def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
-  let words := if confirmed then boundsLabel else weakBoundsLabel
+  let words := if confirmed then boundsLabel a.about
+    else if a.checking then checkingBoundsLabel else weakBoundsLabel
   if a.mark != .exact then s!"{words}, for a recipe marked {a.mark}"
   else if a.unsure then s!"{words}, for a recipe that can hold rounded numbers"
   else words
@@ -331,6 +381,17 @@ def markMeaning (a : VolumeBounds) : String :=
       bounds are those of the recipe with that number, not of the solid that it stands for."
   | .approximate, _ => "\nThe recipe is marked approximate: it can hold a surface near the true \
       one. The bounds are those of the recipe as it is, not of the solid that it stands for."
+
+/-- The numbers of the bounds `a`. Those of a recipe are written by leancad's
+`LeanKernel.Tight.Answer.told` and in no other way: `LeanKernel.Solid.volumeWithin_shown` is about
+the numbers that it writes. For a loft, bounds more than a hundredth of the volume apart are two
+numbers (`LeanKernel.Tight.Answer.line`). -/
+def boundsNumbers (a : VolumeBounds) : String :=
+  match a.about with
+  | .recipe => a.told
+  | .loft => match a.line.splitOn " (the bounds are wide" with
+    | [wide, _] => (wide.dropPrefix "volume ").toString
+    | _ => a.told
 
 /-- How the volume `v` stands against the bounds `a`, from its enclosure alone. -/
 inductive Against where
@@ -382,8 +443,8 @@ def volumeText (l : Scene.Label) (v : Enclosed) (b : Bounds) (suffix : String :=
   | .none why => value ++ under s!"no bounds: {why}"
   | .found a confirmed =>
     if confirmed && l == .approximate then
-      s!"volume {a.told}, {boundsWords a confirmed}{suffix}"
-    else value ++ under s!"{boundsWords a confirmed}: {a.told}"
+      s!"volume {boundsNumbers a}, {boundsWords a confirmed}{suffix}"
+    else value ++ under s!"{boundsWords a confirmed}: {boundsNumbers a}"
 
 /-- `n` things of the name `one`, plural `many`. -/
 def count (n : Int) (one many : String) : String :=
@@ -416,7 +477,7 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
         decimal rounded to {places} places. No proof checks them."
     | .approximate => "Approximate: the warnings say why."
   let meaning := match b with
-    | .found a true => s!"\n{boundsMeaning}{markMeaning a}"
+    | .found a true => s!"\n{boundsMeaning a.about}{markMeaning a}"
     | .found a false => markMeaning a
     | _ => ""
   s!"{volumeText l m.volume b atBuild}\n{area}{atBuild}\n\
@@ -426,15 +487,15 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
 /-- The bounds `a` in words where there is no value beside them, with the reason `why`. -/
 def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compilation := false) :
     String :=
-  let meaning := (if confirmed then s!"\n{boundsMeaning}" else "") ++ markMeaning a
-  s!"volume {a.told}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
+  let meaning := (if confirmed then s!"\n{boundsMeaning a.about}" else "") ++ markMeaning a
+  s!"volume {boundsNumbers a}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
     {replayText compilation}"
 
 /-- The error for a volume `v` of leancad's boundary that lies outside the bounds `a` that leancad
 computes from the recipe. It calls neither of them right. -/
 def disagreementText (v : Enclosed) (a : VolumeBounds) (advice : String) : String :=
   s!"The two volumes that leancad computes for this solid disagree: {aboutText v} from its \
-    boundary, and {a.told} as bounds from its recipe alone. One of them is wrong, which \
+    boundary, and {boundsNumbers a} as bounds from its recipe alone. One of them is wrong, which \
     is a defect of leancad.{advice} No value of this solid is shown."
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up
@@ -509,10 +570,11 @@ stopped, so a depth above this is refused before anything is computed. -/
 def maxBoundsDepth : Nat := 16
 
 /-- The warning for the comparison `check` at the depth `depth`, when the volume was not compared
-with bounds: the comparison did not decide at this depth, or leancad computes no bounds for the
-recipe. `none` when the volume lies within the bounds. Neither warning can be read as a check
-passed, and the label of the values is unchanged. Below `maxBoundsDepth` the warning for a
-comparison that did not decide says how to ask for a greater depth; at it, that none is accepted. -/
+with bounds: the comparison did not decide at this depth or did not finish, or leancad computes no
+bounds for the recipe. `none` when the volume lies within the bounds. Neither warning can be read
+as a check passed, and the label of the values is unchanged. Below `maxBoundsDepth` the warning for
+a comparison that did not decide says how to ask for a greater depth; at it, that none is accepted.
+-/
 def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
   match check with
   | .within .. => none
@@ -528,5 +590,7 @@ def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
       recipe, or the one it has holds no point (a box given by hand whose lower corner lies above \
       its upper one). leancad has such a box where the parts of the recipe give one: both parts of \
       a union, either part of an intersection, the first part of a difference."
+  | .notCompared => some "The volume of this solid was not compared with bounds: the comparison \
+      did not finish within the time limit."
 
 end CadView.Cad

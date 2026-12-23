@@ -1,0 +1,19 @@
+# Manual screenshot (scripts/docs-shots.sh) for the chapter "Computer-Aided Design": a triangle
+# (tests/gui/docs_cad-sketch/Triangle.lean) in sketch mode, with its fixed parts and its free parts.
+# docs-env: IDEIL_HOME=@RUN@/home
+resize 1300 760 pt
+wait 1500
+key C-p
+type Triangle.lean
+expect overlay ~ Triangle.lean
+key Enter
+expect 30000 tab = Triangle.lean
+mouse press @title.sidebar
+mouse release @title.sidebar
+expect sidebar = false
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ 3 degrees of freedom left
+wait 1500
+shot cad-sketch.png
+quit

@@ -40,6 +40,12 @@ tag := "api-Ideil.UI.CodeActions-defs"
 
 {apiDecl Ideil.UI.CodeActions.noneMessage}
 
+{apiDecl Ideil.UI.CodeActions.loftPrefix}
+
+{apiDecl Ideil.UI.CodeActions.loftPickTitle}
+
+{apiDecl Ideil.UI.CodeActions.noLoftMessage}
+
 {apiDecl Ideil.UI.CodeActions.pickTitle}
 
 {apiDecl Ideil.UI.CodeActions.tryExactTitle}
@@ -73,5 +79,7 @@ tag := "api-Ideil.UI.CodeActions-defs"
 {apiDecl Ideil.UI.State.applyCodeAction}
 
 {apiDecl Ideil.UI.State.codeActionsKick}
+
+{apiDecl Ideil.UI.CodeActions.loftKindCmd}
 
 {apiDecl Ideil.UI.CodeActions.handle}

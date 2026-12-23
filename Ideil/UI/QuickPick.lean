@@ -89,6 +89,8 @@ inductive PickAction where
   | openAt (p : System.FilePath) (pos : Pos) (readOnly : Bool)
   /-- Apply code action `i` of the cursor line (`EditorDoc.codeActions`). -/
   | codeAction (i : Nat)
+  /-- Give the loft in the active CAD view the kind named `id` (`Cad.LoftChoice.id`). -/
+  | cadLoft (id : String)
   /-- Nothing (a hint row). -/
   | none
   /-- Make `p` the workspace folder (`[Open this folder]` of the path prompt, or a recent project).

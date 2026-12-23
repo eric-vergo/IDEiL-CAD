@@ -59,6 +59,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.geom?}
 
+{apiDecl Ideil.UI.RunCad.drawsPixels}
+
 {apiDecl Ideil.UI.RunCad.squarePt}
 
 {apiDecl Ideil.UI.RunCad.buttonAt}
@@ -128,6 +130,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.State.cadPicturedMsg}
 
 {apiDecl Ideil.UI.State.cadLinkedMsg}
+
+{apiDecl Ideil.UI.State.cadLoftedMsg}
 
 {apiDecl Ideil.UI.State.cadSketchedMsg}
 

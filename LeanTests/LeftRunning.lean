@@ -20,6 +20,8 @@ IDEiL does then (`docs/design/cad-command.md`, "Cost"):
 3. **Nobody types** (`itself`): the number comes by itself when the computation has ended, and until
    then the message says that the solid is still being measured. After an edit only the number of
    the new text comes.
+   So does the label of a number when Lean's check of its recipe takes longer than the command waits
+   (`confirmed`).
 4. **The end of a command** (`gone`, `untrusted`): an edit, a restart, another import, another file
    and the end of trust, while a command waits for a computation that another one started. No number
    of the text, the import or the document before is shown.
@@ -305,6 +307,89 @@ def bounds (check : Check) : IO Unit := do
       return now.contains "(guaranteed: 9.8") 90000
     check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
 
+/-- The kinds of a loft: the code actions at a call of `Loft.through` in the text, each applied as
+the editor does, and the volume of the loft that it makes. The volumes are those that leancad's own
+command gives. -/
+def loftKinds (check : Check) : IO Unit := do
+  let head := "import CadView\nopen LeanKernel\n\
+    def l := [Loft.Outline.square 40 0, .square 20 40]\n"
+  let plain := head ++ "#cad Loft.through l\n"
+  eachDesk "" plain fun d => do
+    let shows (what volume : String) : IO Unit :=
+      waitCheck check s!"{d.kind}: {what}" (do
+        return ((← d.eng.diagnostics).map (·.message)).any fun m =>
+          m.startsWith volume && m.contains "computed bounds, not proved") 90000
+    -- the menu's request: the line of the call up to its end
+    let menu (text : String) : IO (Array Ideil.Engine.CodeAction) :=
+      d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, ((text.splitOn "\n")[3]!).length⟩⟩
+    let choose (text title : String) : IO String := do
+      let cas ← menu text
+      let some a := cas.find? (·.title == title)
+        | check s!"{d.kind}: {title}: in the menu" false s!"{cas.map (·.title)}"; return text
+      check s!"{d.kind}: {title}: one edit in the line of the call"
+        (a.edits.size == 1 && a.edits.all (·.range.start.line == 3)) s!"{repr a.edits}"
+      let mut lines := (text.splitOn "\n").toArray
+      for e in a.edits do
+        lines := lines.modify 3 fun l =>
+          (l.take e.range.start.col).toString ++ e.newText ++ (l.drop e.range.stop.col).toString
+      return "\n".intercalate lines.toList
+    let _ ← settled d.eng
+    shows "a loft has bounds on its volume" "volume 37333.33"
+    let straight ← choose plain "Loft skin: straight"
+    check s!"{d.kind}: the argument by its name"
+      (straight == head ++ "#cad Loft.through l (skin := .straight)\n") straight
+    d.hand straight
+    let _ ← settled d.eng
+    shows "the straight loft" "volume 37333.33"
+    let cas ← menu straight
+    check s!"{d.kind}: a straight skin takes no direction at an end"
+      (cas.any fun a => a.title == "Loft lower end: square to the outline" &&
+        a.unavailable?.isSome && a.edits.isEmpty) s!"{cas.map (·.title)}"
+    let smooth ← choose straight "Loft skin: smooth"
+    check s!"{d.kind}: the default takes the argument away" (smooth == plain) smooth
+    d.hand (head ++ "#cad Loft.through l (skin := .straight) (below := .square)\n")
+    let ms ← settled d.eng
+    check s!"{d.kind}: a refused loft has leancad's reason"
+      (ms.any (·.startsWith "leancad refused this loft: a loft with a straight skin whose"))
+      s!"{ms}"
+
+/-- A file with a block of the volume `6 * height`. Lean's kernel needs seconds to find that the
+number `height + spin 17 1 % 1` is `height`, and the compiled code finds it at once. -/
+def hard (height : Nat) (last : String := "") : String :=
+  "import CadView\nopen LeanKernel Solid\ndef spin : Nat → Nat → Nat\n  \
+    | 0, a => (a * 7 + 3) % 1000003\n  | n + 1, a => spin n (spin n a)\n" ++
+    s!"def hard (h : Nat) : Nat := h + spin 17 1 % 1\n{last}" ++
+    s!"#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (hard {height} : Rat)))\n"
+
+/-- Lean's check of a recipe takes longer than the command waits. The number stands before it, with
+words that promise nothing, and the label comes by itself. An edit meanwhile leaves no label of the
+text before. -/
+def confirmed (check : Check) : IO Unit := do
+  eachDesk "" (hard 4) fun d => do
+    let read : IO String :=
+      return "\n".intercalate ((← d.eng.diagnostics).map (·.message)).toList
+    let first := "\n".intercalate (← settled d.eng).toList
+    check s!"{d.kind}: the number does not wait for Lean's check of the recipe"
+      (first.contains "volume about 24.000000, approximate" && !first.contains "guaranteed" &&
+        (first.contains "being confirmed" || first.contains "being computed")) first
+    let bad ← IO.mkRef (none : Option String)
+    waitCheck check s!"{d.kind}: the label comes by itself" (do
+      let now ← read
+      if now.contains "guaranteed" && !now.contains "volume 24, exact, not proved" ||
+          !now.contains "24" then bad.modify (·.or (some now))
+      return now.contains "volume 24, exact, not proved" && now.contains "(guaranteed: 2") 120000
+    check s!"{d.kind}: and the number stays until then" (← bad.get).isNone s!"{← bad.get}"
+    d.hand (hard 5)
+    discard <| settled d.eng
+    d.hand (hard 6 (last := "def other : Nat := 1\n"))
+    let ms := "\n".intercalate (← settled d.eng).toList
+    check s!"{d.kind}: after an edit no label of the text before stands"
+      (ms.contains "volume about 36.000000, approximate" && !ms.contains "guaranteed") ms
+    waitCheck check s!"{d.kind}: the label of the new text comes"
+      (return (← read).contains "volume 36, exact, not proved" &&
+        (← read).contains "guaranteed") 120000
+    d.ended check
+
 /-- A command waits for a solid that is computed for a command before it. Then the text above it
 changes, the engine starts again, the file gets another import, or the engine another file. -/
 def gone (check : Check) : IO Unit := do
@@ -403,7 +488,8 @@ def program (check : Check) : IO Unit := do
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check
-    [("engines", engines), ("typed", typed), ("itself", itself), ("bounds", bounds), ("gone", gone),
+    [("engines", engines), ("typed", typed), ("itself", itself), ("bounds", bounds),
+      ("loftKinds", loftKinds), ("confirmed", confirmed), ("gone", gone),
       ("untrusted", untrusted)]
   program check
 

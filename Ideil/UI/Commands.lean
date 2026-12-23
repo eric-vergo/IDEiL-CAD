@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadReady
+import Ideil.UI.CadLoftKind
 import Ideil.UI.CadSketchKind
 
 /-!
@@ -261,6 +262,10 @@ inductive Command where
   | cadLeft
   /-- CAD: Bottom View. -/
   | cadBottom
+  /-- CAD: Change the Loft's Kind… (the choices at the cursor's call of `Loft.through`). -/
+  | cadLoftKind
+  /-- Gives the loft shown in a CAD view the kind `k`: its call in the document is rewritten. -/
+  | cadLoft (k : Cad.LoftKind)
   /-- CAD: Fit View. -/
   | cadFit
   /-- CAD: Refresh View (asks the CAD worker again). -/
@@ -529,7 +534,10 @@ def all : Array Command := #[
   changeEol,
   clearCommandMru,
   mdPreview, mdPreviewSide,
-  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadBack, cadLeft, cadBottom, cadFit,
+  cadViewSide, cadFront, cadTop, cadRight, cadIso, cadBack, cadLeft, cadBottom,
+  cadLoftKind, cadLoft .smooth, cadLoft .straight, cadLoft .leastTwist, cadLoft .byDirection,
+  cadLoft .byHand, cadLoft .inOrder, cadLoft .starting, cadLoft .lowerFree, cadLoft .lowerSquare,
+  cadLoft .upperFree, cadLoft .upperSquare, cadFit,
   cadRefresh, toggleSpaceMouse,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
   cadRing 0, cadRing 1, cadRing 2,
@@ -601,6 +609,7 @@ def guiOnly : Command → Bool
   -- the CAD view draws its picture and edges in the GUI window
   | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
   | cadBack | cadLeft | cadBottom => true
+  | cadLoft _ => true
   | c => c.isCadSelect || c.isCadRing || c.isCadSketch
 
 /-- True if the palette never lists the command: an internal step of a prompt, or a command of the
@@ -729,6 +738,8 @@ def title : Command → String
   | cadBack => "CAD: Back View"
   | cadLeft => "CAD: Left View"
   | cadBottom => "CAD: Bottom View"
+  | cadLoftKind => "CAD: Change the Loft's Kind…"
+  | cadLoft k => s!"Loft: {k.word}"
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
   | toggleSpaceMouse => "CAD: Toggle SpaceMouse"
@@ -824,8 +835,8 @@ def title : Command → String
 /-- The stable name of the command for `~/.config/ideil-cad/commands`. It is its constructor name
 (`save`, `openThemeEditor`), from `Repr` (`Ideil.UI.Command.save`). A command with arguments
 (`setLanguage "Lean 4"`) keeps only its name. The commands of the CAD view with an argument have a
-name for each (`cadRing1`, `cadSketchSelect`, `cadDrawPoint`, `cadConstrainFix`). The name is unique
-over `all` (a unit test fixes this). -/
+name for each (`cadRing1`, `cadSketchSelect`, `cadDrawPoint`, `cadConstrainFix`, `cadLoftSmooth`).
+The name is unique over `all` (a unit test fixes this). -/
 def key (c : Command) : String :=
   let last (r : String) : String :=
     let head := (r.splitOn " ").headD r
@@ -835,6 +846,7 @@ def key (c : Command) : String :=
   | cadSketchTool .select => "cadSketchSelect"
   | cadSketchTool .run => "cadDrawRun"
   | cadSketchTool (.draw k) => "cadDraw" ++ (last (repr k).pretty).capitalize
+  | cadLoft k => "cadLoft" ++ (last (repr k).pretty).capitalize
   | cadConstrain k => "cadConstrain" ++ (last (repr k).pretty).capitalize
   | _ => last (repr c).pretty
 

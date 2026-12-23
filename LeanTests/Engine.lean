@@ -44,6 +44,7 @@ import LeanTests.WorkerStop
 import LeanTests.ToolchainSources
 import LeanTests.ProjectToolchain
 import LeanTests.AutoBlueprint
+import LeanTests.Support.Args
 import LeanTests.WorkspaceSymbolsEngine
 import LeanTests.GoalsSlowTail
 import LeanTests.GoalsSlowTail
@@ -54,12 +55,12 @@ import LeanTests.GoalsSlowTail
 `ideil-engine-test`: unit tests of the embedded engine's pure helpers that need `Lean.*` (so they
 cannot live in `LeanTests/Unit.lean`): `classify`, `declsOfStx` on parsed commands, `tagOf` on
 hand-built messages; worker protocol JSON round trips, `WireTokens`, `importKey`; spans:
-`flatten`, `ppExprSpans`. Run with `lake exe ideil-engine-test`.
+`flatten`, `ppExprSpans`. Run with `lake exe ideil-engine-test --all`.
 -/
 
 open Lean Ideil.Engine Ideil.Engine.Embedded
 
-open LeanTests.Support (Result count withScratch)
+open LeanTests.Support (Result argsAnswered? count nothingAsked? unitPick withScratch)
 
 /-- One check; a failure prints `FAIL: <name> (<detail>)`. -/
 def check (r : IO.Ref Result) (name : String) (ok : Bool) (detail : String := "") : IO Unit :=
@@ -1541,7 +1542,75 @@ def embeddedScratchGuardTests (r : IO.Ref Result) : IO Unit := do
   cli.shutdown
   IO.FS.removeFile f
 
-/-- The run one of `main`'s flags selects (its exit code), or `none` for the whole suite. -/
+/-- What the engine test program can run. -/
+def program : LeanTests.Support.Program where
+  name := "ideil-engine-test"
+  opts := [
+    ⟨"--list-units", "the number, kind and name of each unit; no check runs"⟩,
+    ⟨"--auto-blueprint",
+      "the auto-blueprint extractor, with its fixture builds (`LeanTests.AutoBlueprint`)"⟩,
+    ⟨"--auto-blueprint-in STORE", "the same with the cache folder STORE"⟩,
+    ⟨"--cached-imports",
+      "an import from Lake's artifact cache that is built again (`LeanTests.CachedImports`)"⟩,
+    ⟨"--cad-links FOLDER", "the source text that made each face (`LeanTests.CadLinks`)"⟩,
+    ⟨"--document-identity",
+      "one file under each spelling of its path (`LeanTests.DocumentIdentity`)"⟩,
+    ⟨"--document-pool", "the document pool (`LeanTests.DocumentPool`)"⟩,
+    ⟨"--embedded-refusal",
+      "the embedded engine's refusal of precompiled code (`LeanTests.EmbeddedRefusal`)"⟩,
+    ⟨"--external",
+      "the external engine and the client (`LeanTests.ExternalEngine`, `EngineClient`)"⟩,
+    ⟨"--fresh-imports",
+      "the question to Lake before each import of the CAD library (`LeanTests.FreshImports`)"⟩,
+    ⟨"--goals-slow-tail",
+      "goals while the rest of the file is checked (`LeanTests.GoalsSlowTail`)"⟩,
+    ⟨"--header-diags", "the header's diagnostics across edits (`LeanTests.HeaderDiags`)"⟩,
+    ⟨"--kept-engines", "the kept tabs (`LeanTests.KeptEngines`)"⟩,
+    ⟨"--lake-reuse", "the reused Lake lookup (`LeanTests.LakeReuse`)"⟩,
+    ⟨"--lake-setup", "what Lake's file setup gives the engines (`LeanTests.LakeServerSetup`)"⟩,
+    ⟨"--left-running", "the computations that go on after a check (`LeanTests.LeftRunning`)"⟩,
+    ⟨"--linked-folders",
+      "files behind a link that leads out of a project (`LeanTests.LinkedFolders`)"⟩,
+    ⟨"--package-overrides", "Lake's package overrides (`LeanTests.PackageOverrides`)"⟩,
+    ⟨"--project-toolchain",
+      "which program runs for a project, the reads before trust (`LeanTests.ProjectToolchain`)"⟩,
+    ⟨"--scratch", "the scratchpad"⟩,
+    ⟨"--shared-runtime", "the shared-runtime worker (`LeanTests.SharedRuntime`)"⟩,
+    ⟨"--spawn-class", "the scheduling classes of children and threads (`LeanTests.SpawnClass`)"⟩,
+    ⟨"--text-places", "the place at which the text of a tab was read (`LeanTests.TextPlaces`)"⟩,
+    ⟨"--typed-below", "text that is typed while a file is checked (`LeanTests.TypedBelow`)"⟩,
+    ⟨"--worker-preamble",
+      "a worker's start with cache lines that it cannot use (`LeanTests.WorkerPreamble`)"⟩,
+    ⟨"--worker-stop", "a worker that the server reports stopped (`LeanTests.WorkerStop`)"⟩,
+    ⟨"--autobp-keys ROOT", "the time of the cache keys of a built project"⟩,
+    ⟨"--external-nav FILE…",
+      "navigation requests against a real server (`LeanTests.ExternalNav`)"⟩,
+    ⟨"--external-pool DIR",
+      "the external engine's pool membership through the bridge (`LeanTests.ExternalProbe`)"⟩,
+    ⟨"--external-routes DIR DIR",
+      "two projects on different routes in one window (`LeanTests.ExternalProbe`)"⟩,
+    ⟨"--external-suite FILE…",
+      "the external engine against a real server (`LeanTests.ExternalProbe`)"⟩,
+    ⟨"--fuzzy-score FILE…",
+      "the port of VS Code's fuzzy score (`LeanTests.WorkspaceSymbolsEngine`)"⟩,
+    ⟨"--inputs-cost ENGINE FILE ROUNDS LINE COL",
+      "the cost of the check of a file's inputs (`LeanTests.InputsCostProbe`)"⟩,
+    ⟨"--lake-reuse-probe FILE…", "the time from open to engine (`LeanTests.LakeReuseProbe`)"⟩,
+    ⟨"--toolchain-crash FILE L:C",
+      "code actions that may crash an old server's worker (`LeanTests.OtherToolchains`)"⟩,
+    ⟨"--toolchain-route DIR…",
+      "the route of a project under this process's elan home (`LeanTests.OtherToolchains`)"⟩,
+    ⟨"--workspace-symbols ROOT…",
+      "the workspace symbol index of a built project (`LeanTests.WorkspaceSymbolsEngine`)"⟩,
+    ⟨"--workspace-symbols-server FILE…",
+      "the server's `workspace/symbol` (`LeanTests.WorkspaceSymbolsEngine`)"⟩
+  ]
+  env := [
+    ⟨"IDEIL_TEST_UNITS=NAME,…", "the units with these names (the lines of `--list-units`)"⟩,
+    ⟨"IDEIL_TEST_SHARD=K/N", "one shard of the units, or the timing units (`timing`)"⟩
+  ]
+
+/-- The run one of `main`'s flags selects (its exit code), or `none` for no such flag. -/
 def selected? (args : List String) : IO (Option UInt32) := do
   if let "--lake-reuse-probe" :: "--late" :: "--serve-precompiled" :: v :: files := args then
     return some (← LeanTests.LakeReuseProbe.runLate (some (v == "true")) files)
@@ -1790,42 +1859,11 @@ def selected? (args : List String) : IO (Option UInt32) := do
 line `f … ck` / `f … r` of the whole suite is a test unit (`LeanTests/Support/Units.lean`):
 `IDEIL_TEST_UNITS` picks units by name and `IDEIL_TEST_UNIT_TIMES` prints each one's time, so a
 run that nears its stage's bound names the unit that took it. `--list-units` prints the indices,
-kinds and names used by the serial shards without running any checks.
-`--lake-reuse-probe FILE…` runs the open-to-engine probe instead (`LeanTests.LakeReuseProbe`);
-`--scratch` only the scratchpad's checks; `--spawn-class` only the scheduling classes'
-(`LeanTests.SpawnClass`); `--document-pool` only the document pool's checks
-(`LeanTests.DocumentPool`); `--document-identity` only the checks of one file under each spelling of
-its path (`LeanTests.DocumentIdentity`); `--linked-folders` only those of the files behind a link
-that leads out of a project (`LeanTests.LinkedFolders`); `--text-places` only those of the place at
-which the text of a tab was read (`LeanTests.TextPlaces`); `--fresh-imports` only those of the
-question to Lake before each import of the CAD library (`LeanTests.FreshImports`);
-`--package-overrides` only those of Lake's package overrides (`LeanTests.PackageOverrides`);
-`--kept-engines` only the kept tabs' checks (`LeanTests.KeptEngines`);
-`--lake-reuse` only the reused Lake lookup's (`LeanTests.LakeReuse`); `--header-diags` only the
-header's diagnostics across edits (`LeanTests.HeaderDiags`); `--goals-slow-tail` only the goals
-answered while the rest of the file is checked (`LeanTests.GoalsSlowTail`); `--embedded-refusal`
-only the embedded engine's refusal of precompiled code (`LeanTests.EmbeddedRefusal`);
-`--cached-imports` only those of an import from Lake's artifact cache that is built again
-(`LeanTests.CachedImports`);
-`--shared-runtime` only the shared-runtime worker's (`LeanTests.SharedRuntime`); `--lake-setup` only
-the checks of what Lake's file setup gives the engines (`LeanTests.LakeServerSetup`); `--external`
-only the external engine's and the client's (`LeanTests.ExternalEngine`, `LeanTests.EngineClient`);
-`--external-suite FILE …` the external engine against a real server and `--external-pool DIR` its
-pool membership through the bridge and `--external-routes DIR DIR` two projects on different
-routes in one window (`LeanTests.ExternalProbe`); `--external-nav FILE …` its
-navigation requests against a real server (`LeanTests.ExternalNav`); `--toolchain-route DIR` the
-route of a project under this process's elan home and `--toolchain-crash FILE L:C` code actions
-that may crash an old server's worker (`LeanTests.OtherToolchains`); `--worker-stop` only a worker
-the server reports stopped (`LeanTests.WorkerStop`); `--project-toolchain` only
-which program runs for a project and the bounded reads before trust (`LeanTests.ProjectToolchain`);
-`--typed-below` only the text that is typed while a file is checked (`LeanTests.TypedBelow`);
-`--left-running` only the computations that go on after a check (`LeanTests.LeftRunning`);
-`--auto-blueprint` only the auto-blueprint extractor's, with its fixture builds
-(`LeanTests.AutoBlueprint`), and `--autobp-keys ROOT` the time of the cache keys of a built project;
-`--workspace-symbols ROOT …` the workspace symbol index of a built project and
-`--workspace-symbols-server FILE …` the server's `workspace/symbol`, `--fuzzy-score FILE` the port
-of VS Code's fuzzy score (`LeanTests.WorkspaceSymbolsEngine`). -/
+kinds and names used by the serial shards without running any checks. `--all` runs every unit, and
+each other option of `program` its own checks alone (`--help` lists them); a start without a
+selection is refused (`LeanTests/Support/Args.lean`). -/
 def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
+  if let some code ← argsAnswered? program args then return code
   if args == ["--list-units"] then
     for name in names, i in [0:names.size] do
       let kind := if LeanTests.Support.isTimingUnit name then "timing" else "plain"
@@ -1833,6 +1871,7 @@ def main (args : List String) : IO UInt32 := withScratch <| units% [names] do
     IO.println s!"units\t{names.size}"
     return 0
   if let some code ← selected? args then return code
+  if let some code ← nothingAsked? program args ((← unitPick) != .all) then return code
   Lean.initSearchPath (← Lean.findSysroot)
   LeanTests.enableInits
   let env ← importModules #[{ module := `Init }] {} (loadExts := true)
