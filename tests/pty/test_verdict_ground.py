@@ -95,6 +95,10 @@ change what a tick rests on in ways the editor is not told about, with the real 
   of a split. Its old volume never stands on the screen as "exact, not proved" without words of
   IDEiL before it, neither in the list of problems nor after its line. In front again, the drawing
   gets its new volume.
+* **A drawing beside a tab that uses no engine.** A Markdown file has the focus and the drawing stays on
+  the screen. The drawing gets its volume, that of a rebuilt import and that of a new text on the
+  disk without a click, and no old volume stands there without words. With another Lean file in
+  focus it has words again.
 * **A save beside a rebuilt import.** The check that the save of a drawing starts goes on over the old
   import while the engine takes the new one. With nothing done after the save, the drawing gets its
   new volume and the errors of a theorem that the new height breaks, it keeps them, and it has no
@@ -1657,6 +1661,62 @@ class VerdictGroundTest(unittest.TestCase):
     def test_old_volume_in_the_other_group_embedded(self):
         """The embedded engine, in the editor's own process."""
         self.old_volume_in_the_other_group("embedded")
+
+    def drawing_beside_notes(self, engine):
+        """A Markdown file is opened in the other half of a split while `Client.lean` is checked, and
+        it keeps the focus. The drawing stays on the screen, and it is followed: it gets its volume,
+        the volume of a new `Dimensions` and that of a new text without a click into it. A Lean file
+        that gets the focus beside it is then the followed one, until the notes are in front again."""
+        _, client, _ = self.drawings()
+        self.write("Notes.md", "# Some notes\n")
+        app = self.start_with_messages([client], engine)
+        app.send_keys("<C-Backslash>")
+        app.wait_for("Open a file in this group", timeout=30)
+        app.send_keys("<C-p>")
+        app.wait_for("Go to file", timeout=20)
+        app.send_keys("Notes.md")
+        app.wait_until(lambda x: sum("Notes.md" in l for l in x.text().splitlines()[1:]) >= 1,
+                       "the row of Notes.md", timeout=20)
+        app.send_keys("<Enter>")
+        app.wait_for("# Some notes", timeout=30)
+        app.wait_for(r"#cad block.*\)  volume 24, exact, not proved", timeout=180)
+        self.assertNotIn("tab was hidden", app.text())
+        app.wait_for(r"Client\.lean ✓✓", timeout=60)
+        self.write("Dimensions.lean", "def height : Nat := 5\n")
+        self.assertEqual(self.build("Dimensions"), 0)
+        # (from the moment that IDEiL sees the new file: it looks at the imports at intervals)
+        app.wait_for(r"(since this file was checked|not confirmed yet): volume 24|volume 30", timeout=60)
+        self.old_volume_has_words(app, 24, r"#cad block.*\)  volume 30, exact, not proved", 180)
+        app.wait_for(r"Client\.lean ✓✓", timeout=60)
+        with open(client) as f:
+            text = f.read()
+        self.write("Client.lean", text.replace("(height : Rat)", "(3 * height : Rat)"))
+        app.wait_for(r"3 \* height", timeout=30)
+        self.old_volume_has_words(app, 30, r"#cad block.*\)  volume 90, exact, not proved", 180)
+        app.wait_for(r"Client\.lean ✓✓", timeout=60)
+        # another Lean file in the group of the notes
+        app.send_keys("<C-p>")
+        app.wait_for("Go to file", timeout=20)
+        app.send_keys("Other.lean")
+        app.wait_until(lambda x: sum("Other.lean" in l for l in x.text().splitlines()[1:]) >= 1,
+                       "the row of Other.lean", timeout=20)
+        app.send_keys("<Enter>")
+        app.wait_for(r"#cad block.*\)  volume 60, exact, not proved", timeout=180)
+        self.old_volume_has_words(app, 90, secs=3)
+        self.assertNotRegex(app.row(0), r"Client\.lean ✓✓")
+        self.assertNotIn("tab was hidden", app.text())
+        # the notes in front again
+        app.send_keys("<F1>Previous Tab<Enter>")
+        app.wait_for(r"#cad block.*\)  volume 90, exact, not proved", timeout=180)
+        app.wait_for(r"Client\.lean ✓✓", timeout=60)
+
+    def test_drawing_beside_notes_supervised(self):
+        """The supervised engine."""
+        self.drawing_beside_notes("supervised")
+
+    def test_drawing_beside_notes_embedded(self):
+        """The embedded engine, in the editor's own process."""
+        self.drawing_beside_notes("embedded")
 
     def save_beside_a_rebuilt_import(self, engine, build_first):
         """A comment is typed at the end of `Client.lean`, and the drawing is saved. The check of the

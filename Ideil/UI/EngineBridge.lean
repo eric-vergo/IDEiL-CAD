@@ -91,19 +91,59 @@ open Ideil.Core
 
 namespace EngineBridge
 
-/-- The `Hooks` of the editor, implemented by bridge `br`. -/
+/-- `Hooks.poll`: `poll` on the followed tab (`State.engineView`). When this tab is the one beside
+the focused tab (`State.followsBeside`), these steps come first:
+
+* a followed tab that is not the document of the bridge is opened as one just shown. A tab can
+  come into the group without the focus, or leave it, with no switch of the active tab;
+* a text of the followed tab that its engine does not have is marked as edited (a drag in a
+  sketch, Replace in Files), or as loaded again from the disk. No hook of the focused tab tells of
+  it;
+* a request of the focused tab, which has no engine, gets its answer. It is never asked of the
+  followed file. -/
+def pollFollowed (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
+  let beside := s.followsBeside
+  let v := s.engineView
+  let l ← br.loc.get
+  if (beside || l.followedAt.2) && v.doc.path != l.path then onDocSwitched br v
+  br.loc.modify ({ · with followedAt := (v.cur.uid, beside) })
+  if !beside then return ← poll br v
+  let l ← br.loc.get
+  if !l.noEngine && !l.switchWanted && !l.pending && l.sentGen.any (· != v.cur.editGen) then
+    if v.cur.checkSource?.isSome then onDocReloaded br v else onDocChanged br v
+  let (l, refused) := refuseNav s (← br.loc.get)
+  br.loc.set l
+  return refused ++ (← poll br { v with navReq? := none })
+
+/-- `Hooks.onDocSwitched` for the followed tab. Nothing is opened again when the focus only moved
+between the followed file and a tab beside it that uses no engine: the bridge follows the same tab
+as before, and its check goes on. -/
+def followSwitch (br : Bridge) (s : State) : IO Unit := do
+  let v := s.engineView
+  let l ← br.loc.get
+  let beside := s.followsBeside
+  let kept := v.cur.uid != 0 && l.followedAt.1 == v.cur.uid && l.followedAt.2 != beside &&
+    v.doc.path == l.path && !l.noEngine
+  br.loc.modify ({ · with followedAt := (v.cur.uid, beside) })
+  unless kept do onDocSwitched br v
+
+/-- The `Hooks` of the editor, implemented by bridge `br`. Each one that is about a document is
+about the followed tab (`State.followed`). An edit, a reload or a save of a focused tab that is not
+the followed one says nothing of that tab. -/
 def hooks (br : Bridge) : Hooks where
-  onOpen := onOpen br
-  poll := poll br
-  pollGoals := fun s => pollGoals br s
+  onOpen := fun s => onOpen br s.engineView
+  poll := pollFollowed br
+  -- (the infoview shows the goals of the focused tab)
+  pollGoals := fun s => if s.followsBeside then pure #[] else pollGoals br s
   pollSymbols := pollWsTick br
-  onDocChanged := onDocChanged br
-  onDocReloaded := onDocReloaded br
-  onSaved := onSaved br
-  onRestart := onRestart br
+  onDocChanged := fun s => unless s.followsBeside do onDocChanged br s
+  onDocReloaded := fun s => unless s.followsBeside do onDocReloaded br s
+  onSaved := fun s =>
+    if s.followsBeside && s.followed.doc.dirty then pure #[] else onSaved br s.engineView
+  onRestart := fun s => onRestart br s.engineView
   onBuild := onBuild br
   onBlueprint := onBlueprint br
-  onDocSwitched := onDocSwitched br
+  onDocSwitched := followSwitch br
   onQuit := onQuit br
 
 /-- `IDEIL_ENGINE=off` or `--engine off`. There is no engine, but the workspace features that do not

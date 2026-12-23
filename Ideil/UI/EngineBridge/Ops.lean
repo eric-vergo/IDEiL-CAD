@@ -6,6 +6,7 @@ import Ideil.UI.EngineBridge.Types
 import Ideil.UI.State.Access
 import Ideil.Engine.Pool
 import Ideil.Project.CadWorker
+import Ideil.UI.State.Groups
 
 /-!
 # Engine operations
@@ -473,10 +474,7 @@ def noEngineFor (s : State) : Bool :=
 /-- True if some open tab (in either group) uses an engine. -/
 def anyEngineTab (s : State) : Bool :=
   -- an untitled tab gets its engine once saved
-  let need (d : EditorDoc) := d.kind == .text && d.lang.hasEngine && !d.readOnly &&
-    d.doc.loadError.isNone &&
-    !d.isUntitled
-  s.docs.any need || (s.other?.map (·.docs.any need)).getD false
+  s.allDocs.any (·.usesEngine)
 
 /-- After the supervised engine failed to start, tabs that ask for it use the embedded engine. -/
 def effKind (br : Bridge) (k : EngineKind) : IO EngineKind := do

@@ -1,0 +1,30 @@
+# A file beside its sketch, with the engine on (tests/gui/app-flows.sh flow cad-beside): the corner C of
+# samples/SketchTriangle.lean is dragged (cad_sketch.txt has the places). The sketch keeps the focus, and the file
+# with the new numbers is checked without a click into it.
+resize 1300 800 pt
+wait 800
+expect tab = SketchTriangle.lean
+key C-g
+type 28:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ 3 degrees of freedom left
+expect 240000 engine ~ idle
+expect beside ~ degrees of freedom
+mouse press @tile:editor by -92 -206
+wait 100
+mouse drag @tile:editor by -62 -176
+wait 200
+mouse drag @tile:editor by -35 -149
+expect 20000 cadtext ~ Approximate while a point is dragged
+mouse release @tile:editor by -35 -149
+expect 60000 cadtext !~ while a point is dragged
+expect 60000 cad ~ stale=false
+expect screen ~ place c 1.5
+expect 120000 engine ~ idle
+expect kind = cad
+expect beside ~ degrees of freedom
+expect beside !~ hidden
+shot cad_beside_sketch.png
+quit

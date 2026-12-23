@@ -161,6 +161,7 @@ IDEiL shows errors, warnings and information messages in four places:
 * As an icon in the gutter, to the left of the line. A click on the icon shows the message. When
   Lean has fixes for the line, it also shows the list of fixes.
 * With the *error lens*: the first line of the message, dimmed, at the end of its line.
+  If a `#cad` has a warning and a volume, the volume comes first.
   {cmd}[View: Toggle Error Lens] ({menu}[View ▸ Error Lens]) sets it to off and on.
 * In the *Problems* tab of the panel ({kbd}[Cmd-Shift-M]). This tab has each message of each open
   file, and the errors of the last build for files that are not open. {kbd}[Enter] or a click goes

@@ -190,6 +190,7 @@ private def runCmd (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO
     if st.dirty && !sh.st.dirty then
       sh := { sh with crashText := none, crashTextStale := false }
       pf.setRecovery "" ""
+    if st.followed.doc.dirty && !sh.st.followed.doc.dirty then
       for u in ← hooks.onSaved sh.st do
         sh := { sh with st := sh.st.applyEngineUpdate u }
   | .openFile path readOnly goto =>

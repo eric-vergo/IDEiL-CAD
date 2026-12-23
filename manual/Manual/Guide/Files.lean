@@ -934,6 +934,10 @@ command gave no solid, because its term has an error for example, the view says 
 use the key `]`, or press the name of another solid, to see that one. The terminal
 editor draws no picture, so the commands are in the app only.
 
+The file beside the view stays live. Its check goes on while you work in the view, and its results
+and its tick come without a click into the file. If you open another Lean file in the place of the
+view, that file is live, and the results of the first file say that they are from the last check.
+
 The message of a `#cad` command counts the faces, edges and vertices of the boundary. Where a solid
 touches itself, what two of its pieces share is counted once for each: two blocks that share only an
 edge have 24 edges and 16 vertices.

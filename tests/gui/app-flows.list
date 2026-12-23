@@ -31,6 +31,8 @@ cad-pick-cpu
 cad-ring
 cad-controller
 cad-sketch
+cad-loft
+cad-beside
 search
 outline
 pixel-targets
