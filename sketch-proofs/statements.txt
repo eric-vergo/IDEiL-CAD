@@ -243,7 +243,9 @@ def Sketch.isRound : Sketch → ℕ → Bool :=
 def Sketch.isStraight : Sketch → ℕ → Bool :=
   fun (s : Sketch) (i : ℕ) => Option.any (fun (x : Sketch.Entity) => x.ends?.isSome) (s.entity? i)
 
-constructor Sketch.mk : List Sketch.Entity → List Sketch.Constraint → List Sketch.Choice → Sketch
+constructor Sketch.mk : List Sketch.Entity →
+      List Sketch.Constraint →
+        List Sketch.Choice → List (ℕ × LeanKernel.Surd × LeanKernel.Surd) → Sketch
 
 def LeanKernel.Flat.Fit : LeanKernel.Flat → Prop :=
   fun (x : LeanKernel.Flat) => ∀ t ∈ x.terms, t.1 ≠ (0 : ℕ)

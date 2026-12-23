@@ -8,8 +8,9 @@ import LeanKernel.Ops
 # The sketch model
 
 A sketch is a list of entities (points, lines, segments, circles and arcs), a list of constraints
-between them, and a list of choices. A choice says which of the positions that a construction
-gives is meant, as a sign that the solved sketch must have. Each entity is referred to by its
+between them, a list of choices and a list of places. A choice says which of the positions that a
+construction gives is meant, as a sign that the solved sketch must have. A place says where a point
+goes as far as the constraints leave it free. Each entity is referred to by its
 place in the list, counted from zero; a constraint and a choice refer to entities so. Dimensions
 are exact numbers of leancad (`LeanKernel.Surd`): rationals and square roots, nested where
 needed. An angle is a rational number of degrees.
@@ -107,8 +108,8 @@ deriving Repr, Inhabited, DecidableEq
 
 end Sketch
 
-/-- A sketch: its entities, its constraints and its choices. A sketch is written as Lean source,
-as this structure or through `Sketch.Build`. -/
+/-- A sketch: its entities, its constraints, its choices and its places. A sketch is written as Lean
+source, as this structure or through `Sketch.Build`. -/
 structure Sketch where
   /-- The entities, referred to by their place in this list. -/
   entities : List Sketch.Entity
@@ -116,6 +117,10 @@ structure Sketch where
   constraints : List Sketch.Constraint
   /-- The choices. -/
   choices : List Sketch.Choice := []
+  /-- The places: a point with the coordinates it takes as far as the constraints leave it free. A
+  place is no constraint. `Sketch.solve`, `Sketch.check` and `Sketch.malformed` do not read it;
+  `Sketch.settle` does. -/
+  places : List (Nat × LeanKernel.Surd × LeanKernel.Surd) := []
 deriving Repr, Inhabited
 
 namespace Sketch

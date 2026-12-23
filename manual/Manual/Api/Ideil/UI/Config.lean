@@ -51,6 +51,10 @@ tag := "api-Ideil.UI.Config-defs"
 
 {apiDecl Ideil.UI.PanePts.clamp}
 
+{apiDecl Ideil.UI.ringLookKeys}
+
+{apiDecl Ideil.UI.ringLineMax}
+
 {apiDecl Ideil.UI.UIConfig.toLines}
 
 {apiDecl Ideil.UI.UIConfig.toText}

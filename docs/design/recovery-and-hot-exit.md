@@ -239,7 +239,8 @@ write leaves the old copy whole; its own temporary name never meets the chain's.
 A copy (`Ideil.UI.Backup`) is a header, a blank line, and the text exactly as a save writes it. The
 header is `key = value` lines after the fixed first line `IDEiL recovery copy 1`: `kind` (`file`,
 `untitled`, `scratch`), `path`, `root`, `time` (when written), `mtime` (the file's modification time
-when its tab last loaded or saved it), `tab` (group and index), `cursor`, `bytes` (the text's
+when its tab last loaded or saved it), `place` (where the text was read, `Document.readAt`: workspace
+trust asks about it, `workspace-trust.md`), `tab` (group and index), `cursor`, `bytes` (the text's
 length). `Backup.decode` refuses, with one reason, a missing first line, a header over
 `maxHeaderBytes` or not UTF-8, an unknown kind, a key twice, a number that is not one, a path that is
 not absolute and normalised or holds a control character, a text of another length than stated,
@@ -262,6 +263,12 @@ reopened by the session is opened at the copy's place (group, index): the file a
 an empty tab of that path when it is gone; an untitled copy opens an untitled tab of its name; the
 Scratchpad's copy fills its input line when that is empty. A tab that already shows the file and
 holds a change of this session keeps it.
+
+A restored text has the place of its copy. A copy without one takes the place of its file only when the
+file's modification time is that of the copy; else the place is `Document.nowhere`, and the text runs in
+no engine until it is saved or the file is read again. When the copy's place is not where the file was
+read, Undo does not lead back to the text on disk: one tab would then hold texts of two places. Revert
+File reads the file.
 
 **The rule for a tab that is unsaved when a copy arrives.** A tab *holds a change*
 (`EditorDoc.holdsChange`) when its lines are not the lines of its file as last loaded or saved, or its

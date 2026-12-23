@@ -4,8 +4,9 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
-import Ideil.UI.CadPane
+import Ideil.UI.CadWords
 import Ideil.UI.QuickPick
+import Ideil.UI.SketchShape
 
 /-!
 # CAD view tabs: open, follow the document, the worker's answers, keys and mouse
@@ -60,6 +61,8 @@ inductive Action where
   | view (v : Cad.StdView)
   /-- Fit the camera to the scene's box. -/
   | fit
+  /-- Fit the camera to the parts selected; without one it stays. -/
+  | fitSelection
   /-- Ask the CAD worker again for what failed, and again in a folder trusted since. -/
   | refresh
   deriving Repr, BEq, Inhabited
@@ -67,7 +70,9 @@ inductive Action where
 /-- The toolbar: (column offset from `l.text.x`, label, action). -/
 def buttons : Array (Nat × String × Action) :=
   #[(0, "[Front]", .view .front), (8, "[Top]", .view .top), (14, "[Right]", .view .right),
-    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh)]
+    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh),
+    (44, "[Back]", .view .back), (51, "[Left]", .view .left), (58, "[Bottom]", .view .bottom),
+    (67, "[Fit Selection]", .fitSelection)]
 
 /-- The rows at the top of the area: the toolbar and the solids. -/
 def topRows : Nat := 2
@@ -178,8 +183,10 @@ def approxText : String :=
 def gpuText : String := "Approximate: triangles and edges drawn by the GPU in floating point"
 
 /-- The label of the view `p`: `gpuText` while the 3D pass draws the scene shown, else
-`approxText`. Both say "approximate"; neither reads a label of the scene. -/
+`approxText`, and `Cad.sketchLabel` for a sketch. Each says "approximate"; none reads a label of the
+scene. -/
 def labelText (p : Cad.Pane) : String :=
+  if p.picksSketch then Cad.sketchLabel else
   if p.gpuShown?.isSome then gpuText else approxText
 
 /-- What a view in a folder that trust refuses says. -/
@@ -233,6 +240,9 @@ def statusText (p : Cad.Pane) : String :=
       let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }
       s!"{solidPlace p sd}: "
     | none => ""
+  if let some t := p.sketchText? then
+    -- the text follows a drag, so the numbers on the screen are those of the source
+    (if p.sketch.drag?.isSome then "" else lead) ++ who ++ t else
   let body := match p.waitingText? with
     | some w =>
       if p.pictureAfter > 0 && !p.gpuWanted && p.shownPicture?.isNone then
@@ -258,7 +268,7 @@ def statusText (p : Cad.Pane) : String :=
       let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
         edges are drawn." else ""
       s!"{who}{what}.{cut}"
-  lead ++ body
+  lead ++ p.partText?.getD body
 
 /-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
 message of the scene shown. They are the folder's text: the view writes them on a row of their own,
@@ -271,6 +281,8 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .links .. | .drag .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
+  let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
+  let why := if refusal.isEmpty then why else why ++ [refusal]
   let note := match p.shownScene? with
     | some sc => if sc.scene.message.isEmpty then [] else [sc.scene.message]
     | none => []
@@ -379,7 +391,8 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   let line := d.buf.cur.line
   let pickLine := if Cad.lineHasCad (d.buf.lines.getD line "") then some line else none
   let pane : Cad.Pane :=
-    { src, version := 1, text := tabText d, srcGen := some (d.uid, d.editGen), pickLine }
+    { src, version := 1, text := tabText d, readAt := d.doc.readAt,
+      srcGen := some (d.uid, d.editGen), pickLine }
   let newDoc : EditorDoc :=
     { doc :=
         { path := RunCad.viewPath src, displayName := RunCad.displayName src, existed := true },
@@ -403,7 +416,8 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
 
 /-- Update hook: each CAD view of the focused group follows its document tab, taking its text
 `RunCad.debounceMs` after the last edit under its next version: each edit moves the time on
-(`Cad.Pane.dueGen`), and the view is out of date from the edit on (`Cad.Pane.outOfDate`). A view
+(`Cad.Pane.dueGen`), and the view is out of date from the edit on (`Cad.Pane.outOfDate`). When the
+same text has another place now (`Document.readAt`), the view takes it at once. A view
 whose document no tab holds (closed, or its file renamed) keeps its last text and says so
 (`Cad.Pane.srcGone`). -/
 def refreshCadGroup (s : State) : State := Id.run do
@@ -418,14 +432,18 @@ def refreshCadGroup (s : State) : State := Id.run do
         continue
     let p := { d.cad with srcGone := false }
     let gen := (sd.uid, sd.editGen)
-    if p.srcGen == some gen then
+    if p.srcGen == some gen && p.readAt == sd.doc.readAt then
       if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
       continue
     let wait := if p.sketch.live then 0 else RunCad.debounceMs
-    let due := if p.dueGen == some gen then p.dueAt.getD (s.nowMs + wait) else s.nowMs + wait
+    let due := if p.srcGen == some gen then s.nowMs
+      else if p.dueGen == some gen then p.dueAt.getD (s.nowMs + wait)
+      else s.nowMs + wait
     let p := if s.nowMs ≥ due then
-        { p with version := p.version + 1, text := tabText sd, srcGen := some gen,
-                 dueAt := none, dueGen := none, failed := #[] }
+        { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
+                 -- (trust is asked again for a text from another place)
+                 restricted := if p.readAt == sd.doc.readAt then p.restricted else none,
+                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
@@ -461,7 +479,8 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let finer := p.scene.any fun o => o.version == version && o.decl == decl
     let settled := p.load.steps.all (· ≤ msg.divisions)
     let load := if settled then p.load.settled (s.nowMs - p.askedAt) else p.load
-    let links := p.links.filter (·.sceneHash == sc.sceneHash)
+    -- the ranges of links are of one text: another one asks again, also for an equal scene
+    let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
@@ -557,6 +576,9 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
     let p : Cad.Pane := match a with
       | .view v => { p with camera := fit (p.camera.standard v) }
       | .fit => { p with camera := fit p.camera }
+      | .fitSelection => match p.selectionBox? with
+        | some b => { p with camera := p.camera.fit b, manualFrame := true }
+        | none => p
       | .refresh =>
         -- Refill the worker's scene cache as well after a timeout or restart.
         { p with failed := #[], restricted := none, scene := none, picture := none }

@@ -120,7 +120,7 @@ IDEiL with it at build time: the app icon, the Welcome mark, the disk-image back
 icons. The GUI writes its shots as PNG files with its PNG codec (`IdeilGui.Shot`). It is a git
 dependency, set to one revision of its repository.
 Lake clones it into `.lake/packages/pilean` one time, and after that it builds with no network. -/
-require pilean from git "https://github.com/eric-vergo/PILean.git" @ "85e1f0da95885574e6c6c178327ac5b917e2ecb6"
+require pilean from git "https://github.com/eric-vergo/PILean.git" @ "08e06cebe3dbce66e53e7d205e71c0ab8a106ba8"
 
 /-- The CAD view library (`cadview/`): the command `#cad`, which reports leancad's values for a
 solid with their labels (`docs/design/cad-command.md`), and the neutral scene format that carries
@@ -153,8 +153,9 @@ require leancad from git "https://github.com/eric-vergo/leancad.git" @ "4870773a
 /-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
 that turns a sketch into ruler-and-compass construction steps, and the exact solver that runs
 them in leancad's exact numbers. It is a package of this repository that depends on leancad only,
-and it builds alone (`lake build` in `sketch/`). Only the test modules import it
-(`LeanTests/Sketch*.lean`); no program that `scripts/bundle-app.sh` ships links it. -/
+and it builds alone (`lake build` in `sketch/`). The app carries it, with the command `#sketch`
+(`SketchView`), for imports in the user's files (`bundledLibs`). Only the test modules import it
+here (`LeanTests/Sketch*.lean`); no program of the app links it. -/
 require sketch from "sketch"
 
 /-! ## The macOS SDK of the GUI link
@@ -653,17 +654,25 @@ A file can import a library that the app carries, with no project set-up and no 
 (`Ideil.Project.Bundled`, `docs/design/bundled-libraries.md`). `bundledLibs` names each one by its
 `lean_lib`, one line each; the package that holds it is a `require` of this file. The target
 `lean-libs` builds them for the app: the compiled modules of each library in
-`.lake/build/lean-libs/<package>/`, its plugin in `.lake/build/lib/`, and the list that the app
+`.lake/build/lean-libs/<package>/`, its plugin in `.lake/build/lib/` (none for a library of
+`bundledInterpreted`), and the list that the app
 reads, `.lake/build/lean-libs/libraries.txt`. `scripts/release-build.sh` puts the folder into
 `Contents/Resources/lean-libs` and each plugin into `Contents/Frameworks`. No program of this file
 links a library of the list. -/
 
 /-- The libraries that come with the app, by the name of their `lean_lib`. IDEiL's own engines
-offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path. -/
+offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path.
+`SketchView` brings the modules of `Sketch` and `SketchNumeric` too. -/
 def bundledLibs : Array Lean.Name := #[
   `LeanKernel,
-  `CadView
+  `CadView,
+  `SketchView
 ]
+
+/-- The libraries of `bundledLibs` that come without a plugin: their code runs interpreted. A plugin
+would put the symbols of its package into the process that evaluates `#cad`, where Lean's
+interpreter looks a constant's code up by its symbol (`CadView.Cad.appPackages`). -/
+def bundledInterpreted : Array Lean.Name := #[`SketchView]
 
 /-- The link arguments of the plugin `file` of a library that comes with the app: on macOS, its
 install name `@rpath/<file>` (no path of the builder in it, as for the engine library). -/
@@ -700,6 +709,10 @@ target «lean-libs» pkg : System.FilePath := do
       let some pin := ws.findLeanLib? `MeasurePin | error "missing measurement identity"
       for m in ← (← pin.modules.fetch).await do
         unless mods.any (·.name == m.name) do mods := mods.push m
+    if lib.name == `SketchView then
+      for n in [`Sketch, `SketchNumeric] do
+        let some part := ws.findLeanLib? n | error s!"lean-libs: no lean_lib {n} in the workspace"
+        mods := mods ++ (← (← part.modules.fetch).await)
     let dir := stage / lib.pkg.prettyName
     for m in mods do
       oleans := oleans.push (← m.olean.fetch)
@@ -708,28 +721,31 @@ target «lean-libs» pkg : System.FilePath := do
     if lib.name == `CadView then
       let some startup := ws.findLeanLib? `CadStartup | error "missing compiler initializer"
       native := native ++ (← (← startup.modules.fetch).await)
-    let objs ← native.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
     let file := nameToSharedLib lib.libName
-    let output := pkg.sharedLibDir / file
-    if System.Platform.isOSX then
-      let tool ← getLeanInstall
-      let flags := #["-fuse-ld=lld", "-nostdlib", "-target", System.Platform.target,
-        s!"-L{tool.sysroot}/lib/libc", s!"--sysroot={tool.sysroot}", s!"-L{tool.sysroot}/lib",
-        s!"-L{tool.leanLibDir}", s!"-Wl,-map,{output}.map"]
-      let args := bundledLinkArgs file ++ #["-Wl,-undefined,error", "-Wl,-dead_strip",
-        "-lleanshared", "-lSystem"]
-      let links := if lib.name == `CadView then plugins else #[]
-      plugins := plugins.push (← buildSharedLib lib.libName output objs links flags args
-        (← getLeanCc).toString (plugin := true) (linkDeps := true))
-    else
-      plugins := plugins.push (← buildLeanSharedLib lib.libName output objs #[]
-        (traceArgs := bundledLinkArgs file) (plugin := true))
+    let linked := !bundledInterpreted.contains lib.name
+    if linked then
+      let objs ← native.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
+      let output := pkg.sharedLibDir / file
+      if System.Platform.isOSX then
+        let tool ← getLeanInstall
+        let flags := #["-fuse-ld=lld", "-nostdlib", "-target", System.Platform.target,
+          s!"-L{tool.sysroot}/lib/libc", s!"--sysroot={tool.sysroot}", s!"-L{tool.sysroot}/lib",
+          s!"-L{tool.leanLibDir}", s!"-Wl,-map,{output}.map"]
+        let args := bundledLinkArgs file ++ #["-Wl,-undefined,error", "-Wl,-dead_strip",
+          "-lleanshared", "-lSystem"]
+        let links := if lib.name == `CadView then plugins else #[]
+        plugins := plugins.push (← buildSharedLib lib.libName output objs links flags args
+          (← getLeanCc).toString (plugin := true) (linkDeps := true))
+      else
+        plugins := plugins.push (← buildLeanSharedLib lib.libName output objs #[]
+          (traceArgs := bundledLinkArgs file) (plugin := true))
     let deps ← (← lib.pkg.transDeps.fetch).await
     let needed := libs.filter (fun o => deps.any (·.baseName == o.pkg.baseName))
     let roots := mods.foldl (init := #[]) fun rs m =>
       let r := m.name.getRoot.toString (escape := false)
       if rs.contains r then rs else rs.push r
-    lines := lines.push (bundledLine lib.pkg.prettyName file roots (needed.map (·.pkg.prettyName)))
+    lines := lines.push <| bundledLine lib.pkg.prettyName (if linked then file else "-") roots
+      (needed.map (·.pkg.prettyName))
   let text := "\n".intercalate lines.toList ++ "\n"
   let list := stage / "libraries.txt"
   let some helper := ws.findLeanExe? `«cad-measure» | error "missing measurement program"
@@ -749,7 +765,8 @@ target «lean-libs» pkg : System.FilePath := do
     -- Derive module and plugin paths from the graph, including the measurement pin.
     let modules := copies.map fun (_, dst) =>
       (dst.toString.drop (pkg.buildDir.toString.length + 1)).toString
-    let images := libs.map fun lib => "lib/" ++ nameToSharedLib lib.libName
+    let images := (libs.filter (!bundledInterpreted.contains ·.name)).map fun lib =>
+      "lib/" ++ nameToSharedLib lib.libName
     let paths := "\n".intercalate (modules ++ images ++ #["lean-libs/libraries.txt"]).toList
     let manifest := pkg.buildDir / "cad-inputs.txt"
     let previous ← if ← manifest.pathExists then IO.FS.readFile manifest else pure ""
@@ -772,7 +789,11 @@ target «lean-libs» pkg : System.FilePath := do
       IO.FS.createDirAll stage
       for (src, dst) in copies do
         if let some d := dst.parent then IO.FS.createDirAll d
-        IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
+        -- A new file takes the place of the old one. A worker that runs has the old one mapped as
+        -- long as it lives, and would read other bytes there if this wrote into the same file.
+        let fresh := dst.addExtension "new"
+        IO.FS.writeBinFile fresh (← IO.FS.readBinFile src)
+        IO.FS.rename fresh dst
       IO.FS.writeFile list text
     addTrace inputs
     -- Measure the actual inputs here. A cached sidecar of the link cannot identify a signed copy.
@@ -781,7 +802,7 @@ target «lean-libs» pkg : System.FilePath := do
     let mut files := #[list, tool, tc.sysroot / "bin" / "lean", tc.sysroot / "bin" / "lake"]
     if signed then files := files.push receipt
     if sealedPlugins then files := files.push (final / "plugins.receipt")
-    for lib in libs do
+    for lib in libs.filter (!bundledInterpreted.contains ·.name) do
       files := files.push ((if sealedPlugins then final else pkg.sharedLibDir) /
         nameToSharedLib lib.libName)
     for name in #["libleanshared", "libleanshared_1", "libleanshared_2", "libInit_shared",
@@ -860,7 +881,7 @@ lean_lib IdeilGui where
 c_objects leanInc
   -- the frame: the cell canvas, the composition, the DPI scale, the unload
   | ideil_gui_frame_o "ideil_gui_frame.c"
-  -- the mouse words of IdeilGui.Mouse, which the native view's queue packs
+  -- the words of one pointer record of IdeilGui.Mouse
   | ideil_gui_words_o "ideil_gui_words.c"
   -- cell size, grid size, the shots' pixels; owns the globals declared in `c/ideil_gui.h`
   | ideil_gui_win_o "ideil_gui_win.c"
@@ -927,7 +948,9 @@ c_objects objcLean
   | ideil_r_metal_tex_o "ideil_r_metal_tex.m"
   -- the 3D pass's meshes held on the GPU, their indices checked
   | ideil_r_metal_mesh_o "ideil_r_metal_mesh.m"
-  -- the 3D pass's draws: the depth texture, the pipelines, a command buffer each
+  -- the 3D pass's pipelines and depth states, made at its first use
+  | ideil_r_metal_pipe3d_o "ideil_r_metal_pipe3d.m"
+  -- the 3D pass's draws, a command buffer each
   | ideil_r_metal_3d_o "ideil_r_metal_3d.m"
 
 /-- The drawing backend in one static archive, linked into both GUI builds: `c/ideil_r.h` over
@@ -938,7 +961,7 @@ target ideil_r_metal_a pkg : System.FilePath := do
     ← ideil_r_metal_msl_o.fetch,
     ← ideil_r_metal_o.fetch, ← ideil_r_metal_enc_o.fetch, ← ideil_r_metal_read_o.fetch,
     ← ideil_r_metal_tex_o.fetch, ← ideil_r_metal_msl_3d_o.fetch, ← ideil_r_metal_mesh_o.fetch,
-    ← ideil_r_metal_3d_o.fetch]
+    ← ideil_r_metal_pipe3d_o.fetch, ← ideil_r_metal_3d_o.fetch]
   buildStaticLib (pkg.buildDir / "c" / "libideil_r_metal.a") os
 
 -- The process entry and the main-thread job queue (Cocoa needs the main thread, and Lean's runtime
@@ -1038,8 +1061,10 @@ target ideil_gui_hooks_a pkg : System.FilePath := do
 -- The native view: AppKit's window, view and input (`IdeilGui.NativeView`,
 -- `docs/design/native-view.md`). Both GUI builds and `ideil-native-test` link these objects.
 c_objects leanInc
-  -- the view's events packed into the key and mouse words, with their arrival stamps
+  -- the view's keys packed into the key words; the arrival stamps of all its events
   | ideil_native_queue_o "ideil_native_queue.c"
+  -- the pointer's events in the system's order, as the records of IdeilGui.Mouse
+  | ideil_native_pointer_o "ideil_native_pointer.c"
   -- committed text and the input method's erase message, held while a key is with it
   | ideil_native_text_o "ideil_native_text.c"
   -- the uptime clock of AppKit's events and the display link turned into the frame trace's clock
@@ -1077,7 +1102,8 @@ c_objects objcLean
 /-- The native view's window, view, keys, text input, queue, clock and image decoder in one
 static archive, linked into both GUI builds. -/
 target ideil_native_a pkg : System.FilePath := do
-  let os := #[← ideil_native_queue_o.fetch, ← ideil_native_clock_o.fetch,
+  let os := #[← ideil_native_queue_o.fetch, ← ideil_native_pointer_o.fetch,
+    ← ideil_native_clock_o.fetch,
     ← ideil_native_window_o.fetch, ← ideil_native_view_o.fetch, ← ideil_native_keys_o.fetch,
     ← ideil_native_mark_o.fetch, ← ideil_native_text_o.fetch, ← ideil_native_doc_o.fetch,
     ← ideil_native_answers_o.fetch, ← ideil_native_image_o.fetch, ← ideil_native_commit_o.fetch]
@@ -1159,7 +1185,8 @@ is not a default target, because it must have macOS. -/
 lean_exe «ideil-native-test» where
   root := `LeanTests.NativeView
   moreLinkObjs := #[ideil_gui_main_o, ideil_gui_cocoa_o, ideil_gui_idle_o,
-    ideil_native_queue_o, ideil_native_clock_o, ideil_native_window_o, ideil_native_view_o,
+    ideil_native_queue_o, ideil_native_pointer_o, ideil_native_clock_o, ideil_native_window_o,
+    ideil_native_view_o,
     ideil_native_keys_o, ideil_native_mark_o, ideil_native_commit_o, ideil_native_text_o,
     ideil_native_doc_o, ideil_native_answers_o, ideil_native_lean_o, ideil_native_image_o,
     ideil_native_inject_o, ideil_native_inject_ime_o, ideil_native_inject_doc_o,

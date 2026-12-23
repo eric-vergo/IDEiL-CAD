@@ -40,6 +40,12 @@ tag := "api-Ideil.UI.Commands-defs"
 
 {apiDecl Ideil.UI.Command.all}
 
+{apiDecl Ideil.UI.Command.isCadSelect}
+
+{apiDecl Ideil.UI.Command.isCadRing}
+
+{apiDecl Ideil.UI.Command.isCadSketch}
+
 {apiDecl Ideil.UI.Command.guiOnly}
 
 {apiDecl Ideil.UI.Command.hidden}

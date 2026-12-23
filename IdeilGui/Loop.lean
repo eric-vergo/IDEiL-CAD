@@ -409,6 +409,15 @@ def textTargets (st : State) (evs : Array Event) : IO (Array Event) := do
       else e
     | _ => e
 
+/-- The events of a script with the timed drags of a `stroke` step joined, as a stroke that fits
+into one frame comes from the native view (`Mouse.joinTimed`). -/
+def joinStrokes (evs : Array Event) : Array Event :=
+  if !evs.any fun | .mouse m => m.kind == .drag && m.timeMs != 0 | _ => false then evs else
+  evs.foldl (init := #[]) fun out e =>
+    match out.back?, e with
+    | some (.mouse p), .mouse m => out.pop ++ (IdeilGui.Mouse.joinTimed #[p, m]).map Event.mouse
+    | _, _ => out.push e
+
 /-- The events of one frame:
 
 * a resize when the cell grid changed;
@@ -417,7 +426,9 @@ def textTargets (st : State) (evs : Array Event) : IO (Array Event) := do
 * menu-bar choices, documents sent to the app, web tab events, and the close button;
 * the updates of the shell itself: the geometry, the hover point and its fades, rendered formulas.
 
-Pointer motion gets to the reducer one time for each new cell (`Mouse.dedupMotion`). -/
+Pointer motion gets to the reducer one time for each new cell, and each time where
+`State.finePointer` holds (`Mouse.dedupMotion`). A scroll event without a distance goes only there
+(`Mouse.dropBare`). -/
 def readInput (b : Backend) (sh : Shell) : IO (Shell × Array Event) := do
   let sh ← pxSync b sh  -- first: the grid follows from the geometry
   -- With pixel chrome the grid is the one the point layout derives from the window's points.
@@ -426,7 +437,9 @@ def readInput (b : Backend) (sh : Shell) : IO (Shell × Array Event) := do
     | none => b.size
   let mut evs : Array Event := #[]
   if cols != sh.st.cols || rows != sh.st.rows then evs := evs.push (.resize cols rows)
-  let (ms, lastMotion) := IdeilGui.Mouse.dedupMotion sh.lastMotion (← b.pollMouse)
+  let fine := sh.st.finePointer
+  let (ms, lastMotion) :=
+    IdeilGui.Mouse.dedupMotion sh.lastMotion (IdeilGui.Mouse.dropBare (← b.pollMouse) fine) fine
   -- The tab strip's scrollbar thumb, dragged in points, and the toasts' close buttons: their
   -- events never reach the reducer.
   let (st1, ms, moved) := if sh.st.pxGeom.isSome then pxPass sh.st ms else (sh.st, ms, false)
@@ -449,6 +462,7 @@ def readInput (b : Backend) (sh : Shell) : IO (Shell × Array Event) := do
     | _ => st }
   let keys ← textTargets sh.st keys  -- `@text:` / `@chrome:`
   let (keys, named) := resolveTargets sh.st keys anch
+  let keys := joinStrokes keys
   -- A scripted press / drag / release at `@tabs.thumb` (points) drags the thumb too.
   let (st2, keys, moved2) := if sh.st.pxGeom.isNone then (sh.st, keys, false) else
     keys.foldl (init := (sh.st, #[], false)) fun (st, out, mv) e => match e with

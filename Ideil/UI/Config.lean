@@ -25,6 +25,9 @@ reads and writes the file). It keeps these values:
   It is off when the file does not say, so a file written before the key existed also hides it;
 * which file icons the GUI draws (`fileIcons = drawn | glyph`, and `drawn` when the file does
   not say);
+* the commands of the three rings of a CAD view (`ring1`, `ring2`, `ring3`: up to eight names with
+  commas between, clockwise from north) and the values of their look (`ringLookKeys`), as the file
+  has them. `Ideil.UI.RingSets` reads the names;
 * when a paste into the terminal panel asks first (`enableMultiLinePasteWarning = auto | always |
   never`, the `terminal.integrated.enableMultiLinePasteWarning` of VS Code, `auto` when the file
   does not say).
@@ -122,6 +125,18 @@ def clamp (p : PanePts) : PanePts :=
 
 end PanePts
 
+/-- The keys of the look of the rings, each with the field of `Ideil.UI.Ring.Look` that it sets. The
+value is a whole number, and `Ring.Look.ofValues` cuts it to its bounds (for `ringTrack`, 0 is
+off). -/
+def ringLookKeys : Array (String × String) :=
+  #[("ringRadius", "ringRadius"), ("ringButtonSize", "buttonSize"), ("ringDeadZone", "deadZone"),
+    ("ringTrack", "track"), ("ringLabelSize", "labelSize"), ("ringIconSize", "iconSize"),
+    ("ringOpacity", "opacityPct"), ("ringBackdrop", "backdropPct"), ("ringBorder", "border"),
+    ("ringShadowBlur", "shadowBlur"), ("ringDelay", "delayMs"), ("ringAppear", "appearMs")]
+
+/-- The longest line of a ring that is read, in characters. -/
+def ringLineMax : Nat := 1000
+
 /-- The contents of the UI config file. -/
 structure UIConfig where
   /-- The width of the sidebar in cells. -/
@@ -191,6 +206,12 @@ structure UIConfig where
   Code). `none` means `auto`, the default. It is written after the setting changed, which *Do not
   ask me again* in the question does. -/
   enableMultiLinePasteWarning : Option MultiLinePaste := none
+  /-- The commands of the rings 1, 2 and 3 of a CAD view as the file names them (`none`: the default
+  ring). They are written back as they were read. -/
+  rings : Array (Option String) := #[none, none, none]
+  /-- The values of the look of the rings that the file sets, by the field (`ringLookKeys`). They
+  are written back as they were read. -/
+  ringLook : Array (String × Nat) := #[]
 deriving Repr, BEq, Inhabited
 
 namespace UIConfig
@@ -218,6 +239,9 @@ def toLines (c : UIConfig) : Array String :=
   (c.fileIcons.map fun v => #[s!"fileIcons = {v}"]).getD #[] ++
   (c.enableMultiLinePasteWarning.map fun v => #[s!"enableMultiLinePasteWarning = {v.name}"]).getD
     #[] ++
+  (c.rings.zipIdx.filterMap fun (r, i) => r.map fun t => s!"ring{i + 1} = {t}") ++
+  (c.ringLook.filterMap fun (f, v) =>
+    (ringLookKeys.find? (·.2 == f)).map fun (k, _) => s!"{k} = {v}") ++
   c.panePts.toLines
 
 /-- The text of the file. -/
@@ -270,7 +294,15 @@ def ofLines (ls : Array String) (base : UIConfig := {}) : UIConfig :=
         | [some x, some y, some w, some h] =>
           if w > 0 && h > 0 then { c with webFrame := some (x, y, w, h) } else c
         | _ => c
-      | _ => c
+      | "ring1" | "ring2" | "ring3" =>
+        if v.length > ringLineMax then c else
+        let i := if k == "ring1" then 0 else if k == "ring2" then 1 else 2
+        { c with rings := c.rings.set! i (some v) }
+      | _ =>
+        match ringLookKeys.find? (·.1 == k), v.toNat? with
+        | some (_, f), some n =>
+          { c with ringLook := (c.ringLook.filter (·.1 != f)).push (f, n) }
+        | _, _ => c
     | none => c
 
 /-- The config in the text of a file (`ofLines` over the defaults). -/

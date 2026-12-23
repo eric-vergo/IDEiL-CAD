@@ -8,7 +8,7 @@ which source the comparison trusts for them, what it requires of every file of t
 still does not look at.
 
 Read at: Verso `9d7378959389dd1c2b5af27c95ba552feba8c36d`, SubVerso
-`a8378f20849c32687244f802c72311fc550df371`, PILean `85e1f0da95885574e6c6c178327ac5b917e2ecb6` (the
+`a8378f20849c32687244f802c72311fc550df371`, PILean `08e06cebe3dbce66e53e7d205e71c0ab8a106ba8` (the
 revisions of `manual/lake-manifest.json`); the manual's site as `scripts/docs-build.sh` builds it (619
 pages, 1,147 files, 122 MB); Lean 4.36.0; macOS on an M2 Ultra.
 

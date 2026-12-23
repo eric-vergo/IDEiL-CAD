@@ -42,6 +42,8 @@ tag := "api-Ideil.Project.CadWorker-types"
 
 {apiDecl Ideil.Project.CadWorker.WorkerEnd}
 
+{apiDecl Ideil.Project.CadWorker.DocVersion}
+
 {apiDecl Ideil.Project.CadWorker.Session}
 
 {apiDecl Ideil.Project.CadWorker.NotReady}
@@ -112,6 +114,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 {apiDecl Ideil.Project.CadWorker.closedText}
 
 {apiDecl Ideil.Project.CadWorker.Session.openFor}
+
+{apiDecl Ideil.Project.CadWorker.Session.gate}
 
 {apiDecl Ideil.Project.CadWorker.Session.refusal}
 

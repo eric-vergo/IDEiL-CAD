@@ -41,7 +41,7 @@ private def costs (test : Check) : IO Unit := do
     (d.parts.length == 16 && match result with
       | .error r => r.kind == .tooLarge && r.message.contains "dimension"
       | _ => false) ""
-  let circle : Sketch := ⟨[.point "O", .circle "K" 0], [], []⟩
+  let circle : Sketch := ⟨[.point "O", .circle "K" 0], [], [], []⟩
   let supplied := ((Values.empty 2).place 0 (0, 0)).size 1 d
   let (why, took) ← timeOfPure fun _ => circle.rejection supplied []
   test "sketch limits: a radius with fifteen independent roots is refused"
@@ -57,7 +57,7 @@ private def costs (test : Check) : IO Unit := do
   let y := root 5 + root 7
   let u := root 11 + root 13
   let v := root 17 + root 19
-  let pts : Sketch := ⟨[.point "A", .point "B"], [.fixed 0 x y, .fixed 1 u v], []⟩
+  let pts : Sketch := ⟨[.point "A", .point "B"], [.fixed 0 x y, .fixed 1 u v], [], []⟩
   SketchRefusals.refused test "a choice joining independent fixed points"
     { pts with choices := [.north 1 0] } .tooLarge (·.message.contains "checking the choice")
   SketchRefusals.refused test "coincidence joining independent fixed points"
@@ -80,7 +80,7 @@ private def costs (test : Check) : IO Unit := do
 private def collapsed (test : Check) : IO Unit := do
   let s : Sketch :=
     ⟨[.point "A", .point "B", .point "C", .line "AB" 0 1, .segment "AC" 0 2,
-      .circle "K" 2], [], []⟩
+      .circle "K" 2], [], [], []⟩
   let v := ((((Values.empty 6).place 0 (0, 0)).place 1 (0, 0)).place 2 (2, 1)).size 5 1
   let kinds : List Constraint := [.distance 2 3 5, .parallel 3 4, .perpendicular 3 4,
     .angle 3 4 45, .horizontal 3, .vertical 3, .onObject 2 3, .tangent 3 5 false,
@@ -90,7 +90,7 @@ private def collapsed (test : Check) : IO Unit := do
     let sketch := { s with constraints := [c] }
     test s!"sketch checker: a collapsed line fails {c.describe s}"
       (c.holds s z == some true && !sketch.check z []) ""
-  let arc : Sketch := ⟨[.point "O", .point "P", .point "Q", .arc "K" 0 1 2 true], [], []⟩
+  let arc : Sketch := ⟨[.point "O", .point "P", .point "Q", .arc "K" 0 1 2 true], [], [], []⟩
   let ends := ((((Values.empty 4).place 0 (0, 0)).place 1 (1, 0)).place 2 (1, 0)).size 3 1
   test "sketch checker: distinct arc ends and both implied incidences"
     (!arc.check ends [] && !arc.check (ends.place 2 (0, 2)) [] &&
@@ -100,7 +100,7 @@ private def collapsed (test : Check) : IO Unit := do
 private def radii (test : Check) : IO Unit := do
   let s : Sketch :=
     ⟨[.point "A", .point "B", .point "C", .line "AB" 0 1, .circle "K" 0,
-      .circle "L" 2], [], []⟩
+      .circle "L" 2], [], [], []⟩
   for r in ([0, -1] : List Surd) do
     let v := ((((Values.empty 6).place 0 (0, 0)).place 1 (2, 0)).size 4 r).size 5 3
     for (c, p) in ([(.onObject 2 4, (r, 0)), (.tangent 4 5 false, (3 + r, 0)),
@@ -112,7 +112,7 @@ private def radii (test : Check) : IO Unit := do
       let sketch := { s with constraints := [c] }
       test s!"sketch checker: radius {r} fails {c.describe s}"
         (c.holds s z == some true && !sketch.check z []) ""
-  let t : Sketch := ⟨[.point "O", .circle "K" 0, .circle "L" 0], [.tangent 1 2 true], []⟩
+  let t : Sketch := ⟨[.point "O", .circle "K" 0, .circle "L" 0], [.tangent 1 2 true], [], []⟩
   test "sketch checker: one circle cannot touch itself"
     (!t.check ((((Values.empty 3).place 0 (0, 0)).size 1 5).size 2 5) []) ""
 
@@ -148,7 +148,7 @@ private def contact (test : Check) : IO Unit := do
   let s : Sketch :=
     ⟨[.point "A", .point "B", .point "C", .line "axis" 0 1, .circle "K" 0, .circle "L" 2],
       [.fixed 0 0 0, .fixed 1 1 0, .radius 4 2, .radius 5 2, .onObject 2 3, .tangent 4 5 true],
-      []⟩
+      [], []⟩
   let v := (((((Values.empty 6).place 0 (0, 0)).place 1 (1, 0)).place 2 (0, 0)).size 4 2).size 5 2
   test "sketch solver: coincident circles have no contact or proposal"
     (!s.check v [] && s.proposal.1.points.isEmpty && match s.solve, Numeric.release s with
@@ -183,7 +183,7 @@ private def repeated : Nat → Surd
 
 /-- Check that oversized input is never copied into the refusal. -/
 private def shared (test : Check) : IO Unit := do
-  let p : Sketch := ⟨[.point "A"], [], []⟩
+  let p : Sketch := ⟨[.point "A"], [], [], []⟩
   let bad := { p with constraints := [.fixed 0 (many 9) 0] }
   test "sketch limits: a shared dimension has a short refusal with its index"
     (match bad.solve with
@@ -212,7 +212,7 @@ private def heights (test : Check) : IO Unit := do
 
 /-- Check malformed, incomplete, degenerate and otherwise invalid proposals. -/
 def run (test : Check) : IO Unit := do
-  let s : Sketch := ⟨[.point "A", .point "B"], [], [.north 1 0]⟩
+  let s : Sketch := ⟨[.point "A", .point "B"], [], [.north 1 0], []⟩
   let v := ((Values.empty 2).place 0 (0, 0)).place 1 (1, 0)
   test "sketch checker: only a listed choice can have zero sign"
     (!s.check v [] && s.check v [0] && !s.check (v.place 1 (1, -1)) [0]) ""

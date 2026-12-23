@@ -101,7 +101,7 @@ no other scenario shows git marks.
 Diff view and Comparator: `69_diff_view` (100x30, no engine: palette "Compare: Active
 File with…", quick open picks `b.lean`, the tab `a.lean ⇄ b.lean`, row 2 `line two` on `bg=red` /
 `line 2` on `bg=green`, an added row green, an equal row `bg=default`, Down → `Ln 2`, Esc closes
-the tab), `70_comparator_audit` (120x40, `IDEIL_ENGINE=embedded`, `run` copies
+the tab), `70_comparator_audit` (120x40, `IDEIL_ENGINE=supervised`, `run` copies
 `tests/engine/fixtures/comparator` into `$TMP/proj/Comparator`: "Comparator: Audit" gives
 `✗ Solution differs: 1 sorry (double_even)`, the `[Audit]` rows and the
 `Challenge.lean ⇄ Solution.lean` tab; `run sed` replaces the sorry, a second `open` audits to

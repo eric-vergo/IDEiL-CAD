@@ -24,7 +24,7 @@ Where the parts live:
   `Ideil/UI/Codicon.lean` (the icon font's code points), `Ideil/UI/PxTargets.lean` (named targets, tooltips).
 - The cell-level chrome shared with the terminal: `Ideil/UI/Chrome.lean` (declaration marks, breadcrumbs, the
   outline section, indent guides, status items) and the decorations of `Ideil/Term/Screen.lean`.
-- The native window: `c/ideil_gui_titlebar.m` (the unified title row), `c/ideil_native_queue.c` (the press queue).
+- The native window: `c/ideil_gui_titlebar.m` (the unified title row), `c/ideil_native_pointer.c` (the press queue).
 - The default theme: `Ideil/UI/ThemeVsCode.lean` (generated), `Ideil/UI/ThemeSpec.lean`, `Ideil/UI/RunTheme.lean`,
   `IdeilGui/Palette.lean`; the maintainers' reference is `docs/THEMES.md`.
 
@@ -313,7 +313,7 @@ load, so the failure and its address are visible.
 
 With another window in front, the first press on an IDEiL window both activates it and acts (a tab switches, a
 folder opens). The window's content view accepts the first mouse (AppKit's `acceptsFirstMouse:` answers yes),
-so AppKit delivers the activating press to it; `c/ideil_native_queue.c` queues every button edge with the point of
+so AppKit delivers the activating press to it; `c/ideil_native_pointer.c` queues every button edge with the point of
 the event being dispatched, and neither `IdeilGui/Loop.lean` nor the reducer tests whether the window is key.
 The key state picks only the inactive title-bar and shell colours (`PxGeom.focused`).
 

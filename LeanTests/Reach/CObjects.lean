@@ -149,7 +149,7 @@ that may import a Metal symbol (`isDrawSymbol`). -/
 def drawObjects : Array String :=
   #["ideil_r_metal.o", "ideil_r_metal_enc.o", "ideil_r_metal_read.o", "ideil_r_metal_tex.o",
     "ideil_r_metal_rec.o", "ideil_r_metal_prim.o", "ideil_r_metal_msl.o", "ideil_r_metal_msl_3d.o",
-    "ideil_r_metal_mesh.o", "ideil_r_metal_3d.o"]
+    "ideil_r_metal_mesh.o", "ideil_r_metal_pipe3d.o", "ideil_r_metal_3d.o"]
 
 /-- The symbols of the backend that a test object names, by object: the text of the 3D pass's
 shaders, which the GPU test replaces with text that does not compile. It is no Metal object. -/

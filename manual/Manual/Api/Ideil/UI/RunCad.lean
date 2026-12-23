@@ -127,6 +127,12 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.State.cadPicturedMsg}
 
+{apiDecl Ideil.UI.State.cadLinkedMsg}
+
+{apiDecl Ideil.UI.State.cadSketchedMsg}
+
+{apiDecl Ideil.UI.State.cadDraggedMsg}
+
 {apiDecl Ideil.UI.State.cadFailedMsg}
 
 {apiDecl Ideil.UI.State.cadGpuNoted}

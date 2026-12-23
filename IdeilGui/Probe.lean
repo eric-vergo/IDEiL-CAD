@@ -207,7 +207,9 @@ def screenText (scr : Screen) : String :=
 
 /-- The texts of the frame's pixel chrome, joined by ` | `. -/
 def chromeText (scr : Screen) : String :=
-  " | ".intercalate (scr.chrome.toList.filterMap fun | .text _ _ t .. => some t | _ => none)
+  " | ".intercalate (scr.chrome.toList.filterMap fun
+    | .text _ _ t .. | .shift _ _ (.text _ _ t ..) => some t
+    | _ => none)
 
 private def b2s (b : Bool) : String := if b then "true" else "false"
 

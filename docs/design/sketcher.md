@@ -21,7 +21,9 @@ Numeric fits, drag previews and solids made from rounded fits remain approximate
 ## The package
 
 `sketch/` is a Lake package of its own, `sketch`, with the libraries `Sketch` (the exact solver),
-`SketchSamples` (sample sketches) and `SketchNumeric` (floating-point previews).
+`SketchSamples` (sample sketches), `SketchNumeric` (floating-point previews) and `SketchView` (the
+command `#sketch` and what the CAD worker asks). The app carries all but the samples
+(`docs/design/bundled-libraries.md`), so a loose file can say `import SketchView`.
 Its one dependency is leancad, at the revision the root's
 manifest pins; it shares the root's package folder (`packagesDir = "../.lake/packages"`), so the
 same leancad checkout and build serve both. It imports no IDEiL module: its lakefile requires
@@ -35,8 +37,8 @@ into its parent folder's `.lake`.
 
 Three checks keep it so. In this checkout's workspace an import of IDEiL from the package would
 still build, so the layer check (`scripts/layer-check.sh`, a stage of the gate and of `qa.sh`)
-refuses any import in `sketch/` outside `Sketch`, `SketchSamples`, `SketchNumeric` and `LeanKernel` (the
-`isolated` row of `scripts/layers.txt`). The pin check (`scripts/toolchain-suites-check.py`, rule
+refuses any import in `sketch/` outside its own libraries and `LeanKernel` (the `isolated` row of
+`scripts/layers.txt`); `SketchView` alone may import Lean (the `isolated-library` row). The pin check (`scripts/toolchain-suites-check.py`, rule
 H) compares leancad's revision in `sketch/lake-manifest.json` and in `sketch/lakefile.toml` with the
 root's manifest; a leancad bump changes all three. `tests/build/sketch_standalone.sh` checks the
 pins first, then builds the package alone with plain Lake and elaborates a file that imports it
@@ -52,9 +54,13 @@ The modules:
 - `Sketch.Plan`: the planner.
 - `Sketch.Solve`: the solver, its checks and its budget.
 - `Sketch.Check` checks proposed values without reading a plan.
+- `Sketch.Place`: the exact solution that the places of a sketch name when it has freedom left.
+- `Sketch.Status`: which entities and constraints are fixed, free or in conflict.
 - `SketchNumeric` supplies the numeric solver and drag interface. It imports `Sketch`.
   The standalone test checks that the exact modules do not import it.
 - `Sketch.Profile`: a solved sketch's closed profile, and the solids made from it.
+- `SketchView`: the command `#sketch`, the ranges of a sketch's statements, and the entry points of the
+  CAD worker.
 
 ## The model
 
@@ -74,6 +80,9 @@ holds when its sign is above zero. A choice about a point that its step finds in
 (a line touching a circle, two lines crossing) decides nothing; it holds when its sign is not
 below zero, so that a choice written for a point that comes out on the boundary does not refuse the
 sketch.
+
+A place (`place p x y`) says where a point goes as far as the constraints leave it free. It is no
+constraint: `solve`, `plan`, `check` and `malformed` do not read it ("Places" below).
 
 `solve` checks dimension sizes before planning or taking any exact sign.
 A malformed sketch (an entity naming a place that is not a point, a negative distance, a number not
@@ -196,6 +205,85 @@ Most of the time in the last two goes to solving the strips themselves. The root
 cautious measure, so the budget also refuses some sketches that would solve quickly: the circle of
 the table about strips of 3 corners is refused, since checking that the other corner is on it reads
 8 roots.
+
+## Places
+
+`Sketch.solve` gives a value only when the constraints and choices leave one drawing, and this is
+proved ("What the checker proves over the real numbers"). A sketch with freedom left has many. So its
+places are read by a function of their own, `Sketch.settle`, and `solve` refuses the sketch as
+under-determined whatever its places say. A sketch that `solve` solves has the same solution under
+`settle`.
+
+`settle` runs the planner's steps in exact numbers. When none applies, the first place in the order
+written whose point is not placed yet is used:
+
+- With a known locus the point goes to the nearest point of its first locus, whose constraint is then
+  used up. On a line that is the foot of the perpendicular from the place, which needs no root. Two
+  lines at a distance from a line give two feet: the nearer one that meets the choices is taken, and
+  the first where both are as near. On a circle it is where the ray from the centre through the place
+  leaves the circle, `c + √(r²/|p - c|²)·(p - c)`, one root at most. For a place at the centre itself
+  every point is as near, and the point east of the centre is taken.
+- With no known locus the point goes to its place, both coordinates.
+- When two loci of a point come out as one curve, the point goes to its nearest point on that curve.
+
+Then the steps run again. An earlier place has the say over a later one: in a chain of two bars, the
+first bar's end follows its place and the second bar's end goes as near its own as the first allows.
+A place can also be used too early. If the far end of that chain is placed first and out of reach, no
+position is left for the point between. So a place whose use leads to no solution is put off until
+after the ones that follow it, with at most 64 uses tried in all (`Sketch.Place.maxTries`).
+
+The result is given only when `Sketch.check` accepts the values, within the default budget. They are
+exact and one solution of many. When no use of the places is accepted, the sketch is refused as
+under-determined. Two cases are common: a circle whose radius nothing gives (a radius has no place),
+and a point that the constraints leave one degree of freedom while no locus of it is known, where one
+coordinate of the place would be too little for the steps and both are too much. There the numeric
+fit is what a view can draw, and it is approximate.
+
+## States
+
+`Sketch.status` says of each entity and each constraint whether it is fixed, free or in conflict. The
+places take no part. An entity is fixed when the steps find it, in conflict when a conflicting
+constraint names it, and free otherwise. A constraint is in conflict when it does not hold on the
+values found, when the directions that the others fix rule it out, or when a step that rests on it
+finds no position. This is looked at beside free points as well, where the solver's refusal speaks of
+the free ones only. A constraint that no step needed and that holds repeats the others. Where the one
+left over is implied by an arc, the written constraints about the same points and circles that the
+sketch is solved without are said to repeat instead.
+
+A sketch refused as ambiguous or as not constructible is not in conflict. In the second case the
+points that no step reaches are called free although the constraints may fix them. The refusal gives
+the reason. Degrees of freedom are counted (unknowns less equations), as in the refusal.
+
+The steps compare a constraint with the others only where they find all that it is about, so a free
+sketch can hold a contradiction that they do not see, such as two lengths of a segment whose end could be on either side. When
+the search in floating point also finds no position for such a sketch, `#sketch` and the view name the
+constraints that the nearest position breaks and say that this comes from the search.
+
+## The command `#sketch`
+
+`#sketch s` evaluates the sketch `s` while the file is elaborated. The message at `s` says whether the
+sketch is solved, how many degrees of freedom are left and at which entities, or that constraints
+conflict. "Exact" is said only of values that `Sketch.check` accepts. A constraint in conflict (an error)
+and one that repeats the others (a warning) have their message at their own statement. The command
+decides nothing about a solid; that is for `#cad`. A term that rests on `sorry` or on an axiom
+outside Lean's three is not evaluated. `sketch.timeout` bounds the wait for the solver.
+
+The statements are found in the syntax (`SketchView.Source`): the `sketch do` block of the command, or
+the body of the definition of the same file that the command names, parsed again from the text. They
+are paired with the parts of the evaluated sketch by order, and the pairing is checked: the kind of
+each part, and its name where the statement writes it as text. Around a statement that adds an unknown
+number of parts, such as a loop, only the statements before the first and after the last such one are
+paired. When something does not agree nothing is paired, the messages stand at the term, and a view
+offers no edit.
+
+Each command leaves a record in the environment, as `#cad` does. IDEiL's CAD worker sets
+`sketch.evaluate` to false, so the command only records, and evaluates a sketch when a view asks
+(`Ideil.Engine.SketchAnswer`), through `SketchView.View`: `sketches` lists the records, `data` gives one
+sketch with its states, its numbers and the ranges of its statements as JSON, and `drag` gives the
+function of a move. The numbers of `data` are the exact solution's when there is one
+(`Numeric.drawing`), and else a fit, which the answer marks as not exact. During a drag the worker keeps
+the sketch evaluated. It works out one move at a time, and a move after which another one came before
+its turn is not worked out.
 
 ## Out to solids
 
@@ -437,7 +525,11 @@ the Jacobian (the matrix of partial derivatives) by central differences. The ste
 minimizes the linearized squared error plus a positive multiple of squared motion.
 A successful step reduces the multiplier. A rejected step increases it. The penalty
 treats all coordinates equally, so a coordinate absent from all equations stays put.
-This is a local rule. The solver can stop at a poor fit.
+This is a local rule. The solver can stop at a poor fit. Each equation names the coordinates that it
+reads, so its derivatives and its part of the normal equations take time for these alone, and a
+rejected step does not compute them again. A fit is finished when the sum of squared errors is at
+most 10⁻²⁶. A move of a live drag is finished at 10⁻²⁰: every error is then below the tolerance, and
+the coordinates at a tangency, where two roots meet, are right to about four digits after the point.
 
 The residual is the largest absolute scalar error. The tolerance is 10⁻⁸ in model units
 for coordinates, lengths and radii, and 10⁻⁸ in signed sine for direction constraints.
@@ -463,7 +555,10 @@ independently. A free sketch can move numerically and still be refused on releas
 Compiled preview times across 15 cursor targets per sample, in milliseconds on an M2 Ultra,
 were 0.49 median and 0.61 maximum for the triangle, 3.51 and 4.36 for the plate, 6.81 and
 7.00 for the slot and 11.0 and 12.3 for the chain. These times include geometry and rank
-checks. They exclude drawing. The tests compare coordinates within 10⁻⁵ because a double
+checks. They exclude drawing. In the app's CAD worker the
+library is interpreted, and a move takes longer: medians of 6 ms for the triangle, 43 ms for the
+plate, 124 ms for the slot and 131 ms for the chain, and two to three times that on a machine that
+is busy. The tests compare coordinates within 10⁻⁵ because a double
 root can have a small residual even when its coordinate error is larger.
 
 For a polygon outside the planner's construction steps, `Numeric.extrude` rounds a usable

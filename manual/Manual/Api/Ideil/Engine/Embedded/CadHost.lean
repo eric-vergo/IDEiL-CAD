@@ -41,6 +41,8 @@ tag := "api-Ideil.Engine.Embedded.CadHost-types"
 tag := "api-Ideil.Engine.Embedded.CadHost-defs"
 %%%
 
+{apiDecl Ideil.Engine.Embedded.CadHost.Bridge}
+
 {apiDecl Ideil.Engine.Embedded.CadHost.documentOption}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Texts.next}

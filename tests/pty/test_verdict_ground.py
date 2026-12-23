@@ -2829,7 +2829,9 @@ class VerdictGroundTest(unittest.TestCase):
 
     def audit_result_after_a_build_of_the_app(self, engine):
         """A passed audit, with its diff in front. The import of `Solution.lean` gets a `sorry`, and
-        the app builds the project. The pass does not stay in the Audit tab."""
+        the app builds the project. The result goes away, and the panel has no Audit tab then. The
+        embedded engine serves only the tab in front: with it the rows stay without a `✓`, and they go
+        when `Solution.lean` is shown."""
         app, a, _, verdict = self.audited_pair(engine)
         self.assert_audit_passed(verdict(), engine)
         with open(a, "w") as f:
@@ -2846,11 +2848,12 @@ class VerdictGroundTest(unittest.TestCase):
 
         app.wait_until(built, "the build", timeout=120)
         # (the message about it can be gone at once: that of the end of the build takes its place)
-        app.wait_for(r"Build: exit 0", timeout=60)
-        row, line = next((i, l) for i, l in enumerate(app.text().split("\n")) if "F7 rebuild" in l)
-        at = "%d;%d" % (line.index("Audit") + 2, row + 1)
-        app.proc.send(("\x1b[<0;%sM\x1b[<0;%sm" % (at, at)).encode())
-        app.wait_for(r"No audit yet", timeout=60)
+        panel = lambda x: next((l for l in x.text().split("\n") if "F7 rebuild" in l), "")
+        app.wait_until(panel, "the end of the build in the panel", timeout=60)
+        if engine == "embedded":
+            self.assertNotIn("✓ Printed statements match", app.text())
+            quick_open(app, "Solution.lean")
+        app.wait_until(lambda x: panel(x) and "Audit" not in panel(x), "the result gone", timeout=60)
         self.assertNotRegex(app.text(), r"Printed statements match|Matched when the audit ran")
 
     def test_audit_result_after_a_build_of_the_app_supervised(self):
@@ -2863,25 +2866,26 @@ class VerdictGroundTest(unittest.TestCase):
 
     def test_audit_result_under_the_external_engine(self):
         """A passed audit, then the embedded engine reaches its limit of imports, and the external
-        engine takes over. It does not list the files of its import. No `✓` stays for the pass."""
+        engine takes over (the mark `–`). It does not list the files of its import. No `✓` stays for the
+        pass."""
         app, a, show, verdict = self.audited_pair("embedded", {"IDEIL_EMBEDDED_MAX_IMPORTS": "8"})
         self.assert_audit_passed(verdict(), "embedded")
         show()
         app.wait_for(r"Solution\.lean ✓✓", timeout=120)
         self.assertNotIn("Printed statements match", app.text())
         # (each build makes the tab import again. How many imports there were before is not fixed)
-        limit = r"using the external engine"
+        mark = lambda x: marks(x, ["Solution.lean"])[0]
         for n in range(20):
             with open(a, "w") as f:
                 f.write("theorem base (n : Nat) : n + 0 = n := sorry\n" + "-- again\n" * n)
             self.lake_build()
-            app.wait_until(lambda x: re.search(limit, x.text()) or re.search(r"Solution\.lean ⚠", x.text()),
-                           "the check of Solution.lean after a build", timeout=120)
+            app.wait_until(lambda x: mark(x) in ("K-", "–"), "the check of Solution.lean after a build",
+                           timeout=120)
             self.assertNotIn("Printed statements match", app.text())
-            if re.search(limit, app.text()):
+            if mark(app) == "–":
                 break
             time.sleep(2)
-        self.assertRegex(app.text(), limit)
+        self.assertEqual(mark(app), "–")
         time.sleep(3)
         self.assertNotIn("Printed statements match", app.text())
 

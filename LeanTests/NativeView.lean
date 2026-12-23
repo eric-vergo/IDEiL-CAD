@@ -63,7 +63,10 @@ posts real `NSEvent`s to it (`inject`), lets AppKit dispatch them to the view
    view's text messages, so after Lean's text that took it a range over the text after it erases,
    and when Lean did not take it no range does; committed text outside a key event has no
    modifier, also after a modifier press whose release went to another app;
-3. mouse: presses and releases of the three buttons, drags, motion and both wheels give the words
+3. pointer: the records of `IdeilGui.Mouse` keep the order of the system, each place and time of a
+   stroke that fits into one poll, the phases and signed distances of a trackpad scroll, a pinch,
+   and every press and release when the queue is full;
+   mouse: presses and releases of the three buttons, drags, motion and both wheels give the words
    of `IdeilGui.Mouse` in canvas pixels, and `Mouse.decode` reads them back;
 4. the window: its size in device pixels after a resize, the minimum size, the focus, a close
    request, and a subview over the view that takes its own clicks, as a web view's host does;
@@ -120,6 +123,18 @@ program prints the count: the requests that a hidden instance makes and never se
 does not convert to UTF-32, non-empty text without Command of which no code point is kept, and a
 commit for which the queue or the hold has no room. Each such commit beeps in the product. -/
 @[extern "ideil_native_test_refused"] opaque refusals : IO UInt32
+
+/-- Gives the view of the hidden window a pinch at a point from its top-left: the change of size,
+AppKit's phase, Shift held or not (`c/ideil_native_inject_doc.m`, a test object). -/
+@[extern "ideil_native_test_pinch"]
+opaque pinch (x y size : Float) (phase : UInt32) (shift : Bool) : IO Unit
+
+/-- Posts the lines, dispatches them, and returns the pointer records. -/
+def recsOf (lines : List String) : IO (Array Mouse.Rec) := do
+  for l in lines do
+    unless ← inject l do throw (IO.userError s!"inject refused: {l}")
+  NativeView.poll
+  return Mouse.records (← NativeView.pointerWords)
 
 /-- Posts the lines, dispatches them, and returns the key words and the mouse words. -/
 def drive (lines : List String) : IO (Array UInt32 × Array UInt32) := do
@@ -859,6 +874,81 @@ def mouse (ck : String → Bool → String → IO Unit) (s : Nat) : IO Unit := d
   ck "window: a hosted subview takes its own clicks, the view the rest"
     (m.isEmpty && same m2 #[0, px 150, px 150, 1, px 150, px 150]) s!"{m} {m2}"
 
+/-- The pointer records: the order of the system, places, times, phases, a pinch and the bound; `s`
+is the backing scale in percent. -/
+def pointer (ck : String → Bool → String → IO Unit) (s : Nat) : IO Unit := do
+  let px (v : Nat) : UInt32 := (v * s / 100).toUInt32
+  let at' (r : Mouse.Rec) (x y : Nat) : Bool := r.x == px x && r.y == px y
+  let kinds (rs : Array Mouse.Rec) := rs.map (·.kind)
+  let _ ← recsOf []
+  -- a quick stroke: all in one poll
+  let rs ← recsOf ["down 200 200 2 1", "drag 210 200 2 1", "drag 220 205 2 1", "drag 230 210 2 1",
+    "drag 240 215 2 1", "drag 250 220 2 1", "up 250 220 2 1"]
+  ck "pointer: press, five motions and release in one poll keep their order"
+    (kinds rs == #[.edge, .joined, .joined, .joined, .joined, .motion, .edge]) s!"{repr rs}"
+  ck "pointer: each place of the stroke is kept"
+    ((rs.zip #[(200, 200), (210, 200), (220, 205), (230, 210), (240, 215), (250, 220),
+      (250, 220)]).all fun (r, x, y) => at' r x y) s!"{repr rs}"
+  ck "pointer: the times are known and never go back"
+    (rs.all (·.timeMs > 0) && (rs.zip (rs.extract 1 rs.size)).all fun (a, b) =>
+      a.timeMs ≤ b.timeMs) s!"{rs.map (·.timeMs)}"
+  let ms := Mouse.decodeRecs 1 1 s none rs
+  ck "pointer: the stroke decodes to a middle press, a middle drag with Shift and its release"
+    (ms.map (fun m => (m.kind, m.button, m.mods, m.pt, m.trail.map fun t => (t.x, t.y))) ==
+      #[(.press, .middle, { shift := true }, some (200, 200), #[]),
+        (.drag, .middle, { shift := true }, some (250, 220),
+          #[(210, 200), (220, 205), (230, 210), (240, 215)]),
+        (.release, .middle, { shift := true }, some (250, 220), #[])]) s!"{repr ms}"
+  -- motion joins only with nothing between
+  let rs ← recsOf ["move 300 300 0 0", "move 310 300 0 0", "down 310 300 0 0", "drag 320 300 0 0",
+    "wheel 320 300 0 -1 l 0", "drag 330 300 0 0", "drag 340 300 0 1", "up 340 300 0 1"]
+  ck "pointer: a press, a wheel and a change of modifiers each part the motions"
+    (kinds rs == #[.joined, .motion, .edge, .motion, .scroll, .motion, .motion, .edge])
+    s!"{kinds rs |>.map repr}"
+  -- a trackpad scroll: began, changed, ended without a distance, momentum
+  let rs ← recsOf ["wheel 120 120 3 -7 p 1", "wheel 120 120 0 -12 p 2", "wheel 120 120 0 0 p 4",
+    "wheel 120 120 0 -5 p 512"]
+  ck "pointer: a trackpad scroll keeps its phases and signed distances"
+    (rs.map (fun r => (r.kind, r.precise, r.phase, r.dx, r.dy)) ==
+      #[(.scroll, true, 1, 300, -700), (.scroll, true, 2, 0, -1200), (.scroll, true, 3, 0, 0),
+        (.scroll, true, 4, 0, -500)]) s!"{repr rs}"
+  let ms := Mouse.decodeRecs 1 1 s none rs
+  ck "pointer: the end of a scroll arrives without a size, and only where each motion counts"
+    (ms.map (fun m => (m.amount, m.phase)) ==
+        #[(70, .began), (120, .changed), (0, .ended), (50, .momentum)] &&
+      (Mouse.dropBare ms).map (·.amount) == #[70, 120, 50]) s!"{repr ms}"
+  let rs ← recsOf ["wheel 120 120 -1 0 l 0 1", "wheel 120 120 0 0 l 0", "wheel 120 120 0 1 l 0 2",
+    "wheel 120 120 0 1 l 0 8"]
+  ck "pointer: Shift with a wheel on the horizontal axis; Ctrl and Cmd are told apart"
+    (rs.map (fun r => (r.precise, r.phase, r.dx, r.dy, r.mods)) ==
+      #[(false, 0, -1000, 0, { shift := true }), (false, 0, 0, 1000, { ctrl := true }),
+        (false, 0, 0, 1000, { ctrl := true, cmd := true })]) s!"{repr rs}"
+  -- a pinch
+  pinch 150 160 0 1 false
+  pinch 150 160 0.0125 4 false
+  pinch 150 160 (-0.5) 4 true
+  pinch 150 160 0 4 false
+  pinch 150 160 0 8 false
+  let rs ← recsOf []
+  ck "pointer: a pinch keeps its place, its signed changes and its phases"
+    (rs.map (fun r => (r.kind, r.phase, r.magnify, r.mods.shift)) ==
+      #[(.pinch, 1, 0, false), (.pinch, 2, 12500, false), (.pinch, 2, -500000, true),
+        (.pinch, 3, 0, false)] &&
+      rs.all (at' · 150 160)) s!"{repr rs}"
+  -- the bound
+  let rs ← recsOf ((List.range 200).map fun i => s!"move {100 + i} 190 0 0")
+  ck "pointer: at most 64 motions join one, the oldest kept, the last place kept"
+    (rs.size == 65 && at' rs[0]! 100 190 && at' rs[63]! 163 190 && at' rs[64]! 299 190 &&
+      rs[64]!.kind == .motion) s!"{rs.size}"
+  let rs ← recsOf ((List.range 300).flatMap fun i =>
+    [s!"down {10 + i} 240 0 0", s!"drag {11 + i} 241 0 0", s!"drag {12 + i} 242 0 0",
+      s!"up {12 + i} 242 0 0"])
+  let edges := rs.filter (·.kind == .edge)
+  ck "pointer: a full queue gives up motions and no press or release"
+    (rs.size ≤ 1024 && edges.size == 600 && (Array.range 600).all fun i =>
+      edges[i]!.hdr &&& 1 == (i % 2).toUInt32 && at' edges[i]! (10 + i / 2 + 2 * (i % 2))
+        (240 + 2 * (i % 2))) s!"{rs.size} {edges.size}"
+
 /-- The window checks: resize, minimum size, focus, a close request. -/
 def window (ck : String → Bool → String → IO Unit) : IO Unit := do
   let st ← NativeView.state
@@ -1001,6 +1091,7 @@ def main : IO UInt32 := do
   staleModifiers ck
   commits ck
   mouse ck st.scalePct
+  pointer ck st.scalePct
   window ck
   clock ck 200000
   let lat ← stamps ck 200

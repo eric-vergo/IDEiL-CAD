@@ -61,9 +61,16 @@ trial original
 trial replay
 changes replay 000000
 ! grep -q 'Built .*cad-entry' "$t/build.log" || exit 1
+# A worker that runs has the staged modules mapped. A build leaves the bytes of the old file as they
+# were (a second name of the file shows them), and puts a new file in its place.
+staged=.lake/build/lean-libs/cadview/CadView/Cad/MeasurePin.olean
+ln "$staged" "$t/mapped"
+cp "$staged" "$t/before"
 sed 's/forceExit 40/forceExit 48/' "$t/measure" >cadview/MeasureMain.lean
 trial helper
 changes helper 111111
+cmp "$t/mapped" "$t/before"
+! cmp -s "$staged" "$t/before" || exit 1
 cp "$t/measure" cadview/MeasureMain.lean
 trial restored
 changes restored 000000

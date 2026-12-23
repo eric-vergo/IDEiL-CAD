@@ -141,8 +141,8 @@ version.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
   (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine
-  reports, with the exit code and the tail of stderr (for a stack overflow, the line that Lean wrote
-  about it). A request for a scene or a picture that the end cuts short gets it too. That report waits
+  reports, with the exit code and the tail of stderr (for a stack overflow, what Lean wrote about
+  it). A request for a scene or a picture that the end cuts short gets it too. That report waits
   for the end of the worker's output. When another process holds the output open, the exit code
   alone is the reason, once it is `Supervised.exitReportMs` (1 s) old. A worker that ended while it
   was idle is replaced by the next request (`Session.ensure`), also in the time before that report
@@ -193,7 +193,8 @@ the import of `CadView` with the kernel's plugin included; that is the cost of e
 
 ## Trust
 
-The engine gate of the document's folder (`EngineBridge.engineGate`) is asked before each start of
+The engine gate of the document's folder and of the place at which the text was read
+(`EngineBridge.engineGate`; each version has its place, `DocVersion.readAt?`) is asked before each start of
 the worker (by the session, and again by the supervised engine, `Supervised.State.gate`), before
 each text that is handed to it (`Session.handOver`; a refusal ends the worker), and again before an
 answer is given. A folder that trust refuses gets no worker and no geometry: the request fails with
@@ -231,13 +232,22 @@ those in them and no module of `cadview` in the engine's programs
 
 ## Cost
 
-Measured with the samples of `samples/`: the worker's resident memory is about 1.35 GB after
-the elaboration of the plate or the sponge (the import of `CadView` brings Lean's elaborator), and
-grows by 10 to 30 MB with a scene and a picture of 512 pixels. Of that, about 1.15 GB are clean
-mapped `.olean` files that the system shares with the main worker of the same file; the worker's own
-memory (`footprint`) is about 240 MB. What keeps the cost down: no process until a viewport asks,
-the end of the process when no viewport needs it (`Session.close`) or when its answer would be
-stale or late, `#cad` evaluating nothing in it, and files removed when no view uses them.
+Measured with the samples of `samples/`: the worker's own memory (`/usr/bin/footprint`) is about
+620 MB after the elaboration of the plate or the sponge, and grows by 10 to 20 MB with a scene and a
+picture of 512 pixels. Its resident memory is up to 1.9 GB. It also counts the clean mapped `.olean`
+files (the import of `CadView` brings Lean's elaborator), which the system shares with the main
+worker of the same file. What keeps the cost down: no process until a viewport asks, the end of the
+process when no viewport needs it (`Session.close`) or when its answer would be stale or late,
+`#cad` evaluating nothing in it, files removed when no view uses them, and a small start.
+
+A worker makes two imports, one for the start of the command (`cad-measurement.md`, "Lifetime and
+use of results") and one for the file. Lean maps a compiled module at one fixed address. When a
+second import reads the module again, it gets a copy in the worker's own memory. So the start
+imports only `CadView.Cad.Start`, which needs the modules of `Lean.CoreM` and no others. With the
+module of the command in its place the worker's own memory is about 2.5 GB. The main worker of a
+file that measures has the same two imports and the same cost. `tests/engine/cad_hosts.py`, group
+`start-memory`, holds both under 800 MB. The built-in engine has no compiled code of the library. It
+starts from the module of the command and has the copy.
 
 These numbers are those of the samples, which import `CadView` only. A document that imports
 Mathlib makes its CAD worker import Mathlib too (2 to 6 GB, as for the main worker), and the worker

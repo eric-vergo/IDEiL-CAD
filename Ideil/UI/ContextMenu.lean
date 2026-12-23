@@ -185,6 +185,22 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
   if reveal then out := MenuItem.group out #[cmdItem isGui .blueprintReveal "Reveal in Blueprint"]
   return MenuItem.group out #[c .selectAll]
 
+/-- The picture of a CAD view: what works on the part under the pointer or the selection (`part`:
+there is one), the standard views, then the rest. A command that the palette hides is left out. -/
+def forCad (part : Bool) (isGui : Bool := true) : Array MenuItem :=
+  let rows (cs : Array (Command × String)) : Array MenuItem :=
+    (cs.filter fun (c, _) => !c.hidden).map fun (c, title) => cmdItem isGui c title
+  let onPart := if part then
+      rows #[(.cadRevealSource, "Reveal Source"), (.cadFitSelection, "Fit Selection"),
+        (.cadSelectNext, "Select Next Part"), (.cadClearSelection, "Clear Selection")]
+    else #[]
+  MenuItem.group (MenuItem.group onPart
+      (rows #[(.cadIso, "Isometric View"), (.cadTop, "Top View"), (.cadBottom, "Bottom View"),
+        (.cadFront, "Front View"), (.cadBack, "Back View"), (.cadLeft, "Left View"),
+        (.cadRight, "Right View"), (.cadFit, "Fit View")]))
+    (rows #[(.cadSketchMode, "Sketch Mode"), (.cadRefresh, "Refresh View"),
+      (.palette, "Command Palette…")])
+
 /-- The New File…, New Folder…, Rename… and Delete… rows of the tree for `p`. `dir` is the
 directory that a new entry goes into: `p` itself for a directory row, its parent for a file. -/
 def treeOps (p : System.FilePath) (isDir : Bool) : Array MenuItem :=

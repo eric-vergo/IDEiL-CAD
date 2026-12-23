@@ -326,8 +326,10 @@ the rest of stderr, then sets `lastError` to `worker exited (exit code N): <stde
 fails every pending request. The reason is the exit code only. The worker and the processes that the
 document's code starts write to the same stderr, so no line there can be known to be the worker's: the
 report quotes the lines as output, each cut to 200 characters. After an abort (exit code 134) a line of
-Lean's stack overflow report stands for the tail, which a backtrace can fill (`exitReport`). Until that report the status is busy and states nothing finished, so a dead worker never reads
-as idle and clean. A failed write (the pipe closed) sets `lastError` only if none is set and leaves the
+Lean's stack overflow report stands for the tail, which a backtrace can fill (`exitReport`). Lean's report
+of a deep recursion is one too: the exit report then says `Stack overflow detected` with Lean's words
+(`overflowReport?`). Until that report the status is busy and states nothing finished, so a dead worker never
+reads as idle and clean. A failed write (the pipe closed) sets `lastError` only if none is set and leaves the
 report to the reader; the Lean runtime ignores SIGPIPE, so a write to a dead worker returns an error
 instead of ending the parent.
 

@@ -155,7 +155,7 @@ Which definitions a theorem may be about is constrained in four ways:
   (the planted case `ProofsPlanted.CtorIdx`). Refusing it was set aside: it would refuse every theorem about a
   value of an enumeration.
 - **Code in C** is stated as a Lean model of the C expression over the same bits (the packed mouse and key
-  words of `c/ideil_native_queue.c` and `c/ideil_gui_words.c`, in
+  words of `c/ideil_native_queue.c`, `c/ideil_native_pointer.c` and `c/ideil_gui_words.c`, in
   `proofs/IdeilProofs/Gui/Mouse.lean` and `proofs/IdeilProofs/Gui/Keys.lean`), and the theorem proves that the
   product's Lean decoder gives every field back. That the C computes what the model states is read off the
   source, not proved; the docstrings say so.
@@ -617,8 +617,8 @@ build's rights). The export refuses such inputs by construction (`tree-export.py
   configuration is TOML, which Lake reads as data and does not elaborate. The sketch package's
   manifest pins the same leancad as the root's, and so does the cadview package's. The sealed build
   also exports the sources of the cadview package's library (`cadview/CadView.lean`,
-  `cadview/CadView/`), Lean sources like the others: the app carries that library among the
-  libraries that come with the app.
+  `cadview/CadView/`) and of the sketch package (`sketch/`), Lean sources like the others: the app
+  carries these libraries among those that come with it.
 
 The honest export holds exactly these kinds: 581 Lean files (with the plants and the cadview
 package's sources), 49 `.c`, 6 `.h` and 43 `.m` files in `c/`, the five manifests, the four toolchain files, the sketch and cadview packages'

@@ -29,6 +29,9 @@ back from the log and the composed frame (`PxFrame.screen`):
   camera's new matrices, no upload, and ask the worker for nothing;
 * an edit: the old mesh is drawn dimmed and the view says it is out of date, until the new scene
   comes; then the old mesh is freed, the new one uploaded, and the view is current again;
+* marks: a face selected and an edge pointed at are the runs of that face and that edge in the two
+  oranges, sent with one draw and no upload; the same marks again send nothing; out of date they
+  are dimmed;
 * closing the view frees its mesh and its target;
 * the fallbacks: a scene without triangles, the pass not available, and a scene past the cap of one
   mesh each show the picture of the CPU with its edges, and say which one they show and why; no
@@ -242,6 +245,73 @@ def drawn (check : Check) (bytes : ByteArray) : IO Unit := do
       held.views.isEmpty && (pane? s).isNone) s!"{frees c8} {model.meshes.size}"
   App.Cad.closeAll sh
 
+/-- The marked parts of a view: runs of the scene's mesh in the colors of the marks. -/
+def marked (check : Check) (bytes : ByteArray) : IO Unit := do
+  let (_, sh) ← openedWith bytes
+  let r ← newStub
+  let (s, held, _) ← gpuFrame r {} sh.st
+  let some sc := (pane? s).bind (·.meshScene?) | check "cad view marks: a scene" false ""
+  let sel (s : State) (f : Cad.Selection → Cad.Selection) : State :=
+    s.modifyCad LeanTests.CadView.samplePath fun p => { p with sel := f p.sel }
+  let face := sc.scene.faces[2]!
+  let edge := sc.scene.edgeParts[3]!
+  let orange : UInt32 := 0xD0500000 ||| markFloor
+  let light : UInt32 := 0xE07A2EFF
+  let fs : Array Span := #[⟨face.firstTri.toUInt32, face.triCount.toUInt32, orange⟩]
+  let es : Array Span := #[⟨edge.firstSeg.toUInt32, edge.segCount.toUInt32, light⟩]
+  let s := sel s ({ · with shown := #[.face 2], pointed := some (.edge 3) })
+  let (s, held, c1) ← gpuFrame r held s
+  check "cad view marks: a face selected and an edge pointed at cost one draw, no upload"
+    (c1.size == 1 && (draws c1).size == 1) s!"{c1.size}"
+  check "cad view marks: the draw marks the face's triangles and the edge's segments"
+    (face.triCount > 0 && edge.segCount > 0 &&
+      (draws c1).all fun d => d.faces == fs && d.edges == es)
+    s!"{repr ((draws c1).map fun d => (d.faces, d.edges))}"
+  let (s, held, c2) ← gpuFrame r held s
+  check "cad view marks: a frame whose marks did not change sends nothing" c2.isEmpty s!"{c2.size}"
+  -- the same parts out of date: dimmed as the other faces are
+  let old := s.swapped.modifyDoc (·.withText (Buffer.ofString "-- another text\n")) |>.swapped
+  let old := settle (evs old [.tick 1000, .tick 1400]).1
+  let clear := ThemePalette.wordIn (Palette.ofTheme s.theme) s.theme.editor.bg
+    ThemePalette.defaultBg
+  let (_, _, c3) ← gpuFrame r held old
+  check "cad view marks: out of date, the marks are halfway to the background"
+    ((draws c3).size == 1 && (uploads c3).isEmpty && (draws c3).all fun d =>
+      d.faces.map (·.color) == #[CadGpu.dim orange clear] &&
+      d.edges.map (·.color) == #[CadGpu.dim light clear])
+    s!"{repr ((draws c3).map fun d => (d.faces, d.edges))}"
+  -- two parts next to each other in one color are one run; no marks, no runs
+  let a := sc.scene.faces[0]!
+  let b := sc.scene.faces[1]!
+  let s := sel s ({ · with shown := #[.face 1, .face 0], pointed := none })
+  let (s, held, c4) ← gpuFrame r held s
+  check "cad view marks: faces next to each other in the mesh are one run"
+    ((draws c4).map (·.faces) ==
+      #[#[⟨a.firstTri.toUInt32, (a.triCount + b.triCount).toUInt32, orange⟩]])
+    s!"{repr ((draws c4).map (·.faces))}"
+  let (s, held, c5) ← gpuFrame r held (sel s ({ · with shown := #[.face 9999] }))
+  check "cad view marks: a part that the scene does not have is not marked"
+    ((draws c5).size == 1 && (draws c5).all fun d => d.faces.isEmpty && d.edges.isEmpty) ""
+  check "cad view marks: nothing is said to be left out" (held.views.all (!·.marksCut) &&
+    !(words s).any (has · "Not all marked parts")) s!"{words s}"
+  -- a scene with more marked faces, none next to another, than a draw takes
+  let one := { sc.scene.faces[0]! with firstTri := 0, triCount := 1 }
+  let faces := (Array.range (maxSpans + 1)).map fun i => { one with firstTri := 2 * i }
+  let tris := (Array.replicate (2 * (maxSpans + 1)) (sc.scene.tris.extract 0 3)).flatten
+  let wide := s.modifyCad LeanTests.CadView.samplePath fun p => { p with
+    scene := p.scene.map fun d => { d with id := d.id + 1, scene := { d.scene with faces, tris } }
+    sel := { p.sel with shown := (Array.range faces.size).map .face } }
+  let (wide, _, c6) ← gpuFrame r held wide
+  check "cad view marks: with more marks than a draw takes, the view draws and says so"
+    ((draws c6).any (·.faces.size == maxSpans) && (targetQuads wide).size == 1 &&
+      (words wide).any (has · "Not all marked parts are shown.")) s!"{words wide}"
+  let many := (Array.range (maxSpans + 5)).map fun i => (3 * i, 1, orange)
+  let (spans, cut) := CadGpu.spansOf many
+  check "cad view marks: past the most runs the first are kept, and it is known"
+    (spans.size == maxSpans && cut && !(CadGpu.spansOf (many.extract 0 maxSpans)).2 &&
+      spansFit spans (3 * (maxSpans + 5))) s!"{spans.size} {cut}"
+  App.Cad.closeAll sh
+
 /-- The picture of the CPU with its edges, and the view's words, after the fallback `why`. -/
 def fellBack (check : Check) (what : String) (w : Worker) (s : State) (because : String) :
     IO Unit := do
@@ -423,11 +493,11 @@ private def trustChange (check : Check) : IO Unit := do
   let second ← Worker.new
   let sample := LeanTests.CadView.samplePath
   let other : System.FilePath := "Allowed/Part.lean"
-  let openFor : App.CadOpener := fun src v text => do
-    let gate := do
+  let openFor : App.CadOpener := fun src v text readAt? => do
+    let gate (_ : Option System.FilePath) := do
       if src == sample && (← denied.get) then throw (IO.userError "Restricted Mode")
       LeanTests.Support.permit .engine
-    let session ← Ideil.Project.CadWorker.Session.openFor src v text gate
+    let session ← Ideil.Project.CadWorker.Session.openFor src v text readAt? gate
     let w := if src == sample then first else second
     return { session with start := fun _ => w.start }
   let initial := LeanTests.CadView.start (← sampleText)
@@ -470,6 +540,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   if bytes.size == 0 then return
   recorded check bytes
   drawn check bytes
+  marked check bytes
   trustChange check
   for metal in [false, true] do
     for busy in [false, true] do replacement check bytes metal busy

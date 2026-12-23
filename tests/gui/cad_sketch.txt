@@ -1,0 +1,62 @@
+# Sketch mode of the CAD view (tests/gui/app-flows.sh flow cad-sketch): samples/SketchTriangle.lean in a trusted
+# folder, its CAD view to the side, the sketch from above in its colours; a drag of the corner C writes its place
+# into the source, one undo takes it back, and Esc during a drag puts the text back. The corner C stands 92 points
+# left of the view's middle and 206 above it; a unit of the sketch is 113 points.
+resize 1300 800 pt
+wait 800
+expect tab = SketchTriangle.lean
+key C-g
+type 28:3
+key Enter
+expect line ~ place c 1 3
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ 3 degrees of freedom left
+expect cad ~ restricted=false
+shot cad_sketch_dark.png
+menu View IDEiL Light Theme
+expect 5000 theme ~ IDEiL Light
+wait 600
+shot cad_sketch_light.png
+menu View IDEiL Dark Theme
+expect 5000 theme ~ IDEiL Dark
+wait 400
+# the drag: the text of the source follows while the button is down
+mouse press @tile:editor by -92 -206
+wait 100
+mouse drag @tile:editor by -62 -176
+wait 200
+mouse drag @tile:editor by -35 -149
+expect 20000 cadtext ~ Approximate while a point is dragged
+wait 1500
+shot cad_sketch_drag.png
+mouse release @tile:editor by -35 -149
+expect 60000 cadtext !~ while a point is dragged
+expect 60000 cad ~ stale=false
+expect cadtext ~ 3 degrees of freedom left
+mouse click @tab:2:SketchTriangle.lean
+expect tab = SketchTriangle.lean
+expect line ~ place c 1.5
+key C-z
+expect line ~ place c 1 3
+expect 60000 cad ~ stale=false
+wait 1500
+# another drag, from the other group, given up with Esc
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+wait 200
+mouse press @tile:editor by -92 -206
+wait 100
+mouse drag @tile:editor by -62 -176
+wait 200
+mouse drag @tile:editor by -35 -149
+expect 20000 cadtext ~ Approximate while a point is dragged
+wait 1500
+key Esc
+expect 60000 cadtext !~ while a point is dragged
+mouse release @tile:editor by -35 -149
+mouse click @tab:2:SketchTriangle.lean
+expect tab = SketchTriangle.lean
+expect line ~ place c 1 3
+quit

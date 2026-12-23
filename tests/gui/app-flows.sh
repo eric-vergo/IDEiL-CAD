@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-controller search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1205,6 +1205,25 @@ PY
           "$out/cad_view_iso_preview.png" "$out/cad_view_iso.png" "$out/cad_view_top.png" || fail=1
         rm -rf "$w" "$w/part.run"
       fi ;;
+    cad-pick|cad-pick-cpu)  # parts of the sample plate pointed at and selected, over the 3D pass and over the CPU's picture
+      label=cad_pick; cfg=""
+      if [ "$f" = cad-pick-cpu ]; then label=cad_pick_cpu; cfg="IDEIL_FAULT=cad-no-metal"; fi
+      w="$(mktemp -d /tmp/ideil-app-cad-pick.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/part.run"
+      printf '%s\n' "$w/part" > "$w/trust"
+      sed "s/shot cad_pick_/shot ${label}_/" tests/gui/cad_pick.txt > "$w/part.run/$label.txt"
+      rm -f "$out/${label}_face.png" "$out/${label}_turned.png"
+      if run "$label" "$w/part" "IDEIL_ENGINE=off $cfg IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
+        # only the view's picture is compared
+        python3 -I tests/gui/golden_cmp.py "tests/gui/golden/${label}_face.png" "$out/${label}_face.png" \
+          "$out/${label}_face.diff.png" 0,0,815,800 815,0,485,146 815,622,485,178 1291,146,9,476 || fail=1
+        rm -rf "$w"
+      fi ;;
+    cad-ring)  # the rings over the CAD view: the right button in the middle and near an edge, a stroke, the menu, the keys
+      w="$(mktemp -d /tmp/ideil-app-cad-ring.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if run cad_ring "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
+        rm -rf "$w"
+      fi ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do
         w="$(mktemp -d /tmp/ideil-app-controller.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
@@ -1252,6 +1271,18 @@ if images["start"] != images["fit"] or (images["roll"] == images["fit"]) != (pat
 PY
         rm -rf "$w" "$w/part.run"
       done ;;
+    cad-sketch)  # sketch mode: a sample in a trusted folder, the sketch from above, a drag that writes the numbers
+      # into the source, the undo of it and Esc during another; the pictures of the two themes compared
+      w="$(mktemp -d /tmp/ideil-app-cad-sketch.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      rm -f "$out/cad_sketch_dark.png" "$out/cad_sketch_light.png"
+      if run cad_sketch "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/SketchTriangle.lean; then
+        for shot in cad_sketch_dark cad_sketch_light; do
+          python3 -I tests/gui/golden_cmp.py "tests/gui/golden/$shot.png" "$out/$shot.png" \
+            "$out/$shot.diff.png" 0,0,815,800 815,0,485,146 815,622,485,178 1291,146,9,476 || fail=1
+        done
+        rm -rf "$w" "$w/part.run"
+      fi ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

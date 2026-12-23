@@ -1266,15 +1266,16 @@ def loadFor (root : String) : IO (Array Ideil.UI.RestoreItem × Array String) :=
       if !marked.isEmpty && marked.contains (markLine (markName d p) b) then
         if let some o ← ours? p then try o.remove catch _ => pure ()
         continue
-      let (disk, diskMtime) ← if b.kind != .file then pure (none, none) else
+      let (disk, diskMtime, diskAt) ← if b.kind != .file then pure (none, none, none) else
         try
-          if !(← Ideil.Rt.IO.fileExists b.path) then pure (none, none) else
+          if !(← Ideil.Rt.IO.fileExists b.path) then pure (none, none, none) else
           let m ← Ideil.Core.Document.mtimeOf b.path
-          pure (some (← Ideil.Rt.IO.readFile b.path), m)
-        catch _ => pure (none, ← try Ideil.Core.Document.mtimeOf b.path catch _ => pure none)
+          let (text, place) ← Ideil.Core.Document.readPlaced b.path fun p => Ideil.Rt.IO.readFile p
+          pure (some text, m, some place)
+        catch _ => pure (none, ← try Ideil.Core.Document.mtimeOf b.path catch _ => pure none, none)
       items := items.push
-        { backup := b, copy := p.toString, disk, diskMtime, stamp := ← stampOf b.time now, temp,
-          foreign }
+        { backup := b, copy := p.toString, disk, diskMtime, diskAt,
+          stamp := ← stampOf b.time now, temp, foreign }
   -- two copies of one place: the newest restores there, each older one into a tab of its own
   let sorted := items.qsort fun a b => a.backup.time > b.backup.time
   let mut out : Array Ideil.UI.RestoreItem := #[]

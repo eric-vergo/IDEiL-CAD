@@ -182,11 +182,14 @@ def layers (check : Check) (s : State) : IO Unit := do
       esc #[] == none) ""
   check "cad input: each motion counts over the picture and while a layer holds the pointer"
     (s.finePointer mid && !s.finePointer out && held.finePointer out) ""
-  -- the layers as they are: a right press opens the ordinary menu
-  let (menu, _) := update s (.mouse { at_ .press mid .right with
-    col := (layout s).text.x + 4, row := (layout s).text.y + 4 })
-  check "cad input: a right press over the picture opens the ordinary menu"
-    ((menu.overlay matches some (.contextMenu _)) && menu.cur.cad.owner.isNone) ""
+  -- the layers as they are: a right click opens the ordinary menu, on its release
+  let right (k : MouseKind) : Event := .mouse { at_ k mid .right with
+    col := (layout s).text.x + 4, row := (layout s).text.y + 4 }
+  let (pressed, _) := update s (right .press)
+  let (menu, _) := update pressed (right .release)
+  check "cad input: a right click over the picture opens the ordinary menu"
+    (pressed.overlay.isNone && pressed.cur.cad.owner == some .ring &&
+      (menu.overlay matches some (.contextMenu _)) && menu.cur.cad.owner.isNone) ""
   let (after, cmds) := update s (.mouse { at_ .pinch mid .none with
     col := (layout s).text.x + 4, row := (layout s).text.y + 4 })
   check "cad input: a pinch that no layer takes changes nothing"
@@ -198,9 +201,12 @@ def layers (check : Check) (s : State) : IO Unit := do
   check "cad input: a window point goes to the view and back"
     ((x - a.x).abs < 1e-6 && (y - a.y).abs < 1e-6 && a.pt > 0 &&
       a.src == LeanTests.CadView.samplePath) s!"{x}, {y}"
-  for (c, v) in #[(Command.cadBack, StdView.back), (.cadLeft, .left), (.cadBottom, .bottom)] do
+  let turns (c : Command) (v : StdView) : Bool :=
     let want := s.cur.cad.scene.map fun d => (s.cur.cad.camera.standard v).fit d.scene.box
-    check s!"cad input: {c.title} turns the view" (some (cmd s c).1.cur.cad.camera == want) ""
+    some (cmd s c).1.cur.cad.camera == want
+  check "cad input: CAD: Back View turns the view" (turns .cadBack .back) ""
+  check "cad input: CAD: Left View turns the view" (turns .cadLeft .left) ""
+  check "cad input: CAD: Bottom View turns the view" (turns .cadBottom .bottom) ""
 
 /-! ## The colours -/
 
@@ -270,7 +276,7 @@ def links : CadLinks :=
     parts := #[{ key := "a", range? := some ⟨⟨0, 4⟩, ⟨0, 5⟩⟩ },
       { key := "a.0", range? := some ⟨⟨9, 0⟩, ⟨9, 1⟩⟩, parent? := some 0 },
       { key := "b", module? := some `Part.B, range? := some ⟨⟨9, 0⟩, ⟨9, 1⟩⟩ }]
-    faces := #[#[1, 0], #[2]] }
+    faces := #[#[1, 0], #[2]], made := #[1, 1] }
 
 /-- A sketch of two points, the segment between them and a circle, with one place. -/
 def sketch : CadSketchData :=

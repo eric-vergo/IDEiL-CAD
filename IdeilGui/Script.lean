@@ -33,6 +33,14 @@ mouse <kind> @<name> [button] [count]   at a named chrome target's centre (point
 mouse <kind> @!<name>  at the target, without the hover a press otherwise gets first
 mouse <kind> @<name> by <dx> <dy> [button] [count]   that many points from the target's centre
                       (a drag that ends beside a target: `mouse drag @sash:sidebar by 56 0`)
+                      each `mouse` line also takes held modifiers: +shift +ctrl +cmd +alt
+scroll <where> <dx> <dy> [began|changed|ended|momentum] [+shift …]   a trackpad's scroll event of
+                      dx, dy points (the content moves right and down for positive values);
+                      <where> is `<col> <row>` or `@<name>`
+pinch <where> <n> [began|changed|ended] [+shift …]   a pinch: the size changes by n millionths
+stroke @<name> <dx> <dy> <ms> [button] [+shift …]   a motion to the target's centre, a press there,
+                      eight drags to the offset and the release, all in one frame, with the times
+                      of a stroke of ms milliseconds that ends now
 move <col> <row>      pointer motion (hover)
 move @<name> [by <dx> <dy>]   pointer motion to a named target (and an offset from its centre)
 menu <Menu> <Item>    a menu-bar item by its titles (`menu View Command Palette…`): the event the
@@ -197,22 +205,68 @@ def int? (s : String) : Option Int :=
   | '-' :: ds => (String.ofList ds).toNat?.map fun n => -(n : Int)
   | _ => s.toNat?.map Int.ofNat
 
+/-- The modifiers among the words of a line, and the other words. `+cmd` sets `Mods.ctrl` too, as
+the GUI does. -/
+def modsOf (ws : List String) : Mods × List String :=
+  ws.foldl (init := ({}, [])) fun (m, rest) w => match w with
+    | "+shift" => ({ m with shift := true }, rest)
+    | "+ctrl" => ({ m with ctrl := true }, rest)
+    | "+cmd" => ({ m with ctrl := true, cmd := true }, rest)
+    | "+alt" => ({ m with alt := true }, rest)
+    | _ => (m, rest ++ [w])
+
+/-- The phase of a trackpad gesture by its script name. -/
+def phaseOf? : String → Option ScrollPhase
+  | "began" => some .began | "changed" => some .changed | "ended" => some .ended
+  | "momentum" => some .momentum | _ => none
+
+/-- The event of a trackpad's scroll by `dx`, `dy` points, without a place. Its kind and size are
+those that the decoder gives (`IdeilGui.Mouse.decode`): the larger axis, the vertical one on a
+tie. -/
+def scrollEvent (dx dy : Int) (phase : ScrollPhase) (mods : Mods) : Mouse :=
+  let across := dx.natAbs > dy.natAbs
+  let kind : MouseKind := if across then (if dx > 0 then .wheelLeft else .wheelRight)
+    else if dy > 0 then .wheelUp else .wheelDown
+  { kind, col := 0, row := 0, mods, precise := true, phase, dx := dx * 100, dy := dy * 100
+    amount := 10 * max dx.natAbs dy.natAbs, cross := 10 * min dx.natAbs dy.natAbs }
+
+/-- The events of a `stroke` step: a motion to the center of the target, a press, eight drags to
+the offset (`dx`, `dy`) and the release. `Mouse.timeMs` counts from 1 here, and `stampStroke` puts
+it on the clock. -/
+def strokeEvents (target : String) (dx dy : Int) (ms : Nat) (b : MouseButton) (mods : Mods) :
+    Array Event :=
+  let ev (kind : MouseKind) (b : MouseButton) (i : Nat) : Event :=
+    .mouse { kind, button := b, col := 0, row := 0, mods, timeMs := 1 + ms * i / 8,
+             target := s!"{target} by {dx * i / 8} {dy * i / 8}" }
+  #[ev .drag .none 0, ev .press b 0] ++ (Array.range 8).map (fun i => ev .drag b (i + 1)) ++
+    #[ev .release b 8]
+
+/-- The events with the times of a stroke (`strokeEvents`) moved so that the last one is `now`. -/
+def stampStroke (now : Nat) (evs : Array Event) : Array Event :=
+  let last := evs.foldl (init := 0) fun a e => match e with | .mouse m => max a m.timeMs | _ => a
+  if last == 0 then evs else
+  evs.map fun e => match e with
+    | .mouse m => if m.timeMs == 0 then e else .mouse { m with timeMs := now - (last - m.timeMs) }
+    | _ => e
+
 /-- `mouse <kind> <col> <row> [button] [count]`:
 
 * `press` with count `n` is `n` presses, with releases between them;
 * `click` is a press and its release in the same frame. For a double or triple click, the shell
   counts clicks by time and cell.
-* the count of `wheel` is signed (positive: down, negative: up, default 1). -/
+* the count of `wheel` is signed (positive: down, negative: up, default 1);
+* `+shift`, `+ctrl`, `+cmd` and `+alt` are held (`modsOf`). -/
 def mouseEvents (kind : String) (col row : Nat) (rest : List String) (target : String := "") :
     Except String (Array Event) := do
   let mut button : Option MouseButton := none
   let mut count : Int := 1
+  let (mods, rest) := modsOf rest
   for a in rest do
     if let some b := buttonOf? a then button := some b
     else if let some n := int? a then count := n
     else throw s!"bad mouse argument '{a}'"
   let ev (k : MouseKind) (b : MouseButton) : Event :=
-    .mouse { kind := k, button := b, col, row, target }
+    .mouse { kind := k, button := b, col, row, target, mods }
   let b := button.getD .left
   match kind with
   | "press" =>
@@ -290,6 +344,36 @@ def parseLine (line : String) : Except String (Option Step) := do
     match rest with
     | r :: rest => return some (.input (← mouseEvents kind (← nat t) (← nat r) rest))
     | [] => throw s!"bad step '{t}'"
+  -- a trackpad's scroll or pinch at `<col> <row>` or `@name`
+  | verb@"scroll" :: rest | verb@"pinch" :: rest =>
+    let (mods, rest) := modsOf rest
+    let (col, row, target, rest) ← match rest with
+      | w :: r =>
+        if w.startsWith "@" then pure (0, 0, (w.drop 1).toString, r) else
+        match r with
+        | w2 :: r => pure (← nat w, ← nat w2, "", r)
+        | [] => throw s!"bad step '{t}'"
+      | [] => throw s!"bad step '{t}'"
+    let (phase, rest) := match rest.reverse with
+      | p :: r => match phaseOf? p with | some p => (p, r.reverse) | none => (.changed, rest)
+      | [] => (.changed, rest)
+    match verb, rest.map int? with
+    | "scroll", [some dx, some dy] =>
+      return some (.input #[.mouse { scrollEvent dx dy phase mods with col, row, target }])
+    | "pinch", [some n] =>
+      return some (.input #[.mouse { kind := .pinch, col, row, target, mods, precise := true,
+                                     phase, magnify := n }])
+    | _, _ => throw s!"bad step '{t}'"
+  | "stroke" :: at_ :: dx :: dy :: ms :: rest =>
+    let (mods, rest) := modsOf rest
+    let b ← match rest with
+      | [] => pure MouseButton.left
+      | [w] => match buttonOf? w with | some b => pure b | none => throw s!"bad step '{t}'"
+      | _ => throw s!"bad step '{t}'"
+    match at_.startsWith "@", int? dx, int? dy with
+    | true, some dx, some dy =>
+      return some (.input (strokeEvents (at_.drop 1).toString dx dy (← nat ms) b mods))
+    | _, _, _ => throw s!"bad step '{t}'"
   | ["move", t] =>
     if t.startsWith "@" then
       return some (.input #[.mouse { kind := .drag, button := .none, col := 0, row := 0,
@@ -473,7 +557,7 @@ def wrap (b : Backend) (steps : Array Step) (d : Driver := {})
         match st with
         | .wait ms => waitUntil.set (some (now + ms)); pc.set (i + 1)
         | .idle ms => waitUntil.set (some (now + ms)); quiet.set true; pc.set (i + 1)
-        | .input es => evs := evs ++ es; injected := true; pc.set (i + 1)
+        | .input es => evs := evs ++ stampStroke now es; injected := true; pc.set (i + 1)
         | .move c r =>
           evs := evs.push (.mouse { kind := .drag, button := .none, col := c, row := r })
           ptr.set (some (c, r)); injected := true; pc.set (i + 1)

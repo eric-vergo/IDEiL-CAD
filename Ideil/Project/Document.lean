@@ -15,7 +15,8 @@ They use the rules of `Ideil.Core.Document`:
 * the final newline and the end-of-line sequence (one per document, `Document.decode`);
 * the identity of the file recorded at load. It refuses to overwrite a file that changed on disk. It
   also refuses to overwrite a file that came into view at a path that the tab knew as empty;
-* the load error, which refuses each save.
+* the load error, which refuses each save;
+* the place at which the text was read (`Document.readAt`), which workspace trust asks about.
 
 `loadExact` also preserves the original UTF-8 text. A tab registers a frozen image and `savePending`
 writes that image, with every line end as it was. `saveImage` writes the first image of a tab
@@ -52,10 +53,40 @@ inductive ExactRead where
   /-- File identity, decoded buffer and the exact text before newline conversion. -/
   | read (doc : Document) (buf : Buffer) (raw : String)
 
-/-- Read the file once. The raw text and the file identity come from the same read. -/
+/-- The place of the file that `path` leads to, as `Document.readAt` records it. -/
+def placeOf (path : System.FilePath) : IO System.FilePath :=
+  return (← Ideil.Rt.IO.exactPath? path).getD nowhere
+
+/-- The place of the text that a save wrote to `path` as the file `id`: that of `path` now
+(`placeOf`), when that very file is there. Else a link in `path` got another target meanwhile, or
+another program wrote the file, and the place is `nowhere`. The next look at the disk reads the file
+again then. -/
+def placeOfSaved (path : System.FilePath) (id : FileId) : IO System.FilePath := do
+  let place ← placeOf path
+  -- (the save is done: an error here must not make it a failed one)
+  match ← try Ideil.Rt.IO.observe place catch _ => pure .absent with
+  | .file now => return if now == id then place else nowhere
+  | _ => return nowhere
+
+/-- Reads the file of `path` with `read`, and gives what it read with the place of the file
+(`placeOf`). The file is read by its physical path, and the path is looked up again after that. Thus
+the two belong together also when a symbolic link in `path` gets another target meanwhile. The place
+is `nowhere` when the path does not hold still. -/
+def readPlaced {α : Type} (path : System.FilePath) (read : System.FilePath → IO α) :
+    IO (α × System.FilePath) := do
+  for _ in [0:3] do
+    let place ← placeOf path
+    if place == nowhere then break
+    let x ← read place
+    if (← placeOf place) == place then return (x, place)
+  return (← read path, nowhere)
+
+/-- Read the file once. The raw text, the file identity and the place come from the same read
+(`readPlaced`). -/
 def loadExact (path : System.FilePath) : IO ExactRead := do
   let displayName := relativeName (← IO.currentDir) path
-  match ← Ideil.Rt.IO.readUser path with
+  let (found, place) ← readPlaced path fun p => Ideil.Rt.IO.readUser p
+  match found with
   | .absent => return .absent { path, displayName }
   | .refused r =>
     let loadError := some (match r with | .dir => "is a directory" | r => r.text)
@@ -64,7 +95,8 @@ def loadExact (path : System.FilePath) : IO ExactRead := do
     try
       let raw ← Ideil.Rt.IO.decodeUtf8 path.toString bytes
       let x := decode raw
-      return .read ((x.doc path displayName).withFile (Ideil.Rt.IO.Stat.fileId st)) x.buf raw
+      let doc := { x.doc path displayName with readAt := some place }
+      return .read (doc.withFile (Ideil.Rt.IO.Stat.fileId st)) x.buf raw
     catch e =>
       let loadError := some (← loadErrorText path e)
       return .failed { path, displayName, existed := true, loadError }
@@ -155,7 +187,9 @@ It throws, and writes nothing, in these cases:
 def save (d : Document) (b : Buffer) (recorded : Recorded := d.recorded) (create : Bool := true) :
     IO SaveResult := do
   match ← writeText d (fun _ => encode b d.finalNewline d.crlf) recorded create with
-  | .ok id => return .saved ((d.saved b).withFile id)
+  | .ok id =>
+    let readAt ← placeOfSaved d.path id
+    return .saved { (d.saved b).withFile id with readAt := some readAt }
   | .error found => return .changedOnDisk found
 
 end Document

@@ -30,6 +30,8 @@ tag := "api-Ideil.UI.RunTrust-defs"
 
 {apiDecl Ideil.UI.State.trustDocKey}
 
+{apiDecl Ideil.UI.State.trustDocPlace}
+
 {apiDecl Ideil.UI.State.trustKick}
 
 {apiDecl Ideil.UI.State.trustCheckedMsg}

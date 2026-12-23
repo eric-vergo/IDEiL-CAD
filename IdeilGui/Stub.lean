@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import IdeilGui.Backend
 import IdeilGui.Ndof.Replay
 import IdeilGui.MaskStore
+import IdeilGui.Mouse
 import IdeilGui.Pass3D
 import Ideil.Core.Hex
 
@@ -53,6 +54,9 @@ structure Rec where
   events : IO.Ref (Array Event)
   /-- The mouse events `pollMouse` returns. -/
   mouseRef : IO.Ref (Array Mouse)
+  /-- Recorded pointer records in device pixels, as the native view's queue gives them.
+  `pollMouse` returns their events after those of `mouseRef`. -/
+  recsRef : IO.Ref (Array Mouse.Rec)
   /-- The clipboard. `setClipboard` sets it and logs `clip set "…"`. -/
   clipRef : IO.Ref (Option String)
   /-- The font size in points (`setFontSize px` sets it and logs `font <px>`). -/
@@ -150,7 +154,7 @@ def decoStr : Deco → String
 def new (cols rows : Nat) : IO Rec := do
   return { log := ← IO.mkRef #[], keys := ← IO.mkRef #[], sizeRef := ← IO.mkRef (cols, rows),
            lostRef := ← IO.mkRef false, closeRef := ← IO.mkRef false, events := ← IO.mkRef #[],
-           mouseRef := ← IO.mkRef #[], clipRef := ← IO.mkRef none,
+           mouseRef := ← IO.mkRef #[], recsRef := ← IO.mkRef #[], clipRef := ← IO.mkRef none,
            fontRef := ← IO.mkRef editorFontPt,
            -- the 12 point cell: 8 × 15 pixels
            dpiRef := ← IO.mkRef 100, pixRef := ← IO.mkRef (cols * 8, rows * 15),
@@ -204,7 +208,12 @@ def backend (r : Rec) : Backend where
     let ks ← r.keys.modifyGet fun ks => (ks, #[])
     let es ← r.events.modifyGet fun es => (es, #[])
     return ks.map (Event.key · {}) ++ es
-  pollMouse := r.mouseRef.modifyGet fun ms => (ms, #[])
+  pollMouse := do
+    let ms ← r.mouseRef.modifyGet fun ms => (ms, #[])
+    let recs ← r.recsRef.modifyGet fun rs => (rs, #[])
+    let dpi ← r.dpiRef.get
+    let (cw, ch) := cellOf (metricsAt (← r.fontRef.get) dpi)
+    return ms ++ Mouse.decodeRecs cw ch dpi none recs
   getClipboard := r.clipRef.get
   setClipboard t := do
     r.clipRef.set (some t)

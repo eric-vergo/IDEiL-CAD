@@ -8,6 +8,8 @@ import Sketch.Exact
 import Sketch.Plan
 import Sketch.Solve
 import Sketch.Check
+import Sketch.Place
+import Sketch.Status
 import Sketch.Profile
 
 /-!
@@ -23,5 +25,7 @@ in leancad's exact numbers, then turned into solids by leancad. The design is in
 * `Sketch.Plan`: the planner.
 * `Sketch.Solve`: the exact solver and its checks.
 * `Sketch.Check`: independent checks of proposed values.
+* `Sketch.Place`: the exact solution of a sketch with freedom left, by its places.
+* `Sketch.Status`: what is fixed, free or in conflict.
 * `Sketch.Profile`: the closed profile and the solids.
 -/

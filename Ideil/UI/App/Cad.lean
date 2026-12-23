@@ -44,9 +44,10 @@ namespace Ideil.UI.App.Cad
 open Ideil.Project.CadWorker
 open Ideil.Term (Event)
 
-/-- The session of the real CAD worker for `src`, behind the engine gate of its folder. -/
-def openSession : CadOpener := fun src version text =>
-  Session.openFor src version text (EngineBridge.engineGate src)
+/-- The session of the real CAD worker for `src`, behind the engine gate of the document and of the
+place at which its text was read. -/
+def openSession : CadOpener := fun src version text readAt? =>
+  Session.openFor src version text readAt? (EngineBridge.engineGate src)
 
 /-- A solid or sketch of the worker's list as the view keeps it: its name, the line of its term, and
 which of the two it is. -/
@@ -98,7 +99,7 @@ def rangeOf (r : Ideil.Engine.Range) : (Nat × Nat) × (Nat × Nat) :=
 
 /-- The checked links `l` as the view keeps them. -/
 def linksOf (l : Ideil.Engine.Protocol.CadLinks) : Cad.Links :=
-  { sceneHash := l.sceneHash, faces := l.faces,
+  { sceneHash := l.sceneHash, faces := l.faces, made := l.made,
     parts := l.parts.map fun p =>
       { key := p.key, module? := p.module?, range? := p.range?.map rangeOf, parent? := p.parent? } }
 
@@ -265,7 +266,7 @@ def sync (sh : Shell) : IO Shell := do
     let l ← match live? with
       | some l => pure l
       | none =>
-        let session ← (sh.cadOpen?.getD openSession) src p.version p.text
+        let session ← (sh.cadOpen?.getD openSession) src p.version p.text p.readAt
         let handed ← IO.mkRef p.version
         let updating ← IO.mkRef false
         let keys ← IO.mkRef #[]
@@ -285,9 +286,9 @@ def sync (sh : Shell) : IO Shell := do
     -- the view's new text, in a task (it can wait for the worker)
     if (← l.handed.get) < p.version && !(← l.updating.get) then
       l.updating.set true
-      let (v, text) := (p.version, p.text)
+      let (v, text, readAt?) := (p.version, p.text, p.readAt)
       discard <| IO.asTask (prio := .dedicated) do
-        try l.session.update v text
+        try l.session.update v text readAt?
         finally
           l.handed.set v
           l.updating.set false
