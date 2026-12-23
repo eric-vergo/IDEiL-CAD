@@ -56,6 +56,8 @@ def Failure.words : Failure → String
   | .timeout => "The CAD measuring program or Lean's check of its inputs did not finish within \
       the time limit."
   | .memory => "The CAD measuring program needed more memory than #cad gives it."
+  | .checking => "Lean still checks that the recipe is the value of the term. When that has ended, \
+      this message changes by itself."
   | .reply => "The CAD command did not receive a complete, comparable report for these inputs."
 
 /-- The report to render, before the host checks that publication is still allowed. -/

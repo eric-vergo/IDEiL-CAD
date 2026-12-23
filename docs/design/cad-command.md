@@ -807,7 +807,7 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
   condition that no program tests) and `LeanKernel.Solid.volumeWithin_shown` (the printed interval holds
   them). It is for that function alone, never for the exact report or an area. The bounds have it only when Lean's kernel accepted the recipe for
   the term, the verified measuring program computed them, and the host confirms the command when
-  the message is published. All others are "computed bounds, not confirmed", also in stock Lean. They
+  the message is published. All others are "computed bounds, not confirmed", also in stock Lean, or "being confirmed" while the check goes on (section "Cost"). They
   stand in brackets under the value and never take its place.
 - **What they are bounds of.** The recipe. Where an operation rounded an angle or put a surface near
   another one, that is the recipe with the rounding, and the label never stands alone (`boundsWords`):
@@ -970,9 +970,14 @@ viewport asks for it, in a process that its supervisor can end.
 recipe, the measuring program and the bounds end there, and a check that is cut short gives the
 weaker label. An option in a file changes it for the rest of the file. The check of a value that is
 there gets five seconds at least. In an engine that elaborates the command again later, Lean's check
-that the recipe is the value of the term gets five seconds at most, unless `cad.timeout` is above its
-default: no message is there before it ends. A recipe from `filleted` or `chamfered` usually needs
-longer, so its values are approximate and its bounds not confirmed there. The measuring program is also
+that the recipe is the value of the term holds back no number (`Measure.checkingTask?`). After two
+seconds the message comes with approximate values and "computed bounds, being confirmed". The check goes
+on for the time of `cad.timeout`, two of them at once, and an edit that ends the lease of the command ends
+it too. After it the engine elaborates the command again, and the message says "guaranteed", or "computed
+bounds, not confirmed" with the reason. That run takes the answer only for the same environment object,
+term and bytes. With `cad.timeout` above its default the command waits for the check. A term that has a
+constant which only its own command declares is checked in the command, for five seconds at most. A recipe
+from `filleted` or `chamfered` can need longer than all of this. The measuring program is also
 stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
 of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
 in an engine that elaborates it again later, unless `cad.timeout` is above its default. That code cannot be stopped. A solid that takes
@@ -1031,7 +1036,7 @@ elaborates the same text again over the same import, from the highest such comma
   messages are those of a fresh elaboration for a re-check, every command is elaborated afresh.
 - *What is shown until then.* The messages of the run before stay until the new run has ended. They are of
   the same text over the same import.
-- *A bound.* The engine does it at most three times for each command of a text (`CadHost.resumesMax`),
+- *A bound.* The engine does it at most four times for each command of a text (`CadHost.resumesMax`),
   so a computation that starts anew each time does not go on for ever. The memo keeps the reason when a
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than

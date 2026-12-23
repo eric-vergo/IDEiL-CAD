@@ -279,6 +279,9 @@ structure VolumeBounds extends Tight.Answer where
   /-- True until the term is known to take no number that is rounded without a mark on the recipe
   (`Bounds.knowing`). The bounds are those of the recipe with that number. -/
   unsure : Bool := true
+  /-- True while Lean checks that the recipe is the value of the term, for bounds that are not
+  confirmed yet. -/
+  checking : Bool := false
   deriving Inhabited
 
 /-- The label of bounds on the volume of the recipe that Lean's kernel accepted for the term, by the
@@ -297,6 +300,9 @@ def boundsMeaning : String :=
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
 
+/-- As `weakBoundsLabel`, while the check that can confirm them goes on. -/
+def checkingBoundsLabel : String := "computed bounds, being confirmed"
+
 /-- What a message says of the bounds on the volume (`LeanKernel.Solid.volumeWithin`). -/
 inductive Bounds where
   /-- Nothing: they were not asked for. -/
@@ -312,7 +318,7 @@ inductive Bounds where
 
 /-- The bounds without the word for confirmed ones, for a command that may not give it. -/
 def Bounds.weak : Bounds â†’ Bounds
-  | .found a _ => .found a false
+  | .found a _ => .found { a with checking := false } false
   | b => b
 
 /-- The bounds with what is known of the numbers in the term: the marks of its angles, `none` for a
@@ -327,7 +333,8 @@ def Bounds.knowing (marks : Array (Option Exactness)) (rounds : Bool) : Bounds â
 /-- The label of the bounds `a`. It never stands alone for a recipe that is not marked exact, or
 whose term takes a number that can be rounded. -/
 def boundsWords (a : VolumeBounds) (confirmed : Bool) : String :=
-  let words := if confirmed then boundsLabel else weakBoundsLabel
+  let words := if confirmed then boundsLabel
+    else if a.checking then checkingBoundsLabel else weakBoundsLabel
   if a.mark != .exact then s!"{words}, for a recipe marked {a.mark}"
   else if a.unsure then s!"{words}, for a recipe that can hold rounded numbers"
   else words

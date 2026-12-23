@@ -222,6 +222,8 @@ inductive Failure where
   | reply
   /-- The measuring program needed too much memory. -/
   | memory
+  /-- Lean's check of the recipe goes on, and its answer comes later (`Checking`). -/
+  | checking
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
