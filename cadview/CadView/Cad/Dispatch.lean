@@ -292,15 +292,20 @@ structure Window where
   /-- Absolute monotonic deadline in milliseconds. -/
   deadline : Nat
 
-/-- Evaluate a diagnostic part while the request remains current. Drop its temporary
-definition and wait only until the command deadline. -/
-def evalPart {α : Type} (e ty : Expr) (result : Bool) (w : Window) (f : Res Solid → α) :
-    CoreM (Option (Except String α)) := do
-  if (← IO.monoMsNow) ≥ w.deadline || (← w.session.status) == .stale then return none
-  let t ← withoutModifyingEnv do
+-- Evaluate a diagnostic part in a task of its own. Drop its temporary definition.
+private def spawnPart {α : Type} (e ty : Expr) (result : Bool) (f : Res Solid → α) :
+    CoreM (Task (Except String α)) :=
+  withoutModifyingEnv do
     let n ← temporaryName (← getEnv) `_cadPart
     addSolidDecl n ty e
     return spawnWith (← getEnv) (← getOptions) n result f
+
+/-- Evaluate a diagnostic part while the request remains current. Wait only until the command
+deadline. -/
+def evalPart {α : Type} (e ty : Expr) (result : Bool) (w : Window) (f : Res Solid → α) :
+    CoreM (Option (Except String α)) := do
+  if (← IO.monoMsNow) ≥ w.deadline || (← w.session.status) == .stale then return none
+  let t ← spawnPart e ty result f
   awaitFor t (w.deadline - (← IO.monoMsNow)) (some w.session)
 
 /-! ### The parts of a term -/
@@ -853,6 +858,98 @@ def linksText (thms : Array Name) : MetaM String := do
 
 /-! ### The command -/
 
+/-! ### Shells that leave no hollow -/
+
+/-- A call of `LeanKernel.Solid.shell` or `LeanKernel.Solid.hollowed` in a term. -/
+private structure WallCall where
+  /-- The call. It can have variables of the term around it. -/
+  call : Expr
+  /-- The definition of the file that has the call, `none` for the term itself. -/
+  within? : Option Name
+  /-- A closed term of the type `solidType true`: an error with leancad's words when the wall is
+  shown to leave no hollow, else a solid. -/
+  probe : Expr
+
+-- What leancad has to say whether the wall of a call leaves a hollow.
+private def wallTest? : Name → Option Name
+  | ``Solid.shell => some (``Solid ++ `shellFills)
+  | ``Solid.hollowed => some (``Solid ++ `hollowedFills)
+  | _ => none
+
+-- `x.elim (.ok s) .error` for `x : Option Refusal`.
+private def probeOf (test : Name) (args : Array Expr) : Expr :=
+  let (r, s) := (.const ``Refusal [], .const ``Solid [])
+  mkApp5 (.const ``Option.elim [0, 1]) r (solidType true) (mkAppN (.const test []) args)
+    (mkApp3 (.const ``Except.ok [0, 0]) r s args[0]!) (mkApp2 (.const ``Except.error [0, 0]) r s)
+
+/-- The first calls in `e` that make a wall: in the term, in the steps of a `do` block, and in the
+definitions of the file that it uses, `depth` of them inside each other. A call that runs only in
+some cases, in a branch or in a function, is left out: whether it ran is not known. -/
+private partial def wallCalls (e : Expr) (depth : Nat := 8) (within? : Option Name := none) :
+    StateT Nat MetaM (Array WallCall) := do
+  if (← get) == 0 then return #[]
+  modify (· - 1)
+  match e with
+  | .mdata _ e => wallCalls e depth within?
+  | .letE n ty v b _ =>
+    let inner ← withLetDecl n ty v fun x => do
+      (← wallCalls (b.instantiate1 x) depth within?).mapM fun c =>
+        return { c with probe := ← mkLetFVars #[x] c.probe (usedLetOnly := false) }
+    return (← wallCalls v depth within?) ++ inner
+  | .app .. | .const .. =>
+    let .const f _ := e.getAppFn | return #[]
+    let args := e.getAppArgs
+    if f == ``Bind.bind && args.size == 6 then
+      let steps ← wallCalls args[4]! depth within?
+      let .lam n ty b _ := args[5]!.consumeMData | return steps
+      let inner ← withLocalDeclD n ty fun x => do
+        (← wallCalls (b.instantiate1 x) depth within?).mapM fun c => do
+          let rest ← mkLambdaFVars #[x] c.probe
+          let step := args.set! 3 (.const ``Solid []) |>.set! 5 rest
+          return { c with probe := mkAppN e.getAppFn step }
+      return steps ++ inner
+    if let some test := wallTest? f then
+      if args.size == 3 && (← getEnv).contains test then
+        return (← wallCalls args[0]! depth within?).push
+          { call := e, within?, probe := probeOf test args }
+    if #[``ite, ``dite, ``cond].contains f || (← isMatcher f) then return #[]
+    let ours := (moduleOf? (← getEnv) f).all fun m => !isKernel m && !isLeanLibrary m
+    if ours && depth > 0 then
+      if let some b ← (try unfoldDefinition? e catch _ => pure none) then
+        return ← wallCalls b.headBeta (depth - 1) (some f)
+    let mut found := #[]
+    for a in args do
+      found := found ++ (← wallCalls a depth within?)
+    return found
+  | _ => return #[]
+
+private initialize wallsBusy : IO.Ref Bool ← IO.mkRef false
+
+/-- Warn at each wall of the term `all[0]!` that leancad shows to leave no hollow. leancad measures
+such a solid, so this is no refusal. The search finds one more boundary, which cannot be stopped:
+the command waits two seconds for it, and none begins while another one runs. -/
+private def warnOfWalls (session : Measure.Session) (all : Array Piece) : TermElabM Unit := do
+  let whole := all[0]!
+  let (calls, _) ← (wallCalls whole.expr).run 2000
+  let deadline := (← IO.monoMsNow) + 2000
+  for c in calls.toSubarray 0 4 do
+    if ← wallsBusy.modifyGet fun b => (b, true) then return
+    let refusal? : Res Solid → Option Refusal
+      | .error why => if why.kind == .invalid then some why else none
+      | .ok _ => none
+    let task ← try spawnPart c.probe (solidType true) true refusal?
+      catch ex =>
+        wallsBusy.set false
+        if ex.isInterrupt then throw ex else continue
+    discard <| BaseIO.mapTask (fun _ => wallsBusy.set false) task
+    let answer ← awaitFor task (deadline - (← IO.monoMsNow)) (some session)
+    let some (.ok (some why)) := answer | continue
+    let place := (all.find? (·.expr.consumeMData == c.call)).getD whole
+    let where_ := match c.within? with
+      | some n => s!"A shell in {n} is solid"
+      | none => "This shell is solid"
+    logWarningAt place.stx m!"{where_}: {why.why}"
+
 /-- `#cad t` reports leancad's values for the solid `t` (a `LeanKernel.Solid` or a
 `LeanKernel.Res LeanKernel.Solid`) with their labels, its refusals at the refused part, and the
 theorems linked to it (see the module docstring of `CadView.Cad.Command`). -/
@@ -967,10 +1064,13 @@ private partial def loftCall? (trees : Array InfoTree) (whole : Piece) :
       if best.all (n < ·.2) then best := some (ti.stx, n)
   return best.map (·.1)
 
--- The recipe of the loft `e`: the arguments of the call of `LeanKernel.Loft.through` that it is by
--- definition, evaluated. Nothing rests on it: Lean's kernel compares the result with `e`.
-private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.LoftRecipe) := do
-  let some call ← (try whnfUntil e ``Loft.through catch _ => pure none) | return none
+-- The call of `LeanKernel.Loft.through` that the loft `e` is by definition, and its arguments,
+-- evaluated. Lean's kernel compares the call with `e`, and the arguments with those of the call.
+private def loftRecipe? (e : Expr) (win : Window) :
+    TermElabM (Option (Expr × Measure.LoftRecipe)) := do
+  -- (smart unfolding would use a definition `f._sunfold` of the file, which can have other marks)
+  let some call ← withOptions (smartUnfolding.set · false)
+    (try whnfUntil e ``Loft.through catch _ => pure none) | return none
   unless call.getAppNumArgs == 5 do return none
   let value := mkAppN (mkConst ``Measure.LoftRecipe.mk) call.getAppArgs
   let t ← withoutModifyingEnv do
@@ -979,7 +1079,7 @@ private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.Lo
     let (env, opts) := (← getEnv, ← getOptions)
     return Task.spawn (prio := .dedicated) fun _ => evalRecipe env opts n
   match ← awaitFor t (win.deadline - (← IO.monoMsNow)) (some win.session) with
-  | some (.ok r) => return some r
+  | some (.ok r) => return some (call, r)
   | _ => return none
 
 -- Whether the term `e`, or a definition outside leancad and Lean's own library that it uses, names
@@ -1019,15 +1119,16 @@ private def ownKey (k : MemoKey) : BaseIO ByteArray := do
 private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) (built : Bool)
     (memo : MemoKey) (deadline limit : Nat) : TermElabM BoundsJob := do
   let hosted := session.lease.tool.isSome && (← session.status) == .live
-  let recipe? ← if built then pure none else loftRecipe? whole.expr ⟨session, deadline⟩
+  let found? ← if built then pure none else loftRecipe? whole.expr ⟨session, deadline⟩
+  let recipe? := found?.map (·.2)
   let build := if hosted then session.lease.build else ⟨Array.replicate 32 0⟩
   let bytes? := recipe?.bind fun r => Measure.loftPayload? ⟨build, r⟩
-  let bound? ← match bytes? with
-    | some bytes =>
+  let bound? ← match bytes?, found? with
+    | some bytes, some (call, _) =>
       if !hosted then pure none else Measure.onThread do
         Measure.Budget.within deadline fun fuel =>
-          return (← (Measure.bindLoft fuel build whole.expr bytes).run).toOption
-    | none => pure none
+          return (← (Measure.bindLoft fuel build whole.expr call bytes).run).toOption
+    | _, _ => pure none
   let own ← ownKey memo
   let key := match bytes?, bound? with
     | some bytes, some _ => bytes
@@ -1101,7 +1202,7 @@ private def choose (session : Measure.Session) (all : Array Piece) (depth deadli
   let confirmation ← (bindWhole session fuel all[0]! depth deadline c p known?).run
   let sel := Measure.select c.outcome p.marks confirmation
   let localize := match sel.outcome with
-    | .failed why => !why.surfs.isEmpty
+    | .failed why | .counted _ why => !why.surfs.isEmpty
     | .measured _ w _ => needsSurfs w || sel.otherWord.any needsSurfs
     | _ => false
   let mut surfaces := Array.replicate all.size []
@@ -1148,7 +1249,8 @@ private def comparedAt (session : Measure.Session) (key : MemoKey) (result : Boo
     return none
 
 private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
-    (surfs : Array (List Surf)) (bounds : Bounds) : TermElabM Unit := do
+    (surfs : Array (List Surf)) (counts? : Option Counts) (bounds : Bounds) :
+    TermElabM Unit := do
   -- a solid with bounds on its volume has an answer
   let severity : MessageSeverity := match bounds with
     | .found .. | .running => .warning
@@ -1157,17 +1259,25 @@ private def reportFailure (whole : Piece) (why : Refusal) (all : Array Piece)
     | .running => " Bounds on its volume are being computed."
     | .none no => s!" There are no bounds on its volume either: {no}."
     | .off | .found .. => ""
-  if let .found a confirmed := bounds then
-    logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume, no area and \
-      no boundary for this solid: the warning says why." (cad.compilation.get (← getOptions)))
+  let compilation := cad.compilation.get (← getOptions)
+  let says := if counts?.isNone then "leancad gives no exact volume, no area and no boundary for \
+      this solid: the warning says why."
+    else "leancad gives no exact volume and no area for this solid: the warning says why."
+  let says := match counts? with
+    | some c => s!"{countsText c}\n{says}"
+    | none => says
+  match bounds with
+  | .found a confirmed => logInfoAt whole.stx (boundsAloneText a confirmed says compilation)
+  | _ => if let some c := counts? then logInfoAt whole.stx (countsText c)
   let about := if why.surfs.isEmpty then "" else
     s!"{if why.why.endsWith "." then "" else "."} It is about {Inexact.surfsWords why.surfs}."
-  logAt whole.stx m!"leancad did not build or measure the boundary of this solid: \
+  let did := if counts?.isSome then "measure" else "build or measure"
+  logAt whole.stx m!"leancad did not {did} the boundary of this solid: \
     {why.why}{about}{more}" severity
   unless why.surfs.isEmpty do
     let i := smallest all fun j => holdsAll (surfs[j]!) why.surfs
     if i != 0 then
-      logAt all[i]!.stx m!"leancad did not build or measure the boundary of the whole term \
+      logAt all[i]!.stx m!"leancad did not {did} the boundary of the whole term \
         at surfaces of this part: {Inexact.surfsWords why.surfs}" severity
 
 -- The bounds `b` with what `#cad` knows of the numbers in the term: the marks of its angles, and
@@ -1189,7 +1299,8 @@ private def reportSelection (all : Array Piece) (depth : Nat) (s : Scan)
   let bounds := knowing angles.scan (angles.marks.map (·.2)) bounds
   match sel.outcome with
   | .refused why => logErrorAt t m!"leancad refused this part: {why.why}"
-  | .failed why => reportFailure whole why all surfs bounds
+  | .failed why => reportFailure whole why all surfs none bounds
+  | .counted c why => reportFailure whole why all surfs (some c) bounds
   | .contradicted c => logErrorAt t (contradictionText c depth s.byHand s.surfaces)
   | .measured m word check =>
     let against := match bounds with
@@ -1250,7 +1361,7 @@ private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s 
   let (sel, surfaces) ← Measure.onThread (choose session all first deadline patient c p known?)
   Core.checkInterrupted
   let bounds ← match sel.outcome with
-    | .measured .. | .failed .. => boundsNow session job? limit boundsPatience
+    | .measured .. | .failed .. | .counted .. => boundsNow session job? limit boundsPatience
     | .refused .. | .contradicted .. => pure .off
   let mut c := c
   let mut sel := sel
@@ -1444,6 +1555,11 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     if ← publish session prior (bounds matches .found _ true) then
       render bounds.weak
       discard <| publish session prior false
+  let sayWalls (all : Array Piece) : TermElabM Unit := do
+    if (← session.status) == .stale then return
+    let prior ← Core.getMessageLog
+    warnOfWalls session all
+    discard <| publish session prior false
   match answer with
   | none =>
     let waited := (← IO.monoMsNow) - began
@@ -1472,19 +1588,22 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       let all ← piecesOf whole trees
       let (p, w) ← locate all whole why win
       logErrorAt p.stx (← refusalText p w win)
-    | .failed why =>
+    | .failed why | .counted _ why =>
+      let counts? := if let .counted k _ := c.outcome then some k else none
       let all ← piecesOf whole trees
       let surfaces ← if why.surfs.isEmpty then pure #[] else surfsOfPieces all win
       -- (no angle has a confirmed mark here)
       present (knowing s #[] (← boundsNow session job? limit boundsPatience))
-        (reportFailure whole why all surfaces)
+        (reportFailure whole why all surfaces counts?)
+      sayWalls all
       return
     | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>
       let compared := fun deadline =>
         comparedAt session { key with depth } result c deadline (start depth)
-      confirmAndReport session (← piecesOf whole trees) s forms budget first depth deadline limit
-        patient c compared job?
+      let all ← piecesOf whole trees
+      confirmAndReport session all s forms budget first depth deadline limit patient c compared job?
+      sayWalls all
       return
   discard <| publish session prior false
 

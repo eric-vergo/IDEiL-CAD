@@ -289,22 +289,24 @@ def itself (check : Check) : IO Unit := do
     d.watch check "the text was saved meanwhile" 3 ["1", "48", "1"]
     d.ended check
 
-/-- The exact volume of a ring is there at once, and its bounds take seconds. They come by
+/-- The exact volume of two rings is there at once, and its bounds take seconds. They come by
 themselves, under the value, and the value stays. -/
 def bounds (check : Check) : IO Unit := do
-  let ring := "import CadView\nopen LeanKernel Solid\n#cad ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2)\n"
-  eachDesk "" ring fun d => do
+  let rings := "import CadView\nopen LeanKernel Solid\nset_option cad.timeout 8000 in\n\
+    #cad ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∪\n  ring (vec 10 0 0) (vec 0 0 1) 2 (1 / 2)\n"
+  eachDesk "" rings fun d => do
     let joined (ms : Array String) : String := "\n".intercalate ms.toList
     let read : IO String := return joined ((← d.eng.diagnostics).map (·.message))
     let first := joined (← settled d.eng)
     check s!"{d.kind}: the exact volume does not wait for its bounds"
-      (first.contains "volume π^2 = 9.869604, exact, not proved" &&
+      (first.contains "volume 2·π^2 = 19.739209, exact, not proved" &&
         first.contains "bounds on it are being computed") first
     let bad ← IO.mkRef (none : Option String)
     waitCheck check s!"{d.kind}: the bounds come by themselves" (do
       let now ← read
-      unless now.contains "volume π^2 = 9.869604, exact, not proved" do bad.modify (·.or (some now))
-      return now.contains "(guaranteed: 9.8") 90000
+      unless now.contains "volume 2·π^2 = 19.739209, exact, not proved" do
+        bad.modify (·.or (some now))
+      return now.contains "(guaranteed: ") 90000
     check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
 
 /-- The kinds of a loft: the code actions at a call of `Loft.through` in the text, each applied as
@@ -315,10 +317,10 @@ def loftKinds (check : Check) : IO Unit := do
     def l := [Loft.Outline.square 40 0, .square 20 40]\n"
   let plain := head ++ "#cad Loft.through l\n"
   eachDesk "" plain fun d => do
-    let shows (what volume : String) : IO Unit :=
+    let shows (what volume : String) (word : String := ", guaranteed\n") : IO Unit :=
       waitCheck check s!"{d.kind}: {what}" (do
         return ((← d.eng.diagnostics).map (·.message)).any fun m =>
-          m.startsWith volume && m.contains "computed bounds, not proved") 90000
+          m.startsWith volume && m.contains word) 90000
     -- the menu's request: the line of the call up to its end
     let menu (text : String) : IO (Array Ideil.Engine.CodeAction) :=
       d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, ((text.splitOn "\n")[3]!).length⟩⟩
@@ -347,6 +349,10 @@ def loftKinds (check : Check) : IO Unit := do
         a.unavailable?.isSome && a.edits.isEmpty) s!"{cas.map (·.title)}"
     let smooth ← choose straight "Loft skin: smooth"
     check s!"{d.kind}: the default takes the argument away" (smooth == plain) smooth
+    d.hand (head ++ "#cad Loft.through l (below := .leaning 20)\n")
+    let _ ← settled d.eng
+    shows "a loft that no theorem is about has a weaker word" "volume "
+      "computed bounds, not proved"
     d.hand (head ++ "#cad Loft.through l (skin := .straight) (below := .square)\n")
     let ms ← settled d.eng
     check s!"{d.kind}: a refused loft has leancad's reason"

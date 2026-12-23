@@ -227,10 +227,10 @@ inductive Failure where
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
-small allocation of Lean's kernel, so this limits its memory too: the checks that were measured
-stopped between 112,000,000 and 183,000,000, with 3 to 5 GB for the whole program.
+small allocation of Lean's kernel, so this limits its memory too: with it the whole
+program stays near 4 GB. A chamfer or a round of one edge of a block needs about 100,000,000.
 Lengths from an angle halved a few times need up to 20,000,000. -/
-def maxFuel : Nat := 100000000
+def maxFuel : Nat := 120000000
 
 /-- A command-local allowance. Use it only on the task that created it. -/
 structure Budget where
@@ -505,7 +505,7 @@ private def loftQ (r : LoftRecipe) : Expr :=
   let outline := fun (s : Loft.Outline) =>
     mkApp5 (mkConst ``Loft.Outline.mk) (pairSurdQ s.start) (listQ leg legQ s.legs) (ratQ s.height)
       (tiltQ s.tilt) (markQ s.mark)
-  mkApp5 (mkConst ``Loft.through) (listQ (mkConst ``Loft.Outline) outline r.outlines)
+  mkApp5 (mkConst ``LoftRecipe.mk) (listQ (mkConst ``Loft.Outline) outline r.outlines)
     (mkConst (if r.skin == .straight then ``Loft.Skin.straight else ``Loft.Skin.smooth))
     (matchingQ r.matching) (endQ r.below) (endQ r.above)
 
@@ -521,16 +521,21 @@ structure BoundLoft where
   /-- The decoded inputs for reply validation. -/
   request : LoftRequest
 
-/-- Ask Lean's kernel whether the term `e` is the call of `LeanKernel.Loft.through` with the
-arguments in `bytes`. -/
-def bindLoft (b : Budget) (build : ByteArray) (e : Expr) (bytes : ByteArray) :
+/-- Ask Lean's kernel whether the term `e` is the call `call` of `LeanKernel.Loft.through`, and
+whether the arguments of that are those in `bytes`. Two calls can be equal by definition where their
+arguments are not: `LeanKernel.Loft.through` does not use the marks of the outlines, and the word
+for the bounds rests on them (`LoftRecipe.standing`). -/
+def bindLoft (b : Budget) (build : ByteArray) (e call : Expr) (bytes : ByteArray) :
     ExceptT Failure CoreM BoundLoft := do
   if ← b.cut.isSet then
     Core.checkInterrupted
     throwThe Failure .timeout
   let some r := loftRequest? bytes | throwThe Failure .data
   unless r.build == build do throwThe Failure .data
-  checkEq b loftType e (loftQ r.recipe) .recipe
+  unless call.isAppOfArity ``Loft.through 5 do throwThe Failure .data
+  checkEq b loftType e call .recipe
+  checkEq b (mkConst ``LoftRecipe) (mkAppN (mkConst ``LoftRecipe.mk) call.getAppArgs)
+    (loftQ r.recipe) .recipe
   discard <| fuel b
   return ⟨bytes, r⟩
 

@@ -1412,6 +1412,10 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 so does a surface given by hand, one of each kind that leancad does not check or
 #                 measure in full, and none of the six other kinds; surfaces that leancad refuses, and
 #                 surfaces taken out of a solid that leancad made, in a part of their own;
+#   Walls.lean    a solid whose boundary leancad finds and does not measure (a ring cut along its tube): the
+#                 counts of the boundary, also where the number of faces is not told, and the reason; a shell
+#                 whose wall leaves no hollow has a warning at the call, in the term, or at the term when a
+#                 definition makes it, and one with a hollow, or in a branch, has none;
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
@@ -1557,6 +1561,17 @@ if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
+# The whole messages for lofts, in both workers: LoftWords.expected has the words of the theorem.
+for e in supervised builtin; do
+  # Bounds that take over 2 s come in a later run of the command, and --diags can end before that.
+  for _ in 1 2 3 4; do
+    engine_cad $e LoftWords
+    grep -q 'has not finished this loft yet' "$out/cad-LoftWords-$e.diags" || break
+  done
+  check "cad: the whole message for each kind of loft, with the word of its theorem [$e]" \
+    "$root/tests/fixtures/cad/LoftWords.expected" "$out/cad-LoftWords-$e.diags"
+done
+cad_fixture Walls "cad: a solid that leancad does not measure shows the counts of its boundary; a shell that leaves no hollow has a warning at its call"
 if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
 fi
@@ -1894,6 +1909,7 @@ else
     "^Bounds.lean: 16 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
   expect_line "cad: Lean's kernel accepts the recipe of each kind of loft, and the view draws it" "^CAD lofts passed$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft is not read as a solid, and its faces have no links" "^CAD lofts keep their type$" "$out/cad-LoftChecks.out"
+  expect_line "cad: each kind of loft has the word of the theorem that is about it, or none" "^CAD lofts of each kind have their word$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft with a number from floating point says that it can hold rounded numbers" "^CAD lofts from floating point have their note$" "$out/cad-LoftChecks.out"
   expect_line "cad: each choice for a loft changes one argument of the call and is then in force" "^CAD loft kinds passed$" "$out/cad-LoftKinds.out"
   (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Lofts.lean) >"$out/cad-Lofts.json" 2>&1

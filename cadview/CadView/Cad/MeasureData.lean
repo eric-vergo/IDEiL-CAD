@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "7e2cfc7edca2085169433c4f6ebc8341268df7a8"
+def kernelRevision : String := "52a217ba95011864b83d5129393f2892eef8cd8b"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -687,12 +687,15 @@ private def sameValues (v w : Val) (a b : Option Val) : Put Unit := fun s => do
   guard (l.bytes == r.bytes)
   return ((), s)
 
+private def putFaces : List (String × Int) → Put Unit :=
+  putList fun (k, n) => do putText k; putInt n
+
 private def putMeasured (m : Measured) (w : KernelWord) (check : BoundsCheck) : Put Unit := do
   let ⟨⟨vol, area, faces, edges, vertices, mark⟩, v, a⟩ := m
   let ⟨boundary, signs, exact⟩ := w
   putEnclosed v
   putOpt putEnclosed a
-  putList (fun (k, n) => do putText k; putInt n) faces
+  putFaces faces
   putNat edges
   putNat vertices
   putMark mark
@@ -710,13 +713,17 @@ private def faceKinds : List String :=
     "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse",
     "round along an ellipse", "turned conic", "turned cubic", "saddle"]
 
-private def getMeasured : Get Outcome := do
-  let v ← getEnclosed
-  let a ← getOpt getEnclosed
+private def getFaces : Get (List (String × Int)) := do
   let faces ← getList (do return (← getText, ← getInt))
   guard (faces.length ≤ faceKinds.length && (faces.map Prod.fst).eraseDups.length == faces.length)
   for (k, n) in faces do
     guard (n != 0 && faceKinds.contains k)
+  return faces
+
+private def getMeasured : Get Outcome := do
+  let v ← getEnclosed
+  let a ← getOpt getEnclosed
+  let faces ← getFaces
   let edges ← getNat
   let vertices ← getNat
   let mark ← getMark
@@ -737,6 +744,12 @@ private def putOutcome : Outcome → Put Unit
   | .failed why => do emit 1; putRefusal 0 why
   | .contradicted c => do emit 2; putContradiction c
   | .measured m w check => do emit 3; putMeasured m w check
+  | .counted c why => do
+    emit 4
+    putOpt putFaces c.faces
+    putNat c.edges
+    putNat c.vertices
+    putRefusal 0 why
 
 private def getOutcome : Get Outcome := do
   match ← takeByte with
@@ -744,6 +757,9 @@ private def getOutcome : Get Outcome := do
   | 1 => return .failed (← getRefusal 0)
   | 2 => return .contradicted (← getContradiction)
   | 3 => getMeasured
+  | 4 =>
+    let counts : Counts := ⟨← getOpt getFaces, ← getNat, ← getNat⟩
+    return .counted counts (← getRefusal 0)
   | _ => failure
 
 private def encode (limit : Nat) (write : Put Unit) : Option ByteArray := do
@@ -765,7 +781,7 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 3 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 4 ++ kernelRevision.toUTF8
 
 private def depthOk (n : Nat) : Bool := n ≤ maxBoundsDepth || n == noComparison
 
@@ -845,7 +861,8 @@ def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
   let outcome := measureRes depth v
   match outcome with
   | .measured .. => ⟨outcome, recipe? result v⟩
-  | .failed .. => ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
+  | .failed .. | .counted .. =>
+    ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
   | .refused .. | .contradicted .. => ⟨outcome, none⟩
 
 /-- The candidate `c` of the solid `s`, its volume compared with leancad's bounds at the depth
@@ -1036,6 +1053,10 @@ structure LoftRecipe where
 def LoftRecipe.loft (r : LoftRecipe) : Res Loft :=
   Loft.through r.outlines r.skin r.matching r.below r.above
 
+/-- What the bounds on the volume of the loft of a recipe rest on. -/
+def LoftRecipe.standing (r : LoftRecipe) : Loft.Standing :=
+  Loft.standing r.outlines r.matching r.below r.above
+
 /-- The words before the reason why leancad refuses a loft. -/
 def loftRefused : String := "leancad refused this loft: "
 
@@ -1159,7 +1180,9 @@ def loftReplyFrame? (a : Attempt) (r : LoftRequest) (answer : BoundsAnswer) :
     | .error why => emit 0; putText why
   frame? maxReply a b
 
-/-- Check the answer to the request `r` about a loft of this attempt (as `replyOf?`). -/
+/-- Check the answer to the request `r` about a loft of this attempt (as `replyOf?`). This is the
+only place that gives bounds the word of a theorem on lofts (`About.stated`), from the recipe of
+`r`. -/
 def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option BoundsAnswer := do
   let (attempt, b) ← unframe? maxReply bytes
   guard (attempt == a)
@@ -1167,7 +1190,7 @@ def loftReplyOf? (a : Attempt) (r : LoftRequest) (bytes : ByteArray) : Option Bo
     guard ((← takeBytes loftMark.size) == loftMark)
     guard ((← takeBytes 32) == r.build)
     match ← takeByte with
-    | 1 => return .ok { (← getAnswer) with about := .loft }
+    | 1 => return .ok { (← getAnswer) with about := .stated r.recipe.standing }
     | 0 => return .error (← getText)
     | _ => failure
 

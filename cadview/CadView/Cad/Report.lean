@@ -188,6 +188,18 @@ def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
   if fromLo.any (· ≥ 0) && fromHi.any (· ≤ 0) then return .within a b
   return .undecided a b
 
+/-- The numbers of faces, edges and vertices of a boundary that leancad found and did not measure
+(`LeanKernel.Brep.account`). A message gives them the label "approximate" whatever leancad's mark:
+nothing confirms them. -/
+structure Counts where
+  /-- The number of faces of each kind of surface, `none` where leancad does not tell it. -/
+  faces : Option (List (String × Int))
+  /-- The number of edges. -/
+  edges : Nat
+  /-- The number of vertices. -/
+  vertices : Nat
+  deriving Inhabited
+
 /-- What leancad gives for a solid. -/
 inductive Outcome where
   /-- The recipe holds a part that leancad refused, or an operation of it refused, with leancad's
@@ -198,6 +210,9 @@ inductive Outcome where
   For a recipe with a number that leancad's exact arithmetic does not cover, the reason is that of
   `badNumber?`, and leancad was not asked. -/
   | failed (why : Refusal)
+  /-- leancad built the boundary and has no measure for one of its faces, with leancad's reason and
+  what it counted. -/
+  | counted (counts : Counts) (why : Refusal)
   /-- The report of the boundary that leancad built, with leancad's word on its exactness and how
   its volume stands against the bounds that leancad computes for the recipe (`compareWithBounds`),
   which it does not contradict. -/
@@ -206,8 +221,9 @@ inductive Outcome where
   the recipe (`compareWithBounds`). It holds no report, so that none of its values is shown. -/
   | contradicted (c : Contradiction)
 
-/-- What leancad gives for the solid `s`: its refusal, the failure of its boundary (`boundary?`), or
-the report of the boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
+/-- What leancad gives for the solid `s`: its refusal, the failure of its boundary (`boundary?`),
+the counts of a boundary that it does not measure (`LeanKernel.Brep.account`), or the report of the
+boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
 (`compareWithBounds`), or the contradiction that the comparison found. A number that is not of
 leancad's form comes first (`badNumber?`), since leancad's own refusal does not name it. -/
 def measureSolid (depth : Nat) (s : Solid) : Outcome :=
@@ -218,13 +234,17 @@ def measureSolid (depth : Nat) (s : Solid) : Outcome :=
     match boundary? s with
     | .error why => .failed why
     | .ok b =>
-      match b.measure with
+      match b.account with
       | .error why => .failed why
-      | .ok r =>
-        let m := Measured.of r
-        match compareWithBounds s m depth with
-        | .error c => .contradicted c
-        | .ok check => .measured m (kernelWord b) check
+      | .ok a =>
+        match a.measures, a.faces with
+        | .ok (volume, area), some faces =>
+          let m := Measured.of ⟨volume, area, faces, a.edges, a.vertices, a.exactness⟩
+          match compareWithBounds s m depth with
+          | .error c => .contradicted c
+          | .ok check => .measured m (kernelWord b) check
+        | .error why, _ => .counted ⟨a.faces, a.edges, a.vertices⟩ why
+        | .ok _, none => .failed "leancad did not count the faces"
 
 /-- What leancad gives for `r`, a solid or the refusal of the operation that made it, with the
 comparison at the depth `depth` (`measureSolid`). -/
@@ -275,8 +295,12 @@ inductive About where
   /-- A recipe: `LeanKernel.Solid.volumeWithin`. -/
   | recipe
   /-- A loft, or a loft with solids: `LeanKernel.Loft.bounds`,
-  `LeanKernel.Loft.Built.volumeWithin`. -/
+  `LeanKernel.Loft.Built.volumeWithin`. No theorem is asked for. -/
   | loft
+  /-- A loft by itself, for whose recipe leancad says what the bounds rest on
+  (`LeanKernel.Loft.standing`). Only the verified measuring program's answer for a recipe that
+  Lean's kernel accepted has it (`CadView.Cad.Measure.loftReplyOf?`). -/
+  | stated (standing : Loft.Standing)
   deriving BEq, Repr, Inhabited
 
 /-- Bounds on a volume, with what they are about. -/
@@ -300,11 +324,13 @@ measuring program. It belongs to what the bounds are about. The word for a recip
 place. It rests on the theorems `LeanKernel.Solid.volumeWithinUntil_spec` and
 `LeanKernel.Solid.volumeWithin_shown` of leancad's proofs, and it is for
 `LeanKernel.Solid.volumeWithinUntil` alone, with the numbers as `LeanKernel.Tight.Answer.told`
-writes them. No other value has it: not the exact report, not an area, and not a loft, which no
-theorem is about. -/
+writes them. The word for a loft by itself is leancad's own, which rests on
+`LeanKernel.Loft.stated_spec`. No other value has either: not the exact report, not an area, and
+not a loft that is joined to solids. -/
 def boundsLabel : About → String
   | .recipe => "guaranteed"
-  | .loft => "computed bounds, not proved"
+  | .loft => Tight.standing
+  | .stated s => s.word
 
 /-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
 def boundsMeaning : About → String
@@ -313,6 +339,16 @@ def boundsMeaning : About → String
   | .loft => "Computed bounds, not proved: the volume of the loft lies between them by \
       leancad's calculation from the outlines and the choices of the loft. No proof covers that \
       calculation."
+  | .stated s => match s.why? with
+    | some why => "Computed bounds, not proved: the volume of the loft lies between them by \
+        leancad's calculation. Its proofs do not cover this loft: it has " ++ why ++ "."
+    | none => loftProved ++ if s == .proved then "." else ". The label names what was rounded or \
+        computed, such as the corners of a regular outline with seven sides, or the places of two \
+        outlines that are joined: the volume is that of the loft with those."
+where
+  loftProved := "Guaranteed: it is proved that the volume of the solid between the outlines, as \
+    they are written down, lies in the printed interval. That is not said of the triangles of the \
+    picture, of a STEP file, or of a solid that the loft is a part of"
 
 /-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
 def weakBoundsLabel : String := "computed bounds, not confirmed"
@@ -384,12 +420,15 @@ def markMeaning (a : VolumeBounds) : String :=
 
 /-- The numbers of the bounds `a`. Those of a recipe are written by leancad's
 `LeanKernel.Tight.Answer.told` and in no other way: `LeanKernel.Solid.volumeWithin_shown` is about
-the numbers that it writes. For a loft, bounds more than a hundredth of the volume apart are two
+the numbers that it writes, and `LeanKernel.Loft.stated_spec` for a loft. Where no theorem is
+about the loft, bounds more than a hundredth of the volume apart are two
 numbers (`LeanKernel.Tight.Answer.line`). -/
 def boundsNumbers (a : VolumeBounds) : String :=
-  match a.about with
-  | .recipe => a.told
-  | .loft => match a.line.splitOn " (the bounds are wide" with
+  let proved := match a.about with
+    | .recipe => true
+    | .loft => false
+    | .stated s => s.why?.isNone
+  if proved then a.told else match a.line.splitOn " (the bounds are wide" with
     | [wide, _] => (wide.dropPrefix "volume ").toString
     | _ => a.told
 
@@ -450,10 +489,12 @@ def volumeText (l : Scene.Label) (v : Enclosed) (b : Bounds) (suffix : String :=
 def count (n : Int) (one many : String) : String :=
   if n == 1 then s!"1 {one}" else s!"{n} {many}"
 
-/-- The counts of the report `r` in words: its faces by kind of surface, its edges and vertices. -/
-def boundaryText (r : Report) : String :=
-  let faces := r.faces.map fun (k, n) => count n s!"{k} face" s!"{k} faces"
-  ", ".intercalate (faces ++ [count r.edges "edge" "edges", count r.vertices "vertex" "vertices"])
+/-- The counts `c` in words: the faces by kind of surface, the edges and vertices. -/
+def boundaryText (c : Counts) : String :=
+  let faces := match c.faces with
+    | some faces => faces.map fun (k, n) => count n s!"{k} face" s!"{k} faces"
+    | none => ["a number of faces that leancad does not tell"]
+  ", ".intercalate (faces ++ [count c.edges "edge" "edges", count c.vertices "vertex" "vertices"])
 
 /-- What Lake does with a message that it saved at compilation. -/
 private def replayText (compilation : Bool) : String :=
@@ -480,8 +521,9 @@ def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Boun
     | .found a true => s!"\n{boundsMeaning a.about}{markMeaning a}"
     | .found a false => markMeaning a
     | _ => ""
+  let boundary := boundaryText ⟨m.report.faces, m.report.edges, m.report.vertices⟩
   s!"{volumeText l m.volume b atBuild}\n{area}{atBuild}\n\
-    boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{meaning}\
+    boundary {boundary}: {labelWords l}{atBuild}\n{why}{meaning}\
     {replayText compilation}"
 
 /-- The bounds `a` in words where there is no value beside them, with the reason `why`. -/
@@ -490,6 +532,10 @@ def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compil
   let meaning := (if confirmed then s!"\n{boundsMeaning a.about}" else "") ++ markMeaning a
   s!"volume {boundsNumbers a}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
     {replayText compilation}"
+
+/-- The counts `c` of a boundary that leancad does not measure, as a line of a message. -/
+def countsText (c : Counts) : String :=
+  s!"boundary {boundaryText c}: {labelWords .approximate}"
 
 /-- The error for a volume `v` of leancad's boundary that lies outside the bounds `a` that leancad
 computes from the recipe. It calls neither of them right. -/

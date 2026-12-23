@@ -386,8 +386,12 @@ of any word above.
   Lean, on the compiler and the libraries that made the program, on the code that writes and carries the
   numbers, and on the machine that ran it. Where the recipe or the program is not
   confirmed, the label is "computed bounds, not confirmed".
-- **computed bounds, not proved.** The same beside the volume of a loft (`LeanKernel.Loft.bounds`). No theorem
-  covers that calculation.
+  The volume of a loft by itself has the word too where leancad's theorem `LeanKernel.Loft.stated_spec` is about
+  the loft (`LeanKernel.Loft.standing`). It is then a claim about the solid between the outlines as they are written down,
+  not about triangles, a STEP file or a solid that the loft is a part of. "Guaranteed for the corners as rounded" says that
+  numbers of the outlines were rounded.
+- **computed bounds, not proved.** The same beside the volume of a loft that the theorem is not about, with the
+  reason in the message.
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages
