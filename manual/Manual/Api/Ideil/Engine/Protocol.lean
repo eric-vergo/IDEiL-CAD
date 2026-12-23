@@ -19,7 +19,8 @@ tag := "api-Ideil.Engine.Protocol"
 shortTitle := "Engine.Protocol"
 %%%
 
-*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-engine"}[The Engines]
+*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
+{ref "arch-engine"}[The Engines]
 
 {apiModule Ideil.Engine.Protocol}
 

@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.KeyMap"
 shortTitle := "UI.KeyMap"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-ui-reducer"}[The Reducer and Commands]
 
 {apiModule Ideil.UI.KeyMap}
