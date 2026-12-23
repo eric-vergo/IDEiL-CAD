@@ -1,5 +1,5 @@
-# The rings over the CAD view of a sample part: the ring of the right button in the middle and near an
-# edge, a stroke, the ordinary menu of a short click, a quick stroke, and two rings by command.
+# The rings over the CAD view of a sample part: the first ring in the middle, a stroke, the ring of the
+# right button near an edge (over no part), the ordinary menu of a short click, a quick stroke, and two rings by command.
 resize 1300 800 pt
 wait 800
 expect tab = PlateWithHoles.lean
@@ -9,13 +9,13 @@ expect 60000 cadtext ~ drawn by the GPU's 3D pass
 mouse click @text:[Iso]
 wait 300
 # held in the middle of the view: nothing marked, the name of the ring in the middle
-mouse press @tile:editor by 0 -40 right
+mouse press @tile:editor by 0 -40 left +ctrl +shift
 wait 500
 shot ring_view.png
-mouse drag @tile:editor by 0 -110 right
+mouse drag @tile:editor by 0 -110 left +ctrl +shift
 expect chrome ~ Top View
 shot ring_view_top.png
-mouse release @tile:editor by 0 -110 right
+mouse release @tile:editor by 0 -110 left +ctrl +shift
 expect camera ~ ,-1.000000 up
 wait 300
 shot ring_after.png
