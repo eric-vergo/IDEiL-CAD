@@ -50,7 +50,7 @@ inductive Mark where
 
 /-- The colour of a mark: orange, strong for `selected` and lighter for `pointed`. -/
 def Mark.color : Mark → Ideil.Term.Color
-  | .pointed => .rgb 0xE0 0x7A 0x2E
+  | .pointed => .rgb 0xDB 0x74 0x28
   | .selected => .rgb 0xD0 0x50 0x00
 
 /-- The colour of a state: green, blue, red. -/
