@@ -150,8 +150,8 @@ def meaningDigest (env : Environment) (c : Name) : Option UInt64 := Id.run do
 /-- The digest (`meaningDigest`) of each relation that the words of `#cad` are about, as in the
 leancad that this package goes with. `scripts/space.sh gate` compares them with leancad's proofs. -/
 def knownMeanings : Array (Name × UInt64) := #[
-  (`LeanKernel.Solid.Represents, 15043801099594074455),
-  (`LeanKernel.Solid.Sandwiches, 10018989477544204826)]
+  (`LeanKernel.Solid.Represents, 3690127438269880708),
+  (`LeanKernel.Solid.Sandwiches, 17617068291668631369)]
 
 /-! ### Whether it is proved -/
 
