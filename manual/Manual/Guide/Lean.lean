@@ -128,8 +128,9 @@ IDEiL ends it in these cases:
 * The geometry is not necessary any more, or IDEiL quits.
 
 The next request starts a new CAD worker, in about one second. A CAD worker of a file that imports
-only the CAD library uses about 1.35 GB of memory, and the system shares most of it with the worker
-of the same file. A CAD worker of a file that imports Mathlib uses some gigabytes more.
+only the CAD library uses about 620 MB of memory. The compiled modules of Lean and of the library
+are not in this number, because the system shares them between the workers. A CAD worker of a file
+that imports Mathlib uses some gigabytes more.
 
 If you delete, move or rename a file outside IDEiL, its worker stays while its tab is open. When
 IDEiL reloads the file of a tab that is not shown from the disk, the tab sends the new text to its

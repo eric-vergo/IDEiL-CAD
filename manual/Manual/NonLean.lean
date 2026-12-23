@@ -3152,13 +3152,14 @@ file := "Test-suites-and-harness"
   `selective_build`, `check_implicit`, `fallback_import`, `computed_wrapper`, `effective_path`,
   `settings_streams`, `nested_tools`, `clean_startups`, `cross_project`, `waiting_command`,
   `loose_changes`, `pending_edit`, `delayed_dependency`, `large_configuration`, `project_settings`,
-  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `worker`, `editor`,
-  `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`, `numbers`,
-  `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
+  `late_settings`, `dynamic_configuration`, `compiler`, `wrap_imports`, `native`, `serving`,
+  `worker`, `editor`, `stage_terminal`, `main`, `attempt`, `Checks`, `said`, `measured`, `reports`,
+  `numbers`, `silent`, `withheld`, `libraries`, `lake_project`, `compile_module`, `compile_height`,
   `editor_check`, `generated_wrapper`, `toolchain_import`, `answers`, `toolchain_names`,
   `untracked_chains`, `outer_path`, `setup_header`, `own_leancad`, `document_spellings`,
   `plain_project`, `left_by_lake`, `library_change`, `meta_closure`, `settings_entry`, `advised`,
-  `stale_advice`, `stale_names`, `other_installation`, `prepared_lakes`, `running_engine`.
+  `stale_advice`, `stale_names`, `other_installation`, `prepared_lakes`, `one_check`, `own_memory`,
+  `confirmed`, `start_memory`, `start_order`, `start_files`, `running_engine`.
 
 : `tests/engine/run.sh` (code)
 

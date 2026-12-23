@@ -148,7 +148,17 @@ picture have the version of the text that they show (`cad-worker.md`, "The super
 ## Lifetime and use of results
 
 A verified host installs the command through `installCadBridge` in `Dispatch.lean` during
-startup, before reading the project. For each command it identifies the document (the generation
+startup, before reading the project. In a process with the compiled code of the library,
+`Dispatch.lean` offers that function to the small module `Start.lean` when it is initialized, and
+the host imports `Start.lean` alone and calls `start`. `offer` takes one function in the life of the
+process. If another function was offered first, the initialization of `Dispatch.lean` fails. If none
+was offered, `start` fails. In both cases the host has no verified command, and a measurement has
+the weaker label. No program of the engine contains a module of the library, so the engine writes
+out the type of its callback itself (`Bridge` in `Ideil/Engine/Embedded/CadHost.lean`). When it takes
+`start`, Lean compares only the name of the type. The module `LeanTests.CadBridge` compares the
+two types, and does not build when they differ.
+
+For each command the host identifies the document (the generation
 of a request) and supplies a guard, the lease, against edits and revocation (the section
 "The text and the import of a result"). The guard covers publication of the final messages. A
 command whose lease ended says nothing. Loss of verification allows only

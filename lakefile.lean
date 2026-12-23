@@ -772,7 +772,11 @@ target «lean-libs» pkg : System.FilePath := do
       IO.FS.createDirAll stage
       for (src, dst) in copies do
         if let some d := dst.parent then IO.FS.createDirAll d
-        IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
+        -- A new file takes the place of the old one. A worker that runs has the old one mapped as
+        -- long as it lives, and would read other bytes there if this wrote into the same file.
+        let fresh := dst.addExtension "new"
+        IO.FS.writeBinFile fresh (← IO.FS.readBinFile src)
+        IO.FS.rename fresh dst
       IO.FS.writeFile list text
     addTrace inputs
     -- Measure the actual inputs here. A cached sidecar of the link cannot identify a signed copy.

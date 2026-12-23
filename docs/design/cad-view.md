@@ -304,9 +304,9 @@ exact, checked or proved (`docs/proved/VOCABULARY.md`, `docs/proved/MARKS.md`).
 
 ## Cost
 
-A view costs its CAD worker: about 1.35 GB of resident memory for the samples, of which about
-240 MB are the worker's own and the rest mapped `.olean` files shared with the main worker of the
-same file (`docs/design/cad-worker.md`, "Cost"); a document that imports Mathlib makes its worker
+A view costs its CAD worker: about 620 MB of the worker's own memory for the samples, and mapped
+`.olean` files, which it shares with the main worker of the same file
+(`docs/design/cad-worker.md`, "Cost"); a document that imports Mathlib makes its worker
 import Mathlib too (2 to 6 GB, as for the main worker; not measured with a view open). The view adds its last two pictures (about
 150 KB each at 384 pixels, uncompressed), their visibility marks and the projected edges.
 
