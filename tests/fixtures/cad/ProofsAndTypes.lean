@@ -18,7 +18,7 @@ error of a refused solid names no part of a type.
 -/
 
 open LeanKernel Solid CadView.Cad set_option cad.bounds false
-
+set_option cad.timeout 600000 -- so that no message depends on how long the check of a recipe takes
 /-- The six planes of the unit block. -/
 def unitSides : List (Surf × Bool) :=
   [(.plane (vec 1 0 0) 1, false), (.plane (vec 0 1 0) 1, false), (.plane (vec 0 0 1) 1, false),

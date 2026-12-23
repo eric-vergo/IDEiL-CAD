@@ -1607,6 +1607,8 @@ plain_cad Memo
 # (plain lean does not elaborate a command again by itself, and says so in the place of the engine's words)
 sed -i '' -E 's/(has not finished this solid after 0 ms).*/\1/' "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
 check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
+# (no message may depend on how long the check of a recipe takes)
+sed -i '' '16s/$/ set_option cad.timeout 600000/' "$cd_/BoundaryChecks.lean"
 engine_cad supervised BoundaryChecks
 check "cad: open solids and invalid outlines have specific refusals, a flat triangle turns to part of a cone" \
   "$root/tests/fixtures/cad/BoundaryChecks.expected" "$out/cad-BoundaryChecks-supervised.diags"
